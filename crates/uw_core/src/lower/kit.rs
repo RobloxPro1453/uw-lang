@@ -285,10 +285,10 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
     // A kit `function` that writes a result first (`store_random_in_range(<destination>, lo, hi)`) gives a value,
     // the same shape as a getter: `math.random_in_range(1, 100)`.
     let kind = match (op.kind.as_str(), params.first()) {
-        ("function", Some(first)) if first.starts_with("destination") => "property_get",
+        ("function" | "method", Some(first)) if first.starts_with("destination") => "property_get",
         (kind, _) => kind,
     };
-    let function = op.kind == "function";
+    let function = matches!(op.kind.as_str(), "function" | "method");
     match (kind, params) {
         // A function's other thing is an argument (`ui.mesh(mesh.x)` makes an overlay of that mesh), unless it is
         // the function's own subject.

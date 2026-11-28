@@ -38,3 +38,18 @@ fn the_heros_name_is_the_troops_and_the_parties() {
     assert!(ops.iter().any(|op| op.name == "troop_set_name"));
     assert!(ops.iter().any(|op| op.name == "party_set_name"));
 }
+
+#[test]
+fn the_party_side_lists_its_troops_with_the_kits_words() {
+    // The inventory exam: no roster word; the kit's party words on the player, and the id the kit names after a
+    // kind (`stack_get_troop_id`) is a troop.
+    let lowered = lower_ok(&[(
+        "p",
+        "fn gold_of_party() {\n  let g = 0\n  for i in 0..player.num_companion_stacks {\n    let t = player.stack_get_troop_id(i)\n    g += t.gold * player.stack_get_size(i)\n  }\n  return g\n}\n",
+    )]);
+    let ops = script(&lowered, "gold_of_party");
+    let id = ops.iter().find(|op| op.name == "party_stack_get_troop_id").expect("stack troop");
+    assert_eq!(id.args[1], Arg::Name("p_main_party".to_owned()));
+    assert!(!ops.iter().any(|op| op.name == "val_mul" && op.args.first() == id.args.first()), "a troop id is not ×1000");
+    assert!(ops.iter().any(|op| op.name == "store_troop_gold" && op.args[1] == Arg::Local(":t".to_owned())));
+}

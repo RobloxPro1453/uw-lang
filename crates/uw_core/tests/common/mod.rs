@@ -17,7 +17,7 @@ pub fn atlas() -> Atlas {
         "assign", "val_add", "val_sub", "val_mul", "val_div", "val_clamp", "val_min", "val_max", "store_add",
         "store_sub", "store_mul", "store_div", "store_script_param", "get_player_agent_no", "agent_get_slot",
         "store_current_hours", "store_mission_timer_c_msec", "position_get_x", "position_get_y", "position_get_z", "val_abs", "get_distance_between_positions", "store_agent_hit_points", "create_mesh_overlay", "create_text_overlay",
-        "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range", "create_button_overlay", "store_trigger_param_1", "agent_get_troop_id",
+        "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range", "create_button_overlay", "store_trigger_param_1", "agent_get_troop_id", "party_stack_get_troop_id", "party_stack_get_size", "party_get_num_companion_stacks",
     ];
     let conds = [
         "eq", "neq", "lt", "le", "gt", "ge", "key_is_down", "key_clicked", "game_key_is_down", "game_key_clicked",

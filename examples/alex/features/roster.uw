@@ -1,0 +1,38 @@
+// features/roster.uw — the inventory exam: press R in a scene, a window lists the troops in your party with
+// how many of each. No roster word in the language: the kit's own party words (num_companion_stacks,
+// stack_get_troop_id, stack_get_size) on the player, a loop, a screen and the standard panel.
+const ROWS = 15
+var close: ui
+
+screen roster {
+    on load {
+        let bg = ui.panel(0.30, 0.10, 0.70, 0.70)
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.66, 0.65)
+        let title = ui.text("Your party")
+        title.position = (0.34, 0.65)
+        for i in 0..player.num_companion_stacks {
+            if i < ROWS {
+                let t = player.stack_get_troop_id(i)   // a troop: the kit names the id after its kind
+                let n = player.stack_get_size(i)
+                let row = ui.text("{t.name}   x{n}")
+                row.position = (0.34, 0.60 - i * 0.033)
+            }
+        }
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(roster) {
+    presentation.duration = 0
+}
+
+while key.pressed(r) {
+    roster.start()
+}

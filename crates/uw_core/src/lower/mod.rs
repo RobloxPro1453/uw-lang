@@ -2100,6 +2100,9 @@ impl<'a> Ctx<'a> {
     /// The kind of object a kit call gives: a getter of the whole game whose word is a kind
     /// (`ui.button("7")` makes an overlay, so its value is a `ui`). `None` for a number (`math.random_in_range`).
     fn call_kind(&self, call: &Call) -> Option<String> {
+        if let Ok(Some(aspect)) = self.player_call(call) {
+            return self.call_kind(&aspect);
+        }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if self.user_fn(&parts).is_some() {
             let key = match parts.as_slice() {
@@ -2109,13 +2112,23 @@ impl<'a> Ctx<'a> {
             };
             return self.fn_kinds.get(&key).cloned();
         }
-        if parts.len() != 2 {
+        if parts.len() < 2 {
             return None;
         }
         let hit = self.find_property(&parts, Some(call.args.len()))?;
         let prop = &self.data.properties[hit.prop];
+        if !prop.kit || prop.get.is_empty() {
+            return None;
+        }
         let on_object = prop.get.iter().any(|step| step.args.iter().any(|arg| arg == "{object}"));
-        if !prop.kit || prop.get.is_empty() || on_object || !self.is_vocab_subject(&parts[0]) {
+        if on_object {
+            // A getter of a thing named after a kind (`p.stack_get_troop_id(i)` gives a troop).
+            let word = parts.last()?;
+            let kind = word.strip_suffix("_id").or_else(|| word.strip_suffix("_no"))?;
+            let kind = kind.rsplit('_').next().unwrap_or(kind);
+            return self.is_kind(kind).then(|| kind.to_owned());
+        }
+        if parts.len() != 2 || !self.is_vocab_subject(&parts[0]) {
             return None;
         }
         Some(parts[0].clone())

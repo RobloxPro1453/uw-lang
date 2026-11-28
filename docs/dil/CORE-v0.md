@@ -149,6 +149,8 @@ path       := NAME ("." NAME)*
   A field on a kit thing works the same way (`troop.player.mark`).
 - **Getters that give an object.** A kit getter named `<kind>_id` or `<kind>_no` gives an object of that kind
   (`agent.troop_id` → troop), so `a.troop_id.name` and `let t = a.troop_id` take troop words; the id is never ×1000.
+  The same holds for calls (`player.stack_get_troop_id(i)` → troop). A kit function or method that writes a result
+  first is a value.
 - **Engine events** (dilim 5). `on mission.<event> (a: kind)? (when …)? { … }` is the kit's `ti_on_<event>` (or
   `ti_<event>`) in every mission with the player: one rule for all of them (`agent_hit`, `agent_killed_or_wounded`,
   `item_picked_up`, `before_mission_start`, …). The bound name gets the first value, typed with the written kind;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inventory exam `features/roster.uw` (R): the troops in your party and how many of each, with the kit's own party words; kit methods that write a result first are values, and getter calls named after a kind give that kind (`player.stack_get_troop_id(i)`).
+
 - Kit getters named after a kind give an object of it: `a.troop_id.name`, `let t = a.troop_id`.
 
 - The player is one object: `player.stamina`, `player.gold`, `player.add_item(…)` go to the side of the hero that has the word (body, troop or main party); ambiguous words name both explicit forms. `player.name` sets the troop's and the main party's name.
