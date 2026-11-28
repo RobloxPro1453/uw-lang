@@ -235,6 +235,9 @@ impl<'a> Parser<'a> {
         if let Tok::Word(word) = &t.tok {
             match word.as_str() {
                 "const" => return self.const_item(),
+                // A top-level `let` is a live name (core council S4): its expression is worked out again at every
+                // read (`let gold = player.gold` is always the player's gold now), the same as a `const`.
+                "let" => return self.const_item(),
                 "var" => return self.var_item().map(Item::Var),
                 "fn" => return self.fn_item(),
                 "on" => return self.on_item(),

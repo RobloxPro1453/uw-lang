@@ -53,3 +53,11 @@ fn the_party_side_lists_its_troops_with_the_kits_words() {
     assert!(!ops.iter().any(|op| op.name == "val_mul" && op.args.first() == id.args.first()), "a troop id is not ×1000");
     assert!(ops.iter().any(|op| op.name == "store_troop_gold" && op.args[1] == Arg::Local(":t".to_owned())));
 }
+
+#[test]
+fn a_top_level_let_is_a_live_name() {
+    // Core council S4: no copy that goes stale; every read asks the engine again.
+    let lowered = lower_ok(&[("p", "let gold = player.gold\nfn twice() {\n  return gold + gold\n}\n")]);
+    let ops = script(&lowered, "twice");
+    assert_eq!(ops.iter().filter(|op| op.name == "store_troop_gold").count(), 2, "{ops:?}");
+}
