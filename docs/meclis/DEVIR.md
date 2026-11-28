@@ -38,6 +38,13 @@ stealth (eğilince görülme mesafesi düşer).
 Oyun deneyi adımları `docs/CHECKUP.md` "Elle bakılacak" en üstte. **Önemli deney:** ekran açıkken Esc'nin oyunun
 duraklatma menüsünü açmadan yalnız ekranı kapatıp kapatmadığı (`ti_escape_pressed` [HİPOTEZ], `docs/KNOWLEDGE.md`).
 
+## VS Code eklentisi (2026-11-28 gece, 0.2.0, sahibinin VS Code'una kuruldu)
+
+`editors/vscode/`: tamamlama ve hover `uw words --core`'dan (derleyicinin sözlüğü + `kit-meta/aciklama` Türkçe notları), hata
+kaydedince `uw check` (artık çekirdek projeyi denetliyor), yeni renklendirme, kalıplar. Test: `node editors/vscode/test/core.test.js`
+(`UW_BIN` ile). Paket: `python editors/vscode/pack.py`, kurulum: `code --install-extension editors/vscode/uw-lang-0.2.0.vsix --force`.
+Sahibi deneyip görüş verecek; eksikler: hover kit varlık adlarını (`party.town_6`) bilmiyor (atlas gerekir), tür çıkarımı metinden.
+
 ## Sıradaki (önem sırasıyla)
 
 0. **HATA (veri kaybı türü, önce bu):** `crates/uw_cli/src/core_build.rs` yalnız `features/` klasörünün kendisini okuyor;
