@@ -72,20 +72,15 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
-- **[DENEY 2026-11-28, telefon] Ekran yazıları birbirine karışıyor (derleyici hatası, ÖNCELİK 1).** Sahibinin ekran
-  görüntüsü: saat satırında "Friends up: 100", dost satırında "The medic patched you up." (sohbete gitmesi gereken
-  `display.message` metni, pencereden taşıyor), "Call medic" düğmesinde "Time: 36 s"; saat açılıştan sonra donuk;
-  düğmeye basınca sohbete "Your party" (envanter penceresinin başlığı) yazıyor; dost sayısı 12 iken "100".
-  Üretilen kod (`uw_phone_phone`) sıralı ve doğru görünüyor (`str_store_string sN` → `overlay_set_text`/`display_message`),
-  yani sorun büyük olasılıkla **metin taşıma yolunda**: derleyicinin string register halkası `s60..s67` (Native de
-  s60-67'yi kullanıyor, s65: 78 yer) ve/veya Module System'in **quick string kimlikleri** (`qstr_<ilk ~20 karakter>`:
-  aynı başlangıçlı iki metin aynı kimliğe düşer). Bakılacaklar: (1) üretilen `quick_strings.txt`'te çakışan kimlik
-  var mı ("Your party", "Friends…", "The medic…"); (2) overlay metni register'ı kopyalıyor mu yoksa ona mı bağlı kalıyor
-  [DENEY]; (3) `{count_friends()}` 12 yerine neden 100. Çözüm genel olmalı (metin taşıma), telefon sınavına yama değil.
-  "Friends up" = senin tarafındaki ayakta insan sayısı (sen dahil); doğru çalışınca 12 göstermeli.
-
-- **Alt klasördeki dosyalar derlenmiyor (2026-11-28).** `features/sistemler/stamina.uw` gibi bir dosya uyarısız atlanır;
-  şimdilik bütün dosyalar doğrudan `features/` içinde olmalı. Düzeltme `import` tasarımıyla (DEVIR 0).
+- **[DÜZELTİLDİ 2026-11-28, oyunda denenecek] Ekran yazıları birbirine karışıyordu (telefon).** Neden: kayıt dosyası
+  hızlı metinlerin numarasını saklıyor; kit numaraları her derlemede baştan veriyordu, araya giren yeni metin
+  sonrakileri bir kaydırdı (her satır bir sonrakinin metnini gösterdi; "100" HUD'un aynı yazmaçtaki dayanıklılığıydı).
+  Artık `uw build` sırayı `quick_strings.lock`/`variables.lock`'ta tutuyor (KNOWLEDGE). **Sahibi için:** bugünden önceki
+  kayıtlar düzelmez; bir kez **yeni oyun** başlat, numpad 1 ile telefonu aç: saat sayar, "Friends up" dost sayısı,
+  düğme "Call medic", basınca sohbete "The medic patched you up." gelmeli. Sonra bir metin ekleyip derle, aynı kaydı aç:
+  yazılar yerinde kalmalı.
+- **Alt klasördeki dosyalar derlenmiyor (2026-11-28).** `features/sistemler/stamina.uw` gibi bir dosya artık hata verir
+  (sessizce atlanmaz); şimdilik bütün dosyalar doğrudan `features/` içinde olmalı. Düzeltme `import` tasarımıyla (DEVIR 0).
 - **Sınav tuşları oyunla çakışabilir** (sahibi: P). Çakışırsa sınav dosyasındaki `key.pressed(…)` harfini değiştir.
 
 - **Yeni dil: sabit içine yazılmış süre ifadede kullanılamıyor (düşük).** `const REST = 2 seconds` tanımlayıp

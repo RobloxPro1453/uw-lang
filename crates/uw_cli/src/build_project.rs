@@ -122,6 +122,7 @@ pub fn build(
     python: &Path,
     name: &str,
     modules: &[(String, String)],
+    kept: uw_kitrun::Kept,
 ) -> Result<Built, String> {
     let work = root.join("target").join("uw-build").join(name);
     let overlay = work.join("overlay");
@@ -141,6 +142,7 @@ pub fn build(
         staging: work.join("staging"),
         no_ids: false,
         overlay: Some(overlay),
+        kept,
     };
     let report = uw_kitrun::build(&stage, python).map_err(|e| e.to_string())?;
     let out = work.join("staging").join("out");
@@ -195,7 +197,7 @@ pub fn build_and_compare(
     name: &str,
     modules: &[(String, String)],
 ) -> Result<(Vec<String>, bool), String> {
-    let built = build(root, kit, python, name, modules)?;
+    let built = build(root, kit, python, name, modules, uw_kitrun::Kept::default())?;
     let report = &built.report;
     let mut lines = failure_lines(report);
     let (mut differences, same, want) = compare(root, report)?;
@@ -892,7 +894,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         return crate::fail("Module System kit not found");
     };
     let python = PathBuf::from(uw_kitrun::DEFAULT_PYTHON27);
-    let built = match build(&root, &kit, &python, &name, &modules) {
+    let built = match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
         Ok(built) => built,
         Err(message) => return crate::fail(&message),
     };
@@ -918,6 +920,9 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     }
     if !ok {
         return crate::fail("the build did not pass (see above); nothing was installed");
+    }
+    if let Err(message) = crate::build::save_kept_order(dir, &built.out) {
+        return crate::fail(&message);
     }
     if !args.install {
         println!("done      output in {} (not installed: --no-install)", built.out.display());

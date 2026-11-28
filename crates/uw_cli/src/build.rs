@@ -171,7 +171,13 @@ pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> 
         return Err(format!("Python 2.7 not found at {} (the kit needs it); pass --python <python.exe>", python.display()));
     }
     println!("building  with the kit (about 30 seconds)...");
-    let stage = uw_kitrun::StageOptions { kit, staging: work.join("staging"), no_ids: false, overlay: Some(overlay) };
+    let stage = uw_kitrun::StageOptions {
+        kit,
+        staging: work.join("staging"),
+        no_ids: false,
+        overlay: Some(overlay),
+        kept: kept_order(&dir),
+    };
     let report = uw_kitrun::build(&stage, &python).map_err(|e| e.to_string())?;
     if !report.failed_steps.is_empty() {
         for step in report.steps.iter().filter(|s| s.exit != 0) {
@@ -189,6 +195,7 @@ pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> 
     }
     let out = work.join("staging").join("out");
     println!("built     {} files in {:.0} s", report.outputs.len(), report.total_seconds);
+    save_kept_order(&dir, &out)?;
 
     // 5. Install.
     if !opts.install {
@@ -201,6 +208,32 @@ pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> 
     let dest = install(&out, &modules, &checked.name)?;
     println!("installed {}", dest.display());
     println!("done      pick '{}' in the Warband launcher", checked.name);
+    Ok(())
+}
+
+/// Next to `slots.lock`: the kit's global variable and quick string lists of the last build. Saved
+/// games keep these numbers, so the next build starts from them and only appends (`uw_kitrun::Kept`).
+pub const KEPT_FILES: [(&str, &str); 2] = [("variables.lock", "variables.txt"), ("quick_strings.lock", "quick_strings.txt")];
+
+/// The kept lists of the project in `dir` (none on its first build).
+pub fn kept_order(dir: &Path) -> uw_kitrun::Kept {
+    let [(vars, _), (qstr, _)] = KEPT_FILES;
+    uw_kitrun::Kept {
+        variables: uw_kitrun::read_latin1(&dir.join(vars)),
+        quick_strings: uw_kitrun::read_latin1(&dir.join(qstr)),
+    }
+}
+
+/// Copies the kit's new lists from `out` into the project when they changed.
+pub fn save_kept_order(dir: &Path, out: &Path) -> Result<(), String> {
+    for (lock, kit_file) in KEPT_FILES {
+        let Some(text) = uw_kitrun::read_latin1(&out.join(kit_file)) else { continue };
+        let path = dir.join(lock);
+        if uw_kitrun::read_latin1(&path).as_deref() != Some(text.as_str()) {
+            uw_kitrun::write_latin1(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+            println!("wrote     {lock} (commit it: saved games depend on this order)");
+        }
+    }
     Ok(())
 }
 

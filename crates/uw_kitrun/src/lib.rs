@@ -53,6 +53,52 @@ pub struct StageOptions {
     pub no_ids: bool,
     /// Folder whose files are copied over the kit copy (wrappers, `native_module_*.py` …).
     pub overlay: Option<PathBuf>,
+    /// The order of global variables and quick strings an earlier build gave out (see [`Kept`]).
+    pub kept: Kept,
+}
+
+/// What an earlier build numbered and saved games depend on: the kit numbers global variables
+/// (`variables.txt`) and quick strings (`quick_strings.txt`) by first use, and a saved game keeps
+/// those numbers. A new `"@text"` or `$global` used early in the build would push every later one up
+/// by one, so an old save shows the neighbouring text. Given the earlier lists, the build starts
+/// from them and only appends: old numbers stay, new ones go at the end.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// An earlier `out/variables.txt` (one name per line).
+    pub variables: Option<String>,
+    /// An earlier `out/quick_strings.txt` (count line, then `id text` lines).
+    pub quick_strings: Option<String>,
+}
+
+/// The kit's `variables.txt` seed followed by every kept name it lacks, in kept order.
+pub fn merge_variables(kit_seed: &str, kept: &str) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = String::new();
+    for line in kit_seed.lines().chain(kept.lines()) {
+        let name = line.trim();
+        if !name.is_empty() && seen.insert(name.to_owned()) {
+            out.push_str(name);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// `quick_strings.txt` text for the kit's loader from kept lines (bad lines are dropped: the loader
+/// keeps only `id text` pairs, so a count from them is the count it will see).
+pub fn quick_strings_seed(kept: &str) -> String {
+    let lines: Vec<&str> = kept
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && l.split(' ').count() == 2)
+        .collect();
+    let mut out = format!("{}\n", lines.len());
+    for l in lines {
+        out.push_str(l);
+        out.push('\n');
+    }
+    out
 }
 
 /// One `process_*` step's result.
@@ -244,6 +290,21 @@ fn latin1(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| b as char).collect()
 }
 
+/// Back to bytes for text that came from [`latin1`] (a char above U+00FF becomes `?`).
+fn to_latin1(text: &str) -> Vec<u8> {
+    text.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+}
+
+/// Reads a kit text file the way [`build`] does (bytes as Latin-1), for keeping it as [`Kept`].
+pub fn read_latin1(path: &Path) -> Option<String> {
+    fs::read(path).ok().map(|b| latin1(&b))
+}
+
+/// Writes text that came from [`read_latin1`] back as the same bytes.
+pub fn write_latin1(path: &Path, text: &str) -> io::Result<()> {
+    fs::write(path, to_latin1(text))
+}
+
 fn absolute(p: &Path) -> Result<PathBuf> {
     std::path::absolute(p).map_err(io_err(p))
 }
@@ -316,6 +377,11 @@ pub fn stage(opts: &StageOptions) -> Result<PathBuf> {
     }
     if let Some(overlay) = &opts.overlay {
         copy_tree(overlay, &staging)?;
+    }
+    if let Some(kept) = &opts.kept.variables {
+        let seed_path = staging.join("variables.txt");
+        let seed = fs::read(&seed_path).map(|b| latin1(&b)).unwrap_or_default();
+        fs::write(&seed_path, to_latin1(&merge_variables(&seed, kept))).map_err(io_err(&seed_path))?;
     }
 
     let out_dir = staging.join("out");
@@ -398,7 +464,15 @@ pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
     let steps = steps_from_bat(&opts.kit)?;
     let out_dir = stage(opts)?;
     let staging = absolute(&opts.staging)?;
-    let results = run_steps(&staging, &steps, python)?;
+    let mut results = Vec::with_capacity(steps.len());
+    for step in &steps {
+        results.extend(run_steps(&staging, std::slice::from_ref(step), python)?);
+        // `process_init` deletes `out/quick_strings.txt`; every later step loads it and appends.
+        if let (true, Some(kept)) = (step.eq_ignore_ascii_case("process_init.py"), &opts.kept.quick_strings) {
+            let path = out_dir.join("quick_strings.txt");
+            fs::write(&path, to_latin1(&quick_strings_seed(kept))).map_err(io_err(&path))?;
+        }
+    }
     let report = Report {
         kit_hash: kit_hash(&opts.kit)?,
         no_ids: opts.no_ids,
@@ -441,5 +515,19 @@ mod tests {
         assert!(inside("c:/kit/staging", "c:/kit"));
         assert!(inside("c:/kit", "c:/kit"));
         assert!(!inside("c:/kit2/staging", "c:/kit"));
+    }
+
+    #[test]
+    fn kept_variables_follow_the_kit_seed_and_keep_their_order() {
+        let merged = merge_variables("a\nb\n", "a\nb\nuw_z\nuw_y\n\nb\n");
+        assert_eq!(merged, "a\nb\nuw_z\nuw_y\n");
+        // A name the kit seed gained later stays where the kit puts it; kept names follow.
+        assert_eq!(merge_variables("a\nb\nc\n", "a\nb\nuw_z\nc\n"), "a\nb\nc\nuw_z\n");
+    }
+
+    #[test]
+    fn kept_quick_strings_are_recounted_and_bad_lines_dropped() {
+        let seed = quick_strings_seed("3\nqstr_X X\nbroken line here\nqstr_Time:_{reg1} Time:_{reg1}\n");
+        assert_eq!(seed, "2\nqstr_X X\nqstr_Time:_{reg1} Time:_{reg1}\n");
     }
 }

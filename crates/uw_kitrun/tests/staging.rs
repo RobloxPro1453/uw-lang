@@ -49,7 +49,7 @@ fn fake_kit(root: &Path) -> PathBuf {
 }
 
 fn opts(kit: &Path, staging: &Path) -> StageOptions {
-    StageOptions { kit: kit.into(), staging: staging.into(), no_ids: false, overlay: None }
+    StageOptions { kit: kit.into(), staging: staging.into(), no_ids: false, overlay: None, kept: Default::default() }
 }
 
 #[test]
@@ -194,4 +194,44 @@ fn real_kit_build_matches_native_baseline() {
         assert_eq!(file.sha256, want[name]["sha256"].as_str().unwrap(), "{name}");
     }
     assert!(staging.join("report.json").is_file());
+}
+
+#[test]
+fn stage_merges_kept_variables_after_the_kit_seed() {
+    let t = Temp::new("keptvars");
+    let kit = fake_kit(&t.0);
+    write(&kit.join("variables.txt"), "a\nb\n");
+    let staging = t.0.join("staging");
+    let mut o = opts(&kit, &staging);
+    o.kept.variables = Some("a\nb\nuw_late\n".into());
+    stage(&o).unwrap();
+    assert_eq!(fs::read_to_string(staging.join("variables.txt")).unwrap(), "a\nb\nuw_late\n");
+    assert_eq!(fs::read_to_string(kit.join("variables.txt")).unwrap(), "a\nb\n", "kit untouched");
+}
+
+/// Kept quick strings and variables keep their numbers on the real kit: the kept entry is first.
+#[test]
+fn real_kit_build_keeps_earlier_numbers() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let kit = root.join("Module_system 1.171");
+    let python = Path::new(DEFAULT_PYTHON27);
+    if !kit.is_dir() || !python.is_file() {
+        eprintln!("skipped: kit or Python 2.7 missing");
+        return;
+    }
+    let seed = fs::read_to_string(kit.join("variables.txt")).unwrap();
+    let t = Temp::new("realkept");
+    let staging = t.0.join("staging");
+    let mut o = opts(&kit, &staging);
+    o.kept = Kept {
+        variables: Some(format!("{seed}uw_kept_probe\n")),
+        quick_strings: Some("1\nqstr_UW_kept_probe UW_kept_probe\n".into()),
+    };
+    let report = build(&o, python).unwrap();
+    assert!(report.failed_steps.is_empty(), "failed: {:?}", report.failed_steps);
+    let qs = fs::read_to_string(staging.join("out/quick_strings.txt")).unwrap();
+    assert_eq!(qs.lines().nth(1), Some("qstr_UW_kept_probe UW_kept_probe"));
+    let vars = fs::read_to_string(staging.join("out/variables.txt")).unwrap();
+    let n = seed.lines().filter(|l| !l.trim().is_empty()).count();
+    assert_eq!(vars.lines().nth(n), Some("uw_kept_probe"));
 }

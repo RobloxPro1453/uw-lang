@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: texts on screens and in messages no longer shift to a neighbouring text after a rebuild. A saved game keeps the numbers of quick strings and global variables, and the kit numbered them by first use, so a new text early in the build moved every later one. `uw build` now keeps the last build's order in `variables.lock` and `quick_strings.lock` next to `slots.lock` (commit them) and only appends.
 - VS Code extension 0.2.0 for the core language: highlighting (colours, units, `{…}` in text), completion after a dot from the compiler's own words (`uw words --core`), hover with the kit's Turkish notes, errors on save (`uw check` now checks core projects), snippets.
 - `features/` subfolders with `.uw` files are now an error instead of being skipped silently.
 
