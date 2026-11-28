@@ -675,6 +675,11 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        let mut field = Vec::new();
+        while index.is_some() && self.at(&Tok::Dot) {
+            self.bump();
+            field.push(self.ident("a name after '.'")?);
+        }
         let op = match self.peek().tok {
             Tok::Assign => Some(AssignOp::Set),
             Tok::PlusAssign => Some(AssignOp::Add),
@@ -688,7 +693,7 @@ impl<'a> Parser<'a> {
             let value = self.expr()?;
             let span = join(place.span, value.span());
             if let Some(index) = index {
-                return Ok(Stmt::SetIndex { list: place, index, op, value, span });
+                return Ok(Stmt::SetIndex { list: place, index, field, op, value, span });
             }
             return Ok(Stmt::Assign { place, op, value, span });
         }

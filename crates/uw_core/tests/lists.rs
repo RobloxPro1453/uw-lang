@@ -141,3 +141,16 @@ fn a_list_of_objects_gives_its_elements_their_kind() {
     assert!(reads.iter().any(|op| op.args[1] == Arg::Local(":a".to_owned())));
     assert!(reads.iter().any(|op| op.args[1] == Arg::Local(":b".to_owned())));
 }
+
+#[test]
+fn an_elements_property_is_set_through_the_element() {
+    let lowered = common::lower_ok(&[(
+        "a",
+        "var rows: list[3] of ui\nvar nums: list[3]\nscreen s {\n  on load {\n    rows[1] = ui.text(\"x\")\n    rows[1].position = (0.5, 0.5)\n  }\n}\n",
+    )]);
+    let load = &lowered.presentations.iter().find(|p| p.name.ends_with("_s")).unwrap().on_load;
+    let set = load.iter().find(|op| op.name == "overlay_set_position").expect("the element's position is set");
+    assert_eq!(set.args[0], uw_core::Arg::Local(":_uw_element".into()), "{load:?}");
+    let err = common::lower_err(&[("a", "var nums: list[3]\nfn f() {\n  nums[0].position = (0.5, 0.5)\n}\n")]);
+    assert!(err.contains("give the list a kind"), "{err}");
+}

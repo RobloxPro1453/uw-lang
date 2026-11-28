@@ -66,9 +66,8 @@ screen ranking {
         let title = ui.text("Best times")
         title.position = (0.4, 0.68)
         for i in 0..5 {
-            let row = ui.text("{i + 1}.  {best[i]} s")
-            row.position = (0.4, 0.6 - i * 0.05)
-            rows[i] = row
+            rows[i] = ui.text("{i + 1}.  {best[i]} s")
+            rows[i].position = (0.4, 0.6 - i * 0.05)
         }
     }
 }

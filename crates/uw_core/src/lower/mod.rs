@@ -2188,7 +2188,28 @@ impl<'a> Ctx<'a> {
                     self.declare_local(&name.text, &local, kind);
                 }
                 Stmt::Assign { place, op, value, .. } => self.place_set(place, *op, value)?,
-                Stmt::SetIndex { list, index, op, value, span } => self.index_set(list, index, *op, value, *span)?,
+                Stmt::SetIndex { list, index, field, op, value, span } if !field.is_empty() => {
+                    // `rows[i].position = v`: the element is read into a hidden local of the list's kind, and the
+                    // property is set on it like on any object (`r.position = v`).
+                    let element = Expr::Index { list: list.clone(), index: Box::new(index.clone()), span: *span };
+                    let Some(kind) = self.expr_kind(&element) else {
+                        return Err(self.error(
+                            *span,
+                            &format!("the elements of '{}' are numbers; give the list a kind to use their properties (`list[N] of ui`)", dotted(list)),
+                        ));
+                    };
+                    let value_of = self.expr(&element)?;
+                    let local = ":_uw_element".to_owned();
+                    self.emit("assign", vec![Arg::Local(local.clone()), value_of], *span)?;
+                    self.locals.push(BTreeMap::new());
+                    self.declare_local("_uw_element", &local, Some(kind));
+                    let mut parts = vec![Ident { text: "_uw_element".to_owned(), span: *span }];
+                    parts.extend(field.iter().cloned());
+                    let result = self.place_set(&Path { parts, span: *span }, *op, value);
+                    self.locals.pop();
+                    result?;
+                }
+                Stmt::SetIndex { list, index, op, value, span, .. } => self.index_set(list, index, *op, value, *span)?,
                 Stmt::Call(call) => self.call_stmt(call)?,
                 Stmt::If { cond, then, otherwise, span } => {
                     self.emit("try_begin", Vec::new(), *span)?;

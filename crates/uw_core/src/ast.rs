@@ -131,7 +131,8 @@ pub enum Stmt {
     Let { name: Ident, value: Expr, span: Span },
     Assign { place: Path, op: AssignOp, value: Expr, span: Span },
     /// `cells[i] = v` (also `+=` …): one element of a list.
-    SetIndex { list: Path, index: Expr, op: AssignOp, value: Expr, span: Span },
+    /// `list[i] = v`, or `list[i].position = v` (`field` holds the names after the element).
+    SetIndex { list: Path, index: Expr, field: Vec<Ident>, op: AssignOp, value: Expr, span: Span },
     Call(Call),
     If { cond: Expr, then: Block, otherwise: Option<Block>, span: Span },
     /// `for x in <what> (where <cond>)? { … }`. `<what>` is a range (`0..10`, kept as a two-item tuple) or a kind
