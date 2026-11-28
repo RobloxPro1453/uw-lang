@@ -141,6 +141,12 @@ path       := NAME ("." NAME)*
   written in UW like a feature (no compiler word): `std/ui.uw` gives `ui.panel(x1, y1, x2, y2)`, a rectangle from
   corner to corner. A helper nobody calls is left out; one the kit cannot build is an error only when called; a
   project file of the same name (`features/ui.uw`) replaces it.
+- **The player is one object** (core council S3, dilim 6). `player.X` goes to the one side of the hero that has
+  X: the body in a mission (`player.agent`), the troop (`troop.player`) or the main party (`party.main_party`):
+  `player.stamina`, `player.gold`, `player.add_item(item.x)`, `player.relocate_near_party(party.town_6, 1)`. A word
+  on two sides is an error naming both explicit forms, which stay valid. `player.name` is the troop's and the main
+  party's name. The kit's multiplayer `player.*` words work on values of kind `player` (`for p in player`).
+  A field on a kit thing works the same way (`troop.player.mark`).
 - **Engine events** (dilim 5). `on mission.<event> (a: kind)? (when …)? { … }` is the kit's `ti_on_<event>` (or
   `ti_<event>`) in every mission with the player: one rule for all of them (`agent_hit`, `agent_killed_or_wounded`,
   `item_picked_up`, `before_mission_start`, …). The bound name gets the first value, typed with the written kind;

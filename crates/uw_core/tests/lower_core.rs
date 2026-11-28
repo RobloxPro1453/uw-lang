@@ -43,7 +43,8 @@ const ATLAS: &str = r#"{
     {"name": "agent_set_speed_modifier", "code": 25, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
     {"name": "key_is_down", "code": 26, "line": null, "signature": "", "lhs": false, "can_fail": true, "global_lhs": false},
     {"name": "troop_set_name", "code": 27, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
-    {"name": "str_store_string", "code": 28, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false}
+    {"name": "str_store_string", "code": 28, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
+    {"name": "party_set_name", "code": 29, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false}
   ],
   "hooks": ["game_start"],
   "ranges": [],
@@ -58,6 +59,10 @@ const ATLAS: &str = r#"{
     "troops": {
       "module": "module_troops.py", "var": "troops", "id_file": null, "id_prefix": "trp", "ref_tag": "trp",
       "entries": [{"index": 0, "name": "player", "id": "trp_player", "dup": null, "line": null, "value": "trp_player"}]
+    },
+    "parties": {
+      "module": "module_parties.py", "var": "parties", "id_file": null, "id_prefix": "p", "ref_tag": "p",
+      "entries": [{"index": 0, "name": "main_party", "id": "p_main_party", "dup": null, "line": null, "value": "p_main_party"}]
     }
   }
 }"#;
@@ -238,8 +243,11 @@ fn a_player_name_write_comes_from_the_vocabulary() {
     let lowered = lower_all(&files);
     let ops = game_start(&lowered);
 
-    // A text goes in through one of the compiler's string registers, then the kit's setter reads it.
-    assert_eq!(ops.len(), 2, "{ops:?}");
+    // A text goes in through one of the compiler's string registers, then the kit's setters read it: the hero's
+    // name is the troop's and the main party's (the player is one object).
+    assert_eq!(ops.len(), 3, "{ops:?}");
+    assert_eq!(ops[2].name, "party_set_name");
+    assert_eq!(ops[2].args, vec![Arg::Name("p_main_party".to_owned()), Arg::Name("s60".to_owned())]);
     assert_eq!(ops[0].name, "str_store_string");
     assert_eq!(ops[0].args, vec![Arg::Name("s60".to_owned()), Arg::Text("@Alex".to_owned())]);
     assert_eq!(ops[1].name, "troop_set_name");

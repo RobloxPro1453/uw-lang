@@ -765,8 +765,66 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// `player.X` with the player as one object (core council S3): the hero is a body in a mission (`player.agent`),
+    /// a troop (`troop.player`) and the main party (`party.main_party`). The word goes to the one aspect that has
+    /// it; two aspects with it is an error naming both; none leaves the path as it is (the kit's own `player.*`,
+    /// a multiplayer player's). A hand-made `player.*` mechanism word (`player.agent`, `player.name`) stays itself.
+    fn player_aspect(&self, path: &Path, arity: Option<usize>, write: bool) -> Result<Option<Path>, Error> {
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let [first, word] = parts.as_slice() else { return Ok(None) };
+        if first != "player" || self.local("player").is_some() {
+            return Ok(None);
+        }
+        let own = format!("player.{word}");
+        if self.data.properties.iter().any(|prop| !prop.kit && prop.path.split('(').next() == Some(own.as_str())) {
+            return Ok(None);
+        }
+        let aspects: [[&str; 2]; 3] = [["player", "agent"], ["troop", "player"], ["party", "main_party"]];
+        let mut found: Vec<Vec<String>> = Vec::new();
+        for aspect in aspects {
+            let base: Vec<String> = aspect.iter().map(|part| (*part).to_owned()).collect();
+            if aspect[0] != "player" && self.record_ref(&base).is_none() {
+                continue;
+            }
+            let mut full = base;
+            full.push(word.clone());
+            let has = self.field_target(&full).is_some()
+                || self.find_property(&full, arity).is_some_and(|hit| {
+                    let prop = &self.data.properties[hit.prop];
+                    if write { !prop.set.is_empty() } else { arity.is_some() || !prop.get.is_empty() || !prop.cond.is_empty() }
+                });
+            if has {
+                found.push(full);
+            }
+        }
+        match found.len() {
+            0 => Ok(None),
+            1 => {
+                let parts = found.remove(0).into_iter().map(|text| Ident { text, span: path.span }).collect();
+                Ok(Some(Path { parts, span: path.span }))
+            }
+            _ => {
+                let options: Vec<String> = found.iter().map(|full| format!("`{}`", full.join("."))).collect();
+                Err(self.error(
+                    path.span,
+                    &format!("`player.{word}` is on more than one side of the player: write {}", options.join(" or ")),
+                ))
+            }
+        }
+    }
+
+    /// A call with `player.X(…)` read as the player's aspect (see [`Ctx::player_aspect`]).
+    fn player_call(&self, call: &Call) -> Result<Option<Call>, Error> {
+        Ok(self
+            .player_aspect(&call.callee, Some(call.args.len()), false)?
+            .map(|callee| Call { callee, args: call.args.clone(), span: call.span }))
+    }
+
     /// Writes `value` into `place` with `op`, clamping where the place declares a range (CORE-v0 §4).
     pub fn place_set(&mut self, place: &Path, op: AssignOp, value: &Expr) -> Result<(), Error> {
+        if let Some(aspect) = self.player_aspect(place, None, true)? {
+            return self.place_set(&aspect, op, value);
+        }
         let span = place.span;
         let parts: Vec<String> = place.parts.iter().map(|part| part.text.clone()).collect();
         if let Some(var) = self.var_target(&parts) {
@@ -1843,6 +1901,9 @@ impl<'a> Ctx<'a> {
 
     /// A statement call: a user function, a condition property gating the block, or an action/getter.
     fn call_stmt(&mut self, call: &Call) -> Result<(), Error> {
+        if let Some(call) = self.player_call(call)? {
+            return self.call_stmt(&call);
+        }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if let Some((script, arity, _)) = self.user_fn(&parts) {
             return self.emit_user_call(&parts, &script, arity, &call.args, call.span);
@@ -2126,6 +2187,10 @@ impl<'a> Ctx<'a> {
                 return vec!["presentation".to_owned()];
             }
         }
+        // A kit thing (`troop.player`) is an object of its kind: `troop.player.mark` is the troop field `mark`.
+        if object.len() == 2 && self.record_ref(object).is_some() {
+            return vec![object[0].clone()];
+        }
         object.to_vec()
     }
 
@@ -2317,6 +2382,9 @@ impl<'a> Ctx<'a> {
     }
 
     fn value_path_lang(&mut self, path: &Path, raw: bool) -> Result<Scaled, Error> {
+        if let Some(aspect) = self.player_aspect(path, None, false)? {
+            return self.value_path_lang(&aspect, raw);
+        }
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         let span = path.span;
         if let [name] = parts.as_slice() {
@@ -2433,6 +2501,9 @@ impl<'a> Ctx<'a> {
     }
 
     fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
+        if let Some(call) = self.player_call(call)? {
+            return self.call_value(&call);
+        }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
             if !has_ret {
@@ -2604,6 +2675,9 @@ impl<'a> Ctx<'a> {
                 self.cond_of_value(e)
             }
             Expr::Path(path) => {
+                if let Some(aspect) = self.player_aspect(path, None, false)? {
+                    return self.cond(&Expr::Path(aspect));
+                }
                 if self.cond_path(path)? {
                     return Ok(());
                 }
@@ -2721,6 +2795,9 @@ impl<'a> Ctx<'a> {
 
     /// Emits the property's condition, if the call names one; `false` when it does not.
     fn cond_entry(&mut self, call: &Call) -> Result<bool, Error> {
+        if let Some(call) = self.player_call(call)? {
+            return self.cond_entry(&call);
+        }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         let Some(hit) = self.find_property(&parts, Some(call.args.len())) else {
             return Ok(false);

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The player is one object: `player.stamina`, `player.gold`, `player.add_item(…)` go to the side of the hero that has the word (body, troop or main party); ambiguous words name both explicit forms. `player.name` sets the troop's and the main party's name.
+- Fix: fields on kit things (`troop.player.mark`) were not found.
+
 - Standard library written in UW, shipped with the compiler: `ui.panel(x1, y1, x2, y2)` draws a rectangle from corner to corner; unused helpers are left out of the build.
 - Screens take the presentation record's own fields: `background_mesh = mesh.load_window`, `presentation_flags`.
 - Functions can return an object (`fn panel(…): ui`).

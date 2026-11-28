@@ -39,7 +39,7 @@ screen phone {
             presentation.duration = 0
         }
         if o == call {
-            player.agent.hit_points = 100   // the kit's agent_set_hit_points: percent of full health
+            player.hit_points = 100   // the kit's agent_set_hit_points: percent of full health
             display.message("The medic patched you up.")
         }
     }

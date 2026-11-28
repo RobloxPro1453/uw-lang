@@ -9,22 +9,22 @@ var walked_in = 0   // 1 once the game has jumped into Praven
 
 on game.start {
     // What character creation would have given: Alex's own choice of stats, skills, money and gear.
-    troop.player.raise_attribute(ca.strength, 3)
-    troop.player.raise_attribute(ca.agility, 3)
-    troop.player.raise_attribute(ca.intelligence, 1)
-    troop.player.raise_attribute(ca.charisma, 2)
-    troop.player.raise_skill(skill.athletics, 2)
-    troop.player.raise_skill(skill.power_strike, 1)
-    troop.player.raise_skill(skill.riding, 1)
-    troop.player.raise_skill(skill.leadership, 1)
-    troop.player.add_gold(300)
-    troop.player.add_item(item.linen_tunic)
-    troop.player.add_item(item.wrapping_boots)
-    troop.player.add_item(item.sword_medieval_a)
-    troop.player.add_item(item.smoked_fish)
-    troop.player.equip_items()
+    player.raise_attribute(ca.strength, 3)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 1)
+    player.raise_attribute(ca.charisma, 2)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 1)
+    player.add_gold(300)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
 
-    party.main_party.relocate_near_party(party.town_6, 1)   // on the map, Alex stands next to Praven
+    player.relocate_near_party(party.town_6, 1)   // on the map, Alex stands next to Praven
 }
 
 // The engine opens start_game_0 right after `game.start`. Native's questions are skipped by returning at once;
@@ -39,9 +39,8 @@ on menu.start_game_0.enter {
 on menu.start_phase_2.enter {
     if walked_in == 0 {
         walked_in = 1
-        troop.player.name = "Alex"
-        troop.player.face_keys = FACE
-        party.main_party.name = "Alex"   // the name the map shows over Alex's party
+        player.name = "Alex"   // the hero's name: the troop and the party the map shows
+        player.face_keys = FACE
         mission.jump = mission_template.town_center
         scene.town_6_center.jump(0)
         screen.mission()
