@@ -72,6 +72,18 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
+- **[DENEY 2026-11-28, telefon] Ekran yazıları birbirine karışıyor (derleyici hatası, ÖNCELİK 1).** Sahibinin ekran
+  görüntüsü: saat satırında "Friends up: 100", dost satırında "The medic patched you up." (sohbete gitmesi gereken
+  `display.message` metni, pencereden taşıyor), "Call medic" düğmesinde "Time: 36 s"; saat açılıştan sonra donuk;
+  düğmeye basınca sohbete "Your party" (envanter penceresinin başlığı) yazıyor; dost sayısı 12 iken "100".
+  Üretilen kod (`uw_phone_phone`) sıralı ve doğru görünüyor (`str_store_string sN` → `overlay_set_text`/`display_message`),
+  yani sorun büyük olasılıkla **metin taşıma yolunda**: derleyicinin string register halkası `s60..s67` (Native de
+  s60-67'yi kullanıyor, s65: 78 yer) ve/veya Module System'in **quick string kimlikleri** (`qstr_<ilk ~20 karakter>`:
+  aynı başlangıçlı iki metin aynı kimliğe düşer). Bakılacaklar: (1) üretilen `quick_strings.txt`'te çakışan kimlik
+  var mı ("Your party", "Friends…", "The medic…"); (2) overlay metni register'ı kopyalıyor mu yoksa ona mı bağlı kalıyor
+  [DENEY]; (3) `{count_friends()}` 12 yerine neden 100. Çözüm genel olmalı (metin taşıma), telefon sınavına yama değil.
+  "Friends up" = senin tarafındaki ayakta insan sayısı (sen dahil); doğru çalışınca 12 göstermeli.
+
 - **Alt klasördeki dosyalar derlenmiyor (2026-11-28).** `features/sistemler/stamina.uw` gibi bir dosya uyarısız atlanır;
   şimdilik bütün dosyalar doğrudan `features/` içinde olmalı. Düzeltme `import` tasarımıyla (DEVIR 0).
 - **Sınav tuşları oyunla çakışabilir** (sahibi: P). Çakışırsa sınav dosyasındaki `key.pressed(…)` harfini değiştir.

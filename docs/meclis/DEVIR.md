@@ -47,6 +47,10 @@ Sahibi deneyip görüş verecek; eksikler: hover kit varlık adlarını (`party.
 
 ## Sıradaki (önem sırasıyla)
 
+-1. **ÖNCE: ekran yazıları karışıyor** (sahibinin telefon denemesi, `docs/CHECKUP.md` > Bilinen hatalar en üst; ekran
+   görüntüsü sohbette). Metin taşıma yolu (string register halkası / quick string kimlikleri) kökten incelenip düzeltilecek;
+   hesap makinesi/Excel/envanter de aynı yolu kullandığı için hepsini etkiler. Telefon sınavında düzeltme yapılmaz.
+
 0. **HATA (veri kaybı türü, önce bu):** `crates/uw_cli/src/core_build.rs` yalnız `features/` klasörünün kendisini okuyor;
    alt klasördeki `.uw` dosyası **hiçbir uyarı vermeden derlenmiyor** (CORE-v0 `features/**` diyor). En az: alt klasörde
    dosya varsa hata ver. Asıl çözüm aşağıdaki `import` tasarımıyla birlikte.
