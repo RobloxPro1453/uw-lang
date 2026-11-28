@@ -244,6 +244,15 @@ impl Subst<'_> {
     }
 }
 
+/// A local in scope: its Native name (`:a`) and, when it holds an object, that object's kind (`agent`).
+/// A local with a kind holds the engine's id as it is (not thousandths), and its properties are the kind's
+/// (CORE decision "türlü değerler": a value's properties come from its kind, not from the words in the path).
+#[derive(Debug, Clone)]
+struct Local {
+    name: String,
+    kind: Option<String>,
+}
+
 /// The lowering state: the vocabulary, the declarations of all files, and the block being written.
 ///
 /// Later tasks extend this context (continuous blocks, UI, the start flow); [`Ctx::expr`],
@@ -275,8 +284,8 @@ pub struct Ctx<'a> {
     next_slot: BTreeMap<String, i64>,
     /// Slots kept from earlier builds plus the ones given out now (`slots.lock`).
     lock: SlotLock,
-    /// `let`/parameter locals in scope, innermost last.
-    locals: Vec<BTreeMap<String, String>>,
+    /// `let`/parameter/`for` locals in scope, innermost last.
+    locals: Vec<BTreeMap<String, Local>>,
     /// Constants being expanded, to catch a cycle.
     resolving: Vec<(String, String)>,
     /// Scripts made from `fn` items.
@@ -608,7 +617,7 @@ impl<'a> Ctx<'a> {
                             });
                         }
                     }
-                    Item::Fn { name, params, body, span } => {
+                    Item::Fn { name, params, body, span, .. } => {
                         if params.len() > 15 {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -708,7 +717,7 @@ impl<'a> Ctx<'a> {
             Item::Const { .. } => Ok(()),
             // Handled by `lower` (`init_var`) and `declare`.
             Item::Var(_) => Ok(()),
-            Item::Fn { name, params, body, .. } => self.fn_item(name, params, body),
+            Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
             Item::On { event, bound, when, body, span } => {
                 self.on_item(event, bound, when, body, *span)
             }
@@ -781,16 +790,26 @@ impl<'a> Ctx<'a> {
         self.clamp(&target, range, decl.span)
     }
 
-    fn fn_item(&mut self, name: &Ident, params: &[Ident], body: &Block) -> Result<(), Error> {
+    fn fn_item(
+        &mut self,
+        name: &Ident,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+        body: &Block,
+    ) -> Result<(), Error> {
         let script = format!("uw_{}_{}", self.feature, name.text);
+        for kind in param_kinds.iter().flatten() {
+            if !self.is_kind(&kind.text) {
+                return Err(self.error(kind.span, &format!("'{}' is not a kind of object (agent, troop, party, item, …)", kind.text)));
+            }
+        }
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let mut result = Ok(());
         for (index, param) in params.iter().enumerate() {
             let local = format!(":{}", param.text);
-            if let Some(scope) = self.locals.last_mut() {
-                scope.insert(param.text.clone(), local.clone());
-            }
+            let kind = param_kinds.get(index).cloned().flatten().map(|kind| kind.text);
+            self.declare_local(&param.text, &local, kind);
             // (store_script_param,<destination>,<script_param_no>)
             result = self.emit(
                 "store_script_param",
@@ -1207,12 +1226,11 @@ impl<'a> Ctx<'a> {
         for (index, stmt) in body.iter().enumerate() {
             match stmt {
                 Stmt::Let { name, value, span } => {
+                    let kind = self.expr_kind(value);
                     let value = self.expr(value)?;
                     let local = format!(":{}", name.text);
                     self.emit("assign", vec![Arg::Local(local.clone()), value], *span)?;
-                    if let Some(scope) = self.locals.last_mut() {
-                        scope.insert(name.text.clone(), local);
-                    }
+                    self.declare_local(&name.text, &local, kind);
                 }
                 Stmt::Assign { place, op, value, .. } => self.place_set(place, *op, value)?,
                 Stmt::Call(call) => self.call_stmt(call)?,
@@ -1227,24 +1245,10 @@ impl<'a> Ctx<'a> {
                     self.emit("try_end", Vec::new(), *span)?;
                 }
                 Stmt::For { var, iter, filter, body, span } => {
-                    let (lo, hi) = match iter {
-                        Expr::Tuple { items, .. } if items.len() == 2 => {
-                            (self.expr(&items[0])?, self.expr(&items[1])?)
-                        }
-                        other => {
-                            return Err(self.error(
-                                other.span(),
-                                "`for` needs a range: `for i in (lo, hi)`",
-                            ))
-                        }
-                    };
-                    // (try_for_range,<destination>,<lower bound>,<upper bound>), upper exclusive.
                     let local = format!(":{}", var.text);
-                    self.emit("try_for_range", vec![Arg::Local(local.clone()), lo, hi], *span)?;
+                    let kind = self.for_head(&local, iter, *span)?;
                     self.locals.push(BTreeMap::new());
-                    if let Some(scope) = self.locals.last_mut() {
-                        scope.insert(var.text.clone(), local);
-                    }
+                    self.declare_local(&var.text, &local, kind);
                     let mut result = Ok(());
                     if let Some(condition) = filter {
                         result = self.cond(condition);
@@ -1446,14 +1450,126 @@ impl<'a> Ctx<'a> {
     }
 
     fn local(&self, name: &str) -> Option<String> {
-        self.locals.iter().rev().find_map(|scope| scope.get(name).cloned())
+        self.locals.iter().rev().find_map(|scope| scope.get(name)).map(|local| local.name.clone())
+    }
+
+    /// The kind of the object a local holds (`agent` for `for a in agent`), if it holds one.
+    fn local_kind(&self, name: &str) -> Option<String> {
+        self.locals.iter().rev().find_map(|scope| scope.get(name)).and_then(|local| local.kind.clone())
+    }
+
+    fn declare_local(&mut self, name: &str, native: &str, kind: Option<String>) {
+        if let Some(scope) = self.locals.last_mut() {
+            scope.insert(name.to_owned(), Local { name: native.to_owned(), kind });
+        }
+    }
+
+    /// A kind of object: the singular of an atlas table operations can name (`troop`, `party`, `item`), or the
+    /// subject of the kit's operations (`agent`, `prop_instance`, `player`: `agent_*`, `prop_instance_*`).
+    fn is_kind(&self, word: &str) -> bool {
+        self.table_of_kind(word).is_some() || self.loop_op_of_kind(word).is_some() || {
+            let prefix = format!("{word}_");
+            self.atlas.ops.iter().any(|op| op.name.starts_with(&prefix))
+        }
+    }
+
+    /// The atlas table whose entries are objects of `kind` (`troop` → `troops`).
+    fn table_of_kind(&self, kind: &str) -> Option<&'a uw_atlas::Table> {
+        let atlas = self.atlas;
+        atlas.tables.iter().find(|(name, table)| table.ref_tag.is_some() && singular(name) == kind).map(|(_, table)| table)
+    }
+
+    /// The kit's loop over every object of `kind` (`agent` → `try_for_agents`): read from the operation names,
+    /// never a hand list.
+    fn loop_op_of_kind(&self, kind: &str) -> Option<String> {
+        self.atlas.ops.iter().find_map(|op| {
+            let plural = op.name.strip_prefix("try_for_")?;
+            (!plural.starts_with("range") && singular(plural) == kind).then(|| op.name.clone())
+        })
+    }
+
+    /// The kind of object an expression gives, when the compiler knows it: a kit thing (`party.town_6`) or a
+    /// local that holds an object.
+    fn expr_kind(&self, e: &Expr) -> Option<String> {
+        let Expr::Path(path) = e else { return None };
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        match parts.as_slice() {
+            [name] => self.local_kind(name),
+            [kind, _] if self.record_ref(&parts).is_some() => Some(kind.clone()),
+            _ => None,
+        }
+    }
+
+    /// The object path as kind words for matching the vocabulary: a local holding an object stands for its kind
+    /// (`a` of `for a in agent` → `agent`), so `a.hit_points` finds `agent.hit_points`.
+    fn kind_words(&self, object: &[String]) -> Vec<String> {
+        if let [name] = object {
+            if let Some(kind) = self.local_kind(name) {
+                return vec![kind];
+            }
+        }
+        object.to_vec()
+    }
+
+    /// Opens the loop of a `for` and returns the kind of object its variable holds (`None` for a number).
+    /// - `lo..hi` (or `(lo, hi)`): whole numbers from lo up to hi, hi excluded; the variable is a UW number.
+    /// - a kind of engine object (`agent`, `party`, `player`, `prop_instance`): the kit's `try_for_<kind>s`,
+    ///   with that operation's optional parameters written as call arguments (`prop_instance(scene_prop.x)`).
+    /// - a kind of kit thing (`troop`, `item`, `faction`, …): every entry of its table, by id.
+    fn for_head(&mut self, local: &str, iter: &Expr, span: Span) -> Result<Option<String>, Error> {
+        if let Expr::Tuple { items, .. } = iter {
+            if items.len() == 2 {
+                let lo = self.expr(&items[0])?;
+                let lo = self.to_engine(lo, span)?;
+                let hi = self.expr(&items[1])?;
+                let hi = self.to_engine(hi, span)?;
+                // (try_for_range,<destination>,<lower bound>,<upper bound>), upper exclusive. The engine counts in
+                // whole numbers; the variable is a UW number (thousandths) like every other.
+                let counter = format!("{local}_n");
+                self.emit("try_for_range", vec![Arg::Local(counter.clone()), lo, hi], span)?;
+                self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter), Arg::Int(1000)], span)?;
+                return Ok(None);
+            }
+        }
+        let (kind, args) = match iter {
+            Expr::Path(path) if path.parts.len() == 1 => (&path.parts[0], &[][..]),
+            Expr::Call(call) if call.callee.parts.len() == 1 => (&call.callee.parts[0], call.args.as_slice()),
+            other => return Err(self.error(other.span(), FOR_HELP)),
+        };
+        if self.local(&kind.text).is_some() || self.var_target(std::slice::from_ref(&kind.text)).is_some() {
+            return Err(self.error(kind.span, FOR_HELP));
+        }
+        if let Some(op) = self.loop_op_of_kind(&kind.text) {
+            let mut op_args = vec![Arg::Local(local.to_owned())];
+            for arg in args {
+                let value = match arg {
+                    Expr::Path(path) => self.value_path_in(path, true)?,
+                    other => {
+                        let value = self.expr(other)?;
+                        self.to_engine(value, span)?
+                    }
+                };
+                op_args.push(value);
+            }
+            self.emit(&op, op_args, span)?;
+            return Ok(Some(kind.text.clone()));
+        }
+        if let Some(table) = self.table_of_kind(&kind.text) {
+            if !args.is_empty() {
+                return Err(self.error(span, &format!("`for … in {}` takes no arguments", kind.text)));
+            }
+            let count = table.entries.len() as i64;
+            self.emit("try_for_range", vec![Arg::Local(local.to_owned()), Arg::Int(0), Arg::Int(count)], span)?;
+            return Ok(Some(kind.text.clone()));
+        }
+        Err(self.error(kind.span, &format!("'{}' is not a kind of object. {FOR_HELP}", kind.text)))
     }
 
     /// The field a path names: `(kind, slot, range)`. The last part is the field name and its kind must end
     /// the object, so `player.agent.stamina` is the stamina of the player's agent.
     fn field_target(&self, parts: &[String]) -> Option<(String, i64, Option<(i64, i64)>)> {
         let last = parts.last()?;
-        let object = &parts[..parts.len() - 1];
+        let object = &self.kind_words(&parts[..parts.len() - 1]);
         let mut found = None;
         for ((kind, name), field) in &self.fields {
             if name != last || !object.last().is_some_and(|tail| tail == kind) {
@@ -1550,6 +1666,12 @@ impl<'a> Ctx<'a> {
     fn value_path_lang(&mut self, path: &Path, raw: bool) -> Result<Scaled, Error> {
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         let span = path.span;
+        if let [name] = parts.as_slice() {
+            if let (Some(local), Some(_)) = (self.local(name), self.local_kind(name)) {
+                // An object (`a` of `for a in agent`): the engine's id, as it is.
+                return Ok(Scaled::Engine(Arg::Local(local)));
+            }
+        }
         if let Some(var) = self.var_target(&parts) {
             return Ok(Scaled::Lang(match var {
                 Var::Local(name) => Arg::Local(name),
@@ -2009,7 +2131,7 @@ impl<'a> Ctx<'a> {
     /// (`player.agent.speed` matches `agent.speed`). A longer pattern wins.
     fn find_property(&self, parts: &[String], arity: Option<usize>) -> Option<Hit> {
         let last = parts.last()?;
-        let object = &parts[..parts.len() - 1];
+        let object = &self.kind_words(&parts[..parts.len() - 1]);
         let mut best: Option<(usize, usize)> = None;
         for (index, prop) in self.data.properties.iter().enumerate() {
             let pattern: Vec<&str> = prop.path.split('.').collect();
@@ -2168,6 +2290,9 @@ fn block_returns_value(body: &Block) -> bool {
         _ => false,
     })
 }
+
+const FOR_HELP: &str =
+    "`for` goes over a range (`for i in 0..10`) or every object of a kind (`for a in agent`, `for t in troop`), filtered with `where`";
 
 /// The kind word of an atlas table: its singular (`parties` → `party`, `meshes` → `mesh`, `troops` → `troop`).
 pub fn singular(table: &str) -> String {

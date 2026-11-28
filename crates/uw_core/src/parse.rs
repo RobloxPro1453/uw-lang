@@ -48,6 +48,7 @@ fn describe(tok: &Tok) -> String {
         Tok::LParen => "'('".into(),
         Tok::RParen => "')'".into(),
         Tok::Comma => "','".into(),
+        Tok::Colon => "':'".into(),
         Tok::Dot => "'.'".into(),
         Tok::DotDot => "'..'".into(),
         Tok::Assign => "'='".into(),
@@ -339,16 +340,23 @@ impl<'a> Parser<'a> {
         Ok(VarDecl { kind, name, init, range, cooldown, span: join(start, end) })
     }
 
-    /// `fn NAME (NAME, …) { … }`
+    /// `fn NAME (NAME (":" KIND)?, …) { … }`
     fn fn_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let name = self.ident("a function name")?;
         self.expect(Tok::LParen, "'('")?;
         let mut params = Vec::new();
+        let mut param_kinds = Vec::new();
         self.skip_newlines();
         if !self.at(&Tok::RParen) {
             loop {
                 params.push(self.ident("a parameter name")?);
+                if self.at(&Tok::Colon) {
+                    self.bump();
+                    param_kinds.push(Some(self.ident("a kind after ':' (agent, troop, party, …)")?));
+                } else {
+                    param_kinds.push(None);
+                }
                 self.skip_newlines();
                 if self.at(&Tok::Comma) {
                     self.bump();
@@ -361,7 +369,7 @@ impl<'a> Parser<'a> {
         let close = self.expect(Tok::RParen, "')'")?;
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close.span);
-        Ok(Item::Fn { name, params, body, span: join(start, end) })
+        Ok(Item::Fn { name, params, param_kinds, body, span: join(start, end) })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`
@@ -549,7 +557,14 @@ impl<'a> Parser<'a> {
             return Err(());
         }
         self.bump();
-        let iter = self.expr()?;
+        let mut iter = self.expr()?;
+        if self.at(&Tok::DotDot) {
+            // `for i in lo..hi`: the same range as the tuple form `(lo, hi)`, upper bound excluded.
+            self.bump();
+            let hi = self.expr()?;
+            let span = join(iter.span(), hi.span());
+            iter = Expr::Tuple { items: vec![iter, hi], span };
+        }
         let filter = if self.at_word("where") {
             self.bump();
             Some(self.expr()?)

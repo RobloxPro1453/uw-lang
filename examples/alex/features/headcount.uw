@@ -1,0 +1,23 @@
+// features/headcount.uw — who is still standing: every living person in the scene, friend or foe.
+// No context word: `agent` is every agent there is, filtered with `where`; "person" and "friend" are the
+// kit's own words (agent.is_human, agent.is_ally), and the counting is this file's code.
+var friends = 0
+var foes = 0
+
+every 1 second {
+    friends = 0
+    foes = 0
+    for a in agent where a.is_alive and a.is_human {
+        if a.is_ally {
+            friends += 1
+        } else {
+            foes += 1
+        }
+    }
+}
+
+ui.text headcount {
+    label    = "Friends: {friends}   Foes: {foes}"
+    position = top_left
+    color    = #E8D9A0
+}

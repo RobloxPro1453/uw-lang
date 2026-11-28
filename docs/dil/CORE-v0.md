@@ -31,7 +31,8 @@ var        := "var" target ("=" expr)? ("in" expr ".." expr)?
 target     := NAME                      // feature variable (saved with the game)
             | KIND "." NAME             // field on every object of a kind: agent, troop, party, town,
                                         // castle, village, faction, item, player
-fn         := "fn" NAME "(" (NAME ("," NAME)*)? ")" block
+fn         := "fn" NAME "(" (param ("," param)*)? ")" block
+param      := NAME (":" KIND)?                  // fn heal(a: agent): `a` takes the agent words
 on         := "on" path ("(" NAME ")")? ("when" expr)? block      // event; optional bound object
 while      := "while" "in" path block                              // continuous while a context is on
             | "while" expr block ("otherwise" block)?              // continuous state (in missions)
@@ -42,7 +43,7 @@ stmt       := "let" NAME "=" expr
             | place ("=" | "+=" | "-=" | "*=" | "/=") expr
             | call
             | "if" expr block ("else" (block | if-stmt))?
-            | "for" NAME "in" expr ("where" expr)? block
+            | "for" NAME "in" (expr ".." expr | KIND ("(" args ")")? | "(" expr "," expr ")") ("where" expr)? block
             | "return" expr?
             | "after" duration ("as" NAME)? block                   // once, that long from now
             | "cancel" NAME                                         // a pending `after … as NAME` won't run
@@ -106,6 +107,17 @@ path       := NAME ("." NAME)*
   (`teleport`, `disable(native.*)`, `cooldown`) are explicitly forbidden.
   Meanings such as "is moving" and every threshold are the modder's code:
   `while key.held(alt) and player.agent.speed > 0.5 { … }`.
+- **Values have kinds** (core council, `docs/meclis/cekirdek/KARAR.md`). A value is a number, a text, a yes/no or
+  an object of a kind: the singular of an atlas table (`troop`, `party`, `item`, `faction`) or the subject of kit
+  operations (`agent`, `prop_instance`, `player`). A property or field is found from the value's kind, not from the
+  words of the path: `a.hit_points` is `agent.hit_points` when `a` holds an agent. Kinds come from kit things
+  (`party.town_6`), `for` variables, typed parameters (`fn heal(a: agent)`) and `let` from a value of known kind.
+  An object local holds the engine's id as it is (never thousandths).
+- **`for`**. One rule, no context words: a kind's name is every object of that kind, filtered with `where`.
+  `for a in agent where a.is_alive { … }` uses the kit's loop for that kind (`try_for_<kind>s`, read from the
+  operation names; its optional parameters are written as arguments, `for p in prop_instance(scene_prop.x)`);
+  `for t in troop` goes over every id of the kind's table (the atlas count). `for i in 0..10` counts whole numbers,
+  10 excluded, and `i` is a UW number. `mission.agents`-style words do not exist (error with the rule).
 - **Kit things** (D4b). A thing of the kit is written `<kind>.<kit name>`: `troop.player`, `party.town_6`
   (Praven), `scene.town_6_center`, `mission_template.town_center`, `menu.start_game_0`. The kind is the
   singular of the atlas table (`parties` → `party`), the name is the entry's name in the kit; the atlas must

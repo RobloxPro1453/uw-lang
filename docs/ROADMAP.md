@@ -51,6 +51,13 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
     kullanıcı `fn` çağrıları açıldı, parametreli `get`/`cond`/sabit-nokta kit şekilleriyle ulaşılabilir işlem **901/1060 (%85,0)**
     (`lowered 515/515`) ve `uw view` Native okunabilirliği **%21,8** (`18.576/85.308`) oldu.
 - [ ] **D5** Sabit kapasiteli liste + `"{ifade}"` metin (yazmaçlar gizli) + bir M3 çevirisi.
+  Sıra artık Çekirdek Dil Meclisi'nin (`docs/meclis/cekirdek/KARAR.md` > S6) dilimleriyle:
+  - [x] Dilim 1 (2026-11-28): türlü değerler (özellik türe göre çözülür), `for a in agent` / `for t in troop` (tür adı =
+    bütün nesneleri, `where` süzgeci), `for i in 0..10`, `fn f(a: agent)`. Sınav: `examples/alex/features/headcount.uw`.
+  - [ ] Dilim 2: `player` tek nesne (`player.stamina`, `player.gold`), canlı `let`.
+  - [ ] Dilim 3: liste (gizli depo + nesne slot bloğu), sıralama sınavı.
+  - [ ] Dilim 4: ilişki koleksiyonları (partideki askerler, envanter), envanter sınavı.
+  - [ ] Dilim 5: metin değişkeni + veriden ekran, hesap makinesi sınavı. Dilim 6: kayıt + ızgara, tablo sınavı.
 - [ ] **D6** `event`/`emit` + `screen` (ekran başına presentation) + bir ayar ekranının M3 çevirisi.
 - [ ] **D7** `class` + `import` (`main.uw` + konu dosyaları).
 - [ ] **D8a (öne alındı, 2026-11-22, sahibi kararı Claude'a bıraktı):** Native'in salt-okunur UW görünümü, D5'ten önce.
@@ -78,6 +85,7 @@ genel olanak olarak (kitten ya da genel dil kavramı) eklenir ve madde yeniden d
 Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, siler, değiştirir.
 
 - [ ] Alex: ad, sabit yüz, Praven'de başlama, stamina çubuğu, Alt ile koşma (dururken yok, bitince dinlenme)
+- [ ] Savaş sayacı: sahnede ayakta kalan dost ve düşman sayısı ekranda (`features/headcount.uw`; derlendi, oyunda denenecek)
 - [ ] Gizlilik: eğilince görülme mesafesi düşer, görülünce uyarı
 - [ ] Ağaç kesme: sahnedeki ağaca vurunca odun kazanılır, ağaç devrilir
 - [ ] Kamp kurma: haritada menüden kamp, dinlenme ve saat ilerlemesi

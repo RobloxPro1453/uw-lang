@@ -32,6 +32,8 @@ pub enum Tok {
     LParen,
     RParen,
     Comma,
+    /// `:` before a kind (`a: agent`).
+    Colon,
     Dot,
     DotDot,
     Assign,
@@ -174,6 +176,7 @@ impl<'a> Lexer<'a> {
             '(' => Tok::LParen,
             ')' => Tok::RParen,
             ',' => Tok::Comma,
+            ':' => Tok::Colon,
             '.' if rest.starts_with("..") => Tok::DotDot,
             '.' => Tok::Dot,
             '=' if rest.starts_with("==") => Tok::EqEq,

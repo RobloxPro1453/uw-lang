@@ -20,7 +20,8 @@ pub struct File {
 pub enum Item {
     Const { name: Ident, value: Expr, span: Span },
     Var(VarDecl),
-    Fn { name: Ident, params: Vec<Ident>, body: Block, span: Span },
+    /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.
+    Fn { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, body: Block, span: Span },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
     On { event: Path, bound: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
     /// `while in <context> { … }`
@@ -84,6 +85,8 @@ pub enum Stmt {
     Assign { place: Path, op: AssignOp, value: Expr, span: Span },
     Call(Call),
     If { cond: Expr, then: Block, otherwise: Option<Block>, span: Span },
+    /// `for x in <what> (where <cond>)? { … }`. `<what>` is a range (`0..10`, kept as a two-item tuple) or a kind
+    /// (`agent`, `troop`, `prop_instance(scene_prop.x)`): every object of that kind.
     For { var: Ident, iter: Expr, filter: Option<Expr>, body: Block, span: Span },
     Return { value: Option<Expr>, span: Span },
     /// `after <duration> (as NAME)? { … }`: runs the block once, that long from now.
