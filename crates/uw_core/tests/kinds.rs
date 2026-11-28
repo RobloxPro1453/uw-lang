@@ -121,3 +121,22 @@ fn a_number_local_is_not_an_object() {
     let err = lower_err(&[("x", "fn f() {\n  let n = 3\n  let h = n.hit_points\n}\n")]);
     assert!(!err.is_empty());
 }
+
+#[test]
+fn a_getter_named_after_a_kind_gives_that_kind() {
+    // `agent.troop_id` gives a troop: chained (`a.troop_id.gold`) or kept (`let t = a.troop_id`), it takes troop
+    // words, and the id is never ×1000.
+    let lowered = lower_ok(&[(
+        "k",
+        "fn wealth() {\n  let g = 0\n  for a in agent {\n    g += a.troop_id.gold\n    let t = a.troop_id\n    g += t.gold\n  }\n  return g\n}\n",
+    )]);
+    let ops = script(&lowered, "wealth");
+    let ids: Vec<&Op> = ops.iter().filter(|o| o.name == "agent_get_troop_id").collect();
+    assert_eq!(ids.len(), 2, "{ops:?}");
+    for id in &ids {
+        let dest = &id.args[0];
+        assert!(!ops.iter().any(|o| o.name == "val_mul" && o.args.first() == Some(dest)), "an id is not ×1000: {ops:?}");
+    }
+    assert_eq!(ops.iter().filter(|o| o.name == "store_troop_gold").count(), 2);
+    assert!(ops.iter().any(|o| o.name == "store_troop_gold" && o.args[1] == Arg::Local(":t".to_owned())));
+}

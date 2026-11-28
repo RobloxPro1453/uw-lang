@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Kit getters named after a kind give an object of it: `a.troop_id.name`, `let t = a.troop_id`.
+
 - The player is one object: `player.stamina`, `player.gold`, `player.add_item(…)` go to the side of the hero that has the word (body, troop or main party); ambiguous words name both explicit forms. `player.name` sets the troop's and the main party's name.
 - Fix: fields on kit things (`troop.player.mark`) were not found.
 

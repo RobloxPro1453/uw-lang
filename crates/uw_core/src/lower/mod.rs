@@ -2161,6 +2161,9 @@ impl<'a> Ctx<'a> {
             _ => return None,
         };
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(kind) = self.getter_kind(&parts) {
+            return Some(kind);
+        }
         match parts.as_slice() {
             [name] if self.local(name).is_some() => self.local_kind(name),
             [name] if self.screens.contains_key(&(self.feature.clone(), name.clone())) => Some("presentation".to_owned()),
@@ -2168,6 +2171,22 @@ impl<'a> Ctx<'a> {
             [kind, _] if self.record_ref(&parts).is_some() => Some(kind.clone()),
             _ => None,
         }
+    }
+
+    /// The kind of object a kit getter gives, read from its word: `agent.troop_id` gives a `troop`, `x.<kind>_no` a
+    /// `<kind>` (the kit names an id after its kind). `None` for a number.
+    fn getter_kind(&self, parts: &[String]) -> Option<String> {
+        if parts.len() < 2 || (parts.len() == 2 && self.record_ref(parts).is_some()) {
+            return None;
+        }
+        let word = parts.last()?;
+        let kind = word.strip_suffix("_id").or_else(|| word.strip_suffix("_no"))?;
+        if !self.is_kind(kind) {
+            return None;
+        }
+        let hit = self.find_property(parts, None)?;
+        let prop = &self.data.properties[hit.prop];
+        (prop.kit && !prop.get.is_empty() && !prop.vector).then(|| kind.to_owned())
     }
 
     /// The object path as kind words for matching the vocabulary: a local holding an object stands for its kind
@@ -2190,6 +2209,10 @@ impl<'a> Ctx<'a> {
         // A kit thing (`troop.player`) is an object of its kind: `troop.player.mark` is the troop field `mark`.
         if object.len() == 2 && self.record_ref(object).is_some() {
             return vec![object[0].clone()];
+        }
+        // A getter that gives an object (`a.troop_id`): `a.troop_id.name` is the troop's name.
+        if let Some(kind) = self.getter_kind(object) {
+            return vec![kind];
         }
         object.to_vec()
     }
@@ -2484,8 +2507,8 @@ impl<'a> Ctx<'a> {
             let dest = self.dest_for(&prop);
             let subst = Subst { object: Some(path), value: Some(dest.clone()), args: Vec::new() };
             self.emit_steps(&prop.get, &subst, span)?;
-            if prop.unit.as_deref() == Some("int") && !raw {
-                // The engine's whole units → the language's thousandths.
+            if prop.unit.as_deref() == Some("int") && !raw && self.getter_kind(&parts).is_none() {
+                // The engine's whole units → the language's thousandths (an object's id stays as it is).
                 self.emit("val_mul", vec![dest.clone(), Arg::Int(1000)], span)?;
                 return Ok(Scaled::Lang(dest));
             }
