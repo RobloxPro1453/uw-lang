@@ -1,4 +1,4 @@
-773
+782
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -772,3 +772,12 @@ qstr_{s67}___x{reg53} {s67}___x{reg53}
 qstr_Go!_Pass_the_three_f Go!_Pass_the_three_flags_in_order.
 qstr_Finished_in_{reg57}_ Finished_in_{reg57}_seconds!
 qstr_Flag_{reg58}_of_3 Flag_{reg58}_of_3
+qstr_{s66} {s66}
+qstr_You_look_like_someon You_look_like_someone_who_could_use_a_guide._Praven_is_dangerous_at_night.
+qstr_Lead_the_way. Lead_the_way.
+qstr_I_can_manage_alone. I_can_manage_alone.
+qstr_Good._Keep_your_purs Good._Keep_your_purse_close_and_your_sword_closer.
+qstr_Thank_you. Thank_you.
+qstr_Goodbye. Goodbye.
+qstr_Suit_yourself._You_k Suit_yourself._You_know_where_to_find_me.
+qstr_Wait_come_back! Wait,_come_back!

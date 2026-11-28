@@ -108,7 +108,7 @@ Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, sile
 - [ ] Ağaç kesme: sahnedeki ağaca vurunca odun kazanılır, ağaç devrilir
 - [ ] Kamp kurma: haritada menüden kamp, dinlenme ve saat ilerlemesi (2026-11-29: `features/camp.uw` derlendi, oyunda denenecek)
 - [ ] Bina yapma: köyde kaynakla bina, kayıtta kalır (2026-11-29: `features/mill.uw` derlendi, oyunda denenecek)
-- [ ] VN tarzı diyalog ekranı: portre, isim, metin, seçenekler
+- [ ] VN tarzı diyalog ekranı: portre, isim, metin, seçenekler (2026-11-29: `features/story.uw` derleyiciye dokunmadan yazıldı ve derlendi, oyunda denenecek)
 - [ ] Sinematik: kamera yolu + yazı, sonra oyuna dönüş (2026-11-29: `features/cinema.uw` derlendi, oyunda denenecek)
 - [ ] At yarışı: parkur, süre, sıralama ekranı (2026-11-29: `features/race.uw` derlendi, oyunda denenecek)
 - [ ] Bir Native diyaloğunu koşula bağlı ezmek (ilişki 10'u geçince "dostum")

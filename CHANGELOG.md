@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Exam `features/story.uw` (numpad 6): a visual-novel talk screen with the kit's portrait overlay, the speaker's name, a line and two choices that branch; written with no new compiler word.
 - `rows[i].position = (…)`: a property of a list element is set directly (the list needs a kind: `list[5] of ui`).
 - A position local reads its axes: `p.x`, `p.y`, `p.z` in metres. Exam `features/race.uw` (numpad 4 / numpad 5): three flags spawn 30 m apart ahead of you, pass them in order, your time goes into the five best kept in the save, and a ranking screen shows them.
 - Positions as names: `let p = player.agent.position` (or `let p = (0.5, 0.25)`) names the position, and the kit's position words take it (`pos.move_y(p, -800)`, `mission.cam_set_position(p)`, `b.position = p`). Exam `features/cinema.uw` (numpad 3): the camera rises behind you and glides forward under a chapter title.
