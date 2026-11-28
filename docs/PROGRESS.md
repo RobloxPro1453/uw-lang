@@ -19,6 +19,11 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
 
+## 2026-11-28 akşam · Genel yapı taşları uçtan uca: liste, ekran+olay, görev olayları, std, tek nesne (Claude, /loop)
+Dil: liste (`list[N]`, `of <tür>`, kayıtlı slot bloğu), `screen` (presentation + kitin `ti_on_presentation_*` olayları + kayıt alanları), `on mission.<olay>` (bütün `ti_on_*`, `when` = tetik koşulu), UW ile yazılmış std (`ui.panel`), `fn f(): ui`, `(x, y)` konum, `player` tek nesne, getter sonuç türü (`<tür>_id`), canlı üst düzey `let`, Türkçe "did you mean" (`kit-meta/aciklama`). Kit kuralı düzeltmeleri: sonuç yazan function/method değerdir, başka şeyi alan fonksiyon/koşul argümandır; `uw` kendini güncelliyor (staging + takas).
+Ölçü: `uw coverage` erişilebilir işlem **927 → 1013/1060 (%95,6)**, `lowered 610/610`; çalışma alanı **616 test geçti, 0 hata**. Sınav programları (hepsi gerçek kitle derlendi, derleyicide sınava özel kelime yok): sayaç (oyunda geçti), sıralama, hesap makinesi + Excel (sahibi denedi: arka plan ve Esc eksikti → dile genel olarak eklendi), telefon, düşen bildirimi, envanter.
+Açık: metin değişkeni (Native s0..s67'yi neredeyse tamamen kullanıyor; kalıcı metin depolama kararı gerekiyor), oyunda deneme kuyruğu CHECKUP'ta. Sıradaki: DEVIR.
+
 ## 2026-11-28 · Çekirdek Dil Meclisi + dilim 1: türlü değerler ve tür üzerinden `for` (Claude, tur 15)
 Meclis `docs/meclis/cekirdek/KARAR.md`: P0 kapsatma ilkesi (sahibinin "her şeyi kapsatırız" sözü girdi), türlü değerler, tür adı = bütün nesneleri; `mission.agents` tarzı kelimeler reddedildi; dilim sırası S6.
 Kod: yereller tür taşıyor, özellik/alan türe göre çözülüyor; `for a in agent where …` (kitin `try_for_*` adından), `for t in troop` (atlas sayısı), `for i in 0..10` (eski bin kat sayma hatası düzeltildi), `fn f(a: agent)`. Dile eklenen özel kelime: yok.

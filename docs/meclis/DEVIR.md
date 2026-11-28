@@ -1,53 +1,65 @@
-# Devir (`2026-11-28`, tur 15)
+# Devir (`2026-11-28` akşam, tur 15 + /loop)
 
-> **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.**
-> UW ne "küçük Native yamacısı" ne de "hazır mekanik/özellik paketi"dir. Derleyiciye asla mekaniğe özgü kelime (`sprint`, `stealth`, `cooldown`, `teleport` vb.) eklenmez; yalnız evrensel dil yapı taşları ve kitten gelen motor kelimeleri eklenir.
+> **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
+> eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. **Sahibinin sözü (2026-11-28):** "testleri
+> değil derleyiciyi fixliyoruz" — bir sınav programı eksik gösterirse eksik dile **genel kural** olarak eklenir, sınava
+> özel kod yazılmaz. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0, `cekirdek/KARAR.md`).
 
-## ÖNCE BUNU OKU
+## Çalışma düzeni
 
-1. **Çalışma düzeni (sahibi, 2026-11-28):** ölçü = dil sınavı (UW ile yazılıp oyunda çalışan gerçek program); her oturum
-   bir yapı taşını uçtan uca bitirir; belge diyeti sert; bağlam ~250k'yı geçince yeni oturum. Kodu yalnız Claude yazar
-   (DeepSeek yok), haftalık kota haftaya yayılır. Ayrıntı: `.evrim/otonom/KARARNAMELER.md` (2026-11-28 kayıtları).
-2. **Çekirdek Dil Meclisi toplandı:** [cekirdek/KARAR.md](cekirdek/KARAR.md). Özü:
-   - **P0 kapsatma ilkesi** (sahibinin sözünden: "her şeyi kapsayamayız, her şeyi kapsatırız"): N özel kelime yerine tek
-     genel kural. `mission.agents`, `troop.agent` gibi bağlama özel kelimeler **reddedildi**.
-   - **Türlü değerler:** her değerin türü var; özellik/alan türe göre çözülür (`a.hit_points`, `a` bir agent ise).
-   - **Tür adı = o türün bütün nesneleri:** `for a in agent where a.is_alive`, `for t in troop`.
-   - Sahibinin önerileri girdi olarak alınır, olduğu gibi uygulanmaz ve yok da sayılmaz.
+- Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum.
+- Sahibi bu akşam `/loop` ile 5 saatlik pencerenin %85'ine kadar çalışmaya izin verdi (haftalık tempo kancası uyarı verdi;
+  sahibinin açık sözü geçerli sayıldı). Haftalık kullanım akşam itibarıyla ~%26.
+- PATH'teki `uw` artık kendini güncelliyor (`crates/uw_cli/src/self_update.rs`: kaynak exe'den yeniyse
+  `target/uw-self-update`'e kurar, takas eder, eskiyi geri koyabilir). Sahibine `cargo install` söyleme.
 
-## Bu oturumda biten (dilim 1)
+## Bugün dile giren genel yapı taşları (hepsi testli, push edildi)
 
-- `uw_core`: yereller türlerini taşıyor (`Local { name, kind }`); `find_property`/`field_target` nesne yolunu türe
-  çeviriyor (`kind_words`). `for` üç biçim: `0..10` (tam sayı sayar, değişken UW sayısı; eski bin kat hata düzeltildi),
-  motor nesnesi (kitin `try_for_<çoğul>` adından çıkarılır), kit tablosu (atlas sayısıyla `try_for_range`).
-  `fn f(a: agent)` tür yazımı (`:` jetonu). Testler: `crates/uw_core/tests/kinds.rs` (11).
-- Sınav: `examples/alex/features/headcount.uw` (savaşta dost/düşman sayacı) gerçek kitle derlendi; oyun deneyi CHECKUP'ta.
-- Testler: çalışma alanı **589 geçti, 0 hata** (+11).
-- Önceki ölçüler (bu oturumda yeniden ölçülmedi): `uw coverage` 927/1060 (%87,5, 2026-11-28), `uw view` %21,8 (2026-11-25).
-  Tam teknik yol haritası: [docs/dil/DIL_TAMAMLAMA_TEFTISI.md](../dil/DIL_TAMAMLAMA_TEFTISI.md).
+| Yapı | Örnek | Not |
+|---|---|---|
+| Türlü değerler | `a.hit_points` (a: agent) | özellik türe göre çözülür |
+| Tür üzerinden `for` | `for a in agent where …`, `for t in troop`, `for i in 0..10` | kitin `try_for_*` adından |
+| Liste | `var cells: list[16]`, `list[4] of ui`, `cells[i]`, `.length` | `slots.lock`'ta blok, kayıtla saklanır |
+| Ekran | `screen s { background_mesh = … on load {…} on event_state_change(o) {…} }`, `s.start()` | presentation; HUD bekler |
+| Konum | `b.position = (0.5, 0.3)` | kitin her konum parametresi |
+| Görev olayları | `on mission.agent_hit(a: agent) when … {}` | bütün `ti_on_*`; `when` tetik koşulu |
+| Standart kütüphane | `ui.panel(x1, y1, x2, y2)` | `crates/uw_core/std/*.uw`, UW ile yazılı |
+| Tek nesne | `player.stamina`, `player.gold`, `player.name` | beden/birlik/parti; çakışmada hata |
+| Sonuç türü | `a.troop_id.name`, `player.stack_get_troop_id(i)` | `<tür>_id` kelimesinden |
+| Canlı ad | üst düzey `let gold = player.gold` | her okunuşta yeniden |
+| Türkçe öneri | "did you mean `agent.hit_points`? (Karakterin can puanını okur…)" | `kit-meta/aciklama` |
 
-- **PATH'teki `uw` artık kendini güncelliyor** (`crates/uw_cli/src/self_update.rs`). Sahibi sayacı oyunda göremedi; kök
-  neden: `~/.cargo/bin/uw.exe` 12:51 tarihliydi, yeni derleyici kodunu hiç almamıştı. Şimdi her açılışta kaynak
-  (`crates/**.rs`, manifestler, `kit-meta/`) exe'den yeniyse `cargo install` ile kendini kurup aynı komutu yeni sürümle
-  çalıştırıyor (denendi: 13 sn güncelleme, sonraki açılış 37 ms). Alex bu `uw` ile oyuna kuruldu; sayaç oyunda denenecek.
+Ölçü: `uw coverage` **1013/1060 (%95,6)** erişilebilir işlem (sabah 927); testler **616 geçti, 0 hata**.
 
-## Sıradaki: sahibinin sözü "ilerlemeyi görmek istiyorum", sınırsız genel dil
+## Sınav programları (`examples/alex/features/`, hepsi gerçek kitle derlendi)
 
-Sahibinin örnekleri (menüde Excel, savaşta elde telefon) yalnız örnektir; ölçü, bunların **özel kelime eklemeden** genel
-yapı taşlarıyla yazılabilmesi (Python'da fizik motoru yok, ama yazılabilir). Yeni meclis gerekmedi; sıra
-`docs/ROADMAP.md` > D5 dilim 2-6. **Sıradaki oturum dilim 2'yi (bellek: liste) uçtan uca bitirir:**
-1. Global liste nerede yaşar? Seçenek C (KARAR S1): derleyicinin gizli deposu. Önce kanıt: çekirdek derleme kit
-   tablosuna kayıt (gizli troop) ekleyebiliyor mu (`crates/uw_cli/src/build_project.rs`, overlay yazımı)? Ekleyemiyorsa
-   en güvenli depo: var olan bir kayıtta kitin kullanmadığı slotlar (`slots.lock` ile), ya da global değişken
-   dizisi (`$uw_f_cells_0..63`, `try_for_range` içinde dizinle erişilemez: bu yüzden slot deposu tercih).
-2. Sözdizimi: `var cells: list[64]`, `cells[i]`, `cells[i] = v`, `cells.length` (kelime kitten değil: dil kavramı),
-   `for x in cells`. Lexer'a `[`/`]`.
-3. Testler + sınav programı (10 sayıyı sırala, ekranda göster) + Alex'e ek + `uw build examples/alex`.
+headcount (oyunda geçti) · sort (J) · calc (K) · sheet (U, sahibinin seçtiği tuş) · phone (P) · killfeed · roster (R).
+Oyun deneyi adımları `docs/CHECKUP.md` "Elle bakılacak" en üstte. **Önemli deney:** ekran açıkken Esc'nin oyunun
+duraklatma menüsünü açmadan yalnız ekranı kapatıp kapatmadığı (`ti_escape_pressed` [HİPOTEZ], `docs/KNOWLEDGE.md`).
+
+## Sıradaki (önem sırasıyla)
+
+1. **Sahibinin deney sonuçlarını işle** (CHECKUP): Esc, arka plan, X, sıralama, Excel kaydı, telefon, envanter.
+   Bir şey çalışmazsa kök nedeni derleyicide bul (sınavı yamama).
+2. **Metin değeri (dilim 4) — önce karar:** ölçüm: Native `module_*.py` s0..s67'nin neredeyse hepsini kullanıyor (yalnız
+   s27-29, s36-37 boş). Kalıcı metin için seçenekler: nesne adları (`troop_set_name` kayıtla saklanır) üzerinde gizli
+   depo, oturumluk register halkası, ya da ikisi. Kısa meclis (KARAR S2) gerekir; sonra `var title: text`, metin
+   parametresi, `==`.
+3. **`kit-meta/aciklama` daha çok kullanılsın:** şimdilik yalnız hata önerisinde. Sıradakiler: `uw words`/editör ipucunda
+   Türkçe açıklama; olay parametrelerinin anlamı (bound türü otomatik), Native görünümünde açıklama.
+4. **Sahibinin mekanik sınavları** (ROADMAP "SINAV LİSTESİ", 1/11): gizlilik, ağaç kesme, kamp, bina, VN diyalog,
+   sinematik, at yarışı… Her biri yalnız UW ile yazılır; eksik çıkan şey genel kural olarak eklenir.
+5. Küçük açıklar: `player.X` önerisi `agent.X` diye yazıyor (`player.X` göstermeli); `uw coverage` kit kelime sayısı
+   621 → 610 düştü (method → değer kuralı sonrası 11 kelime atlanıyor; erişilebilir işlem değişmedi, bakılmalı).
 
 ## Haftanın Tuzakları
 
-- `crates/uw_core/src/lower/*.rs` içinde yorum satırında bile `"speed_modifier"`, `"troop_set_name"`, `"get_player_agent_no"`, `"key_is_down"`, `"trp_player"` geçemez (`lower_core.rs` bekçi testi yakalar).
-- Sayılar `uw_core` içinde binde birlik sabit noktadır (`×1000`); **nesne tutan yerel ise id'yi olduğu gibi taşır** (`Scaled::Engine`). Yeni bir değer kaynağı eklerken hangisi olduğunu test edin.
-- Aynı adlı iç içe yereller aynı Native yereli (`:a`) paylaşır (eskiden beri); tür kapsamla geri gelir ama değer gelmez.
-- HUD'da değer üreten her şey `load` ve `run` bloklarına ayrı ayrı yazılmalı (`ui.rs` `begin_block`/`end_block`).
-- Warband `.sav` uyumluluğu için `slots.lock` numaraları asla küçülmez.
+- `crates/uw_core/src/lower/*.rs` içinde yorumda bile `"speed_modifier"`, `"troop_set_name"`, `"get_player_agent_no"`,
+  `"key_is_down"`, `"trp_player"` geçemez (`lower_core.rs` bekçi testi).
+- Sayılar binde birlik (`×1000`); **nesne tutan değer id'yi olduğu gibi taşır** (`Scaled::Engine`). Yeni değer kaynağı
+  eklerken hangisi olduğunu test et (`call_kind`, `getter_kind`, `expr_kind`).
+- Motor aynı anda tek presentation gösterir; görev tetiklerinde koşul ve gövde ayrı çalışır (her biri tetik değerini
+  kendisi okur).
+- Std dosyası her derlemeye girer; kullanılmayan fonksiyon atılır, kitin kuramadığı std fonksiyonu yalnız çağrılırsa hata.
+- PowerShell here-string ile Rust düzenlerken satır sonu kaybolabiliyor (bir kez `///` yorumu koda yapıştı): derle, bak.
+- Warband `.sav` uyumu için `slots.lock` numaraları asla küçülmez; liste blokları yalnız boş slota büyür.
