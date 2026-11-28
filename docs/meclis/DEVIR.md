@@ -13,6 +13,8 @@ Sahibinin tespiti: haftalık kota üç hafta üst üste %96'ya kadar kullanıld�
 4. **Belge diyeti sert.** Oturum başına: PROGRESS tek kayıt, DEVIR baştan; yeni plan belgesi yok. Kota koda gider.
 5. **Kısa oturum.** Bağlam ~250k'yı geçince yeni oturum.
 
+**İlk iş: Çekirdek Dil Meclisi (KOD TURUNCU, kota sınırı yok):** gündem `docs/meclis/cekirdek/GUNDEM.md`. Meclis karar verir, aynı oturumda koda geçilir.
+
 Sahibinin daha önceki üç notu bu işin girdisidir: canlı değer, öneksiz esnek adlar, tek nesne modeli (`NOTLAR.md`, 2026-11-28).
 
 ## Çalışma düzeni (sahibi, 2026-11-28)

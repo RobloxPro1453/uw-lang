@@ -24,6 +24,7 @@
 
 | Belge | Ne | Durum |
 |---|---|---|
+| `docs/meclis/cekirdek/` | Çekirdek dil meclisi (KOD TURUNCU): bellek, türler, tek nesne, canlı değer, veriden ekran, sınav listesi. Şimdilik `GUNDEM.md` | **Açık**; karar çıkınca en güncel olur |
 | `docs/meclis/maden/` | Dil çekirdeği kararı (D0-D9, katmanlar, durum modeli, zaman, arayüz) + dört koltuk + soru | **En güncel**; aşağıdakilerle çelişirse bu geçerli |
 | `docs/dil/CORE-v0.md` | Yeni çekirdek dilin tanımı (`uw_core`) | Canlı; her yeni çekirdek kavramı buraya |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
