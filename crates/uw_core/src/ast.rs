@@ -21,7 +21,8 @@ pub enum Item {
     Const { name: Ident, value: Expr, span: Span },
     Var(VarDecl),
     /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.
-    Fn { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, body: Block, span: Span },
+    /// `ret_kind` is the kind written after the parameters (`fn panel(…): ui`): the function returns an object.
+    Fn { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, ret_kind: Option<Ident>, body: Block, span: Span },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
     /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
     On { event: Path, bound: Option<Ident>, bound_kind: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
@@ -36,7 +37,8 @@ pub enum Item {
     Every { period: Expr, body: Block, span: Span },
     /// `screen NAME { on load { … } on event_state_change(o) { … } }`: a presentation the modder builds with
     /// the kit's overlay operations; opened with `presentation.start(NAME)`.
-    Screen { name: Ident, handlers: Vec<ScreenOn>, span: Span },
+    /// `fields` are the presentation record's own fields by their kit names (`background_mesh = mesh.load_window`).
+    Screen { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, span: Span },
 }
 
 /// One event of a screen: `on <event> (<bound>)? { … }`; the bound name gets the event's overlay.

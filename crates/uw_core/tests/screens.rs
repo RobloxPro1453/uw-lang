@@ -96,3 +96,31 @@ fn a_position_must_be_written_as_a_pair() {
     let err = lower_err(&[("c", "var b: ui\nfn f() {\n  b = ui.button(\"x\")\n  b.position = 5\n}\n")]);
     assert!(err.contains("(x, y)"), "{err}");
 }
+
+#[test]
+fn a_screen_takes_the_presentation_records_own_fields() {
+    let lowered = lower_ok(&[(
+        "c",
+        "screen s {\n  background_mesh = mesh.white_plane\n  presentation_flags = overlay.flag.read_only\n  on load {\n    let a = 1\n  }\n}\n",
+    )]);
+    let p = screen(&lowered, "uw_c_s");
+    assert_eq!(p.mesh.as_deref(), Some("mesh_white_plane"));
+    assert_eq!(p.flags, vec!["prsntf_read_only".to_owned()]);
+    let err = lower_err(&[("c", "screen s {\n  colour = 1\n}\n")]);
+    assert!(err.contains("background_mesh"), "{err}");
+}
+
+#[test]
+fn the_standard_panel_is_uw_code_and_left_out_when_unused() {
+    let unused = lower_ok(&[("c", "fn f() {\n  let a = 1\n}\n")]);
+    assert!(!unused.scripts.iter().any(|(name, _)| name == "uw_ui_panel"), "an unused std function is not built");
+    let used = lower_ok(&[(
+        "c",
+        "screen s {\n  on load {\n    let p = ui.panel(0.1, 0.1, 0.5, 0.3)\n    p.color = #202020\n  }\n}\n",
+    )]);
+    let panel = &used.scripts.iter().find(|(name, _)| name == "uw_ui_panel").expect("std panel built").1;
+    assert!(panel.iter().any(|op| op.name == "create_mesh_overlay"));
+    let load = &screen(&used, "uw_c_s").on_load;
+    assert!(load.iter().any(|op| op.name == "overlay_set_color"), "the returned panel takes ui words: {load:?}");
+    assert!(!load.iter().any(|op| op.name == "val_mul" && op.args.first() == Some(&Arg::Local(":p".to_owned()))));
+}

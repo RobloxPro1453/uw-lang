@@ -1,0 +1,12 @@
+// std/ui.uw — the standard UI helpers, written in UW like any feature file (no compiler word). Every project
+// gets them; a helper nobody calls is left out of the build. A project file `features/ui.uw` replaces this one.
+// Screen units: x 0..1 across, y 0..0.75 up.
+
+// A plain rectangle from corner (x1, y1) to corner (x2, y2), white until you colour it (`p.color = #202020`).
+// It is the kit's white plane mesh, which covers 1/50 of a screen unit at size 1 (the size Native's HUD uses).
+fn panel(x1, y1, x2, y2): ui {
+    let p = ui.mesh(mesh.white_plane)
+    p.position = (x1, y1)
+    p.size = ((x2 - x1) * 50, (y2 - y1) * 50)
+    return p
+}

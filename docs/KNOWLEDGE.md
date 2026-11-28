@@ -50,3 +50,9 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
   `mission.time + 2 seconds`) oyunda doğru: dururken Alt çubuğu azaltmıyor, yürürken hızlanıyor, çubuk bitince ~2 sn
   koşulamıyor. Kanıtlanan motor davranışı: `agent_get_speed` dururken ~0 verir; `get_distance_between_positions`
   (sıfır noktasından) hız büyüklüğünü verir; `set_fixed_point_multiplier 1000` Native'i bozmadı.
+
+## Ekranlar (presentation) — 2026-11-28
+- Motor aynı anda tek presentation gösterir: yeni `start_presentation` açık olanı kapatır. HUD her karede kendini yeniden açtığı için modcunun ekranı açıkken HUD bekletilir (`ui.rs` keep-up koşulu).
+- `mesh_white_plane` boyut 1'de ekran biriminin 1/50'sidir (HUD kuralı); `std/ui.uw` `ui.panel` bunu kullanır. Native'in genel pencere arka planı presentation kaydının `background_mesh` alanıdır (`mesh_load_window`, Native'in 15 ekranı).
+- Esc: Native görev şablonları Esc'yi `ti_escape_pressed` ile yakalar (çok oyunculu kaçış menüsü). Tek oyunculu görevde bu tetik varken motorun duraklatma menüsünü açmaması [HİPOTEZ]; deney CHECKUP'ta.
+- Kit `function`/`condition` kuralı: ilk parametresi sonuç olan fonksiyon değerdir; nesne parametresi kendi öznesi değilse argümandır (`ui.mesh(mesh.x)`, `game.is_presentation_active(s)`), nesnenin özelliği değil.

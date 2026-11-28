@@ -9,6 +9,7 @@ var boxes: list[16] of ui        // the number box of each cell
 var row_sums: list[4] of ui
 var col_sums: list[4] of ui
 var total: ui
+var close: ui
 
 fn x_of(col) {
     return 0.20 + col * 0.13
@@ -42,6 +43,11 @@ fn recompute() {
 
 screen sheet {
     on load {
+        let bg = ui.panel(0.14, 0.12, 0.84, 0.71)   // std/ui.uw: a rectangle from corner to corner
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.80, 0.66)
         let title = ui.text("Sheet (sums on the right and below)")
         title.position = (0.20, 0.65)
         for r in 0..ROWS {
@@ -66,6 +72,9 @@ screen sheet {
         recompute()
     }
     on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
         for i in 0..cells.length {
             if o == boxes[i] {
                 cells[i] = trigger.param_2
@@ -73,11 +82,12 @@ screen sheet {
         }
         recompute()
     }
-    on run {
-        if key.pressed(escape) {
-            presentation.duration = 0
-        }
-    }
+}
+
+// Esc while the sheet is up closes it instead of opening the game's pause menu: the kit's ti_escape_pressed,
+// which fires only when its when holds (otherwise Esc is the game's).
+on mission.escape_pressed when game.is_presentation_active(sheet) {
+    presentation.duration = 0
 }
 
 while key.pressed(u) {

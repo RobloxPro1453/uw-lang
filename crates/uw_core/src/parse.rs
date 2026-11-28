@@ -287,10 +287,17 @@ impl<'a> Parser<'a> {
         let name = self.ident("the screen's name")?;
         self.expect(Tok::LBrace, "'{'")?;
         let mut handlers = Vec::new();
+        let mut fields = Vec::new();
         loop {
             self.skip_newlines();
             if self.at(&Tok::RBrace) {
                 break;
+            }
+            if !self.at_word("on") && self.toks.get(self.pos + 1).is_some_and(|n| n.tok == Tok::Assign) {
+                let field = self.ident("a field name")?;
+                self.bump();
+                fields.push((field, self.expr()?));
+                continue;
             }
             if !self.at_word("on") {
                 self.expected("`on <event> { … }` or '}' (a screen holds its events)");
@@ -304,7 +311,7 @@ impl<'a> Parser<'a> {
             handlers.push(ast::ScreenOn { event, bound, body, span });
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
-        Ok(Item::Screen { name, handlers, span: join(start, close.span) })
+        Ok(Item::Screen { name, fields, handlers, span: join(start, close.span) })
     }
 
     /// `every <duration> { … }`
@@ -426,9 +433,14 @@ impl<'a> Parser<'a> {
             }
         }
         let close = self.expect(Tok::RParen, "')'")?;
+        let mut ret_kind = None;
+        if self.at(&Tok::Colon) {
+            self.bump();
+            ret_kind = Some(self.ident("the kind the function returns (ui, agent, …)")?);
+        }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close.span);
-        Ok(Item::Fn { name, params, param_kinds, body, span: join(start, end) })
+        Ok(Item::Fn { name, params, param_kinds, ret_kind, body, span: join(start, end) })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`

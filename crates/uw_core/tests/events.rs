@@ -15,7 +15,10 @@ fn a_mission_event_is_the_kits_trigger_with_a_typed_bound_name() {
         .find(|t| t.when == TriggerWhen::Event("ti_on_agent_hit".to_owned()))
         .expect("a ti_on_agent_hit trigger");
     assert_eq!(trigger.body[0].name, "store_trigger_param_1");
-    assert_eq!(trigger.body[1].name, "agent_is_alive", "the `when` runs first: {:?}", trigger.body);
+    // The `when` is the trigger's condition (a failing one leaves the event to the engine), reading the value itself.
+    assert_eq!(trigger.conditions[0].name, "store_trigger_param_1");
+    assert_eq!(trigger.conditions[1].name, "agent_is_alive", "{:?}", trigger.conditions);
+    assert!(!trigger.body.iter().any(|op| op.name == "agent_is_alive"), "{:?}", trigger.body);
     let hp = trigger.body.iter().find(|op| op.name == "store_agent_hit_points").expect("a's words are agent's");
     assert_eq!(hp.args[1], Arg::Local(":a".to_owned()));
 }

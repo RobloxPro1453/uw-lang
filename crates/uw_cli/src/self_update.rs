@@ -38,21 +38,22 @@ pub fn ensure_current(args: &[String]) -> Option<ExitCode> {
         return None;
     }
     eprintln!("uw: the compiler source is newer than this uw; updating itself (cargo install, may take a minute)...");
-    let old = old_path(&exe);
-    let renamed = std::fs::rename(&exe, &old).is_ok();
+    // Build into a staging folder first, so the uw on PATH is never missing: only a finished new binary replaces
+    // it, and if the swap fails the old one is put back.
+    let staging = root.join("target").join("uw-self-update");
     let status = Command::new("cargo")
         .arg("install")
         .arg("--path")
         .arg(root.join("crates").join("uw_cli"))
-        .args(["--locked", "--quiet"])
+        .arg("--root")
+        .arg(&staging)
+        .args(["--locked", "--quiet", "--force"])
         .status();
-    let ok = matches!(&status, Ok(code) if code.success()) && exe.is_file();
-    if !ok {
-        if renamed && !exe.is_file() {
-            let _ = std::fs::rename(&old, &exe);
-        }
+    let fresh = staging.join("bin").join(exe.file_name().unwrap_or_default());
+    let built = matches!(&status, Ok(code) if code.success()) && fresh.is_file();
+    if !built || !swap_in(&exe, &fresh) {
         eprintln!(
-            "uw: the update failed (see cargo's messages above); running this older uw instead. \
+            "uw: the update failed (see the messages above); running this older uw instead. \
              Fix the build, or set UW_NO_SELF_UPDATE=1 to skip the check."
         );
         return None;
@@ -67,6 +68,23 @@ pub fn ensure_current(args: &[String]) -> Option<ExitCode> {
             ExitCode::FAILURE
         }
     })
+}
+
+/// Puts `fresh` where `exe` is: the running exe moves aside (Windows allows renaming a running exe, not
+/// overwriting it), the new one is copied in, and on any failure the old one goes back. True when the new one is
+/// in place.
+fn swap_in(exe: &Path, fresh: &Path) -> bool {
+    let old = old_path(exe);
+    let _ = std::fs::remove_file(&old);
+    if std::fs::rename(exe, &old).is_err() {
+        return false;
+    }
+    if std::fs::copy(fresh, exe).is_ok() && exe.is_file() {
+        return true;
+    }
+    let _ = std::fs::remove_file(exe);
+    let _ = std::fs::rename(&old, exe);
+    false
 }
 
 fn old_path(exe: &Path) -> PathBuf {
@@ -94,15 +112,15 @@ fn write_stamp(exe: &Path, newest: SystemTime) {
     }
 }
 
-/// The newest modification time among the files that go into `uw`: `Cargo.toml`/`Cargo.lock`, every `.rs` and
-/// `Cargo.toml` under `crates/`, and everything under `kit-meta/` (compiled in with `include_str!`).
+/// The newest modification time among the files that go into `uw`: `Cargo.toml`/`Cargo.lock`, every `.rs`, `.uw` (the
+/// standard library) and `Cargo.toml` under `crates/`, and everything under `kit-meta/` (compiled in with `include_str!`).
 pub fn newest_source(root: &Path) -> Option<SystemTime> {
     let mut newest = None;
     for file in ["Cargo.toml", "Cargo.lock"] {
         bump(&mut newest, &root.join(file));
     }
     walk(&root.join("crates"), &mut newest, &|path| {
-        path.extension().is_some_and(|ext| ext == "rs") || path.file_name().is_some_and(|name| name == "Cargo.toml")
+        path.extension().is_some_and(|ext| ext == "rs" || ext == "uw") || path.file_name().is_some_and(|name| name == "Cargo.toml")
     });
     walk(&root.join("kit-meta"), &mut newest, &|_| true);
     newest

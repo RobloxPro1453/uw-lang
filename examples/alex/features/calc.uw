@@ -4,6 +4,7 @@
 // ui.text), the screen's events, a list of keys and plain arithmetic.
 // Screen positions: x 0..1 across, y 0..0.75 up.
 var display: ui
+var close: ui
 var keys: list[16]   // the button overlay of each key: 0-9, then + - * / = C
 var entry = 0        // the number being typed
 var acc = 0          // the number before the operator
@@ -67,6 +68,11 @@ fn press(k) {
 
 screen calc {
     on load {
+        let bg = ui.panel(0.26, 0.20, 0.72, 0.70)
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.68, 0.65)
         display = ui.text("0")
         display.position = (0.45, 0.62)
         for row in 0..4 {
@@ -77,17 +83,19 @@ screen calc {
         }
     }
     on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
         for k in 0..16 {
             if o == keys[k] {
                 press(k)
             }
         }
     }
-    on run {
-        if key.pressed(escape) {
-            presentation.duration = 0
-        }
-    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(calc) {
+    presentation.duration = 0
 }
 
 while key.pressed(k) {

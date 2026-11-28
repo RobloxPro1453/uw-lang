@@ -4,6 +4,7 @@
 var clock: ui
 var friends: ui
 var call: ui
+var close: ui
 
 fn count_friends() {
     let n = 0
@@ -15,6 +16,11 @@ fn count_friends() {
 
 screen phone {
     on load {
+        let bg = ui.panel(0.72, 0.36, 0.95, 0.68)
+        bg.color = #101418
+        bg.alpha = 230
+        close = ui.button("X")
+        close.position = (0.91, 0.63)
         let title = ui.text("- Phone -")
         title.position = (0.75, 0.62)
         clock = ui.text("")
@@ -27,16 +33,20 @@ screen phone {
     on run {
         clock.text = "Time: {mission.time} s"
         friends.text = "Friends up: {count_friends()}"
-        if key.pressed(escape) {
-            presentation.duration = 0
-        }
     }
     on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
         if o == call {
             player.agent.hit_points = 100   // the kit's agent_set_hit_points: percent of full health
             display.message("The medic patched you up.")
         }
     }
+}
+
+on mission.escape_pressed when game.is_presentation_active(phone) {
+    presentation.duration = 0
 }
 
 while key.pressed(p) {

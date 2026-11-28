@@ -133,6 +133,15 @@ pub fn lower(files: &[File], atlas: &Atlas, data: &CoreData) -> Result<Lowered, 
 /// new fields get numbers above the kit's and the lock's, and [`Lowered::slot_lock`] is the lock to
 /// write back §2).
 pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotLock) -> Result<Lowered, Vec<Error>> {
+    let given = files.len();
+    let mut all: Vec<File> = files.to_vec();
+    for (feature, text) in STD {
+        if files.iter().any(|file| file.feature == *feature) {
+            continue; // the project's own file of that name replaces the standard one
+        }
+        all.push(crate::parse(feature, &format!("std/{feature}.uw"), text)?);
+    }
+    let files = all.as_slice();
     let mut ctx = Ctx::new(atlas, data);
     ctx.lock = lock.clone();
     let mut errors = Vec::new();
@@ -158,11 +167,17 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
             }
         }
     }
-    for file in files {
+    // A standard-library function that cannot be built for this kit is an error only if the project calls it.
+    let mut std_errors: Vec<(String, Error)> = Vec::new();
+    for (index, file) in files.iter().enumerate() {
         ctx.enter(file);
+        let is_std = index >= given; // added from STD after the project's own files
         for item in &file.items {
             if let Err(error) = ctx.item(item) {
-                errors.push(error);
+                match (is_std, item) {
+                    (true, Item::Fn { name, .. }) => std_errors.push((format!("uw_{}_{}", file.feature, name.text), error)),
+                    _ => errors.push(error),
+                }
             }
         }
     }
@@ -178,7 +193,71 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
     if !errors.is_empty() {
         return Err(errors);
     }
-    Ok(ctx.finish())
+    let mut lowered = ctx.finish();
+    let used = drop_unused_std(&mut lowered);
+    let failed: Vec<Error> = std_errors.into_iter().filter(|(name, _)| used.contains(name)).map(|(_, error)| error).collect();
+    if !failed.is_empty() {
+        return Err(failed);
+    }
+    Ok(lowered)
+}
+
+
+/// The standard library: UW files shipped with the compiler (`crates/uw_core/std/`), lowered with every project.
+const STD: &[(&str, &str)] = &[("ui", include_str!("../../std/ui.uw"))];
+
+/// Leaves out every standard-library function no code calls (directly or through another one).
+fn drop_unused_std(lowered: &mut Lowered) -> std::collections::BTreeSet<String> {
+    let is_std = |script: &str| STD.iter().any(|(feature, _)| script.starts_with(&format!("uw_{feature}_")));
+    let calls = |ops: &[Op], into: &mut std::collections::BTreeSet<String>| {
+        for op in ops.iter().filter(|op| op.name == "call_script") {
+            if let Some(Arg::Name(name)) = op.args.first() {
+                into.insert(name.trim_start_matches("script_").to_owned());
+            }
+        }
+    };
+    let mut used = std::collections::BTreeSet::new();
+    for (_, ops) in lowered.script_appends.iter().chain(&lowered.menu_appends) {
+        calls(ops, &mut used);
+    }
+    for trigger in &lowered.mission_triggers {
+        calls(&trigger.conditions, &mut used);
+        calls(&trigger.body, &mut used);
+    }
+    for trigger in &lowered.simple_triggers {
+        calls(&trigger.body, &mut used);
+    }
+    for presentation in &lowered.presentations {
+        calls(&presentation.on_load, &mut used);
+        calls(&presentation.on_run, &mut used);
+        for (_, ops) in &presentation.others {
+            calls(ops, &mut used);
+        }
+    }
+    for (_, _, ops) in &lowered.overrides {
+        if let Some(ops) = ops {
+            calls(ops, &mut used);
+        }
+    }
+    for (name, ops) in &lowered.scripts {
+        if !is_std(name) {
+            calls(ops, &mut used);
+        }
+    }
+    // A used standard function may call another one.
+    loop {
+        let before = used.len();
+        for (name, ops) in &lowered.scripts {
+            if is_std(name) && used.contains(name) {
+                calls(ops, &mut used);
+            }
+        }
+        if used.len() == before {
+            break;
+        }
+    }
+    lowered.scripts.retain(|(name, _)| !is_std(name) || used.contains(name));
+    used
 }
 
 /// A value and its scale: the language's thousandths, or the engine's own number (an id, a 0/1 flag).
@@ -290,6 +369,8 @@ pub struct Ctx<'a> {
     globals: BTreeMap<(String, String), Option<(i64, i64)>>,
     /// Object fields per (kind, name).
     fields: BTreeMap<(String, String), Field>,
+    /// Functions that return an object (`fn panel(…): ui`), per (feature, name) → kind.
+    fn_kinds: BTreeMap<(String, String), String>,
     /// Feature variables that hold an object (`var b: ui`), per (feature, name) → kind.
     global_kinds: BTreeMap<(String, String), String>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
@@ -363,6 +444,7 @@ impl<'a> Ctx<'a> {
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
             global_kinds: BTreeMap::new(),
+            fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
             global_lists: BTreeMap::new(),
@@ -870,7 +952,10 @@ impl<'a> Ctx<'a> {
                             });
                         }
                     }
-                    Item::Fn { name, params, body, span, .. } => {
+                    Item::Fn { name, params, ret_kind, body, span, .. } => {
+                        if let Some(kind) = ret_kind {
+                            self.fn_kinds.insert((file.feature.clone(), name.text.clone()), kind.text.clone());
+                        }
                         if params.len() > 15 {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -1007,7 +1092,7 @@ impl<'a> Ctx<'a> {
             }
             Item::Every { period, body, span } => self.every_item(period, body, *span),
             Item::Ui { part, name, props, span } => self.ui_item(part, name, props, *span),
-            Item::Screen { name, handlers, span } => self.screen_item(name, handlers, *span),
+            Item::Screen { name, fields, handlers, span } => self.screen_item(name, fields, handlers, *span),
         }
     }
 
@@ -1015,7 +1100,57 @@ impl<'a> Ctx<'a> {
     /// `ti_on_presentation_<event>`; the bound name gets the event's overlay (`store_trigger_param_1`), and the
     /// event's other values are the kit's `trigger.param_2` …. The screen stays up until the code sets
     /// `presentation.duration = 0`.
-    fn screen_item(&mut self, name: &Ident, handlers: &[crate::ast::ScreenOn], span: Span) -> Result<(), Error> {
+    fn screen_item(
+        &mut self,
+        name: &Ident,
+        fields: &[(Ident, Expr)],
+        handlers: &[crate::ast::ScreenOn],
+        span: Span,
+    ) -> Result<(), Error> {
+        // The presentation record's own fields, by the kit's names (kit-meta/records/presentations.toml).
+        let mut mesh = None;
+        let mut flags = Vec::new();
+        for (field, value) in fields {
+            match field.text.as_str() {
+                "background_mesh" => {
+                    let reference = match value {
+                        Expr::Path(path) => {
+                            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+                            self.record_ref(&parts).filter(|_| parts.first().is_some_and(|kind| kind == "mesh"))
+                        }
+                        _ => None,
+                    };
+                    let Some(reference) = reference else {
+                        return Err(self.error(value.span(), "`background_mesh` takes one of the kit's meshes: `mesh.load_window`"));
+                    };
+                    mesh = Some(reference);
+                }
+                "presentation_flags" => {
+                    let items = match value {
+                        Expr::Tuple { items, .. } => items.clone(),
+                        other => vec![other.clone()],
+                    };
+                    for item in &items {
+                        let native = match item {
+                            Expr::Path(path) => kit::kit_constant(&dotted(path)).filter(|native| {
+                                native.starts_with("prsntf_") && self.atlas.constant(native).is_some()
+                            }),
+                            _ => None,
+                        };
+                        let Some(native) = native else {
+                            return Err(self.error(item.span(), "`presentation_flags` takes the kit's `prsntf_*` flags by their easy names: `overlay.flag.read_only`, `(overlay.flag.read_only, overlay.flag.manual_end_only)`"));
+                        };
+                        flags.push(native.to_owned());
+                    }
+                }
+                other => {
+                    return Err(self.error(
+                        field.span,
+                        &format!("a screen has no field '{other}'; the kit's presentation fields are `presentation_flags` and `background_mesh`"),
+                    ))
+                }
+            }
+        }
         let mut on_load = Vec::new();
         let mut on_run = Vec::new();
         let mut others: Vec<(String, Vec<Op>)> = Vec::new();
@@ -1070,8 +1205,8 @@ impl<'a> Ctx<'a> {
         }
         self.screen_presentations.push(crate::Presentation {
             name: format!("uw_{}_{}", self.feature, name.text),
-            flags: Vec::new(),
-            mesh: None,
+            flags,
+            mesh,
             on_load,
             on_run,
             others,
@@ -1232,7 +1367,7 @@ impl<'a> Ctx<'a> {
         bound_kind: Option<&Ident>,
         when: Option<&Expr>,
         body: &Block,
-        span: Span,
+        _span: Span,
     ) -> Result<(), Error> {
         let constant = [format!("ti_on_{trigger}"), format!("ti_{trigger}")]
             .into_iter()
@@ -1248,29 +1383,42 @@ impl<'a> Ctx<'a> {
                 return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
             }
         }
-        self.begin_block();
-        self.locals.push(BTreeMap::new());
+        // The `when` goes into the trigger's conditions: when it fails the trigger does not fire at all, so the
+        // engine does what it does without it (an `escape_pressed` with a failing `when` leaves Esc to the game).
+        // Conditions and body run apart in the engine, so each reads the event's value itself.
+        let mut conditions = Vec::new();
         let mut result = Ok(());
-        if let Some(bound) = bound {
-            let local = format!(":{}", bound.text);
-            result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
-            self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+        for part in 0..2 {
+            if part == 0 && when.is_none() {
+                continue;
+            }
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            if let Some(bound) = bound {
+                let local = format!(":{}", bound.text);
+                result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+                self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+            }
+            if result.is_ok() {
+                result = match (part, when) {
+                    (0, Some(condition)) => self.cond(condition),
+                    _ => self.stmts(body),
+                };
+            }
+            self.locals.pop();
+            let ops = self.end_block();
+            result.clone()?;
+            if part == 0 {
+                conditions = ops;
+            } else {
+                self.mission_events.push(crate::MissionTrigger {
+                    when: crate::TriggerWhen::Event(constant.clone()),
+                    conditions: std::mem::take(&mut conditions),
+                    body: ops,
+                    target: crate::MissionTarget::WithPlayer,
+                });
+            }
         }
-        if let (Some(condition), true) = (when, result.is_ok()) {
-            result = self.cond(condition);
-        }
-        if result.is_ok() {
-            result = self.stmts(body);
-        }
-        self.locals.pop();
-        let ops = self.end_block();
-        result?;
-        self.mission_events.push(crate::MissionTrigger {
-            when: crate::TriggerWhen::Event(constant),
-            conditions: Vec::new(),
-            body: ops,
-            target: crate::MissionTarget::WithPlayer,
-        });
         Ok(())
     }
 
@@ -1892,7 +2040,15 @@ impl<'a> Ctx<'a> {
     /// (`ui.button("7")` makes an overlay, so its value is a `ui`). `None` for a number (`math.random_in_range`).
     fn call_kind(&self, call: &Call) -> Option<String> {
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-        if parts.len() != 2 || self.user_fn(&parts).is_some() {
+        if self.user_fn(&parts).is_some() {
+            let key = match parts.as_slice() {
+                [name] => (self.feature.clone(), name.clone()),
+                [feature, name] => (feature.clone(), name.clone()),
+                _ => return None,
+            };
+            return self.fn_kinds.get(&key).cloned();
+        }
+        if parts.len() != 2 {
             return None;
         }
         let hit = self.find_property(&parts, Some(call.args.len()))?;

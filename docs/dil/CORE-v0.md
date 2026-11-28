@@ -132,10 +132,21 @@ path       := NAME ("." NAME)*
   that object's kind (`ui.button` → `ui`), so `b.text = "…"`, `b.position = (x, y)`, `b.color = #fff` work;
   `var b: ui` keeps one in a feature variable. `NAME.start()` opens the screen, `presentation.duration = 0` closes
   it; while one is up the HUD waits (the engine shows one presentation at a time). Screen units: x 0..1, y 0..0.75.
+- **A screen's record fields.** Inside `screen NAME { … }`, `background_mesh = mesh.load_window` and
+  `presentation_flags = overlay.flag.read_only` (or a tuple) are the presentation record's own fields by their kit
+  names (`kit-meta/records/presentations.toml`).
+- **Functions that return an object:** `fn panel(x1, y1, x2, y2): ui { … return p }`; the caller's value takes
+  that kind's words.
+- **Standard library.** UW files shipped with the compiler (`crates/uw_core/std/*.uw`) are part of every project,
+  written in UW like a feature (no compiler word): `std/ui.uw` gives `ui.panel(x1, y1, x2, y2)`, a rectangle from
+  corner to corner. A helper nobody calls is left out; one the kit cannot build is an error only when called; a
+  project file of the same name (`features/ui.uw`) replaces it.
 - **Engine events** (dilim 5). `on mission.<event> (a: kind)? (when …)? { … }` is the kit's `ti_on_<event>` (or
   `ti_<event>`) in every mission with the player: one rule for all of them (`agent_hit`, `agent_killed_or_wounded`,
   `item_picked_up`, `before_mission_start`, …). The bound name gets the first value, typed with the written kind;
-  the others are `trigger.param_2` …; `game.trigger_result = v` answers an event that takes a result.
+  the others are `trigger.param_2` …; `game.trigger_result = v` answers an event that takes a result. The `when`
+  is the trigger's condition, so a failing one leaves the event to the engine:
+  `on mission.escape_pressed when game.is_presentation_active(sheet) { presentation.duration = 0 }`.
   Keys: `on key.pressed(k)` / `while key.pressed(k)`.
 - **Positions.** Any kit parameter or setter that takes a position takes `(x, y)` or `(x, y, z)`.
 - **Kit functions with a result** (`store_random_in_range(<destination>, …)`) are values: `math.random_in_range(1, 100)`.

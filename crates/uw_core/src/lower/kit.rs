@@ -288,8 +288,13 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         ("function", Some(first)) if first.starts_with("destination") => "property_get",
         (kind, _) => kind,
     };
+    let function = op.kind == "function";
     match (kind, params) {
-        ("property_get", ["destination", object]) if is_object_param(object) => {
+        // A function's other thing is an argument (`ui.mesh(mesh.x)` makes an overlay of that mesh), unless it is
+        // the function's own subject.
+        ("property_get", ["destination", object])
+            if is_object_param(object) && (!function || is_subject_param(object, &op.subject)) =>
+        {
             prop.unit = Some("int".to_owned());
             prop.get = vec![step(native, &["{dest}", "{object}"])];
         }
@@ -380,7 +385,9 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![Step { op: native.to_owned(), args }];
         }
-        ("condition", [object]) if is_object_param(object) => {
+        // `agent.is_alive` tests its own subject; a condition about another thing takes it as an argument
+        // (`game.is_presentation_active(sheet)`).
+        ("condition", [object]) if is_object_param(object) && is_subject_param(object, &op.subject) => {
             prop.cond = vec![step(native, &["{object}"])];
         }
         ("condition", [object, rest @ ..])

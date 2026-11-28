@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Standard library written in UW, shipped with the compiler: `ui.panel(x1, y1, x2, y2)` draws a rectangle from corner to corner; unused helpers are left out of the build.
+- Screens take the presentation record's own fields: `background_mesh = mesh.load_window`, `presentation_flags`.
+- Functions can return an object (`fn panel(…): ui`).
+- An event's `when` is now the trigger's condition, so a failing one leaves the event to the engine (Esc closes a screen only while it is up).
+- Fix: kit functions and conditions about another thing take it as an argument (`ui.mesh(mesh.white_plane)`, `game.is_presentation_active(sheet)`) instead of being read as that thing's property.
+- Fix: the self-update builds the new `uw` in a staging folder and swaps it in, so the `uw` on PATH is never missing.
+- Exams: the calculator, spreadsheet and phone screens have a background panel, an X button and Esc handling.
+
 - Engine events: `on mission.<event>(a: agent) when … { }` for every one of the kit's `ti_on_*` mission events, named as the kit names them (`agent_hit`, `agent_killed_or_wounded`, …).
 - Exams: `features/killfeed.uw` (who fell), `features/phone.uw` (a phone screen in battle: live clock, friends standing, a button that heals).
 

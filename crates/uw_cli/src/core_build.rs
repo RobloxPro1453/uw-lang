@@ -180,7 +180,8 @@ pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checke
     }
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };
-        let mesh = presentation.mesh.as_ref().map_or_else(|| "0".to_owned(), |m| format!("\"{m}\""));
+        // The background mesh is an id from ID_meshes (module_presentations.py imports them), written bare.
+        let mesh = presentation.mesh.clone().unwrap_or_else(|| "0".to_owned());
         let mut triggers = vec![
             NewTrigger { head: "ti_on_presentation_load".into(), conditions: None, body: ops(atlas, &presentation.on_load) },
             NewTrigger { head: "ti_on_presentation_run".into(), conditions: None, body: ops(atlas, &presentation.on_run) },
