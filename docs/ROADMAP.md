@@ -110,7 +110,7 @@ Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, sile
 - [ ] Bina yapma: köyde kaynakla bina, kayıtta kalır (2026-11-29: `features/mill.uw` derlendi, oyunda denenecek)
 - [ ] VN tarzı diyalog ekranı: portre, isim, metin, seçenekler
 - [ ] Sinematik: kamera yolu + yazı, sonra oyuna dönüş (2026-11-29: `features/cinema.uw` derlendi, oyunda denenecek)
-- [ ] At yarışı: parkur, süre, sıralama ekranı
+- [ ] At yarışı: parkur, süre, sıralama ekranı (2026-11-29: `features/race.uw` derlendi, oyunda denenecek)
 - [ ] Bir Native diyaloğunu koşula bağlı ezmek (ilişki 10'u geçince "dostum")
 - [ ] Yeni krallık + lord + şehir, Native'e dokunmadan eklenir
 

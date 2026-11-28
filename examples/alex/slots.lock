@@ -17,6 +17,14 @@ notes_title = 0
 [troop]
 uwlist_calc_keys = 173
 uwlist_calc_keys_end = 189
+uwlist_race_best = 242
+uwlist_race_best_end = 247
+uwlist_race_gate_x = 234
+uwlist_race_gate_x_end = 237
+uwlist_race_gate_y = 238
+uwlist_race_gate_y_end = 241
+uwlist_race_rows = 248
+uwlist_race_rows_end = 253
 uwlist_sheet_boxes = 207
 uwlist_sheet_boxes_end = 223
 uwlist_sheet_cells = 190

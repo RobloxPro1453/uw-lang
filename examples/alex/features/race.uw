@@ -1,0 +1,82 @@
+// features/race.uw — the race exam: in a scene press numpad 4. Three flags rise ahead of you, 30 m apart; pass
+// them in order (on foot or on a horse). Your time is shown; the five best times are kept in the save and
+// numpad 5 shows them in order.
+// No race word in the language: positions, the kit's spawn words, lists, the mission clock, a screen.
+var racing = 0
+var next = 0
+var started = 0
+var gate_x: list[3]
+var gate_y: list[3]
+var best: list[5]          // seconds; 0 = no time yet
+var rows: list[5] of ui
+
+fn add_time(t) {
+    // keep the five best, smallest first
+    let placed = 0
+    let carry = t
+    for i in 0..5 {
+        if placed == 0 and (best[i] == 0 or carry < best[i]) {
+            let old = best[i]
+            best[i] = carry
+            carry = old
+            if carry == 0 {
+                placed = 1
+            }
+        }
+    }
+}
+
+while key.pressed(numpad_4) {
+    let p = player.agent.position
+    for k in 0..3 {
+        pos.move_y(p, 3000)                  // 30 m ahead (the kit counts centimetres)
+        gate_x[k] = p.x
+        gate_y[k] = p.y
+        pos.spawn = p
+        prop.spawn(scene_prop.headquarters_flag_swadian)
+    }
+    racing = 1
+    next = 0
+    started = mission.time
+    display.message("Go! Pass the three flags in order.")
+}
+
+while racing == 1 {
+    let q = player.agent.position
+    let dx = q.x - gate_x[next]
+    let dy = q.y - gate_y[next]
+    if dx * dx + dy * dy < 9 {               // within 3 m of the flag
+        next += 1
+        if next == 3 {
+            let t = mission.time - started
+            racing = 0
+            add_time(t)
+            display.message("Finished in {t} seconds!")
+        } else {
+            display.message("Flag {next} of 3")
+        }
+    }
+}
+
+screen ranking {
+    on load {
+        let bg = ui.panel(0.35, 0.3, 0.65, 0.75)
+        bg.color = #101418
+        bg.alpha = 220
+        let title = ui.text("Best times")
+        title.position = (0.4, 0.68)
+        for i in 0..5 {
+            let row = ui.text("{i + 1}.  {best[i]} s")
+            row.position = (0.4, 0.6 - i * 0.05)
+            rows[i] = row
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(ranking) {
+    presentation.duration = 0
+}
+
+while key.pressed(numpad_5) {
+    ranking.start()
+}

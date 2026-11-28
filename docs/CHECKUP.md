@@ -89,6 +89,11 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 - **[DENEY 2026-11-29] Sinematik sınavı (`features/cinema.uw`).** Bir sahnede numpad 3: kamera arkandan 4 m yukarı çıkar,
   6 saniye ileri kayar, ekranda "Chapter I - The Road to Praven" yazar; sonra yazı kaybolur, kamera yarım saniyede sana
   döner. Bakılacak: kamera modu 1 gerçekten betikle mi oynuyor (DENEY), yazı kapanıyor mu.
+- **[DENEY 2026-11-29] Yarış sınavı (`features/race.uw`).** Bir sahnede numpad 4: önünde 30 m arayla üç bayrak çıkar, "Go!"
+  yazar. Sırayla bayrakların 3 m yakınından geç ("Flag 1 of 3" …), sonunda "Finished in N seconds!". Numpad 5: en iyi beş süre
+  (boşlar 0), Esc kapatır. Bakılacak: bayraklar doğru yönde mi (oyuncunun baktığı yön), bayrak yere gömülü/havada mı.
+- **Dil açığı: liste öğesinin özelliğine atama (2026-11-29).** `rows[i].position = (…)` ayrıştırılmıyor; bugün
+  `let r = rows[i]` / `r.position = …` ile yazılıyor. Python'daki gibi doğrudan yazılabilmeli (yer = ifade).
 - **Ağaç kesme sınavı bekliyor (2026-11-29).** Native sahnelerinde ağaçlar sahne nesnesi değil, bitki örtüsü (vurulamaz).
   Sınav için dilde eksik genel olanaklar: kitin bir kaydına benzeyen yeni kayıt (`scene_prop` + `sokf_destructible`),
   `on scene_prop.<ad>.hit(p)` (olay o kaydın tetiklerine gider; `ti_on_scene_prop_*` yalnız sahne nesnesi kayıtlarında

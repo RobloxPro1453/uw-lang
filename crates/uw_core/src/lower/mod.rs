@@ -2918,6 +2918,16 @@ impl<'a> Ctx<'a> {
         }
         // `speed.x`: one component of a vector value, in metres (thousandths, like every number).
         if let Some((axis, prefix)) = parts.split_last() {
+            if matches!(axis.as_str(), "x" | "y" | "z") && prefix.len() == 1 {
+                // `p.x` of a position local (`let p = player.agent.position`)
+                let named = Expr::Path(Path { parts: path.parts[..1].to_vec(), span });
+                if let Some(reg) = self.position_local(&named) {
+                    self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
+                    let dest = self.temp();
+                    self.emit(&format!("position_get_{axis}"), vec![dest.clone(), Arg::Name(reg)], span)?;
+                    return Ok(Scaled::Lang(dest));
+                }
+            }
             if matches!(axis.as_str(), "x" | "y" | "z") && prefix.len() >= 2 {
                 if let Some(index) = self.vector_property(prefix) {
                     let prop = self.data.properties[index].clone();

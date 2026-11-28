@@ -1,4 +1,4 @@
-767
+773
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -766,3 +766,9 @@ qstr_Notes_of_{s66} Notes_of_{s66}
 qstr_{s63}{s62} {s63}{s62}
 qstr_{s65}:_{s66} {s65}:_{s66}
 qstr_{s61}__{s62}__is_dow {s61}_({s62})_is_down
+qstr_Best_times Best_times
+qstr_{reg59}.__{reg52}_s {reg59}.__{reg52}_s
+qstr_{s67}___x{reg53} {s67}___x{reg53}
+qstr_Go!_Pass_the_three_f Go!_Pass_the_three_flags_in_order.
+qstr_Finished_in_{reg57}_ Finished_in_{reg57}_seconds!
+qstr_Flag_{reg58}_of_3 Flag_{reg58}_of_3

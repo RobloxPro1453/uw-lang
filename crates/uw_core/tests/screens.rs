@@ -134,3 +134,11 @@ fn a_let_position_names_its_register_and_is_passed_on_as_one() {
     assert!(reg.starts_with("pos"), "the register itself, not a copy of its number: {set:?}");
     assert!(load.iter().any(|op| op.name == "init_position" && op.args == [Arg::Name(reg.clone())]), "{load:?}");
 }
+
+#[test]
+fn a_position_local_reads_its_axes_in_metres() {
+    let lowered = lower_ok(&[("c", "var n = 0\nscreen s {\n  on load {\n    let p = (0.5, 0.25)\n    n = p.y\n  }\n}\n")]);
+    let load = &lowered.presentations.iter().find(|p| p.name.ends_with("_s")).unwrap().on_load;
+    let get = load.iter().find(|op| op.name == "position_get_y").expect("position_get_y");
+    assert!(matches!(&get.args[1], Arg::Name(reg) if reg.starts_with("pos")), "{get:?}");
+}
