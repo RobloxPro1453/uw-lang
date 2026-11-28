@@ -106,7 +106,7 @@ path       := NAME ("." NAME)*
   easy vocabulary (`kit-meta/easy/ops.json`, `crates/uw_core/src/lower/kit.rs`): `agent.speed` (the
   agent's velocity), `agent.speed_modifier`, `agent.hit_points`, `agent.is_alive`, `mission.timer_c_msec`,
   parameterized getters (`agent.wielded_item(hand)`), fixed-point math (`destination_fixed_point`),
-  multi-argument setters/actions, and parameterized/subjectless conditions — reaching **901 / 1,060 (85.0%)**
+  multi-argument setters/actions, and parameterized/subjectless conditions — reaching **901 / 1,060 (85.0%)** at the time (2026-11-29: 1,013 / 1,060, `uw coverage`)
   of all kit operations; trailing optional `[params]` stay at the engine default. `kit-meta/core/properties.toml`
   only holds mechanism the kit cannot name (`player.agent`, `mission.time`, key edges, `player.name`); it
   never reuses a kit name or holds a number (enforced by `tests/kit_vocab.rs`). Invented/mechanic verbs

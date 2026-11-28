@@ -18,6 +18,10 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-11-29 gece · Tek pencerede 12 genel yapı taşı ve 7 yeni sınav (Claude, /loop gözetimsiz)
+Dil: metin değişkeni, `import` + alt klasör, `menu`/`extend menu`, kit globalleri (`global.x`), kit slotları (`t.occupation`), kit betikleri (`script.x(…)`), konum adları (`let p = …position`, `p.x`), `rows[i].prop =`, diyalog satırı (`talk`/`reply`), yeni kayıt (`new troop x like y {…}`), sahne nesnesi olayları, kitin isteğe bağlı parametreleri. Hatalar: boş metin bütün hızlı metinleri kaydırıyordu (telefon), `or`/`else` yanlış derleniyordu (Qwen), "doğru = 1" ölçeği. Kayıt uyumu: hızlı metin/global/sona eklenen kayıt sırası kilitte.
+Ölçü: `uw coverage` 1013/1060 (%95,6), kit kelimesi 610 → 663; çalışma alanı **646 test geçti, 0 hata**. Sınavlar (hepsi gerçek kitle derlendi, `alex` kuruldu): notes, camp, mill, cinema, race, story, friend, guards, tree. Oyunda denenecekler CHECKUP'ta.
+Sıradaki: DEVIR.
 
 ## 2026-11-28 akşam · Genel yapı taşları uçtan uca: liste, ekran+olay, görev olayları, std, tek nesne (Claude, /loop)
 Dil: liste (`list[N]`, `of <tür>`, kayıtlı slot bloğu), `screen` (presentation + kitin `ti_on_presentation_*` olayları + kayıt alanları), `on mission.<olay>` (bütün `ti_on_*`, `when` = tetik koşulu), UW ile yazılmış std (`ui.panel`), `fn f(): ui`, `(x, y)` konum, `player` tek nesne, getter sonuç türü (`<tür>_id`), canlı üst düzey `let`, Türkçe "did you mean" (`kit-meta/aciklama`). Kit kuralı düzeltmeleri: sonuç yazan function/method değerdir, başka şeyi alan fonksiyon/koşul argümandır; `uw` kendini güncelliyor (staging + takas).

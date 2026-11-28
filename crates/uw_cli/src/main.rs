@@ -77,7 +77,7 @@ const USAGE: &str = "usage:
   uw rename <record> \"<new name>\" [--list] [--yes] [--texts all|1,3]
       rename a record and every text that mentions it: its own name, the project's other record
       texts and its languages/<lang>/*.csv translations (the old name is replaced inside each
-      text, so \"Praven Şehri\" becomes \"Adam Siken Şehri\");
+      text, so \"Praven Şehri\" becomes \"Yeni Praven Şehri\");
       --list: only list what would change; --yes: write every group without asking;
       --texts all|1,3: write only the numbered other texts (the record's own name is renamed too)
   uw rename <dir> <record> \"<new name>\" ...

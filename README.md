@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="assets/uwlang-logo.png" alt="UWlang" width="200">
+  <img src="assets/uwlang-banner.png" alt="UWLANG · Universal Warband" width="100%">
 </p>
 
 <p align="center">
-  <b>A programming language for <i>Mount & Blade: Warband</i> modding.</b><br>
-  Write ordinary code. Get Module System 1.171.
+  <b>A programming language for <i>Mount &amp; Blade: Warband</i> modding.</b><br>
+  Write ordinary code. Get the official Module System 1.171.
 </p>
 
 <p align="center">
@@ -15,42 +15,65 @@
 
 ---
 
-The Module System is Warband's assembly: registers, slot numbers, fixed-point integers and `try_begin` trees.
-UW is the language on top of it: `fn`, `if`, `for`, variables and events, compiled to the official Module System.
+Warband's Module System works like assembly. You juggle registers and slot numbers, keep every value in
+fixed-point integers, and nest `try_begin` blocks inside each other. One forgotten `val_mul` or one reused slot
+number breaks the mod, and nobody tells you why.
 
-**You write**
+**UW is the language on top of it, the way Python sits on top of the machine.** It gives you variables, functions,
+`if`, `for`, lists, text, events, screens and menus, then compiles everything to the official Module System and
+builds it with the kit's own scripts. Nothing gameplay-specific is built in. Stamina, stealth, a camp or a
+tournament is a few lines of your own code.
+
+## A taste
+
+A camp you can pitch from the world map, written in UW:
 
 ```uw
-player.agent.stamina += 15 per second
+var nights = 0
+
+menu campsite {
+    text = "You pitch your tents beside the road. Nights spent in camp: {nights}."
+    option rest "Rest until morning (8 hours)" {
+        nights += 1
+        game.rest_interactive(8, 5, 1)      // the kit's own rest_for_hours_interactive
+        screen.return()
+    }
+    option leave "Break camp" {
+        screen.return()
+    }
+}
+
+extend menu.camp {                          // one more option in Native's Camp menu
+    option set_up_camp "Set up a camp here" {
+        campsite.jump()
+    }
+}
 ```
 
-**UW generates** *(real `uw build` output)*
+You get a `game_menus` record, an option added to Native's own menu, and a global kept in the save. Each
+engine word is checked against the kit before the game ever starts.
 
-```python
-try_begin,
-(get_player_agent_no, ":_uw20"),
-(agent_get_slot, ":_uw21", ":_uw20", 29),
-(store_mul, ":_uw22", 15000, ":uw_frame_ms"),
-(val_div, ":_uw22", 1000),
-(val_add, ":_uw21", ":_uw22"),
-(val_clamp, ":_uw21", 0, 100001),
-(agent_set_slot, ":_uw20", 29, ":_uw21"),
-try_end,
-```
+## What the language gives you
 
-Slot allocation, fixed-point math, frame timing and range clamping are the compiler's job, not yours.
-
-## Why UW
-
-- **A language, not a feature pack.** Sprinting, stamina, stealth are not built in; they are a few lines of your own UW. See [`examples/alex`](examples/alex).
-- **No ceiling.** Engine operations are exposed under readable names taken from the kit itself; 901 of 1,060 are reachable from the core language today.
-- **Errors before the game starts.** Every name is checked against the kit, reported at `file:line`, with suggestions.
-- **Save-safe.** Field slots are pinned in `slots.lock` and never reused.
-- **Non-destructive.** Your Module System folder is never touched; every build runs in a fresh staging copy.
+- **Every engine operation, by a readable name.** The words come from the kit itself, so nothing is made up:
+  `agent.hit_points`, `pos.move_y(p, 300)`, `game.rest(8)`. Today the core language can reach
+  **1,013 of the engine's 1,060 operations**. Native's own globals (`global.current_town`), object slots
+  (`t.occupation`) and scripts (`script.give_center_to_faction(…)`) are open to you too.
+- **Ordinary programming.** `fn`, `if`/`else`, `for a in agent where …`, `list[16] of ui`, text variables
+  (`var title: text`), live values (`let gold = player.gold`), `import` chains across folders.
+- **The game's own building blocks.** `screen` (presentations with buttons, text and portraits), `menu` and
+  `extend menu.x`, dialog lines (`talk start -> lord_start "…" when …`), events of missions and scene props,
+  new records copied from the kit's (`new troop river_guard like swadian_recruit { … }`).
+- **Safe for saves.** Slots, quick strings, globals and appended records keep their numbers in lock files.
+  Adding a field next month never shifts an old save.
+- **Errors in your words.** Every problem points at `file:line`. A typo gets the closest kit word suggested,
+  together with what that word does.
+- **Your kit stays clean.** The Module System folder is never written to. Each build runs in a fresh staging copy.
 
 ## Quick start
 
-Requires Rust, Warband 1.174, and the official Module System 1.171 with Python 2.7 from TaleWorlds (never bundled here).
+You need Rust, Warband 1.174, and the official Module System 1.171 with its Python 2.7 from TaleWorlds. Neither
+comes with this repository.
 
 ```sh
 git clone https://github.com/RobloxPro1453/uw-lang.git && cd uw-lang
@@ -58,8 +81,24 @@ cargo build --release -p uw_cli
 cargo run -q -p uw_cli -- build examples/alex --no-install
 ```
 
-Place the Module System in a `Module_system*` folder at the repository root, or pass `--kit <dir>`.
-Drop `--no-install` to install the mod into Warband's `Modules/` folder. `uw --help` lists every command.
+Put the Module System in a `Module_system*` folder at the repository root, or pass `--kit <dir>`. Leave out
+`--no-install` and the mod goes straight into Warband's `Modules/` folder. `uw --help` lists every command.
+
+## The exam programs
+
+UW is measured by real programs, not by its feature list. [`examples/alex`](examples/alex) holds a small mod
+where every mechanic is plain user code. None of them added a word to the compiler; whenever one needed something
+the language lacked, the language got a general feature instead.
+
+| Program | What it does |
+|---|---|
+| `stamina.uw`, `sprint.uw` | A stamina bar on the HUD; hold Alt to run |
+| `headcount.uw` | Friends and foes still standing, live on screen |
+| `phone.uw` | A corner "phone" with a clock and a call button |
+| `calc.uw`, `sheet.uw` | A calculator and a small spreadsheet built from buttons |
+| `camp.uw`, `mill.uw` | A camp on the world map; a mill you build in a village that pays daily |
+| `story.uw`, `friend.uw` | A visual-novel talk screen; lords who call you a friend |
+| `race.uw`, `cinema.uw`, `tree.uw` | Flags to race through, a camera glide, a tree you cut down |
 
 ## Learn more
 
@@ -69,20 +108,30 @@ Drop `--no-install` to install the mod into Warband's `Modules/` folder. `uw --h
 | [Specification](docs/dil/CORE-v0.md) | The core language in detail |
 | [Architecture](docs/ARCHITECTURE.md) | How the compiler works |
 | [Development](docs/DEVELOPMENT.md) | Building, testing, contributing |
-| [VS Code](editors/vscode) | Highlighting, diagnostics, completion |
+| [VS Code](editors/vscode) | Highlighting, diagnostics, completion, hover help |
 | [Document map](docs/HARITA.md) | Every design, planning and progress document (Turkish) |
 
 ## Status
 
-Early and experimental (0.1.0); syntax may change. Loops over engine collections and fixed-size arrays are in progress, and in-game testing so far covers only a few examples. Expect rough edges, and please [report them](https://discord.gg/cjKbchTa2c).
+Early and experimental. The syntax may still change. The compiler passes its full test suite, and every exam
+program builds with the real kit, but in-game testing has only begun. Expect rough edges, and please
+[tell us about them](https://discord.gg/cjKbchTa2c).
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `cargo test --workspace` before submitting.
-One rule shapes the project: the compiler gains general language features only; gameplay mechanics belong in user code.
+Issues and pull requests are welcome; run `cargo test --workspace` before you send one. One rule shapes the
+project: the compiler only gains general language features, and gameplay belongs in user code.
 
-The project is developed with AI agents under the [claudevolution](AGENTS.md) workflow; its configuration, decisions, lessons and plans are kept in the repository (`AGENTS.md`, `.evrim/`, `docs/`), so a fresh clone carries the full working context. Internal working documents are in Turkish.
+UW is built together with AI agents under the [claudevolution](AGENTS.md) workflow. Its decisions, lessons and plans
+live in the repository (`AGENTS.md`, `.evrim/`, `docs/`), so a fresh clone carries the full working context. The
+internal working documents are written in Turkish.
 
 ---
 
-<sub>Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Unofficial; not affiliated with or endorsed by TaleWorlds Entertainment. Mount & Blade and Warband are trademarks of their respective owners. This repository contains no TaleWorlds assets or Module System source.</sub>
+<p align="center">
+  <img src="assets/uwlang-logo.png" alt="UWLANG" width="96">
+</p>
+
+<sub>Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Unofficial; not affiliated with or endorsed by
+TaleWorlds Entertainment. Mount &amp; Blade and Warband are trademarks of their respective owners. This repository
+contains no TaleWorlds assets or Module System source.</sub>

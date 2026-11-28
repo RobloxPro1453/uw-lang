@@ -1,4 +1,4 @@
-# Devir (`2026-11-28` akşam, tur 15 + /loop)
+# Devir (`2026-11-29` gece, /loop gözetimsiz)
 
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. **Sahibinin sözü (2026-11-28):** "testleri
@@ -7,80 +7,37 @@
 
 ## Çalışma düzeni
 
-- Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum.
-- Sahibi bu akşam `/loop` ile 5 saatlik pencerenin %85'ine kadar çalışmaya izin verdi (haftalık tempo kancası uyarı verdi;
-  sahibinin açık sözü geçerli sayıldı). Haftalık kullanım akşam itibarıyla ~%26.
-- PATH'teki `uw` artık kendini güncelliyor (`crates/uw_cli/src/self_update.rs`: kaynak exe'den yeniyse
-  `target/uw-self-update`'e kurar, takas eder, eskiyi geri koyabilir). Sahibine `cargo install` söyleme.
+- Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum
+  (bu gece 600k'ya çıktı: tek pencerede çok iş için katlanıldı, sonraki oturum taze başlasın).
+- PATH'teki `uw` kendini günceller; sahibine `cargo install` söyleme. Atlas 2026-11-29'da yeniden döküldü (`globals` alanı).
 
-## Bugün dile giren genel yapı taşları (hepsi testli, push edildi)
+## Bu gece dile girenler (hepsi testli, gerçek kitle derlendi, push edildi)
 
-| Yapı | Örnek | Not |
-|---|---|---|
-| Türlü değerler | `a.hit_points` (a: agent) | özellik türe göre çözülür |
-| Tür üzerinden `for` | `for a in agent where …`, `for t in troop`, `for i in 0..10` | kitin `try_for_*` adından |
-| Liste | `var cells: list[16]`, `list[4] of ui`, `cells[i]`, `.length` | `slots.lock`'ta blok, kayıtla saklanır |
-| Ekran | `screen s { background_mesh = … on load {…} on event_state_change(o) {…} }`, `s.start()` | presentation; HUD bekler |
-| Konum | `b.position = (0.5, 0.3)` | kitin her konum parametresi |
-| Görev olayları | `on mission.agent_hit(a: agent) when … {}` | bütün `ti_on_*`; `when` tetik koşulu |
-| Standart kütüphane | `ui.panel(x1, y1, x2, y2)` | `crates/uw_core/std/*.uw`, UW ile yazılı |
-| Tek nesne | `player.stamina`, `player.gold`, `player.name` | beden/birlik/parti; çakışmada hata |
-| Sonuç türü | `a.troop_id.name`, `player.stack_get_troop_id(i)` | `<tür>_id` kelimesinden |
-| Canlı ad | üst düzey `let gold = player.gold` | her okunuşta yeniden |
-| Türkçe öneri | "did you mean `agent.hit_points`? (Karakterin can puanını okur…)" | `kit-meta/aciklama` |
-
-Ölçü: `uw coverage` **1013/1060 (%95,6)** erişilebilir işlem (sabah 927); testler **617 geçti, 0 hata** (son commit 1f28887).
-
-## Sınav programları (`examples/alex/features/`, hepsi gerçek kitle derlendi)
-
-headcount (oyunda geçti) · sort (J) · calc (K) · sheet (U, sahibinin seçtiği tuş) · phone (P) · killfeed · roster (R) ·
-stealth (eğilince görülme mesafesi düşer).
-Oyun deneyi adımları `docs/CHECKUP.md` "Elle bakılacak" en üstte. **Önemli deney:** ekran açıkken Esc'nin oyunun
-duraklatma menüsünü açmadan yalnız ekranı kapatıp kapatmadığı (`ti_escape_pressed` [HİPOTEZ], `docs/KNOWLEDGE.md`).
-
-## VS Code eklentisi (2026-11-28 gece, 0.2.0, sahibinin VS Code'una kuruldu)
-
-`editors/vscode/`: tamamlama ve hover `uw words --core`'dan (derleyicinin sözlüğü + `kit-meta/aciklama` Türkçe notları), hata
-kaydedince `uw check` (artık çekirdek projeyi denetliyor), yeni renklendirme, kalıplar. Test: `node editors/vscode/test/core.test.js`
-(`UW_BIN` ile). Paket: `python editors/vscode/pack.py`, kurulum: `code --install-extension editors/vscode/uw-lang-0.2.0.vsix --force`.
-Sahibi deneyip görüş verecek; eksikler: hover kit varlık adlarını (`party.town_6`) bilmiyor (atlas gerekir), tür çıkarımı metinden.
+| Yapı | Örnek |
+|---|---|
+| Metin değişkeni | `var title: text = "…"`, `log += ", x"`, `if log == ""` (gizli birlik adı) |
+| import | `import sistemler.stamina`; `main.uw` import ederse yalnız zincir derlenir |
+| Menü | `menu m { text = "…{n}" on enter {…} option id "…" when c {…} }`, `extend menu.camp {…}`, `m.jump()` |
+| Kit globali / slotu / betiği | `global.current_town`, `t.occupation`, `script.give_center_to_faction(a, b)` |
+| Konum adı | `let p = player.agent.position`, `pos.move_y(p, 300)`, `p.x` |
+| Diyalog | `talk start -> lord_start "…" when c {…}`, `reply …` (Native satırlarının önüne) |
+| Yeni kayıt | `new troop x like swadian_recruit { name "X" }` (gövde = kitin kayıt düzeni, `uw_check` denetler) |
+| Sahne nesnesi olayı | `on scene_prop.x.destroy(p: prop) {…}` (kaydın kendi tetiklerine) |
+| Kayıt uyumu | `quick_strings.lock`, `variables.lock`, `slots.lock` > `[new_<tablo>]` (sona eklenenler tek sayaç) |
 
 ## Sıradaki (önem sırasıyla)
 
--1. **ÖNCE: ekran yazıları karışıyor** (sahibinin telefon denemesi, `docs/CHECKUP.md` > Bilinen hatalar en üst; ekran
-   görüntüsü sohbette). Metin taşıma yolu (string register halkası / quick string kimlikleri) kökten incelenip düzeltilecek;
-   hesap makinesi/Excel/envanter de aynı yolu kullandığı için hepsini etkiler. Telefon sınavında düzeltme yapılmaz.
-
-0. **HATA (veri kaybı türü, önce bu):** `crates/uw_cli/src/core_build.rs` yalnız `features/` klasörünün kendisini okuyor;
-   alt klasördeki `.uw` dosyası **hiçbir uyarı vermeden derlenmiyor** (CORE-v0 `features/**` diyor). En az: alt klasörde
-   dosya varsa hata ver. Asıl çözüm aşağıdaki `import` tasarımıyla birlikte.
-0b. **`import` ve dosya modeli (sahibinin fikri, `NOTLAR.md` 2026-11-28; nihai değil, tartılacak):** dosyalar kütüphane gibi;
-   modcu klasörünü kendi düzenler (`sistemler/stamina.uw`); `import sistemler.stamina` zincirlenir, tekrar eden import
-   zararsız. Bugün her dosya kendiliğinden etkin ve `main.uw` hiçbir şeyi kullanmıyor. Ad alanı (`stamina.MAX`) klasör
-   yoluna göre olmalı. Kısa meclis: import edilmeyen dosya ne olur (hata mı, etkisiz mi), etkinlik `import` ile mi gelir.
-0c. **Sınavlar kütüphane gibi yazılsın:** `stealth.uw` bugün "her görevde, oyuncu ve düşmanlar için" sabit. Doğrusu:
-   `fn sees(watcher: agent, target: agent)` gibi işlevler; ne zaman/kim için kullanılacağına modcunun senaryosu karar verir
-   (gizlice girilen sahne, yoldaşlarla saklambaç). Bugün dilde yapılabiliyor (değişken + `if` + `on mission.*` koşulu,
-   `game.current_scene`); eksik: yoldaşla konuşma için diyalog yazımı çekirdek dilde yok (VN sınavıyla birlikte).
-
-1. **Sahibinin deney sonuçlarını işle** (CHECKUP): Esc, arka plan, X, sıralama, Excel kaydı, telefon, envanter.
-   Bir şey çalışmazsa kök nedeni derleyicide bul (sınavı yamama).
-2. **Metin değeri (dilim 4) — önce karar:** ölçüm: Native `module_*.py` s0..s67'nin neredeyse hepsini kullanıyor (yalnız
-   s27-29, s36-37 boş). Kalıcı metin için seçenekler: nesne adları (`troop_set_name` kayıtla saklanır) üzerinde gizli
-   depo, oturumluk register halkası, ya da ikisi. Kısa meclis (KARAR S2) gerekir; sonra `var title: text`, metin
-   parametresi, `==`.
-3. **`kit-meta/aciklama` daha çok kullanılsın:** şimdilik yalnız hata önerisinde. Sıradakiler: `uw words`/editör ipucunda
-   Türkçe açıklama; olay parametrelerinin anlamı (bound türü otomatik), Native görünümünde açıklama.
-4. **Olayın nereye bağlandığı kitten gelsin (ağaç kesme sınavından önce, genel hata riski):** `on mission.<olay>` bugün her
-   `ti_on_*`'ı görev tetiğine çeviriyor; ama `header_triggers.py` yorumu `ti_on_scene_prop_hit` vb. için "can only be used
-   in module_scene_props triggers", `ti_on_weapon_attack` vb. için "module_items" diyor. Bu yorum atlas'a/`kit-meta`'ya
-   taşınmamış (`constants.json` doc yalnız `ad = değer (dosya:satır)`). Yapılacak: sözlük üreticisi sabitin satırındaki
-   `#…` yorumunu da alsın; `on mission.*` yalnız görev şablonu olaylarını kabul etsin; sahne nesnesi olayları
-   `on scene_prop.<ad>.hit(...)` ile o kaydın tetiklerine (core_build `module_scene_props` yaması) gitsin. Sonra ağaç kesme.
-5. **Sahibinin mekanik sınavları** (ROADMAP "SINAV LİSTESİ", 1/11): gizlilik, ağaç kesme, kamp, bina, VN diyalog,
-   sinematik, at yarışı… Her biri yalnız UW ile yazılır; eksik çıkan şey genel kural olarak eklenir.
-6. Küçük açıklar: `player.X` önerisi `agent.X` diye yazıyor (`player.X` göstermeli); `uw coverage` kit kelime sayısı
-   621 → 610 düştü (method → değer kuralı sonrası 11 kelime atlanıyor; erişilebilir işlem değişmedi, bakılmalı).
+1. **Sahibinin oyun denemeleri** (`docs/CHECKUP.md` > Bilinen hatalar üstteki [DENEY] satırları): telefon (düzeldi mi),
+   notes, camp, mill, cinema, race, story, friend, guards, tree. Çalışmayanın kök nedeni derleyicide aranır.
+2. **Qwen kalanları** (CHECKUP en üst): P4 açıklama denetim testi, P5 metin yazmacı ifade başına, P6 mantık altın
+   testleri iki ön yüzde, `cond_not` gözden geçirme.
+3. **Yeni krallık sınavı** (ROADMAP son madde): `new faction/troop/town` + `script.*` artık var; ama Native krallık
+   aralıkları (`kingdoms_begin..end`, `centers_begin..end`) ve onlarca faction/town slotu gerekiyor. Önce araştırma
+   (Native'in `game_start`'ında krallık kurulumu), sonra sınav; oyunda doğrulanmadan bitti sayılmaz.
+4. Metin listesi (`list[N] of text`), `fn` metin parametresi/sonucu; `object.field: text`.
+5. `kit-meta/aciklama` daha çok kullanılsın (`uw words`, editör ipucu); `player.X` önerisi `agent.X` yazıyor.
+6. Kit globali/slotu tür bilgisi taşımıyor (motor değeri): nesne mi sayı mı belirsiz; `lang_value` ölçek kuralı
+   (aritmetik, `return`, UW değişkeni, metin) şimdilik yeterli, tür ipucu (`global.x: party`) düşünülebilir.
 
 ## Haftanın Tuzakları
 

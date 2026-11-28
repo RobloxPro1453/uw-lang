@@ -72,6 +72,12 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
+- **Qwen denetimi (2026-11-29) kalan maddeler.** P0 (`or`) ve P1 (`if/else` gövde sızıntısı) düzeltildi, P2/P3 (README
+  sayıları, `--help` örneği) yapıldı. Kalanlar: **P4** `kit-meta/aciklama` için kalıcı test: kit imzasındaki fiil ile Türkçe
+  `kisa` fiili karşıt mı (`add/remove`, `get/set`, `enable/disable` …), çelişki `cargo test`'i kırsın. **P5** metin sayı
+  yazmacını ifade başına 52'den say (aşağıdaki "kilit büyüyebilir"). **P6** mantık altın testlerini (`and_or_not`,
+  `if_else_chain`) çekirdek dile de yaz; aynı doğruluk tablosu iki ön yüzde koşsun. Ayrıca `cond_not` çok koşullu
+  durumda aynı `this_or_next` kuralıyla gözden geçirilmeli.
 - **[DÜZELTİLDİ 2026-11-28, oyunda denenecek] Ekran yazıları birbirine karışıyordu (telefon).** Neden: boş metin
   (`ui.text("")`). Kit boş hızlı metni `quick_strings.txt`'e metinsiz satır olarak yazıyor, sonraki adım o satırı atıyor,
   ondan sonraki her metin bir numara kayıyordu (her satır bir sonrakinin metnini gösterdi; "100" HUD'un aynı

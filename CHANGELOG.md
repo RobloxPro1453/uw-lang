@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- README rewritten with the new UWLANG logo and banner; the core language now reaches 1,013 of the engine's 1,060 operations (`uw coverage`). `uw --help` uses a neutral rename example.
 - Fix (review by Qwen): `a or b` joined the two sides with `this_or_next|` even when the right side was an `and` or computed something first, so `alive or gold > 100` held whenever gold was over 100 and `a or (b and c)` read as `(a or b) and c`. Now the sides join only when the right side is a pure condition chain; otherwise the flag form keeps the meaning. Tests `crates/uw_core/tests/logic.rs`.
 - Fix (review by Qwen): in `if … else` and `while … otherwise`, a failing operation inside the `then` part (a `fn` call, a kit condition) ran the `else` part too; the `then` part now has its own `try`.
 - A name of yours that hides a kit word (`var display: ui`, then `display.message(…)`) is named in the error, with the fix.
