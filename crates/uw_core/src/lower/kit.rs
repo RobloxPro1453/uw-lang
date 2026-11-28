@@ -440,3 +440,22 @@ fn merge(prop: &mut Property, more: Property) {
         prop.run = more.run;
     }
 }
+
+/// The Turkish note on a kit operation from `kit-meta/aciklama/ops.json` (its `kisa` line: what it does), for
+/// messages and help. `None` when the file has no note for it.
+pub fn op_note(native: &str) -> Option<&'static str> {
+    static NOTES: std::sync::OnceLock<std::collections::HashMap<String, String>> = std::sync::OnceLock::new();
+    let notes = NOTES.get_or_init(|| {
+        let text = include_str!("../../../../kit-meta/aciklama/ops.json");
+        let value: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
+        value
+            .as_object()
+            .map(|ops| {
+                ops.iter()
+                    .filter_map(|(name, note)| Some((name.clone(), note.get("kisa")?.as_str()?.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    });
+    notes.get(native).map(String::as_str)
+}

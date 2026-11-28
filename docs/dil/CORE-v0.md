@@ -147,6 +147,8 @@ path       := NAME ("." NAME)*
   on two sides is an error naming both explicit forms, which stay valid. `player.name` is the troop's and the main
   party's name. The kit's multiplayer `player.*` words work on values of kind `player` (`for p in player`).
   A field on a kit thing works the same way (`troop.player.mark`).
+- **Messages.** An unknown word lists up to three close kit words with the kit's Turkish note on each
+  (`kit-meta/aciklama/ops.json`, compiled in).
 - **Live names** (core council S4). A top-level `let gold = player.gold` is worked out again at every read, so it
   never goes stale (a `var` is a saved copy). It is a name for an expression, like a `const`.
 - **Getters that give an object.** A kit getter named `<kind>_id` or `<kind>_no` gives an object of that kind

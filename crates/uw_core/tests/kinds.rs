@@ -140,3 +140,10 @@ fn a_getter_named_after_a_kind_gives_that_kind() {
     assert_eq!(ops.iter().filter(|o| o.name == "store_troop_gold").count(), 2);
     assert!(ops.iter().any(|o| o.name == "store_troop_gold" && o.args[1] == Arg::Local(":t".to_owned())));
 }
+
+#[test]
+fn an_unknown_word_suggests_close_kit_words_with_their_turkish_note() {
+    let err = lower_err(&[("k", "fn f(a: agent) {\n  return a.hitpoints\n}\n")]);
+    assert!(err.contains("did you mean `agent.hit_points`"), "{err}");
+    assert!(err.contains('('), "the kit's note from kit-meta/aciklama follows: {err}");
+}

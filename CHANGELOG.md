@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An unknown word suggests up to three close kit words, each with the kit's own Turkish note from `kit-meta/aciklama` (`did you mean `agent.hit_points`? (Karakterin can puanını okur …)`).
+
 - Live names: a top-level `let gold = player.gold` is read from the engine at every use, never a stale copy.
 
 - Inventory exam `features/roster.uw` (R): the troops in your party and how many of each, with the kit's own party words; kit methods that write a result first are values, and getter calls named after a kind give that kind (`player.stack_get_troop_id(i)`).

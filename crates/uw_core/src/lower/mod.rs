@@ -852,7 +852,7 @@ impl<'a> Ctx<'a> {
             let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
             return self.emit_steps(&prop.set, &subst, span);
         }
-        Err(self.error(span, &format!("unknown place '{}'", parts.join("."))))
+        Err(self.error(span, &format!("unknown place '{}'{}", parts.join("."), self.suggest(&parts))))
     }
 
     fn finish(mut self) -> Lowered {
@@ -2202,6 +2202,40 @@ impl<'a> Ctx<'a> {
         (prop.kit && !prop.get.is_empty() && !prop.vector).then(|| kind.to_owned())
     }
 
+    /// Up to three kit words close to the one written, each with what it does (the kit's Turkish note from
+    /// `kit-meta/aciklama`), for an "unknown" message: the same word on this kind, or a word spelled nearly alike.
+    fn suggest(&self, parts: &[String]) -> String {
+        let Some(word) = parts.last() else { return String::new() };
+        let kinds = self.kind_words(&parts[..parts.len() - 1]);
+        let kind = kinds.last().cloned().unwrap_or_default();
+        let mut scored: Vec<(usize, &Property)> = Vec::new();
+        for prop in &self.data.properties {
+            let head = prop.path.split('(').next().unwrap_or(&prop.path);
+            let Some((subject, name)) = head.rsplit_once('.') else { continue };
+            let distance = edit_distance(word, name);
+            let close = distance <= (word.len() / 3).max(1) || (word.len() >= 4 && name.contains(word.as_str()));
+            if !close {
+                continue;
+            }
+            let same_kind = subject.rsplit('.').next() == Some(kind.as_str());
+            scored.push((distance + if same_kind { 0 } else { 3 }, prop));
+        }
+        scored.sort_by_key(|(score, prop)| (*score, prop.path.clone()));
+        scored.dedup_by(|a, b| a.1.path == b.1.path);
+        let lines: Vec<String> = scored
+            .iter()
+            .take(3)
+            .map(|(_, prop)| {
+                let native = prop.get.iter().chain(&prop.set).chain(&prop.run).chain(&prop.cond).next().map(|step| step.op.as_str());
+                match native.and_then(kit::op_note) {
+                    Some(note) => format!("\n  did you mean `{}`? ({note})", prop.path),
+                    None => format!("\n  did you mean `{}`?", prop.path),
+                }
+            })
+            .collect();
+        lines.concat()
+    }
+
     /// The object path as kind words for matching the vocabulary: a local holding an object stands for its kind
     /// (`a` of `for a in agent` → `agent`), so `a.hit_points` finds `agent.hit_points`.
     fn kind_words(&self, object: &[String]) -> Vec<String> {
@@ -2533,7 +2567,7 @@ impl<'a> Ctx<'a> {
                 return Ok(Scaled::Engine(Arg::Name(native.to_owned())));
             }
         }
-        Err(self.error(span, &format!("unknown name '{}'", parts.join("."))))
+        Err(self.error(span, &format!("unknown name '{}'{}", parts.join("."), self.suggest(&parts))))
     }
 
     fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
@@ -2851,7 +2885,7 @@ impl<'a> Ctx<'a> {
     fn resolve_call(&mut self, call: &Call) -> Result<(Property, Vec<(String, SubArg)>), Error> {
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         let Some(hit) = self.find_property(&parts, Some(call.args.len())) else {
-            return Err(self.error(call.span, &format!("unknown property '{}()'", parts.join("."))));
+            return Err(self.error(call.span, &format!("unknown property '{}()'{}", parts.join("."), self.suggest(&parts))));
         };
         let prop = self.data.properties[hit.prop].clone();
         let args = self.call_bindings(&prop, &call.args, call.span)?;
@@ -3077,6 +3111,22 @@ fn block_returns_value(body: &Block) -> bool {
 
 const FOR_HELP: &str =
     "`for` goes over a range (`for i in 0..10`) or every object of a kind (`for a in agent`, `for t in troop`), filtered with `where`";
+
+/// Levenshtein distance between two words (for "did you mean").
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = if ca == *cb { prev } else { 1 + prev.min(row[j]).min(row[j + 1]) };
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
 
 /// The kind word of an atlas table: its singular (`parties` → `party`, `meshes` → `mesh`, `troops` → `troop`).
 pub fn singular(table: &str) -> String {
