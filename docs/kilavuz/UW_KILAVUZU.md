@@ -234,6 +234,11 @@ on scene_prop.cuttable_tree.destroy(p: prop) { … }
 Kit bu olayları (`ti_on_scene_prop_*`) yalnız sahne nesnesinin kendi kaydında çalıştırır; UW de onları oraya koyar. İlk değer
 olayın ilk değeridir (`hit`, `init`, `destroy`: nesnenin örneği; `use`: kullanan karakter).
 
+### 3.4h. Kitin betikleri (`script.<ad>(…)`)
+
+Native'in kendi betikleri adıyla çağrılır: `script.give_center_to_faction(party.town_6, faction.kingdom_2)`. Argümanlar
+motordaki gibi gider (nesne kimliği, tam sayı); değer olarak kullanılırsa betiğin cevabı (`reg0`) gelir.
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

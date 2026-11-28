@@ -27,3 +27,16 @@ fn a_global_the_kit_does_not_have_is_an_error() {
     let err = lower_err(&[("a", "fn f() {\n  global.g_cheat_mode += 1\n}\n")]);
     assert!(err.contains("only takes `=`"), "{err}");
 }
+
+#[test]
+fn a_kit_script_is_called_with_engine_values_and_answers_in_reg0() {
+    let lowered = lower_ok(&[(
+        "a",
+        "var n = 0\nfn f() {\n  script.game_start()\n  n = script.game_start(global.current_town, 2)\n}\n",
+    )]);
+    let (_, ops) = lowered.scripts.iter().find(|(name, _)| name.ends_with("_f")).unwrap();
+    let calls: Vec<&Vec<Arg>> = ops.iter().filter(|op| op.name == "call_script").map(|op| &op.args).collect();
+    assert_eq!(calls[0], &vec![Arg::Name("script_game_start".into())]);
+    assert_eq!(calls[1], &vec![Arg::Name("script_game_start".into()), Arg::Global("$current_town".into()), Arg::Int(2)], "whole units");
+    assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Reg(0))), "{ops:?}");
+}

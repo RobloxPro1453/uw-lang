@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The kit's own scripts: `script.give_center_to_faction(party.riverhold, faction.kingdom_1)` calls `script_give_center_to_faction` with the values as the engine holds them; used as a value it gives the script's answer (`reg0`).
 - Scene prop events: `on scene_prop.<name>.<event>(p: prop) { … }` goes into that scene prop record's own trigger list (`ti_on_scene_prop_hit`, `init`, `destroy`, `use`, …), for a kit record or a `new` one; `on mission.scene_prop_*` says where it belongs. Exam `features/tree.uw` (numpad 7): plant a destructible tree, cut it down, it falls and gives wood.
 - New records in the core language: `new troop river_guard like swadian_recruit { name "River Guard" plural_name "River Guards" }` copies a kit record with the written fields changed (the fields in the kit's record layout, `kit-meta/records`, checked by the record layer); code names it like a kit record (`troop.river_guard`). Every record appended to a table keeps its place in `slots.lock` (`[new_troops]` …), shared with the hidden troops of text variables, so a later addition never moves an earlier one in old saves. Exam `features/guards.uw`.
 - Dialog lines: `talk start -> lord_start "Ah, my friend!" when <cond> { … }` (the other side says it) and `reply <from> -> <to> "…"` (the player picks it) go in front of the kit's own lines of that state, so a condition overrides a Native line. Exam `features/friend.uw`: a lord with relation above 10 greets you as a friend.

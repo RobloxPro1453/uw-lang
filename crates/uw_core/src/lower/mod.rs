@@ -2480,6 +2480,26 @@ impl<'a> Ctx<'a> {
     }
 
     /// A statement call: a user function, a condition property gating the block, or an action/getter.
+    /// `script.give_center_to_faction(…)`: one of the kit's own scripts (the atlas' `scripts` table), when the path
+    /// names one and no project function has that name.
+    fn kit_script(&self, parts: &[String]) -> Option<String> {
+        let [head, name] = parts else { return None };
+        if head != "script" || self.local("script").is_some() {
+            return None;
+        }
+        let reference = format!("script_{name}");
+        matches!(self.atlas.resolve_ref(&reference), Some((table, _)) if table == "scripts").then_some(reference)
+    }
+
+    /// `call_script` of a kit script: every argument as the engine holds it (an id, or a UW number in whole units).
+    fn emit_kit_script(&mut self, script: &str, args: &[Expr], span: Span) -> Result<(), Error> {
+        let mut call_args = vec![Arg::Name(script.to_owned())];
+        for arg in args {
+            call_args.push(self.engine_value(arg)?);
+        }
+        self.emit("call_script", call_args, span)
+    }
+
     fn call_stmt(&mut self, call: &Call) -> Result<(), Error> {
         if let Some(call) = self.player_call(call)? {
             return self.call_stmt(&call);
@@ -2487,6 +2507,9 @@ impl<'a> Ctx<'a> {
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if let Some((script, arity, _)) = self.user_fn(&parts) {
             return self.emit_user_call(&parts, &script, arity, &call.args, call.span);
+        }
+        if let Some(script) = self.kit_script(&parts) {
+            return self.emit_kit_script(&script, &call.args, call.span);
         }
         if self.cond_entry(call)? {
             return Ok(());
@@ -3230,6 +3253,13 @@ impl<'a> Ctx<'a> {
             return self.call_value(&call);
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(script) = self.kit_script(&parts) {
+            // a kit script's answer is in reg0, as the engine holds it
+            self.emit_kit_script(&script, &call.args, call.span)?;
+            let dest = self.temp();
+            self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
+            return Ok(dest);
+        }
         if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
             if !has_ret {
                 return Err(self.error(

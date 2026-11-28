@@ -240,6 +240,11 @@ path       := NAME ("." NAME)*
   trigger list (field 4) of the kit's or a `new` scene prop. `b` gets trigger param 1; `when` opens the body (a scene prop
   trigger has no condition block). `on mission.scene_prop_*` is an error naming this form.
 
+### Kit scripts (2026-11-29)
+
+- `script.<name>(args…)` → `call_script, "script_<name>", args…` for a script of the atlas' `scripts` table; arguments
+  as the engine holds them (`engine_value`); as a value, `reg0` (raw).
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

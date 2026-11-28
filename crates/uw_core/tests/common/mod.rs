@@ -90,6 +90,10 @@ pub fn atlas() -> Atlas {
       "module": "module_mission_templates.py", "var": "mission_templates", "id_file": null, "id_prefix": "mt", "ref_tag": "mt",
       "entries": [{{"index": 0, "name": "town_center", "id": "mt_town_center", "dup": null, "line": null, "value": "mt_town_center"}}]
     }},
+    "scripts": {{
+      "module": "module_scripts.py", "var": "scripts", "id_file": null, "id_prefix": "script", "ref_tag": "script",
+      "entries": [{{"index": 0, "name": "game_start", "id": "script_game_start", "dup": null, "line": null, "value": "script_game_start"}}]
+    }},
     "menus": {{
       "module": "module_game_menus.py", "var": "menus", "id_file": null, "id_prefix": "mnu", "ref_tag": "mnu",
       "entries": [{{"index": 0, "name": "start_game_0", "id": "mnu_start_game_0", "dup": null, "line": null, "value": "mnu_start_game_0"}}, {{"index": 1, "name": "start_phase_2", "id": "mnu_start_phase_2", "dup": null, "line": null, "value": "mnu_start_phase_2"}}]
