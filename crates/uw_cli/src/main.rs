@@ -19,6 +19,7 @@ mod new;
 mod build_project;
 mod rename;
 mod find;
+mod self_update;
 mod tr;
 mod tui;
 mod words;
@@ -100,6 +101,9 @@ pub const ATLAS_REL: &str = "target/uw-staging/atlas.json";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = self_update::ensure_current(&args) {
+        return code;
+    }
     match args.first().map(String::as_str) {
         Some("--version") | Some("-V") => {
             println!("uw {}", env!("CARGO_PKG_VERSION"));

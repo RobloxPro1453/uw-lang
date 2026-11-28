@@ -78,5 +78,9 @@ Presentation overlay'leri ve `for` ile. Hesap makinesi sınavından önce, dilim
 | 5 | Metin değişkeni, veriden ekran | hesap makinesi sınavı |
 | 6 | Kayıt, ızgara | mini tablo programı |
 
+**Güncelleme (2026-11-28 akşam, sahibinin sınavları):** dilim 1'den sonraki sıra `docs/ROADMAP.md` > D5'te:
+bellek → genel ekran + olay → metin değeri → bütün motor olayları → tek nesne + sonuç türleri; büyük sınav "menüde Excel".
+Kararların içeriği değişmedi, yalnız sıra. Ayrı meclis gerekmedi: sorular bu kararla zaten cevaplı.
+
 Her dilim derlenir, test edilir ve oyunda denenecekler `docs/CHECKUP.md`'ye yazılır. Bu karar `docs/meclis/maden/KARAR.md`
 D5 sırasını günceller: koleksiyon döngüleri bağlama özel değil, tür üzerinden.

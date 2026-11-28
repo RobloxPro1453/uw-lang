@@ -26,15 +26,23 @@
 - Önceki ölçüler (bu oturumda yeniden ölçülmedi): `uw coverage` 927/1060 (%87,5, 2026-11-28), `uw view` %21,8 (2026-11-25).
   Tam teknik yol haritası: [docs/dil/DIL_TAMAMLAMA_TEFTISI.md](../dil/DIL_TAMAMLAMA_TEFTISI.md).
 
-## Sıradaki (KARAR.md > S6 sırası)
+- **PATH'teki `uw` artık kendini güncelliyor** (`crates/uw_cli/src/self_update.rs`). Sahibi sayacı oyunda göremedi; kök
+  neden: `~/.cargo/bin/uw.exe` 12:51 tarihliydi, yeni derleyici kodunu hiç almamıştı. Şimdi her açılışta kaynak
+  (`crates/**.rs`, manifestler, `kit-meta/`) exe'den yeniyse `cargo install` ile kendini kurup aynı komutu yeni sürümle
+  çalıştırıyor (denendi: 13 sn güncelleme, sonraki açılış 37 ms). Alex bu `uw` ile oyuna kuruldu; sayaç oyunda denenecek.
 
-1. **Dilim 2: `player` tek nesne + canlı `let`.** `player.stamina` (agent alanı), `player.gold` (troop). Önce çakışma
-   ölçüsü: kitin `player_*` (çok oyunculu) kelimeleri ile troop/party/agent kelimeleri arasında aynı adlar hangileri?
-   Bugün `player.name` vb. `properties.toml`'da mekanizma olarak var; dokunmadan önce listele. Türü bilinmeyen
-   getter sonuçları için kitten sonuç türü çıkarımı (`agent.troop_id` → troop) aynı dilimde düşünülmeli.
-2. **Dilim 3: liste** (S1 seçenek C) + sıralama sınavı.
-3. **Dilim 4: ilişki koleksiyonları** (`for s in party.main_party.stacks`? biçimi kitin "kaç tane + i'inci" ikilisinden;
-   ad uydurma yok, meclis kuralı P0'dan geçmeli) + envanter sınavı.
+## Sıradaki: sahibinin sözü "ilerlemeyi görmek istiyorum", sınırsız genel dil
+
+Sahibinin örnekleri (menüde Excel, savaşta elde telefon) yalnız örnektir; ölçü, bunların **özel kelime eklemeden** genel
+yapı taşlarıyla yazılabilmesi (Python'da fizik motoru yok, ama yazılabilir). Yeni meclis gerekmedi; sıra
+`docs/ROADMAP.md` > D5 dilim 2-6. **Sıradaki oturum dilim 2'yi (bellek: liste) uçtan uca bitirir:**
+1. Global liste nerede yaşar? Seçenek C (KARAR S1): derleyicinin gizli deposu. Önce kanıt: çekirdek derleme kit
+   tablosuna kayıt (gizli troop) ekleyebiliyor mu (`crates/uw_cli/src/build_project.rs`, overlay yazımı)? Ekleyemiyorsa
+   en güvenli depo: var olan bir kayıtta kitin kullanmadığı slotlar (`slots.lock` ile), ya da global değişken
+   dizisi (`$uw_f_cells_0..63`, `try_for_range` içinde dizinle erişilemez: bu yüzden slot deposu tercih).
+2. Sözdizimi: `var cells: list[64]`, `cells[i]`, `cells[i] = v`, `cells.length` (kelime kitten değil: dil kavramı),
+   `for x in cells`. Lexer'a `[`/`]`.
+3. Testler + sınav programı (10 sayıyı sırala, ekranda göster) + Alex'e ek + `uw build examples/alex`.
 
 ## Haftanın Tuzakları
 

@@ -54,10 +54,22 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
   Sıra artık Çekirdek Dil Meclisi'nin (`docs/meclis/cekirdek/KARAR.md` > S6) dilimleriyle:
   - [x] Dilim 1 (2026-11-28): türlü değerler (özellik türe göre çözülür), `for a in agent` / `for t in troop` (tür adı =
     bütün nesneleri, `where` süzgeci), `for i in 0..10`, `fn f(a: agent)`. Sınav: `examples/alex/features/headcount.uw`.
-  - [ ] Dilim 2: `player` tek nesne (`player.stamina`, `player.gold`), canlı `let`.
-  - [ ] Dilim 3: liste (gizli depo + nesne slot bloğu), sıralama sınavı.
-  - [ ] Dilim 4: ilişki koleksiyonları (partideki askerler, envanter), envanter sınavı.
-  - [ ] Dilim 5: metin değişkeni + veriden ekran, hesap makinesi sınavı. Dilim 6: kayıt + ızgara, tablo sınavı.
+  Sıra 2026-11-28 akşam sahibinin sınavlarına göre değişti ("menüde Excel", "savaşta elde telefon"; ikisi de aynı genel
+  yapı taşlarını ister, hiçbiri için özel kelime yok). Python ölçüsü: veri yapısı + metin + ekran + olay + tam motor erişimi.
+  - [ ] Dilim 2 — **bellek:** liste (`var cells: list[64]`, `cells[i]`, `cells[i] = v`, uzunluk), nesne alanı liste
+    (`var troop.notes: list[8]`, slot bloğu + `slots.lock`), `for x in cells`. Sınav: 10 sayıyı UW ile sırala, göster.
+  - [ ] Dilim 3 — **ekran + olay (genel):** `screen NAME { … }` = bir presentation; içinde kitin overlay işlemleri
+    (`create_*_overlay`, düğme, sayı kutusu, metin kutusu, mesh) ve presentation olayları (`on load`, `on change(o, v)`,
+    `on frame`) kitin `ti_on_presentation_*` adlarından. `ui.bar`/`ui.text` sonra UW ile yazılmış std'ye taşınır.
+    Sınav: hesap makinesi ekranı (menüden açılır).
+  - [ ] Dilim 4 — **metin değeri:** metin değişkende (`var name: text`), birleştirme, karşılaştırma. Sınav: Excel'de hücre
+    adı/başlık.
+  - [ ] Dilim 5 — **bütün motor olayları:** `on <tür>.<olay>(…)` kitin 45 `ti_*` + 49 `game_*` kancasından
+    (`kit-meta/core/events.toml`), tuşla ekran açma görevde. Sınav: savaşta tuşla "telefon" ekranı (mesh + metin + düğme).
+  - [ ] Dilim 6 — **tek nesne + sonuç türleri:** `player` tek nesne (`player.stamina`, `player.gold`), canlı `let`,
+    kit getter sonuç türü (`a.troop_id` → troop, böylece `a.troop_id.name`), ilişki koleksiyonları (partideki askerler).
+    Sınav: envanter tablosu.
+  - [ ] **Büyük sınav: menüde Excel** (dilim 2+3+4): hücre ızgarası, sayı gir, satır/sütun toplamı, kayıtta kalır.
 - [ ] **D6** `event`/`emit` + `screen` (ekran başına presentation) + bir ayar ekranının M3 çevirisi.
 - [ ] **D7** `class` + `import` (`main.uw` + konu dosyaları).
 - [ ] **D8a (öne alındı, 2026-11-22, sahibi kararı Claude'a bıraktı):** Native'in salt-okunur UW görünümü, D5'ten önce.
