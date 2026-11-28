@@ -260,9 +260,14 @@ impl<'a> Parser<'a> {
         let start = self.bump().span;
         let event = self.path()?;
         let mut bound = None;
+        let mut bound_kind = None;
         if self.at(&Tok::LParen) {
             self.bump();
             bound = Some(self.ident("the bound object's name")?);
+            if self.at(&Tok::Colon) {
+                self.bump();
+                bound_kind = Some(self.ident("a kind after ':' (agent, item, …)")?);
+            }
             self.expect(Tok::RParen, "')'")?;
         }
         let mut when = None;
@@ -272,7 +277,7 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(event.span);
-        Ok(Item::On { event, bound, when, body, span: join(start, end) })
+        Ok(Item::On { event, bound, bound_kind, when, body, span: join(start, end) })
     }
 
     /// `screen NAME { (on EVENT (NAME)? { … })* }`: a presentation; its events are the kit's
@@ -291,7 +296,7 @@ impl<'a> Parser<'a> {
                 self.expected("`on <event> { … }` or '}' (a screen holds its events)");
                 return Err(());
             }
-            let Item::On { event, bound, when, body, span } = self.on_item()? else { return Err(()) };
+            let Item::On { event, bound, when, body, span, .. } = self.on_item()? else { return Err(()) };
             if let Some(when) = when {
                 self.error(when.span(), "a screen event takes no `when`: test inside its block");
                 return Err(());

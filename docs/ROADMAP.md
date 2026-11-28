@@ -64,12 +64,13 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
     Sınav: hesap makinesi ekranı (menüden açılır).
   - [ ] Dilim 4 — **metin değeri:** metin değişkende (`var name: text`), birleştirme, karşılaştırma. Sınav: Excel'de hücre
     adı/başlık.
-  - [ ] Dilim 5 — **bütün motor olayları:** `on <tür>.<olay>(…)` kitin 45 `ti_*` + 49 `game_*` kancasından
+  - [x] (2026-11-28, görev olayları `on mission.<olay>`; sınavlar `killfeed.uw`, `phone.uw`; `game_*` kancaları açık)
+    Dilim 5 — **bütün motor olayları:** `on <tür>.<olay>(…)` kitin 45 `ti_*` + 49 `game_*` kancasından
     (`kit-meta/core/events.toml`), tuşla ekran açma görevde. Sınav: savaşta tuşla "telefon" ekranı (mesh + metin + düğme).
   - [ ] Dilim 6 — **tek nesne + sonuç türleri:** `player` tek nesne (`player.stamina`, `player.gold`), canlı `let`,
     kit getter sonuç türü (`a.troop_id` → troop, böylece `a.troop_id.name`), ilişki koleksiyonları (partideki askerler).
     Sınav: envanter tablosu.
-  - [ ] **Büyük sınav: Excel** (2026-11-28: `features/sheet.uw` derlendi, L tuşuyla sahnede açılır; oyunda denenecek;
+  - [ ] **Büyük sınav: Excel** (2026-11-28: `features/sheet.uw` derlendi, U tuşuyla sahnede açılır; oyunda denenecek;
     menüden açma ve metin hücreleri dilim 4-5 ile) (dilim 2+3+4): hücre ızgarası, sayı gir, satır/sütun toplamı, kayıtta kalır.
 - [ ] **D6** `event`/`emit` + `screen` (ekran başına presentation) + bir ayar ekranının M3 çevirisi.
 - [ ] **D7** `class` + `import` (`main.uw` + konu dosyaları).

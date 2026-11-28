@@ -338,6 +338,8 @@ pub struct Ctx<'a> {
     key_count: BTreeMap<String, usize>,
     /// Agent field start values, run by the agent-spawn trigger (the agent is in `:uw_agent`).
     agent_init: Vec<Op>,
+    /// Triggers from `on mission.<event>` items.
+    mission_events: Vec<crate::MissionTrigger>,
     /// `on menu.<name>.enter` blocks per menu (name without its tag), appended to the menu's enter block.
     menu_appends: Vec<(String, Vec<Op>)>,
     /// String registers handed out so far for text values (rotates over the compiler's own `s60..s67`).
@@ -385,6 +387,7 @@ impl<'a> Ctx<'a> {
             hud: Vec::new(),
             key_count: BTreeMap::new(),
             agent_init: Vec::new(),
+            mission_events: Vec::new(),
             menu_appends: Vec::new(),
             next_str: 0,
             next_text_reg: 0,
@@ -742,6 +745,7 @@ impl<'a> Ctx<'a> {
             lowered.presentations.push(presentation);
         }
         lowered.presentations.append(&mut self.screen_presentations);
+        lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let list_names: Vec<(String, String)> = self
             .field_lists
@@ -984,8 +988,8 @@ impl<'a> Ctx<'a> {
             // Handled by `lower` (`init_var`) and `declare`.
             Item::Var(_) => Ok(()),
             Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
-            Item::On { event, bound, when, body, span } => {
-                self.on_item(event, bound, when, body, *span)
+            Item::On { event, bound, bound_kind, when, body, span } => {
+                self.on_item(event, bound, bound_kind, when, body, *span)
             }
             Item::WhileIn { context, body, span } => {
                 let name: Vec<&str> = context.parts.iter().map(|part| part.text.as_str()).collect();
@@ -1169,11 +1173,18 @@ impl<'a> Ctx<'a> {
         &mut self,
         event: &Path,
         bound: &Option<Ident>,
+        bound_kind: &Option<Ident>,
         when: &Option<Expr>,
         body: &Block,
         span: Span,
     ) -> Result<(), Error> {
         let name: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
+        if let ["mission", trigger] = name.as_slice() {
+            return self.mission_event_item(trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body, span);
+        }
+        if bound_kind.is_some() {
+            return Err(self.error(span, "only a mission event's bound name takes a kind (`on mission.agent_hit(a: agent)`)"));
+        }
         if let ["key", edge @ ("pressed" | "released")] = name.as_slice() {
             let pressed = *edge == "pressed";
             return self.key_item(pressed, event, bound.as_ref(), when.as_ref(), body, span);
@@ -1204,6 +1215,62 @@ impl<'a> Ctx<'a> {
         let ops = self.end_block();
         result?;
         self.start.extend(ops);
+        Ok(())
+    }
+
+    /// `on mission.<event> (a: kind)? (when …)? { … }`: a trigger of every mission with the player, on the kit's
+    /// `ti_on_<event>` (or `ti_<event>`: `mission.before_mission_start`). One rule for all of the kit's mission
+    /// events (`agent_hit`, `agent_killed_or_wounded`, `item_picked_up`, …), none named by hand. The bound name
+    /// gets the event's first value (`store_trigger_param_1`), typed with the written kind; the others are the
+    /// kit's `trigger.param_2` …, and `game.trigger_result = v` answers events that take one.
+    #[allow(clippy::too_many_arguments)]
+    fn mission_event_item(
+        &mut self,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let constant = [format!("ti_on_{trigger}"), format!("ti_{trigger}")]
+            .into_iter()
+            .find(|name| self.atlas.constant(name).is_some() && !name.starts_with("ti_on_presentation_"));
+        let Some(constant) = constant else {
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no mission event `ti_on_{trigger}`; `on mission.<event>` takes the kit's `ti_on_*` names without `ti_on_`"),
+            ));
+        };
+        if let Some(kind) = bound_kind {
+            if !self.is_kind(&kind.text) {
+                return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+            }
+        }
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        if let Some(bound) = bound {
+            let local = format!(":{}", bound.text);
+            result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+            self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+        }
+        if let (Some(condition), true) = (when, result.is_ok()) {
+            result = self.cond(condition);
+        }
+        if result.is_ok() {
+            result = self.stmts(body);
+        }
+        self.locals.pop();
+        let ops = self.end_block();
+        result?;
+        self.mission_events.push(crate::MissionTrigger {
+            when: crate::TriggerWhen::Event(constant),
+            conditions: Vec::new(),
+            body: ops,
+            target: crate::MissionTarget::WithPlayer,
+        });
         Ok(())
     }
 

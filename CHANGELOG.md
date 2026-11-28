@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Engine events: `on mission.<event>(a: agent) when … { }` for every one of the kit's `ti_on_*` mission events, named as the kit names them (`agent_hit`, `agent_killed_or_wounded`, …).
+- Exams: `features/killfeed.uw` (who fell), `features/phone.uw` (a phone screen in battle: live clock, friends standing, a button that heals).
+
 - Lists of objects: `var boxes: list[16] of ui`; an element read into a `let` or a `for` variable takes that kind's words.
 - Spreadsheet exam `examples/alex/features/sheet.uw`: a 4×4 grid of number cells with row, column and total sums, kept in the saved game.
 

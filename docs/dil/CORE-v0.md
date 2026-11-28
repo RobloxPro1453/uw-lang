@@ -132,6 +132,11 @@ path       := NAME ("." NAME)*
   that object's kind (`ui.button` → `ui`), so `b.text = "…"`, `b.position = (x, y)`, `b.color = #fff` work;
   `var b: ui` keeps one in a feature variable. `NAME.start()` opens the screen, `presentation.duration = 0` closes
   it; while one is up the HUD waits (the engine shows one presentation at a time). Screen units: x 0..1, y 0..0.75.
+- **Engine events** (dilim 5). `on mission.<event> (a: kind)? (when …)? { … }` is the kit's `ti_on_<event>` (or
+  `ti_<event>`) in every mission with the player: one rule for all of them (`agent_hit`, `agent_killed_or_wounded`,
+  `item_picked_up`, `before_mission_start`, …). The bound name gets the first value, typed with the written kind;
+  the others are `trigger.param_2` …; `game.trigger_result = v` answers an event that takes a result.
+  Keys: `on key.pressed(k)` / `while key.pressed(k)`.
 - **Positions.** Any kit parameter or setter that takes a position takes `(x, y)` or `(x, y, z)`.
 - **Kit functions with a result** (`store_random_in_range(<destination>, …)`) are values: `math.random_in_range(1, 100)`.
 - **Kit things** (D4b). A thing of the kit is written `<kind>.<kit name>`: `troop.player`, `party.town_6`

@@ -23,7 +23,8 @@ pub enum Item {
     /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.
     Fn { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, body: Block, span: Span },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
-    On { event: Path, bound: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
+    /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
+    On { event: Path, bound: Option<Ident>, bound_kind: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
     /// `while in <context> { … }`
     WhileIn { context: Path, body: Block, span: Span },
     /// `while <cond> { … } otherwise { … }`

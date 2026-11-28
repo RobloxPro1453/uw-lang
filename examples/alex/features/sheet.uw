@@ -1,4 +1,4 @@
-// features/sheet.uw — the spreadsheet exam: press L in a scene. A 4×4 grid of number cells, the sum of
+// features/sheet.uw — the spreadsheet exam: press U in a scene. A 4×4 grid of number cells, the sum of
 // every row and column and the total; the values stay in the saved game. Esc closes it.
 // No spreadsheet word in the language: a screen, the kit's number box and text parts, lists, loops.
 const ROWS = 4

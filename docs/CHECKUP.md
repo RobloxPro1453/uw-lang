@@ -9,7 +9,10 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 **Oyun deneyi kuyruğu.** Döngü soru sormaz; oyunu açmayı gerektiren deneyleri buraya **tek tek**, adım adım yazar ve beklemeden başka işe geçer. Sahibi sırayla yapar, sonucu (ve ekran görüntüsünü) maddenin altına yazar; sonraki çevrim okur, `docs/bilgi/`'ye [DENEY] olarak işler ve maddeyi siler. Her madde: hangi test modu klasörü, oyunda nereye gidilir, neye bakılır, ne yazılır.
 
 - **[DENEY 2026-11-28, geçti]** Sahibi oyunda altın etiketini denedi (`"Gold: {…}"`, oyuncunun altını): çalışıyor. Stamina etiketindeki sayı ayrıca bakılmadı.
-- **Excel sınavı (2026-11-28).** Launcher'da `alex`, bir sahnede **L**: 4×4 sayı kutusu, sağda satır toplamları,
+- **Telefon + düşen bildirimi (2026-11-28).** Bir savaşta ya da arenada: **P** sağda "- Phone -", canlı saat
+  (saniye), ayakta kalan dost sayısı ve "Call medic" düğmesi. Yaralıyken düğmeye bas: can doluyor mu, mesaj çıkıyor mu?
+  Esc kapatır. Biri düşünce sol altta "<ad> is down" yazıyor mu? Sonucu yaz.
+- **Excel sınavı (2026-11-28).** Launcher'da `alex`, bir sahnede **U**: 4×4 sayı kutusu, sağda satır toplamları,
   altta sütun toplamları, sağ altta genel toplam. Birkaç kutuya sayı yaz (tıkla, yaz, Enter ya da ok tuşları):
   toplamlar hemen değişiyor mu? Esc → kaydet → oyundan çık → yükle → L: sayılar duruyor mu? Sonucu yaz.
 - **Hesap makinesi sınavı / ekran (2026-11-28).** Launcher'da `alex`, bir sahnede **K**: ortada 4×4 tuş (0-9,

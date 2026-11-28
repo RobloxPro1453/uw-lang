@@ -66,7 +66,8 @@ pub fn atlas() -> Atlas {
     {{"name": "ti_on_presentation_load", "value": -60, "module": "header_triggers.py", "line": null}},
     {{"name": "ti_on_presentation_run", "value": -61, "module": "header_triggers.py", "line": null}},
     {{"name": "ti_on_presentation_event_state_change", "value": -62, "module": "header_triggers.py", "line": null}},
-    {{"name": "key_escape", "value": 1, "module": "header_triggers.py", "line": null}}
+    {{"name": "key_escape", "value": 1, "module": "header_triggers.py", "line": null}},
+    {{"name": "ti_on_agent_hit", "value": -28, "module": "header_triggers.py", "line": null}}
   ],
   "tables": {{
     "troops": {{

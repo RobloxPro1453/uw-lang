@@ -145,6 +145,7 @@ fn on_start(body: Block) -> Item {
     Item::On {
         event: path(&["game", "start"], 1),
         bound: None,
+        bound_kind: None,
         when: None,
         body,
         span: span(1),
