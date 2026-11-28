@@ -159,6 +159,18 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
                 }
                 continue;
             }
+            if decl.kind.is_none() {
+                if let (Some(troop), Some(init)) = (ctx.text_target(std::slice::from_ref(&decl.name.text)), &decl.init) {
+                    ctx.begin_block();
+                    let result = ctx.assign_text(&troop, AssignOp::Set, init, decl.span);
+                    let ops = ctx.end_block();
+                    ctx.start.extend(ops);
+                    if let Err(error) = result {
+                        errors.push(error);
+                    }
+                    continue;
+                }
+            }
             if decl.kind.is_some() || decl.cooldown.is_some() || decl.ty.is_some() {
                 continue; // an object field or a list is slots (a cooldown is an error, reported by `declare`)
             }
@@ -378,6 +390,8 @@ pub struct Ctx<'a> {
     fn_kinds: BTreeMap<(String, String), String>,
     /// Feature variables that hold an object (`var b: ui`), per (feature, name) → kind.
     global_kinds: BTreeMap<(String, String), String>,
+    /// Text variables (`var title: text`) and the hidden troop whose name holds each (`trp_uwtext_<feature>_<name>`).
+    texts: BTreeMap<(String, String), String>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -449,6 +463,7 @@ impl<'a> Ctx<'a> {
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
             global_kinds: BTreeMap::new(),
+            texts: BTreeMap::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -555,6 +570,95 @@ impl<'a> Ctx<'a> {
         let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(base + len + 1);
         self.next_slot.insert(kind.to_owned(), next);
         Ok(base)
+    }
+
+    /// `var title: text` (or `var title = "…"`): a feature variable that holds text. Warband keeps no text
+    /// value of its own between frames except the names of objects, so each text variable gets a hidden troop
+    /// whose name is the value (the mods' idiom, saved with the game). Its place among the troops is kept in
+    /// `slots.lock` (`[text]`) so old saves find their texts where they left them.
+    fn declare_text(&mut self, decl: &VarDecl) -> Result<(), Error> {
+        if decl.range.is_some() {
+            return Err(self.error(decl.span, "a text has no range (`in lo..hi` is for numbers)"));
+        }
+        let key = (self.feature.clone(), decl.name.text.clone());
+        if self.texts.contains_key(&key) || self.globals.contains_key(&key) || self.global_lists.contains_key(&key) {
+            return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
+        }
+        let lock_name = format!("{}_{}", self.feature, decl.name.text);
+        if self.lock.get(TEXT_LOCK, &lock_name).is_none() {
+            let next = self.lock.highest(TEXT_LOCK).map_or(0, |n| n + 1);
+            self.lock.insert(TEXT_LOCK, &lock_name, next);
+        }
+        self.texts.insert(key, format!("trp_{}", text_record(&lock_name)));
+        Ok(())
+    }
+
+    /// The hidden troop of the text variable a path names (`title`, `other.title`), if it is one.
+    fn text_target(&self, parts: &[String]) -> Option<String> {
+        let key = match parts {
+            [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return None,
+        };
+        self.texts.get(&key).cloned()
+    }
+
+    /// A text value as a string register: a quick string is stored into one, a register is used as it is.
+    fn text_reg(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
+        match value {
+            Arg::Text(text) => {
+                let reg = self.str_reg();
+                self.emit("str_store_string", vec![reg.clone(), Arg::Text(text)], span)?;
+                Ok(reg)
+            }
+            Arg::Name(name) if is_str_reg(&name) => Ok(Arg::Name(name)),
+            _ => Err(self.error(span, "a text variable holds text; to keep a number as text write it inside one: `\"{n}\"`")),
+        }
+    }
+
+    /// `title = "…"` / `title += "…"`: the value goes into the hidden troop's name.
+    fn assign_text(&mut self, troop: &str, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let value = self.expr(value)?;
+        let reg = match op {
+            AssignOp::Set => self.text_reg(value, span)?,
+            AssignOp::Add => {
+                let Arg::Name(piece) = self.text_reg(value, span)? else { unreachable!("text_reg gives a register") };
+                let old = self.str_reg();
+                self.troop_name_steps(troop, old.clone(), false, span)?;
+                let Arg::Name(old_name) = &old else { unreachable!("str_reg gives a register") };
+                let joined = self.str_reg();
+                let text = format!("@{{{old_name}}}{{{piece}}}");
+                self.emit("str_store_string", vec![joined.clone(), Arg::Text(text)], span)?;
+                joined
+            }
+            _ => return Err(self.error(span, "a text only takes `=` and `+=` (add text at its end)")),
+        };
+        self.troop_name_steps(troop, reg, true, span)
+    }
+
+    /// The kit's own `troop.name` getter (into `value`) or setter (from `value`) on a hidden troop: the
+    /// storage of text variables.
+    fn troop_name_steps(&mut self, troop: &str, value: Arg, set: bool, span: Span) -> Result<(), Error> {
+        let steps = self
+            .data
+            .properties
+            .iter()
+            .filter(|prop| prop.path == "troop.name")
+            .map(|prop| if set { prop.set.clone() } else { prop.get.clone() })
+            .find(|steps| !steps.is_empty())
+            .ok_or_else(|| self.error(span, "the kit has no `troop.name` to keep a text in"))?;
+        for step in steps {
+            let mut args = Vec::with_capacity(step.args.len());
+            for arg in &step.args {
+                args.push(match arg.as_str() {
+                    "{object}" => Arg::Name(troop.to_owned()),
+                    "{dest}" | "{value}" => value.clone(),
+                    other => self.literal(other, span)?,
+                });
+            }
+            self.emit(&step.op, args, span)?;
+        }
+        Ok(())
     }
 
     /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
@@ -832,6 +936,9 @@ impl<'a> Ctx<'a> {
         }
         let span = place.span;
         let parts: Vec<String> = place.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(troop) = self.text_target(&parts) {
+            return self.assign_text(&troop, op, value, span);
+        }
         if let Some(var) = self.var_target(&parts) {
             return self.assign_var(var, op, value, span);
         }
@@ -899,7 +1006,22 @@ impl<'a> Ctx<'a> {
             .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{feature}_{name}"))))
             .flat_map(|(kind, name)| [(kind.clone(), format!("{name}_end")), (kind, name)])
             .collect();
+        let mut text_records: Vec<(i64, String)> = Vec::new();
         for (kind, name, slot) in self.lock.fields() {
+            if kind == TEXT_LOCK {
+                text_records.push((slot, text_record(name)));
+                if !self.texts.keys().any(|(feature, var)| format!("{feature}_{var}") == name) {
+                    lowered.warnings.push(Error {
+                        file: "slots.lock".to_owned(),
+                        line: 0,
+                        message: format!(
+                            "text '{name}' is no longer declared; its hidden troop stays so the troops after it keep \
+                             their numbers in old saves"
+                        ),
+                    });
+                }
+                continue;
+            }
             let key = (kind.to_owned(), name.to_owned());
             if !self.fields.contains_key(&key) && !list_names.contains(&key) {
                 lowered.warnings.push(Error {
@@ -912,6 +1034,8 @@ impl<'a> Ctx<'a> {
                 });
             }
         }
+        text_records.sort();
+        lowered.text_records = text_records.into_iter().map(|(_, id)| id).collect();
         lowered.slot_lock = self.lock.clone();
         lowered.menu_appends = std::mem::take(&mut self.menu_appends);
         let mut scripts = std::mem::take(&mut self.scripts);
@@ -935,7 +1059,21 @@ impl<'a> Ctx<'a> {
         Error { file: self.file.clone(), line: span.line, message: message.to_owned() }
     }
 
-    fn emit(&mut self, name: &str, args: Vec<Arg>, span: Span) -> Result<(), Error> {
+    fn emit(&mut self, name: &str, mut args: Vec<Arg>, span: Span) -> Result<(), Error> {
+        // An empty quick string (`"@"`) breaks the kit's `quick_strings.txt`: it is saved as a line with no
+        // text, the next build step's loader drops that line, and every quick string after it moves down
+        // by one, so later texts show their neighbour's words (the phone exam, 2026-11-28). An empty text
+        // is an emptied register instead.
+        let is_empty = |arg: &Arg| matches!(arg, Arg::Text(t) if t == "@");
+        if name == "str_store_string" && args.len() == 2 && is_empty(&args[1]) {
+            let reg = args.swap_remove(0);
+            return self.emit("str_clear", vec![reg], span);
+        }
+        if args.iter().any(is_empty) {
+            let reg = self.str_reg();
+            self.emit("str_clear", vec![reg.clone()], span)?;
+            args = args.into_iter().map(|arg| if is_empty(&arg) { reg.clone() } else { arg }).collect();
+        }
         // `lt`, `neq`, `le` are not operations of their own: the kit defines them as `neg|ge`,
         // `neg|eq`, `neg|gt` (header_operations.py:444-446), so the atlas has no entry for them.
         let alias = match name {
@@ -1069,6 +1207,16 @@ impl<'a> Ctx<'a> {
                             n = decl.name.text
                         ),
                     });
+                    continue;
+                }
+                let is_text = match &decl.ty {
+                    Some(ty) => ty.name.text == "text" && ty.size.is_none() && ty.of.is_none(),
+                    None => matches!(decl.init, Some(Expr::Text { .. })),
+                };
+                if is_text && decl.kind.is_none() {
+                    if let Err(error) = self.declare_text(decl) {
+                        errors.push(error);
+                    }
                     continue;
                 }
                 if let Some(ty) = &decl.ty {
@@ -2489,6 +2637,11 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
+        if let Some(troop) = self.text_target(&parts) {
+            let reg = self.str_reg();
+            self.troop_name_steps(&troop, reg.clone(), false, span)?;
+            return Ok(Scaled::Engine(reg));
+        }
         if let Some(var) = self.var_target(&parts) {
             return Ok(Scaled::Lang(match var {
                 Var::Local(name) => Arg::Local(name),
@@ -2804,6 +2957,28 @@ impl<'a> Ctx<'a> {
     fn compare(&mut self, name: &str, left: &Expr, right: &Expr, span: Span) -> Result<(), Error> {
         let left = self.expr(left)?;
         let right = self.expr(right)?;
+        if is_text_arg(&left) || is_text_arg(&right) {
+            // Warband 1.171 has one text test, `str_is_empty`: a text compares only with "".
+            let empty = |arg: &Arg| matches!(arg, Arg::Text(t) if t == "@" || t.is_empty());
+            let other = match (empty(&left), empty(&right)) {
+                (_, true) => left,
+                (true, false) => right,
+                _ => {
+                    return Err(self.error(
+                        span,
+                        "Warband cannot compare two texts (the kit has only `str_is_empty`); compare with \"\" or keep a number beside the text",
+                    ))
+                }
+            };
+            let neg = match name {
+                "eq" => false,
+                "neq" => true,
+                _ => return Err(self.error(span, "a text only takes `==` and `!=` (with \"\")")),
+            };
+            let reg = self.text_reg(other, span)?;
+            self.push(Op { name: "str_is_empty".into(), args: vec![reg], neg, this_or_next: false });
+            return Ok(());
+        }
         self.emit(name, vec![left, right], span)
     }
 
@@ -3093,6 +3268,14 @@ impl<'a> Ctx<'a> {
             }
         }
     }
+}
+
+/// The `slots.lock` table that numbers the hidden troops of text variables.
+const TEXT_LOCK: &str = "text";
+
+/// The troop id (without `trp_`) holding the text variable locked as `<feature>_<name>`.
+fn text_record(lock_name: &str) -> String {
+    format!("uwtext_{lock_name}")
 }
 
 /// First of the registers a text's numbers go through (`reg52..reg59`: unused by Native's module files).

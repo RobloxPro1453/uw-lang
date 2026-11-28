@@ -63,7 +63,8 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
     `on frame`) kitin `ti_on_presentation_*` adlarından. `ui.bar`/`ui.text` sonra UW ile yazılmış std'ye taşınır.
     Sınav: hesap makinesi ekranı (menüden açılır).
   - [ ] Dilim 4 — **metin değeri:** metin değişkende (`var name: text`), birleştirme, karşılaştırma. Sınav: Excel'de hücre
-    adı/başlık.
+    adı/başlık. (2026-11-28: feature değişkeni, `=`/`+=`, `== ""`, `notes.uw` bitti; kalan: metin listesi `list[N] of text`,
+    nesne alanı `var troop.nick: text`, `fn` parametresi/sonucu metin.)
   - [x] (2026-11-28, görev olayları `on mission.<olay>`; sınavlar `killfeed.uw`, `phone.uw`; `game_*` kancaları açık)
     Dilim 5 — **bütün motor olayları:** `on <tür>.<olay>(…)` kitin 45 `ti_*` + 49 `game_*` kancasından
     (`kit-meta/core/events.toml`), tuşla ekran açma görevde. Sınav: savaşta tuşla "telefon" ekranı (mesh + metin + düğme).

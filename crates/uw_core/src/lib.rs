@@ -133,6 +133,10 @@ pub struct Lowered {
     pub overrides: Vec<(String, String, Option<Vec<Op>>)>,
     /// The slot lock after this build: the one given in plus every new field (write it back).
     pub slot_lock: slots::SlotLock,
+    /// The hidden troops that hold text variables (`var title: text`), as troop ids without `trp_`, in
+    /// their `slots.lock` order (`[text]`): a troop's name is the one piece of text a saved game keeps,
+    /// and troops are numbered by place, so the list only grows at its end.
+    pub text_records: Vec<String>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
 }

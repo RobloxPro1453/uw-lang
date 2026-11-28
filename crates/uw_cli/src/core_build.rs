@@ -189,6 +189,11 @@ pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checke
         };
         patches.push(patch("module_simple_triggers", "simple_triggers", "", vec![], action, ops(atlas, &trigger.body)));
     }
+    for id in &lowered.text_records {
+        // A hidden troop (tf_hero|tf_inactive = 0x30) whose name holds a text variable; never shown.
+        let value = format!("[\"{id}\", \"{{!}}uwtext\", \"{{!}}uwtext\", 0x30, 0, 0, 0, [], 0, 0, 0, 0]");
+        patches.push(patch("module_troops", "troops", id, vec![], Action::NewRecord { value }, Vec::new()));
+    }
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };
         // The background mesh is an id from ID_meshes (module_presentations.py imports them), written bare.

@@ -72,15 +72,19 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
-- **[DÜZELTİLDİ 2026-11-28, oyunda denenecek] Ekran yazıları birbirine karışıyordu (telefon).** Neden: kayıt dosyası
-  hızlı metinlerin numarasını saklıyor; kit numaraları her derlemede baştan veriyordu, araya giren yeni metin
-  sonrakileri bir kaydırdı (her satır bir sonrakinin metnini gösterdi; "100" HUD'un aynı yazmaçtaki dayanıklılığıydı).
-  Artık `uw build` sırayı `quick_strings.lock`/`variables.lock`'ta tutuyor (KNOWLEDGE). **Sahibi için:** bugünden önceki
-  kayıtlar düzelmez; bir kez **yeni oyun** başlat, numpad 1 ile telefonu aç: saat sayar, "Friends up" dost sayısı,
-  düğme "Call medic", basınca sohbete "The medic patched you up." gelmeli. Sonra bir metin ekleyip derle, aynı kaydı aç:
-  yazılar yerinde kalmalı.
+- **[DÜZELTİLDİ 2026-11-28, oyunda denenecek] Ekran yazıları birbirine karışıyordu (telefon).** Neden: boş metin
+  (`ui.text("")`). Kit boş hızlı metni `quick_strings.txt`'e metinsiz satır olarak yazıyor, sonraki adım o satırı atıyor,
+  ondan sonraki her metin bir numara kayıyordu (her satır bir sonrakinin metnini gösterdi; "100" HUD'un aynı
+  yazmaçtaki dayanıklılığıydı). Artık boş metin `str_clear` ile boşaltılmış yazmaç. Ayrıca hızlı metin ve global
+  değişken sırası `quick_strings.lock`/`variables.lock`'ta tutuluyor (kayıt uyumu). Yeni kurulum oyunda (`alex`).
+  **Sahibi için:** numpad 1 ile telefonu aç: saat saymalı, "Friends up" dost sayısını göstermeli, düğmede "Call medic"
+  yazmalı, basınca sohbete "The medic patched you up." gelmeli. Numpad 2 (yeni not sınavı): her basışta
+  "Notes of <adın>: first, 2, 3…" uzamalı; kaydet, çık, kaydı aç, yine bas: not kaldığı yerden sürmeli.
 - **Alt klasördeki dosyalar derlenmiyor (2026-11-28).** `features/sistemler/stamina.uw` gibi bir dosya artık hata verir
   (sessizce atlanmaz); şimdilik bütün dosyalar doğrudan `features/` içinde olmalı. Düzeltme `import` tasarımıyla (DEVIR 0).
+- **Hızlı metin kilidi büyüyebilir (düşük, 2026-11-28).** Metindeki sayı yazmacı (`reg52..59`) derleme boyunca döner;
+  başka dosyaya metin eklenince aynı metin başka yazmaçla yeni bir hızlı metin olur ve `quick_strings.lock` sona ekler
+  (eskisi kalır). Zararsız ama kilit her değişiklikte birkaç satır büyür; yazmacı ifade başına 52'den saymak çözer.
 - **Sınav tuşları oyunla çakışabilir** (sahibi: P). Çakışırsa sınav dosyasındaki `key.pressed(…)` harfini değiştir.
 
 - **Yeni dil: sabit içine yazılmış süre ifadede kullanılamıyor (düşük).** `const REST = 2 seconds` tanımlayıp

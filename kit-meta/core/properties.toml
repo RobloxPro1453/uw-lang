@@ -25,6 +25,7 @@
 path = "player.name"
 unit = "text"
 set = [{ op = "troop_set_name", args = ["trp_player", "{value}"] }, { op = "party_set_name", args = ["p_main_party", "{value}"] }]
+get = [{ op = "str_store_troop_name", args = ["{dest}", "trp_player"] }]
 
 # The language's mission clock (CORE-v0 §4 "Time"): seconds of mission time, the same clock `every 0.5
 # seconds`, `after` and `15 per second` run on (the compiler's saved `$uw_clock_ms`, lower/time.rs). Game time

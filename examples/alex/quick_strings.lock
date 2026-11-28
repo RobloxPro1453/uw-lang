@@ -1,4 +1,4 @@
-723
+737
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -722,3 +722,17 @@ qstr_{!}DEBUG____Total_pro {!}DEBUG_--_Total_production_for_{s4}:_{reg4}
 qstr_{!}DEBUG____Total_ru {!}DEBUG_--_Total_rural_production_for_{s4}_region:_{reg4}
 qstr_{!}DEBUG____Total_tr {!}DEBUG_--_Total_trade_for_{s4}:_{reg4}
 qstr_{!}DEBUG____Total_at {!}DEBUG_--_Total_attacks_for_{s4}:_{reg4}
+qstr_Stamina:_{reg53} Stamina:_{reg53}
+qstr_Time:_{reg52}_s Time:_{reg52}_s
+qstr_Friends_up:_{reg53} Friends_up:_{reg53}
+qstr_{s67}___x{reg54} {s67}___x{reg54}
+qstr_Notes Notes
+qstr_Notes_of_{s63} Notes_of_{s63}
+qstr_{reg57} {reg57}
+qstr_{reg58}_{reg59}_{reg {reg58}_{reg59}_{reg52}_{reg53}_{reg54}
+qstr____..._{reg55}_{reg5 ___..._{reg55}_{reg56}_{reg57}_{reg58}_{reg59}
+qstr_first first
+qstr__{reg59} ,_{reg59}
+qstr_{s60}{s67} {s60}{s67}
+qstr_{s62}:_{s63} {s62}:_{s63}
+qstr_{s60}__{s61}__is_dow {s60}_({s61})_is_down

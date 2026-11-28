@@ -98,3 +98,65 @@ fn a_text_is_not_a_number() {
     let err = lower_err(&[("a", "var n = 0\nfn f() {\n  n = troop.player.name + 1\n}\n")]);
     assert!(!err.is_empty());
 }
+
+/// Every operation of a lowering, wherever it went.
+fn all_ops(lowered: &Lowered) -> Vec<&Op> {
+    lowered
+        .scripts
+        .iter()
+        .chain(&lowered.script_appends)
+        .flat_map(|(_, ops)| ops.iter())
+        .chain(lowered.presentations.iter().flat_map(|p| p.on_load.iter().chain(&p.on_run)))
+        .collect()
+}
+
+#[test]
+fn an_empty_text_is_an_emptied_register_never_an_empty_quick_string() {
+    // "@" is saved by the kit as a line with no text; the next step drops it and shifts every later quick string.
+    let lowered = lower_ok(&[("a", "fn show() {\n  troop.player.name = \"\"\n  display.message(\"\")\n}\n")]);
+    let ops = script(&lowered, "show");
+    assert!(!texts(ops).iter().any(|t| t == "@"), "{ops:?}");
+    assert!(ops.iter().filter(|op| op.name == "str_clear").count() >= 2, "{ops:?}");
+}
+
+#[test]
+fn a_text_variable_lives_in_a_hidden_troops_name() {
+    let lowered = lower_ok(&[(
+        "notes",
+        "var title: text = \"Notes\"\nvar log = \"\"\nfn add() {\n  log += \", more\"\n  display.message(\"{title}: {log}\")\n}\n",
+    )]);
+    assert_eq!(lowered.text_records, ["uwtext_notes_title", "uwtext_notes_log"]);
+    let title = Arg::Name("trp_uwtext_notes_title".into());
+    let log = Arg::Name("trp_uwtext_notes_log".into());
+    let all = all_ops(&lowered);
+    assert!(all.iter().any(|op| op.name == "troop_set_name" && op.args[0] == title), "start value: {all:?}");
+    let ops = script(&lowered, "add");
+    // `+=` reads the old text, joins and writes it back
+    assert!(ops.iter().any(|op| op.name == "str_store_troop_name" && op.args[1] == log), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "troop_set_name" && op.args[0] == log), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "str_store_troop_name" && op.args[1] == title), "read for the message: {ops:?}");
+}
+
+#[test]
+fn a_text_compares_only_with_empty() {
+    let lowered = lower_ok(&[("a", "var log = \"\"\nfn f() {\n  if log == \"\" {\n    log = \"x\"\n  }\n  if log != \"\" {\n    log = \"y\"\n  }\n}\n")]);
+    let ops = script(&lowered, "f");
+    let tests: Vec<bool> = ops.iter().filter(|op| op.name == "str_is_empty").map(|op| op.neg).collect();
+    assert_eq!(tests, [false, true], "{ops:?}");
+    let err = lower_err(&[("a", "var a = \"x\"\nvar b = \"y\"\nfn f() {\n  if a == b {\n    a = \"z\"\n  }\n}\n")]);
+    assert!(err.contains("cannot compare two texts"), "{err}");
+    let err = lower_err(&[("a", "var a: text\nfn f() {\n  a = 5\n}\n")]);
+    assert!(err.contains("holds text"), "{err}");
+}
+
+#[test]
+fn text_records_keep_their_lock_order_and_a_removed_one_stays() {
+    let mut lock = uw_core::slots::SlotLock::parse("[text]\na_old = 0\na_title = 1\n").unwrap();
+    let files = common::parse_files(&[("a", "var fresh: text\nvar title: text\n")]);
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let lowered = uw_core::lower::lower_locked(&files, &common::atlas(), &data, &lock).unwrap();
+    assert_eq!(lowered.text_records, ["uwtext_a_old", "uwtext_a_title", "uwtext_a_fresh"]);
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("'a_old' is no longer declared")), "{:?}", lowered.warnings);
+    lock = lowered.slot_lock;
+    assert_eq!(lock.get("text", "a_fresh"), Some(2));
+}

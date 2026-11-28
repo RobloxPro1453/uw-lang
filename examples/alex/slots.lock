@@ -7,6 +7,10 @@ rested_at = 31
 stamina = 29
 tired = 30
 
+[text]
+notes_log = 1
+notes_title = 0
+
 [troop]
 uwlist_calc_keys = 173
 uwlist_calc_keys_end = 189

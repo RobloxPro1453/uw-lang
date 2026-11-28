@@ -19,7 +19,7 @@ pub fn atlas() -> Atlas {
         "store_current_hours", "store_mission_timer_c_msec", "position_get_x", "position_get_y", "position_get_z", "val_abs", "get_distance_between_positions", "store_agent_hit_points", "create_mesh_overlay", "create_text_overlay",
         "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range", "create_button_overlay", "store_trigger_param_1", "agent_get_troop_id", "party_stack_get_troop_id", "party_stack_get_size", "party_get_num_companion_stacks", "get_distance_between_positions_in_meters",
     ];
-    let conds = [
+    let conds = ["str_is_empty", 
         "eq", "neq", "lt", "le", "gt", "ge", "key_is_down", "key_clicked", "game_key_is_down", "game_key_clicked",
         "is_presentation_active", "agent_is_alive", "troop_is_hero", "is_between",
     ];
@@ -32,7 +32,7 @@ pub fn atlas() -> Atlas {
         "set_jump_mission", "jump_to_scene", "change_screen_mission", "change_screen_map",
         "troop_raise_attribute", "jump_to_menu",
         // text values (D5)
-        "str_store_troop_name", "str_store_party_name", "str_store_date", "party_set_name",
+        "str_store_troop_name", "str_store_party_name", "str_store_date", "party_set_name", "str_clear",
     ];
     let mut ops = Vec::new();
     let mut code = 1;
