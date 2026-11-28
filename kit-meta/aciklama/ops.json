@@ -6845,8 +6845,8 @@
   "bilinmeyen": []
  },
  "troop_add_gold": {
-  "kisa": "Bir birlikten altın eksiltir",
-  "uzun": "Belirtilen birlikten verilen miktarda altın düşürür. Argümanlar: birlik kimliği ve değer. Oyuncu bunu parasının azalması olarak görür.",
+  "kisa": "Bir birliğe altın ekler",
+  "uzun": "Belirtilen birliğe verilen miktarda altın ekler. Argümanlar: birlik kimliği ve değer. Oyuncu bunu parasının artması olarak görür (azaltmak için troop_remove_gold).",
   "guven": "yuksek",
   "kaynak": "header_operations.py:611",
   "bilinmeyen": []

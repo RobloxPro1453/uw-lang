@@ -102,3 +102,8 @@ Biçim: belirti · nasıl tekrarlanır · tahmin edilen neden · önem (yüksek/
 Hata değil, bilinen kısıt.
 
 - Derleme için Python 2.7 gerekir (kit onunla çalışır).
+
+- **`kit-meta/aciklama` güvenilir değil (2026-11-28, sahibi buldu).** `troop_add_gold` için "altın eksiltir" yazıyordu
+  (kit: ekler), `guven: yuksek` işaretliydi; düzeltildi. Açıklamalar bir model tarafından yazılmış; başka ters/yanlış
+  kayıt olabilir. Yapılacak: açıklamayı kitin imza yorumuyla (`header_operations.py`) karşılaştıran bir denetim
+  (ör. add/remove, get/set, increase/decrease karşıtlıkları); şüpheli kayıtlar listelensin.
