@@ -142,3 +142,9 @@ fn a_position_local_reads_its_axes_in_metres() {
     let get = load.iter().find(|op| op.name == "position_get_y").expect("position_get_y");
     assert!(matches!(&get.args[1], Arg::Name(reg) if reg.starts_with("pos")), "{get:?}");
 }
+
+#[test]
+fn a_name_of_yours_that_hides_a_kit_word_is_named() {
+    let err = lower_err(&[("c", "var display: ui\nfn f() {\n  display.message(\"hi\")\n}\n")]);
+    assert!(err.contains("'display' is a name of yours here") && err.contains("give your 'display' another name"), "{err}");
+}

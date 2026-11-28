@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix (review by Qwen): `a or b` joined the two sides with `this_or_next|` even when the right side was an `and` or computed something first, so `alive or gold > 100` held whenever gold was over 100 and `a or (b and c)` read as `(a or b) and c`. Now the sides join only when the right side is a pure condition chain; otherwise the flag form keeps the meaning. Tests `crates/uw_core/tests/logic.rs`.
+- Fix (review by Qwen): in `if … else` and `while … otherwise`, a failing operation inside the `then` part (a `fn` call, a kit condition) ran the `else` part too; the `then` part now has its own `try`.
+- A name of yours that hides a kit word (`var display: ui`, then `display.message(…)`) is named in the error, with the fix.
 - The kit's own scripts: `script.give_center_to_faction(party.riverhold, faction.kingdom_1)` calls `script_give_center_to_faction` with the values as the engine holds them; used as a value it gives the script's answer (`reg0`).
 - Scene prop events: `on scene_prop.<name>.<event>(p: prop) { … }` goes into that scene prop record's own trigger list (`ti_on_scene_prop_hit`, `init`, `destroy`, `use`, …), for a kit record or a `new` one; `on mission.scene_prop_*` says where it belongs. Exam `features/tree.uw` (numpad 7): plant a destructible tree, cut it down, it falls and gives wood.
 - New records in the core language: `new troop river_guard like swadian_recruit { name "River Guard" plural_name "River Guards" }` copies a kit record with the written fields changed (the fields in the kit's record layout, `kit-meta/records`, checked by the record layer); code names it like a kit record (`troop.river_guard`). Every record appended to a table keeps its place in `slots.lock` (`[new_troops]` …), shared with the hidden troops of text variables, so a later addition never moves an earlier one in old saves. Exam `features/guards.uw`.

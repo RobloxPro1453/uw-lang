@@ -2119,11 +2119,22 @@ impl<'a> Ctx<'a> {
         if let Some(cond) = cond {
             self.cond(cond)?;
         }
-        self.block(body)?;
+        self.guarded_body(body, otherwise.is_some(), span)?;
         if let Some(otherwise) = otherwise {
             self.emit("else_try", Vec::new(), span)?;
             self.block(otherwise)?;
         }
+        self.emit("try_end", Vec::new(), span)
+    }
+
+    /// The `then` part of a block that has an `else`/`otherwise`: in the engine any operation of it that fails also
+    /// jumps to `else_try`, so it gets a `try_begin … try_end` of its own and only the condition decides the branch.
+    fn guarded_body(&mut self, body: &Block, has_else: bool, span: Span) -> Result<(), Error> {
+        if !has_else {
+            return self.block(body);
+        }
+        self.emit("try_begin", Vec::new(), span)?;
+        self.block(body)?;
         self.emit("try_end", Vec::new(), span)
     }
 
@@ -2426,7 +2437,7 @@ impl<'a> Ctx<'a> {
                 Stmt::If { cond, then, otherwise, span } => {
                     self.emit("try_begin", Vec::new(), *span)?;
                     self.cond(cond)?;
-                    self.block(then)?;
+                    self.guarded_body(then, otherwise.is_some(), *span)?;
                     if let Some(otherwise) = otherwise {
                         self.emit("else_try", Vec::new(), *span)?;
                         self.block(otherwise)?;
@@ -3523,26 +3534,30 @@ impl<'a> Ctx<'a> {
         let result = self.cond(left);
         let mut left_ops = self.end_block();
         result?;
-        let mut joined = false;
-        if let Some(mut last) = left_ops.pop() {
-            if self.can_fail(&last) && left_ops.iter().all(|op| !self.can_fail(op)) {
-                last.this_or_next = true;
-                left_ops.push(last);
-                joined = true;
-            } else {
-                left_ops.push(last);
-            }
-        }
-        if joined {
-            for op in left_ops {
-                self.push(op);
-            }
-            return self.cond(right);
-        }
         self.begin_block();
         let result = self.cond(right);
         let right_ops = self.end_block();
         result?;
+        // `this_or_next|A` ORs A with the very next operation only: `this_or_next|A, B, C` is (A or B) and C. So the
+        // two sides join only when the right side is a pure OR chain (conditions only, each but the last marked
+        // `this_or_next`): anything else after A (a second condition of an `and`, a `store_*` that always holds)
+        // would change the meaning. The left side may compute temporaries before its one condition.
+        let right_pure = !right_ops.is_empty()
+            && right_ops.iter().all(|op| self.can_fail(op))
+            && right_ops[..right_ops.len() - 1].iter().all(|op| op.this_or_next);
+        // the left side: temporaries then one condition, or itself a pure OR chain (`a or b` of `a or b or c`)
+        let left_single = left_ops.last().is_some_and(|last| self.can_fail(last))
+            && (left_ops[..left_ops.len() - 1].iter().all(|op| !self.can_fail(op))
+                || left_ops[..left_ops.len() - 1].iter().all(|op| self.can_fail(op) && op.this_or_next));
+        if right_pure && left_single {
+            if let Some(last) = left_ops.last_mut() {
+                last.this_or_next = true;
+            }
+            for op in left_ops.into_iter().chain(right_ops) {
+                self.push(op);
+            }
+            return Ok(());
+        }
         let flag = self.temp();
         self.emit("assign", vec![flag.clone(), Arg::Int(0)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
@@ -3611,6 +3626,22 @@ impl<'a> Ctx<'a> {
     fn resolve_call(&mut self, call: &Call) -> Result<(Property, Vec<(String, SubArg)>), Error> {
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         let Some(hit) = self.find_property(&parts, Some(call.args.len())) else {
+            // `var display: ui` hides the kit's `display.message(…)`: say so instead of a bare "unknown".
+            let head = &parts[0];
+            let own = self.local(head).is_some()
+                || self.global_kinds.contains_key(&(self.feature.clone(), head.clone()))
+                || self.globals.contains_key(&(self.feature.clone(), head.clone()));
+            let kit_word = self.data.properties.iter().any(|prop| prop.path.split('.').next() == Some(head.as_str()));
+            if own && kit_word && parts.len() >= 2 {
+                return Err(self.error(
+                    call.span,
+                    &format!(
+                        "'{head}' is a name of yours here, so `{}` looks for one of its properties; the kit's `{head}.{}` is hidden by it: give your '{head}' another name",
+                        parts.join("."),
+                        parts[1..].join(".")
+                    ),
+                ));
+            }
             return Err(self.error(call.span, &format!("unknown property '{}()'{}", parts.join("."), self.suggest(&parts))));
         };
         let prop = self.data.properties[hit.prop].clone();
