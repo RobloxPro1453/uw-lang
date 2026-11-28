@@ -101,7 +101,7 @@ Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, sile
 
 - [ ] Alex: ad, sabit yüz, Praven'de başlama, stamina çubuğu, Alt ile koşma (dururken yok, bitince dinlenme)
 - [x] Savaş sayacı: sahnede ayakta kalan dost ve düşman sayısı ekranda (`features/headcount.uw`; sahibi oyunda denedi, 2026-11-28)
-- [ ] Gizlilik: eğilince görülme mesafesi düşer, görülünce uyarı
+- [ ] Gizlilik: eğilince görülme mesafesi düşer, görülünce uyarı (2026-11-28: `features/stealth.uw` derlendi, oyunda denenecek)
 - [ ] Ağaç kesme: sahnedeki ağaca vurunca odun kazanılır, ağaç devrilir
 - [ ] Kamp kurma: haritada menüden kamp, dinlenme ve saat ilerlemesi
 - [ ] Bina yapma: köyde kaynakla bina, kayıtta kalır

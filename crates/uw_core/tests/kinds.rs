@@ -147,3 +147,12 @@ fn an_unknown_word_suggests_close_kit_words_with_their_turkish_note() {
     assert!(err.contains("did you mean `agent.hit_points`"), "{err}");
     assert!(err.contains('('), "the kit's note from kit-meta/aciklama follows: {err}");
 }
+
+#[test]
+fn a_game_getter_that_makes_nothing_is_a_number() {
+    // `game.distance_between_positions_in_meters` gives metres: ×1000 like every number, so `< 25` compares right.
+    let lowered = lower_ok(&[("k", "fn near(a: agent) {\n  return game.distance_between_positions_in_meters((1, 1), (2, 2)) < 25\n}\n")]);
+    let ops = script(&lowered, "near");
+    let d = ops.iter().find(|o| o.name == "get_distance_between_positions_in_meters").expect("distance");
+    assert!(ops.iter().any(|o| o.name == "val_mul" && o.args.first() == d.args.first()), "{ops:?}");
+}

@@ -162,7 +162,8 @@ path       := NAME ("." NAME)*
   is the trigger's condition, so a failing one leaves the event to the engine:
   `on mission.escape_pressed when game.is_presentation_active(sheet) { presentation.duration = 0 }`.
   Keys: `on key.pressed(k)` / `while key.pressed(k)`.
-- **Positions.** Any kit parameter or setter that takes a position takes `(x, y)` or `(x, y, z)`.
+- **Positions.** Any kit parameter or setter that takes a position takes `(x, y)`, `(x, y, z)` or a position value of
+  the kit (`a.position`). A whole-game getter gives an object only when its kit operation makes one (`create_*`).
 - **Kit functions with a result** (`store_random_in_range(<destination>, …)`) are values: `math.random_in_range(1, 100)`.
 - **Kit things** (D4b). A thing of the kit is written `<kind>.<kit name>`: `troop.player`, `party.town_6`
   (Praven), `scene.town_6_center`, `mission_template.town_center`, `menu.start_game_0`. The kind is the

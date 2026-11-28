@@ -9,6 +9,8 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 **Oyun deneyi kuyruğu.** Döngü soru sormaz; oyunu açmayı gerektiren deneyleri buraya **tek tek**, adım adım yazar ve beklemeden başka işe geçer. Sahibi sırayla yapar, sonucu (ve ekran görüntüsünü) maddenin altına yazar; sonraki çevrim okur, `docs/bilgi/`'ye [DENEY] olarak işler ve maddeyi siler. Her madde: hangi test modu klasörü, oyunda nereye gidilir, neye bakılır, ne yazılır.
 
 - **[DENEY 2026-11-28, geçti]** Sahibi oyunda altın etiketini denedi (`"Gold: {…}"`, oyuncunun altını): çalışıyor. Stamina etiketindeki sayı ayrıca bakılmadı.
+- **Gizlilik sınavı (2026-11-28).** Bir savaşta düşmana ayakta ~25 m içinde görüş hattında yaklaş: "You have been
+  seen!" çıkıyor mu? Eğilip (oyunun eğilme tuşu) 8 m'den uzakta kal: uyarı gelmemeli. Eğilme kitte `agent.crouch_mode`.
 - **Envanter sınavı (2026-11-28).** Bir sahnede **R**: "Your party" penceresinde partindeki askerler, her satırda ad ve
   sayı (ör. "Swadian Recruit   x12") görünüyor mu? X ve Esc kapatıyor mu? Askerin varsa sayılar doğru mu?
 - **Ekran arka planı, X ve Esc (2026-11-28, sahibinin bildirdiği iki eksik).** K (hesap makinesi), U (Excel), P

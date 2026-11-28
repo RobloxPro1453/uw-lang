@@ -1,0 +1,29 @@
+// features/stealth.uw — the stealth exam: crouching (the game's own crouch) shortens how far enemies see you,
+// and a warning comes the moment one does. No stealth word in the language: the kit's crouch mode, positions,
+// line of sight and distance, a loop over agents, and this file's own numbers.
+const SEEN_STANDING = 25   // metres
+const SEEN_CROUCHED = 8
+var seen = 0               // 1 while some enemy sees the player
+
+fn sight_range() {
+    if player.crouch_mode != 0 {
+        return SEEN_CROUCHED
+    }
+    return SEEN_STANDING
+}
+
+every 0.5 seconds {
+    let now = 0
+    let range = sight_range()
+    for a in agent where a.is_alive and a.is_human and not a.is_ally {
+        if game.distance_between_positions_in_meters(a.position, player.agent.position) < range {
+            if a.is_in_line_of_sight(player.agent.position) {
+                now = 1
+            }
+        }
+    }
+    if now == 1 and seen == 0 {
+        display.message("You have been seen!")
+    }
+    seen = now
+}

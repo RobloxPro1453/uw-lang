@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Position parameters also take the kit's position values (`a.position`, `player.agent.position`), not only `(x, y)`.
+- Fix: a whole-game getter is an object only when its kit operation makes one (`create_*`); `game.distance_between_positions_in_meters` is a number again.
+- Stealth exam `features/stealth.uw`: crouching shortens how far enemies see you; a warning when one does.
+
 - An unknown word suggests up to three close kit words, each with the kit's own Turkish note from `kit-meta/aciklama` (`did you mean `agent.hit_points`? (Karakterin can puanını okur …)`).
 
 - Live names: a top-level `let gold = player.gold` is read from the engine at every use, never a stale copy.

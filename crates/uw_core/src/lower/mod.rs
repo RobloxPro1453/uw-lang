@@ -2128,7 +2128,10 @@ impl<'a> Ctx<'a> {
             let kind = kind.rsplit('_').next().unwrap_or(kind);
             return self.is_kind(kind).then(|| kind.to_owned());
         }
-        if parts.len() != 2 || !self.is_vocab_subject(&parts[0]) {
+        // A getter of the whole game gives an object only when the kit's operation makes one: the kit names those
+        // `create_*` (`create_button_overlay` → a `ui`). Any other (`game.distance_between_positions`) is a number.
+        let makes = prop.get.iter().any(|step| step.op.starts_with("create_"));
+        if parts.len() != 2 || !makes || !self.is_vocab_subject(&parts[0]) {
             return None;
         }
         Some(parts[0].clone())
@@ -2391,6 +2394,15 @@ impl<'a> Ctx<'a> {
     /// with the kit's position operations at fixed point 1000, so `(0.5, 0.25)` is half across and a quarter up
     /// on screen, or metres in a scene.
     fn position_value(&mut self, e: &Expr, span: Span) -> Result<Arg, Error> {
+        // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
+        if let Expr::Path(path) = e {
+            let path = self.player_aspect(path, None, false)?.unwrap_or_else(|| path.clone());
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            if let Some(index) = self.vector_property(&parts) {
+                let prop = self.data.properties[index].clone();
+                return self.vector_get(&path, &prop);
+            }
+        }
         let Expr::Tuple { items, .. } = e else {
             return Err(self.error(e.span(), "a position is written `(x, y)` or `(x, y, z)`"));
         };
