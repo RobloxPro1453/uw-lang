@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The kit's own global variables: `global.current_town` reads and writes `$current_town` as the engine holds it (an id or a whole number; `global.g_cheat_mode == 1`). Names come from the kit's `variables.txt` through the atlas (`globals`, new field: dump the atlas again). Exam `features/mill.uw`: build a mill in a village for 500 denars, it pays 20 a day and stays in the save.
 - Menus: `menu NAME { text = "Nights: {n}" on enter { … } option ID "Text" when <cond> { … } }` makes a game menu (open it with `NAME.jump()`); `extend menu.camp { option … }` adds options to a kit menu. Exam `features/camp.uw`: Camp → "Set up a camp here" → rest 8 hours.
 - Kit words take their optional parameters too: `game.rest(8)` and `game.rest_interactive(8, 5, 1)` are one word (kit words 610 → 663).
 - `import sistemler.stamina`: files under `features/` subfolders are read, and `main.uw` decides what is built. When it imports anything, only the import chain is built and every other file gets a "not built" warning; without imports every file is built as before. Two files of one name, or an import of a missing file, are errors.

@@ -601,6 +601,38 @@ impl<'a> Ctx<'a> {
         Ok(())
     }
 
+    /// `global.current_town`: one of the kit's own global variables (`$current_town`, from the kit's `variables.txt`).
+    /// Its value is the engine's, as it is: an object's id or a whole number (`global.g_cheat_mode == 1`).
+    fn kit_global(&self, parts: &[String], span: Span) -> Result<Option<Arg>, Error> {
+        let [head, name] = parts else { return Ok(None) };
+        if head != "global" || self.local(head).is_some() || self.globals.contains_key(&(self.feature.clone(), head.clone())) {
+            return Ok(None);
+        }
+        if self.atlas.globals.is_empty() {
+            return Err(self.error(span, "this atlas has no list of the kit's globals; dump it again (docs/DEVELOPMENT.md, atlas)"));
+        }
+        if !self.atlas.has_global(name) {
+            return Err(self.error(span, &format!("the kit has no global variable '{name}' (its globals are in variables.txt)")));
+        }
+        Ok(Some(Arg::Global(format!("${name}"))))
+    }
+
+    /// True when `e` is a kit global (`global.x`): it holds the engine's whole value, not thousandths.
+    fn is_kit_global(&self, e: &Expr) -> bool {
+        matches!(e, Expr::Path(path) if path.parts.len() == 2 && path.parts[0].text == "global"
+            && self.local("global").is_none() && self.atlas.has_global(&path.parts[1].text))
+    }
+
+    /// A value as the engine holds it: a number in whole units, an object as its id.
+    fn engine_value(&mut self, value: &Expr) -> Result<Arg, Error> {
+        if self.is_kit_global(value) || self.expr_kind(value).is_some() {
+            return self.expr(value);
+        }
+        let span = value.span();
+        let arg = self.expr(value)?;
+        self.to_engine(arg, span)
+    }
+
     /// The hidden troop of the text variable a path names (`title`, `other.title`), if it is one.
     fn text_target(&self, parts: &[String]) -> Option<String> {
         let key = match parts {
@@ -946,6 +978,13 @@ impl<'a> Ctx<'a> {
         let parts: Vec<String> = place.parts.iter().map(|part| part.text.clone()).collect();
         if let Some(troop) = self.text_target(&parts) {
             return self.assign_text(&troop, op, value, span);
+        }
+        if let Some(global) = self.kit_global(&parts, span)? {
+            if op != AssignOp::Set {
+                return Err(self.error(span, "a kit global only takes `=` (it holds the engine's whole value)"));
+            }
+            let value = self.engine_value(value)?;
+            return self.emit("assign", vec![global, value], span);
         }
         if let Some(var) = self.var_target(&parts) {
             return self.assign_var(var, op, value, span);
@@ -2793,6 +2832,9 @@ impl<'a> Ctx<'a> {
             self.troop_name_steps(&troop, reg.clone(), false, span)?;
             return Ok(Scaled::Engine(reg));
         }
+        if let Some(global) = self.kit_global(&parts, span)? {
+            return Ok(Scaled::Engine(global));
+        }
         if let Some(var) = self.var_target(&parts) {
             return Ok(Scaled::Lang(match var {
                 Var::Local(name) => Arg::Local(name),
@@ -3106,6 +3148,12 @@ impl<'a> Ctx<'a> {
     }
 
     fn compare(&mut self, name: &str, left: &Expr, right: &Expr, span: Span) -> Result<(), Error> {
+        // A kit global holds the engine's value: the other side is compared as the engine holds it.
+        if self.is_kit_global(left) || self.is_kit_global(right) {
+            let left = self.engine_value(left)?;
+            let right = self.engine_value(right)?;
+            return self.emit(name, vec![left, right], span);
+        }
         let left = self.expr(left)?;
         let right = self.expr(right)?;
         if is_text_arg(&left) || is_text_arg(&right) {

@@ -209,6 +209,12 @@ path       := NAME ("." NAME)*
 - `extend menu.<kit menu> { option … }` appends options to a kit menu (after its own). Only menus can be extended yet.
 - A record text may not be empty (the kit writes it as one word).
 
+### Kit globals (2026-11-29)
+
+- `global.<name>` is the kit's global variable `$<name>`; the name must be in the atlas' `globals` (the kit's
+  `variables.txt`). Its value is the engine's, unscaled: an object id or a whole number. Compared with a number, the
+  number is taken in whole units; assigned (`=` only), a UW number is converted to whole units, an object as it is.
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

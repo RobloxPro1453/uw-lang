@@ -11,7 +11,8 @@ cargo test --workspace
 - Install the `uw` binary with `cargo install --path crates/uw_cli`; re-run it after pulling changes.
 - Generate the atlas once, after placing the kit (it is not committed):
   1. `python py/kitrun.py --kit "Module_system 1.171" --staging target/uw-staging/d1`
-  2. In `target/uw-staging/d1`: `C:/Python27/python.exe -B -E -s ../../../py/atlas_dump.py ../atlas.json`, which writes `target/uw-staging/atlas.json`.
+  2. In `target/uw-staging/d1`: `C:/Python27/python.exe -B -E -s ../../../py/atlas_dump.py ../atlas.json`, which writes `target/uw-staging/atlas.json` (its `globals` list, the kit's `variables.txt`, came 2026-11-29: an
+     older atlas makes `global.x` an error until it is dumped again).
 - Measurement commands:
   - `cargo run -q -p uw_cli -- coverage` reports golden-test coverage of tables, hooks and operations, and how many operations the core language reaches.
   - `cargo run -q -p uw_cli -- view` reports how much of Native's operation blocks the core language can write.

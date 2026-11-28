@@ -167,6 +167,20 @@ extend menu.camp {                                 // Native'in "Camp" menüsün
 - `when` tutmadığı sürece seçenek listede görünmez.
 - Kitin isteğe bağlı parametreleri yazılabilir de, atlanabilir de: `game.rest(8)` ya da `game.rest(8, 5, 1)`.
 
+### 3.4c. Kitin genel değişkenleri (`global.<ad>`)
+
+Native'in kendi genel değişkenleri `global.` ile okunur ve yazılır: `global.current_town` içinde bulunduğun şehir ya da
+köydür (`$current_town`). Değer motordaki gibidir: bir nesnenin kimliği ya da tam sayı (`global.g_cheat_mode == 1`).
+Adlar kitin `variables.txt` listesinden gelir; listede olmayan ad hata verir.
+
+```uw
+var party.mill              // her köyde bir alan, kayıtla saklanır
+fn has_mill(v: party) { return v.mill }
+extend menu.village {
+    option build "Build a mill (500 denars)" when player.gold >= 500 and has_mill(global.current_town) == 0 { … }
+}
+```
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

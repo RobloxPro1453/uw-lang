@@ -70,6 +70,7 @@ pub fn atlas() -> Atlas {
     {{"name": "ti_on_agent_hit", "value": -28, "module": "header_triggers.py", "line": null}},
     {{"name": "prsntf_read_only", "value": 1, "module": "header_presentations.py", "line": null}}
   ],
+  "globals": ["current_town", "g_cheat_mode"],
   "tables": {{
     "troops": {{
       "module": "module_troops.py", "var": "troops", "id_file": null, "id_prefix": "trp", "ref_tag": "trp",

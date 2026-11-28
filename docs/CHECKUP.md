@@ -83,6 +83,9 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 - **[DENEY 2026-11-29] Kamp sınavı (`features/camp.uw`).** Haritada "Camp" düğmesi → listenin sonunda "Set up a camp here"
   → yeni menü "You pitch your tents… Nights spent in camp: 0" → "Rest until morning (8 hours)": harita döner, saat 8 saat
   ilerler (5x hız); yeniden kamp kurunca sayı 1 olmalı. "Break camp" haritaya döner.
+- **[DENEY 2026-11-29] Bina sınavı (`features/mill.uw`).** 500 dinardan çok altınla bir köye gir: menünün sonunda
+  "Build a mill here (500 denars)" → altın 500 azalır, mesaj gelir, seçenek o köyde kaybolur (başka köyde görünür).
+  Ertesi gün "Your 1 mill(s) paid 20 denars." Kaydet, yükle: seçenek o köyde yine görünmemeli.
 - **Hızlı metin kilidi büyüyebilir (düşük, 2026-11-28).** Metindeki sayı yazmacı (`reg52..59`) derleme boyunca döner;
   başka dosyaya metin eklenince aynı metin başka yazmaçla yeni bir hızlı metin olur ve `quick_strings.lock` sona ekler
   (eskisi kalır). Zararsız ama kilit her değişiklikte birkaç satır büyür; yazmacı ifade başına 52'den saymak çözer.

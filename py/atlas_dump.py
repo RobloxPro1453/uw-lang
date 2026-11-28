@@ -13,6 +13,7 @@ Output JSON (schema 1):
   hooks:   ["game_start", ...]                                          scripts named game_*
   constants: [{name, value, module, line}]                              ints of header_*.py (not ops) + module_constants.py
   ranges:  [{name, value, line}]                                        *_begin / *_end in module_constants.py
+  globals: ["player_luck", ...]                                         the kit's global variables (variables.txt, in order)
   tables:  {table: {module, var, id_prefix, id_file, ref_tag, entries: [{index, name, id, dup, line, value}]}}
            ref_tag: the tag operations use for this table ("mnu" for menus), from process_operations.py;
            null when operations cannot name it. "<ref_tag>_<name>" resolves to the FIRST entry whose
@@ -280,6 +281,14 @@ def dump_ref_tags():
     return tags
 
 
+def dump_globals():
+    """The kit's own global variables, in the order of its variables.txt (the seed every build starts from)."""
+    try:
+        return [l.strip() for l in read_lines("variables.txt") if l.strip()]
+    except IOError:
+        return []
+
+
 def main():
     import os
     sys.path.insert(0, os.getcwd())  # the staging copy, not this script's folder
@@ -292,7 +301,7 @@ def main():
         tables[t[0]]["ref_tag"] = ref_tags.get(t[2])
     hooks = [e["name"] for e in tables["scripts"]["entries"] if e["name"].startswith("game_")]
     atlas = {"schema": 1, "kit_hash": kit_hash, "ops": dump_ops(), "hooks": hooks,
-             "ranges": dump_ranges(), "constants": dump_constants(), "tables": tables}
+             "ranges": dump_ranges(), "constants": dump_constants(), "globals": dump_globals(), "tables": tables}
     with io.open(out_path, "w", encoding="utf-8") as fh:
         fh.write(unicode(json.dumps(atlas, ensure_ascii=False, sort_keys=True, separators=(",", ":"))))
     print("ops %d, hooks %d, ranges %d, tables %d, entries %d" % (

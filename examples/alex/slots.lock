@@ -7,6 +7,9 @@ rested_at = 31
 stamina = 29
 tired = 30
 
+[party]
+mill = 250
+
 [text]
 notes_log = 1
 notes_title = 0

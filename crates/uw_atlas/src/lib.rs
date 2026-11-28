@@ -102,6 +102,10 @@ pub struct Atlas {
     /// Empty for atlases dumped before the field existed.
     #[serde(default)]
     pub constants: Vec<Constant>,
+    /// The kit's global variables without `$` (its `variables.txt`, in order). Empty for atlases dumped before
+    /// the field existed.
+    #[serde(default)]
+    pub globals: Vec<String>,
     /// Keyed by table name; ordered so `all_ids` is deterministic.
     pub tables: BTreeMap<String, Table>,
     #[serde(skip)]
@@ -296,6 +300,11 @@ impl Atlas {
     /// A named constant (the last module defining it wins, as with `from X import *` in order).
     pub fn constant(&self, name: &str) -> Option<&Constant> {
         self.constants.get(*self.const_index.get(name)?)
+    }
+
+    /// True when the kit has the global variable `name` (without `$`).
+    pub fn has_global(&self, name: &str) -> bool {
+        self.globals.iter().any(|global| global == name)
     }
 
     /// The table operations reach with `tag` (`"mnu"` -> `"menus"`).

@@ -1,0 +1,30 @@
+// features/mill.uw — the building exam: in a village, build a mill for 500 denars. The mill stays in the save
+// (a field on the village) and pays 20 denars a day for every mill you own.
+// No building word in the language: an object field, an option added to the kit's village menu, the kit's
+// global for the village you are in, a daily block.
+var party.mill        // 1 once you built one in this village (a new field starts at 0)
+var mills = 0
+
+fn has_mill(v: party) {
+    return v.mill
+}
+
+fn build_mill(v: party) {
+    v.mill = 1
+    mills += 1
+    player.remove_gold(500)
+}
+
+extend menu.village {
+    option build_mill "Build a mill here (500 denars)" when player.gold >= 500 and has_mill(global.current_town) == 0 {
+        build_mill(global.current_town)
+        display.message("Your mill turns by the river. It will pay 20 denars a day.")
+    }
+}
+
+every 1 day {
+    if mills > 0 {
+        player.add_gold(20 * mills)
+        display.message("Your {mills} mill(s) paid {20 * mills} denars.")
+    }
+}
