@@ -36,7 +36,13 @@ Bitti = şunların hepsi `docs/meclis/v2/` altında, HARITA'ya işli, `cargo tes
 - **Ana oturum (Opus) = başkan.** Gündemi kurar, dalgaları açar, sentezi ve son metni kendisi yazar.
 - **Kanıt toplayıcılar = Sonnet** (ucuz, çok okur). **Koltuklar ve masalar = Opus** (düşünce kalitesi). **Biçim/çapraz
   kontrol = Haiku** (bağlantı, HARITA, tutarlılık).
-- **Aynı anda en çok 4 Opus alt ajan**, Sonnet 6'ya kadar. Her dalgadan sonra `get_usage` bakılır.
+- **Sıkı kota yönetimi (sahibi: "8 Opus 15 Sonnet ocağımıza incir ağacı diker"):** aynı anda **en çok 2 Opus + 3
+  Sonnet**; her ajan bitince `get_usage` bakılır. Evre bütçeleri (5 saatlik pencerenin %'si): E0 5, E1 15, E2 15, E3 10,
+  E4 10, E5 10, E6 10, E7 5. Bir evre bütçesini aşarsa sonrakiler küçültülür (koltuk 8→5, durak masası 15→5 grup, Opus
+  yerine Sonnet); sayı değil kalite korunur. Alt ajan istemleri dar ve dosya yollu, dönüşler kısa. Haftalık kota %75'i
+  geçerse yeni pencereye devam görevi kurulmaz, kalan iş DURUM.md'ye yazılır.
+- **Eşikler:** %75 → yalnız açık evreyi bitir; %80 → yeni ajan yok; %85 → kapan (aşağıda). Tahmin: bir sonraki ajan
+  pencereyi %85'in üstüne çıkaracaksa açılmaz.
 - **Her dalga çıktısını diske yazar** (`docs/meclis/v2/calisma/<evre>/<ad>.md`) ve evre bitince commit edilir. Böylece
   pencere biterse hiçbir şey kaybolmaz.
 - **%85 kuralı:** 5 saatlik pencere %85'i geçince yeni dalga açılmaz; açık ajanlar bitirilir, `calisma/DURUM.md`'ye
@@ -95,3 +101,10 @@ Her koltuk tek paragraf: kabul / şerhli kabul / ret + neden. Başkan son metinl
   durak/adım, hangi eski şeylerin yanlış çıktığı, sahibine kalan tek tük karar (varsa), ilk kod turu ne olacak.
 - Yanında tam metinler: `DIL_V1.md`, yeni `ROADMAP.md`, `SINAVLAR.md`, `KARAR.md`, `ESKI_DENETIM.md`.
 - Pencere yetmediyse: `calisma/DURUM.md` hangi evrede kalındığını söyler ve devam görevi kurulmuş olur (09:20 sonrası).
+
+## Bilgisayarı kapatma (sahibinin isteği)
+
+Meclis **tamamen bitince** (bitti listesinin hepsi, test yeşil, commit + push başarılı, `git status` bu işin dosyalarında
+temiz): `shutdown /s /t 300 /c "UW meclis bitti"` ile bilgisayar 5 dakika sonra kapatılır. Meclis yarıda kaldıysa ve bir
+devam görevi kurulduysa **kapatılmaz** (devam görevi açık bilgisayar ister). Devam görevi kurulamadıysa iş DURUM.md'ye
+yazılır, push edilir ve bilgisayar yine kapatılır.
