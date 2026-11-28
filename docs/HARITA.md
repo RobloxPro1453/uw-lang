@@ -25,6 +25,7 @@
 | Belge | Ne | Durum |
 |---|---|---|
 | `docs/meclis/v1/` | Büyük Meclis v1 (2026-11-29): `KARAR.md` (dört koltuk, ölçüler, durak sırası, yol haritası biçimi) | **En güncel** yol kararı |
+| `docs/meclis/v2/` | Büyük Meclis 2. aşama (2026-11-29 gece): `TASARIM.md` (evreler, koltuklar, modeller, %85 kuralı), sonra `KARAR.md`, `DIL_V1.md`, `SINAVLAR.md`, `ESKI_DENETIM.md`, `SABAH.md`, `calisma/` | Meclis sürerken ve sonra okunur |
 | `docs/meclis/cekirdek/` | Çekirdek dil meclisi (KOD TURUNCU): `KARAR.md` (kapsatma ilkesi, türlü değerler, tür üzerinden `for`, dilim sırası) + `GUNDEM.md` | **En güncel** dil kararı |
 | `docs/meclis/maden/` | Dil çekirdeği kararı (D0-D9, katmanlar, durum modeli, zaman, arayüz) + dört koltuk + soru | **En güncel**; aşağıdakilerle çelişirse bu geçerli |
 | `docs/dil/CORE-v0.md` | Yeni çekirdek dilin tanımı (`uw_core`) | Canlı; her yeni çekirdek kavramı buraya |
