@@ -401,6 +401,7 @@ pub struct Ctx<'a> {
     /// New records by (kind, id) → their kit reference (`trp_riverguard`), so code names them like the kit's.
     new_refs: BTreeMap<(String, String), String>,
     new_records: Vec<crate::NewRecord>,
+    scene_prop_triggers: Vec<(String, String, Vec<Op>)>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -479,6 +480,7 @@ impl<'a> Ctx<'a> {
             dialog_lines: Vec::new(),
             new_refs: BTreeMap::new(),
             new_records: Vec::new(),
+            scene_prop_triggers: Vec::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -1105,6 +1107,7 @@ impl<'a> Ctx<'a> {
         lowered.menu_options = std::mem::take(&mut self.menu_options);
         lowered.dialog_lines = std::mem::take(&mut self.dialog_lines);
         lowered.new_records = std::mem::take(&mut self.new_records);
+        lowered.scene_prop_triggers = std::mem::take(&mut self.scene_prop_triggers);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let list_names: Vec<(String, String)> = self
@@ -1862,7 +1865,16 @@ impl<'a> Ctx<'a> {
     ) -> Result<(), Error> {
         let name: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
         if let ["mission", trigger] = name.as_slice() {
+            if trigger.starts_with("scene_prop_") {
+                return Err(self.error(
+                    event.span,
+                    &format!("the kit runs `ti_on_{trigger}` only in a scene prop's own triggers: write `on scene_prop.<name>.{}`", trigger.trim_start_matches("scene_prop_")),
+                ));
+            }
             return self.mission_event_item(trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body, span);
+        }
+        if let ["scene_prop", prop, trigger] = name.as_slice() {
+            return self.scene_prop_event_item(prop, trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body);
         }
         if bound_kind.is_some() {
             return Err(self.error(span, "only a mission event's bound name takes a kind (`on mission.agent_hit(a: agent)`)"));
@@ -1966,6 +1978,55 @@ impl<'a> Ctx<'a> {
                 });
             }
         }
+        Ok(())
+    }
+
+    /// `on scene_prop.<name>.<event>(p: prop_instance) (when …)? { … }`: a trigger in the scene prop record's own list
+    /// (`ti_on_scene_prop_<event>`; the kit runs those nowhere else). The bound name gets the event's first value
+    /// (for `hit`, `init`, `destroy` the prop instance; for `use` the agent): its kind is the one written. A scene
+    /// prop trigger has no condition block, so `when` opens the body.
+    #[allow(clippy::too_many_arguments)]
+    fn scene_prop_event_item(
+        &mut self,
+        prop: &str,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(), Error> {
+        let constant = format!("ti_on_scene_prop_{trigger}");
+        if self.atlas.constant(&constant).is_none() {
+            return Err(self.error(event.span, &format!("the kit has no scene prop event `{constant}`")));
+        }
+        let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
+            return Err(self.error(event.span, &format!("the kit has no scene prop '{prop}' (nor does this project make one)")));
+        };
+        if let Some(kind) = bound_kind {
+            if !self.is_kind(&kind.text) {
+                return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+            }
+        }
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        if let Some(bound) = bound {
+            let local = format!(":{}", bound.text);
+            result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+            self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+        }
+        if let (Ok(()), Some(condition)) = (&result, when) {
+            result = self.cond(condition);
+        }
+        if result.is_ok() {
+            result = self.stmts(body);
+        }
+        self.locals.pop();
+        let ops = self.end_block();
+        result?;
+        let name = reference.strip_prefix("spr_").unwrap_or(&reference).to_owned();
+        self.scene_prop_triggers.push((name, constant, ops));
         Ok(())
     }
 

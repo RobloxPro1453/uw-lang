@@ -54,6 +54,8 @@ pub enum Tok {
     Minus,
     Star,
     Slash,
+    /// `|`: only inside a `new` record's layout (`sokf_a|sokf_b`), which is read as text.
+    Pipe,
     /// A line break: statements have no terminator (§3), so the parser needs the line ends.
     Newline,
     Eof,
@@ -199,6 +201,7 @@ impl<'a> Lexer<'a> {
             '*' => Tok::Star,
             '/' if rest.starts_with("/=") => Tok::SlashAssign,
             '/' => Tok::Slash,
+            '|' => Tok::Pipe,
             _ => return None,
         };
         let n = match tok {

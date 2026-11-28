@@ -28,3 +28,9 @@ fn an_unknown_event_says_where_names_come_from() {
     let err = lower_err(&[("e", "on mission.dragon_flies {\n  let a = 1\n}\n")]);
     assert!(err.contains("ti_on_dragon_flies"), "{err}");
 }
+
+#[test]
+fn a_scene_prop_event_under_mission_says_where_it_belongs() {
+    let err = common::lower_err(&[("a", "on mission.scene_prop_hit {\n}\n")]);
+    assert!(err.contains("on scene_prop.<name>.hit"), "{err}");
+}

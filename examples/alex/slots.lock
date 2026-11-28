@@ -7,6 +7,9 @@ rested_at = 31
 stamina = 29
 tired = 30
 
+[new_scene_props]
+cuttable_tree = 0
+
 [new_troops]
 river_guard = 2
 uwtext_notes_log = 1

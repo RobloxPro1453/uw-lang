@@ -234,6 +234,12 @@ path       := NAME ("." NAME)*
   `[new_<table>]`, one counter per table, emitted in that order. A troop gone from the source keeps a hidden placeholder;
   a record of another table gone from the source is an error (old saves count on its place).
 
+### Scene prop events (2026-11-29)
+
+- `on scene_prop.<name>.<event>(b: kind)? (when …)? { … }` → `(ti_on_scene_prop_<event>, ops)` appended to the record's
+  trigger list (field 4) of the kit's or a `new` scene prop. `b` gets trigger param 1; `when` opens the body (a scene prop
+  trigger has no condition block). `on mission.scene_prop_*` is an error naming this form.
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

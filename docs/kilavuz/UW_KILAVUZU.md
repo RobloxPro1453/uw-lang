@@ -221,6 +221,19 @@ on game.start {
 - Yeni kayıt kodda kitin kaydı gibi anılır: `troop.river_guard`.
 - Eklenen her kaydın yeri `slots.lock`'ta (`[new_troops]` …) tutulur; silinen bir birlik görünmez bir yer tutucu olarak kalır.
 
+### 3.4g. Sahne nesnesi olayları (`on scene_prop.<ad>.<olay>`)
+
+```uw
+new scene_prop cuttable_tree like destroy_tree_a {
+  scene_prop_flags [sokf_destructible, sokf_show_hit_point_bar]
+}
+on scene_prop.cuttable_tree.init(p: prop) { p.hit_points = 300 }
+on scene_prop.cuttable_tree.destroy(p: prop) { … }
+```
+
+Kit bu olayları (`ti_on_scene_prop_*`) yalnız sahne nesnesinin kendi kaydında çalıştırır; UW de onları oraya koyar. İlk değer
+olayın ilk değeridir (`hit`, `init`, `destroy`: nesnenin örneği; `use`: kullanan karakter).
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

@@ -28,6 +28,8 @@ const TEMPLATE_TRIGGERS_FIELD: usize = 5;
 const MENU_ENTER_FIELD: usize = 4;
 /// The option list of a menu record (field 6 counted from 1).
 const MENU_OPTIONS_FIELD: usize = 5;
+/// The trigger list of a scene prop record (module_scene_props.py: id, flags, mesh, physics, triggers).
+const SCENE_PROP_TRIGGERS_FIELD: usize = 4;
 /// Mission templates whose id starts with this are multiplayer: the dispatcher stays out of them
 /// until the language says what runs on the server and what on a client.
 const MULTIPLAYER_PREFIX: &str = "multiplayer_";
@@ -337,6 +339,20 @@ pub fn to_patches_with(
     for (state, lines) in states {
         let action = Action::NewDialog { state: state.clone(), lines };
         patches.push(patch("module_dialogs", "dialogs", &state, vec![], action, Vec::new()));
+    }
+    // Scene prop triggers: (event, ops) pairs at the end of the record's trigger list (field 4), per record in source
+    // order; a `new` record is already in the list above.
+    let mut props: Vec<(String, Vec<NewTrigger>)> = Vec::new();
+    for (prop, head, body) in &lowered.scene_prop_triggers {
+        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) };
+        match props.iter_mut().find(|(name, _)| name == prop) {
+            Some((_, triggers)) => triggers.push(trigger),
+            None => props.push((prop.clone(), vec![trigger])),
+        }
+    }
+    for (prop, triggers) in props {
+        let action = Action::AppendTriggers { triggers };
+        patches.push(patch("module_scene_props", "scene_props", &prop, vec![SCENE_PROP_TRIGGERS_FIELD], action, Vec::new()));
     }
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };

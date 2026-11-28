@@ -100,10 +100,9 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 - **[DENEY 2026-11-29] Yarış sınavı (`features/race.uw`).** Bir sahnede numpad 4: önünde 30 m arayla üç bayrak çıkar, "Go!"
   yazar. Sırayla bayrakların 3 m yakınından geç ("Flag 1 of 3" …), sonunda "Finished in N seconds!". Numpad 5: en iyi beş süre
   (boşlar 0), Esc kapatır. Bakılacak: bayraklar doğru yönde mi (oyuncunun baktığı yön), bayrak yere gömülü/havada mı.
-- **Ağaç kesme sınavı bekliyor (2026-11-29).** Native sahnelerinde ağaçlar sahne nesnesi değil, bitki örtüsü (vurulamaz).
-  Sınav için dilde eksik genel olanaklar: kitin bir kaydına benzeyen yeni kayıt (`scene_prop` + `sokf_destructible`),
-  `on scene_prop.<ad>.hit(p)` (olay o kaydın tetiklerine gider; `ti_on_scene_prop_*` yalnız sahne nesnesi kayıtlarında
-  çalışır) ve sahneye nesne koyma (`spawn_scene_prop`).
+- **[DENEY 2026-11-29] Ağaç kesme (`features/tree.uw`).** Bir sahnede numpad 7: 3 m önüne ağaç çıkar (üstünde can çubuğu).
+  Silahla vur; can bitince ağaç yana yatar (2 sn), "Timber! +5 wood (5 in all)." Bakılacak: vuruş canı düşürüyor mu,
+  devrilme yönü, çok ağaçta odun sayısı.
 - **Hızlı metin kilidi büyüyebilir (düşük, 2026-11-28).** Metindeki sayı yazmacı (`reg52..59`) derleme boyunca döner;
   başka dosyaya metin eklenince aynı metin başka yazmaçla yeni bir hızlı metin olur ve `quick_strings.lock` sona ekler
   (eskisi kalır). Zararsız ama kilit her değişiklikte birkaç satır büyür; yazmacı ifade başına 52'den saymak çözer.

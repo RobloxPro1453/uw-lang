@@ -1,0 +1,28 @@
+// features/tree.uw — the tree-cutting exam: numpad 7 plants a tree in front of you (in a scene or battle). Hit it;
+// after enough blows it falls over and you gain 5 wood (kept in the save).
+// No tree word in the language: a new scene prop copied from the kit's tree with the destructible flag, its own
+// events (`init`, `destroy`), the kit's prop and position words.
+new scene_prop cuttable_tree like destroy_tree_a {
+  scene_prop_flags [sokf_destructible, sokf_show_hit_point_bar]
+}
+
+var wood = 0
+
+on scene_prop.cuttable_tree.init(p: prop) {
+    p.hit_points = 300                       // the kit's scene_prop_set_hit_points
+}
+
+on scene_prop.cuttable_tree.destroy(p: prop) {
+    let fall = p.position
+    pos.rotate_y(fall, 85)                   // lie down sideways
+    prop.rotate_to_position(p, fall, 200, 85) // over two seconds (the kit counts 1/100 s)
+    wood += 5
+    display.message("Timber! +5 wood ({wood} in all).")
+}
+
+while key.pressed(numpad_7) {
+    let here = player.agent.position
+    pos.move_y(here, 300)                    // 3 m ahead
+    pos.spawn = here
+    prop.spawn(scene_prop.cuttable_tree)
+}

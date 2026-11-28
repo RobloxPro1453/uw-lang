@@ -69,6 +69,7 @@ fn describe(tok: &Tok) -> String {
         Tok::Minus => "'-'".into(),
         Tok::Star => "'*'".into(),
         Tok::Slash => "'/'".into(),
+        Tok::Pipe => "'|'".into(),
         Tok::Newline => "the end of the line".into(),
         Tok::Eof => "the end of the file".into(),
     }

@@ -193,6 +193,9 @@ pub struct Lowered {
     pub dialog_lines: Vec<DialogLine>,
     /// New records (`new <kind> <id> like …`).
     pub new_records: Vec<NewRecord>,
+    /// Triggers added to scene prop records (`on scene_prop.<name>.<event>`): (record name without `spr_`, the kit's
+    /// `ti_on_scene_prop_*`, body). The kit runs these only from a scene prop's own trigger list.
+    pub scene_prop_triggers: Vec<(String, String, Vec<Op>)>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
 }
