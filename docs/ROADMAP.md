@@ -1,5 +1,9 @@
 # Yol haritası: UW v1'e kadar (Büyük Meclis, 2026-11-29)
 
+> **DİKKAT: bu yol haritası Büyük Meclis'in yalnız 1. aşamasıdır.** Sahibinin kararıyla (2026-11-29 gece) kota yenilenince
+> çok daha büyük 2. aşama toplanacak ve bu belgeyi çöpe atmadan, kanıta dayanarak çok daha geliştirecek. 2. aşama bitmeden
+> A durağına geçilmez. Ayrıntı: `docs/meclis/DEVIR.md` en üst.
+
 Karar ve koltuklar: `docs/meclis/v1/KARAR.md`. Biçim kuralı: `.evrim/otonom/KARARNAMELER.md` > "Yol haritası biçimi".
 Bir önceki yol haritası (D0–D9, eski sınav listesi, öneriler): `docs/arsiv/roadmap-2026-11-29.md`.
 

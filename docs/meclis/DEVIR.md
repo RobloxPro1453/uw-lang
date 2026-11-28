@@ -1,11 +1,31 @@
-# Devir (`2026-11-29` gece, Büyük Meclis v1 bitti)
+# Devir (`2026-11-29` gece, Büyük Meclis 1. aşama bitti; 2. aşama bekliyor)
 
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. **Sahibinin sözü (2026-11-28):** "testleri
 > değil derleyiciyi fixliyoruz" — bir sınav programı eksik gösterirse eksik dile **genel kural** olarak eklenir, sınava
 > özel kod yazılmaz. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0, `cekirdek/KARAR.md`).
 
-## Şimdi: ⏵ A durağı — Saha gerçeği (`docs/ROADMAP.md` > A)
+## ÖNCE (EN ÖNEMLİ): BÜYÜK MECLİS 2. AŞAMA — kota yenilenince, başka hiçbir işten önce
+
+**Sahibinin kararı (2026-11-29 gece), harfiyen önemli:** 29 Kasım'daki meclis (15 duraklı `docs/ROADMAP.md`) **bitmedi**;
+yalnız 1. aşamaydı. Kota yenilenince **çok daha büyük ve karmaşık** 2. aşama yapılacak. Bu, projenin en kritik meclisidir:
+dil bununla teorik olarak tamamlanmış olacak, geriye yalnız uygulaması kalacak. **A durağına (koda) geçilmez;** önce bu.
+
+- **Akıl almaz bir efor bekleniyor.** Sahibi bütün 5 saatlik pencereyi bu meclise verdi, "kullansınlar bile" dedi; gerekirse
+  **onlarca alt ajan** açılsın, ama her biri değsin. Kısa tutmak, özetlemek, yarım bırakmak bu meclisin başarısızlığıdır.
+- **Teorik konuşma yetmez:** kod ve belgeler gerçekten okunacak, örnek projeler (`warband-opensource-mods/`, `ornek-modlar/`,
+  `docs/bilgi/maden/`, kit) taranacak, iddialar dosyadan kanıtlanacak, çok katmanlı fikir alışverişi (öneri → itiraz →
+  sentez, farklı bakış açıları, karşı sınav) yapılacak; sahibinin saymadığı başka her şey de.
+- **Mevcut ROADMAP çöpe atılmaz:** temel alınır, sınanır, eksikleri bulunur, **çok daha geliştirilir** (her durağın alt
+  başlıkları, tasarım kararları, sözdizimi, riskler, sınavlar, sıralama gerekçesi).
+- **Meclisin çalışma biçimini meclis kendisi belirler.** Sahibinin örnekleri (dosyalara bak, mod tara, çok katmanlı tartış)
+  birebir talimat değil, yön; konu "akıl sır erdirilemeyecek kadar karmaşık", tek tek "şunu yapın" demek yetmez.
+- **Girdiler:** `docs/meclis/v1/KARAR.md` (1. aşama), `docs/ROADMAP.md`, `docs/VISION.md`, `docs/dil/CORE-v0.md`,
+  `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`, `docs/CHECKUP.md` (sahibinin oyun sonuçları, Qwen kalanları), `.evrim/otonom/NOTLAR.md`.
+- **Bitti:** geliştirilmiş ROADMAP + 2. aşamanın karar belgesi (`docs/meclis/v1/` altında, HARITA'ya işli), kararnameler,
+  `cargo test --test docs_map -p uw_cli` yeşil, commit + push, sahibine sade Türkçe özet. Ancak ondan sonra A durağı.
+
+## Sonra (2. aşamadan sonra): ⏵ A durağı — Saha gerçeği (`docs/ROADMAP.md` > A)
 
 Büyük Meclis (`docs/meclis/v1/KARAR.md`) v1'e kadar 15 durak çıkardı (A–O); biçim kuralı kararnamede ("Yol haritası
 biçimi"). Etkin durak **A**: yeni dil yapısı yok; oyunda bekleyen her şey kapansın.
