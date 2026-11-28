@@ -42,6 +42,22 @@ pub enum Item {
     /// the kit's overlay operations; opened with `presentation.start(NAME)`.
     /// `fields` are the presentation record's own fields by their kit names (`background_mesh = mesh.load_window`).
     Screen { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, span: Span },
+    /// `menu NAME { text = "…" on enter { … } option ID "Text" when <cond> { … } }`: a game menu (the kit's
+    /// `game_menus` record), opened with `NAME.jump()`.
+    Menu { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, options: Vec<MenuOption>, span: Span },
+    /// `extend menu.camp { option … }`: options added to a kit menu, after its own.
+    Extend { target: Path, options: Vec<MenuOption>, span: Span },
+}
+
+/// One option of a menu: `option ID "Text" (when <cond>)? { … }`. The text may show values (`"Rest ({h} h)"`);
+/// the option is listed only while `when` holds; the block runs when the player picks it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuOption {
+    pub id: Ident,
+    pub text: Expr,
+    pub when: Option<Expr>,
+    pub body: Block,
+    pub span: Span,
 }
 
 /// One event of a screen: `on <event> (<bound>)? { … }`; the bound name gets the event's overlay.

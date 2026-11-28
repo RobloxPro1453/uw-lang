@@ -74,7 +74,7 @@ fn describe(tok: &Tok) -> String {
     }
 }
 
-const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, ui)";
+const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, menu, extend, ui)";
 
 struct Parser<'a> {
     file: &'a str,
@@ -257,6 +257,10 @@ impl<'a> Parser<'a> {
                 "screen" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
                     return self.screen_item()
                 }
+                "menu" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
+                    return self.menu_item()
+                }
+                "extend" => return self.extend_item(),
                 "otherwise" => {
                     self.error(t.span, "`otherwise` must follow the block of a `while`");
                     return Err(());
@@ -326,6 +330,79 @@ impl<'a> Parser<'a> {
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
         Ok(Item::Screen { name, fields, handlers, span: join(start, close.span) })
+    }
+
+    /// `menu NAME { field = expr | on enter { … } | option … }`
+    fn menu_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let name = self.ident("the menu's name")?;
+        self.expect(Tok::LBrace, "'{'")?;
+        let (mut fields, mut handlers, mut options) = (Vec::new(), Vec::new(), Vec::new());
+        loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                break;
+            }
+            if self.at_word("option") {
+                options.push(self.menu_option()?);
+                continue;
+            }
+            if !self.at_word("on") && self.toks.get(self.pos + 1).is_some_and(|n| n.tok == Tok::Assign) {
+                let field = self.ident("a field name")?;
+                self.bump();
+                fields.push((field, self.expr()?));
+                continue;
+            }
+            if !self.at_word("on") {
+                self.expected("`text = \"…\"`, `on enter { … }`, `option …` or '}' (what a menu holds)");
+                return Err(());
+            }
+            let Item::On { event, bound, when, body, span, .. } = self.on_item()? else { return Err(()) };
+            if let Some(when) = when {
+                self.error(when.span(), "a menu event takes no `when`: test inside its block");
+                return Err(());
+            }
+            handlers.push(ast::ScreenOn { event, bound, body, span });
+        }
+        let close = self.expect(Tok::RBrace, "'}'")?;
+        Ok(Item::Menu { name, fields, handlers, options, span: join(start, close.span) })
+    }
+
+    /// `extend <kind>.<name> { option … }`
+    fn extend_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let target = self.path()?;
+        self.expect(Tok::LBrace, "'{'")?;
+        let mut options = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                break;
+            }
+            if !self.at_word("option") {
+                self.expected("`option ID \"Text\" { … }` or '}'");
+                return Err(());
+            }
+            options.push(self.menu_option()?);
+        }
+        let close = self.expect(Tok::RBrace, "'}'")?;
+        Ok(Item::Extend { target, options, span: join(start, close.span) })
+    }
+
+    /// `option ID "Text" (when <cond>)? { … }`
+    fn menu_option(&mut self) -> Result<ast::MenuOption, ()> {
+        let start = self.bump().span;
+        let id = self.ident("the option's name")?;
+        let text = self.expr()?;
+        let when = if self.at_word("when") {
+            self.bump();
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        let body = self.block()?;
+        let end = body.last().map(stmt_span).unwrap_or(text.span());
+        Ok(ast::MenuOption { id, text, when, body, span: join(start, end) })
     }
 
     /// `every <duration> { … }`

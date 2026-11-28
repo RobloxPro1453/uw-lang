@@ -200,6 +200,15 @@ path       := NAME ("." NAME)*
   `key_*` constants, header_triggers.py, `key.left_alt` = 0x38; `alt` is an alias of `left_alt`).
 - Errors are Turkish-friendly English messages with `file:line`, never a Python traceback.
 
+### Menus (2026-11-29)
+
+- `menu NAME { text = "…" (on enter { … })? (option ID "Text" (when <cond>)? { … })* }` → a `game_menus` record
+  `mnu_uw_<feature>_<NAME>`; `NAME` is a `menu` object (`NAME.jump()` is the kit's `jump_to_menu`). The text is a
+  record field: its `{…}` values are filled by operations emitted at the end of the enter block (after the modder's
+  enter code); an option's by its condition block, before `when`. Option ids are `uw_<feature>_<ID>`.
+- `extend menu.<kit menu> { option … }` appends options to a kit menu (after its own). Only menus can be extended yet.
+- A record text may not be empty (the kit writes it as one word).
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

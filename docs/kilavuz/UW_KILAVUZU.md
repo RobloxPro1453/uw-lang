@@ -142,6 +142,31 @@ Metnin içine `{…}` ile değer yazılır: `"Altın: {gold}"`. Sayılar tam bir
 
 Bütün `ui.*` bileşenleri tek bir paylaşımlı HUD sunumunda (`prsnt_uw_hud`) toplanır; envanter veya konuşma ekranı HUD'u kapattığında derleyicinin kare dağıtıcısı onu kendiliğinden geri açar.
 
+### 3.4b. Menüler (`menu`, `extend menu.<ad>`)
+
+```uw
+var geceler = 0
+
+menu kamp_yeri {
+    text = "Yol kenarına çadır kurdun. Kampta geçen gece: {geceler}."
+    on enter { }                                   // menü her açıldığında (isteğe bağlı)
+    option dinlen "Sabaha kadar dinlen (8 saat)" when geceler < 100 {
+        geceler += 1
+        game.rest_interactive(8, 5, 1)             // kitin rest_for_hours_interactive'i: 8 saat, 5x hız
+        screen.return()
+    }
+    option ayril "Kampı topla" { screen.return() }
+}
+
+extend menu.camp {                                 // Native'in "Camp" menüsüne seçenek ekler
+    option kamp_kur "Burada kamp kur" { kamp_yeri.jump() }
+}
+```
+
+- Menü metni ve seçenek metni `{…}` ile değer gösterir; değer menü açılırken (seçenekte: listelenirken) doldurulur.
+- `when` tutmadığı sürece seçenek listede görünmez.
+- Kitin isteğe bağlı parametreleri yazılabilir de, atlanabilir de: `game.rest(8)` ya da `game.rest(8, 5, 1)`.
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

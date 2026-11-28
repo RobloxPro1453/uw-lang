@@ -1,4 +1,4 @@
-737
+747
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -736,3 +736,13 @@ qstr__{reg59} ,_{reg59}
 qstr_{s60}{s67} {s60}{s67}
 qstr_{s62}:_{s63} {s62}:_{s63}
 qstr_{s60}__{s61}__is_dow {s60}_({s61})_is_down
+qstr_Friends:_{reg56}___F Friends:_{reg56}___Foes:_{reg57}
+qstr_Friends:_{reg58}___F Friends:_{reg58}___Foes:_{reg59}
+qstr_Stamina:_{reg54} Stamina:_{reg54}
+qstr_Time:_{reg53}_s Time:_{reg53}_s
+qstr_Friends_up:_{reg54} Friends_up:_{reg54}
+qstr_{s67}___x{reg55} {s67}___x{reg55}
+qstr_{reg58} {reg58}
+qstr_{reg59}_{reg52}_{reg {reg59}_{reg52}_{reg53}_{reg54}_{reg55}
+qstr____..._{reg56}_{reg5 ___..._{reg56}_{reg57}_{reg58}_{reg59}_{reg52}
+qstr__{reg52} ,_{reg52}

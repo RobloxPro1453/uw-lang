@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Menus: `menu NAME { text = "Nights: {n}" on enter { … } option ID "Text" when <cond> { … } }` makes a game menu (open it with `NAME.jump()`); `extend menu.camp { option … }` adds options to a kit menu. Exam `features/camp.uw`: Camp → "Set up a camp here" → rest 8 hours.
+- Kit words take their optional parameters too: `game.rest(8)` and `game.rest_interactive(8, 5, 1)` are one word (kit words 610 → 663).
 - `import sistemler.stamina`: files under `features/` subfolders are read, and `main.uw` decides what is built. When it imports anything, only the import chain is built and every other file gets a "not built" warning; without imports every file is built as before. Two files of one name, or an import of a missing file, are errors.
 - Text variables: `var title: text = "Notes"` (or `var log = ""`) keeps text in the save; `title = "…{n}…"`, `log += ", more"`, `"{title}"` shows it, `if log == ""` tests it. Warband cannot compare two texts, so only `== ""` / `!= ""` are allowed. Exam `features/notes.uw` (numpad 2).
 - Fix: an empty text (`ui.text("")`) no longer shifts every later text on screen by one (the phone exam showed each line's neighbour); `player.name` can be read.

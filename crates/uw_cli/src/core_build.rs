@@ -26,6 +26,8 @@ pub const LOCK_FILE: &str = "slots.lock";
 const TEMPLATE_TRIGGERS_FIELD: usize = 5;
 /// The enter-operations field of a menu record (module_game_menus.py header comment, field 5 counted from 1).
 const MENU_ENTER_FIELD: usize = 4;
+/// The option list of a menu record (field 6 counted from 1).
+const MENU_OPTIONS_FIELD: usize = 5;
 /// Mission templates whose id starts with this are multiplayer: the dispatcher stays out of them
 /// until the language says what runs on the server and what on a client.
 const MULTIPLAYER_PREFIX: &str = "multiplayer_";
@@ -264,6 +266,25 @@ pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checke
         // A hidden troop (tf_hero|tf_inactive = 0x30) whose name holds a text variable; never shown.
         let value = format!("[\"{id}\", \"{{!}}uwtext\", \"{{!}}uwtext\", 0x30, 0, 0, 0, [], 0, 0, 0, 0]");
         patches.push(patch("module_troops", "troops", id, vec![], Action::NewRecord { value }, Vec::new()));
+    }
+    let menu_option = |atlas: &Atlas, option: &uw_core::MenuOpt| uw_check::NewOption {
+        id: option.id.clone(),
+        condition: ops(atlas, &option.condition),
+        text: option.text.clone(),
+        consequence: ops(atlas, &option.consequence),
+        origin: "uw core".into(),
+    };
+    for menu in &lowered.menus {
+        let action = Action::NewMenu {
+            text: menu.text.clone(),
+            enter: ops(atlas, &menu.enter),
+            options: menu.options.iter().map(|o| menu_option(atlas, o)).collect(),
+        };
+        patches.push(patch("module_game_menus", "game_menus", &menu.name, vec![], action, Vec::new()));
+    }
+    for (menu, option) in &lowered.menu_options {
+        let action = Action::InsertOption { option: menu_option(atlas, option), place: uw_check::OptionPlace::End };
+        patches.push(patch("module_game_menus", "game_menus", menu, vec![MENU_OPTIONS_FIELD], action, Vec::new()));
     }
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };

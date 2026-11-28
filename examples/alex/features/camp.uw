@@ -1,0 +1,21 @@
+// features/camp.uw — the camp exam: on the map press Camp, pick "Set up a camp here", rest until morning.
+// No camp word in the language: a menu of our own, one option added to the kit's camp menu, the kit's rest.
+var nights = 0
+
+menu campsite {
+    text = "You pitch your tents beside the road. Nights spent in camp: {nights}."
+    option rest "Rest until morning (8 hours)" {
+        nights += 1
+        game.rest_interactive(8, 5, 1)   // the kit's rest_for_hours_interactive: 8 hours, 5x speed, can be attacked
+        screen.return()
+    }
+    option leave "Break camp" {
+        screen.return()
+    }
+}
+
+extend menu.camp {
+    option set_up_camp "Set up a camp here" {
+        campsite.jump()
+    }
+}

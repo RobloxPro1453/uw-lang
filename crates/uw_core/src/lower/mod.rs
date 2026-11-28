@@ -392,6 +392,11 @@ pub struct Ctx<'a> {
     global_kinds: BTreeMap<(String, String), String>,
     /// Text variables (`var title: text`) and the hidden troop whose name holds each (`trp_uwtext_<feature>_<name>`).
     texts: BTreeMap<(String, String), String>,
+    /// Menus declared in the project (`menu NAME`) and their kit id (`mnu_uw_<feature>_<name>`).
+    menus: BTreeMap<(String, String), String>,
+    /// Menus and kit-menu options built so far.
+    own_menus: Vec<crate::Menu>,
+    menu_options: Vec<(String, crate::MenuOpt)>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -464,6 +469,9 @@ impl<'a> Ctx<'a> {
             fields: BTreeMap::new(),
             global_kinds: BTreeMap::new(),
             texts: BTreeMap::new(),
+            menus: BTreeMap::new(),
+            own_menus: Vec::new(),
+            menu_options: Vec::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -997,6 +1005,8 @@ impl<'a> Ctx<'a> {
             lowered.presentations.push(presentation);
         }
         lowered.presentations.append(&mut self.screen_presentations);
+        lowered.menus = std::mem::take(&mut self.own_menus);
+        lowered.menu_options = std::mem::take(&mut self.menu_options);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let list_names: Vec<(String, String)> = self
@@ -1177,6 +1187,17 @@ impl<'a> Ctx<'a> {
                             });
                         }
                     }
+                    Item::Menu { name, span, .. } => {
+                        let key = (file.feature.clone(), name.text.clone());
+                        let id = format!("mnu_uw_{}_{}", file.feature, name.text);
+                        if self.menus.insert(key, id).is_some() {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!("menu '{}' is declared twice", name.text),
+                            });
+                        }
+                    }
                     Item::Screen { name, span, .. } => {
                         let key = (file.feature.clone(), name.text.clone());
                         let id = format!("prsnt_uw_{}_{}", file.feature, name.text);
@@ -1304,6 +1325,8 @@ impl<'a> Ctx<'a> {
             Item::Every { period, body, span } => self.every_item(period, body, *span),
             Item::Ui { part, name, props, span } => self.ui_item(part, name, props, *span),
             Item::Screen { name, fields, handlers, span } => self.screen_item(name, fields, handlers, *span),
+            Item::Menu { name, fields, handlers, options, span } => self.menu_item(name, fields, handlers, options, *span),
+            Item::Extend { target, options, span } => self.extend_item(target, options, *span),
         }
     }
 
@@ -1423,6 +1446,130 @@ impl<'a> Ctx<'a> {
             others,
         });
         Ok(())
+    }
+
+    /// `menu NAME { text = "…" on enter { … } option … }` → a new `game_menus` record.
+    fn menu_item(
+        &mut self,
+        name: &Ident,
+        fields: &[(Ident, Expr)],
+        handlers: &[crate::ast::ScreenOn],
+        options: &[crate::ast::MenuOption],
+        span: Span,
+    ) -> Result<(), Error> {
+        let mut text_expr = None;
+        for (field, value) in fields {
+            match field.text.as_str() {
+                "text" => text_expr = Some(value),
+                other => {
+                    return Err(self.error(field.span, &format!("a menu has no field '{other}'; it has `text`, `on enter` and `option`s")))
+                }
+            }
+        }
+        let Some(text_expr) = text_expr else {
+            return Err(self.error(span, "a menu needs its text: `text = \"You make camp.\"`"));
+        };
+        let mut enter_body: Option<&crate::ast::ScreenOn> = None;
+        for handler in handlers {
+            if dotted(&handler.event) != "enter" || handler.bound.is_some() {
+                return Err(self.error(handler.event.span, "a menu has one event, `on enter { … }`: it runs each time the menu opens"));
+            }
+            if enter_body.replace(handler).is_some() {
+                return Err(self.error(handler.span, "`on enter` is written twice in this menu"));
+            }
+        }
+        // The enter block: the modder's code first (it may change what the text shows), then the text's holes.
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let result = match enter_body {
+            Some(handler) => self.stmts(&handler.body),
+            None => Ok(()),
+        };
+        let text = match result {
+            Ok(()) => self.record_text(text_expr),
+            Err(error) => Err(error),
+        };
+        self.locals.pop();
+        let enter = self.end_block();
+        let text = text?;
+        let options = self.menu_options_of(options)?;
+        self.own_menus.push(crate::Menu { name: format!("uw_{}_{}", self.feature, name.text), text, enter, options });
+        Ok(())
+    }
+
+    /// `extend menu.camp { option … }`: options appended to a kit menu.
+    fn extend_item(&mut self, target: &Path, options: &[crate::ast::MenuOption], span: Span) -> Result<(), Error> {
+        let parts: Vec<String> = target.parts.iter().map(|part| part.text.clone()).collect();
+        let [kind, menu] = parts.as_slice() else {
+            return Err(self.error(target.span, "`extend` takes a kit menu: `extend menu.camp { option … }`"));
+        };
+        if kind != "menu" {
+            return Err(self.error(target.span, &format!("only menus can be extended yet (`extend menu.<name>`), not '{kind}'")));
+        }
+        if self.record_ref(&parts).is_none() {
+            return Err(self.error(target.span, &format!("the kit has no menu '{menu}'")));
+        }
+        if options.is_empty() {
+            return Err(self.error(span, "`extend` needs at least one `option`"));
+        }
+        for option in self.menu_options_of(options)? {
+            self.menu_options.push((menu.clone(), option));
+        }
+        Ok(())
+    }
+
+    /// The options of a menu block: the text's holes and `when` go into the option's condition, the block into its
+    /// consequence. Ids get the feature's prefix so two features never share one (`mno_uw_<feature>_<id>`).
+    fn menu_options_of(&mut self, options: &[crate::ast::MenuOption]) -> Result<Vec<crate::MenuOpt>, Error> {
+        let mut out: Vec<crate::MenuOpt> = Vec::new();
+        for option in options {
+            let id = format!("uw_{}_{}", self.feature, option.id.text);
+            if out.iter().any(|o| o.id == id) {
+                return Err(self.error(option.id.span, &format!("option '{}' is written twice here", option.id.text)));
+            }
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            let mut result = match &option.when {
+                Some(when) => self.cond(when),
+                None => Ok(()),
+            };
+            let text = match result {
+                Ok(()) => self.record_text(&option.text),
+                Err(error) => Err(error),
+            };
+            self.locals.pop();
+            let condition = self.end_block();
+            let text = text?;
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            result = self.stmts(&option.body);
+            self.locals.pop();
+            let consequence = self.end_block();
+            result?;
+            out.push(crate::MenuOpt { id, text, condition, consequence });
+        }
+        Ok(out)
+    }
+
+    /// A text written into a record field (a menu's or an option's text): the engine fills its `{reg}`/`{s}` holes
+    /// when it shows it, so the operations that fill them are emitted into the current block. Never empty: the kit
+    /// writes a record text as one word, and an empty one would break the file.
+    fn record_text(&mut self, expr: &Expr) -> Result<String, Error> {
+        let span = expr.span();
+        if !matches!(expr, Expr::Text { .. }) {
+            return Err(self.error(span, "a menu text is written in quotes: `\"Rest for {hours} hours\"`"));
+        }
+        match self.expr(expr)? {
+            Arg::Text(text) => {
+                let text = text.strip_prefix('@').unwrap_or(&text).to_owned();
+                if text.trim().is_empty() {
+                    return Err(self.error(span, "a menu text cannot be empty"));
+                }
+                Ok(text)
+            }
+            Arg::Name(reg) if is_str_reg(&reg) => Ok(format!("{{{reg}}}")),
+            _ => Err(self.error(span, "a menu text is written in quotes")),
+        }
     }
 
     /// `var agent.stamina = 100`: the start value written into the spawned agent's slot, clamped.
@@ -2336,6 +2483,7 @@ impl<'a> Ctx<'a> {
         match parts.as_slice() {
             [name] if self.local(name).is_some() => self.local_kind(name),
             [name] if self.screens.contains_key(&(self.feature.clone(), name.clone())) => Some("presentation".to_owned()),
+            [name] if self.menus.contains_key(&(self.feature.clone(), name.clone())) => Some("menu".to_owned()),
             [name] => self.global_kinds.get(&(self.feature.clone(), name.clone())).cloned(),
             [kind, _] if self.record_ref(&parts).is_some() => Some(kind.clone()),
             _ => None,
@@ -2407,6 +2555,9 @@ impl<'a> Ctx<'a> {
             }
             if self.screens.contains_key(&(self.feature.clone(), name.clone())) {
                 return vec!["presentation".to_owned()];
+            }
+            if self.menus.contains_key(&(self.feature.clone(), name.clone())) {
+                return vec!["menu".to_owned()];
             }
         }
         // A kit thing (`troop.player`) is an object of its kind: `troop.player.mark` is the troop field `mark`.
@@ -2632,7 +2783,7 @@ impl<'a> Ctx<'a> {
                 if self.global_kinds.contains_key(&key) {
                     return Ok(Scaled::Engine(Arg::Global(Self::global_for(&self.feature, name))));
                 }
-                if let Some(id) = self.screens.get(&key) {
+                if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
                     return Ok(Scaled::Engine(Arg::Name(id.clone())));
                 }
             }

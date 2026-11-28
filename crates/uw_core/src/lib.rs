@@ -112,6 +112,25 @@ pub struct Presentation {
     pub others: Vec<(String, Vec<Op>)>,
 }
 
+/// A game menu the build adds (`mnu_<name>`): its text (engine-filled `{reg}`/`{s}` holes), the operations
+/// that run when it opens (they fill the holes first), and its options.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Menu {
+    pub name: String,
+    pub text: String,
+    pub enter: Vec<Op>,
+    pub options: Vec<MenuOpt>,
+}
+
+/// One menu option (`mno_<id>`): shown while `condition` holds (it also fills the text's holes), runs `consequence`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuOpt {
+    pub id: String,
+    pub text: String,
+    pub condition: Vec<Op>,
+    pub consequence: Vec<Op>,
+}
+
 /// Everything a set of UW core files turns into.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lowered {
@@ -137,6 +156,10 @@ pub struct Lowered {
     /// their `slots.lock` order (`[text]`): a troop's name is the one piece of text a saved game keeps,
     /// and troops are numbered by place, so the list only grows at its end.
     pub text_records: Vec<String>,
+    /// Menus the build adds (`menu NAME { … }`).
+    pub menus: Vec<Menu>,
+    /// Options added to kit menus (`extend menu.camp { option … }`): (menu name without `mnu_`, option).
+    pub menu_options: Vec<(String, MenuOpt)>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
 }

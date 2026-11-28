@@ -227,20 +227,27 @@ fn empty(path: &str) -> Property {
 pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
     let mut out: Vec<Property> = Vec::new();
     for op in ops {
-        let mut params: Vec<&str> = op.params.iter().map(String::as_str).collect();
-        // Trailing optional parameters (`[absolute]`) are left at the engine's default.
-        while params.last().is_some_and(|last| op.doc.contains(&format!("[{last}]")) || op.doc.contains(&format!("[<{last}>]"))) {
-            params.pop();
+        let all: Vec<&str> = op.params.iter().map(String::as_str).collect();
+        // Trailing optional parameters (`[time_speed]`) may be left out (the engine's default) or written:
+        // `game.rest(8)` and `game.rest(8, 5, 1)` are one word with three lengths, so nothing of the kit is out of reach.
+        let mut required = all.len();
+        while required > 0 && {
+            let last = all[required - 1];
+            op.doc.contains(&format!("[{last}]")) || op.doc.contains(&format!("[<{last}>]"))
+        } {
+            required -= 1;
         }
         if let Some(entry) = name_getter(op) {
             add_or_merge(&mut out, entry);
         }
-        let Some(entry) = shape(op, &params) else { continue };
-        let key = sig_key(&entry.path);
-        match out.iter_mut().find(|prop| sig_key(&prop.path) == key) {
-            Some(prop) if prop.path == entry.path => merge(prop, entry),
-            Some(_) => {}
-            None => out.push(entry),
+        for len in required..=all.len() {
+            let Some(entry) = shape(op, &all[..len]) else { continue };
+            let key = sig_key(&entry.path);
+            match out.iter_mut().find(|prop| sig_key(&prop.path) == key) {
+                Some(prop) if prop.path == entry.path => merge(prop, entry),
+                Some(_) => {}
+                None => out.push(entry),
+            }
         }
     }
     out

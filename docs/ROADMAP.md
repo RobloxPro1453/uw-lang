@@ -106,7 +106,7 @@ Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, sile
 - [x] Savaş sayacı: sahnede ayakta kalan dost ve düşman sayısı ekranda (`features/headcount.uw`; sahibi oyunda denedi, 2026-11-28)
 - [ ] Gizlilik: eğilince görülme mesafesi düşer, görülünce uyarı (2026-11-28: `features/stealth.uw` derlendi, oyunda denenecek)
 - [ ] Ağaç kesme: sahnedeki ağaca vurunca odun kazanılır, ağaç devrilir
-- [ ] Kamp kurma: haritada menüden kamp, dinlenme ve saat ilerlemesi
+- [ ] Kamp kurma: haritada menüden kamp, dinlenme ve saat ilerlemesi (2026-11-29: `features/camp.uw` derlendi, oyunda denenecek)
 - [ ] Bina yapma: köyde kaynakla bina, kayıtta kalır
 - [ ] VN tarzı diyalog ekranı: portre, isim, metin, seçenekler
 - [ ] Sinematik: kamera yolu + yazı, sonra oyuna dönüş
