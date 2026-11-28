@@ -84,3 +84,8 @@ Sıradaki: D5: koleksiyon for döngüleri (for a in mission.agents) — yeni otu
 
 ## 2026-11-28 13:01 · uyku · kota okunamadı
 tempo YAVAS: 5s %52 / hedef %18; uzun oturum bağlamı pahalı, pencere sıfırlanana kadar hafif bekleme
+
+## 2026-11-29 01:52 · kota 5s %74 / hafta %40
+Yaptım: telefon hatası, metin, import, menü, kit global/slot/betik, diyalog, yeni kayıt, sahne olayları, 9 sınav, Qwen P0-P3, README
+Maliyet: 5s ~%74, haftalık %40 · commit: 0 · Değdi: evet
+Sıradaki: sahibinin oyun denemeleri, Qwen P4-P6, krallık araştırması

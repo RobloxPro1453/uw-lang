@@ -1,12 +1,27 @@
 # Özet (sahibi için, sade)
 
 ## Şu an
-**Temiz ve hazır.** Yarım iş yok, her şey kayıtlı, testler yeşil ve GitHub'da. Devam için yeni oturumda `başla` (Antigravity) veya `/loop başla` (Claude Code).
-**Perspektif anayasası kilitlendi:** Module System = Assembly, UW = Python (özellik deposu değil, sıfır tavanlı genel amaçlı dil). Eski yön belgeleri ve eski v1 kılavuzu silinmeden `docs/arsiv/` sicil defterine (`docs/arsiv/README.md`) alındı.
-**İlerleme (doğrulanmış ölçüler):**
-- Yeni dil kitin 1.060 işleminden **901'ine (%85,0)** ulaşıyor (`uw coverage`: `lowered 515/515`, önceki `%36,4`).
-- `uw view` Native okunabilirliği **%21,8** (`18.576 / 85.308` işlem, önceki `%4,7`).
-- Çalışma alanı **568 test geçti, 0 hata**; `uw build examples/alex --no-install` 32 oyun dosyası üretiyor.
+**Temiz ve hazır.** Yarım iş yok, testler yeşil (646 geçti, 0 hata), her şey GitHub'da. Alex modu oyuna kuruldu; denenecekler `docs/CHECKUP.md` en üstte. Devam için **yeni oturum** aç ("merhaba", sonra `/loop başla`): bu oturum çok uzadı.
+**İlerleme (doğrulanmış):** yeni dil kitin 1.060 işleminden **1.013'üne (%95,6)** ulaşıyor (`uw coverage`); kit kelimesi 663.
+
+## Bitenler (2026-11-29 gece, tek 5 saatlik pencere)
+- **Telefon hatası bulundu ve düzeldi:** boş metin (`""`) kitin hızlı metin listesinde bir satırı düşürüyordu, sonraki bütün yazılar bir kayıyordu. Ayrıca metin ve değişken sırası artık kilit dosyalarında (eski kayıtlar bozulmasın).
+- **Dile giren genel yapı taşları:** metin değişkeni, `import` + klasörler, menüler, Native'in genel değişkenleri / slotları / betikleri, konum adları, liste öğesine özellik ataması, diyalog satırları, yeni kayıt (`new troop … like …`), sahne nesnesi olayları.
+- **Yeni sınavlar (hepsi derlendi, oyunda denenecek):** not defteri (numpad 2), kamp (harita → Camp), değirmen (köy menüsü), sinematik (numpad 3), yarış (numpad 4/5), VN konuşma ekranı (numpad 6), dost selamı (lordla konuş), yeni asker (yeni oyunda partinde), ağaç kesme (numpad 7).
+- **Qwen'in raporu:** iki gerçek mantık hatası (`or` ve `if/else`) düzeltildi ve testlendi; README sayıları ve `--help` örneği düzeldi; kalan üç madde CHECKUP'ta.
+- **README** senin logonla ve parşömen afişinle baştan yazıldı.
+
+## Karar verdiklerim
+- Metin değişkeni gizli bir birliğin adında saklanıyor (modların bilinen yolu, kayıtla kalıyor). İki metin karşılaştırılamıyor (motorda işlem yok), yalnız `== ""`.
+- `main.uw` bir şey import ederse yalnız zincir derleniyor; hiç import yoksa eskisi gibi hepsi.
+- Yeni krallık sınavını yazmadım: Native'in krallık aralıklarına bağlı, oyunda denemeden yanlış olur. Araştırma maddesi olarak DEVIR'de.
+
+## Harcama
+- 5 saatlik pencere ~%75, haftalık %31 → %40 (senin "pencerenin tamamını kullan" sözünle haftalık tempo kapısı aşıldı).
+
+## Senin bakman gerekenler
+- Oyunda `alex` modunu yeni oyunla dene; `docs/CHECKUP.md` üstteki [DENEY] satırları sırasıyla.
+- `uwlang_icons/` klasörün olduğu gibi duruyor (logolar `assets/`'e kopyalandı); istersen silebilirsin.
 
 ## Bitenler (2026-11-28)
 - **Ayar:** API parası bittiği için kodu artık yalnız Claude yazıyor; haftalık kota haftaya yayılıyor (ilk gün tavan ~%13, hafta sonuna doğru %95).
