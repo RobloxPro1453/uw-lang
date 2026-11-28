@@ -1,0 +1,35 @@
+// features/sort.uw — the sort exam: press J in a scene, ten random numbers are sorted and shown.
+// The language has no "sort" word: a list, two loops and an `if` are enough (bubble sort).
+var nums: list[10]
+
+fn fill() {
+    for i in 0..nums.length {
+        nums[i] = math.random_in_range(1, 100)
+    }
+}
+
+fn sort() {
+    for i in 0..nums.length {
+        for j in 0..nums.length - 1 - i {
+            if nums[j] > nums[j + 1] {
+                let t = nums[j]
+                nums[j] = nums[j + 1]
+                nums[j + 1] = t
+            }
+        }
+    }
+}
+
+fn show() {
+    display.message("{nums[0]} {nums[1]} {nums[2]} {nums[3]} {nums[4]}")
+    display.message("   ... {nums[5]} {nums[6]} {nums[7]} {nums[8]} {nums[9]}")
+}
+
+while key.pressed(j) {
+    fill()
+    display.message("Random:")
+    show()
+    sort()
+    display.message("Sorted:")
+    show()
+}

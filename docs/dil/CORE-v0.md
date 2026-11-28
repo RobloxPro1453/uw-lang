@@ -118,6 +118,13 @@ path       := NAME ("." NAME)*
   operation names; its optional parameters are written as arguments, `for p in prop_instance(scene_prop.x)`);
   `for t in troop` goes over every id of the kind's table (the atlas count). `for i in 0..10` counts whole numbers,
   10 excluded, and `i` is a UW number. `mission.agents`-style words do not exist (error with the rule).
+- **Lists** (core council S1). `var cells: list[64]` is 64 numbers, all 0 at first; `var troop.notes: list[8]` gives
+  every troop 8. `cells[i]`, `cells[i] = v` (also `+=` …), `cells.length` (the fixed size), `for x in cells`.
+  Elements live in consecutive hidden slots (a feature list on the kit's first troop, an object list on its
+  object), numbered in `slots.lock` as `name = base` and `name_end = base + size`; a block never moves (saved
+  games), may grow only into free slots, and a smaller list keeps its block. An index outside the list reads 0
+  and writes nothing (a constant one is a compile error).
+- **Kit functions with a result** (`store_random_in_range(<destination>, …)`) are values: `math.random_in_range(1, 100)`.
 - **Kit things** (D4b). A thing of the kit is written `<kind>.<kit name>`: `troop.player`, `party.town_6`
   (Praven), `scene.town_6_center`, `mission_template.town_center`, `menu.start_game_0`. The kind is the
   singular of the atlas table (`parties` → `party`), the name is the entry's name in the kit; the atlas must

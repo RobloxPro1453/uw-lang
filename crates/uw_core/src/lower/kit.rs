@@ -280,7 +280,13 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         return None;
     }
     let mut prop = empty(&op.easy);
-    match (op.kind.as_str(), params) {
+    // A kit `function` that writes a result first (`store_random_in_range(<destination>, lo, hi)`) gives a value,
+    // the same shape as a getter: `math.random_in_range(1, 100)`.
+    let kind = match (op.kind.as_str(), params.first()) {
+        ("function", Some(first)) if first.starts_with("destination") => "property_get",
+        (kind, _) => kind,
+    };
+    match (kind, params) {
         ("property_get", ["destination", object]) if is_object_param(object) => {
             prop.unit = Some("int".to_owned());
             prop.get = vec![step(native, &["{dest}", "{object}"])];

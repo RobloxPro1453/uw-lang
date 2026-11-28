@@ -143,15 +143,15 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
         ctx.enter(file);
         for item in &file.items {
             let Item::Var(decl) = item else { continue };
-            if let (Some(kind), Some(_)) = (&decl.kind, &decl.init) {
+            if let (Some(kind), Some(_), None) = (&decl.kind, &decl.init, &decl.ty) {
                 // A field's start value: agents get it when they spawn (CORE-v0 §5.2).
                 if let Err(error) = ctx.init_field(kind, decl) {
                     errors.push(error);
                 }
                 continue;
             }
-            if decl.kind.is_some() || decl.cooldown.is_some() {
-                continue; // an object field is a slot (a cooldown is an error, reported by `declare`)
+            if decl.kind.is_some() || decl.cooldown.is_some() || decl.ty.is_some() {
+                continue; // an object field or a list is slots (a cooldown is an error, reported by `declare`)
             }
             if let Err(error) = ctx.init_var(decl) {
                 errors.push(error);
@@ -191,6 +191,15 @@ enum Scaled {
 enum Var {
     Local(String),
     Global { name: String, range: Option<(i64, i64)> },
+}
+
+/// A declared list (`var cells: list[64]`, `var troop.notes: list[8]`): `len` elements in consecutive slots of
+/// `kind` from `base` on. A feature's list lives on the first troop of the kit (hidden from the modder), an
+/// object's list on that object.
+#[derive(Debug, Clone, Copy)]
+struct List {
+    base: i64,
+    len: i64,
 }
 
 /// A declared object field (`var agent.stamina`).
@@ -278,6 +287,10 @@ pub struct Ctx<'a> {
     globals: BTreeMap<(String, String), Option<(i64, i64)>>,
     /// Object fields per (kind, name).
     fields: BTreeMap<(String, String), Field>,
+    /// Feature lists per (feature, name).
+    global_lists: BTreeMap<(String, String), List>,
+    /// Object lists per (kind, name).
+    field_lists: BTreeMap<(String, String), List>,
     /// Slot numbers already given out, per (kind, name).
     slots: BTreeMap<(String, String), i64>,
     /// Next free slot per kind.
@@ -336,6 +349,8 @@ impl<'a> Ctx<'a> {
             fns: BTreeMap::new(),
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
+            global_lists: BTreeMap::new(),
+            field_lists: BTreeMap::new(),
             slots: BTreeMap::new(),
             next_slot: BTreeMap::new(),
             lock: SlotLock::new(),
@@ -397,6 +412,194 @@ impl<'a> Ctx<'a> {
         slot
     }
 
+    /// A block of `len` consecutive slots of `kind` for the list `name`, kept in `slots.lock` as two lines:
+    /// `name = base` and `name_end = base + len` (one past the last element). Saved games store slots by
+    /// number, so a block never moves: it may grow only into slots nobody else holds, and a smaller list keeps
+    /// its whole block reserved.
+    fn list_block(&mut self, kind: &str, name: &str, len: i64, span: Span) -> Result<i64, Error> {
+        let end_name = format!("{name}_end");
+        if let (Some(base), Some(end)) = (self.lock.get(kind, name), self.lock.get(kind, &end_name)) {
+            if base + len > end {
+                let taken = self
+                    .lock
+                    .fields()
+                    .filter(|(k, n, _)| *k == kind && *n != name && *n != end_name)
+                    .any(|(_, _, slot)| slot >= end && slot < base + len);
+                if taken || base + len <= self.highest_slot(kind) {
+                    return Err(self.error(
+                        span,
+                        &format!(
+                            "list '{name}' grew to {len} elements, but the slots after its old {} are held by another field \
+                             (saved games keep values by slot number); give the bigger list a new name",
+                            end - base
+                        ),
+                    ));
+                }
+                self.lock.insert(kind, &end_name, base + len);
+            }
+            let end = self.lock.get(kind, &end_name).unwrap_or(base + len);
+            let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(end + 1);
+            self.next_slot.insert(kind.to_owned(), next);
+            return Ok(base);
+        }
+        let base = self.slot_for(kind, name);
+        if base <= self.highest_slot(kind) {
+            return Err(self.error(span, &format!("list '{name}' is below the kit's own slot_{kind}_* numbers")));
+        }
+        self.lock.insert(kind, &end_name, base + len);
+        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(base + len + 1);
+        self.next_slot.insert(kind.to_owned(), next);
+        Ok(base)
+    }
+
+    /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
+    fn declare_list(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
+        if ty.name.text != "list" {
+            return Err(self.error(ty.span, &format!("'{}' is not a type a variable can have yet; `list[N]` is", ty.name.text)));
+        }
+        let Some(size) = &ty.size else {
+            return Err(self.error(ty.span, "a list needs its number of elements: `list[10]`"));
+        };
+        let milli = self.const_value(size)?;
+        if milli % 1000 != 0 || !(1_000..=4_096_000).contains(&milli) {
+            return Err(self.error(ty.span, "a list has a whole number of elements, 1 to 4096"));
+        }
+        let len = milli / 1000;
+        if decl.init.is_some() || decl.range.is_some() {
+            return Err(self.error(decl.span, "a list starts with every element 0; set elements with `name[i] = v`"));
+        }
+        match &decl.kind {
+            Some(kind) => {
+                if !self.is_kind(&kind.text) {
+                    return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+                }
+                let key = (kind.text.clone(), decl.name.text.clone());
+                if self.field_lists.contains_key(&key) || self.fields.contains_key(&key) {
+                    return Err(self.error(decl.span, &format!("'{}.{}' is declared twice", kind.text, decl.name.text)));
+                }
+                let base = self.list_block(&kind.text, &decl.name.text, len, decl.span)?;
+                self.field_lists.insert(key, List { base, len });
+            }
+            None => {
+                self.list_holder(decl.span)?;
+                let key = (self.feature.clone(), decl.name.text.clone());
+                if self.global_lists.contains_key(&key) || self.globals.contains_key(&key) {
+                    return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
+                }
+                let lock_name = format!("uwlist_{}_{}", self.feature, decl.name.text);
+                let base = self.list_block("troop", &lock_name, len, decl.span)?;
+                self.global_lists.insert(key, List { base, len });
+            }
+        }
+        Ok(())
+    }
+
+    /// The object that holds feature lists: the kit's first troop (every module has one; its slots above the
+    /// kit's `slot_troop_*` are free). The modder never sees it.
+    fn list_holder(&self, span: Span) -> Result<Arg, Error> {
+        self.atlas
+            .tables
+            .iter()
+            .find(|(name, table)| table.ref_tag.is_some() && singular(name) == "troop")
+            .and_then(|(_, table)| table.entries.first())
+            .and_then(|entry| entry.id.clone())
+            .map(Arg::Name)
+            .ok_or_else(|| self.error(span, "a list needs the kit's troops table (its first troop holds the list)"))
+    }
+
+    /// The list a path names, with its slot kind and the object holding it: `cells` / `other.cells` (a feature
+    /// list) or `t.notes` / `troop.player.notes` (an object list). `None` when the path is not a list.
+    fn list_target(&mut self, path: &Path) -> Result<Option<(List, String, Arg)>, Error> {
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let feature_key = match parts.as_slice() {
+            [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
+            [feature, name] => Some((feature.clone(), name.clone())),
+            _ => None,
+        };
+        if let Some(key) = feature_key {
+            if let Some(list) = self.global_lists.get(&key).copied() {
+                return Ok(Some((list, "troop".to_owned(), self.list_holder(path.span)?)));
+            }
+        }
+        if parts.len() >= 2 {
+            let last = &parts[parts.len() - 1];
+            let object = self.kind_words(&parts[..parts.len() - 1]);
+            let object_kind = if object.len() == 2 && self.record_ref(&object).is_some() {
+                Some(object[0].clone())
+            } else {
+                object.last().cloned()
+            };
+            if let Some(kind) = object_kind {
+                if let Some(list) = self.field_lists.get(&(kind.clone(), last.clone())).copied() {
+                    let holder = self.object_of(path)?;
+                    return Ok(Some((list, kind, holder)));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// The slot of element `index` (a UW number): `base + index` in a fresh local, with the index in whole units.
+    fn element_slot(&mut self, list: List, index: &Expr, span: Span) -> Result<(Arg, Option<Arg>), Error> {
+        if let Expr::Number { milli, .. } = index {
+            if milli % 1000 != 0 || *milli < 0 || milli / 1000 >= list.len {
+                return Err(self.error(span, &format!("index {} is outside the list (0 to {})", *milli as f64 / 1000.0, list.len - 1)));
+            }
+            return Ok((Arg::Int(list.base + milli / 1000), None));
+        }
+        let value = self.expr(index)?;
+        let whole = self.to_engine(value, span)?;
+        let slot = self.temp();
+        self.emit("store_add", vec![slot.clone(), whole.clone(), Arg::Int(list.base)], span)?;
+        Ok((slot, Some(whole)))
+    }
+
+    /// `cells[i]`: the element, or 0 when `i` is outside the list (the engine has no exceptions; a write outside
+    /// is skipped the same way, so a wrong index can never touch another field's slot).
+    fn index_value(&mut self, list_path: &Path, index: &Expr, span: Span) -> Result<Arg, Error> {
+        let Some((list, kind, holder)) = self.list_target(list_path)? else {
+            return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
+        };
+        let (slot, whole) = self.element_slot(list, index, span)?;
+        let dest = self.temp();
+        match whole {
+            None => self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), holder, slot], span)?,
+            Some(whole) => {
+                self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
+                self.emit("try_begin", Vec::new(), span)?;
+                self.emit("is_between", vec![whole, Arg::Int(0), Arg::Int(list.len)], span)?;
+                self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), holder, slot], span)?;
+                self.emit("try_end", Vec::new(), span)?;
+            }
+        }
+        Ok(dest)
+    }
+
+    /// `cells[i] = v` (and `+=`, `-=`, `*=`, `/=`).
+    fn index_set(&mut self, list_path: &Path, index: &Expr, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let Some((list, kind, holder)) = self.list_target(list_path)? else {
+            return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
+        };
+        let (slot, whole) = self.element_slot(list, index, span)?;
+        let value = self.expr(value)?;
+        if let Some(whole) = &whole {
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("is_between", vec![whole.clone(), Arg::Int(0), Arg::Int(list.len)], span)?;
+        }
+        let target = self.temp();
+        if op == AssignOp::Set {
+            self.emit_compound(&target, AssignOp::Set, value, span)?;
+        } else {
+            self.emit(&format!("{kind}_get_slot"), vec![target.clone(), holder.clone(), slot.clone()], span)?;
+            self.emit_compound(&target, op, value, span)?;
+        }
+        self.emit(&format!("{kind}_set_slot"), vec![holder, slot, target], span)?;
+        if whole.is_some() {
+            self.emit("try_end", Vec::new(), span)?;
+        }
+        Ok(())
+    }
+
     /// Starts a nested operation block (a condition, a hook body, a script).
     pub fn begin_block(&mut self) {
         self.blocks.push(Vec::new());
@@ -427,6 +630,7 @@ impl<'a> Ctx<'a> {
             Expr::Tuple { span, .. } => Err(self.error(*span, "a tuple is only a range, in `for`")),
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
+            Expr::Index { list, index, span } => self.index_value(list, index, *span),
             Expr::Unary { neg, not, expr, span } => match (neg, not) {
                 (_, true) => self.cond_value(e),
                 (true, false) => {
@@ -502,8 +706,16 @@ impl<'a> Ctx<'a> {
             lowered.presentations.push(presentation);
         }
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
+        let list_names: Vec<(String, String)> = self
+            .field_lists
+            .keys()
+            .cloned()
+            .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{feature}_{name}"))))
+            .flat_map(|(kind, name)| [(kind.clone(), format!("{name}_end")), (kind, name)])
+            .collect();
         for (kind, name, slot) in self.lock.fields() {
-            if !self.fields.contains_key(&(kind.to_owned(), name.to_owned())) {
+            let key = (kind.to_owned(), name.to_owned());
+            if !self.fields.contains_key(&key) && !list_names.contains(&key) {
                 lowered.warnings.push(Error {
                     file: "slots.lock".to_owned(),
                     line: 0,
@@ -657,6 +869,12 @@ impl<'a> Ctx<'a> {
                             n = decl.name.text
                         ),
                     });
+                    continue;
+                }
+                if let Some(ty) = &decl.ty {
+                    if let Err(error) = self.declare_list(decl, ty) {
+                        errors.push(error);
+                    }
                     continue;
                 }
                 let range = match &decl.range {
@@ -1233,6 +1451,7 @@ impl<'a> Ctx<'a> {
                     self.declare_local(&name.text, &local, kind);
                 }
                 Stmt::Assign { place, op, value, .. } => self.place_set(place, *op, value)?,
+                Stmt::SetIndex { list, index, op, value, span } => self.index_set(list, index, *op, value, *span)?,
                 Stmt::Call(call) => self.call_stmt(call)?,
                 Stmt::If { cond, then, otherwise, span } => {
                     self.emit("try_begin", Vec::new(), *span)?;
@@ -1531,6 +1750,17 @@ impl<'a> Ctx<'a> {
                 return Ok(None);
             }
         }
+        // `for x in cells`: every element of a list, in order.
+        if let Expr::Path(path) = iter {
+            if let Some((list, kind, holder)) = self.list_target(path)? {
+                let counter = format!("{local}_n");
+                self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), Arg::Int(list.len)], span)?;
+                let slot = self.temp();
+                self.emit("store_add", vec![slot.clone(), Arg::Local(counter), Arg::Int(list.base)], span)?;
+                self.emit(&format!("{kind}_get_slot"), vec![Arg::Local(local.to_owned()), holder, slot], span)?;
+                return Ok(None);
+            }
+        }
         let (kind, args) = match iter {
             Expr::Path(path) if path.parts.len() == 1 => (&path.parts[0], &[][..]),
             Expr::Call(call) if call.callee.parts.len() == 1 => (&call.callee.parts[0], call.args.as_slice()),
@@ -1688,6 +1918,13 @@ impl<'a> Ctx<'a> {
                 let value = self.expr(&constant);
                 self.resolving.pop();
                 return value.map(Scaled::Lang);
+            }
+        }
+        // `cells.length`: the number of elements (a list's size is fixed).
+        if parts.len() >= 2 && parts.last().is_some_and(|last| last == "length") {
+            let list_path = Path { parts: path.parts[..parts.len() - 1].to_vec(), span };
+            if let Some((list, _, _)) = self.list_target(&list_path)? {
+                return Ok(Scaled::Lang(Arg::Int(list.len * 1000)));
             }
         }
         if let Some((kind, slot, _range)) = self.field_target(&parts) {

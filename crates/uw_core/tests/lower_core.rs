@@ -132,6 +132,7 @@ fn field(kind: Option<&str>, name: &str, init: Option<Expr>, range: Option<(i64,
         init,
         range: range.map(|(lo, hi)| (milli(lo, line), milli(hi, line))),
         cooldown: None,
+        ty: None,
         span: span(line),
     })
 }

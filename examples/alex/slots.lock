@@ -6,3 +6,7 @@
 rested_at = 31
 stamina = 29
 tired = 30
+
+[troop]
+uwlist_sort_nums = 162
+uwlist_sort_nums_end = 172

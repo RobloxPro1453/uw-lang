@@ -17,13 +17,13 @@ pub fn atlas() -> Atlas {
         "assign", "val_add", "val_sub", "val_mul", "val_div", "val_clamp", "val_min", "val_max", "store_add",
         "store_sub", "store_mul", "store_div", "store_script_param", "get_player_agent_no", "agent_get_slot",
         "store_current_hours", "store_mission_timer_c_msec", "position_get_x", "position_get_y", "position_get_z", "val_abs", "get_distance_between_positions", "store_agent_hit_points", "create_mesh_overlay", "create_text_overlay",
-        "store_troop_gold", "agent_get_team", "party_get_num_companions",
+        "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range",
     ];
     let conds = [
         "eq", "neq", "lt", "le", "gt", "ge", "key_is_down", "key_clicked", "game_key_is_down", "game_key_clicked",
-        "is_presentation_active", "agent_is_alive", "troop_is_hero",
+        "is_presentation_active", "agent_is_alive", "troop_is_hero", "is_between",
     ];
-    let plain = ["try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents", "try_for_parties", "try_for_players", "agent_set_slot", "agent_set_speed_modifier", "call_script", "troop_set_name",
+    let plain = ["try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents", "try_for_parties", "try_for_players", "troop_set_slot", "display_message", "agent_set_slot", "agent_set_speed_modifier", "call_script", "troop_set_name",
         "set_fixed_point_multiplier", "position_set_x", "position_set_y", "overlay_set_position", "overlay_set_size",
         "overlay_set_color", "overlay_set_alpha", "overlay_set_display", "overlay_set_text", "start_presentation",
         "presentation_set_duration", "agent_get_speed", "init_position", "agent_set_hit_points",

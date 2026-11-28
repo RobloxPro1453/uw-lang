@@ -56,7 +56,7 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
     bütün nesneleri, `where` süzgeci), `for i in 0..10`, `fn f(a: agent)`. Sınav: `examples/alex/features/headcount.uw`.
   Sıra 2026-11-28 akşam sahibinin sınavlarına göre değişti ("menüde Excel", "savaşta elde telefon"; ikisi de aynı genel
   yapı taşlarını ister, hiçbiri için özel kelime yok). Python ölçüsü: veri yapısı + metin + ekran + olay + tam motor erişimi.
-  - [ ] Dilim 2 — **bellek:** liste (`var cells: list[64]`, `cells[i]`, `cells[i] = v`, uzunluk), nesne alanı liste
+  - [x] (2026-11-28, sınav `features/sort.uw` derlendi; nesne listesi + global liste + `for x in`) Dilim 2 — **bellek:** liste (`var cells: list[64]`, `cells[i]`, `cells[i] = v`, uzunluk), nesne alanı liste
     (`var troop.notes: list[8]`, slot bloğu + `slots.lock`), `for x in cells`. Sınav: 10 sayıyı UW ile sırala, göster.
   - [ ] Dilim 3 — **ekran + olay (genel):** `screen NAME { … }` = bir presentation; içinde kitin overlay işlemleri
     (`create_*_overlay`, düğme, sayı kutusu, metin kutusu, mesh) ve presentation olayları (`on load`, `on change(o, v)`,
@@ -97,7 +97,7 @@ genel olanak olarak (kitten ya da genel dil kavramı) eklenir ve madde yeniden d
 Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, siler, değiştirir.
 
 - [ ] Alex: ad, sabit yüz, Praven'de başlama, stamina çubuğu, Alt ile koşma (dururken yok, bitince dinlenme)
-- [ ] Savaş sayacı: sahnede ayakta kalan dost ve düşman sayısı ekranda (`features/headcount.uw`; derlendi, oyunda denenecek)
+- [x] Savaş sayacı: sahnede ayakta kalan dost ve düşman sayısı ekranda (`features/headcount.uw`; sahibi oyunda denedi, 2026-11-28)
 - [ ] Gizlilik: eğilince görülme mesafesi düşer, görülünce uyarı
 - [ ] Ağaç kesme: sahnedeki ağaca vurunca odun kazanılır, ağaç devrilir
 - [ ] Kamp kurma: haritada menüden kamp, dinlenme ve saat ilerlemesi

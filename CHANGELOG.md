@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Lists: `var cells: list[64]`, `var troop.notes: list[8]`, `cells[i]`, `cells.length`, `for x in cells`; stored in saved slots kept in `slots.lock`, with out-of-range indexes guarded.
+- Kit functions that produce a result are values (`math.random_in_range(1, 100)`), not only statements.
+
 - Values have kinds: a loop variable or typed parameter (`fn heal(a: agent)`) takes every word of its kind (`a.hit_points`, `a.stamina`).
 - `for` over every object of a kind, filtered with `where`: `for a in agent where a.is_alive`, `for t in troop where t.is_hero`; number ranges `for i in 0..10`.
 - An installed `uw` keeps itself current: when the compiler source it was built from is newer, it reinstalls itself with cargo on start and runs the command with the new binary (`UW_NO_SELF_UPDATE=1` turns this off).

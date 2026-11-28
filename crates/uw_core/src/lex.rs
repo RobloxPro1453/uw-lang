@@ -34,6 +34,9 @@ pub enum Tok {
     Comma,
     /// `:` before a kind (`a: agent`).
     Colon,
+    /// `[` / `]`: a list's size (`list[10]`) and an element (`cells[i]`).
+    LBracket,
+    RBracket,
     Dot,
     DotDot,
     Assign,
@@ -177,6 +180,8 @@ impl<'a> Lexer<'a> {
             ')' => Tok::RParen,
             ',' => Tok::Comma,
             ':' => Tok::Colon,
+            '[' => Tok::LBracket,
+            ']' => Tok::RBracket,
             '.' if rest.starts_with("..") => Tok::DotDot,
             '.' => Tok::Dot,
             '=' if rest.starts_with("==") => Tok::EqEq,

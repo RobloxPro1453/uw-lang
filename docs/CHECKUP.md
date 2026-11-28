@@ -9,10 +9,11 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 **Oyun deneyi kuyruğu.** Döngü soru sormaz; oyunu açmayı gerektiren deneyleri buraya **tek tek**, adım adım yazar ve beklemeden başka işe geçer. Sahibi sırayla yapar, sonucu (ve ekran görüntüsünü) maddenin altına yazar; sonraki çevrim okur, `docs/bilgi/`'ye [DENEY] olarak işler ve maddeyi siler. Her madde: hangi test modu klasörü, oyunda nereye gidilir, neye bakılır, ne yazılır.
 
 - **[DENEY 2026-11-28, geçti]** Sahibi oyunda altın etiketini denedi (`"Gold: {…}"`, oyuncunun altını): çalışıyor. Stamina etiketindeki sayı ayrıca bakılmadı.
-- **Savaş sayacı / tür üzerinden `for` (2026-11-28).** İlk deneme: görünmedi; kök neden PATH'teki eski uw (düzeltildi,
-  uw artık kendini güncelliyor; Alex 19:09'da yeni uw ile kuruldu). Yeniden dene: launcher'da `alex`. Praven'de bir sahneye gir, sonra bir savaşa ya da arenaya: sol üstte
-  "Friends: N   Foes: M" yazısı çıkıyor mu, saniyede bir güncelleniyor mu, biri düşünce sayı azalıyor mu? Atlar
-  sayılmamalı. Sonucu buraya yaz.
+- **Sıralama sınavı / liste (2026-11-28).** Launcher'da `alex`, Praven sokağında (ya da herhangi bir sahnede) **J**
+  tuşuna bas: sol altta "Random:" altında 10 karışık sayı, "Sorted:" altında aynı sayılar küçükten büyüğe çıkmalı.
+  Birkaç kez bas (her seferinde yeni sayılar). Kaydet → yükle → J yine çalışıyor mu? Sonucu buraya yaz.
+- **[DENEY 2026-11-28, geçti]** Savaş sayacı (`features/headcount.uw`, `for a in agent where …`): sahibi oyunda
+  "Friends/Foes" yazısını gördü, çalışıyor. İlk denemede görünmemesinin nedeni PATH'teki eski uw'ydi (düzeltildi).
 - **D5 canlı etiket (2026-11-28).** `features/stamina.uw` içinde `label = "Stamina: {player.agent.stamina}"` yazıp
   `uw build examples/alex` (PATH'teki uw güncel olsun: `cargo install --path crates/uw_cli`). Savaşta Alt ile koş: etiket
   sayısı çubukla birlikte azalıyor mu, dinlenince artıyor mu, envanter açıp kapayınca etiket doğru mu? Sonucu buraya yaz.

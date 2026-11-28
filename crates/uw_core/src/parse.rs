@@ -49,6 +49,8 @@ fn describe(tok: &Tok) -> String {
         Tok::RParen => "')'".into(),
         Tok::Comma => "','".into(),
         Tok::Colon => "':'".into(),
+        Tok::LBracket => "'['".into(),
+        Tok::RBracket => "']'".into(),
         Tok::Dot => "'.'".into(),
         Tok::DotDot => "'..'".into(),
         Tok::Assign => "'='".into(),
@@ -300,6 +302,20 @@ impl<'a> Parser<'a> {
         } else {
             (None, first)
         };
+        let mut ty = None;
+        if self.at(&Tok::Colon) {
+            // `: list[10]`
+            self.bump();
+            let type_name = self.ident("a type after ':' (list[N])")?;
+            let mut size = None;
+            let mut end = type_name.span;
+            if self.at(&Tok::LBracket) {
+                self.bump();
+                size = Some(self.expr()?);
+                end = self.expect(Tok::RBracket, "']'")?.span;
+            }
+            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size });
+        }
         let mut init = None;
         if self.at(&Tok::Assign) {
             self.bump();
@@ -337,7 +353,8 @@ impl<'a> Parser<'a> {
             .or_else(|| range.as_ref().map(|(_, hi)| hi.span()))
             .or_else(|| init.as_ref().map(|e| e.span()))
             .unwrap_or(name.span);
-        Ok(VarDecl { kind, name, init, range, cooldown, span: join(start, end) })
+        let end = ty.as_ref().map_or(end, |ty| if ty.span.end > end.end { ty.span } else { end });
+        Ok(VarDecl { kind, name, init, range, cooldown, ty, span: join(start, end) })
     }
 
     /// `fn NAME (NAME (":" KIND)?, …) { … }`
@@ -505,6 +522,14 @@ impl<'a> Parser<'a> {
             }
         }
         let place = self.path()?;
+        let index = if self.at(&Tok::LBracket) {
+            self.bump();
+            let index = self.expr()?;
+            self.expect(Tok::RBracket, "']'")?;
+            Some(index)
+        } else {
+            None
+        };
         let op = match self.peek().tok {
             Tok::Assign => Some(AssignOp::Set),
             Tok::PlusAssign => Some(AssignOp::Add),
@@ -517,7 +542,14 @@ impl<'a> Parser<'a> {
             self.bump();
             let value = self.expr()?;
             let span = join(place.span, value.span());
+            if let Some(index) = index {
+                return Ok(Stmt::SetIndex { list: place, index, op, value, span });
+            }
             return Ok(Stmt::Assign { place, op, value, span });
+        }
+        if index.is_some() {
+            self.expected("'=', '+=', '-=', '*=' or '/=' after the element");
+            return Err(());
         }
         if self.at(&Tok::LParen) {
             return Ok(Stmt::Call(self.call(place)?));
@@ -671,6 +703,17 @@ impl<'a> Parser<'a> {
             return Ok(Expr::Unary { neg: true, not: false, expr: Box::new(expr), span });
         }
         let expr = self.primary()?;
+        if self.at(&Tok::LBracket) {
+            let Expr::Path(list) = expr else {
+                self.error(expr.span(), "only a list's name can take `[…]`");
+                return Err(());
+            };
+            self.bump();
+            let index = self.expr()?;
+            let close = self.expect(Tok::RBracket, "']'")?;
+            let span = join(list.span, close.span);
+            return Ok(Expr::Index { list, index: Box::new(index), span });
+        }
         if self.at(&Tok::LParen) {
             let callee = match expr {
                 Expr::Path(path) => path,
@@ -912,6 +955,7 @@ fn stmt_span(stmt: &Stmt) -> Span {
     match stmt {
         Stmt::Let { span, .. }
         | Stmt::Assign { span, .. }
+        | Stmt::SetIndex { span, .. }
         | Stmt::If { span, .. }
         | Stmt::For { span, .. }
         | Stmt::Return { span, .. }

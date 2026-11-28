@@ -45,6 +45,17 @@ pub struct VarDecl {
     pub range: Option<(Expr, Expr)>,
     /// `cooldown` (with an optional unit word: `cooldown seconds`): the variable counts down by itself.
     pub cooldown: Option<Cooldown>,
+    /// `: list[10]`: the written type, if any.
+    pub ty: Option<TypeExpr>,
+    pub span: Span,
+}
+
+/// A written type: `list[10]` (a fixed number of elements), later `text`, a kind.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeExpr {
+    pub name: Ident,
+    /// `[10]`
+    pub size: Option<Expr>,
     pub span: Span,
 }
 
@@ -83,6 +94,8 @@ pub enum AssignOp {
 pub enum Stmt {
     Let { name: Ident, value: Expr, span: Span },
     Assign { place: Path, op: AssignOp, value: Expr, span: Span },
+    /// `cells[i] = v` (also `+=` …): one element of a list.
+    SetIndex { list: Path, index: Expr, op: AssignOp, value: Expr, span: Span },
     Call(Call),
     If { cond: Expr, then: Block, otherwise: Option<Block>, span: Span },
     /// `for x in <what> (where <cond>)? { … }`. `<what>` is a range (`0..10`, kept as a two-item tuple) or a kind
@@ -205,6 +218,8 @@ pub enum Expr {
     Tuple { items: Vec<Expr>, span: Span },
     Path(Path),
     Call(Call),
+    /// `cells[i]`: one element of a list.
+    Index { list: Path, index: Box<Expr>, span: Span },
     Unary { neg: bool, not: bool, expr: Box<Expr>, span: Span },
     Binary { op: BinOp, left: Box<Expr>, right: Box<Expr>, span: Span },
 }
@@ -226,6 +241,7 @@ impl Expr {
             | Expr::Text { span, .. }
             | Expr::Bool { span, .. }
             | Expr::Tuple { span, .. }
+            | Expr::Index { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Binary { span, .. } => *span,
             Expr::Path(path) => path.span,
