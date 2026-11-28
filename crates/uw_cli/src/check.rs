@@ -46,7 +46,13 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(message) => return crate::fail(&message),
     };
     let dir = dir.canonicalize().unwrap_or(dir);
-    if dir.join("uw.lock").is_file() {
+    let dir = match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(plain) => PathBuf::from(plain),
+        None => dir,
+    };
+    if crate::core_build::is_core_project(&dir) {
+        check_core(&dir, atlas, json)
+    } else if dir.join("uw.lock").is_file() {
         check_project(&dir, atlas, json)
     } else {
         check_folder(&dir, atlas, json)
@@ -122,6 +128,59 @@ fn found(path: &Path, file: &uw_diag::SourceFile, p: &Problem) -> Found {
         message: p.diag.message.clone(),
         help: p.diag.help.clone().unwrap_or_default(),
     }
+}
+
+/// A core language project (`main.uw` + `features/`): parse and lower it the way `uw build` does, without the
+/// kit, so an editor can show the errors as they are typed. Each error is `path:line: message`.
+fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
+    let atlas_path = match crate::atlas_path(atlas) {
+        Ok(path) => path,
+        Err(message) => return failed(&message, json),
+    };
+    let atlas = match uw_atlas::Atlas::from_path(&atlas_path) {
+        Ok(atlas) => atlas,
+        Err(err) => return failed(&format!("{}: {err}", atlas_path.display()), json),
+    };
+    let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
+        Ok(text) => match uw_core::slots::SlotLock::parse(&text) {
+            Ok(lock) => lock,
+            Err(message) => return failed(&message, json),
+        },
+        Err(_) => uw_core::slots::SlotLock::new(),
+    };
+    let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock) {
+        Ok(lowered) => (Vec::new(), lowered.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>()),
+        Err(errors) => (errors, Vec::new()),
+    };
+    for (severity, list) in [("error", &errors), ("warning", &warnings)] {
+        for text in list {
+            // `features/x.uw:12: message` (a file of the project), or a message with no place.
+            let mut parts = text.splitn(3, ':');
+            let (file, line, message) = match (parts.next(), parts.next(), parts.next()) {
+                (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
+                    (dir.join(file).display().to_string(), line.trim().parse::<usize>().unwrap_or(1).max(1), message.trim().to_owned())
+                }
+                _ => (dir.join("main.uw").display().to_string(), 1, text.clone()),
+            };
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "file": file, "line": line, "column": 1, "end_line": line, "end_column": 1000,
+                        "severity": severity, "code": "uw", "message": message, "help": "",
+                    })
+                );
+            } else {
+                eprintln!("{severity}: {file}:{line}: {message}");
+            }
+        }
+    }
+    if json {
+        println!("{}", serde_json::json!({"summary": {"errors": errors.len(), "warnings": warnings.len()}}));
+    } else if errors.is_empty() {
+        println!("ok: no errors");
+    }
+    if errors.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 fn emit(p: Found) {

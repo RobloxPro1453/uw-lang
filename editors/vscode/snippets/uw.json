@@ -1,0 +1,59 @@
+{
+  "Screen (window)": {
+    "prefix": "screen",
+    "description": "Kendi pencereni kur: arka plan, X düğmesi, Esc ile kapanma.",
+    "body": [
+      "var ${2:close}: ui",
+      "",
+      "screen ${1:my_window} {",
+      "    on load {",
+      "        let bg = ui.panel(0.30, 0.20, 0.70, 0.70)",
+      "        bg.color = #1E1A14",
+      "        bg.alpha = 220",
+      "        ${2:close} = ui.button(\"X\")",
+      "        ${2:close}.position = (0.66, 0.65)",
+      "        $0",
+      "    }",
+      "    on event_state_change(o) {",
+      "        if o == ${2:close} {",
+      "            presentation.duration = 0",
+      "        }",
+      "    }",
+      "}",
+      "",
+      "on mission.escape_pressed when game.is_presentation_active(${1:my_window}) {",
+      "    presentation.duration = 0",
+      "}"
+    ]
+  },
+  "Mission event": {
+    "prefix": "on mission",
+    "description": "Görev sahnesinde bir olay olunca çalış (kitin ti_on_* olayları).",
+    "body": ["on mission.${1:agent_hit}(${2:a}: ${3:agent}) {", "    $0", "}"]
+  },
+  "Every object of a kind": {
+    "prefix": "for in kind",
+    "description": "Bir türün bütün nesnelerini gez (agent, troop, party, …).",
+    "body": ["for ${1:a} in ${2:agent} where ${1:a}.is_alive {", "    $0", "}"]
+  },
+  "Number range": {
+    "prefix": "for range",
+    "description": "0'dan n'e kadar say (n dahil değil).",
+    "body": ["for ${1:i} in 0..${2:10} {", "    $0", "}"]
+  },
+  "Function": {
+    "prefix": "fn",
+    "description": "Kendi işlevin; dosyadan dosyaya `dosya.işlev()` ile çağrılır.",
+    "body": ["fn ${1:name}(${2:a: agent}) {", "    $0", "}"]
+  },
+  "Key press": {
+    "prefix": "key",
+    "description": "Görev sahnesinde bir tuşa basınca (oyunun kendi tuşlarından kaçın).",
+    "body": ["while key.pressed(${1:numpad_2}) {", "    $0", "}"]
+  },
+  "Every so often": {
+    "prefix": "every",
+    "description": "Belli aralıkla tekrar et (saniye görev saatine, saat/gün oyun saatine göre).",
+    "body": ["every ${1:1} ${2|second,seconds,hour,hours,day,days|} {", "    $0", "}"]
+  }
+}

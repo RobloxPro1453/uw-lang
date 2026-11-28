@@ -203,6 +203,11 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
 }
 
 
+/// The standard library's files as (feature, source): for editors and `uw words --core`.
+pub fn std_sources() -> &'static [(&'static str, &'static str)] {
+    STD
+}
+
 /// The standard library: UW files shipped with the compiler (`crates/uw_core/std/`), lowered with every project.
 const STD: &[(&str, &str)] = &[("ui", include_str!("../../std/ui.uw"))];
 

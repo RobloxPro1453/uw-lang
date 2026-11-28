@@ -3,8 +3,12 @@
   "scopeName": "source.uw",
   "patterns": [
     { "include": "#comments" },
+    { "include": "#colors" },
     { "include": "#strings" },
+    { "include": "#declarations" },
     { "include": "#keywords" },
+    { "include": "#units" },
+    { "include": "#kinds" },
     { "include": "#globals" },
     { "include": "#locals" },
     { "include": "#constants" },
@@ -16,19 +20,14 @@
   "repository": {
     "comments": {
       "patterns": [
-        {
-          "name": "comment.line.double-slash.uw",
-          "match": "//.*$"
-        },
-        {
-          "name": "comment.block.uw",
-          "begin": "/\\*",
-          "end": "\\*/"
-        },
-        {
-          "name": "comment.line.number-sign.uw",
-          "match": "(?<!\\w)#.*$"
-        }
+        { "name": "comment.line.double-slash.uw", "match": "//.*$" },
+        { "name": "comment.block.uw", "begin": "/\\*", "end": "\\*/" },
+        { "name": "comment.line.number-sign.uw", "match": "(?<!\\w)#(?![0-9A-Fa-f]{6}\\b).*$" }
+      ]
+    },
+    "colors": {
+      "patterns": [
+        { "name": "constant.other.color.uw", "match": "#[0-9A-Fa-f]{6}\\b" }
       ]
     },
     "strings": {
@@ -38,11 +37,37 @@
           "begin": "[\"“”]",
           "end": "[\"“”]",
           "patterns": [
+            { "name": "constant.character.escape.uw", "match": "\\\\." },
             {
-              "name": "constant.character.escape.uw",
-              "match": "\\\\."
+              "name": "meta.interpolation.uw",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.uw" } },
+              "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.uw" } },
+              "patterns": [
+                { "include": "#kinds" },
+                { "include": "#numbers" },
+                { "include": "#names" },
+                { "include": "#operators" }
+              ]
             }
           ]
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": { "name": "keyword.declaration.function.uw" }, "2": { "name": "entity.name.function.uw" } }
+        },
+        {
+          "match": "\\b(screen)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": { "name": "keyword.declaration.uw" }, "2": { "name": "entity.name.type.uw" } }
+        },
+        {
+          "match": "\\b(const|var|let)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)",
+          "captures": { "1": { "name": "storage.type.uw" }, "2": { "name": "variable.other.declaration.uw" } }
         }
       ]
     },
@@ -50,72 +75,60 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "\\b(?:mod|override|in|new|troop|like|on|fn|save|every|if|else|for|require|attempt|option|when|after|before|text|change|remove|do)\\b"
+          "match": "\\b(?:mod|override|in|new|troop|like|on|fn|save|every|if|else|for|require|attempt|option|when|after|before|text|change|remove|do|const|var|let|while|otherwise|where|return|cancel|as|screen|import|of)\\b"
         }
       ]
     },
-    "globals": {
-      "name": "variable.other.global.uw",
-      "match": "\\$[A-Za-z0-9_]+"
+    "units": {
+      "patterns": [
+        { "name": "keyword.other.unit.uw", "match": "\\b(?:per|seconds?|minutes?|hours?|days?|weeks?)\\b" }
+      ]
     },
-    "locals": {
-      "name": "variable.other.local.uw",
-      "match": ":[A-Za-z0-9_]+"
-    },
-    "constants": {
+    "kinds": {
       "patterns": [
         {
-          "name": "constant.language.uw",
-          "match": "\\b(?:true|false)\\b"
+          "name": "support.type.uw",
+          "match": "\\b(?:agent|troop|party|item|faction|scene|scene_prop|prop|prop_instance|player|mission|mission_template|menu|presentation|mesh|skill|quest|team|ui|game|key|math|display|text|list|trigger)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
         }
+      ]
+    },
+    "globals": { "name": "variable.other.global.uw", "match": "\\$[A-Za-z0-9_]+" },
+    "locals": { "name": "variable.other.local.uw", "match": "(?<![A-Za-z0-9_)])\\:[A-Za-z_][A-Za-z0-9_]*" },
+    "constants": {
+      "patterns": [
+        { "name": "constant.language.uw", "match": "\\b(?:true|false)\\b" },
+        { "name": "constant.other.uw", "match": "\\b[A-Z][A-Z0-9_]{1,}\\b" }
       ]
     },
     "numbers": {
       "patterns": [
-        {
-          "name": "constant.numeric.integer.uw",
-          "match": "\\b[0-9]+\\b"
-        }
+        { "name": "constant.numeric.percent.uw", "match": "\\b[0-9]+(?:\\.[0-9]+)?%" },
+        { "name": "constant.numeric.decimal.uw", "match": "\\b[0-9]+\\.[0-9]+\\b" },
+        { "name": "constant.numeric.integer.uw", "match": "\\b[0-9]+\\b" }
       ]
     },
     "names": {
       "patterns": [
+        { "name": "entity.name.function.uw", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?(?=\\s*\\()" },
         {
           "name": "variable.other.object.uw",
           "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?(?:\\.[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?)+\\b"
-        },
-        {
-          "name": "entity.name.function.uw",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?(?=\\s*\\()"
         }
       ]
     },
     "operators": {
       "patterns": [
-        {
-          "name": "keyword.operator.word.uw",
-          "match": "\\b(?:and|or|not)\\b"
-        },
-        {
-          "name": "keyword.operator.uw",
-          "match": "\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]"
-        }
+        { "name": "keyword.operator.word.uw", "match": "\\b(?:and|or|not)\\b" },
+        { "name": "keyword.operator.range.uw", "match": "\\.\\." },
+        { "name": "keyword.operator.uw", "match": "\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]" }
       ]
     },
     "punctuation": {
       "patterns": [
-        {
-          "name": "punctuation.section.block.uw",
-          "match": "[{}]"
-        },
-        {
-          "name": "punctuation.section.parens.uw",
-          "match": "[()]"
-        },
-        {
-          "name": "punctuation.separator.uw",
-          "match": "[,;]"
-        }
+        { "name": "punctuation.section.block.uw", "match": "[{}]" },
+        { "name": "punctuation.section.parens.uw", "match": "[()]" },
+        { "name": "punctuation.section.brackets.uw", "match": "[\\[\\]]" },
+        { "name": "punctuation.separator.uw", "match": "[,;:]" }
       ]
     }
   }

@@ -60,7 +60,82 @@ struct Word {
     detail: String,
 }
 
+/// `uw words --core`: every word of the core language as JSON lines, for editors: the vocabulary the compiler
+/// itself uses (kit words from `kit-meta/easy`, mechanism words from `kit-meta/core`), each with the kit's
+/// Turkish notes (`kit-meta/aciklama`), and the standard library's functions with their comments.
+fn core_words() -> ExitCode {
+    let data = match uw_core::lower::CoreData::builtin() {
+        Ok(data) => data,
+        Err(err) => return crate::fail(&err.to_string()),
+    };
+    for prop in &data.properties {
+        let head = prop.path.split('(').next().unwrap_or(&prop.path);
+        let (subject, name) = head.rsplit_once('.').unwrap_or(("", head));
+        let params: Vec<String> = prop
+            .path
+            .split_once('(')
+            .and_then(|(_, inner)| inner.strip_suffix(')'))
+            .map(|inner| inner.split(',').map(|p| p.trim().trim_matches(|c| c == '{' || c == '}').to_owned()).filter(|p| !p.is_empty()).collect())
+            .unwrap_or_default();
+        let mut uses = Vec::new();
+        if !prop.get.is_empty() {
+            uses.push("value");
+        }
+        if !prop.set.is_empty() {
+            uses.push("set");
+        }
+        if !prop.cond.is_empty() {
+            uses.push("condition");
+        }
+        if !prop.run.is_empty() {
+            uses.push("action");
+        }
+        let steps = prop.get.iter().chain(&prop.set).chain(&prop.cond).chain(&prop.run);
+        let on_object = steps.clone().any(|step| step.args.iter().any(|arg| arg == "{object}"));
+        let native = steps.map(|step| step.op.clone()).next().unwrap_or_default();
+        let (note, long) = uw_core::lower::kit::op_doc(&native).unwrap_or(("", ""));
+        println!(
+            "{}",
+            serde_json::json!({
+                "path": prop.path, "subject": subject, "name": name, "params": params, "uses": uses,
+                "unit": prop.unit, "vector": prop.vector, "on_object": on_object, "native": native,
+                "kit": prop.kit, "note": note, "long": long,
+            })
+        );
+    }
+    for (feature, text) in uw_core::lower::std_sources() {
+        let lines: Vec<&str> = text.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let Some(rest) = line.trim_start().strip_prefix("fn ") else { continue };
+            let name = rest.split('(').next().unwrap_or_default().trim();
+            let params: Vec<String> = rest
+                .split_once('(')
+                .and_then(|(_, r)| r.split_once(')'))
+                .map(|(inner, _)| inner.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect())
+                .unwrap_or_default();
+            let mut comment = Vec::new();
+            let mut at = index;
+            while at > 0 && lines[at - 1].trim_start().starts_with("//") {
+                at -= 1;
+                comment.insert(0, lines[at].trim_start().trim_start_matches('/').trim());
+            }
+            println!(
+                "{}",
+                serde_json::json!({
+                    "path": format!("{feature}.{name}({})", params.join(", ")), "subject": feature, "name": name,
+                    "params": params, "uses": ["std"], "unit": null, "vector": false, "on_object": false,
+                    "native": "", "kit": false, "note": comment.join(" "), "long": "",
+                })
+            );
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 pub fn cmd(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "--core") {
+        return core_words();
+    }
     let mut json = false;
     let mut atlas = None;
     let mut dir = None;

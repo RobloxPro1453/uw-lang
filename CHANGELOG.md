@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- VS Code extension 0.2.0 for the core language: highlighting (colours, units, `{…}` in text), completion after a dot from the compiler's own words (`uw words --core`), hover with the kit's Turkish notes, errors on save (`uw check` now checks core projects), snippets.
+- `features/` subfolders with `.uw` files are now an error instead of being skipped silently.
+
 - Position parameters also take the kit's position values (`a.position`, `player.agent.position`), not only `(x, y)`.
 - Fix: a whole-game getter is an object only when its kit operation makes one (`create_*`); `game.distance_between_positions_in_meters` is a number again.
 - Stealth exam `features/stealth.uw`: crouching shortens how far enemies see you; a warning when one does.

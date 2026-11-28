@@ -114,16 +114,175 @@ function hoverMarkdown(obj) {
   return lines.join('\n');
 }
 
-/// Dosyanın en yakın `uw.toml` içeren üst klasörü; yoksa dosyanın kendi klasörü.
+/// Dosyanın en yakın `uw.toml` ya da `main.uw` (yeni dil projesi) içeren üst klasörü; yoksa kendi klasörü.
 function projectFolder(file) {
   const own = path.dirname(file);
   let dir = own;
   for (;;) {
-    if (fs.existsSync(path.join(dir, 'uw.toml'))) return dir;
+    if (fs.existsSync(path.join(dir, 'uw.toml')) || fs.existsSync(path.join(dir, 'main.uw'))) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) return own;
     dir = parent;
   }
+}
+
+/// Yeni dil projesi mi: klasörde `main.uw` var ve eski dilin `mod` satırı yok (derleyicinin kuralıyla aynı).
+function isCoreProject(folder) {
+  try {
+    const text = fs.readFileSync(path.join(folder, 'main.uw'), 'utf8');
+    return !text.split(/\r?\n/).some((line) => line.trimStart().startsWith('mod '));
+  } catch (e) {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- yeni dil (çekirdek) sözlüğü
+
+/// Dilin anahtar kelimeleri (CORE-v0 §2) ve sık yazılan kalıplar: nokta yazılmadan önceki tamamlama.
+const CORE_KEYWORDS = [
+  'const', 'var', 'let', 'fn', 'on', 'while', 'otherwise', 'every', 'after', 'cancel', 'as', 'if', 'else',
+  'for', 'in', 'where', 'return', 'and', 'or', 'not', 'true', 'false', 'per', 'screen', 'list', 'of',
+];
+
+/// `uw words --core` çıktısı (satır başına bir JSON nesnesi): derleyicinin kendi sözlüğü, kitin Türkçe
+/// açıklamalarıyla. Bozuk satırlar yoksayılır.
+function parseCoreWords(text) {
+  const words = [];
+  for (const raw of String(text == null ? '' : text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '') continue;
+    let item;
+    try {
+      item = JSON.parse(line);
+    } catch (e) {
+      continue;
+    }
+    if (typeof item !== 'object' || item === null || typeof item.name !== 'string' || typeof item.path !== 'string') continue;
+    words.push({
+      path: item.path,
+      subject: typeof item.subject === 'string' ? item.subject : '',
+      name: item.name,
+      params: Array.isArray(item.params) ? item.params.filter((p) => typeof p === 'string') : [],
+      uses: Array.isArray(item.uses) ? item.uses : [],
+      onObject: item.on_object === true,
+      native: typeof item.native === 'string' ? item.native : '',
+      note: typeof item.note === 'string' ? item.note : '',
+      long: typeof item.long === 'string' ? item.long : '',
+      vector: item.vector === true,
+    });
+  }
+  return words;
+}
+
+/// Sözlükteki her öznenin kelimeleri: `agent` → [{name: 'hit_points', …}, …].
+function indexBySubject(words) {
+  const map = new Map();
+  for (const word of words) {
+    const subject = word.subject.split('.').pop();
+    if (!map.has(subject)) map.set(subject, []);
+    map.get(subject).push(word);
+  }
+  return map;
+}
+
+/// Bir belgedeki adların türleri (derleyicinin "türlü değerler" kuralına yakın, metinden okunur):
+/// `var b: ui`, `fn f(a: agent)`, `for a in agent`, `on mission.x(a: agent)`, ekran olayının bağlı adı (`ui`),
+/// `screen s` (presentation), `let p = ui.button(…)` / `let t = a.troop_id`, `list[4] of ui`.
+function documentKinds(text, bySubject) {
+  const kinds = new Map();
+  const isKind = (word) => bySubject.has(word);
+  const src = String(text == null ? '' : text);
+  for (const m of src.matchAll(/\bvar\s+([A-Za-z_]\w*)\s*:\s*list\s*\[[^\]]*\]\s*of\s+([A-Za-z_]\w*)/g)) kinds.set(m[1] + '[]', m[2]);
+  for (const m of src.matchAll(/\bvar\s+([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)\b(?!\s*\[)/g)) if (m[2] !== 'list') kinds.set(m[1], m[2]);
+  for (const m of src.matchAll(/\bfn\s+\w+\s*\(([^)]*)\)/g)) {
+    for (const p of m[1].matchAll(/([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)/g)) kinds.set(p[1], p[2]);
+  }
+  for (const m of src.matchAll(/\bon\s+mission\.\w+\s*\(\s*([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)\s*\)/g)) kinds.set(m[1], m[2]);
+  for (const m of src.matchAll(/\bon\s+(?!mission\.)\w+\s*\(\s*([A-Za-z_]\w*)\s*\)/g)) kinds.set(m[1], 'ui');
+  for (const m of src.matchAll(/\bscreen\s+([A-Za-z_]\w*)/g)) kinds.set(m[1], 'presentation');
+  for (const m of src.matchAll(/\bfor\s+([A-Za-z_]\w*)\s+in\s+([A-Za-z_]\w*)\b/g)) {
+    if (isKind(m[2])) kinds.set(m[1], m[2]);
+    else if (kinds.has(m[2] + '[]')) kinds.set(m[1], kinds.get(m[2] + '[]'));
+  }
+  for (const m of src.matchAll(/\blet\s+([A-Za-z_]\w*)\s*=\s*([A-Za-z_][\w.]*)(\s*\(|\s*\[)?/g)) {
+    const kind = chainKind(m[2], kinds, bySubject, m[3] && m[3].trim() === '(', m[3] && m[3].trim() === '[');
+    if (kind) kinds.set(m[1], kind);
+  }
+  return kinds;
+}
+
+/// A word named after a kind gives that kind (`troop_id` → `troop`, `stack_get_troop_id` → `troop`).
+function suffixKind(word, bySubject) {
+  const m = /^(?:.*_)?([a-z]+)_(?:id|no)$/.exec(word);
+  return m && bySubject.has(m[1]) ? m[1] : undefined;
+}
+
+/// The kind of a dotted chain (`a.troop_id`, `ui.button`, `player`): the first word's kind, then each word
+/// named after a kind. `called` when `(` follows (a call that makes an object, `ui.button(…)`).
+function chainKind(chain, kinds, bySubject, called, indexed) {
+  const parts = String(chain).split('.');
+  let kind;
+  const first = parts[0];
+  if (parts.length === 1 && indexed) return kinds.get(first + '[]');
+  if (kinds.has(first)) kind = kinds.get(first);
+  else if (first === 'player') kind = 'player';
+  else if (bySubject.has(first)) kind = first;
+  if (kind === undefined) return undefined;
+  for (let i = 1; i < parts.length; i += 1) {
+    const word = parts[i];
+    if (i === 1 && parts.length >= 2 && bySubject.has(first) && !kinds.has(first) && first !== 'player') {
+      // `ui.button(…)`: a whole-game word that makes an object of its subject (the kit's `create_*`).
+      const entry = (bySubject.get(first) || []).find((w) => w.name === word);
+      if (entry && entry.native.startsWith('create_') && called) return first;
+      if (entry) return suffixKind(word, bySubject);
+      continue; // `troop.player`: a kit thing of that kind
+    }
+    const next = suffixKind(word, bySubject);
+    if (next === undefined) return i === parts.length - 1 ? undefined : kind;
+    kind = next;
+  }
+  return kind;
+}
+
+/// The subjects whose words apply after `<kind>.`: the player is one object (body, troop, party).
+function subjectsOf(kind) {
+  if (kind === 'player') return ['agent', 'troop', 'party', 'player'];
+  return [kind];
+}
+
+/// Markdown for one word: the path to write, what it does in Turkish (the kit's own notes), the Native op.
+function coreMarkdown(word) {
+  const lines = ['```uw', word.path.replace(/\{([^}]*)\}/g, '$1'), '```'];
+  if (word.note) lines.push(word.note);
+  if (word.long) lines.push('', word.long);
+  const uses = { value: 'okunur', set: 'yazılır (`=`)', condition: 'koşul', action: 'eylem', std: 'standart kütüphane (UW ile yazılı)' };
+  const kinds = word.uses.map((u) => uses[u] || u).join(', ');
+  const tail = [];
+  if (kinds) tail.push(kinds);
+  if (word.native) tail.push('Native: `' + word.native + '`');
+  if (tail.length) lines.push('', '*' + tail.join(' · ') + '*');
+  return lines.join('\n');
+}
+
+/// What to offer after `chain.` on a line: the words of the chain's kind (or of a whole-game subject).
+function completionsAfter(chain, kinds, bySubject) {
+  const first = String(chain).split('.')[0];
+  const isObject = kinds.has(first) || first === 'player' || String(chain).includes('.');
+  const kind = chainKind(chain, kinds, bySubject, false, false) || (bySubject.has(first) ? first : undefined);
+  if (kind === undefined) return [];
+  const out = [];
+  const seen = new Set();
+  for (const subject of subjectsOf(kind)) {
+    for (const word of bySubject.get(subject) || []) {
+      // On an object, the words that work on one; on a bare subject word (`ui.`, `game.`), all of its words.
+      if (isObject && !word.onObject && !word.uses.includes('std') && subject !== 'player') continue;
+      const key = word.name + '/' + word.params.length;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(word);
+    }
+  }
+  return out;
 }
 
 /// `uw check --json <folder>`: çözülünce stdout (çıkış kodu 1 olsa bile hatalar oradadır).
@@ -173,10 +332,118 @@ function runExplain(command, name, folder) {
   });
 }
 
+/// `uw words --core`: çözülünce stdout (dilin bütün kelimeleri, derleyicinin kendisinden).
+function runCoreWords(command) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, ['words', '--core'], { windowsHide: true });
+    let stdout = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', () => {});
+    child.on('error', reject);
+    child.on('close', () => resolve(stdout));
+  });
+}
+
+/// The core language's editor help: completion after `x.`, hover with the kit's Turkish notes. Everything
+/// comes from `uw words --core`, so the editor knows exactly what the compiler knows.
+function activateCore(vscode, context, commandFor) {
+  let loaded;
+  const vocabulary = () => {
+    if (!loaded) {
+      loaded = runCoreWords(commandFor())
+        .then((text) => {
+          const words = parseCoreWords(text);
+          return { words, bySubject: indexBySubject(words) };
+        })
+        .catch(() => ({ words: [], bySubject: new Map() }));
+    }
+    return loaded;
+  };
+  const isCore = (document) =>
+    document && document.uri.scheme === 'file' && isCoreProject(projectFolder(document.uri.fsPath));
+
+  const item = (word, range) => {
+    const kind = word.uses.includes('action')
+      ? vscode.CompletionItemKind.Method
+      : word.uses.includes('condition')
+        ? vscode.CompletionItemKind.EnumMember
+        : word.uses.includes('std')
+          ? vscode.CompletionItemKind.Function
+          : vscode.CompletionItemKind.Property;
+    const it = new vscode.CompletionItem(word.name, kind);
+    if (word.params.length > 0) {
+      const args = word.params.map((p, i) => '${' + (i + 1) + ':' + p + '}').join(', ');
+      it.insertText = new vscode.SnippetString(word.name + '(' + args + ')');
+    }
+    it.detail = word.note || word.path;
+    it.documentation = new vscode.MarkdownString(coreMarkdown(word));
+    if (range) it.range = range;
+    return it;
+  };
+
+  context.subscriptions.push(
+    vscode.languages.registerCompletionItemProvider(
+      'uw',
+      {
+        async provideCompletionItems(document, position) {
+          if (!isCore(document)) return undefined;
+          const { bySubject } = await vocabulary();
+          const prefix = document.lineAt(position).text.slice(0, position.character);
+          const kinds = documentKinds(document.getText(), bySubject);
+          const dotted = /([A-Za-z_][\w.]*)\.(\w*)$/.exec(prefix);
+          if (dotted) return completionsAfter(dotted[1], kinds, bySubject).map((word) => item(word));
+          const out = CORE_KEYWORDS.map((k) => new vscode.CompletionItem(k, vscode.CompletionItemKind.Keyword));
+          for (const subject of bySubject.keys()) {
+            if (subject) out.push(new vscode.CompletionItem(subject, vscode.CompletionItemKind.Module));
+          }
+          for (const name of kinds.keys()) {
+            if (!name.endsWith('[]')) {
+              const it = new vscode.CompletionItem(name, vscode.CompletionItemKind.Variable);
+              it.detail = kinds.get(name);
+              out.push(it);
+            }
+          }
+          for (const m of document.getText().matchAll(/\b(?:fn|var|let|const)\s+([A-Za-z_]\w*)/g)) {
+            if (!kinds.has(m[1])) out.push(new vscode.CompletionItem(m[1], vscode.CompletionItemKind.Variable));
+          }
+          return out;
+        },
+      },
+      '.',
+    ),
+    vscode.languages.registerHoverProvider('uw', {
+      async provideHover(document, position) {
+        if (!isCore(document)) return undefined;
+        const range = document.getWordRangeAtPosition(position, WORD_PATTERN);
+        if (!range) return undefined;
+        const text = document.getText(range);
+        // The part up to the hovered word: `player.agent.position` hovered on `agent` is `player.agent`.
+        const at = position.character - range.start.character;
+        const end = text.indexOf('.', at);
+        const upto = end < 0 ? text : text.slice(0, end);
+        const parts = upto.split('.');
+        if (parts.length < 2) return undefined;
+        const last = parts.pop();
+        const chain = parts.join('.');
+        const { bySubject } = await vocabulary();
+        const kinds = documentKinds(document.getText(), bySubject);
+        let found = completionsAfter(chain, kinds, bySubject).filter((w) => w.name === last);
+        if (found.length === 0 && bySubject.has(parts[0])) found = bySubject.get(parts[0]).filter((w) => w.name === last);
+        if (found.length === 0) return undefined;
+        return new vscode.Hover(new vscode.MarkdownString(found.map(coreMarkdown).join('\n\n---\n\n')), range);
+      },
+    }),
+  );
+}
+
 function activate(context) {
   const vscode = require('vscode');
   const collection = vscode.languages.createDiagnosticCollection('uw');
   context.subscriptions.push(collection);
+  activateCore(vscode, context, () => vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND) || DEFAULT_COMMAND);
 
   const severities = {
     error: vscode.DiagnosticSeverity.Error,
@@ -265,6 +532,7 @@ function activate(context) {
     vscode.languages.registerHoverProvider('uw', {
       async provideHover(document, position) {
         if (!document || document.uri.scheme !== 'file') return undefined;
+        if (isCoreProject(projectFolder(document.uri.fsPath))) return undefined; // the core hover answers
         const range = document.getWordRangeAtPosition(position, WORD_PATTERN);
         if (!range) return undefined;
         const name = document.getText(range);
@@ -283,6 +551,7 @@ function activate(context) {
     vscode.languages.registerCompletionItemProvider('uw', {
       async provideCompletionItems(document) {
         const folder = projectFolder(document.uri.fsPath);
+        if (isCoreProject(folder)) return undefined; // the core completion answers
         const found = await wordsFor(folder);
         return found.map((word) => {
           const item = new vscode.CompletionItem(
@@ -317,4 +586,12 @@ module.exports = {
   parseExplain,
   hoverMarkdown,
   WORD_PATTERN,
+  parseCoreWords,
+  indexBySubject,
+  documentKinds,
+  chainKind,
+  completionsAfter,
+  coreMarkdown,
+  isCoreProject,
+  projectFolder,
 };

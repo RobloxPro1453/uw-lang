@@ -1,8 +1,8 @@
 {
   "name": "uw-lang",
   "displayName": "UW (Universal Warband)",
-  "description": "Syntax highlighting, diagnostics, completion and hover for Universal Warband `.uw` files.",
-  "version": "0.1.0",
+  "description": "UW (Universal Warband): highlighting, completion after a dot, hover with the kit's Turkish notes, errors as you save, snippets.",
+  "version": "0.2.0",
   "publisher": "uw-lang",
   "license": "MIT OR Apache-2.0",
   "engines": {
@@ -44,6 +44,12 @@
         "language": "uw",
         "scopeName": "source.uw",
         "path": "./syntaxes/uw.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "uw",
+        "path": "./snippets/uw.json"
       }
     ]
   }

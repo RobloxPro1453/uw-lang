@@ -51,6 +51,17 @@ pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String>
             .filter(|path| path.extension().is_some_and(|ext| ext == "uw"))
             .collect();
         paths.sort();
+        // Files in subfolders are not read yet (imports will bring them, ROADMAP D7): say so instead of
+        // leaving the modder's code out without a word.
+        for entry in fs::read_dir(&features).map_err(|e| format!("{}: {e}", features.display()))?.flatten() {
+            let sub = entry.path();
+            if sub.is_dir() && fs::read_dir(&sub).map(|mut it| it.any(|e| e.ok().is_some_and(|e| e.path().extension().is_some_and(|x| x == "uw")))).unwrap_or(false) {
+                let name = sub.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+                return Err(format!(
+                    "features/{name}/: .uw files in subfolders are not read yet; put them straight in features/ for now"
+                ));
+            }
+        }
         for path in paths {
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
             files.push((stem.clone(), format!("features/{stem}.uw"), read(&path)?));
