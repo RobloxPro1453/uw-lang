@@ -398,6 +398,9 @@ pub struct Ctx<'a> {
     own_menus: Vec<crate::Menu>,
     menu_options: Vec<(String, crate::MenuOpt)>,
     dialog_lines: Vec<crate::DialogLine>,
+    /// New records by (kind, id) → their kit reference (`trp_riverguard`), so code names them like the kit's.
+    new_refs: BTreeMap<(String, String), String>,
+    new_records: Vec<crate::NewRecord>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -474,6 +477,8 @@ impl<'a> Ctx<'a> {
             own_menus: Vec::new(),
             menu_options: Vec::new(),
             dialog_lines: Vec::new(),
+            new_refs: BTreeMap::new(),
+            new_records: Vec::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -594,13 +599,19 @@ impl<'a> Ctx<'a> {
         if self.texts.contains_key(&key) || self.globals.contains_key(&key) || self.global_lists.contains_key(&key) {
             return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
         }
-        let lock_name = format!("{}_{}", self.feature, decl.name.text);
-        if self.lock.get(TEXT_LOCK, &lock_name).is_none() {
-            let next = self.lock.highest(TEXT_LOCK).map_or(0, |n| n + 1);
-            self.lock.insert(TEXT_LOCK, &lock_name, next);
-        }
-        self.texts.insert(key, format!("trp_{}", text_record(&lock_name)));
+        let id = text_record(&format!("{}_{}", self.feature, decl.name.text));
+        self.lock_appended("troops", &id);
+        self.texts.insert(key, format!("trp_{id}"));
         Ok(())
+    }
+
+    /// The place of a record appended to `table` (`[new_<table>]` in `slots.lock`): kept, or the next free one.
+    fn lock_appended(&mut self, table: &str, id: &str) {
+        let lock_table = format!("{APPENDED_LOCK}{table}");
+        if self.lock.get(&lock_table, id).is_none() {
+            let next = self.lock.highest(&lock_table).map_or(0, |n| n + 1);
+            self.lock.insert(&lock_table, id, next);
+        }
     }
 
     /// `global.current_town`: one of the kit's own global variables (`$current_town`, from the kit's `variables.txt`).
@@ -1093,6 +1104,7 @@ impl<'a> Ctx<'a> {
         lowered.menus = std::mem::take(&mut self.own_menus);
         lowered.menu_options = std::mem::take(&mut self.menu_options);
         lowered.dialog_lines = std::mem::take(&mut self.dialog_lines);
+        lowered.new_records = std::mem::take(&mut self.new_records);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let list_names: Vec<(String, String)> = self
@@ -1102,16 +1114,18 @@ impl<'a> Ctx<'a> {
             .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{feature}_{name}"))))
             .flat_map(|(kind, name)| [(kind.clone(), format!("{name}_end")), (kind, name)])
             .collect();
-        let mut text_records: Vec<(i64, String)> = Vec::new();
+        let mut appended: Vec<(String, i64, String)> = Vec::new();
         for (kind, name, slot) in self.lock.fields() {
-            if kind == TEXT_LOCK {
-                text_records.push((slot, text_record(name)));
-                if !self.texts.keys().any(|(feature, var)| format!("{feature}_{var}") == name) {
+            if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
+                appended.push((table.to_owned(), slot, name.to_owned()));
+                let text = self.texts.values().any(|troop| troop.strip_prefix("trp_") == Some(name));
+                let record = self.new_records.iter().chain(&lowered.new_records).any(|r| r.table == table && r.id == name);
+                if !text && !record {
                     lowered.warnings.push(Error {
                         file: "slots.lock".to_owned(),
                         line: 0,
                         message: format!(
-                            "text '{name}' is no longer declared; its hidden troop stays so the troops after it keep \
+                            "'{name}' ({table}) is no longer in the source; its place stays so the records after it keep \
                              their numbers in old saves"
                         ),
                     });
@@ -1130,8 +1144,8 @@ impl<'a> Ctx<'a> {
                 });
             }
         }
-        text_records.sort();
-        lowered.text_records = text_records.into_iter().map(|(_, id)| id).collect();
+        appended.sort();
+        lowered.appended = appended.into_iter().map(|(table, _, id)| (table, id)).collect();
         lowered.slot_lock = self.lock.clone();
         lowered.menu_appends = std::mem::take(&mut self.menu_appends);
         let mut scripts = std::mem::take(&mut self.scripts);
@@ -1271,6 +1285,49 @@ impl<'a> Ctx<'a> {
                                 line: span.line,
                                 message: format!("function '{}' is declared twice", name.text),
                             });
+                        }
+                    }
+                    Item::NewRecord { kind, id, like, body, span } => {
+                        let tag = self
+                            .atlas
+                            .tables
+                            .iter()
+                            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == kind.text)
+                            .and_then(|(_, table)| table.ref_tag.clone());
+                        // `town`, `castle`, `village` are parties: their reference takes the parties' tag
+                        let tag = tag.or_else(|| matches!(kind.text.as_str(), "town" | "castle" | "village").then(|| "p".to_owned()));
+                        let table = self
+                            .atlas
+                            .tables
+                            .iter()
+                            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == kind.text)
+                            .map(|(table_name, _)| table_name.clone())
+                            .or_else(|| matches!(kind.text.as_str(), "town" | "castle" | "village").then(|| "parties".to_owned()));
+                        match (tag, table) {
+                            (Some(tag), Some(table)) => {
+                                self.lock_appended(&table, &id.text);
+                                let key = (kind.text.clone(), id.text.clone());
+                                if self.new_refs.insert(key, format!("{tag}_{}", id.text)).is_some() {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: span.line,
+                                        message: format!("{} '{}' is made twice", kind.text, id.text),
+                                    });
+                                }
+                                self.new_records.push(crate::NewRecord {
+                                    kind: kind.text.clone(),
+                                    table,
+                                    id: id.text.clone(),
+                                    like: like.text.clone(),
+                                    body: body.clone(),
+                                    origin: format!("{}:{}", file.feature, span.line),
+                                });
+                            }
+                            _ => errors.push(Error {
+                                file: file.feature.clone(),
+                                line: kind.span.line,
+                                message: format!("'{}' is not a kind of record the kit has", kind.text),
+                            }),
                         }
                     }
                     Item::Menu { name, span, .. } => {
@@ -1414,6 +1471,7 @@ impl<'a> Ctx<'a> {
             Item::Menu { name, fields, handlers, options, span } => self.menu_item(name, fields, handlers, options, *span),
             Item::Extend { target, options, span } => self.extend_item(target, options, *span),
             Item::Talk { player, from, to, text, when, body, span } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
+            Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
         }
     }
 
@@ -1959,10 +2017,11 @@ impl<'a> Ctx<'a> {
             let reference = format!("{tag}_{name}");
             return match self.atlas.resolve_ref(&reference) {
                 Some((found, _)) if found == table_name => Some(reference),
-                _ => None,
+                _ => self.new_refs.get(&(kind.clone(), name.clone())).cloned(),
             };
         }
-        None
+        // a new town/castle/village is a party
+        self.new_refs.get(&(kind.clone(), name.clone())).cloned()
     }
 
     // ---- time (CORE-v0 §4 "Time") -------------------------------------------------------------
@@ -3657,8 +3716,8 @@ impl<'a> Ctx<'a> {
 /// The kind of a local that names a position register (`let p = player.agent.position`).
 const POSITION_KIND: &str = "position";
 
-/// The `slots.lock` table that numbers the hidden troops of text variables.
-const TEXT_LOCK: &str = "text";
+/// The `slots.lock` tables (`[new_<table>]`) that number the records the build appends to a kit table.
+const APPENDED_LOCK: &str = "new_";
 
 /// The troop id (without `trp_`) holding the text variable locked as `<feature>_<name>`.
 fn text_record(lock_name: &str) -> String {

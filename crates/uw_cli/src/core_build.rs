@@ -231,7 +231,18 @@ pub fn player_templates(atlas: &Atlas) -> Vec<String> {
 }
 
 /// Everything the lowering made, as patches for the emitter.
+#[cfg(test)]
 pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checked, String> {
+    to_patches_with(name, lowered, atlas, &[])
+}
+
+/// [`to_patches`] with the record schemas (`kit-meta/records`), which `new <kind> <id> like …` copies through.
+pub fn to_patches_with(
+    name: &str,
+    lowered: &Lowered,
+    atlas: &Atlas,
+    schemas: &[uw_decomp::records::Schema],
+) -> Result<Checked, String> {
     if !lowered.overrides.is_empty() {
         return Err("`disable`/`override` of Native entries is not built yet (D4b)".into());
     }
@@ -262,10 +273,30 @@ pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checke
         };
         patches.push(patch("module_simple_triggers", "simple_triggers", "", vec![], action, ops(atlas, &trigger.body)));
     }
-    for id in &lowered.text_records {
-        // A hidden troop (tf_hero|tf_inactive = 0x30) whose name holds a text variable; never shown.
-        let value = format!("[\"{id}\", \"{{!}}uwtext\", \"{{!}}uwtext\", 0x30, 0, 0, 0, [], 0, 0, 0, 0]");
-        patches.push(patch("module_troops", "troops", id, vec![], Action::NewRecord { value }, Vec::new()));
+    // Appended records in their `slots.lock` order: a text variable's hidden troop, a `new` record (checked and
+    // copied by the record layer, `uw_check`, like `troop … like …` of record files), or the hidden placeholder of
+    // a troop that is gone, so the troops after it keep their numbers.
+    for (table, id) in &lowered.appended {
+        let record = lowered.new_records.iter().find(|r| &r.table == table && &r.id == id);
+        if let Some(record) = record {
+            let text = format!("{} {} like {} {{{}}}\n", record.kind, record.id, record.like, record.body);
+            let file = uw_diag::SourceFile::new(record.origin.clone(), text.clone());
+            let tree = uw_syntax::parse(&text).map_err(|diag| diag.render(&file))?;
+            let sources = [uw_check::Source { file, tree }];
+            let checked = uw_check::check_with_schemas(atlas, &sources, name, schemas).map_err(|errors| {
+                errors.iter().map(|e| e.diag.render(&sources[0].file)).collect::<Vec<_>>().join("\n")
+            })?;
+            patches.extend(checked.patches.into_iter().filter(|p| matches!(p.action, Action::NewRecord { .. })));
+        } else if table == "troops" {
+            // tf_hero|tf_inactive = 0x30: never shown; a text variable's value is its name
+            let value = format!("[\"{id}\", \"{{!}}uwtext\", \"{{!}}uwtext\", 0x30, 0, 0, 0, [], 0, 0, 0, 0]");
+            patches.push(patch("module_troops", "troops", id, vec![], Action::NewRecord { value }, Vec::new()));
+        } else {
+            return Err(format!(
+                "slots.lock: '{id}' was appended to {table} by an earlier build and is gone from the source; old saves count \
+                 on its place, so put its `new` back (or delete its line only if no saved game uses it)"
+            ));
+        }
     }
     let menu_option = |atlas: &Atlas, option: &uw_core::MenuOpt| uw_check::NewOption {
         id: option.id.clone(),
@@ -402,7 +433,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     }
     print!("{}", time::report(&lowered));
 
-    let checked = to_patches(&name, &lowered, &atlas)?;
+    let schemas = match crate::roundtrip::find_schemas_from(&dir) {
+        Some(found) => crate::roundtrip::load_schemas(&found)?,
+        None => Vec::new(),
+    };
+    let checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
     build::build_checked(&dir, &checked, opts)
 }
 

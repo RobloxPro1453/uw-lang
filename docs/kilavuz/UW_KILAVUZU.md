@@ -203,6 +203,24 @@ reply lord_start -> close_window "I must go." { display.message("Bye") }
 - Kitin nesne slotları kolay adlarıyla okunur ve yazılır (`t.occupation`, `t.player_relation`; liste
   `kit-meta/easy/slots.json`); değer motordaki gibidir.
 
+### 3.4f. Yeni kayıt (`new <tür> <ad> like <kitin kaydı>`)
+
+```uw
+new troop river_guard like swadian_recruit {
+  name "River Guard"
+  plural_name "River Guards"
+}
+
+on game.start {
+    party.main_party.add_members(troop.river_guard, 5)
+}
+```
+
+- Kitin bir kaydı kopyalanır, yazılan alanlar değişir. Süslü parantezin içi kitin kayıt düzenidir (`alan değer`, her satıra
+  bir alan; alan adları `kit-meta/records/<tablo>.toml`'da, `uw new --from native` aynı düzeni yazar). Yanlış alan adı hata verir.
+- Yeni kayıt kodda kitin kaydı gibi anılır: `troop.river_guard`.
+- Eklenen her kaydın yeri `slots.lock`'ta (`[new_troops]` …) tutulur; silinen bir birlik görünmez bir yer tutucu olarak kalır.
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

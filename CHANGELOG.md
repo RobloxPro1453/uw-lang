@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New records in the core language: `new troop river_guard like swadian_recruit { name "River Guard" plural_name "River Guards" }` copies a kit record with the written fields changed (the fields in the kit's record layout, `kit-meta/records`, checked by the record layer); code names it like a kit record (`troop.river_guard`). Every record appended to a table keeps its place in `slots.lock` (`[new_troops]` …), shared with the hidden troops of text variables, so a later addition never moves an earlier one in old saves. Exam `features/guards.uw`.
 - Dialog lines: `talk start -> lord_start "Ah, my friend!" when <cond> { … }` (the other side says it) and `reply <from> -> <to> "…"` (the player picks it) go in front of the kit's own lines of that state, so a condition overrides a Native line. Exam `features/friend.uw`: a lord with relation above 10 greets you as a friend.
 - The kit's own object slots by their easy names: `t.occupation` is `slot_troop_occupation` (kit-meta/easy/slots.json), read and written as the engine holds it.
 - Fix: a yes/no value is the number 1 (`is_lord(t) == 1` holds); a kit constant compared with a kit value is not divided; a kit global or slot used as a UW number (arithmetic, `return`, a UW variable, `"{…}"`) is scaled right.

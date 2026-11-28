@@ -50,6 +50,10 @@ pub enum Item {
     /// `talk <from> -> <to> "Text" (when <cond>)? { … }` (the other side says it) or `reply …` (the player picks it):
     /// one line of the kit's dialog table, put in front of the kit's own lines of state `<from>`.
     Talk { player: bool, from: Ident, to: Ident, text: Expr, when: Option<Expr>, body: Block, span: Span },
+    /// `new troop riverguard like swadian_recruit { name "River Guard" … }`: a new record of a kit table, a copy of
+    /// one of its records with the written fields changed. `body` is the text between the braces, in the kit's
+    /// record layout (kit-meta/records, the layout `uw new --from native` writes).
+    NewRecord { kind: Ident, id: Ident, like: Ident, body: String, span: Span },
 }
 
 /// One option of a menu: `option ID "Text" (when <cond>)? { … }`. The text may show values (`"Rest ({h} h)"`);

@@ -125,7 +125,8 @@ fn a_text_variable_lives_in_a_hidden_troops_name() {
         "notes",
         "var title: text = \"Notes\"\nvar log = \"\"\nfn add() {\n  log += \", more\"\n  display.message(\"{title}: {log}\")\n}\n",
     )]);
-    assert_eq!(lowered.text_records, ["uwtext_notes_title", "uwtext_notes_log"]);
+    let troops: Vec<&str> = lowered.appended.iter().map(|(_, id)| id.as_str()).collect();
+    assert_eq!(troops, ["uwtext_notes_title", "uwtext_notes_log"]);
     let title = Arg::Name("trp_uwtext_notes_title".into());
     let log = Arg::Name("trp_uwtext_notes_log".into());
     let all = all_ops(&lowered);
@@ -151,12 +152,32 @@ fn a_text_compares_only_with_empty() {
 
 #[test]
 fn text_records_keep_their_lock_order_and_a_removed_one_stays() {
-    let mut lock = uw_core::slots::SlotLock::parse("[text]\na_old = 0\na_title = 1\n").unwrap();
+    let mut lock = uw_core::slots::SlotLock::parse("[new_troops]\nuwtext_a_old = 0\nuwtext_a_title = 1\n").unwrap();
     let files = common::parse_files(&[("a", "var fresh: text\nvar title: text\n")]);
     let data = uw_core::lower::CoreData::builtin().unwrap();
     let lowered = uw_core::lower::lower_locked(&files, &common::atlas(), &data, &lock).unwrap();
-    assert_eq!(lowered.text_records, ["uwtext_a_old", "uwtext_a_title", "uwtext_a_fresh"]);
-    assert!(lowered.warnings.iter().any(|w| w.message.contains("'a_old' is no longer declared")), "{:?}", lowered.warnings);
+    let troops: Vec<&str> = lowered.appended.iter().map(|(_, id)| id.as_str()).collect();
+    assert_eq!(troops, ["uwtext_a_old", "uwtext_a_title", "uwtext_a_fresh"]);
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("'uwtext_a_old' (troops) is no longer")), "{:?}", lowered.warnings);
     lock = lowered.slot_lock;
-    assert_eq!(lock.get("text", "a_fresh"), Some(2));
+    assert_eq!(lock.get("new_troops", "uwtext_a_fresh"), Some(2));
+}
+
+#[test]
+fn new_records_and_text_troops_share_one_order_and_code_names_the_new_one() {
+    let mut lock = uw_core::slots::SlotLock::parse("[new_troops]\nuwtext_a_note = 0\n").unwrap();
+    let files = common::parse_files(&[(
+        "a",
+        "new troop guard like player {\n  name \"Guard\"\n}\nvar note: text\nvar later: text\nfn f() {\n  troop.guard.name = \"G\"\n}\n",
+    )]);
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let lowered = uw_core::lower::lower_locked(&files, &common::atlas(), &data, &lock).unwrap();
+    let order: Vec<&str> = lowered.appended.iter().map(|(_, id)| id.as_str()).collect();
+    assert_eq!(order, ["uwtext_a_note", "guard", "uwtext_a_later"], "the lock keeps the first, the rest by place in the source");
+    assert_eq!(lowered.new_records[0].table, "troops");
+    assert!(lowered.new_records[0].body.contains("name \"Guard\""), "{:?}", lowered.new_records[0].body);
+    let (_, f) = lowered.scripts.iter().find(|(name, _)| name.ends_with("_f")).unwrap();
+    assert!(f.iter().any(|op| op.args.contains(&uw_core::Arg::Name("trp_guard".into()))), "{f:?}");
+    lock = lowered.slot_lock;
+    assert_eq!(lock.get("new_troops", "guard"), Some(1));
 }

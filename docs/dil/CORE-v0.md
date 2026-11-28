@@ -225,6 +225,15 @@ path       := NAME ("." NAME)*
   values; they are scaled ×1000 where a UW number is meant (arithmetic, `return`, a UW variable), shown as they are in
   `"{…}"`, and compared in whole units. A yes/no used as a value is the number 1 (held as 1000).
 
+### New records (2026-11-29)
+
+- `new <kind> <id> like <record> { <record layout> }`: the braces' text is the kit record layout (kit-meta/records,
+  the layout `uw new --from native` writes); the record layer (`uw_check`, the same code as record files' `troop … like …`)
+  copies `<record>` with those fields changed and checks the field names. `<kind>.<id>` names it in code.
+- Appended records (new records, the hidden troops of text variables) are numbered per table in `slots.lock`
+  `[new_<table>]`, one counter per table, emitted in that order. A troop gone from the source keeps a hidden placeholder;
+  a record of another table gone from the source is an error (old saves count on its place).
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

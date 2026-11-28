@@ -145,6 +145,20 @@ pub struct DialogLine {
     pub origin: String,
 }
 
+/// A new record (`new troop x like y { … }`), checked and copied by the record layer (`uw_check`, kit-meta/records).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewRecord {
+    pub kind: String,
+    /// The kit table it goes to (`troops`, `parties`, …).
+    pub table: String,
+    pub id: String,
+    pub like: String,
+    /// The fields in the kit's record layout, as written.
+    pub body: String,
+    /// `features/x.uw:12`.
+    pub origin: String,
+}
+
 /// Everything a set of UW core files turns into.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lowered {
@@ -166,16 +180,19 @@ pub struct Lowered {
     pub overrides: Vec<(String, String, Option<Vec<Op>>)>,
     /// The slot lock after this build: the one given in plus every new field (write it back).
     pub slot_lock: slots::SlotLock,
-    /// The hidden troops that hold text variables (`var title: text`), as troop ids without `trp_`, in
-    /// their `slots.lock` order (`[text]`): a troop's name is the one piece of text a saved game keeps,
-    /// and troops are numbered by place, so the list only grows at its end.
-    pub text_records: Vec<String>,
+    /// Every record the build appends to a kit table, as (table, id without its tag), in `slots.lock` order
+    /// (`[new_<table>]`): the hidden troops of text variables (`uwtext_<feature>_<name>`) and the `new` records.
+    /// Records are numbered by place and a saved game keeps those numbers, so a table only grows at its end and
+    /// one that was removed keeps its place.
+    pub appended: Vec<(String, String)>,
     /// Menus the build adds (`menu NAME { … }`).
     pub menus: Vec<Menu>,
     /// Options added to kit menus (`extend menu.camp { option … }`): (menu name without `mnu_`, option).
     pub menu_options: Vec<(String, MenuOpt)>,
     /// Dialog lines (`talk`/`reply`), in source order.
     pub dialog_lines: Vec<DialogLine>,
+    /// New records (`new <kind> <id> like …`).
+    pub new_records: Vec<NewRecord>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
 }

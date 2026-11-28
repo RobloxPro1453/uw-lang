@@ -74,7 +74,7 @@ fn describe(tok: &Tok) -> String {
     }
 }
 
-const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, menu, extend, talk, reply, ui)";
+const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, menu, extend, talk, reply, new, ui)";
 
 struct Parser<'a> {
     file: &'a str,
@@ -261,6 +261,9 @@ impl<'a> Parser<'a> {
                     return self.menu_item()
                 }
                 "extend" => return self.extend_item(),
+                "new" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
+                    return self.new_record_item()
+                }
                 "talk" | "reply" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
                     return self.talk_item()
                 }
@@ -390,6 +393,41 @@ impl<'a> Parser<'a> {
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
         Ok(Item::Extend { target, options, span: join(start, close.span) })
+    }
+
+    /// `new <kind> <id> like <record> { <record layout> }`: the braces' text is kept as it is.
+    fn new_record_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let kind = self.ident("a kind of record (`troop`, `item`, `town`, `scene_prop`, …)")?;
+        let id = self.ident("the new record's id")?;
+        if !self.at_word("like") {
+            self.expected("`like <record>`: a new record is a copy of one of the kit's");
+            return Err(());
+        }
+        self.bump();
+        let like = self.path()?;
+        let like = like.parts.last().cloned().ok_or(())?;
+        let open = self.expect(Tok::LBrace, "'{'")?;
+        let mut depth = 1usize;
+        let close = loop {
+            let t = self.bump().clone();
+            match t.tok {
+                Tok::LBrace => depth += 1,
+                Tok::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break t;
+                    }
+                }
+                Tok::Eof => {
+                    self.error(open.span, "this `{` is never closed");
+                    return Err(());
+                }
+                _ => {}
+            }
+        };
+        let body = self.src.get(open.span.end..close.span.start).unwrap_or_default().to_owned();
+        Ok(Item::NewRecord { kind, id, like, body, span: join(start, close.span) })
     }
 
     /// `talk|reply <from> -> <to> "Text" (when <cond>)? ({ … })?`

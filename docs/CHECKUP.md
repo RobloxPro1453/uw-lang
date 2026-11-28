@@ -89,6 +89,8 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 - **[DENEY 2026-11-29] Sinematik sınavı (`features/cinema.uw`).** Bir sahnede numpad 3: kamera arkandan 4 m yukarı çıkar,
   6 saniye ileri kayar, ekranda "Chapter I - The Road to Praven" yazar; sonra yazı kaybolur, kamera yarım saniyede sana
   döner. Bakılacak: kamera modu 1 gerçekten betikle mi oynuyor (DENEY), yazı kapanıyor mu.
+- **[DENEY 2026-11-29] Yeni asker (`features/guards.uw`).** Yeni oyunda partinde 5 "River Guard" olmalı (Swadian
+  Recruit'in kopyası, adı farklı). Bakılacak: parti ekranında adı ve çoğulu, yükseltme ağacında görünüp görünmediği.
 - **[DENEY 2026-11-29] Dost selamı (`features/friend.uw`).** İlişkin 10'un üstünde olan bir lordla konuş: Native'in
   selamı yerine "Ah, <adın>, my friend! It is good to see you." gelmeli, sonra lordun olağan seçenekleri. İlişkisi düşük
   lordda Native'in kendi selamı. (İlişkiyi hile menüsüyle ya da görevle yükseltebilirsin.)
