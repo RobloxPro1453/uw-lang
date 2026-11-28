@@ -29,11 +29,12 @@
 | Canlı ad | üst düzey `let gold = player.gold` | her okunuşta yeniden |
 | Türkçe öneri | "did you mean `agent.hit_points`? (Karakterin can puanını okur…)" | `kit-meta/aciklama` |
 
-Ölçü: `uw coverage` **1013/1060 (%95,6)** erişilebilir işlem (sabah 927); testler **616 geçti, 0 hata**.
+Ölçü: `uw coverage` **1013/1060 (%95,6)** erişilebilir işlem (sabah 927); testler **617 geçti, 0 hata** (son commit 1f28887).
 
 ## Sınav programları (`examples/alex/features/`, hepsi gerçek kitle derlendi)
 
-headcount (oyunda geçti) · sort (J) · calc (K) · sheet (U, sahibinin seçtiği tuş) · phone (P) · killfeed · roster (R).
+headcount (oyunda geçti) · sort (J) · calc (K) · sheet (U, sahibinin seçtiği tuş) · phone (P) · killfeed · roster (R) ·
+stealth (eğilince görülme mesafesi düşer).
 Oyun deneyi adımları `docs/CHECKUP.md` "Elle bakılacak" en üstte. **Önemli deney:** ekran açıkken Esc'nin oyunun
 duraklatma menüsünü açmadan yalnız ekranı kapatıp kapatmadığı (`ti_escape_pressed` [HİPOTEZ], `docs/KNOWLEDGE.md`).
 
@@ -47,9 +48,15 @@ duraklatma menüsünü açmadan yalnız ekranı kapatıp kapatmadığı (`ti_esc
    parametresi, `==`.
 3. **`kit-meta/aciklama` daha çok kullanılsın:** şimdilik yalnız hata önerisinde. Sıradakiler: `uw words`/editör ipucunda
    Türkçe açıklama; olay parametrelerinin anlamı (bound türü otomatik), Native görünümünde açıklama.
-4. **Sahibinin mekanik sınavları** (ROADMAP "SINAV LİSTESİ", 1/11): gizlilik, ağaç kesme, kamp, bina, VN diyalog,
+4. **Olayın nereye bağlandığı kitten gelsin (ağaç kesme sınavından önce, genel hata riski):** `on mission.<olay>` bugün her
+   `ti_on_*`'ı görev tetiğine çeviriyor; ama `header_triggers.py` yorumu `ti_on_scene_prop_hit` vb. için "can only be used
+   in module_scene_props triggers", `ti_on_weapon_attack` vb. için "module_items" diyor. Bu yorum atlas'a/`kit-meta`'ya
+   taşınmamış (`constants.json` doc yalnız `ad = değer (dosya:satır)`). Yapılacak: sözlük üreticisi sabitin satırındaki
+   `#…` yorumunu da alsın; `on mission.*` yalnız görev şablonu olaylarını kabul etsin; sahne nesnesi olayları
+   `on scene_prop.<ad>.hit(...)` ile o kaydın tetiklerine (core_build `module_scene_props` yaması) gitsin. Sonra ağaç kesme.
+5. **Sahibinin mekanik sınavları** (ROADMAP "SINAV LİSTESİ", 1/11): gizlilik, ağaç kesme, kamp, bina, VN diyalog,
    sinematik, at yarışı… Her biri yalnız UW ile yazılır; eksik çıkan şey genel kural olarak eklenir.
-5. Küçük açıklar: `player.X` önerisi `agent.X` diye yazıyor (`player.X` göstermeli); `uw coverage` kit kelime sayısı
+6. Küçük açıklar: `player.X` önerisi `agent.X` diye yazıyor (`player.X` göstermeli); `uw coverage` kit kelime sayısı
    621 → 610 düştü (method → değer kuralı sonrası 11 kelime atlanıyor; erişilebilir işlem değişmedi, bakılmalı).
 
 ## Haftanın Tuzakları

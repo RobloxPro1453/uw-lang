@@ -23,9 +23,10 @@ Bu dosya `cv round` tarafından üretilir, elle düzenlenmez. Ham veri: `.evrim/
 | 12 | 2026-11-21 | paket | hybrid | 21 | 2,21 | 274k / 294k | 719 | 0,307 | 0 / 0 | - | 0 (-) | 0 | 0 | 16 | 45 → 46 |  |
 | 13 | 2026-11-21 | paket | hybrid | 42 | 4,34 | 348k / 382k | 548 | 0,792 | 0 / 0 | - | 0 (-) | 0 | 0 | 22 | 46 → 47 | hata: neq/lt/le takma adı; ajan alanı başlangıç değeri eksikti |
 | 14 | 2026-11-22 | paket | hybrid | 61 | 4,41 | 182k / 246k | 367 | 1,2 | 1 / 1 | 0/1 | 29 (0%) | 0,016 | 0 | 18 | 53 → 55 |  |
+| 15 | 2026-11-28 | paket | hybrid | 58 | 3,77 | 176k / 217k | 329 | 1,146 | 0 / 0 | - | 0 (-) | 0 | 0 | 14 | 18 → - |  |
 
 ## Son 5 turun ortalaması
 
 | Claude yükü | Çağrı | Yük / 100 satır | Tarif / kod | Ucuz $ | Süre dk |
 |---|---|---|---|---|---|
-| 4,12 | 44,4 | 0,69 | 0,06 | 0,04 | 19,04 |
+| 3,74 | 44,4 | 0,76 | 0 | 0 | 18,03 |
