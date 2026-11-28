@@ -77,6 +77,21 @@ pub fn kit_constant(easy: &str) -> Option<&'static str> {
         .map(String::as_str)
 }
 
+const SLOTS_JSON: &str = include_str!("../../../../kit-meta/easy/slots.json");
+
+/// The Native slot constant of a kit slot written by its easy name (`troop.occupation` → `slot_troop_occupation`,
+/// kit-meta/easy/slots.json).
+pub fn kit_slot(easy: &str) -> Option<&'static str> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static MAP: OnceLock<HashMap<String, String>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        serde_json::from_str::<Vec<KitConstant>>(SLOTS_JSON).unwrap_or_default().into_iter().map(|c| (c.easy, c.native)).collect()
+    })
+    .get(easy)
+    .map(String::as_str)
+}
+
 /// The other way: Native constant → easy name (`ca_strength` → `ca.strength`), for the read-only view.
 pub fn kit_constant_names() -> std::collections::HashMap<String, String> {
     constant_list().into_iter().map(|c| (c.native, c.easy)).collect()

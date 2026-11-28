@@ -47,6 +47,9 @@ pub enum Item {
     Menu { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, options: Vec<MenuOption>, span: Span },
     /// `extend menu.camp { option … }`: options added to a kit menu, after its own.
     Extend { target: Path, options: Vec<MenuOption>, span: Span },
+    /// `talk <from> -> <to> "Text" (when <cond>)? { … }` (the other side says it) or `reply …` (the player picks it):
+    /// one line of the kit's dialog table, put in front of the kit's own lines of state `<from>`.
+    Talk { player: bool, from: Ident, to: Ident, text: Expr, when: Option<Expr>, body: Block, span: Span },
 }
 
 /// One option of a menu: `option ID "Text" (when <cond>)? { … }`. The text may show values (`"Rest ({h} h)"`);

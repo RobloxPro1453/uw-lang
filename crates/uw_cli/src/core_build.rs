@@ -286,6 +286,27 @@ pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checke
         let action = Action::InsertOption { option: menu_option(atlas, option), place: uw_check::OptionPlace::End };
         patches.push(patch("module_game_menus", "game_menus", menu, vec![MENU_OPTIONS_FIELD], action, Vec::new()));
     }
+    // Dialog lines go in front of the kit's lines of their state; the lines of one state stay in source order.
+    let mut states: Vec<(String, Vec<uw_check::NewDialogLine>)> = Vec::new();
+    for line in &lowered.dialog_lines {
+        let new = uw_check::NewDialogLine {
+            speaker: if line.player { "anyone|plyr" } else { "anyone" },
+            state: line.from.clone(),
+            condition: ops(atlas, &line.condition),
+            text: line.text.clone(),
+            next: line.to.clone(),
+            consequence: ops(atlas, &line.consequence),
+            origin: line.origin.clone(),
+        };
+        match states.iter_mut().find(|(state, _)| *state == line.from) {
+            Some((_, lines)) => lines.push(new),
+            None => states.push((line.from.clone(), vec![new])),
+        }
+    }
+    for (state, lines) in states {
+        let action = Action::NewDialog { state: state.clone(), lines };
+        patches.push(patch("module_dialogs", "dialogs", &state, vec![], action, Vec::new()));
+    }
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };
         // The background mesh is an id from ID_meshes (module_presentations.py imports them), written bare.

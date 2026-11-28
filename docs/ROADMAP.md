@@ -111,7 +111,7 @@ Maddeler sahibinin örneklerinden (VISION pilot mod, YÖN-3); sahibi ekler, sile
 - [ ] VN tarzı diyalog ekranı: portre, isim, metin, seçenekler (2026-11-29: `features/story.uw` derleyiciye dokunmadan yazıldı ve derlendi, oyunda denenecek)
 - [ ] Sinematik: kamera yolu + yazı, sonra oyuna dönüş (2026-11-29: `features/cinema.uw` derlendi, oyunda denenecek)
 - [ ] At yarışı: parkur, süre, sıralama ekranı (2026-11-29: `features/race.uw` derlendi, oyunda denenecek)
-- [ ] Bir Native diyaloğunu koşula bağlı ezmek (ilişki 10'u geçince "dostum")
+- [ ] Bir Native diyaloğunu koşula bağlı ezmek (ilişki 10'u geçince "dostum") (2026-11-29: `features/friend.uw` derlendi, oyunda denenecek)
 - [ ] Yeni krallık + lord + şehir, Native'e dokunmadan eklenir
 
 **Eski yönlerin maddeleri** (YÖN 3 dil katmanı L1-L5, YÖN 3 P0-P9, YÖN 2 P1-P9, Faz 0-6) yerini "DİL ÇEKİRDEĞİ" ve

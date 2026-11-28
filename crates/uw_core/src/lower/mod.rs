@@ -397,6 +397,7 @@ pub struct Ctx<'a> {
     /// Menus and kit-menu options built so far.
     own_menus: Vec<crate::Menu>,
     menu_options: Vec<(String, crate::MenuOpt)>,
+    dialog_lines: Vec<crate::DialogLine>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -472,6 +473,7 @@ impl<'a> Ctx<'a> {
             menus: BTreeMap::new(),
             own_menus: Vec::new(),
             menu_options: Vec::new(),
+            dialog_lines: Vec::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -617,16 +619,52 @@ impl<'a> Ctx<'a> {
         Ok(Some(Arg::Global(format!("${name}"))))
     }
 
-    /// True when `e` is a kit global (`global.x`): it holds the engine's whole value, not thousandths.
+    /// True when `e` is a kit global (`global.x`) or a kit slot (`t.occupation`): it holds the engine's whole value,
+    /// not thousandths.
     fn is_kit_global(&self, e: &Expr) -> bool {
-        matches!(e, Expr::Path(path) if path.parts.len() == 2 && path.parts[0].text == "global"
-            && self.local("global").is_none() && self.atlas.has_global(&path.parts[1].text))
+        let Expr::Path(path) = e else { return false };
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        (parts.len() == 2 && parts[0] == "global" && self.local("global").is_none() && self.atlas.has_global(&parts[1]))
+            || self.kit_slot_target(&parts).is_some()
+    }
+
+    /// `t.occupation`: one of the kit's own slots of an object (`slot_troop_occupation`, from kit-meta/easy/slots.json),
+    /// when the name is no UW field. Read and written as the engine holds it (an id or a whole number).
+    fn kit_slot_target(&self, parts: &[String]) -> Option<(String, String)> {
+        if parts.len() < 2 || self.field_target(parts).is_some() {
+            return None;
+        }
+        let last = parts.last()?;
+        let object = self.kind_words(&parts[..parts.len() - 1]);
+        let kind = object.last()?;
+        let native = kit::kit_slot(&format!("{kind}.{last}"))?;
+        self.atlas.constant(native)?;
+        Some((kind.clone(), native.to_owned()))
+    }
+
+    /// A value as UW numbers are held (thousandths): a kit global or slot, which holds whole units, is scaled up.
+    fn lang_value(&mut self, e: &Expr) -> Result<Arg, Error> {
+        if !self.is_kit_global(e) {
+            return self.expr(e);
+        }
+        let span = e.span();
+        let raw = self.expr(e)?;
+        let temp = self.temp();
+        self.emit("store_mul", vec![temp.clone(), raw, Arg::Int(1000)], span)?;
+        Ok(temp)
     }
 
     /// A value as the engine holds it: a number in whole units, an object as its id.
     fn engine_value(&mut self, value: &Expr) -> Result<Arg, Error> {
         if self.is_kit_global(value) || self.expr_kind(value).is_some() {
             return self.expr(value);
+        }
+        if let Expr::Path(path) = value {
+            // a kit constant (`slto.kingdom_hero`) or another engine value stays as it is
+            return match self.value_path_lang(path, false)? {
+                Scaled::Engine(arg) => Ok(arg),
+                Scaled::Lang(arg) => self.to_engine(arg, path.span),
+            };
         }
         let span = value.span();
         let arg = self.expr(value)?;
@@ -1011,6 +1049,14 @@ impl<'a> Ctx<'a> {
             let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
             return self.emit_steps(&prop.set, &subst, span);
         }
+        if let Some((kind, native)) = self.kit_slot_target(&parts) {
+            if op != AssignOp::Set {
+                return Err(self.error(span, "a kit slot only takes `=` (it holds the engine's whole value)"));
+            }
+            let object = self.object_of(place)?;
+            let value = self.engine_value(value)?;
+            return self.emit(&format!("{kind}_set_slot"), vec![object, Arg::Name(native), value], span);
+        }
         Err(self.error(span, &format!("unknown place '{}'{}", parts.join("."), self.suggest(&parts))))
     }
 
@@ -1046,6 +1092,7 @@ impl<'a> Ctx<'a> {
         lowered.presentations.append(&mut self.screen_presentations);
         lowered.menus = std::mem::take(&mut self.own_menus);
         lowered.menu_options = std::mem::take(&mut self.menu_options);
+        lowered.dialog_lines = std::mem::take(&mut self.dialog_lines);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let list_names: Vec<(String, String)> = self
@@ -1366,6 +1413,7 @@ impl<'a> Ctx<'a> {
             Item::Screen { name, fields, handlers, span } => self.screen_item(name, fields, handlers, *span),
             Item::Menu { name, fields, handlers, options, span } => self.menu_item(name, fields, handlers, options, *span),
             Item::Extend { target, options, span } => self.extend_item(target, options, *span),
+            Item::Talk { player, from, to, text, when, body, span } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
         }
     }
 
@@ -1533,6 +1581,50 @@ impl<'a> Ctx<'a> {
         let text = text?;
         let options = self.menu_options_of(options)?;
         self.own_menus.push(crate::Menu { name: format!("uw_{}_{}", self.feature, name.text), text, enter, options });
+        Ok(())
+    }
+
+    /// `talk start -> lord_start "Ah, my friend!" when … { … }`: a dialog line. Its text's holes and `when` go into the
+    /// line's condition (the kit shows the line only while it holds), the block into its consequence.
+    #[allow(clippy::too_many_arguments)]
+    fn talk_item(
+        &mut self,
+        player: bool,
+        from: &Ident,
+        to: &Ident,
+        text: &Expr,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let result = match when {
+            Some(when) => self.cond(when),
+            None => Ok(()),
+        };
+        let shown = match result {
+            Ok(()) => self.record_text(text),
+            Err(error) => Err(error),
+        };
+        self.locals.pop();
+        let condition = self.end_block();
+        let shown = shown?;
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let result = self.stmts(body);
+        self.locals.pop();
+        let consequence = self.end_block();
+        result?;
+        self.dialog_lines.push(crate::DialogLine {
+            player,
+            from: from.text.clone(),
+            to: to.text.clone(),
+            text: shown,
+            condition,
+            consequence,
+            origin: format!("{}:{}", self.file, span.line),
+        });
         Ok(())
     }
 
@@ -2251,7 +2343,7 @@ impl<'a> Ctx<'a> {
                         ));
                     }
                     if let Some(value) = value {
-                        let value = self.expr(value)?;
+                        let value = self.lang_value(value)?;
                         self.emit("assign", vec![Arg::Reg(0), value], *span)?;
                     }
                 }
@@ -2335,7 +2427,7 @@ impl<'a> Ctx<'a> {
             Var::Local(name) => (Arg::Local(name), None),
             Var::Global { name, range } => (Arg::Global(name), range),
         };
-        let value = self.expr(value)?;
+        let value = self.lang_value(value)?;
         self.emit_compound(&target, op, value, span)?;
         self.clamp(&target, range, span)
     }
@@ -2964,15 +3056,15 @@ impl<'a> Ctx<'a> {
         if let Some(hit) = self.find_property(&parts, None) {
             let prop = self.data.properties[hit.prop].clone();
             if prop.get.is_empty() && !prop.cond.is_empty() {
-                // A yes/no property read as a value: 1 when its condition holds, 0 otherwise.
+                // A yes/no property read as a value: the number 1 when its condition holds, 0 otherwise.
                 let dest = self.temp();
                 self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
                 self.emit("try_begin", Vec::new(), span)?;
                 let subst = Subst { object: Some(path), value: None, args: Vec::new() };
                 self.emit_steps(&prop.cond, &subst, span)?;
-                self.emit("assign", vec![dest.clone(), Arg::Int(1)], span)?;
+                self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
                 self.emit("try_end", Vec::new(), span)?;
-                return Ok(Scaled::Engine(dest));
+                return Ok(Scaled::Lang(dest));
             }
             if prop.get.is_empty() {
                 return Err(self.error(span, &format!("'{}' has no value", prop.path)));
@@ -3002,6 +3094,13 @@ impl<'a> Ctx<'a> {
             if self.atlas.constant(native).is_some() {
                 return Ok(Scaled::Engine(Arg::Name(native.to_owned())));
             }
+        }
+        // `t.occupation`: a slot of the kit's own (`slot_troop_occupation`), the engine's value as it is.
+        if let Some((kind, native)) = self.kit_slot_target(&parts) {
+            let object = self.object_of(path)?;
+            let dest = self.temp();
+            self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Name(native)], span)?;
+            return Ok(Scaled::Engine(dest));
         }
         Err(self.error(span, &format!("unknown name '{}'{}", parts.join("."), self.suggest(&parts))))
     }
@@ -3063,6 +3162,18 @@ impl<'a> Ctx<'a> {
         for part in parts {
             match part {
                 TextPart::Literal(literal) => text.push_str(literal),
+                TextPart::Expr(expr) if self.is_kit_global(expr) => {
+                    // a kit global or slot already holds whole units: shown as it is
+                    if regs == TEXT_REGS {
+                        return Err(self.error(span, &format!("a text can show at most {TEXT_REGS} numbers; split it into two texts")));
+                    }
+                    let reg = TEXT_REG_FIRST + (self.next_text_reg % TEXT_REGS) as u8;
+                    self.next_text_reg += 1;
+                    regs += 1;
+                    let raw = self.expr(expr)?;
+                    self.emit("assign", vec![Arg::Reg(reg), raw], span)?;
+                    text.push_str(&format!("{{reg{reg}}}"));
+                }
                 TextPart::Expr(expr) => match self.expr(expr)? {
                     Arg::Text(inner) => text.push_str(inner.strip_prefix('@').unwrap_or(&inner)),
                     Arg::Name(name) if is_str_reg(&name) => {
@@ -3092,8 +3203,8 @@ impl<'a> Ctx<'a> {
     }
 
     fn arith_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
-        let left = self.expr(left)?;
-        let right = self.expr(right)?;
+        let left = self.lang_value(left)?;
+        let right = self.lang_value(right)?;
         let name = match op {
             BinOp::Add => "store_add",
             BinOp::Sub => "store_sub",
@@ -3149,7 +3260,8 @@ impl<'a> Ctx<'a> {
         self.emit("assign", vec![flag.clone(), Arg::Int(0)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
         self.cond(e)?;
-        self.emit("assign", vec![flag.clone(), Arg::Int(1)], span)?;
+        // true is the number 1, which UW holds as 1000 like every number (`is_lord(t) == 1` must hold)
+        self.emit("assign", vec![flag.clone(), Arg::Int(1000)], span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(flag)
     }

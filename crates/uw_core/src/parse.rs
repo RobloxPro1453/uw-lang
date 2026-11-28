@@ -74,7 +74,7 @@ fn describe(tok: &Tok) -> String {
     }
 }
 
-const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, menu, extend, ui)";
+const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, menu, extend, talk, reply, ui)";
 
 struct Parser<'a> {
     file: &'a str,
@@ -261,6 +261,9 @@ impl<'a> Parser<'a> {
                     return self.menu_item()
                 }
                 "extend" => return self.extend_item(),
+                "talk" | "reply" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
+                    return self.talk_item()
+                }
                 "otherwise" => {
                     self.error(t.span, "`otherwise` must follow the block of a `while`");
                     return Err(());
@@ -387,6 +390,26 @@ impl<'a> Parser<'a> {
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
         Ok(Item::Extend { target, options, span: join(start, close.span) })
+    }
+
+    /// `talk|reply <from> -> <to> "Text" (when <cond>)? ({ … })?`
+    fn talk_item(&mut self) -> Result<Item, ()> {
+        let start = self.peek().span;
+        let player = matches!(&self.bump().tok, Tok::Word(word) if word == "reply");
+        let from = self.ident("the state the line is said in (`start`)")?;
+        self.expect(Tok::Minus, "'->'")?;
+        self.expect(Tok::Gt, "'->'")?;
+        let to = self.ident("the state after the line (`close_window` ends the talk)")?;
+        let text = self.expr()?;
+        let when = if self.at_word("when") {
+            self.bump();
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        let body = if self.at(&Tok::LBrace) { self.block()? } else { Vec::new() };
+        let end = body.last().map(stmt_span).unwrap_or(text.span());
+        Ok(Item::Talk { player, from, to, text, when, body, span: join(start, end) })
     }
 
     /// `option ID "Text" (when <cond>)? { … }`

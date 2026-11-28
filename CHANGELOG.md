@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Dialog lines: `talk start -> lord_start "Ah, my friend!" when <cond> { … }` (the other side says it) and `reply <from> -> <to> "…"` (the player picks it) go in front of the kit's own lines of that state, so a condition overrides a Native line. Exam `features/friend.uw`: a lord with relation above 10 greets you as a friend.
+- The kit's own object slots by their easy names: `t.occupation` is `slot_troop_occupation` (kit-meta/easy/slots.json), read and written as the engine holds it.
+- Fix: a yes/no value is the number 1 (`is_lord(t) == 1` holds); a kit constant compared with a kit value is not divided; a kit global or slot used as a UW number (arithmetic, `return`, a UW variable, `"{…}"`) is scaled right.
 - Exam `features/story.uw` (numpad 6): a visual-novel talk screen with the kit's portrait overlay, the speaker's name, a line and two choices that branch; written with no new compiler word.
 - `rows[i].position = (…)`: a property of a list element is set directly (the list needs a kind: `list[5] of ui`).
 - A position local reads its axes: `p.x`, `p.y`, `p.z` in metres. Exam `features/race.uw` (numpad 4 / numpad 5): three flags spawn 30 m apart ahead of you, pass them in order, your time goes into the five best kept in the save, and a ranking screen shows them.

@@ -89,6 +89,9 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 - **[DENEY 2026-11-29] Sinematik sınavı (`features/cinema.uw`).** Bir sahnede numpad 3: kamera arkandan 4 m yukarı çıkar,
   6 saniye ileri kayar, ekranda "Chapter I - The Road to Praven" yazar; sonra yazı kaybolur, kamera yarım saniyede sana
   döner. Bakılacak: kamera modu 1 gerçekten betikle mi oynuyor (DENEY), yazı kapanıyor mu.
+- **[DENEY 2026-11-29] Dost selamı (`features/friend.uw`).** İlişkin 10'un üstünde olan bir lordla konuş: Native'in
+  selamı yerine "Ah, <adın>, my friend! It is good to see you." gelmeli, sonra lordun olağan seçenekleri. İlişkisi düşük
+  lordda Native'in kendi selamı. (İlişkiyi hile menüsüyle ya da görevle yükseltebilirsin.)
 - **[DENEY 2026-11-29] VN sınavı (`features/story.uw`).** Bir sahnede numpad 6: altta koyu panel, solda Borcha'nın portresi,
   adı, bir satır ve iki düğme. "Lead the way." → yeni satır; "I can manage alone." → başka satır, oradan "Wait, come back!" ile
   geri dönülür; "Thank you."/"Goodbye." kapatır. Bakılacak: portre görünüyor mu, boyutu (kitin `overlay_set_size` ile ayarlanır).

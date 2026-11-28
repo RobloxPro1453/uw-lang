@@ -188,6 +188,21 @@ kit santimetre sayar), `pos.move_z(p, 400)`, `mission.cam_set_position(p)`, `mis
 `(x, y)` ya da `(x, y, z)` de bir konumdur. Not: derleyicinin konum yazmaçları sekiz tanedir ve sırayla kullanılır; bir
 bloğun içinde aynı anda sekizden çok konum tutma.
 
+### 3.4e. Diyalog satırları (`talk`, `reply`) ve kitin slotları
+
+```uw
+fn is_lord(t: troop) { return t.occupation == slto.kingdom_hero }   // kitin slot_troop_occupation'ı
+fn relation(t: troop) { return t.player_relation }
+
+talk start -> lord_start "Ah, {player.name}, my friend!" when is_lord(global.g_talk_troop) == 1 and relation(global.g_talk_troop) > 10
+reply lord_start -> close_window "I must go." { display.message("Bye") }
+```
+
+- `talk <durum> -> <durum> "Metin"` karşı tarafın, `reply …` oyuncunun satırıdır. Satır, kitin aynı durumdaki satırlarının
+  önüne girer: koşulu tutarsa Native'in satırı yerine o görünür. `close_window` konuşmayı bitirir.
+- Kitin nesne slotları kolay adlarıyla okunur ve yazılır (`t.occupation`, `t.player_relation`; liste
+  `kit-meta/easy/slots.json`); değer motordaki gibidir.
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

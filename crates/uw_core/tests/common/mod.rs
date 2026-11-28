@@ -55,6 +55,8 @@ pub fn atlas() -> Atlas {
   "hooks": ["game_start"],
   "ranges": [],
   "constants": [
+    {{"name": "slot_troop_occupation", "value": 2, "module": "module_constants.py", "line": null}},
+    {{"name": "slto_kingdom_hero", "value": 2, "module": "module_constants.py", "line": null}},
     {{"name": "slot_agent_health", "value": 3, "module": "module_constants.py", "line": null}},
     {{"name": "trp_player", "value": 0, "module": "module_troops.py", "line": null}},
     {{"name": "key_left_alt", "value": 56, "module": "header_triggers.py", "line": null}},

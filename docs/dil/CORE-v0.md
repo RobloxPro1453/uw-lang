@@ -215,6 +215,16 @@ path       := NAME ("." NAME)*
   `variables.txt`). Its value is the engine's, unscaled: an object id or a whole number. Compared with a number, the
   number is taken in whole units; assigned (`=` only), a UW number is converted to whole units, an object as it is.
 
+### Dialog lines and kit slots (2026-11-29)
+
+- `talk <from> -> <to> "Text" (when <cond>)? ({ … })?` / `reply …` → one `module_dialogs` record (`anyone` /
+  `anyone|plyr`) put in front of the kit's lines of state `<from>` (lines of one state keep their order). The text's
+  holes and `when` are the condition block, the block is the consequence.
+- `<object>.<name>` that is no UW field but a kit slot (`kit-meta/easy/slots.json`, `troop.occupation` →
+  `slot_troop_occupation`) reads/writes that slot as the engine holds it. Kit globals and kit slots are whole engine
+  values; they are scaled ×1000 where a UW number is meant (arithmetic, `return`, a UW variable), shown as they are in
+  `"{…}"`, and compared in whole units. A yes/no used as a value is the number 1 (held as 1000).
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

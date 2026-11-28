@@ -131,6 +131,20 @@ pub struct MenuOpt {
     pub consequence: Vec<Op>,
 }
 
+/// One dialog line the build adds (`talk`/`reply`), in front of the kit's lines of state `from`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DialogLine {
+    /// True for the player's line (`reply`).
+    pub player: bool,
+    pub from: String,
+    pub to: String,
+    pub text: String,
+    pub condition: Vec<Op>,
+    pub consequence: Vec<Op>,
+    /// `features/x.uw:12`, for the patch header.
+    pub origin: String,
+}
+
 /// Everything a set of UW core files turns into.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lowered {
@@ -160,6 +174,8 @@ pub struct Lowered {
     pub menus: Vec<Menu>,
     /// Options added to kit menus (`extend menu.camp { option … }`): (menu name without `mnu_`, option).
     pub menu_options: Vec<(String, MenuOpt)>,
+    /// Dialog lines (`talk`/`reply`), in source order.
+    pub dialog_lines: Vec<DialogLine>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
 }
