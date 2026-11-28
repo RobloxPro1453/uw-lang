@@ -1,0 +1,85 @@
+// features/sheet.uw — the spreadsheet exam: press L in a scene. A 4×4 grid of number cells, the sum of
+// every row and column and the total; the values stay in the saved game. Esc closes it.
+// No spreadsheet word in the language: a screen, the kit's number box and text parts, lists, loops.
+const ROWS = 4
+const COLS = 4
+
+var cells: list[16]              // the numbers (saved with the game)
+var boxes: list[16] of ui        // the number box of each cell
+var row_sums: list[4] of ui
+var col_sums: list[4] of ui
+var total: ui
+
+fn x_of(col) {
+    return 0.20 + col * 0.13
+}
+
+fn y_of(row) {
+    return 0.55 - row * 0.08
+}
+
+fn recompute() {
+    let all = 0
+    for r in 0..ROWS {
+        let s = 0
+        for c in 0..COLS {
+            s += cells[r * COLS + c]
+        }
+        let t = row_sums[r]
+        t.text = "{s}"
+        all += s
+    }
+    for c in 0..COLS {
+        let s = 0
+        for r in 0..ROWS {
+            s += cells[r * COLS + c]
+        }
+        let t = col_sums[c]
+        t.text = "{s}"
+    }
+    total.text = "{all}"
+}
+
+screen sheet {
+    on load {
+        let title = ui.text("Sheet (sums on the right and below)")
+        title.position = (0.20, 0.65)
+        for r in 0..ROWS {
+            for c in 0..COLS {
+                let i = r * COLS + c
+                let b = ui.number_box(0, 1000)
+                b.position = (x_of(c), y_of(r))
+                b.val = cells[i]
+                boxes[i] = b
+            }
+            let t = ui.text("0")
+            t.position = (x_of(COLS), y_of(r))
+            row_sums[r] = t
+        }
+        for c in 0..COLS {
+            let t = ui.text("0")
+            t.position = (x_of(c), y_of(ROWS))
+            col_sums[c] = t
+        }
+        total = ui.text("0")
+        total.position = (x_of(COLS), y_of(ROWS))
+        recompute()
+    }
+    on event_state_change(o) {
+        for i in 0..cells.length {
+            if o == boxes[i] {
+                cells[i] = trigger.param_2
+            }
+        }
+        recompute()
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+
+while key.pressed(u) {
+    sheet.start()
+}

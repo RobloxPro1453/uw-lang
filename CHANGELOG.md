@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Lists of objects: `var boxes: list[16] of ui`; an element read into a `let` or a `for` variable takes that kind's words.
+- Spreadsheet exam `examples/alex/features/sheet.uw`: a 4×4 grid of number cells with row, column and total sums, kept in the saved game.
+
 - Screens: `screen NAME { on load { … } on event_state_change(o) { … } }` builds a presentation from the kit's own parts (`ui.button`, `ui.text`, `ui.number_box`, …) and events; `NAME.start()` opens it. Objects made by kit calls keep their kind (`b.text`, `b.position = (x, y)`); `var b: ui` holds one.
 - Positions are written `(x, y)` or `(x, y, z)` wherever the kit takes one.
 - Easy names: `overlay_set_position` is `ui.position` (was `pos.overlay_set`), `overlay_animate_to_position` is `ui.animate_to_position`.

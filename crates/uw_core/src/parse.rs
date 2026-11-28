@@ -344,7 +344,14 @@ impl<'a> Parser<'a> {
                 size = Some(self.expr()?);
                 end = self.expect(Tok::RBracket, "']'")?.span;
             }
-            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size });
+            let mut of = None;
+            if self.at_word("of") {
+                self.bump();
+                let kind = self.ident("a kind after `of` (ui, agent, troop, …)")?;
+                end = kind.span;
+                of = Some(kind);
+            }
+            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size, of });
         }
         let mut init = None;
         if self.at(&Tok::Assign) {

@@ -128,3 +128,16 @@ fn mistakes_are_explained() {
     assert!(lower_err(&[("s", "var nums: list[3]\nfn f() {\n  nums[3] = 1\n}\n")]).contains("outside the list"));
     assert!(lower_err(&[("s", "var n = 1\nfn f() {\n  n[0] = 1\n}\n")]).contains("is not a list"));
 }
+
+#[test]
+fn a_list_of_objects_gives_its_elements_their_kind() {
+    let lowered = lower_ok(&[(
+        "s",
+        "var marks: list[2] of agent\nfn hp() {\n  let a = marks[1]\n  let s = 0\n  for b in marks {\n    s += b.hit_points\n  }\n  return a.hit_points + s\n}\n",
+    )]);
+    let ops = script(&lowered, "hp");
+    let reads = ops_named(ops, "store_agent_hit_points");
+    assert_eq!(reads.len(), 2, "{ops:?}");
+    assert!(reads.iter().any(|op| op.args[1] == Arg::Local(":a".to_owned())));
+    assert!(reads.iter().any(|op| op.args[1] == Arg::Local(":b".to_owned())));
+}

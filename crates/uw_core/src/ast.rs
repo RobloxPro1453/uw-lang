@@ -68,6 +68,8 @@ pub struct TypeExpr {
     pub name: Ident,
     /// `[10]`
     pub size: Option<Expr>,
+    /// `list[4] of ui`: the kind of object every element holds.
+    pub of: Option<Ident>,
     pub span: Span,
 }
 

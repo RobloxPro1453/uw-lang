@@ -9,6 +9,9 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 **Oyun deneyi kuyruğu.** Döngü soru sormaz; oyunu açmayı gerektiren deneyleri buraya **tek tek**, adım adım yazar ve beklemeden başka işe geçer. Sahibi sırayla yapar, sonucu (ve ekran görüntüsünü) maddenin altına yazar; sonraki çevrim okur, `docs/bilgi/`'ye [DENEY] olarak işler ve maddeyi siler. Her madde: hangi test modu klasörü, oyunda nereye gidilir, neye bakılır, ne yazılır.
 
 - **[DENEY 2026-11-28, geçti]** Sahibi oyunda altın etiketini denedi (`"Gold: {…}"`, oyuncunun altını): çalışıyor. Stamina etiketindeki sayı ayrıca bakılmadı.
+- **Excel sınavı (2026-11-28).** Launcher'da `alex`, bir sahnede **L**: 4×4 sayı kutusu, sağda satır toplamları,
+  altta sütun toplamları, sağ altta genel toplam. Birkaç kutuya sayı yaz (tıkla, yaz, Enter ya da ok tuşları):
+  toplamlar hemen değişiyor mu? Esc → kaydet → oyundan çık → yükle → L: sayılar duruyor mu? Sonucu yaz.
 - **Hesap makinesi sınavı / ekran (2026-11-28).** Launcher'da `alex`, bir sahnede **K**: ortada 4×4 tuş (0-9,
   + - * / = C) ve üstte "0" çıkmalı; fare imleci görünüyor mu? `1 2 + 3 =` → 15, `C` → 0, Esc kapatır, sonra
   Friends/Foes yazısı geri gelmeli. Bölme tam sayı gösterir (7/2 → 3). Ne gördüğünü (ekran görüntüsüyle) yaz.

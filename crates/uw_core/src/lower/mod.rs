@@ -202,6 +202,9 @@ struct List {
     len: i64,
 }
 
+/// The kind each element of a feature list holds (`list[4] of ui`), per (feature, name).
+type ListKinds = BTreeMap<(String, String), String>;
+
 /// A declared object field (`var agent.stamina`).
 struct Field {
     slot: i64,
@@ -297,6 +300,8 @@ pub struct Ctx<'a> {
     global_lists: BTreeMap<(String, String), List>,
     /// Object lists per (kind, name).
     field_lists: BTreeMap<(String, String), List>,
+    /// Element kinds of feature lists.
+    list_kinds: ListKinds,
     /// Slot numbers already given out, per (kind, name).
     slots: BTreeMap<(String, String), i64>,
     /// Next free slot per kind.
@@ -360,6 +365,7 @@ impl<'a> Ctx<'a> {
             screen_presentations: Vec::new(),
             global_lists: BTreeMap::new(),
             field_lists: BTreeMap::new(),
+            list_kinds: BTreeMap::new(),
             slots: BTreeMap::new(),
             next_slot: BTreeMap::new(),
             lock: SlotLock::new(),
@@ -507,6 +513,12 @@ impl<'a> Ctx<'a> {
                 }
                 let lock_name = format!("uwlist_{}_{}", self.feature, decl.name.text);
                 let base = self.list_block("troop", &lock_name, len, decl.span)?;
+                if let Some(of) = &ty.of {
+                    if !self.is_kind(&of.text) {
+                        return Err(self.error(of.span, &format!("'{}' is not a kind of object", of.text)));
+                    }
+                    self.list_kinds.insert(key.clone(), of.text.clone());
+                }
                 self.global_lists.insert(key, List { base, len });
             }
         }
@@ -1854,6 +1866,14 @@ impl<'a> Ctx<'a> {
         let path = match e {
             Expr::Path(path) => path,
             Expr::Call(call) => return self.call_kind(call),
+            Expr::Index { list, .. } => {
+                let key = match list.parts.as_slice() {
+                    [name] => (self.feature.clone(), name.text.clone()),
+                    [feature, name] => (feature.text.clone(), name.text.clone()),
+                    _ => return None,
+                };
+                return self.list_kinds.get(&key).cloned();
+            }
             _ => return None,
         };
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
@@ -1914,7 +1934,8 @@ impl<'a> Ctx<'a> {
                 let slot = self.temp();
                 self.emit("store_add", vec![slot.clone(), Arg::Local(counter), Arg::Int(list.base)], span)?;
                 self.emit(&format!("{kind}_get_slot"), vec![Arg::Local(local.to_owned()), holder, slot], span)?;
-                return Ok(None);
+                let probe = Expr::Index { list: path.clone(), index: Box::new(Expr::Number { milli: 0, span }), span };
+                return Ok(self.expr_kind(&probe));
             }
         }
         let (kind, args) = match iter {

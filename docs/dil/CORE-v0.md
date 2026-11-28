@@ -123,7 +123,8 @@ path       := NAME ("." NAME)*
   Elements live in consecutive hidden slots (a feature list on the kit's first troop, an object list on its
   object), numbered in `slots.lock` as `name = base` and `name_end = base + size`; a block never moves (saved
   games), may grow only into free slots, and a smaller list keeps its block. An index outside the list reads 0
-  and writes nothing (a constant one is a compile error).
+  and writes nothing (a constant one is a compile error). `list[4] of ui` says every element holds an object of
+  that kind, so `let t = sums[r]` and `for b in boxes` take that kind's words.
 - **Screens** (dilim 3). `screen NAME { on <event> (o)? { … } }` is one presentation; its events are the kit's
   `ti_on_presentation_<event>` (`load`, `run`, `event_state_change`, `mouse_press`, `mouse_enter_leave`), the
   bound name gets the event's overlay (`trigger.param_2` … are the kit's other values). Inside, the modder uses the
