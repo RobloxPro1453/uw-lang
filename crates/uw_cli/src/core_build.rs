@@ -39,35 +39,103 @@ pub fn is_core_project(dir: &Path) -> bool {
     }
 }
 
-/// The project's files as (feature, shown path, text): `main.uw` first, then `features/*.uw` sorted.
+/// The project's files as (feature, shown path, text): `main.uw` first, then every `.uw` under `features/`
+/// (subfolders too, `features/sistemler/stamina.uw`) sorted by path. A file's feature name is its file name
+/// (`stamina`), so two files of one name in different folders are an error: `stamina.MAX` must name one.
 pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String> {
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
     let mut files = vec![("main".to_owned(), "main.uw".to_owned(), read(&dir.join("main.uw"))?)];
     let features = dir.join("features");
+    let mut found = Vec::new();
     if features.is_dir() {
-        let mut paths: Vec<PathBuf> = fs::read_dir(&features)
-            .map_err(|e| format!("{}: {e}", features.display()))?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|path| path.extension().is_some_and(|ext| ext == "uw"))
-            .collect();
-        paths.sort();
-        // Files in subfolders are not read yet (imports will bring them, ROADMAP D7): say so instead of
-        // leaving the modder's code out without a word.
-        for entry in fs::read_dir(&features).map_err(|e| format!("{}: {e}", features.display()))?.flatten() {
-            let sub = entry.path();
-            if sub.is_dir() && fs::read_dir(&sub).map(|mut it| it.any(|e| e.ok().is_some_and(|e| e.path().extension().is_some_and(|x| x == "uw")))).unwrap_or(false) {
-                let name = sub.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
-                return Err(format!(
-                    "features/{name}/: .uw files in subfolders are not read yet; put them straight in features/ for now"
-                ));
-            }
+        collect_uw(&features, "features", &mut found)?;
+    }
+    found.sort();
+    let mut seen: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for (shown, path) in found {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+        if stem == "main" {
+            return Err(format!("{shown}: `main` is the name of main.uw; give this file another name"));
         }
-        for path in paths {
-            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
-            files.push((stem.clone(), format!("features/{stem}.uw"), read(&path)?));
+        if let Some(other) = seen.insert(stem.clone(), shown.clone()) {
+            return Err(format!(
+                "{other} and {shown} have the same name '{stem}': `{stem}.x` would not say which one; rename one of them"
+            ));
         }
+        files.push((stem, shown, read(&path)?));
     }
     Ok(files)
+}
+
+/// Every `.uw` file under `dir` (shown as `shown/...`), depth first.
+fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            collect_uw(&path, &format!("{shown}/{name}"), out)?;
+        } else if path.extension().is_some_and(|ext| ext == "uw") {
+            out.push((format!("{shown}/{name}"), path));
+        }
+    }
+    Ok(())
+}
+
+/// The files the build uses. When `main.uw` imports anything, only `main.uw` and what it imports (and what
+/// those import, and so on) are built; every other file is reported as not imported. With no `import` in
+/// `main.uw`, every file is built (projects written before imports). An import of a missing file is an
+/// error either way. Returns the kept files and one warning per file left out.
+pub fn imported_files(
+    parsed: Vec<uw_core::ast::File>,
+    shown: &dyn Fn(&str) -> String,
+) -> Result<(Vec<uw_core::ast::File>, Vec<uw_core::Error>), Vec<String>> {
+    let by_path: std::collections::BTreeMap<String, usize> =
+        parsed.iter().enumerate().map(|(i, file)| (shown(&file.feature), i)).collect();
+    let mut errors = Vec::new();
+    let mut edges: Vec<Vec<usize>> = vec![Vec::new(); parsed.len()];
+    for (i, file) in parsed.iter().enumerate() {
+        for import in &file.imports {
+            let dotted: Vec<&str> = import.parts.iter().map(|part| part.text.as_str()).collect();
+            let wanted = format!("features/{}.uw", dotted.join("/"));
+            match by_path.get(&wanted) {
+                Some(&j) => edges[i].push(j),
+                None => errors.push(format!(
+                    "{}:{}: import {}: there is no {wanted}",
+                    shown(&file.feature),
+                    import.span.line,
+                    dotted.join(".")
+                )),
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let main = parsed.iter().position(|file| file.feature == "main");
+    let Some(main) = main.filter(|&m| !parsed[m].imports.is_empty()) else {
+        return Ok((parsed, Vec::new()));
+    };
+    let mut keep = vec![false; parsed.len()];
+    let mut queue = vec![main];
+    while let Some(i) = queue.pop() {
+        if !std::mem::replace(&mut keep[i], true) {
+            queue.extend(edges[i].iter().copied());
+        }
+    }
+    let mut kept = Vec::new();
+    let mut warnings = Vec::new();
+    for (file, keep) in parsed.into_iter().zip(keep) {
+        if keep {
+            kept.push(file);
+        } else {
+            warnings.push(uw_core::Error {
+                file: shown(&file.feature),
+                line: 0,
+                message: "not built: main.uw does not import it (nor does any file it imports)".to_owned(),
+            });
+        }
+    }
+    Ok((kept, warnings))
 }
 
 /// The mod's name from its folder: lower case, anything but a letter or digit becomes `_`.
@@ -96,10 +164,13 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock) -> Result<Lower
     if !errors.is_empty() {
         return Err(errors);
     }
+    let (parsed, left_out) = imported_files(parsed, &shown)?;
     let data = CoreData::builtin().map_err(|e| vec![e.to_string()])?;
-    lower_locked(&parsed, atlas, &data, lock).map_err(|errs| {
-        errs.into_iter().map(|e| format!("{}:{}: {}", shown(&e.file), e.line, e.message)).collect()
-    })
+    let mut lowered = lower_locked(&parsed, atlas, &data, lock).map_err(|errs| {
+        errs.into_iter().map(|e| format!("{}:{}: {}", shown(&e.file), e.line, e.message)).collect::<Vec<_>>()
+    })?;
+    lowered.warnings.extend(left_out);
+    Ok(lowered)
 }
 
 /// One core operation as a patch operation. A name the atlas has as a constant is written bare (its
@@ -351,5 +422,75 @@ mod tests {
         assert!(text.contains("scripts = _uw.add_entry(scripts, (\"uw_mission_frame\", ["), "{text}");
         assert!(text.contains("from header_triggers import *"), "{text}");
         assert!(text.contains("mission_templates = _uw.append_ops(mission_templates, \"arena#2\", 5, ["), "{text}");
+    }
+
+    fn project(files: &[(&str, &str)]) -> std::path::PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "uw_import_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        for (path, text) in files {
+            let path = dir.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        dir
+    }
+
+    fn kept(dir: &Path) -> Result<(Vec<String>, Vec<String>), Vec<String>> {
+        let files = read_project(dir).map_err(|e| vec![e])?;
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (kept, warnings) = imported_files(parsed, &shown)?;
+        Ok((kept.into_iter().map(|f| f.feature).collect(), warnings.into_iter().map(|w| w.file).collect()))
+    }
+
+    #[test]
+    fn imports_chain_through_subfolders_and_leave_the_rest_out() {
+        let dir = project(&[
+            ("main.uw", "import ozellikler.sprint
+"),
+            ("features/ozellikler/sprint.uw", "import sistemler.stamina
+var fast = 0
+"),
+            ("features/sistemler/stamina.uw", "import ozellikler.sprint
+var left = 0
+"),
+            ("features/extra.uw", "var x = 0
+"),
+        ]);
+        let (kept, left_out) = kept(&dir).unwrap();
+        assert_eq!(kept, ["main", "sprint", "stamina"], "a cycle is fine, each file once");
+        assert_eq!(left_out, ["features/extra.uw"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn without_imports_in_main_every_file_is_built() {
+        let dir = project(&[("main.uw", "var a = 0
+"), ("features/sub/b.uw", "var b = 0
+"), ("features/c.uw", "var c = 0
+")]);
+        let (kept, left_out) = kept(&dir).unwrap();
+        assert_eq!(kept, ["main", "c", "b"]);
+        assert!(left_out.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_import_and_a_shared_file_name_are_errors() {
+        let dir = project(&[("main.uw", "import sistemler.stamna
+"), ("features/sistemler/stamina.uw", "var a = 0
+")]);
+        let errors = kept(&dir).unwrap_err();
+        assert!(errors[0].contains("main.uw:1: import sistemler.stamna: there is no features/sistemler/stamna.uw"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+        let dir = project(&[("main.uw", ""), ("features/a/x.uw", ""), ("features/b/x.uw", "")]);
+        let errors = kept(&dir).unwrap_err();
+        assert!(errors[0].contains("have the same name 'x'"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

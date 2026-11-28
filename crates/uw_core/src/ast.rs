@@ -14,6 +14,9 @@ pub struct File {
     /// `main` for main.uw, else the feature name (file stem).
     pub feature: String,
     pub items: Vec<Item>,
+    /// `import sistemler.stamina`: the files this one brings in, as paths under `features/` (folders and
+    /// file name joined by dots).
+    pub imports: Vec<Path>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

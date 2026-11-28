@@ -80,8 +80,6 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
   **Sahibi için:** numpad 1 ile telefonu aç: saat saymalı, "Friends up" dost sayısını göstermeli, düğmede "Call medic"
   yazmalı, basınca sohbete "The medic patched you up." gelmeli. Numpad 2 (yeni not sınavı): her basışta
   "Notes of <adın>: first, 2, 3…" uzamalı; kaydet, çık, kaydı aç, yine bas: not kaldığı yerden sürmeli.
-- **Alt klasördeki dosyalar derlenmiyor (2026-11-28).** `features/sistemler/stamina.uw` gibi bir dosya artık hata verir
-  (sessizce atlanmaz); şimdilik bütün dosyalar doğrudan `features/` içinde olmalı. Düzeltme `import` tasarımıyla (DEVIR 0).
 - **Hızlı metin kilidi büyüyebilir (düşük, 2026-11-28).** Metindeki sayı yazmacı (`reg52..59`) derleme boyunca döner;
   başka dosyaya metin eklenince aynı metin başka yazmaçla yeni bir hızlı metin olur ve `quick_strings.lock` sona ekler
   (eskisi kalır). Zararsız ama kilit her değişiklikte birkaç satır büyür; yazmacı ifade başına 52'den saymak çözer.

@@ -12,9 +12,10 @@ use crate::Error;
 /// in messages. `Err` carries every error found, in source order.
 pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Error>> {
     let (toks, errors) = crate::lex::lex(file, text);
-    let mut p = Parser { file, src: text, toks, pos: 0, errors };
+    let mut p = Parser { file, src: text, toks, pos: 0, errors, imports: Vec::new() };
     let items = p.file();
-    if p.errors.is_empty() { Ok(ast::File { feature: feature.to_string(), items }) } else { Err(p.errors) }
+    let imports = std::mem::take(&mut p.imports);
+    if p.errors.is_empty() { Ok(ast::File { feature: feature.to_string(), items, imports }) } else { Err(p.errors) }
 }
 
 fn join(a: Span, b: Span) -> Span {
@@ -73,7 +74,7 @@ fn describe(tok: &Tok) -> String {
     }
 }
 
-const ITEM_LIST: &str = "an item (const, var, fn, on, while, every, ui)";
+const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, ui)";
 
 struct Parser<'a> {
     file: &'a str,
@@ -81,6 +82,8 @@ struct Parser<'a> {
     toks: Vec<Token>,
     pos: usize,
     errors: Vec<Error>,
+    /// `import` lines seen so far (`ast::File::imports`).
+    imports: Vec<Path>,
 }
 
 impl<'a> Parser<'a> {
@@ -215,6 +218,14 @@ impl<'a> Parser<'a> {
             self.skip_newlines();
             if self.at(&Tok::Eof) {
                 return items;
+            }
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "import") {
+                self.bump();
+                match self.path() {
+                    Ok(path) => self.imports.push(path),
+                    Err(()) => self.recover(),
+                }
+                continue;
             }
             match self.item() {
                 Ok(item) => items.push(item),
@@ -933,7 +944,7 @@ impl<'a> Parser<'a> {
                     let inner = i + 1;
                     let line = line_at(self.src, inner);
                     let (toks, errors) = lex_from(self.file, self.src, inner, close, line);
-                    let mut sub = Parser { file: self.file, src: self.src, toks, pos: 0, errors };
+                    let mut sub = Parser { file: self.file, src: self.src, toks, pos: 0, errors, imports: Vec::new() };
                     match sub.expr() {
                         Ok(expr) => {
                             if !sub.at(&Tok::Eof) {

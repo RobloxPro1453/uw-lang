@@ -35,6 +35,23 @@ uw build benim_modum
 
 Warband klasörüne kurmadan yalnız derlemeyi sınamak için `uw build benim_modum --no-install` kullanılır.
 
+**Klasörler ve `import`:** `features/` içinde istediğin gibi klasör açabilirsin (`features/sistemler/stamina.uw`).
+Dosyanın adı aynı zamanda ad alanıdır (`stamina.MAX`); bu yüzden iki klasörde aynı adlı dosya olamaz. Dosyaları
+kütüphane gibi bağlamak için:
+
+```uw
+// main.uw
+import sistemler.stamina
+import ozellikler.sprint      // sprint.uw kendi içinde `import sistemler.stamina` yazar: zincir çalışır
+```
+
+`main.uw` bir şey import ettiği anda yalnız zincirle ulaşılan dosyalar derlenir; ötekiler için "not built" uyarısı
+çıkar (dosya silinmez, yalnız oyuna girmez). `main.uw`'de hiç `import` yoksa bütün dosyalar derlenir. Aynı dosyayı iki
+kez import etmek zararsızdır.
+
+**Kilit dosyaları:** `slots.lock`, `variables.lock`, `quick_strings.lock` derleyicinin yazdığı, kayıtlı oyunları koruyan
+sıra dosyalarıdır. Silme, elle düzenleme; projeyle birlikte sakla.
+
 ---
 
 ## 3. Temel Dil Yapı Taşları
@@ -52,6 +69,9 @@ var agent.stamina = 100 in 0..MAX_STAMINA
 ```
 
 - `let x = 10` yalnız içinde bulunduğu `{ ... }` bloğunda yaşayan geçici değişkendir.
+- **Metin değişkeni:** `var baslik: text = "Notlar"` (ya da kısaca `var kayit = ""`) oyun kaydında saklanan metindir.
+  `baslik = "{player.name} notları"`, `kayit += ", yeni"` (sonuna ekler), gösterirken `"{baslik}"`, boş mu diye
+  `if kayit == "" { … }`. Warband iki metni birbiriyle karşılaştıramaz; yalnız `== ""` / `!= ""` yazılır.
 - Ondalık sayılar (`0.5`, `2.25`), yüzdeler (`150%`), renkler (`#3FA34D`), süreler (`2 seconds`, `6 hours`, `3 days`) ve hız oranları (`15 per second`) doğrudan yazılır.
 - `+`, `-`, `*`, `/` ile `+=`, `-=`, `*=`, `/=` işlemlerinde sabit nokta ölçeği (`×1000`) derleyici tarafından otomatik korunur (`2 * 3` her zaman `6`, `6 / 2` her zaman `3` verir).
 

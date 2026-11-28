@@ -7,8 +7,14 @@ Crate: `crates/uw_core` (AST in `src/ast.rs` is the contract between parser and 
 ## 1. Files
 
 - `main.uw`: game-wide things (game start, player). `features/**/*.uw`: one feature per file, its name is
-  the file stem (`features/sprint.uw` → feature `sprint`). Every file is active; order = `main.uw` first,
-  then features sorted by path. Old-syntax files elsewhere keep compiling with the old front end.
+  the file stem (`features/sistemler/stamina.uw` → feature `stamina`; two files of one stem are an error).
+  Order = `main.uw` first, then features sorted by path. Old-syntax files elsewhere keep compiling with the
+  old front end.
+- `import sistemler.stamina` (a path under `features/`, folders joined by dots) brings a file in. When
+  `main.uw` imports anything, only `main.uw` and the files reachable through imports are built (a chain:
+  `sprint.uw` importing `sistemler.stamina` brings it too; importing twice or in a cycle is harmless); every
+  other file is a warning "not built". With no import in `main.uw` every file is built. A missing file is an
+  error.
 - Names declared in a file live in that feature's namespace (`stamina.MAX` from another file); object
   fields (`var agent.stamina`) are global to the mod (one field per object kind and name; a second
   declaration of the same field is an error naming both places).
