@@ -86,6 +86,13 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 - **[DENEY 2026-11-29] Bina sınavı (`features/mill.uw`).** 500 dinardan çok altınla bir köye gir: menünün sonunda
   "Build a mill here (500 denars)" → altın 500 azalır, mesaj gelir, seçenek o köyde kaybolur (başka köyde görünür).
   Ertesi gün "Your 1 mill(s) paid 20 denars." Kaydet, yükle: seçenek o köyde yine görünmemeli.
+- **[DENEY 2026-11-29] Sinematik sınavı (`features/cinema.uw`).** Bir sahnede numpad 3: kamera arkandan 4 m yukarı çıkar,
+  6 saniye ileri kayar, ekranda "Chapter I - The Road to Praven" yazar; sonra yazı kaybolur, kamera yarım saniyede sana
+  döner. Bakılacak: kamera modu 1 gerçekten betikle mi oynuyor (DENEY), yazı kapanıyor mu.
+- **Ağaç kesme sınavı bekliyor (2026-11-29).** Native sahnelerinde ağaçlar sahne nesnesi değil, bitki örtüsü (vurulamaz).
+  Sınav için dilde eksik genel olanaklar: kitin bir kaydına benzeyen yeni kayıt (`scene_prop` + `sokf_destructible`),
+  `on scene_prop.<ad>.hit(p)` (olay o kaydın tetiklerine gider; `ti_on_scene_prop_*` yalnız sahne nesnesi kayıtlarında
+  çalışır) ve sahneye nesne koyma (`spawn_scene_prop`).
 - **Hızlı metin kilidi büyüyebilir (düşük, 2026-11-28).** Metindeki sayı yazmacı (`reg52..59`) derleme boyunca döner;
   başka dosyaya metin eklenince aynı metin başka yazmaçla yeni bir hızlı metin olur ve `quick_strings.lock` sona ekler
   (eskisi kalır). Zararsız ama kilit her değişiklikte birkaç satır büyür; yazmacı ifade başına 52'den saymak çözer.

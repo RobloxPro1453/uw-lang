@@ -124,3 +124,13 @@ fn the_standard_panel_is_uw_code_and_left_out_when_unused() {
     assert!(load.iter().any(|op| op.name == "overlay_set_color"), "the returned panel takes ui words: {load:?}");
     assert!(!load.iter().any(|op| op.name == "val_mul" && op.args.first() == Some(&Arg::Local(":p".to_owned()))));
 }
+
+#[test]
+fn a_let_position_names_its_register_and_is_passed_on_as_one() {
+    let lowered = lower_ok(&[("c", "var b: ui\nscreen s {\n  on load {\n    let p = (0.5, 0.25)\n    b = ui.text(\"x\")\n    b.position = p\n  }\n}\n")]);
+    let load = &lowered.presentations.iter().find(|p| p.name.ends_with("_s")).unwrap().on_load;
+    let set = load.iter().find(|op| op.name == "overlay_set_position").expect("set position");
+    let Arg::Name(reg) = &set.args[1] else { panic!("{set:?}") };
+    assert!(reg.starts_with("pos"), "the register itself, not a copy of its number: {set:?}");
+    assert!(load.iter().any(|op| op.name == "init_position" && op.args == [Arg::Name(reg.clone())]), "{load:?}");
+}

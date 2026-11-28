@@ -2172,6 +2172,14 @@ impl<'a> Ctx<'a> {
     fn stmts(&mut self, body: &Block) -> Result<(), Error> {
         for (index, stmt) in body.iter().enumerate() {
             match stmt {
+                Stmt::Let { name, value, span } if self.is_position_expr(value) => {
+                    // `let p = player.agent.position` / `let p = (0.5, 0.5)`: the name is the position register the
+                    // value was written into, so the kit's position words take it (`pos.move_y(p, -800)`).
+                    let Arg::Name(reg) = self.position_value(value, *span)? else {
+                        return Err(self.error(*span, "a position is held in a position register"));
+                    };
+                    self.declare_local(&name.text, &reg, Some(POSITION_KIND.to_owned()));
+                }
                 Stmt::Let { name, value, span } => {
                     let kind = self.expr_kind(value);
                     let value = self.expr(value)?;
@@ -2737,6 +2745,9 @@ impl<'a> Ctx<'a> {
     /// with the kit's position operations at fixed point 1000, so `(0.5, 0.25)` is half across and a quarter up
     /// on screen, or metres in a scene.
     fn position_value(&mut self, e: &Expr, span: Span) -> Result<Arg, Error> {
+        if let Some(reg) = self.position_local(e) {
+            return Ok(Arg::Name(reg));
+        }
         // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
         if let Expr::Path(path) = e {
             let path = self.player_aspect(path, None, false)?.unwrap_or_else(|| path.clone());
@@ -2763,6 +2774,34 @@ impl<'a> Ctx<'a> {
             self.emit(&format!("position_set_{axis}"), vec![pos.clone(), value], span)?;
         }
         Ok(pos)
+    }
+
+    /// The register of a position local (`let p = player.agent.position`), when `e` names one.
+    fn position_local(&self, e: &Expr) -> Option<String> {
+        let Expr::Path(path) = e else { return None };
+        let [part] = path.parts.as_slice() else { return None };
+        (self.local_kind(&part.text).as_deref() == Some(POSITION_KIND)).then(|| self.local(&part.text)).flatten()
+    }
+
+    /// True when `e` is a position: `(x, y)` / `(x, y, z)`, a kit position value or a position local.
+    fn is_position_expr(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Tuple { items, .. } => (2..=3).contains(&items.len()),
+            Expr::Path(path) => {
+                let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+                self.position_local(e).is_some() || self.vector_property(&parts).is_some() || {
+                    // `player.agent.position`: the player's aspect resolves to the agent's word
+                    let aspect = (parts.first().map(String::as_str) == Some("player"))
+                        .then(|| parts.iter().skip(1).cloned().collect::<Vec<_>>());
+                    aspect.is_some_and(|rest| {
+                        let mut agent = vec!["agent".to_owned()];
+                        agent.extend(rest.into_iter().skip_while(|p| p == "agent"));
+                        self.vector_property(&agent).is_some()
+                    })
+                }
+            }
+            _ => false,
+        }
     }
 
     /// A string register for a text value. The registers are the compiler's own (CORE-v0 §4); they rotate
@@ -2813,6 +2852,9 @@ impl<'a> Ctx<'a> {
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         let span = path.span;
         if let [name] = parts.as_slice() {
+            if let (Some(local), Some(POSITION_KIND)) = (self.local(name), self.local_kind(name).as_deref()) {
+                return Ok(Scaled::Engine(Arg::Name(local)));
+            }
             if let (Some(local), Some(_)) = (self.local(name), self.local_kind(name)) {
                 // An object (`a` of `for a in agent`): the engine's id, as it is.
                 return Ok(Scaled::Engine(Arg::Local(local)));
@@ -3468,6 +3510,9 @@ impl<'a> Ctx<'a> {
         }
     }
 }
+
+/// The kind of a local that names a position register (`let p = player.agent.position`).
+const POSITION_KIND: &str = "position";
 
 /// The `slots.lock` table that numbers the hidden troops of text variables.
 const TEXT_LOCK: &str = "text";

@@ -181,6 +181,13 @@ extend menu.village {
 }
 ```
 
+### 3.4d. Konumlar (`let p = …position`)
+
+`let p = player.agent.position` konumu bir ada bağlar; kitin konum kelimeleri onu alır: `pos.move_y(p, -800)` (8 m geri,
+kit santimetre sayar), `pos.move_z(p, 400)`, `mission.cam_set_position(p)`, `mission.cam_animate_to_position(p, 6000, 0)`.
+`(x, y)` ya da `(x, y, z)` de bir konumdur. Not: derleyicinin konum yazmaçları sekiz tanedir ve sırayla kullanılır; bir
+bloğun içinde aynı anda sekizden çok konum tutma.
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

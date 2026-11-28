@@ -1,4 +1,4 @@
-761
+767
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -760,3 +760,9 @@ qstr__{reg54} ,_{reg54}
 qstr_{s62}{s61} {s62}{s61}
 qstr_{s64}:_{s65} {s64}:_{s65}
 qstr_Your_mill_turns_by_t Your_mill_turns_by_the_river._It_will_pay_20_denars_a_day.
+qstr_Chapter_I___The_Road Chapter_I_-_The_Road_to_Praven
+qstr_{s62}___x{reg57} {s62}___x{reg57}
+qstr_Notes_of_{s66} Notes_of_{s66}
+qstr_{s63}{s62} {s63}{s62}
+qstr_{s65}:_{s66} {s65}:_{s66}
+qstr_{s61}__{s62}__is_dow {s61}_({s62})_is_down
