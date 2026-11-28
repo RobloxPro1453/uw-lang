@@ -13,11 +13,11 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
   seen!" çıkıyor mu? Eğilip (oyunun eğilme tuşu) 8 m'den uzakta kal: uyarı gelmemeli. Eğilme kitte `agent.crouch_mode`.
 - **Envanter sınavı (2026-11-28).** Bir sahnede **R**: "Your party" penceresinde partindeki askerler, her satırda ad ve
   sayı (ör. "Swadian Recruit   x12") görünüyor mu? X ve Esc kapatıyor mu? Askerin varsa sayılar doğru mu?
-- **Ekran arka planı, X ve Esc (2026-11-28, sahibinin bildirdiği iki eksik).** K (hesap makinesi), U (Excel), P
+- **Ekran arka planı, X ve Esc (2026-11-28, sahibinin bildirdiği iki eksik).** K (hesap makinesi), U (Excel), Numpad 1
   (telefon): her ekranın arkasında koyu bir panel var mı, köşedeki **X** ekranı kapatıyor mu? Ekran açıkken **Esc**:
   oyunun duraklatma menüsü açılmadan yalnız ekran mı kapanıyor? Ekran kapalıyken Esc yine duraklatma menüsünü açıyor
   mu? (Bu, motorun `ti_escape_pressed` davranışının deneyidir; sonuç `docs/KNOWLEDGE.md`'ye [DENEY] olarak işlenecek.)
-- **Telefon + düşen bildirimi (2026-11-28).** Bir savaşta ya da arenada: **P** sağda "- Phone -", canlı saat
+- **Telefon + düşen bildirimi (2026-11-28).** Bir savaşta ya da arenada: **Numpad 1** (sayı tuş takımında 1) sağda "- Phone -", canlı saat
   (saniye), ayakta kalan dost sayısı ve "Call medic" düğmesi. Yaralıyken düğmeye bas: can doluyor mu, mesaj çıkıyor mu?
   Esc kapatır. Biri düşünce sol altta "<ad> is down" yazıyor mu? Sonucu yaz.
 - **Excel sınavı (2026-11-28).** Launcher'da `alex`, bir sahnede **U**: 4×4 sayı kutusu, sağda satır toplamları,
