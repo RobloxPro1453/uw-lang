@@ -108,6 +108,8 @@ pub struct Presentation {
     pub mesh: Option<String>,
     pub on_load: Vec<Op>,
     pub on_run: Vec<Op>,
+    /// Other presentation triggers: (`ti_on_presentation_event_state_change`, body), …
+    pub others: Vec<(String, Vec<Op>)>,
 }
 
 /// Everything a set of UW core files turns into.

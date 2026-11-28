@@ -306,10 +306,10 @@ fn probe(prop: &Property) -> Option<String> {
                 .map(|part| part.trim().trim_start_matches('{').trim_end_matches('}'))
                 .filter(|name| !name.is_empty())
                 .map(|name| {
-                    if uw_core::lower::kit::param_unit(name) == "text" {
-                        "\"uw\""
-                    } else {
-                        "1"
+                    match uw_core::lower::kit::param_unit(name) {
+                        "text" => "\"uw\"",
+                        "position" => "(1, 1)",
+                        _ => "1",
                     }
                 })
                 .collect();
@@ -323,7 +323,8 @@ fn probe(prop: &Property) -> Option<String> {
         let _ = writeln!(text, "while in mission {{\n  player.agent.uw_probe = {expr}\n}}");
     }
     if !prop.set.is_empty() {
-        let _ = writeln!(text, "while in mission {{\n  {expr} = 1\n}}");
+        let value = if prop.unit.as_deref() == Some("position") { "(1, 1)" } else { "1" };
+        let _ = writeln!(text, "while in mission {{\n  {expr} = {value}\n}}");
     }
     if !prop.cond.is_empty() {
         let _ = writeln!(text, "while {expr} {{\n}}");

@@ -124,6 +124,14 @@ path       := NAME ("." NAME)*
   object), numbered in `slots.lock` as `name = base` and `name_end = base + size`; a block never moves (saved
   games), may grow only into free slots, and a smaller list keeps its block. An index outside the list reads 0
   and writes nothing (a constant one is a compile error).
+- **Screens** (dilim 3). `screen NAME { on <event> (o)? { … } }` is one presentation; its events are the kit's
+  `ti_on_presentation_<event>` (`load`, `run`, `event_state_change`, `mouse_press`, `mouse_enter_leave`), the
+  bound name gets the event's overlay (`trigger.param_2` … are the kit's other values). Inside, the modder uses the
+  kit's parts: `ui.button("7")`, `ui.text("0")`, `ui.number_box(0, 100)`, … A kit call that makes an object has
+  that object's kind (`ui.button` → `ui`), so `b.text = "…"`, `b.position = (x, y)`, `b.color = #fff` work;
+  `var b: ui` keeps one in a feature variable. `NAME.start()` opens the screen, `presentation.duration = 0` closes
+  it; while one is up the HUD waits (the engine shows one presentation at a time). Screen units: x 0..1, y 0..0.75.
+- **Positions.** Any kit parameter or setter that takes a position takes `(x, y)` or `(x, y, z)`.
 - **Kit functions with a result** (`store_random_in_range(<destination>, …)`) are values: `math.random_in_range(1, 100)`.
 - **Kit things** (D4b). A thing of the kit is written `<kind>.<kit name>`: `troop.player`, `party.town_6`
   (Praven), `scene.town_6_center`, `mission_template.town_center`, `menu.start_game_0`. The kind is the

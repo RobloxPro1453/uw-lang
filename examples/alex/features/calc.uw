@@ -1,0 +1,95 @@
+// features/calc.uw — the calculator exam: press K in a scene, click the keys, Esc closes it.
+// `calc.start()` is the kit's presentation.start on this screen; `presentation.duration = 0` closes it.
+// No calculator word in the language: a screen (the kit's presentation), the kit's own parts (ui.button,
+// ui.text), the screen's events, a list of keys and plain arithmetic.
+// Screen positions: x 0..1 across, y 0..0.75 up.
+var display: ui
+var keys: list[16]   // the button overlay of each key: 0-9, then + - * / = C
+var entry = 0        // the number being typed
+var acc = 0          // the number before the operator
+var pending = 0      // 0 none, 1 +, 2 -, 3 *, 4 /
+
+var made: ui         // the key being made
+
+fn make_key(k, x, y) {
+    if k < 10 {
+        made = ui.button("{k}")
+    } else if k == 10 {
+        made = ui.button("+")
+    } else if k == 11 {
+        made = ui.button("-")
+    } else if k == 12 {
+        made = ui.button("*")
+    } else if k == 13 {
+        made = ui.button("/")
+    } else if k == 14 {
+        made = ui.button("=")
+    } else {
+        made = ui.button("C")
+    }
+    made.position = (x, y)
+    keys[k] = made
+}
+fn apply() {
+    if pending == 0 {
+        acc = entry
+    } else if pending == 1 {
+        acc = acc + entry
+    } else if pending == 2 {
+        acc = acc - entry
+    } else if pending == 3 {
+        acc = acc * entry
+    } else if entry != 0 {
+        acc = acc / entry
+    }
+}
+
+fn press(k) {
+    if k < 10 {
+        entry = entry * 10 + k
+        display.text = "{entry}"
+    } else if k == 15 {
+        entry = 0
+        acc = 0
+        pending = 0
+        display.text = "0"
+    } else {
+        apply()
+        display.text = "{acc}"
+        entry = 0
+        if k == 14 {
+            pending = 0
+        } else {
+            pending = k - 9
+        }
+    }
+}
+
+screen calc {
+    on load {
+        display = ui.text("0")
+        display.position = (0.45, 0.62)
+        for row in 0..4 {
+            for col in 0..4 {
+                let k = row * 4 + col
+                make_key(k, 0.30 + col * 0.10, 0.50 - row * 0.08)
+            }
+        }
+    }
+    on event_state_change(o) {
+        for k in 0..16 {
+            if o == keys[k] {
+                press(k)
+            }
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+
+while key.pressed(k) {
+    calc.start()
+}

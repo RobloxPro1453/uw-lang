@@ -9,6 +9,9 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 **Oyun deneyi kuyruğu.** Döngü soru sormaz; oyunu açmayı gerektiren deneyleri buraya **tek tek**, adım adım yazar ve beklemeden başka işe geçer. Sahibi sırayla yapar, sonucu (ve ekran görüntüsünü) maddenin altına yazar; sonraki çevrim okur, `docs/bilgi/`'ye [DENEY] olarak işler ve maddeyi siler. Her madde: hangi test modu klasörü, oyunda nereye gidilir, neye bakılır, ne yazılır.
 
 - **[DENEY 2026-11-28, geçti]** Sahibi oyunda altın etiketini denedi (`"Gold: {…}"`, oyuncunun altını): çalışıyor. Stamina etiketindeki sayı ayrıca bakılmadı.
+- **Hesap makinesi sınavı / ekran (2026-11-28).** Launcher'da `alex`, bir sahnede **K**: ortada 4×4 tuş (0-9,
+  + - * / = C) ve üstte "0" çıkmalı; fare imleci görünüyor mu? `1 2 + 3 =` → 15, `C` → 0, Esc kapatır, sonra
+  Friends/Foes yazısı geri gelmeli. Bölme tam sayı gösterir (7/2 → 3). Ne gördüğünü (ekran görüntüsüyle) yaz.
 - **Sıralama sınavı / liste (2026-11-28).** Launcher'da `alex`, Praven sokağında (ya da herhangi bir sahnede) **J**
   tuşuna bas: sol altta "Random:" altında 10 karışık sayı, "Sorted:" altında aynı sayılar küçükten büyüğe çıkmalı.
   Birkaç kez bas (her seferinde yeni sayılar). Kaydet → yükle → J yine çalışıyor mu? Sonucu buraya yaz.

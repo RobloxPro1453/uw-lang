@@ -181,10 +181,13 @@ pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checke
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };
         let mesh = presentation.mesh.as_ref().map_or_else(|| "0".to_owned(), |m| format!("\"{m}\""));
-        let triggers = vec![
+        let mut triggers = vec![
             NewTrigger { head: "ti_on_presentation_load".into(), conditions: None, body: ops(atlas, &presentation.on_load) },
             NewTrigger { head: "ti_on_presentation_run".into(), conditions: None, body: ops(atlas, &presentation.on_run) },
         ];
+        for (head, body) in &presentation.others {
+            triggers.push(NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) });
+        }
         let action = Action::NewPresentation { flags, mesh, triggers };
         patches.push(patch("module_presentations", "presentations", &presentation.name, vec![], action, Vec::new()));
     }

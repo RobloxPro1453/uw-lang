@@ -126,7 +126,9 @@ fn is_fixed_param(raw: &str) -> bool {
 
 /// How a value goes into a kit parameter: `id` (a thing's reference, as it is), `text`, `fixed`, or `int` (whole units).
 pub fn param_unit(name: &str) -> &'static str {
-    if is_text_param(name) {
+    if is_position_param(name) {
+        "position" // written `(x, y)` or `(x, y, z)`: the compiler fills one of its position registers
+    } else if is_text_param(name) {
         "text"
     } else if is_fixed_param(name) {
         "fixed"
@@ -160,7 +162,7 @@ fn is_subject_param(raw: &str, subject: &str) -> bool {
 fn clean_params(params: &[&str]) -> Option<Vec<String>> {
     let mut normalized = Vec::with_capacity(params.len());
     for raw in params {
-        if raw.is_empty() || is_position_param(raw) {
+        if raw.is_empty() {
             return None;
         }
         let mut clean = String::with_capacity(raw.len());
@@ -339,11 +341,11 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![Step { op: native.to_owned(), args }];
         }
-        ("property_set", [object, value]) if is_object_param(object) && !is_position_param(value) => {
+        ("property_set", [object, value]) if is_object_param(object) => {
             prop.unit = value_unit(value);
             prop.set = vec![step(native, &["{object}", "{value}"])];
         }
-        ("property_set", [value]) if !is_position_param(value) => {
+        ("property_set", [value]) => {
             prop.unit = value_unit(value);
             prop.set = vec![step(native, &["{value}"])];
         }

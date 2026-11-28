@@ -58,7 +58,7 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
   yapı taşlarını ister, hiçbiri için özel kelime yok). Python ölçüsü: veri yapısı + metin + ekran + olay + tam motor erişimi.
   - [x] (2026-11-28, sınav `features/sort.uw` derlendi; nesne listesi + global liste + `for x in`) Dilim 2 — **bellek:** liste (`var cells: list[64]`, `cells[i]`, `cells[i] = v`, uzunluk), nesne alanı liste
     (`var troop.notes: list[8]`, slot bloğu + `slots.lock`), `for x in cells`. Sınav: 10 sayıyı UW ile sırala, göster.
-  - [ ] Dilim 3 — **ekran + olay (genel):** `screen NAME { … }` = bir presentation; içinde kitin overlay işlemleri
+  - [x] (2026-11-28, sınav `features/calc.uw` derlendi) Dilim 3 — **ekran + olay (genel):** `screen NAME { … }` = bir presentation; içinde kitin overlay işlemleri
     (`create_*_overlay`, düğme, sayı kutusu, metin kutusu, mesh) ve presentation olayları (`on load`, `on change(o, v)`,
     `on frame`) kitin `ti_on_presentation_*` adlarından. `ui.bar`/`ui.text` sonra UW ile yazılmış std'ye taşınır.
     Sınav: hesap makinesi ekranı (menüden açılır).

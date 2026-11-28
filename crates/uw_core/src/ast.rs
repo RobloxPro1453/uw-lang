@@ -33,6 +33,18 @@ pub enum Item {
     /// `every <duration> { … }`: runs again and again on the game clock (hours, days, weeks) or the
     /// mission clock (seconds, minutes), CORE-v0 §4 "Time".
     Every { period: Expr, body: Block, span: Span },
+    /// `screen NAME { on load { … } on event_state_change(o) { … } }`: a presentation the modder builds with
+    /// the kit's overlay operations; opened with `presentation.start(NAME)`.
+    Screen { name: Ident, handlers: Vec<ScreenOn>, span: Span },
+}
+
+/// One event of a screen: `on <event> (<bound>)? { … }`; the bound name gets the event's overlay.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScreenOn {
+    pub event: Path,
+    pub bound: Option<Ident>,
+    pub body: Block,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]

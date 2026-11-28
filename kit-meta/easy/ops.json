@@ -4129,16 +4129,16 @@
    "line": 382
   },
   {
-   "easy": "pos.overlay_set",
+   "easy": "ui.position",
    "native": "overlay_set_position",
    "code": 926,
-   "kind": "method",
-   "subject": "pos",
+   "kind": "property_set",
+   "subject": "ui",
    "params": [
     "overlay_id",
     "position_no"
    ],
-   "rule": "R13",
+   "rule": "N1",
    "doc": "(overlay_set_position, <overlay_id>, <position_no>), #position's x and y values are used",
    "line": 383
   },
@@ -4289,17 +4289,17 @@
    "line": 393
   },
   {
-   "easy": "pos.overlay_animate",
+   "easy": "ui.animate_to_position",
    "native": "overlay_animate_to_position",
    "code": 937,
    "kind": "method",
-   "subject": "pos",
+   "subject": "ui",
    "params": [
     "overlay_id",
     "duration-in-1/1000-seconds",
     "position_no"
    ],
-   "rule": "R13",
+   "rule": "N1",
    "doc": "(overlay_animate_to_position, <overlay_id>, <duration-in-1/1000-seconds>, <position_no>), #position's x and y values are used as",
    "line": 394
   },

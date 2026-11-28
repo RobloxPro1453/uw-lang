@@ -8,5 +8,7 @@ stamina = 29
 tired = 30
 
 [troop]
+uwlist_calc_keys = 173
+uwlist_calc_keys_end = 189
 uwlist_sort_nums = 162
 uwlist_sort_nums_end = 172

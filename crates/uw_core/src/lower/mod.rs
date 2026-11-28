@@ -287,6 +287,12 @@ pub struct Ctx<'a> {
     globals: BTreeMap<(String, String), Option<(i64, i64)>>,
     /// Object fields per (kind, name).
     fields: BTreeMap<(String, String), Field>,
+    /// Feature variables that hold an object (`var b: ui`), per (feature, name) → kind.
+    global_kinds: BTreeMap<(String, String), String>,
+    /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
+    screens: BTreeMap<(String, String), String>,
+    /// The presentations those screens became.
+    screen_presentations: Vec<crate::Presentation>,
     /// Feature lists per (feature, name).
     global_lists: BTreeMap<(String, String), List>,
     /// Object lists per (kind, name).
@@ -349,6 +355,9 @@ impl<'a> Ctx<'a> {
             fns: BTreeMap::new(),
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
+            global_kinds: BTreeMap::new(),
+            screens: BTreeMap::new(),
+            screen_presentations: Vec::new(),
             global_lists: BTreeMap::new(),
             field_lists: BTreeMap::new(),
             slots: BTreeMap::new(),
@@ -454,6 +463,16 @@ impl<'a> Ctx<'a> {
 
     /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
     fn declare_list(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
+        if ty.name.text != "list" && ty.size.is_none() && decl.kind.is_none() && self.is_kind(&ty.name.text) {
+            // `var b: ui`: a feature variable that holds an object (the engine's id, as it is).
+            if decl.init.is_some() || decl.range.is_some() {
+                return Err(self.error(decl.span, "an object variable starts empty; set it in code (`b = ui.button(\"7\")`)"));
+            }
+            let key = (self.feature.clone(), decl.name.text.clone());
+            self.globals.insert(key.clone(), None);
+            self.global_kinds.insert(key, ty.name.text.clone());
+            return Ok(());
+        }
         if ty.name.text != "list" {
             return Err(self.error(ty.span, &format!("'{}' is not a type a variable can have yet; `list[N]` is", ty.name.text)));
         }
@@ -668,6 +687,11 @@ impl<'a> Ctx<'a> {
             if op != AssignOp::Set {
                 return Err(self.error(span, &format!("'{}' only takes `=`", prop.path)));
             }
+            if prop.unit.as_deref() == Some("position") {
+                let value = self.position_value(value, span)?;
+                let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
+                return self.emit_steps(&prop.set, &subst, span);
+            }
             let value = self.expr(value)?;
             let value = self.unit_value(value, prop.unit.as_deref(), span)?;
             let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
@@ -705,6 +729,7 @@ impl<'a> Ctx<'a> {
             frame.splice(0..0, keep_up);
             lowered.presentations.push(presentation);
         }
+        lowered.presentations.append(&mut self.screen_presentations);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let list_names: Vec<(String, String)> = self
             .field_lists
@@ -850,6 +875,17 @@ impl<'a> Ctx<'a> {
                             });
                         }
                     }
+                    Item::Screen { name, span, .. } => {
+                        let key = (file.feature.clone(), name.text.clone());
+                        let id = format!("prsnt_uw_{}_{}", file.feature, name.text);
+                        if self.screens.insert(key, id).is_some() {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!("screen '{}' is declared twice", name.text),
+                            });
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -955,7 +991,76 @@ impl<'a> Ctx<'a> {
             }
             Item::Every { period, body, span } => self.every_item(period, body, *span),
             Item::Ui { part, name, props, span } => self.ui_item(part, name, props, *span),
+            Item::Screen { name, handlers, span } => self.screen_item(name, handlers, *span),
         }
+    }
+
+    /// `screen NAME { on <event> (o)? { … } }`: one presentation. Each event is the kit's
+    /// `ti_on_presentation_<event>`; the bound name gets the event's overlay (`store_trigger_param_1`), and the
+    /// event's other values are the kit's `trigger.param_2` …. The screen stays up until the code sets
+    /// `presentation.duration = 0`.
+    fn screen_item(&mut self, name: &Ident, handlers: &[crate::ast::ScreenOn], span: Span) -> Result<(), Error> {
+        let mut on_load = Vec::new();
+        let mut on_run = Vec::new();
+        let mut others: Vec<(String, Vec<Op>)> = Vec::new();
+        let mut seen = Vec::new();
+        for handler in handlers {
+            let event = dotted(&handler.event);
+            let trigger = format!("ti_on_presentation_{event}");
+            if self.atlas.constant(&trigger).is_none() {
+                let known: Vec<String> = self
+                    .atlas
+                    .constants
+                    .iter()
+                    .filter_map(|c| c.name.strip_prefix("ti_on_presentation_").map(str::to_owned))
+                    .collect();
+                return Err(self.error(
+                    handler.event.span,
+                    &format!("a screen has no event '{event}'; the kit's are: {}", known.join(", ")),
+                ));
+            }
+            if seen.contains(&event) {
+                return Err(self.error(handler.span, &format!("`on {event}` is written twice in this screen")));
+            }
+            seen.push(event.clone());
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            let mut result = Ok(());
+            if event == "load" {
+                result = self.emit("presentation_set_duration", vec![Arg::Int(999_999)], handler.span);
+            }
+            if let (Some(bound), true) = (&handler.bound, result.is_ok()) {
+                let local = format!(":{}", bound.text);
+                result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+                self.declare_local(&bound.text, &local, Some("ui".to_owned()));
+            }
+            if result.is_ok() {
+                result = self.stmts(&handler.body);
+            }
+            self.locals.pop();
+            let ops = self.end_block();
+            result?;
+            match event.as_str() {
+                "load" => on_load = ops,
+                "run" => on_run = ops,
+                _ => others.push((trigger, ops)),
+            }
+        }
+        if on_load.is_empty() {
+            self.begin_block();
+            let result = self.emit("presentation_set_duration", vec![Arg::Int(999_999)], span);
+            on_load = self.end_block();
+            result?;
+        }
+        self.screen_presentations.push(crate::Presentation {
+            name: format!("uw_{}_{}", self.feature, name.text),
+            flags: Vec::new(),
+            mesh: None,
+            on_load,
+            on_run,
+            others,
+        });
+        Ok(())
     }
 
     /// `var agent.stamina = 100`: the start value written into the spawned agent's slot, clamped.
@@ -1686,10 +1791,38 @@ impl<'a> Ctx<'a> {
     /// A kind of object: the singular of an atlas table operations can name (`troop`, `party`, `item`), or the
     /// subject of the kit's operations (`agent`, `prop_instance`, `player`: `agent_*`, `prop_instance_*`).
     fn is_kind(&self, word: &str) -> bool {
-        self.table_of_kind(word).is_some() || self.loop_op_of_kind(word).is_some() || {
+        self.table_of_kind(word).is_some() || self.loop_op_of_kind(word).is_some() || self.is_vocab_subject(word) || {
             let prefix = format!("{word}_");
             self.atlas.ops.iter().any(|op| op.name.starts_with(&prefix))
         }
+    }
+
+    /// A word the vocabulary uses as an object: some `word.*` entry works on `{object}` (`ui.text` on an
+    /// overlay, `prop.position` on a prop instance). Read from the vocabulary, never a hand list.
+    fn is_vocab_subject(&self, word: &str) -> bool {
+        let prefix = format!("{word}.");
+        self.data.properties.iter().any(|prop| {
+            prop.path.starts_with(&prefix)
+                && [&prop.get, &prop.set, &prop.run, &prop.cond]
+                    .iter()
+                    .any(|steps| steps.iter().any(|step| step.args.iter().any(|arg| arg == "{object}")))
+        })
+    }
+
+    /// The kind of object a kit call gives: a getter of the whole game whose word is a kind
+    /// (`ui.button("7")` makes an overlay, so its value is a `ui`). `None` for a number (`math.random_in_range`).
+    fn call_kind(&self, call: &Call) -> Option<String> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if parts.len() != 2 || self.user_fn(&parts).is_some() {
+            return None;
+        }
+        let hit = self.find_property(&parts, Some(call.args.len()))?;
+        let prop = &self.data.properties[hit.prop];
+        let on_object = prop.get.iter().any(|step| step.args.iter().any(|arg| arg == "{object}"));
+        if !prop.kit || prop.get.is_empty() || on_object || !self.is_vocab_subject(&parts[0]) {
+            return None;
+        }
+        Some(parts[0].clone())
     }
 
     /// The atlas table whose entries are objects of `kind` (`troop` → `troops`).
@@ -1701,19 +1834,33 @@ impl<'a> Ctx<'a> {
     /// The kit's loop over every object of `kind` (`agent` → `try_for_agents`): read from the operation names,
     /// never a hand list.
     fn loop_op_of_kind(&self, kind: &str) -> Option<String> {
+        // `try_for_prop_instances` goes over `prop` objects when the vocabulary calls them `prop` (its words are
+        // `prop.*`): the loop's word is cut back to the vocabulary's word.
         self.atlas.ops.iter().find_map(|op| {
             let plural = op.name.strip_prefix("try_for_")?;
-            (!plural.starts_with("range") && singular(plural) == kind).then(|| op.name.clone())
+            if plural.starts_with("range") {
+                return None;
+            }
+            let one = singular(plural);
+            let fits = one == kind
+                || (one.starts_with(&format!("{kind}_")) && self.is_vocab_subject(kind) && !self.is_vocab_subject(&one));
+            fits.then(|| op.name.clone())
         })
     }
 
     /// The kind of object an expression gives, when the compiler knows it: a kit thing (`party.town_6`) or a
     /// local that holds an object.
     fn expr_kind(&self, e: &Expr) -> Option<String> {
-        let Expr::Path(path) = e else { return None };
+        let path = match e {
+            Expr::Path(path) => path,
+            Expr::Call(call) => return self.call_kind(call),
+            _ => return None,
+        };
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         match parts.as_slice() {
-            [name] => self.local_kind(name),
+            [name] if self.local(name).is_some() => self.local_kind(name),
+            [name] if self.screens.contains_key(&(self.feature.clone(), name.clone())) => Some("presentation".to_owned()),
+            [name] => self.global_kinds.get(&(self.feature.clone(), name.clone())).cloned(),
             [kind, _] if self.record_ref(&parts).is_some() => Some(kind.clone()),
             _ => None,
         }
@@ -1723,8 +1870,17 @@ impl<'a> Ctx<'a> {
     /// (`a` of `for a in agent` → `agent`), so `a.hit_points` finds `agent.hit_points`.
     fn kind_words(&self, object: &[String]) -> Vec<String> {
         if let [name] = object {
-            if let Some(kind) = self.local_kind(name) {
-                return vec![kind];
+            if let Some(local) = self.locals.iter().rev().find_map(|scope| scope.get(name)) {
+                return match &local.kind {
+                    Some(kind) => vec![kind.clone()],
+                    None => object.to_vec(),
+                };
+            }
+            if let Some(kind) = self.global_kinds.get(&(self.feature.clone(), name.clone())) {
+                return vec![kind.clone()];
+            }
+            if self.screens.contains_key(&(self.feature.clone(), name.clone())) {
+                return vec!["presentation".to_owned()];
             }
         }
         object.to_vec()
@@ -1852,6 +2008,29 @@ impl<'a> Ctx<'a> {
         Arg::Name(reg)
     }
 
+    /// A position written `(x, y)` or `(x, y, z)` (UW numbers): one of the compiler's position registers, filled
+    /// with the kit's position operations at fixed point 1000, so `(0.5, 0.25)` is half across and a quarter up
+    /// on screen, or metres in a scene.
+    fn position_value(&mut self, e: &Expr, span: Span) -> Result<Arg, Error> {
+        let Expr::Tuple { items, .. } = e else {
+            return Err(self.error(e.span(), "a position is written `(x, y)` or `(x, y, z)`"));
+        };
+        if !(2..=3).contains(&items.len()) {
+            return Err(self.error(e.span(), "a position is written `(x, y)` or `(x, y, z)`"));
+        }
+        let mut values = Vec::with_capacity(items.len());
+        for item in items {
+            values.push(self.expr(item)?);
+        }
+        let pos = self.pos_reg();
+        self.emit("init_position", vec![pos.clone()], span)?;
+        self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
+        for (axis, value) in ["x", "y", "z"].iter().zip(values) {
+            self.emit(&format!("position_set_{axis}"), vec![pos.clone(), value], span)?;
+        }
+        Ok(pos)
+    }
+
     /// A string register for a text value. The registers are the compiler's own (CORE-v0 §4); they rotate
     /// over `s60..s67`.
     fn str_reg(&mut self) -> Arg {
@@ -1900,6 +2079,15 @@ impl<'a> Ctx<'a> {
             if let (Some(local), Some(_)) = (self.local(name), self.local_kind(name)) {
                 // An object (`a` of `for a in agent`): the engine's id, as it is.
                 return Ok(Scaled::Engine(Arg::Local(local)));
+            }
+            if self.local(name).is_none() {
+                let key = (self.feature.clone(), name.clone());
+                if self.global_kinds.contains_key(&key) {
+                    return Ok(Scaled::Engine(Arg::Global(Self::global_for(&self.feature, name))));
+                }
+                if let Some(id) = self.screens.get(&key) {
+                    return Ok(Scaled::Engine(Arg::Name(id.clone())));
+                }
             }
         }
         if let Some(var) = self.var_target(&parts) {
@@ -2014,13 +2202,14 @@ impl<'a> Ctx<'a> {
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
         }
+        let makes_object = self.call_kind(call).is_some();
         let (prop, args) = self.resolve_call(call)?;
         let object = Some(&call.callee);
         if !prop.get.is_empty() {
             let dest = self.dest_for(&prop);
             let subst = Subst { object, value: Some(dest.clone()), args };
             self.emit_steps(&prop.get, &subst, call.span)?;
-            if prop.unit.as_deref() == Some("int") {
+            if prop.unit.as_deref() == Some("int") && !makes_object {
                 self.emit("val_mul", vec![dest.clone(), Arg::Int(1000)], call.span)?;
             }
             return Ok(dest);
@@ -2332,6 +2521,7 @@ impl<'a> Ctx<'a> {
                 // A kit action's parameter takes the engine's own value: an id as it is, a number in
                 // whole units, a text through a string register (CORE-v0 §4).
                 let value = match (kit::param_unit(&name), arg) {
+                    ("position", other) => self.position_value(other, span)?,
                     ("text", other) => {
                         let value = self.expr(other)?;
                         self.unit_value(value, Some("text"), span)?

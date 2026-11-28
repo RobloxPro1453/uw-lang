@@ -240,6 +240,9 @@ impl<'a> Parser<'a> {
                 "on" => return self.on_item(),
                 "while" => return self.while_item(),
                 "every" => return self.every_item(),
+                "screen" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
+                    return self.screen_item()
+                }
                 "otherwise" => {
                     self.error(t.span, "`otherwise` must follow the block of a `while`");
                     return Err(());
@@ -270,6 +273,33 @@ impl<'a> Parser<'a> {
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(event.span);
         Ok(Item::On { event, bound, when, body, span: join(start, end) })
+    }
+
+    /// `screen NAME { (on EVENT (NAME)? { … })* }`: a presentation; its events are the kit's
+    /// `ti_on_presentation_<event>` (load, run, event_state_change, mouse_press, mouse_enter_leave).
+    fn screen_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let name = self.ident("the screen's name")?;
+        self.expect(Tok::LBrace, "'{'")?;
+        let mut handlers = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                break;
+            }
+            if !self.at_word("on") {
+                self.expected("`on <event> { … }` or '}' (a screen holds its events)");
+                return Err(());
+            }
+            let Item::On { event, bound, when, body, span } = self.on_item()? else { return Err(()) };
+            if let Some(when) = when {
+                self.error(when.span(), "a screen event takes no `when`: test inside its block");
+                return Err(());
+            }
+            handlers.push(ast::ScreenOn { event, bound, body, span });
+        }
+        let close = self.expect(Tok::RBrace, "'}'")?;
+        Ok(Item::Screen { name, handlers, span: join(start, close.span) })
     }
 
     /// `every <duration> { … }`

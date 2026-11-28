@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Screens: `screen NAME { on load { … } on event_state_change(o) { … } }` builds a presentation from the kit's own parts (`ui.button`, `ui.text`, `ui.number_box`, …) and events; `NAME.start()` opens it. Objects made by kit calls keep their kind (`b.text`, `b.position = (x, y)`); `var b: ui` holds one.
+- Positions are written `(x, y)` or `(x, y, z)` wherever the kit takes one.
+- Easy names: `overlay_set_position` is `ui.position` (was `pos.overlay_set`), `overlay_animate_to_position` is `ui.animate_to_position`.
+
 - Lists: `var cells: list[64]`, `var troop.notes: list[8]`, `cells[i]`, `cells.length`, `for x in cells`; stored in saved slots kept in `slots.lock`, with out-of-range indexes guarded.
 - Kit functions that produce a result are values (`math.random_in_range(1, 100)`), not only statements.
 

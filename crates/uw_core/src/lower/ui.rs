@@ -334,14 +334,19 @@ impl Ctx<'_> {
             mesh: None,
             on_load,
             on_run,
+            others: Vec::new(),
         };
         let prsnt = Arg::Name(format!("prsnt_{HUD}"));
-        let keep_up = vec![
-            op("try_begin", vec![]),
-            Op { name: "is_presentation_active".to_owned(), args: vec![prsnt.clone()], neg: true, this_or_next: false },
-            op("start_presentation", vec![prsnt]),
-            op("try_end", vec![]),
-        ];
+        let not_active =
+            |id: Arg| Op { name: "is_presentation_active".to_owned(), args: vec![id], neg: true, this_or_next: false };
+        let mut keep_up = vec![op("try_begin", vec![]), not_active(prsnt.clone())];
+        // The engine shows one presentation at a time: while one of the modder's screens is up, the HUD waits
+        // (starting it would close the screen) and comes back the frame after the screen closes.
+        for id in self.screens.values() {
+            keep_up.push(not_active(Arg::Name(id.clone())));
+        }
+        keep_up.push(op("start_presentation", vec![prsnt]));
+        keep_up.push(op("try_end", vec![]));
         Some((presentation, keep_up))
     }
 }

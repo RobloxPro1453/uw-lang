@@ -391,7 +391,7 @@ const SUBJECTS: [(&str, &str); 38] = [
 ];
 
 /// Parameter name → subject type ( §2 "subject types"; kit names from the header).
-const PARAM_TYPES: [(&str, &str); 31] = [
+const PARAM_TYPES: [(&str, &str); 32] = [
     ("agent_id", "agent"),
     ("agent_no", "agent"),
     ("party_id", "party"),
@@ -414,6 +414,7 @@ const PARAM_TYPES: [(&str, &str); 31] = [
     ("pos_no", "pos"),
     ("team_id", "team"),
     ("team_no", "team"),
+    ("overlay_id", "ui"),
     ("skill_id", "skill"),
     ("skill_no", "skill"),
     ("mission_template_id", "mission"),
