@@ -74,7 +74,9 @@ Kural: yalnız slot/tetik/id/yazmaç üreten şey derleyicide, geri kalanı UW i
   - [ ] **Büyük sınav: Excel** (2026-11-28: `features/sheet.uw` derlendi, U tuşuyla sahnede açılır; oyunda denenecek;
     menüden açma ve metin hücreleri dilim 4-5 ile) (dilim 2+3+4): hücre ızgarası, sayı gir, satır/sütun toplamı, kayıtta kalır.
 - [ ] **D6** `event`/`emit` + `screen` (ekran başına presentation) + bir ayar ekranının M3 çevirisi.
-- [ ] **D7** `class` + `import` (`main.uw` + konu dosyaları).
+- [ ] **D7** `class` + `import` (`main.uw` + konu dosyaları). Sahibinin fikri (2026-11-28, `NOTLAR.md`): klasörleri modcu
+  düzenler, `import sistemler.stamina` zincirlenir, tekrar zararsız; bugünkü "her dosya kendiliğinden etkin" modeli değişmeli.
+  Önce: alt klasör dosyaları sessizce atlanıyor (hata, DEVIR 0).
 - [ ] **D8a (öne alındı, 2026-11-22, sahibi kararı Claude'a bıraktı):** Native'in salt-okunur UW görünümü, D5'ten önce.
   Neden: modcu yazmadan önce Native'de ne olduğunu ve bağları görür (sahibinin "körlemesine yazmasın" isteği); salt-okunur
   olduğu için veri kaybı riski yok; `uw_decomp` + `uw graph` hazır, yalnız yeni dile bağlanır; D4b'de adla başvuru

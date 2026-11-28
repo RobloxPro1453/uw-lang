@@ -72,6 +72,10 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
+- **Alt klasördeki dosyalar derlenmiyor (2026-11-28).** `features/sistemler/stamina.uw` gibi bir dosya uyarısız atlanır;
+  şimdilik bütün dosyalar doğrudan `features/` içinde olmalı. Düzeltme `import` tasarımıyla (DEVIR 0).
+- **Sınav tuşları oyunla çakışabilir** (sahibi: P). Çakışırsa sınav dosyasındaki `key.pressed(…)` harfini değiştir.
+
 - **Yeni dil: sabit içine yazılmış süre ifadede kullanılamıyor (düşük).** `const REST = 2 seconds` tanımlayıp
   `mission.time + REST` yazmak yerine `2 seconds` doğrudan yazılıyor; `const` süre genişlemesi D5'te kontrol edilecek.
 - Dil tarafında ders: `while` blokları arası sıra dosya adına bağlı; belgede açıkça söylenmeli.

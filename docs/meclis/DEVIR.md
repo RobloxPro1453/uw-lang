@@ -40,6 +40,18 @@ duraklatma menüsünü açmadan yalnız ekranı kapatıp kapatmadığı (`ti_esc
 
 ## Sıradaki (önem sırasıyla)
 
+0. **HATA (veri kaybı türü, önce bu):** `crates/uw_cli/src/core_build.rs` yalnız `features/` klasörünün kendisini okuyor;
+   alt klasördeki `.uw` dosyası **hiçbir uyarı vermeden derlenmiyor** (CORE-v0 `features/**` diyor). En az: alt klasörde
+   dosya varsa hata ver. Asıl çözüm aşağıdaki `import` tasarımıyla birlikte.
+0b. **`import` ve dosya modeli (sahibinin fikri, `NOTLAR.md` 2026-11-28; nihai değil, tartılacak):** dosyalar kütüphane gibi;
+   modcu klasörünü kendi düzenler (`sistemler/stamina.uw`); `import sistemler.stamina` zincirlenir, tekrar eden import
+   zararsız. Bugün her dosya kendiliğinden etkin ve `main.uw` hiçbir şeyi kullanmıyor. Ad alanı (`stamina.MAX`) klasör
+   yoluna göre olmalı. Kısa meclis: import edilmeyen dosya ne olur (hata mı, etkisiz mi), etkinlik `import` ile mi gelir.
+0c. **Sınavlar kütüphane gibi yazılsın:** `stealth.uw` bugün "her görevde, oyuncu ve düşmanlar için" sabit. Doğrusu:
+   `fn sees(watcher: agent, target: agent)` gibi işlevler; ne zaman/kim için kullanılacağına modcunun senaryosu karar verir
+   (gizlice girilen sahne, yoldaşlarla saklambaç). Bugün dilde yapılabiliyor (değişken + `if` + `on mission.*` koşulu,
+   `game.current_scene`); eksik: yoldaşla konuşma için diyalog yazımı çekirdek dilde yok (VN sınavıyla birlikte).
+
 1. **Sahibinin deney sonuçlarını işle** (CHECKUP): Esc, arka plan, X, sıralama, Excel kaydı, telefon, envanter.
    Bir şey çalışmazsa kök nedeni derleyicide bul (sınavı yamama).
 2. **Metin değeri (dilim 4) — önce karar:** ölçüm: Native `module_*.py` s0..s67'nin neredeyse hepsini kullanıyor (yalnız
