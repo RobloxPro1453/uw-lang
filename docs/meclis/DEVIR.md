@@ -5,6 +5,28 @@
 > değil derleyiciyi fixliyoruz" — bir sınav programı eksik gösterirse eksik dile **genel kural** olarak eklenir, sınava
 > özel kod yazılmaz. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0, `cekirdek/KARAR.md`).
 
+## ÖNCE: BÜYÜK MECLİS — v1'e kadar uzun yol haritası (sahibinin isteği, 2026-11-29)
+
+Yeni oturumda "merhaba"dan sonra (kurulum tamam, durum kısa) **ilk iş budur**; başka işe başlanmaz. Sahibi bütün kalan limiti
+bu meclise verdi: **kısa tutma, kendini kısıtlama.**
+
+- **Ne:** `docs/ROADMAP.md`'yi UW v1'e (dilin tamamlandığı nokta, %100) kadar **uzun ve ayrıntılı** bir yol olarak yeniden
+  yaz. 2-3 madde değil; duraklar (A, B, C …) projenin sonuna kadar. Her durak "devrimsel" ve yapılmaya değer olsun.
+- **Her durakta:** amaç (tek cümle) · neden şimdi · **alt başlıklar ve küçük adımlar** (yalnız "dile X ekle" değil; X'in
+  tasarımı, sözdizimi, derleyici işi, testleri, belgesi, sınav programı, kayıt uyumu ayrı ayrı) · bağımlılıklar · bitti ölçüsü
+  (**oyunda çalışan sınavlar + testler**; yalnız derlenmek bitti sayılmaz) · bilerek yapılmayanlar · durak sonu **ayrıntılı tarama**
+  (oyun + kod + belge; sahibinin kuralı).
+- **Biçim de meclisin işi:** yol haritası nasıl yazılır, ne zaman güncellenir, yeni iş nereye yerleşir. Kalıcı kural
+  `.evrim/otonom/KARARNAMELER.md`'ye kararname olarak.
+- **Yarım iş kalmasın:** aşağıdaki "Sıradaki" listesi, `docs/CHECKUP.md` en üstteki sahibinin oyun sonuçları (5 madde),
+  [DENEY] kuyruğu, Qwen kalanları (P4-P6, `cond_not`), krallık araştırması, metin listesi/`fn` metin parametresi ilk
+  duraklara yerleşir.
+- **Girdiler:** `docs/VISION.md` (hedef), `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`, `docs/dil/CORE-v0.md`, ROADMAP'in "SINAV
+  LİSTESİ", `.evrim/otonom/NOTLAR.md` (sahibinin fikirleri: import, koşullu sistemler, tek nesne, canlı değer),
+  `docs/bilgi/maden/` (17 modun kazısı), `uw coverage` çıktısı. Gerekirse `cv council --topic "..."`.
+- **Bitti:** yeni ROADMAP + kararname + HARITA uyumlu, `cargo test --test docs_map -p uw_cli` yeşil, commit + push, sahibine
+  sade Türkçe özet. Ardından meclisin yoluna göre ilk durakla devam.
+
 ## Çalışma düzeni
 
 - Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum

@@ -72,6 +72,22 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
+- **[DENEY SONUCU 2026-11-29, sahibi, yeni oyun, `alex`] İlk gözlemler (süzgeçsiz; sınıflandırma Claude'un tahmini,
+  doğrulanacak):**
+  1. **Praven'de başlamıyor:** isim/stat ekranı ve yüz editörü yine çıkıyor. `main.uw` `start_game_0`'ı "hemen dönerek"
+     atlamayı varsayıyor; çalışmıyor. **Büyük olasılıkla sistemsel** (çekirdek dilde Native akışını kesme/ezme
+     `disable`/`override` yok, `to_patches` "D4b not built" diyor). Kök neden + genel çözüm gerekir.
+  2. **Yarış bayrakları yere oturmuyor** (oyuncunun yüksekliğinde kalıyor). **Mod kodu hatası** (`race.uw`): kitin
+     `position_set_z_to_ground_level`'i (`pos.z_to_ground_level`) kullanılmadı. Dil yapabiliyor.
+  3. **Köy menüsünde "Build a mill" görünmüyor** (500+ altın varken). **Belirsiz:** koşul (`has_mill(global.current_town)`,
+     `$current_town` köyde dolu mu), seçeneğin sona eklenmesi (Native `village` menüsünde 21+ seçenek; motorun menü
+     seçeneği sınırı var mı [HİPOTEZ]) ya da derleme. Derlenmiş `menus.txt` ve oyun içi debug ile bakılacak.
+  4. **"You have been seen" her yerde** (şehirde gezerken, diyalogda bile). **Mod kodu + tasarım:** `stealth.uw` her görevde
+     çalışıyor ve "düşman" diye `not a.is_ally` sayıyor (kasaba halkı da müttefik değil). Dil bunu yapabilir (takım/düşman
+     testi, `when`, sahne koşulu); sahibinin "sistemler koşula bağlı, kütüphane gibi" ilkesine göre yeniden yazılmalı.
+  5. **C (karakter ekranı) ile isim değiştirilebiliyor.** Büyük olasılıkla **Native davranışı** (Warband oyuncu adını oradan
+     değiştirtir), UW'nin değil. Doğrulanmalı; isteniyorsa genel yol: o ekranın davranışını kesmek (kit olanağı var mı araştır).
+  Sahibinin kuralı: bundan sonra **her yol haritası durağından sonra ayrıntılı tarama** (oyun + kod), gerekirse bütün limitle.
 - **Qwen denetimi (2026-11-29) kalan maddeler.** P0 (`or`) ve P1 (`if/else` gövde sızıntısı) düzeltildi, P2/P3 (README
   sayıları, `--help` örneği) yapıldı. Kalanlar: **P4** `kit-meta/aciklama` için kalıcı test: kit imzasındaki fiil ile Türkçe
   `kisa` fiili karşıt mı (`add/remove`, `get/set`, `enable/disable` …), çelişki `cargo test`'i kırsın. **P5** metin sayı
