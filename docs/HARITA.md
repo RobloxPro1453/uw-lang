@@ -14,7 +14,7 @@
 | Belge | Ne | Nasıl güncellenir |
 |---|---|---|
 | `docs/meclis/DEVIR.md` | Şu an neredeyiz, sıradaki 3-4 adım, haftanın tuzakları | Oturum sonunda baştan yazılır, ~50 satır |
-| `docs/ROADMAP.md` | Yalnız güncel sıra (DİL ÇEKİRDEĞİ, MADEN) + öneriler + yapılmayacaklar | Madde işaretlenir; yön değişince eski bölüm arşive |
+| `docs/ROADMAP.md` | v1 yol haritası: duraklar A–O (amaç, adımlar, bitti ölçüsü), açılış/kapanış taraması, MADEN hattı, bekleyen havuz | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
 | `docs/CHECKUP.md` | Bilinen hatalar, sahibinin oyunda deneyecekleri | Kapanan madde silinir |
@@ -24,6 +24,7 @@
 
 | Belge | Ne | Durum |
 |---|---|---|
+| `docs/meclis/v1/` | Büyük Meclis v1 (2026-11-29): `KARAR.md` (dört koltuk, ölçüler, durak sırası, yol haritası biçimi) | **En güncel** yol kararı |
 | `docs/meclis/cekirdek/` | Çekirdek dil meclisi (KOD TURUNCU): `KARAR.md` (kapsatma ilkesi, türlü değerler, tür üzerinden `for`, dilim sırası) + `GUNDEM.md` | **En güncel** dil kararı |
 | `docs/meclis/maden/` | Dil çekirdeği kararı (D0-D9, katmanlar, durum modeli, zaman, arayüz) + dört koltuk + soru | **En güncel**; aşağıdakilerle çelişirse bu geçerli |
 | `docs/dil/CORE-v0.md` | Yeni çekirdek dilin tanımı (`uw_core`) | Canlı; her yeni çekirdek kavramı buraya |
@@ -79,4 +80,5 @@
 | `docs/arsiv/MECLIS_GUNDEMI.md` | İlk meclisin gündemi | — |
 | `docs/arsiv/devir-2026-11.md` | Eski devir notları (üst üste yığılmış) | `docs/meclis/DEVIR.md` |
 | `docs/arsiv/roadmap-2026-11.md` | Eski yönlerin yol haritası (YÖN 2/3, Faz 0-6) | `docs/ROADMAP.md` |
+| `docs/arsiv/roadmap-2026-11-29.md` | D0–D9 dil çekirdeği, eski 11 maddelik sınav listesi, öneriler (Büyük Meclis öncesi) | `docs/ROADMAP.md` |
 | `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları | `docs/PROGRESS.md` |

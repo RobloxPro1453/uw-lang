@@ -1,65 +1,28 @@
-# Devir (`2026-11-29` gece, /loop gözetimsiz)
+# Devir (`2026-11-29` gece, Büyük Meclis v1 bitti)
 
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. **Sahibinin sözü (2026-11-28):** "testleri
 > değil derleyiciyi fixliyoruz" — bir sınav programı eksik gösterirse eksik dile **genel kural** olarak eklenir, sınava
 > özel kod yazılmaz. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0, `cekirdek/KARAR.md`).
 
-## ÖNCE: BÜYÜK MECLİS — v1'e kadar uzun yol haritası (sahibinin isteği, 2026-11-29)
+## Şimdi: ⏵ A durağı — Saha gerçeği (`docs/ROADMAP.md` > A)
 
-Yeni oturumda "merhaba"dan sonra (kurulum tamam, durum kısa) **ilk iş budur**; başka işe başlanmaz. Sahibi bütün kalan limiti
-bu meclise verdi: **kısa tutma, kendini kısıtlama.**
+Büyük Meclis (`docs/meclis/v1/KARAR.md`) v1'e kadar 15 durak çıkardı (A–O); biçim kuralı kararnamede ("Yol haritası
+biçimi"). Etkin durak **A**: yeni dil yapısı yok; oyunda bekleyen her şey kapansın.
 
-- **Ne:** `docs/ROADMAP.md`'yi UW v1'e (dilin tamamlandığı nokta, %100) kadar **uzun ve ayrıntılı** bir yol olarak yeniden
-  yaz. 2-3 madde değil; duraklar (A, B, C …) projenin sonuna kadar. Her durak "devrimsel" ve yapılmaya değer olsun.
-- **Her durakta:** amaç (tek cümle) · neden şimdi · **alt başlıklar ve küçük adımlar** (yalnız "dile X ekle" değil; X'in
-  tasarımı, sözdizimi, derleyici işi, testleri, belgesi, sınav programı, kayıt uyumu ayrı ayrı) · bağımlılıklar · bitti ölçüsü
-  (**oyunda çalışan sınavlar + testler**; yalnız derlenmek bitti sayılmaz) · bilerek yapılmayanlar · durak sonu **ayrıntılı tarama**
-  (oyun + kod + belge; sahibinin kuralı).
-- **Biçim de meclisin işi:** yol haritası nasıl yazılır, ne zaman güncellenir, yeni iş nereye yerleşir. Kalıcı kural
-  `.evrim/otonom/KARARNAMELER.md`'ye kararname olarak.
-- **Yarım iş kalmasın:** aşağıdaki "Sıradaki" listesi, `docs/CHECKUP.md` en üstteki sahibinin oyun sonuçları (5 madde),
-  [DENEY] kuyruğu, Qwen kalanları (P4-P6, `cond_not`), krallık araştırması, metin listesi/`fn` metin parametresi ilk
-  duraklara yerleşir.
-- **Girdiler:** `docs/VISION.md` (hedef), `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`, `docs/dil/CORE-v0.md`, ROADMAP'in "SINAV
-  LİSTESİ", `.evrim/otonom/NOTLAR.md` (sahibinin fikirleri: import, koşullu sistemler, tek nesne, canlı değer),
-  `docs/bilgi/maden/` (17 modun kazısı), `uw coverage` çıktısı. Gerekirse `cv council --topic "..."`.
-- **Bitti:** yeni ROADMAP + kararname + HARITA uyumlu, `cargo test --test docs_map -p uw_cli` yeşil, commit + push, sahibine
-  sade Türkçe özet. Ardından meclisin yoluna göre ilk durakla devam.
+1. **Açılış taraması** (ROADMAP başındaki 4 madde) → sonra adımlar sırayla.
+2. **A1** başlangıç + C ekranında ad: tek kök hipotezi (motor yaratmayı "bitmemiş" sayıyor); önce derlem (17 mod), sonra deney.
+3. **A3** değirmen: ilk şüpheli derleyici — menü koşulunda `and` + kullanıcı `fn` (`has_mill(…) == 0`), `or` hatasının ailesi.
+4. **A2** bayrak (`pos.z_to_ground_level`), **A4** gizlilik kütüphane (`fn sees`) — mod kodu.
+5. **A5** bütün [DENEY] maddeleri tek sıralı deney turu sayfası (CHECKUP); **A6** `uw log` (rgl_log → UW satırı); **A7** Qwen P4–P6, `cond_not`, `const` süre.
 
 ## Çalışma düzeni
 
-- Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum
-  (bu gece 600k'ya çıktı: tek pencerede çok iş için katlanıldı, sonraki oturum taze başlasın).
+- Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum.
 - PATH'teki `uw` kendini günceller; sahibine `cargo install` söyleme. Atlas 2026-11-29'da yeniden döküldü (`globals` alanı).
-
-## Bu gece dile girenler (hepsi testli, gerçek kitle derlendi, push edildi)
-
-| Yapı | Örnek |
-|---|---|
-| Metin değişkeni | `var title: text = "…"`, `log += ", x"`, `if log == ""` (gizli birlik adı) |
-| import | `import sistemler.stamina`; `main.uw` import ederse yalnız zincir derlenir |
-| Menü | `menu m { text = "…{n}" on enter {…} option id "…" when c {…} }`, `extend menu.camp {…}`, `m.jump()` |
-| Kit globali / slotu / betiği | `global.current_town`, `t.occupation`, `script.give_center_to_faction(a, b)` |
-| Konum adı | `let p = player.agent.position`, `pos.move_y(p, 300)`, `p.x` |
-| Diyalog | `talk start -> lord_start "…" when c {…}`, `reply …` (Native satırlarının önüne) |
-| Yeni kayıt | `new troop x like swadian_recruit { name "X" }` (gövde = kitin kayıt düzeni, `uw_check` denetler) |
-| Sahne nesnesi olayı | `on scene_prop.x.destroy(p: prop) {…}` (kaydın kendi tetiklerine) |
-| Kayıt uyumu | `quick_strings.lock`, `variables.lock`, `slots.lock` > `[new_<tablo>]` (sona eklenenler tek sayaç) |
-
-## Sıradaki (önem sırasıyla)
-
-1. **Sahibinin oyun denemeleri** (`docs/CHECKUP.md` > Bilinen hatalar üstteki [DENEY] satırları): telefon (düzeldi mi),
-   notes, camp, mill, cinema, race, story, friend, guards, tree. Çalışmayanın kök nedeni derleyicide aranır.
-2. **Qwen kalanları** (CHECKUP en üst): P4 açıklama denetim testi, P5 metin yazmacı ifade başına, P6 mantık altın
-   testleri iki ön yüzde, `cond_not` gözden geçirme.
-3. **Yeni krallık sınavı** (ROADMAP son madde): `new faction/troop/town` + `script.*` artık var; ama Native krallık
-   aralıkları (`kingdoms_begin..end`, `centers_begin..end`) ve onlarca faction/town slotu gerekiyor. Önce araştırma
-   (Native'in `game_start`'ında krallık kurulumu), sonra sınav; oyunda doğrulanmadan bitti sayılmaz.
-4. Metin listesi (`list[N] of text`), `fn` metin parametresi/sonucu; `object.field: text`.
-5. `kit-meta/aciklama` daha çok kullanılsın (`uw words`, editör ipucu); `player.X` önerisi `agent.X` yazıyor.
-6. Kit globali/slotu tür bilgisi taşımıyor (motor değeri): nesne mi sayı mı belirsiz; `lang_value` ölçek kuralı
-   (aritmetik, `return`, UW değişkeni, metin) şimdilik yeterli, tür ipucu (`global.x: party`) düşünülebilir.
+- Ölçüler (2026-11-29, komuttan): `uw coverage` 1013/1060 (%95,6); `uw view` 9035/85308 (%10,6); sınav 1/11 oyunda.
+- Çalışma ağacında sahibine ait commit'lenmemiş dosyalar var (`examples/alex/main.uw`, `features/goldcounter.uw`,
+  `uwlang_icons/`): dokunma, sahibine sor.
 
 ## Haftanın Tuzakları
 
@@ -72,3 +35,5 @@ bu meclise verdi: **kısa tutma, kendini kısıtlama.**
 - Std dosyası her derlemeye girer; kullanılmayan fonksiyon atılır, kitin kuramadığı std fonksiyonu yalnız çağrılırsa hata.
 - PowerShell here-string ile Rust düzenlerken satır sonu kaybolabiliyor (bir kez `///` yorumu koda yapıştı): derle, bak.
 - Warband `.sav` uyumu için `slots.lock` numaraları asla küçülmez; liste blokları yalnız boş slota büyür.
+- `cv council` bu makinede dış motor bulamıyor (CLI yok, DeepSeek bakiyesi yok) ve `.evrim/otonom/MECLIS.md`'yi ezer;
+  meclis koltukları Claude ile yazılır.
