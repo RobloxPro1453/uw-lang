@@ -47,6 +47,12 @@ dayanır. F–I okumayı, Native'i proje olarak, motorun kalanını ve boş taba
 - Tasarım donmuştur: durak içinde yeni dil yapısı gerekirse önce `DIL_V1.md`'ye meclisle (mimar + risk + kırmızı takım)
   satır eklenir, sonra kod.
 
+### İki durakta geçen işler (denetim E6): **ilk geçen durak sahibidir**, sonraki "kullan/doğrula" demektir
+hardwired eksikleri A0.7 (E1 kullanır) · şema `default` C5.2 (E1 kullanır) · `aspects.toml` A0.9 (C4.2 genişletir) ·
+`s68+` deneyi A6 (E5 sonucu uygular) · W1–W4 deneyleri A6 (D8 yalnız D-sınavlarını oynar) · Deney 13/B1.8 A6 (B2.8 uygular) ·
+`triggers.lock` kararı A6 Deney 8 (M-D1 yalnız uygular). `$uw_save_schema` B3.9'da girer. Alex gerileme seti: C1.1/C2.4
+`examples/alex`'i kırarsa göç `examples/c2_alex/` kopyasında yapılır; sahibinin `examples/alex`'i onayı olmadan değişmez.
+
 ### Durak açılış taraması (her durağın ilk işi)
 
 1. Önceki durağın bulgularını oku; bu durağa düşenleri adım olarak ekle.
@@ -175,7 +181,7 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 
 **A3 Yarış bayrakları yere otursun:** [ ] A3.1 `features/race.uw` bayrak konumu `pos.z_to_ground_level` ile (derleyici değişmez; dosya sahibin onayıyla). [ ] A3.2 `docs/UW_KILAVUZU.md` konum bölümüne "nesneyi yere indir" örneği.
 **A4 Değirmen:** [ ] A4.1 A1.1 aracı çalışınca sahibin alex'ine bir kez oyunda bak: `--debug` satırı altın 400 olduğunu gösterir (beklenen) → düzeltme `mill.uw` 500 → 300/400 (sınav kendi ön koşulunu kurar, E2/8 §2) ya da `main.uw` başlangıç altını 500+.
-      [ ] A4.2 Seçenek yine yoksa (altın yeterken): Native `village` menüsünde 21+ seçenek sınırı [HİPOTEZ] — derlemde en çok seçenekli menü ve motor sınırı tek deney (A6 #17); `$current_town` köyde dolu mu (`uw explain`).
+      [ ] A4.2 Seçenek yine yoksa (altın yeterken): Native `village` menüsünde 21+ seçenek sınırı [HİPOTEZ] — derlemde en çok seçenekli menü ve motor sınırı tek deney (A6 #19); `$current_town` köyde dolu mu (`uw explain`).
       [ ] A4.3 Test: golden `menu_option_fn_cond` (koşul `and` + kullanıcı `fn`, bugünkü doğru çıktıyı sabitler; hatayı DEĞİL doğruluğu kanıtlar).
 **A5 Gizlilik kütüphane gibi:** [ ] A5.1 `stealth.uw` → `lib/sight.uw` `fn sees(watcher, target) -> number` (mesafe, görüş hattı, eğilme; düşman = kit takım kelimeleri, `not is_ally` değil), sistem kendiliğinden çalışmaz.
       [ ] A5.2 Kullanım örneği bugünkü dille: yalnız `mission_template` koşulunda `if` ile (koşullu sistem `when` C'de). [ ] A5.3 Sınav A-4.
@@ -304,7 +310,7 @@ yalnız döngü), U4 (`break`/`continue`/erken `return`), U9 (bellek), U12 (kapa
       `try_begin` zinciri ile üretilir). Test: golden `fn_value_*`.
 - [ ] **B3.7 İşleçler.** `%`, `&`, `|`, `^`, `<<`, `>>` (Raw işlenen, Raw sonuç; derlemede katlanır); `a < b < c` zincir karşılaştırma `parse.rs:861` civarında **hata** (bugün sessizce `(a<b)<c`); E-metin "write `a < b and b < c`". Test: golden `ops_bit`, `error_chain_cmp`.
 - [ ] **B3.8 Toplama ifadeleri.** `lower/agg.rs` (yeni): `count|any|all v in S where c`, `sum|min|max e for v in S [where c]` → geçici sayaç + `for … where`; `any/all` `break`'li; boş küme `min/max` = `none`/0 + günlük. Test: `uw_sim` (boş küme, `any` erken çıkış), golden `agg_*`.
-- [ ] **B3.9 `migrate` kapılı + U12 kapalı liste.** `$uw_save_schema` global'i (A0'da `variables.lock`'a girdi), `migrate to N { }` ayrıştırılır ama "waits for the old-save experiment (S1)" hatası verir (S1 sonrası açılır: A'nın deney turu). `kit-meta/core/words.toml`'a M4 kelimeleri (`number bool text pos list of class self max migrate to true false none count any all sum min`);
+- [ ] **B3.9 `migrate` kapılı + U12 kapalı liste.** `$uw_save_schema` global'i (B3.9'da `variables.lock`'a girer; M-K3 kullanır), `migrate to N { }` ayrıştırılır ama "waits for the old-save experiment (S1)" hatası verir (S1 sonrası açılır: A'nın deney turu). `kit-meta/core/words.toml`'a M4 kelimeleri (`number bool text pos list of class self max migrate to true false none count any all sum min`);
       `int/record/group/extend(tür)/pub/yesno` eski yazım hatası + öneri (`extend menu` E'nindir, dokunulmaz). Test: `ebnf_words.rs`, golden `error_old_words`.
 
 **B4 — Sınavlar (oyunda; M4 yazımıyla, `_` önekli, `bool`)**
@@ -318,7 +324,7 @@ Her sınav: G (altın) + K (kit derlemesi) + S (`uw_sim` senaryosu; E2/8 §2 kur
 **Kayıt uyumu:** her yeni sütun `slots.lock` biçim 2 `[store]`'a "yalnız büyür" (U13); S1 (derle-değiştir-yükle): B sonunda bir sınavın kaydı alan eklenerek yeniden derlenip yüklenir; `[scale]` kilidi, `[new_troops]` metin koşuları sayılır. `variables.lock`/`quick_strings.lock` yalnız büyür.
 **Riskler:** (1) 32-bit taşma → O1. (2) Gizli asker adı kayıtta kalmıyor → B2.8 sonucu; B-1 maddesi düşer. (3) `uwstore` boyu → Deney 13. (4) `call_script` yazmaç numarası → B-fnv. (5) `pos` dönüş kaybı → O2. (6) Eski `while` 8 yer → B3.2/C2.4 sıralaması.
 **Bitti ölçüsü:** `cargo test --workspace` yeşil; `cargo test -p uw_core --test golden` vaka sayısı komuttan; `uw coverage` ulaşılabilir işlem ≥ A sonundaki sayı; B-1…B-4 oyunda x/4 (hedef 4/4); `grep -rn "Scaled\|_id\"\|ends_with(\"_no\")" crates/uw_core/src/lower` = 0.
-**Bilerek yapılmayan:** `class` (C), `wait`/akış (D), `if`-ifadesi (`let x = if a {1} else {2}`), `assert`, `in` üyelik, adlı kümeler `const a .. b` (E, `K8`), kalıtım, demet listesi, `str` slotu (motor yok). **İş tahmini:** 7 oturum (B1: 1,5; B2: 2,5; B3: 2; B4+deneyler: 1).
+**Bilerek yapılmayan:** `class` (C), `wait`/akış (D), `assert`, adlı kümeler `const a .. b` (E12) — **`if`-ifadesi, `in` üyelik, `enumerate`, alt kayıt literal'i `{ a = b }` B3'te yapılır (DIL_V1 §3, §4.5; denetim E6)**, kalıtım, demet listesi, `str` slotu (motor yok). **İş tahmini:** 7 oturum (B1: 1,5; B2: 2,5; B3: 2; B4+deneyler: 1).
 
 ---
 
@@ -339,7 +345,7 @@ M4 K6 (`class … max N`, `fn(self)`, kalıtım yok), K7 (alan `var troop.x`, y�
 - [ ] **C1.3 Görünürlük `_` (K12) + kütüphane dosyası kuralı.** `_x` dışarıdan erişimi hata; **kural:** `lib/` ve `std/` klasöründeki dosyalar üst düzeyde `on`/`every`/`when`-blok yazamaz (E: "library files do not listen; put the `on` in a `features/` file and call the function"), yalnız `fn`/`const`/`var`/`class`.
       `features/` ve `main.uw` dinleyebilir. Test: golden `error_lib_listens`, `error_private_access`.
 - [ ] **C1.4 Kararlı adlar (eski C5).** [İDDİA] testi: bir dosya yeniden adlandırılmadan taşınmaz; aynı modül yolu → aynı betik/tetik adı; modül yolu değişirse `[new_troops]`/`[store]` anahtarları değişeceğinden `uw rename` ister (U13). Test: `crates/uw_cli/tests/golden` `module_move_needs_rename`.
-- [ ] **C1.5 `std/` dizin kuralı.** Repo kökünde `std/*.uw` (UW ile yazılmış), `uw` ikilisine `include_str!` ile gömülü (`crates/uw_cli/build.rs` ya da `core_build.rs`); `import std.ui` çözümü gömülüden; proje kendi `std/` klasörü açarsa ad çakışma hatası; std dosyası da C1.3 kütüphane kuralına tabi.
+- [ ] **C1.5 `std/` dizin kuralı.** `crates/uw_core/std/*.uw` (DIL_V1 §9; K bu dizini kullanır, ikinci kez kurmaz) (UW ile yazılmış), `uw` ikilisine `include_str!` ile gömülü (`crates/uw_cli/build.rs` ya da `core_build.rs`); `import std.ui` çözümü gömülüden; proje kendi `std/` klasörü açarsa ad çakışma hatası; std dosyası da C1.3 kütüphane kuralına tabi.
       Derleyici Rust'unda std'ye özel kelime yok. Test: `imports.rs` `std_import`, `std_shadow_error`; `docs/HARITA.md`'ye `std/` satırı (docs_map testi).
 
 **C2 — `when` (koşullu sistem)**
@@ -383,7 +389,7 @@ Her sınavın G/K/S üçü sahibi oyunu açmadan yeşil; `lib/` dosyaları dinle
 **Kayıt uyumu:** `class` sütunları `[store]` (hiç sütun taşınmaz), `var troop.x` `[base]`, metin `uwtext_*` koşuları `[new_troops]`; kayıt literal'i yeni asker/kayıt tablo sonuna (`before` E'de). Taşıma/yeniden adlandırma `uw rename`. **S1:** C-3 kaydı alan eklenerek yeniden derlenip yüklenir.
 **Riskler:** (1) `lib/` dinleme yasağı `import` ile kütüphane etkinleştirmeyi zorlaştırır → C-1 yazımıyla kanıtlanır; olmazsa Deney: `lib` bayrağı isteğe bağlı (yazılmazsa uyarı). (2) `uwstore` sütun taşması → B1.4 `reserved`. (3) Yeni oyunda `class` tarama maliyeti (`_alive` taraması her çağrıda) → **Deney C-perf:** 64 örnek × her kare, kare süresi. (4) `ui` std'ye taşınınca sunum çakışması → C6.1. (5) `uw_syntax` köprüsü kalkınca `override`/`extend menu` yolu eskiye bağımlı kalır → bu yol E'nin işi, C5.3 yalnız `new`.
 **Bitti ölçüsü:** `cargo test --workspace` yeşil; `grep -rn "uw_syntax::" crates/uw_cli/src/core_build.rs` içinde `new` yolu = 0; `grep -n "Item::Ui\|Item::While" crates/uw_core/src` = 0; C-1…C-3 oyunda x/3; aynı `lib/sight.uw` iki bağlamda derleyiciye kelime eklemeden (`words.toml` farkı yalnız M4/U kelimeleri).
-**Bilerek yapılmayan:** paket dağıtımı (başka modun kütüphanesini indirmek: L/N), `pub`, kalıtım, `class … of … where`, `group`/`const` aralık kümeleri (E, K8), `wait`/akış (D), `override`/`before` (E), `migrate` açılışı (S1 sonrası), std'nin geri kalanı (K). **İş tahmini:** 6 oturum (C1: 1; C2: 1; C3-C4: 1,5; C5: 1,5; C6+C7+C8: 1).
+**Bilerek yapılmayan:** paket dağıtımı (başka modun kütüphanesini indirmek: L/N), `pub`, kalıtım, `class … of … where`, `const` aralık kümeleri (E12), `wait`/akış (D), `override`/`before` (E), `migrate` açılışı (S1 sonrası), std'nin geri kalanı (K). **İş tahmini:** 6 oturum (C1: 1; C2: 1; C3-C4: 1,5; C5: 1,5; C6+C7+C8: 1).
 
 ## E — Native'i adla ezmek (`override`, `native()`, `when false`, `game_*`, `native.lock`) ve eski ön yüzü emekli etmek
 
@@ -413,9 +419,9 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
 - K10 `menu/screen/extend/talk/reply/disable` kalkar → `new <yol> [-> yol] [like yol] [before yol]` / `override <yol>`; eski yazım
   hata + tam yeni satır önerisi. K11 boş tabanda eksik `game_*` = boş gövde + uyarı (`required = true` yalnız I1 kanıtıyla).
   K12 hardwired yer tutucu = asgari kayıt (şema `default`), `fill = "kit"` yalnız animasyonlarda. K13 derleme raporu.
-- Krallık/küme (eski E4, `E3/4-sorgu` B3, `E3/3-sorgu`): `group kingdoms: faction` modcunun bildirimi; `base: native`'de kit
-  aralıkları (`kingdoms_begin..end`, `centers_begin..end`) aynı türden önceden bildirilmiş gruptur (`faction.kingdoms`);
-  `new faction.x in kingdoms`, `x in kingdoms`, `for k in kingdoms`. İniş: ardışık kimlikli grup = aralık (`is_between`/`try_for_range`),
+- Krallık/küme (eski E4, `E3/4-sorgu` B3, `E3/3-sorgu`): adlı küme `const kingdoms = kingdoms_begin .. kingdoms_end` ya da `const` liste (M4 K8; `group` kelimesi YOK); `base: native`'de kit
+  aralıkları (`kingdoms_begin..end`, `centers_begin..end`) kitin kendi sabit adlarıyla `const` aralıktır;
+  `new faction.x before kingdoms_end`, `x in kingdoms`, `for k in kingdoms`. İniş: ardışık kimlikli grup = aralık (`is_between`/`try_for_range`),
   ardışık değilse gizli liste → U9(a) `uwstore` (Native askerinde değil). Yeni üyenin aralığa girişi deneyle seçilir (E10).
 
 **Adımlar** (kimlik `E1`…; her adımda test):
@@ -445,16 +451,16 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.
 - **E11** Tablo yayılımı (eski E3): menü/seçenek, diyalog, betik, basit tetik, görev şablonu tetiği, eşya alanı, asker, parti, fraksiyon, sahne nesnesi — aynı genel
   kuralla, tabloya özel Rust yok. Test: tablo başına bir ezme + bir `when false` (uygunsa) kit derlemesi; kapsam tablosu `uw_cli/tests/override_tables.rs` 27 tabloyu sayar.
-- **E12** **Krallık araştırması (eski E4)** + `group`: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
+- **E12** **Krallık araştırması (eski E4)** + `const` aralık kümeleri: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
   (`module_scripts.py`) kurulumunu `docs/bilgi/krallik-araligi.md` belgesine; aralığa üye ekleme yolu üç aday arasında `uw_kitrun` + oyun deneyiyle seçilir
-  (a: `_end` kaydırma, b: sarma ile yeni gizli liste, c: yalnız sona ekleyip `kingdoms` grubunu ardışık yapma). Sonuç yazılıp kod: `group` ayrıştırma + `in kingdoms`
-  inişi. Test: `uw_core/tests/golden/group_*`, `uw_sim` `for k in kingdoms`; kit derlemesi `new faction.x in kingdoms` + `game_start` Native bozulmaz.
+  (a: `_end` kaydırma, b: sarma ile yeni gizli liste, c: yalnız sona ekleyip `kingdoms` kümesini ardışık yapma). Sonuç yazılıp kod: `before <kit_end>` yerleştirme + `x in kingdoms`
+  inişi. Test: `uw_core/tests/golden/const_range_*`, `uw_sim` `for k in kingdoms`; kit derlemesi `new faction.x before kingdoms_end` + `game_start` Native bozulmaz.
 - **E13** Eski sınavlar yeni sözdizimine: `examples/menu_demo` (`override menu`/`change option`/`remove option`) → `override … when false` / `new … before …`; oyunda aynı görünüm
   (E2/3 deney 9), sonra `uw_check` ezme yolu kapatılır. Test: `uw_cli/tests/tmp_menu_demo.rs` yeni biçime çevrilir ve `tmp_` önekinden çıkar.
 - **E14 (son adım: emeklilik, E2/2-derleyici §2.13)** Önce **göç testi** `uw_cli/tests/migrate_locks.rs`: aynı proje eski ön yüzle ve yeni ön yüzle derlenir; `[new_troops]`
   ve `mod` kayıtlarının kilitleri **aynı numarayı** alır (E1/10 (c)5; R9). Sonra sırayla: (1) `core_build.rs:282-295` köprü kalkmış mı (C'de yapıldı, grep ile doğrula); (2) ezme yolu
   `uw_core`'da (E7); (3) `tests/golden` girdileri çekirdeğe çevrilir (`uw_cli/tests/golden.rs`, `structured.rs`, `naming.rs`); (4) yalnız-eskide olanlar envanteri: `area`→std, `attempt/require`→`if`,
-  `save`→`var`, ham işlem/`$global`→kaçış kapısı `ms { }` (H4; H gelmediğinden bu kullanıma sahip örnek varsa o örnek `uw_decomp` ile E sonunda eski yolda **dondurulur**, yeni özellik almaz);
+  `save`→`var`, ham işlem/`$global`→kaçış kapısı `ms { }` (çekirdeği G2, tamamı H2; H gelmediğinden bu kullanıma sahip örnek varsa o örnek `uw_decomp` ile E sonunda eski yolda **dondurulur**, yeni özellik almaz);
   (5) `uw_syntax` ve `uw_lower` çalışma alanından çıkarılır ve silinir **yalnız** `grep -r "uw_syntax::\|uw_lower::" crates` = 0 ise (kalan kullanıcı `uw_decomp`/`roundtrip.rs`/`words.rs` ise
   F/G sonunda "decomp çekirdek sözdizimi" adımına devredilir, DEVIR'e yazılır); (6) `uw_check`'ten yalnız `Patch` IR + şema okuyucu kalır → `crates/uw_patch` (yeni). Test: `cargo build --workspace && cargo test --workspace`, göç testi, `uw coverage` önceki sayıdan düşmez.
 
@@ -484,7 +490,7 @@ hepsinde en az bir ezme golden testi; `grep -rn "Native adı" crates` Rust'ta Na
 `grep -r "uw_syntax::" crates` = 0 ya da kalan kullanıcı listesi DEVIR'de.
 
 **Bilerek yapılmayan.** `wrap`/`disable`/`mezar taşı`; `on game.X -> T`; metin seçici `dialog.x["…"]`; Native'i toptan dosyalara dökmek (G); `uw migrate` kaynak yeniden yazımı;
-`migrate` kelimesi (M4); kaçış kapısı `ms { }` (H4); tabloya özel `override` Rust dalı.
+`migrate` kelimesi (M4); kaçış kapısı `ms { }` (G2/H2); tabloya özel `override` Rust dalı.
 
 **İş tahmini.** ~10–12 oturum (E1–E4: 3; E5–E9: 4; E10–E11: 2–3; E12: 1–2 + oyun; E13–E14: 2). 14 adım.
 
@@ -681,13 +687,13 @@ yer tutucuyla doldurur; Native'in hiçbir betik kuralı (kültür, şehir sahibi
 
 **Neden şimdi / sıra gerekçesi.** 27 tablo `new` ile yazılabilir (C kayıt literal'i) ve H bütün işlem/kanca/ekranı verdi; boş tabanın artık eksik parçası yoktur, yalnız motor ön koşulları kalmıştır. I1 deneyi (kodsuz) **A'nın deney turunda yapılmış sayılır**; I'nın girişi onun sonucudur.
 
-**Giriş koşulu.** **I1 sonucu yazılı:** `docs/bilgi/bos-taban.md` — R1 (eksik `game_*` çökme/yanlış mı; hangi kanca `required = true`), R2 (items hardwired sınırı 17 mi 125 mi), R3 (haritasız/1 düğümlü harita açılıyor mu), R4 (`start` diyalog durumu, `close` sabiti), yer tutucuyla `start_phase_2`/15 diyalog durumu açılışı (I1-b). Yoksa **I başlamaz**, adım I0 olarak oyun turuna eklenir. E (K11–K12 uygulama: `hooks.toml` `required`, hardwired `fill`), E12 `group`, C (U6, U7, U9), H bitti.
+**Giriş koşulu.** **I1 sonucu yazılı:** `docs/bilgi/bos-taban.md` — R1 (eksik `game_*` çökme/yanlış mı; hangi kanca `required = true`), R2 (items hardwired sınırı 17 mi 125 mi), R3 (haritasız/1 düğümlü harita açılıyor mu), R4 (`start` diyalog durumu, `close` sabiti), yer tutucuyla `start_phase_2`/15 diyalog durumu açılışı (I1-b). Yoksa **I başlamaz**, adım I0 olarak oyun turuna eklenir. E (K11–K12 uygulama: `hooks.toml` `required`, hardwired `fill`), E12 `const` aralık kümeleri, C (U6, U7, U9), H bitti.
 
 **Tasarım kararları.**
 - **Taban seçimi:** `uw.toml` `base = "native" | "empty"`; **kayıt açıldıktan sonra değiştirilemez** (kayıt uyumu: tablolar tamamen farklı; değişirse `.lock` varlığı hata, U13). `uw new --empty` iskeleti (E2/4 eksik adım).
 - **Yer tutucu = asgari geçerli kayıt** (M3 K12): `kit-meta/records/*.toml` `default` sütunu (E1'de eklendi) + `hardwired.toml` 61 kayıt; modcu aynı kit adıyla `new troop.player { … }` tanımlarsa yer tutucunun yerine geçer; tanımlamazsa bilgi satırı. Animasyonlar `fill = "kit"` (tek istisna). Native kopyası **değil**.
 - Eksik `game_*` = boş gövde + W2 uyarı (K11), `required = true` olanlar zorunlu; `native()` boş tabanda E6 hatası.
-- **Aralık/küme** (`E3/4-sorgu` B3): boş tabanda `*_begin/_end` yok; `group lords: troop` modcu bildirir; `new troop.x in lords`, `x in lords`, `for l in lords`; iniş aralık ya da gizli liste (`uwstore`, U9a), `slots.lock` sırasıyla çakışırsa liste yoluna düşer (R5 testi). Native tabanda aynı yapı kit aralığıdır (E12).
+- **Aralık/küme** (`E3/4-sorgu` B3): boş tabanda `*_begin/_end` yok; `const lords = [troop.a, troop.b]` (ya da kendi kayıtlarından `const` aralık) modcu bildirir; `new troop.x before …`, `x in lords`, `for l in lords`; iniş aralık ya da gizli liste (`uwstore`, U9a), `slots.lock` sırasıyla çakışırsa liste yoluna düşer (R5 testi). Native tabanda aynı yapı kit aralığıdır (E12).
 - Modcunun ilişkileri = modcunun alanları (`var town.lord: troop`, `var faction.culture: faction`; U9b taban); kayıt gövdesinde şema dışı ad = o `var` alanının başlangıcı (`game.start`'a yazılır). Okunur ad çakışması: modcunun `new` adı atlas takma adından üstün, çakışma bilgi satırı (E3/4 A3).
 - 256 bit yüz kodu ve float harita koordinatı ayrı **literal türleri** (`bits`/`coord`); ×1000 sayı modeline sığmaz (E2/4 R8); şema türü kitten.
 - Tabloya özel kod yok; 27 tablo (atlas, E1/04: "28" sayısı yanlış — belgelerde 27'ye çevrilir, `docs/dil/DIL_TAMAMLAMA_TEFTISI.md` ve `AGENTS.md`'deki "28" ifadesi kitten sayılmış tablo listesine düzeltilir).
@@ -696,10 +702,10 @@ yer tutucuyla doldurur; Native'in hiçbir betik kuralı (kültür, şehir sahibi
 - **I1** I1 sonuçlarını koda bağla: `hooks.toml` `required = true` (deney kanıtı satırıyla), `hardwired.toml` `fill = "kit"` yalnız kanıtlı tablolarda, items sınırı (R2) hardwired'e; `docs/KNOWLEDGE.md`'ye [DENEY]. Test: `uw_decomp/tests/hardwired_t122.rs` genişler, `kit-meta` tutarlılık testi (`required` olanın betiği yazılmamışsa hata).
 - **I2** `base: empty` derleme yolu: `uw_cli/src/core_build.rs` tablo listelerini Native yerine yer tutucu listesiyle kurar (`py/uw_runtime.py` `empty_base(table)`: HW kayıtları şema default'larıyla; silme işlevi yok, Native listesi yüklenmez); `uw new --empty` iskeleti. Test: kit derlemesi — hiçbir şey yazmayan `base: empty` mod, I1 deneyindeki elle kırpık modülle **aynı tablolar**; iki derleme bayt aynı.
 - **I3** Yer tutucu üretimi ve ezme: 61 hardwired kayıt sırasıyla `[new_<tablo>]`'in ilk sıralarında, modcu aynı adla tanımlarsa yerine geçer (`uw_core/src/lower` konum kuralı, tabloya özel Rust yok). Test: golden `empty_hw_*` (troop `player` tanımlı/tanımsız, parti `main_party`), `uw_sim`.
-- **I4** Boş tabanda `game_*` ve `native()`: E10 yer tutucu betikleri; `native()` hatası; W2 raporu. Test: `uw_cli/tests/empty_hooks.rs` (49 betik var, 21 kanallı yazılmamış uyarı listesi).
+- **I4** Boş tabanda `game_*` ve `native()`: E10 yer tutucu betikleri; `native()` hatası; W2 raporu. Test: `uw_cli/tests/empty_hooks.rs` (49 betik var; 30 kanallı kancadan yazılmamışlar uyarı listesinde, 19 kanalsız).
 - **I5** `raw` alanların tiplenmesi tamamlanır (C'de yapılmayan): faction `relations` (`{ faction.x: -1.0 }`), scene `terrain_code`, party `initial_coordinates`, mission_template `spawn_records`/`triggers`, triggers/scripts/strings `raw`. Ölçü: 27 tabloda `ty="raw"` sayısı komut çıktısı (bugün yüksek: scenes 10/11, meshes 11/12, tableau 10/10); her kalan raw alan için "kitten kanıtlı" nedeni. Test: `kit-meta/records` tutarlılık + `uw_cli/tests/records_raw_count.rs`.
 - **I6** 27 tablonun her biri sıfırdan `new` (like'sız): `ref_tag`'siz tablolar (info_pages, postfx_params, skins, dialogs, triggers, simple_triggers; E1/04 d4) dahil; `uw_cli/tests/new_all_tables.rs` 27 satırı sayar; kit derlemesi her tablo için bir kayıt. Mod-yerel Python yardımcıları yerine UW karşılığı (derlem: `LazyFlag`, `default_kingdom_relations` → `const` + liste birleştirme, E1/13 N1/N4) 3 örnekle.
-- **I7** `group` boş tabanda (modcu bildirimi) + 3 kademe × 6 kültür = 18 asker üreten dosya düzeyi `for` (C'de yazıldı) ile birlikte; R5 testi: iki sürüm derle, kimlikler sabit. Test: `golden/group_empty_*`.
+- **I7** Adlı küme boş tabanda (`const` liste/aralık) + 3 kademe × 6 kültür = 18 asker üreten dosya düzeyi `for` (C'de yazıldı) ile birlikte; R5 testi: iki sürüm derle, kimlikler sabit. Test: `golden/const_set_empty_*`.
 - **I8** Dünya ilişkileri ve bağ denetimi: şehir → krallık, lord → krallık/şehir, kültür → asker ağacı; sahipsiz şehir hatası iki yeri gösterir ("lord_aldric ardan'a bağlı ama ardan tanımsız; en yakın: faction.arden"); `uw graph` kayıtlar arası. Test: `uw_cli/tests/world_links.rs`.
 - **I9** Karakter ve parti tanımı: yüz kodu `bits`, `skills = { … }` (bits parçaları ifade), envanter listesi, `new party_template`, `ai_behavior` kitten; lordun haritada dolaşması modcunun kodudur (Native'in `script_npc_decision` kuralı derleyiciye girmez; isterse G'nin dökümünden `import`). Test: golden + kit derlemesi.
 - **I10** Harita ön ayarı: R3 sonucu "1 düğümlü harita açılıyor" → `empty` onu üretir; "açılmıyor" → `empty` ön ayarı Native'in harita dosyasını (motor verisi, kod değil) kopyalar ve tablolar boş; J4 gerçek harita üretimidir (öne çekilmez). `uw new --preset native|empty` ayrı ön ayar listesi (eski I5). Test: `uw_cli/tests/presets.rs`.
@@ -709,7 +715,7 @@ yer tutucuyla doldurur; Native'in hiçbir betik kuralı (kültür, şehir sahibi
 
 **Kayıt uyumu.** `[new_<tablo>]` yer tutucular ilk sıralarda ve kilitli; `base` değişimi hata (yukarıda); yeni sürümde eklenen lord eski kayıtta yok (E1/13 N10; R9) → `migrate` U13 kapsamı M'de; I'da yalnız "yeni üye `slots.lock` sonuna" kuralı test edilir. S1: I10 sonunda `.sav`, I11 sonrası açılır.
 
-**Riskler.** (1) Eksik `game_*`/hardwired yer tutucusu motoru çökertir (I1 sonucu olmadan) → giriş koşulu zorunlu; çökerse o kayıt `fill = "kit"` ya da `required` (K11/K12 kuralı, kanıt satırıyla). (2) `group` aralık ↔ `slots.lock` çatışması (R5) → I7 iki sürüm testi. (3) Haritasız oyun açılmaz (R3) → I10 yedeği. (4) Şema `default`'ları kitten tam okunamaz (E2/4 R6) → okunamayan alan zorunlu alan olur, hata metni alanı söyler; `uw new --from native` taraması 27 tabloyu sayar. (5) Tablo sayısı belgelerde 28 geçiyor → I6/I11 düzeltir. (6) `mission_templates.toml` `spawn_records` tipli değil → I5.
+**Riskler.** (1) Eksik `game_*`/hardwired yer tutucusu motoru çökertir (I1 sonucu olmadan) → giriş koşulu zorunlu; çökerse o kayıt `fill = "kit"` ya da `required` (K11/K12 kuralı, kanıt satırıyla). (2) `const` aralık kümesi ↔ `slots.lock` çatışması (R5) → I7 iki sürüm testi. (3) Haritasız oyun açılmaz (R3) → I10 yedeği. (4) Şema `default`'ları kitten tam okunamaz (E2/4 R6) → okunamayan alan zorunlu alan olur, hata metni alanı söyler; `uw new --from native` taraması 27 tabloyu sayar. (5) Tablo sayısı belgelerde 28 geçiyor → I6/I11 düzeltir. (6) `mission_templates.toml` `spawn_records` tipli değil → I5.
 
 **Bitti ölçüsü.** `uw new --empty && uw build` boş mod oyunda açılıyor (I1 sonucuyla aynı); `new_all_tables` 27/27; `records_raw_count` her raw nedenli; `cargo test --workspace` yeşil; sınav I-1 oyunda (1/1).
 **Bilerek yapılmayan.** Gerçek harita/arazi/ses/model (J); Native lord/ekonomi AI'sını derleyiciye eklemek; `migrate` (M); `native haritası içi boş` dışındaki ön ayarlar.
@@ -785,7 +791,7 @@ std'ye taşınması ve `STD` sabitinin dizin taramasına dönmesi C'ye çekildi 
 
 **Tasarım kararları.**
 - K-K1 `std/` kuralı (E2/7 #17): `crates/uw_core/std/*.uw` **dizin taraması** (`include_dir`/`build.rs` ile gömülür; `lower/mod.rs:224` listesi yok). Std dosyası
-  `import std.<ad>` ile gelir, otomatik içe alma yok; açık `prelude` dosyası (`std/prelude.uw`) isteğe bağlıdır ve **yalnız** `import`/`pub use` satırı taşır.
+  `import std.<ad>` ile gelir, otomatik içe alma yok; açık `prelude` dosyası (`std/prelude.uw`) isteğe bağlıdır ve **yalnız** `import` satırı (`pub` yok, DIL_V1 §9) taşır.
 - K-K2 Derleyici std'yi tanımaz: Rust'ta `std` adı, `ui`, `cooldown`, `bar` kelimesi geçmez; sözleşme testi (O ölçüsü) "Rust'ta Native/mekanik adı = 0" + `tests/kit_vocab.rs`.
 - K-K3 Modcu dosyası std'yi gölgeler: `features/ui.uw` aynı ad = projenin kendisi kazanır (bugünkü davranış korunur; uyarı "std.ui gölgelendi").
 - K-K4 Yalnız-std listesi (E2/7): `cooldown, timer, bar, progress, label, button, list_view, table, slider, checkbox, anchor adları, sprint,
@@ -863,7 +869,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 **Tasarım kararları.**
 - M-K1 `.lock` ailesi: `slots.lock`, `variables.lock`, `quick_strings.lock` (bugün) + `flows.lock` (D), `native.lock` (E), `assets.lock` (J), `slots.lock` kuşakları, `uwstore.lock` (U9 sütun düzeni; A0/C'de doğar), `triggers.lock` (**yalnız Deney M-D1 "basit tetik sırası kayıtta mı" olumluysa**; olumsuzsa yok). Hepsi TOML, yalnız büyür, `.lock` yoksa ama önceki derleme varsa hata, git'ten geri getirme önerisi.
 - M-K2 Kayıt etkisi tablosu = E2/6 §2b'nin 16 satırı; her satır bir **altın test** (`crates/uw_cli/tests/save_effect.rs`, tablo sürücülü).
-- M-K3 `$uw_save_schema` global'i (kilitli, `game_start`'ta yazılır, kitten `$bug_fix_version` deyimiyle birlikte): kayıt hangi kilit sürümünden → `migrate from N { }` (**M-D2'ye bağlı**: kayıtta sürüm görünüyorsa kelime listesine girer U12 + meclis; görünmüyorsa `migrate` yok, `KAYIT KIRAR` raporu yeter — E3/6 sorgu).
+- M-K3 `$uw_save_schema` global'i (kilitli, `game_start`'ta yazılır, kitten `$bug_fix_version` deyimiyle birlikte): kayıt hangi kilit sürümünden → `migrate to N { }` (**M-D2'ye bağlı**: kayıtta sürüm görünüyorsa kelime listesine girer U12 + meclis; görünmüyorsa `migrate` yok, `KAYIT KIRAR` raporu yeter — E3/6 sorgu).
 - M-K4 Belirlenimcilik: aynı girdi → **bayt aynı** çıktı (iki derleme `cmp`); `HashMap` sırası/zaman damgası/mutlak yol çıktıya sızmaz.
 - M-K5 Tick maliyeti (eski D2): her zamanlı kod için çağrı-başı işlem sayısı derleme raporunda (`uw build` "tick: ≈N işlem/kare" statik üst sınır), `uw_sim` ölçer, oyunda `uw log --tick` ölçü ile karşılaştırılır; pahalı döngü uyarısı (`while … max N` büyük).
 - M-K6 Bulanık test: ayrıştırıcı + `.lock` okuyucu + `uw_sim` için `proptest`/`cargo fuzz` (çalışma süresi sınırlı); çökme/panik = hata.
@@ -877,7 +883,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 - M6 Tick raporu (M-K5): `crates/uw_core/src/lower/` içinde çağrı grafiği maliyeti; `uw build` satırı; `uw_sim` işlem sayacı. Test: `uw_sim` senaryosu (`tick_budget.toml`).
 - M7 Bulanık test: `crates/uw_core/fuzz/` hedefleri (`parse`, `lock_toml`); CI kapısı değil, `cargo test --features fuzz-smoke` 10 sn.
 - M8 Ölçek: derlemden 3 gerçek sistem (MADEN M3 çevirisi: ör. bir ticaret, bir lord, bir görev sistemi) tek projede; derleme süresi `uw build --time` ile kaydedilir (sayı komuttan).
-- M9 `migrate` (**yalnız M-D2 olumlu**): `migrate from N { }` ayrıştırıcı + `$uw_save_schema` karşılaştırması + `uw_sim` göç senaryosu; olumsuzsa `[-]`.
+- M9 `migrate` (**yalnız M-D2 olumlu**): `migrate to N { }` ayrıştırıcı + `$uw_save_schema` karşılaştırması + `uw_sim` göç senaryosu; olumsuzsa `[-]`.
 
 **Oyun sınavı** (E2/8 M-1). M-1a: v(A) sürümünde kaydedilen oyun (A-2 yarış listesi + A-3 değirmen günü) v(şimdi) sürümünde açılır, listeler ve değirmen aynı. M-1b: büyük savaş (200 ajan, bütün sınavlar açık) kare hızı `uw log --tick`
 ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata; sayıyı deney belirler, uydurulmaz). M-1c: `.lock` bilerek silinince derleme hata verir.
@@ -924,7 +930,7 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 **Giriş koşulu.** N bitti; açık dilde-eksik bulgu yok; son deney turu için sahibi hazır.
 
 **Tasarım kararları.**
-- O-K1 Dondurma = gramer (`DIL_V1.md` EBNF) + anlam + **kapalı kelime listesi (U12, ≈33 sözcük)** + sürüm numarası `1.0.0` + değişiklik kuralı (geri uyum: yeni kelime = minör, kaldırma = majör; std ayrı sürüm).
+- O-K1 Dondurma = gramer (`DIL_V1.md` EBNF) + anlam + **kapalı kelime listesi (U12, DIL_V1 §2: 54 kelime + 6 birim)** + sürüm numarası `1.0.0` + değişiklik kuralı (geri uyum: yeni kelime = minör, kaldırma = majör; std ayrı sürüm).
 - O-K2 **Kapı ölçüleri** (hepsi komut çıktısı):
 
 | Ölçü | Komut | v1 eşiği |
@@ -934,7 +940,7 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 | Kapalı kelime listesi | `cargo test -p uw_core kit_vocab` | lex/parse = liste |
 | `uw coverage` — **adlandırılan** (kitte adı olan işlem) | `uw coverage --all --json` | 1060/1060 (yazılamayana neden belgeli) |
 | **indirilen** (UW'den kitle derlenen) | `uw coverage` | tüm yazılabilir işlemler derlenir |
-| **altın kanıtlı** (altın test ya da `uw_sim`) | `uw coverage --golden` | rakam raporda; hedef ≥ %90 |
+| **altın kanıtlı** (altın test ya da `uw_sim`) | `uw coverage --golden` | rakam raporda; hedef ≥ 900/1060 (%85; üst tabloyla aynı) |
 | **oyunda kanıtlı** (sınavda geçen) | `uw tries --done` | rakam raporda; bütün sınavların kullandığı işlemler; kalanı "kanıtsız" olarak **dürüst** yazılır |
 
   Dört rakam ayrı ayrı yazılır (adlandırılan ≥ indirilen ≥ altın ≥ oyunda); karıştırılmaz (E2/7 §2C). Rakamları **ezberden değil**, komuttan.

@@ -143,7 +143,8 @@ arg         = [ IDENT "=" ] expr ;             (* adlı argüman *)
 primary     = NUMBER | TEXT | COLOR | "true" | "false" | "none" | IDENT
             | "(" expr ")" | "(" expr "," expr { "," expr } ")"     (* demet *)
             | "[" [ expr { "," expr } ] "]"                         (* derleme zamanı liste *)
-            | duration | rate | start_expr | aggregate | "wait" call ;
+            | "{" rfield { ( ";" | NL ) rfield } "}"                (* alt kayıt literal'i; yalnız kayıt alanı değeri *)
+            | duration | rate | start_expr | aggregate | "wait" call | after_stmt ;
 start_expr  = "start" call ;
 aggregate   = ( "count" | "any" | "all" ) IDENT "in" expr [ "where" expr ]
             | ( "sum" | "min" | "max" ) expr "for" IDENT "in" expr [ "where" expr ] ;
@@ -312,7 +313,7 @@ fn chain() { wait quest_done(q) when q == 3; wait 2 days; emit quest_done(4) }
 - Görev-bağlı durumlar görev bitince iptal ("baştan oynar", VISION); haritadaki akış kayda girer; `flows.lock` kuşağı
   durum yapısı değişince artar, bekleyen eski örnekler yüklemede iptal + günlük.
 - Dinleyici gövdesinde `wait` = adsız akış (`max 1`). Motora değer döndüren kancada `wait` hata.
-- `after D { B }` = akış şekeri (yeniden kurar; dış `let`'leri görür). `every` ayrı yapı kalır.
+- `after D { B }` = akış şekeri (yeniden kurar; dış `let`'leri görür); ifade olarak `flow` değeri döner (`N = after 3 days { … }`): gramerde `after_stmt` hem deyim hem `primary`dir. `every` ayrı yapı kalır.
 
 ## 12. Kayıtlar: `new` ve `override` (U6, U7, M3)
 
@@ -375,6 +376,7 @@ if build.debug { on key.pressed(key.f12) { … } }
   üretir. Yineleme yalnız `const` değerler ve kit aralıkları üstünde; motor işlemi çağıran ifade hata.
 - `const fn`: yalnız sabit ifadeli fn derleme zamanında değerlendirilir. Gövde içinde açılım: `inline for`.
 - Kural koleksiyondan: `const` → üret; motor türü (`troop`, `agent`) gövdede → motor yineler.
+- Derleme zamanı yerleşikleri (kelime değil, fonksiyon adı): `enumerate(l)`, `len(l)`; `.length` aynı anlamda.
 - `build.debug` ve `uw build --define x` derleme bayrakları. Makro ve `comptime` kelimesi yok. Çıktı belirlenimci.
 
 ## 14. `game_*` kancaları (M3 K3–K5, K11)
@@ -397,7 +399,7 @@ if build.debug { on key.pressed(key.f12) { … } }
   `triggers.lock`. `.lock` yoksa ama önceki derleme varsa hata (sessiz yeniden numaralama yok).
 - **Kayıt etkisi raporu** her derlemede: sessiz / uyarı / `KAYIT KIRAR` (tür ya da ölçek değişimi, `uw rename`'siz yeniden
   adlandırma, Native aralığına `before`). `KAYIT KIRAR` varken `uw install` için `--save-break-ok` gerekir.
-- **`migrate to N { }`**: `$uw_save_schema` (A0'da `variables.lock`'a girer) `< N` ise bir kez çalışan kod (Native
+- **`migrate to N { }`**: `$uw_save_schema` (B3.9'da `variables.lock`'a girer) `< N` ise bir kez çalışan kod (Native
   `$bug_fix_version` deyimi, 0 aralıklı basit tetik). `[DENEY S1]` geçene dek kelime ayrıştırılır ama hata verir.
 - Kayıt numaraları: yeniden adlandırma `uw rename` ile kilidi taşır.
 
