@@ -41,9 +41,9 @@ ilk durağı (A0) bunları düzeltir** ve bir daha olmasın diye her durakta ça
 F okumak → G Native'i proje olarak almak → H motorun %100'ü → I sıfırdan dünya → J varlıklar → K std → L editör →
 M sağlamlık → N pilot mod → O v1. (E artık D'den önce: başlangıcı ezmek senin için daha sık lazım.)
 
-## Senden istenen 3 küçük karar (acele yok)
-1. **Değirmen sınavı:** başlangıç altını mı artsın, değirmen fiyatı mı düşsün? (`examples/alex` senin dosyan; dokunmadım.)
-2. **Kısa yazımlar:** `menu camp { … }` ve `talk start -> close "…"` yerine `new menu.camp { … }` ve
+## Senden istenen tek dil kararı (acele yok)
+(Düzeltme: ilk sürümde değirmen fiyatı ve koşma tuşu da soruluyordu; onlar sınav modunun ayarı, dil kararı değil.)
+1. **Kısa yazımlar:** `menu camp { … }` ve `talk start -> close "…"` yerine `new menu.camp { … }` ve
    `new dialog.start -> dialog.close { text = "…" }` yazılacak (meclis "aynı iş için tek yazım" dedi). Uzun gelirse
    kısa yazım geri gelebilir; öneri: önce 3 sınavı yeni yazımla dene, sonra karar ver.
 3. **Koşma tuşu `alt`:** sol Alt mı, sağ Alt mı?

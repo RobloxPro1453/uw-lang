@@ -269,7 +269,7 @@ Var olan türe alan `var troop.x`, yöntem ilk-parametre kuralıyla (`extend`, `
 ## 10. Olaylar ve koşullu sistem
 ```uw
 on mission.agent_hit(victim: agent, attacker: agent) when attacker == player.agent { … }
-on key.pressed(numpad_4) { … }
+on key.pressed(key_numpad_4) { … }
 every 0.5 seconds when sneaking { … }
 when sneaking == 1 { every 0.5 seconds { … }; on mission.agent_killed(a: agent) { … } }
 when mission.template == mission_template.arena_melee_fight { on mission.agent_hit(a: agent) { … } }
@@ -370,7 +370,7 @@ for (i, (rank, lvl)) in enumerate(TIERS) {
     new troop.north_{rank} { name = "North {rank}"; level = lvl
         upgrade_1 = if i + 1 < TIERS.length { troop.north_{TIERS[i + 1].0} } else { none } }
 }
-if build.debug { on key.pressed(key.f12) { … } }
+if build.debug { on key.pressed(key_f12) { … } }
 ```
 - **Madde düzeyinde `for`/`if` her zaman derleme zamanıdır** (fn dışında çalışma zamanı yok): kayıt, seçenek, dinleyici
   üretir. Yineleme yalnız `const` değerler ve kit aralıkları üstünde; motor işlemi çağıran ifade hata.
@@ -488,4 +488,7 @@ Bu bölüm yukarıdaki bölümlerle çelişirse **bu bölüm** geçerlidir.
 | F1 `enumerate` | §13: derleme zamanı yerleşiği (kelime değil). |
 | F2 `raw` alanlar, örnek alan adları | Tiplenmemiş alan (`stacks`, `meshes`, `spawn_records`…) tiplenene dek (I5) yalnız kitin tuple yazımıyla `raw "(…)"` değeri + uyarı. Bu belgedeki ve `SINAVLAR.md`'deki alan adları temsilîdir; geçerli ad yalnız şemadakidir (`uw check` söyler). |
 | F3 boş tabanda kit slot adları | Yalnız içe aktarılan kütüphane (ya da Native betiği) tanımlıyorsa geçerli; yoksa hata "no Native in base empty: `slot_town_lord` is a Native script slot; declare `var party.lord: troop`". |
+| G1 gramerde tanımsız uçlar (2026-11-29 sabah denetimi) | `call` = `(` … `)` ile biten `postfix`; `INT`/`NUMBER`/`TEXT`/`COLOR`/`UNIT` §1'deki sözcük kurallarıdır; `ms_tuple` = `(` kit işlem adı `{ "," expr }` `)` (§18). `stmt_in_hook` parametre alabilir: `"on" IDENT [ "(" bparam { "," bparam } ")" ] block` (`on event_state_change(o)`). B0 EBNF adımı bunları `uw_core` ayrıştırıcısıyla birebir eşler. |
+| G2 `class` örneğini bırakmak | Her `class` örneğinin üretilmiş `free()` yöntemi vardır (kurucu gibi derleyici üretir, kelime değil): `_alive` sütununu sıfırlar; bırakılmış örneğe erişim `--debug`'da `dosya:satır`lı günlük. |
+| G3 nesnesiz kit işlemlerinin adı (`screen.map()`, `screen.return()`) | Açık uç: ad alanı türetme kuralı (`change_screen_*` → `screen.*` gibi) bugün `kit-meta/core`'da veri olarak duruyor; B2'de kural mekanik olarak belgelenir ve her nesnesiz işlemin hem kit adıyla (`change_screen_map()`) hem türetilmiş adıyla yazılabildiği test edilir. Türetilmiş ad yoksa kit adı tek yazımdır. |
 | F4 hardwired zorunluluk | `kit-meta/hardwired.toml`'a `required` sütunu, değerleri Deney I1'den; o güne dek hepsi yer tutucu + bilgi satırı. |

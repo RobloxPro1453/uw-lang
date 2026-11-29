@@ -18,7 +18,10 @@ genel bellek kuralıyla kapatır (U9: `uwstore_*` + `kit-meta/slot_bases.toml`; 
 ve "UW ataması Native aralığında = 0" testini kurar. Sonra A (önce araç: `--debug` çekirdekte + `uw log`; sonra deney turu).
 
 1. A0.1–A0.11 sırayla (ROADMAP). Biçim 2 kilit göçü sahibinin Alex kayıtlarını bozar: rapor "kurtarma, garanti değil" der.
-2. Sahibine sorulacaklar (KARAR §6): değirmen sınavı (400 altın / 500 eşik), kısa yazımların (`menu`/`talk`) kalkması, `alt` sol mu.
+2. Sahibine yalnız dil kararı sorulur (sahibi 2026-11-29: "sınav modunun ayarı dil sorusu değil"): kısa yazımların
+   (`menu`/`talk`) kalkması; öneri 3 sınavı yeni yazımla dene, sonra karar. Değirmen altını ve koşma tuşu sınav modunun
+   ayrıntısıdır: Claude kendi seçer, sahibine sorulmaz.
+3. DIL_V1 §22 G1–G3 (sabah denetimi): EBNF uçları ve `free()` kapandı; nesnesiz kit işlemi adı (`screen.*`) B2'de belgelenir.
 
 ## Çalışma düzeni
 
