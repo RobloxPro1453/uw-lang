@@ -11,7 +11,7 @@ var right: ui
 fn show() {
     who.text = "{troop.npc1.name}"
     if step == 0 {
-        line.text = "You look like someone who could use a guide. Praven is dangerous at night."
+        line.text = "You look like someone who could use a guide.^Praven is dangerous at night."
         left.text = "Lead the way."
         right.text = "I can manage alone."
     } else if step == 1 {
@@ -31,7 +31,7 @@ screen talk {
         bg.color = #0E1116
         bg.alpha = 235
         face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.npc1)
-        face.size = (0.20, 0.20)
+        face.size = (0.35, 0.35)
         face.position = (0.06, 0.08)
         who = ui.text("")
         who.position = (0.30, 0.33)

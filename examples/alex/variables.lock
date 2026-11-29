@@ -1298,3 +1298,10 @@ uw_story_left
 uw_story_right
 uw_story_step
 uw_tree_wood
+uw_hud_chapter_title_text
+uw_hud_exposed_text
+uw_hud_searching_text
+uw_hud_cautious_text
+uw_hud_hidden_text
+uw_stealth_near
+uw_stealth_lost_at

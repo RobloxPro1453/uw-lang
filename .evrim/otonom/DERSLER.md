@@ -42,3 +42,4 @@ Her satır bir ders: "X yapınca Y oldu → artık Z yapıyorum (GUNLUK: tarih s
 - [evrensel→taşındı makine] Kota kancasının 'kalibre' tahmini gerçek kotayı fazla gösterebilir (ölçülen: kanca %92-97, uygulamanın gerçek kullanım okuması %67-70). Kancanın KOTA_UYARI'sıyla iş durdurmadan önce gerçek kullanımı uygulamanın kullanım aracından (get_usage) ölç; kalibrasyon katsayısı gözden geçirilmeli. (2026-11-29)
 - [yerel] Kit setter'ı test ederken üretilen satıra bak: motor birimindeki değer (renk #hex, kayıt kimliği) 'int' birimiyle 1000'e bölünebiliyor; derleme hatasız geçer, oyunda sessizce yanlış renk/simge çıkar (2026-11-29)
 - [yerel] Kit header_operations yorumlarına körü körüne güvenme: agent_set_no_dynamics yorumu ters (Native 1 ile dondurur); kitin kendi kullanımını grep'le doğrula (2026-11-29)
+- [yerel] Tek oyunculu Warband görevinde ti_escape_pressed duraklatma menüsünü engellemez (3 ekranla denendi); Esc ile yalnız ekran kapatmayı vaat etme (2026-11-29)

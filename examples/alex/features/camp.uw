@@ -3,7 +3,7 @@
 var nights = 0
 
 menu campsite {
-    text = "You pitch your tents beside the road. Nights spent in camp: {nights}."
+    text = "You pitch your tents beside the road. Rests taken in this camp: {nights}."
     option rest "Rest until morning (8 hours)" {
         nights += 1
         global.g_player_icon_state = pis.camping   // the kit's map icon state: the map shows the camp icon

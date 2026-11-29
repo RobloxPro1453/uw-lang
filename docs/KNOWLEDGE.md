@@ -52,6 +52,22 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **Başlangıç:** stat/ad ekranı ve yüz editörü yine çıkıyor; ad ve yüz sonra `const` değerleriyle eziliyor; C ekranında ad
   değiştirilebiliyor. Yorumlar ve hipotezler: ROADMAP A8.1–A8.7.
 
+## Oyun deneyi turu — [DENEY 2026-11-29d] (sahibi, `alex` 663c2fd, 3. tur; sayfa `docs/arsiv/checkup-2026-11.md` sonu)
+- **Esc [DENEY, 3 ekran]:** Praven sokağında telefon, hesap makinesi, Excel açıkken Esc: önce oyunun duraklatma menüsü açılır,
+  ardından ekran kapanır; sahibi "eskiden de öyleydi" dedi. Yani tek oyunculu görevde `ti_escape_pressed` tetiği motorun
+  duraklatma menüsünü **engellemiyor** (önceki [HİPOTEZ] çürüdü); tetik yine çalışıyor (ekran kapanıyor). Gerileme değil.
+- **`ti_on_scene_prop_hit` sırası [DENEY]:** tetik hasar düşülmeden çalışır: ilk vuruşta `scene_prop_get_hit_points` hâlâ 300
+  verdi, sonraki vuruşlarda azaldı. Hasar 2. tetik parametresindedir (`header_triggers.py:44-48`).
+- **Doğurulan yıkılabilir nesne [DENEY]:** `spawn_scene_prop` ile doğan `sokf_moveable|sokf_destructible` nesnede init tetiği
+  çalışır ve can kurulur ("Tree ready: 300"); vuruşlar algılanır. Ağaç (`bo_tree_a01`) yalnız belli açılardan vuruş alıyor,
+  kitin `dummy_a` hedefi her yönden alıyor (çarpışma gövdesi farkı). `tree_a01` yana devrilince kesik tabanı açık (mesh altı kapalı değil).
+- **`agent_set_no_dynamics` [DENEY]:** `1` oyuncuyu yerinde tutar (yürüme hareketi yapar, ilerlemez), `0` geri verir.
+- **Kamp:** `$auto_menu` ile dinlenme durunca menü geri geliyor; menüden yeniden dinlenince parti tıklanan yere biraz yürüyüp
+  duruyor (neden bilinmiyor). Sahibinin asıl istediği: yoldaşlarla gezilebilen bir kamp sahnesi (yeni sınav).
+- **Diğer:** atta koşma/stamina artık yok; yayada sürüyor · şehirde gizlilik uyarısı çıkmıyor; savaşta düşman görünce çıkıyor,
+  ama Native yapay zekâsı oyuncuyu uyarıdan çok önce fark edip ok atıyor (bizim görüş modelimiz motorun AI algısından ayrı) ·
+  portre 0.20 boyutta çok küçük, konuşma yazısı panelden taşıyor · ekrandaki "Chapter I" yazısı yine çıkmadı.
+
 ## Oyun deneyi turu — [DENEY 2026-11-29c] (sahibi, `alex` 444e0b4, yeni oyun; sayfa `docs/arsiv/checkup-2026-11.md` sonu)
 - **Çalıştı:** kamp simgesi dinlenirken kampa döner, bitince normale döner · dik ağaç doğar · sinematik kamerası ve
   "oynarken tuş yok sayılır" · portre artık yüz/omuz · bayraklar düz ve eğimli yerde toprağa oturur, yarış/sıralama sürüyor ·

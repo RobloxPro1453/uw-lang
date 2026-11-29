@@ -370,24 +370,50 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
   `slot_town_trade_good_prices_begin` (`Module_system 1.171/module_constants.py:540`): köyün mal fiyatı (≠ 0) okunuyor →
   seçenek hiç görünmez. Önceki `[mikro]` sınıflaması (A4: altın) **eksikti**: asıl kök makro K3. Düzeltme A0 (party alanları
   Native aralığının üstüne); sınav kodu doğru, değişmez.
-- [ ] **Esc ekranı kapatmıyor, duraklatma açılıyor (2. tur 9b) [belirsiz]:** üretilen tetik her görev şablonunda
+- [ ] **Esc ekranı kapatmıyor, duraklatma açılıyor (2. tur 9b) [belirsiz; 3. turda gerileme olmadığı kanıtlandı, aşağıda]:** üretilen tetik her görev şablonunda
   `(ti_escape_pressed, 0, 0, [(is_presentation_active, "prsnt_uw_calc_calc")], [(presentation_set_duration, 0)])`
   (`staging/module_mission_templates.py:23-30`; toplam 246). 444e0b4 yalnız 8 özellik dosyasına dokundu (hesap makinesi/Esc
   yok): bizim değişikliğimizden gelen gerileme kanıtı yok. Tek oyunculu görevde motorun `ti_escape_pressed` varken de
   duraklatma menüsünü açıp açmadığı KNOWLEDGE'ta hâlâ [HİPOTEZ]; 1. turdaki "çalıştı" büyük olasılıkla başka bir ekranla
   denendi. Kapatacak deney: aynı yerde (Praven sokağı) telefon, hesap makinesi, Excel açıkken Esc, ayrı ayrı. Motor açıyorsa
   makro (Esc yolu `ti_escape_pressed` olamaz; başka kanca/sunum bayrağı aranır).
-- [ ] **"Chapter I" yazısı (2. tur 3e) [belirsiz]:** ekran açılıyor ve sırası doğru (HUD sunumu `neg|is_presentation_active
+- [ ] **"Chapter I" yazısı (2. tur 3e; 3. turda yine yok) [belirsiz; 4. turda HUD yazısıyla ayrıştırılıyor, liste 17]:** ekran açılıyor ve sırası doğru (HUD sunumu `neg|is_presentation_active
   "prsnt_uw_cinema_chapter"` ile bekliyor, `staging/module_scripts.py:711-719`; başlatma `:741`). Adaylar: (1) yazıya renk
   verilemiyor (K-RENK) ve varsayılan renkle görünmüyor; (2) sunum bayrağı 0 (`module_presentations.py:172-173`). Kapatacak
   deney K-RENK düzeldikten sonra `t.color = #FFFFFF`.
-- [ ] **Ağaç vurulamıyor (2. tur 2b-d) [belirsiz]:** kayıt kitteki yıkılabilir nesnelerle aynı biçimde (`("cuttable_tree",
+- [x] **Ağaç vurulamıyor (2. tur 2b-d) — 3. turda çözüldü [mikro]: init ve vuruş çalışıyor; ağaç yalnız belli açılardan vuruş alıyor (çarpışma gövdesi `bo_tree_a01`), kitin `dummy_a`'sı her yönden. Eski metin:** kayıt kitteki yıkılabilir nesnelerle aynı biçimde (`("cuttable_tree",
   100352, "tree_a01", "bo_tree_a01", …)`, init'te `scene_prop_set_hit_points`); kit hiçbir yerde yıkılabilir nesneyi
   `spawn_scene_prop` ile doğurmuyor (`module_mission_templates.py:8607-8669` yalnız bayrak). Ya ağaç gövdesi (`bo_tree_a01`)
   silah çarpışması almıyor (mikro: başka gövde), ya doğurulan nesnede init/can motorca kurulmuyor (motor sınırı ya da makro).
   Sınava tanı eklendi: "Tree ready/Tree hit" mesajları + Numpad 8 kitin kendi kuklası `dummy_a` (`module_scene_props.py:799`).
 
+
+*3. tur (2026-11-29d) sınav düzeltmeleri — [x] uygulandı, oyunda bekliyor:*
+15. `camp.uw` menü metni "Rests taken in this camp" (sayaç gece değil dinlenme sayıyor). [mikro]
+16. `tree.uw` vuruş mesajı hasarı `trigger.param_2` ile düşüyor (kit tetiği hasar düşmeden çalışır, `header_triggers.py:44-48`). [mikro]
+17. `cinema.uw` "Chapter I" yazısı ekran yerine HUD yazısı (`ui.text … visible = playing == 1`): HUD renkleri doğru üretiliyor
+    (`staging/module_presentations.py:19-20` `16777215`), ekran renkleri değil (K-RENK). Ekran tanımı K-RENK sonrası deney için duruyor. [mikro + tanı]
+18. `story.uw` portre `0.35`, uzun satır `^` ile ikiye bölündü (panelden taşmasın). [mikro]
+19. `stealth.uw` sahibinin istediği sürekli durum yazısı: üst ortada kırmızı EXPOSED / turuncu SEARCHING (görüş kaybından 5 sn) /
+    sarı CAUTIOUS (düşman 2× menzilde, görmüyor) / mavi HIDDEN; dört `ui.text` + `visible` (renkler doğru: `14695473` = `#E03C31`). [mikro, sınav isteği]
+
+*Sınav istekleri (yeni sınav, dil sorunu değil):*
+- [ ] **Gezilebilen kamp** (sahibi, 3. tur): "kampta gezilebilen yoldaşlarımızın olduğu bir kamp" — kamp menüsünden bir sahneye
+  (kit: `scn_camp_scene`, `module_scenes.py:70`; Native hile seçeneği "Walk around" `mt_ai_training` + `script_setup_random_scene`,
+  `module_game_menus.py:3006-3010`) geçip yoldaşları (partideki kahramanlar) sahnede doğurmak. Önce kit kelimeleriyle tasarım,
+  sonra `camp.uw` 2. sürüm.
+- [ ] **Kamp dinlenmesine dönünce parti biraz yürüyor [belirsiz]:** menüden yeniden dinlenince parti haritada tıklanan hedefe
+  birkaç adım gidiyor. Aday: tıklama hedefi partinin hareket emri olarak kalıyor; kitte oyuncu partisinin hedefini sıfırlayan işlem aranacak.
+
 *Dil/derleyici işleri (makro; genel kural, sınav adı derleyicide geçmez, P0 turnusolu):*
+- [ ] **Esc duraklatma menüsünü açıyor = motor davranışı [belirsiz → kanıtlı motor sınırı adayı] (3. tur, 3 ekran):**
+  `ti_escape_pressed` (UW `on mission.escape_pressed`) tek oyunculu görevde motorun duraklatma menüsünü engellemiyor; derleyici
+  doğru üretiyor (2. tur kanıtı). Dil yapısı değil, motor yolu sorunu: MADEN'de tek oyunculu modlarda "Esc yalnız ekranı
+  kapatsın" örneği aranır (ör. sunum bayrağı, `key_clicked key_escape` + sunum içi kapatma); bulunamazsa VISION'a motor sınırı
+  olarak yazılır ve `escape_pressed` belgesine not düşülür.
+- [ ] **K-OLAY-PARAM (kolaylık):** sahne nesnesi olayları tek parametre alıyor (`on scene_prop.x.hit(p: prop, damage: number)`
+  → "expected ')'"); hasar bugün `trigger.param_2` ham kit kelimesiyle okunuyor. Kitin tetik açıklamalarındaki ikinci/üçüncü
+  değerler (`header_triggers.py`) olay parametresi olarak adlandırılmalı mı: S/DIL_V1 gündemi.
 - [ ] **K-RENK** `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`
   (`Expr::Color` motor birimiyle `Arg::Int(rgb)` döner) + `place_set` (`:1060-1061` → `unit_value(Some("int"))`, `:3808-3816` böler).
   Genel kural: değer kendi ölçeğini taşır (`Scaled::Engine`/`Lang`, `value_path_lang` `:3115`); motor birimindeki değer (renk, kayıt

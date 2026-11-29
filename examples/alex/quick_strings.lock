@@ -1,4 +1,4 @@
-792
+798
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -791,3 +791,9 @@ qstr_Timber!_+5_wood__{re Timber!_+5_wood_({reg53}_in_all).
 qstr_Tree_ready:_{reg53}_ Tree_ready:_{reg53}_hit_points.
 qstr_Timber!_+5_wood__{reg Timber!_+5_wood_({reg54}_in_all).
 qstr_Tree_hit:_{reg55}_hi Tree_hit:_{reg55}_hit_points_left.
+qstr_Tree_hit_for_{reg55} Tree_hit_for_{reg55}:_{reg56}_hit_points_left.
+qstr_EXPOSED EXPOSED
+qstr_SEARCHING SEARCHING
+qstr_CAUTIOUS CAUTIOUS
+qstr_HIDDEN HIDDEN
+qstr_You_look_like_someone You_look_like_someone_who_could_use_a_guide.^Praven_is_dangerous_at_night.
