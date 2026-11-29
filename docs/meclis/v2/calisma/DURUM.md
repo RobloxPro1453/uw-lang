@@ -1,4 +1,4 @@
-SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:25, Evre 2'nin 8 koltuğu tamam); 2. pencere (09:25 devam görevi) Evre 3'ten devam eder.
+SÜRÜYOR — 2. pencere (2026-11-29 06:2x başladı): Evre 3 BİTTİ (E3/1,3,4,6-sorgu + CATISMA.md, commit 5c4386f); Evre 4 masaları M1 (wait) ve M3 (ezme) açık, M4 (tür/bellek) sırada; M2+M5 başkan kararı (CATISMA §1 U1-U2, §2 M5).
 
 # Büyük Meclis 2 — durum ve sıradaki adım
 
