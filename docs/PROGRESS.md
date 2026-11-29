@@ -18,6 +18,11 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-11-29 sabah · Büyük Meclis 2. aşama bitti: DIL_V1 + yapım kitabı ROADMAP (Claude, gözetimsiz, iki pencere)
+8 koltuk kör öneri, 4 çapraz sorgu, 3 masa (`wait`, ezme, tür/bellek), 5 durak grubu, karşı sınav, 8 oy: `docs/meclis/v2/KARAR.md`. Ürünler: `DIL_V1.md` (donmuş şartname, EBNF, kapalı kelime listesi), yeni `docs/ROADMAP.md` (A0 → A → B0/B → C → E → D → F…O; her adım dosya+test), `SINAVLAR.md` (6 program), `ESKI_DENETIM.md`, `SABAH.md`; 4 kararname.
+Bulundu: bugün kayıt bozan üç hata (K1 liste ↔ ilişki dizisi, K2 `s60-67`/`pos` yazmaçları, K3 `mill = 250` ↔ ticaret fiyatı) → yeni A0 durağı; "28 tablo" aslında 27; kapsam tek rakamı yanıltıcı (dört rakam: 1013/663/7/0).
+Doğrulama: `docs_map` testi yeşil (yalnız belge değişti); kod değişmedi.
+Sıradaki: A0.
 ## 2026-11-29 gece · Büyük Meclis v1: yol haritası A–O (Claude)
 Dört koltuk (mimar, sahibi, risk, motor) Claude'la kör yazılıp çatıştırıldı (dış motor yoktu): `docs/meclis/v1/KARAR.md`. Yeni `docs/ROADMAP.md`: v1'e kadar 15 durak (A saha gerçeği → B değerler → C modül/sistem → D `wait`/olay → E Native ezme → F `uw view` %95 → G Native UW projesi → H motorun %100'ü → I boş dünya → J varlıklar → K std → L araçlar → M sağlamlık → N pilot → O v1), her durakta adımlar, bitti ölçüsü, açılış ve kapanış taraması. Eski yol haritası `docs/arsiv/roadmap-2026-11-29.md`; kararname "Yol haritası biçimi".
 Ölçüler (komuttan): `uw coverage` 1013/1060 (%95,6); `uw view` 9035/85308 (%10,6); sınav 1/11 oyunda. Doğrulama: `docs_map` testi yeşil (yalnız belge değişti).

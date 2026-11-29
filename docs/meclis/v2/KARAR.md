@@ -75,7 +75,8 @@ std'ye taşınması C'ye; `uw_sim` B0'a; `--debug` + `uw log` A'nın ilk adımı
 
 Tek tek: `DIL_V1.md` §20 ve `docs/ROADMAP.md` A6 deney turu (O1 sayı genişliği, Deney 5 kanca kanalı, Deney 13 depo boyu,
 Deney 14 `s68+`, B1.8 metin kalıcılığı, S1 eski kayıt, W1/W2 görev saati ve basit tetik, I1 boş taban, A1 yaratma atlama).
-Her birinin "sonuç şuysa şu seçenek" satırı yazılıdır; **açık tasarım sorusu yoktur.**
+Her birinin "sonuç şuysa şu seçenek" satırı yazılıdır; bilinen açık tasarım sorusu kalmadı (koltuk 8 şerhi: bu iddia
+ancak gerileme seti oyunda geçince kesinleşir; uygulama sırasında çıkan her yeni soru önce `DIL_V1.md`'ye meclisle).
 
 ## 6. Sahibine kalan kararlar
 
@@ -88,7 +89,11 @@ Her birinin "sonuç şuysa şu seçenek" satırı yazılıdır; **açık tasarı
 
 ## 7. Oylar
 
-Koltukların son oyu: `calisma/E7/OYLAR.md` (her koltuk tek paragraf: kabul / şerhli kabul / ret).
+Koltukların son oyu: `calisma/E7/OYLAR.md`. **Sayım: 8 oy — 2 KABUL (3 motor, 8 sınav), 6 ŞERHLİ KABUL (1, 2, 4, 5, 6, 7), 0 RET.**
+Şerhler ve kapanışları: 1 `int` kayboldu (Deney O1 + ölçek altın testi kapatır) · 2 `flow fn`/`record` kayboldu (B0 akış
+çıkarımı + Deney 13) · 4 `group` kayboldu, boş taban kanıtsız (Deney I1 + I-1 sınavı) · 5 kısa yazımlar kalktı, değirmen
+sorusu açık (yeni yazımla 3 sınav) · 6 U9 deneylere asılı (Deney 13/14, B1.8, S1) · 7 `ui.rs` varsayılanları C'ye dek
+Rust'ta, `mission.time` istisnası (C6 taşıması + `keywords.rs` testi).
 
 ## 8. Kararnameler
 
