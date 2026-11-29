@@ -240,3 +240,20 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
   geriye dönüp bakmak gerekebilir."
 - **Uygulama:** bir şeyi "gereksiz" bulan ajan onu silmez, arşive önerir ve nedenini yazar; birleştirilen dersler bile özgün
   tarih ve etiketlerini korur. İstisna yalnız sahibinin açık "sil" sözü.
+
+## [2026-11-29] [yontem] Oyun bulgusu önce sınıflanır: mikro (sınav kodu) mı, makro (dil/derleyici) mı (sahibinin kuralı)
+- **Neden:** sahibi deneyde gördüğü her şeyi süzmeden yazar; ayrımı Claude yapar. Ayrım yapılmazsa sınav programının eksiği
+  derleyiciye "teste özel" kodla yamanır: dil gelişmez, Anayasa (mekanik kelime yasağı) delinir.
+- **Mikro hata** = dil bunu ifade edebiliyor (gereken kit işlemi/alanı/kancası UW'den bugün ya da DIL_V1 ile yazılabiliyor) ama
+  sınav programı yazmamış ya da yanlış yazmış. Örnek: kamp kurulunca harita simgesi değişmiyor, çünkü sınav kodu simgeyi
+  değiştiren kit işlemini çağırmamış. **Düzeltme yalnız sınav kodunda** (`examples/alex` sahibinin onayıyla); derleyiciye dokunulmaz.
+- **Makro hata** = (a) dil bunu ifade edemiyor (kit işlemi/alanı/kancası UW'den erişilemiyor, `ms { }` dışında yolu yok), ya da
+  (b) derleyici yanlış Module System üretiyor (ör. K2 yazmaç çakışması), ya da (c) bir yapı DIL_V1'de yazandan farklı davranıyor.
+  **Düzeltme genel kuraldır** (derleyici ya da DIL_V1, meclisle), P0 turnusolundan geçer; sınavın adı derleyicide geçmez.
+- **Sınıflama testi:** "Bu davranışı Native nasıl yapıyor?" kitten bulunur (uydurulmaz) → "Aynısını UW ile birkaç satırda
+  yazabiliyor muyum?" Yazılıp derlenir ve üretilen Module System okunur. Yazılabiliyor ve doğru üretiliyorsa **mikro**;
+  yazılamıyor ya da yanlış üretiliyorsa **makro**. Kanıt (kit dosya:satır, üretilen satır) bulgunun yanına yazılır.
+- **Sahibinin asıl ölçüsü:** "Sorun kampın çıkmaması değil; dilde karşılığının olmaması." Mikro hatada bile dilin o işi kolayca
+  yazabildiği gösterilir (örnek satır); istenirse aynı yolla başka simge (şehir simgesi) de konabilmelidir.
+- **Uygulama:** ROADMAP'teki her oyun bulgusu `[mikro]` ya da `[makro]` etiketi ve kanıtıyla durur; makro olanlar durak adımı,
+  mikro olanlar sınav düzeltme listesi olur.

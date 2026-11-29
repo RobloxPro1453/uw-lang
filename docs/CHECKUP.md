@@ -21,7 +21,7 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 7. Ağaç devrik doğuyor, can çubuğu yok, kesilemiyor.
 8. Sinematik: yazı çıkmıyor; tuşa tekrar basınca baştan başlıyor; kamera hareketinde karakter kontrol edilebiliyor.
 9. Konuşma kutusu: portre yüz yerine tüm gövde, konumu kaymış, arka plan mavimsi.
-10. Kamp kuruluyor ama haritadaki simge kampa dönmüyor.
+10. Kamp kuruluyor ama haritadaki simge kampa dönmüyor.  (bunu uw dosyalarında yapabilmeliyiz sorun kampa donmeemsi değil endişem bunun dilde karşılığı olmaması, yani istersek oraya şehir simgesi bile koyabilmeliyiz)
 11. Hesap makinesi çalışıyor ama görünüşü kötü, düğmeler ara sıra takılıyor.
 
 ---
