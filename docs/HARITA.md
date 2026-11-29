@@ -14,7 +14,7 @@
 | Belge | Ne | Nasıl güncellenir |
 |---|---|---|
 | `docs/meclis/DEVIR.md` | Şu an neredeyiz, sıradaki 3-4 adım, haftanın tuzakları | Oturum sonunda baştan yazılır, ~50 satır |
-| `docs/ROADMAP.md` | v1 yol haritası: duraklar A–O (amaç, adımlar, bitti ölçüsü), açılış/kapanış taraması, MADEN hattı, bekleyen havuz | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
+| `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar A0, A, B0/B, C, E, D, F–O (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
 | `docs/CHECKUP.md` | Bilinen hatalar, sahibinin oyunda deneyecekleri | Kapanan madde silinir |
@@ -81,5 +81,6 @@
 | `docs/arsiv/MECLIS_GUNDEMI.md` | İlk meclisin gündemi | — |
 | `docs/arsiv/devir-2026-11.md` | Eski devir notları (üst üste yığılmış) | `docs/meclis/DEVIR.md` |
 | `docs/arsiv/roadmap-2026-11.md` | Eski yönlerin yol haritası (YÖN 2/3, Faz 0-6) | `docs/ROADMAP.md` |
+| `docs/arsiv/roadmap-2026-11-29-meclis1.md` | Büyük Meclis 1. aşamanın A–O yol haritası (2. aşama bunu temel alıp yeniden kurdu) | `docs/ROADMAP.md` |
 | `docs/arsiv/roadmap-2026-11-29.md` | D0–D9 dil çekirdeği, eski 11 maddelik sınav listesi, öneriler (Büyük Meclis öncesi) | `docs/ROADMAP.md` |
 | `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları | `docs/PROGRESS.md` |

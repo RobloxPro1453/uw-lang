@@ -260,6 +260,8 @@ Var olan türe alan `var troop.x`, yöntem ilk-parametre kuralıyla (`extend`, `
   import edilince etkinleşir. Kütüphane dosyası dinleyici içermeyebilir; içerirse "import edildiği her yerde çalışır".
 - `_` ile başlayan ad dosyaya özel; dışarıdan erişim hata. `pub` yok.
 - Üretilen motor adları `uw_<modül>_<ad>`; kayda giden her ad modül adından türer (dosya yolundan değil).
+- **Proje ayarı dilde değil, veride:** taban seçimi projenin `uw.toml` dosyasındadır (`base = "native"` ya da
+  `base = "empty"`, `entry = "main.uw"`); yeni kelime yok. Yoksa `native` varsayılır ve derleme raporu bunu söyler.
 - Döngüsel import hata. `std` sıradan UW kaynağıdır (`crates/uw_core/std/*.uw`, `import std.ui`); modcunun dosyası
   std'yi gölgeler; derleyici std'yi adıyla tanımaz (bugünkü `STD` sabiti kalkar).
 
