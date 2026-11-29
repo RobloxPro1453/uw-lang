@@ -108,7 +108,9 @@ fn alex_sprint_is_written_with_kit_words_only() {
     let stamina = "var agent.stamina = 100 in 0..100\nwhile in mission {\n  player.agent.stamina += 15 per second\n}\n";
     let sprint = std::fs::read_to_string(format!("{}/../../examples/alex/features/sprint.uw", env!("CARGO_MANIFEST_DIR")))
         .expect("the Alex sprint example");
-    let lowered = lower_ok(&[("sprint", sprint.as_str()), ("stamina", stamina)]);
+    // `sprint` imports `cinema` for its `playing` flag; the stand-in holds only that variable
+    let lowered = lower_ok(&[("sprint", sprint.as_str()), ("stamina", stamina), ("cinema", "var playing = 0
+")]);
     let ops: Vec<Op> = lowered.scripts.iter().flat_map(|(_, ops)| ops.clone()).collect();
     let names = names(&ops);
     let key = names.iter().position(|n| *n == "key_is_down").expect("Alt is checked");
