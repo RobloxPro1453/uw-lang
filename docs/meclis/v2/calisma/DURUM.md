@@ -1,4 +1,4 @@
-SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:15, E2 koltuk 1-7 tamam); 2. pencere (09:25 devam görevi) buradan devam eder.
+SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:25, Evre 2'nin 8 koltuğu tamam); 2. pencere (09:25 devam görevi) Evre 3'ten devam eder.
 
 # Büyük Meclis 2 — durum ve sıradaki adım
 
@@ -6,13 +6,12 @@ SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:15, E2 koltuk 1-7 tamam); 2. penc
 - Evre 0: `GUNDEM.md`.
 - Evre 1 (kanıt): `E1/` 10 dosya (14 tema 9 Sonnet ajanda birleşti; ajan başına ~%3,5 pencere).
 - Evre 2 (koltuklar, kör, Opus; koltuk başına ~%6-7): `E2/1-dil-mimari.md`, `2-derleyici.md`, `3-motor.md`,
-  `4-sifirdan.md`, `5-sahibi.md`, `6-risk.md`, `7-kirmizi.md` (yedisi de bitti).
-  Ortak istem `E2/KOLTUK_ISTEMI.md`.
+  `4-sifirdan.md`, `5-sahibi.md`, `6-risk.md`, `7-kirmizi.md`, `8-sinav.md` (sekizi de bitti; 8'de 6 sınav programının
+  v1 taslağı ve `// BOŞLUK:` listesi var). Ortak istem `E2/KOLTUK_ISTEMI.md`.
 
 ## Sıradaki (2. pencere, sırayla)
-1. `E2/6-risk.md` ve `E2/7-kirmizi.md` var mı bak; yoksa o koltuğu `KOLTUK_ISTEMI.md` ile yeniden aç.
-2. **Koltuk 8 — Sınav tasarımcısı** (Opus): her durağa gerçek UW programı; `SINAVLAR.md`'nin 6 programının (Alex başlangıcı,
-   at yarışı, değirmen, gizlilik kütüphanesi, sinematik/VN `wait` ile, sıfırdan küçük tam dönüşüm) ilk taslağı. Çıktı `E2/8-sinav.md`.
+1. (Evre 2 tamam.)
+2. (Koltuk 8 tamam.)
 3. **Evre 3 (çapraz sorgu), küçültülmüş:** 4 Opus ajan, her biri iki koltuğu sorgular (istem `E3/SORGU_ISTEMI.md`):
    ajan 1 (koltuk 1 adına) → 2,3 · ajan 2 (koltuk 4 adına) → 5,1 · ajan 3 (koltuk 6 adına) → 7,8 · ajan 4 (koltuk 3 adına) → 4,6.
    Sonra başkan `CATISMA.md` yazar (çatışma, iki taraf, kanıt, açık soru).
@@ -38,7 +37,7 @@ SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:15, E2 koltuk 1-7 tamam); 2. penc
   (`new … like` ona dayanıyor, `core_build.rs:282-295`).
 
 ## Kota kaydı
-- 1. pencere: %2 → ~%80 (E0-E2'nin 7 koltuğu). Haftalık %42 → ~%51.
+- 1. pencere: %2 → ~%82 (E0-E2, 8 koltuk). Haftalık %42 → ~%52.
 - **ACİL (başkan doğruladı, 05:10):** K1 — UW listeleri `trp_player`'ın 173-253 slotlarında (`examples/alex/slots.lock`, `list_holder`
   `lower/mod.rs:814-824`); Native `slot_troop_relations_begin = 0` (`module_constants.py:953`) ile oyuncunun askerle ilişkisini slot =
   asker id'sine yazıyor (`module_scripts.py:40388-40389`); yoldaşlar 194+, lordlar 216+. Liste ↔ ilişki karşılıklı ezilir, kayda gider.
