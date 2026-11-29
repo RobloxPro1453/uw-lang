@@ -82,6 +82,7 @@
 | `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları (2026-11-22 ve öncesi) | `docs/PROGRESS.md` |
 | `docs/arsiv/checkup-2026-11.md` | Budanmadan önceki CHECKUP (geçen/düzelen deneyler, K1–K2 anlatısı, Qwen maddeleri, eski ön yüz sınavları) | `docs/CHECKUP.md`, `docs/ROADMAP.md` A0/A |
 | `docs/arsiv/knowledge-2026-11.md` | KNOWLEDGE'ın 2026-11-15 tarihçesi (Faz 0 deneyleri, ilk meclis ölçümleri) | `docs/KNOWLEDGE.md` "Eski bulguların özü" |
+| `docs/arsiv/dallar-cv-2026-11.md` | 137 eski ucuz model dalı (`cv/T-*`, silinmedi): tarih, son commit, görev durumu, neden durdukları | Kodu Claude `master`'da yazar; tarifler `docs/tasks/` |
 | `docs/arsiv/meclis-v1/` | Büyük Meclis 1. aşama kararı (dört koltuk, A–O) | `docs/meclis/v2/KARAR.md` |
 | `docs/arsiv/meclis-cekirdek/` | Çekirdek Dil Meclisi (kapsatma ilkesi P0, türlü değerler, dilimler) | `docs/meclis/v2/DIL_V1.md` (P0 §0'da) |
 | `docs/arsiv/meclis-maden/` | Maden dil çekirdeği kararı (D0–D9, katmanlar) ve koltukları | `docs/meclis/v2/DIL_V1.md`, `docs/ROADMAP.md` |

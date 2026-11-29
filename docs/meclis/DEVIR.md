@@ -16,6 +16,22 @@ Light & Darkness envanterinin 11 bölümü v1 ile yazılır (S1), v1'in yazım u
 boşluklar ve uzun yazımlar sadeleştirme meclisiyle DIL_V1'e işlenir (S3), sınav metinleri son yazıma çekilir (S4).
 Sahibi sözdizimini karışık buluyor: S2/S3'ün ölçüsü "v1 hiçbir mekanikte bugünkü UW'den uzun ve zor değil".
 
+## Bu hafta (kota 5 Aralık'ta yenilenene dek): yalnız küçük hazırlık işleri
+
+Sahibi 2026-11-29: "büyük iş yok; haftaya kota yenilenince yol haritasına başlıyorum." Kod yazılmaz; her iş tek oturumluk.
+
+| # | İş | Kim | Neden (sonuç) |
+|---|---|---|---|
+| H1 | `docs/meclis/v2/STRES_LND.md` iskeleti: L&D raporunun 11 bölümündeki mekanik başlıkları tabloya, sonuç sütunu boş | Claude (+Haiku) | S1 boş sayfadan başlamaz; pencere yazmaya gider |
+| H2 | S2 için 10 mekaniğin seçimi ve her birinin bugünkü UW / Native karşılığının dosya yeri | Claude | S2 ölçümü hazır girdiyle başlar |
+| H3 | S3 gündemi: bilinen kolaylık sorunları (kısa yazımlar, `troop`/`agent` ayrımı, `== 0` yerine `bool`, uzun olay adları, `key_` öneki, `.agent` ile kişi bulma) | Claude | Sadeleştirme meclisi ilk dakikadan karar tartışır |
+| H4 | `cv guard` kalibre hatasını paket dersi olarak bildir (`cv lesson --evrensel`) | Claude | Kanca yanlış uyarı verip işi durdurmasın |
+| H5 | `docs/CHECKUP.md` oyun sınavlarını dene, sonucu yaz | **Sahibi** (kota harcamaz) | A6 deney turu hazır sonuçla başlar |
+| H6 | `examples/alex` commit'lenmemiş değişiklikleri (`main.uw`, `features/goldcounter.uw`) ve `uwlang_icons/` için karar: kaydet mi, kalsın mı | **Sahibi** | Çalışma ağacı temiz başlar |
+| H7 | `docs/meclis/v2/SABAH.md` ve `DIL_V1.md` okunur; kısa yazım kararı S2 tablosundan sonra | **Sahibi** | Karar ölçüyle verilir, sezgiyle değil |
+
+Kota yenilenince: yeni oturum, "merhaba", `/loop başla` → S.
+
 ## Sonra: A0 — Native belleği ve Anayasa temizliği (`docs/ROADMAP.md` > A0)
 
 **Bugün kayıt bozan üç hata var** (`ESKI_DENETIM.md` K1–K3): UW listeleri Native'in ilişki dizisinde (`trp_player`

@@ -230,3 +230,13 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 ## [2026-11-29] [yontem] Yol haritası = yapım kitabı; gerileme setinde S1 (Büyük Meclis 2; v1 biçim kararını günceller)
 - **Karar:** (1) `docs/ROADMAP.md` duraklarının her adımı dosya/crate + test düzeyindedir; her durakta giriş koşulu, tasarım kararı atfı (DIL_V1/CATISMA/masa), oyun sınavı, kayıt uyumu, riskler (deneyle kapanış), komutla bitti ölçüsü ve iş tahmini vardır. (2) Durak sırası A0 → A → B (B0 ilk) → C → E → D → F → … → O; değişikliği meclis ister. (3) Her durak sonu gerileme seti (`SINAVLAR.md` §8) + **S1 adımı** (kaydet → derle-değiştir → eski kaydı yükle) ile kapanır; kayıt uyumu M'yi beklemez. (4) Bir sınav "geçti" yalnız oyunda yazılır; altın test + kit derlemesi + `uw_sim` yeşili "oyuna hazır"dır.
 - **Beklenen etki:** Kayıt kıran değişiklik ilk durakta yakalanır; sahibinin oyun saati yalnız motor davranışını kanıtlamaya harcanır.
+
+## [2026-11-29] [yontem] Hiçbir şey silinmez; arşive nedeniyle taşınır (sahibinin kuralı)
+- **Kural:** Eskiyen belge, bölüm, dal ya da kayıt **silinmez**; `docs/arsiv/`'e (`git mv` ya da sözcüğü sözcüğüne kopya)
+  taşınır ya da yerinde "(yerini aldı: …)" işareti alır. Her taşımanın kaydı `docs/arsiv/README.md` sicilinde: ne, dönem,
+  **neden kaldırıldı**, içinden kurtarılan kalıcı miras, yerini alan canlı belge. Git dalları silinmez; listesi ve nedeni
+  arşiv kaydına yazılır (örnek ARS-14 `cv/T-*`).
+- **Neden:** sahibi 2026-11-29: "Bu projede her şey neden-sonuç belirtecek; eski şeyleri silmeyelim, kritik bir durumda
+  geriye dönüp bakmak gerekebilir."
+- **Uygulama:** bir şeyi "gereksiz" bulan ajan onu silmez, arşive önerir ve nedenini yazar; birleştirilen dersler bile özgün
+  tarih ve etiketlerini korur. İstisna yalnız sahibinin açık "sil" sözü.
