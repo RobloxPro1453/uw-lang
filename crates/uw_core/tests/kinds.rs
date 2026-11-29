@@ -1,4 +1,4 @@
-//! Values with a kind and `for` over every object of a kind (docs/meclis/cekirdek/KARAR.md, dilim 1).
+//! Values with a kind and `for` over every object of a kind (docs/arsiv/meclis-cekirdek/KARAR.md, dilim 1).
 //! A local that holds an object takes that kind's words: `a.hit_points` for `for a in agent`, with no
 //! context word (`mission.agents`) and no kind written in the path.
 

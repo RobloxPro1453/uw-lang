@@ -1,6 +1,7 @@
 # UW language guide
 
-This guide describes what works today. The formal definition is [dil/CORE-v0.md](dil/CORE-v0.md).
+This guide describes what the current compiler accepts. Its formal definition is [dil/CORE-v0.md](dil/CORE-v0.md); the
+frozen v1 design, which the compiler moves to stop by stop, is [meclis/v2/DIL_V1.md](meclis/v2/DIL_V1.md) (Turkish).
 
 ## 1. What UW is
 

@@ -45,7 +45,7 @@ Matris (sema = SC dosyasi var; `new` = uw_core yolu; `like` = eski yol genel kod
 "evet" kaniti: genel kod yolu (CK:2138-2154, LM:1294-1301) + atlas ref_tag/sema varligi. Tablo basina AYRI test yalniz troops/items/parties/factions icin goruldu (CK:4236-4337, 4371); diger tablolarda uctan uca calistigi KANITLANMADI. "eski" = eski on uc (uw_syntax/uw_check), uw_core degil. 28. tablo: kanit yok.
 `ty="raw"` baskin: scenes 10/11, meshes 11/12, tableau 10/10, triggers/scripts/strings/info_pages/simple_triggers hepsi raw = tipli dogrulama yok.
 
-## (b) Dokuman-kod uyusmazliklari (docs/dil/DIL_TAMAMLAMA_TEFTISI.md B.3, satir 58-73)
+## (b) Dokuman-kod uyusmazliklari (docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md B.3, satir 58-73)
 1. "28 tablonun alan semalari zaten hazir" (:60) -> 27 sema, 27 atlas tablosu. Satir 22 de "28 tabloyu tamamladiginda" der.
 2. Ornek soz dizimi `troop veteran_guard like swadian_sergeant { name = "..." level = 28 items = [item.x] }` (:63-68) -> gercek uw_core: `new troop id like x { ham metin }` (parse.rs:399) ve govde `name = ...` degil kitin kayit duzeni (`agility 18`; `level "high"` ve `weapon 3` hata, CK:4287-4290). `items = [item.x]` UW ifadesi degil.
 3. "tabloya ozel Rust kodu yazmadan tek genel kayit bildirimi eklenecektir" (:60) -> bildirim zaten var, ama govdesi UW ifadesi degil (ham).

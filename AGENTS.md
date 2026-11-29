@@ -9,7 +9,7 @@ Geçmişte proje 3 kez yön değiştirmek zorunda kaldı çünkü yapay zekâ mo
 1. **Module System = Assembly, UW = Python:** Python dilinin içinde yerleşik "gizlilik", "koşma (sprint)", "dayanıklılık çubuğu" veya "diyalog menüsü" diye hazır özellikler yoktur; ama Python genel amaçlı yapı taşlarını (`fn`, `if`, `for`, `var`, `class`, olaylar, veri yapıları) eksiksiz sunduğu için Python bilen biri bunların hepsini 20-30 satırda kendisi yazar. UW tam olarak budur.
 2. **Özellik deposu değil, saf dil:** Derleyiciye asla mekaniğe özgü kelime, eşik ya da şablon (`sprint`, `stealth`, `cooldown`, `teleport`, `disable(native.character_creation)` vb.) eklenmez. Mekanikler dilin özelliği değil, modcunun `features/*.uw` içinde UW ile yazdığı normal kullanıcı kodudur.
 3. **Sıfır tavan (%100 Module System gücü):** Dilin motor kelimeleri uydurulmaz; doğrudan kitten (`kit-meta/easy/ops.json`, sabitler, kayıt şemaları) gelir. Kolay katman yetmediğinde modcu dilden çıkmadan motorun 1.060 işlemine, ~94 tetik/betik kancasına (45 `ti_*` + 49 `game_*`) ve 27 tablosuna eksiksiz erişir; Assembly eziyeti (`reg0`, slot çakışması, sabit nokta `×1000`, `try_begin` ham bayrakları) derleyicinin işidir.
-4. **Hem Native üstüne mod hem sıfırdan tam dönüşüm:** UW yalnız "Native üstüne küçük yama" aracı değildir; hem Native dünyasını genişletmeyi/değiştirmeyi hem de tüm tabloları tanımlamayı kapsar (`docs/dil/CORE-v0.md`, `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`).
+4. **Hem Native üstüne mod hem sıfırdan tam dönüşüm:** UW yalnız "Native üstüne küçük yama" aracı değildir; hem Native dünyasını genişletmeyi/değiştirmeyi hem de tüm tabloları tanımlamayı kapsar (`docs/meclis/v2/DIL_V1.md`).
 
 ## Oturumun ilk işi
 

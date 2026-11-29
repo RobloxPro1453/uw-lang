@@ -22,7 +22,7 @@ cargo test --workspace
 
 Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, stealth, ...), it does not belong in the compiler; write it as a `features/*.uw` file. If it is a general mechanism that every modder can use for many different things, it does.
 
-1. **Specification.** Define the syntax or concept in `docs/dil/CORE-v0.md`.
+1. **Specification.** The syntax or concept must already be in `docs/meclis/v2/DIL_V1.md` (frozen; new constructs only through a council). Update `docs/dil/CORE-v0.md` when the compiler gains it.
 2. **Vocabulary (engine words).** Engine operations are not written into the compiler by hand (`crates/uw_core/tests/kit_vocab.rs` checks this). The naming rules live in `crates/uw_easy/src/ops.rs`; shape matching happens in `crates/uw_core/src/lower/kit.rs`.
 3. **Parsing and lowering.** AST nodes go in `crates/uw_core/src/ast.rs` and `parser.rs`, code generation in `crates/uw_core/src/lower/mod.rs`, and the reverse reading for `uw view` in `crates/uw_core/src/view.rs`.
 4. **Tests and documentation.** Add tests under `crates/uw_core/tests/` that fail when the behavior breaks, and update `CHANGELOG.md` and `docs/guide.md` for user-visible changes.

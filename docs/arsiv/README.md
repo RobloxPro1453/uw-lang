@@ -28,3 +28,8 @@ Projenin geçmiş dönemlerinde yapay zekâ modelleri sahibinin asıl hedefini (
 | **ARS-06** | `docs/arsiv/devir-2026-11.md` | Kasım 2026 | Üst üste birikmiş eski oturum devir notları | Devir belgesi uzadıkça okunmaz hâle geldi; kararnameyle devir belgesi ~50 satır taze özetle sınırlandı | Tarihsel oturum geçiş kayıtları | `docs/meclis/DEVIR.md` |
 | **ARS-07** | `docs/arsiv/roadmap-2026-11.md` | Kasım 2026 | YÖN-1/2/3 dönemlerine ait eski yol haritası (Faz 0-6) | Yeni çekirdek dil (D0-D9) ve Maden yol haritasına geçildi | Tamamlanmış altyapı maddelerinin kaydı | `docs/ROADMAP.md` |
 | **ARS-08** | `docs/arsiv/progress-2026-11.md` | Kasım 2026 | İlk dönem ilerleme kayıtları | `docs/PROGRESS.md` son ~10 kaydı tutacak şekilde sadeleştirildi | Deney (D1-D4) ve ilk derleme kanıtları | `docs/PROGRESS.md` |
+| **ARS-09** | `docs/arsiv/meclis-v1/` | 2026-11-29 | Büyük Meclis 1. aşama (dört koltuk, A–O) | 2. aşama onu temel alıp yeniden kurdu | Durak biçimi, durak sonu taraması | `docs/meclis/v2/KARAR.md` |
+| **ARS-10** | `docs/arsiv/meclis-cekirdek/` | 2026-11-28 | Çekirdek Dil Meclisi (P0 kapsatma, türlü değerler) | DIL_V1 donmuş tanımı yerini aldı | P0 ilkesi (DIL_V1 §0) | `docs/meclis/v2/DIL_V1.md` |
+| **ARS-11** | `docs/arsiv/meclis-maden/` | 2026-11-22 | Maden dil çekirdeği (D0–D9) | DIL_V1 ve yapım kitabı ROADMAP yerini aldı | Kelimeler kitten, std UW ile yazılır | `docs/meclis/v2/DIL_V1.md` |
+| **ARS-12** | `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md` | 2026-11-25 | `uw_core` teftişi ve A/B/C tamamlama planı | Adımları ROADMAP B0/F/H'ye taşındı | `uw view` %95 hedefi | `docs/ROADMAP.md` |
+| **ARS-13** | `docs/arsiv/GEMINI_ONERILERI.md` | 2026-11 | Dış model öneri havuzu | Meclis süzdü; kalanlar bekleyen havuzda | — | `docs/ROADMAP.md` |

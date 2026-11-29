@@ -1,6 +1,6 @@
 # E1/02 - Tür ve değer modeli, sabit nokta (kanıt toplama, kuram yok)
 
-Kaynak: `crates/uw_core/src/lower/mod.rs` (M), `docs/dil/CORE-v0.md` (C), `docs/meclis/cekirdek/KARAR.md` (K). Satırlar bu oturumda okundu; okunmayan yer "doğrulanmadı" diye işaretli.
+Kaynak: `crates/uw_core/src/lower/mod.rs` (M), `docs/dil/CORE-v0.md` (C), `docs/arsiv/meclis-cekirdek/KARAR.md` (K). Satırlar bu oturumda okundu; okunmayan yer "doğrulanmadı" diye işaretli.
 
 ## (a) Kodda gerçekten olan
 

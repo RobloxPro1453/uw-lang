@@ -33,7 +33,7 @@ BİTTİ — 2026-11-29 ~07:05, 2. pencere: Evre 3-7 tamam; ürünler docs/meclis
 - `uw view` F-adımı yüzdeleri yanlış (atama ~%21, döngü %1,8, call_script %4,3, slot %7,6; asıl kalan: koşul/akış %35,6).
 - `player.agent.speed` bir konum yazmacını sayı gibi kopyalıyor (`E1/06`).
 - `uw build --debug` core projede sessizce yok sayılıyor (`E1/12`). Testler: 646 geçti, 0 düştü, 1 yok sayıldı (PROGRESS 578 eski).
-- TEFTİŞ (`docs/dil/DIL_TAMAMLAMA_TEFTISI.md`) metin içi ifade ve `for` koleksiyonu için eskimiş; `uw_syntax` emekli olamaz
+- TEFTİŞ (`docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md`) metin içi ifade ve `for` koleksiyonu için eskimiş; `uw_syntax` emekli olamaz
   (`new … like` ona dayanıyor, `core_build.rs:282-295`).
 
 ## Kota kaydı

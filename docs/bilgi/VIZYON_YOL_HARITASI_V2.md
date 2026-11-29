@@ -2,7 +2,7 @@
 
 > [!IMPORTANT]
 > **ODAK KURALI (Sıfır Erken Dağılma):** Bu belge, **v1.0 Çekirdek Dil (`UW Lang`) tamamlandıktan sonraki** uzun vadeli stratejik kurgudur.
-> - Aktif günlük iş sırası **her zaman** [docs/ROADMAP.md](../ROADMAP.md) ve [docs/dil/DIL_TAMAMLAMA_TEFTISI.md](../dil/DIL_TAMAMLAMA_TEFTISI.md) belgelerindedir.
+> - Aktif günlük iş sırası **her zaman** [docs/ROADMAP.md](../ROADMAP.md) ve [docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md](../dil/DIL_TAMAMLAMA_TEFTISI.md) belgelerindedir.
 > - v1.0 (dilin %100 güce ulaşması ve gerçek mod sınavlarını geçmesi) bitmeden aşağıdaki v2+ fazlarına erken dalınmaz. Bu belge, büyük resmi unutmamak ve v2+ kurgusunun sırasını, bağımlılıklarını ve önceliğini şimdiden netleştirmek için tutulur.
 > - Teknik ayrıntılar uygulamaya geçilmeden önce kitte/oyunda doğrulanır ve kanıta göre esnekçe güncellenir.
 

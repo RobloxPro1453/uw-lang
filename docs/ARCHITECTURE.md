@@ -6,7 +6,7 @@ UW is a general-purpose, high-level language targeting the Warband 1.174 virtual
 
 - **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... otherwise`, `every`, `after`, `on`, `ui.*`). Gameplay mechanics are user code in `features/*.uw`.
 - **Words come from the game.** Engine objects (`agent`, `troop`, `party`, `faction`, `scene`, `menu`, `item`, `quest`, ...), their properties and methods, and the engine constants are generated from the Module System 1.171 kit (`kit-meta/easy/ops.json`, `kit-meta/easy/constants.json`, `kit-meta/records/*.toml`), never invented.
-- **No ceiling.** The goal is access to all 1,060 operations, the trigger and `game_*` hooks, and the 28 tables without leaving the language. Assembly-level burdens are the compiler's job: register conflicts, fixed-point scaling, `slots.lock`, `try_begin` / `neg|` / `this_or_next|` flags, a single frame/clock dispatcher and a single HUD presentation.
+- **No ceiling.** The goal is access to all 1,060 operations, the trigger and `game_*` hooks, and the 27 tables without leaving the language. Assembly-level burdens are the compiler's job: register conflicts, fixed-point scaling, `slots.lock`, `try_begin` / `neg|` / `this_or_next|` flags, a single frame/clock dispatcher and a single HUD presentation.
 
 ## 2. Build pipeline
 

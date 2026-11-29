@@ -1,5 +1,8 @@
 # UW core language v0 — specification
 
+> **Status:** describes what the current compiler (`uw_core`) implements. The frozen v1 design is
+> [docs/meclis/v2/DIL_V1.md](../meclis/v2/DIL_V1.md); where the two differ, v1 is the target and §19 there lists the migration.
+
 Design principle: **Module System = Assembly, UW = Python**. Engine words come from the kit, never
 invented; every object can get fields; every UI part shares one property set.
 Crate: `crates/uw_core` (AST in `src/ast.rs` is the contract between parser and lowering).
@@ -113,7 +116,7 @@ path       := NAME ("." NAME)*
   (`teleport`, `disable(native.*)`, `cooldown`) are explicitly forbidden.
   Meanings such as "is moving" and every threshold are the modder's code:
   `while key.held(alt) and player.agent.speed > 0.5 { … }`.
-- **Values have kinds** (core council, `docs/meclis/cekirdek/KARAR.md`). A value is a number, a text, a yes/no or
+- **Values have kinds** (core council, `docs/arsiv/meclis-cekirdek/KARAR.md`). A value is a number, a text, a yes/no or
   an object of a kind: the singular of an atlas table (`troop`, `party`, `item`, `faction`) or the subject of kit
   operations (`agent`, `prop_instance`, `player`). A property or field is found from the value's kind, not from the
   words of the path: `a.hit_points` is `agent.hit_points` when `a` holds an agent. Kinds come from kit things

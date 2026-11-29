@@ -22,7 +22,7 @@ Ajana söylemek istediğin her şeyi buraya, **en alta**, düz cümleyle yaz. Ot
 
 [okundu 2026-11-21] Sahibi (oturumda): DeepSeek'i sonuna kadar kullan, para bitebilir, tam yetki; haftalık Claude kotası %75-80'i geçmesin. → weeklyBase 80 (yeni adım %75'te durur), dailyBudget 30, lanes 20.
 
-[okundu 2026-11-28] [2026-11-25] Sahibi (oturumda): DeepSeek'te bakiye kalmadı; M2/M3 öncelikli değil. Önce proje durumunu kendi gözünle tartıp muhakeme et; belge ve Ar-Ge zemini hazır (`docs/dil/DIL_TAMAMLAMA_TEFTISI.md` rehber olarak duruyor), sırayı ve yöntemi kanıta göre esnekçe belirleyip gereksiz yeni rapor açmadan doğrudan kodla ilerle.
+[okundu 2026-11-28] [2026-11-25] Sahibi (oturumda): DeepSeek'te bakiye kalmadı; M2/M3 öncelikli değil. Önce proje durumunu kendi gözünle tartıp muhakeme et; belge ve Ar-Ge zemini hazır (`docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md` rehber olarak duruyor), sırayı ve yöntemi kanıta göre esnekçe belirleyip gereksiz yeni rapor açmadan doğrudan kodla ilerle.
 
 [okundu 2026-11-28] Sahibi (/loop, 2026-11-28): API parası bitti; bütün kod işini Claude yapar (kalite için de). Kotada tutumlu ol ama kaliteden ödün verme; tempo ve haftalık kota kapısı açık, haftalık kotayı ilk günden bitirme, haftaya yay. → delegate.policy kendisi; weeklyBase 10 + weeklySlope 85 (tavan gün 1 ~%22, hafta sonu %95; yeni adım tavana 5 puan kala durur).
 

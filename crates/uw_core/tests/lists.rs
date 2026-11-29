@@ -1,4 +1,4 @@
-//! Lists (docs/meclis/cekirdek/KARAR.md S1, dilim 2): `var cells: list[10]` is ten numbers in consecutive
+//! Lists (docs/arsiv/meclis-cekirdek/KARAR.md S1, dilim 2): `var cells: list[10]` is ten numbers in consecutive
 //! hidden slots, `cells[i]` an element, `cells.length` its size, `for x in cells` its elements. A wrong index
 //! reads 0 and writes nothing, so it can never touch another field's slot.
 

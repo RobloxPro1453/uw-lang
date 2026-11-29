@@ -36,17 +36,17 @@
 
 | # | Bulgu | Kanıt | Düzeltme |
 |---|---|---|---|
-| B1 | **"28 tablo"** hiçbir yerde doğrulanmadı; kit şemaları ve atlas **27** tablo. | `kit-meta/records/*.toml` (27 dosya); AGENTS.md, `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`, eski ROADMAP | Bu meclis belgeleri 27 yazar; AGENTS.md düzeltildi; TEFTİŞ arşiv notu |
+| B1 | **"28 tablo"** hiçbir yerde doğrulanmadı; kit şemaları ve atlas **27** tablo. | `kit-meta/records/*.toml` (27 dosya); AGENTS.md, `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md`, eski ROADMAP | Bu meclis belgeleri 27 yazar; AGENTS.md düzeltildi; TEFTİŞ arşiv notu |
 | B2 | `uw coverage` 1013/1060 "%95,6 ulaşılabilir" yalnız "bir kelime bu işlemi adlandırıyor" demek; derlenerek kanıtlanan 663, altın testle kanıtlanan 7, oyunda kanıtlanan 0. | `crates/uw_cli/src/coverage.rs`; E1/06, E1/07 | Dört ayrı rakam kuralı (O durağı, KARARNAME) |
 | B3 | `uw view` F-adımı yüzdeleri yanlış: atama ~%21 (eski %35), döngü %1,8 (eski %12), `call_script` %4,3 (eski %18), slot %7,6 (eski %15); asıl kalan koşul/akış %35,6. | E1/06 | Yeni ROADMAP F |
 | B4 | Değirmen "derleyici şüphelisi" (eski A3.1) büyük olasılıkla yanlış: üretilen koşul doğru (`store_troop_gold` → `ge 500000` → `has_mill` `eq 0`); sınavın kendisi geçilemez: Alex 400 altınla başlıyor, seçenek 500 istiyor (Warband koşulu tutmayan seçeneği gizler). | `target/uw-build/alex/staging/module_game_menus.py:77-93`; `examples/alex/main.uw:20`; `features/mill.uw:19` | A4: önce `--debug` ile altını göster, sonra sınav düzeltmesi (sahibinin onayıyla) |
-| B5 | TEFTİŞ "metin içi ifade hata veriyor" ve "yalnız sayısal `for`" diyor; ikisi de yapılmış (CORE-v0 §4/§6, D5). | `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`; CORE-v0 | TEFTİŞ yerini DIL_V1'e bırakır |
+| B5 | TEFTİŞ "metin içi ifade hata veriyor" ve "yalnız sayısal `for`" diyor; ikisi de yapılmış (CORE-v0 §4/§6, D5). | `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md`; CORE-v0 | TEFTİŞ yerini DIL_V1'e bırakır |
 | B6 | CORE-v0 §3 grameri eksik: `import`, `screen`, `menu`, `extend`, `new … like`, `talk/reply`, `global.`, üst düzey `let`, `list[N]` gramerde yok; anahtar kelime listesi ~16 kelime eksik; "`..` yalnız `var` içinde" yanlış; §3'te `while` deyim deniyor ama kodda yalnız madde. | E1/01 (b) 1-9 | DIL_V1 §3 tam EBNF |
 | B7 | `uw_syntax` "emekli olabilir" sanılıyordu; `new … like` ona dayanıyor ve `uw_check` 151 yerde, `uw_decomp`, `uw_cli` (`build.rs`, `core_build.rs`, `roundtrip.rs`, `words.rs`) ve 5 test dosyası kullanıyor. | `core_build.rs:282-295`; E5/G3, E5/G4 | Emeklilik iki adım: E14 (köprü + göç testi), G9 (silme, ölçüt grep = 0) |
 | B8 | PROGRESS'teki test sayısı (578) eski: bu meclis başında `cargo test` 646 geçti, 0 düştü, 1 yok sayıldı. | 1. pencere komut çıktısı (DURUM.md) | PROGRESS yeni kayıt |
 | B9 | Eski ROADMAP E'nin bağımlılığı "D" idi; E D'ye dayanmıyor (yalnız B'nin değer modeline). D'nin akış çerçevesi ise C'nin etkinlik modeline ve U9 depoya dayanıyor. | CATISMA M5; E3/1-sorgu | Yeni sıra: A0 → A → B → C → E → D → … |
 | B10 | Eski kayıt uyumu yalnız M durağında ölçülecekti; A–L boyunca her durak sessizce kayıt kırabilirdi. Testler numara kararlılığını ölçüyor, Native ile çakışmayı ölçmüyor (K1 bu yüzden kaçtı). | `crates/uw_core/tests/slots_lock.rs:41-74`; E3/6-sorgu | Gerileme setine S1 adımı (her durak) + "UW ataması Native aralığında 0" testi |
-| B11 | `docs/meclis/DEVIR.md` "2. aşamanın karar belgesi `docs/meclis/v1/` altında" diyordu; TASARIM `docs/meclis/v2/` dedi. | DEVIR (eski), TASARIM | Belgeler `v2/` altında |
+| B11 | `docs/meclis/DEVIR.md` "2. aşamanın karar belgesi `docs/arsiv/meclis-v1/` altında" diyordu; TASARIM `docs/meclis/v2/` dedi. | DEVIR (eski), TASARIM | Belgeler `v2/` altında |
 
 ## Doğrulanıp doğru çıkanlar (güven tazelendi)
 

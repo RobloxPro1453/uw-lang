@@ -6,8 +6,8 @@
 
 ## Okunan girdiler (başkan)
 
-`docs/meclis/v2/TASARIM.md`, `docs/meclis/DEVIR.md`, `docs/meclis/v1/KARAR.md`, `docs/ROADMAP.md` (A–O), `docs/VISION.md`,
-`docs/dil/CORE-v0.md`, `docs/dil/DIL_TAMAMLAMA_TEFTISI.md`, `docs/CHECKUP.md` (üst), `.evrim/otonom/NOTLAR.md`,
+`docs/meclis/v2/TASARIM.md`, `docs/meclis/DEVIR.md`, `docs/arsiv/meclis-v1/KARAR.md`, `docs/ROADMAP.md` (A–O), `docs/VISION.md`,
+`docs/dil/CORE-v0.md`, `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md`, `docs/CHECKUP.md` (üst), `.evrim/otonom/NOTLAR.md`,
 `.evrim/otonom/KARARNAMELER.md` (başlıklar).
 
 ## Başkanın ilk gözlemleri (kanıt dalgasına sorulacak)

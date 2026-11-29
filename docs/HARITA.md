@@ -24,14 +24,11 @@
 
 | Belge | Ne | Durum |
 |---|---|---|
-| `docs/meclis/v1/` | Büyük Meclis v1 (2026-11-29): `KARAR.md` (dört koltuk, ölçüler, durak sırası, yol haritası biçimi) | **En güncel** yol kararı |
-| `docs/meclis/v2/` | Büyük Meclis 2. aşama (2026-11-29 gece): `TASARIM.md` (evreler, koltuklar, modeller, %85 kuralı), sonra `KARAR.md`, `DIL_V1.md`, `SINAVLAR.md`, `ESKI_DENETIM.md`, `SABAH.md`, `calisma/` | Meclis sürerken ve sonra okunur |
-| `docs/meclis/cekirdek/` | Çekirdek dil meclisi (KOD TURUNCU): `KARAR.md` (kapsatma ilkesi, türlü değerler, tür üzerinden `for`, dilim sırası) + `GUNDEM.md` | **En güncel** dil kararı |
-| `docs/meclis/maden/` | Dil çekirdeği kararı (D0-D9, katmanlar, durum modeli, zaman, arayüz) + dört koltuk + soru | **En güncel**; aşağıdakilerle çelişirse bu geçerli |
-| `docs/dil/CORE-v0.md` | Yeni çekirdek dilin tanımı (`uw_core`) | Canlı; her yeni çekirdek kavramı buraya |
+| `docs/meclis/v2/DIL_V1.md` | **UW v1 dil şartnamesi** (donmuş tasarım): gramer, türler, modüller, olaylar, `wait`, `new`/`override`, bellek ve kayıt, hata modeli | **Tek geçerli dil tanımı**; yeni yapı yalnız meclisle buraya |
+| `docs/meclis/v2/` | Büyük Meclis 2 (2026-11-29): `KARAR.md` (kararlar, oylar), `SINAVLAR.md` (v1 ile yazılmış 6 sınav programı), `ESKI_DENETIM.md` (yanlış çıkan eski bilgiler), `SABAH.md` (sahibine özet), `TASARIM.md` (meclisin düzeni), `calisma/` (ham kâğıtlar; gerekmedikçe okunmaz) | **En güncel** yol ve dil kararı |
+| `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
-| `docs/dil/DIL_TAMAMLAMA_TEFTISI.md` | `uw_core` iç teftişi (A), %100 Module System gücü (B) ve `uw view` %95+ (C) tamamlama kılavuzu | Canlı teknik yol haritası |
-| `docs/guide.md` | Halka açık İngilizce dil rehberi (kılavuzun kısa çevirisi) | Dil değişince |
+| `docs/guide.md` | Halka açık İngilizce dil rehberi (bugünkü derleyici) | Dil değişince; v1 yazımına durak durak geçer |
 | `docs/ARCHITECTURE.md` | Sistemin parçaları (12 crate, Assembly → Python ilkesi, staging, `slots.lock`, dağıtıcılar) | Mimari değişince |
 | `.evrim/otonom/KARARNAMELER.md` | Kalıcı yöntem/mimari kuralları | Yeni kural eklenir; geçersizleşen "(yerini aldı: …)" işareti alır |
 
@@ -50,7 +47,6 @@
 | `docs/bilgi/sira-baglari.md` | Native kayıtlarının sıra bağları (hangi tablo sıraya bağlı) |
 | `docs/bilgi/ornek-modlar.md` | `ornek-modlar/` klasöründeki 6 mod ve lisansları |
 | `docs/bilgi/proje-kipi-deneyi.md` | Proje kipi deneyinin sonucu |
-| `docs/bilgi/GEMINI_ONERILERI.md` | Sistem incelemesi ve geliştirme/optimizasyon/hata-ayıklama öneri havuzu (öneridir, kanıtlanmadan kesin kabul edilmez) |
 | `docs/bilgi/VIZYON_YOL_HARITASI_V2.md` | v1.0 dil bittikten sonraki uzun vadeli ürün ve ekosistem kurgusu (`TurboUW`, `UW Pack / Mod Merger`, `UW Suite`, `UW Sim`, `Worldgen`, `WSE2`) |
 | `docs/bilgi/anlam/` | Native kavramlarının anlamı (oyuncu, harita, zaman, bölgeler, diyalog, menü, asker, şehir) |
 | `docs/bilgi/denetim/` | Native kayıtlarının denetim raporları |
@@ -77,10 +73,15 @@
 | `docs/arsiv/README.md` | Resmî arşiv sicil kayıt defteri ve 3 yön değişiminin kök neden özeti | — |
 | `docs/arsiv/meclis-yon1-yon2/` | İlk büyük meclis (KARAR, kanıt H1-H3, tasarım/eleştiri/itiraz), YÖN-2 proje modeli, opencode meclisi | Kalıcı kuralları KARARNAMELER + ARCHITECTURE'da; yön: maden |
 | `docs/arsiv/kilavuz-yon1-yon2/` | Klasik v1 `.uw` (`uw_syntax`) döneminin 1.950 satırlık eski Türkçe kılavuzu (`UW_KILAVUZU.md`) | `docs/kilavuz/UW_KILAVUZU.md` + `docs/dil/CORE-v0.md` |
-| `docs/arsiv/meclis-yon3/` | YÖN-3A dünya durumu derleyicisi (`KARAR`, `M1-M4`) ve YÖN-3B ilk dil taslakları (`dil/KARAR-DIL`, `D1`, `D2`, `D4`) | `docs/meclis/maden/KARAR.md`, `docs/dil/CORE-v0.md`, `docs/dil/D3-SOZLUK.md` |
+| `docs/arsiv/meclis-yon3/` | YÖN-3A dünya durumu derleyicisi (`KARAR`, `M1-M4`) ve YÖN-3B ilk dil taslakları (`dil/KARAR-DIL`, `D1`, `D2`, `D4`) | `docs/arsiv/meclis-maden/KARAR.md`, `docs/dil/CORE-v0.md`, `docs/dil/D3-SOZLUK.md` |
 | `docs/arsiv/MECLIS_GUNDEMI.md` | İlk meclisin gündemi | — |
 | `docs/arsiv/devir-2026-11.md` | Eski devir notları (üst üste yığılmış) | `docs/meclis/DEVIR.md` |
 | `docs/arsiv/roadmap-2026-11.md` | Eski yönlerin yol haritası (YÖN 2/3, Faz 0-6) | `docs/ROADMAP.md` |
 | `docs/arsiv/roadmap-2026-11-29-meclis1.md` | Büyük Meclis 1. aşamanın A–O yol haritası (2. aşama bunu temel alıp yeniden kurdu) | `docs/ROADMAP.md` |
 | `docs/arsiv/roadmap-2026-11-29.md` | D0–D9 dil çekirdeği, eski 11 maddelik sınav listesi, öneriler (Büyük Meclis öncesi) | `docs/ROADMAP.md` |
-| `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları | `docs/PROGRESS.md` |
+| `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları (2026-11-22 ve öncesi) | `docs/PROGRESS.md` |
+| `docs/arsiv/meclis-v1/` | Büyük Meclis 1. aşama kararı (dört koltuk, A–O) | `docs/meclis/v2/KARAR.md` |
+| `docs/arsiv/meclis-cekirdek/` | Çekirdek Dil Meclisi (kapsatma ilkesi P0, türlü değerler, dilimler) | `docs/meclis/v2/DIL_V1.md` (P0 §0'da) |
+| `docs/arsiv/meclis-maden/` | Maden dil çekirdeği kararı (D0–D9, katmanlar) ve koltukları | `docs/meclis/v2/DIL_V1.md`, `docs/ROADMAP.md` |
+| `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md` | `uw_core` teftişi ve A/B/C tamamlama planı | `docs/ROADMAP.md` (B0, F, H) |
+| `docs/arsiv/GEMINI_ONERILERI.md` | Dış modelin öneri havuzu | `docs/ROADMAP.md` "Bekleyen havuz" |
