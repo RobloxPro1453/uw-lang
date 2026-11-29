@@ -16,7 +16,7 @@ screen chapter {
     }
 }
 
-while key.pressed(numpad_3) {
+while key.pressed(numpad_3) and playing == 0 {
     let p = player.agent.position
     pos.move_y(p, -800)                    // 8 m behind you (the kit counts centimetres)
     pos.move_z(p, 400)                     // 4 m up
@@ -24,6 +24,7 @@ while key.pressed(numpad_3) {
     mission.cam_set_position(p)
     pos.move_y(p, 1600)
     mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
+    player.agent.no_dynamics = 0          // the kit's agent_set_no_dynamics: "required for cut-scenes"
     started = mission.time
     playing = 1
     chapter.start()
@@ -31,5 +32,6 @@ while key.pressed(numpad_3) {
 
 while playing == 1 and mission.time > started + 6 seconds {
     mission.cam_set_mode(0, 500, 0)        // back to the normal camera in half a second
+    player.agent.no_dynamics = 1
     playing = 0
 }

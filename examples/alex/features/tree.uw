@@ -2,8 +2,8 @@
 // after enough blows it falls over and you gain 5 wood (kept in the save).
 // No tree word in the language: a new scene prop copied from the kit's tree with the destructible flag, its own
 // events (`init`, `destroy`), the kit's prop and position words.
-new scene_prop cuttable_tree like destroy_tree_a {
-  scene_prop_flags [sokf_destructible, sokf_show_hit_point_bar]
+new scene_prop cuttable_tree like tree_a01 {
+  scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar]
 }
 
 var wood = 0

@@ -347,15 +347,15 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
 önerilen satırlar ayrı bir deneme projesinde (`target/uw-build/probe`) derlendi, `examples/alex` değişmedi.
 
 *Sınav düzeltme listesi (mikro, sahibinin onayıyla `examples/alex`'e):*
-1. `camp.uw` kamp seçeneği: `global.g_player_icon_state = pis.camping`; "Break camp": `= pis.normal` (CHECKUP 10).
-2. `tree.uw`: `like tree_a01` + `scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar]` (CHECKUP 7).
-3. `cinema.uw`: `while key.pressed(numpad_3) and playing == 0`; `player.agent.no_dynamics = 0` başta, `= 1` sonda; yazıya `t.color` (K-RENK sonrası) (CHECKUP 8).
-4. `story.uw`: `tableau_material.troop_note_mesh`; portre/kutu yerleşimi (CHECKUP 9).
-5. `race.uw`: `pos.z_to_ground_level = p` (CHECKUP 3).
-6. `main.uw`/`mill.uw`: başlangıç altını ≥ 500 ya da fiyat 300 (CHECKUP 4).
-7. `stealth.uw`: `game.teams_are_enemies(a.team, player.agent.team)`; yalnız seçilen sahnede (CHECKUP 5).
-8. `friend.uw`: `-> lord_pretalk` (önce A8.1 deneyi) (CHECKUP 6).
-9. `main.uw` aday: `global.current_town = party.town_6` (A2 deneyiyle) (CHECKUP 1).
+1. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 1): `camp.uw` kamp seçeneği: `global.g_player_icon_state = pis.camping`; "Break camp": `= pis.normal` (CHECKUP 10). Dinlenmede ayrıca `global.g_camp_mode = 1`: Native dinlenme bitince simgeyi kendisi normale döndürür (kit `module_simple_triggers.py:134-138`).
+2. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 2): `tree.uw`: `like tree_a01` + `scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar]` (CHECKUP 7).
+3. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 3): `cinema.uw`: `while key.pressed(numpad_3) and playing == 0`; `player.agent.no_dynamics = 0` başta, `= 1` sonda; yazıya `t.color` (K-RENK sonrası; **uygulanmadı**) (CHECKUP 8).
+4. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 4): `story.uw`: `tableau_material.troop_note_mesh`; portre/kutu yerleşimi (CHECKUP 9).
+5. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 5): `race.uw`: `pos.z_to_ground_level = p` (CHECKUP 3).
+6. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 6): `main.uw`/`mill.uw`: başlangıç altını ≥ 500 ya da fiyat 300 (CHECKUP 4) — uygulanan: `mill.uw` fiyatı 300 (metin, koşul, `remove_gold`); `main.uw` sahibinin açık değişikliği yüzünden dokunulmadı.
+7. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 7): `stealth.uw`: `game.teams_are_enemies(a.team, player.agent.team)`; yalnız seçilen sahnede (CHECKUP 5).
+8. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 8): `friend.uw`: `-> lord_pretalk` (önce A8.1 deneyi) (CHECKUP 6).
+9. `main.uw` aday: `global.current_town = party.town_6` (A2 deneyiyle) (CHECKUP 1) — uygulanmadı, A2 deneyine kalır.
 
 *Dil/derleyici işleri (makro; genel kural, sınav adı derleyicide geçmez, P0 turnusolu):*
 - [ ] **K-RENK** `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`

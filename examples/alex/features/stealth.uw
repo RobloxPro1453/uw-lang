@@ -15,7 +15,8 @@ fn sight_range() {
 every 0.5 seconds {
     let now = 0
     let range = sight_range()
-    for a in agent where a.is_alive and a.is_human and not a.is_ally {
+    let mine = player.agent.team
+    for a in agent where a.is_alive and a.is_human and game.teams_are_enemies(a.team, mine) {
         if game.distance_between_positions_in_meters(a.position, player.agent.position) < range {
             if a.is_in_line_of_sight(player.agent.position) {
                 now = 1

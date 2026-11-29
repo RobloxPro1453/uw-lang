@@ -32,6 +32,7 @@ while key.pressed(numpad_4) {
         pos.move_y(p, 3000)                  // 30 m ahead (the kit counts centimetres)
         gate_x[k] = p.x
         gate_y[k] = p.y
+        pos.z_to_ground_level = p            // the kit's position_set_z_to_ground_level
         pos.spawn = p
         prop.spawn(scene_prop.headquarters_flag_swadian)
     }
