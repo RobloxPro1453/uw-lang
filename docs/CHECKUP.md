@@ -12,74 +12,11 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Denenecekler
+## Şu an denenecek bir şey yok
 
-Sonuç satırına örneğin şunu yaz: `çalıştı` ya da `çalışmadı: düğmeye basınca hiçbir şey olmadı`.
-İstersen ekran görüntüsünün dosya adını da ekle.
-
-### 1. Sinematik sırasında ekran temiz — sahnede Numpad 3
-Önceki bildirimin: "hala hidden ve stamina barı filan var yani bir sinematik gibi olmuyor ve koşmaya çalışınca stamina azalıyo".
-Ne değişti: kamera kayarken ekrandaki stamina çubuğu, dost/düşman sayısı ve gizlilik yazısı gizleniyor; Alt ile koşma kapalı.
-Beklenen:
-- (a) Kamera kayarken ekranda yalnız "Chapter I - The Road to Praven" yazısı var; stamina çubuğu ve dost/düşman sayısı yok.
-- (b) Kamera kayarken Alt'a basılı tut: stamina azalmıyor.
-- (c) Kamera normale dönünce stamina çubuğu ve dost/düşman sayısı geri geliyor.
-**Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
-
-### 2. Gizlilik yazısının sırası — önce Praven sokağı, sonra bir savaş
-Önceki bildirimin: "şehirde dolanırken niye hidden desin ki" ve "adam beni gormus expose olmusum niye hidden diyo ki adam
-once arar beni biraz sonra ben tamamen gizliysem cautious olur ... ancak uzun uzun sure sonra hidden der".
-Ne değişti: yazı yalnız sahnede düşman varken çıkıyor. Sıra artık senin dediğin gibi: kırmızı EXPOSED (görüyor) → seni
-kaybedince 10 saniye turuncu SEARCHING → sonra 40. saniyeye kadar sarı CAUTIOUS → ancak ondan sonra mavi HIDDEN.
-Beklenen:
-- (a) Praven sokağında üst ortada **hiçbir** gizlilik yazısı yok.
-- (b) Savaşta düşman seni görünce kırmızı EXPOSED.
-- (c) Saklanınca: önce turuncu SEARCHING (yaklaşık 10 sn), sonra sarı CAUTIOUS (yaklaşık 30 sn daha), en sonda mavi HIDDEN.
-**Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
-
-### 3. Konuşma kutusunda yüz büyüklüğü — sahnede Numpad 6
-Önceki bildirimin: "hala çok kucuk".
-Ne değişti: yüz oyunun kendi ekranlarındaki büyüklüğe yakın büyütüldü; yazılar ve düğmeler biraz sağa kaydı.
-Beklenen:
-- (a) Yüz rahatça görülüyor ("iyi", "hâlâ küçük" ya da "büyük" yaz).
-- (b) Yüz, ad ve konuşma yazısının üstüne binmiyor; yazılar ve iki düğme kutunun içinde.
-**Sonuç (a):**
-**Sonuç (b):**
-
-### 4. Ağaç mesajında eksi sayı — sahnede Numpad 7, ağacı kesene kadar vur
-Önceki bildirimin: "en son hitten sonra - ye duşuyo canı ama devriliyo".
-Ne değişti: kalan can mesajda 0'ın altına inmiyor.
-Beklenen:
-- (a) Son vuruşta "… 0 hit points left." yazar (eksi sayı yok), ağaç devrilir, "Timber! +5 wood" yazar.
-**Sonuç (a):**
-
-## Derleyici düzeltmesi gelince denenecekler (şimdi deneme)
-
-Başka bir oturum şu an iki derleyici hatasını (renk ve harita simgesi) düzeltiyor. Bu sayfanın en üstüne "derleyici
-düzeltmesi kuruldu" diye bir not eklenince bu üç maddeyi dene; o not yoksa atla.
-
-### 5. Ekran renkleri
-- (a) Numpad 6 konuşma kutusunun arka planı **koyu gri** (mavimsi değil).
-- (b) K hesap makinesinin arka planı **koyu kahverengi** (mavimsi değil).
-**Sonuç (a):**
-**Sonuç (b):**
-
-### 6. Sinematik yazısının eski yolu
-- (a) Numpad 3'te "Chapter I" yazısı bu turda zaten çıkıyor olmalı (1. madde); renk düzeltmesinden sonra da çıkıyor ve beyaz mı?
-**Sonuç (a):**
-
-### 7. Haritada şehir simgesi — senin ölçün: "istersek oraya şehir simgesi bile koyabilmeliyiz"
-Dünya haritasında "Camp" menüsünü aç. İki yeni deneme seçeneği var:
-- (a) "Test: show my party as a town on the map" seç: haritada senin partin **şehir simgesiyle** görünür.
-- (b) Haritada biraz yürü: simge şehir olarak kalıyor mu?
-- (c) "Camp" → "Test: show my party normally again": simge yine adam/atlı olur.
-**Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
+29 Kasım akşamki 5. turda 7 denemenin hepsini yaptın. Sonuç: ekran renkleri artık yazılan renkte, haritada partiye şehir
+simgesi koyulabiliyor (iki derleyici hatası oyunda düzeldi), sinematik, gizlilik yazısı, ağaç mesajı ve eski sinematik
+yazısı çalışıyor. Yalnız konuşma kutusundaki yüz hâlâ biraz küçük. Yeni denemeler düzeltmeler gelince buraya eklenecek.
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
@@ -88,8 +25,9 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 1. Oyun Praven'de başlamıyor; stat/ad ekranı ve yüz editörü yine çıkıyor. Girdiğin ad ve yüz sonra koddakiyle eziliyor.
    **Neden henüz yok:** üç denemede bu iki ekran oyun motorunun kendi adımı çıktı; bir deney daha (A2) gerekiyor.
 2. Karakter ekranında (C) ad yine değiştirilebiliyor. **Neden:** 1 ile aynı kök; birlikte çözülecek.
-3. Haritada partiye istediğin simgeyi koymak ve ekran renkleri: **derleyici hatası**, şu an düzeltiliyor (yukarıda 5–7).
-4. Hesap makinesinin düğmeleri ara sıra takılıyor. **Neden:** henüz bilinmiyor; renk düzelince bakılacak.
+3. **Düzeldi (5. tur):** haritada partiye istediğin simgeyi koymak ve ekran renkleri artık çalışıyor. Konuşma kutusundaki
+   yüz hâlâ biraz küçük (sınav kodunun ayarı; sonraki turda büyütülecek).
+4. Hesap makinesinin düğmeleri ara sıra takılıyor. **Neden:** henüz bilinmiyor; renkler artık düzeldiği için sonraki turda tek bir denemeyle bakılacak.
 5. **Değirmen yok (10.000 altınla da).** **Neden: derleyici hatası, A0'da düzelecek** — değirmen bilgisi köyde oyunun mal
    fiyatlarını tuttuğu yere yazılıyor; orası hiç boş olmadığı için oyun "değirmen zaten var" sanıyor. Para ile ilgisi yok.
 6. **Ekran açıkken Esc oyunun duraklatma menüsünü de açıyor.** **Neden:** derleyici hatası değil; oyun motoru Esc'yi bu

@@ -1,4 +1,4 @@
-# Devir (`2026-11-29` öğleden sonra: Büyük Meclis 2 bitti, belgeler yenilendi; sıradaki S)
+# Devir (`2026-11-29` akşam: belgeler yenilendi, 5 oyun deneyi turu işlendi, K-RENK/K-SİMGE düzeldi; sıradaki S)
 
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0).
@@ -26,9 +26,17 @@ Sahibi 2026-11-29: "büyük iş yok; haftaya kota yenilenince yol haritasına ba
 | H2 ✅ | S2 için 10 mekaniğin seçimi ve her birinin bugünkü UW / Native karşılığının dosya yeri | Claude | S2 ölçümü hazır girdiyle başlar ✅ 2026-11-29: STRES_LND §S2, M1–M10 |
 | H3 ✅ | S3 gündemi: bilinen kolaylık sorunları (kısa yazımlar, `troop`/`agent` ayrımı, `== 0` yerine `bool`, uzun olay adları, `key_` öneki, `.agent` ile kişi bulma; sahibinin önerisi 2026-11-29: satır sonunda `;` C++ gibi serbest olsun, kopyala-yapıştırda girinti/boşluk kaybı kodu bozmasın — DIL_V1 §1 `;` ayırıcıyı ve `{ }` bloklarını zaten veriyor, girinti anlamsız; açık: sondaki `;` ve tek satıra birleşmiş kod için satır-devamı kuralı) | Claude | Sadeleştirme meclisi ilk dakikadan karar tartışır ✅ 2026-11-29: `S3_GUNDEM.md` G1–G6 |
 | H4 ✅ | `cv guard` kalibre hatasını paket dersi olarak bildir (`cv lesson --evrensel`) | Claude | Kanca yanlış uyarı verip işi durdurmasın ✅ 2026-11-29: bu makinenin evrensel katmanına |
-| H5 | `docs/CHECKUP.md` oyun sınavlarını dene, sonucu yaz | **Sahibi** (kota harcamaz) | A6 deney turu hazır sonuçla başlar |
+| H5 ✅ | `docs/CHECKUP.md` oyun sınavlarını dene, sonucu yaz | **Sahibi** | ✅ 2026-11-29: 5 tur (doldurulmuş sayfalar `docs/arsiv/checkup-2026-11.md`) |
 | H6 | `examples/alex` commit'lenmemiş değişiklikleri (`main.uw`, `features/goldcounter.uw`) ve `uwlang_icons/` için karar: kaydet mi, kalsın mı | **Sahibi** | Çalışma ağacı temiz başlar |
 | H7 | `docs/meclis/v2/SABAH.md` ve `DIL_V1.md` okunur; kısa yazım kararı S2 tablosundan sonra | **Sahibi** | Karar ölçüyle verilir, sezgiyle değil |
+
+**29 Kasım akşamı (oyun deneyleri):** sahibi 5 tur denedi; her bulgu mikro (sınav kodu) / makro (derleyici) diye ayrıldı
+(kararname "Oyun bulgusu önce sınıflanır"). Mikro düzeltmeler `examples/alex`'te. Makro: **K-RENK** ve **K-SİMGE** derleyicide
+düzeldi (648 test geçti) ve **oyunda doğrulandı** (renkler doğru, partiye şehir simgesi kondu); **K3** değirmenin
+görünmemesinin nedeni çıktı (A0 düzeltir); Esc'nin duraklatma menüsünü açması motor davranışı. Açık kalanlar:
+`docs/CHECKUP.md` "Henüz düzelmeyenler" ve ROADMAP A8. Sahibinin iki dil sorusu (özellik yalnız belli yerde; kendi görev
+sahnesi, ör. zindandan kaçış) C durağında; zindandan kaçış ilk sınavı olur. CHECKUP biçimi: numaralı deneme, "Beklenen"
+alt maddeleri, boş "Sonuç" satırları, ajan terimi yok (sahibi bunu çok kolay buldu, hafızada "CHECKUP in plain words").
 
 Kota yenilenince: yeni oturum, "merhaba", `/loop başla` → S.
 

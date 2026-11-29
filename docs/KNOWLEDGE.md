@@ -114,6 +114,12 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **`pos.z_to_ground_level` yazımı:** kural R2 onu setter yapar; `pos.z_to_ground_level(p)` derlenmez, `pos.z_to_ground_level = p`
   doğru yazmaçla derlenir (ROADMAP K-KONUM-ÇAĞRI).
 
+## Oyun deneyi 5. tur — [DENEY 2026-11-29f] (sahibi, alex, K-RENK/K-SİMGE düzeltmesinden sonra)
+
+- 7 denemenin hepsi çalıştı: ekran arka plan renkleri yazılan renkte (K-RENK oyunda düzeldi); partiye `map_icon.town`
+  atanınca haritada şehir simgesi görünüyor (K-SİMGE oyunda düzeldi); sinematikte HUD temiz, gizlilik yazısı sırası, ağaç
+  mesajı, eski sinematik yazı yolu çalışıyor. Kalan: konuşma kutusunda yüz biraz küçük (sınav kodu, mikro).
+
 ## Ekranlar (presentation) — 2026-11-28
 - Motor aynı anda tek presentation gösterir: yeni `start_presentation` açık olanı kapatır. HUD her karede kendini yeniden açtığı için modcunun ekranı açıkken HUD bekletilir (`ui.rs` keep-up koşulu).
 - `mesh_white_plane` boyut 1'de ekran biriminin 1/50'sidir (HUD kuralı); `std/ui.uw` `ui.panel` bunu kullanır. Native'in genel pencere arka planı presentation kaydının `background_mesh` alanıdır (`mesh_load_window`, Native'in 15 ekranı).

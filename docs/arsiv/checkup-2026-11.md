@@ -751,3 +751,89 @@ kanıtlandı] · 9 portre [mikro], arka plan [makro K-RENK] · 10 kamp [mikro], 
 portre [mikro] · atta koşma [mikro, kanıtlandı] · Esc [motor davranışı, 3. tur] · ağaç [mikro]. 3. tur: kamp yazısı [mikro] ·
 vuruş mesajı [mikro] + K-OLAY-PARAM [kolaylık] · "Chapter I" [belirsiz] · portre/taşma [mikro] · gizlilik yazısı [sınav isteği] ·
 gezilebilen kamp [yeni sınav] · dinlenmede yürüme [belirsiz].</sub>
+
+## Sahibinin doldurduğu 5. deney turu (2026-11-29 akşam), sözcüğü sözcüğüne
+
+> İşlendi: KNOWLEDGE [DENEY 2026-11-29f]; K-RENK ve K-SİMGE oyunda doğrulandı (ROADMAP A8).
+
+## Denenecekler
+
+Sonuç satırına örneğin şunu yaz: `çalıştı` ya da `çalışmadı: düğmeye basınca hiçbir şey olmadı`.
+İstersen ekran görüntüsünün dosya adını da ekle.
+
+### 1. Sinematik sırasında ekran temiz — sahnede Numpad 3
+
+Önceki bildirimin: "hala hidden ve stamina barı filan var yani bir sinematik gibi olmuyor ve koşmaya çalışınca stamina azalıyo".
+Ne değişti: kamera kayarken ekrandaki stamina çubuğu, dost/düşman sayısı ve gizlilik yazısı gizleniyor; Alt ile koşma kapalı.
+Beklenen:
+
+- (a) Kamera kayarken ekranda yalnız "Chapter I - The Road to Praven" yazısı var; stamina çubuğu ve dost/düşman sayısı yok.
+- (b) Kamera kayarken Alt'a basılı tut: stamina azalmıyor.
+- (c) Kamera normale dönünce stamina çubuğu ve dost/düşman sayısı geri geliyor.
+  **Sonuç (a):** çalışıyor
+  **Sonuç (b):** çalışıyor
+  **Sonuç (c):** çalışıyor
+
+### 2. Gizlilik yazısının sırası — önce Praven sokağı, sonra bir savaş
+
+Önceki bildirimin: "şehirde dolanırken niye hidden desin ki" ve "adam beni gormus expose olmusum niye hidden diyo ki adam
+once arar beni biraz sonra ben tamamen gizliysem cautious olur ... ancak uzun uzun sure sonra hidden der".
+Ne değişti: yazı yalnız sahnede düşman varken çıkıyor. Sıra artık senin dediğin gibi: kırmızı EXPOSED (görüyor) → seni
+kaybedince 10 saniye turuncu SEARCHING → sonra 40. saniyeye kadar sarı CAUTIOUS → ancak ondan sonra mavi HIDDEN.
+Beklenen:
+
+- (a) Praven sokağında üst ortada **hiçbir** gizlilik yazısı yok.
+- (b) Savaşta düşman seni görünce kırmızı EXPOSED.
+- (c) Saklanınca: önce turuncu SEARCHING (yaklaşık 10 sn), sonra sarı CAUTIOUS (yaklaşık 30 sn daha), en sonda mavi HIDDEN.
+  **Sonuç (a):** çalışıyor
+  **Sonuç (b):** çalışıyor
+  **Sonuç (c):** çalışıyor
+
+### 3. Konuşma kutusunda yüz büyüklüğü — sahnede Numpad 6
+
+Önceki bildirimin: "hala çok kucuk".
+Ne değişti: yüz oyunun kendi ekranlarındaki büyüklüğe yakın büyütüldü; yazılar ve düğmeler biraz sağa kaydı.
+Beklenen:
+
+- (a) Yüz rahatça görülüyor ("iyi", "hâlâ küçük" ya da "büyük" yaz).
+- (b) Yüz, ad ve konuşma yazısının üstüne binmiyor; yazılar ve iki düğme kutunun içinde.
+  **Sonuç (a):** hala küçük ama bi oncekine göre biraz daha buuyk
+  **Sonuç (b):** çalışıyor
+
+### 4. Ağaç mesajında eksi sayı — sahnede Numpad 7, ağacı kesene kadar vur
+
+Önceki bildirimin: "en son hitten sonra - ye duşuyo canı ama devriliyo".
+Ne değişti: kalan can mesajda 0'ın altına inmiyor.
+Beklenen:
+
+- (a) Son vuruşta "… 0 hit points left." yazar (eksi sayı yok), ağaç devrilir, "Timber! +5 wood" yazar.
+  **Sonuç (a):** çalışıyor
+
+## Derleyici düzeltmesi gelince denenecekler (şimdi deneme)
+
+Başka bir oturum şu an iki derleyici hatasını (renk ve harita simgesi) düzeltiyor. Bu sayfanın en üstüne "derleyici
+düzeltmesi kuruldu" diye bir not eklenince bu üç maddeyi dene; o not yoksa atla.
+
+### 5. Ekran renkleri
+
+- (a) Numpad 6 konuşma kutusunun arka planı **koyu gri** (mavimsi değil).
+- (b) K hesap makinesinin arka planı **koyu kahverengi** (mavimsi değil).
+  **Sonuç (a):** çalışıyor
+  **Sonuç (b):** çalışıyor
+
+### 6. Sinematik yazısının eski yolu
+
+- (a) Numpad 3'te "Chapter I" yazısı bu turda zaten çıkıyor olmalı (1. madde); renk düzeltmesinden sonra da çıkıyor ve beyaz mı?
+  **Sonuç (a):** çalışıyor
+
+### 7. Haritada şehir simgesi — senin ölçün: "istersek oraya şehir simgesi bile koyabilmeliyiz"
+
+Dünya haritasında "Camp" menüsünü aç. İki yeni deneme seçeneği var:
+
+- (a) "Test: show my party as a town on the map" seç: haritada senin partin **şehir simgesiyle** görünür.
+- (b) Haritada biraz yürü: simge şehir olarak kalıyor mu?
+- (c) "Camp" → "Test: show my party normally again": simge yine adam/atlı olur.
+  **Sonuç (a):** çalışıyor
+  **Sonuç (b):** çalışıyor
+  **Sonuç (c):** çalışıyor
+

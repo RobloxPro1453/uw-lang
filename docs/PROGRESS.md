@@ -20,6 +20,12 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-11-29 akşam · 5 oyun deneyi turu, mikro/makro ayrımı, K-RENK ve K-SİMGE (Claude + Sonnet/Opus oturumları)
+Sahibi CHECKUP'la 5 tur denedi; her bulgu kitten kanıtla mikro (sınav kodu → `examples/alex` düzeltildi) ya da makro
+(derleyici) diye ayrıldı (yeni kararname). Makro: K-RENK ve K-SİMGE genel kuralla düzeldi (değer kendi birimini taşır;
+kit yazıcısı kendi birimini tutar), 648 test geçti, 5. turda oyunda doğrulandı. K3 değirmenin nedeni çıktı (A0).
+Doğrulama: `cargo test --workspace` (derleyici oturumu), `docs_map` yeşil. Sıradaki: S.
+
 ## 2026-11-29 öğleden sonra · Belge yenilemesi ve S durağı (Claude + Sonnet/Haiku denetçiler)
 3 denetim + 4 düzeltme + 1 doğrulama alt ajanı. Eski meclisler/planlar arşive (ARS-09…13), CHECKUP 162→38 satır (yalnız
 sahibinin deneyecekleri), KNOWLEDGE tarihçesi arşive, ucuz model anlatımı AGENTS/WORKER/VISION'dan kalktı, kararnameler
@@ -69,7 +75,3 @@ Doğrulama: 558 test; `uw build examples/alex` 32 dosya. İkinci oyun denemesi C
 Yeni dile dört genel olanak: kit varlığı adla (`<tür>.<kit adı>`, tür = atlas tablosunun tekili; varlık yalnız kendi türünün kelimelerini alır), kitin `method`/`function` işlemleri eylem olarak, metin gizli `s60..s67` yazmacından, `on menu.<ad>.enter` (kit menüsünün giriş bloğuna ek). CORE-v0 §4 "Kit things".
 Alex `main.uw`: ad, kitten yüz kodu, Praven yanına taşıma, `menu.start_game_0` açılınca `town_6_center`'a atlama, dönüşte haritaya. Derleyiciye Alex'e özgü kelime eklenmedi.
 Doğrulama: 556 test (yeni `tests/start_flow.rs` 7); `uw build examples/alex` 32 dosya; `uw coverage` core: 386/1060 işlem (%36,4), 471/471 kelime derleniyor. Oyunda denenmedi (CHECKUP). Eski dallar (T-059/61/62/126) bu turda ele alınmadı.
-## 2026-11-22 öğleden sonra · D4s: kelimeler kitten (Claude, otonom çevrim 9)
-Yeni dil motor kelimelerini `kit-meta/easy/ops.json`'dan alıyor (`lower/kit.rs`, ~300 kelime); kit okuyucusu alt satırdaki imzaları da okuyor (parametresi boş işlem 98 → 69). Elle `agent.speed`/`agent.moving` ve `cooldown` kalktı; Alex `sprint.uw` hareketi `player.agent.speed > 0.5`, dinlenmeyi `mission.time + 2 seconds` ile kendi yazıyor.
-Dile eklenen kelime: `mission.time` (derleyicinin kendi görev saati; kitin zamanlayıcıları ayrı saat) + genel olanaklar (konum/hız `.x .y .z` ve uzunluk, süre değeri, `150%` = 150). Turnusol: hiçbiri Alex'e özgü değil, kitte karşılığı olan elle kelime yok (test `kit_vocab.rs`).
-Doğrulama: 547 test; `uw build examples/alex` 32 dosya. Oyunda denenmedi (CHECKUP). DeepSeek T-171 (`uw coverage` yeni dil satırı) şeritte.
