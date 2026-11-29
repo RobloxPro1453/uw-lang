@@ -10,7 +10,13 @@ Büyük Meclis 2 (8 koltuk, çapraz sorgu, 3 masa, 5 durak grubu, karşı sınav
 `docs/meclis/v2/SABAH.md` (1 sayfa) → `KARAR.md` → `DIL_V1.md` → `docs/ROADMAP.md` (yapım kitabı) → `SINAVLAR.md` →
 `ESKI_DENETIM.md`. Çalışma kâğıtları `docs/meclis/v2/calisma/` (gerekmedikçe okunmaz).
 
-## ⏵ Sıradaki: A0 — Native belleği ve Anayasa temizliği (`docs/ROADMAP.md` > A0)
+## ⏵ Önce: S — Stres sınavı ve kolaylık turu (`docs/ROADMAP.md` > S; kod yok)
+
+Light & Darkness envanterinin 11 bölümü v1 ile yazılır (S1), v1'in yazım uzunluğu Native ve bugünkü UW ile ölçülür (S2),
+boşluklar ve uzun yazımlar sadeleştirme meclisiyle DIL_V1'e işlenir (S3), sınav metinleri son yazıma çekilir (S4).
+Sahibi sözdizimini karışık buluyor: S2/S3'ün ölçüsü "v1 hiçbir mekanikte bugünkü UW'den uzun ve zor değil".
+
+## Sonra: A0 — Native belleği ve Anayasa temizliği (`docs/ROADMAP.md` > A0)
 
 **Bugün kayıt bozan üç hata var** (`ESKI_DENETIM.md` K1–K3): UW listeleri Native'in ilişki dizisinde (`trp_player`
 slot 162..253), `s60-67`/`pos56-63` Native'de kullanılıyor, `party.mill = 250` köy ticaret fiyatı dizisinde. A0 bunları

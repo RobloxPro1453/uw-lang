@@ -91,13 +91,15 @@ The complete definition is the [UW v1 language specification](docs/meclis/v2/DIL
 
 ## Roadmap
 
-The language design is frozen. What remains is implementation, organised as a build book of sequential stops; each
+The language design is frozen apart from one final pass (stop S) that tests it against a complete existing mod and
+simplifies the syntax before implementation begins. The rest is implementation, organised as a build book of sequential stops; each
 stop lists its steps by file and crate, its tests, its in-game exam and its save-compatibility checks.
 Full detail: [docs/ROADMAP.md](docs/ROADMAP.md) (Turkish).
 
 | Stop | Goal | State |
 |---|---|---|
-| **A0** | Native memory safety: UW data never shares slots or registers with Native; closed keyword list enforced by test | **Next** |
+| **S** | Stress test and simplicity pass: every mechanic of a large existing mod written in v1; syntax simplified where v1 is longer than it needs to be | **Next** |
+| **A0** | Native memory safety: UW data never shares slots or registers with Native; closed keyword list enforced by test | Planned |
 | **A** | Field truth: runtime diagnostics (`uw build --debug`, `uw log`) and a single in-game experiment round | Planned |
 | **B0** | Compiler skeleton: one type checker, an intermediate representation, a simulator, the grammar as a contract | Planned |
 | **B** | Complete value model: scaled numbers, booleans, text, positions, tuples, function values, loop control | Planned |

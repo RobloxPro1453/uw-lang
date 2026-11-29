@@ -24,7 +24,7 @@
 ## Durak sırası ve bağımlılık grafiği
 
 ```
-A0 ──► A ──► B (B0 ilk) ──► C ──► E ──► D ──► F ──► G ──► H ──► I ──► J ──► K ──► L ──► M ──► N ──► O
+S ──► A0 ──► A ──► B (B0 ilk) ──► C ──► E ──► D ──► F ──► G ──► H ──► I ──► J ──► K ──► L ──► M ──► N ──► O
  │      │                    │      │     │     ▲     │     ▲     ▲
  │      └─ A6 deney turu ────┼──────┼─────┴─────┼─────┼─────┘     │   (deney sonuçları: B yazmaç, D saat, E kanal, I taban)
  └─ biçim 2 kilit göçü ──────┘      └─ `ms{}` çekirdeği G'den önce ─┘     └─ I1 boş taban deneyi (A6) ─► I
@@ -76,7 +76,44 @@ hardwired eksikleri A0.7 (E1 kullanır) · şema `default` C5.2 (E1 kullanır) �
 
 ---
 
-## ⏵ A0 — Native belleği ve Anayasa temizliği (acil; iki şerit, tek kapı)
+## ⏵ S — Stres sınavı ve kolaylık turu (kod yok; tasarım kapanmadan kod başlamaz)
+
+**Amaç:** DIL_V1'i (a) gerçek bir büyük modun bütün mekanikleriyle ve (b) yazım kolaylığıyla sınamak; bulunan her boşluk
+ve her gereksiz uzun yazım, kod yazılmadan önce DIL_V1'e meclisle işlenir.
+
+**Neden şimdi (Claude kararı, 2026-11-29; sahibi "yararlı ne varsa ekle, karar senin"):** Büyük Meclis 2'nin karşı sınavı
+yalnız 6 programla ve tek düzeltme döngüsüyle yapıldı (kota); sabah denetimi 3 boşluk daha buldu (DIL_V1 §22 G1–G3).
+Sahibi ayrıca sözdizimini karışık buluyor. Sözdizimi değişikliği kod yazıldıktan sonra yapılırsa iki kez iş olur; A0 bellek
+işidir ve sözdiziminden bağımsızdır ama S önce gelir ki B0'ın EBNF sözleşmesi son yazımla kurulsun.
+
+**Girdi:** *Light & Darkness: Heroes of Calradia* mekanik envanteri (yerel, depoya girmez: `ornek mod mekanik arastirmasi
+(stres testi)/light-and-darkness-report/`, 11 bölüm; mod Warband 1.153 Module System'i, WSE yok). Rapor davranış
+envanteridir, modun kaynak kodu değil; "birebir" = aynı davranış.
+
+**Adımlar.**
+- [ ] **S1 Stres sınavı.** 11 bölümün her mekaniği için v1 ile tam program ya da yeterli parça yazılır
+  (`docs/meclis/v2/STRES_LND.md`); her satırın sonucu: *tam yazılır / kısmen (neden) / motor sınırı (kit kanıtı) /
+  doğrulanmadı*. Kit adları `kit-meta/easy/ops.json`'dan denetlenir, uydurulmaz. Öncelik: görev durum makinesi ve
+  seçimler (1), yoldaşlar (5), artefakt ve kristal yükseltme (6), harita ve krallık simülasyonu (7), zindan ve boss (9),
+  arayüz ve gelişim (10).
+- [ ] **S2 Kolaylık ölçüsü.** Aynı 10 mekanik üç biçimde yan yana: Native Module System, bugünkü UW, v1. Ölçü: satır sayısı,
+  modcunun bilmesi gereken kavram sayısı, ilk okumada anlaşılırlık (sahibinin "oh be" ölçüsü). v1'in bugünkü UW'den uzun
+  olduğu her yer işaretlenir (bilinen: kısa yazımların `menu`/`talk` kalkması, KARAR §6 madde 2).
+- [ ] **S3 Sadeleştirme meclisi.** S1 boşlukları + S2 işaretleri; koltuklar: dil mimarı, sahibi (kolaylık), kırmızı takım,
+  sınav tasarımcısı. Kural: kolaylık **genel** yapıyla gelir (takma ad aynı AST'ye iner, mekanik kelime yok, P0 turnusolu);
+  "bir anlam, bir yapı" ilkesi takma adın eski yazımla iki farklı anlam taşımamasıyla korunur. Kararlar `DIL_V1.md`'ye,
+  SINAVLAR ve sınav metinleri yeni yazıma.
+- [ ] **S4 İkinci düzeltme döngüsü.** SINAVLAR'daki 6 program ve STRES_LND son DIL_V1 ile baştan okunur; tutarsızlık kalmaz
+  (ör. `key.numpad_8` → `key_numpad_8`).
+
+**Bitti ölçüsü:** STRES_LND'de "kısmen" ve "doğrulanmadı" satırlarının her birinin nedeni ve kapanacağı durak yazılı;
+"tam yazılır" dışı her satır ya motor sınırı (kit kanıtlı) ya bir durağın adımı; S2 tablosunda v1, bugünkü UW'den hiçbir
+mekanikte daha uzun ve daha zor değil; DIL_V1 değişiklikleri meclis kaydıyla; `docs_map` yeşil. **İş tahmini:** bir tam
+5 saatlik pencere (yalnız Claude, alt ajanlarla; kota kuralı TASARIM.md).
+
+---
+
+## A0 — Native belleği ve Anayasa temizliği (acil; iki şerit, tek kapı)
 
 **Amaç:** UW'nin yazdığı hiçbir slot/yazmaç/kayıt konumu Native'in yazdığı ya da hesapladığı konuma düşmez; derleyici Rust'unda
 Native'e ait ad kalmaz. İki şerit: **A0-a** bellek (K1, K2, K3, hardwired eksikleri, olay–tablo eşlemesi; CATISMA U8/U9/U11),
