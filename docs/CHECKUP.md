@@ -29,4 +29,8 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 <sub>Ajanlar için: bildirilen sonuçların sahibi `docs/ROADMAP.md`: 1–2 → A1/A2 ve A8.7; 3 → A3; 4 → A4; 5 → A5;
 6 → A8.1; 7 → A8.2; 8 → A8.3; 9 → A8.4; 10 → A8.5; 11 → A8.6. Deney gerçekleri `docs/KNOWLEDGE.md` [DENEY 2026-11-29b].
 Sahibinin doldurduğu sayfa sözcüğü sözcüğüne `docs/arsiv/checkup-2026-11.md` sonunda. Yeni deneme biçimi: numaralı başlık
-(ne ve hangi tuş) · "Beklenen:" · boş "**Sonuç:**" satırı. Yeni hata biçimi: belirti · nasıl tekrarlanır · tahmin · önem.</sub>
+(ne ve hangi tuş) · "Beklenen:" · boş "**Sonuç:**" satırı. Yeni hata biçimi: belirti · nasıl tekrarlanır · tahmin · önem.<br>
+**Sınıflama (2026-11-29, KARARNAMELER "Oyun bulgusu önce sınıflanır"; kanıt ROADMAP A2–A5, A8):** 1–2 [belirsiz] ·
+3 [mikro] · 4 [mikro] · 5 [mikro] · 6 [belirsiz, büyük olasılıkla mikro; K2 bu satırda çürüdü] · 7 [mikro] · 8 (a) [makro K-RENK] /
+(b, c) [mikro] · 9 portre [mikro], arka plan [makro K-RENK] · 10 kamp [mikro], "şehir simgesi" yolu [makro K-SİMGE] ·
+11 görünüş [makro K-RENK], takılma [belirsiz]. Listeler: ROADMAP A8 sonu.</sub>

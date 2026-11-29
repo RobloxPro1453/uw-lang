@@ -211,16 +211,34 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 - [ ] **A1.4** Bilerek hatalı mini mod (`examples/log_probe/`, UW dosyası: liste dışı indeks + var olmayan betik çağrısı): sahibi bir kez açar → `rgl_log.txt` kopyası fixture olur. Oyun adımı: yeni oyun, görülen satırı sahibi yapıştırır.
 
 **A2 Başlangıç akışı + C ekranında ad (sahibin 1. ve 5. maddesi; büyük olasılıkla tek kök)**
+> **[belirsiz] (CHECKUP 1–2, 2026-11-29 sınıflama):** dil, denenen her kit işlemini yazabiliyor (`main.uw:33-49` →
+> üretilen `staging/module_game_menus.py:15-27`: menü 0 `change_screen_return`, `start_phase_2` girişinde ad/yüz/parti adı +
+> `set_jump_mission`/`jump_to_scene`/`change_screen_mission`); ekranların çıkması üç deneyle motor sınırı adayı
+> (`docs/bilgi/baslangic-akisi.md` D4b). Makro değil (yanlış üretim yok), mikro da kanıtlanmadı. **Yeni ipucu (mikro aday):** Native
+> `start_phase_2` seçeneği Praven'e gitmeden önce `$current_town = p_town_6` ve `$g_starting_town` atar
+> (`Module_system 1.171/module_game_menus.py` `start_phase_2` > `town_1`); sınav bunları atamadan `town_center`'a atlıyor →
+> "Praven'de başlamıyor" bundan olabilir. Aday satır: `global.current_town = party.town_6` (+ `global.g_starting_town`).
+> Kapatacak deney: A6 #5 (`set_player_troop`) + bu aday satırla bir yeni oyun.
 - [ ] **A2.1** Araştırma: 17 modda `start_game_0`, `start_phase_2`, yaratmasız başlayan modlar; motorun "yaratma bitti" koşulu. Kanıt `docs/bilgi/baslangic-akisi.md`'ye [KİT]/[DERLEM] etiketiyle.
 - [ ] **A2.2** Deney 1 (`set_player_troop` ile önceden hazır birliğe geç, sonra `change_screen_map`; E2/3 §7.1) + menü 0 `change_screen_map` + statları `game.start`'ta verme: tek küçük UW programı, A6 turuna.
       Sonuç ya genel dil yolu (kit kelimeleriyle; yeni kelime yok) ya da kanıtlı **motor sınırı** (KNOWLEDGE [DENEY], VISION bitiş çizgisi notu).
 - [ ] **A2.3** Test: `crates/uw_core/tests/start_flow.rs` ve `examples/alex` altın derleme testi başlangıç menü satırlarını sabitler. Oyun sınavı A-1 (aşağıda).
 
-**A3 Yarış bayrakları yere otursun:** [ ] A3.1 `features/race.uw` bayrak konumu `pos.z_to_ground_level` ile (derleyici değişmez; dosya sahibin onayıyla). [ ] A3.2 `docs/kilavuz/UW_KILAVUZU.md` konum bölümüne "nesneyi yere indir" örneği.
-**A4 Değirmen:** [ ] A4.1 A1.1 aracı çalışınca sahibin alex'ine bir kez oyunda bak: `--debug` satırı altın 400 olduğunu gösterir (beklenen) → düzeltme `mill.uw` 500 → 300/400 (sınav kendi ön koşulunu kurar, E2/8 §2) ya da `main.uw` başlangıç altını 500+.
+**A3 Yarış bayrakları yere otursun:** **[mikro] (CHECKUP 3):** `race.uw:29-36` konumu yere indirmiyor; kit işlemi var
+(`header_operations.py:359` `position_set_z_to_ground_level`, "only works during a mission"). Düzelten satır (derlendi, üretilen
+`(position_set_z_to_ground_level, pos60)` doğru yazmaçta): `pos.z_to_ground_level = p` (`pos.spawn = p`'den önce). **Kolaylık notu
+(makro listesinde):** çağrı biçimi `pos.z_to_ground_level(p)` "unknown property" verir; tek konum parametreli işlem setter sayılıyor.
+[ ] A3.1 `features/race.uw` bayrak konumu `pos.z_to_ground_level` ile (derleyici değişmez; dosya sahibin onayıyla). [ ] A3.2 `docs/kilavuz/UW_KILAVUZU.md` konum bölümüne "nesneyi yere indir" örneği.
+**A4 Değirmen:** **[mikro] (CHECKUP 4):** `main.uw:20` bugün `player.add_gold(300)` (eski not 400 diyordu), `mill.uw:19`
+`player.gold >= 500`; üretilen koşul doğru (yukarıdaki değirmen bulgusu). Düzelten satır: `player.add_gold(600)` (main.uw) ya da
+`mill.uw` fiyatı 300. [ ] A4.1 A1.1 aracı çalışınca sahibin alex'ine bir kez oyunda bak: `--debug` satırı altın 400 olduğunu gösterir (beklenen) → düzeltme `mill.uw` 500 → 300/400 (sınav kendi ön koşulunu kurar, E2/8 §2) ya da `main.uw` başlangıç altını 500+.
       [ ] A4.2 Seçenek yine yoksa (altın yeterken): Native `village` menüsünde 21+ seçenek sınırı [HİPOTEZ] — derlemde en çok seçenekli menü ve motor sınırı tek deney (A6 #19); `$current_town` köyde dolu mu (`uw explain`).
       [ ] A4.3 Test: golden `menu_option_fn_cond` (koşul `and` + kullanıcı `fn`, bugünkü doğru çıktıyı sabitler; hatayı DEĞİL doğruluğu kanıtlar).
-**A5 Gizlilik kütüphane gibi:** [ ] A5.1 `stealth.uw` → `lib/sight.uw` `fn sees(watcher, target) -> number` (mesafe, görüş hattı, eğilme; düşman = kit takım kelimeleri, `not is_ally` değil), sistem kendiliğinden çalışmaz.
+**A5 Gizlilik kütüphane gibi:** **[mikro] (CHECKUP 5):** `stealth.uw:16-25` `every 0.5 seconds` her sahnede koşar ve
+`not a.is_ally` kasabalının/muhafızın hepsini "düşman" sayar (kit: `agent_is_ally` = oyuncu tarafı, düşmanlık değil). Düzelten
+satırlar (derlendi; üretilen `agent_get_team` + `teams_are_enemies`): `let mine = player.agent.team` · `for a in agent where
+a.is_alive and a.is_human { if game.teams_are_enemies(a.team, mine) { … } }`; "konuşurken de" için sistem yalnız seçilen
+sahnede çalışmalı (A5.2). [ ] A5.1 `stealth.uw` → `lib/sight.uw` `fn sees(watcher, target) -> number` (mesafe, görüş hattı, eğilme; düşman = kit takım kelimeleri, `not is_ally` değil), sistem kendiliğinden çalışmaz.
       [ ] A5.2 Kullanım örneği bugünkü dille: yalnız `mission_template` koşulunda `if` ile (koşullu sistem `when` C'de). [ ] A5.3 Sınav A-4.
 
 **A6 Deney turu (tek sıralı sayfa; her deney ≤5 dk, tek gözlem; `docs/CHECKUP.md`)**
@@ -261,23 +279,99 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
   sırası: (a) K2 yazmaç çakışması (UW metni `s60-67`, Native hitap/evlilik metinleri `s64-67`) → A0.6 ile birlikte; (b) yeni
   diyalog satırının Native durumuna eklenirken sırası/hazırlık satırı kayması (`dialog.<durum>[n]`, DIL_V1 §12.2). Test:
   üretilen `module_dialogs.py` satırı + `--debug` ile metnin hangi yazmaçtan geldiği.
+  > **[belirsiz, büyük olasılıkla mikro] (CHECKUP 6, sınıflama 2026-11-29). K2 hipotezi bu satır için ÇÜRÜDÜ:** üretilen satır
+  > (`staging/module_dialogs.py:10-27`, derlenmiş `out/conversation.txt:17`) metni `s61`'e kendi koşulunda yazıyor; Native
+  > hazırlık satırının `s64-67` yazması (`conversation.txt:3`, op 2320 × `64..67`) onu bozmaz. Sıra da doğru: `insert_before_state`
+  > hazırlık satırının (`(eq,1,0)` ile biten, kit `module_dialogs.py:47`) **arkasına**, ilk gösterilen `start` satırının önüne koyuyor.
+  > **Asıl neden adayı:** sınav sonraki durumu `lord_start` seçmiş; Native `lord_start`'ın ilk satırı lordun günlük yorumudur
+  > (kit `module_dialogs.py:6094` `(gt,"$g_comment_found",0)` → `{s42}`; yorum hazırlık satırında bulunur, `:128-149`), ardından
+  > düğün satırları (`out/conversation.txt:638-639` `wedding_ceremony_bride_vow`, `lord_wedding_reschedule`). Yani lord bizim
+  > cümleyi söyleyip hemen ardından Native'in yorum/ziyafet cümlesini söylüyor olabilir. Düzelten satır (sınavda, derlenip
+  > denenmeli): `talk start -> lord_pretalk "Ah, {player.name}, my friend! …" when …` (`lord_pretalk` = "Anything else?" →
+  > `lord_talk`, kit `module_dialogs.py:7638`). Kapatacak deney: lordla konuş, "my friend" satırından sonra bir tık: evlilik/ziyafet
+  > cümlesi **ikinci** satır mı (→ mikro, kanıtlandı) yoksa bizim satır hiç çıkmıyor mu (→ makro, yeniden açılır).
 - [ ] **A8.2 Ağaç kesme** (çalışmadı): ağaç devrilmiş hâlde, can çubuğu yok. Hipotez: (a) `like destroy_tree_a` kopyası zaten
   devrilmiş meshi alıyor; (b) `spawn_scene_prop` ile doğan nesnede `init` olayı/`hit_points` yazımı çalışmıyor. Test: üretilen
   `module_scene_props.py` kaydı ve init tetiği; Native'de kesilebilir ağaç kaydı kitten bulunur (ad uydurulmaz).
+  > **[mikro] (CHECKUP 7):** (a) doğrulandı: `destroy_tree_a` meshi devrik ağaçtır, kit onu yol engeli olarak da kullanır
+  > (kit `module_scene_props.py:353` ve `:2287` `obstacle_fallen_tree_a`). (b) üretilen kayıt `("cuttable_tree", 34816, …)`
+  > = `0x8800` = `sokf_destructible|sokf_show_hit_point_bar` (`header_scene_props.py:19,23`), **`sokf_moveable` yok**; kitin can
+  > çubuklu her yıkılabilir nesnesi `sokf_moveable` taşır (`module_scene_props.py:360,645,875`) ve init'te `scene_prop_set_hit_points`
+  > yazar (`:648-651`, UW'nin ürettiğiyle aynı). Düzelten satırlar (derlendi → `("cut_tree", 100352, "tree_a01", …)`):
+  > `new scene_prop cuttable_tree like tree_a01 { scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar] }`
+  > (`tree_a01` ayakta ağaç, kit `module_scene_props.py:2347`).
 - [ ] **A8.3 Sinematik**: kamera çalıştı ama (a) "Chapter I" yazısı çıkmadı, (b) tuşa tekrar basınca yarıda kesip baştan
   başlıyor, (c) kamera hareketinde oyuncu WASD/fare ile kontrol ediliyor. (b) D durağının akış `max`/`cancel` kuralıyla genel
   çözülür; (c) için kitte oyuncu denetimini kilitleyen işlem aranır (kitten; yoksa motor sınırı olarak yazılır); (a) A6'da.
+  > **(a) [makro] K-RENK + [belirsiz]** (CHECKUP 8): sınav yazının rengini vermiyor; kit metin katmanlarına hemen hep renk verir
+  > (kit `module_presentations.py`'de `create_text_overlay` sonrası `overlay_set_color` 117 kez) ama UW'de `t.color = #FFFFFF` bugün
+  > `(overlay_set_color, ":t", 16777)` üretiyor (1000'e bölünmüş). Önce K-RENK düzelmeli; sonra `t.color = #FFFFFF` ile denenir.
+  > **(b) [mikro]:** `cinema.uw:21` `while key.pressed(numpad_3)` oynarken de koşuyor. Düzelten satır (derlendi):
+  > `while key.pressed(numpad_3) and playing == 0 {`. **(c) [mikro]:** kit işlemi var: `agent_set_no_dynamics` "required for
+  > cut-scenes" (`header_operations.py:835`), UW'de `agent.no_dynamics` (derlendi → `(agent_set_no_dynamics, …, 0)`). Düzelten
+  > satırlar: başta `player.agent.no_dynamics = 0`, bitişte `= 1`. Fare/WASD girişinin tamamen kesildiği oyunda doğrulanacak.
 - [ ] **A8.4 Konuşma kutusu portresi**: yüz yerine tüm gövde, konum kaymış, arka plan mavimsi. Neden sınav kodunda:
   `tableau_material.game_party_window` tüm gövde verir; kitte portre/yüz tableau'ları ayrı (doğrusu kitten seçilir). Arka plan
   modcunun kendi kodudur: kitin `create_mesh_overlay`, `overlay_set_color`, `overlay_set_alpha`, `overlay_set_size`
   işlemleriyle yarı saydam kutu yazılabilir (dil izin veriyor; sınav C6 `std/ui.uw` ile örnek olur).
+  > **Portre [mikro] (CHECKUP 9):** kit ekranları yüz/bust için `tableau_troop_note_mesh` kullanır (kit `module_presentations.py:9598`,
+  > kayıt `module_tableau_materials.py:550`). Düzelten satır (derlendi → `create_mesh_overlay_with_tableau_material … "tableau_troop_note_mesh"`):
+  > `face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.npc1)`. Konum kayması: yerleşim, mikro.
+  > **Mavimsi arka plan [makro] = K-RENK:** `story.uw:31` `bg.color = #0E1116` (koyu gri) yazılmış ama üretilen değer 1000'e
+  > bölünüyor (#0E1116 = 922902 → 922 = `#00039A`, koyu mavi). Aynı ailede alex'in bütün ekran arka planları:
+  > `staging/module_presentations.py:102` `1972` (`calc.uw:72` `#1E1A14`), `:217` `1053` (`#101418`). Bildirimsel HUD rengi doğru
+  > (`:24` `15260064` = `#E8D9A0`). Sınav kodu doğru; dil yanlış üretiyor.
 - [ ] **A8.5 Kamp görseli**: kamp kuruldu ama haritadaki parti simgesi kamp görünümüne geçmedi. Native kampın simgeyi nasıl
   değiştirdiği kitten okunur (`uw explain` / atlas); sınav kodu buna göre düzelir. Derleyici hatası beklenmez.
+  > **Kamp [mikro] + şehir simgesi yolu [makro] = K-SİMGE (CHECKUP 10).** Native: kamp seçeneği yalnız
+  > `$g_player_icon_state = pis_camping` atar (kit `module_game_menus.py:3020`, sabit `module_constants.py:622-623`); simgeyi her
+  > karede çalışan basit tetik değiştirir (kit `module_simple_triggers.py:2380-2401`: durum → `icon_camp` → `party_set_icon p_main_party`).
+  > `camp.uw` bunu yapmıyor. Düzelten satırlar (derlendi → `(assign, "$g_player_icon_state", pis_camping)`):
+  > `option set_up_camp` içinde `global.g_player_icon_state = pis.camping`, `option leave` içinde `= pis.normal`.
+  > **Sahibinin ölçüsü ("oraya şehir simgesi bile koyabilmeliyiz"):** genel yol `party.main_party.icon = map_icon.town`
+  > (`party_set_icon`, `header_operations.py:729`, UW adı `party.icon`) bugün **yanlış üretiliyor**:
+  > `(store_div, ":_uw0", "icon_town", 1000)` → `(party_set_icon, "p_main_party", ":_uw0")` (simge kimliği 0'a iner). Not: doğrudan
+  > `party_set_icon` Native tetiğiyle çakışmaz; tetik yalnız durum değişince yazar (kit `module_simple_triggers.py:2399`
+  > `neq … $g_player_party_icon`).
 - [ ] **A8.6 Hesap makinesi görünümü**: çalışıyor, düğmeler bazen takılıyor, görünüş kötü. Önce sınav kodu (yerleşim); takılma
   tekrarlanırsa olay/presentation sırası incelenir.
+  > **Görünüş [makro] = K-RENK (CHECKUP 11):** `calc.uw:72` `bg.color = #1E1A14` → üretilen `1972` (koyu mavi); yerleşim mikro.
+  > **Takılma [belirsiz]:** `ui.button` = kitin `create_button_overlay`; kapatacak deney K-RENK düzeldikten sonra: hangi tuş, kaç
+  > hızlı tık, takılınca Esc çalışıyor mu (tek gözlem).
 - [ ] **A8.7 Başlangıç akışı** (A1/A2'nin kanıtı güçlendi): stat ve ad ekranı, ardından yüz editörü çıkıyor; girilen ad ve yüz
   sonra kodun `const` değerleriyle eziliyor, ama C ekranında ad yine değiştirilebiliyor. Akış atlaması tam değil: A1.1–A1.3 bu
   iki ekranı (stat/ad ve yüz) ayrı ayrı hedefler.
+  > **[belirsiz] (CHECKUP 1–2):** sınıflama ve aday satır A2 başında.
+
+**A8 sınıflama listeleri (2026-11-29, kural: KARARNAMELER "Oyun bulgusu önce sınıflanır").** Kanıt satırları yukarıdaki maddelerde;
+önerilen satırlar ayrı bir deneme projesinde (`target/uw-build/probe`) derlendi, `examples/alex` değişmedi.
+
+*Sınav düzeltme listesi (mikro, sahibinin onayıyla `examples/alex`'e):*
+1. `camp.uw` kamp seçeneği: `global.g_player_icon_state = pis.camping`; "Break camp": `= pis.normal` (CHECKUP 10).
+2. `tree.uw`: `like tree_a01` + `scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar]` (CHECKUP 7).
+3. `cinema.uw`: `while key.pressed(numpad_3) and playing == 0`; `player.agent.no_dynamics = 0` başta, `= 1` sonda; yazıya `t.color` (K-RENK sonrası) (CHECKUP 8).
+4. `story.uw`: `tableau_material.troop_note_mesh`; portre/kutu yerleşimi (CHECKUP 9).
+5. `race.uw`: `pos.z_to_ground_level = p` (CHECKUP 3).
+6. `main.uw`/`mill.uw`: başlangıç altını ≥ 500 ya da fiyat 300 (CHECKUP 4).
+7. `stealth.uw`: `game.teams_are_enemies(a.team, player.agent.team)`; yalnız seçilen sahnede (CHECKUP 5).
+8. `friend.uw`: `-> lord_pretalk` (önce A8.1 deneyi) (CHECKUP 6).
+9. `main.uw` aday: `global.current_town = party.town_6` (A2 deneyiyle) (CHECKUP 1).
+
+*Dil/derleyici işleri (makro; genel kural, sınav adı derleyicide geçmez, P0 turnusolu):*
+- [ ] **K-RENK** `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`
+  (`Expr::Color` motor birimiyle `Arg::Int(rgb)` döner) + `place_set` (`:1060-1061` → `unit_value(Some("int"))`, `:3808-3816` böler).
+  Genel kural: değer kendi ölçeğini taşır (`Scaled::Engine`/`Lang`, `value_path_lang` `:3115`); motor birimindeki değer (renk, kayıt
+  kimliği, kit sabiti) birim dönüşümünden geçmez. Altın test: ekranda `x.color = #E8D9A0` → `15260064`. Etkisi: alex'in bütün ekran
+  renkleri (CHECKUP 8, 9, 11).
+- [ ] **K-SİMGE** okuyucu+yazıcı birleşen kit özelliğinde yazıcının kimlik birimi okuyucunun `int`'i ile eziliyor: `party.icon`
+  (`party_get_icon` `destination` → `int`; `party_set_icon` `map_icon_id` → kimlik) → `map_icon.town` 1000'e bölünüyor. Yer:
+  `crates/uw_core/src/lower/kit.rs:444-457` (`merge`: `prop.unit` tek alan, ilk gelen kazanır) + `:371-374`. Genel kural: okuma ve
+  yazma birimi ayrı tutulur ya da yazma birimi yazıcının parametresinden alınır (`destination` tip bilgisi taşımaz). Aynı kalıptaki
+  bütün okuyucu/yazıcı çiftleri taranır (`kit-meta/easy/ops.json`). Altın test: `party.main_party.icon = map_icon.town` →
+  `(party_set_icon, "p_main_party", "icon_town")`. (CHECKUP 10'un "şehir simgesi" ölçüsü.)
+- [ ] **K-KONUM-ÇAĞRI (kolaylık, S/DIL_V1 gündemi):** tek konum parametreli kit işlemleri (`position_set_z_to_ground_level`) setter
+  sınıflanıyor (`kit.rs:375-378`): `pos.z_to_ground_level(p)` "unknown property"; çalışan biçim `pos.z_to_ground_level = p` okunması
+  zor. Karar meclisle (yanlış üretim yok; yazım kolaylığı).
 
 **Oyun sınavı** (E2/8 §3): **A-1 Alex** (yaratma yok ya da kanıtlı sınır → Praven sokağı, ad/yüz sabit, Alt ile koş, çubuk; kaydet-yükle → C ekranında "Alex"; `L` ile `uw log` 0 hata) · **A-2 At yarışı** (numpad 4: 3 bayrak yerde, sırayla, süre; numpad 5 en iyi beş; yükle → aynı) ·
 **A-3 Değirmen** (köyde seçenek → altın düşer → ertesi gün +20; yükle → o köyde seçenek yok) · **A-4 Görme tek yer** (yalnız seçilen sahnede uyarı, sokakta sessiz) · **A0-1** (yukarıda).

@@ -52,6 +52,25 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **Başlangıç:** stat/ad ekranı ve yüz editörü yine çıkıyor; ad ve yüz sonra `const` değerleriyle eziliyor; C ekranında ad
   değiştirilebiliyor. Yorumlar ve hipotezler: ROADMAP A8.1–A8.7.
 
+## Oyun bulgularının sınıflanması — 2026-11-29 (kit + üretilen çıktı; ayrıntı ROADMAP A8)
+- **Renk değeri bölünüyor [doğrulandı, derleme]:** ekran/olay kodunda `x.color = #RRGGBB` → üretilen değer 1000'e bölünür
+  (`#1E1A14` → `1972`, koyu mavi); bildirimsel HUD `color = #…` doğru. Kök `lower/mod.rs:936` + `place_set` `unit_value("int")`.
+  Alex ekranlarının "mavimsi" görünüşü buradan (ROADMAP K-RENK).
+- **`party.icon = map_icon.x` bölünüyor [doğrulandı, derleme]:** `(store_div, …, "icon_town", 1000)`. Kök `lower/kit.rs:444-457`
+  `merge`: okuyucu (`destination` → `int`) ile yazıcı (`map_icon_id` → kimlik) tek `unit` alanını paylaşır (ROADMAP K-SİMGE).
+- **Native kamp simgesi [KİT]:** kamp yalnız `$g_player_icon_state = pis_camping` atar (`module_game_menus.py:3020`); her karede
+  çalışan basit tetik durumu simgeye çevirip `party_set_icon p_main_party` yapar (`module_simple_triggers.py:2380-2401`), yalnız
+  `$g_player_party_icon`'dan farklıysa yazar: elle `party_set_icon` bu tetikçe ezilmez (durum değişene dek).
+- **Native diyalog `lord_start` [KİT]:** ilk satırı lordun günlük yorumu (`module_dialogs.py:6094`, `$g_comment_found` hazırlık
+  satırında dolar `:128-149`), sonra düğün satırları. `start`'a eklenen satır `lord_start`'a giderse lord iki cümle söyler. UW
+  diyalog satırı metni `s61`'e kendi koşulunda yazar; Native hazırlığının `s64-67` yazması onu bozmaz (K2 bu satırda yok).
+- **Ağaç [KİT]:** `destroy_tree_a` meshi devrik ağaçtır (kit onu `obstacle_fallen_tree_a` olarak da kullanır, `module_scene_props.py:2287`);
+  ayakta ağaç `tree_a01` (`:2347`). Kitin can çubuklu her yıkılabilir nesnesi `sokf_moveable` taşır (`:360,645,875`).
+- **Sinematikte oyuncuyu dondurmak [KİT]:** `agent_set_no_dynamics` "required for cut-scenes" (`header_operations.py:835`; UW
+  `agent.no_dynamics`). Giriş (WASD/fare) tamamen kesiliyor mu oyunda doğrulanmadı.
+- **`pos.z_to_ground_level` yazımı:** kural R2 onu setter yapar; `pos.z_to_ground_level(p)` derlenmez, `pos.z_to_ground_level = p`
+  doğru yazmaçla derlenir (ROADMAP K-KONUM-ÇAĞRI).
+
 ## Ekranlar (presentation) — 2026-11-28
 - Motor aynı anda tek presentation gösterir: yeni `start_presentation` açık olanı kapatır. HUD her karede kendini yeniden açtığı için modcunun ekranı açıkken HUD bekletilir (`ui.rs` keep-up koşulu).
 - `mesh_white_plane` boyut 1'de ekran biriminin 1/50'sidir (HUD kuralı); `std/ui.uw` `ui.panel` bunu kullanır. Native'in genel pencere arka planı presentation kaydının `background_mesh` alanıdır (`mesh_load_window`, Native'in 15 ekranı).
