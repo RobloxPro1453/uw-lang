@@ -26,6 +26,8 @@
 |---|---|---|
 | `docs/meclis/v2/DIL_V1.md` | **UW v1 dil şartnamesi** (donmuş tasarım): gramer, türler, modüller, olaylar, `wait`, `new`/`override`, bellek ve kayıt, hata modeli | **Tek geçerli dil tanımı**; yeni yapı yalnız meclisle buraya |
 | `docs/meclis/v2/` | Büyük Meclis 2 (2026-11-29): `KARAR.md` (kararlar, oylar), `SINAVLAR.md` (v1 ile yazılmış 6 sınav programı), `ESKI_DENETIM.md` (yanlış çıkan eski bilgiler), `SABAH.md` (sahibine özet), `TASARIM.md` (meclisin düzeni), `calisma/` (ham kâğıtlar; gerekmedikçe okunmaz) | **En güncel** yol ve dil kararı |
+| `docs/meclis/v2/STRES_LND.md` | S1 stres sınavı: Light & Darkness envanterinin 113 mekaniği (rapor yeri, güven; v1 yapısı ve sonuç S1'de dolar) + S2 ölçüm seti (10 mekanik, bugünkü UW ve kit yerleri) | S durağında; açıldı 2026-11-29 (iskelet) |
+| `docs/meclis/v2/S3_GUNDEM.md` | S3 sadeleştirme meclisinin gündemi (G1–G6: kısa yazımlar, troop/agent, bool, olay adları, `key_`, `;`/yapıştırma); karar vermez | S3'ten önce; S1/S2 işaretleri sona eklenir |
 | `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
 | `docs/guide.md` | Halka açık İngilizce dil rehberi (bugünkü derleyici) | Dil değişince; v1 yazımına durak durak geçer |
