@@ -397,6 +397,31 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
 19. `stealth.uw` sahibinin istediği sürekli durum yazısı: üst ortada kırmızı EXPOSED / turuncu SEARCHING (görüş kaybından 5 sn) /
     sarı CAUTIOUS (düşman 2× menzilde, görmüyor) / mavi HIDDEN; dört `ui.text` + `visible` (renkler doğru: `14695473` = `#E03C31`). [mikro, sınav isteği]
 
+*4. tur (2026-11-29e) sınav düzeltmeleri — [x] uygulandı, oyunda bekliyor:*
+20. Sinematik boyunca HUD yazıları/çubuğu ve koşma kapalı: `stamina.uw`, `headcount.uw`, `stealth.uw` `visible … cinema.playing == 0`,
+    `sprint.uw` koşulu `cinema.playing == 0` (dosyalar kütüphane gibi: `import cinema`). [mikro]
+21. `stealth.uw` sahibinin sırası: EXPOSED → SEARCHING (10 sn) → CAUTIOUS (40 sn'ye dek) → HIDDEN; düşman yoksa yazı yok
+    (şehir sokağı temiz). [mikro]
+22. `tree.uw` mesajda kalan can 0'ın altına inmez. [mikro]
+23. `story.uw` portre `0.55` (kit 0.5 kullanır, `module_presentations.py:9599-9601`), yazılar ve düğmeler sağa kaydı. [mikro]
+24. `camp.uw` deneme seçenekleri: "Test: show my party as a town on the map" (`party.main_party.icon = map_icon.town`) ve
+    "Test: show my party normally again" (`global.g_player_party_icon = -1`: kitin kare tetiği olağan simgeyi geri koyar,
+    `module_simple_triggers.py:2399-2401`). Bugün K-SİMGE yüzünden yanlış üretiliyor (`staging/module_game_menus.py:76`
+    `store_div … icon_town, 1000`); derleyici düzeltmesi gelince denenecek. [sınav + K-SİMGE deneyi]
+
+*Sahibinin dil soruları (4. tur, "en az 2 makro soru"):*
+- [ ] **"Tanımladığım özellik yalnız belli yerlerde çalışabiliyor mu?"** [makro: dilde planlı, bugün yok] DIL_V1
+  `when mission.template == mission_template.x { … }` (`docs/meclis/v2/DIL_V1.md:275`) = ROADMAP **C** (koşullu sistem).
+  Bugün yalnız gövdede `if` ile (ör. `game.current_scene == scene.x`, kit `store_current_scene`) yazılabiliyor; sistem yine her
+  sahnede koşuyor. Sınav bu turda "düşman yoksa gösterme" ile geçici çözüldü.
+- [ ] **"Kendi görev sahnemi (ör. gardiyanlardan saklanarak zindandan kaçış) kurup oyunda kullanabilir miyim?"** [makro: dilde
+  planlı, bugün yok] DIL_V1 §12.1 `new mission_template.x { flags …; entries …; on … }` ve `new scene` (27 tablonun hepsi,
+  `DIL_V1.md:318-324`); derleyicide henüz alçaltma yok (`crates/uw_core/src/lower` içinde `new mission_template` geçmiyor).
+  Bugün yalnız kitin hazır şablon/sahneleriyle (`mission.jump = mission_template.x`, `scene.x.jump()`). Hedef sınav:
+  "zindandan kaçış" (yeni şablon + gardiyanlar + gizlilik yazısı) — C ve kayıt (`new`) durağının oyun sınavı adayı.
+- [ ] **Kamp dinlenmesi 8 saat dolmadan menüye dönüyor [belirsiz]:** Native `village_steal_cattle` de aynı çifti kullanır
+  (`module_game_menus.py:8138-8139`). Kapatacak deney: Native'in kendi "Take an action → steal cattle" (3 saat) erken dönüyor mu.
+
 *Sınav istekleri (yeni sınav, dil sorunu değil):*
 - [ ] **Gezilebilen kamp** (sahibi, 3. tur): "kampta gezilebilen yoldaşlarımızın olduğu bir kamp" — kamp menüsünden bir sahneye
   (kit: `scn_camp_scene`, `module_scenes.py:70`; Native hile seçeneği "Walk around" `mt_ai_training` + `script_setup_random_scene`,

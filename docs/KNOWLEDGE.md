@@ -52,6 +52,17 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **Başlangıç:** stat/ad ekranı ve yüz editörü yine çıkıyor; ad ve yüz sonra `const` değerleriyle eziliyor; C ekranında ad
   değiştirilebiliyor. Yorumlar ve hipotezler: ROADMAP A8.1–A8.7.
 
+## Oyun deneyi turu — [DENEY 2026-11-29e] (sahibi, `alex` 73d563b, 4. tur; sayfa `docs/arsiv/checkup-2026-11.md` sonu)
+- **HUD yazısı görünüyor [DENEY]:** "Chapter I" bildirimsel HUD `ui.text` olarak (renk `16777215`, `visible = playing == 1`) çıktı ve
+  çekim bitince kayboldu. Aynı metin modcu ekranında (`screen`, renksiz) üç turdur çıkmıyordu: fark ekran yolunda (renk/sunum).
+- **Gizlilik durum yazısı [DENEY]:** dört `ui.text` + `visible` çalışıyor; şehirde HIDDEN, savaşta EXPOSED, saklanınca SEARCHING.
+- **Vuruş mesajı [DENEY]:** `trigger.param_2` hasarı veriyor; son vuruşta can eksiye iniyor (motor eksi değeri tutuyor), ağaç devriliyor.
+- **Portre:** `troop_note_mesh` boyutu 0.35'te de çok küçük; iki satıra bölünen yazı panelin içinde (`^` satır sonu çalışıyor).
+- **Kamp:** "Rests taken" sayacı doğru, ama etkileşimli dinlenme `$auto_menu` varken 8 saat dolmadan (~1 saatte) menüye döndü.
+  Native aynı çifti kullanır (`module_game_menus.py:8138-8139` `rest_for_hours_interactive` + `$auto_menu`); tetik her karede
+  `map_free` ile bakar (`module_simple_triggers.py:99-128`). Erken dönüşün nedeni bilinmiyor.
+- **Sinematik:** HUD (HIDDEN, stamina çubuğu) çekim boyunca ekranda kaldı; Alt ile stamina azaldı (oyuncu donuk ama girdi sürüyor).
+
 ## Oyun deneyi turu — [DENEY 2026-11-29d] (sahibi, `alex` 663c2fd, 3. tur; sayfa `docs/arsiv/checkup-2026-11.md` sonu)
 - **Esc [DENEY, 3 ekran]:** Praven sokağında telefon, hesap makinesi, Excel açıkken Esc: önce oyunun duraklatma menüsü açılır,
   ardından ekran kapanır; sahibi "eskiden de öyleydi" dedi. Yani tek oyunculu görevde `ti_escape_pressed` tetiği motorun

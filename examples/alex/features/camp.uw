@@ -19,6 +19,14 @@ menu campsite {
 }
 
 extend menu.camp {
+    option look_like_town "Test: show my party as a town on the map" {
+        party.main_party.icon = map_icon.town        // the kit's party_set_icon
+        screen.return()
+    }
+    option look_normal "Test: show my party normally again" {
+        global.g_player_party_icon = -1              // the kit's frame trigger then puts the usual icon back
+        screen.return()
+    }
     option set_up_camp "Set up a camp here" {
         global.g_player_icon_state = pis.camping
         campsite.jump()

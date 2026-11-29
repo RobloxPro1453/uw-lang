@@ -1,4 +1,5 @@
 // features/stamina.uw — a resource with a bar; knows nothing about sprinting
+import cinema   // the bar hides while a cinematic plays
 var agent.stamina = 100 in 0..100
 
 while in mission {
@@ -12,4 +13,5 @@ ui.bar stamina_bar {
     size       = (220, 14)
     color      = #3FA34D
     label      = "Stamina: {player.stamina}"
+    visible    = cinema.playing == 0
 }

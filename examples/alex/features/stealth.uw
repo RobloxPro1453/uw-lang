@@ -4,9 +4,11 @@
 const SEEN_STANDING = 25   // metres
 const SEEN_CROUCHED = 8
 var seen = 0               // 1 while some enemy sees the player
-var near = 0               // 1 while an enemy is close (twice the sight range) but does not see the player
-var lost_at = -100         // mission.time when the last enemy lost sight of the player
-const SEARCH_TIME = 5      // seconds an enemy keeps searching after losing sight
+import cinema              // the status line hides while a cinematic plays
+var foes = 0               // living enemies in this scene: no enemies, no status line (a town street stays clean)
+var lost_at = -1000        // mission.time when the last enemy lost sight of the player
+const SEARCH_TIME = 10     // seconds the enemy searches after losing sight (orange)
+const CALM_TIME = 40       // seconds after losing sight before the enemy gives up (yellow until then, then blue)
 
 fn sight_range() {
     if player.crouch_mode != 0 {
@@ -17,15 +19,14 @@ fn sight_range() {
 
 every 0.5 seconds {
     let now = 0
-    let close = 0
+    let count = 0
     let range = sight_range()
     let mine = player.agent.team
     for a in agent where a.is_alive and a.is_human and game.teams_are_enemies(a.team, mine) {
+        count += 1
         let d = game.distance_between_positions_in_meters(a.position, player.agent.position)
         if d < range and a.is_in_line_of_sight(player.agent.position) {
             now = 1
-        } else if d < range * 2 {
-            close = 1
         }
     }
     if now == 1 and seen == 0 {
@@ -35,36 +36,37 @@ every 0.5 seconds {
         lost_at = mission.time
     }
     seen = now
-    near = close
+    foes = count
 }
 
-// Always on screen in a scene: red EXPOSED, orange SEARCHING, yellow CAUTIOUS, blue HIDDEN.
+// On screen while enemies are in the scene: red EXPOSED (seen now), orange SEARCHING (lost you < 10 s ago),
+// yellow CAUTIOUS (lost you < 40 s ago), blue HIDDEN (gave up).
 ui.text exposed {
     label = "EXPOSED"
     position = top_center
     color = #E03C31
     font_size = 150%
-    visible = seen == 1
+    visible = foes > 0 and cinema.playing == 0 and seen == 1
 }
 ui.text searching {
     label = "SEARCHING"
     position = top_center
     color = #F08A24
     font_size = 150%
-    visible = seen == 0 and mission.time < lost_at + SEARCH_TIME
+    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time < lost_at + SEARCH_TIME
 }
 ui.text cautious {
     label = "CAUTIOUS"
     position = top_center
     color = #F2D338
     font_size = 150%
-    visible = seen == 0 and mission.time >= lost_at + SEARCH_TIME and near == 1
+    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + SEARCH_TIME and mission.time < lost_at + CALM_TIME
 }
 ui.text hidden {
     label = "HIDDEN"
     position = top_center
     color = #4AA3F0
     font_size = 150%
-    visible = seen == 0 and mission.time >= lost_at + SEARCH_TIME and near == 0
+    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + CALM_TIME
 }
 

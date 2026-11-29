@@ -32,7 +32,11 @@ while key.pressed(numpad_7) {
 // lands, and numpad 8 plants the kit's own destructible dummy (`dummy_a`, the tutorial's) to compare with.
 on scene_prop.cuttable_tree.hit(p: prop) {
     let damage = trigger.param_2             // the kit's hit trigger: param 2 = the blow's damage (header_triggers.py:46)
-    display.message("Tree hit for {damage}: {p.hit_points - damage} hit points left.")
+    let left = p.hit_points - damage
+    if left < 0 {
+        left = 0
+    }
+    display.message("Tree hit for {damage}: {left} hit points left.")
 }
 
 while key.pressed(numpad_8) {
