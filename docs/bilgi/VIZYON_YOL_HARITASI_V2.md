@@ -2,7 +2,7 @@
 
 > [!IMPORTANT]
 > **ODAK KURALI (Sıfır Erken Dağılma):** Bu belge, **v1.0 Çekirdek Dil (`UW Lang`) tamamlandıktan sonraki** uzun vadeli stratejik kurgudur.
-> - Aktif günlük iş sırası **her zaman** [docs/ROADMAP.md](../ROADMAP.md) ve [docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md](../dil/DIL_TAMAMLAMA_TEFTISI.md) belgelerindedir.
+> - Aktif günlük iş sırası **her zaman** [docs/ROADMAP.md](../ROADMAP.md) ve [docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md](../arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md) belgelerindedir.
 > - v1.0 (dilin %100 güce ulaşması ve gerçek mod sınavlarını geçmesi) bitmeden aşağıdaki v2+ fazlarına erken dalınmaz. Bu belge, büyük resmi unutmamak ve v2+ kurgusunun sırasını, bağımlılıklarını ve önceliğini şimdiden netleştirmek için tutulur.
 > - Teknik ayrıntılar uygulamaya geçilmeden önce kitte/oyunda doğrulanır ve kanıta göre esnekçe güncellenir.
 
@@ -50,7 +50,7 @@ flowchart LR
 | **3A** | **UW Flow** (`graph_viewer` → Çift Yönlü Görsel Akış) | **Yüksek (P1)** | Çok Yüksek (kod bilmeyen tasarımcıyı içeri alır) | Orta | v1.0 `uw view` + `graph_viewer` |
 | **3B** | **UW Studio & UW Forge** (IDE + Canlı HUD + Asker/Eşya/Harita) | **Yüksek (P1)** | Çok Yüksek (Morgh's + OpenBRF eziyetini bitirir) | Yüksek | 2A + 3A + LSP |
 | **4A** | **UW Sim** (Ekransız 300 Gün Simülatörü) | **Stratejik (P2)** | AAA Kalite (geç oyun çökmelerini sıfırlar) | Yüksek | 2A + v1.0 IR |
-| **4B** | **UW Worldgen** (Prosedürel Dünya/Harita) | **Stratejik (P2)** | Yüksek (sıfırdan tam dönüşüm engelini kaldırır) | Orta-Yüksek | v1.0 28 Tablo + `map.txt` |
+| **4B** | **UW Worldgen** (Prosedürel Dünya/Harita) | **Stratejik (P2)** | Yüksek (sıfırdan tam dönüşüm engelini kaldırır) | Orta-Yüksek | v1.0 27 Tablo + `map.txt` |
 | **4C** | **Multi-Target (WSE2) & Hot-Reload** | **İleri (P2)** | Yüksek (modern motor deneyimi) | Yüksek | 2A + 3B |
 
 ---

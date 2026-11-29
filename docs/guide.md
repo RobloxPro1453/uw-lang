@@ -136,7 +136,7 @@ UW does not invent engine words. Every record and operation of the Module System
 | `uw build [dir]` | Check the project, compile it with the kit in an isolated staging copy, print the cost report and install into Warband `Modules/` (`--no-install` skips installing). |
 | `uw check [dir]` | Fast error check without building (`--json` is used by the editor extension). |
 | `uw view` | Measure how much of Native's operation blocks the core language can write. |
-| `uw coverage` | Show test coverage of tables, hooks and operations (`--all` for details). |
+| `uw coverage` | Show test coverage of tables, hooks and operations as four numbers out of 1060 operations: named / compiled / test-proven / proven in game (today 1013 / 663 / 7 / 0); `--all` for details. |
 | `uw explain <name>` | Explain a Native record, who refers to it, and its translations. |
 | `uw browse [search]` | Interactive terminal browser of Native data. |
 | `uw find "<text>"` | Find every record and translation that contains a name or sentence. |

@@ -1,5 +1,7 @@
 # UW Kullanıcı Kılavuzu (`CORE-v0`)
 
+> **Durum:** bugünkü derleyicinin (CORE-v0) kılavuzu. v1 yazımı `docs/meclis/v2/DIL_V1.md`; kısa yazımlar (`menu`, `talk`, `extend`, `ui.*`) v1'de kalkar (§19). Bilinen kayıt hatası: liste ve nesne alanı Native'le çakışabilir (K1–K3), ROADMAP A0'a kadar önemli kayıtlarla deneme yapmayın.
+
 > **Bu belge yalnız bugün çalışan özellikleri anlatır.** Dil çekirdeğinin teknik tanımı: [docs/dil/CORE-v0.md](../dil/CORE-v0.md). Klasik (`mod <ad>` satırıyla başlayan eski v1) dosyalar için arşiv kılavuzu: [docs/arsiv/kilavuz-yon1-yon2/UW_KILAVUZU.md](../arsiv/kilavuz-yon1-yon2/UW_KILAVUZU.md).
 
 ---

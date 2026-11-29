@@ -1,6 +1,8 @@
 # Stres testi: Persistent-Kingdoms
 
-YÖN-3 / M4 ikinci bağımsız kaynak (docs/meclis/yon3/M4-OLCUM.md §3 biçimi). Mod: `ornek-modlar/Persistent-Kingdoms/`
+> Durum: DIL_V1 öncesi ölçüm (eski ön yüz `uw_syntax`'a göre). ROADMAP S'de DIL_V1 ile yeniden yapılır.
+
+YÖN-3 / M4 ikinci bağımsız kaynak (docs/arsiv/meclis-yon3/M4-OLCUM.md §3 biçimi). Mod: `ornek-modlar/Persistent-Kingdoms/`
 (PW tabanlı çok oyunculu kalıcı dünya; ekonomi, zanaat, sahiplik). Kanıtlar orijinal yollarla verilir; okunan
 salt-okunur kopya `target/ref/Persistent-Kingdoms/`, atlas `target/uw-staging/atlas.json`.
 Yol kısaltması: tablodaki `module_*.py:NNN` = `ornek-modlar/Persistent-Kingdoms/module_*.py:NNN`;

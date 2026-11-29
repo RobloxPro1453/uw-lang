@@ -1,7 +1,9 @@
 # Stres tablosu — Diplado (T-125)
 
+> Durum: DIL_V1 öncesi ölçüm (eski ön yüz `uw_syntax`'a göre). ROADMAP S'de DIL_V1 ile yeniden yapılır.
+
 İkinci bağımsız stres kaynağı: `ornek-modlar/Diplado/` (diplomasi ve krallık yönetimi modu).
-Biçim: [M4-OLCUM.md](../../meclis/yon3/M4-OLCUM.md) §3 — **A** tam / **B** kısmi / **C** motor sınırı / **D** UW'de yok.
+Biçim: [M4-OLCUM.md](../../arsiv/meclis-yon3/M4-OLCUM.md) §3 — **A** tam / **B** kısmi / **C** motor sınırı / **D** UW'de yok.
 UW tarafı bugünkü ağaçtan okundu: `crates/uw_syntax/src/lib.rs`, `crates/uw_cli/tests/golden/`,
 `docs/kilavuz/UW_KILAVUZU.md`; motor tarafı `Module_system 1.171/` (atlas: `target/uw-staging/atlas.json`).
 

@@ -17,7 +17,15 @@ Neden konu başına dosya: ajan yalnız ilgili konuyu okur (token ve dikkat tasa
 |---|---|
 | [harita.md](harita.md) | Dünya haritası (`map.txt`) biçimi, arazi türleri, yükseklik haritası fikri |
 | [diyaloglar-ve-ceviri.md](diyaloglar-ve-ceviri.md) | Diyalog satır kimlikleri (`dlga_`), `start` durumu, resmî Türkçe çeviri dosyaları ve tuzakları |
-| [baslangic-akisi.md](baslangic-akisi.md) | Yeni oyunun başlangıç sırası (`game_start`, menü 0/1, karakter yaratma) ve nereden kesilir (D4) |
+| [baslangic-akisi.md](baslangic-akisi.md) | Yeni oyunun başlangıç sırası (`game_start`, menü 0/1, karakter yaratma) ve nereden kesilir (ROADMAP A2) |
 | [ornek-modlar.md](ornek-modlar.md) | Kaynağı açık 6 mod: ne öğretir, lisans durumu |
+| [proje-kipi-deneyi.md](proje-kipi-deneyi.md) | Proje kipi (`uw new --from native`) oyun deneyi, 2026-11-16: çıktı Native'le bayt bayt aynı |
+| [sira-baglari.md](sira-baglari.md) | Sıra bağları: aralık sabitleri ve kimlik ofseti aritmetiği ölçümü |
+| [VIZYON_YOL_HARITASI_V2.md](VIZYON_YOL_HARITASI_V2.md) | v1.0 sonrası uzun vadeli ürün ve ekosistem yol haritası (UW Suite vizyonu) |
+| [altyapi/](altyapi/OZET.md) | 17 açık kaynak modun altyapı taraması (mod başına rapor + özet) |
+| [anlam/](anlam/menuler.md) | Native kavramlarının anlamı: menüler, diyaloglar, asker/birlik, şehir/krallık, zaman/olaylar, bölgeler, hareket/harita, oyuncu varlıkları |
+| [denetim/](denetim/menu-diyalog-betik.md) | Tablo grupları için "modder gözüyle" denetimler (menü/diyalog/betik, birlik/eşya/krallık, yerler/sahneler) |
+| [maden/](maden/engine-quirks.md) | Açık kaynak modlardan konu madenciliği (İngilizce): motor tuhaflıkları, betik stili, veri modelleme, diyalog, arayüz vb. |
+| [stres/](stres/Diplado.md) | Gerçek modlara karşı stres tabloları: Diplado, Persistent-Kingdoms |
 
 Eski `docs/KNOWLEDGE.md` tuzak/bulgu günlüğü olarak kalır; kalıcı konu bilgisi zamanla buraya taşınır.

@@ -1,4 +1,4 @@
-# Devir (`2026-11-29` sabah, Büyük Meclis 2. aşama BİTTİ)
+# Devir (`2026-11-29` öğleden sonra: Büyük Meclis 2 bitti, belgeler yenilendi; sıradaki S)
 
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0).
@@ -31,7 +31,7 @@ ve "UW ataması Native aralığında = 0" testini kurar. Sonra A (önce araç: `
 
 ## Çalışma düzeni
 
-- Kodu yalnız Claude yazar. Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum.
+- Kodu yalnız Claude yazar (alt ajanlar yalnız okuma, denetim, belge düzeltmesi). Ölçü = dil sınavı (UW ile yazılıp oyunda çalışan program). Bağlam ~250k'yı geçince yeni oturum.
 - PATH'teki `uw` kendini günceller; sahibine `cargo install` söyleme. Atlas 2026-11-29'da yeniden döküldü (`globals` alanı).
 - Ölçüler (2026-11-29, komuttan): kapsam dört rakam 1013 adlandırılan / 663 indirilen / 7 altın / 0 oyunda (1060); `uw view` 9035/85308 (%10,6); sınav 1/11 oyunda; testler 646 geçti.
 - Çalışma ağacında sahibine ait commit'lenmemiş dosyalar var (`examples/alex/main.uw`, `features/goldcounter.uw`,
@@ -50,3 +50,12 @@ ve "UW ataması Native aralığında = 0" testini kurar. Sonra A (önce araç: `
 - Warband `.sav` uyumu için `slots.lock` numaraları asla küçülmez; liste blokları yalnız boş slota büyür.
 - `cv council` bu makinede dış motor bulamıyor (CLI yok, DeepSeek bakiyesi yok) ve `.evrim/otonom/MECLIS.md`'yi ezer;
   meclis koltukları Claude ile yazılır.
+- Kota kancası (`cv guard`, "kalibre") haftalık kotayı fazla gösteriyor (2026-11-29: kanca %95, gerçek %69). Karardan önce
+  `mcp__ccd_session_mgmt__get_usage`.
+
+## Belge yenilemesi (2026-11-29 öğleden sonra)
+
+Eski meclisler, teftiş planı, öneri havuzu, CHECKUP/KNOWLEDGE tarihçesi `docs/arsiv/`'de (sicil ARS-09…13, HARITA).
+CHECKUP yalnız sahibinin elle deneyeceklerini tutar; hatalar ve deneyler ROADMAP A0/A'da. "Kodu ucuz model yazar" anlatımı
+AGENTS/WORKER/VISION'dan kalktı; eski kararnameler "(yerini aldı: …)" işaretli; `finalForm` O durağına bağlandı.
+Bilerek bırakılan: 137 eski `cv/T-*` dalı (git birleştirilmiş göstermiyor; silmek geri alınamaz, sahibine sorulur).

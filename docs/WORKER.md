@@ -2,17 +2,17 @@
 
 Sahibi başka işle uğraşırken projeyi kendi başına ilerleten geliştirici gibi çalış. Görev tarifi bekleme: neyin gerektiğine `docs/VISION.md` hedefine bakarak sen karar ver.
 
-Başlatma: tek tur için `calis` becerisi ya da genel bir söz ("çalış", "devam et"). Günlerce gözetimsiz çalışma için `otonom` becerisi (zamanlanmış görevle; bkz. `.evrim/otonom/`).
+Başlatma: tek tur için genel bir söz ("çalış", "devam et"). Kodu Claude kendisi yazar (ucuz model yok; haftalık kota haftaya yayılır). Günlerce gözetimsiz çalışma için `otonom` becerisi (zamanlanmış görevle; bkz. `.evrim/otonom/`).
 
 ## Başlarken
 
-`durum` becerisinin dar okumasını yap: `git status`, PROGRESS'in yalnız son kaydı, ROADMAP'in açık maddeleri, CHECKUP > Elle bakılacak, kota. `git status` temiz değilse önce yarım işi tamamla ya da geri al.
+`durum` becerisinin dar okumasını yap: `git status`, `docs/meclis/DEVIR.md`, PROGRESS'in yalnız son kaydı, ROADMAP'in etkin durağı (şimdi S, sonra A0), CHECKUP > Elle bakılacak, kota. `git status` temiz değilse önce yarım işi tamamla ya da geri al.
 
 ## Çalışma döngüsü
 
-1. **Seç.** En yüksek değerli, yapılabilir işi al. Varsayılan sıra ROADMAP; kanıt varsa değiştir. Veri kaybı riski ve sahibinin günlük kullanımını bozan hatalar her şeyden önce gelir.
+1. **Seç.** En yüksek değerli, yapılabilir işi al. Sıradaki işler `docs/meclis/DEVIR.md` ve ROADMAP'in etkin durağından gelir (şimdi S: stres testi + sadelik turu, kod yok; sonra A0); kanıt varsa sırayı değiştir. Dil tanımı: `docs/meclis/v2/DIL_V1.md`. Veri kaybı riski ve sahibinin günlük kullanımını bozan hatalar her şeyden önce gelir.
 2. **Araştır.** Yalnız gereken satırları oku (önce ara, sonra oku).
-3. **Yap.** İş tarif edilebiliyorsa kendin yazma: tarif yaz, ucuz modele ver (`calis`). Kendin yalnız Claude'da kalan işleri yaz (AGENTS.md > İş bölümü).
+3. **Yap.** Kodu kendin yaz. Alt ajanları (Sonnet/Haiku) yalnız okuma, denetim ve mekanik belge düzenlemesi için kullan (AGENTS.md > İş bölümü).
 4. **Doğrula.** Derle, test et; yeni davranışa test ekle; görünen işi bir kez gerçekten dene.
 5. **Kaydet.** Commit; AGENTS.md > Proje hafızası tablosuna göre yalnız ilgili belgeler.
 6. **Düşün.** Öğrendiklerinden yeni iş çıkıyorsa ROADMAP'e ekle, biteni işaretle. 1'e dön.

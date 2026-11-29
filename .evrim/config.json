@@ -19,10 +19,10 @@
     ],
     "criteria": [
       "VISION bitiş ölçüsü: sahibi aklına gelen her şeyi derleyiciye dokunmadan yalnız UW yazarak yapabiliyor (2026-11-22 güncellendi; eski praven_start ölçütleri yerini aldı)",
-      "ROADMAP 'SINAV LİSTESİ' maddelerinin hepsi yalnız UW ile yazılıp oyunda çalışıyor (sahibi dener)",
-      "Yeni dil kitin 1060 işlemini kitin adlarıyla kullanabiliyor; uw coverage ops 1060/1060, hooks 45/45",
-      "Dilin motor kelimeleri kitten gelir; properties.toml'da eşik/anlam içeren ya da kitin adını ezen satır yok (testle)",
-      "D0-D9 (dil çekirdeği) bitti; std yalnız UW ile yazılmış",
+      "docs/ROADMAP.md O durağının (v1 kapısı) bitti ölçüsü geçti: S'den O'ya bütün duraklar [x]; bütün durak sınavları ve gerileme seti (SINAVLAR.md §8) yalnız UW ile yazılıp oyunda çalışıyor (sahibi dener) (2026-11-29 güncellendi; eski 'SINAV LİSTESİ' ve D0-D9 ölçütleri yerini aldı)",
+      "Kapsam dört rakamla (adlandırılan / indirilen / altın kanıtlı / oyunda kanıtlı) ROADMAP 'v1 nedir' tablosundaki hedefte; hooks 45 ti_* + 49 game_*; 27 tablo new/override/kapatma",
+      "Dil docs/meclis/v2/DIL_V1.md'ye uyar; motor kelimeleri kitten gelir; kapalı kelime listesi testi ve 'UW ataması Native aralığında = 0' testi yeşil",
+      "std yalnız UW ile yazılmış",
       "Yanlış adda satır numarası + 'şunu mu demek istedin' önerisiyle hata"
     ]
   },

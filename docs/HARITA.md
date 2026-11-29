@@ -60,7 +60,7 @@
 
 | Yer | Ne |
 |---|---|
-| `docs/tasks/` | Ucuz model tarifleri (`T-NNN.md`) ve raporları; `README.md`, `TEMPLATE.md` kurallar |
+| `docs/tasks/` | Tarihçe: eski ucuz model tarifleri (`T-001…T-171`) ve raporları; 2026-11-28'den beri kullanılmıyor (kodu Claude yazar) |
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `llm-raporlari/` | Dış LLM'lerin ham raporları (Manus vb.); süzülmeden karar dayanağı olmaz (`docs/bilgi/README.md` kanıt etiketleri) |
@@ -80,6 +80,8 @@
 | `docs/arsiv/roadmap-2026-11-29-meclis1.md` | Büyük Meclis 1. aşamanın A–O yol haritası (2. aşama bunu temel alıp yeniden kurdu) | `docs/ROADMAP.md` |
 | `docs/arsiv/roadmap-2026-11-29.md` | D0–D9 dil çekirdeği, eski 11 maddelik sınav listesi, öneriler (Büyük Meclis öncesi) | `docs/ROADMAP.md` |
 | `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları (2026-11-22 ve öncesi) | `docs/PROGRESS.md` |
+| `docs/arsiv/checkup-2026-11.md` | Budanmadan önceki CHECKUP (geçen/düzelen deneyler, K1–K2 anlatısı, Qwen maddeleri, eski ön yüz sınavları) | `docs/CHECKUP.md`, `docs/ROADMAP.md` A0/A |
+| `docs/arsiv/knowledge-2026-11.md` | KNOWLEDGE'ın 2026-11-15 tarihçesi (Faz 0 deneyleri, ilk meclis ölçümleri) | `docs/KNOWLEDGE.md` "Eski bulguların özü" |
 | `docs/arsiv/meclis-v1/` | Büyük Meclis 1. aşama kararı (dört koltuk, A–O) | `docs/meclis/v2/KARAR.md` |
 | `docs/arsiv/meclis-cekirdek/` | Çekirdek Dil Meclisi (kapsatma ilkesi P0, türlü değerler, dilimler) | `docs/meclis/v2/DIL_V1.md` (P0 §0'da) |
 | `docs/arsiv/meclis-maden/` | Maden dil çekirdeği kararı (D0–D9, katmanlar) ve koltukları | `docs/meclis/v2/DIL_V1.md`, `docs/ROADMAP.md` |

@@ -24,10 +24,12 @@ Sahibi: yükseklik haritası "muazzam olur"; deniz, göl, dağ, kayalık her şe
 ### 2026-11-15 · Meclis: sahibinin onayı gereken 5 karar — KAPANDI (5. soru yeniden soruldu)
 1. **Giriş kesme, silme yok:** Kabul. Sahibinin düzeltmesi: "Modlamak zaten sistemi istediğin gibi bükmek. Ama hâlâ benim farazi hikâyeme göre yapıyorsun; prolog silici, sprint ekleyici gibi built-in fonksiyonlar yapmıyoruz, evrensel bir derleyici yapıyoruz; Module System için belli bir amacı yok, istenen her mod yapılabilmeli." → Uygulandı: `disable native.prologue` gibi amaca özel kısayollar kaldırıldı; yerine genel mekanizma (herhangi bir Native girdisini `override`/`disable` etmek). praven_start yalnız kabul testi, dilin özelliği değil (KARARNAMELER).
 2. **Oyunu açmak:** "Nihai doğrulama olmamalı, oyunda küçük sessiz hatayı göremezsin; ama genel olarak oyuna girip bakmak küçük şeyler için doğrulama sayılabilir." → D4-D7 oyun sondaları onaylandı; oyunda bakmak tamamlayıcı kanıt, otomatik testlerin yerini tutmaz (KARARNAMELER güncellendi).
-3. **Önce `base: native`:** "Evet." → Faz 1 yalnız `base: native`; `base: empty` D8 sonrası.
+3. **Önce `base: native`:** "Evet." → Faz 1 (eski Faz adı) yalnız `base: native`; `base: empty` D8 sonrası.
 4. **Python 2.7:** "Şu an gerek yok, ileriki sürümlerde ekleriz. Bütün iş yükümüz mimariyi doğru ve kapsamlı kurmak; topluluk işleri en son." → Python 2.7 gerekliliği şimdilik kabul; kurulum kolaylığı/Python'dan kurtulma sonraki sürümlere.
 5. Sahibi anlamadı → sade anlatımla "Açık"ta yeniden soruldu.
 
-- [2026-11-15] Döngü SIRA_DEGIL diyor: ~/.claudevolution/projects.json içinde paketin testlerinden kalmış iki sahte "proj" kaydı (AppData/Local/Temp/cv-qm-test-*) sırayı tutuyor. Silme izni otomatik denetime takıldı. Sahibi silebilir ya da kayıtlar 2026-11-16 ~15:00 (TR) kendiliğinden düşer.
+### 2026-11-15 · Döngü SIRA_DEGIL (sahte proj kayıtları) → **Kapandı (süresi doldu)**
+Döngü SIRA_DEGIL diyor: ~/.claudevolution/projects.json içinde paketin testlerinden kalmış iki sahte "proj" kaydı (AppData/Local/Temp/cv-qm-test-*) sırayı tutuyor. Silme izni otomatik denetime takıldı. Sahibi silebilir ya da kayıtlar 2026-11-16 ~15:00 (TR) kendiliğinden düşer.
 
-- [2026-11-15] git push otomatik izin denetiminde reddediliyor (Unsanctioned Communication). Sahibi ya Claude Code izinlerine git push origin master:main kuralı eklesin ya da arada kendisi push etsin. Yerel master GitHub main ile senkron değil.
+### 2026-11-15 · git push izin denetimi → **Kapandı (çözüldü)**
+Not (2026-11-29): AGENTS.md push kuralı artık `git push origin master:main` olarak tanımlı. git push otomatik izin denetiminde reddediliyor (Unsanctioned Communication). Sahibi ya Claude Code izinlerine git push origin master:main kuralı eklesin ya da arada kendisi push etsin. Yerel master GitHub main ile senkron değil.

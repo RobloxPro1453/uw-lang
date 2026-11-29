@@ -216,7 +216,7 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
       Sonuç ya genel dil yolu (kit kelimeleriyle; yeni kelime yok) ya da kanıtlı **motor sınırı** (KNOWLEDGE [DENEY], VISION bitiş çizgisi notu).
 - [ ] **A2.3** Test: `crates/uw_core/tests/start_flow.rs` ve `examples/alex` altın derleme testi başlangıç menü satırlarını sabitler. Oyun sınavı A-1 (aşağıda).
 
-**A3 Yarış bayrakları yere otursun:** [ ] A3.1 `features/race.uw` bayrak konumu `pos.z_to_ground_level` ile (derleyici değişmez; dosya sahibin onayıyla). [ ] A3.2 `docs/UW_KILAVUZU.md` konum bölümüne "nesneyi yere indir" örneği.
+**A3 Yarış bayrakları yere otursun:** [ ] A3.1 `features/race.uw` bayrak konumu `pos.z_to_ground_level` ile (derleyici değişmez; dosya sahibin onayıyla). [ ] A3.2 `docs/kilavuz/UW_KILAVUZU.md` konum bölümüne "nesneyi yere indir" örneği.
 **A4 Değirmen:** [ ] A4.1 A1.1 aracı çalışınca sahibin alex'ine bir kez oyunda bak: `--debug` satırı altın 400 olduğunu gösterir (beklenen) → düzeltme `mill.uw` 500 → 300/400 (sınav kendi ön koşulunu kurar, E2/8 §2) ya da `main.uw` başlangıç altını 500+.
       [ ] A4.2 Seçenek yine yoksa (altın yeterken): Native `village` menüsünde 21+ seçenek sınırı [HİPOTEZ] — derlemde en çok seçenekli menü ve motor sınırı tek deney (A6 #19); `$current_town` köyde dolu mu (`uw explain`).
       [ ] A4.3 Test: golden `menu_option_fn_cond` (koşul `and` + kullanıcı `fn`, bugünkü doğru çıktıyı sabitler; hatayı DEĞİL doğruluğu kanıtlar).
@@ -851,7 +851,7 @@ std'ye taşınması ve `STD` sabitinin dizin taramasına dönmesi C'ye çekildi 
 - K5 `std/settings.uw`: kalıcı mod ayarı (`var global.mod_options`, `slider/checkbox` + menü, kayıtta kalır). Test: `uw_sim` kaydet-yükle (S1 küçük sürümü: ayar ekle, derle, yükle).
 - K6 Dizin taraması sözleşme testi: `crates/uw_core/tests/std_dir.rs` (yeni dosya `std/x.uw` bırak → `import std.x` çalışır, Rust'a dokunulmaz); Rust'ta `ui`/`std` dize sabiti yok (grep testi).
 - K7 Eski 3 sınavı std'ye taşı: `examples/alex/features/*` içinde en uzun 3'ü (sıralama/sayı biçimi/cooldown kullanan) std ile **kısalır**; satır sayısı önce/sonra `uw coverage` yanında basılır.
-- K8 Belge: `docs/UW_KILAVUZU.md` std bölümü; `docs/dil/CORE-v1` std sürümü.
+- K8 Belge: `docs/kilavuz/UW_KILAVUZU.md` std bölümü; `docs/dil/CORE-v1` std sürümü.
 
 **Oyun sınavı.** K-1 (E2/8): **Ayar ekranı** — köyde menü "Mod ayarları" → iki kaydırıcı + bir onay kutusu; değiştir, çık; kaydet-yükle sonrası değerler aynı. **Sıralı envanter tablosu**:
 menü → "Envanter (fiyata göre)" → std `table` + `sort` ile liste, ilk satır en pahalı; satıra tıkla (ya da numpad) seçilir. Tuşlar `F5`/`F9` oyun kısayolunu **ezmez** (test: çakışma tablosu `docs/CHECKUP.md`).

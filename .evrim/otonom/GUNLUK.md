@@ -89,3 +89,8 @@ tempo YAVAS: 5s %52 / hedef %18; uzun oturum bağlamı pahalı, pencere sıfırl
 Yaptım: telefon hatası, metin, import, menü, kit global/slot/betik, diyalog, yeni kayıt, sahne olayları, 9 sınav, Qwen P0-P3, README
 Maliyet: 5s ~%74, haftalık %40 · commit: 0 · Değdi: evet
 Sıradaki: sahibinin oyun denemeleri, Qwen P4-P6, krallık araştırması
+
+## 2026-11-29 öğleden sonra · belge yenilemesi
+Yaptım: Büyük Meclis 2 bitti (DIL_V1 donmuş, yapım kitabı ROADMAP); belge yenilemesi (arşiv, harita, CHECKUP/KNOWLEDGE budandı, ucuz model anlatımı kaldırıldı); otonom hafıza dosyaları (KARARNAMELER/DERSLER/NOTLAR/SORULAR) eskimiş maddeler işaretlenerek güncellendi
+Maliyet: haftalık %69, 5 saatlik %32 (get_usage; kanca %95 diyordu, yanlış kalibre) · commit: 0 · Değdi: evet
+Sıradaki: ROADMAP S, sonra A0

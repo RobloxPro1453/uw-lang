@@ -43,7 +43,7 @@ eklemek ya da bir belgeyi taşımak `cargo test`'i kırar; kural `.evrim/otonom/
 | Sırada ne var? | `docs/ROADMAP.md` (yalnız açık maddeler) |
 | Bilinen hata, elle denenecekler? | `docs/CHECKUP.md` |
 | Kendi başına sürekli çalışma? | `docs/WORKER.md`; gözetimsiz döngü: `otonom` becerisi |
-| Kod işini ucuz modele nasıl veririm? | `calis` becerisi; ajan kuralları ve tarifler `docs/tasks/` |
+| Eski ucuz model tarifleri? | `docs/tasks/` (tarihçe; artık kullanılmıyor) |
 | Gözetimsiz döngünün hafızası, kararnameler, sahibinin notları? | `.evrim/otonom/` (DERSLER, GUNLUK, HATALAR, KARARNAMELER, OZET, SORULAR, NOTLAR) |
 
 Belgeleri baştan sona okumayın: tablodaki "yalnız" notlarına uyun, gerisini `grep` ile arayın.
@@ -54,7 +54,7 @@ Belgeleri baştan sona okumayın: tablodaki "yalnız" notlarına uyun, gerisini 
      "Üretilmiş dosya `build/generated/*` elle düzenlenmez."  "Sunucu bağımlılığı eklenmez." -->
 
 1. Veri kaybı en ağır hata türüdür: kaydetme, silme ve taşıma akışları test edilmeden değiştirilmez.
-2. `.evrim/config.json` > `forbiddenWrite` içindeki yollara ucuz model yazamaz; bu listeyi yalnız sahibi daraltır.
+2. `.evrim/config.json` > `forbiddenWrite` içindeki yollara görev verilen hiçbir ajan (alt ajan dahil) yazamaz; bu listeyi yalnız sahibi daraltır.
 3. Anahtar, parola, kişisel bilgi hiçbir dosyaya, loga ya da commit'e yazılmaz; anahtarlar yalnız ortam değişkeninden okunur.
 4. Kit klasörüne (`Module_system 1.171/`) asla yazılmaz; kitin Python 2.7'si yalnız `-B -E -s` ile, her derlemede yeniden kurulan staging kopyasında çalışır. Native'e ait hiçbir ad (menü, diyalog, kişi, işlem, slot) tahmin edilmez ya da uydurulmaz: kitten/atlas'tan alınır.
 5. Mimari `docs/ARCHITECTURE.md` + `.evrim/otonom/KARARNAMELER.md`'dir; onları değiştiren karar meclis olmadan alınmaz. Motor davranışına dayanan her şey oyun deneyiyle (`docs/CHECKUP.md` kuyruğu) kanıtlanmadan kesin sayılmaz.
@@ -80,7 +80,7 @@ cargo test --workspace
 
 ## İş bölümü
 
-Claude düşünür, planlar, denetler ve belgeler; kod emeği ucuz modele gider (`calis` becerisi: turda 8-30 kısa tarif, paralel şeritler, gözden geçir, birleştir). **Claude'da kalır:** veri kaybı riski olan akışlar, ne yapılacağı belli olmayan işler, tarifi kodundan uzun sürecek küçük düzeltmeler, staging/derleme zinciri ve `uw_runtime` (Native'i bozma riski), atlas çıkarımı, sözdizimi ve IR tasarımı, Native ile birleştirme kuralları. Ucuz model isen kuralların `docs/tasks/README.md`.
+2026-11-28'den beri ucuz model (DeepSeek) yok: Claude düşünür, planlar, kodu kendisi yazar, denetler ve belgeler; haftalık kota haftaya yayılır. Alt ajanlar (Sonnet/Haiku) yalnız okuma, denetim ve mekanik belge düzenlemesi içindir; derleyicinin kodunu Claude yazar. **Ekstra özen isteyenler:** veri kaybı riski olan akışlar, staging/derleme zinciri ve `uw_runtime` (Native'i bozma riski), atlas çıkarımı, sözdizimi ve IR tasarımı, Native ile birleştirme kuralları.
 
 ## Projeyi ilerletme
 

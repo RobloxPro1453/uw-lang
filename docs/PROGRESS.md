@@ -2,6 +2,8 @@
 
 En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulundu, nerede takıldı, nasıl doğrulandı, sıradaki ne. Ayrıntıyı tekrarlamayın; ilgili belgeye yönlendirin. Kayıt silinmez; 30 kaydı geçince eskiler tek paragrafa özetlenir, kalıcı bilgi `docs/KNOWLEDGE.md`'ye taşınır.
 
+> Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
+
 <!-- Biçim (bu yorum şablondur, silmeyin):
 ## 2026-11-28 · D5 metin içi değer (Claude, kodu yalnız Claude yazıyor)
 `"Altın: {gold}"`: sayılar derleyicinin `reg52..reg59` yazmaçlarından (Native'de kullanılmıyor, kitte tarandı) tam birim, metin sabitleri satır içi, metin yazmaçları `{sN}` olarak; yazmaçlar derleme boyunca döner, 8'den çok sayı hatadır. HUD etiketi değer içerirse açılışta dolu, her karede `overlay_set_text` ile yenilenir. Dile eklenen kelime: yok (yalnız genel `{…}` olanağı açıldı).
@@ -13,11 +15,17 @@ Dil meclisi (D1-D4): üç kat tek dil, %88,7 işlem kitten otomatik kolay ada; k
 Sıradaki: DEVIR en üstteki plan (T-132..T-137 → Alex oyun denemesi).
 ## 2026-11-21 · YÖN-3 meclisi + dallar birleşti (Claude)
 T-116 (lord satırı) ve opencode oturumundan T-117 (etki raporu) + T-118 (override alanı) birleşti; doğrulama: testler 450 geçti 0 hata, `uw new --check` 12815/12815, `build-project --compare-native` 32/32; push edildi.
-4 koltuklu meclis (mimar, kanıtçı, avukat, ölçümcü) opencode taslağını denetledi: elle "yapı zinciri" reddedildi, yerine game_start kuru yorumlayıcı + snapshot; override bugün 2/27 tablo; gerçek kapsama tahmini gümüş %8-12. Karar `docs/meclis/yon3/KARAR.md`.
+4 koltuklu meclis (mimar, kanıtçı, avukat, ölçümcü) opencode taslağını denetledi: elle "yapı zinciri" reddedildi, yerine game_start kuru yorumlayıcı + snapshot; override bugün 2/27 tablo; gerçek kapsama tahmini gümüş %8-12. Karar `docs/arsiv/meclis-yon3/KARAR.md`.
 Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıcı.
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-11-29 öğleden sonra · Belge yenilemesi ve S durağı (Claude + Sonnet/Haiku denetçiler)
+3 denetim + 4 düzeltme + 1 doğrulama alt ajanı. Eski meclisler/planlar arşive (ARS-09…13), CHECKUP 162→38 satır (yalnız
+sahibinin deneyecekleri), KNOWLEDGE tarihçesi arşive, ucuz model anlatımı AGENTS/WORKER/VISION'dan kalktı, kararnameler
+işaretlendi, `finalForm` O durağına bağlandı, README profesyonel yazıldı. ROADMAP'e A0'dan önce **S** (Light & Darkness stres
+sınavı + kolaylık turu). Doğrulama: `docs_map` yeşil. Sıradaki: S.
+
 ## 2026-11-29 sabah · Büyük Meclis 2. aşama bitti: DIL_V1 + yapım kitabı ROADMAP (Claude, gözetimsiz, iki pencere)
 8 koltuk kör öneri, 4 çapraz sorgu, 3 masa (`wait`, ezme, tür/bellek), 5 durak grubu, karşı sınav, 8 oy: `docs/meclis/v2/KARAR.md`. Ürünler: `DIL_V1.md` (donmuş şartname, EBNF, kapalı kelime listesi), yeni `docs/ROADMAP.md` (A0 → A → B0/B → C → E → D → F…O; her adım dosya+test), `SINAVLAR.md` (6 program), `ESKI_DENETIM.md`, `SABAH.md`; 4 kararname.
 Bulundu: bugün kayıt bozan üç hata (K1 liste ↔ ilişki dizisi, K2 `s60-67`/`pos` yazmaçları, K3 `mill = 250` ↔ ticaret fiyatı) → yeni A0 durağı; "28 tablo" aslında 27; kapsam tek rakamı yanıltıcı (dört rakam: 1013/663/7/0).
@@ -65,7 +73,3 @@ Doğrulama: 556 test (yeni `tests/start_flow.rs` 7); `uw build examples/alex` 32
 Yeni dil motor kelimelerini `kit-meta/easy/ops.json`'dan alıyor (`lower/kit.rs`, ~300 kelime); kit okuyucusu alt satırdaki imzaları da okuyor (parametresi boş işlem 98 → 69). Elle `agent.speed`/`agent.moving` ve `cooldown` kalktı; Alex `sprint.uw` hareketi `player.agent.speed > 0.5`, dinlenmeyi `mission.time + 2 seconds` ile kendi yazıyor.
 Dile eklenen kelime: `mission.time` (derleyicinin kendi görev saati; kitin zamanlayıcıları ayrı saat) + genel olanaklar (konum/hız `.x .y .z` ve uzunluk, süre değeri, `150%` = 150). Turnusol: hiçbiri Alex'e özgü değil, kitte karşılığı olan elle kelime yok (test `kit_vocab.rs`).
 Doğrulama: 547 test; `uw build examples/alex` 32 dosya. Oyunda denenmedi (CHECKUP). DeepSeek T-171 (`uw coverage` yeni dil satırı) şeritte.
-## 2026-11-22 · Alex koşu hataları düzeldi + evet/hayır özelliği (Claude, otonom çevrim 8)
-Yeni dilde koşul-yalnız özellik (`agent.moving`, `kit-meta/core/properties.toml`) çıplak yazılınca koşul, değer olarak 1/0 (`lower/mod.rs` `cond_path`); aynı adlı alan önceliklidir. `examples/alex/features/sprint.uw`: hareket şartı + bitince 2 sn `tired`. Damıtma: yinelenen ders birleşti, evrensel aday yok.
-Doğrulama: `uw build examples/alex --no-install` 32 dosya; `crates/uw_core/tests/moving.rs` 4 test; toplam 543 test geçti. Oyunda denenmedi: CHECKUP.
-Sıradaki: sahibinin denemesi; D4b başlangıç akışı.

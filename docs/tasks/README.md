@@ -1,3 +1,5 @@
+> **Durum: tarihçe.** 2026-11-28'den beri ucuz model yok; kodu Claude yazar. Bu klasör eski tarif/rapor kayıtlarıdır (T-001…T-171), yeni tarif açılmaz.
+
 # Rules for the coding agent
 
 This file is the agent's whole rule set (the runner sends it as the system message). You implement one
