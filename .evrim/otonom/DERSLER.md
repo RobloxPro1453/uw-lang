@@ -44,3 +44,4 @@ Her satır bir ders: "X yapınca Y oldu → artık Z yapıyorum (GUNLUK: tarih s
 - [yerel] Kit header_operations yorumlarına körü körüne güvenme: agent_set_no_dynamics yorumu ters (Native 1 ile dondurur); kitin kendi kullanımını grep'le doğrula (2026-11-29)
 - [yerel] Tek oyunculu Warband görevinde ti_escape_pressed duraklatma menüsünü engellemez (3 ekranla denendi); Esc ile yalnız ekran kapatmayı vaat etme (2026-11-29)
 - [yerel] Kit setter'ina giden deger icin olcek degerin kendisinden alinir (Scaled::Engine/Lang); okuyucu+yazici birlesen kelimede yazicinin birimi ayri tutulur (set_unit). Bolunmus renk/kimlik gorunce once place_set'e bak. (2026-11-29)
+- [yerel] Kabukta satır numarasını grep ile bulup sed ile ekleme yaparken numara boş çıkarsa 'sed -i i\\...' her satırın önüne ekler (2026-11-29 DEVIR bozuldu, git checkout ile kurtarıldı); belge düzenlemesini Edit aracıyla yap, kabukla yapacaksan değişkenin boş olmadığını önce denetle (2026-11-29)
