@@ -1,4 +1,4 @@
-SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:05); 2. pencere (09:25 devam görevi) buradan devam eder.
+SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:15, E2 koltuk 1-7 tamam); 2. pencere (09:25 devam görevi) buradan devam eder.
 
 # Büyük Meclis 2 — durum ve sıradaki adım
 
@@ -6,7 +6,7 @@ SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:05); 2. pencere (09:25 devam gör
 - Evre 0: `GUNDEM.md`.
 - Evre 1 (kanıt): `E1/` 10 dosya (14 tema 9 Sonnet ajanda birleşti; ajan başına ~%3,5 pencere).
 - Evre 2 (koltuklar, kör, Opus; koltuk başına ~%6-7): `E2/1-dil-mimari.md`, `2-derleyici.md`, `3-motor.md`,
-  `4-sifirdan.md`, `5-sahibi.md`, `6-risk.md`, `7-kirmizi.md` (6 ve 7 pencere sonunda bitti/bitiyor: dosya yoksa yeniden aç).
+  `4-sifirdan.md`, `5-sahibi.md`, `6-risk.md`, `7-kirmizi.md` (yedisi de bitti).
   Ortak istem `E2/KOLTUK_ISTEMI.md`.
 
 ## Sıradaki (2. pencere, sırayla)
@@ -39,3 +39,7 @@ SÜRÜYOR — 1. pencere bitti (2026-11-29 ~05:05); 2. pencere (09:25 devam gör
 
 ## Kota kaydı
 - 1. pencere: %2 → ~%80 (E0-E2'nin 7 koltuğu). Haftalık %42 → ~%51.
+- **ACİL (başkan doğruladı, 05:10):** K1 — UW listeleri `trp_player`'ın 173-253 slotlarında (`examples/alex/slots.lock`, `list_holder`
+  `lower/mod.rs:814-824`); Native `slot_troop_relations_begin = 0` (`module_constants.py:953`) ile oyuncunun askerle ilişkisini slot =
+  asker id'sine yazıyor (`module_scripts.py:40388-40389`); yoldaşlar 194+, lordlar 216+. Liste ↔ ilişki karşılıklı ezilir, kayda gider.
+  `var troop.x` alanları da lord/yoldaş id aralığıyla çakışabilir. Yol haritasında A0 en üst; SABAH.md'de sahibine açıkça.

@@ -72,6 +72,17 @@ Otomatik testin göremediği, sahibinin bir kez gözle bakması gereken şeyler.
 
 ## Bilinen hatalar
 
+- **[ACİL, veri kaybı, Büyük Meclis 2 buldu 2026-11-29] UW listeleri Native'in asker ilişkileriyle çakışıyor.** Listeler
+  kitin ilk askerinde, `trp_player`'da (`crates/uw_core/src/lower/mod.rs:814-824`; Alex'te slot 173-253, `examples/alex/slots.lock`).
+  Native `slot_troop_relations_begin = 0` (`module_constants.py:953`) ile her askerin N numaralı slotunu N numaralı askerle
+  ilişkisine ayırıyor (`module_scripts.py:40388-40389`); yoldaşlar id 194+, lordlar 216+. Yoldaş/lord ilişkisi değişince
+  UW listesi ezilir, UW listeye yazınca ilişki bozulur; ikisi de kayda gider. `var troop.x` alanları da aynı risk altında
+  (taban yalnız adlı `slot_troop_*` sabitlerine göre seçiliyor). Çözüm meclis kararında (yeni ROADMAP A0): UW'nin kendi gizli
+  depo askeri + hesaplanan aralıklara (`*_begin + id`) karşı tarama testi. Düzeltilene kadar yeni liste/alan eklenmez.
+- **[Büyük Meclis 2 buldu] Metin ve konum yazmaçları Native'le paylaşılıyor.** UW `s60-67` ve `pos56-63`'ü "kendi" sayıyor
+  (CORE-v0 §4/§6), ama Native `s60-67`'yi 182, `pos60-63`'ü 33 satırda kullanıyor (diyalog hazırlık satırları `s64-67`'ye
+  hitap yazar, `module_dialogs.py:152-162`). `talk` satırında hitap metni bozulabilir. Yalnız `reg52-59` gerçekten boş.
+
 - **[DENEY SONUCU 2026-11-29, sahibi, yeni oyun, `alex`] İlk gözlemler (süzgeçsiz; sınıflandırma Claude'un tahmini,
   doğrulanacak):**
   1. **Praven'de başlamıyor:** isim/stat ekranı ve yüz editörü yine çıkıyor. `main.uw` `start_game_0`'ı "hemen dönerek"
