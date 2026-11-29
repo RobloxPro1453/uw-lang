@@ -104,6 +104,10 @@ Her koltuk tek paragraf: kabul / şerhli kabul / ret + neden. Başkan son metinl
 
 ## Bilgisayarı kapatma (sahibinin isteği)
 
+**Güncel kural (sahibi, gece):** iki görev var (04:25 ve 09:25 devam). İlk görev yalnız meclis bittiyse kapatır; devam
+görevi ise **her durumda, saat ne olursa olsun, en son adım olarak** kapatır (iş önce commit + push). Aşağıdaki eski metin
+yalnız ilk görev için geçerlidir.
+
 Meclis **tamamen bitince** (bitti listesinin hepsi, test yeşil, commit + push başarılı, `git status` bu işin dosyalarında
 temiz): `shutdown /s /t 300 /c "UW meclis bitti"` ile bilgisayar 5 dakika sonra kapatılır. Meclis yarıda kaldıysa ve bir
 devam görevi kurulduysa **kapatılmaz** (devam görevi açık bilgisayar ister). Devam görevi kurulamadıysa iş DURUM.md'ye
