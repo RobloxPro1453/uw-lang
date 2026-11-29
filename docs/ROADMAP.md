@@ -318,7 +318,7 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
   > kayıt `module_tableau_materials.py:550`). Düzelten satır (derlendi → `create_mesh_overlay_with_tableau_material … "tableau_troop_note_mesh"`):
   > `face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.npc1)`. Konum kayması: yerleşim, mikro.
   > **Mavimsi arka plan [makro] = K-RENK:** `story.uw:31` `bg.color = #0E1116` (koyu gri) yazılmış ama üretilen değer 1000'e
-  > bölünüyor (#0E1116 = 922902 → 922 = `#00039A`, koyu mavi). Aynı ailede alex'in bütün ekran arka planları:
+  > bölünüyor (#0E1116 = 921878 → 921 = `#000399`, koyu mavi). Aynı ailede alex'in bütün ekran arka planları:
   > `staging/module_presentations.py:102` `1972` (`calc.uw:72` `#1E1A14`), `:217` `1053` (`#101418`). Bildirimsel HUD rengi doğru
   > (`:24` `15260064` = `#E8D9A0`). Sınav kodu doğru; dil yanlış üretiyor.
 - [ ] **A8.5 Kamp görseli**: kamp kuruldu ama haritadaki parti simgesi kamp görünümüne geçmedi. Native kampın simgeyi nasıl
