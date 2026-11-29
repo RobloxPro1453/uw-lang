@@ -116,3 +116,21 @@ fn alex_sprint_is_written_with_kit_words_only() {
     let set = names.iter().position(|n| *n == "agent_set_speed_modifier").expect("speed modifier is set");
     assert!(key < speed && speed < set, "Alt and movement gate the sprint: {names:?}");
 }
+
+#[test]
+fn a_writer_keeps_its_own_unit_when_a_reader_shares_the_word() {
+    // K-SİMGE: `party_get_icon` reads whole units, `party_set_icon` takes a map icon's id as it is.
+    let props = kit_properties(&kit_ops());
+    let icon = props.iter().find(|p| p.path == "party.icon").expect("party.icon");
+    assert_eq!(icon.set[0].op, "party_set_icon");
+    // every reader/writer pair of the kit whose writer takes an id (scan of kit-meta/easy/ops.json, 2026-11-29)
+    for path in ["party.icon", "team.faction", "troop.faction", "agent.attached_scene_prop", "team.leader"] {
+        let prop = props.iter().find(|p| p.path == path).unwrap_or_else(|| panic!("no kit word '{path}'"));
+        assert_eq!(prop.unit.as_deref(), Some("int"), "{path}: the reader's unit");
+        assert_eq!(prop.set_unit.as_deref(), Some("id"), "{path}: the writer keeps its own unit");
+    }
+    let ops = ops_of("fn f() {\n  party.main_party.icon = map_icon.town\n}\n");
+    let set = find(&ops, "party_set_icon");
+    assert_eq!(set.args, vec![Arg::Name("p_main_party".into()), Arg::Name("icon_town".into())], "{ops:?}");
+    assert!(!names(&ops).contains(&"store_div"), "an id is never divided: {ops:?}");
+}

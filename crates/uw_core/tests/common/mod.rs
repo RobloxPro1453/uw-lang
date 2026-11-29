@@ -18,6 +18,7 @@ pub fn atlas() -> Atlas {
         "store_sub", "store_mul", "store_div", "store_script_param", "get_player_agent_no", "agent_get_slot",
         "store_current_hours", "store_mission_timer_c_msec", "position_get_x", "position_get_y", "position_get_z", "val_abs", "get_distance_between_positions", "store_agent_hit_points", "create_mesh_overlay", "create_text_overlay",
         "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range", "create_button_overlay", "store_trigger_param_1", "agent_get_troop_id", "party_stack_get_troop_id", "party_stack_get_size", "party_get_num_companion_stacks", "get_distance_between_positions_in_meters",
+        "party_get_icon", "agent_get_horse",
     ];
     let conds = ["str_is_empty", 
         "eq", "neq", "lt", "le", "gt", "ge", "key_is_down", "key_clicked", "game_key_is_down", "game_key_clicked",
@@ -33,6 +34,8 @@ pub fn atlas() -> Atlas {
         "troop_raise_attribute", "jump_to_menu",
         // text values (D5)
         "str_store_troop_name", "str_store_party_name", "str_store_date", "party_set_name", "str_clear",
+        // a reader and a writer sharing one word (K-SİMGE)
+        "party_set_icon",
     ];
     let mut ops = Vec::new();
     let mut code = 1;
@@ -101,6 +104,10 @@ pub fn atlas() -> Atlas {
     "meshes": {{
       "module": "module_meshes.py", "var": "meshes", "id_file": null, "id_prefix": "mesh", "ref_tag": "mesh",
       "entries": [{{"index": 0, "name": "white_plane", "id": "mesh_white_plane", "dup": null, "line": null, "value": "mesh_white_plane"}}]
+    }},
+    "map_icons": {{
+      "module": "module_map_icons.py", "var": "map_icons", "id_file": null, "id_prefix": "icon", "ref_tag": "icon",
+      "entries": [{{"index": 0, "name": "town", "id": "icon_town", "dup": null, "line": null, "value": "icon_town"}}]
     }}
   }}
 }}"#,

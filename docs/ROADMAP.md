@@ -439,12 +439,12 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
 - [ ] **K-OLAY-PARAM (kolaylık):** sahne nesnesi olayları tek parametre alıyor (`on scene_prop.x.hit(p: prop, damage: number)`
   → "expected ')'"); hasar bugün `trigger.param_2` ham kit kelimesiyle okunuyor. Kitin tetik açıklamalarındaki ikinci/üçüncü
   değerler (`header_triggers.py`) olay parametresi olarak adlandırılmalı mı: S/DIL_V1 gündemi.
-- [ ] **K-RENK** `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`
+- [x] **K-RENK** (2026-11-29 düzeldi, oyunda doğrulama bekliyor: alex ekran arka planları `1972756`/`921878`; test `screens.rs` `a_colour_reaches_the_kit_setter_as_written`) `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`
   (`Expr::Color` motor birimiyle `Arg::Int(rgb)` döner) + `place_set` (`:1060-1061` → `unit_value(Some("int"))`, `:3808-3816` böler).
   Genel kural: değer kendi ölçeğini taşır (`Scaled::Engine`/`Lang`, `value_path_lang` `:3115`); motor birimindeki değer (renk, kayıt
   kimliği, kit sabiti) birim dönüşümünden geçmez. Altın test: ekranda `x.color = #E8D9A0` → `15260064`. Etkisi: alex'in bütün ekran
   renkleri (CHECKUP 8, 9, 11).
-- [ ] **K-SİMGE** okuyucu+yazıcı birleşen kit özelliğinde yazıcının kimlik birimi okuyucunun `int`'i ile eziliyor: `party.icon`
+- [x] **K-SİMGE** (2026-11-29 düzeldi, oyunda doğrulama bekliyor; `Property.set_unit`, tarama: aynı kalıpta 5 kelime — `party.icon`, `team.faction`, `troop.faction`, `agent.attached_scene_prop`, `team.leader` — hepsi `kit_vocab.rs` testinde) okuyucu+yazıcı birleşen kit özelliğinde yazıcının kimlik birimi okuyucunun `int`'i ile eziliyor: `party.icon`
   (`party_get_icon` `destination` → `int`; `party_set_icon` `map_icon_id` → kimlik) → `map_icon.town` 1000'e bölünüyor. Yer:
   `crates/uw_core/src/lower/kit.rs:444-457` (`merge`: `prop.unit` tek alan, ilk gelen kazanır) + `:371-374`. Genel kural: okuma ve
   yazma birimi ayrı tutulur ya da yazma birimi yazıcının parametresinden alınır (`destination` tip bilgisi taşımaz). Aynı kalıptaki

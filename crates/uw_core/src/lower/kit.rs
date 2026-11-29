@@ -227,6 +227,7 @@ fn empty(path: &str) -> Property {
     Property {
         path: path.to_owned(),
         unit: None,
+        set_unit: None,
         get: Vec::new(),
         set: Vec::new(),
         cond: Vec::new(),
@@ -370,10 +371,12 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         }
         ("property_set", [object, value]) if is_object_param(object) => {
             prop.unit = value_unit(value);
+            prop.set_unit = Some(param_unit(value).to_owned());
             prop.set = vec![step(native, &["{object}", "{value}"])];
         }
         ("property_set", [value]) => {
             prop.unit = value_unit(value);
+            prop.set_unit = Some(param_unit(value).to_owned());
             prop.set = vec![step(native, &["{value}"])];
         }
         ("property_set" | "method" | "function", [object, rest @ ..])
@@ -451,6 +454,8 @@ fn merge(prop: &mut Property, more: Property) {
     }
     if prop.set.is_empty() && !more.set.is_empty() {
         prop.set = more.set;
+        // the writer keeps its own unit: a reader's `int` never divides the id a writer takes (K-SİMGE)
+        prop.set_unit = more.set_unit.clone().or_else(|| more.unit.clone());
         if prop.unit.is_none() {
             prop.unit = more.unit;
         }

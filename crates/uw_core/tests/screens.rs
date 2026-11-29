@@ -148,3 +148,17 @@ fn a_name_of_yours_that_hides_a_kit_word_is_named() {
     let err = lower_err(&[("c", "var display: ui\nfn f() {\n  display.message(\"hi\")\n}\n")]);
     assert!(err.contains("'display' is a name of yours here") && err.contains("give your 'display' another name"), "{err}");
 }
+
+#[test]
+fn a_colour_reaches_the_kit_setter_as_written() {
+    // K-RENK: `#E8D9A0` is the engine's own number (15260064); it must not be divided like a UW number.
+    let lowered = lower_ok(&[(
+        "c",
+        "screen s {\n  on load {\n    let x = ui.text(\"hi\")\n    x.color = #E8D9A0\n    let p = ui.panel(0.1, 0.1, 0.5, 0.3)\n    p.color = #0E1116\n  }\n}\n",
+    )]);
+    let load = &screen(&lowered, "uw_c_s").on_load;
+    let colours: Vec<&Op> = load.iter().filter(|op| op.name == "overlay_set_color").collect();
+    assert_eq!(colours[0].args[1], Arg::Int(15260064), "{load:?}");
+    assert!(!load.iter().any(|op| op.name == "store_div"), "a colour is never divided: {load:?}");
+    assert_eq!(colours[1].args[1], Arg::Int(0x0E1116), "a panel's colour too: {load:?}");
+}

@@ -4,6 +4,9 @@
 
 Note: v1 (DIL_V1) removes the short forms `menu`/`talk`/`extend`/`screen`; see DIL_V1 §19.
 
+- Fix (K-RENK): a colour set on a screen part (`t.color = #E8D9A0`, `bg.color = #0E1116`) came out divided by 1000, so every screen colour turned dark blue. A value now carries its own scale: the engine's own number (a colour, a record, a kit constant or global, an object) goes into a kit word as it is; only a UW number is turned into whole units.
+- Fix (K-SİMGE): `party.main_party.icon = map_icon.town` sent icon 0 because the word's reader (`party_get_icon`, whole units) set the unit for its writer too. A kit word's writer now keeps its own unit (`party_set_icon` takes the icon's id), so any party can wear any map icon, a town's included.
+
 - README rewritten with the new UWLANG logo and banner; `uw coverage` now reports four numbers out of the engine's 1,060 operations: 1,013 named, 663 compiled, 7 test-proven, 0 proven in game. `uw --help` uses a neutral rename example.
 - Fix (review by Qwen): `a or b` joined the two sides with `this_or_next|` even when the right side was an `and` or computed something first, so `alive or gold > 100` held whenever gold was over 100 and `a or (b and c)` read as `(a or b) and c`. Now the sides join only when the right side is a pure condition chain; otherwise the flag form keeps the meaning. Tests `crates/uw_core/tests/logic.rs`.
 - Fix (review by Qwen): in `if … else` and `while … otherwise`, a failing operation inside the `then` part (a `fn` call, a kit condition) ran the `else` part too; the `then` part now has its own `try`.

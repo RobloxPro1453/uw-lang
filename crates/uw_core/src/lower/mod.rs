@@ -49,6 +49,10 @@ pub struct Property {
     /// Engine unit of the value at this boundary: `int`, `percent` or `text`.
     #[serde(default)]
     pub unit: Option<String>,
+    /// Unit the setter's `{value}` takes when the setter has its own (a kit word whose reader and writer are two
+    /// operations: `party_get_icon` reads whole units, `party_set_icon` takes a map icon's `id`). `None`: `unit`.
+    #[serde(default)]
+    pub set_unit: Option<String>,
     /// Operations that write the property's value into `{dest}`.
     #[serde(default)]
     pub get: Vec<Step>,
@@ -667,6 +671,16 @@ impl<'a> Ctx<'a> {
         Ok(temp)
     }
 
+    /// A value with its scale: a colour (`#RRGGBB`) and a path to an engine value are the engine's own number,
+    /// every other expression is a UW number (thousandths).
+    fn scaled_value(&mut self, e: &Expr) -> Result<Scaled, Error> {
+        match e {
+            Expr::Color { rgb, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*rgb)))),
+            Expr::Path(path) => self.value_path_lang(path, false),
+            other => self.expr(other).map(Scaled::Lang),
+        }
+    }
+
     /// A value as the engine holds it: a number in whole units, an object as its id.
     fn engine_value(&mut self, value: &Expr) -> Result<Arg, Error> {
         if self.is_kit_global(value) || self.expr_kind(value).is_some() {
@@ -1052,13 +1066,18 @@ impl<'a> Ctx<'a> {
             if op != AssignOp::Set {
                 return Err(self.error(span, &format!("'{}' only takes `=`", prop.path)));
             }
-            if prop.unit.as_deref() == Some("position") {
+            let unit = prop.set_unit.clone().or_else(|| prop.unit.clone());
+            if unit.as_deref() == Some("position") {
                 let value = self.position_value(value, span)?;
                 let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
                 return self.emit_steps(&prop.set, &subst, span);
             }
-            let value = self.expr(value)?;
-            let value = self.unit_value(value, prop.unit.as_deref(), span)?;
+            // A value carries its own scale: the engine's own number (a colour, a record's id, a kit constant or
+            // global, an object) goes in as it is; only a UW number (thousandths) takes the setter's unit.
+            let value = match self.scaled_value(value)? {
+                Scaled::Engine(arg) => arg,
+                Scaled::Lang(arg) => self.unit_value(arg, unit.as_deref(), span)?,
+            };
             let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
             return self.emit_steps(&prop.set, &subst, span);
         }
@@ -3826,8 +3845,8 @@ impl<'a> Ctx<'a> {
                 }
                 other => Ok(other),
             },
-            // A percent is the number as written.
-            Some("percent") | None => Ok(value),
+            // A percent is the number as written; a thing's id and a fixed-point number go in as they are.
+            Some("percent" | "id" | "fixed") | None => Ok(value),
             Some(other) => {
                 Err(self.error(span, &format!("unknown unit '{other}' (int, percent or text)")))
             }

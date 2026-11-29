@@ -610,6 +610,7 @@ mod tests {
         Property {
             path: path.to_owned(),
             unit: None,
+            set_unit: None,
             get: steps(get),
             set: steps(set),
             cond: steps(cond),
