@@ -39,6 +39,19 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
   koşulamıyor. Kanıtlanan motor davranışı: `agent_get_speed` dururken ~0 verir; `get_distance_between_positions`
   (sıfır noktasından) hız büyüklüğünü verir; `set_fixed_point_multiplier 1000` Native'i bozmadı.
 
+## Oyun deneyi turu — [DENEY 2026-11-29b] (sahibi, `alex`, yeni oyun)
+
+- **Çalıştı (8):** telefon (Numpad 1), not defteri (Numpad 2, kaydet-yükle sürüyor), Excel tablosu (U, kaydet-yükle),
+  sıralama (J), envanter penceresi (R), ekran X/Esc (açık ekranda Esc yalnız ekranı kapatır), yeni asker (5 River Guard,
+  yükseltince Swadia milisine), kamp mantığı (gece sayısı, 8 saat dinlenme).
+- **Kısmen (4):** kamp görseli (harita simgesi kampa dönmedi) · sinematik (kamera çalıştı; yazı çıkmadı; tekrar basınca baştan
+  başlıyor; oyuncu kamerada hareket edebiliyor) · konuşma kutusu (`game_party_window` tableau'su yüz yerine tüm gövde, konum
+  kaymış; düğmeler çalışıyor) · dost selamı (koşul doğru, ama metin Native'in evlilik/ziyafet satırı) · hesap makinesi
+  (çalışıyor, görünüş kötü, ara sıra takılıyor).
+- **Çalışmadı (1):** ağaç kesme (ağaç devrik doğuyor, can çubuğu yok).
+- **Başlangıç:** stat/ad ekranı ve yüz editörü yine çıkıyor; ad ve yüz sonra `const` değerleriyle eziliyor; C ekranında ad
+  değiştirilebiliyor. Yorumlar ve hipotezler: ROADMAP A8.1–A8.7.
+
 ## Ekranlar (presentation) — 2026-11-28
 - Motor aynı anda tek presentation gösterir: yeni `start_presentation` açık olanı kapatır. HUD her karede kendini yeniden açtığı için modcunun ekranı açıkken HUD bekletilir (`ui.rs` keep-up koşulu).
 - `mesh_white_plane` boyut 1'de ekran biriminin 1/50'sidir (HUD kuralı); `std/ui.uw` `ui.panel` bunu kullanır. Native'in genel pencere arka planı presentation kaydının `background_mesh` alanıdır (`mesh_load_window`, Native'in 15 ekranı).

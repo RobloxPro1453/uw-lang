@@ -255,6 +255,30 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 **A7 Qwen kalanları:** [ ] A7.1 P4 `kit-meta/aciklama` fiil karşıtlığı testi (`add/remove`, `get/set`, `enable/disable`). [ ] A7.2 P5 metin sayı yazmacı ifade başına 52'den (`quick_strings.lock` büyümesi durur). [ ] A7.3 P6 `and_or_not`,
 `if_else_chain` altın testleri çekirdek dilde de. [ ] A7.4 `cond_not` çok koşulda `this_or_next` gözden geçirme (`lower/mod.rs:3530-3554`). [ ] A7.5 `const` süre ifadede (`mission.time + REST`).
 
+**A8 Sahibinin 2026-11-29 öğleden sonra deney turu** (13 sınav: 8 çalıştı, 4 kısmen, 1 çalışmadı; ayrıntı KNOWLEDGE [DENEY 2026-11-29b]).
+Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav kodu `examples/alex` = sahibinin onayıyla düzelir).
+- [ ] **A8.1 Dost selamı yanlış metin** (öncelik 1): ilişkisi >10 iki lord da Native'in evlilik/ziyafet satırını söyledi. Hipotez
+  sırası: (a) K2 yazmaç çakışması (UW metni `s60-67`, Native hitap/evlilik metinleri `s64-67`) → A0.6 ile birlikte; (b) yeni
+  diyalog satırının Native durumuna eklenirken sırası/hazırlık satırı kayması (`dialog.<durum>[n]`, DIL_V1 §12.2). Test:
+  üretilen `module_dialogs.py` satırı + `--debug` ile metnin hangi yazmaçtan geldiği.
+- [ ] **A8.2 Ağaç kesme** (çalışmadı): ağaç devrilmiş hâlde, can çubuğu yok. Hipotez: (a) `like destroy_tree_a` kopyası zaten
+  devrilmiş meshi alıyor; (b) `spawn_scene_prop` ile doğan nesnede `init` olayı/`hit_points` yazımı çalışmıyor. Test: üretilen
+  `module_scene_props.py` kaydı ve init tetiği; Native'de kesilebilir ağaç kaydı kitten bulunur (ad uydurulmaz).
+- [ ] **A8.3 Sinematik**: kamera çalıştı ama (a) "Chapter I" yazısı çıkmadı, (b) tuşa tekrar basınca yarıda kesip baştan
+  başlıyor, (c) kamera hareketinde oyuncu WASD/fare ile kontrol ediliyor. (b) D durağının akış `max`/`cancel` kuralıyla genel
+  çözülür; (c) için kitte oyuncu denetimini kilitleyen işlem aranır (kitten; yoksa motor sınırı olarak yazılır); (a) A6'da.
+- [ ] **A8.4 Konuşma kutusu portresi**: yüz yerine tüm gövde, konum kaymış, arka plan mavimsi. Neden sınav kodunda:
+  `tableau_material.game_party_window` tüm gövde verir; kitte portre/yüz tableau'ları ayrı (doğrusu kitten seçilir). Arka plan
+  modcunun kendi kodudur: kitin `create_mesh_overlay`, `overlay_set_color`, `overlay_set_alpha`, `overlay_set_size`
+  işlemleriyle yarı saydam kutu yazılabilir (dil izin veriyor; sınav C6 `std/ui.uw` ile örnek olur).
+- [ ] **A8.5 Kamp görseli**: kamp kuruldu ama haritadaki parti simgesi kamp görünümüne geçmedi. Native kampın simgeyi nasıl
+  değiştirdiği kitten okunur (`uw explain` / atlas); sınav kodu buna göre düzelir. Derleyici hatası beklenmez.
+- [ ] **A8.6 Hesap makinesi görünümü**: çalışıyor, düğmeler bazen takılıyor, görünüş kötü. Önce sınav kodu (yerleşim); takılma
+  tekrarlanırsa olay/presentation sırası incelenir.
+- [ ] **A8.7 Başlangıç akışı** (A1/A2'nin kanıtı güçlendi): stat ve ad ekranı, ardından yüz editörü çıkıyor; girilen ad ve yüz
+  sonra kodun `const` değerleriyle eziliyor, ama C ekranında ad yine değiştirilebiliyor. Akış atlaması tam değil: A1.1–A1.3 bu
+  iki ekranı (stat/ad ve yüz) ayrı ayrı hedefler.
+
 **Oyun sınavı** (E2/8 §3): **A-1 Alex** (yaratma yok ya da kanıtlı sınır → Praven sokağı, ad/yüz sabit, Alt ile koş, çubuk; kaydet-yükle → C ekranında "Alex"; `L` ile `uw log` 0 hata) · **A-2 At yarışı** (numpad 4: 3 bayrak yerde, sırayla, süre; numpad 5 en iyi beş; yükle → aynı) ·
 **A-3 Değirmen** (köyde seçenek → altın düşer → ertesi gün +20; yükle → o köyde seçenek yok) · **A-4 Görme tek yer** (yalnız seçilen sahnede uyarı, sokakta sessiz) · **A0-1** (yukarıda).
 **Kayıt uyumu:** A'da yeni kalıcı yapı yok; A1.1 debug'ın 2 sn global'i `variables.lock`'a yalnız ekler; A4 `party.mill` yeni taban (A0.5). **S1 (Deney 16)** burada ilk kez ölçülür ve gerileme setinin kalıcı 6. adımı olur (derle-değiştir-yükle).

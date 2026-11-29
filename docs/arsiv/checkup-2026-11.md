@@ -166,3 +166,92 @@ Hata değil, bilinen kısıt.
   (kit: ekler), `guven: yuksek` işaretliydi; düzeltildi. Açıklamalar bir model tarafından yazılmış; başka ters/yanlış
   kayıt olabilir. Yapılacak: açıklamayı kitin imza yorumuyla (`header_operations.py`) karşılaştıran bir denetim
   (ör. add/remove, get/set, increase/decrease karşıtlıkları); şüpheli kayıtlar listelensin.
+
+## Sahibinin doldurduğu deney turu (2026-11-29 öğleden sonra), sözcüğü sözcüğüne
+
+> İşlendi: KNOWLEDGE [DENEY 2026-11-29b], ROADMAP A8.1–A8.7.
+
+## Denenecekler
+
+Sonuç satırına örneğin şunu yaz: `çalıştı` ya da `çalışmadı: düğmeye basınca hiçbir şey olmadı`.
+İstersen ekran görüntüsünün dosya adını da ekle.
+
+### 1. Telefon — savaşta ya da arenada Numpad 1
+
+Beklenen: sağda "- Phone -" yazan kutu, çalışan saat, dost sayısı, "Call medic" düğmesi (yaralıyken basınca can dolar
+ve mesaj gelir). Biri yere düşünce sol altta "<ad> is down" yazar. Esc kutuyu kapatır.
+**Sonuç:**  çalıştı
+
+### 2. Not defteri — Numpad 2
+
+Beklenen: her basışta "Notes of <adın>: first, 2, 3…" diye uzar. Kaydet, çık, kaydı yükle: kaldığı yerden sürer.
+**Sonuç:**  çalıştı
+
+### 3. Kamp — dünya haritasında "Camp" menüsü → "Set up a camp here"
+
+Beklenen: "Nights spent in camp: 0". "Rest until morning" 8 saat ilerletir; tekrar kampa girince sayı 1 olur.
+"Break camp" haritaya döner.
+**Sonuç:** çalıştı: ama karakter dumduz durdu yani orjinal oyundaki gibi bi karakterimizin haritadakitemsilikarakteri kamp olmadı (yani kamp yapıldı ama görsel olarak olmadı)
+
+### 4. Sinematik — sahnede Numpad 3
+
+Beklenen: kamera 4 m yukarı çıkar, 6 saniye ileri kayar, ekranda "Chapter I - The Road to Praven" yazar, yazı kaybolur,
+kamera geri döner.
+**Sonuç:**  kısmen çalıştı: kamera çalıştı (ama ard arda numpad 3 e basarsan baştan başlıyo var olan inerrupt olup) ama yazı gelmedi ve sorun mu bilmiyrum ama karakterimiz hareket edebiliyordu kamera hareketi sirasında hala wasd ve mosue ile filan kontrol edebiliyordum
+
+### 5. Konuşma kutusu — sahnede Numpad 6
+
+Beklenen: altta bir panel, Borcha'nın portresi, adı ve sözü, iki düğme ("Lead the way." / "I can manage alone.").
+Düğmeler farklı cevaba götürür; "Wait, come back!" başa döndürür. Portrenin boyutu düzgün mü, ona da bak.
+**Sonuç:**  kısmen çalıştı: yani portre yüz yerinedirekt tum karakterin vucudunu boydan koyduve biraz kaymıştı konumu, yazılar ve butonlar çalışıyordu, arkaplan mavimsi bi renkteydi, şimdi biz o şeyi illa renk mi yapıcaz? yani ben kendim bi yarı transparanbi diyalog kutusu yapıp koyamaz mıydım mesela dil buna izin veriyomu bunu bilmiyorum
+
+### 6. Dost selamı — ilişkin 10'dan yüksek bir lordla konuş
+
+Beklenen: "Ah, <adın>, my friend!…" diye selamlar. İlişkin düşük bir lord oyunun normal selamını verir.
+**Sonuç:** kısmen çalıştı: yani evet ilişkim yuksek olunca hepsi bi cumle ile başlıyo ama bu cumle şuydu: "Hanımım, evliliğimizi dört gözle bekleyorum, uygun bir ziyafet verecek vakti bulur bulmaz törene başlayabiliriz." sanırım bir kayma filan oldu (ilişkim 10 dan yuksek olan 2 lordla konustum ikisi de bunu dedi istisnasız yani çalışıyor ama yanlış şeyi diyorlar)
+
+### 7. Yeni asker — yeni oyunun başında parti ekranı
+
+Beklenen: partinde 5 "River Guard" var. Adı ve çoğulu doğru mu, yükseltme ağacında görünüyor mu, bak.
+**Sonuç:** çalıştı: 5 tane var ve yukseltince svadyalı milis oldular
+
+### 8. Ağaç kesme — sahnede Numpad 7
+
+Beklenen: 3 m önünde bir ağaç ve can çubuğu çıkar. Vurdukça can azalır, bitince ağaç yana devrilir,
+"Timber! +5 wood (5 in all)." yazar.
+**Sonuç:** çalışmadı: evet ağaç çıktı ama zaten yan yatmışşekilde vurulamaz bir ağaç çıktı yani sanırım son evresi spawnlandı direkt çunku direkt onume yan yatmış bi ağaç çıktı ve can barı yoktu yani
+
+### 9. Hesap makinesi — K tuşu
+
+Beklenen: 4×4 tuşlu bir hesap makinesi, üstte "0". `1 2 + 3 =` → 15, `C` → 0, `7 / 2 =` → 3. Fare imleci görünür.
+Esc kapatır; kapanınca ekrandaki dost/düşman sayısı geri gelir.
+**Sonuç:** kısmen çalıştı: yani ui'si kötü olsa ve bazentıkansa filan da çalışıyo (kötülügün nedeni uwlang kodu sanırım derleyicide sıkıntı olmayabilir)
+
+### 10. Tablo (Excel gibi) — U tuşu
+
+Beklenen: 4×4 kutu; bir kutuyu değiştirince satır, sütun ve genel toplam hemen değişir. Esc ile kapat, kaydet, çık,
+yükle, tekrar aç: sayılar duruyor.
+**Sonuç:** çalıştı
+
+### 11. Sıralama — J tuşu
+
+Beklenen: "Random:" altında 10 sayı, "Sorted:" altında aynı sayılar küçükten büyüğe. Her basışta yeni sayılar.
+Kaydet-yükle sonrası da çalışır.
+**Sonuç:** çalıştı
+
+### 12. Envanter — sahnede R tuşu
+
+Beklenen: "Your party" penceresi, askerler adı ve sayısıyla ("Swadian Recruit   x12"). X ve Esc kapatır.
+**Sonuç:** çalıştı
+
+### 13. Ekranları kapatma — hesap makinesi (K), tablo (U) ya da telefon (Numpad 1) açıkken
+
+Beklenen: arkada koyu bir panel, köşede X; X ekranı kapatır. Ekran açıkken Esc yalnız ekranı kapatır (oyunun duraklatma
+menüsü açılmaz); ekran kapalıyken Esc duraklatma menüsünü açar.
+**Sonuç:** çalıştı
+
+
+
+Sorunları da yazayım, gordugum kadarıyla bunları tespit ettim:
+1- oyuna başladığımızda karakter stat verme ve isim girme ekranı geliyot, isimi ne girersek girelim oyun baında alex oluyor zaten ama sonra tekrar C ye basınca karakter menusu açılınca oyundaki ismi değiştirebiliyoruz saçma bir şekilde ve isim değişmiş oluyor
+2- oyunun başındaki akışta statların oldugu o karakter ekranından sonra yüz yapma editoru menusu geliyor burda da yuz yapmak bir işe yaramıyor bizim yazdığımız const yuz ifadesi eziyor ama yine de bu menu de çıkıyor normalde uwlang ile bunu engellemeye çalışırken yani akışlarda eksiğimiz olabilir kontrolumuz tam değil sanırım
