@@ -24,7 +24,7 @@ Sahibi 2026-11-29: "büyük iş yok; haftaya kota yenilenince yol haritasına ba
 |---|---|---|---|
 | H1 | `docs/meclis/v2/STRES_LND.md` iskeleti: L&D raporunun 11 bölümündeki mekanik başlıkları tabloya, sonuç sütunu boş | Claude (+Haiku) | S1 boş sayfadan başlamaz; pencere yazmaya gider |
 | H2 | S2 için 10 mekaniğin seçimi ve her birinin bugünkü UW / Native karşılığının dosya yeri | Claude | S2 ölçümü hazır girdiyle başlar |
-| H3 | S3 gündemi: bilinen kolaylık sorunları (kısa yazımlar, `troop`/`agent` ayrımı, `== 0` yerine `bool`, uzun olay adları, `key_` öneki, `.agent` ile kişi bulma) | Claude | Sadeleştirme meclisi ilk dakikadan karar tartışır |
+| H3 | S3 gündemi: bilinen kolaylık sorunları (kısa yazımlar, `troop`/`agent` ayrımı, `== 0` yerine `bool`, uzun olay adları, `key_` öneki, `.agent` ile kişi bulma; sahibinin önerisi 2026-11-29: satır sonunda `;` C++ gibi serbest olsun, kopyala-yapıştırda girinti/boşluk kaybı kodu bozmasın — DIL_V1 §1 `;` ayırıcıyı ve `{ }` bloklarını zaten veriyor, girinti anlamsız; açık: sondaki `;` ve tek satıra birleşmiş kod için satır-devamı kuralı) | Claude | Sadeleştirme meclisi ilk dakikadan karar tartışır |
 | H4 | `cv guard` kalibre hatasını paket dersi olarak bildir (`cv lesson --evrensel`) | Claude | Kanca yanlış uyarı verip işi durdurmasın |
 | H5 | `docs/CHECKUP.md` oyun sınavlarını dene, sonucu yaz | **Sahibi** (kota harcamaz) | A6 deney turu hazır sonuçla başlar |
 | H6 | `examples/alex` commit'lenmemiş değişiklikleri (`main.uw`, `features/goldcounter.uw`) ve `uwlang_icons/` için karar: kaydet mi, kalsın mı | **Sahibi** | Çalışma ağacı temiz başlar |
