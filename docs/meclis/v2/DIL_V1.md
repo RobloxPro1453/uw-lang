@@ -298,7 +298,7 @@ fn farewell(father: agent) {              // içinde wait var → akış (max 1)
     wait 2 seconds
 }
 var scene_flow: flow
-on mission.start when said_goodbye == 0 { scene_flow = start farewell(troop.alex_father.agent) }
+on mission.after_mission_start when said_goodbye == 0 { scene_flow = start farewell(troop.alex_father.agent) }
 on mission.agent_killed(a: agent) when a == troop.alex_father.agent { scene_flow.cancel() }
 fn chain() { wait quest_done(q) when q == 3; wait 2 days; emit quest_done(4) }
 ```
@@ -460,3 +460,32 @@ set_player_troop ile yaratma atlama (A1). Her birinin "sonuç şuysa şu seçene
 | `count/any/all/sum/min/max … where` | sayım/arama (HUD, yapay zekâ seçimi) | Python `sum(… for …)` |
 | `migrate to N` | eski kayıt göçü | Django migration |
 | `ms { }` | sıfır tavan | satır içi asm |
+
+## 22. Sınav boşluklarının kapanışı (Evre 6 karşı sınav, `SINAVLAR.md` §7; başkan kararı, 1. düzeltme döngüsü)
+
+Bu bölüm yukarıdaki bölümlerle çelişirse **bu bölüm** geçerlidir.
+
+| Boşluk | Karar |
+|---|---|
+| A1 kelime ↔ kit adı çakışması (`pos.*`, `text.*`, `flow.*` …) | Kelimeler yalnız **deyim/ifade başında ve gramerdeki yerlerinde** ayrılmıştır; `.`'dan sonra her sözcük addır (`p.max`, `screen.return`). Tür adları ad alanı öneki olabilir (`pos.move_y(p, 3)`, `text.length(t)`). |
+| A2 tuşun iki yazımı | Kit sabitleri **kitteki adlarıyla** yazılır (Kural 4): `key_numpad_4`, `prsntf_read_only`, `mtf_battle_mode`, `itp_primary`. Öneksiz (`numpad_4`) ya da uydurma önekli (`key.numpad_4`) yazım hata + "did you mean `key_numpad_4`". |
+| A3 olay adı türetme | Mekanik kural: `ti_` ve baştaki `on_` atılır, tablo öneki atlas eşlemesinden: `ti_on_agent_hit` → `mission.agent_hit`, `ti_after_mission_start` → `mission.after_mission_start`, `ti_on_scene_prop_init` → `scene_prop.<ad>.scene_prop_init`. §11 örneğindeki `mission.start` → `mission.after_mission_start`. Okunur takma ad yalnız türetilmiş ad dosyasında (`names.uw`), dilde değil. |
+| A4 `ui.*` / overlay | Kitin `overlay_*` işlemleri `overlay` türünün yöntemleridir (ilk-parametre kuralı, §5); `create_*_overlay` işlemleri `overlay` döner. `ui.*` std'nin (`std/ui.uw`) fonksiyonlarıdır; derleyicide `ui` yok (C6). |
+| B1 yerel liste, boş liste | `let l: list[8] of number` = fn'e ait statik sütun (M4 K14), başlangıç 0; `[]`/`[a, b]` yalnız derleme zamanı değeri (`const`, kayıt alanı). |
+| B2 sonuç veren kit işlemi | Sonuç türü `kit-meta/easy/types.toml`'dan (atlas + `manual.toml`); bulunamazsa `number` + rapor satırı "assumed number" (U15). |
+| B3 yüzde | `150%` = 1,5 (Milli). Kit parametresi yüzde ölçekliyse (`scales.toml` `percent`: adında `percent`/`percentage` olan parametreler + `manual.toml`) derleyici ×100 çevirir. |
+| B4 alan başlangıç değeri | `var <tür>.<ad> = v`: `troop`/`faction`/`item` gibi statik tablolarda `game_start`'ta; `party` kayıt oluşunca ve `game_start`'ta; `agent` ajan doğunca (`mission.agent_spawn`). |
+| B5 türsüz kit globali/slotu, `let x: T = e` | Kit globallerinin ve slotlarının türü `types.toml` `[globals]`/`[slots]`'tan; `let x: T = e` **iddiadır** (tür denetlenir, dönüşüm yapılmaz); bilinmeyen kit globaline `: T` yazmak türü o dosya için bildirir ve rapora girer. |
+| B6 metinde nesne, metin karşılaştırma | `{obj}` ve `{obj.name}` nesnenin adını basar (kitin `str_store_<tür>_name` eşlemesi). Metin `==` yalnız kitte karşılaştırma işlemi varsa (atlas; `[KİT?]` doğrulanacak, B2 adımı), yoksa derleme hatası "the kit cannot compare texts". |
+| B7 `per` oranı | `x per second` türü `number` (saniye başına). `every D` bloğunda `+=`/`-=` sağında oran yazılırsa derleyici D ile çarpar; başka yerde (parametre dahil) saniye başına sayıdır, çarpma modcunundur. |
+| C1 import kökü | Kök = `uw.toml`'un klasörü; `import lib.sight` = `<kök>/lib/sight.uw`; `std.` öneki ayrılmıştır (`crates/uw_core/std/`). |
+| C2 `std/ui.uw` eski yazımda | C6 adımı onu v1 yazımıyla yeniden yazar (çubuk dahil); o güne dek sınavlar `ui.bar` std fonksiyonu varmış gibi yazılır. |
+| C3 `mission.template` | Çalışma zamanı okuyucusu yoktur; yalnız `when mission.template == mission_template.x` **derleme zamanı yerleştirme** olarak geçerli; başka ifadede hata. |
+| D1 `flow` varsayılanı | `none`; `none.running` = `false`, `none.cancel()` hiçbir şey yapmaz. |
+| D2 `wait`'i geçen yerel | **Canlılık** (sonra okunan yerel), kapsam değil. |
+| E1 menü kod alanında `native()` | `override menu.x { on enter { …; native(); … } }`: `native()` o kod alanının Native op listesidir; sarma/kopya kuralı (§12.2) aynen. |
+| E2 boş tabanda `game_*` | Her tabanda `override script.game_X`; yer tutucunun sahibi derleyicidir; `new script.game_X` hata. |
+| F1 `enumerate` | §13: derleme zamanı yerleşiği (kelime değil). |
+| F2 `raw` alanlar, örnek alan adları | Tiplenmemiş alan (`stacks`, `meshes`, `spawn_records`…) tiplenene dek (I5) yalnız kitin tuple yazımıyla `raw "(…)"` değeri + uyarı. Bu belgedeki ve `SINAVLAR.md`'deki alan adları temsilîdir; geçerli ad yalnız şemadakidir (`uw check` söyler). |
+| F3 boş tabanda kit slot adları | Yalnız içe aktarılan kütüphane (ya da Native betiği) tanımlıyorsa geçerli; yoksa hata "no Native in base empty: `slot_town_lord` is a Native script slot; declare `var party.lord: troop`". |
+| F4 hardwired zorunluluk | `kit-meta/hardwired.toml`'a `required` sütunu, değerleri Deney I1'den; o güne dek hepsi yer tutucu + bilgi satırı. |

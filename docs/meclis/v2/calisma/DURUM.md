@@ -1,4 +1,4 @@
-SÜRÜYOR — 2. pencere (2026-11-29 06:2x başladı): Evre 3 BİTTİ (E3/1,3,4,6-sorgu + CATISMA.md, commit 5c4386f); Evre 4 masaları M1 (wait) ve M3 (ezme) açık, M4 (tür/bellek) sırada; M2+M5 başkan kararı (CATISMA §1 U1-U2, §2 M5).
+BİTTİ — 2026-11-29 ~07:05, 2. pencere: Evre 3-7 tamam; ürünler docs/meclis/v2/{KARAR,DIL_V1,SINAVLAR,ESKI_DENETIM,SABAH}.md + docs/ROADMAP.md; DIL_V1 §22 sınav boşluklarını kapattı (1 döngü; 2. döngü yapılmadı, kota %77+).
 
 # Büyük Meclis 2 — durum ve sıradaki adım
 
