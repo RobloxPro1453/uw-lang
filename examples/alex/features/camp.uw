@@ -8,6 +8,7 @@ menu campsite {
         nights += 1
         global.g_player_icon_state = pis.camping   // the kit's map icon state: the map shows the camp icon
         global.g_camp_mode = 1                     // the kit puts the icon back to normal when the rest ends
+        global.auto_menu = campsite                // the kit opens this menu when the rest stops (a click on the map)
         game.rest_interactive(8, 5, 1)   // the kit's rest_for_hours_interactive: 8 hours, 5x speed, can be attacked
         screen.return()
     }

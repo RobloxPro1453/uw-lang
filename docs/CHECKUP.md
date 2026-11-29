@@ -5,139 +5,104 @@
 
 ## Başlamadan önce
 
-1. Warband launcher'ında **alex** modunu seç (29 Kasım akşamı yeniden kuruldu; içinde 8 düzeltme var).
+1. Warband launcher'ında **alex** modunu seç (29 Kasım gecesi yeniden kuruldu; 2. turun düzeltmeleri içinde).
 2. **Yeni oyun** aç. Eski, önemli bir kaydını kullanma: bugünkü derleyicide kaydı bozabilen bilinen bir hata var
-   (yol haritasının ilk kod durağı A0'da düzelecek).
+   (yol haritasının ilk kod durağı A0'da düzelecek; değirmen de bu hatadan, aşağıda).
 3. Karakter yaratma ekranı ve yüz editörü yine çıkacak; bu biliniyor (aşağıda "Henüz düzelmeyenler" 1). Geç ve oyuna gir.
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
-5. Bir madde birden çok soru soruyorsa (a), (b), (c) diye ayrıldı: her birine ayrı cevap yaz.
+5. Bir madde birden çok soru soruyorsa (a), (b), (c) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğin alt maddeye
+   "denemedim" yazman yeter.
 
 ## Denenecekler
 
 Sonuç satırına örneğin şunu yaz: `çalıştı` ya da `çalışmadı: düğmeye basınca hiçbir şey olmadı`.
 İstersen ekran görüntüsünün dosya adını da ekle.
 
-**Not — renkler bu turda düzelmedi:** ekranların arka plan ve yazı renkleri derleyicideki bir hata yüzünden
-mavimsi/koyu çıkıyor (aşağıda "Henüz düzelmeyenler" 4). Bu turdaki denemelerde **renge bakma**; yalnız şekle, konuma ve
-davranışa bak.
+**Not — renkler hâlâ düzelmedi:** ekranların arka plan ve yazı renkleri derleyicideki bir hata yüzünden mavimsi/koyu
+çıkıyor (aşağıda "Henüz düzelmeyenler" 4). **Renge bakma**; yalnız şekle, konuma ve davranışa bak.
 
-### 1. Kamp simgesi — dünya haritasında "Camp" menüsü → "Set up a camp here" → "Rest until morning (8 hours)"
-Önceki bildirimin: "Kamp kuruluyor ama haritadaki simge kampa dönmüyor. (bunu uw dosyalarında yapabilmeliyiz sorun kampa
-donmeemsi değil endişem bunun dilde karşılığı olmaması, yani istersek oraya şehir simgesi bile koyabilmeliyiz)".
-Ne değişti: kamp artık oyunun kendi "kampta" durumunu açıyor; simgeyi oyunun kendisi kampa çeviriyor.
+### 1. Kamp menüsüne dönüş — dünya haritasında "Camp" → "Set up a camp here" → "Rest until morning (8 hours)"
+Önceki bildirimin: "set up camp here diyip 8 saat bekle diyen seçenekle çadır kurunca ve çıkmak için haritada biyere
+dokununca o kamp menusu gelmiyor yani break camp diyemiyoruz adam direkt normal haline donup yuruyo haritada".
+Ne değişti: dinlenme durunca (haritaya tıklayınca ya da 8 saat bitince) oyun artık **bizim kamp menümüzü** yeniden açıyor.
 Beklenen:
-- (a) Dinlenme sürerken haritada senin partinin simgesi **çadır/kamp** simgesine döner (atlı ya da yaya adam simgesi değil).
-- (b) 8 saat bitince simge kendiliğinden eski hâline (adam ya da atlı) döner.
-- (c) "Set up a camp here" → "Break camp" dersen haritada simge normal kalır, kamp simgesi takılı kalmaz.
-- (d) Tekrar kampa girince "Nights spent in camp: 1" yazar (sayı bozulmadı mı).
+- (a) Dinlenirken haritada partinin simgesi kamp simgesi (geçen tur çalışmıştı; bozulmadı mı).
+- (b) Dinlenirken haritada bir yere tıkla: dinlenme durur ve "You pitch your tents beside the road. Nights spent in camp: 1."
+  yazan **kamp menüsü** açılır (adam doğrudan yürümeye başlamaz).
+- (c) O menüde "Break camp" de: haritaya dönersin, simge normal (adam/atlı), parti yürüyebiliyor.
+- (d) 8 saati tıklamadan bekle: bitince yine kamp menüsü açılır.
 **Sonuç (a):**
 **Sonuç (b):**
 **Sonuç (c):**
 **Sonuç (d):**
 
-### 2. Ağaç kesme — sahnede (kasaba sokağı ya da savaş) Numpad 7
-Önceki bildirimin: "Ağaç devrik doğuyor, can çubuğu yok, kesilemiyor."
-Ne değişti: devrik ağaç modeli yerine ayakta bir ağaç modeli; ağaç artık oyunun "yıkılabilir, hareket edebilir" nesnesi.
+Bilgi (soru değil): geçen tur "kamp kurunca bir kamp çadırı kurmuyoruz, sadece bekliyoruz" dedin. Oyunun kendi kampı da
+böyle: çadır nesnesi kurmaz, kamp simgesiyle bekletir. Haritada kalıcı bir çadır/kamp yeri istiyorsan bu yeni bir özellik;
+partiye istediğin simgeyi verme yolu derleyici hatası yüzünden henüz bozuk ("Henüz düzelmeyenler" 3), o düzelince yazılır.
+
+### 2. Ağaç — teşhis denemesi (sahnede Numpad 7, sonra Numpad 8)
+Önceki bildirimin: "hem el ile hem başlangıçtaki kılıç ile vrudum her açıdan ama çalışmadı ağaç normal bir ağaç gibiydi".
+Ne değişti: ağaç henüz düzelmedi; nedenini bulmak için ağaca iki mesaj ve karşılaştırma için oyunun kendi kuklası eklendi.
+Beklenen (ne görürsen yaz, hepsi bilgi verir):
+- (a) Numpad 7: ağaç çıkınca sol altta "Tree ready: 300 hit points." yazıyor mu? (Başka bir sayı yazıyorsa onu yaz.)
+- (b) Ağaca kılıçla vur: her vuruşta "Tree hit: … hit points left." yazıyor mu?
+- (c) Numpad 8: önünde oyunun eğitimde kullandığı, kırılabilen bir **hedef tahtası** çıkar (oyunun kendi nesnesi). Ona vur: devriliyor mu?
+**Sonuç (a):**
+**Sonuç (b):**
+**Sonuç (c):**
+
+### 3. Sinematikte karakter donması — sahnede Numpad 3
+Önceki bildirimin: "sinematik esnasında karakter harkeet ettirilebiliyodu,ve ayrıca sinematik bitince karakter yerinden
+kıpırdayamıyodu ... yurume animasyonu var ama yerinde sayıyo".
+Ne değişti: geçen tur "dondur" ve "çöz" ters verilmişti (oyunun kendi açıklaması yanıltıcı; oyunun düğün sahnesinden doğrusu
+bulundu). Şimdi çekim başlarken dondurur, bitince çözer.
 Beklenen:
-- (a) 3 m önünde **dik duran** bir ağaç çıkar (yerde yatan kütük değil).
-- (b) Ağaca bakınca ya da vurunca bir **can çubuğu** görünür.
-- (c) Kılıçla vurdukça can azalır; bitince ağaç yana devrilir (iki saniyede) ve "Timber! +5 wood (5 in all)." yazar.
-- (d) İkinci bir ağaç dikip kesince "(10 in all)" yazar.
+- (a) Kamera kayarken W/A/S/D'ye basınca karakter **yerinden gitmez** (yürüme hareketi yapsa bile ilerlemez).
+- (b) Çekim bitince karakterini normal yürütebiliyorsun: ilerliyor, yerinde saymıyor.
+- (c) Kamera ve "oynarken tuş yok sayılır" hâlâ çalışıyor (bozulmadı mı).
+- (d) "Chapter I" yazısı: bu tur da beklenmiyor (renk hatası); çıkarsa yaz.
 **Sonuç (a):**
 **Sonuç (b):**
 **Sonuç (c):**
 **Sonuç (d):**
 
-### 3. Sinematik — sahnede Numpad 3
-Önceki bildirimin: "Sinematik: yazı çıkmıyor; tuşa tekrar basınca baştan başlıyor; kamera hareketinde karakter kontrol
-edilebiliyor."
-Ne değişti: oynarken tuş artık yok sayılıyor; çekim boyunca karakter oyunun "ara sahne" ayarıyla donduruluyor.
-"Chapter I" yazısı bu turda düzelmedi (renk hatası; aşağıda "Henüz düzelmeyenler" 4), ona bakma.
+### 4. Konuşma kutusu portresinin yeri — sahnede Numpad 6
+Önceki bildirimin: "yazıların oldugu sağ tarafa taşıyor portre".
+Ne değişti: portreye oyunun kendi ekranlarındaki gibi bir boyut verildi ve kutunun soluna, biraz küçültülerek kondu.
 Beklenen:
-- (a) Kamera arkandan 4 m yukarı çıkar ve 6 saniye ileri kayar, sonra normal kameraya döner.
-- (b) Kamera kayarken Numpad 3'e tekrar basarsan **hiçbir şey olmaz**: çekim yarıda kesilip baştan başlamaz.
-- (c) Kamera kayarken W/A/S/D'ye basınca karakterin **yürümez**. (Fareyle bakış yönü değişiyor mu, onu da yaz.)
-- (d) Çekim bitince karakterini yine normal yürütebiliyorsun (donmuş kalmadı).
-- (e) Çekim bittikten sonra Numpad 3 çekimi yeniden başlatır.
-**Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
-**Sonuç (d):**
-**Sonuç (e):**
-
-### 4. Konuşma kutusu portresi — sahnede Numpad 6
-Önceki bildirimin: "Konuşma kutusu: portre yüz yerine tüm gövde, konumu kaymış, arka plan mavimsi."
-Ne değişti: portre için oyunun kendi ekranlarında kullandığı **yüz/omuz portresi** seçildi. Arka plan rengi bu turda
-düzelmedi (renk hatası).
-Beklenen:
-- (a) Sol altta Borcha'nın **yüzü ve omuzları** görünür (tüm gövde değil).
-- (b) Portre kutunun içinde mi, taşıyor ya da kayık mı? Nerede durduğunu kısaca yaz (ör. "kutunun solunda, biraz aşağıda").
-- (c) Ad, söz ve iki düğme ("Lead the way." / "I can manage alone.") hâlâ çalışıyor; "Wait, come back!" başa döndürüyor.
+- (a) Borcha'nın yüzü kutunun **solunda**; ad ve söz yazısının üstüne binmiyor.
+- (b) Yüz çok küçük ya da çok büyük mü? ("iyi", "küçük", "büyük" yazman yeter.)
+- (c) Düğmeler ve dallanma hâlâ çalışıyor (bozulmadı mı).
 **Sonuç (a):**
 **Sonuç (b):**
 **Sonuç (c):**
 
-### 5. Yarış bayrakları — sahnede Numpad 4
-Önceki bildirimin: "Yarış bayrakları yere oturmuyor, oyuncunun boyu yüksekliğinde duruyor."
-Ne değişti: her bayrak dikilmeden önce yere indiriliyor.
+### 5. At üstünde koşma — at üstünde Alt
+Önceki gözlemin: "atın ustunde harekete ederken alt a basınca stamina azalıyo da kosmamasına ragmen".
+Ne değişti: koşma artık yalnız yayayken çalışıyor (oyunun "ata binmiş mi" bilgisiyle).
 Beklenen:
-- (a) Önünde 30 m arayla 3 bayrak çıkar ve direkleri **yere değer** (havada asılı değil).
-- (b) Eğimli bir yerde (tepe, yokuş) denersen bayraklar yine toprağa oturur.
-- (c) Bayrakların yanından sırayla geçince yarış süren gösterilir; Numpad 5 en iyi beş süreyi sırayla gösterir (bozulmadı mı).
+- (a) At üstünde Alt basılıyken stamina çubuğu **azalmaz**.
+- (b) Attan in, yaya Alt basılı yürü: hızlanırsın ve stamina azalır (bozulmadı mı).
 **Sonuç (a):**
 **Sonuç (b):**
-**Sonuç (c):**
 
-### 6. Değirmen — bir köyün menüsünde
-Önceki bildirimin: "Köy menüsünde 'Build a mill' görünmüyor."
-Ne değişti: değirmen artık **300 dinar** (Alex 300 dinarla başlıyor; eskiden değirmen 500 istiyordu).
+### 6. "You have been seen" — tek adım (kasaba sokağı)
+Geçen tur çok katmanlı olduğu için denenemedi; şehirde uyarının artık sürekli çıkmadığını gördün.
 Beklenen:
-- (a) Köy menüsünün sonunda "Build a mill here (300 denars)" seçeneği görünür (en az 300 dinarın varken).
-- (b) Seçince "Your mill turns by the river…" yazar ve altının 300 azalır.
-- (c) Aynı köye tekrar girince seçenek **yoktur** (o köyde değirmen zaten var).
-- (d) Bir gün geçince "Your 1 mill(s) paid 20 denars." yazar ve 20 dinar gelir.
-- (e) Kaydet, çık, yükle: o köyde seçenek yine yok, günlük 20 dinar sürüyor.
+- (a) Praven sokağında 1 dakika dolaş ve biriyle konuş: "You have been seen!" **hiç** çıkmıyor.
 **Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
-**Sonuç (d):**
-**Sonuç (e):**
+(Düşmanla savaşta çıkıp çıkmadığı sonra, bir savaşa denk gelirsen tek satırla yazarsın; ayrı deneme açılmayacak.)
 
-### 7. "You have been seen" uyarısı — kasabada ve savaşta
-Önceki bildirimin: "'You have been seen' uyarısı her yerde çıkıyor (şehirde, konuşurken de)."
-Ne değişti: artık yalnız sana **düşman** takımdakiler seni görebilir; kasabalılar, muhafızlar, kendi askerlerin sayılmaz.
-Beklenen:
-- (a) Barışık bir kasabanın sokağında dolaşırken ve biriyle konuşurken uyarı **çıkmaz**.
-- (b) Haydutlarla ya da düşman bir lordla savaşta, düşman 25 m içinde ve seni görebiliyorsa "You have been seen!" çıkar.
-- (c) Aynı savaşta çömelirsen (oyunun kendi çömelme tuşu) düşman seni ancak 8 m'den görür: daha yakına sokulabilirsin.
+### 7. Esc — hangi ekranda duraklatma menüsü açılıyor (Praven sokağında)
+Önceki bildirimin: "bi ekrandayken (öneğin hesap makinesi) escye basınca oyunun kendi duraklatma menusu geliyor".
+Ne değişti: kod değişmedi. Geçen turdaki değişiklik bu ekranlara dokunmadı; ilk turda "çalıştı" dediğin denemeyle farkı
+bulmak için aynı yerde üç ekranı ayrı ayrı soruyoruz. Her birinde ekranı aç, Esc'ye bir kez bas:
+- (a) Telefon (Numpad 1): ekran kapandı mı, duraklatma menüsü açıldı mı, ikisi birden mi?
+- (b) Hesap makinesi (K): aynı soru.
+- (c) Excel (U): aynı soru.
 **Sonuç (a):**
 **Sonuç (b):**
 **Sonuç (c):**
-
-### 8. Dost selamı — ilişkin 10'dan yüksek bir lordla konuş (deney)
-Önceki bildirimin: "Dost selamı doğru lordda çıkıyor ama yanlış cümleyi söylüyor (evlilik/ziyafet satırı)."
-Ne değişti (deney): selamdan sonra konuşma artık oyunun "Anything else?" adımına gidiyor. Tahminimiz: lord senin selamını
-söylüyor, sonra oyun **ikinci cümle** olarak kendi haber/ziyafet yorumunu ekliyordu. Bu deney bunu doğrular.
-Beklenen:
-- (a) Lord önce "Ah, <adın>, my friend! It is good to see you." der.
-- (b) Bir tıkladıktan sonra lord "Anything else?" der ve senin seçeneklerin gelir; evlilik/ziyafet cümlesi **gelmez**.
-- (c) Eğer evlilik/ziyafet cümlesi yine geliyorsa: (a)'daki "my friend" cümlesini hiç gördün mü, yoksa doğrudan o mu geldi? Yaz.
-- (d) İlişkin düşük bir lord oyunun normal selamını verir.
-**Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
-**Sonuç (d):**
-
-### 9. Bozulmadı mı — kısa kontroller (her biri ≤1 dk)
-Bu değişikliklerden etkilenebilecek, daha önce çalışan şeyler:
-- (a) Kamp mantığı: "Rest until morning" 8 saat ilerletiyor, saldırıya açık dinlenme sürüyor.
-- (b) Ekran X/Esc: herhangi bir ekran açıkken Esc yalnız ekranı kapatıyor.
-- (c) Telefon (Numpad 1) ve hesap makinesi (K) açılıyor (renklerine bakma).
-- (d) Başlangıçta yeni oyun açılıyor ve hata mesajı çıkmıyor (yeni altın sayacı dosyan da derlemeye girdi).
-**Sonuç (a):**
-**Sonuç (b):**
-**Sonuç (c):**
-**Sonuç (d):**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
@@ -146,29 +111,34 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 1. Oyun Praven'de başlamıyor; stat/ad ekranı ve yüz editörü yine çıkıyor. Girdiğin ad ve yüz sonra koddakiyle eziliyor.
    **Neden henüz yok:** üç denemede bu iki ekran motorun kendi adımı çıktı; bir deney daha (A2) gerekiyor. Praven için
    bir aday düzeltme var (oyunun "şu anki kasaba" değerini Praven yapmak), o deneyle birlikte denenecek.
-2. Karakter ekranında (C) ad yine değiştirilebiliyor. **Neden:** 1 ile aynı kök; birlikte çözülecek.
-3. Haritada partiye **istediğin simgeyi** (ör. şehir simgesi) koymak. **Neden:** dilde bunun yolu var
-   (`party.main_party.icon = map_icon.town`) ama derleyici bugün simge numarasını bozuyor (K-SİMGE). Kamp simgesi bu yoldan
-   değil, oyunun kendi kamp durumundan geçtiği için bu turda çalışmalı (deneme 1).
+2. Karakter ekranında (C) ad yine değiştirilebiliyor (geçen tur da gördün). **Neden:** 1 ile aynı kök; birlikte çözülecek.
+3. Haritada partiye **istediğin simgeyi** (ör. şehir simgesi ya da kalıcı bir kamp yeri) koymak. **Neden:** dilde bunun
+   yolu var (`party.main_party.icon = map_icon.town`) ama derleyici bugün simge numarasını bozuyor (K-SİMGE). Kamp simgesi
+   oyunun kendi kamp durumundan geçtiği için çalışıyor (geçen tur gördün).
 4. Ekran renkleri: konuşma kutusunun ve hesap makinesinin arka planı mavimsi, sinematik "Chapter I" yazısı görünmüyor,
    hesap makinesinin görünüşü kötü. **Neden:** derleyici ekran kodundaki `#RRGGBB` rengini bozuyor (K-RENK; senin
    kodun doğru). Düzelince şunlar denenecek: (a) konuşma kutusu koyu gri, (b) hesap makinesi kahverengi-koyu,
    (c) sinematik yazısı beyaz ve görünür.
-5. Hesap makinesinin düğmeleri ara sıra takılıyor. **Neden:** henüz bilinmiyor; renk düzelince tek bir denemeyle bakılacak
-   (hangi tuş, kaç hızlı tık, takılınca Esc çalışıyor mu).
+5. Hesap makinesinin düğmeleri ara sıra takılıyor. **Neden:** henüz bilinmiyor; renk düzelince tek bir denemeyle bakılacak.
+6. **Değirmen yok (10.000 altınla da).** **Bu bir derleyici hatası, A0'da düzelecek:** UW değirmen bilgisini köyde
+   oyunun **mal fiyatlarını** tuttuğu kutuya yazıyor; o kutu hiç boş olmadığı için oyun "bu köyde değirmen zaten var"
+   sanıyor ve seçeneği gizliyor. Senin kodun doğru; para ile ilgisi yok. A0 bitince "tekrar dene" olarak gelecek.
+7. **Ağaç vurulamıyor.** **Neden henüz bilinmiyor:** ya ağacın gövdesi kılıç darbesi almıyor (sınav kodunda başka bir
+   gövde seçilir) ya da oyun sonradan doğan nesnelere can vermiyor. Deneme 2 hangisi olduğunu gösterecek.
 
 ---
 
-<sub>Ajanlar için: 29 Kasım öğleden sonraki 13 denemenin sonucu (8 çalıştı, 4 kısmen, 1 çalışmadı) işlendi; sahibinin
-doldurduğu sayfa sözcüğü sözcüğüne `docs/arsiv/checkup-2026-11.md` sonunda, deney gerçekleri `docs/KNOWLEDGE.md`
-[DENEY 2026-11-29b] ve "Oyun bulgularının sınıflanması". Eski bildirim numarası → bu sayfa: 10 → deneme 1 (+ düzelmeyen 3);
-7 → 2; 8 → 3 (+ düzelmeyen 4c); 9 → 4 (+ düzelmeyen 4a); 3 → 5; 4 → 6; 5 → 7; 6 → 8; 1–2 → düzelmeyen 1–2; 11 → düzelmeyen 4b, 5.
-ROADMAP sahipleri: 1–2 → A2/A8.7; 3 → A3; 4 → A4; 5 → A5; 6 → A8.1; 7 → A8.2; 8 → A8.3; 9 → A8.4; 10 → A8.5; 11 → A8.6;
-K-RENK/K-SİMGE → A8 sonu "Dil/derleyici işleri". Bu turun düzeltmeleri: ROADMAP A8 "Sınav düzeltme listesi" 1–8
-(`examples/alex/features/{camp,tree,cinema,story,race,mill,stealth,friend}.uw`), sahibinin onayıyla 2026-11-29.
-Yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Beklenen:" · boş "**Sonuç:**" satırı (alt maddeler ayrı).
-Yeni hata biçimi: belirti · nasıl tekrarlanır · tahmin · önem.<br>
-**Sınıflama (2026-11-29, KARARNAMELER "Oyun bulgusu önce sınıflanır"; kanıt ROADMAP A2–A5, A8):** 1–2 [belirsiz] ·
-3 [mikro] · 4 [mikro] · 5 [mikro] · 6 [belirsiz, büyük olasılıkla mikro; K2 bu satırda çürüdü] · 7 [mikro] · 8 (a) [makro K-RENK] /
-(b, c) [mikro] · 9 portre [mikro], arka plan [makro K-RENK] · 10 kamp [mikro], "şehir simgesi" yolu [makro K-SİMGE] ·
-11 görünüş [makro K-RENK], takılma [belirsiz]. Listeler: ROADMAP A8 sonu.</sub>
+<sub>Ajanlar için: 1. tur (13 deneme) ve 2. tur (9 deneme, 444e0b4) sahibinin doldurduğu sayfalar sözcüğü sözcüğüne
+`docs/arsiv/checkup-2026-11.md` sonunda; deney gerçekleri `docs/KNOWLEDGE.md` [DENEY 2026-11-29b], [DENEY 2026-11-29c].
+Bu tur (3. tur) → ROADMAP: 1 → A8 liste 10 (kamp `$auto_menu`); 2 → A8 "Ağaç vurulamıyor" [belirsiz] + liste 14; 3 → liste 11
+(`no_dynamics` 1/0); 4 → liste 12 (portre boyutu); 5 → liste 13 (`agent.horse`); 6 → A5 (gizlilik); 7 → A8 "Esc" [belirsiz].
+Henüz düzelmeyenler: 1–2 → A2/A8.7; 3 → K-SİMGE; 4 → K-RENK (+ "Chapter I" [belirsiz]); 5 → A8.6; 6 → K3 (A0); 7 → A8.2.
+2. turda geçenler (tekrar sorulmuyor): kamp simgesi (a,b), dik ağaç, sinematik kamera ve tekrar basma, portre yüz/omuz,
+bayraklar (a–c), dost selamı (a–d, A8.1 mikro kanıtlandı), kamp dinlenmesi, telefon/hesap makinesi açılıyor, yeni oyun.
+Yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Önceki bildirimin" alıntısı · "Ne değişti" · "Beklenen:" alt
+maddeler · boş "**Sonuç:**" satırları. Yeni hata biçimi: belirti · nasıl tekrarlanır · tahmin · önem.<br>
+**Sınıflama (KARARNAMELER "Oyun bulgusu önce sınıflanır"; kanıt ROADMAP A2–A5, A8):** 1. tur: 1–2 [belirsiz] · 3 [mikro] ·
+4 [makro K3; ilk mikro notu eksikti] · 5 [mikro] · 6 [mikro, 2. turda kanıtlandı] · 7 [belirsiz] · 8 (a) [makro K-RENK +
+belirsiz] / (b, c) [mikro] · 9 portre [mikro], arka plan [makro K-RENK] · 10 kamp [mikro], "şehir simgesi" yolu [makro
+K-SİMGE] · 11 görünüş [makro K-RENK], takılma [belirsiz]. 2. tur: kamp dönüşü [mikro] · no_dynamics [mikro] · portre yeri
+[mikro] · atta koşma [mikro] · Esc [belirsiz] · ağaç vurulamıyor [belirsiz]. Listeler: ROADMAP A8 sonu.</sub>

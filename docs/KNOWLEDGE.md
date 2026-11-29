@@ -52,6 +52,22 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **Başlangıç:** stat/ad ekranı ve yüz editörü yine çıkıyor; ad ve yüz sonra `const` değerleriyle eziliyor; C ekranında ad
   değiştirilebiliyor. Yorumlar ve hipotezler: ROADMAP A8.1–A8.7.
 
+## Oyun deneyi turu — [DENEY 2026-11-29c] (sahibi, `alex` 444e0b4, yeni oyun; sayfa `docs/arsiv/checkup-2026-11.md` sonu)
+- **Çalıştı:** kamp simgesi dinlenirken kampa döner, bitince normale döner · dik ağaç doğar · sinematik kamerası ve
+  "oynarken tuş yok sayılır" · portre artık yüz/omuz · bayraklar düz ve eğimli yerde toprağa oturur, yarış/sıralama sürüyor ·
+  dost selamı: "my friend" → tık → "Anything else?", evlilik/ziyafet cümlesi gelmedi; düşük ilişkide Native selamı ·
+  kamp dinlenmesi, telefon, hesap makinesi açılıyor · yeni oyun hatasız açılıyor.
+- **Çalışmadı:** dinlenme haritaya tıklanınca durur ve kamp menüsü geri gelmez ("Break camp" denemez) · ağaçta can çubuğu yok,
+  elle/kılıçla vurulamıyor · `agent.no_dynamics = 0` sinematik sırasında oyuncuyu dondurmadı, `= 1` sonrasında oyuncuyu
+  "yerinde yürür" hâle getirdi (kit başlık yorumu ters: `header_operations.py:835` "0 = turn dynamics off"; Native düğün
+  sahnesi kişiyi `1` ile sabitler, `module_mission_templates.py:4450`) · "Chapter I" yazısı yine yok · portre yazıların
+  üstüne, sağa taşıyor · 10.000 altınla da "Build a mill" yok · hesap makinesi açıkken Esc duraklatma menüsünü açtı.
+- **Yeni gözlem:** at üstünde Alt basılıyken stamina azalıyor (sprint at kontrolü yapmıyor).
+- **Denenmedi:** gizlilik (sahibi: deneme çok katmanlı; şehirde uyarı artık sürekli çıkmıyor).
+- **Native kamp akışı [KİT]:** çadır/nesne kurulmaz; kamp = kamp simgesiyle bekleme (`module_game_menus.py:3016-3032`,
+  `rest_for_hours_interactive 24*365`). Haritaya tıklayınca dinlenme biter; basit tetik `$auto_menu ≥ 1` ise o menüyü açar,
+  yoksa `$g_camp_mode` ile simgeyi normale döndürür (`module_simple_triggers.py:122-140`).
+
 ## Oyun bulgularının sınıflanması — 2026-11-29 (kit + üretilen çıktı; ayrıntı ROADMAP A8)
 - **Renk değeri bölünüyor [doğrulandı, derleme]:** ekran/olay kodunda `x.color = #RRGGBB` → üretilen değer 1000'e bölünür
   (`#1E1A14` → `1972`, koyu mavi); bildirimsel HUD `color = #…` doğru. Kök `lower/mod.rs:936` + `place_set` `unit_value("int")`.

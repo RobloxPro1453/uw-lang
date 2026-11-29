@@ -10,6 +10,7 @@ var wood = 0
 
 on scene_prop.cuttable_tree.init(p: prop) {
     p.hit_points = 300                       // the kit's scene_prop_set_hit_points
+    display.message("Tree ready: {p.hit_points} hit points.")
 }
 
 on scene_prop.cuttable_tree.destroy(p: prop) {
@@ -25,4 +26,17 @@ while key.pressed(numpad_7) {
     pos.move_y(here, 300)                    // 3 m ahead
     pos.spawn = here
     prop.spawn(scene_prop.cuttable_tree)
+}
+
+// Experiment (owner's 2nd round: no hit point bar, blows do nothing): say when the tree is set up and when a blow
+// lands, and numpad 8 plants the kit's own destructible dummy (`dummy_a`, the tutorial's) to compare with.
+on scene_prop.cuttable_tree.hit(p: prop) {
+    display.message("Tree hit: {p.hit_points} hit points left.")
+}
+
+while key.pressed(numpad_8) {
+    let here = player.agent.position
+    pos.move_y(here, 300)
+    pos.spawn = here
+    prop.spawn(scene_prop.dummy_a)
 }

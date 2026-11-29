@@ -24,7 +24,7 @@ while key.pressed(numpad_3) and playing == 0 {
     mission.cam_set_position(p)
     pos.move_y(p, 1600)
     mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
-    player.agent.no_dynamics = 0          // the kit's agent_set_no_dynamics: "required for cut-scenes"
+    player.agent.no_dynamics = 1          // the kit's agent_set_no_dynamics: 1 freezes (Native's wedding scene)
     started = mission.time
     playing = 1
     chapter.start()
@@ -32,6 +32,6 @@ while key.pressed(numpad_3) and playing == 0 {
 
 while playing == 1 and mission.time > started + 6 seconds {
     mission.cam_set_mode(0, 500, 0)        // back to the normal camera in half a second
-    player.agent.no_dynamics = 1
+    player.agent.no_dynamics = 0
     playing = 0
 }

@@ -229,7 +229,7 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 `(position_set_z_to_ground_level, pos60)` doğru yazmaçta): `pos.z_to_ground_level = p` (`pos.spawn = p`'den önce). **Kolaylık notu
 (makro listesinde):** çağrı biçimi `pos.z_to_ground_level(p)` "unknown property" verir; tek konum parametreli işlem setter sayılıyor.
 [ ] A3.1 `features/race.uw` bayrak konumu `pos.z_to_ground_level` ile (derleyici değişmez; dosya sahibin onayıyla). [ ] A3.2 `docs/kilavuz/UW_KILAVUZU.md` konum bölümüne "nesneyi yere indir" örneği.
-**A4 Değirmen:** **[mikro] (CHECKUP 4):** `main.uw:20` bugün `player.add_gold(300)` (eski not 400 diyordu), `mill.uw:19`
+**A4 Değirmen:** **[makro K3, 2. turda düzeltildi; aşağıdaki mikro notu eksikti] (A8 "Dil/derleyici işleri" K3)** · **[mikro] (CHECKUP 4):** `main.uw:20` bugün `player.add_gold(300)` (eski not 400 diyordu), `mill.uw:19`
 `player.gold >= 500`; üretilen koşul doğru (yukarıdaki değirmen bulgusu). Düzelten satır: `player.add_gold(600)` (main.uw) ya da
 `mill.uw` fiyatı 300. [ ] A4.1 A1.1 aracı çalışınca sahibin alex'ine bir kez oyunda bak: `--debug` satırı altın 400 olduğunu gösterir (beklenen) → düzeltme `mill.uw` 500 → 300/400 (sınav kendi ön koşulunu kurar, E2/8 §2) ya da `main.uw` başlangıç altını 500+.
       [ ] A4.2 Seçenek yine yoksa (altın yeterken): Native `village` menüsünde 21+ seçenek sınırı [HİPOTEZ] — derlemde en çok seçenekli menü ve motor sınırı tek deney (A6 #19); `$current_town` köyde dolu mu (`uw explain`).
@@ -354,8 +354,38 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
 5. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 5): `race.uw`: `pos.z_to_ground_level = p` (CHECKUP 3).
 6. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 6): `main.uw`/`mill.uw`: başlangıç altını ≥ 500 ya da fiyat 300 (CHECKUP 4) — uygulanan: `mill.uw` fiyatı 300 (metin, koşul, `remove_gold`); `main.uw` sahibinin açık değişikliği yüzünden dokunulmadı.
 7. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 7): `stealth.uw`: `game.teams_are_enemies(a.team, player.agent.team)`; yalnız seçilen sahnede (CHECKUP 5).
-8. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 8): `friend.uw`: `-> lord_pretalk` (önce A8.1 deneyi) (CHECKUP 6).
+8. [x] uygulandı, oyunda bekliyor (CHECKUP deneme 8): `friend.uw`: `-> lord_pretalk` (önce A8.1 deneyi) (CHECKUP 6). **2. turda geçti (a–d): A8.1 [mikro] kanıtlandı, K2 bu satırda yok.**
 9. `main.uw` aday: `global.current_town = party.town_6` (A2 deneyiyle) (CHECKUP 1) — uygulanmadı, A2 deneyine kalır.
+
+*2. tur (2026-11-29c) sınav düzeltmeleri — [x] uygulandı, oyunda bekliyor (sahibinin onayı "evet uygula"):*
+10. `camp.uw` dinlenmede `global.auto_menu = campsite` (kit `module_simple_triggers.py:125-128`): haritaya tıklayınca kamp menüsü geri gelir. [mikro]
+11. `cinema.uw` `no_dynamics` sırası çevrildi: başta `1` (dondurur), sonda `0` (kit düğün sahnesi `module_mission_templates.py:4450`). [mikro]
+12. `story.uw` `face.size = (0.20, 0.20)`, `face.position = (0.06, 0.08)` (kit portre boyutu verir: `module_presentations.py:9599-9601`). [mikro]
+13. `sprint.uw` `and player.agent.horse < 0` (kit `agent_get_horse`, `header_operations.py:775`): atta koşma/stamina yok. [mikro]
+14. `tree.uw` tanı: init/hit mesajları + Numpad 8 `dummy_a` (deney; kök [belirsiz]). Gizlilik: kod değişmedi, deneme kolaylaştırıldı.
+
+- [ ] **K3 (zaten A0'da) = değirmen (2. tur, CHECKUP 2026-11-29c):** 10.000 altınla da seçenek yok. Üretilen koşul doğru
+  (`staging/module_game_menus.py:81-97`: `ge 300000` ve `script_uw_mill_has_mill` → `eq 0`), ama `has_mill` party slot 250'yi
+  okuyor (`staging/module_scripts.py:245`, `examples/alex/slots.lock:19 mill = 250`) ve 250 Native'de
+  `slot_town_trade_good_prices_begin` (`Module_system 1.171/module_constants.py:540`): köyün mal fiyatı (≠ 0) okunuyor →
+  seçenek hiç görünmez. Önceki `[mikro]` sınıflaması (A4: altın) **eksikti**: asıl kök makro K3. Düzeltme A0 (party alanları
+  Native aralığının üstüne); sınav kodu doğru, değişmez.
+- [ ] **Esc ekranı kapatmıyor, duraklatma açılıyor (2. tur 9b) [belirsiz]:** üretilen tetik her görev şablonunda
+  `(ti_escape_pressed, 0, 0, [(is_presentation_active, "prsnt_uw_calc_calc")], [(presentation_set_duration, 0)])`
+  (`staging/module_mission_templates.py:23-30`; toplam 246). 444e0b4 yalnız 8 özellik dosyasına dokundu (hesap makinesi/Esc
+  yok): bizim değişikliğimizden gelen gerileme kanıtı yok. Tek oyunculu görevde motorun `ti_escape_pressed` varken de
+  duraklatma menüsünü açıp açmadığı KNOWLEDGE'ta hâlâ [HİPOTEZ]; 1. turdaki "çalıştı" büyük olasılıkla başka bir ekranla
+  denendi. Kapatacak deney: aynı yerde (Praven sokağı) telefon, hesap makinesi, Excel açıkken Esc, ayrı ayrı. Motor açıyorsa
+  makro (Esc yolu `ti_escape_pressed` olamaz; başka kanca/sunum bayrağı aranır).
+- [ ] **"Chapter I" yazısı (2. tur 3e) [belirsiz]:** ekran açılıyor ve sırası doğru (HUD sunumu `neg|is_presentation_active
+  "prsnt_uw_cinema_chapter"` ile bekliyor, `staging/module_scripts.py:711-719`; başlatma `:741`). Adaylar: (1) yazıya renk
+  verilemiyor (K-RENK) ve varsayılan renkle görünmüyor; (2) sunum bayrağı 0 (`module_presentations.py:172-173`). Kapatacak
+  deney K-RENK düzeldikten sonra `t.color = #FFFFFF`.
+- [ ] **Ağaç vurulamıyor (2. tur 2b-d) [belirsiz]:** kayıt kitteki yıkılabilir nesnelerle aynı biçimde (`("cuttable_tree",
+  100352, "tree_a01", "bo_tree_a01", …)`, init'te `scene_prop_set_hit_points`); kit hiçbir yerde yıkılabilir nesneyi
+  `spawn_scene_prop` ile doğurmuyor (`module_mission_templates.py:8607-8669` yalnız bayrak). Ya ağaç gövdesi (`bo_tree_a01`)
+  silah çarpışması almıyor (mikro: başka gövde), ya doğurulan nesnede init/can motorca kurulmuyor (motor sınırı ya da makro).
+  Sınava tanı eklendi: "Tree ready/Tree hit" mesajları + Numpad 8 kitin kendi kuklası `dummy_a` (`module_scene_props.py:799`).
 
 *Dil/derleyici işleri (makro; genel kural, sınav adı derleyicide geçmez, P0 turnusolu):*
 - [ ] **K-RENK** `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`

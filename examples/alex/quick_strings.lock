@@ -1,4 +1,4 @@
-789
+792
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -788,3 +788,6 @@ qstr_{s64}{s63} {s64}{s63}
 qstr_{s66}:_{s67} {s66}:_{s67}
 qstr_{s62}__{s63}__is_dow {s62}_({s63})_is_down
 qstr_Timber!_+5_wood__{re Timber!_+5_wood_({reg53}_in_all).
+qstr_Tree_ready:_{reg53}_ Tree_ready:_{reg53}_hit_points.
+qstr_Timber!_+5_wood__{reg Timber!_+5_wood_({reg54}_in_all).
+qstr_Tree_hit:_{reg55}_hi Tree_hit:_{reg55}_hit_points_left.
