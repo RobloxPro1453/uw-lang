@@ -158,3 +158,18 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
 ## Sahibinin kararı (2026-11-30, kör sınav)
 
 - v1 bitince **kısa süre mühürlenir** (hiç değiştirilmez) ve bir yapay zekâ, yerel `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/` atlasını okuyarak *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** UW ile yeniden yapmaya çalışır. Soru tek: **dilimiz yetiyor mu?** Klasörün tek amacı budur (ROADMAP > P).
+
+## Sahibinin kararları (2026-11-30, v1'in bitişi ve sonrası)
+
+1. **Test aşaması ucuz modelle, çok modla.** P kör sınavı tek modla bitmez: birden çok mod seçilir, araştırılır, her biri bir
+   ucuz ajana (Sonnet ya da DeepSeek) verilir; ajanlar yalnız `.uw` yazar. Derleyici değişmediği için ağır model gerekmez.
+2. **Büyük meclis, yama değil kök.** Testlerin bulduğu eksikler tek tek yamalanmaz ("şu yazılamıyor, hemen ekleyelim" yok).
+   Büyük meclis sorunların köküne iner, ortak nedeni bulur, çözümü genel dil kurallarına bağlı kurar; düzeltme meclisten sonra.
+3. **Kalıcı mühür.** Düzeltmeden sonra dilin yapısı mühürlenir. Optimizasyon ve dil yapısını değiştirmeyen kolaylaştırıcılar
+   eklenebilir; gramer ve anlam aynı kalır.
+4. **Codex (dokümantasyon külliyatı).** Mühürden sonra onlarca ajan dili derinlemesine inceler ve yüzlerce sayfalık, ekran
+   görüntüsü ve görsellerle desteklenmiş bir kaynak yazar. "İnsanlar dili nereden öğrenecek?" sorusunun cevabı budur; zamanla,
+   gece gündüz çalışarak biter.
+5. **v1'in bitişi** = sağlam derleyici + Codex: kararlı, bitmiş sürüm.
+6. **Sonra v2 = TurboUW** (v1 tam oturup konu kapanınca): saf Rust ile milisaniyelerde derleme, Python indirme ve bekleme yok
+   (Turbo Pascal gibi). Ayrıntı: `docs/bilgi/VIZYON_YOL_HARITASI_V2.md`.

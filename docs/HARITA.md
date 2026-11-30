@@ -14,7 +14,7 @@
 | Belge | Ne | Nasıl güncellenir |
 |---|---|---|
 | `docs/meclis/DEVIR.md` | Şu an neredeyiz, sıradaki 3-4 adım, haftanın tuzakları | Oturum sonunda baştan yazılır, ~50 satır |
-| `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O, P (mühürlü v1 ile kör sınav) (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
+| `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O, P (mühürlü v1 ile kör sınav, çok mod), Q (kök neden meclisi), R (kalıcı mühür + Codex = v1 bitişi) (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
 | `docs/CHECKUP.md` | Bilinen hatalar, sahibinin oyunda deneyecekleri | Kapanan madde silinir |

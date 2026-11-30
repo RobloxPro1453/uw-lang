@@ -24,7 +24,7 @@
 ## Durak sırası ve bağımlılık grafiği
 
 ```
-S ──► A0 ──► A ──► B (B0 ilk) ──► C ──► E ──► D ──► F ──► G ──► H ──► I ──► J ──► K ──► L ──► M ──► N ──► O ──► P
+S ──► A0 ──► A ──► B (B0 ilk) ──► C ──► E ──► D ──► F ──► G ──► H ──► I ──► J ──► K ──► L ──► M ──► N ──► O ──► P ──► Q ──► R ══► v2 (TurboUW)
  │      │                    │      │     │     ▲     │     ▲     ▲
  │      └─ A6 deney turu ────┼──────┼─────┴─────┼─────┼─────┘     │   (deney sonuçları: B yazmaç, D saat, E kanal, I taban)
  └─ biçim 2 kilit göçü ──────┘      └─ `ms{}` çekirdeği G'den önce ─┘     └─ I1 boş taban deneyi (A6) ─► I
@@ -1210,7 +1210,25 @@ dil için yalnız `docs/dil/CORE-v1.md`, `docs/guide.md`, std ve kit verisi (`ki
 (3) Kit adları uydurulmaz. (4) Atlasın belirsiz bıraktığı yerde (`08_BELIRSIZLIKLAR.md`) tek seçim yapılır ve yazılır.
 **Ölçü.** `09_KOR_SINAV_KONTROLU.md` maddeleri tek tek: *yapıldı / kısmen (neden) / dil yetmedi (hangi yapı) / motor
 sınırı (kit kanıtı) / atlas yetersiz*; oyunda sahibi denetler. Sonuç sayısı komut ya da tablodan, x/N.
-**Sonrası.** Mühür kalkar; "dil yetmedi" satırları v1.1 meclis gündemine gider.
+**Genişleme (sahibi, 2026-11-30).** L&D ilk sınavdır; ardından **birden çok mod** seçilir, araştırılır ve her biri ayrı bir
+ucuz ajana (Sonnet/DeepSeek) verilir. Ajanlar yalnız `.uw` yazar (derleyici mühürlü), boşluk listesi tutar. Ağır model gerekmez.
+**Sonrası.** Bütün boşluk listeleri Q'ya gider; P'de hiçbir şey yamalanmaz.
+
+## Q — Büyük meclis: kök nedenler (yama yok)
+
+**Amaç (sahibi).** P'nin bulduğu eksiklere tek tek yama yapılmaz. Meclis boşlukları kümeler, **ortak kökü** bulur, çözümü
+genel dil kurallarına (Anayasa: özellik deposu değil saf dil) bağlı tasarlar; tek mekaniğe kelime eklemek reddedilir.
+**Çıktı.** DIL_V1'e meclis kararıyla işlenen değişiklik listesi + uygulama sırası; sonra derleyicide yapılır ve P'nin
+geçemeyen maddeleri yeniden koşulur. **Ölçü:** her boşluk satırı bir kök karara bağlanmış ya da "motor sınırı" (kit kanıtı).
+
+## R — Kalıcı mühür ve Codex (v1'in bitişi)
+
+**Mühür.** Dil yapısı (gramer + anlam + kapalı kelime listesi) kalıcı mühürlenir. Yalnız optimizasyon ve yapıyı değiştirmeyen
+kolaylaştırıcılar eklenebilir.
+**Codex (sahibi).** Onlarca ajan dili derinlemesine inceler; yüzlerce sayfalık, ekran görüntüsü ve görsellerle desteklenmiş
+öğrenme kaynağı yazılır ("dili nereden öğreneceğim?" cevabı). Her örnek derlenir; her görsel gerçek oyundan.
+**Bitti ölçüsü.** Sağlam derleyici + Codex = **UW v1 kararlı sürüm**. Sonra **v2 = TurboUW** (saf Rust, milisaniyelerde
+derleme, Python yok): `docs/bilgi/VIZYON_YOL_HARITASI_V2.md`.
 
 ---
 
