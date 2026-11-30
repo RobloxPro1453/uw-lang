@@ -1,0 +1,554 @@
+// features/contracts.uw - the contract board: the mercenary work that keeps the Free Company fed.
+//
+// Design, and why it is built this way:
+//   * The guild of every town pins notices on a board. `extend menu.town` adds one option to the kit's
+//     town menu; it jumps to this feature's own menu (`menu contract_board`), so the kit is not edited.
+//   * The board rolls three offers (bandit hunt, escort, garrison) with math.random_in_range when it is
+//     entered with no contract running. The offers live in lists (`con_target`, `con_gold`), one place per
+//     kind, so a fourth kind costs a few lines and no new variable.
+//   * Only one contract is carried at a time. Sealing costs a fee: company.pay returns 0 when the purse is
+//     short, so a broken company cannot underwrite its own work. Rewards go through company.earn and the
+//     company's name grows through company.add_renown.
+//   * Progress comes from the game itself, not from a timer alone:
+//       hunt     -> mission.agent_killed_or_wounded, only for someone the player's team is at war with
+//       escort   -> a one-second watch for a battle that started and then ended with us still standing
+//       garrison -> every 1 day (game time) while the contract is running
+//   * The deadline is the language's `after <duration> as NAME` with a cancel when the contract ends. It
+//     is a fixed duration per kind, because `after` needs a duration the compiler can see at build time:
+//     a running contract cannot ask for "as many days as the notice said".
+//   * Keys: numpad 2 in a scene puts the sealed contract in front of the player (a message line and a
+//     parchment screen). The HUD line and the progress bar show the same thing without a key press.
+//   * The board is worth a visit for the numbers alone: the offers change every time the company is free.
+
+// ---------------------------------------------------------------------------------------------------
+// The numbers the design rests on. A contract must be worth the risk, and a failure must hurt but not
+// end the company: renown is the company's only real currency, so the board both feeds it and takes it.
+// ---------------------------------------------------------------------------------------------------
+const KIND_HUNT = 1                  // 1..3: which notice is sealed (0 = no contract, the lists' index is kind - 1)
+const KIND_ESCORT = 2
+const KIND_GARRISON = 3
+const OFFERS = 3                     // one offer per kind, the length of the three lists below
+
+const HUNT_HEADS_MIN = 4             // never less than four bandits: a hunt has to be a fight
+const HUNT_HEADS_MAX = 9             // math.random_in_range excludes its upper bound, so 4..8 heads
+const HUNT_GOLD_PER_HEAD = 35        // a head is worth 35 denars to the guild
+const HUNT_BONUS = 40                // plus 0..39 denars for the guild's own mood
+
+const ESCORT_GOLD_MIN = 160          // escorting a caravan through bandit country pays better
+const ESCORT_GOLD_MAX = 300
+
+const GARRISON_DAYS_MIN = 2          // sitting in a town is dull and badly paid
+const GARRISON_DAYS_MAX = 5
+const GARRISON_GOLD_PER_DAY = 25
+
+const HUNT_HOURS = 72                // the same deadline in game hours, for the display
+const ESCORT_HOURS = 120
+const GARRISON_HOURS = 168
+const HUNT_DEADLINE = 3 days         // and as a duration, for `after`: 3 x 24 hours
+const ESCORT_DEADLINE = 5 days
+const GARRISON_DEADLINE = 7 days
+
+const SEAL_FEE = 20                  // the guild's cut for writing the papers
+const HUNT_RENOWN = 12               // what the name gains when the work is done
+const ESCORT_RENOWN = 20
+const GARRISON_RENOWN = 10
+const BROKEN_RENOWN = 15             // and what it loses when the deadline passes
+const BROKEN_MORALE = 5
+const ABANDON_RENOWN = 25            // tearing up a sealed contract is worse than missing the deadline
+const ABANDON_MORALE = 10
+
+// The one key this system uses is numpad 2 (the mod's room: no dialog box can eat it, see the while below).
+
+// ---------------------------------------------------------------------------------------------------
+// The company's contract book. Feature variables are saved with the game; the lists hold one entry per
+// kind of notice, so `con_target[con_active - 1]` is always the target of the contract in hand.
+// ---------------------------------------------------------------------------------------------------
+var con_active = 0 in 0..OFFERS      // 0 none, else the kind sealed
+var con_progress = 0 in 0..200       // heads down / days waited / 1 = the escort battle started
+var con_percent = 0 in 0..100        // the same progress as a whole percentage, for the HUD bar
+var con_due_hour = 0                 // game hour the contract must be done by (display and ledger)
+var con_engaged = 0                  // 1 once an enemy stood on the field during an escort
+var con_offers = 0                   // how many times the board has rolled new notices (flavour)
+
+var con_target: list[OFFERS]         // heads / 1 battle / days
+var con_gold: list[OFFERS]           // the guild's payment for that notice
+var con_done: list[OFFERS]           // completed contracts per kind, kept for the ledger
+var con_lost: list[OFFERS]           // missed or torn-up contracts per kind
+
+// The parchment screen's parts (objects of the kit's overlay, one per line of paper).
+var con_paper_title: ui
+var con_paper_terms: ui
+var con_paper_clock: ui
+var con_paper_tear: ui
+var con_paper_fold: ui
+
+// ---------------------------------------------------------------------------------------------------
+// Small readers: the code below asks these instead of remembering that the lists are 0-based.
+// ---------------------------------------------------------------------------------------------------
+fn target_of(k) {
+    return con_target[k - 1]
+}
+
+fn gold_of(k) {
+    return con_gold[k - 1]
+}
+
+fn renown_of(k) {
+    if k == KIND_HUNT {
+        return HUNT_RENOWN
+    } else if k == KIND_ESCORT {
+        return ESCORT_RENOWN
+    }
+    return GARRISON_RENOWN
+}
+
+// The company is only as good as the papers it carries: one line per kind, no player-facing text stored.
+fn name_of(k) {
+    if k == KIND_HUNT {
+        return 1                     // texts cannot be stored (CORE-v0 6): a number names the kind
+    } else if k == KIND_ESCORT {
+        return 2
+    }
+    return 3
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The offers. Every number the player sees on the board comes from here, once per visit.
+// ---------------------------------------------------------------------------------------------------
+fn roll_offers() {
+    // bandit hunt: 4..8 heads, 35 denars each, a little extra for the guild's mood
+    con_target[0] = math.random_in_range(HUNT_HEADS_MIN, HUNT_HEADS_MAX)
+    con_gold[0] = con_target[0] * HUNT_GOLD_PER_HEAD + math.random_in_range(0, HUNT_BONUS)
+    // escort: one battle survived, flat money
+    con_target[1] = 1
+    con_gold[1] = math.random_in_range(ESCORT_GOLD_MIN, ESCORT_GOLD_MAX)
+    // garrison: 2..4 days of standing in a town
+    con_target[2] = math.random_in_range(GARRISON_DAYS_MIN, GARRISON_DAYS_MAX)
+    con_gold[2] = con_target[2] * GARRISON_GOLD_PER_DAY
+    con_offers += 1
+}
+
+// The bar and the HUD read one number whatever the kind, so the percentage is worked out in one place.
+fn refresh() {
+    if con_active == 0 {
+        con_percent = 0
+        return
+    }
+    let t = target_of(con_active)
+    if t <= 0 {
+        con_percent = 0
+    } else {
+        con_percent = con_progress * 100 / t
+        if con_percent > 100 {
+            con_percent = 100
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Sealing, finishing and losing. All three end up here, so the book is written in one voice.
+// ---------------------------------------------------------------------------------------------------
+fn cancel_deadlines() {
+    cancel hunt_deadline
+    cancel escort_deadline
+    cancel garrison_deadline
+}
+
+fn seal(k) {
+    if con_active != 0 {
+        display.message("You already carry a sealed contract; a company keeps its word to one lord.")
+        return
+    }
+    if k < 1 or k > OFFERS {
+        return
+    }
+    if company.pay(SEAL_FEE) == 0 {
+        display.message("The guild wants {SEAL_FEE} denars to write the papers and your purse is short.")
+        return
+    }
+    con_active = k
+    con_progress = 0
+    con_percent = 0
+    con_engaged = 0
+    if k == KIND_HUNT {
+        con_due_hour = game.current_hours + HUNT_HOURS
+        // Game time for days: the deadline survives the map, the camp and every battle in between.
+        after HUNT_DEADLINE as hunt_deadline {
+            expire(KIND_HUNT)
+        }
+        display.message("Sealed: {con_target[0]} bandit heads for {con_gold[0]} denars, within 3 days.")
+    } else if k == KIND_ESCORT {
+        con_due_hour = game.current_hours + ESCORT_HOURS
+        after ESCORT_DEADLINE as escort_deadline {
+            expire(KIND_ESCORT)
+        }
+        display.message("Sealed: bring the company through one battle alive, {con_gold[1]} denars at the end.")
+    } else {
+        con_due_hour = game.current_hours + GARRISON_HOURS
+        after GARRISON_DEADLINE as garrison_deadline {
+            expire(KIND_GARRISON)
+        }
+        display.message("Sealed: hold the walls for {con_target[2]} days, {con_gold[2]} denars on the last one.")
+    }
+    // The guild's own quest log: the notice shows up in the notes screen until the work is settled.
+    if k == KIND_HUNT {
+        quest.con_hunt.start()
+    } else if k == KIND_ESCORT {
+        quest.con_escort.start()
+    } else {
+        quest.con_garrison.start()
+    }
+    refresh()
+}
+
+fn try_succeed() {
+    if con_active != 0 and con_progress >= target_of(con_active) {
+        succeed()
+    }
+}
+
+fn succeed() {
+    if con_active == 0 {
+        return
+    }
+    let k = con_active
+    let g = gold_of(k)
+    let r = renown_of(k)
+    con_done[k - 1] += 1
+    cancel_deadlines()
+    con_active = 0
+    con_progress = 0
+    con_engaged = 0
+    con_percent = 0
+    company.earn(g)
+    company.add_renown(r)
+    company.add_morale(5)
+    if k == KIND_HUNT {
+        quest.con_hunt.succeed()
+    } else if k == KIND_ESCORT {
+        quest.con_escort.succeed()
+    } else {
+        quest.con_garrison.succeed()
+    }
+    display.message("Contract fulfilled: {g} denars into the book and {r} renown to the company's name.")
+}
+
+// A missed deadline and a torn-up paper cost the same name, but not the same face: see tear_up().
+fn expire(k) {
+    if con_active != k {
+        return
+    }
+    con_lost[k - 1] += 1
+    con_active = 0
+    con_progress = 0
+    con_engaged = 0
+    con_percent = 0
+    company.add_renown(-BROKEN_RENOWN)
+    company.add_morale(-BROKEN_MORALE)
+    if k == KIND_HUNT {
+        quest.con_hunt.fail()
+    } else if k == KIND_ESCORT {
+        quest.con_escort.fail()
+    } else {
+        quest.con_garrison.fail()
+    }
+    display.message("The deadline passed. A broken contract costs the company {BROKEN_RENOWN} renown.")
+}
+
+fn tear_up() {
+    if con_active == 0 {
+        return
+    }
+    let k = con_active
+    con_lost[k - 1] += 1
+    cancel_deadlines()
+    con_active = 0
+    con_progress = 0
+    con_engaged = 0
+    con_percent = 0
+    company.add_renown(-ABANDON_RENOWN)
+    company.add_morale(-ABANDON_MORALE)
+    if k == KIND_HUNT {
+        quest.con_hunt.fail()
+    } else if k == KIND_ESCORT {
+        quest.con_escort.fail()
+    } else {
+        quest.con_garrison.fail()
+    }
+    display.message("You tear the seal in front of the guild. {ABANDON_RENOWN} renown is a heavy price.")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The notices. A new record of the kit's quest table, so the notice sits in Native's own quest log with
+// its own name and description. No quest word in the language beyond this.
+// ---------------------------------------------------------------------------------------------------
+new quest con_hunt like qst_troublesome_bandits {
+  quest_name "The guild's bandit hunt"
+  description "The guild of the town paid the Free Company for bandit heads. Bring them back and be paid."
+}
+
+new quest con_escort like qst_troublesome_bandits {
+  quest_name "Escort for the guild"
+  description "The Free Company took the guild's coin to bring a caravan through and stand at the end of it."
+}
+
+new quest con_garrison like qst_troublesome_bandits {
+  quest_name "Garrison duty for the guild"
+  description "The Free Company is paid to hold a town's walls for a few days and be seen doing it."
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The board itself: the kit's town menu gets one option, and this feature owns the menu behind it.
+// ---------------------------------------------------------------------------------------------------
+extend menu.town {
+    option contract_board "Check the guild's contract board" {
+        contract_board.jump()
+    }
+}
+
+menu contract_board {
+    // Six numbers and one text value: the turn of a board that fits in one glance.
+    text = "Notices pinned up by the guild of {text.store_party_name(global.current_town)}. Bandit hunt: {con_target[0]} heads, {con_gold[0]} denars. Escort: one battle survived, {con_gold[1]} denars. Garrison: {con_target[2]} days, {con_gold[2]} denars. Sealed now: {con_active}."
+    on enter {
+        // Fresh notices only when the company is free; a sealed contract keeps the board as it was.
+        if con_active == 0 {
+            roll_offers()
+        }
+        refresh()
+    }
+    option take_hunt "Take the bandit hunt ({SEAL_FEE} denars to seal)" when con_active == 0 {
+        seal(KIND_HUNT)
+        contract_board.jump()
+    }
+    option take_escort "Take the escort ({SEAL_FEE} denars to seal)" when con_active == 0 {
+        seal(KIND_ESCORT)
+        contract_board.jump()
+    }
+    option take_garrison "Take the garrison duty ({SEAL_FEE} denars to seal)" when con_active == 0 {
+        seal(KIND_GARRISON)
+        contract_board.jump()
+    }
+    option read_papers "Read the contract you carry" when con_active != 0 {
+        show_contract()
+    }
+    option tear_papers "Tear up the sealed contract" when con_active != 0 {
+        tear_up()
+        contract_board.jump()
+    }
+    option leave_board "Back to the town" {
+        menu.town.jump()
+    }
+}
+
+// Entering the town menu with a contract in hand is the moment to say how long is left: a warning with
+// time to spare is worth more than a message after the guild has already torn the papers up.
+on menu.town.enter {
+    if con_active != 0 {
+        let left = con_due_hour - game.current_hours
+        if left <= 12 {
+            display.message("Your contract runs out in {left} hours. The guild is counting.")
+        }
+        refresh()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The work: one event and two clocks.
+// ---------------------------------------------------------------------------------------------------
+
+// The bandit hunt counts only men the player's team is at war with, so a fallen comrade or a bystander
+// never pays for a bandit's head. `fallen.team` is the kit's agent team, as in the stealth exam.
+on mission.agent_killed_or_wounded(fallen: agent) when con_active == KIND_HUNT {
+    if fallen.is_human and game.teams_are_enemies(fallen.team, player.agent.team) {
+        con_progress += 1
+        refresh()
+        if con_progress >= con_target[0] {
+            succeed()
+        } else {
+            display.message("Bandit down: {con_progress} of {con_target[0]}.")
+        }
+    }
+}
+
+// The escort contract is a battle: it starts the hour an enemy stands on the field, and it is done the
+// hour the field is empty and the player is still standing on it. Mission time, so it only ticks in a
+// scene (the same clock the stealth exam uses).
+every 1 second {
+    if con_active == KIND_ESCORT and player.agent.is_alive {
+        let foes = 0
+        for a in agent where a.is_alive and a.is_human and game.teams_are_enemies(a.team, player.agent.team) {
+            foes += 1
+        }
+        if foes > 0 {
+            if con_engaged == 0 {
+                display.message("Steel out: bring the company through this one.")
+            }
+            con_engaged = 1
+            con_progress = 1
+            refresh()
+        } else if con_engaged == 1 {
+            succeed()
+        }
+    }
+}
+
+// The garrison contract is waiting done properly: one day of game time is one day of duty.
+every 1 day {
+    if con_active == KIND_GARRISON {
+        con_progress += 1
+        refresh()
+        if con_progress >= con_target[2] {
+            succeed()
+        } else {
+            display.message("Garrison duty: day {con_progress} of {con_target[2]}.")
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The HUD: one line per kind (the text of a line cannot be chosen by a condition, so each kind has its
+// own line and `visible` decides which of them is on screen) and one bar for all of them.
+// ---------------------------------------------------------------------------------------------------
+ui.text con_hunt_hud {
+    label = "Bandit hunt: {con_progress}/{con_target[0]} heads, {con_due_hour - game.current_hours} h left"
+    position = top_left
+    color = #E8DCC0
+    visible = con_active == KIND_HUNT
+}
+
+ui.text con_escort_hud {
+    label = "Escort: bring the company through a battle, {con_due_hour - game.current_hours} h left"
+    position = top_left
+    color = #E8DCC0
+    visible = con_active == KIND_ESCORT
+}
+
+ui.text con_garrison_hud {
+    label = "Garrison: day {con_progress} of {con_target[2]}, {con_due_hour - game.current_hours} h left"
+    position = top_left
+    color = #E8DCC0
+    visible = con_active == KIND_GARRISON
+}
+
+ui.text con_board_hint {
+    label = "The guild has work for you."
+    position = bottom_center
+    color = #8A7A5A
+    font_size = 75%
+    visible = con_active == 0
+}
+
+ui.bar con_progress_bar {
+    value = con_percent
+    max = 100
+    position = bottom_left
+    size = (220, 14)
+    color = #C8A24A
+    label = "Contract: {con_percent}%"
+    visible = con_active != 0
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The parchment: what the player carries, on one page, with the terms, the clock and two ways out.
+// ---------------------------------------------------------------------------------------------------
+fn fill_papers() {
+    if con_active == KIND_HUNT {
+        con_paper_title.text = "Bandit hunt"
+        con_paper_terms.text = "Deliver {con_target[0]} bandit heads to the guild. Reward {con_gold[0]} denars."
+    } else if con_active == KIND_ESCORT {
+        con_paper_title.text = "Escort for the guild"
+        con_paper_terms.text = "Bring the company through one battle and stand at its end. Reward {con_gold[1]} denars."
+    } else if con_active == KIND_GARRISON {
+        con_paper_title.text = "Garrison duty"
+        con_paper_terms.text = "Hold the walls for {con_target[2]} days. Reward {con_gold[2]} denars."
+    } else {
+        con_paper_title.text = "No contract"
+        con_paper_terms.text = "Nothing is sealed. The guild board of any town has work for a free company."
+    }
+}
+
+screen contract_papers {
+    on load {
+        let bg = ui.panel(0.22, 0.20, 0.78, 0.72)
+        bg.color = #E8DCC0
+        bg.alpha = 235
+        con_paper_title = ui.text("Sealed contract")
+        con_paper_title.position = (0.28, 0.62)
+        con_paper_title.color = #201810
+        con_paper_terms = ui.text("")
+        con_paper_terms.position = (0.28, 0.54)
+        con_paper_terms.color = #201810
+        con_paper_clock = ui.text("")
+        con_paper_clock.position = (0.28, 0.46)
+        con_paper_clock.color = #6A3A22
+        con_paper_tear = ui.button("Tear it up")
+        con_paper_tear.position = (0.28, 0.28)
+        con_paper_fold = ui.button("Fold it away")
+        con_paper_fold.position = (0.56, 0.28)
+        fill_papers()
+    }
+    on run {
+        if con_active != 0 {
+            con_paper_clock.text = "Hours left: {con_due_hour - game.current_hours} - progress {con_percent}%"
+        } else {
+            con_paper_clock.text = ""
+        }
+    }
+    on event_state_change(o) {
+        if o == con_paper_fold {
+            presentation.duration = 0
+        }
+        if o == con_paper_tear {
+            tear_up()
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(contract_papers) {
+    presentation.duration = 0
+}
+
+// ---------------------------------------------------------------------------------------------------
+// numpad 2 in a scene: the message the player asked for, then the paper itself. No contract, no paper.
+// ---------------------------------------------------------------------------------------------------
+fn show_contract() {
+    if con_active == 0 {
+        display.message("No contract is sealed. The guild board of any town has work for a free company.")
+        return
+    }
+    let left = con_due_hour - game.current_hours
+    if con_active == KIND_HUNT {
+        display.message("Bandit hunt: {con_progress} of {con_target[0]} heads, {left} hours left, {con_gold[0]} denars.")
+    } else if con_active == KIND_ESCORT {
+        display.message("Escort: stand at the end of one battle, {left} hours left, {con_gold[1]} denars.")
+    } else {
+        display.message("Garrison: day {con_progress} of {con_target[2]}, {left} hours left, {con_gold[2]} denars.")
+    }
+}
+
+while key.pressed(numpad_2) {
+    show_contract()
+    if con_active != 0 {
+        fill_papers()
+        contract_papers.start()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// A lord who talks to the company can put work in front of it: one line on top of Native's greeting
+// state, going on to the lord's own "anything else" menu (the same slot the friend exam reads).
+// ---------------------------------------------------------------------------------------------------
+fn is_lord(t: troop) {
+    return t.occupation == slto.kingdom_hero
+}
+
+reply start -> lord_pretalk "My lord, the Free Company is for hire: a thousand blades at your word." when is_lord(global.g_talk_troop) == 1 and con_active == 0
+
+// ---------------------------------------------------------------------------------------------------
+// A new game has a board to visit: three notices ready before the player ever finds a guild.
+// ---------------------------------------------------------------------------------------------------
+on game.start {
+    roll_offers()
+    display.message("The guild of Praven has pinned up three notices for a company without work.")
+}

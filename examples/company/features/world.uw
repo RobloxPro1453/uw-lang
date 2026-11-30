@@ -1,0 +1,482 @@
+// features/world.uw — the living world around the Free Company: rumours, hardship, faction standing.
+// Every 12 hours something happens on the roads (bandit signs, a merchant asking for guards, plague,
+// a festival). The news is kept on the towns and villages as fields, so the player can read it later.
+// A weekly "word on the roads" summary counts what the company has heard; numpad 7 in a scene prints
+// the current rumours on a small board. The camp menu reaches the almanac, town and village menus get
+// one option each.
+//
+// No world word in the language: feature fields on the kit's parties and factions, lists of the ids
+// filled at game start, the game clock, random numbers, menus, a screen, HUD text and kit globals.
+
+// A new record: the road warden. Native's Swadian recruit with a new name; the bandit event may
+// bring a couple of them to the company's banner when its renown is high enough.
+new troop wld_road_warden like swadian_recruit {
+  name "Road Warden"
+  plural_name "Road Wardens"
+}
+
+// Rumor kinds kept in party.wld_rumor. 0 means "nothing to say".
+const RUMOR_NONE = 0
+const RUMOR_BANDITS = 1
+const RUMOR_GUARDS = 2
+const RUMOR_PLAGUE = 3
+const RUMOR_FESTIVAL = 4
+
+// Room for the kit's tables. Native has 22 towns and 64 villages; the lists are filled at game start.
+const MAX_TOWNS = 32
+const MAX_VILLAGES = 64
+const MAX_FACTIONS = 32
+const RUMOR_ROWS = 8
+
+// A merchant pays 60 up front and 80 on delivery; the merchant leaves if the company is late.
+const CONTRACT_UP_FRONT = 60
+const CONTRACT_ON_DELIVERY = 80
+const FESTIVAL_COST = 30
+const VILLAGE_AID_COST = 60
+const VILLAGE_AID_RELIEF = 25
+const TOWN_ROUND_COST = 30
+
+// Fields on the kit's own objects. A party is a town, a castle or a village in the engine; the
+// compiler has no separate town/village kind, so the fields live on party (see the report).
+var party.wld_rumor in 0..5          // RUMOR_* for a town or village
+var party.wld_hardship in 0..100     // plague/hunger of a village, read by the village menu
+var faction.wld_standing in 0..100   // how the faction feels about the company
+
+// The ids of the kit's towns, villages and factions, collected once at game start.
+var wld_towns: list[32] of party
+var wld_villages: list[64] of party
+var wld_factions: list[32] of faction
+var wld_town_count = 0
+var wld_village_count = 0
+var wld_faction_count = 0
+
+// Bookkeeping of this feature (saved with the game).
+var wld_events = 0            // random events since the company was founded
+var wld_weeks = 0             // weekly summaries shown
+var wld_contract_open = 0     // 1 while a merchant is waiting for the company
+var wld_contract_town: party  // where the merchant waits
+var wld_roads_word = 0        // 1 when a fresh weekly summary waits in the almanac
+var wld_summary_rumors = 0    // the counts frozen into the last summary
+var wld_summary_hardship = 0
+
+// The rumour board (a screen). The rows are overlays; the list lets one loop make and fill them.
+var wld_rumor_rows: list[8] of ui
+var wld_title: ui
+var wld_close: ui
+
+// ---- reading and writing the world fields ------------------------------------------------------
+
+fn wld_rumor_of(t: party) {
+    return t.wld_rumor
+}
+
+fn wld_set_rumor(t: party, r) {
+    t.wld_rumor = r
+}
+
+fn wld_hardship_of(v: party) {
+    return v.wld_hardship
+}
+
+fn wld_set_hardship(v: party, h) {
+    if h < 0 {
+        h = 0
+    }
+    if h > 100 {
+        h = 100
+    }
+    v.wld_hardship = h
+}
+
+// The hardship of the place the player is standing in (a village menu). 0 when there is no current
+// town, so menu conditions never read a party id of 0 as a village.
+fn wld_here_hardship() {
+    if global.current_town == 0 {
+        return 0
+    }
+    return wld_hardship_of(global.current_town)
+}
+
+fn wld_here_rumor() {
+    if global.current_town == 0 {
+        return RUMOR_NONE
+    }
+    return wld_rumor_of(global.current_town)
+}
+
+// How many places have something to say; used by the almanac, the HUD and the screen title.
+fn wld_rumor_count() {
+    let n = 0
+    for p in party where p.wld_rumor != RUMOR_NONE {
+        n += 1
+    }
+    return n
+}
+
+fn wld_hardship_count() {
+    let n = 0
+    for p in party where p.wld_hardship >= 20 {
+        n += 1
+    }
+    return n
+}
+
+// A random faction's standing moves; the bandit event and the weekly summary use it.
+fn wld_nudge_faction(delta) {
+    if wld_faction_count == 0 {
+        return
+    }
+    let i = math.random_in_range(0, wld_faction_count)
+    let fac = wld_factions[i]
+    let before = fac.wld_standing
+    let after = before + delta
+    if after < 0 {
+        after = 0
+    }
+    if after > 100 {
+        after = 100
+    }
+    fac.wld_standing = after
+}
+
+// ---- the game start: fill the lists once -------------------------------------------------------
+
+on game.start {
+    // Towns and villages are parties in the engine; party.type tells them apart. This also uses a
+    // kit slot (party.type) and a kit constant (spt.town / spt.village) instead of a guessed word.
+    let t = 0
+    for p in party where p.type == spt.town {
+        if t < MAX_TOWNS {
+            wld_towns[t] = p
+            t += 1
+        }
+    }
+    wld_town_count = t
+
+    let v = 0
+    for p in party where p.type == spt.village {
+        if v < MAX_VILLAGES {
+            wld_villages[v] = p
+            v += 1
+        }
+    }
+    wld_village_count = v
+
+    // Every faction starts neutral towards a company nobody has heard of yet.
+    let f = 0
+    for fac in faction {
+        if f < MAX_FACTIONS {
+            fac.wld_standing = 50
+            wld_factions[f] = fac
+            f += 1
+        }
+    }
+    wld_faction_count = f
+
+    display.message("The roads are quiet. {wld_town_count} towns and {wld_village_count} villages wait for news.")
+}
+
+// ---- the twelve-hour heartbeat ----------------------------------------------------------------
+
+every 12 hours {
+    if company.founded == 1 {
+        wld_world_tick()
+    }
+}
+
+// The weekly word: the company hears the sum of the roads, and the camp menu offers the details for
+// a day or two (the flag stays until the player reads it).
+every 1 week {
+    if company.founded == 1 {
+        wld_weeks += 1
+        wld_roads_word = 1
+        wld_summary_rumors = wld_rumor_count()
+        wld_summary_hardship = wld_hardship_count()
+        display.message("Word on the roads, week {wld_weeks}: {wld_summary_rumors} places with news and {wld_summary_hardship} villages in hardship.")
+    }
+}
+
+fn wld_world_tick() {
+    wld_events += 1
+    // 1 bandits, 2 merchant, 3 plague, 4 festival; math.random_in_range excludes its high bound.
+    let roll = math.random_in_range(1, 5)
+    if roll == 1 {
+        wld_bandit_event()
+    } else if roll == 2 {
+        wld_merchant_event()
+    } else if roll == 3 {
+        wld_plague_event()
+    } else {
+        wld_festival_event()
+    }
+    // The men always hear the tale; morale drifts towards a middle value when nothing is wrong.
+    if company.morale < 30 {
+        company.add_morale(1)
+    }
+}
+
+// ---- the four events --------------------------------------------------------------------------
+
+fn wld_bandit_event() {
+    if wld_town_count == 0 {
+        return
+    }
+    let i = math.random_in_range(0, wld_town_count)
+    let t = wld_towns[i]
+    wld_set_rumor(t, RUMOR_BANDITS)
+    wld_nudge_faction(-5)
+    display.message("Bandit signs near {t.name}. Trade grows afraid, and a faction trusts the company a little less.")
+    // A famous company draws fighters: the road wardens ask to join (only while there is room).
+    if company.renown >= 50 and party.main_party.size < 30 {
+        party.main_party.add_members(troop.wld_road_warden, 2)
+        display.message("Two road wardens, impressed by the company's name, join the banner.")
+    }
+}
+
+fn wld_merchant_event() {
+    if wld_town_count == 0 {
+        return
+    }
+    let i = math.random_in_range(0, wld_town_count)
+    let t = wld_towns[i]
+    wld_contract_town = t
+    wld_contract_open = 1
+    wld_set_rumor(t, RUMOR_GUARDS)
+    company.earn(CONTRACT_UP_FRONT)
+    display.message("A merchant in {t.name} pays {CONTRACT_UP_FRONT} denars now for guards on the northern road; {CONTRACT_ON_DELIVERY} more on arrival.")
+    // The offer has a deadline. Delivering cancels this `after`; doing nothing lets it run.
+    after 2 days as wld_contract_due {
+        if wld_contract_open == 1 {
+            wld_contract_open = 0
+            wld_set_rumor(wld_contract_town, RUMOR_NONE)
+            company.add_renown(-5)
+            company.add_morale(-6)
+            display.message("The merchant's caravan left without the company. Renown -5, morale -6.")
+        }
+    }
+}
+
+fn wld_plague_event() {
+    if wld_village_count == 0 {
+        return
+    }
+    let i = math.random_in_range(0, wld_village_count)
+    let v = wld_villages[i]
+    let h = v.wld_hardship + 25
+    wld_set_hardship(v, h)
+    if h >= 60 {
+        company.add_morale(-4)
+        display.message("Plague in {v.name}. The foragers stay clear and the men worry. Hardship {h}.")
+    } else {
+        display.message("A sickness spreads in {v.name}. Hardship {h}.")
+    }
+}
+
+fn wld_festival_event() {
+    if wld_town_count == 0 {
+        return
+    }
+    let i = math.random_in_range(0, wld_town_count)
+    let t = wld_towns[i]
+    wld_set_rumor(t, RUMOR_FESTIVAL)
+    if company.pay(FESTIVAL_COST) == 1 {
+        company.add_morale(8)
+        company.add_renown(4)
+        display.message("A festival in {t.name}: the men drink and wrestle. Morale +8, renown +4 for {FESTIVAL_COST} denars.")
+    } else {
+        company.add_morale(2)
+        display.message("A festival in {t.name}, but the purse is empty. The men watch from the cheap seats; morale +2.")
+    }
+}
+
+// ---- reading the rumours aloud -----------------------------------------------------------------
+
+// The console version: one message per rumour, used by the key and by the town menu.
+fn wld_print_rumors() {
+    let n = wld_rumor_count()
+    if n == 0 {
+        display.message("No news on the roads. The company's name is the loudest thing in Calradia.")
+        return
+    }
+    display.message("You hear {n} pieces of news on the roads.")
+    for p in party where p.wld_rumor != RUMOR_NONE {
+        if p.wld_rumor == RUMOR_BANDITS {
+            display.message("{p.name}: bandit signs on the road. Trade is afraid.")
+        } else if p.wld_rumor == RUMOR_GUARDS {
+            display.message("{p.name}: a merchant is hiring guards.")
+        } else if p.wld_rumor == RUMOR_FESTIVAL {
+            display.message("{p.name}: a festival is under way.")
+        } else {
+            display.message("{p.name}: sickness and want.")
+        }
+    }
+    for p in party where p.wld_hardship >= 20 {
+        display.message("{p.name}: hardship {p.wld_hardship}. The village needs medicine and grain.")
+    }
+}
+
+// The board version: fill the eight rows of the screen. Empty rows stay blank, so no visibility
+// flag is needed (ui.text with an empty label shows nothing).
+fn wld_clear_rows() {
+    for i in 0..RUMOR_ROWS {
+        wld_rumor_rows[i].text = ""
+    }
+}
+
+fn wld_fill_rumors() {
+    wld_clear_rows()
+    let n = 0
+    for p in party where p.type == spt.town and p.wld_rumor != RUMOR_NONE {
+        if n < RUMOR_ROWS {
+            if p.wld_rumor == RUMOR_BANDITS {
+                wld_rumor_rows[n].text = "{p.name}: bandit signs. Trade is afraid."
+            } else if p.wld_rumor == RUMOR_GUARDS {
+                wld_rumor_rows[n].text = "{p.name}: a merchant is hiring guards."
+            } else if p.wld_rumor == RUMOR_FESTIVAL {
+                wld_rumor_rows[n].text = "{p.name}: a festival is under way."
+            } else {
+                wld_rumor_rows[n].text = "{p.name}: sickness and want."
+            }
+            n += 1
+        }
+    }
+    for p in party where p.type == spt.village and p.wld_hardship >= 20 {
+        if n < RUMOR_ROWS {
+            wld_rumor_rows[n].text = "{p.name}: hardship {p.wld_hardship}. Medicine and grain needed."
+            n += 1
+        }
+    }
+    if n == 0 {
+        wld_rumor_rows[0].text = "No news today. The roads are quiet."
+    }
+}
+
+// The weekly summary, read from the almanac and then cleared.
+fn wld_read_summary() {
+    display.message("Word on the roads, week {wld_weeks}: {wld_summary_rumors} places with news, {wld_summary_hardship} villages in hardship, {company.renown} renown.")
+    wld_roads_word = 0
+}
+
+// ---- the rumour board (screen) -----------------------------------------------------------------
+
+screen wld_rumors {
+    on load {
+        let bg = ui.panel(0.10, 0.08, 0.90, 0.68)
+        bg.color = #1E1A14
+        bg.alpha = 225
+        wld_title = ui.text("Rumours on the roads, week {wld_weeks}")
+        wld_title.position = (0.14, 0.63)
+        let note = ui.text("Numpad 7 in a scene opens this board. Close with X or Esc.")
+        note.position = (0.14, 0.14)
+        for i in 0..RUMOR_ROWS {
+            let row = ui.text("")
+            row.position = (0.14, 0.56 - i * 0.05)
+            wld_rumor_rows[i] = row
+        }
+        wld_close = ui.button("X")
+        wld_close.position = (0.86, 0.63)
+        wld_fill_rumors()
+    }
+    on event_state_change(o) {
+        if o == wld_close {
+            presentation.duration = 0
+        }
+    }
+}
+
+on key.pressed(numpad_7) {
+    if company.founded == 1 {
+        wld_print_rumors()
+        wld_rumors.start()
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(wld_rumors) {
+    presentation.duration = 0
+}
+
+// ---- the HUD: a hint and the company's morale --------------------------------------------------
+
+ui.text wld_roads_hint {
+    label = "Numpad 7: rumours of the roads. Events: {wld_events}"
+    position = top_right
+    color = #E8D9A0
+    visible = company.founded == 1
+}
+
+ui.bar wld_morale_bar {
+    value = company.morale
+    max = 100
+    position = bottom_left
+    size = (180, 12)
+    color = #C9A227
+    label = "Company morale: {company.morale}"
+    visible = company.founded == 1
+}
+
+// ---- menus -------------------------------------------------------------------------------------
+
+// The camp almanac: the week's word, the merchant's contract, the rumour board and the ledger.
+menu wld_almanac {
+    text = "The company almanac. Weeks on the road: {wld_weeks}. Morale {company.morale}, renown {company.renown}."
+    option wld_read_rumors "Read the rumours of the roads" {
+        wld_print_rumors()
+        screen.return()
+    }
+    option wld_word "Word on the roads, week {wld_weeks}" when wld_roads_word == 1 {
+        wld_read_summary()
+        screen.return()
+    }
+    option wld_deliver "Escort the waiting merchant (80 denars)" when wld_contract_open == 1 {
+        cancel wld_contract_due
+        wld_contract_open = 0
+        wld_set_rumor(wld_contract_town, RUMOR_NONE)
+        company.earn(CONTRACT_ON_DELIVERY)
+        company.add_renown(6)
+        company.add_morale(4)
+        display.message("The caravan reaches the gates of {wld_contract_town.name}. The merchant pays {CONTRACT_ON_DELIVERY} denars; renown +6, morale +4.")
+        screen.return()
+    }
+    option wld_close_book "Close the book" {
+        screen.return()
+    }
+}
+
+extend menu.camp {
+    option wld_open_almanac "Read the company almanac" {
+        wld_almanac.jump()
+    }
+}
+
+extend menu.town {
+    option wld_town_rumors "Ask what they say on the roads" {
+        wld_print_rumors()
+        screen.return()
+    }
+    option wld_town_round "Stand a round for the company (30 denars)" when player.gold >= TOWN_ROUND_COST {
+        if company.pay(TOWN_ROUND_COST) == 1 {
+            company.add_morale(5)
+            display.message("The men drink to the company's health. Morale +5.")
+        }
+        screen.return()
+    }
+}
+
+extend menu.village {
+    option wld_village_aid "Buy medicine for the village (60 denars)" when wld_here_hardship() >= 20 and player.gold >= VILLAGE_AID_COST {
+        let h = wld_here_hardship()
+        if company.pay(VILLAGE_AID_COST) == 1 {
+            wld_set_hardship(global.current_town, h - VILLAGE_AID_RELIEF)
+            company.add_renown(8)
+            company.add_morale(3)
+            display.message("Medicine and grain reach the village. Hardship falls; renown +8, morale +3.")
+        }
+        screen.return()
+    }
+}
+
+// ---- a lord's word on the roads (dialog) -------------------------------------------------------
+
+reply lord_pretalk -> wld_roads "What word from the roads?" when company.founded == 1
+
+talk wld_roads -> lord_pretalk "They say {wld_rumor_count()} places have news and {wld_hardship_count()} villages are in need. Your company stands at {company.renown} renown."

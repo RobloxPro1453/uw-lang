@@ -1,0 +1,451 @@
+// features/economy.uw — the company's money: the pay day, the book and the favor of the towns.
+//
+// Design (Free Company of Calradia, T-218):
+//   * Every soldier in the player's party costs `company.wage()` denars a day (the core: 2 + rank, so a
+//     famous company hires dearer men). `every 1 day` pays the whole bill out of the purse through
+//     `company.pay()`; a paid pay day lifts the morale, a missed one drops it and can cost men — the kit's
+//     `party.remove_members` sends them home. Two missed pay days in a row and the men mutiny.
+//   * The book keeps the last 7 days of money in and money out in two lists. The figures are the core's
+//     own counters (`company.earned` / `company.spent`), so contracts, loot, wages and every other
+//     feature's money land in one book instead of four.
+//   * A town's favor (0..100, `party.eco_favor`: in Native a town *is* a party) buys the company a town
+//     contract — CONTRACT_PAY denars a day for CONTRACT_DAYS days — and the guild lends an advance.
+//   * The company's own troop (a `new troop … like …` record) can be hired in a town for HIRE_PRICE
+//     denars; every sergeant hired raises tomorrow's wage bill.
+//
+// Where the player reaches it:
+//   * town menu ("Company ledger", "Settle the company's wages", "Take a town contract", "Guard the
+//     gates for a day", "Hire a Company Sergeant");
+//   * numpad_1 in any scene opens the same book as a screen; Esc or Close puts it away;
+//   * the unpaid-wage warning and the weekly report arrive as messages; a small HUD line shows the
+//     daily wage and the purse in a mission.
+//
+// Names: every field this file declares starts with `eco_` (fields are global to the whole mod); our own
+// menu, screen, option ids and HUD part are prefixed `eco_` where the kit shares one namespace.
+
+// ---- numbers that rule the economy ------------------------------------------------------------
+
+const LEDGER_DAYS = 7            // the book keeps a week
+const LAST = 6                   // today's index in the book (a list index must be a constant)
+const FAVOR_MAX = 100            // a town cannot like the company more than this
+const CONTRACT_FAVOR = 20        // favor a town asks for before it hands out a contract
+const CONTRACT_PAY = 90          // denars a day while a town contract runs
+const CONTRACT_DAYS = 3          // a contract is worth three pay days
+const GUARD_PAY = 25             // the guild pays this for a day at the gates
+const GUARD_FAVOR = 12           // and the town remembers it
+const ADVANCE = 60               // denars the guild lends against the next pay day
+const HIRE_PRICE = 120           // denars a Company Sergeant costs to hire
+const UNREST = 30                // morale under which unpaid men start to slip away
+const DESERT_PERCENT = 45        // chance in a hundred that one man leaves on a bad pay day
+const MUTINY_DAYS = 2            // missed pay days in a row that make the men mutiny
+const FRIENDS_FAVOR = 50         // a town this fond of the company counts as a friend
+
+// ---- the objects the economy keeps its numbers on ---------------------------------------------
+
+// A town's favor toward the company, 0..100. Towns are parties in Native (the kit's `global.current_town`
+// is a party id), so the field lives on the party kind — `town.eco_favor` below is the language's town
+// kind and the kit has no town slot words yet (`party_get_slot` exists, `town_get_slot` does not), so
+// nothing can read it: the real work goes through `fn favor_of(t: party)`.
+var party.eco_favor
+var town.eco_favor
+
+// The company's own troop: hired in a town, paid like every other man. Copied from the kit's Swadian
+// recruit with a name of its own (the same pattern as `new troop river_guard like swadian_recruit`).
+new troop eco_sergeant like swadian_recruit {
+  name "Company Sergeant"
+  plural_name "Company Sergeants"
+}
+
+// ---- the book and the company's own counters ---------------------------------------------------
+
+var book_income: list[7]         // denars in on each of the last 7 days, oldest first
+var book_expense: list[7]        // denars out on each of the last 7 days, oldest first
+var book_day = 0                 // pay days the book has seen (its own clock, not the core's)
+var wage_bill = 0                // what the last pay day came to
+var last_earned = 0              // company.earned at the last pay day (the book reads the deltas)
+var last_spent = 0               // company.spent at the last pay day
+var unpaid = 0                   // 1 when the last pay day could not be met
+var unpaid_days = 0 in 0..30     // pay days missed in a row (a range: it can never run wild)
+var deserters = 0                // men lost to an empty purse, all time
+var contracts = 0                // town contracts taken, all time
+var contract_days = 0 in 0..30   // pay days left on the town contract
+var contract_favor = 0           // the favor of the town that signed the last contract
+var shown_favor = 0              // the favor of the town the book was last opened in
+var grumbling = 0                // 1 while the warning has been said, so it is said once
+
+// the screen's parts
+var rows: list[7] of ui          // one text a day
+var purse: ui
+var close: ui
+
+// ---- who is in the company, and what they cost ------------------------------------------------
+
+// Every soldier in the party except the hero himself: one stack per troop type, the sizes added up.
+fn men() {
+    let n = 0
+    for i in 0..player.num_companion_stacks {
+        let t = player.stack_get_troop_id(i)
+        if t != troop.player {
+            n += player.stack_get_size(i)
+        }
+    }
+    return n
+}
+
+// The daily wage bill: the core's price per man times the men.
+fn daily_wages() {
+    return men() * company.wage()
+}
+
+// The kit's own idea of the wages: script_game_get_total_wage puts the party's weekly wage in reg0.
+// A kit script's answer comes back as the engine holds it (raw), so ×1000 puts it back in the
+// language's scale where every number is stored thousandths. (Language gap: noted in the report.)
+fn kit_week_wage() {
+    return script.game_get_total_wage() * 1000
+}
+
+// The stack a deserter leaves from: the biggest one that is not the hero. Re-read every pay day,
+// never while a stack is being changed.
+fn deserter_stack() {
+    let best = -1
+    let size = 0
+    for i in 0..player.num_companion_stacks {
+        let t = player.stack_get_troop_id(i)
+        let n = player.stack_get_size(i)
+        if t != troop.player and n > size {
+            best = i
+            size = n
+        }
+    }
+    return best
+}
+
+// Men leave: the kit's party_remove_members answers how many actually went, which is what the book says.
+fn desert(n) {
+    let i = deserter_stack()
+    if i >= 0 {
+        let t = player.stack_get_troop_id(i)
+        let gone = party.main_party.remove_members(t, n)
+        deserters += gone
+        if gone > 0 {
+            display.message("{gone} men have had enough and walk off to the next town.")
+        }
+    }
+}
+
+// ---- the book: money in, money out, day by day ------------------------------------------------
+
+// Every denar the company earned in the last 7 days.
+fn book_in() {
+    let sum = 0
+    for i in 0..LEDGER_DAYS {
+        sum += book_income[i]
+    }
+    return sum
+}
+
+// Every denar the company paid out in the last 7 days.
+fn book_out() {
+    let sum = 0
+    for i in 0..LEDGER_DAYS {
+        sum += book_expense[i]
+    }
+    return sum
+}
+
+// Close today's page: the day's takings move into the book and the oldest day falls off the end.
+// The day's figures are the company's own counters, read as a delta — whatever feature earned or
+// spent the money, the book sees it.
+fn close_day() {
+    let inc = company.earned - last_earned
+    let out = company.spent - last_spent
+    last_earned = company.earned
+    last_spent = company.spent
+    for i in 0..LAST {
+        book_income[i] = book_income[i + 1]
+        book_expense[i] = book_expense[i + 1]
+    }
+    book_income[LAST] = inc
+    book_expense[LAST] = out
+}
+
+// ---- the pay day ------------------------------------------------------------------------------
+
+// A town contract pays before the men are counted: the money has to be in the chest first.
+fn pay_contract() {
+    if contract_days > 0 {
+        company.earn(CONTRACT_PAY)
+        contract_days -= 1
+        if contract_days == 0 {
+            display.message("The town contract runs out. The company is free again.")
+        }
+    }
+}
+
+// One pay day: the contract pays, the men are paid, the book is closed.
+fn pay_day() {
+    book_day += 1
+    pay_contract()
+    let bill = daily_wages()
+    wage_bill = bill
+    if bill == 0 {
+        // nobody to pay yet: the book still gets its page
+        unpaid = 0
+        unpaid_days = 0
+        cancel mutiny
+        close_day()
+        return
+    }
+    if company.pay(bill) == 1 {
+        unpaid = 0
+        unpaid_days = 0
+        company.add_morale(2)
+        cancel mutiny
+        display.message("Pay day: {bill} denars for {men()} men, {company.wage()} denars each. The company cheers.")
+        close_day()
+        return
+    }
+    // the chest is short: the men are told to wait, and some of them do not
+    unpaid = 1
+    unpaid_days += 1
+    company.add_morale(-8)
+    display.message("Pay day missed! The men are owed {bill} denars and the chest holds {player.gold}.")
+    if company.morale < UNREST and math.random_in_range(1, 100) <= DESERT_PERCENT {
+        desert(1)
+    }
+    if unpaid_days == MUTINY_DAYS {
+        // two pay days in a row in the red: give the company two days to find the money
+        after 2 days as mutiny {
+            if unpaid == 1 {
+                let take = player.gold
+                company.pay(take)
+                company.add_morale(-15)
+                desert(3)
+                display.message("Mutiny! The men take the {take} denars left in the chest and three walk away.")
+            }
+        }
+    }
+    close_day()
+}
+
+// ---- the weekly report ------------------------------------------------------------------------
+
+// How many towns think well of the company: one loop over the kit's parties, filtered on the field.
+fn friends() {
+    let n = 0
+    for p in party where p.eco_favor >= FRIENDS_FAVOR {
+        n += 1
+    }
+    return n
+}
+
+fn report() {
+    if company.founded == 0 {
+        return
+    }
+    let inc = book_in()
+    let out = book_out()
+    display.message("Weekly book, day {book_day}: {inc} denars in, {out} out, {inc - out} kept.")
+    display.message("Purse {player.gold}. Men {men()}, wages {daily_wages()} a day, rank {company.rank()}, morale {company.morale}.")
+    if contracts > 0 {
+        display.message("The company has signed {contracts} town contracts; {friends()} towns think well of it.")
+    }
+}
+
+// ---- the towns' favor -------------------------------------------------------------------------
+
+// A town's favor, read through a party (the kit's party_get_slot; towns are parties in Native).
+fn favor_of(t: party) {
+    return t.eco_favor
+}
+
+// Favor moves in whole steps and never leaves 0..100.
+fn favor_add(t: party, n) {
+    let f = favor_of(t) + n
+    if f < 0 {
+        f = 0
+    }
+    if f > FAVOR_MAX {
+        f = FAVOR_MAX
+    }
+    t.eco_favor = f
+}
+
+// The guild signs a contract: it costs its favor, and it pays for the next few pay days.
+fn take_contract(t: party) {
+    favor_add(t, -CONTRACT_FAVOR)
+    contract_days = CONTRACT_DAYS
+    contract_favor = favor_of(t)
+    contracts += 1
+    display.message("The guild signs: {CONTRACT_PAY} denars a day for {CONTRACT_DAYS} days. Favor left {contract_favor}.")
+}
+
+// ---- the company's own soldier ----------------------------------------------------------------
+
+// Hiring is money out of the chest and men on the pay roll: tomorrow's bill is one man bigger.
+fn hire_sergeant() {
+    if company.pay(HIRE_PRICE) == 1 {
+        party.main_party.add_members(troop.eco_sergeant, 1)
+        display.message("A Company Sergeant signs on for {HIRE_PRICE} denars and a wage every day.")
+    } else {
+        display.message("The chest cannot cover {HIRE_PRICE} denars for a sergeant.")
+    }
+}
+
+// ---- start, clocks and warnings ---------------------------------------------------------------
+
+on game.start {
+    // the book starts empty on today's counters, so the first page is the first day's trade only
+    last_earned = company.earned
+    last_spent = company.spent
+    display.message("The paymaster opens the company book: wages every evening, and the town menu keeps it.")
+}
+
+// The pay day, every day of the campaign clock.
+every 1 day {
+    if company.founded == 1 {
+        pay_day()
+    }
+}
+
+// The weekly report: the whole book, and where the company stands.
+every 1 week {
+    report()
+}
+
+// The men's mood is a state, not an event: this runs every frame while it holds, so it only says the
+// warning once, and `otherwise` clears the flag the moment they are paid.
+while company.morale < UNREST and company.founded == 1 {
+    if grumbling == 0 {
+        grumbling = 1
+        display.message("Your men are grumbling about their pay. Find the chest before they find the road.")
+    }
+} otherwise {
+    grumbling = 0
+}
+
+// ---- the book as a screen ---------------------------------------------------------------------
+
+screen ledger {
+    on load {
+        let bg = ui.panel(0.12, 0.08, 0.88, 0.70)
+        bg.color = #12100C
+        bg.alpha = 235
+        let title = ui.text("The company book - day {book_day} - favor here {shown_favor}")
+        title.position = (0.16, 0.645)
+        title.color = #D9C08A
+        let head = ui.text("day      in      out")
+        head.position = (0.16, 0.605)
+        head.color = #8C7A56
+        for i in 0..LEDGER_DAYS {
+            rows[i] = ui.text("")
+            let r = rows[i]
+            r.position = (0.16, 0.565 - i * 0.042)
+            r.color = #C8C0AE
+        }
+        let tot = ui.text("7 days: {book_in()} in, {book_out()} out, {book_in() - book_out()} kept")
+        tot.position = (0.16, 0.26)
+        tot.color = #9FD08A
+        let wage = ui.text("One man a day: {company.wage()} denars. Rank {company.rank()} of 5. Men: {men()}.")
+        wage.position = (0.16, 0.215)
+        wage.color = #C8C0AE
+        let clerk = ui.text("The guild's clerk counts {kit_week_wage()} denars a week; our last pay day, {wage_bill} a day.")
+        clerk.position = (0.16, 0.17)
+        clerk.color = #8C7A56
+        purse = ui.text("")
+        purse.position = (0.16, 0.125)
+        purse.color = #D9C08A
+        close = ui.button("Close")
+        close.position = (0.78, 0.10)
+    }
+    on run {
+        for i in 0..LEDGER_DAYS {
+            let r = rows[i]
+            r.text = "day {LEDGER_DAYS - i}: {book_income[i]} in, {book_expense[i]} out"
+        }
+        purse.text = "Purse {player.gold} denars. Missed pay days in a row: {unpaid_days}. Deserters: {deserters}."
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(ledger) {
+    presentation.duration = 0
+}
+
+// numpad 1 in a scene or a battle: the same book, without walking into a town.
+while key.pressed(numpad_1) {
+    ledger.start()
+}
+
+// ---- the paymaster's own menu ----------------------------------------------------------------
+
+// Reached from the town menu. The kit's menus are where the campaign map talks to the player, so the
+// pay desk lives here: it can pay, borrow and walk away.
+menu payroll {
+    text = "The paymaster opens the chest: {player.gold} denars, {men()} men, {daily_wages()} denars a day, favor {shown_favor}."
+    option pay_now "Pay the men now ({daily_wages()} denars)" when men() > 0 and player.gold >= daily_wages() {
+        let bill = daily_wages()
+        if company.pay(bill) == 1 {
+            company.add_morale(3)
+            unpaid = 0
+            unpaid_days = 0
+            cancel mutiny
+            display.message("The men are paid {bill} denars out of hand. They will drink to the company tonight.")
+        }
+    }
+    option advance "Borrow an advance from the guild ({ADVANCE} denars)" when company.rank() >= 1 {
+        company.earn(ADVANCE)
+        company.add_morale(-3)
+        display.message("The guild lends {ADVANCE} denars. It will want the company's name kept clean.")
+    }
+    option leave "Back to the streets" {
+        screen.return()
+    }
+}
+
+// ---- the town menu ---------------------------------------------------------------------------
+
+extend menu.town {
+    option eco_contract "Take a town contract: 90 denars a day for 3 days" when favor_of(global.current_town) >= CONTRACT_FAVOR and contract_days == 0 {
+        take_contract(global.current_town)
+    }
+    option eco_guards "Guard the gates for a day (+12 favor)" when contract_days == 0 {
+        company.earn(GUARD_PAY)
+        favor_add(global.current_town, GUARD_FAVOR)
+        display.message("A day on the walls: {GUARD_PAY} denars and {GUARD_FAVOR} favor from the town.")
+    }
+    option eco_hire "Hire a Company Sergeant ({HIRE_PRICE} denars)" {
+        hire_sergeant()
+    }
+    option eco_ledger "Company ledger" {
+        // the screen reads the favor of the town it was opened in, so cache it before opening
+        shown_favor = favor_of(global.current_town)
+        ledger.start()
+    }
+    option eco_pay "Settle the company's wages" {
+        shown_favor = favor_of(global.current_town)
+        payroll.jump()
+    }
+}
+
+// ---- the town's gossip about the pay day -----------------------------------------------------
+
+// A merchant who asks after the company's book: the kit's own merchant talk, one question and one
+// answer, both only when the company exists.
+reply town_merchant_talk -> merchant_gossip "What does the town say of the Free Company's pay day?" when company.founded == 1
+talk merchant_gossip -> town_merchant_talk "Your men are paid at sunset, they say. Most captains forget that after the first battle." when company.founded == 1 and unpaid == 0
+talk merchant_gossip -> town_merchant_talk "They say your men went unpaid last night, captain. A hungry soldier talks to anyone." when company.founded == 1 and unpaid == 1
+
+// ---- the HUD line ----------------------------------------------------------------------------
+
+// What the company costs and what the purse holds, over the heads of the men it pays.
+ui.text eco_pay_desk {
+    label    = "Wages {daily_wages()} a day - purse {player.gold} denars"
+    position = top_right
+    color    = #C9A96B
+    visible  = company.founded == 1
+}

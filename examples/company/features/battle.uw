@@ -1,0 +1,406 @@
+// features/battle.uw — the battle perks of the Free Company of Calradia: the player's wind and the sprint
+// that spends it, the company's battle cry, the kill streak, the rank's edge in a blow and the record the
+// men tell around the fire.
+// The company itself (renown, morale, rank, the book) lives in features/core/company.uw and is only CALLED
+// here: company.add_renown, company.add_morale, company.rank. Every engine word below is the kit's own.
+//
+// Reach it this way:
+//   hold the game control "kick"  — sprint (spends wind, the wind bar is bottom left)
+//   numpad_3 with enemies in sight — the battle cry (45 s cooldown, speed and hit points to the men near you)
+//   numpad_3 with no enemy near    — the company's battle record screen (Esc or "Close" closes it)
+//   camp menu                      — "Battle plan: speak to the men" (drill, wine, words)
+//   a lord's greeting              — a battle line once the company has a name (rank 3)
+//
+// Design notes, because the language has no battle word at all:
+// - Wind is a field on the agent (`agent.bat_stamina`, 0..100), so every agent has one and the player's is
+//   read as `player.agent.bat_stamina`. A rate inside a continuous `while` is what makes it drip back.
+// - A cooldown is not a word: it is `mission.time` kept in a variable, exactly as CORE-v0 says.
+// - The streak and the battle are counted here (our own kill counter), not read from the company: the
+//   company only takes renown and morale as the fight goes.
+
+// ---- the numbers of the system (this file's design, not the kit's) -------------------------------
+
+const WIND_MAX = 100            // the player's wind, 0..100, the bar's max
+const MOVING = 0.5              // metres per second: slower than this counts as standing
+const RUN_SPEED = 140%          // agent.speed_modifier while sprinting (100% is the engine default)
+const RUN_COST = 34             // wind spent per second of sprinting
+const WIND_REGEN = 12           // wind regained per second (so a sprint drains 22 a second net)
+const TIRED_AT = 60             // above this much wind you stop being "blown"
+const CRY_COOLDOWN = 45         // seconds between two cries (mission.time, our own cooldown code)
+const CRY_REACH = 18            // metres: how far the cry carries
+const CRY_SPEED = 130%          // speed_modifier of the men who answer
+const CRY_HP = 10               // hit points (relative, 0..100) the men get back
+const CRY_WIND = 20             // wind the player gets back from his own cry
+const CRY_SECONDS = 12          // seconds the boost lasts before speed_modifier goes back to 100%
+const STREAK_1 = 3              // first streak to be worth a message and renown
+const STREAK_2 = 5
+const STREAK_3 = 10             // the legendary streak: a blooded swordsman joins the company
+const STREAK_WINDOW = 20        // seconds without a kill and a streak goes cold
+const EDGE_BASE = 8             // damage bonus of a company blow, percent
+const EDGE_PER_RANK = 6         // ... and what each rank of the company adds to it
+const VICTORY_MORALE = 4        // what a cleared field does to the men
+const DEFEAT_MORALE = -7        // what a hero carried off it does to them
+
+// ---- the company's own veteran: one of these joins after a legendary streak -----------------------
+// (same shape as examples/alex/features/guards.uw: a troop of our own copied from the kit's recruit)
+
+new troop bat_blooded like swadian_recruit {
+    name "Blooded Swordsman"
+    plural_name "Blooded Swordsmen"
+}
+
+// ---- what the player carries into a fight (fields on the agent table) ----------------------------
+
+var agent.bat_stamina = 100 in 0..100     // wind: spent by sprinting, dripped back by a rate
+var agent.bat_boost_until = 0             // mission.time when this ally's cry boost wears off (0 = none)
+
+// ---- this system's own counters (saved with the game like any feature variable) ------------------
+
+var bat_cry_ready = 0        // mission.time when the cry may be raised again
+var bat_raised = 0           // men still keeping the pace of the last cry (for the HUD)
+var bat_streak = 0           // foes you put down in a row, this battle
+var bat_best = 0             // the best streak of the whole campaign
+var bat_kills = 0            // your own kill counter, all battles
+var bat_hits = 0             // blows of yours that landed
+var bat_wins = 0             // fields cleared
+var bat_losses = 0           // times you were carried off one
+var bat_foes = 0             // living enemies seen by the last head count
+var bat_last_kill = 0        // mission.time of the last kill (the streak goes cold without it)
+var bat_cries = 0            // cries raised
+var bat_fell = 0             // 1 while you are down in this battle
+var bat_tired = 0            // 1 while the wind is gone
+var bat_veteran = 0          // 1 once the blooded swordsman has joined
+var bat_edge = 0             // the rank's damage bonus in percent, refreshed once a second
+var bat_rank = 0             // the company's rank, refreshed once a second
+var bat_rows: list[6] of ui  // the lines of the battle record screen
+var bat_close: ui            // its Close button (ui parts are kept in feature variables)
+
+// ---- the company helpers this file calls ---------------------------------------------------------
+
+// The rank's edge: the company fights harder the more it is feared (percent of extra damage).
+fn edge() {
+    return EDGE_BASE + company.rank() * EDGE_PER_RANK
+}
+
+// Is the cry ready again? A cooldown is our own code on the mission clock.
+fn cry_ready() {
+    if mission.time >= bat_cry_ready {
+        return 1
+    }
+    return 0
+}
+
+// Is a within earshot of the player? (metres, the kit's own distance between two positions)
+fn near_player(a: agent) {
+    if game.distance_between_positions_in_meters(a.position, player.agent.position) <= CRY_REACH {
+        return 1
+    }
+    return 0
+}
+
+// One ally answers the cry: a spring in his step and a little wind back in his lungs.
+fn rally(a: agent) {
+    a.speed_modifier = CRY_SPEED
+    a.hit_points += CRY_HP
+    a.bat_boost_until = mission.time + CRY_SECONDS
+}
+
+// The field is clear: the men count the dead, the company's name grows, the streak is spent.
+fn settle() {
+    bat_wins += 1
+    company.add_morale(VICTORY_MORALE)
+    company.add_renown(2)
+    if bat_fell == 1 {
+        display.message("The field is clear, but you were carried off it: the men won this one without you.")
+        company.add_morale(-2)
+    } else if bat_streak >= STREAK_2 {
+        display.message("The field is clear, and the men look at you differently now ({bat_streak} in a row).")
+        company.add_renown(5)
+    } else {
+        display.message("The field is clear. The Free Company holds it.")
+    }
+    bat_streak = 0
+    bat_fell = 0
+}
+
+// The hero goes down: the streak dies with him and the company loses heart (morale is the company's).
+fn fall() {
+    bat_fell = 1
+    bat_losses += 1
+    if bat_streak > 0 {
+        display.message("Your streak of {bat_streak} dies with you. The men drag you out of the line.")
+    } else {
+        display.message("You go down. The company closes the gap over you.")
+    }
+    bat_streak = 0
+    company.add_morale(DEFEAT_MORALE)
+}
+
+// ---- the HUD: the wind bar, the streak, the cry, the tired legs ----------------------------------
+
+ui.bar bat_wind {
+    value    = player.agent.bat_stamina
+    max      = WIND_MAX
+    position = bottom_left
+    size     = (220, 14)
+    color    = #C8452B
+    label    = "Wind {player.agent.bat_stamina} of {WIND_MAX}"
+    visible  = player.agent.is_alive
+}
+
+ui.text bat_streak_hud {
+    label     = "{bat_streak} in a row"
+    position  = top_center
+    color     = #F2D338
+    font_size = 160%
+    visible   = bat_streak >= STREAK_1
+}
+
+ui.text bat_cry_hud {
+    label    = "Battle cry ready (numpad 3)"
+    position = bottom_right
+    color    = #4AA3F0
+    visible  = bat_foes > 0 and cry_ready() == 1 and bat_tired == 0
+}
+
+ui.text bat_cry_wait {
+    label    = "The cry is not ready"
+    position = bottom_right
+    color    = #8A8A8A
+    visible  = bat_foes > 0 and cry_ready() == 0
+}
+
+ui.text bat_tired_hud {
+    label    = "Blown: catch your wind"
+    position = bottom_center
+    color    = #B04A2B
+    visible  = bat_tired == 1
+}
+
+ui.text bat_rallied_hud {
+    label    = "{bat_raised} men keep the pace of the cry"
+    position = top_left
+    color    = #E8D9A0
+    visible  = bat_raised > 0
+}
+
+// ---- sprinting: the kit's "kick" control spends the wind, standing still gives it back -------------
+
+while control.held(kick) and player.agent.is_alive and player.agent.horse < 0 and player.speed > MOVING and player.agent.bat_stamina > 0 {
+    player.speed_modifier = RUN_SPEED
+    player.agent.bat_stamina -= 34 per second
+    if player.agent.bat_stamina <= 0 {
+        display.message("You are blown: the company will not wait for you.")
+        bat_tired = 1
+    }
+}
+otherwise {
+    player.speed_modifier = 100%
+}
+
+while in mission {
+    player.agent.bat_stamina += 12 per second
+}
+
+// ---- once a second: who is still standing, is a battle on, is the streak still warm ---------------
+
+every 1 seconds {
+    let mine = player.agent.team
+    let count = 0
+    for a in agent where a.is_alive and a.is_human and game.teams_are_enemies(a.team, mine) {
+        count += 1
+    }
+    if bat_foes == 0 and count > 0 {
+        bat_streak = 0
+        bat_fell = 0
+        display.message("Enemies in sight. The company forms up around you.")
+    }
+    if bat_foes > 0 and count == 0 {
+        settle()
+    }
+    bat_foes = count
+    if bat_streak > 0 and mission.time - bat_last_kill > STREAK_WINDOW {
+        display.message("Your streak of {bat_streak} goes cold: no foe has come near you.")
+        bat_streak = 0
+    }
+    if player.agent.bat_stamina > TIRED_AT {
+        bat_tired = 0
+    }
+    bat_edge = edge()
+    bat_rank = company.rank()
+}
+
+// ---- twice a second: hand back the speed of the men whose cry boost has run out --------------------
+
+every 0.5 seconds {
+    let still = 0
+    for a in agent where a.is_alive and a.is_human and a.bat_boost_until > 0 {
+        if mission.time >= a.bat_boost_until {
+            a.speed_modifier = 100%
+            a.bat_boost_until = 0
+        } else {
+            still += 1
+        }
+    }
+    bat_raised = still
+}
+
+// ---- the battle cry: numpad 3, only with enemies in sight and only when the throat is rested ------
+
+on key.pressed(numpad_3) when bat_foes > 0 and player.agent.is_alive and cry_ready() == 1 and bat_tired == 0 {
+    cancel bat_cry_echo
+    let mine = player.agent.team
+    let raised = 0
+    for a in agent where a.is_alive and a.is_human and not game.teams_are_enemies(a.team, mine) and near_player(a) == 1 {
+        rally(a)
+        raised += 1
+    }
+    player.agent.bat_stamina += CRY_WIND
+    bat_cry_ready = mission.time + CRY_COOLDOWN
+    bat_cries += 1
+    display.message("You bellow the company's cry. {raised} of the men answer it and come on.")
+    after 3 seconds as bat_cry_echo {
+        display.message("The cry is still rolling over the field.")
+    }
+}
+
+on key.pressed(numpad_3) when bat_foes > 0 and cry_ready() == 0 {
+    display.message("Your throat is raw. The cry comes back in {bat_cry_ready - mission.time} seconds.")
+}
+
+on key.pressed(numpad_3) when bat_foes == 0 {
+    bat_report.start()
+}
+
+on mission.escape_pressed when game.is_presentation_active(bat_report) {
+    presentation.duration = 0
+}
+
+// ---- the kill streak: the kit's own fallen-agent event, our own counter --------------------------
+
+on mission.agent_killed_or_wounded(fallen: agent) when fallen.is_human {
+    let killer = trigger.param_2
+    if fallen == player.agent {
+        // you are the one on the ground: the streak and the morale both pay for it
+        fall()
+    } else if killer == player.agent {
+        bat_kills += 1
+        bat_streak += 1
+        bat_last_kill = mission.time
+        if bat_streak > bat_best {
+            bat_best = bat_streak
+            if bat_best == STREAK_1 {
+                display.message("A new best streak for the company: {bat_best}.")
+            }
+        }
+        if bat_streak == STREAK_1 {
+            display.message("Three down in a row! The company's blood is up.")
+            company.add_renown(5)
+            company.add_morale(3)
+        } else if bat_streak == STREAK_2 {
+            display.message("Five! They give ground before your banner.")
+            company.add_renown(10)
+            company.add_morale(5)
+        } else if bat_streak == STREAK_3 {
+            display.message("TEN! A song will be made of this day.")
+            company.add_renown(25)
+            company.add_morale(10)
+            if bat_veteran == 0 {
+                bat_veteran = 1
+                party.main_party.add_members(troop.bat_blooded, 1)
+                display.message("A blooded swordsman asks to carry your banner.")
+            }
+        } else if bat_streak > STREAK_3 {
+            display.message("{bat_streak} foes down without a breath between them.")
+            company.add_renown(3)
+        }
+    }
+}
+
+// ---- the rank's edge: every blow of yours lands harder (the event's result is the damage) ---------
+
+on mission.agent_hit(victim: agent) when trigger.param_2 == player.agent and trigger.param_3 > 0 {
+    bat_hits += 1
+    let raw = trigger.param_3
+    let total = raw + raw * bat_edge / 100
+    game.trigger_result = total
+    if bat_hits == 25 or bat_hits == 100 {
+        display.message("{bat_hits} blows landed, and {text.store_agent_name(victim)} felt the last one.")
+    }
+}
+
+// ---- the battle record: a screen of our own, opened with numpad 3 when no enemy is near ----------
+
+screen bat_report {
+    on load {
+        let bg = ui.panel(0.18, 0.20, 0.82, 0.78)
+        bg.color = #14100C
+        bg.alpha = 235
+        let title = ui.text("The company's battle record")
+        title.position = (0.30, 0.70)
+        title.color = #F2D338
+        bat_rows[0] = ui.text("Renown {company.renown}, morale {company.morale}, rank {bat_rank} of 5")
+        bat_rows[1] = ui.text("Foes you have put down: {bat_kills}")
+        bat_rows[2] = ui.text("Best streak: {bat_best}      Streak now: {bat_streak}")
+        bat_rows[3] = ui.text("Fields cleared {bat_wins}      Carried off {bat_losses}")
+        bat_rows[4] = ui.text("Cries raised: {bat_cries}      Blows landed: {bat_hits}")
+        bat_rows[5] = ui.text("The rank adds {bat_edge} to every blow you land")
+        for i in 0..6 {
+            bat_rows[i].position = (0.30, 0.60 - i * 0.07)
+            bat_rows[i].color = #E8D9A0
+        }
+        bat_close = ui.button("Close")
+        bat_close.position = (0.44, 0.16)
+    }
+    on event_state_change(o) {
+        if o == bat_close {
+            presentation.duration = 0
+        }
+    }
+}
+
+// ---- the camp: the battle plan, reached from the kit's own camp menu -----------------------------
+
+menu bat_plan {
+    text = "The company gathers around the fire. Renown {company.renown}, morale {company.morale}."
+    option drill "Drill the men until their arms ache" when company.morale >= 40 {
+        company.add_morale(3)
+        display.message("An hour of drills. The men curse you, but their arms are surer.")
+    }
+    option wine "Tap a barrel for the men (50 denars)" when company.morale < 60 {
+        if company.pay(50) == 1 {
+            company.add_morale(8)
+            display.message("The barrel goes round. The camp sings badly and happily.")
+        } else {
+            company.add_morale(-2)
+            display.message("The book is empty. The men drink water and remember it.")
+        }
+    }
+    option words "Speak of the next battle and the pay it will bring" when company.morale < 40 {
+        company.add_morale(4)
+        display.message("You talk of rich contracts and thin walls. The men sleep with their swords close.")
+    }
+    option edge "Ask what the rank is worth in a fight" {
+        display.message("The rank's edge: {bat_edge} percent on every blow, and you have landed {bat_hits}.")
+    }
+    option leave "Leave the fire" {
+        screen.return()
+    }
+}
+
+extend menu.camp {
+    option bat_plan_option "Battle plan: speak to the men" {
+        bat_plan.jump()
+    }
+    option bat_record_option "Ask what the men remember of the battles" {
+        display.message("Fields cleared {bat_wins}, carried off {bat_losses}, {bat_kills} foes put down.")
+        if bat_best >= STREAK_2 {
+            display.message("They still tell of the day you took {bat_best} in a row.")
+        }
+        screen.return()
+    }
+}
+
+// ---- the lords have heard of the company once it has a name --------------------------------------
+
+talk start -> lord_pretalk "I have heard of your company's work in the field, {player.name}. Men say your banner does not go back." when company.rank() >= 3

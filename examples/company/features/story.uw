@@ -1,0 +1,490 @@
+// features/story.uw - "The Broken Banner", the flagship mod's story arc (design: three chapters and two endings).
+//
+// How the player meets the tale:
+//   * An old captain, Berengar, sits in the tavern of the first town the company walks into. The meeting is a
+//     pair of dialog lines on the kit's tavern keeper states (`tavernkeeper_pretalk` / `tavernkeeper_talk`):
+//     the tavern keeper nods at the corner table, the captain tells of the banner the company lost, and the
+//     town where it happens becomes the company's *banner camp* (a field on the party, saved with the game).
+//   * In the banner camp the town menu offers "Hold council over the Broken Banner". The council menu is the
+//     hub: one option per chapter, each hidden behind the company's rank (features/core/company.uw - a
+//     company nobody has heard of cannot carry a banner).
+//   * Chapter one, the burnt mill at Uxkhal: pay the widow and spare the village, or burn it and take the purse.
+//   * Chapter two, the banner in the mud: buy it back from the carrion men, or lift it at night with bloodless
+//     hands. Two days after it comes home, Berengar writes from the road.
+//   * Chapter three, the banner's last road - the final choice, two endings: mend the banner and pay the widow
+//     (Berengar joins the company's ranks), or sell it on the block and keep only the name.
+//   * numpad_9 in a scene opens the journal screen: the chapter, the choices made and the next goal.
+//   * HUD: a rank bar and, while the banner flies, the men at your shoulder and how much the banner's oath has
+//     built up in this fight.
+//
+// No story word in the language: dialog lines, menus with `when`, feature variables as flags, a screen.
+// Every engine word is the kit's own; the company state is reached only through features/core/company.uw.
+
+const CHAPTERS = 3
+const RANK_TWO = 1                  // the company rank Berengar asks for before chapter two
+const RANK_THREE = 3                // ... and before the last road
+const MEND_COST = 200               // denars the widow of Uxkhal asks for the mended banner
+const BUY_BACK = 300                // denars the carrion men want for the old banner
+const SELL_PRICE = 600              // denars the banner fetches on the block
+const PAY_CHEST = 150               // denars of the carrion men's pay chest, taken at night
+const VILLAGE_PAY = 100             // denars the company pays the widow in chapter one
+const MILL_PURSE = 250              // denars in the miller's purse, taken instead
+const BANNER_RANGE = 15             // metres: a man this close counts as standing at your shoulder
+const OATH_RATE = 10 per second     // how fast the banner's oath fills while it flies with the men
+const OATH_FULL = 100
+const OATH_HEART = 5                // morale the men gain the first time the oath fills in a fight
+
+var stage = 0 in 0..CHAPTERS        // chapters closed: 0 the banner is only a rumour .. 3 the tale is told
+var met = 0                         // 1 once Berengar has told his tale at a tavern table
+var spared = 0                      // chapter one: the village spared and the widow paid
+var burnt = 0                       // chapter one: the mill burnt and the purse taken
+var bought = 0                      // chapter two: the banner bought back with silver
+var night = 0                       // chapter two: the banner lifted at night
+var ending = 0 in 0..2              // 0 undecided, 1 the banner mended, 2 the banner sold
+var joined = 0                      // 1 once Berengar rides in the company's ranks
+var camp = 0                        // 1 once the banner camp is chosen (a summary for the journal)
+var guards = 0                      // the company's men within BANNER_RANGE of the player, once a second
+var banner_up = 0                   // 1 while the banner flies with the men beside you (continuous state)
+var oath = 0 in 0..OATH_FULL        // how strongly the banner's oath burns in this fight
+var heart_given = 0                 // 1 once the oath has heartened the men in this fight
+var wrote = 0                       // 1 once Berengar's letter has come
+
+// A field on every party: 1 on the one town where the company holds council over the banner. Saved with the
+// game, like the mill field of features/mill.uw - so the camp survives a reload.
+var party.sty_banner_camp
+
+// Berengar is a troop of our own, copied from the kit's Swadian sergeant: the same body and kit, a new name.
+// He is only on the journal screen's portrait until the mended ending puts him into the party.
+new troop sty_old_captain like swadian_sergeant {
+  name "Old Captain Berengar"
+  plural_name "Old Captains"
+}
+
+fn banner_camp_town(p: party) {
+    return p.sty_banner_camp
+}
+
+fn set_banner_camp(p: party) {
+    p.sty_banner_camp = 1
+    camp = 1
+}
+
+// The rank the chapter that comes next asks for (0 = no gate).
+fn rank_wanted() {
+    if stage == 1 {
+        return RANK_TWO
+    }
+    if stage == 2 {
+        return RANK_THREE
+    }
+    return 0
+}
+
+// 1 when the company is famous enough for the chapter that comes next.
+fn rank_ok() {
+    let want = rank_wanted()
+    if want == 0 {
+        return 1
+    }
+    if company.rank() >= want {
+        return 1
+    }
+    return 0
+}
+
+// Close a chapter: the tale only ever moves forward, so a later chapter never pulls it back.
+fn close_chapter(n) {
+    if n > stage {
+        stage = n
+    }
+    display.message("Chapter {stage} of 3 of the Broken Banner is closed. The journal (numpad_9 in a scene) has the next goal.")
+}
+
+// Two days after the old banner comes back into the company's hands, Berengar writes from the road. A named
+// `after` runs once; the final choice cancels it because the matter is settled in person then.
+fn wait_for_letter() {
+    after 2 days as sty_captain_letter {
+        wrote = 1
+        company.add_morale(3)
+        display.message("A letter from Berengar: 'The men talk of the banner again, captain. Finish it, one way or the other.' (morale +3)")
+    }
+}
+
+// --- the council: the hub of the three chapters ------------------------------------------------
+// Each chapter is a menu of its own; the council lists what the company may open now. `when` hides an option
+// until its chapter is due AND the company's rank is there, so the gate is the kit menu's own condition.
+
+menu sty_chapter_one {
+    text = "Chapter one, the mill at Uxkhal. Berengar: 'The miller's widow sits in the ashes. Her husband carried our banner, and she has not been paid for it.'"
+    option sty_pay "Pay the widow {VILLAGE_PAY} denars and spare the village" when player.gold >= VILLAGE_PAY {
+        company.pay(VILLAGE_PAY)
+        spared = 1
+        company.add_renown(20)
+        company.add_morale(8)
+        display.message("Uxkhal remembers: the company paid for the ashes instead of adding to them. Renown and spirit both grow.")
+        close_chapter(1)
+        screen.return()
+    }
+    option sty_burn "Burn the mill and take the miller's purse ({MILL_PURSE} denars)" {
+        company.earn(MILL_PURSE)
+        burnt = 1
+        company.add_renown(10)
+        company.add_morale(-10)
+        display.message("The mill burns and the purse is heavier. The company's banner is feared now, not loved.")
+        close_chapter(1)
+        screen.return()
+    }
+    option sty_leave_one "Leave the mill for now" {
+        display.message("The widow waits in the ashes a while longer.")
+        screen.return()
+    }
+}
+
+menu sty_chapter_two {
+    text = "Chapter two, the banner in the mud. Berengar: 'The carrion men pulled it off my standard bearer at Uxkhal field. They want silver for a cloth they cannot read.'"
+    option sty_buy "Buy the banner back ({BUY_BACK} denars)" when player.gold >= BUY_BACK {
+        company.pay(BUY_BACK)
+        bought = 1
+        company.add_renown(15)
+        company.add_morale(10)
+        display.message("The carrion men laugh and take the silver. The old banner comes home whole.")
+        close_chapter(2)
+        wait_for_letter()
+        screen.return()
+    }
+    option sty_night "Lift it at night, no blood ({PAY_CHEST} denars of their pay chest)" {
+        company.earn(PAY_CHEST)
+        night = 1
+        company.add_renown(25)
+        company.add_morale(-5)
+        display.message("Before dawn the banner is out of the carrion men's tent, and their pay chest with it.")
+        close_chapter(2)
+        wait_for_letter()
+        screen.return()
+    }
+    option sty_leave_two "Leave it in the mud for now" {
+        display.message("The carrion men keep the banner a while longer.")
+        screen.return()
+    }
+}
+
+menu sty_chapter_three {
+    text = "Chapter three, the banner's last road. Berengar: 'It is whole but not paid for, captain. The widow of Uxkhal still waits, and the world still has a price for everything.'"
+    option sty_mend "Mend the banner: pay the widow {MEND_COST} denars and keep the oath" when player.gold >= MEND_COST {
+        cancel sty_captain_letter
+        company.pay(MEND_COST)
+        ending = 1
+        joined = 1
+        company.add_renown(60)
+        company.add_morale(15)
+        script.change_troop_renown(troop.player, 20)              // the kit's own renown on the hero
+        party.main_party.add_members(troop.sty_old_captain, 1)    // Berengar takes his old place behind it
+        display.message("The banner is mended in gold thread and Berengar rides with the company again. The oath is kept.")
+        close_chapter(3)
+        screen.return()
+    }
+    option sty_sell "Sell the banner on the block ({SELL_PRICE} denars) and keep the name" {
+        cancel sty_captain_letter
+        company.earn(SELL_PRICE)
+        ending = 2
+        company.add_renown(-15)
+        company.add_morale(-10)
+        script.change_troop_renown(troop.player, -5)
+        display.message("A merchant of Praven takes the banner for six hundred denars. The company carries only its name now.")
+        close_chapter(3)
+        screen.return()
+    }
+    option sty_leave_three "Walk away from the choice" {
+        display.message("The banner waits in the pack. A story without an ending is still a story.")
+        screen.return()
+    }
+}
+
+menu sty_council {
+    text = "The Broken Banner: chapter {stage} of 3. Berengar waits for the captain's word."
+    option sty_open_one "Chapter one: the burnt mill at Uxkhal" when stage == 0 {
+        sty_chapter_one.jump()
+    }
+    option sty_open_two "Chapter two: the banner in the mud" when stage == 1 and rank_ok() == 1 {
+        sty_chapter_two.jump()
+    }
+    option sty_open_three "Chapter three: the banner's last road" when stage == 2 and rank_ok() == 1 {
+        sty_chapter_three.jump()
+    }
+    option sty_why_two "Ask Berengar what he is waiting for" when stage == 1 and rank_ok() == 0 {
+        display.message("Berengar: 'A company of rank {RANK_TWO}, captain. Men follow a name, not a cloth.'")
+    }
+    option sty_why_three "Ask Berengar what he is waiting for" when stage == 2 and rank_ok() == 0 {
+        display.message("Berengar: 'Rank {RANK_THREE}, captain. The last road is a road kings walk, not rabble.'")
+    }
+    option sty_read_journal "Read the journal" {
+        sty_journal.start()
+    }
+    option sty_leave_council "Back to the town" {
+        screen.return()
+    }
+}
+
+// --- the tavern: Berengar's lines --------------------------------------------------------------
+// A tavern keeper ends every answer in `tavernkeeper_pretalk` ("Anything else?") and lists the player's own
+// lines in `tavernkeeper_talk`; our lines go in front of the kit's, so a matching condition replaces the
+// greeting. There is no way to test "the troop I talk to is a tavern keeper" (kit slots belong to the kind of
+// the path, the tavern keeper slots to a town), so the lines sit on the state only a tavern keeper reaches -
+// in any town, which is exactly what a travelling free company needs.
+
+talk tavernkeeper_pretalk -> tavernkeeper_talk "The tavern keeper nods at the corner table: 'That old fellow has been asking after a free company all week. Berengar, he calls himself.'" when met == 0
+reply tavernkeeper_talk -> tavernkeeper_pretalk "I will hear what Berengar has to say." when met == 0 {
+    met = 1
+    set_banner_camp(global.current_town)
+    display.message("Berengar unrolls a torn swadian banner on the table. This town is where the company will hold council over it.")
+    sty_chapter_one.jump()
+}
+
+// Chapter one is not played yet: the captain reminds the company of the mill.
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar taps the burnt crest on the banner: 'The mill at Uxkhal first, captain. The widow still remembers who burnt it.'" when met == 1 and stage == 0
+reply tavernkeeper_talk -> tavernkeeper_pretalk "Open the council, captain." when met == 1 and stage == 0 {
+    sty_council.jump()
+}
+
+// Chapter two: the company's name is worth carrying now.
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar: 'The men wear the crest now. The carrion men still have the cloth itself, and they will sell it.'" when stage == 1 and rank_ok() == 1
+reply tavernkeeper_talk -> tavernkeeper_pretalk "Then we go and take the banner back." when stage == 1 and rank_ok() == 1 {
+    sty_chapter_two.jump()
+}
+
+// Chapter two, but the company is still nobody.
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar: 'Not yet, captain. A banner is worth carrying only when the name behind it is worth fearing.'" when stage == 1 and rank_ok() == 0
+reply tavernkeeper_talk -> tavernkeeper_pretalk "Then the company will earn its name." when stage == 1 and rank_ok() == 0 {
+    display.message("Berengar will not spend the banner on a company nobody has heard of. Renown is what he asks for.")
+}
+
+// Chapter three: the last road.
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar: 'The banner is whole again, and the widow of Uxkhal has heard of it. One last choice and the tale is told.'" when stage == 2 and rank_ok() == 1
+reply tavernkeeper_talk -> tavernkeeper_pretalk "Let us finish it, then." when stage == 2 and rank_ok() == 1 {
+    sty_chapter_three.jump()
+}
+
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar: 'Rank {RANK_THREE} is what the last road asks for, captain. Come back when the company is a name.'" when stage == 2 and rank_ok() == 0
+reply tavernkeeper_talk -> tavernkeeper_pretalk "The company is not done growing." when stage == 2 and rank_ok() == 0 {
+    display.message("Berengar keeps the banner rolled in his pack and waits for a famous company.")
+}
+
+// The two endings sit at the tavern table afterwards.
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar sits under the mended banner and drinks the company's health. 'It flies again, captain, and it is paid for.'" when stage == 3 and ending == 1
+talk tavernkeeper_pretalk -> tavernkeeper_talk "Berengar sits alone with an empty cup. 'No banner, then. Only the name, and the name is yours to carry.'" when stage == 3 and ending == 2
+reply tavernkeeper_talk -> tavernkeeper_pretalk "What is the company, without the banner?" when stage == 3 {
+    display.message("Berengar: 'A story, captain. One the men will tell whether they carry a cloth or not.'")
+}
+
+// --- the banner camp: one option in the town menu of that town only ----------------------------
+// `global.current_town` is the settlement the company stands in; the party field says which one is home to the
+// banner. The same shape as features/mill.uw's mill, so the pattern is the kit's own.
+
+extend menu.town {
+    option sty_council_banner "Hold council over the Broken Banner" when banner_camp_town(global.current_town) == 1 and met == 1 {
+        sty_council.jump()
+    }
+}
+
+// --- the tale keeps working after the choices -------------------------------------------------
+// The spared village sends bread every day; a burnt mill is remembered in the ranks.
+
+every 1 day {
+    if stage >= 1 and spared == 1 {
+        company.add_morale(1)
+    }
+    if stage >= 1 and burnt == 1 and company.morale > 20 {
+        company.add_morale(-1)
+    }
+}
+
+// --- the men at your shoulder -----------------------------------------------------------------
+// A metre count of the company's fighters near the player, refreshed once a second (the kit's own distance).
+// The HUD line and the banner's oath both read it; `not the player's own troop` keeps the captain of the
+// company out of his own bodyguard.
+
+every 1 second {
+    guards = 0
+    if stage >= 1 {
+        for a in agent where a.is_alive and a.is_ally and a.troop_id != troop.player {
+            let d = game.distance_between_positions_in_meters(a.position, player.agent.position)
+            if d < BANNER_RANGE {
+                guards += 1
+            }
+        }
+    }
+}
+
+// The banner flies when the company carries it (chapter one closed) and at least one of the men stands at your
+// shoulder; the oath fills at a rate, which only a continuous block may write. `otherwise` is the lonely hour:
+// the oath cools down again. A new fight starts cold (see the mission event below).
+while stage >= 1 and guards > 0 {
+    banner_up = 1
+    oath += OATH_RATE
+    if oath >= OATH_FULL and heart_given == 0 {
+        heart_given = 1
+        company.add_morale(OATH_HEART)
+        display.message("The banner is up and the lads are with you: the men take heart. Morale +{OATH_HEART}.")
+    }
+}
+otherwise {
+    banner_up = 0
+    oath -= OATH_RATE
+    if oath <= 0 {
+        heart_given = 0
+    }
+}
+
+// Every battle starts with a cold banner: the oath must be earned again in each fight.
+on mission.before_mission_start {
+    oath = 0
+    heart_given = 0
+    banner_up = 0
+}
+
+// --- on screen --------------------------------------------------------------------------------
+// The rank the company has reached, as a bar; the banner's line only in a fight where it actually flies.
+
+ui.bar sty_rank_bar {
+    value    = company.rank()
+    max      = company.MAX_RANK
+    position = top_right
+    size     = (180, 12)
+    color    = #C8A34A
+    label    = "Company rank {company.rank()}"
+}
+
+ui.text sty_banner_line {
+    label    = "The Broken Banner: chapter {stage} of 3   oath {oath}   men beside you {guards}"
+    position = top_right
+    color    = #E8D9A0
+    visible  = stage >= 1 and banner_up == 1
+}
+
+// --- the journal: numpad_9 in a scene ---------------------------------------------------------
+// A screen keeps the design readable: one panel, the captain's portrait (the kit's troop note tableau), a
+// chapter line, one row per chapter with the choice that was made, the next goal and the company's books.
+// Text cannot be stored in a variable in UW, so the strings are written where they are shown: `show_journal`
+// decides each line from the flags. Esc closes it (the kit's escape trigger, guarded by the presentation).
+
+var journal_chapter: ui
+var journal_rows: list[4] of ui
+var journal_goal: ui
+var journal_foot: ui
+var journal_close: ui
+
+fn show_journal() {
+    let chapter = journal_chapter
+    if met == 0 {
+        chapter.text = "The Broken Banner is still only a rumour at a tavern table."
+    } else if stage == 0 {
+        chapter.text = "Chapter one waits: the burnt mill at Uxkhal."
+    } else if stage == 1 {
+        chapter.text = "Chapter one is closed. The banner is a torn cloth in Berengar's pack."
+    } else if stage == 2 {
+        chapter.text = "Chapter two is closed. The company carries its own banner again."
+    } else if ending == 1 {
+        chapter.text = "The tale is told: the banner is mended and the oath kept."
+    } else {
+        chapter.text = "The tale is told: the banner is sold and the name carried alone."
+    }
+
+    // One row for each chapter, with the choice that was made there.
+    let one = journal_rows[0]
+    let two = journal_rows[1]
+    let three = journal_rows[2]
+    let captain = journal_rows[3]
+    if spared == 1 {
+        one.text = "Chapter one: the village spared, the widow paid, Uxkhal's bread yours."
+    } else if burnt == 1 {
+        one.text = "Chapter one: the mill burnt, the purse taken, Uxkhal's curse yours."
+    } else {
+        one.text = "Chapter one: not played yet."
+    }
+    if bought == 1 {
+        two.text = "Chapter two: the banner bought back with the company's silver."
+    } else if night == 1 {
+        two.text = "Chapter two: the banner lifted at night, no blood and a pay chest."
+    } else {
+        two.text = "Chapter two: not played yet."
+    }
+    if ending == 1 {
+        three.text = "Chapter three: the banner mended in gold thread."
+    } else if ending == 2 {
+        three.text = "Chapter three: the banner sold on the block in Praven."
+    } else {
+        three.text = "Chapter three: not played yet."
+    }
+    if joined == 1 {
+        captain.text = "Berengar rides in the company's ranks again."
+    } else if met == 1 {
+        captain.text = "Berengar waits in the taverns, keeping the torn banner."
+    } else {
+        captain.text = "Berengar is a name the company has not heard yet."
+    }
+
+    // The next goal follows the same flags: talk, then rank, then council.
+    let goal = journal_goal
+    if met == 0 {
+        goal.text = "Next goal: talk to a tavern keeper in a town and sit down with Berengar."
+    } else if stage == CHAPTERS {
+        goal.text = "Next goal: none. The Broken Banner has found its ending."
+    } else if rank_ok() == 0 {
+        goal.text = "Next goal: raise the company's rank; Berengar waits for a name worth fearing."
+    } else {
+        goal.text = "Next goal: hold council over the banner in its camp (the town menu) and open the next chapter."
+    }
+
+    let foot = journal_foot
+    foot.text = "Renown {company.renown}   morale {company.morale}   rank {company.rank()}/{company.MAX_RANK}   day {company.day}"
+}
+
+screen sty_journal {
+    on load {
+        let bg = ui.panel(0.10, 0.04, 0.90, 0.72)
+        bg.color = #14100B
+        bg.alpha = 235
+        let face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.sty_old_captain)
+        face.size = (0.34, 0.34)
+        face.position = (0.04, 0.06)
+        let title = ui.text("The Broken Banner - the company's journal")
+        title.position = (0.40, 0.68)
+        journal_chapter = ui.text("")
+        journal_chapter.position = (0.40, 0.62)
+        for i in 0..4 {
+            journal_rows[i] = ui.text("")
+            journal_rows[i].position = (0.40, 0.55 - i * 0.06)
+        }
+        journal_goal = ui.text("")
+        journal_goal.position = (0.40, 0.26)
+        journal_foot = ui.text("")
+        journal_foot.position = (0.40, 0.16)
+        journal_close = ui.button("Close")
+        journal_close.position = (0.74, 0.07)
+        show_journal()
+    }
+    on event_state_change(o) {
+        if o == journal_close {
+            presentation.duration = 0
+        }
+    }
+}
+
+// Esc while the journal is up closes it instead of opening the game's pause menu (the kit's escape trigger
+// fires only while its `when` holds, otherwise Esc stays the game's).
+on mission.escape_pressed when game.is_presentation_active(sty_journal) {
+    presentation.duration = 0
+}
+
+// numpad_9 in a scene: the journal. The screen fills itself in `on load` (show_journal), so the press only
+// opens it - the same shape as the calculator and the sheet.
+while key.pressed(numpad_9) {
+    sty_journal.start()
+}
+
+// A small nudge for a player who has never met the captain: once, when the company has been founded.
+on game.start {
+    if camp == 0 {
+        display.message("A free company needs a banner and a story. Ask about old Berengar in a tavern (the story journal is numpad_9 in a scene).")
+    }
+}

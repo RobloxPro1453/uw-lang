@@ -1,0 +1,526 @@
+// features/training.uw — the training ground of the Free Company: a five-gate flag course, an archery
+// drill, medals that feed the company's renown, morale and purse, and a ledger of the best times.
+//
+// How the player reaches it:
+//   * on the map: Camp (the kit's menu) → "Hold a drill on the training ground" → this file's menu, whose
+//     option marches the company to Praven's drill field (mission_template.town_center, scene.town_6_center);
+//   * in a scene: numpad_4 lays five flags 30 m apart ahead of the player and starts the clock. The run
+//     has 120 seconds (the kit's `after` drops a slower one); pass the flags in order;
+//   * numpad_5 opens the ledger: the five best times of each drill, the medals won, a Reset button and
+//     the button that lays the four straw butts and starts the archery drill;
+//   * the Tournament Master of Praven (troop.town_6_arena_master) answers a question about the ground;
+//   * while a run is active a HUD line and a countdown bar show how the run is going.
+// No training word in the language: positions and the kit's prop words, lists, the mission clock, a
+// screen, a menu, an extended menu, the company's own functions (company.add_renown, company.earn).
+
+const GATES = 5                 // flags of the course
+const GAP = 3000                // centimetres between two flags: 30 m (the kit counts centimetres)
+const COURSE_LIMIT = 120        // seconds a run of the course may take
+const COURSE_GOLD = 45          // a run this fast earns the gold medal
+const COURSE_SILVER = 60
+const COURSE_BRONZE = 80
+const BUTTS = 4                 // straw targets of the archery drill
+const BUTT_GAP = 1500           // 15 m between the butts
+const SHOOT_LIMIT = 90          // seconds the archery drill may take
+const SHOOT_GOLD = 30
+const SHOOT_SILVER = 45
+const SHOOT_BRONZE = 60
+const AWAY = 2500               // squared metres: walking further than 50 m from the butts ends the drill
+const BEST = 5                  // how many times the ledger keeps per drill
+
+// The butts are the kit's own archery target with the flags a hit needs: movable, destructible and with
+// a hit point bar (the same shape as the tree of examples/alex/features/tree.uw).
+new scene_prop trn_butt like archery_target_with_hit_a {
+  scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar]
+}
+
+var troop.trn_drills             // drills that man finished (an object field: saved with the game)
+var active = 0                  // 0 no drill, 1 the flag course, 2 the archery drill
+var next = 0                    // the flag the runner is heading for (0 .. GATES)
+var hits = 0                    // butts knocked down so far
+var started = 0                 // mission.time when the run began
+var deadline = 0                // mission.time the run is over
+var home_x = 0                  // where the butts were laid (metres)
+var home_y = 0
+var gate_x: list[5]             // the five flags (metres)
+var gate_y: list[5]
+var best: list[5]               // the five best course times in seconds; 0 = no time yet
+var shot_best: list[5]          // the same for the archery drill
+var rows: list[5] of ui         // one ledger line per best course time
+var shot_rows: list[5] of ui
+var medals_gold = 0             // medals won, all time (the screen's Reset clears them)
+var medals_silver = 0
+var medals_bronze = 0
+var runs = 0                    // finished runs of either drill
+var broken = 0                  // runs that ran out of time or were abandoned
+var last_report = 0             // runs at the last daily report
+var board_title: ui
+var medal_line: ui
+var foot_line: ui
+var reset_button: ui
+var shoot_button: ui
+var close_button: ui
+
+// Which medal a course time deserves: 3 gold, 2 silver, 1 bronze, 0 none (0 is no run at all).
+fn medal_of(t) {
+    if t <= 0 {
+        return 0
+    }
+    if t <= COURSE_GOLD {
+        return 3
+    } else if t <= COURSE_SILVER {
+        return 2
+    } else if t <= COURSE_BRONZE {
+        return 1
+    }
+    return 0
+}
+
+// The same for the archery drill, which is shorter.
+fn shot_medal_of(t) {
+    if t <= 0 {
+        return 0
+    }
+    if t <= SHOOT_GOLD {
+        return 3
+    } else if t <= SHOOT_SILVER {
+        return 2
+    } else if t <= SHOOT_BRONZE {
+        return 1
+    }
+    return 0
+}
+
+// Keep the five best times, smallest first: carry the beaten time down the list (race.uw's insertion).
+fn add_time(t) {
+    let carry = t
+    let placed = 0
+    for i in 0..5 {
+        if placed == 0 and (best[i] == 0 or carry < best[i]) {
+            let beaten = best[i]
+            best[i] = carry
+            carry = beaten
+            if carry == 0 {
+                placed = 1
+            }
+        }
+    }
+}
+
+fn add_shot(t) {
+    let carry = t
+    let placed = 0
+    for i in 0..5 {
+        if placed == 0 and (shot_best[i] == 0 or carry < shot_best[i]) {
+            let beaten = shot_best[i]
+            shot_best[i] = carry
+            carry = beaten
+            if carry == 0 {
+                placed = 1
+            }
+        }
+    }
+}
+
+// The ledger's three counters. A medal is worth a line in the company's history, not only a number.
+fn note_medal(m) {
+    if m == 3 {
+        medals_gold += 1
+    } else if m == 2 {
+        medals_silver += 1
+    } else if m == 1 {
+        medals_bronze += 1
+    }
+}
+
+// What a good course does for the company: renown in the taverns, morale in the ranks, money from the
+// town's notables who bet on the company's men.
+fn reward(m) {
+    if m == 3 {
+        company.add_renown(30)
+        company.add_morale(8)
+        company.earn(300)
+        display.message("Gold on the course. The company's name is on every tongue: +30 renown, +8 morale, 300 denars.")
+    } else if m == 2 {
+        company.add_renown(18)
+        company.add_morale(5)
+        company.earn(150)
+        display.message("Silver on the course: +18 renown, +5 morale, 150 denars.")
+    } else if m == 1 {
+        company.add_renown(8)
+        company.add_morale(3)
+        company.earn(75)
+        display.message("Bronze on the course: +8 renown, +3 morale, 75 denars.")
+    } else {
+        company.add_renown(2)
+        company.add_morale(1)
+        display.message("No medal this time, but the men learned the ground: +2 renown, +1 morale.")
+    }
+}
+
+// The archery drill pays a little less: it is a drill, not a feat.
+fn reward_shot(m) {
+    if m == 3 {
+        company.add_renown(20)
+        company.add_morale(6)
+        company.earn(200)
+        display.message("Every butt down, gold on the butts: +20 renown, +6 morale, 200 denars.")
+    } else if m == 2 {
+        company.add_renown(12)
+        company.add_morale(4)
+        company.earn(100)
+        display.message("Silver on the butts: +12 renown, +4 morale, 100 denars.")
+    } else if m == 1 {
+        company.add_renown(6)
+        company.add_morale(2)
+        company.earn(50)
+        display.message("Bronze on the butts: +6 renown, +2 morale, 50 denars.")
+    } else {
+        company.add_morale(1)
+        display.message("Slow, but every arrow was loosed: +1 morale.")
+    }
+}
+
+// Five flags straight ahead of the player, one every 30 m. `pos.move_y` walks the position forward, so
+// the loop plants the whole course in a line (race.uw does the same with three flags).
+fn lay_course() {
+    let p = player.agent.position
+    for k in 0..GATES {
+        pos.move_y(p, GAP)
+        pos.z_to_ground_level = p
+        pos.spawn = p
+        prop.spawn(scene_prop.headquarters_flag_swadian)
+        gate_x[k] = p.x
+        gate_y[k] = p.y
+    }
+}
+
+fn lay_butts() {
+    let p = player.agent.position
+    home_x = p.x
+    home_y = p.y
+    for k in 0..BUTTS {
+        pos.move_y(p, BUTT_GAP)
+        pos.z_to_ground_level = p
+        pos.spawn = p
+        prop.spawn(scene_prop.trn_butt)
+    }
+}
+
+fn start_course() {
+    if active == 1 {
+        display.message("You are already on the course: flag {next} of {GATES}, {deadline - mission.time} seconds left.")
+    } else if active == 2 {
+        display.message("Finish the butts first: {hits} of {BUTTS} down.")
+    } else {
+        lay_course()
+        active = 1
+        next = 0
+        hits = 0
+        started = mission.time
+        deadline = started + COURSE_LIMIT
+        display.message("Five flags, 30 m apart, {COURSE_LIMIT} seconds. Pass them in order — run!")
+        after 120 seconds as trn_timeout {
+            if active == 1 {
+                active = 0
+                broken += 1
+                company.add_morale(-2)
+                display.message("The {COURSE_LIMIT} seconds are gone and the last flag still stands. That run does not count.")
+            }
+        }
+    }
+}
+
+fn start_shoot() {
+    if active != 0 {
+        display.message("A drill is already running. Finish it, or walk away from it.")
+    } else {
+        lay_butts()
+        active = 2
+        hits = 0
+        next = 0
+        started = mission.time
+        deadline = started + SHOOT_LIMIT
+        display.message("Four butts, 15 m apart. Put an arrow in every one within {SHOOT_LIMIT} seconds.")
+        after 90 seconds as trn_shot_timeout {
+            if active == 2 {
+                active = 0
+                broken += 1
+                company.add_morale(-1)
+                display.message("Time on the butts: {hits} of {BUTTS} down. That run does not count.")
+            }
+        }
+    }
+}
+
+// A finished course: the clock stops, the time goes into the ledger and the medal pays the company.
+fn finish_course() {
+    let t = mission.time - started
+    active = 0
+    cancel trn_timeout
+    runs += 1
+    troop.player.trn_drills += 1
+    add_time(t)
+    let m = medal_of(t)
+    note_medal(m)
+    display.message("Five flags in {t} seconds!")
+    reward(m)
+}
+
+fn finish_shoot() {
+    let t = mission.time - started
+    active = 0
+    cancel trn_shot_timeout
+    runs += 1
+    troop.player.trn_drills += 1
+    add_shot(t)
+    let m = shot_medal_of(t)
+    note_medal(m)
+    display.message("Every butt down in {t} seconds!")
+    reward_shot(m)
+}
+
+// Walking away from a drill ends it: no time, no medal, and the men grumble.
+fn abandon() {
+    if active == 1 {
+        cancel trn_timeout
+        display.message("You left the course. No time goes into the ledger.")
+    } else if active == 2 {
+        cancel trn_shot_timeout
+        display.message("You left the butts. No time goes into the ledger.")
+    }
+    active = 0
+    broken += 1
+    company.add_morale(-1)
+}
+
+// One ledger line: the place, the time and the medal the time earned.
+fn show_row(i) {
+    let r = rows[i]
+    let t = best[i]
+    if t == 0 {
+        r.text = "{i + 1}.  no run yet"
+    } else if medal_of(t) == 3 {
+        r.text = "{i + 1}.  {t} s   gold"
+    } else if medal_of(t) == 2 {
+        r.text = "{i + 1}.  {t} s   silver"
+    } else if medal_of(t) == 1 {
+        r.text = "{i + 1}.  {t} s   bronze"
+    } else {
+        r.text = "{i + 1}.  {t} s"
+    }
+}
+
+fn show_shot_row(i) {
+    let r = shot_rows[i]
+    let t = shot_best[i]
+    if t == 0 {
+        r.text = "{i + 1}.  no run yet"
+    } else if shot_medal_of(t) == 3 {
+        r.text = "{i + 1}.  {t} s   gold"
+    } else if shot_medal_of(t) == 2 {
+        r.text = "{i + 1}.  {t} s   silver"
+    } else if shot_medal_of(t) == 1 {
+        r.text = "{i + 1}.  {t} s   bronze"
+    } else {
+        r.text = "{i + 1}.  {t} s"
+    }
+}
+
+// Refill the whole screen: the ten lines, the medal count and the footer. Called once at load and again
+// after a Reset, so the screen never shows a stale ledger.
+fn refresh() {
+    for i in 0..5 {
+        show_row(i)
+        show_shot_row(i)
+    }
+    medal_line.text = "Medals won: {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze"
+    foot_line.text = "Runs finished {runs}   dropped {broken}   drills of {player.name}: {troop.player.trn_drills}"
+}
+
+fn reset_records() {
+    for i in 0..5 {
+        best[i] = 0
+        shot_best[i] = 0
+    }
+    medals_gold = 0
+    medals_silver = 0
+    medals_bronze = 0
+    display.message("The ledger is wiped clean: no times, no medals. The ground remembers nothing.")
+}
+
+// The training ground in the field: numpad_4 starts the course, numpad_5 opens the ledger.
+// `while key.pressed` is the kit's `key_is_down` test once per frame (race.uw, notes.uw).
+while key.pressed(numpad_4) {
+    start_course()
+}
+
+while key.pressed(numpad_5) {
+    if game.is_presentation_active(trn_board) == 0 {
+        trn_board.start()
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(trn_board) {
+    presentation.duration = 0
+}
+
+// A drill belongs to the field it was laid on: a new scene starts clean (no stale HUD timer).
+on mission.before_mission_start {
+    active = 0
+}
+
+// The course itself: the runner is within 3 m of the flag he is heading for (race.uw's squared distance).
+while active == 1 {
+    let q = player.agent.position
+    let dx = q.x - gate_x[next]
+    let dy = q.y - gate_y[next]
+    if dx * dx + dy * dy < 9 {
+        next += 1
+        if next >= GATES {
+            finish_course()
+        } else {
+            display.message("Flag {next} of {GATES} passed — {deadline - mission.time} seconds left.")
+        }
+    }
+}
+
+// The archery drill: an arrow in the butt is the prop's own `hit` event, so the loop here only watches
+// the shooter. Wandering off the butts ends the drill instead of leaving a timer running for ever.
+while active == 2 {
+    let q = player.agent.position
+    let dx = q.x - home_x
+    let dy = q.y - home_y
+    if dx * dx + dy * dy > AWAY {
+        abandon()
+    }
+}
+
+// A butt is a target: plenty of hit points, so it stays up through the drill.
+on scene_prop.trn_butt.init(p: prop) {
+    p.hit_points = 400
+}
+
+// Every arrow that finds a butt counts; the last one stops the clock.
+on scene_prop.trn_butt.hit(p: prop) {
+    if active == 2 {
+        hits += 1
+        if hits >= BUTTS {
+            finish_shoot()
+        } else {
+            display.message("Hit! {hits} of {BUTTS} butts down, {deadline - mission.time} seconds left.")
+        }
+    }
+}
+
+// The ledger screen: two columns of five times, the medals, and the buttons (calc.uw's parts).
+screen trn_board {
+    on load {
+        let bg = ui.panel(0.08, 0.05, 0.92, 0.72)
+        bg.color = #14181C
+        bg.alpha = 235
+        board_title = ui.text("Free Company training ground")
+        board_title.position = (0.12, 0.66)
+        board_title.color = #E8D9A0
+        medal_line = ui.text("")
+        medal_line.position = (0.12, 0.61)
+        medal_line.color = #9FB4C7
+        let left_head = ui.text("The flag course")
+        left_head.position = (0.12, 0.55)
+        left_head.color = #C8B78A
+        let right_head = ui.text("The archery drill")
+        right_head.position = (0.56, 0.55)
+        right_head.color = #C8B78A
+        for i in 0..5 {
+            rows[i] = ui.text("")
+            rows[i].position = (0.12, 0.48 - i * 0.06)
+            shot_rows[i] = ui.text("")
+            shot_rows[i].position = (0.56, 0.48 - i * 0.06)
+        }
+        foot_line = ui.text("")
+        foot_line.position = (0.12, 0.14)
+        foot_line.color = #7E8C99
+        shoot_button = ui.button("Archery drill")
+        shoot_button.position = (0.12, 0.07)
+        reset_button = ui.button("Reset the records")
+        reset_button.position = (0.42, 0.07)
+        close_button = ui.button("Close")
+        close_button.position = (0.74, 0.07)
+        refresh()
+    }
+    on event_state_change(o) {
+        if o == close_button {
+            presentation.duration = 0
+        } else if o == reset_button {
+            reset_records()
+            refresh()
+        } else if o == shoot_button {
+            start_shoot()
+            presentation.duration = 0
+        }
+    }
+}
+
+// The kit's camp menu gets one more option: the road to the drill field.
+extend menu.camp {
+    option to_drill_ground "Hold a drill on the training ground" {
+        drill_ground.jump()
+    }
+}
+
+// Our own menu: the map-side face of the training ground. The records are here, the drills themselves
+// need a field, so the first option marches the company into Praven's streets.
+menu drill_ground {
+    text = "The training ground: stakes for the flag course, straw for the butts. Runs finished {runs}; medals {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze. Numpad four starts a course on the field, numpad five shows the ledger."
+    option march "March the company to the drill field in Praven" {
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    }
+    option back "Back to the camp" {
+        screen.return()
+    }
+}
+
+// The Tournament Master of Praven knows the ground. His dialog state is the kit's own list of player
+// lines, so the question joins it without touching the arena's lines.
+reply arena_master_talk -> arena_master_pre_talk "About the training ground outside the walls..." {
+    display.message("The master spits. 'Flags for the course, straw for the butts. Numpad four on the field, numpad five for the ledger.'")
+}
+reply arena_master_talk -> arena_master_pre_talk "How has my company drilled?" when runs > 0 {
+    display.message("'Finishing {runs} runs is more than most lords manage.' Medals: {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze.")
+}
+
+// The clock on the HUD: a line per frame while a run is active (cinema.uw's ui.text, holes refilled).
+ui.text trn_timer {
+    label = "Gates {next} of 5   Butts {hits} of 4   Time left {deadline - mission.time} s"
+    position = bottom_center
+    color = #E8D9A0
+    visible = active != 0
+}
+
+// The same run as a bar: it empties as the seconds go.
+ui.bar trn_clock_bar {
+    label = "Drill time"
+    value = deadline - mission.time
+    max = 120
+    position = bottom_left
+    color = #3FA34D
+    visible = active != 0
+}
+
+// A new game starts with a bow in the company's kit: the archery drill needs one.
+on game.start {
+    player.add_item(item.hunting_bow)
+    player.add_item(item.arrows)
+    player.equip_items()
+}
+
+// Once a day the company hears how the drilling went (map time only: `every` runs on the game clock).
+every 1 day {
+    if runs > last_report {
+        display.message("Yesterday on the training ground: {runs - last_report} run(s) finished. The men walk taller.")
+        company.add_morale(1)
+        last_report = runs
+    }
+}

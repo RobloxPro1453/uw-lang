@@ -1,0 +1,340 @@
+// Free Company of Calradia — the camp (features/camp.uw).
+//
+// What the player gets:
+//
+//   * The campaign map's own "Camp" menu (the kit's menu.camp) grows these options:
+//       - hold a feast for the men: costs FEAST_COST denars out of the company purse, lifts morale and
+//         buys FEAST_MEMORY days of good spirit;
+//       - drill the men: a promise that comes due one day later (`after 1 day as drill`), paying renown
+//         and costing a little morale;
+//       - call the drill off before it comes due (`cancel drill`);
+//       - throw dice with the men: opens the `camp_dice` screen (bet 10 / 50 / 100, two dice against the
+//         men's two, a streak kept across throws);
+//       - hear the men's tales: one random story from a companion by the fire;
+//       - ask about the camp: the camp's books in two short lines.
+//   * In a scene numpad_8 lights the camp fire (a `new` scene prop copied from the kit's fireplace) and
+//     opens the same dice screen, so the game is reachable wherever the company stops.
+//   * `every 1 day`: the men count the days since the last feast (`days_dry`). Once that passes
+//     FEAST_MEMORY their spirit slips by SLIP_MORALE every day until the next feast.
+//   * A small HUD bar shows the company's morale only when it is close to mutiny, and a note asks for a
+//     feast once the men have waited too long.
+//   * Talking to a companion (`member_talk`) offers one more line: a tale of the road.
+//
+// There is no camp word in the language, and no engine word is invented here. The company is reached only
+// through features/core/company.uw (`company.add_renown`, `add_morale`, `earn`, `pay`, `rank`, and its
+// variables `company.renown` / `company.morale`). Everything else is the kit's own: display.message,
+// math.random_in_range, player.gold, the party's companion stacks, the position and prop words, and the
+// campaign clock (`every 1 day`, `after 1 day`). The camp keeps its own day counter because
+// `company.day` belongs to the core's own daily block.
+
+const FEAST_COST = 60            // denars for bread, mutton and wine for the whole company
+const FEAST_MORALE = 15          // what one good feast is worth to the men
+const FEAST_MEMORY = 5           // days the men remember a feast before discipline starts to slip
+const SLIP_MORALE = 2            // morale lost on every day past FEAST_MEMORY without a feast
+const DRILL_RENOWN = 25          // renown for a full day of drill
+const DRILL_MORALE = 5           // the men hate drill more than battle
+const BET_SMALL = 10             // the three stakes of the dice game
+const BET_MEDIUM = 50
+const BET_LARGE = 100
+const STREAK_LIFT = 3            // wins in a row that put the men in a good mood
+const STREAK_MORALE = 2          // what that mood is worth
+
+// The camp's own books (feature variables live in the save).
+var camp_day = 0                 // days the company has been in the field, counted by this file
+var days_dry = 0                 // days since the last feast (0 right after one)
+var drilling = 0                 // 1 while a drill is promised and has not come due
+var fire_lit = 0                 // 1 once this scene's camp fire is up
+var streak = 0 in 0..99          // dice wins in a row, and the best run so far
+var best_streak = 0 in 0..99
+var throws_won = 0               // every throw of the dice ever played
+var throws_lost = 0
+var last_bet = BET_SMALL         // the stake of the last throw ("throw again" repeats it)
+var last_ours = 0                // our last throw and the men's, as the two dice fell
+var last_theirs = 0
+
+// The parts of the dice screen (they exist only while the screen is up).
+var bg_panel: ui
+var title_line: ui
+var roll_line: ui
+var book_line: ui
+var bet_btn: list[3] of ui
+var again_btn: ui
+var close_btn: ui
+
+// Two dice each, rolled with the kit's random word and added up by plain arithmetic.
+fn throw_two() {
+    let a = math.random_in_range(1, 6)
+    let b = math.random_in_range(1, 6)
+    return a + b
+}
+
+// The stake behind button i of the screen (0, 1, 2 -> 10, 50, 100 denars).
+fn bet_of(i) {
+    if i == 0 {
+        return BET_SMALL
+    } else if i == 1 {
+        return BET_MEDIUM
+    }
+    return BET_LARGE
+}
+
+// How many of the men are companions (a hero travelling with the player, not a common soldier).
+fn companions() {
+    let n = 0
+    for t in troop where t.occupation == slto.player_companion {
+        n += 1
+    }
+    return n
+}
+
+// One story of the road, told by a named man. The number the kit rolls picks the story.
+fn tale_of(t: troop) {
+    let i = math.random_in_range(1, 6)
+    if i == 1 {
+        display.message("{t.name} tells of the bridge at Uxkhal: twelve men, one cart and a very angry goose.")
+    } else if i == 2 {
+        display.message("{t.name} swears he once outran a Khergit horse. Nobody believes him, but the wine is good.")
+    } else if i == 3 {
+        display.message("{t.name} remembers a siege where the company ate nothing but turnips for nine days.")
+    } else if i == 4 {
+        display.message("{t.name} tells how the old captain paid a whole contract in buttons and one mule.")
+    } else if i == 5 {
+        display.message("{t.name} sings the marching song of the company badly, and every man joins in.")
+    } else {
+        display.message("{t.name} says nothing for a while, then tells the tale of the man who left.")
+    }
+}
+
+// Hear the tales: pick one of the companions at random; alone, the player tells his own.
+fn hear_tales() {
+    let n = player.num_companion_stacks
+    if n > 0 {
+        let t = player.stack_get_troop_id(math.random_in_range(0, n - 1))
+        tale_of(t)
+    } else {
+        tale_of(troop.player)
+    }
+}
+
+// What the men would tell you if you asked: the camp's books in two lines.
+fn report() {
+    let heroes = companions()
+    let r = company.rank()
+    display.message("Day {camp_day} in the field, {days_dry} of them thirsty. Purse {player.gold}, morale {company.morale}.")
+    display.message("{heroes} companions share the fire; the company stands at rank {r}.")
+}
+
+// The screen's two lines of text: the last throw in words and the books behind it.
+fn show_dice() {
+    if last_ours == 0 {
+        roll_line.text = "Two dice against the men's two. Pick a stake."
+    } else if last_ours > last_theirs {
+        roll_line.text = "You threw {last_ours}; the men threw {last_theirs}. Your throw stands."
+    } else if last_ours < last_theirs {
+        roll_line.text = "You threw {last_ours}; the men threw {last_theirs}. Theirs was better."
+    } else {
+        roll_line.text = "Both threw {last_ours}. The stakes go back to the purses."
+    }
+    book_line.text = "Purse {player.gold}. Streak {streak}, best {best_streak}. Won {throws_won}, lost {throws_lost}."
+}
+
+// One throw of the dice for a stake: higher total takes the stake, a draw returns it. The kit's gold
+// words go through the company book, so a gain shows up in the company's earnings like any other.
+fn play(bet) {
+    if player.gold < bet {
+        display.message("Your purse holds {player.gold} denars: not enough for a stake of {bet}.")
+        return
+    }
+    last_bet = bet
+    last_ours = throw_two()
+    last_theirs = throw_two()
+    if last_ours > last_theirs {
+        streak += 1
+        throws_won += 1
+        if streak > best_streak {
+            best_streak = streak
+        }
+        company.earn(bet)
+        display.message("You throw {last_ours} to the men's {last_theirs}: {bet} denars to you. Streak {streak}.")
+        if streak == STREAK_LIFT {
+            company.add_morale(STREAK_MORALE)
+            display.message("Three in a row! The men roar and the wine comes out. Morale {company.morale}.")
+        }
+    } else if last_ours < last_theirs {
+        streak = 0
+        throws_lost += 1
+        company.pay(bet)
+        display.message("The men throw {last_theirs} to your {last_ours}: {bet} denars gone.")
+    } else {
+        display.message("Both throw {last_ours}: the stake goes back, nobody wins.")
+    }
+    show_dice()
+}
+
+// A feast: the purse pays, the men remember. The daily block below reads `days_dry` back down to 0.
+fn feast() {
+    if company.pay(FEAST_COST) == 0 {
+        display.message("The purse cannot cover a feast: {FEAST_COST} denars are needed.")
+        return
+    }
+    company.add_morale(FEAST_MORALE)
+    days_dry = 0
+    let heroes = companions()
+    display.message("Bread, mutton and wine for every man: morale {company.morale}.")
+    if heroes > 0 {
+        display.message("The {heroes} companions drink your health; the songs go on past midnight.")
+    }
+}
+
+// Drilling is a promise: it comes due one day later and can be called off meanwhile. The men learn
+// something from it, and they grumble about it.
+fn start_drill() {
+    drilling = 1
+    display.message("You set the men to the drill ground. The work will show tomorrow.")
+    after 1 day as drill {
+        drilling = 0
+        company.add_renown(DRILL_RENOWN)
+        company.add_morale(-DRILL_MORALE)
+        display.message("The drill is done: the men are sharper and wearier. Morale {company.morale}.")
+    }
+}
+
+// The other half of the promise: the pending drill will not run.
+fn call_off_drill() {
+    cancel drill
+    drilling = 0
+    display.message("You call the drill off. The men scatter, relieved.")
+}
+
+// A day in the field. A feast buys FEAST_MEMORY days of good spirit; past that, discipline slips a
+// little every day, and only the next feast stops it.
+every 1 day {
+    camp_day += 1
+    days_dry += 1
+    if days_dry > FEAST_MEMORY {
+        company.add_morale(-SLIP_MORALE)
+        if days_dry == FEAST_MEMORY + 1 {
+            display.message("It has been {days_dry} days since the last feast: the men start to grumble (morale {company.morale}).")
+        }
+    }
+}
+
+// The dice game. Three stakes, one "throw again" (same stake) and a way out; Esc works too.
+screen camp_dice {
+    on load {
+        bg_panel = ui.panel(0.22, 0.10, 0.78, 0.66)
+        bg_panel.color = #16110C
+        bg_panel.alpha = 235
+        title_line = ui.text("Dice by the fire")
+        title_line.position = (0.36, 0.58)
+        roll_line = ui.text("")
+        roll_line.position = (0.26, 0.49)
+        book_line = ui.text("")
+        book_line.position = (0.26, 0.43)
+        bet_btn[0] = ui.button("Bet 10 denars")
+        bet_btn[1] = ui.button("Bet 50 denars")
+        bet_btn[2] = ui.button("Bet 100 denars")
+        for i in 0..3 {
+            bet_btn[i].position = (0.26 + i * 0.17, 0.30)
+        }
+        again_btn = ui.button("Throw again")
+        again_btn.position = (0.26, 0.18)
+        close_btn = ui.button("Enough for tonight")
+        close_btn.position = (0.52, 0.18)
+        show_dice()
+    }
+    on event_state_change(o) {
+        if o == close_btn {
+            presentation.duration = 0
+        } else if o == again_btn {
+            play(last_bet)
+        } else {
+            for i in 0..3 {
+                if o == bet_btn[i] {
+                    play(bet_of(i))
+                }
+            }
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(camp_dice) {
+    presentation.duration = 0
+}
+
+// In a scene: numpad_8 lights the fire (once per scene) and opens the dice screen where the player stands.
+while key.pressed(numpad_8) and not game.is_presentation_active(camp_dice) {
+    if fire_lit == 0 {
+        let p = player.agent.position
+        pos.move_y(p, 250)                  // two and a half metres ahead (the kit counts centimetres)
+        pos.z_to_ground_level = p
+        pos.spawn = p
+        prop.spawn(scene_prop.cmp_campfire)
+        fire_lit = 1
+    }
+    camp_dice.start()
+}
+
+// The camp fire itself: the kit's fireplace with the fire and light flags, movable so it can be put
+// down wherever the company stops.
+new scene_prop cmp_campfire like fireplace_c {
+    scene_prop_flags [sokf_moveable, sokf_add_fire, sokf_add_light]
+}
+
+on scene_prop.cmp_campfire.init(p: prop) {
+    display.message("The kindling catches. The men close in around the fire.")
+}
+
+// A new scene starts with no fire of ours.
+on mission.before_mission_start {
+    fire_lit = 0
+}
+
+// The kit's camp menu grows the camp's own life. The options appear in this order at the end of it.
+extend menu.camp {
+    option feast "Hold a feast for the men ({FEAST_COST} denars)" when player.gold >= FEAST_COST {
+        feast()
+    }
+    option feast_poor "Hold a feast for the men ({FEAST_COST} denars)" when player.gold < FEAST_COST {
+        display.message("A feast for the whole company costs {FEAST_COST} denars; the purse holds {player.gold}.")
+    }
+    option drill "Drill the men (a full day, then renown)" when drilling == 0 {
+        start_drill()
+    }
+    option call_off "Call the drill off" when drilling == 1 {
+        call_off_drill()
+    }
+    option dice "Throw dice with the men" {
+        camp_dice.start()
+    }
+    option tales "Hear the men's tales by the fire" {
+        hear_tales()
+    }
+    option report "Ask about the camp" {
+        report()
+    }
+}
+
+// The camp's mood on the HUD: the bar shows only when the men are close to breaking, the note only once
+// they have waited too long for a feast.
+ui.bar camp_morale_bar {
+    value     = company.morale
+    max       = 100
+    position  = bottom_left
+    size      = (210, 13)
+    color     = #C9A227
+    label     = "Company morale: {company.morale}"
+    visible   = company.morale < 30
+}
+
+ui.text camp_feast_note {
+    label     = "The men want a feast (see the Camp menu)"
+    position  = top_left
+    color     = #F2D338
+    visible   = days_dry > FEAST_MEMORY
+}
+
+// One more thing to say to a companion: a tale from the road, then the talk is over.
+reply member_talk -> close_window "Tell me a story of the road, friend." {
+    hear_tales()
+}

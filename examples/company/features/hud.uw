@@ -1,0 +1,404 @@
+// features/hud.uw — the company's face.
+//
+// "Free Company of Calradia" lives or dies by its name: a free company that nobody has heard of cannot ask a
+// lord's price, and men whose pay is late do not fight. This feature puts that name in front of the player.
+//
+// In every mission (the colours, drawn by the kit's HUD parts):
+//   - lower left:  a renown bar (0..1000) and a morale bar (0..100) with their numbers as labels,
+//   - over them:   the rank as a name ("Rabble" ... "Legend of Calradia"),
+//   - upper right: the day, the company's kills and how many are under the colours,
+//   - lower right: one line of note for the last key pressed (it clears itself),
+//   - centre:      a red warning while the men are close to mutiny.
+//   numpad_0 furls or raises all of it (`shown`, read by every part's `visible`).
+//
+// numpad_6 opens the Company Sheet, a screen with two pages:
+//   - statistics: battles won and lost, enemies struck down, contracts honoured, the book (earned/spent, the
+//     wage bill, the company's strength), the day, the fallen and the hours afield,
+//   - ranks: one row per rank (0..5): the name, the renown it needs and the wage a man it pays.
+// Esc closes it, and the two buttons (and the X) switch pages.
+//
+// On the campaign map the company is reached through the pay chest: an option added to the kit's camp menu
+// (numpad keys only work in missions, the map has no key events).
+//
+// What this file does NOT own: the numbers. features/core/company.uw keeps renown, morale, the book and the
+// rank; this feature only reads them (company.renown, company.rank(), company.wage()) and shows them, and
+// keeps two counters of its own (men who fell, seconds afield).
+//
+// Language: there is no `hud` and no `sheet` word in UW; this is written with the kit's HUD parts (ui.bar,
+// ui.text), a screen with panels/texts/buttons, key events, feature variables, lists, functions with returns
+// and typed parameters, for/where, every, while, after/cancel, a menu of our own, an extended kit menu, two
+// dialog lines, text interpolation, a kit script and a kit slot.
+
+// ---- numbers this feature is designed with -------------------------------------------------------------
+const RANK_STEP = 200        // renown for one rank (features/core/company.uw: renown / 200, capped at 5)
+const RENOWN_FULL = 1000     // the renown bar stops here: the last rank is 1000 (company.uw's own range)
+const MORALE_FULL = 100      // morale runs 0..100 in company.uw
+const LOW_MORALE = 25        // under this the men grumble: the HUD says so, red and in the middle
+const PAGE_STATS = 0         // the sheet's pages
+const PAGE_RANKS = 1
+const SHEET_ROWS = 6         // one body row per rank (the list below is written out: list[6])
+const BAR_SPAN = 0.66        // a sheet bar's width across the screen (screen units: x 0..1)
+const BAR_HEIGHT = 1.25      // and its height, in the plane's units (std/ui.uw draws 50 units a screen unit)
+const PLANE_UNITS = 50       // std/ui.uw's `mesh_white_plane`: 50 units a screen unit
+const NOTE_SPAN = 6          // seconds a note stays in the lower right corner
+const PAY_MORALE = 6         // morale a paid wage day buys (cheap next to a lost battle)
+const AFIELD_PER_MINUTE = 60 // afield counts seconds; the sheet shows whole minutes
+
+// ---- this feature's own state (not the company's) ------------------------------------------------------
+var shown = 1                // 1 while the HUD parts are drawn; numpad_0 flips it, every part reads it
+var page = 0                 // which page of the sheet is open (PAGE_STATS or PAGE_RANKS)
+var present = 0              // living allies in this scene, the hero included
+var fallen = 0               // men of the company who fell (counted from a mission event)
+var afield = 0               // seconds of mission time served (the rate in the continuous block below)
+var hud_pay_men = 0          // the pay chest's arithmetic: men under the colours ...
+var hud_pay_cost = 0         // ... and what one day of their wages costs
+
+// No fn may return text (only numbers), so the rank's name lives in a text variable that rank_name() sets.
+// Inferred from the literal, so the start value is written into the hidden troop at game start.
+var hud_rank_name = "Rabble"
+var hud_note = " "           // the corner note, a single space when there is nothing to say
+
+// The sheet's parts. A screen's own `let` names are gone when it closes, so the parts this feature writes to
+// from a function live in feature variables (the screen's list of rows too).
+var hud_sheet_bg: ui
+var hud_title: ui
+var hud_page_line: ui
+var hud_renown_label: ui
+var hud_morale_label: ui
+var hud_renown_fill: ui
+var hud_morale_fill: ui
+var hud_btn_stats: ui
+var hud_btn_ranks: ui
+var hud_close: ui
+var hud_rows: list[6] of ui
+
+// ---- functions -----------------------------------------------------------------------------------------
+
+// The rank as a name. company.rank() is 0..5 (renown / RANK_STEP, capped); every rank is a step of the ladder
+// the sheet's second page shows.
+fn rank_name(r) {
+    if r <= 0 {
+        hud_rank_name = "Rabble"
+    } else if r == 1 {
+        hud_rank_name = "Free Blades"
+    } else if r == 2 {
+        hud_rank_name = "Banded Company"
+    } else if r == 3 {
+        hud_rank_name = "Renowned Company"
+    } else if r == 4 {
+        hud_rank_name = "Famed Company"
+    } else {
+        hud_rank_name = "Legend of Calradia"
+    }
+}
+
+// The men under the colours: the party's size without prisoners (a typed parameter gives the party words).
+fn men(p: party) {
+    return p.size_wo_prisoners
+}
+
+// The company's fighting strength as the kit counts it. The script adds the answer to the party's own cache
+// slot as well as reg0; reading the slot after the call keeps the result out of a text's registers.
+fn strength(p: party) {
+    script.party_calculate_strength(p, 1)   // 1: the hero is not counted, only the men
+    return p.cached_strength
+}
+
+// 0..1 of `v` out of `full`, clamped (renown and morale cannot leave their bars).
+fn fraction(v, full) {
+    if full <= 0 {
+        return 0
+    }
+    let f = v / full
+    if f < 0 {
+        return 0
+    }
+    if f > 1 {
+        return 1
+    }
+    return f
+}
+
+// How many of the plane's units a bar's filled part is across.
+fn bar_units(v, full, span) {
+    return fraction(v, full) * span * PLANE_UNITS
+}
+
+// How many are with you right now (in a mission; on the map this stays where it was, harmlessly).
+fn count_present() {
+    present = 0
+    for a in agent where a.is_alive and a.is_ally and a.is_human {
+        present += 1
+    }
+}
+
+// The two bars: the fill's width is the value, and low morale turns the morale bar red.
+fn refresh_bars() {
+    hud_renown_fill.size = (bar_units(company.renown, RENOWN_FULL, BAR_SPAN), BAR_HEIGHT)
+    hud_morale_fill.size = (bar_units(company.morale, MORALE_FULL, BAR_SPAN), BAR_HEIGHT)
+    if company.morale < LOW_MORALE {
+        hud_morale_fill.color = #E03C31        // the men are one bad day from mutiny
+    } else {
+        hud_morale_fill.color = #3FA34D
+    }
+}
+
+// Page one of the sheet: the book. Six rows, each one line of the company's ledger.
+fn stats_page() {
+    let men_now = men(party.main_party)
+    let wage = company.wage()                  // 2 + rank, as company.uw pays it
+    let strength_now = strength(party.main_party)
+    hud_rows[0].text = "Battles won {company.battles_won}, lost {company.battles_lost}"
+    hud_rows[1].text = "Enemies struck down by your hand {company.kills}"
+    hud_rows[2].text = "Contracts honoured {company.contracts_done}"
+    hud_rows[3].text = "Earned {company.earned} denars, spent {company.spent}"
+    hud_rows[4].text = "{strength_now} of strength, {men_now} men at {wage} denars a day"
+    hud_rows[5].text = "Day {company.day}, {fallen} fallen, {afield / AFIELD_PER_MINUTE} minutes afield"
+}
+
+// Page two: the ladder of ranks. What each rank needs (renown) and what it gives (the name and the wage).
+// The rank held now is marked with a ">".
+fn ranks_page() {
+    for i in 0..SHEET_ROWS {
+        rank_name(i)
+        if i == company.rank() {
+            hud_rows[i].text = "> {hud_rank_name}: {i * RANK_STEP} renown, {2 + i} denars a man"
+        } else {
+            hud_rows[i].text = "  {hud_rank_name}: {i * RANK_STEP} renown, {2 + i} denars a man"
+        }
+    }
+    rank_name(company.rank())                  // the loop left the last row's name in the variable
+}
+
+// Everything on the sheet that changes: written once when it opens and again after every button.
+fn refresh_sheet() {
+    rank_name(company.rank())
+    count_present()
+    hud_page_line.text = "{hud_rank_name}, {present} at your shoulder - renown {company.renown} of {RENOWN_FULL}"
+    hud_renown_label.text = "Renown {company.renown} / {RENOWN_FULL}"
+    hud_morale_label.text = "Morale {company.morale} / {MORALE_FULL}"
+    refresh_bars()
+    if page == PAGE_RANKS {
+        ranks_page()
+    } else {
+        stats_page()
+    }
+}
+
+// ---- the mission clock: what only the game itself knows ------------------------------------------------
+
+// A new company starts as Rabble; the hidden troop of a text variable is born named "uwtext", so the HUD's
+// first frame should already know the rank's name.
+on game.start {
+    rank_name(company.rank())
+}
+
+// Once a second in a mission: the men around you and the rank's name can both change under the HUD.
+every 1 second {
+    count_present()
+    rank_name(company.rank())
+}
+
+// Time afield, in mission time (seconds of real time spent in scenes). The rate is only legal in a continuous
+// block; the sheet divides it down to minutes.
+while in mission {
+    afield += 1 per second
+}
+
+// A man of the company falls: the sheet's count of the fallen grows. Wounded men are counted too (the kit's
+// event fires for both), and the hero is not counted (is_non_player).
+on mission.agent_killed_or_wounded(down: agent) when down.is_ally and down.is_human and down.is_non_player {
+    fallen += 1
+}
+
+// ---- the colours: HUD parts ---------------------------------------------------------------------------
+// Positions are whole screen units: x 0..1000 across, y 0..750 up. A label with {…} in it is written again
+// every frame, so the values are always the ones the game holds right now.
+
+// Renown: the company's name, 0 at the bottom left. The bar's own label carries the number.
+ui.bar hud_renown {
+    value = company.renown
+    max = RENOWN_FULL
+    position = bottom_left
+    size = (220, 14)
+    color = #C8A24B
+    label = "Renown {company.renown}"
+    visible = shown == 1
+}
+
+// Morale: how willing the men are to stand. Sits above the renown bar.
+ui.bar hud_morale {
+    value = company.morale
+    max = MORALE_FULL
+    position = (20, 60)
+    size = (220, 14)
+    color = #3FA34D
+    label = "Morale {company.morale}"
+    visible = shown == 1
+}
+
+// The rank as a name, over both bars: the literal name, not the number.
+ui.text hud_rank {
+    label = "Rank: {hud_rank_name}"
+    position = (20, 108)
+    color = #E8D9A0
+    visible = shown == 1
+}
+
+// The upper right corner: the day, what the company has done and how many are under the colours.
+ui.text hud_dayline {
+    label = "Day {company.day} - {company.kills} kills - {present} under the colours"
+    position = top_right
+    color = #E8D9A0
+    visible = shown == 1
+}
+
+// Low morale is the one thing a company commander must not miss: red, in the middle, with the number.
+ui.text hud_warning {
+    label = "MORALE {company.morale}: THE MEN ARE GRUMBLING - PAY THEM"
+    position = center
+    color = #E03C31
+    font_size = 130%
+    visible = shown == 1 and company.morale < LOW_MORALE
+}
+
+// The last key pressed explains itself here for a few seconds (`hud_note` is emptied by the `after`).
+ui.text hud_note_line {
+    label = "{hud_note}"
+    position = bottom_right
+    color = #F08A24
+    visible = shown == 1
+}
+
+// ---- the Company Sheet (numpad_6) ---------------------------------------------------------------------
+// Screen units: x 0..1 across, y 0..0.75 up (std/ui.uw). Three bands: the two bars, the body's six rows,
+// the buttons along the bottom.
+
+screen company_sheet {
+    on load {
+        hud_sheet_bg = ui.panel(0.04, 0.04, 0.96, 0.71)
+        hud_sheet_bg.color = #14100C
+        hud_sheet_bg.alpha = 240
+
+        hud_title = ui.text("The Free Company of Calradia - the company sheet")
+        hud_title.position = (0.07, 0.665)
+
+        hud_page_line = ui.text("")
+        hud_page_line.position = (0.07, 0.625)
+        hud_page_line.color = #E8D9A0
+
+        // Renown and morale as bars drawn with panels: a dark track, and a coloured fill on top of it whose
+        // width refresh_bars() sets to the value.
+        hud_renown_label = ui.text("Renown")
+        hud_renown_label.position = (0.07, 0.585)
+        let renown_track = ui.panel(0.07, 0.550, 0.73, 0.575)
+        renown_track.color = #2A241C
+        let renown_fill = ui.panel(0.07, 0.550, 0.73, 0.575)
+        renown_fill.color = #C8A24B
+        hud_renown_fill = renown_fill
+
+        hud_morale_label = ui.text("Morale")
+        hud_morale_label.position = (0.07, 0.510)
+        let morale_track = ui.panel(0.07, 0.475, 0.73, 0.500)
+        morale_track.color = #2A241C
+        let morale_fill = ui.panel(0.07, 0.475, 0.73, 0.500)
+        morale_fill.color = #3FA34D
+        hud_morale_fill = morale_fill
+
+        // The body: six rows, one per line of the open page.
+        for i in 0..SHEET_ROWS {
+            hud_rows[i] = ui.text("")
+            hud_rows[i].position = (0.08, 0.425 - i * 0.048)
+        }
+
+        hud_btn_stats = ui.button("Statistics")
+        hud_btn_stats.position = (0.07, 0.085)
+        hud_btn_ranks = ui.button("Ranks")
+        hud_btn_ranks.position = (0.30, 0.085)
+        hud_close = ui.button("X")
+        hud_close.position = (0.90, 0.665)
+
+        page = PAGE_STATS
+        refresh_sheet()
+    }
+    on event_state_change(o) {
+        if o == hud_close {
+            presentation.duration = 0          // the kit closes the presentation
+        } else if o == hud_btn_stats {
+            page = PAGE_STATS
+            refresh_sheet()
+        } else if o == hud_btn_ranks {
+            page = PAGE_RANKS
+            refresh_sheet()
+        }
+    }
+}
+
+// ---- keys (mission dispatcher only: numpad keys cannot be read on the campaign map) -------------------
+
+// numpad_6: the sheet. It is not opened on top of itself.
+on key.pressed(numpad_6) {
+    if not game.is_presentation_active(company_sheet) {
+        cancel hud_note_off                   // the note has done its job, the sheet is open now
+        company_sheet.start()
+    }
+}
+
+// numpad_0: furl or raise the colours. The HUD's parts all read `shown`, so this one number hides them all.
+on key.pressed(numpad_0) {
+    if shown == 1 {
+        shown = 0
+        hud_note = "Colours furled - numpad_0 raises them again"
+    } else {
+        shown = 1
+        hud_note = "Colours raised: renown and morale are on show"
+    }
+    display.message("{hud_note}")
+    after NOTE_SPAN seconds as hud_note_off {
+        hud_note = " "                        // nothing to say again
+    }
+}
+
+// Esc or the X closes the sheet.
+on mission.escape_pressed when game.is_presentation_active(company_sheet) {
+    presentation.duration = 0
+}
+
+// ---- the map side: the pay chest ----------------------------------------------------------------------
+// The wages are the heart of the company, and the map has no keys: the kit's camp menu opens this chest.
+
+menu hud_pay_chest {
+    text = "The pay chest. {hud_pay_men} men under the colours, {company.wage()} denars a man for the day: {hud_pay_cost} denars in all."
+    on enter {
+        hud_pay_men = men(party.main_party)
+        hud_pay_cost = hud_pay_men * company.wage()
+    }
+    option hud_pay_now "Pay the men their wages" when player.gold >= hud_pay_cost {
+        company.pay(hud_pay_cost)
+        company.add_morale(PAY_MORALE)
+        display.message("The wages are paid. The men raise their cups to the colours.")
+        screen.return()
+    }
+    option hud_pay_none "Shut the chest - not today" {
+        display.message("You shut the chest. The men saw you do it.")
+        screen.return()
+    }
+}
+
+// One option in the kit's camp menu (the chest itself is our own menu, above).
+extend menu.camp {
+    option hud_open_chest "Open the pay chest" {
+        hud_pay_chest.start()
+    }
+}
+
+// ---- dialog: the company's name is spoken of ----------------------------------------------------------
+
+// A lord with a small company in front of him: a free lance with a banner and no name.
+fn is_lord(t: troop) {
+    return t.occupation == slto.kingdom_hero   // the kit's slot_troop_occupation
+}
+
+// Two lines in front of the kit's own greeting: a lord now knows the company by name, or he does not.
+talk start -> lord_pretalk "The Free Company of Calradia! Your colours were seen at the last siege, {player.name}. What will they be seen at next?" when is_lord(global.g_talk_troop) == 1 and company.rank() >= 2
+talk start -> lord_pretalk "Another free lance with a banner and no name. {player.name}, is it? Keep your men sober in my town and we will get along." when is_lord(global.g_talk_troop) == 1 and company.rank() < 2
