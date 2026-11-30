@@ -27,17 +27,17 @@ mod is a compiler word for "economy", "contract" or "battle cry". Measured on th
 
 | Construct | Count |
 |---|---|
-| Functions (`fn`) | 121 |
-| Feature variables / object fields (`var`) | 174 |
-| Constants | 131 |
+| Functions (`fn`) | 122 |
+| Feature variables / object fields (`var`) | 180 |
+| Constants | 130 |
 | Event handlers (`on …`) | 32 |
 | Timed blocks (`every`) / named delays (`after … as`) | 14 / 13 |
 | Screens (presentations) | 9 |
 | Menus / options added to Native menus (`extend menu`) | 11 / 12 |
 | Dialog lines (`talk` / `reply`) | 27 |
 | New records (`new scene_prop`, `new troop` …) | 10 |
-| HUD parts | 26 |
-| Lists | 23 |
+| HUD parts | 17 |
+| Lists | 22 |
 
 The 2,988 lines of UW code (comments and blank lines not counted) become **14,146 lines of Module System** that the
 compiler generated: registers, slot numbers, fixed-point scaling, `try_begin` blocks, trigger dispatchers.
