@@ -1249,6 +1249,26 @@ derlemde ara. Mod kodu kopyalanmaz, yalnız davranış incelenir.
 - Kalıtım, arayüz, genel türler (generics), kapanış (closure): v1 dışı; derlemde ihtiyaç görülmedi (DIL_V1 §8).
 - Serbest bırakılmış `class` örneği için kuşak sütunu (`_gen`): yalnız S1 + C-3 bayat tutamaç gösterirse (M4 §6).
 
+- **2026-11-30 beyin fırtınası (sahibi + Claude; karar değil, ilgili durağın açılış taramasında tartılır):**
+  - P ajan protokolü: düşünerek yazılan günlük (VISION 7) + her boşluk için **en küçük örnek `.uw`** (5-10 satır) + kaç derleme
+    denemesi, hangi hatada takıldı; ucuz ajanın takıldığı yer = dil mi, hata mesajı mı, belge mi (üçü ayrı sayılır).
+  - P iki test türü: *anlatıdan yazma* (L&D gibi: dil yetiyor mu) ve *kaynaktan çevirme* (17 açık kaynak mod: Module System
+    kodu UW'ye; iki derleme davranışça karşılaştırılır). Modlar farklı alanlardan: diplomasi/dünya, savaş/AI, ağır arayüz,
+    hikâye/diyalog, tam dönüşüm.
+  - Q ölçüsü: bir çözüm en az 3 ayrı boşluğu kapatmıyorsa yama sayılır. Kırmızı takım: "dil mi eksik, belge mi?"; belge
+    eksiği Codex'e gider, dile değil.
+  - R mühür: Rust "edition" modeli (v1 donar; uzak gelecekte gerekirse açıkça seçilen yeni edisyon, eski kod hiç bozulmaz).
+  - Codex: her kod örneği testte derlenir; her görsel gerçek oyundan (oyunu açıp ekran görüntüsü alan otomasyon gerekir:
+    altyapı araştırması); başvuru bölümü `kit-meta/anlam/` verisinden otomatik üretilir; kanıtlar `py/anlam_check.py`
+    kalıbıyla betik + bağımsız yapay zekâ ile denetlenir; Türkçe + İngilizce. Ayrıca bakımcı kitabı (derleyici nasıl işler).
+  - Kurulum: Python 2.7'nin resmi "gömülebilir zip"i yok; adaylar (a) resmi kurulum dosyasını kullanıcının makinesinde yönetici
+    olmadan açma, (b) taşınabilir PyPy 2.7; ikisi de kitle denenmeli. Module System: resmi bağlantıdan indirme + sağlama
+    toplamı. TurboUW gelince Python tamamen kalkar; kit verisi yine gerekebilir.
+  - Olmazsa olmaz adayları: hata mesajı kalitesi ölçülü bir durak; oyun içi hata ayıklama (değer izleme); kayıt uyumu
+    (mod güncellenince oyuncunun kaydı bozulmaz; M); GitHub CI + sürüm yayını; UW ile yazılmış, yayımlanmış bir **amiral
+    gemisi mod** (en büyük kanıt; N pilotunun büyümüşü); modların çok dilli olması; bakımın sahibine bağımlı kalmaması;
+    TurboUW sonrası tarayıcıda dene (WebAssembly oyun alanı).
+
 ## Yapılmayacaklar
 
 - Var olan bir modu toptan UW'ye çevirip dağıtmak (modlar yalnız incelenir, sınav olarak kullanılır).

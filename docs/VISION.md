@@ -173,3 +173,13 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
 5. **v1'in bitişi** = sağlam derleyici + Codex: kararlı, bitmiş sürüm.
 6. **Sonra v2 = TurboUW** (v1 tam oturup konu kapanınca): saf Rust ile milisaniyelerde derleme, Python indirme ve bekleme yok
    (Turbo Pascal gibi). Ayrıntı: `docs/bilgi/VIZYON_YOL_HARITASI_V2.md`.
+7. **Test ajanı = sahadaki gerçek modcu.** P'deki her ajan bütün sürecini, düşünmesi dahil, adım adım günlüğe yazar
+   ("main.uw'ye diplomasi modülünü import ettim → hata, satır x → derleyiciden mi? → hayır, ben yanlış yazmışım, düzelttim").
+   Günlük, Q meclisinin ve Codex'in ham verisidir.
+8. **Codex'in tek ölçüsü:** UW'yi hiç bilmeyen biri yalnız Codex'i okuyarak UW'yi %100 öğrenip mod yazabilmeli. Codex'teki
+   her iddia kanıtlıdır (derleyicide hangi dosya, hangi satır); bağımsız bir yapay zekâ her kanıtı denetler: uydurma yok.
+   Şemayı ajanlar kurar. Sahibi Codex aşaması için DeepSeek'e ~$20 ayırmayı düşünüyor.
+9. **Yapay zekâya mod yazdırmak amaç değil.** UW insan yazsın diye yapılır; yapay zekânın UW'yi kolay anlayıp yardım
+   edebilmesi yalnız amaçlardan biridir.
+10. **Kurulum (sorunsuzsa):** Python tek paket halinde gelir; Module System'i modcu aramaz, `uw` resmi kaynaktan kendisi
+    indirir (depo kiti dağıtmaz).
