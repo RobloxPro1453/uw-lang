@@ -1,0 +1,158 @@
+// features/hub.uw — the company's front door. One screen reaches every system of the mod, and there are three
+// ways to it (modding has no single road): K in any scene, the pay desk in the company's office in Praven (walk to
+// it and use it), and "Company quarters" in the town and camp menus on the map.
+// No hub word in the language: a screen (the kit's presentation), the kit's buttons and texts, a list of buttons,
+// a new scene prop copied from the kit's tavern table with a use time, its own `use` event, and each system's own
+// `open` function (economy.open(), story.open() …).
+
+new scene_prop company_desk like table_tavern {
+  scene_prop_flags [sokf_moveable, rest 268435456]   // rest = the kit's spr_use_time(1): 1 << 28 (header_scene_props.py:37,45)
+}
+
+const ROW = 0.055            // one button row on the screen
+
+var buttons: list[12] of ui  // the menu, top to bottom
+var title: ui
+var sub: ui
+var close: ui
+var made: ui
+var desk_set = 0             // 1 once the desk stands in the scene we are in (mission time it was placed)
+
+// The rank as a name (a text is shown, never stored: a function that writes the title).
+fn rank_title(t: ui) {
+    let r = company.rank()
+    if r == 0 {
+        t.text = "Rank: Rabble"
+    } else if r == 1 {
+        t.text = "Rank: Free Lances"
+    } else if r == 2 {
+        t.text = "Rank: Sellswords"
+    } else if r == 3 {
+        t.text = "Rank: Company of the Blade"
+    } else if r == 4 {
+        t.text = "Rank: Banner of Renown"
+    } else {
+        t.text = "Rank: Legend of Calradia"
+    }
+}
+
+fn add_button(i, label) {
+    made = ui.button(label)
+    made.position = (0.38, 0.60 - i * ROW)
+    buttons[i] = made
+}
+
+// What each button does. A system that only makes sense in a scene says so instead of failing.
+fn press(i) {
+    presentation.duration = 0
+    if i == 0 {
+        hud.open_sheet()
+    } else if i == 1 {
+        economy.open()
+    } else if i == 2 {
+        contracts.open()
+    } else if i == 3 {
+        story.open()
+    } else if i == 4 {
+        world.open()
+    } else if i == 5 {
+        training.start_course()
+    } else if i == 6 {
+        training.open_board()
+    } else if i == 7 {
+        camp.open_dice()
+    } else if i == 8 {
+        battle.cry()
+    } else if i == 9 {
+        hud.toggle()
+    }
+}
+
+screen company_hub {
+    on load {
+        let bg = ui.panel(0.30, 0.04, 0.70, 0.72)
+        bg.color = #14110D
+        bg.alpha = 230
+        let band = ui.panel(0.30, 0.66, 0.70, 0.72)
+        band.color = #5A1E12
+        band.alpha = 240
+        title = ui.text("The Free Company of Calradia")
+        title.position = (0.36, 0.68)
+        sub = ui.text("")
+        sub.position = (0.36, 0.63)
+        rank_title(sub)
+        let stats = ui.text("Renown {company.renown} / 1000    Morale {company.morale}    Day {company.day}")
+        stats.position = (0.36, 0.08)
+        add_button(0, "Company sheet")
+        add_button(1, "Pay ledger")
+        add_button(2, "Active contract")
+        add_button(3, "Story journal: The Broken Banner")
+        add_button(4, "Word on the roads")
+        add_button(5, "Run the training course")
+        add_button(6, "Training records")
+        add_button(7, "Dice with the men")
+        add_button(8, "Battle cry")
+        add_button(9, "Show / hide the company banner (HUD)")
+        close = ui.button("Close")
+        close.position = (0.60, 0.08)
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+        for i in 0..10 {
+            if o == buttons[i] {
+                press(i)
+            }
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(company_hub) {
+    presentation.duration = 0
+}
+
+// Way 1: K in any scene.
+on key.pressed(k) when not game.is_presentation_active(company_hub) {
+    company_hub.start()
+}
+
+// Way 2: the company's office in Praven. When a scene of Praven opens, the pay desk is set a few steps from where
+// the player comes in; walking to it and using it opens the hub.
+on mission.after_mission_start when game.current_scene == scene.town_6_center {
+    let p = player.agent.position
+    pos.move_y(p, 400)                       // four metres ahead (the kit counts centimetres)
+    pos.z_to_ground_level = p
+    pos.spawn = p
+    prop.spawn(scene_prop.company_desk)
+    display.message("The company's pay desk stands in Praven's square. Walk to it and use it.")
+}
+
+on scene_prop.company_desk.use(a: agent) {
+    if a == player.agent {
+        company_hub.start()
+    }
+}
+
+// Way 3: on the map, the town and the camp menus.
+menu quarters {
+    text = "Company quarters. Renown {company.renown}, morale {company.morale}, day {company.day}. Most of the company's business is done in the field: press K in any scene, or use the pay desk in Praven."
+    option ledger "Open the company hub" {
+        company_hub.start()
+    }
+    option leave "Leave" {
+        screen.return()
+    }
+}
+
+extend menu.town {
+    option quarters_town "Company quarters" {
+        quarters.jump()
+    }
+}
+
+extend menu.camp {
+    option quarters_camp "Company quarters" {
+        quarters.jump()
+    }
+}

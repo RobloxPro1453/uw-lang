@@ -1,7 +1,7 @@
 // features/world.uw — the living world around the Free Company: rumours, hardship, faction standing.
 // Every 12 hours something happens on the roads (bandit signs, a merchant asking for guards, plague,
 // a festival). The news is kept on the towns and villages as fields, so the player can read it later.
-// A weekly "word on the roads" summary counts what the company has heard; numpad 7 in a scene prints
+// A weekly "word on the roads" summary counts what the company has heard; the company hub (K) prints
 // the current rumours on a small board. The camp menu reaches the almanac, town and village menus get
 // one option each.
 //
@@ -384,7 +384,7 @@ screen wld_rumors {
     }
 }
 
-on key.pressed(numpad_7) {
+fn open() {
     if company.founded == 1 {
         wld_print_rumors()
         wld_rumors.start()

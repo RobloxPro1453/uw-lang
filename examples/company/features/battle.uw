@@ -6,8 +6,8 @@
 //
 // Reach it this way:
 //   hold the game control "kick"  — sprint (spends wind, the wind bar is bottom left)
-//   numpad_3 with enemies in sight — the battle cry (45 s cooldown, speed and hit points to the men near you)
-//   numpad_3 with no enemy near    — the company's battle record screen (Esc or "Close" closes it)
+//   the company hub (K) with enemies in sight — the battle cry (45 s cooldown, speed and hit points to the men near you)
+//   the company hub (K) with no enemy near    — the company's battle record screen (Esc or "Close" closes it)
 //   camp menu                      — "Battle plan: speak to the men" (drill, wine, words)
 //   a lord's greeting              — a battle line once the company has a name (rank 3)
 //
@@ -157,7 +157,7 @@ ui.text bat_streak_hud {
 }
 
 ui.text bat_cry_hud {
-    label    = "Battle cry ready (numpad 3)"
+    label    = "Battle cry ready (K menu)"
     position = bottom_right
     color    = #4AA3F0
     visible  = bat_foes > 0 and cry_ready() == 1 and bat_tired == 0
@@ -245,9 +245,10 @@ every 0.5 seconds {
     bat_raised = still
 }
 
-// ---- the battle cry: numpad 3, only with enemies in sight and only when the throat is rested ------
+// ---- the battle cry: from the company hub (hub.uw), only with enemies in sight and a rested throat ----
 
-on key.pressed(numpad_3) when bat_foes > 0 and player.agent.is_alive and cry_ready() == 1 and bat_tired == 0 {
+fn cry() {
+  if bat_foes > 0 and player.agent.is_alive and cry_ready() == 1 and bat_tired == 0 {
     cancel bat_cry_echo
     let mine = player.agent.team
     let raised = 0
@@ -262,14 +263,11 @@ on key.pressed(numpad_3) when bat_foes > 0 and player.agent.is_alive and cry_rea
     after 3 seconds as bat_cry_echo {
         display.message("The cry is still rolling over the field.")
     }
-}
-
-on key.pressed(numpad_3) when bat_foes > 0 and cry_ready() == 0 {
+  } else if bat_foes > 0 and cry_ready() == 0 {
     display.message("Your throat is raw. The cry comes back in {bat_cry_ready - mission.time} seconds.")
-}
-
-on key.pressed(numpad_3) when bat_foes == 0 {
+  } else if bat_foes == 0 {
     bat_report.start()
+  }
 }
 
 on mission.escape_pressed when game.is_presentation_active(bat_report) {
@@ -329,7 +327,7 @@ on mission.agent_hit(victim: agent) when trigger.param_2 == player.agent and tri
     }
 }
 
-// ---- the battle record: a screen of our own, opened with numpad 3 when no enemy is near ----------
+// ---- the battle record: a screen of our own, opened with the company hub (K) when no enemy is near ----------
 
 screen bat_report {
     on load {

@@ -86,7 +86,7 @@
     "_comment": "Ucuz model ajanı ve şeritler. Anahtar YALNIZ ortam değişkeninden okunur (keyEnv); hiçbir dosyaya yazılmaz. worktreeRoot içinde ~ ev klasörü, {project} proje adıdır. peakUtc: pahalı saat pencereleri (UTC, hafta içi); şeritler bu saatlerde iş başlatmaz. price: milyon token başına dolar (yoğun saat); dışında offpeakFactor ile çarpılır. plugins: projeye özgü araçlar (proje köküne göre yol) ya da paketle gelenler ('builtin:crlf').",
     "provider": "deepseek",
     "_comment_policy": "Kodu kim yazar (sahibi seçer; cv-init sorar). kendisi: hiç dağıtma, ana model yazar (kritik projeler). yalniz-api: yalnız API modeli (provider, ör. DeepSeek); anahtar yoksa kod işi bekler. api-yoksa-kendisi: API modeli, anahtar yoksa ana model (varsayılan). api-yoksa-subagent: API modeli, yoksa daha ucuz Claude alt ajanı (subagentModel); Claude alt ajanı yalnız bu seçenekle kullanılır. Kurallar, yasak yollar ve testler her yolda aynıdır (cv delegate brief <iş>).",
-    "policy": "yalniz-api",
+    "policy": "kendisi",
     "subagentModel": "haiku",
     "providers": {
       "deepseek": {

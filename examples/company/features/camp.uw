@@ -12,7 +12,7 @@
 //         men's two, a streak kept across throws);
 //       - hear the men's tales: one random story from a companion by the fire;
 //       - ask about the camp: the camp's books in two short lines.
-//   * In a scene numpad_8 lights the camp fire (a `new` scene prop copied from the kit's fireplace) and
+//   * In a scene the company hub (K) lights the camp fire (a `new` scene prop copied from the kit's fireplace) and
 //     opens the same dice screen, so the game is reachable wherever the company stops.
 //   * `every 1 day`: the men count the days since the last feast (`days_dry`). Once that passes
 //     FEAST_MEMORY their spirit slips by SLIP_MORALE every day until the next feast.
@@ -262,8 +262,9 @@ on mission.escape_pressed when game.is_presentation_active(camp_dice) {
     presentation.duration = 0
 }
 
-// In a scene: numpad_8 lights the fire (once per scene) and opens the dice screen where the player stands.
-while key.pressed(numpad_8) and not game.is_presentation_active(camp_dice) {
+// From the company hub in a scene: light the fire (once per scene) and open the dice screen where the player stands.
+fn open_dice() {
+  if not game.is_presentation_active(camp_dice) {
     if fire_lit == 0 {
         let p = player.agent.position
         pos.move_y(p, 250)                  // two and a half metres ahead (the kit counts centimetres)
@@ -273,6 +274,7 @@ while key.pressed(numpad_8) and not game.is_presentation_active(camp_dice) {
         fire_lit = 1
     }
     camp_dice.start()
+  }
 }
 
 // The camp fire itself: the kit's fireplace with the fire and light flags, movable so it can be put

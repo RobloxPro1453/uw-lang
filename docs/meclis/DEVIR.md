@@ -10,7 +10,11 @@ Büyük Meclis 2 (8 koltuk, çapraz sorgu, 3 masa, 5 durak grubu, karşı sınav
 `docs/meclis/v2/SABAH.md` (1 sayfa) → `KARAR.md` → `DIL_V1.md` → `docs/ROADMAP.md` (yapım kitabı) → `SINAVLAR.md` →
 `ESKI_DENETIM.md`. Çalışma kâğıtları `docs/meclis/v2/calisma/` (gerekmedikçe okunmaz).
 
-### 2026-11-30: kör sınav girdisi ve DeepSeek anlam verisi
+### 2026-11-30: amiral gemisi mod, kör sınav girdisi, DeepSeek anlam verisi
+
+- **Amiral gemisi mod** `examples/company/` (Free Company of Calradia): 11 dosya, 3041 satır UW, kitle derlenir, Warband'a kuruldu.
+  Sahibinin oyun turu `docs/CHECKUP.md` (10 madde) bekliyor; bulgular mikro (mod kodu) / makro (derleyici) diye ayrılır.
+  Bulunan dil boşlukları `docs/KNOWLEDGE.md` > "Flagship mod" (Q girdisi). Sahibi: sistemlere giriş yolu serbest (VISION 11).
 
 - **L&D anlatı atlası** (yerel, depoya girmez: `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/`):
   Chapter I'in 13 sahne kartı, kronoloji, kişiler, mekânlar, belirsizlikler, `09_KOR_SINAV_KONTROLU.md`. **Amacı (sahibi):**

@@ -125,3 +125,15 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - `mesh_white_plane` boyut 1'de ekran biriminin 1/50'sidir (HUD kuralı); `std/ui.uw` `ui.panel` bunu kullanır. Native'in genel pencere arka planı presentation kaydının `background_mesh` alanıdır (`mesh_load_window`, Native'in 15 ekranı).
 - Esc: Native görev şablonları Esc'yi `ti_escape_pressed` ile yakalar (çok oyunculu kaçış menüsü). Tek oyunculu görevde bu tetik varken motorun duraklatma menüsünü açmaması [HİPOTEZ]; deney CHECKUP'ta.
 - Kit `function`/`condition` kuralı: ilk parametresi sonuç olan fonksiyon değerdir; nesne parametresi kendi öznesi değilse argümandır (`ui.mesh(mesh.x)`, `game.is_presentation_active(s)`), nesnenin özelliği değil.
+
+## Flagship mod (examples/company, 2026-11-30): language gaps found while writing it
+
+Found by eight DeepSeek writers and the merge; each is a Q (root-cause council) input, not a patch list.
+- Record flags take no kit function: `spr_use_time(1)` must be written as raw bits `rest 268435456` (1 << 28).
+- `agent.hit_points += n` is refused ("only takes `=`"); a kit getter/setter pair does not get compound assignment.
+- `party.remove_members(t, n)` is an action with no value, though the kit op reports how many went.
+- **Spec gap:** CORE-v0 §1 says `stamina.MAX` reaches another feature's const; `company.MAX_RANK` is "unknown name".
+- `after NOTE_SPAN seconds` with a plain-number const fails with "expected '{', found 'seconds'" (the const must hold
+  a duration); the message does not say so.
+- A menu is opened with `.jump()`; `.start()` (a screen's word) says "unknown property" without suggesting `jump`.
+- A mod's own dialog state broke the kit build: fixed in `py/uw_runtime.py` (CHANGELOG).

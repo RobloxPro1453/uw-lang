@@ -16,7 +16,7 @@
 // Where the player reaches it:
 //   * town menu ("Company ledger", "Settle the company's wages", "Take a town contract", "Guard the
 //     gates for a day", "Hire a Company Sergeant");
-//   * numpad_1 in any scene opens the same book as a screen; Esc or Close puts it away;
+//   * the company hub (K) opens the same book as a screen; Esc or Close puts it away;
 //   * the unpaid-wage warning and the weekly report arrive as messages; a small HUD line shows the
 //     daily wage and the purse in a mission.
 //
@@ -381,8 +381,8 @@ on mission.escape_pressed when game.is_presentation_active(ledger) {
     presentation.duration = 0
 }
 
-// numpad 1 in a scene or a battle: the same book, without walking into a town.
-while key.pressed(numpad_1) {
+// From the company hub in a scene or a battle: the same book, without walking into a town.
+fn open() {
     ledger.start()
 }
 

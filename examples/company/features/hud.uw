@@ -9,9 +9,9 @@
 //   - upper right: the day, the company's kills and how many are under the colours,
 //   - lower right: one line of note for the last key pressed (it clears itself),
 //   - centre:      a red warning while the men are close to mutiny.
-//   numpad_0 furls or raises all of it (`shown`, read by every part's `visible`).
+//   the company hub (K) furls or raises all of it (`shown`, read by every part's `visible`).
 //
-// numpad_6 opens the Company Sheet, a screen with two pages:
+// the company hub (K) opens the Company Sheet, a screen with two pages:
 //   - statistics: battles won and lost, enemies struck down, contracts honoured, the book (earned/spent, the
 //     wage bill, the company's strength), the day, the fallen and the hours afield,
 //   - ranks: one row per rank (0..5): the name, the renown it needs and the wage a man it pays.
@@ -45,7 +45,7 @@ const PAY_MORALE = 6         // morale a paid wage day buys (cheap next to a los
 const AFIELD_PER_MINUTE = 60 // afield counts seconds; the sheet shows whole minutes
 
 // ---- this feature's own state (not the company's) ------------------------------------------------------
-var shown = 1                // 1 while the HUD parts are drawn; numpad_0 flips it, every part reads it
+var shown = 1                // 1 while the HUD parts are drawn; the company hub (K) flips it, every part reads it
 var page = 0                 // which page of the sheet is open (PAGE_STATS or PAGE_RANKS)
 var present = 0              // living allies in this scene, the hero included
 var fallen = 0               // men of the company who fell (counted from a mission event)
@@ -270,7 +270,7 @@ ui.text hud_note_line {
     visible = shown == 1
 }
 
-// ---- the Company Sheet (numpad_6) ---------------------------------------------------------------------
+// ---- the Company Sheet (the company hub (K)) ---------------------------------------------------------------------
 // Screen units: x 0..1 across, y 0..0.75 up (std/ui.uw). Three bands: the two bars, the body's six rows,
 // the buttons along the bottom.
 
@@ -336,19 +336,19 @@ screen company_sheet {
 
 // ---- keys (mission dispatcher only: numpad keys cannot be read on the campaign map) -------------------
 
-// numpad_6: the sheet. It is not opened on top of itself.
-on key.pressed(numpad_6) {
+// The sheet, from the company hub. It is not opened on top of itself.
+fn open_sheet() {
     if not game.is_presentation_active(company_sheet) {
         cancel hud_note_off                   // the note has done its job, the sheet is open now
         company_sheet.start()
     }
 }
 
-// numpad_0: furl or raise the colours. The HUD's parts all read `shown`, so this one number hides them all.
-on key.pressed(numpad_0) {
+// Furl or raise the colours (company hub). The HUD's parts all read `shown`, so this one number hides them all.
+fn toggle() {
     if shown == 1 {
         shown = 0
-        hud_note = "Colours furled - numpad_0 raises them again"
+        hud_note = "Colours furled - the company hub raises them again"
     } else {
         shown = 1
         hud_note = "Colours raised: renown and morale are on show"

@@ -12,11 +12,34 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Şu an denenecek bir şey yok
+## Şu an denenecek: amiral gemisi mod "Free Company of Calradia" (30 Kasım)
 
-29 Kasım akşamki 5. turda 7 denemenin hepsini yaptın. Sonuç: ekran renkleri artık yazılan renkte, haritada partiye şehir
-simgesi koyulabiliyor (iki derleyici hatası oyunda düzeldi), sinematik, gizlilik yazısı, ağaç mesajı ve eski sinematik
-yazısı çalışıyor. Yalnız konuşma kutusundaki yüz hâlâ biraz küçük. Yeni denemeler düzeltmeler gelince buraya eklenecek.
+Launcher'da **company** modunu seç, **yeni oyun** aç. Karakter ekranı ve yüz editörü yine çıkar, geç. Oyun Praven'in
+sokaklarında başlar. Her maddenin altına ne gördüğünü yaz.
+
+1. Oyun başlarken sol altta "The Free Company is founded. Renown 10, morale 70." yazısı çıkıyor mu?
+   **Sonuç:**
+2. Praven'in sokağında, önünde birkaç adım ileride bir masa var mı? Masaya yürü ve **F**'ye bas. "The Free Company of
+   Calradia" başlıklı büyük bir ekran açılıyor mu?
+   **Sonuç:**
+3. Sokakta **K**'ye bas. Aynı ekran açılıyor mu? (K oyunun kendi bir tuşuyla çakışıyorsa yaz.)
+   **Sonuç:**
+4. O ekranda sırayla her düğmeye bir kez bas (ekran kapanır, K ile yeniden aç). Hangisi bir şey açtı ya da yazı çıkardı,
+   hangisi hiçbir şey yapmadı? Kısaca yaz (ör. "Company sheet açıldı, Dice açılmadı").
+   **Sonuç:**
+5. Sağda/köşelerde ün ve moral çubukları görünüyor mu?
+   **Sonuç:**
+6. Şehirden çık, haritada Praven'e tekrar gir. Şehir menüsünde "Company quarters" ve sözleşme panosu seçenekleri var mı?
+   Birine tıkla: ne oldu?
+   **Sonuç:**
+7. Haritada kamp kur (kamp menüsü). "Company quarters" ve ziyafet/zar seçenekleri var mı?
+   **Sonuç:**
+8. Bir gün bekle. Maaş ödendi ya da ödenmedi diye bir yazı çıkıyor mu?
+   **Sonuç:**
+9. Bir haydut grubuyla savaş. Savaşta K → "Battle cry" düğmesi ne yaptı? Düşman öldürünce seri yazıları çıktı mı?
+   **Sonuç:**
+10. Oyunu kaydet, çık, kaydı yükle. Ün ve moral aynı mı?
+    **Sonuç:**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 

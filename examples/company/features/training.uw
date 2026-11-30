@@ -4,9 +4,9 @@
 // How the player reaches it:
 //   * on the map: Camp (the kit's menu) → "Hold a drill on the training ground" → this file's menu, whose
 //     option marches the company to Praven's drill field (mission_template.town_center, scene.town_6_center);
-//   * in a scene: numpad_4 lays five flags 30 m apart ahead of the player and starts the clock. The run
+//   * in a scene: the company hub (K) lays five flags 30 m apart ahead of the player and starts the clock. The run
 //     has 120 seconds (the kit's `after` drops a slower one); pass the flags in order;
-//   * numpad_5 opens the ledger: the five best times of each drill, the medals won, a Reset button and
+//   * the company hub (K) opens the ledger: the five best times of each drill, the medals won, a Reset button and
 //     the button that lays the four straw butts and starts the archery drill;
 //   * the Tournament Master of Praven (troop.town_6_arena_master) answers a question about the ground;
 //   * while a run is active a HUD line and a countdown bar show how the run is going.
@@ -349,13 +349,9 @@ fn reset_records() {
     display.message("The ledger is wiped clean: no times, no medals. The ground remembers nothing.")
 }
 
-// The training ground in the field: numpad_4 starts the course, numpad_5 opens the ledger.
+// The training ground in the field: the company hub (K) starts the course, the company hub (K) opens the ledger.
 // `while key.pressed` is the kit's `key_is_down` test once per frame (race.uw, notes.uw).
-while key.pressed(numpad_4) {
-    start_course()
-}
-
-while key.pressed(numpad_5) {
+fn open_board() {
     if game.is_presentation_active(trn_board) == 0 {
         trn_board.start()
     }

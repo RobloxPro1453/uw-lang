@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Flagship mod `examples/company/` (Free Company of Calradia): 3,041 lines of UW in 11 files, builds with the kit into 14,103 generated Module System lines. Play test in `docs/CHECKUP.md`.
+- Fix: a dialog line from a state the mod itself opens (`reply lord_pretalk -> my_state …`, then `talk my_state -> …`) broke the kit build ("no dialog line starts at state"); such lines now go at the end of the table. A state nothing leads to is still an error.
+
 Note: v1 (DIL_V1) removes the short forms `menu`/`talk`/`extend`/`screen`; see DIL_V1 §19.
 
 - Fix (K-RENK): a colour set on a screen part (`t.color = #E8D9A0`, `bg.color = #0E1116`) came out divided by 1000, so every screen colour turned dark blue. A value now carries its own scale: the engine's own number (a colour, a record, a kit constant or global, an object) goes into a kit word as it is; only a UW number is turned into whole units.

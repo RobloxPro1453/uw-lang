@@ -13,7 +13,7 @@
 //     hands. Two days after it comes home, Berengar writes from the road.
 //   * Chapter three, the banner's last road - the final choice, two endings: mend the banner and pay the widow
 //     (Berengar joins the company's ranks), or sell it on the block and keep only the name.
-//   * numpad_9 in a scene opens the journal screen: the chapter, the choices made and the next goal.
+//   * the company hub (K) opens the journal screen: the chapter, the choices made and the next goal.
 //   * HUD: a rank bar and, while the banner flies, the men at your shoulder and how much the banner's oath has
 //     built up in this fight.
 //
@@ -97,7 +97,7 @@ fn close_chapter(n) {
     if n > stage {
         stage = n
     }
-    display.message("Chapter {stage} of 3 of the Broken Banner is closed. The journal (numpad_9 in a scene) has the next goal.")
+    display.message("Chapter {stage} of 3 of the Broken Banner is closed. The journal (the company hub (K)) has the next goal.")
 }
 
 // Two days after the old banner comes back into the company's hands, Berengar writes from the road. A named
@@ -361,7 +361,7 @@ ui.text sty_banner_line {
     visible  = stage >= 1 and banner_up == 1
 }
 
-// --- the journal: numpad_9 in a scene ---------------------------------------------------------
+// --- the journal: the company hub (K) ---------------------------------------------------------
 // A screen keeps the design readable: one panel, the captain's portrait (the kit's troop note tableau), a
 // chapter line, one row per chapter with the choice that was made, the next goal and the company's books.
 // Text cannot be stored in a variable in UW, so the strings are written where they are shown: `show_journal`
@@ -476,15 +476,15 @@ on mission.escape_pressed when game.is_presentation_active(sty_journal) {
     presentation.duration = 0
 }
 
-// numpad_9 in a scene: the journal. The screen fills itself in `on load` (show_journal), so the press only
+// the company hub (K): the journal. The screen fills itself in `on load` (show_journal), so the press only
 // opens it - the same shape as the calculator and the sheet.
-while key.pressed(numpad_9) {
+fn open() {
     sty_journal.start()
 }
 
 // A small nudge for a player who has never met the captain: once, when the company has been founded.
 on game.start {
     if camp == 0 {
-        display.message("A free company needs a banner and a story. Ask about old Berengar in a tavern (the story journal is numpad_9 in a scene).")
+        display.message("A free company needs a banner and a story. Ask about old Berengar in a tavern (the story journal is in the company hub: K in a scene).")
     }
 }

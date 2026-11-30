@@ -16,6 +16,7 @@ con_hunt = 0
 
 [new_scene_props]
 cmp_campfire = 0
+company_desk = 2
 trn_butt = 1
 
 [new_troops]
@@ -55,6 +56,8 @@ uwlist_economy_book_income = 189
 uwlist_economy_book_income_end = 196
 uwlist_economy_rows = 205
 uwlist_economy_rows_end = 212
+uwlist_hub_buttons = 402
+uwlist_hub_buttons_end = 414
 uwlist_hud_hud_rows = 213
 uwlist_hud_hud_rows_end = 219
 uwlist_story_journal_rows = 220

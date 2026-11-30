@@ -16,7 +16,7 @@
 //   * The deadline is the language's `after <duration> as NAME` with a cancel when the contract ends. It
 //     is a fixed duration per kind, because `after` needs a duration the compiler can see at build time:
 //     a running contract cannot ask for "as many days as the notice said".
-//   * Keys: numpad 2 in a scene puts the sealed contract in front of the player (a message line and a
+//   * Keys: the company hub (K) puts the sealed contract in front of the player (a message line and a
 //     parchment screen). The HUD line and the progress bar show the same thing without a key press.
 //   * The board is worth a visit for the numbers alone: the offers change every time the company is free.
 
@@ -57,7 +57,7 @@ const BROKEN_MORALE = 5
 const ABANDON_RENOWN = 25            // tearing up a sealed contract is worse than missing the deadline
 const ABANDON_MORALE = 10
 
-// The one key this system uses is numpad 2 (the mod's room: no dialog box can eat it, see the while below).
+// The one key this system uses is the company hub (K) (the mod's room: no dialog box can eat it, see the while below).
 
 // ---------------------------------------------------------------------------------------------------
 // The company's contract book. Feature variables are saved with the game; the lists hold one entry per
@@ -510,7 +510,7 @@ on mission.escape_pressed when game.is_presentation_active(contract_papers) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// numpad 2 in a scene: the message the player asked for, then the paper itself. No contract, no paper.
+// the company hub (K): the message the player asked for, then the paper itself. No contract, no paper.
 // ---------------------------------------------------------------------------------------------------
 fn show_contract() {
     if con_active == 0 {
@@ -527,7 +527,8 @@ fn show_contract() {
     }
 }
 
-while key.pressed(numpad_2) {
+// From the company hub: the active contract and its papers.
+fn open() {
     show_contract()
     if con_active != 0 {
         fill_papers()

@@ -74,6 +74,17 @@ on mission.after_mission_start when said_goodbye == 0 { start farewell(troop.ale
 Every engine word is checked against the kit at compile time, and every error is reported as `file:line:column`
 with a suggested fix.
 
+## Flagship mod: Free Company of Calradia
+
+A playable mod written entirely in UW: [`examples/company/`](examples/company/). Build a mercenary company in
+Calradia: renown and morale, ranks, daily wages and desertion, a contract board, a battle cry and kill streaks, world
+events, a timed training course, camp feasts and a dice game, a three-chapter story with two endings, nine screens,
+and one hub reached from a key, a desk in Praven and the map menus.
+
+**3,041 lines of UW in 11 files → 14,103 lines of generated Module System**, built by the official 1.171 kit
+(measured 2026-11-30). No compiler word for any of these mechanics: functions, variables, events, screens, menus,
+dialog lines and the kit's own operations.
+
 ## Language at a glance
 
 | Area | Constructs |
