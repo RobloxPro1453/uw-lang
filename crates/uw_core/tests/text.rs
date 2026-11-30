@@ -181,3 +181,15 @@ fn new_records_and_text_troops_share_one_order_and_code_names_the_new_one() {
     lock = lowered.slot_lock;
     assert_eq!(lock.get("new_troops", "guard"), Some(1));
 }
+
+#[test]
+fn a_text_given_to_a_function_is_an_error_not_another_text() {
+    // Found in the flagship mod: `add_button(0, "Pay")` arrived as the quick string's number and the button
+    // showed an unrelated game text. A text cannot be a script parameter yet.
+    let err = lower_err(&[("a", "fn label(t) {\n  troop.player.name = t\n}\nfn go() {\n  label(\"Pay\")\n}\n")]);
+    assert!(err.contains("a text cannot be passed to 'label'"), "{err}");
+    let err = lower_err(&[("a", "fn label(n, t) {\n  troop.player.name = t\n}\nfn go() {\n  label(1, \"Gold {7}\")\n}\n")]);
+    assert!(err.contains("a text cannot be passed"), "{err}");
+    // a number argument still works
+    lower_ok(&[("a", "fn twice(n) {\n  return n * 2\n}\nfn go() {\n  let x = twice(3)\n}\n")]);
+}

@@ -97,3 +97,16 @@ fn a_menu_is_opened_with_the_kits_jump() {
     let (_, ops) = &lowered.menu_appends[0];
     assert_eq!(find(ops, "jump_to_menu").args, vec![name("mnu_start_phase_2")]);
 }
+
+#[test]
+fn a_kit_getter_compared_with_a_kit_thing_is_compared_as_the_engine_holds_it() {
+    // Found in the flagship mod: `game.current_scene == scene.town_6_center` multiplied the scene by 1000 and
+    // compared it with the scene's id, so the condition never held (the desk in Praven never appeared).
+    let lowered = lower_ok(&[("main", "var here = 0\nfn look() {\n  if game.current_scene == scene.town_6_center {\n    here = 1\n  }\n}\n")]);
+    let ops = &lowered.scripts.iter().find(|(name, _)| name.ends_with("look")).expect("script").1;
+    let eq = ops.iter().find(|op| op.name == "eq").expect("an eq");
+    assert!(eq.args.contains(&Arg::Name("scn_town_6_center".into())), "{ops:?}");
+    // the value compared is the engine's id: never the thousandths a UW number holds
+    let scaled: Vec<&Arg> = ops.iter().filter(|op| op.name == "val_mul").map(|op| &op.args[0]).collect();
+    assert!(!scaled.iter().any(|local| eq.args.contains(local)), "the scene is compared as an id, never ×1000: {ops:?}");
+}

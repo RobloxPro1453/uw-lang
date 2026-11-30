@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix (found in the flagship mod's first play test): an early `return` inside an `if` or a `for` did not stop the function; the statements after it ran too (`company.pay` paid and then answered "not paid"; a dice bet with an empty purse was still played). `return` now sets a flag and every later statement, and every later turn of a loop, runs only while it is clear. A `return` that ends the function is unchanged.
+- Fix: a kit getter compared with a kit thing (`game.current_scene == scene.town_6_center`) compared the value in thousandths with the thing's id and never held; a comparison with an object now takes both sides as the engine holds them.
+- Fix: a text given to a function (`add_button(0, "Pay")`) arrived as a number and showed an unrelated game text; it is now a compile error that says how to write it.
+
 - Flagship mod `examples/company/` (Free Company of Calradia): 3,041 lines of UW in 11 files, builds with the kit into 14,103 generated Module System lines. Play test in `docs/CHECKUP.md`.
 - Fix: a dialog line from a state the mod itself opens (`reply lord_pretalk -> my_state …`, then `talk my_state -> …`) broke the kit build ("no dialog line starts at state"); such lines now go at the end of the table. A state nothing leads to is still an error.
 

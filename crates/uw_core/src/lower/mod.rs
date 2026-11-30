@@ -435,6 +435,9 @@ pub struct Ctx<'a> {
     frame_items: Vec<time::FrameItem>,
     /// True while lowering a continuous block (a rate `15 per second` is allowed there).
     continuous: bool,
+    /// Nesting of `stmts` calls: 1 = the outermost block of a function, event or timed block. A `return` deeper than
+    /// that sets `RET_FLAG` and every statement after it in an outer block is guarded by it (early return).
+    stmts_depth: usize,
     /// `every`/`after` blocks for the dispatchers.
     timed: Vec<time::Timed>,
     /// Per feature: `every` blocks and unnamed `after`s numbered so far.
@@ -501,6 +504,7 @@ impl<'a> Ctx<'a> {
             frame: Vec::new(),
             frame_items: Vec::new(),
             continuous: false,
+            stmts_depth: 0,
             timed: Vec::new(),
             every_count: BTreeMap::new(),
             after_count: BTreeMap::new(),
@@ -2162,7 +2166,9 @@ impl<'a> Ctx<'a> {
         self.begin_block();
         let locals = std::mem::take(&mut self.locals);
         let was = std::mem::replace(&mut self.continuous, false);
+        let depth = std::mem::replace(&mut self.stmts_depth, 0); // its own outermost block (early `return`)
         let result = self.block(body);
+        self.stmts_depth = depth;
         self.continuous = was;
         self.locals = locals;
         let ops = self.end_block();
@@ -2412,7 +2418,32 @@ impl<'a> Ctx<'a> {
     // ---- statements ---------------------------------------------------------------------------
 
     fn stmts(&mut self, body: &Block) -> Result<(), Error> {
+        self.stmts_depth += 1;
+        let result = self.stmts_guarded(body);
+        self.stmts_depth -= 1;
+        result
+    }
+
+    /// The statements of one block. A statement with a `return` inside it (in an `if` or a `for`) can stop the
+    /// function early: Native scripts cannot stop, so `return` sets `RET_FLAG` and every later statement of this
+    /// block runs only while the flag is 0 (CORE-v0 §3 `return`; found in the flagship mod: `if gold < bet { …
+    /// return }` went on to play the bet). A `return` that ends the outermost block needs none of this.
+    fn stmts_guarded(&mut self, body: &Block) -> Result<(), Error> {
+        let mut guards = 0usize;
+        let result = self.stmts_inner(body, &mut guards);
+        for _ in 0..guards {
+            self.emit("try_end", Vec::new(), Span::default())?;
+        }
+        result
+    }
+
+    fn stmts_inner(&mut self, body: &Block, guards: &mut usize) -> Result<(), Error> {
         for (index, stmt) in body.iter().enumerate() {
+            let early = stmt_returns_inside(stmt);
+            if early && self.stmts_depth == 1 && *guards == 0 {
+                // the flag starts at 0 in this run of the outermost block
+                self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
+            }
             match stmt {
                 Stmt::Let { name, value, span } if self.is_position_expr(value) => {
                     // `let p = player.agent.position` / `let p = (0.5, 0.5)`: the name is the position register the
@@ -2469,7 +2500,11 @@ impl<'a> Ctx<'a> {
                     self.locals.push(BTreeMap::new());
                     self.declare_local(&var.text, &local, kind);
                     let mut result = Ok(());
-                    if let Some(condition) = filter {
+                    if block_returns(body) {
+                        // after a `return` in an earlier turn, the remaining turns do nothing
+                        result = self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], *span);
+                    }
+                    if let (Ok(()), Some(condition)) = (&result, filter) {
                         result = self.cond(condition);
                     }
                     if result.is_ok() {
@@ -2496,7 +2531,16 @@ impl<'a> Ctx<'a> {
                         let value = self.lang_value(value)?;
                         self.emit("assign", vec![Arg::Reg(0), value], *span)?;
                     }
+                    if self.stmts_depth > 1 {
+                        self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(1)], *span)?;
+                    }
                 }
+            }
+            if early && index + 1 < body.len() {
+                // what follows runs only if that statement did not return
+                self.emit("try_begin", Vec::new(), stmt_span(stmt))?;
+                self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
+                *guards += 1;
             }
         }
         Ok(())
@@ -2588,7 +2632,21 @@ impl<'a> Ctx<'a> {
         let mut call_args = Vec::with_capacity(1 + args.len());
         call_args.push(Arg::Name(script.to_owned()));
         for arg in args {
-            call_args.push(self.expr(arg)?);
+            let value = self.expr(arg)?;
+            // A text is shown, never stored (§6): as a script parameter it would arrive as the quick string's
+            // number and show some other text of the game. Refused until texts can travel (DIL_V1 B2.1).
+            if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(name) if is_str_reg(name)) {
+                return Err(self.error(
+                    arg.span(),
+                    &format!(
+                        "a text cannot be passed to '{}' yet: it would arrive as a number and show another text; \
+                         write the text where it is used (`b = ui.button(\"Pay\")`), or pass a number and pick \
+                         the text with if/else inside the function",
+                        parts.join(".")
+                    ),
+                ));
+            }
+            call_args.push(value);
         }
         self.emit("call_script", call_args, span)
     }
@@ -3513,8 +3571,14 @@ impl<'a> Ctx<'a> {
     }
 
     fn compare(&mut self, name: &str, left: &Expr, right: &Expr, span: Span) -> Result<(), Error> {
-        // A kit global holds the engine's value: the other side is compared as the engine holds it.
-        if self.is_kit_global(left) || self.is_kit_global(right) {
+        // A kit global or an object (a kit thing such as `scene.town_6_center`, an object value) holds the engine's
+        // value: the other side is compared as the engine holds it, never in thousandths
+        // (`game.current_scene == scene.town_6_center` compared the scene ×1000 with its id and never held).
+        if self.is_kit_global(left)
+            || self.is_kit_global(right)
+            || self.expr_kind(left).is_some()
+            || self.expr_kind(right).is_some()
+        {
             let left = self.engine_value(left)?;
             let right = self.engine_value(right)?;
             return self.emit(name, vec![left, right], span);
@@ -3882,6 +3946,31 @@ fn is_text_arg(arg: &Arg) -> bool {
 /// `s0`..`s67`: a string register name.
 fn is_str_reg(name: &str) -> bool {
     name.strip_prefix('s').is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The local an early `return` sets (see `stmts_guarded`).
+const RET_FLAG: &str = ":_uw_ret";
+
+/// True when a `return` sits inside this statement's own blocks (an `if` or `for` body), so it can stop the
+/// function before the statements after it.
+fn stmt_returns_inside(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::If { then, otherwise, .. } => block_returns(then) || otherwise.as_ref().is_some_and(block_returns),
+        Stmt::For { body, .. } => block_returns(body),
+        _ => false,
+    }
+}
+
+/// True when any `return` (with or without a value) is inside `body`.
+fn block_returns(body: &Block) -> bool {
+    body.iter().any(|stmt| matches!(stmt, Stmt::Return { .. }) || stmt_returns_inside(stmt))
+}
+
+fn stmt_span(stmt: &Stmt) -> Span {
+    match stmt {
+        Stmt::If { span, .. } | Stmt::For { span, .. } | Stmt::Return { span, .. } => *span,
+        _ => Span::default(),
+    }
 }
 
 /// True when any path inside `body` returns a value (`return <expr>`).
