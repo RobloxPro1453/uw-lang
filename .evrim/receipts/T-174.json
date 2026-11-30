@@ -1,0 +1,12 @@
+{
+  "taskId": "T-174",
+  "checkDigest": "dee2ce8834aa0894",
+  "branch": "cv/T-174",
+  "headSha": "61f647a5a83255460cfea51733a2d786d44c96b7",
+  "treeSha": "967e67df0ae83b1efd95fa9089a9d298d4eb6450",
+  "buildOk": false,
+  "testOk": false,
+  "status": "blocked",
+  "testsBy": "runner",
+  "timestamp": "2026-11-30T10:07:45.051Z"
+}

@@ -8,7 +8,7 @@ mekanik UW v1 (`docs/meclis/v2/DIL_V1.md`) ile yazılabiliyor mu? Her satır son
 
 **Kaynak.** Yerel klasör `ornek mod mekanik arastirmasi (stres testi)/light-and-darkness-report/`: README, 11
 `mekanik-NN.md` bölümü, `sources.md`. Klasör depoya girmez (`.git/info/exclude`); bu belge yalnız rapordaki **başlığı ve
-yeri** (dosya:satır) taşır, metni kopyalamaz. Güven sütunu raporun kendi "Güven" satırının ilk sözüdür.
+yeri** (dosya:satır) taşır, metni kopyalamaz. Aynı klasördeki `ligh and darkness bastan sona tum hikaye/` atlası S1'in değil **P kör sınavının** girdisidir (ROADMAP > P); S1'de okunmaz ki sınav kör kalsın. Güven sütunu raporun kendi "Güven" satırının ilk sözüdür.
 
 > **Uyarı: rapor bir davranış envanteridir, kaynak kodu değildir.** Modun Module System kaynağı, sahneleri, gerçek
 > tetik/betik/slot adları incelenmemiştir; rapordaki "derleyici sinyalleri" oyuncu gözleminden çıkarılmış test

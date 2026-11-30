@@ -10,6 +10,19 @@ Büyük Meclis 2 (8 koltuk, çapraz sorgu, 3 masa, 5 durak grubu, karşı sınav
 `docs/meclis/v2/SABAH.md` (1 sayfa) → `KARAR.md` → `DIL_V1.md` → `docs/ROADMAP.md` (yapım kitabı) → `SINAVLAR.md` →
 `ESKI_DENETIM.md`. Çalışma kâğıtları `docs/meclis/v2/calisma/` (gerekmedikçe okunmaz).
 
+### 2026-11-30: kör sınav girdisi ve DeepSeek anlam verisi
+
+- **L&D anlatı atlası** (yerel, depoya girmez: `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/`):
+  Chapter I'in 13 sahne kartı, kronoloji, kişiler, mekânlar, belirsizlikler, `09_KOR_SINAV_KONTROLU.md`. **Amacı (sahibi):**
+  v1 bitince mühürlenir, yapay zekâ yalnız bunu okuyup modu birebir yapar = ROADMAP > **P**. Kör kalsın diye **S1'de okunmaz**
+  (S1'in girdisi aynı klasördeki `light-and-darkness-report/`). Açık: A09 turnuva sırası ve Darkness finali kaynakta çelişkili;
+  lisansı belirsiz görseller Git'e eklenmez.
+- **DeepSeek anlam verisi** `kit-meta/anlam/` (son bütçe, $1.87): işlemler 1057/1060 (tür, birim, bağlam), `game_*` 49 + `ti_*` 46,
+  slotlar 569/569, globaller 793/793, betik sözleşmesi 46/610, **S1 kit kopya kâğıdı** (113 mekanik, `s1/`), **S2 Module System
+  tarafı** (`s2/`), motor tuzakları (`tuzaklar/`). Kanıt satırları `py/anlam_check.py` ile denetli (S1 notlarında 8 geçersiz);
+  anlamlar doğrulanmamış okuma: S1/S2'de kullanmadan önce örnekle.
+- Kök toparlandı: eski kopyalar `_yerel-arsiv/` (yerel, `README.md` nedenleri yazar).
+
 ## ⏵ Önce: S — Stres sınavı ve kolaylık turu (`docs/ROADMAP.md` > S; kod yok)
 
 Light & Darkness envanterinin 11 bölümü v1 ile yazılır (S1), v1'in yazım uzunluğu Native ve bugünkü UW ile ölçülür (S2),

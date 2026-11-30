@@ -154,3 +154,7 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
 - Yani: dilde **motorun gerçekten sahip olduğu her şey** vardır (kitin 1060 işlemi, kitten çıkan adlarla: `agent.speed`, `agent.speed_modifier`, `agent.health`…). "Yürüyor mu", "yorgun mu", "koşabilir mi" gibi **anlamlar, eşikler ve sayılar modcunun `.uw` kodudur**. Derleyiciye bir örneği çalıştırmak için kelime eklenmez.
 - 2026-11-22 hatası (bir daha olmasın diye): Alex koşu hatası düzeltilirken derleyiciye elle `agent.moving` (0,5 m/sn eşikli) eklendi. Hem gereksizdi (kitte `agent.speed` zaten var) hem elle yazılan `agent.speed` kitin aynı adını başka anlamla (hız çarpanı) ezmişti.
 - `cooldown` dilin kelimesi olarak kalsın mı ve ilerleme nasıl ölçülsün kararları Claude'a bırakıldı; kararlar `.evrim/otonom/KARARNAMELER.md` > "Kelimeler oyundan gelir".
+
+## Sahibinin kararı (2026-11-30, kör sınav)
+
+- v1 bitince **kısa süre mühürlenir** (hiç değiştirilmez) ve bir yapay zekâ, yerel `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/` atlasını okuyarak *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** UW ile yeniden yapmaya çalışır. Soru tek: **dilimiz yetiyor mu?** Klasörün tek amacı budur (ROADMAP > P).

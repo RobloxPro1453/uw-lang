@@ -14,7 +14,7 @@
 | Belge | Ne | Nasıl güncellenir |
 |---|---|---|
 | `docs/meclis/DEVIR.md` | Şu an neredeyiz, sıradaki 3-4 adım, haftanın tuzakları | Oturum sonunda baştan yazılır, ~50 satır |
-| `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
+| `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O, P (mühürlü v1 ile kör sınav) (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
 | `docs/CHECKUP.md` | Bilinen hatalar, sahibinin oyunda deneyecekleri | Kapanan madde silinir |
@@ -65,6 +65,9 @@
 | `docs/tasks/` | Ucuz model tarifleri ve raporları: `T-001…T-171` tarihçe; `T-172…T-217` 2026-11-30 son DeepSeek bütçesiyle "anlam" veri işleri (`py/anlam_prep.py`, çıktı `kit-meta/anlam/`); kodu Claude yazar |
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
+| `kit-meta/anlam/` | DeepSeek 2026-11-30 yapılandırılmış anlam verisi: işlemler (tür, birim, bağlam), `game_*`/`ti_*` kancaları, slotlar, globaller, 46 betik, S1 kit kopya kâğıdı, S2 Module System tarafı, motor tuzakları; girdiler `girdi/` (`py/anlam_prep.py`), denetim `py/anlam_check.py`; doğrulanmamış okuma, kullanmadan örnekle |
+| `ornek mod mekanik arastirmasi (stres testi)/` | Yerel, depoya girmez. `light-and-darkness-report/` = S1'in mekanik envanteri (`STRES_LND.md` kaynağı); `ligh and darkness bastan sona tum hikaye/` = **P kör sınavının tek girdisi** (Chapter I anlatı atlası; v1 mühürlenince yapay zekâ bunu okuyup modu birebir yapmaya çalışır) |
+| `_yerel-arsiv/` | Yerel, depoya girmez: eski proje kopyaları (`geminiversion/`, `opencode-session/`), eski `hikayem/` dökümü, üretilmiş `flow*.json`; `README.md` neden taşındığını yazar; okunmaz |
 | `llm-raporlari/` | Dış LLM'lerin ham raporları (Manus vb.); süzülmeden karar dayanağı olmaz (`docs/bilgi/README.md` kanıt etiketleri) |
 | `yardimciolabilir/README.md` | Yerel ön Ar-Ge kütüphanesi: 11 dış Warband aracı/projesi inceleme ve sentez raporları (`_raporlar/`; ön araştırma, %100 doğru kabul edilmez, yerel/depoya girmez) |
 

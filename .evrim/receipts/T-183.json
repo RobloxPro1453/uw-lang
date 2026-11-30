@@ -1,0 +1,12 @@
+{
+  "taskId": "T-183",
+  "checkDigest": "dee2ce8834aa0894",
+  "branch": "cv/T-183",
+  "headSha": "e3cbafd1628e052dacbaf66ce1188ad85332a9cb",
+  "treeSha": "c1d64b658683d32e304db1c24672d6cee38e7cb6",
+  "buildOk": false,
+  "testOk": false,
+  "status": "blocked",
+  "testsBy": "runner",
+  "timestamp": "2026-11-30T11:21:35.653Z"
+}

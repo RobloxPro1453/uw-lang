@@ -24,7 +24,7 @@
 ## Durak sırası ve bağımlılık grafiği
 
 ```
-S ──► A0 ──► A ──► B (B0 ilk) ──► C ──► E ──► D ──► F ──► G ──► H ──► I ──► J ──► K ──► L ──► M ──► N ──► O
+S ──► A0 ──► A ──► B (B0 ilk) ──► C ──► E ──► D ──► F ──► G ──► H ──► I ──► J ──► K ──► L ──► M ──► N ──► O ──► P
  │      │                    │      │     │     ▲     │     ▲     ▲
  │      └─ A6 deney turu ────┼──────┼─────┴─────┼─────┼─────┘     │   (deney sonuçları: B yazmaç, D saat, E kanal, I taban)
  └─ biçim 2 kilit göçü ──────┘      └─ `ms{}` çekirdeği G'den önce ─┘     └─ I1 boş taban deneyi (A6) ─► I
@@ -1196,6 +1196,21 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 **Bitti ölçüsü.** O2 komutları eşiği geçer; O-1 tam tur geçer; CORE-v1 yayınlanır; `cargo test --workspace` yeşil; `finalForm` yenilenir.
 **Bilerek yapılmayan.** Multiplayer; WSE2 çekirdekte; kitin `process_*.py` yeniden yazımı; Native girdisi silme/mezar taşı; var olan modu toptan çevirip dağıtma.
 
+
+## P — Kör sınav: Light & Darkness Chapter I (mühürlü v1 ile)
+
+**Amaç (sahibi, 2026-11-30).** "Dilimiz yetiyor mu?" sorusunun son cevabı: O'da donan v1 **kısa süre mühürlenir** ve bir
+yapay zekâ, *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** (aynı davranış) UW ile yeniden yapmaya çalışır.
+**Girdi (yalnız bunlar).** Yerel anlatı atlası `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/`
+(depoya girmez: `README.md` → `RAPOR.md`, kronoloji, dallanmalar, 13 sahne kartı, karakterler, mekânlar, belirsizlikler);
+dil için yalnız `docs/dil/CORE-v1.md`, `docs/guide.md`, std ve kit verisi (`kit-meta/`). Eski mekanik envanteri
+(`light-and-darkness-report/`) S1'in girdisiydi; P'de kullanılmaz.
+**Kurallar.** (1) Sınav süresince derleyiciye ve dil belgelerine **dokunulmaz**; bulunan eksik yamalanmaz, yazılır.
+(2) Kör: sınavı yapan, derleyicinin kaynak kodunu ve S1/S2 çalışmalarını okumaz; dili belgelerinden öğrenir.
+(3) Kit adları uydurulmaz. (4) Atlasın belirsiz bıraktığı yerde (`08_BELIRSIZLIKLAR.md`) tek seçim yapılır ve yazılır.
+**Ölçü.** `09_KOR_SINAV_KONTROLU.md` maddeleri tek tek: *yapıldı / kısmen (neden) / dil yetmedi (hangi yapı) / motor
+sınırı (kit kanıtı) / atlas yetersiz*; oyunda sahibi denetler. Sonuç sayısı komut ya da tablodan, x/N.
+**Sonrası.** Mühür kalkar; "dil yetmedi" satırları v1.1 meclis gündemine gider.
 
 ---
 

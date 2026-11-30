@@ -1,0 +1,12 @@
+{
+  "taskId": "T-176",
+  "checkDigest": "dee2ce8834aa0894",
+  "branch": "cv/T-176",
+  "headSha": "555b43a48663ba0d4bdde5b7b1c9aea7b522db95",
+  "treeSha": "94afdbb303018b920947d6c8149f318b874bcc86",
+  "buildOk": false,
+  "testOk": false,
+  "status": "blocked",
+  "testsBy": "runner",
+  "timestamp": "2026-11-30T10:08:17.553Z"
+}

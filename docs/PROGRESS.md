@@ -20,6 +20,12 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-11-30 · DeepSeek anlam verisi, L&D atlası = P kör sınavı, çalışma alanı toparlandı (Claude + başka oturum)
+Son DeepSeek bütçesi ($1.87) `kit-meta/anlam/`: işlemler 1057/1060, kancalar, slot 569, global 793, S1 kopya kâğıdı (113), S2 MS tarafı, tuzaklar.
+Başka oturum L&D Chapter I anlatı atlasını yerelde bitirdi; sahibi amacını koydu: v1 mühürlenince kör sınav (ROADMAP > P, VISION).
+Kök: eski kopyalar `_yerel-arsiv/`, ikonlar `assets/kaynak/`. Doğrulama: `anlam_check.py`, `docs_map` yeşil; kod değişmedi.
+Sıradaki: S1 (veriyle).
+
 ## 2026-11-29 akşam · 5 oyun deneyi turu, mikro/makro ayrımı, K-RENK ve K-SİMGE (Claude + Sonnet/Opus oturumları)
 Sahibi CHECKUP'la 5 tur denedi; her bulgu kitten kanıtla mikro (sınav kodu → `examples/alex` düzeltildi) ya da makro
 (derleyici) diye ayrıldı (yeni kararname). Makro: K-RENK ve K-SİMGE genel kuralla düzeldi (değer kendi birimini taşır;
