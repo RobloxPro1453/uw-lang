@@ -183,3 +183,7 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
    edebilmesi yalnız amaçlardan biridir.
 10. **Kurulum (sorunsuzsa):** Python tek paket halinde gelir; Module System'i modcu aramaz, `uw` resmi kaynaktan kendisi
     indirir (depo kiti dağıtmaz).
+11. **Modculukta tek yol yoktur, "koca bir düzlük" vardır;** uyulacak tek kalıp UW'nin motor sınırıdır. Örnek modlar ve P'nin
+    test ajanları kafalarını boşaltır: bir sistem K menüsünden, bir kasabadaki ofiste masadaki kâğıttan, harita menülerinden
+    ya da bambaşka bir yoldan açılabilir; tek bir arayüz kalıbı kural diye sunulmaz. (Numpad tuşları Warband'da silah
+    tuşudur; kullanılmaz.)
