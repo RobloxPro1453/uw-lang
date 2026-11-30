@@ -1,0 +1,1682 @@
+{
+  "$g_multiplayer_last_round_time_counter_value": {
+    "anlam": "Tur süresi sayacına en son yazılan kalan saniye değeri.",
+    "tur": "number",
+    "degerler": "kalan saniye (tamsayı); sunum açılırken -1",
+    "kim_yazar": "multiplayer_round_time_counter sunumu (module_presentations.py:5746,5765)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_maps_list_action_type": {
+    "anlam": "Harita listesi sunumunun hangi oylama için açıldığını belirten eylem kodu.",
+    "tur": "number",
+    "degerler": "1 = harita oylaması, 2 = harita ve fraksiyon oylaması",
+    "kim_yazar": "oylama menüsü sunumu (module_presentations.py:7956,7971)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_maps_voteable": {
+    "anlam": "Harita değişikliği için oylama başlatılmasına izin verilip verilmediği.",
+    "tur": "bool",
+    "degerler": "0/1; varsayılan 1",
+    "kim_yazar": "game_quick_start (module_scripts.py:1070) ve yönetici paneli komutları (module_scripts.py:2562,10057,10574)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_max_num_bots": {
+    "anlam": "Bir çok oyunculu maçta kullanılabilecek en fazla bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 101",
+    "kim_yazar": "game_quick_start (module_scripts.py:1068), yönetici paneli (module_presentations.py:2625)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_message_1": {
+    "anlam": "multiplayer_message_1 sunumunda gösterilen mesaj metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum her açılışta yeniden oluşturur",
+    "kim_yazar": "multiplayer_message_1 sunumu (module_presentations.py:5155)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_message_2": {
+    "anlam": "multiplayer_message_2 sunumunda gösterilen mesaj metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum her açılışta yeniden oluşturur",
+    "kim_yazar": "multiplayer_message_2 sunumu (module_presentations.py:5697)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_message_3": {
+    "anlam": "multiplayer_message_3 sunumunda gösterilen oylama sonucu metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum her açılışta yeniden oluşturur",
+    "kim_yazar": "multiplayer_message_3 sunumu (module_presentations.py:5726)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_message_type": {
+    "anlam": "Gösterilecek çok oyunculu mesajın türünü seçen kod.",
+    "tur": "number",
+    "degerler": "multiplayer_message_type_* sabitleri (header_common.py:163-180; 2..18), ör. round_result_in_battle_mode, poll_result",
+    "kim_yazar": "çok oyunculu olay işleyicisi (module_scripts.py:5291,8623,8933,9059,9090)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_message_value_1": {
+    "anlam": "Mesaj türüne göre mesajda gösterilecek birinci değer (takım, ajan veya bayrak kimliği).",
+    "tur": "number",
+    "degerler": "mesaj türüne göre takım/ajan/bayrak kimliği",
+    "kim_yazar": "çok oyunculu olay işleyicisi (module_scripts.py:8958-8966), mesaj sunumu (module_presentations.py:5126)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_message_value_3": {
+    "anlam": "Oylama sonucu mesajında gösterilecek sonuç değeri.",
+    "tur": "number",
+    "degerler": "1 = oylama kabul edildi, diğer değer = reddedildi",
+    "kim_yazar": "çok oyunculu olay işleyicisi (module_scripts.py:8970)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_mission_end_screen": {
+    "anlam": "Görev sonu ekranının gösterilip gösterilmeyeceğini tutan bayrak.",
+    "tur": "bool",
+    "degerler": "0/1; varsayılan 0",
+    "kim_yazar": "game_quick_start (module_scripts.py:1077) ve görev sonu ayarları (module_scripts.py:2433,8199)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_next_team_1_faction": {
+    "anlam": "1. takımın bir sonraki turda kullanacağı fraksiyon.",
+    "tur": "faction",
+    "degerler": "fac_* kimliği; başlangıçta team_1_faction ile aynı",
+    "kim_yazar": "game_quick_start (module_scripts.py:1062), yönetici paneli (module_presentations.py:2813)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_next_team_2_faction": {
+    "anlam": "2. takımın bir sonraki turda kullanacağı fraksiyon.",
+    "tur": "faction",
+    "degerler": "fac_* kimliği; başlangıçta team_2_faction ile aynı",
+    "kim_yazar": "game_quick_start (module_scripts.py:1063), yönetici paneli (module_presentations.py:2805,2826,2829)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_num_bots_required_team_1": {
+    "anlam": "1. takımı hedef büyüklüğe tamamlamak için gereken bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; eksik kadroda pozitif",
+    "kim_yazar": "çok oyunculu görev şablonları (module_mission_templates.py:349,489,8082-8102)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_num_bots_required_team_2": {
+    "anlam": "2. takımı hedef büyüklüğe tamamlamak için gereken bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; eksik kadroda pozitif",
+    "kim_yazar": "çok oyunculu görev şablonları (module_mission_templates.py:349,489,8082-8102)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_num_bots_team_1": {
+    "anlam": "1. takıma atanmış bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 0",
+    "kim_yazar": "game_quick_start (module_scripts.py:1064), görev şablonları (module_mission_templates.py:10594,11310,12182)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_num_bots_team_2": {
+    "anlam": "2. takıma atanmış bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 0",
+    "kim_yazar": "game_quick_start (module_scripts.py:1065), görev şablonları (module_mission_templates.py:10595,11311,12183)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_num_bots_voteable": {
+    "anlam": "Oylamayla değiştirilebilecek en fazla bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 50",
+    "kim_yazar": "game_quick_start (module_scripts.py:1067), yönetici paneli (module_presentations.py:8342)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_number_of_bots_list_action_type": {
+    "anlam": "Bot sayısı listesi sunumunda hangi takım için seçim yapıldığını belirten kod.",
+    "tur": "number",
+    "degerler": "1 = 1. takım, 2 = 2. takım",
+    "kim_yazar": "oylama menüsü ve bot listesi sunumları (module_presentations.py:7976,8354,8406)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_multiplayer_number_of_respawn_count": {
+    "anlam": "Oyuncunun bu turda kaç kez yeniden doğabileceğini tutan sayaç.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 0",
+    "kim_yazar": "game_quick_start (module_scripts.py:1066), görev şablonu (module_mission_templates.py:10278), sunucu betikleri (module_scripts.py:2872-2885)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_multiplayer_player_respawn_as_bot": {
+    "anlam": "Ölen oyuncunun bot olarak yeniden doğup doğmayacağı.",
+    "tur": "bool",
+    "degerler": "0/1; varsayılan 1",
+    "kim_yazar": "game_quick_start (module_scripts.py:1075), yönetici paneli (module_presentations.py:2398)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_players_list_action_type": {
+    "anlam": "Oyuncu listesi sunumunun hangi eylem için açıldığını belirten kod.",
+    "tur": "number",
+    "degerler": "1 = oyuncu atma, 2 = oyuncu yasaklama; başka değerler yönetici eylemleri",
+    "kim_yazar": "oylama menüsü ve oyuncu listesi sunumu (module_presentations.py:7834-7853,7961)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_point_gained_from_capturing_flag": {
+    "anlam": "Bir bayrağı ele geçirmenin kazandırdığı puan.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 5",
+    "kim_yazar": "game_quick_start (module_scripts.py:1058), yönetici paneli (module_presentations.py:2490)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_point_gained_from_flags": {
+    "anlam": "Bayrak sahipliğinden kazanılan puan miktarı.",
+    "tur": "number",
+    "degerler": "tamsayı; varsayılan 100",
+    "kim_yazar": "game_quick_start (module_scripts.py:1057), görev şablonları (module_mission_templates.py:9290-9327)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_client_end_time": {
+    "anlam": "İstemci tarafında oylamanın biteceği görev zamanı.",
+    "tur": "number",
+    "degerler": "görev zamanı (saniye)",
+    "kim_yazar": "oylama bildirimi (module_scripts.py:10670), oylama göstergesi (module_presentations.py:8484-8515)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_multiplayer_poll_end_time": {
+    "anlam": "Sunucuda oylamanın biteceği görev zamanı.",
+    "tur": "number",
+    "degerler": "görev zamanı (saniye); oylama başlarken mevcut zamana 60 eklenir",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9945)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_ended": {
+    "anlam": "Oylamanın sonuçlandırılıp sonuçlandırılmadığı.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "oylama kurulumu ve sonuçlandırma (module_scripts.py:9925,10934)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_for_map_and_faction_data_faction_1": {
+    "anlam": "Harita ve fraksiyon oylamasında seçilen 1. fraksiyon.",
+    "tur": "faction",
+    "degerler": "fac_* kimliği",
+    "kim_yazar": "harita ve fraksiyon seçim sunumu (module_presentations.py:8302)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_for_map_and_faction_data_map": {
+    "anlam": "Harita ve fraksiyon oylamasında seçilen harita.",
+    "tur": "scene",
+    "degerler": "scn_* kimliği",
+    "kim_yazar": "harita seçim sunumu (module_presentations.py:8207)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_last_written_seconds_left": {
+    "anlam": "Oylama göstergesine en son yazılan kalan saniye.",
+    "tur": "number",
+    "degerler": "kalan saniye (tamsayı)",
+    "kim_yazar": "oylama gösterim sunumu (module_presentations.py:8485,8523-8524)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_no_count": {
+    "anlam": "Oylamada verilen hayır oyu sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; oylama başında 0",
+    "kim_yazar": "oylama kurulumu ve oy sayımı (module_scripts.py:9928,9966), görev tetikleyicisi (module_mission_templates.py:523)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_num_sent": {
+    "anlam": "Oylama isteği gönderilen oyuncu sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; oylama başında 0",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9926,9950)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_number_of_bots_team_1": {
+    "anlam": "Oylamada 1. takım için seçilen bot sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı bot sayısı",
+    "kim_yazar": "bot sayısı oylama sunumu (module_presentations.py:8407)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_multiplayer_poll_running": {
+    "anlam": "Bir oylamanın sürüp sürmediği.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9924,10971,11966) ve görev tetikleyicisi (module_mission_templates.py:529)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_to_show": {
+    "anlam": "Oylamanın konusunu belirten kod.",
+    "tur": "number",
+    "degerler": "0 = harita, 1 = oyuncu atma, 2 = yasaklama, 3 = harita ve fraksiyon, 4 = bot sayısı",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9929,10665)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_value_2_to_show": {
+    "anlam": "Oylama konusuna göre gösterilecek ikinci değer.",
+    "tur": "number",
+    "degerler": "harita ve fraksiyon oylamasında 2. fraksiyon, bot oylamasında 2. takımın bot sayısı, kullanılmıyorsa -1",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9933-9940), oylama göstergesi (module_presentations.py:8462)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_value_3_to_show": {
+    "anlam": "Oylama konusuna göre gösterilecek üçüncü değer.",
+    "tur": "number",
+    "degerler": "harita ve fraksiyon oylamasında 3. fraksiyon, kullanılmıyorsa -1",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9934-9941)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_value_to_show": {
+    "anlam": "Oylama konusuna göre gösterilecek ana değer.",
+    "tur": "number",
+    "degerler": "harita (scene), oyuncu numarası veya 1. takımın bot sayısı; konuya bağlı",
+    "kim_yazar": "oylama kurulumu (module_scripts.py:9930,10666)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_poll_yes_count": {
+    "anlam": "Oylamada verilen evet oyu sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; oylama başında 0",
+    "kim_yazar": "oylama kurulumu ve oy sayımı (module_scripts.py:9927,9969)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_ready_for_spawning_agent": {
+    "anlam": "Yeni ajan doğurmaya hazır olunup olunmadığı.",
+    "tur": "bool",
+    "degerler": "0/1; varsayılan 1",
+    "kim_yazar": "game_quick_start (module_scripts.py:1078), görev şablonları (module_mission_templates.py:482,7940,8598)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_renaming_server_allowed": {
+    "anlam": "Sunucu adının değiştirilmesine izin verilip verilmediği; değer sunucudan okunur.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "game_quick_start (module_scripts.py:1055), sunucu ayarı (module_scripts.py:10422)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_respawn_counter_overlay": {
+    "anlam": "multiplayer_respawn_time_counter sunumundaki geri sayım metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "multiplayer_respawn_time_counter sunumu (module_presentations.py:6212,6226)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_respawn_period": {
+    "anlam": "Ölen oyuncunun yeniden doğmak için beklediği süre.",
+    "tur": "number",
+    "degerler": "saniye; varsayılan 5",
+    "kim_yazar": "game_quick_start (module_scripts.py:1050), görev şablonları (module_mission_templates.py:11009,11620)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_respawn_remained_overlay": {
+    "anlam": "multiplayer_respawn_time_counter sunumundaki kalan yeniden doğma sayısı metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "multiplayer_respawn_time_counter sunumu (module_presentations.py:6213,6236)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_respawn_start_time": {
+    "anlam": "Oyuncunun yeniden doğma bekleme süresinin başladığı görev zamanı.",
+    "tur": "number",
+    "degerler": "görev zamanı (saniye)",
+    "kim_yazar": "store_mission_timer_a çağrıları (module_presentations.py:4953,6260; module_scripts.py:12018,12078); girdi listesinde yazıcı görünmüyor",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_multiplayer_respawn_wave_hint_overlay": {
+    "anlam": "Yeniden doğma dalgası ipucu metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "yeniden doğma sayacı sunumu (module_presentations.py:13493,13543); girdi listesinde yazıcı görünmüyor",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_multiplayer_round_earnings_multiplier": {
+    "anlam": "Tur sonunda kazançların çarpıldığı yüzde.",
+    "tur": "number",
+    "degerler": "yüzde; varsayılan 100",
+    "kim_yazar": "game_quick_start (module_scripts.py:1086), görev şablonları (module_mission_templates.py:10857,11144)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_round_max_seconds": {
+    "anlam": "Bir turun azami süresi.",
+    "tur": "number",
+    "degerler": "saniye; varsayılan 300",
+    "kim_yazar": "game_quick_start (module_scripts.py:1051), yönetici paneli (module_scripts.py:2499,11190)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_round_max_seconds_div_2": {
+    "anlam": "Tur azami süresinin yarısı; ölüm modunun başlangıç eşiği.",
+    "tur": "number",
+    "degerler": "saniye; round_max_seconds / 2",
+    "kim_yazar": "ölüm modu tetikleyicisi (module_mission_templates.py:11634)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_round_time_counter_overlay": {
+    "anlam": "multiplayer_round_time_counter sunumundaki süre metninin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "multiplayer_round_time_counter sunumu (module_presentations.py:5748)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_selected_map": {
+    "anlam": "Seçili çok oyunculu harita.",
+    "tur": "scene",
+    "degerler": "scn_multi_scene_* kimliği; varsayılan multiplayer_scenes_begin",
+    "kim_yazar": "game_quick_start (module_scripts.py:1049), harita seçimi (module_presentations.py:2751, module_scripts.py:9400)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_show_server_rules": {
+    "anlam": "Sunucu kurallarının gösterilip gösterilmeyeceği.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "sunucu kuralları sunumu (module_presentations.py:3145), sunucu betiği (module_scripts.py:10538)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_stats_chart_opened_manually": {
+    "anlam": "İstatistik tablosunun oyuncu tarafından elle mi açıldığı.",
+    "tur": "bool",
+    "degerler": "0/1; varsayılan 0",
+    "kim_yazar": "game_quick_start (module_scripts.py:1076), görev şablonları (module_mission_templates.py:7978,12280)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_1_faction": {
+    "anlam": "1. takımın fraksiyonu.",
+    "tur": "faction",
+    "degerler": "fac_* kimliği; varsayılan fac_kingdom_1",
+    "kim_yazar": "game_quick_start (module_scripts.py:1060), yönetici paneli (module_scripts.py:11053)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_1_first_spawn": {
+    "anlam": "1. takımın bu turda ilk kez mi doğduğu.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "doğma mantığı (module_scripts.py:11964,13136)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_1_last_displayed_score": {
+    "anlam": "1. takım için ekrana en son yazılan skor.",
+    "tur": "number",
+    "degerler": "tamsayı skor",
+    "kim_yazar": "skor göstergesi sunumu (module_presentations.py:5780,5865)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_1_score_display_overlay": {
+    "anlam": "1. takım skorunun gösterildiği metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "skor göstergesi sunumu (module_presentations.py:5783)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_2_faction": {
+    "anlam": "2. takımın fraksiyonu.",
+    "tur": "faction",
+    "degerler": "fac_* kimliği; varsayılan fac_kingdom_2",
+    "kim_yazar": "game_quick_start (module_scripts.py:1061), yönetici paneli (module_scripts.py:11057,11974)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_2_first_spawn": {
+    "anlam": "2. takımın bu turda ilk kez mi doğduğu.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "doğma mantığı (module_scripts.py:11965,13141)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_2_last_displayed_score": {
+    "anlam": "2. takım için ekrana en son yazılan skor.",
+    "tur": "number",
+    "degerler": "tamsayı skor",
+    "kim_yazar": "skor göstergesi sunumu (module_presentations.py:5781,5866)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_2_score_display_overlay": {
+    "anlam": "2. takım skorunun gösterildiği metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "skor göstergesi sunumu (module_presentations.py:5791)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_select_1_available": {
+    "anlam": "1. takımın seçilebilir (boş yerli) olup olmadığı.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "takım seçim sunumu (module_presentations.py:3195,3199)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_team_select_2_available": {
+    "anlam": "2. takımın seçilebilir (boş yerli) olup olmadığı.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "takım seçim sunumu (module_presentations.py:3224,3231)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_valid_vote_ratio": {
+    "anlam": "Bir oylamanın geçerli sayılması için gereken evet oyu yüzdesi.",
+    "tur": "number",
+    "degerler": "yüzde; varsayılan 51",
+    "kim_yazar": "game_quick_start (module_scripts.py:1073), yönetici paneli (module_scripts.py:2687,11190)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_multiplayer_welcome_message_shown": {
+    "anlam": "Karşılama mesajının gösterilip gösterilmediği.",
+    "tur": "bool",
+    "degerler": "0/1; varsayılan 0",
+    "kim_yazar": "game_quick_start (module_scripts.py:1079), sunum (module_presentations.py:3139)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_my_spawn_count": {
+    "anlam": "Oyuncunun bu turda kaç kez doğduğu sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; tur başında 0",
+    "kim_yazar": "kuşatma görev şablonu (module_mission_templates.py:10295-10297,10427)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_next_menu": {
+    "anlam": "Diyalog veya menü bittikten sonra açılacak menü.",
+    "tur": "menu",
+    "degerler": "mnu_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:3863,3930,10763), diyaloglar (module_dialogs.py:299)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_notification_menu_var1": {
+    "anlam": "Bildirim menüsünde gösterilecek taraf, kişi veya parti kimliği; türü çağrıya göre değişir.",
+    "tur": "other:id",
+    "degerler": "troop, fraksiyon veya parti kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:12696,12719,12762)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_notification_menu_var2": {
+    "anlam": "Bildirim menüsünde gösterilecek ikinci kimlik; türü çağrıya göre değişir.",
+    "tur": "other:id",
+    "degerler": "troop, fraksiyon veya parti kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:12697,12720,12763)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_number_of_flags": {
+    "anlam": "Haritaya yerleştirilen bayrak sayısı (headquarters modu).",
+    "tur": "number",
+    "degerler": "tamsayı; görev başında 0",
+    "kim_yazar": "görev başlangıcı bayrak kurulumu (module_mission_templates.py:8600-8617)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_number_of_initial_team_1_flags": {
+    "anlam": "1. takımın başlangıçta sahip olduğu bayrak sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı",
+    "kim_yazar": "görev şablonu bayrak kurulumu (module_mission_templates.py:8689,8758)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_number_of_initial_team_2_flags": {
+    "anlam": "2. takımın başlangıçta sahip olduğu bayrak sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı",
+    "kim_yazar": "görev şablonu bayrak kurulumu (module_mission_templates.py:8690,8769)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_number_of_targets_destroyed": {
+    "anlam": "Yok edilen hedef sayısı.",
+    "tur": "number",
+    "degerler": "tamsayı; görev başında 0",
+    "kim_yazar": "görev şablonları (module_mission_templates.py:12503,12662), sahne propları (module_scene_props.py:405)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_one_faction_left_notification_shown": {
+    "anlam": "Tek fraksiyon kaldı bildiriminin bir kez gösterildiğini işaretler.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "basit tetikleyici (module_simple_triggers.py:2866)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_other_lord": {
+    "anlam": "Diyalogda söz konusu olan diğer lord.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği",
+    "kim_yazar": "diyaloglar (module_dialogs.py:7659,7665,7920)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_other_quest": {
+    "anlam": "Diyalogda karşılaştırılan diğer görev.",
+    "tur": "quest",
+    "degerler": "qst_* kimliği",
+    "kim_yazar": "diyaloglar (module_dialogs.py:12646,12650)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_permitted_to_center": {
+    "anlam": "Kaleyi savunanların oyuncuyu içeri almasına izin verilip verilmediği.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "diyaloglar (module_dialogs.py:18793-18823), giriş menüsü (module_game_menus.py:5617)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_persuasion_failure_chance": {
+    "anlam": "İkna denemesinin başarısız olma şansı.",
+    "tur": "number",
+    "degerler": "yüzde (0-100)",
+    "kim_yazar": "ikna diyalogları (module_dialogs.py:17390-17395)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_persuasion_trump_used": {
+    "anlam": "İkna kozunun bu diyalogda kullanılıp kullanılmadığı.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "diyaloglar (module_dialogs.py:9263,9353)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_placing_initial_flags": {
+    "anlam": "Sunucunun başlangıç bayraklarının ilk sahiplerini dağıttığını gösteren bayrak.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "sunucu oyuncu katılımı betiği (module_scripts.py:11925,11935)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_banner_granted": {
+    "anlam": "Oyuncuya banner hakkının verilip verilmediği.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "diyaloglar (module_dialogs.py:13562), betikler (module_scripts.py:31560), basit tetikleyici (module_simple_triggers.py:394)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_besiege_town": {
+    "anlam": "Oyuncunun şu anda kuşattığı kasaba.",
+    "tur": "party",
+    "degerler": "p_* parti kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:5525,5771)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_bride": {
+    "anlam": "Oyuncunun evlendiği veya evleneceği gelin.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği",
+    "kim_yazar": "okuyucu diyaloglar (module_dialogs.py:6232,15857); girdi listesinde yazıcı görünmüyor, guven bu yüzden orta",
+    "kalici": true,
+    "guven": "orta"
+  },
+  "$g_player_court": {
+    "anlam": "Oyuncunun sarayının bulunduğu merkez.",
+    "tur": "party",
+    "degerler": "p_* kimliği",
+    "kim_yazar": "diyaloglar (module_dialogs.py:16001), oyun menüleri (module_game_menus.py:12857)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_current_own_troop_kills": {
+    "anlam": "Oyuncunun kendi askerlerinin o anki öldürme sayısı; dost ateşi cezası için fark alınır.",
+    "tur": "number",
+    "degerler": "tamsayı",
+    "kim_yazar": "check_friendly_kills betiği (module_scripts.py:27757-27758)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_days_as_marshal": {
+    "anlam": "Oyuncunun mareşal olarak geçirdiği gün sayısı.",
+    "tur": "number",
+    "degerler": "gün (tamsayı)",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:14480,14491), günlük tetikleyici (module_simple_triggers.py:3991,3993)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_debt_to_party_members": {
+    "anlam": "Oyuncunun parti üyelerine olan borcu.",
+    "tur": "number",
+    "degerler": "altın (tamsayı)",
+    "kim_yazar": "parti sunumu (module_presentations.py:12837,12962)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_eligible_feast_center_no": {
+    "anlam": "Oyuncunun ziyafet verebileceği merkez.",
+    "tur": "party",
+    "degerler": "p_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:2619,10135), betikler (module_scripts.py:24161)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_player_entry_point": {
+    "anlam": "Bir ziyaretçinin yerleştirileceği rastgele giriş noktası.",
+    "tur": "number",
+    "degerler": "giriş noktası numarası",
+    "kim_yazar": "diyaloglar (module_dialogs.py:24636)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_faction_last_marshal_appointment": {
+    "anlam": "Oyuncunun fraksiyonuna son mareşal atamasının yapıldığı oyun zamanı.",
+    "tur": "time_hours",
+    "degerler": "oyun saati",
+    "kim_yazar": "diyaloglar (module_dialogs.py:3409,3514,3565); okuyucu görünmüyor",
+    "kalici": true,
+    "guven": "orta"
+  },
+  "$g_player_follow_army_warnings": {
+    "anlam": "Orduyu takip etmeye ilişkin uyarı sayacı.",
+    "tur": "number",
+    "degerler": "tamsayı sayaç",
+    "kim_yazar": "diyaloglar (module_dialogs.py:3300-3306)",
+    "kalici": true,
+    "guven": "orta"
+  },
+  "$g_player_icon_state": {
+    "anlam": "Oyuncu simgesinin gösterim durumu.",
+    "tur": "number",
+    "degerler": "durum kodu (0/1/2 karşılaştırmaları)",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:3002,3020,3123,9887,10839), basit tetikleyici (module_simple_triggers.py:2400)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_player_is_captive": {
+    "anlam": "Oyuncunun esir olup olmadığı.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:12037), betikler (module_scripts.py:24331)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_luck": {
+    "anlam": "Oyuncunun şans değeri.",
+    "tur": "number",
+    "degerler": "tamsayı; oyun başında 200",
+    "kim_yazar": "game_start betiği (module_scripts.py:34-35), oyun menüleri (module_game_menus.py:3498)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_minister": {
+    "anlam": "Oyuncunun bakanı olan troop.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği",
+    "kim_yazar": "diyaloglar (module_dialogs.py:1749), oyun menüleri (module_game_menus.py:12878)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_party_icon": {
+    "anlam": "Parti simgesinin durumu.",
+    "tur": "number",
+    "degerler": "-1 veya simge kimliği",
+    "kim_yazar": "game_start (module_scripts.py:42), basit tetikleyici (module_simple_triggers.py:2400)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_player_party_morale_modifier_debt": {
+    "anlam": "Parti borcundan kaynaklanan moral değişimi.",
+    "tur": "number",
+    "degerler": "moral puanı (tamsayı)",
+    "kim_yazar": "günlük moral hesabı (module_scripts.py:24833-24842), menü (module_game_menus.py:2059)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_party_morale_modifier_food": {
+    "anlam": "Yiyecek çeşitliliğinden gelen moral değişimi.",
+    "tur": "number",
+    "degerler": "moral puanı (tamsayı)",
+    "kim_yazar": "moral hesabı (module_scripts.py:24813-24823), menü (module_game_menus.py:2049)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_party_morale_modifier_leadership": {
+    "anlam": "Liderlik yeteneğinden gelen moral değişimi.",
+    "tur": "number",
+    "degerler": "moral puanı (tamsayı)",
+    "kim_yazar": "moral hesabı (module_scripts.py:24808), menü (module_game_menus.py:2034)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_party_morale_modifier_no_food": {
+    "anlam": "Yiyecek bitmesinden gelen moral cezası.",
+    "tur": "number",
+    "degerler": "moral puanı (genelde eksi)",
+    "kim_yazar": "moral hesabı (module_scripts.py:24827-24830), menü (module_game_menus.py:2044)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_party_morale_modifier_party_size": {
+    "anlam": "Parti büyüklüğünden gelen moral değişimi.",
+    "tur": "number",
+    "degerler": "moral puanı (tamsayı)",
+    "kim_yazar": "moral hesabı (module_scripts.py:24795,24809), menü (module_game_menus.py:2026)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_raid_complete": {
+    "anlam": "Köy yağmasının tamamlanıp tamamlanmadığı.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:7498), basit tetikleyici (module_simple_triggers.py:326,333)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_raiding_village": {
+    "anlam": "Oyuncunun şu anda yağmaladığı köy.",
+    "tur": "party",
+    "degerler": "p_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:3767,7360), basit tetikleyici (module_simple_triggers.py:316)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_reading_book": {
+    "anlam": "Oyuncunun okumakta olduğu kitap.",
+    "tur": "item",
+    "degerler": "itm_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:2703,3479), basit tetikleyici (module_simple_triggers.py:3007)",
+    "kalici": true,
+    "guven": "yuksek"
+  },
+  "$g_player_surrenders": {
+    "anlam": "Oyuncunun teslim olmayı seçip seçmediği.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "diyaloglar (module_dialogs.py:5430,25567), oyun menüleri (module_game_menus.py:4039), betik (module_scripts.py:2990)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_tournament_placement": {
+    "anlam": "Oyuncunun turnuvadaki sıralaması veya puanı.",
+    "tur": "number",
+    "degerler": "tamsayı sıralama",
+    "kim_yazar": "turnuva diyalogları (module_dialogs.py:17094-17106)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_player_troop": {
+    "anlam": "Oyuncunun kontrol ettiği troop.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği; oyunda trp_player",
+    "kim_yazar": "öğretici menüsü (module_game_menus.py:479)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_pointer_arrow_height_adder": {
+    "anlam": "İşaretçi okunun zemine göre yüksekliğine eklenen dikey ofset.",
+    "tur": "fixed_point",
+    "degerler": "sabit noktalı yükseklik",
+    "kim_yazar": "görev şablonları (module_mission_templates.py:5007,5334,5377)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_position_to_use_for_replacing_scene_items": {
+    "anlam": "Sahne eşyaları konum olarak değiştirilirken kullanılan konum kaydı.",
+    "tur": "pos",
+    "degerler": "konum kaydı numarası",
+    "kim_yazar": "eşya değiştirme betiği (module_scripts.py:46394), görev şablonu (module_mission_templates.py:4980)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_banner_start": {
+    "anlam": "Banner seçim sunumundaki ilk banner düğmesinin overlay numarası; sonrakiler buna eklenerek bulunur.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası (ilk banner düğmesi + 1)",
+    "kim_yazar": "banner seçim sunumu (module_presentations.py:301,8654)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_but0_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 0. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:9954), metin güncellemesi (module_scripts.py:30170)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but0_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 0. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:9955), metin güncellemesi (module_scripts.py:30172)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but0_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 0. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:9956), metin güncellemesi (module_scripts.py:30174)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but1_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 1. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:9984), metin güncellemesi (module_scripts.py:30179)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but1_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 1. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:9985), metin güncellemesi (module_scripts.py:30181)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but1_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 1. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:9986), metin güncellemesi (module_scripts.py:30183)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but2_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 2. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10014), metin güncellemesi (module_scripts.py:30188)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but2_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 2. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10015), metin güncellemesi (module_scripts.py:30190)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but2_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 2. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; metin güncellemesi module_scripts.py:30192",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10015-10016), metin güncellemesi (module_scripts.py:30192)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but3_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 3. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10044), metin güncellemesi (module_scripts.py:30197)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but3_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 3. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10045), metin güncellemesi (module_scripts.py:30199)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but3_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 3. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10046), metin güncellemesi (module_scripts.py:30201)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but4_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 4. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10074), metin güncellemesi (module_scripts.py:30206)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but4_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 4. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10075), metin güncellemesi (module_scripts.py:30208)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but4_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 4. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10076), metin güncellemesi (module_scripts.py:30210)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but5_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 5. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10104), metin güncellemesi (module_scripts.py:30215)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but5_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 5. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10105), metin güncellemesi (module_scripts.py:30217)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but5_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 5. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10106), metin güncellemesi (module_scripts.py:30219)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but6_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 6. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10134), metin güncellemesi (module_scripts.py:30224)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but6_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 6. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10135), metin güncellemesi (module_scripts.py:30226)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but6_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 6. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10136), metin güncellemesi (module_scripts.py:30228)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but7_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 7. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10164), metin güncellemesi (module_scripts.py:30233)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but7_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 7. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10165), metin güncellemesi (module_scripts.py:30235)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but7_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 7. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10166), metin güncellemesi (module_scripts.py:30237)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but8_movement": {
+    "anlam": "Savaş sonu istatistik sunumunda 8. grubun hareket değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10194), metin güncellemesi (module_scripts.py:30242)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but8_riding": {
+    "anlam": "Savaş sonu istatistik sunumunda 8. grubun binicilik değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10195), metin güncellemesi (module_scripts.py:30244)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_but8_weapon_usage": {
+    "anlam": "Savaş sonu istatistik sunumunda 8. grubun silah kullanımı değerini gösteren metin overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası",
+    "kim_yazar": "istatistik sunumu (module_presentations.py:10196), metin güncellemesi (module_scripts.py:30246)",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_credits_obj_1": {
+    "anlam": "game_credits sunumundaki 1. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:21)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_10": {
+    "anlam": "game_credits sunumundaki 10. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:30)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_11": {
+    "anlam": "game_credits sunumundaki 11. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:31)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_12": {
+    "anlam": "game_credits sunumundaki 12. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:32)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_1_alpha": {
+    "anlam": "game_credits sunumundaki 1. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:33,75)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_2": {
+    "anlam": "game_credits sunumundaki 2. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:22)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_2_alpha": {
+    "anlam": "game_credits sunumundaki 2. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:34,94)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_3": {
+    "anlam": "game_credits sunumundaki 3. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:23)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_3_alpha": {
+    "anlam": "game_credits sunumundaki 3. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:35,113)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_4": {
+    "anlam": "game_credits sunumundaki 4. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:24)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_4_alpha": {
+    "anlam": "game_credits sunumundaki 4. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:36,132)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_5": {
+    "anlam": "game_credits sunumundaki 5. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:25)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_5_alpha": {
+    "anlam": "game_credits sunumundaki 5. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:37,151)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_6": {
+    "anlam": "game_credits sunumundaki 6. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:26)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_6_alpha": {
+    "anlam": "game_credits sunumundaki 6. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:38,170)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_7": {
+    "anlam": "game_credits sunumundaki 7. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:27)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_7_alpha": {
+    "anlam": "game_credits sunumundaki 7. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:39,189)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_8": {
+    "anlam": "game_credits sunumundaki 8. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:28)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_8_alpha": {
+    "anlam": "game_credits sunumundaki 8. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:40,208)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_9": {
+    "anlam": "game_credits sunumundaki 9. metin satırının overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; sunum açılışında -1",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:29)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_credits_obj_9_alpha": {
+    "anlam": "game_credits sunumundaki 9. metin satırının saydamlık değeri.",
+    "tur": "number",
+    "degerler": "0-255 saydamlık; sunum açılışında 0",
+    "kim_yazar": "game_credits sunumu (module_presentations.py:41,251)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_input": {
+    "anlam": "Mareşal seçimi sunumunda listelenecek lord sırasını tutan sayaç.",
+    "tur": "number",
+    "degerler": "artan tamsayı indeks",
+    "kim_yazar": "mareşal seçimi sunumu (module_presentations.py:9613-9614)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_lines_to_display_begin": {
+    "anlam": "Bütçe raporu sunumunda gösterilecek ilk satır.",
+    "tur": "number",
+    "degerler": "satır indeksi; varsayılan 0",
+    "kim_yazar": "haftalık ödeme tetikleyicisi (module_simple_triggers.py:340)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_lines_to_display_end": {
+    "anlam": "Bütçe raporu sunumunda gösterilecek son satır.",
+    "tur": "number",
+    "degerler": "satır indeksi; varsayılan 15",
+    "kim_yazar": "haftalık ödeme tetikleyicisi (module_simple_triggers.py:341)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_marshall_selection_1_vote": {
+    "anlam": "Mareşal seçiminde 1. adayın aldığı oy sayısı.",
+    "tur": "number",
+    "degerler": "oy sayısı (tamsayı)",
+    "kim_yazar": "mareşal seçimi sunumu (module_presentations.py:9731-9754)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_marshall_selection_2_vote": {
+    "anlam": "Mareşal seçiminde 2. adayın aldığı oy sayısı.",
+    "tur": "number",
+    "degerler": "oy sayısı (tamsayı)",
+    "kim_yazar": "mareşal seçimi sunumu (module_presentations.py:9761-9789)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_marshall_selection_ended": {
+    "anlam": "Mareşal seçiminin bitip bitmediği.",
+    "tur": "bool",
+    "degerler": "0/1",
+    "kim_yazar": "mareşal seçimi sunumu (module_presentations.py:9781)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_marshall_selection_max_renown_1": {
+    "anlam": "Mareşal seçiminde 1. adayın renown eşiği.",
+    "tur": "number",
+    "degerler": "renown değeri",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:11982-11988), mareşal seçimi sunumu",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_marshall_selection_max_renown_1_troop": {
+    "anlam": "Mareşal seçiminde 1. aday olan troop.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:11981-11986), sunum (module_presentations.py:9593)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_marshall_selection_max_renown_2": {
+    "anlam": "Mareşal seçiminde 2. adayın renown eşiği.",
+    "tur": "number",
+    "degerler": "renown değeri",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:11982-11986), mareşal seçimi sunumu",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_marshall_selection_max_renown_2_troop": {
+    "anlam": "Mareşal seçiminde 2. aday olan troop.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:11983-11986), sunum (module_presentations.py:9605,9730-9731)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_marshall_selection_max_renown_3": {
+    "anlam": "Mareşal seçiminde 3. adayın renown eşiği.",
+    "tur": "number",
+    "degerler": "renown değeri",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:11982-11988), mareşal seçimi sunumu",
+    "kalici": false,
+    "guven": "orta"
+  },
+  "$g_presentation_marshall_selection_max_renown_3_troop": {
+    "anlam": "Mareşal seçiminde 3. aday olan troop.",
+    "tur": "troop",
+    "degerler": "trp_* kimliği",
+    "kim_yazar": "oyun menüleri (module_game_menus.py:11983-11988), mareşal seçimi sunumu",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_next_presentation": {
+    "anlam": "Bir alt sunum kapandıktan sonra geri dönülecek sunum.",
+    "tur": "presentation",
+    "degerler": "prsnt_* kimliği; 0 = yok",
+    "kim_yazar": "banner ve renk seçimi sunumları (module_presentations.py:9040-9062), sunum geçişleri (module_presentations.py:9313-9314)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_1": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 1 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1748)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_10": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 10 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1757)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_11": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 11 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1758)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_12": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 12 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1759)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_13": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 13 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1760)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_14": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 14 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1761)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_15": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 15 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1762)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_16": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 16 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1763)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_17": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 17 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1764)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_18": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 18 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1765)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_19": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 19 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1766)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_2": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 2 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1749)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_20": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 20 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1767)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_21": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 21 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1768)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_22": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 22 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1769)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_23": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 23 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1770)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_24": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 24 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1771)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_25": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 25 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1772)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_26": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 26 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1773)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_27": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 27 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1774)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_28": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 28 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1775)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_29": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 29 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1776)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_3": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 3 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1750)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_30": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 30 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1777)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_31": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 31 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1778)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_32": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 32 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1779)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_33": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 33 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1780)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_34": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 34 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1781)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_35": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 35 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1782)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_36": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 36 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1783)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_37": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 37 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1784)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_38": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 38 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1785)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_39": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 39 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1786)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_4": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 4 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1751)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_40": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 40 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1787)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_41": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 41 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1788)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_42": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 42 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1789)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_43": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 43 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1790)",
+    "kalici": false,
+    "guven": "yuksek"
+  },
+  "$g_presentation_obj_admin_panel_5": {
+    "anlam": "game_multiplayer_admin_panel sunumundaki 5 numaralı widget'ın overlay kolu.",
+    "tur": "other:overlay",
+    "degerler": "overlay numarası; panel açılışında -1",
+    "kim_yazar": "game_multiplayer_admin_panel sunumu (module_presentations.py:1752)",
+    "kalici": false,
+    "guven": "yuksek"
+  }
+}

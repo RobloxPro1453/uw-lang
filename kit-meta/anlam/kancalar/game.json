@@ -1,0 +1,1196 @@
+{
+  "game_start": {
+    "ne_zaman": "Yeni oyun başladığında motor çağırır (kit yorumu); gövde başlangıç kurulumunu yapar.",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; script yalnızca durum kurar"
+      }
+    ],
+    "native_ne_yapar": "Oyuncunun fraksiyon durumunu, krallık slotlarını, oyuncu partisinin adını ve haritadaki yerini, başlangıç altınını ve birçok global bayrağı kurar. Değer döndürmez.",
+    "kanit": [
+      "module_scripts.py:31",
+      "module_scripts.py:39"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_use_string": {
+    "ne_zaman": "Motor bir sahne nesnesinin kullanım bilgisi metnini istediğinde çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "kullanılan sahne nesnesi örneğinin (prop instance) no'su",
+        "tur": "scene_prop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "s0",
+        "anlam": "kullanım metni: kapı aç/kapat, merdiven kaldır/indir, sandık aç / zaten açık"
+      }
+    ],
+    "native_ne_yapar": "Örnek no'sundan nesne türünü bulur, tür ve açık-kapalı durumuna göre s0'a metin yazar. Motor bu metni etkileşim ipucu olarak gösterir.",
+    "kanit": [
+      "module_scripts.py:905",
+      "module_scripts.py:909"
+    ],
+    "guven": "yuksek"
+  },
+  "game_quick_start": {
+    "ne_zaman": "Tutorial, çok oyunculu veya custom battle modu hazırlanırken motor çağırır (kit yorumu).",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Hızlı savaş için global değişkenleri (oyun türü, asker, harita, iki takımın fraksiyonu) başlangıç değerlerine çeker; mod bayraklarını sıfırlar. Değer döndürmez.",
+    "kanit": [
+      "module_scripts.py:993",
+      "module_scripts.py:996"
+    ],
+    "guven": "yuksek"
+  },
+  "game_set_multiplayer_mission_end": {
+    "ne_zaman": "Çok oyunculu bir harita istemcide (sunucuda değil) bittiğinde motor çağırır.",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Tek yaptığı mission sonu ekranı bayrağını (1) açmak; motor bunu görüp harita sonu ekranını gösterir.",
+    "kanit": [
+      "module_scripts.py:2431",
+      "module_scripts.py:2433"
+    ],
+    "guven": "yuksek"
+  },
+  "game_enable_cheat_menu": {
+    "ne_zaman": "Konsoldan \"cheatmenu\" komutu girildiğinde motor çağırır (kit yorumu).",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "1 = hile modunu aç, 0 = kapat",
+        "tur": "bool"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Gelen 1/0 değerine göre hile modu global değişkenini açar veya kapatır. Kit yorumu \"girdi yok\" diyor ama gövde param1'i okuyor.",
+    "kanit": [
+      "module_scripts.py:2441",
+      "module_scripts.py:2443"
+    ],
+    "guven": "orta"
+  },
+  "game_get_console_command": {
+    "ne_zaman": "Özel (dedicated) sunucuda konsoldan bir komut girildiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "komut no'su (hangi ayarın okunacağı/değişeceği)",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "komutun 1. değeri",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_3",
+        "ad": "komutun 2. değeri (yalnız bazı komutlarda)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "s0",
+        "anlam": "konsola yazılacak sonuç veya hata metni"
+      }
+    ],
+    "native_ne_yapar": "Komut no'suna göre çok oyunculu sunucu ayarlarını (takım bot sayısı, tur süresi, yeniden doğma, oylama) okur ya da değiştirir; bazı durumlarda oyunculara bilgi yollar. Yanıt metnini s0'a yazar.",
+    "kanit": [
+      "module_scripts.py:2457",
+      "module_scripts.py:2472"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_party_encounter": {
+    "ne_zaman": "Oyuncu partisi haritada başka bir partiye ya da süren bir savaşa/kuşatmaya denk geldiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "karşılaşılan parti",
+        "tur": "party"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "ikinci karşılaşılan parti; savaş/kuşatma değilse negatif",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; script uygun menüye atlar"
+      }
+    ],
+    "native_ne_yapar": "Karşılaşılan partinin fraksiyonunu, ilişkisini ve türünü global değişkenlere yazar, bekleme/konaklama durumunu sıfırlar. Partinin türüne göre kale, köy, sürü, kamp ya da savaş öncesi menüsüne atlar.",
+    "kanit": [
+      "module_scripts.py:2953",
+      "module_scripts.py:2955"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_simulate_battle": {
+    "ne_zaman": "Oyuncu haritadayken motor iki parti arasındaki savaşı simüle ettiğinde çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "savunan parti",
+        "tur": "party"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "saldıran parti",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "1 = savaşı bitir (simülasyon sonlansın), 0 = normal simülasyon sürsün"
+      }
+    ],
+    "native_ne_yapar": "İki partinin gücünü ve ilişkisini hesaplayıp savaşın gidişatını belirler; kuşatmada savunan üstünse ya da taraflardan biri geri çekildiyse savaşı bitirir. Parti slotlarını ve kuşatma durumunu günceller, sonucu trigger_result ile bildirir.",
+    "kanit": [
+      "module_scripts.py:3081",
+      "module_scripts.py:3573"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_battle_end": {
+    "ne_zaman": "Haritadaki bir savaş bittiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "savunan parti (yorum böyle diyor)",
+        "tur": "party"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "saldıran parti (yorum böyle diyor)",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Savaş sonrası temizlik yapar: partisi ya da esareti bozulmuş lordları onarır, kuşatma ve ilişki durumlarını günceller. Gövdede parametre okuyan satırlar yorumda, yani iki girdi gerçekte kullanılmıyor.",
+    "kanit": [
+      "module_scripts.py:3581",
+      "module_scripts.py:3583"
+    ],
+    "guven": "orta"
+  },
+  "game_get_item_buy_price_factor": {
+    "ne_zaman": "Motor bir eşyanın alış fiyatını hesaplamak istediğinde çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "eşya no'su",
+        "tur": "item"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "alış fiyat çarpanı (100 = normal fiyat); aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Ticaret malıysa çarpanı karşılaşılan merkezin fiyat slotundan alır ve normal fiyata göre ölçekler; ardından ticaret cezasını uygular. Sonucu yüzde olarak döndürür.",
+    "kanit": [
+      "module_scripts.py:3732",
+      "module_scripts.py:3767"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_item_sell_price_factor": {
+    "ne_zaman": "Motor bir eşyanın satış fiyatını hesaplamak istediğinde çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "eşya no'su",
+        "tur": "item"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "satış fiyat çarpanı (100 = normal fiyat); aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Alış tarafındaki hesabın aynısını satış için yapar: ticaret malıysa merkezin fiyat slotunu kullanır ve ticaret cezasını uygular. Sonucu yüzde olarak döndürür.",
+    "kanit": [
+      "module_scripts.py:3777",
+      "module_scripts.py:3803"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_buy_item": {
+    "ne_zaman": "Oyuncu bir eşya satın aldığında motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "alınan eşyanın no'su",
+        "tur": "item"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "iade modu (0 / 1); yorumda yok, gövde okuyor",
+        "tur": "bool"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; script merkezin fiyat slotunu günceller"
+      }
+    ],
+    "native_ne_yapar": "Eşya ticaret malıysa karşılaşılan merkezin o maldaki fiyat çarpanını artırır (iade moduna göre 20 ya da 30 puan) ve pahalı eşyada değere göre ek yapar; üst sınırı aşmaz. Böylece satın almalar fiyatı yükseltir.",
+    "kanit": [
+      "module_scripts.py:3894",
+      "module_scripts.py:3920"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_sell_item": {
+    "ne_zaman": "Oyuncu bir eşya sattığında motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "satılan eşyanın no'su",
+        "tur": "item"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "geri verme modu (0 / 1); yorumda yok, gövde okuyor",
+        "tur": "bool"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; script merkezin fiyat slotunu günceller"
+      }
+    ],
+    "native_ne_yapar": "Eşya ticaret malıysa merkezin o maldaki fiyat çarpanını düşürür (moda göre 30 ya da 20 puan) ve pahalı eşyada değere göre ayrıca indirir; alt sınırın altına inmez. Böylece satışlar fiyatı düşürür.",
+    "kanit": [
+      "module_scripts.py:3928",
+      "module_scripts.py:3954"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_troop_wage": {
+    "ne_zaman": "Motor bir askerin haftalık ücretini hesaplamak istediğinde çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "parti no'su (gövde okumuyor, kullanılmıyor)",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "haftalık ücret; aynı değer reg0'a da yazılır (yorum yalnız reg0 diyor)"
+      }
+    ],
+    "native_ne_yapar": "Askerin seviyesinden temel ücreti çıkarır; atlıya %65, paralı askere %50, yoldaşa %100 ekler ve oyuncunun liderlik becerisiyle indirir. Kahramanlar ve pretender için ücret 0 kalır.",
+    "kanit": [
+      "module_scripts.py:4063",
+      "module_scripts.py:4113"
+    ],
+    "guven": "orta"
+  },
+  "game_get_total_wage": {
+    "ne_zaman": "Parti penceresinde gösterilecek toplam ücret istendiğinde motor çağırır.",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "oyuncu partisinin haftalık toplam ücreti; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Ana partideki her asker yığını için asker başına ücreti hesaplar, yığın büyüklüğüyle çarpar ve hepsini toplar. Girdi almaz, yalnız ana partiyi okur.",
+    "kanit": [
+      "module_scripts.py:4122",
+      "module_scripts.py:4133"
+    ],
+    "guven": "orta"
+  },
+  "game_get_join_cost": {
+    "ne_zaman": "Bir askeri partisine katmanın bedeli sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "katılma bedeli; aynı değer reg0'a da yazılır (yorum \"haftalık ücret\" dese de bedeldir)"
+      }
+    ],
+    "native_ne_yapar": "Askerin seviyesinden katılma bedelini hesaplar (seviye+5'in karesi, +40, bölü 5); atlı askerde bedeli ikiye katlar. Kahramanlar için bedel 0'dır.",
+    "kanit": [
+      "module_scripts.py:4143",
+      "module_scripts.py:4162"
+    ],
+    "guven": "orta"
+  },
+  "game_get_upgrade_xp": {
+    "ne_zaman": "Bir askerin üst kademeye çıkması için gereken tecrübe sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "gereken tecrübe puanı (reg0 üzerinden hesaplanıp doğrudan trigger_result'a verilir)"
+      }
+    ],
+    "native_ne_yapar": "Askerin seviyesinin üç üstündeki seviye sınırından formülle gereken tecrübeyi hesaplar; haydut askerlerde miktarı iki katına çıkarır. Sonucu doğrudan reg0 üzerinden döndürür.",
+    "kanit": [
+      "module_scripts.py:4171",
+      "module_scripts.py:4190"
+    ],
+    "guven": "orta"
+  },
+  "game_get_upgrade_cost": {
+    "ne_zaman": "Bir askeri yükseltmenin para bedeli sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "yükseltme bedeli; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Askerin seviyesini 5'erli basamaklara böler ve her basamağa sabit bir bedel verir (10, 20, 40, 80, 120, 160, en üstte 200). Bedeli trigger_result ile bildirir.",
+    "kanit": [
+      "module_scripts.py:4198",
+      "module_scripts.py:4226"
+    ],
+    "guven": "orta"
+  },
+  "game_get_prisoner_price": {
+    "ne_zaman": "Bir esirin satış fiyatı sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "esir askerin no'su",
+        "tur": "troop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "esir bedeli; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Konuşulan kişi fidyecibaşı ise bedeli asker seviyesinden hesaplar ((seviye+10)'un karesi bölü 6); değilse sabit 50 verir. Sonucu trigger_result ile döndürür.",
+    "kanit": [
+      "module_scripts.py:4234",
+      "module_scripts.py:4251"
+    ],
+    "guven": "orta"
+  },
+  "game_check_prisoner_can_be_sold": {
+    "ne_zaman": "Bir askerin esir olarak satılıp satılamayacağı sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "1 = satılabilir, 0 = satılamaz; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Askere bakar: kahraman değilse 1 (satılabilir), kahramansa 0 (satılamaz) döndürür. Başka hesap yapmaz.",
+    "kanit": [
+      "module_scripts.py:4261",
+      "module_scripts.py:4269"
+    ],
+    "guven": "orta"
+  },
+  "game_get_morale_of_troops_from_faction": {
+    "ne_zaman": "Bir fraksiyonun askerlerinin moral katkısı sorulduğunda motor çağırır (yorum: \"This script is called from the game engine\").",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su; yorum \"faction_no\" diyor ama gövde askerin fraksiyonunu kendisi buluyor",
+        "tur": "troop"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "fraksiyon moral bonusu (slot değeri / 100) + ana partinin mevcut morali; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Askerin fraksiyonu bir NPC krallığıysa o fraksiyonun \"oyuncu askerleri morali\" slotunu yüze böler; ardından ana partinin moralini ekler. Yorumdaki \"extra morale x 100\" tarifi gövdeyle tam örtüşmüyor.",
+    "kanit": [
+      "module_scripts.py:4278",
+      "module_scripts.py:4304"
+    ],
+    "guven": "orta"
+  },
+  "game_event_detect_party": {
+    "ne_zaman": "Oyuncu partisi haritada başka bir partiyi gördüğünde (dürbün/keşif) motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "görülen parti",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; script notları günceller"
+      }
+    ],
+    "native_ne_yapar": "Görülen parti bir lord partisiyse liderinin, bir kale/şehirse bağlı partilerin liderlerinin konum notlarını günceller. Böylece not defterinde lordun son görüldüğü yer tazelenir.",
+    "kanit": [
+      "module_scripts.py:4311",
+      "module_scripts.py:4318"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_undetect_party": {
+    "ne_zaman": "Bir parti artık görülmediğinde motor çağırır; kit yorumu burada detect betiğinin metnini tekrarlıyor (kopyala-yapıştır).",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "görülmeyen parti",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Parti bir lord partisiyse liderinin konum notunu yine günceller; detect betiğinden farklı olarak kale/şehir bağlı partilerini dolaşmaz. Yorum metni detect ile aynı olduğu için \"ne zaman\" bilgisi gövdeye dayanmıyor.",
+    "kanit": [
+      "module_scripts.py:4335",
+      "module_scripts.py:4342"
+    ],
+    "guven": "orta"
+  },
+  "game_get_statistics_line": {
+    "ne_zaman": "Savaş sonrası istatistik sayfası açıldığında motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "satır no'su: 0 = öldürülen düşman, 1 = yaralanan düşman, 2 = ölen kendi asker, 3 = yaralanan kendi asker",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "result_string",
+        "anlam": "ilgili istatistik satırının metni (\"N asker öldürüldü\" gibi)"
+      }
+    ],
+    "native_ne_yapar": "Satır no'suna göre savaş sayacını okur (oyuncunun kendi öldürdükleri ya da kendi askerlerinin kayıpları) ve hazır bir metin kalıbına yerleştirip sonuç metni olarak verir. Dört satır dışında bir şey yapmaz.",
+    "kanit": [
+      "module_scripts.py:4350",
+      "module_scripts.py:4355"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_date_text": {
+    "ne_zaman": "Oyun içi tarih ekranda gösterilecekken motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "oyunun başından geçen SAAT sayısı; yorum \"gün\" diyor ama gövde 24'e bölüyor",
+        "tur": "time_hours"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "result_string",
+        "anlam": "gün/ay/yıl biçiminde tarih metni (1257 Mart başlangıçlı takvim, artık yıl hesabıyla)"
+      }
+    ],
+    "native_ne_yapar": "Saat sayısını gün, ay ve yıla çevirir; takvim 1257 Mart'tan başlar, ay uzunlukları ve artık yıl Şubat'ı dikkate alınır. Sonucu hazır bir metne yazıp sonuç metni olarak verir.",
+    "kanit": [
+      "module_scripts.py:4380",
+      "module_scripts.py:4382"
+    ],
+    "guven": "orta"
+  },
+  "game_get_money_text": {
+    "ne_zaman": "Bir para miktarı ekranda gösterilecekken motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "para miktarı (denar)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "result_string",
+        "anlam": "\"1 denar\" ya da \"N denar\" biçiminde metin"
+      }
+    ],
+    "native_ne_yapar": "Miktar 1 ise tekil, değilse çoğul para kalıbını kullanır ve metni sonuç metni olarak verir. Ara hesaplama için s1 kullanır, bu bir dönüş kanalı değildir.",
+    "kanit": [
+      "module_scripts.py:4473",
+      "module_scripts.py:4483"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_party_companion_limit": {
+    "ne_zaman": "Bir partinin yoldaş (companion) sınırı sorulduğunda motor çağırır.",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "yoldaş sınırı; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Girdi almaz, hep oyuncuyu esas alır: 30 tabanına liderlik becerisinin 5 katını, karizmayı ve şöhretin 25'e bölümünü ekler. Sonucu sınır olarak döndürür.",
+    "kanit": [
+      "module_scripts.py:4490",
+      "module_scripts.py:4505"
+    ],
+    "guven": "orta"
+  },
+  "game_reset_player_party_name": {
+    "ne_zaman": "Oyuncunun adı değiştiğinde motor çağırır.",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Oyuncu askerinin adını alıp ana partinin adı olarak yazar. Ana partinin adını oyuncu adıyla eşitler, başka iş yapmaz.",
+    "kanit": [
+      "module_scripts.py:4514",
+      "module_scripts.py:4516"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_troop_note": {
+    "ne_zaman": "Not defterinde bir askerin sayfası istenildiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "not sırası (note_index)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "1 = betik notu hazırladı, 0 = motor kendi varsayılan metnini kullansın"
+      },
+      {
+        "kanal": "s0",
+        "anlam": "not defterine basılacak metin (lord bilgi kalıbı)"
+      }
+    ],
+    "native_ne_yapar": "Askerin fraksiyonunu, aile bağlarını, sahip olduğu merkezleri, şöhretini ve oyuncuyla ilişkisini toplayıp hazır bir not kalıbına doldurur, s0'a yazar ve 1 döndürür. Uygun durum yoksa 0 döner.",
+    "kanit": [
+      "module_scripts.py:4523",
+      "module_scripts.py:4784"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_center_note": {
+    "ne_zaman": "Not defterinde bir yerleşimin (şehir/kale/köy) sayfası istenildiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "merkez (yerleşim) no'su; bunlar parti kimliğidir",
+        "tur": "party"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "not sırası",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "1 = metin hazır (yalnız not sırası 0 için), 0 = motorun varsayılan metni"
+      },
+      {
+        "kanal": "s0",
+        "anlam": "yerleşimin kime ait olduğu, bağlı köyleri ve refahı anlatan metin"
+      }
+    ],
+    "native_ne_yapar": "Yerleşimin lordunu, fraksiyonunu, bağlı köylerini ve refahını bir metne dönüştürüp s0'a yazar ve 1 döndürür. Yalnız ilk not sırasında (0) metin üretir.",
+    "kanit": [
+      "module_scripts.py:4796",
+      "module_scripts.py:4861"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_faction_note": {
+    "ne_zaman": "Not defterinde bir birliğin/fraksiyonun sayfası istenildiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "fraksiyon no'su",
+        "tur": "faction"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "not sırası",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "1 = betik metni hazırladı, 0 = motorun varsayılan metni"
+      },
+      {
+        "kanal": "s0",
+        "anlam": "birlik sayfasının metni (lider, şehirler, üyeler, savaşlar)"
+      }
+    ],
+    "native_ne_yapar": "Birliğin etkin olup olmadığına ve not sırasına göre liderini, elindeki şehir/kaleleri, diğer üyelerini ve diğer birliklerle ilişkisini metne döker. Not sırası 1'de savaş/lider değişimi bilgisi verilir.",
+    "kanit": [
+      "module_scripts.py:4871",
+      "module_scripts.py:5090"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_quest_note": {
+    "ne_zaman": "Bir görevin notu istendiğinde motor çağırır (kit yorumu).",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "görev no'su (yorum böyle diyor; gövde okumuyor)",
+        "tur": "quest"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "not sırası (yorum böyle diyor; gövde okumuyor)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "her zaman 0: motora \"bu betiği kullanma, statik görev notlarını göster\" denir"
+      }
+    ],
+    "native_ne_yapar": "Hiçbir metin üretmez, yalnız 0 döndürür; böylece motor görev notlarını kendi statik metinlerinden gösterir. Parametre okuyan satırlar yorum satırına alınmış, yorumdaki s0 çıktısı da hiç yazılmıyor.",
+    "kanit": [
+      "module_scripts.py:5111",
+      "module_scripts.py:5115"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_info_page_note": {
+    "ne_zaman": "Bir bilgi sayfasının (info page) notu istendiğinde motor çağırır (kit yorumu).",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "bilgi sayfası no'su (yorum böyle diyor; gövde okumuyor)",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "not sırası (yorum böyle diyor; gövde okumuyor)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "her zaman 0: motora \"bu betiği kullanma, statik bilgi sayfası metinlerini göster\" denir"
+      }
+    ],
+    "native_ne_yapar": "Hiçbir metin üretmez, yalnız 0 döndürür; oyun bilgi sayfalarında kendi hazır metinlerini gösterir. Parametre okuyan satırlar yorumdadır, yorumdaki s0 çıktısı da hiç yazılmıyor.",
+    "kanit": [
+      "module_scripts.py:5122",
+      "module_scripts.py:5126"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_scene_name": {
+    "ne_zaman": "Bir sahnenin adı gerektiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "sahne no'su",
+        "tur": "scene"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "s0",
+        "anlam": "sahnenin görünen adı"
+      }
+    ],
+    "native_ne_yapar": "Yalnız çok oyunculu sahne aralığındaki sahneler için, tek oyunculu sahne adları tablosundaki karşılık gelen adı s0'a yazar. Diğer sahnelerde s0'a dokunmaz, yani motorun varsayılan adı kalır.",
+    "kanit": [
+      "module_scripts.py:5133",
+      "module_scripts.py:5140"
+    ],
+    "guven": "orta"
+  },
+  "game_get_mission_template_name": {
+    "ne_zaman": "Bir mission template'in adı gerektiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "mission template no'su",
+        "tur": "mission_template"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "s0",
+        "anlam": "ad metni; gövde mission template'in adını değil, onun oyun türünün adını yazıyor"
+      }
+    ],
+    "native_ne_yapar": "Önce mission template'in hangi çok oyunculu oyun türüne ait olduğunu bulur, sonra o türün ad metnini s0'a yazar. Bilinmeyen türde s0 boş kalır.",
+    "kanit": [
+      "module_scripts.py:5148",
+      "module_scripts.py:5151"
+    ],
+    "guven": "yuksek"
+  },
+  "game_receive_url_response": {
+    "ne_zaman": "URL'ye gönderilen bir isteğin yanıtı geldiğinde motor çağırır (gövde tamamen yorum satırı).",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "yanıttaki tam sayı adedi (yorum böyle diyor, gövde okumuyor)",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "yanıttaki metin adedi (yorum böyle diyor, gövde okumuyor)",
+        "tur": "number"
+      },
+      {
+        "kanal": "reg0",
+        "ad": "yanıtın tam sayı değerleri reg0, reg1, ... sırayla (yorumdan; 128'e kadar)",
+        "tur": "number"
+      },
+      {
+        "kanal": "s0",
+        "ad": "yanıtın metin değerleri s0, s1, ... sırayla (yorumdan; 128'e kadar)",
+        "tur": "string_reg"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; gövdedeki tüm kod yorum satırı"
+      }
+    ],
+    "native_ne_yapar": "Yanıt işleyen kod yorum satırına alınmış durumda, bu yüzden Native'de hiçbir şey yapmaz. Kit yorumu yanıt biçimini \"değer|değer|...\" olarak tarif ediyor ve değerlerin registerlara/metin registerlarına geldiğini söylüyor.",
+    "kanit": [
+      "module_scripts.py:9240",
+      "module_scripts.py:9248"
+    ],
+    "guven": "orta"
+  },
+  "game_get_cheat_mode": {
+    "ne_zaman": "Motor hile modunun açık olup olmadığını öğrenmek istediğinde çağırır (yorum yok, kanıt gövde).",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "reg0",
+        "anlam": "hile modu değeri (1 = açık, 0 = kapalı)"
+      }
+    ],
+    "native_ne_yapar": "Sadece hile modu global değişkenini reg0'a kopyalar, başka bir iş yapmaz. Kit'te yorum satırı olmadığı için dönüş kanalının reg0 olduğu yalnız gövdeye dayanıyor.",
+    "kanit": [
+      "module_scripts.py:9263",
+      "module_scripts.py:9265"
+    ],
+    "guven": "orta"
+  },
+  "game_receive_network_message": {
+    "ne_zaman": "Çok oyunculuda yeni bir ağ mesajı geldiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "mesajı gönderen oyuncu no'su",
+        "tur": "player"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "olay türü (hangi ağ olayı olduğu)",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_3",
+        "ad": "1. değer (olay türüne göre slot no'su gibi)",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_4",
+        "ad": "2. değer",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_5",
+        "ad": "3. değer",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_6",
+        "ad": "4. değer",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; gövde reg0/s0'yı yalnız ekrana mesaj yazmak için kullanıyor"
+      }
+    ],
+    "native_ne_yapar": "Olay türüne göre dallanan büyük bir dağıtıcıdır: eşya seçimi, sınıf/düello/oylama gibi çok oyunculu olayları işler, ilgili oyuncu slotlarını ve global değişkenleri günceller. Oyunculara bilgi mesajları da yollar.",
+    "kanit": [
+      "module_scripts.py:9271",
+      "module_scripts.py:9273"
+    ],
+    "guven": "orta"
+  },
+  "game_get_multiplayer_server_option_for_mission_template": {
+    "ne_zaman": "Sunucu ayarları ekranında bir mission template'in bir seçeneği sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "mission template no'su",
+        "tur": "mission_template"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "seçenek sırası",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "1 = bu seçenek bu modda var, 0 = yok"
+      },
+      {
+        "kanal": "reg0",
+        "anlam": "seçeneğin o anki değeri (takım fraksiyonu, bot sayısı, hasar çarpanı vb.)"
+      }
+    ],
+    "native_ne_yapar": "Seçenek sırasına göre çok oyunculu global değişkenleri ve sunucu ayarlarını okur (takım fraksiyonları, bot sayıları, dost ateşi, hasar çarpanları) ve değeri reg0'a koyar. Geçerli seçenekte 1, geçersizde 0 döndürür.",
+    "kanit": [
+      "module_scripts.py:11047",
+      "module_scripts.py:11053"
+    ],
+    "guven": "yuksek"
+  },
+  "game_multiplayer_server_option_for_mission_template_to_string": {
+    "ne_zaman": "Sunucu ayarları ekranında bir seçeneğin değeri metin olarak gösterilecekken motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "mission template no'su",
+        "tur": "mission_template"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "seçenek sırası",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_3",
+        "ad": "seçeneğin değeri (gösterilecek sayı/fraksiyon)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "s0",
+        "anlam": "seçeneğin görünen metni (\"1. takım fraksiyonu: ...\", \"N bot\" gibi)"
+      }
+    ],
+    "native_ne_yapar": "Seçenek sırasına göre uygun metin kalıbını seçer; fraksiyon ve değerleri hazır cümle kalıplarına yerleştirip s0'a yazar. Tanınmayan seçenekte metin boş kalır.",
+    "kanit": [
+      "module_scripts.py:11178",
+      "module_scripts.py:11187"
+    ],
+    "guven": "yuksek"
+  },
+  "game_multiplayer_event_duel_offered": {
+    "ne_zaman": "Çok oyunculuda bir karakter oyuncuya düello teklif ettiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "teklif eden ajan no'su",
+        "tur": "agent"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; sunucuya istek yollanır ve ekrana mesaj yazılır"
+      }
+    ],
+    "native_ne_yapar": "Oyuncu düelloda değilse ve teklif zaten aynı kişiden gelmiyorsa sunucuya düello teklifi gönderir; böylece geri sayım sırasında teklif yağmuru olmaz. Ardından karşı tarafın oyuncu/karakter adını bulup ekrana \"düello isteği gönderildi\" mesajı yazar.",
+    "kanit": [
+      "module_scripts.py:11500",
+      "module_scripts.py:11513"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_multiplayer_game_type_enum": {
+    "ne_zaman": "Motor çok oyunculu oyun türlerinin listesini/sayısını istediğinde çağırır.",
+    "motor_verir": [],
+    "motor_bekler": [
+      {
+        "kanal": "reg0",
+        "anlam": "ilk oyun türünün no'su (deathmatch)"
+      },
+      {
+        "kanal": "reg1",
+        "anlam": "oyun türü sayısı"
+      }
+    ],
+    "native_ne_yapar": "Girdi almaz; yalnız iki hazır değeri yazar: ilk oyun türü ve tür sayısı. Motor bu aralığı dolaşarak oyun türlerini listeler.",
+    "kanit": [
+      "module_scripts.py:11524",
+      "module_scripts.py:11526"
+    ],
+    "guven": "yuksek"
+  },
+  "game_multiplayer_get_game_type_mission_template": {
+    "ne_zaman": "Bir çok oyunculu oyun türü için mission template sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "oyun türü no'su",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "reg0",
+        "anlam": "o türün mission template no'su; tanınmayan türde -1"
+      }
+    ],
+    "native_ne_yapar": "Oyun türünü mission template eşlemesine çevirir (deathmatch, takım ölüm maçı, savaş, yıkım, bayrak kapma, karargah, kuşatma, düello, kaptan işbirliği). Sonucu reg0'a yazar; yorumda dönüş kanalı adı verilmemiş, kanıt gövde.",
+    "kanit": [
+      "module_scripts.py:11533",
+      "module_scripts.py:11567"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_party_prisoner_limit": {
+    "ne_zaman": "Bir partinin esir sınırı sorulduğunda motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "parti no'su (yorum böyle diyor; gövdede okunmuyor)",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "esir sınırı; aynı değer reg0'a da yazılır"
+      }
+    ],
+    "native_ne_yapar": "Parti parametresini yok sayar, hep oyuncuyu esas alır: esir yönetimi becerisini 5 ile çarpar. Sonucu sınır olarak döndürür.",
+    "kanit": [
+      "module_scripts.py:13817",
+      "module_scripts.py:13819"
+    ],
+    "guven": "orta"
+  },
+  "game_get_item_extra_text": {
+    "ne_zaman": "Bir eşyanın özellikleri gösterilirken motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "eşya no'su",
+        "tur": "item"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "ek metin no'su (0-7 arası)",
+        "tur": "number"
+      },
+      {
+        "kanal": "store_script_param_3",
+        "ad": "eşya eki (item modifier, ör. bozuk)",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "result_string",
+        "anlam": "ek açıklama metni (ör. \"+2 parti moraline\", \"okumak için N zeka gerekir\")"
+      },
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "metnin rengi (0 = varsayılan); yorum bunu açıkça yazıyor"
+      }
+    ],
+    "native_ne_yapar": "Eşya yemekse moral bonusunu, okunabilir kitapsa zeka şartını ya da okuma yüzdesini, referans kitapsa verdiği beceri bonusunu metne çevirir. Renk kodunu da döndürür; eşya bu gruplara girmiyorsa metin üretmez.",
+    "kanit": [
+      "module_scripts.py:13833",
+      "module_scripts.py:13854"
+    ],
+    "guven": "yuksek"
+  },
+  "game_on_disembark": {
+    "ne_zaman": "Oyuncu gemisiyle kıyıya vardığında motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "karaya çıkış konumu (yorum pos0 diyor, gövde hiçbir parametre okumuyor)",
+        "tur": "pos"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok"
+      }
+    ],
+    "native_ne_yapar": "Tek yaptığı karaya çıkış menüsüne atlamak. Konum girdisini kullanmadığı için yorumdaki pos0 bağlantısı gövdede yok.",
+    "kanit": [
+      "module_scripts.py:13894",
+      "module_scripts.py:13896"
+    ],
+    "guven": "orta"
+  },
+  "game_context_menu_get_buttons": {
+    "ne_zaman": "Oyuncu haritada bir partinin üzerine sağ tıkladığında motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "sağ tıklanan parti",
+        "tur": "party"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "değer döndürmez; butonları context_menu_add_item ile motora ekler"
+      }
+    ],
+    "native_ne_yapar": "Tıklanan partiye göre sağ tık menüsünü doldurur: ana parti dışındaysa \"buraya yürü\", yerleşimse ya da lider bir lordsa \"notları gör\" ve benzeri seçenekler ekler. Menü öğeleri sonraki betiğe buton değeri olarak döner.",
+    "kanit": [
+      "module_scripts.py:13905",
+      "module_scripts.py:13910"
+    ],
+    "guven": "yuksek"
+  },
+  "game_event_context_menu_button_clicked": {
+    "ne_zaman": "Oyuncu sağ tık menüsündeki bir butona tıkladığında motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "tıklanan menünün açıldığı parti",
+        "tur": "party"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "basılan butonun değeri",
+        "tur": "number"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "none",
+        "anlam": "çıktı yok; ekran değiştirilir"
+      }
+    ],
+    "native_ne_yapar": "Buton değeri 1 ise partinin notlarını, 2 ise partideki ilk askerin (liderin) notlarını açar. Bilinen değer dışında hiçbir şey yapmaz.",
+    "kanit": [
+      "module_scripts.py:13942",
+      "module_scripts.py:13947"
+    ],
+    "guven": "yuksek"
+  },
+  "game_get_skill_modifier_for_troop": {
+    "ne_zaman": "Bir askerin beceri değiştiricisi (modifier) gerektiğinde motor çağırır.",
+    "motor_verir": [
+      {
+        "kanal": "store_script_param_1",
+        "ad": "asker no'su",
+        "tur": "troop"
+      },
+      {
+        "kanal": "store_script_param_2",
+        "ad": "beceri no'su (skill)",
+        "tur": "skill"
+      }
+    ],
+    "motor_bekler": [
+      {
+        "kanal": "set_trigger_result",
+        "anlam": "beceri değiştiricisi (0 ya da envanterdeki referans kitabından gelen +1)"
+      }
+    ],
+    "native_ne_yapar": "Yara tedavisi, eğitim ve cerrahi becerilerinde askerin envanterinde ilgili referans kitabı varsa değiştiriciyi 1 artırır. Diğer becerilerde ve kitap yoksa 0 döndürür.",
+    "kanit": [
+      "module_scripts.py:13959",
+      "module_scripts.py:13964"
+    ],
+    "guven": "yuksek"
+  }
+}

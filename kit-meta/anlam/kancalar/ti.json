@@ -1,0 +1,511 @@
+{
+  "ti_simulate_battle": {
+    "ne_zaman": "Basit tetiklerde savas simulasyonu adimi icin; artik kullanilmiyor (deprecated), yerine script_game_event_simulate_battle onerilir.",
+    "tablolar": ["simple_triggers"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_simple_triggers.py:31"],
+    "kanit": "header_triggers.py:10",
+    "guven": "yuksek"
+  },
+  "ti_on_party_encounter": {
+    "ne_zaman": "Basit tetiklerde bir partiyle karsilasma oldugunda; artik kullanilmiyor (deprecated), yerine script_game_event_party_encounter onerilir.",
+    "tablolar": ["simple_triggers"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_simple_triggers.py:25"],
+    "kanit": "header_triggers.py:11",
+    "guven": "yuksek"
+  },
+  "ti_question_answered": {
+    "ne_zaman": "Gorev icinde bir soruya cevap verildiginde; trigger_param_1 cevap numarasidir (baslikta tablo yorumu yok, kullanim gorev sablonlarinda).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "cevap numarasi", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:726"],
+    "kanit": "header_triggers.py:12",
+    "guven": "orta"
+  },
+  "ti_server_player_joined": {
+    "ne_zaman": "Cok oyunculu sunucuda bir oyuncu goreve katildiginda; trigger_param_1 oyuncu numarasidir.",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "oyuncu numarasi", "tur": "player"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:7913"],
+    "kanit": "header_triggers.py:13",
+    "guven": "yuksek"
+  },
+  "ti_on_multiplayer_mission_end": {
+    "ne_zaman": "Cok oyunculu bir gorev bittiginde; yalnizca sunucuda calisir.",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:7943"],
+    "kanit": "header_triggers.py:15",
+    "guven": "yuksek"
+  },
+  "ti_before_mission_start": {
+    "ne_zaman": "Gorev sahnesi baslamadan once; trigger_param_1 oyuncu numarasidir.",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "oyuncu numarasi", "tur": "player"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:641"],
+    "kanit": "header_triggers.py:18",
+    "guven": "yuksek"
+  },
+  "ti_after_mission_start": {
+    "ne_zaman": "Gorev sahnesi basladiktan sonra.",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:3750"],
+    "kanit": "header_triggers.py:19",
+    "guven": "yuksek"
+  },
+  "ti_tab_pressed": {
+    "ne_zaman": "Gorevde Tab tusuna basildiginda (genelde gorevden cikma menusu icin).",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "set_trigger_result 1 verilirse tus olayi tuketilir ve oyunun varsayilan islemi engellenir (kit modulleri boyle kullaniyor).",
+    "kullanim_ornegi": ["module_mission_templates.py:649"],
+    "kanit": "header_triggers.py:20",
+    "guven": "yuksek"
+  },
+  "ti_inventory_key_pressed": {
+    "ne_zaman": "Gorevde envanter tusuna basildiginda.",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "set_trigger_result 1 verilirse envanter tus olayi tuketilir, varsayilan envanter ekrani acilmaz (kit modulleri boyle kullaniyor).",
+    "kullanim_ornegi": ["module_mission_templates.py:969", "module_mission_templates.py:1859"],
+    "kanit": "header_triggers.py:21",
+    "guven": "yuksek"
+  },
+  "ti_escape_pressed": {
+    "ne_zaman": "Gorevde Escape tusuna basildiginda.",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:8171"],
+    "kanit": "header_triggers.py:22",
+    "guven": "yuksek"
+  },
+  "ti_battle_window_opened": {
+    "ne_zaman": "Savas penceresi (takim puan durumu gibi) acildiginda.",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:635"],
+    "kanit": "header_triggers.py:23",
+    "guven": "yuksek"
+  },
+  "ti_on_agent_spawn": {
+    "ne_zaman": "Gorevde bir ajan (asker) sahneye dogdugunda; trigger_param_1 ajan numarasidir (baslikta parametre yorumu yok, kullanimdan).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan numarasi", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:664"],
+    "kanit": "header_triggers.py:24",
+    "guven": "orta"
+  },
+  "ti_on_agent_killed_or_wounded": {
+    "ne_zaman": "Bir ajan olduruldugunde veya yaralandiginda; parametreler kullanimdan okunur, 3. parametre kit kodunda yorum satirinda.",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "olen/yaralanan ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "olduren ajan", "tur": "agent"},
+      {"kanal": "trigger_param_3", "ad": "yarali mi (kit kodunda yorumda)", "tur": "bool"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:1808"],
+    "kanit": "header_triggers.py:25",
+    "guven": "orta"
+  },
+  "ti_on_agent_knocked_down": {
+    "ne_zaman": "Bir ajan yere dusuruldugunde; trigger_param_1 dusen ajan, trigger_param_2 onu dusuren ajan (kullanimdan).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "dusen ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "dusuren ajan", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:4846"],
+    "kanit": "header_triggers.py:26",
+    "guven": "orta"
+  },
+  "ti_on_agent_hit": {
+    "ne_zaman": "Bir ajana vurus isabet ettiginde; baslik 3 parametre ve reg0/pos0 bilgisi verir (bazi belgeler 5 parametre yaziyor, baslik esas alindi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "hasar alan ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "hasar veren ajan", "tur": "agent"},
+      {"kanal": "trigger_param_3", "ad": "verilen hasar", "tur": "number"}
+    ],
+    "sonuc": "set_trigger_result sifir veya buyuk bir deger dondururse vurulan hasar bu deger olarak degistirilir; ayrica reg0 hasar verenin esyasi, pos0 vurusun yeri/yonudur.",
+    "kullanim_ornegi": ["module_mission_templates.py:14445"],
+    "kanit": "header_triggers.py:27",
+    "guven": "yuksek"
+  },
+  "ti_on_player_exit": {
+    "ne_zaman": "Bir oyuncu gorevden ayrildiginda; trigger_param_1 oyuncu numarasidir.",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "oyuncu numarasi", "tur": "player"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:13783"],
+    "kanit": "header_triggers.py:36",
+    "guven": "yuksek"
+  },
+  "ti_on_leave_area": {
+    "ne_zaman": "Oyuncu gorev alanindan ayrildiginda.",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:1672"],
+    "kanit": "header_triggers.py:39",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_init": {
+    "ne_zaman": "Bir sahne nesnesi (prop) olusturuldugunda; trigger_param_1 prop orneginin numarasidir.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:170"],
+    "kanit": "header_triggers.py:40",
+    "guven": "yuksek"
+  },
+  "ti_on_init_scene_prop": {
+    "ne_zaman": "ti_on_scene_prop_init ile ayni sey (baslikta takma ad olarak tanimli); yani prop olusturuldugunda.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:41",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_hit": {
+    "ne_zaman": "Bir sahne nesnesine vurus isabet ettiginde; trigger_param_1 prop, trigger_param_2 vurus hasari; pos1 vurus yeri, pos2.x saldirgan ajan.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"},
+      {"kanal": "trigger_param_2", "ad": "vurus hasari", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:481"],
+    "kanit": "header_triggers.py:44",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_destroy": {
+    "ne_zaman": "Bir sahne nesnesi yok edildiginde; trigger_param_1 prop ornegi numarasidir.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:367"],
+    "kanit": "header_triggers.py:50",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_use": {
+    "ne_zaman": "Bir sahne nesnesi kullanildiginda; trigger_param_1 kullanan ajan, trigger_param_2 prop ornegi.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "kullanan ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:19"],
+    "kanit": "header_triggers.py:53",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_is_animating": {
+    "ne_zaman": "Bir sahne nesnesi animasyon oynatirken her adimda; trigger_param_1 prop, trigger_param_2 kalan animasyon suresi.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"},
+      {"kanal": "trigger_param_2", "ad": "kalan animasyon suresi", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:143"],
+    "kanit": "header_triggers.py:57",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_animation_finished": {
+    "ne_zaman": "Bir sahne nesnesinin animasyonu bittiginde; trigger_param_1 prop ornegi numarasidir.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:151"],
+    "kanit": "header_triggers.py:61",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_start_use": {
+    "ne_zaman": "Bir sahne nesnesi kullanilmaya baslandiginda; trigger_param_1 kullanan ajan, trigger_param_2 prop ornegi.",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "kullanan ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_scene_props.py:3092"],
+    "kanit": "header_triggers.py:64",
+    "guven": "yuksek"
+  },
+  "ti_on_scene_prop_cancel_use": {
+    "ne_zaman": "Bir sahne nesnesi kullanimi iptal edildiginde; trigger_param_1 kullanan ajan, trigger_param_2 prop ornegi (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "kullanan ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:68",
+    "guven": "orta"
+  },
+  "ti_on_init_item": {
+    "ne_zaman": "Bir esya olusturuldugunda (ornegin envanterde gorunurken); parametreler kullanimdan: trigger_param_1 ajan, trigger_param_2 asker (troop).",
+    "tablolar": ["items"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "asker (troop)", "tur": "troop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_items.py:549"],
+    "kanit": "header_triggers.py:72",
+    "guven": "orta"
+  },
+  "ti_on_weapon_attack": {
+    "ne_zaman": "Bir esya ile saldiri yapildiginda (silah efekti icin); trigger_param_1 saldiran ajan, pos1 silahin konumu.",
+    "tablolar": ["items"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "saldiran ajan", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_items.py:1168"],
+    "kanit": "header_triggers.py:73",
+    "guven": "yuksek"
+  },
+  "ti_on_missile_hit": {
+    "ne_zaman": "Bir ok/mermi bir seye isabet ettiginde; trigger_param_1 atici ajan, pos1 merminin konumu (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["items"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "atici ajan", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:76",
+    "guven": "orta"
+  },
+  "ti_on_item_picked_up": {
+    "ne_zaman": "Bir ajan esya aldiginda; trigger_param_1 ajan, trigger_param_2 esya, trigger_param_3 sahne prop'u (bu tetikten sonra silinecek) (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "esya", "tur": "item"},
+      {"kanal": "trigger_param_3", "ad": "sahne prop'u", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:79",
+    "guven": "orta"
+  },
+  "ti_on_item_dropped": {
+    "ne_zaman": "Bir ajan esya biraktiginda; trigger_param_1 ajan, trigger_param_2 esya, trigger_param_3 sahne prop'u (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "esya", "tur": "item"},
+      {"kanal": "trigger_param_3", "ad": "sahne prop'u", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:83",
+    "guven": "orta"
+  },
+  "ti_on_agent_mount": {
+    "ne_zaman": "Bir ajan ata bindiginde; trigger_param_1 ajan, trigger_param_2 at ajaninin numarasi (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "at ajaninin numarasi", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:87",
+    "guven": "orta"
+  },
+  "ti_on_agent_dismount": {
+    "ne_zaman": "Bir ajan attan indiginde; trigger_param_1 ajan, trigger_param_2 at ajaninin numarasi (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "at ajaninin numarasi", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:90",
+    "guven": "orta"
+  },
+  "ti_on_item_wielded": {
+    "ne_zaman": "Bir ajan esyayi eline aldiginda; trigger_param_1 ajan, trigger_param_2 esya (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "esya", "tur": "item"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:93",
+    "guven": "orta"
+  },
+  "ti_on_item_unwielded": {
+    "ne_zaman": "Bir ajan esyayi elinden biraktiginda; trigger_param_1 ajan, trigger_param_2 esya (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "esya", "tur": "item"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:96",
+    "guven": "orta"
+  },
+  "ti_on_presentation_load": {
+    "ne_zaman": "Bir sunum (presentation) ilk yuklendiginde; nesneler burada olusturulur.",
+    "tablolar": ["presentations"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_presentations.py:20"],
+    "kanit": "header_triggers.py:99",
+    "guven": "yuksek"
+  },
+  "ti_on_presentation_run": {
+    "ne_zaman": "Sunum acik kaldigi sure boyunca her karede; trigger_param_1 gecen sure (milisaniye).",
+    "tablolar": ["presentations"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "gecen sure (ms)", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_presentations.py:43"],
+    "kanit": "header_triggers.py:100",
+    "guven": "yuksek"
+  },
+  "ti_on_presentation_event_state_change": {
+    "ne_zaman": "Sunumdaki bir nesnenin durumu degistiginde; trigger_param_1 nesne kimligi, trigger_param_2 deger (varsa).",
+    "tablolar": ["presentations"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "nesne kimligi", "tur": "number"},
+      {"kanal": "trigger_param_2", "ad": "deger (varsa)", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_presentations.py:328"],
+    "kanit": "header_triggers.py:102",
+    "guven": "yuksek"
+  },
+  "ti_on_presentation_mouse_enter_leave": {
+    "ne_zaman": "Fare bir sunum nesnesine girdiginde veya ciktiginda; trigger_param_1 nesne kimligi, trigger_param_2 0 giris / 1 cikis.",
+    "tablolar": ["presentations"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "nesne kimligi", "tur": "number"},
+      {"kanal": "trigger_param_2", "ad": "0 giris, 1 cikis", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_presentations.py:1649"],
+    "kanit": "header_triggers.py:105",
+    "guven": "yuksek"
+  },
+  "ti_on_presentation_mouse_press": {
+    "ne_zaman": "Bir sunum nesnesine fare ile basildiginda; trigger_param_1 nesne kimligi, trigger_param_2 0 sol / 1 sag / 2 orta tus.",
+    "tablolar": ["presentations"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "nesne kimligi", "tur": "number"},
+      {"kanal": "trigger_param_2", "ad": "0 sol, 1 sag, 2 orta tus", "tur": "number"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_presentations.py:4982"],
+    "kanit": "header_triggers.py:108",
+    "guven": "yuksek"
+  },
+  "ti_on_init_map_icon": {
+    "ne_zaman": "Bir harita simgesi olusturuldugunda; trigger_param_1 simgenin sahibi partinin numarasi.",
+    "tablolar": ["map_icons"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "sahip parti numarasi", "tur": "party"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_map_icons.py:76"],
+    "kanit": "header_triggers.py:111",
+    "guven": "yuksek"
+  },
+  "ti_on_order_issued": {
+    "ne_zaman": "Gorevde bir emir verildiginde; trigger_param_1 emir numarasi, trigger_param_2 ajan numarasi (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["mission_templates"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "emir numarasi", "tur": "number"},
+      {"kanal": "trigger_param_2", "ad": "ajan numarasi", "tur": "agent"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:113",
+    "guven": "orta"
+  },
+  "ti_on_switch_to_map": {
+    "ne_zaman": "Harita ekranina gecildiginde (baslikta yalniz deger var; hangi tabloda kullanildigi ve parametreleri yazmiyor, kit modullerinde kullanim da bulunamadi).",
+    "tablolar": [],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:116",
+    "guven": "dusuk"
+  },
+  "ti_scene_prop_deformation_finished": {
+    "ne_zaman": "Bir sahne nesnesinin deformasyonu bittiginde; trigger_param_1 prop ornegi numarasi (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["scene_props"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "prop ornegi numarasi", "tur": "scene_prop"}
+    ],
+    "sonuc": "none",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:117",
+    "guven": "orta"
+  },
+  "ti_on_shield_hit": {
+    "ne_zaman": "Bir kalkana vurus isabet ettiginde; parametreler baslikta acikca yazili (kit modullerinde kullanim bulunamadi).",
+    "tablolar": ["items"],
+    "params": [
+      {"kanal": "trigger_param_1", "ad": "hasar alan ajan", "tur": "agent"},
+      {"kanal": "trigger_param_2", "ad": "hasar veren ajan", "tur": "agent"},
+      {"kanal": "trigger_param_3", "ad": "verilen hasar", "tur": "number"},
+      {"kanal": "trigger_param_4", "ad": "esya turu", "tur": "item"},
+      {"kanal": "trigger_param_5", "ad": "mermi esya turu", "tur": "item"}
+    ],
+    "sonuc": "set_trigger_result ile kalkana verilecek hasar belirlenir.",
+    "kullanim_ornegi": [],
+    "kanit": "header_triggers.py:119",
+    "guven": "orta"
+  },
+  "ti_once": {
+    "ne_zaman": "Olay degil: sadece bir kez calismasi istenen gorev tetiklerinde rearm alanina yazilan buyuk deger (100000000.0).",
+    "tablolar": ["mission_templates"],
+    "params": [],
+    "sonuc": "none",
+    "kullanim_ornegi": ["module_mission_templates.py:757"],
+    "kanit": "header_triggers.py:128",
+    "guven": "yuksek"
+  }
+}

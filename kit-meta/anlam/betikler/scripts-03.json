@@ -1,0 +1,434 @@
+{
+  "get_army_size_from_slider_value": {
+    "amac": "Hızlı savaş kaydırıcı değerinden ordu mevcudu hesaplar; 25 üzerindeki her puan birebir, 50 üzerindeki her puan üç kat eklenir.",
+    "girdi": [
+      {"no": 1, "ad": "slider_value", "tur": "number"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "hesaplanan ordu mevcudu (birlik sayısı)"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:2239",
+    "guven": "yuksek"
+  },
+  "spawn_quick_battle_army": {
+    "amac": "Hızlı savaş için seçilen fraksiyonun piyade, okçu ve süvari birliklerini sahne giriş noktalarına yerleştirir.",
+    "girdi": [
+      {"no": 1, "ad": "cur_entry_point", "tur": "pos"},
+      {"no": 2, "ad": "faction_no", "tur": "faction"},
+      {"no": 3, "ad": "infantry_ratio", "tur": "number"},
+      {"no": 4, "ad": "archers_ratio", "tur": "number"},
+      {"no": 5, "ad": "cavalry_ratio", "tur": "number"},
+      {"no": 6, "ad": "divide_archer_entry_points", "tur": "bool"},
+      {"no": 7, "ad": "player_team", "tur": "team"}
+    ],
+    "cikti": [],
+    "degistirir": [
+      "$g_quick_battle_team_0_banner",
+      "$g_quick_battle_team_1_banner"
+    ],
+    "yan_etki": ["rastgele", "sahneye birlik yerleştirir"],
+    "baglam": "mission",
+    "kanit": "module_scripts.py:2260",
+    "guven": "yuksek"
+  },
+  "player_arrived": {
+    "amac": "Oyuncu oyuna girdiğinde oyuncu fraksiyonlarının kültürünü fac_culture_1 yapar.",
+    "girdi": [],
+    "cikti": [],
+    "degistirir": [
+      "fac_player_supporters_faction slot_faction_culture",
+      "fac_player_faction slot_faction_culture"
+    ],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:2417",
+    "guven": "yuksek"
+  },
+  "game_set_multiplayer_mission_end": {
+    "amac": "Çok oyunculu misyon istemcide bittiğinde bitiş ekranı bayrağını açar.",
+    "girdi": [],
+    "cikti": [],
+    "degistirir": ["$g_multiplayer_mission_end_screen"],
+    "yan_etki": [],
+    "baglam": "multiplayer",
+    "kanit": "module_scripts.py:2431",
+    "guven": "yuksek"
+  },
+  "game_enable_cheat_menu": {
+    "amac": "Konsoldan gelen girdiye göre hile modunu kapatır veya açar.",
+    "girdi": [
+      {"no": 1, "ad": "input", "tur": "number"}
+    ],
+    "cikti": [],
+    "degistirir": ["$cheat_mode"],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:2441",
+    "guven": "yuksek"
+  },
+  "game_get_console_command": {
+    "amac": "Sunucu konsolundan gelen komut numarasına göre bir ayarı okur ya da değiştirir ve sonucu metin olarak döndürür.",
+    "girdi": [
+      {"no": 1, "ad": "input", "tur": "number"},
+      {"no": 2, "ad": "val1", "tur": "number"},
+      {"no": 3, "ad": "val2", "tur": "number"}
+    ],
+    "cikti": [
+      {"kanal": "s0", "tur": "string", "anlam": "kullanıcıya gösterilecek sonuç metni"},
+      {"kanal": "reg0", "tur": "number", "anlam": "yanıt metninde geçen değer"},
+      {"kanal": "reg1", "tur": "number", "anlam": "yanıt metninde geçen ikinci değer"},
+      {"kanal": "s1", "tur": "string", "anlam": "bazı komutlarda ek metin (örneğin sınırsız)"}
+    ],
+    "degistirir": [
+      "$g_multiplayer_num_bots_team_1",
+      "$g_multiplayer_num_bots_team_2",
+      "$g_multiplayer_round_max_seconds",
+      "$g_multiplayer_respawn_period",
+      "$g_multiplayer_num_bots_voteable",
+      "$g_multiplayer_max_num_bots",
+      "$g_multiplayer_maps_voteable",
+      "$g_multiplayer_factions_voteable",
+      "$g_multiplayer_player_respawn_as_bot",
+      "$g_multiplayer_kick_voteable",
+      "$g_multiplayer_ban_voteable",
+      "$g_multiplayer_disallow_ranged_weapons",
+      "$g_multiplayer_ccoop_difficulty"
+    ],
+    "yan_etki": ["mesaj"],
+    "baglam": "multiplayer",
+    "kanit": "module_scripts.py:2457",
+    "guven": "yuksek"
+  },
+  "game_event_party_encounter": {
+    "amac": "Oyuncunun haritada bir parti ya da savaşla karşılaştığında karşılaşma değişkenlerini kurar ve uygun menüye atlar.",
+    "girdi": [
+      {"no": 1, "ad": "encountered_party", "tur": "party"},
+      {"no": 2, "ad": "second_party", "tur": "party"}
+    ],
+    "cikti": [],
+    "degistirir": [
+      "$g_encountered_party",
+      "$g_encountered_party_2",
+      "$g_encountered_party_faction",
+      "$g_encountered_party_relation",
+      "$g_encountered_party_type",
+      "$g_encountered_party_template",
+      "$playerparty_prebattle_regulars",
+      "$g_last_rest_center",
+      "$talk_context",
+      "$g_player_surrenders",
+      "$g_enemy_surrenders",
+      "$g_leave_encounter",
+      "$g_engaged_enemy",
+      "$new_encounter",
+      "$loot_screen_shown",
+      "$auto_enter_town",
+      "$auto_besiege_town",
+      "$g_infinite_camping"
+    ],
+    "yan_etki": ["menü değiştirir"],
+    "baglam": "map",
+    "kanit": "module_scripts.py:2953",
+    "guven": "yuksek"
+  },
+  "game_event_simulate_battle": {
+    "amac": "İki parti arasındaki savaşı oyun motoru adına otomatik simüle eder; kayıpları, esirleri ve sonucu işler.",
+    "girdi": [
+      {"no": 1, "ad": "root_defender_party", "tur": "party"},
+      {"no": 2, "ad": "root_attacker_party", "tur": "party"}
+    ],
+    "cikti": [
+      {"kanal": "trigger_result", "tur": "bool", "anlam": "1 ise savaş bitsin (motor savaşı kapatsın), 0 ise sürsün"},
+      {"kanal": "reg2", "tur": "number", "anlam": "yenilen lordun itibar türü: 0 iyi/namuslu, 1 kavgacı/kurnaz, 2 bencil/ahlaksız, 3 hayırsever/koruyucu"},
+      {"kanal": "s1", "tur": "string", "anlam": "yenilen lordun adı"},
+      {"kanal": "s2", "tur": "string", "anlam": "esir alan fraksiyonun adı"},
+      {"kanal": "s3", "tur": "string", "anlam": "yenilen fraksiyonun adı"}
+    ],
+    "degistirir": [
+      "$marshall_defeated_in_battle",
+      "$g_battle_simulation_cancel_for_party",
+      "$auto_enter_town",
+      "$newglob_total_prosperity_from_townloot",
+      "$g_recalculate_ais",
+      "savaşan partilerin slot_party_last_in_combat ve slot_party_retreat_flag slotları",
+      "savaşan partilerin birlik ve esir listeleri",
+      "kahramanların slot_troop_leaded_party ve slot_troop_prisoner_of_party slotları",
+      "yenilen merkezin prosperity değeri"
+    ],
+    "yan_etki": ["mesaj", "savaş bitirir", "rastgele"],
+    "baglam": "map",
+    "kanit": "module_scripts.py:3081",
+    "guven": "yuksek"
+  },
+  "game_event_battle_end": {
+    "amac": "Savaş bittikten sonra kahramanların parti liderliği ve esirlik kayıtlarını gerçek duruma göre düzeltir.",
+    "girdi": [],
+    "cikti": [
+      {"kanal": "s1", "tur": "string", "anlam": "hata ayıklama mesajında geçen birlik adı"},
+      {"kanal": "s2", "tur": "string", "anlam": "hata ayıklama mesajında geçen parti adı"}
+    ],
+    "degistirir": [
+      "kahramanların slot_troop_leaded_party slotu",
+      "kahramanların slot_troop_prisoner_of_party slotu"
+    ],
+    "yan_etki": ["mesaj"],
+    "baglam": "map",
+    "kanit": "module_scripts.py:3581",
+    "guven": "yuksek"
+  },
+  "order_best_besieger_party_to_guard_center": {
+    "amac": "Ele geçirilen merkezi kuşatan partiler arasından en güçlüsünü merkezi korumaya gönderir.",
+    "girdi": [
+      {"no": 1, "ad": "defeated_center", "tur": "party"},
+      {"no": 2, "ad": "winner_faction", "tur": "faction"}
+    ],
+    "cikti": [],
+    "degistirir": [
+      "seçilen partinin slot_party_ai_state ve slot_party_ai_object slotları",
+      "seçilen partinin pf_default_behavior bayrağı"
+    ],
+    "yan_etki": [],
+    "baglam": "map",
+    "kanit": "module_scripts.py:3684",
+    "guven": "yuksek"
+  },
+  "game_get_item_buy_price_factor": {
+    "amac": "Bir eşyanın alış fiyat çarpanını ticaret cezası ve merkezin fiyat slotuna göre hesaplar.",
+    "girdi": [
+      {"no": 1, "ad": "item_kind_id", "tur": "item"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "alış fiyat çarpanı (yüzde)"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı fiyat çarpanı"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:3732",
+    "guven": "yuksek"
+  },
+  "game_get_item_sell_price_factor": {
+    "amac": "Bir eşyanın satış fiyat çarpanını ticaret cezasına göre hesaplar; silah, zırh ve atlarda ceza dört kat artar.",
+    "girdi": [
+      {"no": 1, "ad": "item_kind_id", "tur": "item"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "satış fiyat çarpanı (yüzde)"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı fiyat çarpanı"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:3777",
+    "guven": "yuksek"
+  },
+  "get_trade_penalty": {
+    "amac": "Ticaret becerisi, merkezle ilişki ve tüccarla ilişkiye göre uygulanacak ticaret cezasını yüzde olarak hesaplar.",
+    "girdi": [
+      {"no": 1, "ad": "item_kind_id", "tur": "item"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "ticaret cezası yüzdesi (en az 1)"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:3813",
+    "guven": "yuksek"
+  },
+  "game_event_buy_item": {
+    "amac": "Oyuncu bir mal satın aldığında karşılaşılan merkezin o mal için fiyat slotunu yükseltir.",
+    "girdi": [
+      {"no": 1, "ad": "item_kind_id", "tur": "item"},
+      {"no": 2, "ad": "reclaim_mode", "tur": "number"}
+    ],
+    "cikti": [],
+    "degistirir": [
+      "$g_encountered_party partisinin slot_town_trade_good_prices_begin fiyat slotu"
+    ],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:3894",
+    "guven": "yuksek"
+  },
+  "game_event_sell_item": {
+    "amac": "Oyuncu bir mal sattığında karşılaşılan merkezin o mal için fiyat slotunu düşürür.",
+    "girdi": [
+      {"no": 1, "ad": "item_kind_id", "tur": "item"},
+      {"no": 2, "ad": "return_mode", "tur": "number"}
+    ],
+    "cikti": [],
+    "degistirir": [
+      "$g_encountered_party partisinin slot_town_trade_good_prices_begin fiyat slotu"
+    ],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:3928",
+    "guven": "yuksek"
+  },
+  "start_wedding_cutscene": {
+    "amac": "Düğün için rahip ve gelin babasını seçip düğün sahnesini ve misyonunu başlatır.",
+    "girdi": [
+      {"no": 1, "ad": "groom_troop", "tur": "troop"},
+      {"no": 2, "ad": "bride_troop", "tur": "troop"}
+    ],
+    "cikti": [],
+    "degistirir": [
+      "$g_wedding_groom_troop",
+      "$g_wedding_bride_troop",
+      "$g_wedding_bishop_troop",
+      "$g_wedding_brides_dad_troop",
+      "scn_wedding sahnesinin ziyaretçileri"
+    ],
+    "yan_etki": ["sunum açar"],
+    "baglam": "mission",
+    "kanit": "module_scripts.py:3961",
+    "guven": "yuksek"
+  },
+  "game_get_troop_wage": {
+    "amac": "Bir birliğin haftalık ücretini seviye, atlı olma, paralı asker ve yoldaş olmasına göre hesaplar.",
+    "girdi": [
+      {"no": 1, "ad": "troop_id", "tur": "troop"},
+      {"no": 2, "ad": "unused", "tur": "party"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "haftalık ücret"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı haftalık ücret"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4063",
+    "guven": "yuksek"
+  },
+  "game_get_total_wage": {
+    "amac": "Oyuncu partisindeki tüm birliklerin haftalık ücret toplamını hesaplar.",
+    "girdi": [],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "partinin toplam haftalık ücreti"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı toplam"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4122",
+    "guven": "yuksek"
+  },
+  "game_get_join_cost": {
+    "amac": "Bir birliğin orduya katılma maliyetini seviyesine göre hesaplar; atlı birliklerde maliyet iki katına çıkar.",
+    "girdi": [
+      {"no": 1, "ad": "troop_id", "tur": "troop"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "katılma maliyeti"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı maliyet"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4143",
+    "guven": "yuksek"
+  },
+  "game_get_upgrade_xp": {
+    "amac": "Bir birliğin terfi için gereken deneyim puanını seviyesine göre hesaplar; haydutlarda iki katına çıkar.",
+    "girdi": [
+      {"no": 1, "ad": "troop_id", "tur": "troop"}
+    ],
+    "cikti": [
+      {"kanal": "trigger_result", "tur": "number", "anlam": "gereken deneyim puanı (reg0 da aynı değeri taşır)"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4171",
+    "guven": "yuksek"
+  },
+  "game_get_upgrade_cost": {
+    "amac": "Bir birliğin terfi maliyetini seviye aralığına göre hesaplar.",
+    "girdi": [
+      {"no": 1, "ad": "troop_id", "tur": "troop"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "terfi maliyeti"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı maliyet"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4198",
+    "guven": "yuksek"
+  },
+  "game_get_prisoner_price": {
+    "amac": "Bir esirin satış fiyatını hesaplar; karşıdaki kişi fidyeciyse seviyeye göre, değilse 50 altın.",
+    "girdi": [
+      {"no": 1, "ad": "troop_id", "tur": "troop"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "esir satış fiyatı"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı fiyat"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "dialog",
+    "kanit": "module_scripts.py:4234",
+    "guven": "yuksek"
+  },
+  "game_check_prisoner_can_be_sold": {
+    "amac": "Verilen birliğin esir olarak satılıp satılamayacağını söyler; kahramanlar satılamaz.",
+    "girdi": [
+      {"no": 1, "ad": "troop_id", "tur": "troop"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "bool", "anlam": "1 ise satılabilir, 0 ise satılamaz"},
+      {"kanal": "trigger_result", "tur": "bool", "anlam": "aynı sonuç"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4261",
+    "guven": "yuksek"
+  },
+  "game_get_morale_of_troops_from_faction": {
+    "amac": "Bir birliğin fraksiyonundan gelen ek morali oyuncu partisinin moraliyle toplar.",
+    "girdi": [
+      {"no": 1, "ad": "troop_no", "tur": "troop"}
+    ],
+    "cikti": [
+      {"kanal": "reg0", "tur": "number", "anlam": "fraksiyon ek morali (yüzde biriminden bölünmüş) ile ana parti moralinin toplamı"},
+      {"kanal": "reg1", "tur": "number", "anlam": "ana partinin morali (party_get_morale yazar)"},
+      {"kanal": "trigger_result", "tur": "number", "anlam": "aynı toplam moral"}
+    ],
+    "degistirir": [],
+    "yan_etki": [],
+    "baglam": "any",
+    "kanit": "module_scripts.py:4278",
+    "guven": "yuksek"
+  },
+  "game_event_detect_party": {
+    "amac": "Oyuncunun gördüğü parti ya da merkezdeki liderler için birlik konum notlarını günceller.",
+    "girdi": [
+      {"no": 1, "ad": "party_id", "tur": "party"}
+    ],
+    "cikti": [],
+    "degistirir": [],
+    "yan_etki": ["birlik konum notlarını günceller"],
+    "baglam": "map",
+    "kanit": "module_scripts.py:4311",
+    "guven": "yuksek"
+  },
+  "game_event_undetect_party": {
+    "amac": "Oyuncunun artık görmediği kahraman partisinin lideri için birlik konum notunu günceller.",
+    "girdi": [
+      {"no": 1, "ad": "party_id", "tur": "party"}
+    ],
+    "cikti": [],
+    "degistirir": [],
+    "yan_etki": ["birlik konum notlarını günceller"],
+    "baglam": "map",
+    "kanit": "module_scripts.py:4335",
+    "guven": "yuksek"
+  }
+}

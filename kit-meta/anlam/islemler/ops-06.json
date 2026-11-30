@@ -1,0 +1,1895 @@
+{
+ "store_faction_of_troop": {
+  "kisa": "Askerin bağlı olduğu fraksiyonun numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "faction", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1225",
+  "guven": "yuksek",
+  "not": "store_troop_faction ile aynı koddur (2173); iki ad aynı işlemi gösterir."
+ },
+ "store_troop_health": {
+  "kisa": "Askerin canını hedefe yazar; absolute 1 verilirse gerçek can puanı, verilmezse 0-100 arası yüzde döner.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "other:percent_or_absolute", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "absolute", "tur": "bool", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1226",
+  "guven": "yuksek",
+  "not": "absolute isteğe bağlı; 1 değeri gerçek can puanını, diğer değerler yüzdeyi verir."
+ },
+ "store_proficiency_level": {
+  "kisa": "Askerin verilen yetenek (proficiency) seviyesini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "attribute_id", "tur": "proficiency", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1229",
+  "guven": "orta",
+  "not": "Yorumda üçüncü parametre <attribute_id> yazıyor; işlem adı proficiency seviyesi okunduğunu söylüyor, tip bu yüzden proficiency seçildi."
+ },
+ "store_relation": {
+  "kisa": "İki fraksiyon arasındaki ilişki puanını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "faction_id_1", "tur": "faction", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "faction_id_2", "tur": "faction", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1232",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "set_conversation_speaker_troop": {
+  "kisa": "Diyalogda konuşan askeri değiştirir.",
+  "params": [
+   {"no": 1, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["dialog"],
+  "kanit": "header_operations.py:1233",
+  "guven": "yuksek",
+  "not": "Yorum: diyalog girişinin konuşma-sonrası (post-talk) bölümüne konmalıdır."
+ },
+ "set_conversation_speaker_agent": {
+  "kisa": "Diyalogda konuşan ajanı değiştirir.",
+  "params": [
+   {"no": 1, "ad": "agent_id", "tur": "agent", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["dialog"],
+  "kanit": "header_operations.py:1235",
+  "guven": "yuksek",
+  "not": "Yorumdaki imzada yanlışlıkla set_conversation_speaker_troop yazıyor ama parametre <agent_id>. Konuşma-sonrası bölüme konmalıdır."
+ },
+ "store_conversation_agent": {
+  "kisa": "O anda konuşan ajanın numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "agent", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["dialog"],
+  "kanit": "header_operations.py:1237",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_conversation_troop": {
+  "kisa": "O anda konuşan askerin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "troop", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["dialog"],
+  "kanit": "header_operations.py:1239",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_partner_faction": {
+  "kisa": "Diyalogdaki karşı tarafın (partner) fraksiyon numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "faction", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1241",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_encountered_party": {
+  "kisa": "Karşılaşılan partinin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "party", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1242",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_encountered_party2": {
+  "kisa": "İkinci karşılaşılan partinin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "party", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1243",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; iki partili karşılaşmaların ikincisi için kullanıldığı düşünülüyor, doğrulanmadı."
+ },
+ "store_faction_of_party": {
+  "kisa": "Partinin fraksiyon numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "faction", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1244",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "set_encountered_party": {
+  "kisa": "Karşılaşılan partiyi ayarlar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1245",
+  "guven": "dusuk",
+  "not": "Yorumda parametre <destination> yazıyor ama işlem adı set_ ile başlıyor; parametrenin parti numarası mı hedef register mı olduğu doğrulanmadı."
+ },
+ "store_current_scene": {
+  "kisa": "O anki sahnenin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "scene", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1250",
+  "guven": "yuksek",
+  "not": "Eski store_current_town / store_current_site işlemlerinin yerine geçer (bkz. dosya 1248-1249. satırlar)."
+ },
+ "store_zoom_amount": {
+  "kisa": "Yakınlaştırma (zoom) miktarını fixed point olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1252",
+  "guven": "orta",
+  "not": ""
+ },
+ "set_zoom_amount": {
+  "kisa": "Yakınlaştırma (zoom) miktarını fixed point değerle ayarlar.",
+  "params": [
+   {"no": 1, "ad": "value_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1253",
+  "guven": "orta",
+  "not": ""
+ },
+ "is_zoom_disabled": {
+  "kisa": "Yakınlaştırma kapalıysa doğru döner.",
+  "params": [],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1254",
+  "guven": "orta",
+  "not": "Parametresiz; can_fail_operations listesinde (1893. satır) olduğu için koşul sayıldı."
+ },
+ "store_item_value": {
+  "kisa": "Eşyanın değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_id", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1256",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_troop_value": {
+  "kisa": "Askerin değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1257",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_partner_quest": {
+  "kisa": "Diyalogdaki karşı tarafın görevinin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "quest", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1259",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_random_quest_in_range": {
+  "kisa": "Verilen aralıktan rastgele bir görev numarası seçip hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "quest", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "lower_bound", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "upper_bound", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1260",
+  "guven": "orta",
+  "not": ""
+ },
+ "store_random_troop_to_raise": {
+  "kisa": "Aralıktan rastgele bir asker numarası seçip hedefe yazar (askere alma için).",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "troop", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "lower_bound", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "upper_bound", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1261",
+  "guven": "orta",
+  "not": ""
+ },
+ "store_random_troop_to_capture": {
+  "kisa": "Aralıktan rastgele bir asker numarası seçip hedefe yazar (esir alma için).",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "troop", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "lower_bound", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "upper_bound", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1262",
+  "guven": "orta",
+  "not": ""
+ },
+ "store_random_party_in_range": {
+  "kisa": "Aralıktan rastgele bir parti numarası seçip hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "party", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "lower_bound", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "upper_bound", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1263",
+  "guven": "orta",
+  "not": ""
+ },
+ "store01_random_parties_in_range": {
+  "kisa": "Aralıktan rastgele iki farklı partiyi reg0 ve reg1'e yazar.",
+  "params": [
+   {"no": 1, "ad": "lower_bound", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "upper_bound", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1264",
+  "guven": "yuksek",
+  "not": "Adlandırılmış hedef parametresi yok; sonuçlar doğrudan reg0 ve reg1'e yazılır."
+ },
+ "store_random_horse": {
+  "kisa": "Rastgele bir at eşyasının numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "item", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1266",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_random_equipment": {
+  "kisa": "Rastgele bir teçhizat eşyasının numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "item", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1267",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_random_armor": {
+  "kisa": "Rastgele bir zırh eşyasının numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "item", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1268",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; anlam yalnızca işlem adından çıkarıldı."
+ },
+ "store_quest_number": {
+  "kisa": "Görevin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "quest_id", "tur": "quest", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1269",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_quest_item": {
+  "kisa": "Görevin eşya numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "item", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_id", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1270",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_quest_troop": {
+  "kisa": "Görevin asker numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "troop", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1271",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_current_hours": {
+  "kisa": "Oyunun şu anki saatini (toplam saat) hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "hours", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1273",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_time_of_day": {
+  "kisa": "Günün o anki saatini (0-24 arası) hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "hours", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1274",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_current_day": {
+  "kisa": "Şu anki gün numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "other:day", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1275",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "is_currently_night": {
+  "kisa": "Oyun zamanı gece ise doğru döner.",
+  "params": [],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1276",
+  "guven": "orta",
+  "not": "Parametresiz; can_fail_operations listesinde (1894. satır) olduğu için koşul sayıldı."
+ },
+ "store_distance_to_party_from_party": {
+  "kisa": "Bir partiden diğerine harita mesafesini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "other:map_distance", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["map"],
+  "kanit": "header_operations.py:1278",
+  "guven": "orta",
+  "not": "Yalnızca harita üzerindeki partiler için anlamlıdır; yorum yok."
+ },
+ "get_party_ai_behavior": {
+  "kisa": "Partinin yapay zekâ davranış kodunu hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "other:ai_behavior", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["map"],
+  "kanit": "header_operations.py:1280",
+  "guven": "orta",
+  "not": "Davranış kodları ai_bhvr_* sabitleridir; yorum yok."
+ },
+ "get_party_ai_object": {
+  "kisa": "Partinin yapay zekâ hedef nesnesinin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "other:ai_object", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["map"],
+  "kanit": "header_operations.py:1281",
+  "guven": "orta",
+  "not": "Hedef nesne genellikle bir parti numarasıdır; yorum yok."
+ },
+ "party_get_ai_target_position": {
+  "kisa": "Partinin yapay zekâ hedef konumunu konum register'ına yazar.",
+  "params": [
+   {"no": 1, "ad": "position_no", "tur": "pos", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["map"],
+  "kanit": "header_operations.py:1282",
+  "guven": "orta",
+  "not": "İlk parametre <position_no> bir konum register'ıdır; sonuç oraya yazılır."
+ },
+ "get_party_ai_current_behavior": {
+  "kisa": "Partinin o anki yapay zekâ davranış kodunu hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "other:ai_behavior", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["map"],
+  "kanit": "header_operations.py:1283",
+  "guven": "orta",
+  "not": ""
+ },
+ "get_party_ai_current_object": {
+  "kisa": "Partinin o anki yapay zekâ hedef nesnesinin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "other:ai_object", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["map"],
+  "kanit": "header_operations.py:1284",
+  "guven": "orta",
+  "not": ""
+ },
+ "store_num_parties_created": {
+  "kisa": "Verilen şablondan oluşturulmuş parti sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_template_id", "tur": "party_template", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1287",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_num_parties_destroyed": {
+  "kisa": "Verilen şablondan yok edilmiş parti sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_template_id", "tur": "party_template", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1288",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_num_parties_destroyed_by_player": {
+  "kisa": "Oyuncunun yok ettiği, verilen şablondaki parti sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_template_id", "tur": "party_template", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1289",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_num_parties_of_template": {
+  "kisa": "Verilen şablona sahip parti sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_template_id", "tur": "party_template", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1293",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_random_party_of_template": {
+  "kisa": "Verilen şablondan rastgele bir partinin numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "party", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_template_id", "tur": "party_template", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1294",
+  "guven": "yuksek",
+  "not": "Yorum: şablonda hiç parti yoksa başarısız olur ve pahalıdır. can_fail_operations listesinde de var (1895. satır)."
+ },
+ "str_is_empty": {
+  "kisa": "String register boşsa doğru döner.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1297",
+  "guven": "yuksek",
+  "not": "can_fail_operations listesinde (1896. satır)."
+ },
+ "str_clear": {
+  "kisa": "String register'ın içeriğini temizler.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1298",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_string": {
+  "kisa": "Verilen metin (string_id) içeriğini string register'a kopyalar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_id", "tur": "string", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1299",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_string_reg": {
+  "kisa": "Bir string register'ın içeriğini başka bir string register'a kopyalar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1300",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_troop_name": {
+  "kisa": "Askerin adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1301",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_troop_name_plural": {
+  "kisa": "Askerin çoğul adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1302",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_troop_name_by_count": {
+  "kisa": "Askerin adını verilen sayıya göre (çoğul biçimde) string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "number", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1303",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_item_name": {
+  "kisa": "Eşyanın adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_id", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1304",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_item_name_plural": {
+  "kisa": "Eşyanın çoğul adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_id", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1305",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_item_name_by_count": {
+  "kisa": "Eşyanın adını sayıya göre string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_id", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1306",
+  "guven": "orta",
+  "not": "Adında by_count var ama yorumda yalnızca iki parametre görünüyor; üçüncü bir sayı parametresi eksik olabilir."
+ },
+ "str_store_party_name": {
+  "kisa": "Partinin adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1307",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_agent_name": {
+  "kisa": "Ajanın adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "agent_id", "tur": "agent", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1308",
+  "guven": "orta",
+  "not": "Ajan numaraları yalnızca görev (mission) içinde geçerlidir."
+ },
+ "str_store_faction_name": {
+  "kisa": "Fraksiyonun adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "faction_id", "tur": "faction", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1309",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_quest_name": {
+  "kisa": "Görevin adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "quest_id", "tur": "quest", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1310",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_info_page_name": {
+  "kisa": "Bilgi sayfasının (info page) adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "info_page_id", "tur": "other:info_page", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1311",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_date": {
+  "kisa": "Oyun tarihini, verilen saat eklenmiş olarak string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "number_of_hours_to_add_to_the_current_date", "tur": "number", "birim": "hours", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1312",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_troop_name_link": {
+  "kisa": "Askerin adını tıklanabilir bağlantı olarak string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1313",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_party_name_link": {
+  "kisa": "Partinin adını tıklanabilir bağlantı olarak string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "party_id", "tur": "party", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1314",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_faction_name_link": {
+  "kisa": "Fraksiyonun adını tıklanabilir bağlantı olarak string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "faction_id", "tur": "faction", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1315",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_quest_name_link": {
+  "kisa": "Görevin adını tıklanabilir bağlantı olarak string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "quest_id", "tur": "quest", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1316",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_info_page_name_link": {
+  "kisa": "Bilgi sayfasının adını tıklanabilir bağlantı olarak string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "info_page_id", "tur": "other:info_page", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1317",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_class_name": {
+  "kisa": "Sınıfın (class) adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "stribg_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "class_id", "tur": "other:class", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1318",
+  "guven": "yuksek",
+  "not": "Yorumda parametre adı yazım hatasıyla <stribg_register> yazıyor."
+ },
+ "str_store_player_username": {
+  "kisa": "Oyuncunun kullanıcı adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "player_id", "tur": "player", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["multiplayer_server", "multiplayer_client"],
+  "kanit": "header_operations.py:1319",
+  "guven": "yuksek",
+  "not": "Yorum: yalnızca çok oyunculu modda kullanılır."
+ },
+ "str_store_server_password": {
+  "kisa": "Sunucunun parolasını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["multiplayer_server"],
+  "kanit": "header_operations.py:1320",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; sunucu bilgisi olduğu için çok oyunculu sunucu bağlamı varsayıldı."
+ },
+ "str_store_server_name": {
+  "kisa": "Sunucunun adını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["multiplayer_server"],
+  "kanit": "header_operations.py:1321",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; sunucu bilgisi olduğu için çok oyunculu sunucu bağlamı varsayıldı."
+ },
+ "str_store_welcome_message": {
+  "kisa": "Sunucunun karşılama mesajını string register'a yazar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["multiplayer_server"],
+  "kanit": "header_operations.py:1322",
+  "guven": "orta",
+  "not": "Satırda açıklama yok; sunucu bilgisi olduğu için çok oyunculu sunucu bağlamı varsayıldı."
+ },
+ "str_encode_url": {
+  "kisa": "String register içindeki metni URL biçimine kodlar.",
+  "params": [
+   {"no": 1, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1324",
+  "guven": "dusuk",
+  "not": "Satırda yalnızca parametre listesi var, açıklama yok; kodlamanın yerinde mi yeni register'a mı yapıldığı doğrulanmadı."
+ },
+ "store_remaining_team_no": {
+  "kisa": "Kalan takımın numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "team", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1327",
+  "guven": "orta",
+  "not": "\"#mission ones:\" başlığı altındaki işlemlerden biri; görev içinde kullanılır."
+ },
+ "store_mission_timer_a_msec": {
+  "kisa": "Görev zamanlayıcısı A'nın değerini milisaniye olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "ms", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1329",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_mission_timer_b_msec": {
+  "kisa": "Görev zamanlayıcısı B'nin değerini milisaniye olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "ms", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1330",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_mission_timer_c_msec": {
+  "kisa": "Görev zamanlayıcısı C'nin değerini milisaniye olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "ms", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1331",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_mission_timer_a": {
+  "kisa": "Görev zamanlayıcısı A'nın değerini saniye olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "seconds", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1333",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_mission_timer_b": {
+  "kisa": "Görev zamanlayıcısı B'nin değerini saniye olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "seconds", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1334",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "store_mission_timer_c": {
+  "kisa": "Görev zamanlayıcısı C'nin değerini saniye olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "seconds", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1335",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "reset_mission_timer_a": {
+  "kisa": "Görev zamanlayıcısı A'yı sıfırlar.",
+  "params": [],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1337",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "reset_mission_timer_b": {
+  "kisa": "Görev zamanlayıcısı B'yi sıfırlar.",
+  "params": [],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1338",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "reset_mission_timer_c": {
+  "kisa": "Görev zamanlayıcısı C'yi sıfırlar.",
+  "params": [],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1339",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "set_cheer_at_no_enemy": {
+  "kisa": "Düşman kalmadığında askerlerin sevinip sevinmeyeceğini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "value", "tur": "bool", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1341",
+  "guven": "yuksek",
+  "not": "Yorum: 0 -> sevinme (komutanın dediğini yap), 1 -> sevin."
+ },
+ "store_enemy_count": {
+  "kisa": "Görevdeki düşman ajan sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1343",
+  "guven": "orta",
+  "not": "\"#mission ones:\" başlığı altında; sayımın ajan sayısı olduğu addan çıkarıldı."
+ },
+ "store_friend_count": {
+  "kisa": "Görevdeki dost ajan sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1344",
+  "guven": "orta",
+  "not": "\"#mission ones:\" başlığı altında; sayımın ajan sayısı olduğu addan çıkarıldı."
+ },
+ "store_ally_count": {
+  "kisa": "Görevdeki müttefik ajan sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1345",
+  "guven": "orta",
+  "not": "\"#mission ones:\" başlığı altında; sayımın ajan sayısı olduğu addan çıkarıldı."
+ },
+ "store_defender_count": {
+  "kisa": "Görevdeki savunan ajan sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1346",
+  "guven": "orta",
+  "not": "\"#mission ones:\" başlığı altında; sayımın ajan sayısı olduğu addan çıkarıldı."
+ },
+ "store_attacker_count": {
+  "kisa": "Görevdeki saldıran ajan sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1347",
+  "guven": "orta",
+  "not": "\"#mission ones:\" başlığı altında; sayımın ajan sayısı olduğu addan çıkarıldı."
+ },
+ "store_normalized_team_count": {
+  "kisa": "Bir takımdaki ajan sayısını savaş büyüklüğüne göre normalize edip hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "team_no", "tur": "team", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1348",
+  "guven": "yuksek",
+  "not": "Yorum: takıma ait ajan sayısını sayar ve battle_size ile advantage değerlerine göre normalize eder."
+ },
+ "set_postfx": {
+  "kisa": "Ekran sonrası efektini (postfx) ayarlar.",
+  "params": [],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1350",
+  "guven": "dusuk",
+  "not": "Satırda ne açıklama ne parametre listesi var; parametreleri bilinmiyor."
+ },
+ "set_river_shader_to_mud": {
+  "kisa": "Nehir malzemesini çamurlu ortam görünümüne çevirir.",
+  "params": [],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1351",
+  "guven": "orta",
+  "not": "Yorum yalnızca \"çamurlu ortam için nehir malzemesini değiştirir\" diyor; parametre listesi yok, sahne içinde anlamlı olduğu varsayıldı."
+ },
+ "show_troop_details": {
+  "kisa": "Bir askerin ayrıntı panelini verilen konumda gösterir.",
+  "params": [
+   {"no": 1, "ad": "troop_id", "tur": "troop", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "position", "tur": "pos", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "troop_price", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1352",
+  "guven": "orta",
+  "not": "Satırda yalnızca parametre listesi var; arayüz bağlamı addan çıkarıldı."
+ },
+ "set_skybox": {
+  "kisa": "Sahne için seçilen gökyüzünü (skybox) zorlar.",
+  "params": [
+   {"no": 1, "ad": "non_hdr_skybox_index", "tur": "number", "birim": "other:skybox_index", "yazilir": false},
+   {"no": 2, "ad": "hdr_skybox_index", "tur": "number", "birim": "other:skybox_index", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1353",
+  "guven": "yuksek",
+  "not": "Yorum: -1 verilirse gökyüzü zorlaması kapatılır."
+ },
+ "set_startup_sun_light": {
+  "kisa": "Güneş ışığının rengini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "r", "tur": "number", "birim": "other:color", "yazilir": false},
+   {"no": 2, "ad": "g", "tur": "number", "birim": "other:color", "yazilir": false},
+   {"no": 3, "ad": "b", "tur": "number", "birim": "other:color", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1354",
+  "guven": "yuksek",
+  "not": "Yorum: güneş ışığının rengini değiştirir."
+ },
+ "set_startup_ambient_light": {
+  "kisa": "Ortam ışığının rengini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "r", "tur": "number", "birim": "other:color", "yazilir": false},
+   {"no": 2, "ad": "g", "tur": "number", "birim": "other:color", "yazilir": false},
+   {"no": 3, "ad": "b", "tur": "number", "birim": "other:color", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1355",
+  "guven": "yuksek",
+  "not": "Yorum: ortam ışığının rengini değiştirir."
+ },
+ "set_startup_ground_ambient_light": {
+  "kisa": "Zemin ortam ışığının rengini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "r", "tur": "number", "birim": "other:color", "yazilir": false},
+   {"no": 2, "ad": "g", "tur": "number", "birim": "other:color", "yazilir": false},
+   {"no": 3, "ad": "b", "tur": "number", "birim": "other:color", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1356",
+  "guven": "yuksek",
+  "not": "Yorum: zemin ortam ışığının rengini değiştirir."
+ },
+ "rebuild_shadow_map": {
+  "kisa": "Gölge haritasını yeniden oluşturur.",
+  "params": [],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1357",
+  "guven": "orta",
+  "not": "Parametresiz; açıklama yok, anlam addan çıkarıldı."
+ },
+ "get_startup_sun_light": {
+  "kisa": "Güneş ışığının rengini verilen konum register'ına yazar.",
+  "params": [
+   {"no": 1, "ad": "position_no", "tur": "pos", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1359",
+  "guven": "orta",
+  "not": "İlk parametre <position_no> bir konum register'ıdır; renk değerleri oraya yazılır."
+ },
+ "get_startup_ambient_light": {
+  "kisa": "Ortam ışığının rengini verilen konum register'ına yazar.",
+  "params": [
+   {"no": 1, "ad": "position_no", "tur": "pos", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1360",
+  "guven": "orta",
+  "not": "İlk parametre <position_no> bir konum register'ıdır; renk değerleri oraya yazılır."
+ },
+ "get_startup_ground_ambient_light": {
+  "kisa": "Zemin ortam ışığının rengini verilen konum register'ına yazar.",
+  "params": [
+   {"no": 1, "ad": "position_no", "tur": "pos", "birim": "raw", "yazilir": true}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1361",
+  "guven": "orta",
+  "not": "İlk parametre <position_no> bir konum register'ıdır; renk değerleri oraya yazılır."
+ },
+ "set_shader_param_int": {
+  "kisa": "Verilen shader parametresini tam sayı değere ayarlar.",
+  "params": [
+   {"no": 1, "ad": "parameter_name", "tur": "string", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1363",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "set_shader_param_float": {
+  "kisa": "Verilen shader parametresini ondalık (float) değere ayarlar.",
+  "params": [
+   {"no": 1, "ad": "parameter_name", "tur": "string", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1364",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "set_shader_param_float4": {
+  "kisa": "Verilen shader parametresini dört ondalık değere (float4) ayarlar.",
+  "params": [
+   {"no": 1, "ad": "parameter_name", "tur": "string", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "valuex", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 3, "ad": "valuey", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 4, "ad": "valuez", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 5, "ad": "valuew", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1365",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "set_shader_param_float4x4": {
+  "kisa": "Verilen shader parametresini 4x4 matris değerlerine ayarlar.",
+  "params": [
+   {"no": 1, "ad": "parameter_name", "tur": "string", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "[0][0]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 3, "ad": "[0][1]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 4, "ad": "[0][2]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 5, "ad": "[1][0]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 6, "ad": "[1][1]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 7, "ad": "[1][2]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 8, "ad": "[2][0]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 9, "ad": "[2][1]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 10, "ad": "[2][2]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 11, "ad": "[3][0]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 12, "ad": "[3][1]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false},
+   {"no": 13, "ad": "[3][2]", "tur": "fixed_point", "birim": "fixed_point", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1366",
+  "guven": "yuksek",
+  "not": "Yorum: verilmeyen .w bileşenleri varsayılan olarak 0001'dir."
+ },
+ "prop_instance_deform_to_time": {
+  "kisa": "Bir sahne nesnesinin köşe animasyonunu verilen zamana sarar.",
+  "params": [
+   {"no": 1, "ad": "prop_instance_no", "tur": "scene_prop", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "other:animation_time", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1368",
+  "guven": "yuksek",
+  "not": "Yorum: değer köşe animasyonunun zamanını verir."
+ },
+ "prop_instance_deform_in_range": {
+  "kisa": "Sahne nesnesinde başlangıç karesinden bitiş karesine animasyon oynatır.",
+  "params": [
+   {"no": 1, "ad": "prop_instance_no", "tur": "scene_prop", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "start_frame", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "end_frame", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 4, "ad": "duration-in-1/1000-seconds", "tur": "number", "birim": "other:milliseconds", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1369",
+  "guven": "yuksek",
+  "not": "Süre parametresi 1/1000 saniye (milisaniye) birimindedir."
+ },
+ "prop_instance_deform_in_cycle_loop": {
+  "kisa": "Sahne nesnesinde iki kare arasında döngülü animasyon oynatır.",
+  "params": [
+   {"no": 1, "ad": "prop_instance_no", "tur": "scene_prop", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "start_frame", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "end_frame", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 4, "ad": "duration-in-1/1000-seconds", "tur": "number", "birim": "other:milliseconds", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1370",
+  "guven": "yuksek",
+  "not": "Süre parametresi 1/1000 saniye (milisaniye) birimindedir."
+ },
+ "prop_instance_get_current_deform_progress": {
+  "kisa": "Sahne nesnesinin animasyon ilerlemesini yüzde olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "percent", "yazilir": true},
+   {"no": 2, "ad": "prop_instance_no", "tur": "scene_prop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1371",
+  "guven": "yuksek",
+  "not": "Yorum: animasyon sürüyorsa 0-100 arası yüzde döner, sürmüyorsa 100 döner."
+ },
+ "prop_instance_get_current_deform_frame": {
+  "kisa": "Sahne nesnesinin o anki animasyon karesini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "prop_instance_no", "tur": "scene_prop", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1372",
+  "guven": "yuksek",
+  "not": "Yorum: kare numarası en yakına yuvarlanarak verilir."
+ },
+ "prop_instance_set_material": {
+  "kisa": "Sahne nesnesinin bir alt yüzeyine string register'daki malzemeyi atar.",
+  "params": [
+   {"no": 1, "ad": "prop_instance_no", "tur": "scene_prop", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "sub_mesh_no", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "string_register", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1373",
+  "guven": "yuksek",
+  "not": "Yorum: sub_mesh_no için -1 verilirse tüm alt yüzeylerin malzemesi değişir."
+ },
+ "agent_ai_get_num_cached_enemies": {
+  "kisa": "Ajanın önbelleğe alınmış düşman sayısını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "agent_no", "tur": "agent", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1375",
+  "guven": "yuksek",
+  "not": "Yorum: yakın düşmanlar en yakından en uzağa doğru sıralanır."
+ },
+ "agent_ai_get_cached_enemy": {
+  "kisa": "Ajanın önbelleğindeki belirli sıradaki düşmanın numarasını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "agent", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "agent_no", "tur": "agent", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "cache_index", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["mission"],
+  "kanit": "header_operations.py:1376",
+  "guven": "yuksek",
+  "not": "Yorum: önbellekteki düşman artık etkin değilse -1 dönebilir."
+ },
+ "item_get_weight": {
+  "kisa": "Eşyanın ağırlığını fixed point olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1378",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_value": {
+  "kisa": "Eşyanın değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1379",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_difficulty": {
+  "kisa": "Eşyanın kullanım zorluğunu hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1380",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_head_armor": {
+  "kisa": "Eşyanın baş zırh değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1381",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_body_armor": {
+  "kisa": "Eşyanın gövde zırh değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1382",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_leg_armor": {
+  "kisa": "Eşyanın bacak zırh değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1383",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_hit_points": {
+  "kisa": "Eşyanın dayanıklılık (can) puanını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1384",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_weapon_length": {
+  "kisa": "Eşyanın silah uzunluğunu hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1385",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_speed_rating": {
+  "kisa": "Eşyanın hız puanını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1386",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_missile_speed": {
+  "kisa": "Eşyanın atış hızını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1387",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_max_ammo": {
+  "kisa": "Eşyanın taşıyabileceği en fazla cephaneyi hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1388",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_accuracy": {
+  "kisa": "Eşyanın isabet değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1389",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_shield_height": {
+  "kisa": "Eşyanın kalkan yüksekliğini fixed point olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1390",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_horse_scale": {
+  "kisa": "Atın boyut ölçeğini fixed point olarak hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1391",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_horse_speed": {
+  "kisa": "Atın hız değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1392",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_horse_maneuver": {
+  "kisa": "Atın manevra değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1393",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_food_quality": {
+  "kisa": "Yiyeceğin kalite değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1394",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_abundance": {
+  "kisa": "Eşyanın bulunabilirlik (bolluk) değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1395",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_thrust_damage": {
+  "kisa": "Eşyanın saplama (thrust) hasarını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1396",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_thrust_damage_type": {
+  "kisa": "Eşyanın saplama (thrust) hasar türünü hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "other:damage_type", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1397",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "item_get_swing_damage": {
+  "kisa": "Eşyanın savurma (swing) hasarını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1398",
+  "guven": "yuksek",
+  "not": "Yorumda kopyala-yapıştır hatasıyla \"thrust damage\" yazıyor; işlem adı swing hasarı olduğunu söylüyor."
+ },
+ "item_get_swing_damage_type": {
+  "kisa": "Eşyanın savurma (swing) hasar türünü hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "other:damage_type", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1399",
+  "guven": "yuksek",
+  "not": "Yorumda kopyala-yapıştır hatasıyla \"thrust damage type\" yazıyor; işlem adı swing hasar türü olduğunu söylüyor."
+ },
+ "item_get_horse_charge_damage": {
+  "kisa": "Atın çarpma hasarını hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1400",
+  "guven": "yuksek",
+  "not": "Yorumda kopyala-yapıştır hatasıyla \"thrust damage\" yazıyor; işlem adı atın çarpma hasarı olduğunu söylüyor."
+ },
+ "item_has_property": {
+  "kisa": "Eşya verilen özelliğe sahipse doğru döner.",
+  "params": [
+   {"no": 1, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "property", "tur": "other:item_property", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1401",
+  "guven": "yuksek",
+  "not": "Yorum: eşyada bu özellik yoksa başarısız olur (can_fail_operations, 1897. satır)."
+ },
+ "item_has_capability": {
+  "kisa": "Eşya verilen yeteneğe (capability) sahipse doğru döner.",
+  "params": [
+   {"no": 1, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "capability", "tur": "other:item_capability", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1402",
+  "guven": "yuksek",
+  "not": "Yorum: eşyada bu yetenek yoksa başarısız olur (can_fail_operations, 1898. satır)."
+ },
+ "item_has_modifier": {
+  "kisa": "Verilen eşya değiştiricisi bu eşya için geçerliyse doğru döner.",
+  "params": [
+   {"no": 1, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "item_modifier_no", "tur": "other:item_modifier", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1403",
+  "guven": "yuksek",
+  "not": "Yorum: geçerli değilse başarısız olur; imod_xxx sabitleri kullanılmalı, imodbit_xxx değil."
+ },
+ "item_has_faction": {
+  "kisa": "Verilen fraksiyon eşyanın fraksiyon listesindeyse doğru döner.",
+  "params": [
+   {"no": 1, "ad": "item_kind_no", "tur": "item", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "faction_no", "tur": "faction", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": true,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1404",
+  "guven": "yuksek",
+  "not": "Yorum: fraksiyon eşyanın listesinde yoksa başarısız olur (can_fail_operations, 1900. satır)."
+ },
+ "str_store_player_face_keys": {
+  "kisa": "Oyuncunun yüz anahtarlarını verilen string'e yazar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "player_id", "tur": "player", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1406",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "player_set_face_keys": {
+  "kisa": "Oyuncunun yüz anahtarlarını verilen string'den ayarlar.",
+  "params": [
+   {"no": 1, "ad": "player_id", "tur": "player", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1407",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "str_store_troop_face_keys": {
+  "kisa": "Askerin yüz anahtarlarını verilen string'e yazar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "troop_no", "tur": "troop", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "alt", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1408",
+  "guven": "yuksek",
+  "not": "Yorum: alt sıfırdan farklıysa ikinci yüz anahtarı çifti yazılır."
+ },
+ "troop_set_face_keys": {
+  "kisa": "Askerin yüz anahtarlarını verilen string'den ayarlar.",
+  "params": [
+   {"no": 1, "ad": "troop_no", "tur": "troop", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "alt", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1409",
+  "guven": "yuksek",
+  "not": "Yorum: alt sıfırdan farklıysa ikinci yüz anahtarı çifti ayarlanır."
+ },
+ "face_keys_get_hair": {
+  "kisa": "Yüz anahtarındaki saç değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1410",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_hair": {
+  "kisa": "Yüz anahtarındaki saç değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1411",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_beard": {
+  "kisa": "Yüz anahtarındaki sakal değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1412",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_beard": {
+  "kisa": "Yüz anahtarındaki sakal değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1413",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_face_texture": {
+  "kisa": "Yüz anahtarındaki yüz dokusu değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1414",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_face_texture": {
+  "kisa": "Yüz anahtarındaki yüz dokusu değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1415",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_hair_texture": {
+  "kisa": "Yüz anahtarındaki saç dokusu değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1416",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_hair_texture": {
+  "kisa": "Yüz anahtarındaki saç dokusu değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1417",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_hair_color": {
+  "kisa": "Yüz anahtarındaki saç rengi değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1418",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_hair_color": {
+  "kisa": "Yüz anahtarındaki saç rengi değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1419",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_age": {
+  "kisa": "Yüz anahtarındaki yaş değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1420",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_age": {
+  "kisa": "Yüz anahtarındaki yaş değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1421",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_skin_color": {
+  "kisa": "Yüz anahtarındaki ten rengi değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1422",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_set_skin_color": {
+  "kisa": "Yüz anahtarındaki ten rengi değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1423",
+  "guven": "yuksek",
+  "not": ""
+ },
+ "face_keys_get_morph_key": {
+  "kisa": "Yüz anahtarının verilen morph anahtarının değerini hedefe yazar.",
+  "params": [
+   {"no": 1, "ad": "destination", "tur": "number", "birim": "raw", "yazilir": true},
+   {"no": 2, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "key_no", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1424",
+  "guven": "yuksek",
+  "not": "Yorum: morph anahtarı numarası 0-7 arasındadır."
+ },
+ "face_keys_set_morph_key": {
+  "kisa": "Yüz anahtarının verilen morph anahtarının değerini ayarlar.",
+  "params": [
+   {"no": 1, "ad": "string_no", "tur": "string_reg", "birim": "raw", "yazilir": false},
+   {"no": 2, "ad": "key_no", "tur": "number", "birim": "raw", "yazilir": false},
+   {"no": 3, "ad": "value", "tur": "number", "birim": "raw", "yazilir": false}
+  ],
+  "kosul": false,
+  "baglam": ["any"],
+  "kanit": "header_operations.py:1425",
+  "guven": "yuksek",
+  "not": "Yorum: morph anahtarı numarası 0-7 arasındadır."
+ }
+}

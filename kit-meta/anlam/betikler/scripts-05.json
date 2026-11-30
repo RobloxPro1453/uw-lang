@@ -1,0 +1,51 @@
+{
+  "money_management_after_agent_death": {
+    "amac": "Çok oyunculu sunucuda bir insan karakter öldüğünde ölen ve öldüren tarafa oyun moduna göre ölçeklenen altın payı verir; ayrıca ölen oyuncunun altınını asgari sınıra tamamlar.",
+    "girdi": [
+      {
+        "no": 1,
+        "ad": "killer_agent_no",
+        "tur": "agent"
+      },
+      {
+        "no": 2,
+        "ad": "dead_agent_no",
+        "tur": "agent"
+      }
+    ],
+    "cikti": [
+      {
+        "kanal": "player_gold",
+        "tur": "number",
+        "anlam": "Ölen oyuncunun altını, ekipman değerinden hesaplanan pay (oyun moduna göre 4/3, 2/3 veya 1 kat) kadar artırılıp üst sınırla kırpılarak yazılır (5596)."
+      },
+      {
+        "kanal": "player_gold",
+        "tur": "number",
+        "anlam": "Öldüren oyuncunun altını sabit ödül ve pay kadar artırılıp üst sınırla kırpılarak yazılır (5667); öldüren bot ise altın botu yöneten oyuncuya yazılır (5689, 5737)."
+      },
+      {
+        "kanal": "player_gold",
+        "tur": "number",
+        "anlam": "Ölen oyuncunun altını asgari altın sınırının (ilk altın çarpanı x 10) altındaysa o sınıra yükseltilip yazılır (5708-5712)."
+      },
+      {
+        "kanal": "reg3",
+        "tur": "number",
+        "anlam": "Betiğin kendi gövdesi reg3 yazmaz; girdideki satır aralığının içine düşen komşu initialize_aristocracy betiğinin hile dalı reg3'e $cheat_mode yazar (5927)."
+      }
+    ],
+    "degistirir": [
+      "player altını (ölen oyuncu)",
+      "player altını (öldüren oyuncu veya botu yöneten oyuncu)"
+    ],
+    "yan_etki": [
+      "sunucu tarafında çalışır",
+      "rastgele yok"
+    ],
+    "baglam": "multiplayer",
+    "kanit": "module_scripts.py:5509",
+    "guven": "orta",
+    "not": "Girdi satır aralığı 5509-7327 komşu betikleri de kapsadığı için sayılan calls listesi ve reg3 yazımı bu betiğe ait değildir; reg3, 5927'deki komşu betikten gelir."
+  }
+}

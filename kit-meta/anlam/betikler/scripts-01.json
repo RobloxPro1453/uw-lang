@@ -1,0 +1,109 @@
+{
+ "game_start": {
+  "amac": "Yeni oyun başlarken krallıkları, merkezleri, lordları ve ekonomiyi rastgele bir başlangıç düzenine göre kurar; oyuncunun partisini de hazırlar.",
+  "girdi": [],
+  "cikti": [
+   {
+    "kanal": "reg3",
+    "tur": "number",
+    "anlam": "Sadece hile modunda basılan DEBUG mesajları için kullanılan geçici değer; betiğin gerçek çıktısı değildir."
+   }
+  ],
+  "degistirir": [
+   "$g_player_luck",
+   "$g_player_party_icon",
+   "$g_lord_long_term_count",
+   "$disable_npc_complaints",
+   "$g_there_is_no_avaliable_centers",
+   "$total_random_quarrel_changes",
+   "$total_relation_adds",
+   "$total_relation_subs",
+   "$romantic_attraction_seed",
+   "slot_faction_state",
+   "slot_faction_culture",
+   "slot_faction_leader",
+   "slot_faction_marshall",
+   "slot_faction_banner",
+   "slot_faction_last_feast_start_time",
+   "slot_faction_last_offensive_concluded",
+   "slot_faction_has_rebellion_chance",
+   "slot_faction_adjective",
+   "slot_faction_tier_1_troop - slot_faction_tier_5_troop",
+   "slot_faction_town_walker_male_troop / slot_faction_village_walker_male_troop / slot_faction_town_spy_male_troop (tüm kültürler için erkek ve kadın karşılıkları)",
+   "slot_troop_occupation",
+   "slot_troop_father",
+   "slot_troop_mother",
+   "slot_troop_guardian",
+   "slot_troop_spouse",
+   "slot_troop_betrothed",
+   "slot_troop_prisoner_of_party",
+   "slot_troop_stance_on_faction_issue",
+   "slot_troop_set_decision_seed",
+   "slot_troop_temp_decision_seed",
+   "slot_troop_banner_scene_prop",
+   "slot_troop_renown",
+   "slot_troop_wealth",
+   "slot_troop_original_faction",
+   "slot_troop_cur_center",
+   "slot_troop_leaded_party",
+   "slot_party_type",
+   "slot_village_bound_center",
+   "slot_town_center",
+   "slot_town_castle",
+   "slot_town_prison",
+   "slot_town_walls",
+   "slot_town_tavern",
+   "slot_town_store",
+   "slot_town_arena",
+   "slot_town_alley",
+   "slot_town_merchant / slot_town_armorer / slot_town_horse_merchant",
+   "slot_town_reinforcement_party_template",
+   "slot_castle_exterior",
+   "slot_center_siege_with_belfry",
+   "slot_center_last_spotted_enemy",
+   "slot_center_is_besieged_by",
+   "slot_center_last_taken_by_troop",
+   "slot_town_trade_good_prices_begin .. (her mal için fiyat slotu)",
+   "slot_town_has_tournament",
+   "slot_town_wealth",
+   "slot_town_lord",
+   "slot_town_player_odds",
+   "slot_party_food_store",
+   "slot_lady_last_suitor",
+   "trp_random_town_sequence asker slotları (rastgele kasaba sırası)",
+   "not görünürlük bayrakları (troop/faction/party note available)"
+  ],
+  "yan_etki": [
+   "rastgele",
+   "savas baslatir",
+   "hile modunda mesaj basar",
+   "lord partileri kurar ve merkezlere bağlar",
+   "haydut ve yağmacı partileri oluşturur"
+  ],
+  "baglam": "map",
+  "kanit": "module_scripts.py:31",
+  "guven": "yuksek"
+ },
+ "game_get_use_string": {
+  "amac": "Bir sahne nesnesinin kullanım metnini, türüne ve açık/kapalı durumuna göre s0'a yazar.",
+  "girdi": [
+   {
+    "no": 1,
+    "ad": "instance_id",
+    "tur": "other:prop_instance"
+   }
+  ],
+  "cikti": [
+   {
+    "kanal": "s0",
+    "tur": "string",
+    "anlam": "Oyuncunun göreceği kullanım metni: vinçle inen tatar mızrağı (portcullis) için kapıyı aç/kapat, kapılar için aç/kapat, merdiven için kaldır/indir, çok oyunculu sandık için aç/zaten açıldı."
+   }
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "mission",
+  "kanit": "module_scripts.py:905",
+  "guven": "yuksek"
+ }
+}
