@@ -62,7 +62,7 @@
 
 | Yer | Ne |
 |---|---|
-| `docs/tasks/` | Ucuz model tarifleri ve raporları: `T-001…T-171` tarihçe; `T-172…T-217` 2026-11-30 son DeepSeek bütçesiyle "anlam" veri işleri (`py/anlam_prep.py`, çıktı `kit-meta/anlam/`); kodu Claude yazar |
+| `docs/tasks/` | Ucuz model tarifleri ve raporları: `T-001…T-171` tarihçe; `T-172…T-217` 2026-11-30 "anlam" veri işleri (`py/anlam_prep.py`, çıktı `kit-meta/anlam/`), `T-218…T-225` amiral gemisi mod özellikleri (`py/company_specs.py`, `examples/company/`); kodu Claude yazar |
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `kit-meta/anlam/` | DeepSeek 2026-11-30 yapılandırılmış anlam verisi: işlemler (tür, birim, bağlam), `game_*`/`ti_*` kancaları, slotlar, globaller, 46 betik, S1 kit kopya kâğıdı, S2 Module System tarafı, motor tuzakları; girdiler `girdi/` (`py/anlam_prep.py`), denetim `py/anlam_check.py`; doğrulanmamış okuma, kullanmadan örnekle |

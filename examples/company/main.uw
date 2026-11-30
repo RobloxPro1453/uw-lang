@@ -1,0 +1,51 @@
+// Free Company of Calradia — the UW flagship mod (examples/company, docs/dil/CORE-v0.md).
+// You are Alex, a sellsword in Praven with 500 denars and a dream: build the most feared free company in Calradia.
+// Every system lives in features/: the company core, its money, contracts, battle perks, world events, the
+// training ground, the camp, the story and the screens. main.uw only starts the game.
+// Every engine word is the kit's own (things by kit name, constants by easy name, the kit's operations).
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"  // a face code from the kit
+
+var walked_in = 0   // 1 once the game has jumped into Praven
+
+on game.start {
+    // What character creation would have given: a seasoned sellsword.
+    player.raise_attribute(ca.strength, 4)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 2)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 2)
+    player.raise_skill(skill.ironflesh, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 2)
+    player.raise_skill(skill.trade, 1)
+    player.add_gold(500)
+    player.add_item(item.padded_cloth)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.tab_shield_round_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)   // on the map, next to Praven
+    company.found()
+}
+
+// The engine opens start_game_0 right after `game.start`: skip Native's questions.
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+// After the face editor: the fixed name and face, then straight into Praven's streets; later, the map.
+on menu.start_phase_2.enter {
+    if walked_in == 0 {
+        walked_in = 1
+        player.name = "Alex"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}
