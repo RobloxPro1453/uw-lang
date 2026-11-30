@@ -190,15 +190,39 @@ fn seal(k) {
         }
         display.message("Sealed: hold the walls for {con_target[2]} days, {con_gold[2]} denars on the last one.")
     }
-    // The guild's own quest log: the notice shows up in the notes screen until the work is settled.
+    // The guild's own quest log: the notice and its terms show up in the notes screen until the work is settled.
+    let q = quest_of(k)
+    q.start()
     if k == KIND_HUNT {
-        quest.con_hunt.start()
+        q.add_note_from_string_reg(0, "Bring the guild {con_target[0]} bandit heads within {HUNT_HOURS} hours.", 1)
     } else if k == KIND_ESCORT {
-        quest.con_escort.start()
+        q.add_note_from_string_reg(0, "Bring the company through one battle alive within {ESCORT_HOURS} hours.", 1)
     } else {
-        quest.con_garrison.start()
+        q.add_note_from_string_reg(0, "Hold a town's walls for {con_target[2]} days (wait in a town).", 1)
     }
+    q.add_note_from_string_reg(1, "Pay on success: {gold_of(k)} denars and {renown_of(k)} renown.", 1)
+    q.add_note_from_string_reg(2, "A missed deadline costs {BROKEN_RENOWN} renown; tearing the paper up costs {ABANDON_RENOWN}.", 1)
     refresh()
+}
+
+// The guild's notice in the kit's quest table for each kind of contract.
+fn quest_of(k): quest {
+    if k == KIND_HUNT {
+        return quest.con_hunt
+    } else if k == KIND_ESCORT {
+        return quest.con_escort
+    }
+    return quest.con_garrison
+}
+
+// Settled one way or the other: the notes are wiped and the notice leaves the quest log, as Native's own
+// script_end_quest does (module_scripts.py, end_quest: notes cleared, then complete_quest).
+fn close_quest(k) {
+    let q = quest_of(k)
+    for slot in 0..3 {
+        q.add_note_from_string_reg(slot, " ", 0)
+    }
+    q.complete()
 }
 
 fn try_succeed() {
@@ -223,13 +247,9 @@ fn succeed() {
     company.earn(g)
     company.add_renown(r)
     company.add_morale(5)
-    if k == KIND_HUNT {
-        quest.con_hunt.succeed()
-    } else if k == KIND_ESCORT {
-        quest.con_escort.succeed()
-    } else {
-        quest.con_garrison.succeed()
-    }
+    let q = quest_of(k)
+    q.succeed()
+    close_quest(k)
     display.message("Contract fulfilled: {g} denars into the book and {r} renown to the company's name.")
 }
 
@@ -245,13 +265,9 @@ fn expire(k) {
     con_percent = 0
     company.add_renown(-BROKEN_RENOWN)
     company.add_morale(-BROKEN_MORALE)
-    if k == KIND_HUNT {
-        quest.con_hunt.fail()
-    } else if k == KIND_ESCORT {
-        quest.con_escort.fail()
-    } else {
-        quest.con_garrison.fail()
-    }
+    let q = quest_of(k)
+    q.fail()
+    close_quest(k)
     display.message("The deadline passed. A broken contract costs the company {BROKEN_RENOWN} renown.")
 }
 
@@ -268,13 +284,9 @@ fn tear_up() {
     con_percent = 0
     company.add_renown(-ABANDON_RENOWN)
     company.add_morale(-ABANDON_MORALE)
-    if k == KIND_HUNT {
-        quest.con_hunt.fail()
-    } else if k == KIND_ESCORT {
-        quest.con_escort.fail()
-    } else {
-        quest.con_garrison.fail()
-    }
+    let q = quest_of(k)
+    q.fail()
+    close_quest(k)
     display.message("You tear the seal in front of the guild. {ABANDON_RENOWN} renown is a heavy price.")
 }
 
@@ -411,41 +423,23 @@ every 1 day {
 // ---------------------------------------------------------------------------------------------------
 ui.text con_hunt_hud {
     label = "Bandit hunt: {con_progress}/{con_target[0]} heads, {con_due_hour - game.current_hours} h left"
-    position = top_left
+    position = (20, 568)
     color = #E8DCC0
     visible = con_active == KIND_HUNT
 }
 
 ui.text con_escort_hud {
     label = "Escort: bring the company through a battle, {con_due_hour - game.current_hours} h left"
-    position = top_left
+    position = (20, 568)
     color = #E8DCC0
     visible = con_active == KIND_ESCORT
 }
 
 ui.text con_garrison_hud {
     label = "Garrison: day {con_progress} of {con_target[2]}, {con_due_hour - game.current_hours} h left"
-    position = top_left
+    position = (20, 568)
     color = #E8DCC0
     visible = con_active == KIND_GARRISON
-}
-
-ui.text con_board_hint {
-    label = "The guild has work for you."
-    position = bottom_center
-    color = #8A7A5A
-    font_size = 75%
-    visible = con_active == 0
-}
-
-ui.bar con_progress_bar {
-    value = con_percent
-    max = 100
-    position = bottom_left
-    size = (220, 14)
-    color = #C8A24A
-    label = "Contract: {con_percent}%"
-    visible = con_active != 0
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -468,19 +462,17 @@ fn fill_papers() {
 }
 
 screen contract_papers {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        let bg = ui.panel(0.22, 0.20, 0.78, 0.72)
-        bg.color = #E8DCC0
-        bg.alpha = 235
         con_paper_title = ui.text("Sealed contract")
         con_paper_title.position = (0.28, 0.62)
-        con_paper_title.color = #201810
+        con_paper_title.color = #1E140A
         con_paper_terms = ui.text("")
         con_paper_terms.position = (0.28, 0.54)
-        con_paper_terms.color = #201810
+        con_paper_terms.color = #1E140A
         con_paper_clock = ui.text("")
         con_paper_clock.position = (0.28, 0.46)
-        con_paper_clock.color = #6A3A22
+        con_paper_clock.color = #5A1E12
         con_paper_tear = ui.button("Tear it up")
         con_paper_tear.position = (0.28, 0.28)
         con_paper_fold = ui.button("Fold it away")

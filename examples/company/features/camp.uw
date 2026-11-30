@@ -221,10 +221,8 @@ every 1 day {
 
 // The dice game. Three stakes, one "throw again" (same stake) and a way out; Esc works too.
 screen camp_dice {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        bg_panel = ui.panel(0.22, 0.10, 0.78, 0.66)
-        bg_panel.color = #16110C
-        bg_panel.alpha = 235
         title_line = ui.text("Dice by the fire")
         title_line.position = (0.36, 0.58)
         roll_line = ui.text("")
@@ -317,21 +315,9 @@ extend menu.camp {
     }
 }
 
-// The camp's mood on the HUD: the bar shows only when the men are close to breaking, the note only once
-// they have waited too long for a feast.
-ui.bar camp_morale_bar {
-    value     = company.morale
-    max       = 100
-    position  = bottom_left
-    size      = (210, 13)
-    color     = #C9A227
-    label     = "Company morale: {company.morale}"
-    visible   = company.morale < 30
-}
-
 ui.text camp_feast_note {
     label     = "The men want a feast (see the Camp menu)"
-    position  = top_left
+    position  = (20, 538)
     color     = #F2D338
     visible   = days_dry > FEAST_MEMORY
 }

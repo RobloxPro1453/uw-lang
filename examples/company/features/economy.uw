@@ -332,34 +332,32 @@ while company.morale < UNREST and company.founded == 1 {
 // ---- the book as a screen ---------------------------------------------------------------------
 
 screen ledger {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        let bg = ui.panel(0.12, 0.08, 0.88, 0.70)
-        bg.color = #12100C
-        bg.alpha = 235
         let title = ui.text("The company book - day {book_day} - favor here {shown_favor}")
         title.position = (0.16, 0.645)
-        title.color = #D9C08A
+        title.color = #5A1E12
         let head = ui.text("day      in      out")
         head.position = (0.16, 0.605)
-        head.color = #8C7A56
+        head.color = #5C4A32
         for i in 0..LEDGER_DAYS {
             rows[i] = ui.text("")
             let r = rows[i]
             r.position = (0.16, 0.565 - i * 0.042)
-            r.color = #C8C0AE
+            r.color = #1E140A
         }
         let tot = ui.text("7 days: {book_in()} in, {book_out()} out, {book_in() - book_out()} kept")
         tot.position = (0.16, 0.26)
-        tot.color = #9FD08A
+        tot.color = #2E5E1E
         let wage = ui.text("One man a day: {company.wage()} denars. Rank {company.rank()} of 5. Men: {men()}.")
         wage.position = (0.16, 0.215)
-        wage.color = #C8C0AE
+        wage.color = #1E140A
         let clerk = ui.text("The guild's clerk counts {kit_week_wage()} denars a week; our last pay day, {wage_bill} a day.")
         clerk.position = (0.16, 0.17)
-        clerk.color = #8C7A56
+        clerk.color = #5C4A32
         purse = ui.text("")
         purse.position = (0.16, 0.125)
-        purse.color = #D9C08A
+        purse.color = #5A1E12
         close = ui.button("Close")
         close.position = (0.78, 0.10)
     }
@@ -408,7 +406,7 @@ menu payroll {
         display.message("The guild lends {ADVANCE} denars. It will want the company's name kept clean.")
     }
     option leave "Back to the streets" {
-        screen.return()
+        menu.town.jump()
     }
 }
 
@@ -446,11 +444,3 @@ talk merchant_gossip -> town_merchant_talk "Your men are paid at sunset, they sa
 talk merchant_gossip -> town_merchant_talk "They say your men went unpaid last night, captain. A hungry soldier talks to anyone." when company.founded == 1 and unpaid == 1
 
 // ---- the HUD line ----------------------------------------------------------------------------
-
-// What the company costs and what the purse holds, over the heads of the men it pays.
-ui.text eco_pay_desk {
-    label    = "Wages {daily_wages()} a day - purse {player.gold} denars"
-    position = top_right
-    color    = #C9A96B
-    visible  = company.founded == 1
-}

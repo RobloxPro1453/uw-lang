@@ -219,7 +219,7 @@ on mission.agent_killed_or_wounded(down: agent) when down.is_ally and down.is_hu
 ui.bar hud_renown {
     value = company.renown
     max = RENOWN_FULL
-    position = bottom_left
+    position = (20, 660)
     size = (220, 14)
     color = #C8A24B
     label = "Renown {company.renown}"
@@ -230,7 +230,7 @@ ui.bar hud_renown {
 ui.bar hud_morale {
     value = company.morale
     max = MORALE_FULL
-    position = (20, 60)
+    position = (20, 610)
     size = (220, 14)
     color = #3FA34D
     label = "Morale {company.morale}"
@@ -239,16 +239,8 @@ ui.bar hud_morale {
 
 // The rank as a name, over both bars: the literal name, not the number.
 ui.text hud_rank {
-    label = "Rank: {hud_rank_name}"
-    position = (20, 108)
-    color = #E8D9A0
-    visible = shown == 1
-}
-
-// The upper right corner: the day, what the company has done and how many are under the colours.
-ui.text hud_dayline {
-    label = "Day {company.day} - {company.kills} kills - {present} under the colours"
-    position = top_right
+    label = "Free Company: {hud_rank_name} - day {company.day}"
+    position = (20, 712)
     color = #E8D9A0
     visible = shown == 1
 }
@@ -265,7 +257,7 @@ ui.text hud_warning {
 // The last key pressed explains itself here for a few seconds (`hud_note` is emptied by the `after`).
 ui.text hud_note_line {
     label = "{hud_note}"
-    position = bottom_right
+    position = (20, 508)
     color = #F08A24
     visible = shown == 1
 }
@@ -275,17 +267,15 @@ ui.text hud_note_line {
 // the buttons along the bottom.
 
 screen company_sheet {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        hud_sheet_bg = ui.panel(0.04, 0.04, 0.96, 0.71)
-        hud_sheet_bg.color = #14100C
-        hud_sheet_bg.alpha = 240
 
         hud_title = ui.text("The Free Company of Calradia - the company sheet")
         hud_title.position = (0.07, 0.665)
 
         hud_page_line = ui.text("")
         hud_page_line.position = (0.07, 0.625)
-        hud_page_line.color = #E8D9A0
+        hud_page_line.color = #5A1E12
 
         // Renown and morale as bars drawn with panels: a dark track, and a coloured fill on top of it whose
         // width refresh_bars() sets to the value.
@@ -377,11 +367,11 @@ menu hud_pay_chest {
         company.pay(hud_pay_cost)
         company.add_morale(PAY_MORALE)
         display.message("The wages are paid. The men raise their cups to the colours.")
-        screen.return()
+        menu.camp.jump()
     }
     option hud_pay_none "Shut the chest - not today" {
         display.message("You shut the chest. The men saw you do it.")
-        screen.return()
+        menu.camp.jump()
     }
 }
 

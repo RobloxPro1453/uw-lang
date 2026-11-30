@@ -1246,6 +1246,7 @@ derlemde ara. Mod kodu kopyalanmaz, yalnız davranış incelenir.
 - Hikâye grafiği (ulaşılamayan aşamayı bulur) → L ile.
 - Esnek adlar ölçüsü (atlas adlarının kaçı türler arasında çakışıyor; öneksiz ad) → B ya da F.
 - Modun çok dilli olması (çeviri dosyaları) → J ya da N.
+- Modun yüzü (sahibi, 2026-11-30): launcher resmi (`main.bmp`), yükleme ekranı ve ana menü arka planı (`Textures/loadscreen.dds`, `main_menu_nord.dds` aynı adla), ana menü yazıları (`languages/*/ui.csv`), `module.ini` anahtarları; modcu `main.uw`/`uw.toml`'da dosya yolunu yazar, `uw build` kopyalar. Ana menüden düğme kaldırma/taşıma: önce motor sınırı mı diye deney → J.
 - Kalıtım, arayüz, genel türler (generics), kapanış (closure): v1 dışı; derlemde ihtiyaç görülmedi (DIL_V1 §8).
 - Serbest bırakılmış `class` örneği için kuşak sütunu (`_gen`): yalnız S1 + C-3 bayat tutamaç gösterirse (M4 §6).
 

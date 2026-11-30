@@ -360,13 +360,11 @@ fn wld_read_summary() {
 // ---- the rumour board (screen) -----------------------------------------------------------------
 
 screen wld_rumors {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        let bg = ui.panel(0.10, 0.08, 0.90, 0.68)
-        bg.color = #1E1A14
-        bg.alpha = 225
         wld_title = ui.text("Rumours on the roads, week {wld_weeks}")
         wld_title.position = (0.14, 0.63)
-        let note = ui.text("Numpad 7 in a scene opens this board. Close with X or Esc.")
+        let note = ui.text("The company hub (K) opens this board. Close with X or Esc.")
         note.position = (0.14, 0.14)
         for i in 0..RUMOR_ROWS {
             let row = ui.text("")
@@ -386,7 +384,6 @@ screen wld_rumors {
 
 fn open() {
     if company.founded == 1 {
-        wld_print_rumors()
         wld_rumors.start()
     }
 }
@@ -397,35 +394,17 @@ on mission.escape_pressed when game.is_presentation_active(wld_rumors) {
 
 // ---- the HUD: a hint and the company's morale --------------------------------------------------
 
-ui.text wld_roads_hint {
-    label = "Numpad 7: rumours of the roads. Events: {wld_events}"
-    position = top_right
-    color = #E8D9A0
-    visible = company.founded == 1
-}
-
-ui.bar wld_morale_bar {
-    value = company.morale
-    max = 100
-    position = bottom_left
-    size = (180, 12)
-    color = #C9A227
-    label = "Company morale: {company.morale}"
-    visible = company.founded == 1
-}
-
 // ---- menus -------------------------------------------------------------------------------------
 
 // The camp almanac: the week's word, the merchant's contract, the rumour board and the ledger.
 menu wld_almanac {
     text = "The company almanac. Weeks on the road: {wld_weeks}. Morale {company.morale}, renown {company.renown}."
     option wld_read_rumors "Read the rumours of the roads" {
-        wld_print_rumors()
-        screen.return()
+        open()                            // the rumour board, on top of the menu
     }
     option wld_word "Word on the roads, week {wld_weeks}" when wld_roads_word == 1 {
         wld_read_summary()
-        screen.return()
+        menu.camp.jump()
     }
     option wld_deliver "Escort the waiting merchant (80 denars)" when wld_contract_open == 1 {
         cancel wld_contract_due
@@ -435,10 +414,10 @@ menu wld_almanac {
         company.add_renown(6)
         company.add_morale(4)
         display.message("The caravan reaches the gates of {wld_contract_town.name}. The merchant pays {CONTRACT_ON_DELIVERY} denars; renown +6, morale +4.")
-        screen.return()
+        menu.camp.jump()
     }
     option wld_close_book "Close the book" {
-        screen.return()
+        menu.camp.jump()
     }
 }
 
@@ -450,15 +429,13 @@ extend menu.camp {
 
 extend menu.town {
     option wld_town_rumors "Ask what they say on the roads" {
-        wld_print_rumors()
-        screen.return()
+        open()                            // the rumour board, on top of the menu
     }
     option wld_town_round "Stand a round for the company (30 denars)" when player.gold >= TOWN_ROUND_COST {
         if company.pay(TOWN_ROUND_COST) == 1 {
             company.add_morale(5)
             display.message("The men drink to the company's health. Morale +5.")
         }
-        screen.return()
     }
 }
 
@@ -471,7 +448,7 @@ extend menu.village {
             company.add_morale(3)
             display.message("Medicine and grain reach the village. Hardship falls; renown +8, morale +3.")
         }
-        screen.return()
+        menu.village.jump()
     }
 }
 

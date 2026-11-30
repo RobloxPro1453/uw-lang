@@ -137,3 +137,12 @@ Found by eight DeepSeek writers and the merge; each is a Q (root-cause council) 
   a duration); the message does not say so.
 - A menu is opened with `.jump()`; `.start()` (a screen's word) says "unknown property" without suggesting `jump`.
 - A mod's own dialog state broke the kit build: fixed in `py/uw_runtime.py` (CHANGELOG).
+- A method on a call's result (`quest_of(k).succeed()`) does not parse; a `let` in between does.
+- [OYUN 2026-11-30] Compiler bugs found by the flagship's first play test, all fixed with tests: early `return` did not
+  stop a function; `game.current_scene == scene.x` compared thousandths with an id; a text given to a function showed a
+  random game text; object fields took slots inside Native's ranges (A0).
+- Main menu and loading look are assets, not Module System (seen in the installed game, 2026-11-30): the launcher picture
+  is the module's `main.bmp`; Warband's `Textures/` holds `main_menu_nord.dds`, `loadscreen.dds`, `loadscreen2.dds`,
+  `bg2.dds`, `warrider_logo.dds` (a module overrides one by shipping the same name in its own `Textures/`, not yet tried);
+  the main menu's button texts are `languages/<lang>/ui.csv` keys (`ui_start_a_new_game`); `module.ini` holds switches
+  such as `has_tutorial`. Hiding or moving a main-menu button: no kit or `module.ini` way found yet (engine screen).

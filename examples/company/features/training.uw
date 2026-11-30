@@ -411,22 +411,20 @@ on scene_prop.trn_butt.hit(p: prop) {
 
 // The ledger screen: two columns of five times, the medals, and the buttons (calc.uw's parts).
 screen trn_board {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        let bg = ui.panel(0.08, 0.05, 0.92, 0.72)
-        bg.color = #14181C
-        bg.alpha = 235
         board_title = ui.text("Free Company training ground")
         board_title.position = (0.12, 0.66)
-        board_title.color = #E8D9A0
+        board_title.color = #5A1E12
         medal_line = ui.text("")
         medal_line.position = (0.12, 0.61)
-        medal_line.color = #9FB4C7
+        medal_line.color = #1E140A
         let left_head = ui.text("The flag course")
         left_head.position = (0.12, 0.55)
-        left_head.color = #C8B78A
+        left_head.color = #3A2410
         let right_head = ui.text("The archery drill")
         right_head.position = (0.56, 0.55)
-        right_head.color = #C8B78A
+        right_head.color = #3A2410
         for i in 0..5 {
             rows[i] = ui.text("")
             rows[i].position = (0.12, 0.48 - i * 0.06)
@@ -435,7 +433,7 @@ screen trn_board {
         }
         foot_line = ui.text("")
         foot_line.position = (0.12, 0.14)
-        foot_line.color = #7E8C99
+        foot_line.color = #5C4A32
         shoot_button = ui.button("Archery drill")
         shoot_button.position = (0.12, 0.07)
         reset_button = ui.button("Reset the records")
@@ -467,21 +465,21 @@ extend menu.camp {
 // Our own menu: the map-side face of the training ground. The records are here, the drills themselves
 // need a field, so the first option marches the company into Praven's streets.
 menu drill_ground {
-    text = "The training ground: stakes for the flag course, straw for the butts. Runs finished {runs}; medals {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze. Numpad four starts a course on the field, numpad five shows the ledger."
+    text = "The training ground: stakes for the flag course, straw for the butts. Runs finished {runs}; medals {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze. Press K on the field: the company hub starts a course and shows the records."
     option march "March the company to the drill field in Praven" {
         mission.jump = mission_template.town_center
         scene.town_6_center.jump(0)
         screen.mission()
     }
     option back "Back to the camp" {
-        screen.return()
+        menu.camp.jump()
     }
 }
 
 // The Tournament Master of Praven knows the ground. His dialog state is the kit's own list of player
 // lines, so the question joins it without touching the arena's lines.
 reply arena_master_talk -> arena_master_pre_talk "About the training ground outside the walls..." {
-    display.message("The master spits. 'Flags for the course, straw for the butts. Numpad four on the field, numpad five for the ledger.'")
+    display.message("The master spits. 'Flags for the course, straw for the butts. Press K on the field for the course and the records.'")
 }
 reply arena_master_talk -> arena_master_pre_talk "How has my company drilled?" when runs > 0 {
     display.message("'Finishing {runs} runs is more than most lords manage.' Medals: {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze.")
@@ -490,18 +488,8 @@ reply arena_master_talk -> arena_master_pre_talk "How has my company drilled?" w
 // The clock on the HUD: a line per frame while a run is active (cinema.uw's ui.text, holes refilled).
 ui.text trn_timer {
     label = "Gates {next} of 5   Butts {hits} of 4   Time left {deadline - mission.time} s"
-    position = bottom_center
+    position = (330, 660)
     color = #E8D9A0
-    visible = active != 0
-}
-
-// The same run as a bar: it empties as the seconds go.
-ui.bar trn_clock_bar {
-    label = "Drill time"
-    value = deadline - mission.time
-    max = 120
-    position = bottom_left
-    color = #3FA34D
     visible = active != 0
 }
 

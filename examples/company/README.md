@@ -39,7 +39,7 @@ mod is a compiler word for "economy", "contract" or "battle cry". Measured on th
 | HUD parts | 26 |
 | Lists | 23 |
 
-The 3,041 lines of UW code (comments and blank lines not counted) become **14,103 lines of Module System** that the
+The 2,988 lines of UW code (comments and blank lines not counted) become **14,146 lines of Module System** that the
 compiler generated: registers, slot numbers, fixed-point scaling, `try_begin` blocks, trigger dispatchers.
 
 ## Build and play
@@ -50,8 +50,9 @@ uw build examples/company
 
 installs the mod into Warband's `Modules/company`; add `--no-install` to only compile. Start a new game.
 
-**Status:** builds with the official kit. The first play test is in `docs/CHECKUP.md`; until it is done, treat the
-mod as unplayed. Character creation and the face editor still show at the start (a known engine-flow gap, see
+**Status:** builds with the official kit; the first play test (2026-11-30) found four compiler bugs (early `return`,
+slot numbers inside Native's ranges, object comparisons, texts given to functions), all fixed in the compiler with tests,
+and a dozen mod bugs, fixed in the mod. The second play test is in `docs/CHECKUP.md`. Character creation and the face editor still show at the start (a known engine-flow gap, see
 `docs/CHECKUP.md`).
 
 ## How it was made

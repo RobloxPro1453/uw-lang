@@ -20,6 +20,12 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-11-30 akşam · Amiral gemisinin 1. oyun turu: 4 derleyici hatası + A0 (Claude)
+Sahibinin ekran görüntüleriyle: erken `return` fonksiyonu durdurmuyordu (bayrakla düzeldi), sahne karşılaştırması ×1000,
+fonksiyona verilen yazı rastgele oyun metni, alanlar Native slot aralıklarında (A0.2/A0.3: veriden sınır, `trp_uwstore`).
+Mod: parşömen ekranlar (`mesh.load_window`), tek HUD düzeni, iki sütunlu merkez ekranı, görev notları, menü dönüşleri.
+Doğrulama: workspace 655 test geçti; mod kitle derlenip kuruldu (2988 satır → 14146). Sıradaki: CHECKUP 2. tur.
+
 ## 2026-11-30 · Amiral gemisi mod "Free Company of Calradia" (Claude + 8 DeepSeek yazarı)
 `examples/company/`: 11 dosya, 3041 satır UW → 14103 satır üretilmiş Module System; kitle derlenir, Warband'a kuruldu.
 Çekirdek + ana ekran (K, Praven'de masa, harita menüleri) Claude; 8 sistem DeepSeek, birleştirme ve düzeltmeler Claude.

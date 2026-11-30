@@ -9,101 +9,124 @@ new scene_prop company_desk like table_tavern {
   scene_prop_flags [sokf_moveable, rest 268435456]   // rest = the kit's spr_use_time(1): 1 << 28 (header_scene_props.py:37,45)
 }
 
-const ROW = 0.055            // one button row on the screen
-
-var buttons: list[12] of ui  // the menu, top to bottom
-var title: ui
-var sub: ui
+// The hub's buttons, top to bottom (each one opens one system: `press`).
+var b_sheet: ui
+var b_ledger: ui
+var b_contract: ui
+var b_story: ui
+var b_roads: ui
+var b_course: ui
+var b_records: ui
+var b_dice: ui
+var b_cry: ui
+var b_banner: ui
 var close: ui
-var made: ui
-var desk_set = 0             // 1 once the desk stands in the scene we are in (mission time it was placed)
+var sub: ui
 
-// The rank as a name (a text is shown, never stored: a function that writes the title).
+// The rank as a name (a text is shown where it is written: one line per rank).
 fn rank_title(t: ui) {
     let r = company.rank()
     if r == 0 {
-        t.text = "Rank: Rabble"
+        t.text = "Rabble - a handful of blades and a borrowed banner"
     } else if r == 1 {
-        t.text = "Rank: Free Lances"
+        t.text = "Free Lances - the inns know your name"
     } else if r == 2 {
-        t.text = "Rank: Sellswords"
+        t.text = "Sellswords - lords send for you"
     } else if r == 3 {
-        t.text = "Rank: Company of the Blade"
+        t.text = "Company of the Blade - towns pay to keep you away"
     } else if r == 4 {
-        t.text = "Rank: Banner of Renown"
+        t.text = "Banner of Renown - kings bargain with you"
     } else {
-        t.text = "Rank: Legend of Calradia"
+        t.text = "Legend of Calradia"
     }
 }
 
-fn add_button(i, label) {
-    made = ui.button(label)
-    made.position = (0.38, 0.60 - i * ROW)
-    buttons[i] = made
-}
-
-// What each button does. A system that only makes sense in a scene says so instead of failing.
-fn press(i) {
-    presentation.duration = 0
-    if i == 0 {
-        hud.open_sheet()
-    } else if i == 1 {
-        economy.open()
-    } else if i == 2 {
-        contracts.open()
-    } else if i == 3 {
-        story.open()
-    } else if i == 4 {
-        world.open()
-    } else if i == 5 {
-        training.start_course()
-    } else if i == 6 {
-        training.open_board()
-    } else if i == 7 {
-        camp.open_dice()
-    } else if i == 8 {
-        battle.cry()
-    } else if i == 9 {
-        hud.toggle()
-    }
+// A button in the left or right column of the parchment, row `row` from the top.
+fn place(b: ui, col, row) {
+    b.position = (0.12 + col * 0.42, 0.52 - row * 0.075)
 }
 
 screen company_hub {
+    background_mesh = mesh.load_window   // the kit's parchment window, as Native's own screens
     on load {
-        let bg = ui.panel(0.30, 0.04, 0.70, 0.72)
-        bg.color = #14110D
-        bg.alpha = 230
-        let band = ui.panel(0.30, 0.66, 0.70, 0.72)
-        band.color = #5A1E12
-        band.alpha = 240
-        title = ui.text("The Free Company of Calradia")
-        title.position = (0.36, 0.68)
+        let title = ui.text("The Free Company of Calradia")
+        title.position = (0.12, 0.66)
+        title.color = #5A1E12
+        title.size = (1.4, 1.4)
         sub = ui.text("")
-        sub.position = (0.36, 0.63)
+        sub.position = (0.12, 0.61)
+        sub.color = #3A2410
         rank_title(sub)
-        let stats = ui.text("Renown {company.renown} / 1000    Morale {company.morale}    Day {company.day}")
-        stats.position = (0.36, 0.08)
-        add_button(0, "Company sheet")
-        add_button(1, "Pay ledger")
-        add_button(2, "Active contract")
-        add_button(3, "Story journal: The Broken Banner")
-        add_button(4, "Word on the roads")
-        add_button(5, "Run the training course")
-        add_button(6, "Training records")
-        add_button(7, "Dice with the men")
-        add_button(8, "Battle cry")
-        add_button(9, "Show / hide the company banner (HUD)")
+        let stats = ui.text("Renown {company.renown} of 1000     Morale {company.morale} of 100     Day {company.day}     Purse {player.gold} denars")
+        stats.position = (0.12, 0.575)
+        stats.color = #1E140A
+        stats.size = (0.85, 0.85)
+        let left_head = ui.text("The company")
+        left_head.position = (0.12, 0.535)
+        left_head.color = #5C4A32
+        let right_head = ui.text("The field")
+        right_head.position = (0.54, 0.535)
+        right_head.color = #5C4A32
+        b_sheet = ui.button("Company sheet")
+        place(b_sheet, 0, 1)
+        b_ledger = ui.button("Pay ledger")
+        place(b_ledger, 0, 2)
+        b_contract = ui.button("Active contract")
+        place(b_contract, 0, 3)
+        b_story = ui.button("Story journal")
+        place(b_story, 0, 4)
+        b_roads = ui.button("Word on the roads")
+        place(b_roads, 0, 5)
+        b_banner = ui.button("Show or hide the banner (HUD)")
+        place(b_banner, 0, 6)
+        b_course = ui.button("Run the training course")
+        place(b_course, 1, 1)
+        b_records = ui.button("Training records")
+        place(b_records, 1, 2)
+        b_dice = ui.button("Dice with the men")
+        place(b_dice, 1, 3)
+        b_cry = ui.button("Battle cry")
+        place(b_cry, 1, 4)
+        let hint = ui.text("K opens this book in any scene; in Praven, the pay desk does too.")
+        hint.position = (0.12, 0.08)
+        hint.color = #5C4A32
+        hint.size = (0.8, 0.8)
         close = ui.button("Close")
-        close.position = (0.60, 0.08)
+        close.position = (0.84, 0.08)
     }
     on event_state_change(o) {
         if o == close {
             presentation.duration = 0
-        }
-        for i in 0..10 {
-            if o == buttons[i] {
-                press(i)
-            }
+        } else if o == b_sheet {
+            presentation.duration = 0
+            hud.open_sheet()
+        } else if o == b_ledger {
+            presentation.duration = 0
+            economy.open()
+        } else if o == b_contract {
+            presentation.duration = 0
+            contracts.open()
+        } else if o == b_story {
+            presentation.duration = 0
+            story.open()
+        } else if o == b_roads {
+            presentation.duration = 0
+            world.open()
+        } else if o == b_banner {
+            presentation.duration = 0
+            hud.toggle()
+        } else if o == b_course {
+            presentation.duration = 0
+            training.start_course()
+        } else if o == b_records {
+            presentation.duration = 0
+            training.open_board()
+        } else if o == b_dice {
+            presentation.duration = 0
+            camp.open_dice()
+        } else if o == b_cry {
+            presentation.duration = 0
+            battle.cry()
         }
     }
 }

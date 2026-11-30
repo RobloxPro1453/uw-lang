@@ -141,7 +141,7 @@ fn fall() {
 ui.bar bat_wind {
     value    = player.agent.bat_stamina
     max      = WIND_MAX
-    position = bottom_left
+    position = (400, 36)
     size     = (220, 14)
     color    = #C8452B
     label    = "Wind {player.agent.bat_stamina} of {WIND_MAX}"
@@ -150,7 +150,7 @@ ui.bar bat_wind {
 
 ui.text bat_streak_hud {
     label     = "{bat_streak} in a row"
-    position  = top_center
+    position  = (420, 700)
     color     = #F2D338
     font_size = 160%
     visible   = bat_streak >= STREAK_1
@@ -158,28 +158,28 @@ ui.text bat_streak_hud {
 
 ui.text bat_cry_hud {
     label    = "Battle cry ready (K menu)"
-    position = bottom_right
+    position = (740, 128)
     color    = #4AA3F0
     visible  = bat_foes > 0 and cry_ready() == 1 and bat_tired == 0
 }
 
 ui.text bat_cry_wait {
     label    = "The cry is not ready"
-    position = bottom_right
+    position = (740, 128)
     color    = #8A8A8A
     visible  = bat_foes > 0 and cry_ready() == 0
 }
 
 ui.text bat_tired_hud {
     label    = "Blown: catch your wind"
-    position = bottom_center
+    position = (400, 92)
     color    = #B04A2B
     visible  = bat_tired == 1
 }
 
 ui.text bat_rallied_hud {
     label    = "{bat_raised} men keep the pace of the cry"
-    position = top_left
+    position = (20, 448)
     color    = #E8D9A0
     visible  = bat_raised > 0
 }
@@ -330,13 +330,11 @@ on mission.agent_hit(victim: agent) when trigger.param_2 == player.agent and tri
 // ---- the battle record: a screen of our own, opened with the company hub (K) when no enemy is near ----------
 
 screen bat_report {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        let bg = ui.panel(0.18, 0.20, 0.82, 0.78)
-        bg.color = #14100C
-        bg.alpha = 235
         let title = ui.text("The company's battle record")
         title.position = (0.30, 0.70)
-        title.color = #F2D338
+        title.color = #5A1E12
         bat_rows[0] = ui.text("Renown {company.renown}, morale {company.morale}, rank {bat_rank} of 5")
         bat_rows[1] = ui.text("Foes you have put down: {bat_kills}")
         bat_rows[2] = ui.text("Best streak: {bat_best}      Streak now: {bat_streak}")
@@ -345,7 +343,7 @@ screen bat_report {
         bat_rows[5] = ui.text("The rank adds {bat_edge} to every blow you land")
         for i in 0..6 {
             bat_rows[i].position = (0.30, 0.60 - i * 0.07)
-            bat_rows[i].color = #E8D9A0
+            bat_rows[i].color = #5A1E12
         }
         bat_close = ui.button("Close")
         bat_close.position = (0.44, 0.16)
@@ -382,7 +380,7 @@ menu bat_plan {
         display.message("The rank's edge: {bat_edge} percent on every blow, and you have landed {bat_hits}.")
     }
     option leave "Leave the fire" {
-        screen.return()
+        menu.camp.jump()
     }
 }
 
@@ -395,7 +393,7 @@ extend menu.camp {
         if bat_best >= STREAK_2 {
             display.message("They still tell of the day you took {bat_best} in a row.")
         }
-        screen.return()
+        menu.camp.jump()
     }
 }
 

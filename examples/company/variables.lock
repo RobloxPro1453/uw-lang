@@ -1463,3 +1463,13 @@ uw_hub_sub
 uw_hub_close
 uw_hub_desk_set
 uw_hub_made
+uw_hub_b_sheet
+uw_hub_b_ledger
+uw_hub_b_contract
+uw_hub_b_story
+uw_hub_b_roads
+uw_hub_b_banner
+uw_hub_b_course
+uw_hub_b_records
+uw_hub_b_dice
+uw_hub_b_cry

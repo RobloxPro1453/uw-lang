@@ -81,8 +81,8 @@ Calradia: renown and morale, ranks, daily wages and desertion, a contract board,
 events, a timed training course, camp feasts and a dice game, a three-chapter story with two endings, nine screens,
 and one hub reached from a key, a desk in Praven and the map menus.
 
-**3,041 lines of UW in 11 files → 14,103 lines of generated Module System**, built by the official 1.171 kit
-(measured 2026-11-30). No compiler word for any of these mechanics: functions, variables, events, screens, menus,
+**2,988 lines of UW in 11 files → 14,146 lines of generated Module System**, built by the official 1.171 kit
+(measured 2026-11-30, after the first play test). No compiler word for any of these mechanics: functions, variables, events, screens, menus,
 dialog lines and the kit's own operations.
 
 ## Language at a glance

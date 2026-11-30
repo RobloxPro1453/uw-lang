@@ -123,7 +123,7 @@ menu sty_chapter_one {
         company.add_morale(8)
         display.message("Uxkhal remembers: the company paid for the ashes instead of adding to them. Renown and spirit both grow.")
         close_chapter(1)
-        screen.return()
+        menu.town.jump()
     }
     option sty_burn "Burn the mill and take the miller's purse ({MILL_PURSE} denars)" {
         company.earn(MILL_PURSE)
@@ -132,11 +132,11 @@ menu sty_chapter_one {
         company.add_morale(-10)
         display.message("The mill burns and the purse is heavier. The company's banner is feared now, not loved.")
         close_chapter(1)
-        screen.return()
+        menu.town.jump()
     }
     option sty_leave_one "Leave the mill for now" {
         display.message("The widow waits in the ashes a while longer.")
-        screen.return()
+        menu.town.jump()
     }
 }
 
@@ -150,7 +150,7 @@ menu sty_chapter_two {
         display.message("The carrion men laugh and take the silver. The old banner comes home whole.")
         close_chapter(2)
         wait_for_letter()
-        screen.return()
+        menu.town.jump()
     }
     option sty_night "Lift it at night, no blood ({PAY_CHEST} denars of their pay chest)" {
         company.earn(PAY_CHEST)
@@ -160,11 +160,11 @@ menu sty_chapter_two {
         display.message("Before dawn the banner is out of the carrion men's tent, and their pay chest with it.")
         close_chapter(2)
         wait_for_letter()
-        screen.return()
+        menu.town.jump()
     }
     option sty_leave_two "Leave it in the mud for now" {
         display.message("The carrion men keep the banner a while longer.")
-        screen.return()
+        menu.town.jump()
     }
 }
 
@@ -181,7 +181,7 @@ menu sty_chapter_three {
         party.main_party.add_members(troop.sty_old_captain, 1)    // Berengar takes his old place behind it
         display.message("The banner is mended in gold thread and Berengar rides with the company again. The oath is kept.")
         close_chapter(3)
-        screen.return()
+        menu.town.jump()
     }
     option sty_sell "Sell the banner on the block ({SELL_PRICE} denars) and keep the name" {
         cancel sty_captain_letter
@@ -192,11 +192,11 @@ menu sty_chapter_three {
         script.change_troop_renown(troop.player, -5)
         display.message("A merchant of Praven takes the banner for six hundred denars. The company carries only its name now.")
         close_chapter(3)
-        screen.return()
+        menu.town.jump()
     }
     option sty_leave_three "Walk away from the choice" {
         display.message("The banner waits in the pack. A story without an ending is still a story.")
-        screen.return()
+        menu.town.jump()
     }
 }
 
@@ -221,7 +221,7 @@ menu sty_council {
         sty_journal.start()
     }
     option sty_leave_council "Back to the town" {
-        screen.return()
+        menu.town.jump()
     }
 }
 
@@ -345,18 +345,9 @@ on mission.before_mission_start {
 // --- on screen --------------------------------------------------------------------------------
 // The rank the company has reached, as a bar; the banner's line only in a fight where it actually flies.
 
-ui.bar sty_rank_bar {
-    value    = company.rank()
-    max      = 5
-    position = top_right
-    size     = (180, 12)
-    color    = #C8A34A
-    label    = "Company rank {company.rank()}"
-}
-
 ui.text sty_banner_line {
     label    = "The Broken Banner: chapter {stage} of 3   oath {oath}   men beside you {guards}"
-    position = top_right
+    position = (20, 478)
     color    = #E8D9A0
     visible  = stage >= 1 and banner_up == 1
 }
@@ -440,27 +431,29 @@ fn show_journal() {
 }
 
 screen sty_journal {
+    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
-        let bg = ui.panel(0.10, 0.04, 0.90, 0.72)
-        bg.color = #14100B
-        bg.alpha = 235
         let face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.sty_old_captain)
-        face.size = (0.34, 0.34)
-        face.position = (0.04, 0.06)
+        face.size = (0.30, 0.30)
+        face.position = (0.04, 0.30)
         let title = ui.text("The Broken Banner - the company's journal")
-        title.position = (0.40, 0.68)
+        title.position = (0.30, 0.66)
         journal_chapter = ui.text("")
-        journal_chapter.position = (0.40, 0.62)
+        journal_chapter.position = (0.30, 0.60)
+        journal_chapter.size = (0.9, 0.9)
         for i in 0..4 {
             journal_rows[i] = ui.text("")
-            journal_rows[i].position = (0.40, 0.55 - i * 0.06)
+            journal_rows[i].position = (0.30, 0.53 - i * 0.055)
+            journal_rows[i].size = (0.85, 0.85)
         }
         journal_goal = ui.text("")
-        journal_goal.position = (0.40, 0.26)
+        journal_goal.position = (0.30, 0.26)
+        journal_goal.size = (0.85, 0.85)
         journal_foot = ui.text("")
-        journal_foot.position = (0.40, 0.16)
+        journal_foot.position = (0.30, 0.19)
+        journal_foot.size = (0.85, 0.85)
         journal_close = ui.button("Close")
-        journal_close.position = (0.74, 0.07)
+        journal_close.position = (0.80, 0.08)
         show_journal()
     }
     on event_state_change(o) {
