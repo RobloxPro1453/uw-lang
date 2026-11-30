@@ -1,0 +1,91 @@
+[
+ {
+  "name": "get_rumor_to_s61",
+  "lines": [
+   36179,
+   36283
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "lord_comment_to_s43",
+  "lines": [
+   36284,
+   36316
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 28
+ },
+ {
+  "name": "add_log_entry",
+  "lines": [
+   36317,
+   36422
+  ],
+  "params_max": 5,
+  "writes_reg": [
+   "reg3",
+   "reg4"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 66
+ },
+ {
+  "name": "get_relevant_comment_for_log_entry",
+  "lines": [
+   36423,
+   37810
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2",
+   "reg3",
+   "reg5",
+   "reg6",
+   "reg7",
+   "reg8"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_family_relation_to_troop",
+   "troop_get_romantic_chemistry_with_troop"
+  ],
+  "called_from_count": 17
+ },
+ {
+  "name": "get_relevant_comment_to_s42",
+  "lines": [
+   37811,
+   37945
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0",
+   "reg5"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_relevant_comment_for_log_entry"
+  ],
+  "called_from_count": 1
+ }
+]

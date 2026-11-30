@@ -1,0 +1,493 @@
+[
+ {
+  "name": "cf_player_has_item_without_modifier",
+  "lines": [
+   24760,
+   24780
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_player_party_morale_values",
+  "lines": [
+   24781,
+   24851
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_player_faction_wage",
+   "cf_player_has_item_without_modifier"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "diplomacy_start_war_between_kingdoms",
+  "lines": [
+   24852,
+   24969
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "add_log_entry",
+   "add_notification_menu",
+   "diplomacy_faction_get_diplomatic_status_with_faction",
+   "faction_follows_controversial_policy",
+   "npc_decision_checklist_peace_or_war",
+   "set_player_relation_with_faction",
+   "update_faction_notes"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "diplomacy_party_attacks_neutral",
+  "lines": [
+   24970,
+   25066
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry",
+   "change_player_honor",
+   "diplomacy_faction_get_diplomatic_status_with_faction",
+   "faction_follows_controversial_policy",
+   "succeed_quest"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "party_calculate_and_set_nearby_friend_enemy_follower_strengths",
+  "lines": [
+   25067,
+   25143
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "init_ai_calculation",
+  "lines": [
+   25144,
+   25201
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg8"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_troop_ai",
+   "decide_faction_ai",
+   "init_ai_calculation",
+   "party_calculate_and_set_nearby_friend_enemy_follower_strengths",
+   "party_calculate_strength"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "calculate_troop_ai",
+  "lines": [
+   25202,
+   25220
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "npc_decision_checklist_party_ai",
+   "party_set_ai_state"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "diplomacy_start_peace_between_kingdoms",
+  "lines": [
+   25221,
+   25305
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_notification_menu",
+   "event_kingdom_make_peace_with_kingdom",
+   "exchange_prisoners_between_factions",
+   "lift_siege",
+   "set_player_relation_with_faction"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "event_kingdom_make_peace_with_kingdom",
+  "lines": [
+   25306,
+   25381
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cancel_quest",
+   "change_player_right_to_rule"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "randomly_start_war_peace_new",
+  "lines": [
+   25382,
+   25686
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_notification_menu",
+   "diplomacy_faction_get_diplomatic_status_with_faction",
+   "diplomacy_start_peace_between_kingdoms",
+   "diplomacy_start_war_between_kingdoms",
+   "npc_decision_checklist_peace_or_war"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "exchange_prisoners_between_factions",
+  "lines": [
+   25687,
+   25741
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "remove_troop_from_prison"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "add_notification_menu",
+  "lines": [
+   25742,
+   25765
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 39
+ },
+ {
+  "name": "finish_quest",
+  "lines": [
+   25766,
+   25802
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "change_player_relation_with_troop",
+   "end_quest",
+   "troop_add_gold"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_information_about_troops_position",
+  "lines": [
+   25803,
+   25869
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [
+   "s1",
+   "s2",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "get_closest_center",
+   "get_troop_attached_party"
+  ],
+  "called_from_count": 8
+ },
+ {
+  "name": "recruit_troop_as_companion",
+  "lines": [
+   25870,
+   25904
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "setup_random_scene",
+  "lines": [
+   25905,
+   25945
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "enter_dungeon",
+  "lines": [
+   25946,
+   26006
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_prisoner_offered_parole",
+   "get_heroes_attached_to_center_as_prisoner"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "enter_court",
+  "lines": [
+   26007,
+   26223
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_heroes_attached_to_center",
+   "get_kingdom_lady_social_determinants",
+   "npc_decision_checklist_male_guardian_assess_suitor"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "find_high_ground_around_pos1",
+  "lines": [
+   26224,
+   26282
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "select_battle_tactic",
+  "lines": [
+   26283,
+   26322
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "select_battle_tactic_aux"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "select_battle_tactic_aux",
+  "lines": [
+   26323,
+   26393
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "team_get_class_percentages"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "battle_tactic_init",
+  "lines": [
+   26394,
+   26409
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "battle_tactic_init_aux"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "battle_tactic_init_aux",
+  "lines": [
+   26410,
+   26440
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "find_high_ground_around_pos1"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "calculate_team_powers",
+  "lines": [
+   26441,
+   26486
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "apply_effect_of_other_people_on_courage_scores",
+  "lines": [
+   26487,
+   26693
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "apply_death_effect_on_courage_scores",
+  "lines": [
+   26694,
+   26852
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "decide_run_away_or_not",
+  "lines": [
+   26853,
+   26913
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "battle_tactic_apply",
+  "lines": [
+   26914,
+   26927
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "battle_tactic_apply_aux"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "battle_tactic_apply_aux",
+  "lines": [
+   26928,
+   27039
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0",
+   "reg17"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_closest3_distance_of_enemies_at_pos1",
+   "team_get_average_position_of_enemies"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "team_get_class_percentages",
+  "lines": [
+   27040,
+   27092
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ }
+]

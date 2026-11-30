@@ -1,0 +1,472 @@
+[
+ {
+  "name": "multiplayer_accept_duel",
+  "lines": [
+   10987,
+   11046
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_get_multiplayer_server_option_for_mission_template",
+  "lines": [
+   11047,
+   11177
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "game_multiplayer_server_option_for_mission_template_to_string",
+  "lines": [
+   11178,
+   11387
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [
+   "s0",
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_multiplayer_team_is_available",
+  "lines": [
+   11388,
+   11452
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 7
+ },
+ {
+  "name": "find_number_of_agents_constant",
+  "lines": [
+   11453,
+   11499
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_multiplayer_event_duel_offered",
+  "lines": [
+   11500,
+   11523
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_multiplayer_game_type_enum",
+  "lines": [
+   11524,
+   11532
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_multiplayer_get_game_type_mission_template",
+  "lines": [
+   11533,
+   11572
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "multiplayer_get_mission_template_game_type",
+  "lines": [
+   11573,
+   11613
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "multiplayer_fill_available_factions_combo_button",
+  "lines": [
+   11614,
+   11670
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "multiplayer_get_troop_class",
+  "lines": [
+   11671,
+   11711
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "multiplayer_clear_player_selected_items",
+  "lines": [
+   11712,
+   11723
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "multiplayer_init_player_slots",
+  "lines": [
+   11724,
+   11740
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_clear_player_selected_items"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "multiplayer_initialize_belfry_wheel_rotations",
+  "lines": [
+   11741,
+   11797
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "send_open_close_information_of_object",
+  "lines": [
+   11798,
+   11817
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 15
+ },
+ {
+  "name": "multiplayer_send_initial_information",
+  "lines": [
+   11818,
+   11943
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "send_open_close_information_of_object"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "multiplayer_remove_headquarters_flags",
+  "lines": [
+   11944,
+   11954
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 8
+ },
+ {
+  "name": "multiplayer_remove_destroy_mod_targets",
+  "lines": [
+   11955,
+   11961
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 8
+ },
+ {
+  "name": "multiplayer_init_mission_variables",
+  "lines": [
+   11962,
+   11986
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "music_set_situation_with_culture"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_event_mission_end",
+  "lines": [
+   11987,
+   12004
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 8
+ },
+ {
+  "name": "multiplayer_event_agent_killed_or_wounded",
+  "lines": [
+   12005,
+   12252
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "multiplayer_get_item_value_for_troop",
+  "lines": [
+   12253,
+   12274
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_multiplayer_is_item_default_for_troop"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_get_previous_item_for_item_and_troop",
+  "lines": [
+   12275,
+   12403
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_multiplayer_is_item_default_for_troop",
+   "multiplayer_get_item_value_for_troop"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "cf_multiplayer_is_item_default_for_troop",
+  "lines": [
+   12404,
+   12427
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "multiplayer_calculate_cur_selected_items_cost",
+  "lines": [
+   12428,
+   12455
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_get_item_value_for_troop"
+  ],
+  "called_from_count": 5
+ },
+ {
+  "name": "multiplayer_set_item_available_for_troop",
+  "lines": [
+   12456,
+   12467
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 598
+ },
+ {
+  "name": "multiplayer_send_item_selections",
+  "lines": [
+   12468,
+   12488
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_multiplayer_can_buy_squad"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_set_default_item_selections_for_troop",
+  "lines": [
+   12489,
+   12534
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_clear_player_selected_items"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "multiplayer_display_available_items_for_troop_and_item_classes",
+  "lines": [
+   12535,
+   12650
+  ],
+  "params_max": 5,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_get_item_value_for_troop"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_fill_map_game_types",
+  "lines": [
+   12651,
+   12776
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "multiplayer_count_players_bots",
+  "lines": [
+   12777,
+   12800
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "multiplayer_find_player_leader_for_bot",
+  "lines": [
+   12801,
+   12911
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_count_players_bots"
+  ],
+  "called_from_count": 2
+ }
+]

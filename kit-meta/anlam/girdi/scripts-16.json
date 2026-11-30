@@ -1,0 +1,497 @@
+[
+ {
+  "name": "cf_siege_move_belfry",
+  "lines": [
+   29633,
+   29710
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_siege_rotate_belfry_platform",
+  "lines": [
+   29711,
+   29722
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_siege_assign_men_to_belfry",
+  "lines": [
+   29723,
+   29930
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "siege_move_archers_to_archer_positions",
+  "lines": [
+   29931,
+   29986
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "store_movement_order_name_to_s1",
+  "lines": [
+   29987,
+   30022
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "store_riding_order_name_to_s1",
+  "lines": [
+   30023,
+   30043
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "store_weapon_usage_order_name_to_s1",
+  "lines": [
+   30044,
+   30072
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "team_give_order_from_order_panel",
+  "lines": [
+   30073,
+   30161
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 14
+ },
+ {
+  "name": "update_order_panel",
+  "lines": [
+   30162,
+   30354
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "store_movement_order_name_to_s1",
+   "store_riding_order_name_to_s1",
+   "store_weapon_usage_order_name_to_s1"
+  ],
+  "called_from_count": 13
+ },
+ {
+  "name": "update_agent_position_on_map",
+  "lines": [
+   30355,
+   30439
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "convert_3d_pos_to_map_pos"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "convert_3d_pos_to_map_pos",
+  "lines": [
+   30440,
+   30458
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "update_order_flags_on_map",
+  "lines": [
+   30459,
+   30500
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "convert_3d_pos_to_map_pos"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_order_panel_checked_classes",
+  "lines": [
+   30501,
+   30617
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_order_panel_statistics_and_map",
+  "lines": [
+   30618,
+   30869
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg1",
+   "reg10",
+   "reg11",
+   "reg12",
+   "reg13",
+   "reg14",
+   "reg15",
+   "reg16",
+   "reg17",
+   "reg18",
+   "reg19",
+   "reg2",
+   "reg20",
+   "reg21",
+   "reg3",
+   "reg4",
+   "reg5",
+   "reg6",
+   "reg7",
+   "reg8",
+   "reg9"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "update_agent_position_on_map",
+   "update_order_flags_on_map"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "set_town_picture",
+  "lines": [
+   30870,
+   30908
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "consume_food",
+  "lines": [
+   30909,
+   30932
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "calculate_troop_score_for_center",
+  "lines": [
+   30933,
+   30982
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_player_relation"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "assign_lords_to_empty_centers",
+  "lines": [
+   30983,
+   31169
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_notification_menu",
+   "calculate_troop_score_for_center",
+   "give_center_to_lord"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "create_village_farmer_party",
+  "lines": [
+   31170,
+   31222
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "do_party_center_trade",
+  "lines": [
+   31223,
+   31282
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0",
+   "reg4",
+   "reg5"
+  ],
+  "writes_s": [
+   "s1",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "player_join_faction",
+  "lines": [
+   31283,
+   31404
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "give_center_to_faction_while_maintaining_lord",
+   "remove_troop_from_prison",
+   "set_player_relation_with_faction",
+   "update_all_notes"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "player_leave_faction",
+  "lines": [
+   31405,
+   31613
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry",
+   "add_notification_menu",
+   "change_player_relation_with_faction",
+   "change_player_relation_with_troop",
+   "check_and_finish_active_army_quests_for_faction",
+   "diplomacy_start_war_between_kingdoms",
+   "give_center_to_faction",
+   "player_leave_faction",
+   "update_all_notes"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "agent_reassign_team",
+  "lines": [
+   31614,
+   31645
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "start_quest",
+  "lines": [
+   31646,
+   31696
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "update_report_to_army_quest_note"
+  ],
+  "called_from_count": 69
+ },
+ {
+  "name": "conclude_quest",
+  "lines": [
+   31697,
+   31708
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "succeed_quest",
+  "lines": [
+   31709,
+   31720
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 47
+ },
+ {
+  "name": "fail_quest",
+  "lines": [
+   31721,
+   31732
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 30
+ },
+ {
+  "name": "report_quest_troop_positions",
+  "lines": [
+   31733,
+   31746
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_information_about_troops_position",
+   "update_troop_location_notes"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "end_quest",
+  "lines": [
+   31747,
+   31777
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 115
+ },
+ {
+  "name": "cancel_quest",
+  "lines": [
+   31778,
+   31821
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 10
+ },
+ {
+  "name": "update_village_market_towns",
+  "lines": [
+   31822,
+   31861
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ }
+]

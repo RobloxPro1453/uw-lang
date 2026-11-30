@@ -1,0 +1,1308 @@
+[
+ {
+  "name": "party_get_morale",
+  "header_line": 720,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_game_menus.py": 2,
+   "module_simple_triggers.py": 2,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "party_set_morale",
+  "header_line": 721,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_game_menus.py": 2,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_upgrade_with_xp",
+  "header_line": 723,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_add_xp",
+  "header_line": 725,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "party_add_template",
+  "header_line": 727,
+  "used_in": {
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "party_set_icon",
+  "header_line": 729,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_game_menus.py": 2,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_set_banner_icon",
+  "header_line": 730,
+  "used_in": {
+   "module_presentations.py": 5,
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "party_add_particle_system",
+  "header_line": 731,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_clear_particle_systems",
+  "header_line": 732,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_dialogs.py": 2,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_get_battle_opponent",
+  "header_line": 734,
+  "used_in": {
+   "module_scripts.py": 14,
+   "module_simple_triggers.py": 5,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_get_icon",
+  "header_line": 735,
+  "used_in": {
+   "module_scripts.py": 1,
+   "module_tableau_materials.py": 1
+  }
+ },
+ {
+  "name": "party_set_extra_icon",
+  "header_line": 736,
+  "used_in": {}
+ },
+ {
+  "name": "party_get_skill_level",
+  "header_line": 738,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "agent_get_speed",
+  "header_line": 739,
+  "used_in": {}
+ },
+ {
+  "name": "get_battle_advantage",
+  "header_line": 740,
+  "used_in": {}
+ },
+ {
+  "name": "set_battle_advantage",
+  "header_line": 741,
+  "used_in": {
+   "module_game_menus.py": 9
+  }
+ },
+ {
+  "name": "agent_refill_wielded_shield_hit_points",
+  "header_line": 743,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_is_in_special_mode",
+  "header_line": 744,
+  "used_in": {
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "party_get_attached_to",
+  "header_line": 745,
+  "used_in": {
+   "module_scripts.py": 21,
+   "module_dialogs.py": 5,
+   "module_simple_triggers.py": 3,
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "party_get_num_attached_parties",
+  "header_line": 746,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_game_menus.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_get_attached_party_with_rank",
+  "header_line": 747,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "inflict_casualties_to_party_group",
+  "header_line": 748,
+  "used_in": {
+   "module_game_menus.py": 14,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "distribute_party_among_party_group",
+  "header_line": 749,
+  "used_in": {
+   "module_game_menus.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_is_routed",
+  "header_line": 750,
+  "used_in": {
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "get_player_agent_no",
+  "header_line": 756,
+  "used_in": {
+   "module_mission_templates.py": 74,
+   "module_scripts.py": 20,
+   "module_dialogs.py": 6,
+   "module_presentations.py": 6,
+   "module_scene_props.py": 5
+  }
+ },
+ {
+  "name": "get_player_agent_kill_count",
+  "header_line": 757,
+  "used_in": {
+   "module_game_menus.py": 2,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_is_alive",
+  "header_line": 758,
+  "used_in": {
+   "module_scripts.py": 58,
+   "module_mission_templates.py": 57,
+   "module_scene_props.py": 3,
+   "module_presentations.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "agent_is_wounded",
+  "header_line": 759,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_is_human",
+  "header_line": 760,
+  "used_in": {
+   "module_mission_templates.py": 64,
+   "module_scripts.py": 60,
+   "module_scene_props.py": 3,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "get_player_agent_own_troop_kill_count",
+  "header_line": 761,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "agent_is_ally",
+  "header_line": 762,
+  "used_in": {
+   "module_scripts.py": 22
+  }
+ },
+ {
+  "name": "agent_is_non_player",
+  "header_line": 763,
+  "used_in": {
+   "module_scripts.py": 17,
+   "module_mission_templates.py": 16,
+   "module_presentations.py": 1,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "agent_is_defender",
+  "header_line": 764,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_is_active",
+  "header_line": 765,
+  "used_in": {
+   "module_scripts.py": 21,
+   "module_mission_templates.py": 13,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "agent_get_look_position",
+  "header_line": 769,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_get_position",
+  "header_line": 770,
+  "used_in": {
+   "module_mission_templates.py": 108,
+   "module_scripts.py": 37,
+   "module_scene_props.py": 16,
+   "module_dialogs.py": 4
+  }
+ },
+ {
+  "name": "agent_set_position",
+  "header_line": 771,
+  "used_in": {
+   "module_mission_templates.py": 14
+  }
+ },
+ {
+  "name": "agent_set_look_target_agent",
+  "header_line": 774,
+  "used_in": {
+   "module_mission_templates.py": 5
+  }
+ },
+ {
+  "name": "agent_get_horse",
+  "header_line": 775,
+  "used_in": {
+   "module_mission_templates.py": 9,
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "agent_get_rider",
+  "header_line": 776,
+  "used_in": {
+   "module_scripts.py": 2,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_get_party_id",
+  "header_line": 777,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "agent_get_entry_no",
+  "header_line": 778,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_get_troop_id",
+  "header_line": 779,
+  "used_in": {
+   "module_mission_templates.py": 56,
+   "module_scripts.py": 29,
+   "module_presentations.py": 4,
+   "module_dialogs.py": 3,
+   "module_game_menus.py": 3,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "agent_get_item_id",
+  "header_line": 780,
+  "used_in": {
+   "module_mission_templates.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "store_agent_hit_points",
+  "header_line": 782,
+  "used_in": {
+   "module_mission_templates.py": 11,
+   "module_scripts.py": 7
+  }
+ },
+ {
+  "name": "agent_set_hit_points",
+  "header_line": 784,
+  "used_in": {
+   "module_mission_templates.py": 23
+  }
+ },
+ {
+  "name": "agent_deliver_damage_to_agent",
+  "header_line": 786,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_get_kill_count",
+  "header_line": 787,
+  "used_in": {
+   "module_mission_templates.py": 2,
+   "module_presentations.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_get_player_id",
+  "header_line": 788,
+  "used_in": {
+   "module_scripts.py": 23,
+   "module_mission_templates.py": 11,
+   "module_scene_props.py": 3
+  }
+ },
+ {
+  "name": "agent_set_invulnerable_shield",
+  "header_line": 789,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_get_wielded_item",
+  "header_line": 790,
+  "used_in": {
+   "module_mission_templates.py": 14,
+   "module_scripts.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "agent_get_ammo",
+  "header_line": 791,
+  "used_in": {
+   "module_mission_templates.py": 7
+  }
+ },
+ {
+  "name": "agent_refill_ammo",
+  "header_line": 793,
+  "used_in": {
+   "module_mission_templates.py": 7
+  }
+ },
+ {
+  "name": "agent_has_item_equipped",
+  "header_line": 795,
+  "used_in": {
+   "module_mission_templates.py": 9,
+   "module_dialogs.py": 4
+  }
+ },
+ {
+  "name": "agent_set_scripted_destination",
+  "header_line": 797,
+  "used_in": {
+   "module_mission_templates.py": 40,
+   "module_scripts.py": 6,
+   "module_dialogs.py": 4
+  }
+ },
+ {
+  "name": "agent_get_scripted_destination",
+  "header_line": 798,
+  "used_in": {}
+ },
+ {
+  "name": "agent_force_rethink",
+  "header_line": 799,
+  "used_in": {
+   "module_mission_templates.py": 13,
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "agent_set_no_death_knock_down_only",
+  "header_line": 800,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_set_horse_speed_factor",
+  "header_line": 801,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_clear_scripted_mode",
+  "header_line": 802,
+  "used_in": {
+   "module_mission_templates.py": 15,
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "agent_set_speed_limit",
+  "header_line": 803,
+  "used_in": {
+   "module_scripts.py": 6,
+   "module_mission_templates.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "agent_ai_set_always_attack_in_melee",
+  "header_line": 804,
+  "used_in": {
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "agent_get_simple_behavior",
+  "header_line": 805,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_get_combat_state",
+  "header_line": 806,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_set_animation",
+  "header_line": 808,
+  "used_in": {
+   "module_mission_templates.py": 14,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "agent_set_stand_animation",
+  "header_line": 809,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_set_walk_forward_animation",
+  "header_line": 810,
+  "used_in": {}
+ },
+ {
+  "name": "agent_set_animation_progress",
+  "header_line": 811,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_set_look_target_position",
+  "header_line": 812,
+  "used_in": {
+   "module_mission_templates.py": 6
+  }
+ },
+ {
+  "name": "agent_set_attack_action",
+  "header_line": 813,
+  "used_in": {
+   "module_mission_templates.py": 15
+  }
+ },
+ {
+  "name": "agent_set_defend_action",
+  "header_line": 814,
+  "used_in": {
+   "module_mission_templates.py": 5
+  }
+ },
+ {
+  "name": "agent_set_wielded_item",
+  "header_line": 815,
+  "used_in": {
+   "module_mission_templates.py": 10,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "agent_set_scripted_destination_no_attack",
+  "header_line": 816,
+  "used_in": {
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "agent_fade_out",
+  "header_line": 817,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_play_sound",
+  "header_line": 818,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "agent_start_running_away",
+  "header_line": 819,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_stop_running_away",
+  "header_line": 820,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_ai_set_aggressiveness",
+  "header_line": 821,
+  "used_in": {
+   "module_mission_templates.py": 4,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_set_kick_allowed",
+  "header_line": 822,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "remove_agent",
+  "header_line": 824,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_get_attached_scene_prop",
+  "header_line": 826,
+  "used_in": {
+   "module_mission_templates.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_set_attached_scene_prop",
+  "header_line": 827,
+  "used_in": {
+   "module_mission_templates.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_set_attached_scene_prop_x",
+  "header_line": 828,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_set_attached_scene_prop_z",
+  "header_line": 830,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "agent_get_time_elapsed_since_removed",
+  "header_line": 832,
+  "used_in": {
+   "module_mission_templates.py": 14
+  }
+ },
+ {
+  "name": "agent_get_number_of_enemies_following",
+  "header_line": 833,
+  "used_in": {}
+ },
+ {
+  "name": "agent_set_no_dynamics",
+  "header_line": 835,
+  "used_in": {
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "agent_get_attack_action",
+  "header_line": 837,
+  "used_in": {
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "agent_get_defend_action",
+  "header_line": 838,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_get_group",
+  "header_line": 840,
+  "used_in": {
+   "module_scripts.py": 15,
+   "module_mission_templates.py": 6,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "agent_set_group",
+  "header_line": 841,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_get_action_dir",
+  "header_line": 843,
+  "used_in": {
+   "module_mission_templates.py": 5
+  }
+ },
+ {
+  "name": "agent_get_animation",
+  "header_line": 844,
+  "used_in": {}
+ },
+ {
+  "name": "agent_is_in_parried_animation",
+  "header_line": 845,
+  "used_in": {
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "agent_get_team",
+  "header_line": 847,
+  "used_in": {
+   "module_mission_templates.py": 63,
+   "module_scripts.py": 54,
+   "module_presentations.py": 17,
+   "module_dialogs.py": 2,
+   "module_scene_props.py": 2
+  }
+ },
+ {
+  "name": "agent_set_team",
+  "header_line": 848,
+  "used_in": {
+   "module_mission_templates.py": 49,
+   "module_scripts.py": 6,
+   "module_dialogs.py": 3
+  }
+ },
+ {
+  "name": "agent_get_class",
+  "header_line": 850,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "agent_get_division",
+  "header_line": 851,
+  "used_in": {
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "agent_unequip_item",
+  "header_line": 852,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_mission_templates.py": 5
+  }
+ },
+ {
+  "name": "class_is_listening_order",
+  "header_line": 854,
+  "used_in": {
+   "module_scripts.py": 9
+  }
+ },
+ {
+  "name": "agent_set_ammo",
+  "header_line": 855,
+  "used_in": {}
+ },
+ {
+  "name": "agent_add_offer_with_timeout",
+  "header_line": 857,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "agent_check_offer_from_agent",
+  "header_line": 858,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "agent_equip_item",
+  "header_line": 860,
+  "used_in": {
+   "module_scripts.py": 7
+  }
+ },
+ {
+  "name": "entry_point_get_position",
+  "header_line": 862,
+  "used_in": {
+   "module_mission_templates.py": 113,
+   "module_scripts.py": 33,
+   "module_presentations.py": 6,
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "entry_point_set_position",
+  "header_line": 863,
+  "used_in": {
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "entry_point_is_auto_generated",
+  "header_line": 864,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_set_division",
+  "header_line": 866,
+  "used_in": {}
+ },
+ {
+  "name": "team_get_hold_fire_order",
+  "header_line": 868,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_get_movement_order",
+  "header_line": 869,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "team_get_riding_order",
+  "header_line": 870,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_get_weapon_usage_order",
+  "header_line": 871,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "teams_are_enemies",
+  "header_line": 872,
+  "used_in": {
+   "module_scripts.py": 7
+  }
+ },
+ {
+  "name": "team_give_order",
+  "header_line": 873,
+  "used_in": {
+   "module_scripts.py": 25,
+   "module_mission_templates.py": 22,
+   "module_presentations.py": 9
+  }
+ },
+ {
+  "name": "team_set_order_position",
+  "header_line": 874,
+  "used_in": {
+   "module_scripts.py": 12,
+   "module_presentations.py": 9,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "team_get_leader",
+  "header_line": 875,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "team_set_leader",
+  "header_line": 876,
+  "used_in": {}
+ },
+ {
+  "name": "team_get_order_position",
+  "header_line": 877,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "team_set_order_listener",
+  "header_line": 878,
+  "used_in": {
+   "module_presentations.py": 11
+  }
+ },
+ {
+  "name": "team_set_relation",
+  "header_line": 879,
+  "used_in": {
+   "module_mission_templates.py": 22
+  }
+ },
+ {
+  "name": "close_order_menu",
+  "header_line": 881,
+  "used_in": {}
+ },
+ {
+  "name": "set_rain",
+  "header_line": 882,
+  "used_in": {}
+ },
+ {
+  "name": "set_fog_distance",
+  "header_line": 883,
+  "used_in": {}
+ },
+ {
+  "name": "get_scene_boundaries",
+  "header_line": 884,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "scene_prop_enable_after_time",
+  "header_line": 886,
+  "used_in": {
+   "module_scripts.py": 6
+  }
+ },
+ {
+  "name": "scene_prop_has_agent_on_it",
+  "header_line": 887,
+  "used_in": {}
+ },
+ {
+  "name": "agent_clear_relations_with_agents",
+  "header_line": 889,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_add_relation_with_agent",
+  "header_line": 890,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "agent_get_item_slot",
+  "header_line": 892,
+  "used_in": {
+   "module_scripts.py": 12,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "ai_mesh_face_group_show_hide",
+  "header_line": 893,
+  "used_in": {}
+ },
+ {
+  "name": "agent_is_alarmed",
+  "header_line": 895,
+  "used_in": {}
+ },
+ {
+  "name": "agent_set_is_alarmed",
+  "header_line": 896,
+  "used_in": {}
+ },
+ {
+  "name": "agent_stop_sound",
+  "header_line": 897,
+  "used_in": {}
+ },
+ {
+  "name": "agent_set_attached_scene_prop_y",
+  "header_line": 898,
+  "used_in": {}
+ },
+ {
+  "name": "scene_prop_get_num_instances",
+  "header_line": 900,
+  "used_in": {
+   "module_scripts.py": 38,
+   "module_mission_templates.py": 30
+  }
+ },
+ {
+  "name": "scene_prop_get_instance",
+  "header_line": 901,
+  "used_in": {
+   "module_mission_templates.py": 159,
+   "module_scripts.py": 98,
+   "module_presentations.py": 8
+  }
+ },
+ {
+  "name": "scene_prop_get_visibility",
+  "header_line": 902,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "scene_prop_set_visibility",
+  "header_line": 903,
+  "used_in": {
+   "module_mission_templates.py": 12,
+   "module_scripts.py": 9
+  }
+ },
+ {
+  "name": "scene_prop_set_hit_points",
+  "header_line": 904,
+  "used_in": {
+   "module_scripts.py": 24,
+   "module_scene_props.py": 14
+  }
+ },
+ {
+  "name": "scene_prop_get_hit_points",
+  "header_line": 905,
+  "used_in": {
+   "module_scene_props.py": 12,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "scene_prop_get_max_hit_points",
+  "header_line": 906,
+  "used_in": {}
+ },
+ {
+  "name": "scene_prop_get_team",
+  "header_line": 907,
+  "used_in": {
+   "module_mission_templates.py": 2,
+   "module_scene_props.py": 2
+  }
+ },
+ {
+  "name": "scene_prop_set_team",
+  "header_line": 908,
+  "used_in": {
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "scene_prop_set_prune_time",
+  "header_line": 909,
+  "used_in": {}
+ },
+ {
+  "name": "scene_prop_set_cur_hit_points",
+  "header_line": 910,
+  "used_in": {}
+ },
+ {
+  "name": "scene_prop_fade_out",
+  "header_line": 912,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "scene_prop_fade_in",
+  "header_line": 913,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "agent_get_ammo_for_slot",
+  "header_line": 915,
+  "used_in": {}
+ },
+ {
+  "name": "agent_is_in_line_of_sight",
+  "header_line": 916,
+  "used_in": {}
+ },
+ {
+  "name": "agent_deliver_damage_to_agent_advanced",
+  "header_line": 917,
+  "used_in": {}
+ },
+ {
+  "name": "team_get_gap_distance",
+  "header_line": 919,
+  "used_in": {}
+ },
+ {
+  "name": "add_missile",
+  "header_line": 921,
+  "used_in": {}
+ },
+ {
+  "name": "scene_item_get_num_instances",
+  "header_line": 923,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "scene_item_get_instance",
+  "header_line": 924,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "scene_spawned_item_get_num_instances",
+  "header_line": 925,
+  "used_in": {}
+ },
+ {
+  "name": "scene_spawned_item_get_instance",
+  "header_line": 926,
+  "used_in": {
+   "module_mission_templates.py": 12
+  }
+ },
+ {
+  "name": "scene_allows_mounted_units",
+  "header_line": 927,
+  "used_in": {}
+ },
+ {
+  "name": "class_set_name",
+  "header_line": 929,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_is_valid",
+  "header_line": 931,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_get_variation_id",
+  "header_line": 932,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_get_variation_id_2",
+  "header_line": 933,
+  "used_in": {
+   "module_scene_props.py": 2,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "prop_instance_get_position",
+  "header_line": 936,
+  "used_in": {
+   "module_mission_templates.py": 102,
+   "module_scripts.py": 50,
+   "module_scene_props.py": 15,
+   "module_presentations.py": 12
+  }
+ },
+ {
+  "name": "prop_instance_get_starting_position",
+  "header_line": 937,
+  "used_in": {
+   "module_scripts.py": 21,
+   "module_scene_props.py": 4,
+   "module_mission_templates.py": 2,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "prop_instance_get_scale",
+  "header_line": 938,
+  "used_in": {
+   "module_scene_props.py": 4
+  }
+ },
+ {
+  "name": "prop_instance_get_scene_prop_kind",
+  "header_line": 939,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "prop_instance_set_scale",
+  "header_line": 940,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_set_position",
+  "header_line": 941,
+  "used_in": {
+   "module_mission_templates.py": 51,
+   "module_scripts.py": 36
+  }
+ },
+ {
+  "name": "prop_instance_animate_to_position",
+  "header_line": 943,
+  "used_in": {
+   "module_mission_templates.py": 61,
+   "module_scripts.py": 22,
+   "module_scene_props.py": 14
+  }
+ },
+ {
+  "name": "prop_instance_stop_animating",
+  "header_line": 944,
+  "used_in": {
+   "module_scripts.py": 23,
+   "module_mission_templates.py": 12
+  }
+ },
+ {
+  "name": "prop_instance_is_animating",
+  "header_line": 945,
+  "used_in": {
+   "module_mission_templates.py": 9,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "prop_instance_get_animation_target_position",
+  "header_line": 946,
+  "used_in": {
+   "module_mission_templates.py": 10
+  }
+ },
+ {
+  "name": "prop_instance_enable_physics",
+  "header_line": 947,
+  "used_in": {
+   "module_scripts.py": 28,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "prop_instance_rotate_to_position",
+  "header_line": 948,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "prop_instance_initialize_rotation_angles",
+  "header_line": 949,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "prop_instance_refill_hit_points",
+  "header_line": 950,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "prop_instance_dynamics_set_properties",
+  "header_line": 952,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_dynamics_set_velocity",
+  "header_line": 953,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_dynamics_set_omega",
+  "header_line": 954,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_dynamics_apply_impulse",
+  "header_line": 955,
+  "used_in": {}
+ },
+ {
+  "name": "prop_instance_receive_damage",
+  "header_line": 957,
+  "used_in": {}
+ }
+]

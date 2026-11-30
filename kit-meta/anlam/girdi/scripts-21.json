@@ -1,0 +1,48 @@
+[
+ {
+  "name": "battle_political_consequences",
+  "lines": [
+   39666,
+   46381
+  ],
+  "params_max": 4,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg10",
+   "reg11",
+   "reg12",
+   "reg13",
+   "reg14",
+   "reg15",
+   "reg17",
+   "reg2",
+   "reg3",
+   "reg4",
+   "reg5",
+   "reg6",
+   "reg7",
+   "reg8",
+   "reg9"
+  ],
+  "writes_s": [
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "add_log_entry",
+   "add_notification_menu",
+   "age_troop_one_year",
+   "assign_troop_love_interests",
+   "cf_party_under_player_suggestion",
+   "cf_test_lord_incompatibility_to_s17",
+   "change_player_honor",
+   "change_player_relation_with_troop",
+   "change_player_right_to_rule",
+   "change_troop_renown",
+   "courtship_event_bride_marry_groom"
+  ],
+  "called_from_count": 5
+ }
+]

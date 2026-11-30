@@ -1,0 +1,232 @@
+[
+ [
+  "T-172",
+  "islemler 1 (call_script..server_set_friendly_fire_damage_friend_ratio)",
+  "0.06"
+ ],
+ [
+  "T-173",
+  "islemler 2 (server_get_anti_cheat..set_spawn_radius)",
+  "0.06"
+ ],
+ [
+  "T-174",
+  "islemler 3 (display_debug_message..party_add_xp_to_stack)",
+  "0.06"
+ ],
+ [
+  "T-175",
+  "islemler 4 (party_get_morale..prop_instance_receive_damage)",
+  "0.06"
+ ],
+ [
+  "T-176",
+  "islemler 5 (prop_instance_intersects_with_prop_instance..store_troop_faction)",
+  "0.06"
+ ],
+ [
+  "T-177",
+  "islemler 6 (store_faction_of_troop..face_keys_set_morph_key)",
+  "0.06"
+ ],
+ [
+  "T-178",
+  "motor kancalari 1 (game_* betikleri)",
+  "0.08"
+ ],
+ [
+  "T-179",
+  "motor kancalari 2 (ti_* tetikleri)",
+  "0.08"
+ ],
+ [
+  "T-180",
+  "slotlar 1",
+  "0.07"
+ ],
+ [
+  "T-181",
+  "slotlar 2",
+  "0.07"
+ ],
+ [
+  "T-182",
+  "slotlar 3",
+  "0.07"
+ ],
+ [
+  "T-183",
+  "slotlar 4",
+  "0.07"
+ ],
+ [
+  "T-184",
+  "S1 kit kopya kagidi bolum 1-4",
+  "0.12"
+ ],
+ [
+  "T-185",
+  "S1 kit kopya kagidi bolum 5-8",
+  "0.12"
+ ],
+ [
+  "T-186",
+  "S1 kit kopya kagidi bolum 9-11",
+  "0.12"
+ ],
+ [
+  "T-187",
+  "betik sozlesmeleri 1 (2 betik)",
+  "0.06"
+ ],
+ [
+  "T-188",
+  "betik sozlesmeleri 2 (1 betik)",
+  "0.06"
+ ],
+ [
+  "T-189",
+  "betik sozlesmeleri 3 (26 betik)",
+  "0.06"
+ ],
+ [
+  "T-190",
+  "betik sozlesmeleri 4 (16 betik)",
+  "0.06"
+ ],
+ [
+  "T-191",
+  "betik sozlesmeleri 5 (1 betik)",
+  "0.06"
+ ],
+ [
+  "T-192",
+  "betik sozlesmeleri 6 (36 betik)",
+  "0.06"
+ ],
+ [
+  "T-193",
+  "betik sozlesmeleri 7 (2 betik)",
+  "0.06"
+ ],
+ [
+  "T-194",
+  "betik sozlesmeleri 8 (32 betik)",
+  "0.06"
+ ],
+ [
+  "T-195",
+  "betik sozlesmeleri 9 (30 betik)",
+  "0.06"
+ ],
+ [
+  "T-196",
+  "betik sozlesmeleri 10 (48 betik)",
+  "0.06"
+ ],
+ [
+  "T-197",
+  "betik sozlesmeleri 11 (16 betik)",
+  "0.06"
+ ],
+ [
+  "T-198",
+  "betik sozlesmeleri 12 (39 betik)",
+  "0.06"
+ ],
+ [
+  "T-199",
+  "betik sozlesmeleri 13 (22 betik)",
+  "0.06"
+ ],
+ [
+  "T-200",
+  "betik sozlesmeleri 14 (30 betik)",
+  "0.06"
+ ],
+ [
+  "T-201",
+  "betik sozlesmeleri 15 (45 betik)",
+  "0.06"
+ ],
+ [
+  "T-202",
+  "betik sozlesmeleri 16 (31 betik)",
+  "0.06"
+ ],
+ [
+  "T-203",
+  "betik sozlesmeleri 17 (45 betik)",
+  "0.06"
+ ],
+ [
+  "T-204",
+  "betik sozlesmeleri 18 (38 betik)",
+  "0.06"
+ ],
+ [
+  "T-205",
+  "betik sozlesmeleri 19 (5 betik)",
+  "0.06"
+ ],
+ [
+  "T-206",
+  "betik sozlesmeleri 20 (19 betik)",
+  "0.06"
+ ],
+ [
+  "T-207",
+  "betik sozlesmeleri 21 (1 betik)",
+  "0.06"
+ ],
+ [
+  "T-208",
+  "betik sozlesmeleri 22 (10 betik)",
+  "0.06"
+ ],
+ [
+  "T-209",
+  "betik sozlesmeleri 23 (13 betik)",
+  "0.06"
+ ],
+ [
+  "T-210",
+  "betik sozlesmeleri 24 (2 betik)",
+  "0.06"
+ ],
+ [
+  "T-211",
+  "global degiskenler 1",
+  "0.07"
+ ],
+ [
+  "T-212",
+  "global degiskenler 2",
+  "0.07"
+ ],
+ [
+  "T-213",
+  "global degiskenler 3",
+  "0.07"
+ ],
+ [
+  "T-214",
+  "global degiskenler 4",
+  "0.07"
+ ],
+ [
+  "T-215",
+  "motor tuzagi avi 1 (world/map side)",
+  "0.12"
+ ],
+ [
+  "T-216",
+  "motor tuzagi avi 2 (mission/UI side)",
+  "0.12"
+ ],
+ [
+  "T-217",
+  "S2 Module System tarafi (10 mekanik)",
+  "0.12"
+ ]
+]

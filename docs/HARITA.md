@@ -62,7 +62,7 @@
 
 | Yer | Ne |
 |---|---|
-| `docs/tasks/` | Tarihçe: eski ucuz model tarifleri (`T-001…T-171`) ve raporları; 2026-11-28'den beri kullanılmıyor (kodu Claude yazar) |
+| `docs/tasks/` | Ucuz model tarifleri ve raporları: `T-001…T-171` tarihçe; `T-172…T-217` 2026-11-30 son DeepSeek bütçesiyle "anlam" veri işleri (`py/anlam_prep.py`, çıktı `kit-meta/anlam/`); kodu Claude yazar |
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `llm-raporlari/` | Dış LLM'lerin ham raporları (Manus vb.); süzülmeden karar dayanağı olmaz (`docs/bilgi/README.md` kanıt etiketleri) |

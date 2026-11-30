@@ -1,0 +1,17 @@
+[
+ {
+  "name": "game_quick_start",
+  "lines": [
+   993,
+   2238
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_set_item_available_for_troop"
+  ],
+  "called_from_count": 0
+ }
+]

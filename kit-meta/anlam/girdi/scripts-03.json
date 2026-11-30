@@ -1,0 +1,410 @@
+[
+ {
+  "name": "get_army_size_from_slider_value",
+  "lines": [
+   2239,
+   2259
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "spawn_quick_battle_army",
+  "lines": [
+   2260,
+   2416
+  ],
+  "params_max": 7,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_army_size_from_slider_value"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "player_arrived",
+  "lines": [
+   2417,
+   2430
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "game_set_multiplayer_mission_end",
+  "lines": [
+   2431,
+   2440
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "game_enable_cheat_menu",
+  "lines": [
+   2441,
+   2456
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_console_command",
+  "lines": [
+   2457,
+   2952
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [
+   "s0",
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_event_party_encounter",
+  "lines": [
+   2953,
+   3080
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_count_fit_regulars"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_event_simulate_battle",
+  "lines": [
+   3081,
+   3580
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg2"
+  ],
+  "writes_s": [
+   "s1",
+   "s2",
+   "s3"
+  ],
+  "trigger_result": true,
+  "calls": [
+   "abort_quest",
+   "add_log_entry",
+   "add_notification_menu",
+   "battle_political_consequences",
+   "cf_prisoner_offered_parole",
+   "cf_reinforce_party",
+   "change_center_prosperity",
+   "clear_party_group",
+   "faction_inflict_war_damage_on_faction",
+   "get_nonempty_party_in_group",
+   "give_center_to_faction",
+   "lift_siege"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_event_battle_end",
+  "lines": [
+   3581,
+   3683
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "remove_troop_from_prison"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "order_best_besieger_party_to_guard_center",
+  "lines": [
+   3684,
+   3731
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_set_ai_state"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "game_get_item_buy_price_factor",
+  "lines": [
+   3732,
+   3776
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [
+   "get_trade_penalty"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_get_item_sell_price_factor",
+  "lines": [
+   3777,
+   3812
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [
+   "get_trade_penalty"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_trade_penalty",
+  "lines": [
+   3813,
+   3893
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_player_relation"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_event_buy_item",
+  "lines": [
+   3894,
+   3927
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_event_sell_item",
+  "lines": [
+   3928,
+   3960
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "start_wedding_cutscene",
+  "lines": [
+   3961,
+   4062
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "game_get_troop_wage",
+  "lines": [
+   4063,
+   4121
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "game_get_total_wage",
+  "lines": [
+   4122,
+   4142
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [
+   "game_get_troop_wage"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_join_cost",
+  "lines": [
+   4143,
+   4170
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "game_get_upgrade_xp",
+  "lines": [
+   4171,
+   4197
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_upgrade_cost",
+  "lines": [
+   4198,
+   4233
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_prisoner_price",
+  "lines": [
+   4234,
+   4260
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_check_prisoner_can_be_sold",
+  "lines": [
+   4261,
+   4277
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_morale_of_troops_from_faction",
+  "lines": [
+   4278,
+   4310
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_event_detect_party",
+  "lines": [
+   4311,
+   4334
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "update_troop_location_notes"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_event_undetect_party",
+  "lines": [
+   4335,
+   4349
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "update_troop_location_notes"
+  ],
+  "called_from_count": 0
+ }
+]

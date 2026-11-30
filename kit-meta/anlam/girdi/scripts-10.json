@@ -1,0 +1,744 @@
+[
+ {
+  "name": "party_calculate_loot",
+  "lines": [
+   15068,
+   15173
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_main_party_shares"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "calculate_main_party_shares",
+  "lines": [
+   15174,
+   15197
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "party_give_xp_and_gold",
+  "lines": [
+   15198,
+   15255
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_main_party_shares",
+   "troop_add_gold"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "setup_troop_meeting",
+  "lines": [
+   15256,
+   15279
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_meeting_scene"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "setup_party_meeting",
+  "lines": [
+   15280,
+   15301
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_meeting_scene"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_meeting_scene",
+  "lines": [
+   15302,
+   15341
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "party_remove_all_companions",
+  "lines": [
+   15342,
+   15421
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "party_remove_all_prisoners",
+  "lines": [
+   15422,
+   15440
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "party_add_party_companions",
+  "lines": [
+   15441,
+   15462
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "party_add_party_prisoners",
+  "lines": [
+   15463,
+   15482
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "party_prisoners_add_party_companions",
+  "lines": [
+   15483,
+   15502
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "party_prisoners_add_party_prisoners",
+  "lines": [
+   15503,
+   15522
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "party_add_party",
+  "lines": [
+   15523,
+   15536
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_add_party_companions",
+   "party_prisoners_add_party_prisoners"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "party_copy",
+  "lines": [
+   15537,
+   15551
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_add_party"
+  ],
+  "called_from_count": 5
+ },
+ {
+  "name": "clear_party_group",
+  "lines": [
+   15552,
+   15570
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "clear_party_group"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "party_add_wounded_members_as_prisoners",
+  "lines": [
+   15571,
+   15592
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_nonempty_party_in_group",
+  "lines": [
+   15593,
+   15617
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_nonempty_party_in_group"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "collect_prisoners_from_empty_parties",
+  "lines": [
+   15618,
+   15643
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "collect_prisoners_from_empty_parties"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "change_party_morale",
+  "lines": [
+   15644,
+   15667
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "count_casualties_and_adjust_morale",
+  "lines": [
+   15668,
+   15998
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2",
+   "reg5",
+   "reg6",
+   "reg7"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_main_party_shares",
+   "change_party_morale",
+   "change_player_party_morale"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "print_casualties_to_s0",
+  "lines": [
+   15999,
+   16160
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg3",
+   "reg4",
+   "reg5",
+   "reg6"
+  ],
+  "writes_s": [
+   "s0",
+   "s1",
+   "s2",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 18
+ },
+ {
+  "name": "write_fit_party_members_to_stack_selection",
+  "lines": [
+   16161,
+   16203
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "remove_fit_party_member_from_stack_selection",
+  "lines": [
+   16204,
+   16239
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "remove_random_fit_party_member_from_stack_selection",
+  "lines": [
+   16240,
+   16259
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "remove_fit_party_member_from_stack_selection"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_routed_party",
+  "lines": [
+   16260,
+   16363
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_training_ground_sub_routine_1_for_melee_details",
+  "lines": [
+   16364,
+   16377
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 20
+ },
+ {
+  "name": "training_ground_sub_routine_2_for_melee_details",
+  "lines": [
+   16378,
+   16404
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "remove_fit_party_member_from_stack_selection",
+   "remove_random_fit_party_member_from_stack_selection",
+   "start_training_at_training_ground"
+  ],
+  "called_from_count": 21
+ },
+ {
+  "name": "cf_training_ground_sub_routine_for_training_result",
+  "lines": [
+   16405,
+   16492
+  ],
+  "params_max": 4,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "print_troop_owned_centers_in_numbers_to_s0",
+  "lines": [
+   16493,
+   16552
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 8
+ },
+ {
+  "name": "get_random_melee_training_weapon",
+  "lines": [
+   16553,
+   16574
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "start_training_at_training_ground",
+  "lines": [
+   16575,
+   16792
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "get_random_melee_training_weapon",
+   "remove_random_fit_party_member_from_stack_selection"
+  ],
+  "called_from_count": 12
+ },
+ {
+  "name": "party_count_fit_regulars",
+  "lines": [
+   16793,
+   16813
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 7
+ },
+ {
+  "name": "party_count_fit_for_battle",
+  "lines": [
+   16814,
+   16842
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 17
+ },
+ {
+  "name": "party_count_members_with_full_health",
+  "lines": [
+   16843,
+   16906
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 35
+ },
+ {
+  "name": "get_stack_with_rank",
+  "lines": [
+   16907,
+   16939
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "inflict_casualties_to_party",
+  "lines": [
+   16940,
+   16990
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_stack_with_rank",
+   "party_count_fit_regulars"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "move_members_with_ratio",
+  "lines": [
+   16991,
+   17022
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "count_parties_of_faction_and_party_type",
+  "lines": [
+   17023,
+   17040
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "faction_get_number_of_armies",
+  "lines": [
+   17041,
+   17067
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_count_fit_regulars",
+   "party_get_ideal_size"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "faction_recalculate_strength",
+  "lines": [
+   17068,
+   17128
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "faction_get_number_of_armies"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "cf_select_random_town_with_faction",
+  "lines": [
+   17129,
+   17162
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "cf_select_random_village_with_faction",
+  "lines": [
+   17163,
+   17198
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_select_random_walled_center_with_faction",
+  "lines": [
+   17199,
+   17237
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "cf_select_random_walled_center_with_faction_and_owner_priority_no_siege",
+  "lines": [
+   17238,
+   17309
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "lord_get_home_center"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_select_random_walled_center_with_faction_and_less_strength_priority",
+  "lines": [
+   17310,
+   17368
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "cf_select_random_town_at_peace_with_faction",
+  "lines": [
+   17369,
+   17403
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_select_random_town_at_peace_with_faction_in_trade_route",
+  "lines": [
+   17404,
+   17441
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "cf_select_most_profitable_town_at_peace_with_faction_in_trade_route",
+  "lines": [
+   17442,
+   17634
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ }
+]

@@ -1,4 +1,4 @@
-> **Durum: tarihçe.** 2026-11-28'den beri ucuz model yok; kodu Claude yazar. Bu klasör eski tarif/rapor kayıtlarıdır (T-001…T-171), yeni tarif açılmaz.
+> **Durum: tarihçe.** 2026-11-28den beri kod işi ucuz modele verilmez; kodu Claude yazar. İstisna: T-172…T-217 (2026-11-30, sahibinin son DeepSeek bütçesi) yalnız veri üretir (`kit-meta/anlam/`).
 
 # Rules for the coding agent
 

@@ -1,0 +1,32 @@
+[
+ {
+  "name": "add_player_to_cur_tableau_for_coop",
+  "lines": [
+   50591,
+   50660
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_coop",
+  "lines": [
+   50661,
+   50783
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ }
+]

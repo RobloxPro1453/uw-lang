@@ -1,0 +1,257 @@
+[
+ {
+  "name": "game_get_statistics_line",
+  "lines": [
+   4350,
+   4379
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_date_text",
+  "lines": [
+   4380,
+   4472
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "game_get_money_text",
+  "lines": [
+   4473,
+   4489
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_party_companion_limit",
+  "lines": [
+   4490,
+   4513
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_reset_player_party_name",
+  "lines": [
+   4514,
+   4522
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_troop_note",
+  "lines": [
+   4523,
+   4795
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg3",
+   "reg4",
+   "reg6",
+   "reg9"
+  ],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": true,
+  "calls": [
+   "troop_get_family_relation_to_troop",
+   "troop_get_player_relation",
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_center_note",
+  "lines": [
+   4796,
+   4870
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s0",
+   "s1",
+   "s2"
+  ],
+  "trigger_result": true,
+  "calls": [
+   "get_prosperity_text_to_s50"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_faction_note",
+  "lines": [
+   4871,
+   5110
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg4",
+   "reg5"
+  ],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": true,
+  "calls": [
+   "diplomacy_faction_get_diplomatic_status_with_faction",
+   "npc_decision_checklist_peace_or_war"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_quest_note",
+  "lines": [
+   5111,
+   5121
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_info_page_note",
+  "lines": [
+   5122,
+   5132
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_scene_name",
+  "lines": [
+   5133,
+   5147
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_mission_template_name",
+  "lines": [
+   5148,
+   5162
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_get_mission_template_game_type"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "add_kill_death_counts",
+  "lines": [
+   5163,
+   5288
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "warn_player_about_auto_team_balance",
+  "lines": [
+   5289,
+   5297
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "check_team_balance",
+  "lines": [
+   5298,
+   5424
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "show_multiplayer_message"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "check_creating_ladder_dust_effect",
+  "lines": [
+   5425,
+   5508
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ }
+]

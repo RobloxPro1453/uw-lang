@@ -1,0 +1,2842 @@
+[
+ {
+  "name": "$g_advantegous_faction",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:45801 store_random_in_range"
+  ],
+  "readers": [
+   "module_scripts.py:45799 ",
+   "module_scripts.py:45845 eq"
+  ]
+ },
+ {
+  "name": "$g_alarm_modula",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:22439 assign",
+   "module_scripts.py:22440 val_add",
+   "module_scripts.py:22443 assign"
+  ],
+  "readers": [
+   "module_scripts.py:22442 eq"
+  ]
+ },
+ {
+  "name": "$g_ally_party",
+  "ref_count": 42,
+  "writers": [
+   "module_game_menus.py:3746 assign",
+   "module_game_menus.py:4990 assign",
+   "module_game_menus.py:5003 assign",
+   "module_game_menus.py:5381 assign",
+   "module_game_menus.py:5503 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:4217 ge",
+   "module_game_menus.py:4218 inflict_casualties_to_party_group",
+   "module_game_menus.py:4349 is_between",
+   "module_game_menus.py:4484 gt",
+   "module_game_menus.py:4507 party_get_num_companion_stacks"
+  ]
+ },
+ {
+  "name": "$g_ally_strength",
+  "ref_count": 6,
+  "writers": [
+   "module_dialogs.py:121 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:122 store_mul",
+   "module_dialogs.py:5170 lt",
+   "module_dialogs.py:5172 lt",
+   "module_dialogs.py:18325 store_div",
+   "module_dialogs.py:18329 store_div"
+  ]
+ },
+ {
+  "name": "$g_apply_budget_report_to_gold",
+  "ref_count": 6,
+  "writers": [
+   "module_game_menus.py:565 assign",
+   "module_simple_triggers.py:342 assign"
+  ],
+  "readers": [
+   "module_presentations.py:12509 eq",
+   "module_presentations.py:12577 eq",
+   "module_presentations.py:12949 neq",
+   "module_presentations.py:12961 eq"
+  ]
+ },
+ {
+  "name": "$g_arena_training_kills",
+  "ref_count": 13,
+  "writers": [
+   "module_dialogs.py:24523 assign",
+   "module_dialogs.py:24532 assign",
+   "module_dialogs.py:24545 assign",
+   "module_dialogs.py:24559 assign",
+   "module_dialogs.py:24571 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:24515 eq",
+   "module_dialogs.py:24522 lt",
+   "module_dialogs.py:24531 lt",
+   "module_dialogs.py:24544 lt",
+   "module_dialogs.py:24558 lt"
+  ]
+ },
+ {
+  "name": "$g_arena_training_max_opponents",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:1135 assign",
+   "module_presentations.py:11652 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:1147 ge",
+   "module_mission_templates.py:1190 lt"
+  ]
+ },
+ {
+  "name": "$g_arena_training_next_spawn_time",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:1214 store_add",
+   "module_mission_templates.py:1216 val_sub"
+  ],
+  "readers": [
+   "module_mission_templates.py:1187 "
+  ]
+ },
+ {
+  "name": "$g_arena_training_num_agents_spawned",
+  "ref_count": 11,
+  "writers": [
+   "module_mission_templates.py:1010 assign",
+   "module_mission_templates.py:1136 assign",
+   "module_mission_templates.py:1193 assign",
+   "module_mission_templates.py:1195 assign",
+   "module_mission_templates.py:1212 store_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:1147 ge",
+   "module_mission_templates.py:1188 ",
+   "module_mission_templates.py:1190 lt",
+   "module_mission_templates.py:1194 store_div",
+   "module_mission_templates.py:1261 lt"
+  ]
+ },
+ {
+  "name": "$g_arena_training_won",
+  "ref_count": 9,
+  "writers": [
+   "module_mission_templates.py:1138 assign",
+   "module_mission_templates.py:1156 assign",
+   "module_mission_templates.py:1159 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:24514 eq",
+   "module_dialogs.py:24521 eq",
+   "module_dialogs.py:24530 eq",
+   "module_dialogs.py:24543 eq",
+   "module_dialogs.py:24557 eq"
+  ]
+ },
+ {
+  "name": "$g_attacker_drawn_weapon",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:1523 val_max",
+   "module_scripts.py:47832 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:1126 lt"
+  ]
+ },
+ {
+  "name": "$g_bandit_party_for_bounty",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:22891 assign",
+   "module_scripts.py:38035 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:22922 str_store_party_name",
+   "module_dialogs.py:22924 quest_set_slot"
+  ]
+ },
+ {
+  "name": "$g_base_flag_team_1",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:8700 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:9163 ",
+   "module_mission_templates.py:9236 "
+  ]
+ },
+ {
+  "name": "$g_base_flag_team_2",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:8705 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:9164 eq",
+   "module_mission_templates.py:9237 eq"
+  ]
+ },
+ {
+  "name": "$g_battle_allies_dead",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10360 create_text_overlay",
+   "module_presentations.py:10401 overlay_set_size",
+   "module_scripts.py:30813 overlay_set_text",
+   "module_scripts.py:30848 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_allies_ready",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10357 create_text_overlay",
+   "module_presentations.py:10398 overlay_set_size",
+   "module_scripts.py:30810 overlay_set_text",
+   "module_scripts.py:30839 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_allies_routed",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10359 create_text_overlay",
+   "module_presentations.py:10400 overlay_set_size",
+   "module_scripts.py:30812 overlay_set_text",
+   "module_scripts.py:30845 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_allies_wounded",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10358 create_text_overlay",
+   "module_presentations.py:10399 overlay_set_size",
+   "module_scripts.py:30811 overlay_set_text",
+   "module_scripts.py:30842 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_death_mode_started",
+  "ref_count": 17,
+  "writers": [
+   "module_mission_templates.py:11259 assign",
+   "module_mission_templates.py:11638 assign",
+   "module_mission_templates.py:11654 assign",
+   "module_mission_templates.py:12173 assign",
+   "module_scripts.py:8942 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:11489 eq",
+   "module_mission_templates.py:11536 eq",
+   "module_mission_templates.py:11631 eq",
+   "module_mission_templates.py:11644 eq",
+   "module_mission_templates.py:11695 eq"
+  ]
+ },
+ {
+  "name": "$g_battle_enemies_dead",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10355 create_text_overlay",
+   "module_presentations.py:10397 overlay_set_size",
+   "module_scripts.py:30817 overlay_set_text",
+   "module_scripts.py:30862 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_enemies_ready",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10352 create_text_overlay",
+   "module_presentations.py:10394 overlay_set_size",
+   "module_scripts.py:30814 overlay_set_text",
+   "module_scripts.py:30853 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_enemies_routed",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10354 create_text_overlay",
+   "module_presentations.py:10396 overlay_set_size",
+   "module_scripts.py:30816 overlay_set_text",
+   "module_scripts.py:30859 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_enemies_wounded",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10353 create_text_overlay",
+   "module_presentations.py:10395 overlay_set_size",
+   "module_scripts.py:30815 overlay_set_text",
+   "module_scripts.py:30856 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_map_archers_order_flag",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10469 create_mesh_overlay",
+   "module_presentations.py:10472 overlay_set_alpha",
+   "module_scripts.py:30481 overlay_set_alpha",
+   "module_scripts.py:30482 overlay_set_position",
+   "module_scripts.py:30484 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_battle_map_cavalry_order_flag",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10470 create_mesh_overlay",
+   "module_presentations.py:10473 overlay_set_alpha",
+   "module_scripts.py:30491 overlay_set_alpha",
+   "module_scripts.py:30492 overlay_set_position",
+   "module_scripts.py:30494 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_battle_map_height",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:10447 assign",
+   "module_presentations.py:10455 store_add",
+   "module_presentations.py:11192 val_clamp"
+  ],
+  "readers": [
+   "module_presentations.py:10445 store_div",
+   "module_presentations.py:10448 store_div",
+   "module_presentations.py:11188 store_sub",
+   "module_scripts.py:30449 store_sub"
+  ]
+ },
+ {
+  "name": "$g_battle_map_infantry_order_flag",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10468 create_mesh_overlay",
+   "module_presentations.py:10471 overlay_set_alpha",
+   "module_scripts.py:30471 overlay_set_alpha",
+   "module_scripts.py:30472 overlay_set_position",
+   "module_scripts.py:30474 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_battle_map_plane",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10452 create_image_button_overlay",
+   "module_presentations.py:10453 overlay_set_color",
+   "module_presentations.py:10460 overlay_set_size",
+   "module_presentations.py:10465 overlay_set_position",
+   "module_presentations.py:10466 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_battle_map_scale",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:11193 val_mul",
+   "module_presentations.py:11194 val_mul",
+   "module_scripts.py:30445 val_div",
+   "module_scripts.py:30446 val_div"
+  ],
+  "readers": [
+   "module_presentations.py:10444 store_div",
+   "module_presentations.py:10445 store_div",
+   "module_presentations.py:10448 store_div",
+   "module_presentations.py:10449 store_div"
+  ]
+ },
+ {
+  "name": "$g_battle_map_width",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:10443 assign",
+   "module_presentations.py:10454 store_add",
+   "module_presentations.py:11191 val_clamp"
+  ],
+  "readers": [
+   "module_presentations.py:10444 store_div",
+   "module_presentations.py:10449 store_div",
+   "module_presentations.py:11187 store_sub",
+   "module_scripts.py:30448 store_sub"
+  ]
+ },
+ {
+  "name": "$g_battle_report_plane",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10363 create_image_button_overlay",
+   "module_presentations.py:10364 overlay_set_color",
+   "module_presentations.py:10367 overlay_set_size",
+   "module_presentations.py:10370 overlay_set_position",
+   "module_presentations.py:10371 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_battle_result",
+  "ref_count": 61,
+  "writers": [
+   "module_game_menus.py:3946 assign",
+   "module_game_menus.py:4272 assign",
+   "module_game_menus.py:4408 store_add",
+   "module_game_menus.py:5078 assign",
+   "module_game_menus.py:5191 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:909 eq",
+   "module_game_menus.py:3845 eq",
+   "module_game_menus.py:3870 eq",
+   "module_game_menus.py:4298 eq",
+   "module_game_menus.py:4367 eq"
+  ]
+ },
+ {
+  "name": "$g_battle_simulation_auto_enter_town_after_battle",
+  "ref_count": 2,
+  "writers": [
+   "module_game_menus.py:7201 assign",
+   "module_scripts.py:3114 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_battle_simulation_cancel_for_party",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:7198 assign",
+   "module_scripts.py:3113 assign"
+  ],
+  "readers": [
+   "module_scripts.py:3111 ",
+   "module_scripts.py:3112 eq"
+  ]
+ },
+ {
+  "name": "$g_battle_us_dead",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10350 create_text_overlay",
+   "module_presentations.py:10393 overlay_set_size",
+   "module_scripts.py:30809 overlay_set_text",
+   "module_scripts.py:30834 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_us_ready",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10347 create_text_overlay",
+   "module_presentations.py:10390 overlay_set_size",
+   "module_scripts.py:30806 overlay_set_text",
+   "module_scripts.py:30825 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_us_routed",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10349 create_text_overlay",
+   "module_presentations.py:10392 overlay_set_size",
+   "module_scripts.py:30808 overlay_set_text",
+   "module_scripts.py:30831 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_us_wounded",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10348 create_text_overlay",
+   "module_presentations.py:10391 overlay_set_size",
+   "module_scripts.py:30807 overlay_set_text",
+   "module_scripts.py:30828 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_battle_waiting_seconds",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:11647 store_add",
+   "module_mission_templates.py:11699 store_add"
+  ],
+  "readers": [
+   "module_scripts.py:8645 store_div"
+  ]
+ },
+ {
+  "name": "$g_battle_won",
+  "ref_count": 14,
+  "writers": [
+   "module_mission_templates.py:699 assign",
+   "module_mission_templates.py:766 assign",
+   "module_mission_templates.py:897 assign",
+   "module_mission_templates.py:2310 assign",
+   "module_mission_templates.py:2444 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:652 eq",
+   "module_mission_templates.py:721 eq",
+   "module_mission_templates.py:909 eq"
+  ]
+ },
+ {
+  "name": "$g_belligerent_drunk",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:1380 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:1385 agent_is_active",
+   "module_mission_templates.py:1386 agent_is_alive",
+   "module_mission_templates.py:1389 agent_get_position"
+  ]
+ },
+ {
+  "name": "$g_belligerent_drunk_leaving",
+  "ref_count": 6,
+  "writers": [
+   "module_dialogs.py:1233 assign",
+   "module_mission_templates.py:1350 assign",
+   "module_scripts.py:47835 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:1342 gt",
+   "module_mission_templates.py:1344 agent_get_position",
+   "module_mission_templates.py:1349 agent_fade_out"
+  ]
+ },
+ {
+  "name": "$g_camp_mode",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:3018 assign",
+   "module_game_menus.py:3121 assign",
+   "module_simple_triggers.py:136 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:135 ge"
+  ]
+ },
+ {
+  "name": "$g_castle_left_to_player",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:5190 assign",
+   "module_game_menus.py:6020 assign",
+   "module_game_menus.py:6087 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:6019 eq"
+  ]
+ },
+ {
+  "name": "$g_castle_requested_by_player",
+  "ref_count": 7,
+  "writers": [
+   "module_game_menus.py:6656 assign",
+   "module_game_menus.py:6672 assign",
+   "module_game_menus.py:6785 assign",
+   "module_game_menus.py:6822 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:9647 eq",
+   "module_scripts.py:23987 eq",
+   "module_scripts.py:46050 eq"
+  ]
+ },
+ {
+  "name": "$g_castle_requested_for_troop",
+  "ref_count": 6,
+  "writers": [
+   "module_game_menus.py:6657 assign",
+   "module_game_menus.py:6674 assign",
+   "module_game_menus.py:6786 assign",
+   "module_game_menus.py:6823 assign"
+  ],
+  "readers": [
+   "module_scripts.py:23995 eq",
+   "module_scripts.py:46053 eq"
+  ]
+ },
+ {
+  "name": "$g_ccoop_currently_dropping_item",
+  "ref_count": 5,
+  "writers": [
+   "module_scene_props.py:3178 assign",
+   "module_scripts.py:50373 store_random_in_range"
+  ],
+  "readers": [
+   "module_scene_props.py:3168 multiplayer_send_3_int_to_player",
+   "module_scene_props.py:3172 call_script",
+   "module_scripts.py:50375 player_set_slot"
+  ]
+ },
+ {
+  "name": "$g_ccoop_disallow_horses",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_mission_templates.py:13659 scene_get_slot",
+   "module_mission_templates.py:13661 eq",
+   "module_scripts.py:8190 scene_get_slot",
+   "module_scripts.py:8191 eq"
+  ]
+ },
+ {
+  "name": "$g_ccoop_king_troop",
+  "ref_count": 5,
+  "writers": [
+   "module_scripts.py:48476 assign",
+   "module_scripts.py:48513 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13826 eq",
+   "module_scripts.py:10902 store_script_param",
+   "module_scripts.py:48629 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_center_taken_by_player_faction",
+  "ref_count": 40,
+  "writers": [
+   "module_dialogs.py:295 assign",
+   "module_dialogs.py:398 assign",
+   "module_dialogs.py:522 assign",
+   "module_dialogs.py:3255 assign",
+   "module_dialogs.py:3261 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:267 str_store_party_name",
+   "module_dialogs.py:290 faction_set_slot",
+   "module_dialogs.py:292 call_script",
+   "module_dialogs.py:337 str_store_party_name",
+   "module_dialogs.py:378 call_script"
+  ]
+ },
+ {
+  "name": "$g_center_to_give_to_player",
+  "ref_count": 23,
+  "writers": [
+   "module_scripts.py:23991 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:6700 str_store_party_name",
+   "module_game_menus.py:6702 party_slot_eq",
+   "module_game_menus.py:6705 party_slot_eq",
+   "module_game_menus.py:6717 call_script",
+   "module_game_menus.py:6735 str_store_party_name"
+  ]
+ },
+ {
+  "name": "$g_cheat_selected_faction",
+  "ref_count": 19,
+  "writers": [
+   "module_game_menus.py:2562 assign",
+   "module_game_menus.py:2571 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:2560 ",
+   "module_game_menus.py:2564 str_store_faction_name",
+   "module_game_menus.py:2570 call_script",
+   "module_game_menus.py:2581 eq",
+   "module_game_menus.py:2591 faction_set_slot"
+  ]
+ },
+ {
+  "name": "$g_check_autos_at_hour",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:35079 val_max",
+   "module_simple_triggers.py:120 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:117 neq",
+   "module_simple_triggers.py:118 ge"
+  ]
+ },
+ {
+  "name": "$g_city_merchant_agent_id",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:15516 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:15543 agent_set_scripted_destination",
+   "module_mission_templates.py:15544 agent_set_speed_limit",
+   "module_mission_templates.py:15548 agent_clear_scripted_mode"
+  ]
+ },
+ {
+  "name": "$g_city_merchant_troop_id",
+  "ref_count": 2,
+  "writers": [
+   "module_mission_templates.py:15515 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:15551 start_mission_conversation"
+  ]
+ },
+ {
+  "name": "$g_close_equipment_selection",
+  "ref_count": 10,
+  "writers": [
+   "module_presentations.py:4571 assign",
+   "module_presentations.py:4974 assign",
+   "module_presentations.py:5070 assign",
+   "module_presentations.py:5111 assign",
+   "module_scripts.py:10797 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4386 eq",
+   "module_presentations.py:4390 eq",
+   "module_presentations.py:4591 eq",
+   "module_presentations.py:4987 eq",
+   "module_presentations.py:5093 eq"
+  ]
+ },
+ {
+  "name": "$g_comment_found",
+  "ref_count": 6,
+  "writers": [
+   "module_dialogs.py:128 assign",
+   "module_dialogs.py:149 assign",
+   "module_dialogs.py:5402 assign",
+   "module_dialogs.py:6120 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:5395 gt",
+   "module_dialogs.py:6094 gt"
+  ]
+ },
+ {
+  "name": "$g_comment_has_rejoinder",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:130 assign",
+   "module_dialogs.py:6110 assign",
+   "module_dialogs.py:6117 assign",
+   "module_dialogs.py:7614 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:7613 eq"
+  ]
+ },
+ {
+  "name": "$g_companions_banner_id",
+  "ref_count": 2,
+  "writers": [
+   "module_dialogs.py:2824 val_sub",
+   "module_dialogs.py:2827 val_add"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_concession_demanded",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:44192 assign",
+   "module_scripts.py:44314 assign"
+  ],
+  "readers": [
+   "module_scripts.py:44315 str_store_party_name"
+  ]
+ },
+ {
+  "name": "$g_confirmation_result",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3263 assign",
+   "module_presentations.py:3303 assign",
+   "module_presentations.py:3361 assign",
+   "module_presentations.py:3371 assign",
+   "module_scripts.py:10597 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3359 eq",
+   "module_presentations.py:3366 eq"
+  ]
+ },
+ {
+  "name": "$g_confirmation_team_backup",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:3275 player_get_team_no",
+   "module_presentations.py:3313 player_get_team_no",
+   "module_presentations.py:3369 player_set_team_no"
+  ]
+ },
+ {
+  "name": "$g_confirmation_troop_backup",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:3274 player_get_troop_id",
+   "module_presentations.py:3312 player_get_troop_id",
+   "module_presentations.py:3368 player_set_troop_id"
+  ]
+ },
+ {
+  "name": "$g_convince_quest",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:9958 assign",
+   "module_dialogs.py:9992 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:17839 quest_get_slot",
+   "module_dialogs.py:17920 quest_set_slot"
+  ]
+ },
+ {
+  "name": "$g_coop_assign_drop_companion_1",
+  "ref_count": 2,
+  "writers": [
+   "module_presentations.py:13379 assign"
+  ],
+  "readers": [
+   "module_presentations.py:13435 multiplayer_send_2_int_to_server"
+  ]
+ },
+ {
+  "name": "$g_coop_assign_drop_companion_2",
+  "ref_count": 2,
+  "writers": [
+   "module_presentations.py:13398 assign"
+  ],
+  "readers": [
+   "module_presentations.py:13439 multiplayer_send_2_int_to_server"
+  ]
+ },
+ {
+  "name": "$g_cur_week_half_daily_wage_payments",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:12975 assign",
+   "module_simple_triggers.py:619 val_add"
+  ],
+  "readers": [
+   "module_presentations.py:12799 store_sub",
+   "module_scripts.py:21319 store_sub"
+  ]
+ },
+ {
+  "name": "$g_current_hours",
+  "ref_count": 8,
+  "writers": [
+   "module_dialogs.py:18338 store_add"
+  ],
+  "readers": [
+   "module_dialogs.py:98 store_current_hours",
+   "module_dialogs.py:100 troop_set_slot",
+   "module_dialogs.py:101 store_sub",
+   "module_dialogs.py:216 store_current_hours",
+   "module_dialogs.py:217 troop_set_slot"
+  ]
+ },
+ {
+  "name": "$g_current_opened_item_details",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:3560 assign",
+   "module_presentations.py:4488 assign",
+   "module_presentations.py:4567 assign",
+   "module_presentations.py:5100 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3558 neq",
+   "module_presentations.py:4565 eq",
+   "module_presentations.py:5098 neq"
+  ]
+ },
+ {
+  "name": "$g_custom_battle_scenario",
+  "ref_count": 3,
+  "writers": [
+   "module_game_menus.py:202 assign",
+   "module_game_menus.py:203 assign",
+   "module_game_menus.py:203 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_custom_battle_team1_death_count",
+  "ref_count": 3,
+  "writers": [
+   "module_game_menus.py:904 assign",
+   "module_scripts.py:38895 assign",
+   "module_scripts.py:38905 val_add"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_custom_battle_team2_death_count",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:903 assign",
+   "module_scripts.py:38896 assign",
+   "module_scripts.py:38907 val_add"
+  ],
+  "readers": [
+   "module_game_menus.py:916 ge"
+  ]
+ },
+ {
+  "name": "$g_death_mode_part_1_start_time",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:11646 val_sub",
+   "module_mission_templates.py:11698 val_sub"
+  ],
+  "readers": [
+   "module_scripts.py:8646 store_mission_timer_a"
+  ]
+ },
+ {
+  "name": "$g_defender_reinforcement_limit",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:2315 assign",
+   "module_mission_templates.py:2345 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:2355 lt"
+  ]
+ },
+ {
+  "name": "$g_defender_team",
+  "ref_count": 14,
+  "writers": [
+   "module_mission_templates.py:12755 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:12495 scene_prop_get_team",
+   "module_mission_templates.py:12500 scene_prop_get_team",
+   "module_mission_templates.py:12604 eq",
+   "module_mission_templates.py:12623 eq",
+   "module_mission_templates.py:12660 neq"
+  ]
+ },
+ {
+  "name": "$g_defending_against_siege",
+  "ref_count": 9,
+  "writers": [
+   "module_game_menus.py:7347 assign",
+   "module_game_menus.py:8538 assign",
+   "module_game_menus.py:8549 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:1675 eq",
+   "module_mission_templates.py:1947 eq",
+   "module_scripts.py:18094 eq",
+   "module_scripts.py:18527 eq",
+   "module_scripts.py:18564 eq"
+  ]
+ },
+ {
+  "name": "$g_destructible_target_1",
+  "ref_count": 10,
+  "writers": [
+   "module_mission_templates.py:12473 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:12477 scene_prop_get_num_instances",
+   "module_mission_templates.py:12479 scene_prop_get_instance",
+   "module_presentations.py:6155 scene_prop_get_instance",
+   "module_scene_props.py:428 eq",
+   "module_scene_props.py:457 eq"
+  ]
+ },
+ {
+  "name": "$g_destructible_target_2",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:12474 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:12484 scene_prop_get_num_instances",
+   "module_mission_templates.py:12486 scene_prop_get_instance",
+   "module_presentations.py:6159 scene_prop_get_instance"
+  ]
+ },
+ {
+  "name": "$g_disable_condescending_comments",
+  "ref_count": 2,
+  "writers": [
+   "module_game_menus.py:4466 assign"
+  ],
+  "readers": [
+   "module_scripts.py:36512 eq"
+  ]
+ },
+ {
+  "name": "$g_do_not_skip_other_than_current_ai_object",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:12353 assign",
+   "module_dialogs.py:12355 assign"
+  ],
+  "readers": [
+   "module_scripts.py:43590 ",
+   "module_scripts.py:43777 eq"
+  ]
+ },
+ {
+  "name": "$g_do_one_more_meeting_with_merchant",
+  "ref_count": 6,
+  "writers": [
+   "module_dialogs.py:2708 assign",
+   "module_dialogs.py:25731 assign",
+   "module_mission_templates.py:15383 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:2687 eq",
+   "module_dialogs.py:2715 eq",
+   "module_game_menus.py:9217 eq"
+  ]
+ },
+ {
+  "name": "$g_done_wedding_comment",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:134 assign",
+   "module_dialogs.py:6251 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:6240 eq"
+  ]
+ },
+ {
+  "name": "$g_dont_give_fief_to_player_days",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:14264 assign",
+   "module_simple_triggers.py:3934 val_sub",
+   "module_simple_triggers.py:3935 val_max"
+  ],
+  "readers": [
+   "module_scripts.py:45928 gt"
+  ]
+ },
+ {
+  "name": "$g_dont_give_marshalship_to_player_days",
+  "ref_count": 5,
+  "writers": [
+   "module_game_menus.py:14266 assign",
+   "module_game_menus.py:14492 assign",
+   "module_simple_triggers.py:3936 val_sub",
+   "module_simple_triggers.py:3937 val_max"
+  ],
+  "readers": [
+   "module_scripts.py:45931 gt"
+  ]
+ },
+ {
+  "name": "$g_duel_troop",
+  "ref_count": 30,
+  "writers": [],
+  "readers": [
+   "module_game_menus.py:3665 set_visitor",
+   "module_game_menus.py:3686 str_store_troop_name",
+   "module_game_menus.py:3688 quest_slot_eq",
+   "module_game_menus.py:3692 quest_slot_eq",
+   "module_game_menus.py:3696 quest_slot_eq"
+  ]
+ },
+ {
+  "name": "$g_election_date",
+  "ref_count": 1,
+  "writers": [
+   "module_scripts.py:6684 store_random_in_range"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_emissary_selected",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_dialogs.py:3719 store_repeat_object",
+   "module_dialogs.py:3727 str_store_troop_name",
+   "module_dialogs.py:3742 troop_set_slot",
+   "module_dialogs.py:3743 troop_set_slot",
+   "module_dialogs.py:3744 troop_set_slot"
+  ]
+ },
+ {
+  "name": "$g_encounter_is_in_village",
+  "ref_count": 9,
+  "writers": [
+   "module_game_menus.py:3751 assign",
+   "module_game_menus.py:3761 assign",
+   "module_game_menus.py:3767 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3769 party_quick_attach_to_current_battle",
+   "module_game_menus.py:3774 party_quick_attach_to_current_battle",
+   "module_game_menus.py:3832 str_store_party_name",
+   "module_game_menus.py:3836 str_store_party_name",
+   "module_game_menus.py:3963 party_get_slot"
+  ]
+ },
+ {
+  "name": "$g_encounter_type",
+  "ref_count": 9,
+  "writers": [
+   "module_game_menus.py:3752 assign",
+   "module_game_menus.py:3762 assign",
+   "module_game_menus.py:3768 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3773 eq",
+   "module_game_menus.py:3828 eq",
+   "module_game_menus.py:3831 eq",
+   "module_game_menus.py:3835 eq",
+   "module_game_menus.py:3960 eq"
+  ]
+ },
+ {
+  "name": "$g_encountered_party",
+  "ref_count": 641,
+  "writers": [
+   "module_dialogs.py:84 assign",
+   "module_dialogs.py:1062 assign",
+   "module_dialogs.py:10235 assign",
+   "module_dialogs.py:14108 assign",
+   "module_dialogs.py:15580 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:1051 troop_slot_eq",
+   "module_dialogs.py:1066 troop_slot_eq",
+   "module_dialogs.py:1479 party_get_slot",
+   "module_dialogs.py:1480 party_get_slot",
+   "module_dialogs.py:1504 store_faction_of_party"
+  ]
+ },
+ {
+  "name": "$g_encountered_party_2",
+  "ref_count": 20,
+  "writers": [
+   "module_game_menus.py:4990 assign",
+   "module_game_menus.py:5002 assign",
+   "module_game_menus.py:5381 assign",
+   "module_game_menus.py:7110 assign",
+   "module_game_menus.py:7243 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:7188 lt",
+   "module_game_menus.py:4976 str_store_party_name",
+   "module_game_menus.py:4980 store_faction_of_party",
+   "module_game_menus.py:4993 store_faction_of_party",
+   "module_game_menus.py:5327 str_store_party_name"
+  ]
+ },
+ {
+  "name": "$g_encountered_party_faction",
+  "ref_count": 146,
+  "writers": [
+   "module_game_menus.py:9333 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:1518 store_relation",
+   "module_dialogs.py:1525 call_script",
+   "module_dialogs.py:2418 faction_get_slot",
+   "module_dialogs.py:2688 faction_get_slot",
+   "module_dialogs.py:3943 call_script"
+  ]
+ },
+ {
+  "name": "$g_encountered_party_relation",
+  "ref_count": 31,
+  "writers": [],
+  "readers": [
+   "module_dialogs.py:5381 lt",
+   "module_dialogs.py:5389 lt",
+   "module_dialogs.py:7311 ge",
+   "module_dialogs.py:7327 ge",
+   "module_dialogs.py:7629 lt"
+  ]
+ },
+ {
+  "name": "$g_encountered_party_template",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_dialogs.py:25034 eq",
+   "module_dialogs.py:25034 eq",
+   "module_dialogs.py:25556 eq",
+   "module_game_menus.py:3892 eq",
+   "module_game_menus.py:3895 eq"
+  ]
+ },
+ {
+  "name": "$g_encountered_party_type",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_dialogs.py:18205 eq",
+   "module_dialogs.py:18210 eq",
+   "module_dialogs.py:18214 eq",
+   "module_dialogs.py:18221 eq",
+   "module_scripts.py:2962 party_get_slot"
+  ]
+ },
+ {
+  "name": "$g_enemy_fit_for_battle",
+  "ref_count": 13,
+  "writers": [
+   "module_game_menus.py:6051 assign",
+   "module_scripts.py:28469 assign",
+   "module_scripts.py:28470 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3855 le",
+   "module_game_menus.py:3878 ge",
+   "module_game_menus.py:4368 eq",
+   "module_game_menus.py:4378 ge",
+   "module_game_menus.py:5041 le"
+  ]
+ },
+ {
+  "name": "$g_enemy_party",
+  "ref_count": 72,
+  "writers": [
+   "module_game_menus.py:3745 assign",
+   "module_game_menus.py:4989 assign",
+   "module_game_menus.py:5002 assign",
+   "module_game_menus.py:5380 assign",
+   "module_game_menus.py:5502 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3754 party_slot_eq",
+   "module_game_menus.py:3755 party_get_slot",
+   "module_game_menus.py:3757 store_distance_to_party_from_party",
+   "module_game_menus.py:4333 ge",
+   "module_game_menus.py:4334 party_is_active"
+  ]
+ },
+ {
+  "name": "$g_enemy_strength",
+  "ref_count": 6,
+  "writers": [
+   "module_dialogs.py:119 assign",
+   "module_dialogs.py:123 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:5170 lt",
+   "module_dialogs.py:5170 lt",
+   "module_dialogs.py:5172 lt",
+   "module_dialogs.py:5172 lt"
+  ]
+ },
+ {
+  "name": "$g_enemy_surrenders",
+  "ref_count": 9,
+  "writers": [
+   "module_dialogs.py:5185 assign",
+   "module_dialogs.py:25183 assign",
+   "module_game_menus.py:6086 assign",
+   "module_scripts.py:2991 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3862 eq",
+   "module_game_menus.py:5047 eq",
+   "module_game_menus.py:5404 eq",
+   "module_game_menus.py:6070 eq",
+   "module_game_menus.py:7140 eq"
+  ]
+ },
+ {
+  "name": "$g_engaged_enemy",
+  "ref_count": 7,
+  "writers": [
+   "module_game_menus.py:3947 assign",
+   "module_game_menus.py:4126 assign",
+   "module_scripts.py:2993 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3852 eq",
+   "module_game_menus.py:3877 eq",
+   "module_game_menus.py:5040 eq",
+   "module_game_menus.py:7134 eq"
+  ]
+ },
+ {
+  "name": "$g_faction_object_score",
+  "ref_count": 2,
+  "writers": [
+   "module_dialogs.py:12351 assign"
+  ],
+  "readers": [
+   "module_scripts.py:46801 le"
+  ]
+ },
+ {
+  "name": "$g_faction_selected",
+  "ref_count": 13,
+  "writers": [],
+  "readers": [
+   "module_dialogs.py:3629 store_repeat_object",
+   "module_dialogs.py:3644 store_relation",
+   "module_dialogs.py:3655 store_relation",
+   "module_dialogs.py:3656 faction_slot_eq",
+   "module_dialogs.py:3662 store_relation"
+  ]
+ },
+ {
+  "name": "$g_flag_is_not_ready",
+  "ref_count": 8,
+  "writers": [
+   "module_mission_templates.py:10308 assign",
+   "module_mission_templates.py:10585 assign",
+   "module_mission_templates.py:10640 assign",
+   "module_mission_templates.py:10957 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:10555 eq",
+   "module_mission_templates.py:10624 eq",
+   "module_presentations.py:6219 eq",
+   "module_presentations.py:6319 eq"
+  ]
+ },
+ {
+  "name": "$g_force_peace_faction_1",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:21998 assign",
+   "module_simple_triggers.py:3521 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:3514 gt",
+   "module_simple_triggers.py:3517 store_relation",
+   "module_simple_triggers.py:3519 call_script"
+  ]
+ },
+ {
+  "name": "$g_force_peace_faction_2",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:21999 assign",
+   "module_simple_triggers.py:3522 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:3515 gt",
+   "module_simple_triggers.py:3517 store_relation",
+   "module_simple_triggers.py:3519 call_script"
+  ]
+ },
+ {
+  "name": "$g_formation_group0_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9799 assign",
+   "module_presentations.py:10491 assign",
+   "module_presentations.py:10590 assign",
+   "module_presentations.py:10652 assign",
+   "module_presentations.py:10708 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11200 eq",
+   "module_presentations.py:11252 ",
+   "module_presentations.py:11272 eq",
+   "module_scripts.py:30079 eq",
+   "module_scripts.py:30119 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group1_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9800 assign",
+   "module_presentations.py:10502 assign",
+   "module_presentations.py:10596 assign",
+   "module_presentations.py:10646 assign",
+   "module_presentations.py:10714 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11205 eq",
+   "module_presentations.py:11254 ",
+   "module_presentations.py:11275 eq",
+   "module_scripts.py:30083 eq",
+   "module_scripts.py:30123 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group2_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9801 assign",
+   "module_presentations.py:10513 assign",
+   "module_presentations.py:10602 assign",
+   "module_presentations.py:10658 assign",
+   "module_presentations.py:10702 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11210 eq",
+   "module_presentations.py:11256 ",
+   "module_presentations.py:11278 eq",
+   "module_scripts.py:30087 eq",
+   "module_scripts.py:30127 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group3_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9802 assign",
+   "module_presentations.py:10524 assign",
+   "module_presentations.py:10608 assign",
+   "module_presentations.py:10664 assign",
+   "module_presentations.py:10720 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11215 eq",
+   "module_presentations.py:11258 ",
+   "module_presentations.py:11281 eq",
+   "module_scripts.py:30091 eq",
+   "module_scripts.py:30131 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group4_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9803 assign",
+   "module_presentations.py:10535 assign",
+   "module_presentations.py:10614 assign",
+   "module_presentations.py:10670 assign",
+   "module_presentations.py:10726 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11220 eq",
+   "module_presentations.py:11260 ",
+   "module_presentations.py:11284 eq",
+   "module_scripts.py:30095 eq",
+   "module_scripts.py:30135 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group5_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9804 assign",
+   "module_presentations.py:10546 assign",
+   "module_presentations.py:10620 assign",
+   "module_presentations.py:10676 assign",
+   "module_presentations.py:10732 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11225 eq",
+   "module_presentations.py:11262 ",
+   "module_presentations.py:11287 eq",
+   "module_scripts.py:30099 eq",
+   "module_scripts.py:30139 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group6_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9805 assign",
+   "module_presentations.py:10557 assign",
+   "module_presentations.py:10626 assign",
+   "module_presentations.py:10682 assign",
+   "module_presentations.py:10738 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11230 eq",
+   "module_presentations.py:11264 ",
+   "module_presentations.py:11290 eq",
+   "module_scripts.py:30103 eq",
+   "module_scripts.py:30143 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group7_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9806 assign",
+   "module_presentations.py:10568 assign",
+   "module_presentations.py:10632 assign",
+   "module_presentations.py:10688 assign",
+   "module_presentations.py:10744 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11235 eq",
+   "module_presentations.py:11266 ",
+   "module_presentations.py:11293 eq",
+   "module_scripts.py:30107 eq",
+   "module_scripts.py:30147 eq"
+  ]
+ },
+ {
+  "name": "$g_formation_group8_selected",
+  "ref_count": 18,
+  "writers": [
+   "module_presentations.py:9807 assign",
+   "module_presentations.py:10579 assign",
+   "module_presentations.py:10638 assign",
+   "module_presentations.py:10694 assign",
+   "module_presentations.py:10750 assign"
+  ],
+  "readers": [
+   "module_presentations.py:11240 eq",
+   "module_presentations.py:11268 ",
+   "module_presentations.py:11296 eq",
+   "module_scripts.py:30111 eq",
+   "module_scripts.py:30151 eq"
+  ]
+ },
+ {
+  "name": "$g_friend_fit_for_battle",
+  "ref_count": 16,
+  "writers": [
+   "module_game_menus.py:6052 assign",
+   "module_scripts.py:28452 assign",
+   "module_scripts.py:28471 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3857 ge",
+   "module_game_menus.py:3879 le",
+   "module_game_menus.py:4373 gt",
+   "module_game_menus.py:4379 ",
+   "module_game_menus.py:4397 gt"
+  ]
+ },
+ {
+  "name": "$g_game_before_quit_state",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:13001 assign",
+   "module_presentations.py:13020 val_add"
+  ],
+  "readers": [
+   "module_presentations.py:13019 eq"
+  ]
+ },
+ {
+  "name": "$g_gathering_new_started",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:24115 assign",
+   "module_scripts.py:24118 assign"
+  ],
+  "readers": [
+   "module_scripts.py:41929 ",
+   "module_scripts.py:41964 eq"
+  ]
+ },
+ {
+  "name": "$g_gathering_reason",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:47274 assign",
+   "module_scripts.py:47370 assign"
+  ],
+  "readers": [
+   "module_scripts.py:23583 ge",
+   "module_scripts.py:23584 str_store_party_name_link"
+  ]
+ },
+ {
+  "name": "$g_give_advantage_to_original_faction",
+  "ref_count": 4,
+  "writers": [
+   "module_simple_triggers.py:1058 assign",
+   "module_simple_triggers.py:1065 assign"
+  ],
+  "readers": [
+   "module_scripts.py:45805 ",
+   "module_scripts.py:45840 eq"
+  ]
+ },
+ {
+  "name": "$g_half_payment_checkpoint",
+  "ref_count": 3,
+  "writers": [
+   "module_simple_triggers.py:621 assign",
+   "module_simple_triggers.py:632 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:618 eq"
+  ]
+ },
+ {
+  "name": "$g_hired_assassin",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:1424 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:1429 agent_is_active",
+   "module_mission_templates.py:1430 agent_is_alive",
+   "module_mission_templates.py:1433 agent_get_position"
+  ]
+ },
+ {
+  "name": "$g_horses_are_avaliable",
+  "ref_count": 11,
+  "writers": [
+   "module_scripts.py:8185 assign",
+   "module_scripts.py:8192 assign",
+   "module_scripts.py:8196 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3727 eq",
+   "module_presentations.py:4015 eq",
+   "module_presentations.py:4465 eq",
+   "module_presentations.py:4556 eq",
+   "module_presentations.py:4636 eq"
+  ]
+ },
+ {
+  "name": "$g_improvement_type",
+  "ref_count": 8,
+  "writers": [
+   "module_game_menus.py:7972 assign",
+   "module_game_menus.py:7978 assign",
+   "module_game_menus.py:7984 assign",
+   "module_game_menus.py:7990 assign",
+   "module_game_menus.py:7995 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:8014 call_script",
+   "module_game_menus.py:8045 party_set_slot"
+  ]
+ },
+ {
+  "name": "$g_include_diplo_explanation",
+  "ref_count": 6,
+  "writers": [
+   "module_game_menus.py:13467 assign",
+   "module_scripts.py:25433 assign",
+   "module_scripts.py:25465 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:13466 eq",
+   "module_scripts.py:25432 eq",
+   "module_scripts.py:25464 eq"
+  ]
+ },
+ {
+  "name": "$g_infinite_camping",
+  "ref_count": 19,
+  "writers": [
+   "module_game_menus.py:3019 assign",
+   "module_game_menus.py:3122 assign",
+   "module_scripts.py:3000 assign",
+   "module_simple_triggers.py:137 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:4138 eq",
+   "module_dialogs.py:4497 eq",
+   "module_scripts.py:25745 eq",
+   "module_simple_triggers.py:344 eq",
+   "module_simple_triggers.py:1639 eq"
+  ]
+ },
+ {
+  "name": "$g_initiative_selected",
+  "ref_count": 7,
+  "writers": [
+   "module_dialogs.py:3647 assign",
+   "module_dialogs.py:3652 assign",
+   "module_dialogs.py:3659 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:3730 eq",
+   "module_dialogs.py:3733 eq",
+   "module_dialogs.py:3736 eq",
+   "module_dialogs.py:3743 troop_set_slot"
+  ]
+ },
+ {
+  "name": "$g_inside_obj_1",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3572 assign",
+   "module_presentations.py:4413 assign",
+   "module_presentations.py:4504 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_2",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3592 assign",
+   "module_presentations.py:4420 assign",
+   "module_presentations.py:4511 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_3",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3612 assign",
+   "module_presentations.py:4427 assign",
+   "module_presentations.py:4518 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_4",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3632 assign",
+   "module_presentations.py:4434 assign",
+   "module_presentations.py:4525 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_5",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3652 assign",
+   "module_presentations.py:4441 assign",
+   "module_presentations.py:4532 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_6",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3672 assign",
+   "module_presentations.py:4448 assign",
+   "module_presentations.py:4539 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_7",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3692 assign",
+   "module_presentations.py:4455 assign",
+   "module_presentations.py:4546 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_8",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3712 assign",
+   "module_presentations.py:4462 assign",
+   "module_presentations.py:4553 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_inside_obj_9",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3733 assign",
+   "module_presentations.py:4470 assign",
+   "module_presentations.py:4561 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_invite_faction",
+  "ref_count": 22,
+  "writers": [
+   "module_dialogs.py:13248 assign",
+   "module_dialogs.py:13563 assign",
+   "module_game_menus.py:12514 assign",
+   "module_game_menus.py:12555 assign",
+   "module_scripts.py:27517 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:4841 troop_get_slot",
+   "module_dialogs.py:4842 faction_get_slot",
+   "module_dialogs.py:4848 str_store_faction_name_link",
+   "module_dialogs.py:4853 store_relation",
+   "module_dialogs.py:4855 call_script"
+  ]
+ },
+ {
+  "name": "$g_invite_faction_lord",
+  "ref_count": 32,
+  "writers": [
+   "module_dialogs.py:13249 assign",
+   "module_dialogs.py:13564 assign",
+   "module_game_menus.py:12515 assign",
+   "module_game_menus.py:12556 assign",
+   "module_scripts.py:27518 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:4842 faction_get_slot",
+   "module_dialogs.py:4844 str_store_troop_name",
+   "module_dialogs.py:4847 str_store_troop_name_link",
+   "module_dialogs.py:4849 quest_set_slot",
+   "module_dialogs.py:4860 call_script"
+  ]
+ },
+ {
+  "name": "$g_invite_offered_center",
+  "ref_count": 19,
+  "writers": [
+   "module_dialogs.py:5898 assign",
+   "module_dialogs.py:13250 assign",
+   "module_dialogs.py:13313 assign",
+   "module_dialogs.py:13328 assign",
+   "module_dialogs.py:13565 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:5894 gt",
+   "module_dialogs.py:5895 store_faction_of_party",
+   "module_dialogs.py:13383 le",
+   "module_dialogs.py:13386 str_store_party_name",
+   "module_dialogs.py:13544 gt"
+  ]
+ },
+ {
+  "name": "$g_is_quick_battle",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:1618 assign",
+   "module_scripts.py:996 assign"
+  ],
+  "readers": [
+   "module_scripts.py:32794 eq"
+  ]
+ },
+ {
+  "name": "$g_joined_battle_to_help",
+  "ref_count": 6,
+  "writers": [
+   "module_game_menus.py:4359 assign",
+   "module_game_menus.py:5076 assign",
+   "module_game_menus.py:5097 assign",
+   "module_game_menus.py:5433 assign",
+   "module_game_menus.py:5477 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:4354 eq"
+  ]
+ },
+ {
+  "name": "$g_journey_string",
+  "ref_count": 7,
+  "writers": [
+   "module_game_menus.py:68 assign",
+   "module_game_menus.py:78 assign",
+   "module_game_menus.py:88 assign",
+   "module_game_menus.py:98 assign",
+   "module_game_menus.py:108 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:14284 str_store_string"
+  ]
+ },
+ {
+  "name": "$g_killed_first_bandit",
+  "ref_count": 19,
+  "writers": [
+   "module_mission_templates.py:15210 assign",
+   "module_mission_templates.py:15212 assign",
+   "module_mission_templates.py:15240 assign",
+   "module_mission_templates.py:15242 assign",
+   "module_mission_templates.py:15624 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:25619 eq",
+   "module_dialogs.py:25631 eq",
+   "module_dialogs.py:25636 eq",
+   "module_dialogs.py:25641 eq",
+   "module_dialogs.py:25646 eq"
+  ]
+ },
+ {
+  "name": "$g_last_archery_point_earned",
+  "ref_count": 7,
+  "writers": [
+   "module_mission_templates.py:6402 assign",
+   "module_mission_templates.py:6414 assign",
+   "module_mission_templates.py:7377 assign",
+   "module_mission_templates.py:7388 assign",
+   "module_scene_props.py:785 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:6413 gt",
+   "module_mission_templates.py:7387 gt"
+  ]
+ },
+ {
+  "name": "$g_last_assassination_attempt_time",
+  "ref_count": 2,
+  "writers": [
+   "module_game_menus.py:9070 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:9060 store_sub"
+  ]
+ },
+ {
+  "name": "$g_last_comment_copied_to_s42",
+  "ref_count": 9,
+  "writers": [
+   "module_dialogs.py:145 assign",
+   "module_scripts.py:37934 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:6095 str_store_string",
+   "module_dialogs.py:7818 eq",
+   "module_dialogs.py:7826 ",
+   "module_dialogs.py:7827 ",
+   "module_dialogs.py:7828 "
+  ]
+ },
+ {
+  "name": "$g_last_defeated_bandits_town",
+  "ref_count": 3,
+  "writers": [
+   "module_game_menus.py:5743 assign",
+   "module_game_menus.py:8099 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:5742 eq"
+  ]
+ },
+ {
+  "name": "$g_last_destroyed_gourds",
+  "ref_count": 13,
+  "writers": [
+   "module_mission_templates.py:3474 assign",
+   "module_mission_templates.py:3651 val_add",
+   "module_mission_templates.py:3656 val_add",
+   "module_mission_templates.py:3658 assign",
+   "module_mission_templates.py:5502 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:3642 gt",
+   "module_mission_templates.py:5582 neq",
+   "module_mission_templates.py:5585 lt",
+   "module_mission_templates.py:5593 eq",
+   "module_mission_templates.py:5600 eq"
+  ]
+ },
+ {
+  "name": "$g_last_half_payment_check_day",
+  "ref_count": 2,
+  "writers": [
+   "module_simple_triggers.py:616 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:615 neq"
+  ]
+ },
+ {
+  "name": "$g_last_mission_player_damage",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:27808 assign",
+   "module_scripts.py:27819 assign",
+   "module_scripts.py:27976 val_add"
+  ],
+  "readers": [
+   "module_scripts.py:27817 gt"
+  ]
+ },
+ {
+  "name": "$g_last_money_offer_to_elder",
+  "ref_count": 7,
+  "writers": [
+   "module_dialogs.py:23831 assign",
+   "module_dialogs.py:23838 assign",
+   "module_dialogs.py:23845 assign",
+   "module_dialogs.py:23865 assign",
+   "module_dialogs.py:23873 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:23889 troop_remove_gold"
+  ]
+ },
+ {
+  "name": "$g_last_number_of_agents_around_belfry",
+  "ref_count": 2,
+  "writers": [
+   "module_mission_templates.py:273 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:177 store_mul"
+  ]
+ },
+ {
+  "name": "$g_last_report_control_day",
+  "ref_count": 2,
+  "writers": [
+   "module_simple_triggers.py:3751 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:3743 gt"
+  ]
+ },
+ {
+  "name": "$g_last_rest_center",
+  "ref_count": 14,
+  "writers": [
+   "module_game_menus.py:7628 assign",
+   "module_game_menus.py:9707 assign",
+   "module_game_menus.py:11113 assign",
+   "module_scripts.py:2988 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:102 gt",
+   "module_simple_triggers.py:103 party_get_battle_opponent",
+   "module_simple_triggers.py:105 store_faction_of_party",
+   "module_simple_triggers.py:111 start_encounter",
+   "module_simple_triggers.py:626 ge"
+  ]
+ },
+ {
+  "name": "$g_last_rest_payment_until",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:9708 assign",
+   "module_game_menus.py:11114 assign",
+   "module_simple_triggers.py:2762 store_add"
+  ],
+  "readers": [
+   "module_simple_triggers.py:2761 ge"
+  ]
+ },
+ {
+  "name": "$g_latest_order_1",
+  "ref_count": 6,
+  "writers": [
+   "module_mission_templates.py:2303 assign",
+   "module_presentations.py:11108 assign",
+   "module_presentations.py:11113 assign",
+   "module_presentations.py:11134 assign",
+   "module_presentations.py:11139 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10257 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_latest_order_2",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:2304 assign",
+   "module_presentations.py:11147 assign",
+   "module_presentations.py:11152 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10301 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_latest_order_3",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:2305 assign",
+   "module_presentations.py:11160 assign",
+   "module_presentations.py:11165 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10317 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_latest_order_4",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:2306 assign",
+   "module_presentations.py:11173 assign",
+   "module_presentations.py:11178 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10335 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_leave_encounter",
+  "ref_count": 159,
+  "writers": [
+   "module_dialogs.py:1457 assign",
+   "module_dialogs.py:1459 assign",
+   "module_dialogs.py:1530 assign",
+   "module_dialogs.py:2182 assign",
+   "module_dialogs.py:3330 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:12743 call_script",
+   "module_dialogs.py:14682 call_script",
+   "module_dialogs.py:15688 eq",
+   "module_dialogs.py:15690 eq",
+   "module_dialogs.py:15692 eq"
+  ]
+ },
+ {
+  "name": "$g_leave_town",
+  "ref_count": 10,
+  "writers": [
+   "module_dialogs.py:15081 assign",
+   "module_dialogs.py:15285 assign",
+   "module_dialogs.py:20708 assign",
+   "module_game_menus.py:7508 assign",
+   "module_game_menus.py:8603 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:7507 eq",
+   "module_game_menus.py:8602 eq"
+  ]
+ },
+ {
+  "name": "$g_leave_town_outside",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:10587 assign",
+   "module_dialogs.py:10604 assign",
+   "module_dialogs.py:15579 assign",
+   "module_game_menus.py:5616 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:5615 eq"
+  ]
+ },
+ {
+  "name": "$g_lord_long_term_count",
+  "ref_count": 5,
+  "writers": [
+   "module_scripts.py:62 assign",
+   "module_simple_triggers.py:955 val_add",
+   "module_simple_triggers.py:958 assign",
+   "module_simple_triggers.py:961 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:957 "
+  ]
+ },
+ {
+  "name": "$g_main_attacker_agent",
+  "ref_count": 42,
+  "writers": [
+   "module_dialogs.py:1119 assign",
+   "module_dialogs.py:1129 assign",
+   "module_dialogs.py:1136 assign",
+   "module_dialogs.py:1233 assign",
+   "module_dialogs.py:1246 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:1079 eq",
+   "module_dialogs.py:1092 eq",
+   "module_dialogs.py:1109 gt",
+   "module_dialogs.py:1110 ",
+   "module_dialogs.py:1113 "
+  ]
+ },
+ {
+  "name": "$g_main_ship_party",
+  "ref_count": 12,
+  "writers": [
+   "module_game_menus.py:9892 assign",
+   "module_game_menus.py:10847 assign",
+   "module_game_menus.py:10857 assign",
+   "module_game_menus.py:10878 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:10844 le",
+   "module_game_menus.py:10848 party_set_flags",
+   "module_game_menus.py:10850 party_set_name",
+   "module_game_menus.py:10851 party_set_icon",
+   "module_game_menus.py:10852 party_set_slot"
+  ]
+ },
+ {
+  "name": "$g_mayor_given_political_dialog",
+  "ref_count": 2,
+  "writers": [
+   "module_dialogs.py:22583 val_max"
+  ],
+  "readers": [
+   "module_dialogs.py:22609 ge"
+  ]
+ },
+ {
+  "name": "$g_minister_notification_quest",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:31765 assign",
+   "module_scripts.py:39468 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:3225 eq",
+   "module_scripts.py:39467 eq"
+  ]
+ },
+ {
+  "name": "$g_mission_result",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:4712 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:4723 ",
+   "module_dialogs.py:4768 ge",
+   "module_dialogs.py:4819 lt"
+  ]
+ },
+ {
+  "name": "$g_move_heroes",
+  "ref_count": 17,
+  "writers": [
+   "module_dialogs.py:1566 assign",
+   "module_dialogs.py:13205 assign",
+   "module_game_menus.py:4605 assign",
+   "module_game_menus.py:4842 assign",
+   "module_game_menus.py:4851 assign"
+  ],
+  "readers": [
+   "module_scripts.py:15411 eq",
+   "module_scripts.py:15429 eq",
+   "module_scripts.py:15449 eq",
+   "module_scripts.py:15471 eq",
+   "module_scripts.py:15491 eq"
+  ]
+ },
+ {
+  "name": "$g_mp_coop_king_waves",
+  "ref_count": 10,
+  "writers": [
+   "module_mission_templates.py:13716 assign",
+   "module_mission_templates.py:13828 val_add",
+   "module_mission_templates.py:14022 assign",
+   "module_presentations.py:13533 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13549 ge",
+   "module_mission_templates.py:13551 store_mul",
+   "module_mission_templates.py:13553 store_mul",
+   "module_presentations.py:7091 ge",
+   "module_presentations.py:13532 ge"
+  ]
+ },
+ {
+  "name": "$g_mp_coop_last_king_wave",
+  "ref_count": 8,
+  "writers": [
+   "module_mission_templates.py:13717 assign",
+   "module_mission_templates.py:13827 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13936 eq",
+   "module_mission_templates.py:14017 eq",
+   "module_presentations.py:7089 store_sub",
+   "module_presentations.py:13513 store_sub",
+   "module_scripts.py:48386 store_sub"
+  ]
+ },
+ {
+  "name": "$g_mp_coop_lord_waves",
+  "ref_count": 5,
+  "writers": [
+   "module_mission_templates.py:13715 assign",
+   "module_scripts.py:48484 val_add"
+  ],
+  "readers": [
+   "module_scripts.py:48486 store_mod",
+   "module_scripts.py:48489 gt",
+   "module_scripts.py:48618 gt"
+  ]
+ },
+ {
+  "name": "$g_mt_mode",
+  "ref_count": 56,
+  "writers": [
+   "module_dialogs.py:24632 assign",
+   "module_game_menus.py:5747 assign",
+   "module_game_menus.py:7617 assign",
+   "module_game_menus.py:8848 assign",
+   "module_game_menus.py:8907 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:11825 eq",
+   "module_game_menus.py:11829 eq",
+   "module_game_menus.py:11833 eq",
+   "module_game_menus.py:11877 eq",
+   "module_game_menus.py:11911 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_allow_player_banners",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:1080 assign",
+   "module_scripts.py:2782 assign",
+   "module_scripts.py:10102 assign",
+   "module_scripts.py:10586 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2699 overlay_set_val",
+   "module_scripts.py:2773 eq",
+   "module_scripts.py:11830 multiplayer_send_int_to_player",
+   "module_scripts.py:32811 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_auto_team_balance_limit",
+  "ref_count": 29,
+  "writers": [
+   "module_scripts.py:1074 assign",
+   "module_scripts.py:2701 assign",
+   "module_scripts.py:2707 assign",
+   "module_scripts.py:2708 assign",
+   "module_scripts.py:2717 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:10694 store_mul",
+   "module_mission_templates.py:10698 ge",
+   "module_mission_templates.py:10751 store_mul",
+   "module_mission_templates.py:10757 ge",
+   "module_mission_templates.py:11597 store_mul"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ban_voteable",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1072 assign",
+   "module_scripts.py:2670 assign",
+   "module_scripts.py:10087 assign",
+   "module_scripts.py:10582 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2584 overlay_set_val",
+   "module_presentations.py:7690 eq",
+   "module_presentations.py:7942 eq",
+   "module_scripts.py:2661 eq",
+   "module_scripts.py:9845 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_battle_earnings_multiplier",
+  "ref_count": 17,
+  "writers": [
+   "module_scene_props.py:449 val_mul",
+   "module_scene_props.py:1836 val_mul",
+   "module_scripts.py:1085 assign",
+   "module_scripts.py:2744 assign",
+   "module_scripts.py:2750 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2535 overlay_set_val",
+   "module_scripts.py:9760 multiplayer_send_int_to_player",
+   "module_scripts.py:9812 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_bot_type_1_wanted",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:4958 assign",
+   "module_scripts.py:11976 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3884 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_bot_type_2_wanted",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:4962 assign",
+   "module_scripts.py:11977 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3888 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_bot_type_3_wanted",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:4966 assign",
+   "module_scripts.py:11978 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3892 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_bot_type_4_wanted",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:4970 assign",
+   "module_scripts.py:11979 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3895 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_change_map",
+  "ref_count": 7,
+  "writers": [
+   "module_mission_templates.py:13755 assign",
+   "module_mission_templates.py:13937 assign",
+   "module_mission_templates.py:14059 assign",
+   "module_mission_templates.py:14104 val_sub"
+  ],
+  "readers": [
+   "module_mission_templates.py:14097 gt",
+   "module_mission_templates.py:14100 eq",
+   "module_mission_templates.py:14105 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_difficulty",
+  "ref_count": 16,
+  "writers": [
+   "module_mission_templates.py:13942 store_add",
+   "module_presentations.py:2953 assign",
+   "module_presentations.py:3051 store_add",
+   "module_scripts.py:1090 assign",
+   "module_scripts.py:2926 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13543 eq",
+   "module_mission_templates.py:13935 neq",
+   "module_mission_templates.py:14016 eq",
+   "module_presentations.py:2112 overlay_set_val",
+   "module_scripts.py:9764 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_difficulty_string_i",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13585 ge",
+   "module_presentations.py:13586 str_store_string",
+   "module_scripts.py:10898 store_script_param"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_enable_count_down",
+  "ref_count": 6,
+  "writers": [
+   "module_mission_templates.py:13754 assign",
+   "module_mission_templates.py:13774 assign",
+   "module_mission_templates.py:14106 assign",
+   "module_mission_templates.py:14410 assign",
+   "module_scripts.py:10244 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:14094 gt"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_enemy_respawn_secs",
+  "ref_count": 28,
+  "writers": [
+   "module_mission_templates.py:13775 assign",
+   "module_mission_templates.py:13960 assign",
+   "module_mission_templates.py:14018 val_add",
+   "module_mission_templates.py:14129 val_sub",
+   "module_mission_templates.py:14175 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:13630 le",
+   "module_mission_templates.py:13631 multiplayer_send_3_int_to_player",
+   "module_mission_templates.py:13633 multiplayer_send_3_int_to_player",
+   "module_mission_templates.py:14128 gt",
+   "module_mission_templates.py:14132 gt"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_game_started",
+  "ref_count": 5,
+  "writers": [
+   "module_mission_templates.py:13753 assign",
+   "module_mission_templates.py:13776 assign",
+   "module_mission_templates.py:14407 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13627 gt",
+   "module_mission_templates.py:14380 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_move_prison_cart",
+  "ref_count": 5,
+  "writers": [
+   "module_mission_templates.py:14222 assign",
+   "module_scripts.py:49728 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:14200 gt",
+   "module_mission_templates.py:14203 store_sub",
+   "module_scripts.py:49727 store_mission_timer_a"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_next_wave_start_time",
+  "ref_count": 5,
+  "writers": [
+   "module_mission_templates.py:14175 val_add",
+   "module_scripts.py:10257 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:14174 store_mission_timer_a",
+   "module_presentations.py:13508 store_sub",
+   "module_scripts.py:10256 store_mission_timer_a"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_spawn_alive_player_squad_and_minus_one_first_spawn_slots_and_minus_one_first_spawn_slots",
+  "ref_count": 6,
+  "writers": [
+   "module_mission_templates.py:13748 assign",
+   "module_mission_templates.py:14343 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:14286 eq",
+   "module_mission_templates.py:14346 eq",
+   "module_scripts.py:49881 store_script_param",
+   "module_scripts.py:49889 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_spawn_player_and_squad_counter",
+  "ref_count": 6,
+  "writers": [
+   "module_mission_templates.py:13747 assign",
+   "module_mission_templates.py:14310 val_sub",
+   "module_scripts.py:49900 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:14288 le",
+   "module_mission_templates.py:14309 gt",
+   "module_mission_templates.py:14312 lt"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_spawn_prison_cart_counter",
+  "ref_count": 6,
+  "writers": [
+   "module_mission_templates.py:13746 assign",
+   "module_mission_templates.py:14290 assign",
+   "module_mission_templates.py:14296 val_sub"
+  ],
+  "readers": [
+   "module_mission_templates.py:14289 eq",
+   "module_mission_templates.py:14295 gt",
+   "module_mission_templates.py:14299 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_victory_overlay",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13593 create_text_overlay",
+   "module_presentations.py:13594 overlay_set_color",
+   "module_presentations.py:13597 overlay_set_position",
+   "module_presentations.py:13600 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_victory_subtitle_overlay",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13602 create_text_overlay",
+   "module_presentations.py:13603 overlay_set_color",
+   "module_presentations.py:13606 overlay_set_position",
+   "module_presentations.py:13609 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ccoop_wave_no",
+  "ref_count": 24,
+  "writers": [
+   "module_mission_templates.py:13752 assign",
+   "module_mission_templates.py:13827 assign",
+   "module_mission_templates.py:14147 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:13631 multiplayer_send_3_int_to_player",
+   "module_mission_templates.py:13633 multiplayer_send_3_int_to_player",
+   "module_mission_templates.py:13936 eq",
+   "module_mission_templates.py:14017 eq",
+   "module_mission_templates.py:14169 multiplayer_send_3_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_changing_game_type_allowed",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:10426 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2066 eq",
+   "module_scripts.py:1056 server_get_changing_game_type_allowed",
+   "module_scripts.py:9382 server_get_changing_game_type_allowed",
+   "module_scripts.py:9383 ",
+   "module_scripts.py:9778 server_get_changing_game_type_allowed"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_disallow_ranged_weapons",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1082 assign",
+   "module_scripts.py:2913 assign",
+   "module_scripts.py:10167 assign",
+   "module_scripts.py:10594 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2713 overlay_set_val",
+   "module_scripts.py:2904 eq",
+   "module_scripts.py:9306 eq",
+   "module_scripts.py:11832 multiplayer_send_int_to_player",
+   "module_scripts.py:12502 "
+  ]
+ },
+ {
+  "name": "$g_multiplayer_duel_start_counter_overlay",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:13039 assign"
+  ],
+  "readers": [
+   "module_presentations.py:13043 create_text_overlay",
+   "module_presentations.py:13044 overlay_set_color",
+   "module_presentations.py:13047 overlay_set_position",
+   "module_presentations.py:13050 overlay_set_size",
+   "module_presentations.py:13056 ge"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_duel_start_time",
+  "ref_count": 2,
+  "writers": [
+   "module_scripts.py:10849 assign"
+  ],
+  "readers": [
+   "module_presentations.py:13058 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_factions_list_action_type",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:8206 assign",
+   "module_presentations.py:8254 assign",
+   "module_presentations.py:8301 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8248 eq",
+   "module_presentations.py:8264 ",
+   "module_presentations.py:8287 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_factions_voteable",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1069 assign",
+   "module_scripts.py:2589 assign",
+   "module_scripts.py:10042 assign",
+   "module_scripts.py:10570 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2612 overlay_set_val",
+   "module_presentations.py:7687 ",
+   "module_presentations.py:7918 eq",
+   "module_scripts.py:2580 eq",
+   "module_scripts.py:9866 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_force_default_armor",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:1081 assign",
+   "module_scripts.py:2804 assign",
+   "module_scripts.py:10112 assign",
+   "module_scripts.py:10590 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2727 overlay_set_val",
+   "module_scripts.py:2795 eq",
+   "module_scripts.py:11831 multiplayer_send_int_to_player",
+   "module_scripts.py:13738 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_game_max_minutes",
+  "ref_count": 15,
+  "writers": [
+   "module_scripts.py:1052 assign",
+   "module_scripts.py:2844 assign",
+   "module_scripts.py:2850 assign",
+   "module_scripts.py:2851 assign",
+   "module_scripts.py:9572 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:575 store_mul",
+   "module_mission_templates.py:588 store_mul",
+   "module_mission_templates.py:8148 store_mul",
+   "module_mission_templates.py:15963 store_mul",
+   "module_presentations.py:2356 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_game_max_points",
+  "ref_count": 15,
+  "writers": [
+   "module_scripts.py:1053 assign",
+   "module_scripts.py:2858 assign",
+   "module_scripts.py:2864 assign",
+   "module_scripts.py:2865 assign",
+   "module_scripts.py:9612 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:598 ",
+   "module_mission_templates.py:599 ge",
+   "module_mission_templates.py:8562 store_mul",
+   "module_mission_templates.py:8583 team_set_score",
+   "module_mission_templates.py:8584 team_set_score"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_game_max_seconds",
+  "ref_count": 2,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:3068 store_mul",
+   "module_presentations.py:3069 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_game_type",
+  "ref_count": 255,
+  "writers": [
+   "module_mission_templates.py:7921 assign",
+   "module_mission_templates.py:8276 assign",
+   "module_mission_templates.py:8559 assign",
+   "module_mission_templates.py:9599 assign",
+   "module_mission_templates.py:10287 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:354 ",
+   "module_mission_templates.py:355 ",
+   "module_mission_templates.py:356 eq",
+   "module_mission_templates.py:387 ",
+   "module_mission_templates.py:388 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_initial_gold_multiplier",
+  "ref_count": 16,
+  "writers": [
+   "module_scripts.py:1084 assign",
+   "module_scripts.py:2730 assign",
+   "module_scripts.py:2736 assign",
+   "module_scripts.py:2737 assign",
+   "module_scripts.py:8170 val_mul"
+  ],
+  "readers": [
+   "module_mission_templates.py:10875 store_mul",
+   "module_mission_templates.py:12125 store_mul",
+   "module_mission_templates.py:13197 store_mul",
+   "module_presentations.py:2522 overlay_set_val",
+   "module_scripts.py:5708 store_mul"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_is_game_type_captain",
+  "ref_count": 20,
+  "writers": [
+   "module_scripts.py:1089 assign",
+   "module_scripts.py:49820 assign",
+   "module_scripts.py:49822 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1911 eq",
+   "module_presentations.py:2797 eq",
+   "module_presentations.py:2871 eq",
+   "module_presentations.py:3517 eq",
+   "module_presentations.py:3781 neq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_kick_voteable",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1071 assign",
+   "module_scripts.py:2643 assign",
+   "module_scripts.py:10072 assign",
+   "module_scripts.py:10578 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2570 overlay_set_val",
+   "module_presentations.py:7689 ",
+   "module_presentations.py:7934 eq",
+   "module_scripts.py:2634 eq",
+   "module_scripts.py:9838 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_last_duel_start_counter_value",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:13040 assign",
+   "module_presentations.py:13065 assign"
+  ],
+  "readers": [
+   "module_presentations.py:13064 neq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_last_respawn_counter_value",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:6224 assign",
+   "module_presentations.py:6279 assign",
+   "module_presentations.py:13471 assign"
+  ],
+  "readers": [
+   "module_presentations.py:6278 neq"
+  ]
+ }
+]

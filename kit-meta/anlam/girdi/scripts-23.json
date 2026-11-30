@@ -1,0 +1,219 @@
+[
+ {
+  "name": "refresh_center_stables",
+  "lines": [
+   48276,
+   49000
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_ccoop_get_alive_enemy_count",
+   "multiplayer_ccoop_send_troop_data_to_client",
+   "multiplayer_ccoop_spawn_wave",
+   "multiplayer_get_item_value_for_troop",
+   "troop_add_gold"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "multiplayer_server_play_sound_at_position",
+  "lines": [
+   49001,
+   49362
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "mp_get_player_alive_troop_count",
+   "mp_spawn_coop_companion",
+   "multiplayer_get_bots_count"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "team_get_attack_readying_ranged_agent_percentage",
+  "lines": [
+   49363,
+   49406
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "multiplayer_get_requested_squad_count",
+  "lines": [
+   49407,
+   49424
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "multiplayer_update_cost_labels",
+  "lines": [
+   49425,
+   49591
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_calculate_cur_selected_items_cost",
+   "multiplayer_ccoop_set_prison_cart_visibility"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_multiplayer",
+  "lines": [
+   49592,
+   49657
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "mp_set_player_troop_id",
+  "lines": [
+   49658,
+   49679
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_clear_player_selected_items",
+   "multiplayer_set_default_item_selections_for_troop"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "mp_set_player_team_no",
+  "lines": [
+   49680,
+   49815
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "mp_set_player_troop_id",
+   "multiplayer_buy_agent_equipment",
+   "multiplayer_find_spawn_point",
+   "multiplayer_get_bots_count",
+   "multiplayer_get_spawn_point_close_to_bots",
+   "multiplayer_spawn_player_bot_squad_at_point"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "multiplayer_set_g_multiplayer_is_game_type_captain",
+  "lines": [
+   49816,
+   49829
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "cf_multiplayer_can_buy_squad",
+  "lines": [
+   49830,
+   50366
+  ],
+  "params_max": 5,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_calculate_cur_selected_items_cost",
+   "multiplayer_get_item_value_for_troop",
+   "multiplayer_get_previous_item_for_item_and_troop",
+   "multiplayer_get_troop_class"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "coop_generate_item_drop",
+  "lines": [
+   50367,
+   50383
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "coop_drop_item",
+  "lines": [
+   50384,
+   50400
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "cf_coop_give_item_to_assigned_group_member",
+  "lines": [
+   50401,
+   50590
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ }
+]
