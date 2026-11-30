@@ -536,6 +536,8 @@ impl<'a> Ctx<'a> {
     /// The slot of a field (CORE-v0 §4): its number in `slots.lock` if it has one, otherwise one above
     /// every `slot_<kind>_*` constant of the atlas and every number the lock already holds.
     pub fn slot_for(&mut self, kind: &str, name: &str) -> i64 {
+        // a town, castle or village is a party: one numbering for all their fields (`slots.lock` `[party]`)
+        let kind = slot_space(kind);
         let key = (kind.to_owned(), name.to_owned());
         if let Some(slot) = self.slots.get(&key) {
             return *slot;
@@ -562,6 +564,7 @@ impl<'a> Ctx<'a> {
     /// number, so a block never moves: it may grow only into slots nobody else holds, and a smaller list keeps
     /// its whole block reserved.
     fn list_block(&mut self, kind: &str, name: &str, len: i64, span: Span) -> Result<i64, Error> {
+        let kind = slot_space(kind);
         let end_name = format!("{name}_end");
         if let (Some(base), Some(end)) = (self.lock.get(kind, name), self.lock.get(kind, &end_name)) {
             if base + len > end {
@@ -810,6 +813,7 @@ impl<'a> Ctx<'a> {
             }
             None => {
                 self.list_holder(decl.span)?;
+                self.lock_appended("troops", LIST_STORE);
                 let key = (self.feature.clone(), decl.name.text.clone());
                 if self.global_lists.contains_key(&key) || self.globals.contains_key(&key) {
                     return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
@@ -828,17 +832,14 @@ impl<'a> Ctx<'a> {
         Ok(())
     }
 
-    /// The object that holds feature lists: the kit's first troop (every module has one; its slots above the
-    /// kit's `slot_troop_*` are free). The modder never sees it.
+    /// The object that holds feature lists: a hidden troop of the mod's own (`trp_uwstore`, appended like a text
+    /// variable's troop), so no list ever writes into a slot the kit uses on its own troops (A0.3; the kit's first
+    /// troop is the player, whose slots hold Native data). The modder never sees it.
     fn list_holder(&self, span: Span) -> Result<Arg, Error> {
-        self.atlas
-            .tables
-            .iter()
-            .find(|(name, table)| table.ref_tag.is_some() && singular(name) == "troop")
-            .and_then(|(_, table)| table.entries.first())
-            .and_then(|entry| entry.id.clone())
-            .map(Arg::Name)
-            .ok_or_else(|| self.error(span, "a list needs the kit's troops table (its first troop holds the list)"))
+        if !self.atlas.tables.iter().any(|(name, table)| table.ref_tag.is_some() && singular(name) == "troop") {
+            return Err(self.error(span, "a list needs the kit's troops table (a hidden troop holds the list)"));
+        }
+        Ok(Arg::Name(format!("trp_{LIST_STORE}")))
     }
 
     /// The list a path names, with its slot kind and the object holding it: `cells` / `other.cells` (a feature
@@ -1144,7 +1145,8 @@ impl<'a> Ctx<'a> {
         for (kind, name, slot) in self.lock.fields() {
             if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
                 appended.push((table.to_owned(), slot, name.to_owned()));
-                let text = self.texts.values().any(|troop| troop.strip_prefix("trp_") == Some(name));
+                let text = self.texts.values().any(|troop| troop.strip_prefix("trp_") == Some(name))
+                    || (table == "troops" && name == LIST_STORE && !self.global_lists.is_empty());
                 let record = self.new_records.iter().chain(&lowered.new_records).any(|r| r.table == table && r.id == name);
                 if !text && !record {
                     lowered.warnings.push(Error {
@@ -1245,15 +1247,56 @@ impl<'a> Ctx<'a> {
     }
 
     /// One above the highest `slot_<kind>_*` constant of the atlas.
+    /// The highest slot the kit uses on objects of `kind`, read from the kit's data (A0): every `slot_<family>_*`
+    /// constant of the kind's slot space (a town, castle or village is a party: `slot_town_*`, `slot_center_*`, …),
+    /// and every range the kit starts with a `slot_<family>_…_begin` constant, up to its `_end` constant or its length:
+    /// a `num_<things>` constant of the kit (`num_trade_goods`) or the size of a kit table whose plural name the range
+    /// names (`…_with_factions_begin`: one slot per faction). `slot_troop_relations_begin` names no table (one slot per
+    /// hero, only on heroes) and is not counted: a `var troop.x` on a lord may still meet it (A0.3 follow-up).
     fn highest_slot(&self, kind: &str) -> i64 {
-        let prefix = format!("slot_{kind}_");
-        self.atlas
+        let families = slot_families(slot_space(kind));
+        let in_family = |name: &str| families.iter().any(|family| name.starts_with(&format!("slot_{family}_")));
+        let constant = |name: &str| {
+            self.atlas.constants.iter().find(|c| c.name == name).and_then(|c| c.value.as_i64())
+        };
+        let mut top = self
+            .atlas
             .constants
             .iter()
-            .filter(|constant| constant.name.starts_with(&prefix))
-            .filter_map(|constant| constant.value.as_i64())
+            .filter(|c| in_family(&c.name))
+            .filter_map(|c| c.value.as_i64())
             .max()
-            .unwrap_or(-1)
+            .unwrap_or(-1);
+        for range in self.atlas.ranges.iter().filter(|r| in_family(&r.name)) {
+            let (Some(stem), Some(begin)) = (range.name.strip_suffix("_begin"), range.value.as_i64()) else {
+                continue;
+            };
+            if constant(&format!("{stem}_end")).is_some() {
+                continue; // its `_end` is a constant of the family, counted above
+            }
+            let counted = self
+                .atlas
+                .constants
+                .iter()
+                .filter_map(|c| {
+                    let things = c.name.strip_prefix("num_")?;
+                    let thing = things.strip_suffix('s').unwrap_or(things);
+                    (thing.len() > 3 && stem.contains(thing)).then(|| c.value.as_i64()).flatten()
+                })
+                .max()
+                .or_else(|| {
+                    self.atlas
+                        .tables
+                        .iter()
+                        .filter(|(table, _)| stem.contains(table.as_str()))
+                        .map(|(_, table)| table.entries.len() as i64)
+                        .max()
+                });
+            if let Some(len) = counted {
+                top = top.max(begin + len);
+            }
+        }
+        top
     }
 
     /// A range bound: a number, or a constant that is one.
@@ -1446,8 +1489,9 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: decl.span.line,
                                 message: format!(
-                                    "field '{}.{}' has slot {slot} in slots.lock, but the kit now uses slot_{}_* up to {native_top}; \
-                                     the kit changed under this project (old saves would mix the two values)",
+                                    "field '{}.{}' has slot {slot} in slots.lock, but the kit uses slots up to {native_top} on every {} \
+                                     (its slot_* constants and ranges): this field shares a slot with Native's data. Delete its line \
+                                     from slots.lock to give it a free number (old saves lose this field's value)",
                                     kind.text, decl.name.text, kind.text
                                 ),
                             });
@@ -3923,6 +3967,26 @@ const POSITION_KIND: &str = "position";
 
 /// The `slots.lock` tables (`[new_<table>]`) that number the records the build appends to a kit table.
 const APPENDED_LOCK: &str = "new_";
+
+/// The hidden troop (without `trp_`) that holds every feature list (`list_holder`).
+const LIST_STORE: &str = "uwstore";
+
+/// The numbering a field of `kind` shares: a town, castle or village is a party (one slot array per party).
+fn slot_space(kind: &str) -> &str {
+    match kind {
+        "town" | "castle" | "village" => "party",
+        other => other,
+    }
+}
+
+/// The kit's slot constant families (`slot_<family>_*`) that live on objects of a slot space.
+fn slot_families(space: &str) -> Vec<&str> {
+    match space {
+        "party" => vec!["party", "town", "center", "village", "castle", "cattle"],
+        "troop" => vec!["troop", "lady", "lord"],
+        other => vec![other],
+    }
+}
 
 /// The troop id (without `trp_`) holding the text variable locked as `<feature>_<name>`.
 fn text_record(lock_name: &str) -> String {

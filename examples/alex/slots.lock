@@ -12,11 +12,12 @@ cuttable_tree = 0
 
 [new_troops]
 river_guard = 2
+uwstore = 3
 uwtext_notes_log = 1
 uwtext_notes_title = 0
 
 [party]
-mill = 250
+mill = 535
 
 [troop]
 uwlist_calc_keys = 173

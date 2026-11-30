@@ -56,8 +56,10 @@ pub fn atlas() -> Atlas {
   "schema": 1,
   "ops": [{}],
   "hooks": ["game_start"],
-  "ranges": [],
+  "ranges": [{{"name": "slot_town_trade_good_prices_begin", "value": 250, "line": null}}],
   "constants": [
+    {{"name": "slot_town_trade_good_prices_begin", "value": 250, "module": "module_constants.py", "line": null}},
+    {{"name": "num_trade_goods", "value": 34, "module": "module_constants.py", "line": null}},
     {{"name": "slot_troop_occupation", "value": 2, "module": "module_constants.py", "line": null}},
     {{"name": "slto_kingdom_hero", "value": 2, "module": "module_constants.py", "line": null}},
     {{"name": "slot_agent_health", "value": 3, "module": "module_constants.py", "line": null}},

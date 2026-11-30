@@ -20,7 +20,8 @@ fn ops_named<'a>(ops: &'a [Op], name: &str) -> Vec<&'a Op> {
 }
 
 fn holder() -> Arg {
-    Arg::Name("trp_player".to_owned()) // the test atlas's first troop
+    // a hidden troop of the mod's own (A0.3): the kit's first troop is the player, whose slots hold Native data
+    Arg::Name("trp_uwstore".to_owned())
 }
 
 #[test]
@@ -153,4 +154,30 @@ fn an_elements_property_is_set_through_the_element() {
     assert_eq!(set.args[0], uw_core::Arg::Local(":_uw_element".into()), "{load:?}");
     let err = common::lower_err(&[("a", "var nums: list[3]\nfn f() {\n  nums[0].position = (0.5, 0.5)\n}\n")]);
     assert!(err.contains("give the list a kind"), "{err}");
+}
+
+#[test]
+fn feature_lists_live_on_a_hidden_troop_appended_once() {
+    let lowered = lower_ok(&[("s", "var a: list[4]
+var b: list[2]
+fn f() {
+  a[1] = 1
+  b[0] = 2
+}
+")]);
+    let hidden: Vec<_> = lowered.appended.iter().filter(|(table, id)| table == "troops" && id == "uwstore").collect();
+    assert_eq!(hidden.len(), 1, "one store troop for every list: {:?}", lowered.appended);
+    assert!(!ops_named(script(&lowered, "f"), "troop_set_slot").iter().any(|op| op.args[0] == Arg::Name("trp_player".into())));
+}
+
+#[test]
+fn a_party_field_goes_above_the_kits_town_ranges_and_towns_share_the_party_numbering() {
+    // A0: a town is a party, and the kit keeps a town's trade good prices in slots 250.. (num_trade_goods of them);
+    // a field at 250 read Native's prices (the flagship mod's rumours, the alex mill).
+    let lowered = lower_ok(&[("s", "var party.rumor\nvar town.favor\nfn f() {\n}\n")]);
+    let lock = &lowered.slot_lock;
+    let rumor = lock.get("party", "rumor").expect("rumor");
+    let favor = lock.get("party", "favor").expect("a town field is numbered with the party fields");
+    assert!(rumor > 250 + 34 && favor > 250 + 34, "above the kit's range: {rumor}, {favor}");
+    assert_ne!(rumor, favor);
 }

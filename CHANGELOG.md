@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix (A0, saves): object fields could take slot numbers Native already uses. A town is a party, and the kit keeps a town's trade good prices in slots 250–283 and its productions in 500–533; a `var party.x` got 250 and read Native's prices (the flagship mod's rumours all said "sickness"; the alex mill). The kit's top slot per object is now read from its data: every `slot_*` family of the object (party, town, center, village, castle, cattle; troop, lady, lord) and every `…_begin` range up to its `_end` or its length (`num_trade_goods`, or the size of the table it names). Town, castle and village fields share the party numbering. A field locked below the kit's top is an error that says to delete its `slots.lock` line.
+- Fix (A0.3): feature lists lived in the slots of the kit's first troop, the player; they now live on a hidden troop of the mod's own (`trp_uwstore`). Old saves of a mod with lists lose the lists' values once.
+
 - Fix (found in the flagship mod's first play test): an early `return` inside an `if` or a `for` did not stop the function; the statements after it ran too (`company.pay` paid and then answered "not paid"; a dice bet with an empty purse was still played). `return` now sets a flag and every later statement, and every later turn of a loop, runs only while it is clear. A `return` that ends the function is unchanged.
 - Fix: a kit getter compared with a kit thing (`game.current_scene == scene.town_6_center`) compared the value in thousandths with the thing's id and never held; a comparison with an object now takes both sides as the engine holds them.
 - Fix: a text given to a function (`add_button(0, "Pay")`) arrived as a number and showed an unrelated game text; it is now a compile error that says how to write it.

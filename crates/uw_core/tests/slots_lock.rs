@@ -75,5 +75,5 @@ fn a_kit_that_now_uses_a_locked_slot_is_an_error() {
     let first = build("var agent.stamina = 100\n", &atlas(5), &SlotLock::new());
     let file = parse("fields", "features/fields.uw", "var agent.stamina = 100\n").unwrap();
     let errors = lower_locked(&[file], &atlas(6), &data(), &first.slot_lock).expect_err("slot 6 is the kit's now");
-    assert!(errors.iter().any(|e| e.message.contains("kit now uses")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.message.contains("shares a slot with Native")), "{errors:?}");
 }

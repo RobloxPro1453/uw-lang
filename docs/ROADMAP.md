@@ -136,9 +136,9 @@ K1 tavanı = `trp_heroes_end` (E3/3 D2), asker sayısı DEĞİL (6'nın "max(kit
       tür → dolu slot aralıkları = adlı `slot_<tür>_*` sabitleri ∪ her `<begin> + ofset` dizisi (`store_add/val_add … slot_*_begin`, ofset aralığı kitten:
       eşya → `trade_goods_begin..end`, asker → `..heroes_end`, faction → `kingdoms_begin..end`); town/center/village = party. Elle düzenlenmez.
       Test: `crates/uw_core/tests/slot_bases.rs` (party için taban ≥ `slot_town_trade_good_productions_begin (500) + mal sayısı`; troop için ≥ 463; dosya iki kez üretilince bayt aynı).
-- [ ] **A0.2 `highest_slot` veriden.** `crates/uw_core/src/lower/mod.rs:1225` `slot_bases.toml` okur, önek sayımı silinir (`E3/6` 7 §2A #6-7). `above_kit` (`:538`) yeni tabanla.
+- [x] **A0.2 `highest_slot` veriden.** *(2026-11-30, amiral gemisi oyun testi: Rust'ta atlas verisinden: slot aileleri + `_begin` aralıkları `_end`/`num_*`/tablo boyuyla; town/castle/village = party numaralaması. A0.1 tarayıcısına gerek kalmadı; `slot_troop_relations_begin` hâlâ sayılmıyor.)* `crates/uw_core/src/lower/mod.rs:1225` `slot_bases.toml` okur, önek sayımı silinir (`E3/6` 7 §2A #6-7). `above_kit` (`:538`) yeni tabanla.
       Test: `crates/uw_core/tests/slots_lock.rs` genişler ("party alanı 250'ye düşmez", "troop alanı < 464'e düşmez").
-- [ ] **A0.3 Depo (`uwstore_<n>`).** `lower/mod.rs:793-824` (`list_holder` = kitin ilk askeri `trp_player`) kalkar; listeler `[new_troops] uwstore_<n>` gizli askerinde
+- [x] **A0.3 Depo (`uwstore_<n>`).** *(2026-11-30: özellik listeleri gizli `trp_uwstore`'da; nesne listeleri ve `var troop.x` hâlâ nesnenin kendisinde.)* `lower/mod.rs:793-824` (`list_holder` = kitin ilk askeri `trp_player`) kalkar; listeler `[new_troops] uwstore_<n>` gizli askerinde
       (`tf_hero|tf_inactive`, kitin `temp_array_*` kalıbı `module_troops.py:1788-1791`), sütun düzeni, slot 0'dan; depo başına sütun sınırı derleyici sabiti (ön değer 256;
       Deney 13 büyüğünü kanıtlarsa artar), dolunca yeni depo askeri. Mevcut `uwtext_*` (`:3846`) aynı şemaya. Test: `crates/uw_core/tests/lists.rs` (indeks taşması, çok liste),
       altın test `list_store` (üretilen `module_troops.py` + `troop_set_slot` hedefi `trp_uwstore_0`).
