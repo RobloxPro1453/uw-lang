@@ -197,6 +197,14 @@ class Dialogs(unittest.TestCase):
         self.assertIs(out[2], self.dialogs[1])
         self.assertIs(out[3], self.dialogs[2])
 
+    def test_a_state_of_the_mod_goes_at_the_end(self):
+        lead = [[None, "start", [], "Tell me of the roads.", "uw_roads", []]]
+        out = uw.insert_before_state(self.dialogs, "start", lead)
+        lines = [[None, "uw_roads", [], "Bandits by the river.", "close_window", []]]
+        out2 = uw.insert_before_state(out, "uw_roads", lines)
+        self.assertEqual(out2[-1], lines[0])
+        self.assertEqual(out2[:-1], out)
+
     def test_a_state_native_never_plays_is_an_error(self):
         self.assertRaises(uw.UwRuntimeError, uw.insert_before_state, self.dialogs, "uw_none_0", [[]])
 

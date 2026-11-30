@@ -40,7 +40,7 @@ const SHEET_ROWS = 6         // one body row per rank (the list below is written
 const BAR_SPAN = 0.66        // a sheet bar's width across the screen (screen units: x 0..1)
 const BAR_HEIGHT = 1.25      // and its height, in the plane's units (std/ui.uw draws 50 units a screen unit)
 const PLANE_UNITS = 50       // std/ui.uw's `mesh_white_plane`: 50 units a screen unit
-const NOTE_SPAN = 6          // seconds a note stays in the lower right corner
+const NOTE_SPAN = 6 seconds          // seconds a note stays in the lower right corner
 const PAY_MORALE = 6         // morale a paid wage day buys (cheap next to a lost battle)
 const AFIELD_PER_MINUTE = 60 // afield counts seconds; the sheet shows whole minutes
 
@@ -354,7 +354,7 @@ on key.pressed(numpad_0) {
         hud_note = "Colours raised: renown and morale are on show"
     }
     display.message("{hud_note}")
-    after NOTE_SPAN seconds as hud_note_off {
+    after NOTE_SPAN as hud_note_off {
         hud_note = " "                        // nothing to say again
     }
 }
@@ -388,7 +388,7 @@ menu hud_pay_chest {
 // One option in the kit's camp menu (the chest itself is our own menu, above).
 extend menu.camp {
     option hud_open_chest "Open the pay chest" {
-        hud_pay_chest.start()
+        hud_pay_chest.jump()
     }
 }
 

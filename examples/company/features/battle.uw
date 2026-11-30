@@ -101,7 +101,7 @@ fn near_player(a: agent) {
 // One ally answers the cry: a spring in his step and a little wind back in his lungs.
 fn rally(a: agent) {
     a.speed_modifier = CRY_SPEED
-    a.hit_points += CRY_HP
+    a.hit_points = a.hit_points + CRY_HP
     a.bat_boost_until = mission.time + CRY_SECONDS
 }
 

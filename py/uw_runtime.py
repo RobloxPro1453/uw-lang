@@ -196,7 +196,7 @@ def _never_displays(entry):
     if not isinstance(block, list) or not block:
         return False
     last = block[-1]
-    return len(last) == 3 and last[1] == 1 and last[2] == 0
+    return isinstance(last, (tuple, list)) and len(last) == 3 and last[1] == 1 and last[2] == 0
 
 
 def insert_before_state(lst, state, entries):
@@ -209,7 +209,13 @@ def insert_before_state(lst, state, entries):
             at = i
             break
     if at is None:
-        raise UwRuntimeError("no dialog line starts at state %r" % (state,))
+        # A state of the mod's own: no Native line plays it, but a line already in the table leads to it
+        # (field 4, the next state). Its lines go at the end, in the order written. A state nothing plays
+        # and nothing leads to stays an error (a misspelled state would otherwise be silently dead).
+        if any(len(entry) > 4 and entry[4] == state for entry in lst):
+            return list(lst) + copy.deepcopy(list(entries))
+        raise UwRuntimeError("no dialog line starts at or leads to state %r (a line leading to a new state "
+                             "must come before the lines of that state)" % (state,))
     return insert_before(lst, at, entries)
 
 

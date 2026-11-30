@@ -347,7 +347,7 @@ on mission.before_mission_start {
 
 ui.bar sty_rank_bar {
     value    = company.rank()
-    max      = company.MAX_RANK
+    max      = 5
     position = top_right
     size     = (180, 12)
     color    = #C8A34A
@@ -436,7 +436,7 @@ fn show_journal() {
     }
 
     let foot = journal_foot
-    foot.text = "Renown {company.renown}   morale {company.morale}   rank {company.rank()}/{company.MAX_RANK}   day {company.day}"
+    foot.text = "Renown {company.renown}   morale {company.morale}   rank {company.rank()}/{5}   day {company.day}"
 }
 
 screen sty_journal {

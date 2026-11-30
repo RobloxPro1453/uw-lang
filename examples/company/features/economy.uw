@@ -125,7 +125,12 @@ fn desert(n) {
     let i = deserter_stack()
     if i >= 0 {
         let t = player.stack_get_troop_id(i)
-        let gone = party.main_party.remove_members(t, n)
+        let have = player.stack_get_size(i)
+        let gone = n
+        if gone > have {
+            gone = have
+        }
+        party.main_party.remove_members(t, gone)
         deserters += gone
         if gone > 0 {
             display.message("{gone} men have had enough and walk off to the next town.")
