@@ -8,67 +8,61 @@
 
 1. Warband launcher'ında **alex** modunu seç (29 Kasım gecesi 5. kez kuruldu).
 2. **Yeni oyun** aç. Eski, önemli bir kaydını kullanma: bugünkü derleyicide kaydı bozabilen bilinen bir hata var
-    (yol haritasının ilk kod durağı A0'da düzelecek; değirmen de bu hatadan, aşağıda).
+     (yol haritasının ilk kod durağı A0'da düzelecek; değirmen de bu hatadan, aşağıda).
 3. Karakter yaratma ekranı ve yüz editörü yine çıkacak; bu biliniyor (aşağıda "Henüz düzelmeyenler" 1). Geç ve oyuna gir.
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Şu an denenecek: Free Company, 2. tur (30 Kasım akşam)
+## Şu an denenecek bir şey yok (Free Company 2. tur bitti, 30 Kasım gece)
 
-İlk turdaki bulgular düzeldi; dördü derleyicinin kendi hatasıydı (aşağıda "1. turda bulunanlar"). **Yeni oyun** aç
-(eski kaydı kullanma: alan numaraları değişti). Her maddenin altına ne gördüğünü yaz.
-
-1. Praven'in sokağında önünde birkaç adım ileride bir masa var mı? Yürüyüp **F**'ye bas: bölüğün ekranı açılıyor mu?
-   **Sonuç:**
-2. Sokakta **K**'ye bas. Açılan ekran oyunun parşömen kâğıdı gibi mi, düğme yazıları doğru mu ("Company sheet",
-   "Pay ledger" …), alttaki yazılar üst üste biniyor mu?
-   **Sonuç:**
-3. Her düğmeyi bir kez dene (ekran kapanır, K ile yeniden aç). Hangisi açılmadı ya da garip göründü?
-   **Sonuç:**
-4. Sol üstte bölük yazısı, ün ve moral çubukları: üst üste binen ya da kesilen yazı var mı?
-   **Sonuç:**
-5. Zar oyunu: paran yetmeyen bir bahse bas (ör. 100 denarın yokken). Oyun oynanmamalı, "yetmiyor" demeli.
-   **Sonuç:**
-6. Kamp menüsünde ziyafet ver: yalnız bir mesaj çıkmalı (ya "verildi" ya "para yetmiyor", ikisi birden değil).
-   **Sonuç:**
-7. Şehirde sözleşme panosundan bir iş al. Görev günlüğünde (Q, Notlar) işin ne olduğu, ödülü ve süresi yazıyor mu?
-   İş bitince görev günlükten kalkıyor mu?
-   **Sonuç:**
-8. Şehir menüsünde "Ask what they say on the roads": söylenti ekranı açılıyor mu? Şehirlerin hepsi aynı mı yazıyor?
-   **Sonuç:**
-9. Bir savaşta düşman varken K → "Battle cry": ne oldu? Bir dakika sonra yeniden basınca?
-   **Sonuç:**
-10. Kendi menülerimizden "geri" seçenekleri (ör. kampta almanak → "Close the book") seni kampa/şehre geri getiriyor mu,
-    yoksa haritaya mı atıyor?
-    **Sonuç:**
-
-**1. turda bulunanlar (düzeldi):** düğmelerdeki anlamsız Türkçe yazılar (fonksiyona yazı verilmesi, derleyici),
-masanın çıkmaması (sahne karşılaştırması, derleyici), zarda/ziyafette çift mesaj ve nara hiç hazır olmaması (erken
-`return` fonksiyonu durdurmuyordu, derleyici), bütün şehirlerin "sickness" yazması (alan numarası Native'in fiyat
-slotuna düşüyordu, derleyici A0), boş görev notu, kapanmayan görev, menüyü kapatan söylenti seçeneği, üst üste binen
-HUD ve düz gri ekranlar (mod kodu).
+Düzelmesi gerekenler aşağıda "Free Company: 2. turun bulguları". Haftalık kota yenilenince ele alınacak.
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
+
+### Free Company: 2. turun bulguları (30 Kasım gece; sırası düzeltme önceliği)
+
+Çalışanlar: Praven'deki masa çıktı; sol üstteki bölük yazısı ve çubuklar artık temiz; merkez ekran ve sayfalar parşömen.
+
+1. **X'e basınca ekran kapanmıyor:** yazılar gidiyor, boş parşömen ekranda kalıyor. Merkez ekrandan bir düğmeyle başka bir
+   ekrana geçince (ör. "Run the training course") de boş parşömen kalıyor. [makro olabilir: arka planı kayıtta olan bir
+   ekran `presentation.duration = 0` ile kapanınca ya da hemen arkasından başka ekran açılınca; önce kitteki Native
+   ekranlarının kapanışıyla karşılaştırılacak]
+2. **Alt ekranlarda "Close" yerine "Return":** defter, sayfa, günlük vb. kapanınca bölük ekranına (merkez) dönmeli, oyuna
+   değil. [mikro, mod]
+3. **Merkez ekranın alt yazısı** "Show or hide the banner" düğmesinin üstüne biniyor. [mikro, mod]
+4. **Savaş narası menüden olmaz:** savaşta bir tuşa (oyunun kendi tuşlarıyla çakışmayan) ya da savaşa özgü bir yola
+   bağlanmalı. [mikro, mod tasarımı]
+5. **Eğitim parkuru şehirde saçma:** bayraklar düz ileriye konuyor, binaların içine giriyor; dar sokakta koşacak yer yok.
+   Parkur yalnız açık alanda (savaş alanı, eğitim sahası ya da kendi sahnesi) olmalı ya da yer seçimi akıllı olmalı.
+   [mikro, mod tasarımı]
+6. **Handa önümüze bir şey çıktı:** büyük gri bir ocak/fırın. Büyük olasılıkla zar ekranını açınca yakılan kamp ateşi
+   (`cmp_campfire`, kitin ocak modelinin kopyası) handa da yakıldı. Ateş yalnız açık alanda ve doğru modelle olmalı.
+   [mikro, mod]
+7. **Eğitim süresi handa da sayıyor** ("Gates 0 of 5 … Time left 3 s"): parkur başka sahneye taşınmamalı / sahne
+   değişince iptal edilmeli. [mikro, mod]
+8. **Kafa (portre) boyutları küçük** ve ayarlanamıyor (günlükteki kaptan). Eski A8.4 ile aynı sorun. [makro adayı]
+9. Genel not (sahibi): "daha çok yolu var"; amiral gemisi seviyesi için her ekran ve akış tek tek elden geçecek.
+
 
 Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacaklar.
 
 1. Oyun Praven'de başlamıyor; stat/ad ekranı ve yüz editörü yine çıkıyor. Girdiğin ad ve yüz sonra koddakiyle eziliyor.
-    **Neden henüz yok:** üç denemede bu iki ekran oyun motorunun kendi adımı çıktı; bir deney daha (A2) gerekiyor.
+     **Neden henüz yok:** üç denemede bu iki ekran oyun motorunun kendi adımı çıktı; bir deney daha (A2) gerekiyor.
 2. Karakter ekranında (C) ad yine değiştirilebiliyor. **Neden:** 1 ile aynı kök; birlikte çözülecek.
 3. **Düzeldi (5. tur):** haritada partiye istediğin simgeyi koymak ve ekran renkleri artık çalışıyor. Konuşma kutusundaki
-    yüz hâlâ biraz küçük (sınav kodunun ayarı; sonraki turda büyütülecek).
+     yüz hâlâ biraz küçük (sınav kodunun ayarı; sonraki turda büyütülecek).
 4. Hesap makinesinin düğmeleri ara sıra takılıyor. **Neden:** henüz bilinmiyor; renkler artık düzeldiği için sonraki turda tek bir denemeyle bakılacak.
 5. **Değirmen yok (10.000 altınla da).** **Neden: derleyici hatası, A0'da düzelecek** — değirmen bilgisi köyde oyunun mal
-    fiyatlarını tuttuğu yere yazılıyor; orası hiç boş olmadığı için oyun "değirmen zaten var" sanıyor. Para ile ilgisi yok.
+     fiyatlarını tuttuğu yere yazılıyor; orası hiç boş olmadığı için oyun "değirmen zaten var" sanıyor. Para ile ilgisi yok.
 6. **Ekran açıkken Esc oyunun duraklatma menüsünü de açıyor.** **Neden:** derleyici hatası değil; oyun motoru Esc'yi bu
-    yöntemle yakalasak da kendi menüsünü açıyor. Başka modların çözümüne bakılacak; yoksa "oyunun sınırı" diye yazılacak.
+     yöntemle yakalasak da kendi menüsünü açıyor. Başka modların çözümüne bakılacak; yoksa "oyunun sınırı" diye yazılacak.
 7. **Yoldaşlarla gezilebilen kamp** (senin asıl kamp isteğin). **Neden:** yeni bir sınav; önce tasarlanacak, sonra yazılacak.
 8. Kamp menüsünden yeniden dinlenince parti tıkladığın yere birkaç adım yürüyor; ayrıca dinlenme 8 saat dolmadan (yaklaşık
-    1 saatte) menüye dönüyor. **Neden:** henüz bilinmiyor; oyunun kendi benzer seçeneği de aynı yöntemi kullanıyor, onunla
+     1 saatte) menüye dönüyor. **Neden:** henüz bilinmiyor; oyunun kendi benzer seçeneği de aynı yöntemi kullanıyor, onunla
 
-    karşılaştırılacak.
+     karşılaştırılacak.
 9. Ağaç yalnız belli açılardan vuruluyor ve devrilince altı açık görünüyor. **Neden:** seçtiğimiz ağaç modelinin kendisi;
-    başka model ya da devrilince oyunun kendi devrik ağacına geçmek denenecek.
+     başka model ya da devrilince oyunun kendi devrik ağacına geçmek denenecek.
 10. **Senin iki dil sorun** (4. tur): **"Özellik yalnız belli yerlerde çalışabiliyor mu?"** — Dilin planında var ("şu
     görev sahnesindeyken çalış" diye yazmak), ama derleyiciye henüz girmedi; yol haritasında C durağı. Bugün yalnız kodun
 

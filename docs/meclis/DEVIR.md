@@ -13,7 +13,8 @@ Büyük Meclis 2 (8 koltuk, çapraz sorgu, 3 masa, 5 durak grubu, karşı sınav
 ### 2026-11-30: amiral gemisi mod, kör sınav girdisi, DeepSeek anlam verisi
 
 - **Amiral gemisi mod** `examples/company/` (Free Company of Calradia): 11 dosya, 3041 satır UW, kitle derlenir, Warband'a kuruldu.
-  Sahibinin oyun turu `docs/CHECKUP.md` (10 madde) bekliyor; bulgular mikro (mod kodu) / makro (derleyici) diye ayrılır.
+  1. oyun turu: 4 derleyici hatası + A0 düzeldi (CHANGELOG). 2. tur bulguları `docs/CHECKUP.md` > "Free Company: 2. turun
+  bulguları" (9 madde, önce boş kalan parşömen ekran). Haftalık kota yenilenince oradan devam.
   Bulunan dil boşlukları `docs/KNOWLEDGE.md` > "Flagship mod" (Q girdisi). Sahibi: sistemlere giriş yolu serbest (VISION 11).
 
 - **L&D anlatı atlası** (yerel, depoya girmez: `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/`):
