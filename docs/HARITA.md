@@ -55,6 +55,7 @@
 | `docs/bilgi/altyapi/` | **Maden dalga 1:** 17 modun elle kurduğu altyapı; özet `OZET.md` |
 | `docs/bilgi/maden/` | **Maden dalga 2:** 12 konuda 17 mod karşılaştırması; her dosyanın sonunda "For UW" |
 | `docs/bilgi/stres/` | İki modun mekanik/UW karşılaştırma tablosu |
+| `docs/TANITIM.md` | Tanıtım ve arama motoru (SEO): ad kuralı, yapılanlar, sırada olanlar, hazır İngilizce forum/Reddit/release/video metinleri |
 | `docs/graph_viewer/` | Menü akışı görüntüleyicisi (veri biçimi, istemler, örnek) |
 | `docs/coverage-gold.txt` | `uw coverage --gold` girdisi (oyunda kanıtlanmış hücreler) |
 

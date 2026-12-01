@@ -1,5 +1,7 @@
+# UWLANG — a programming language for Mount & Blade: Warband modding
+
 <p align="center">
-  <img src="assets/uwlang-banner.png" alt="UWLANG · Universal Warband" width="100%">
+  <img src="assets/uwlang-banner.png" alt="UWLANG (Universal Warband): a programming language and compiler for Mount &amp; Blade: Warband modding" width="100%">
 </p>
 
 <p align="center">
@@ -8,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://uwlang.manus.space"><img src="https://img.shields.io/badge/website-uwlang.manus.space-8B4513" alt="UWLANG website"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
   <img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-555" alt="License">
   <img src="https://img.shields.io/badge/status-pre--release-C9A227" alt="Status">
@@ -15,6 +18,12 @@
 </p>
 
 ---
+
+**UWLANG** (also written *UWLang*, short for *Universal Warband Language*; source files end in `.uw`) is an open-source
+programming language and compiler for **Mount &amp; Blade: Warband** mods. It replaces hand-written Module System
+Python (registers, slot numbers, fixed-point math) with readable code, and compiles to the official **Module System
+1.171** for Warband 1.174. [Website](https://uwlang.manus.space) · [Language reference](docs/guide.md) ·
+[Flagship mod](examples/company/) · [Discord](https://discord.gg/cjKbchTa2c)
 
 ## Overview
 
@@ -186,6 +195,24 @@ are in [docs/meclis/v2/SINAVLAR.md](docs/meclis/v2/SINAVLAR.md).
 | [Development](docs/DEVELOPMENT.md) | Building, testing, adding a language feature |
 | [VS Code extension](editors/vscode) | Highlighting, diagnostics, completion, hover help |
 | [Document map](docs/HARITA.md) | Index of every design, planning and progress document (Turkish) |
+
+## Frequently asked questions
+
+**What is UWLANG?** An open-source programming language and compiler for Mount &amp; Blade: Warband modding. You write
+`.uw` files; the compiler produces ordinary Module System source and the kit's own scripts build the mod.
+
+**Do I still need to learn the Module System?** No. UWLANG covers everything the Module System can do (all 1,060
+engine operations) with readable code, and reports mistakes as `file:line` errors instead of silently corrupting a mod.
+
+**Can UWLANG make a total conversion, or only patch Native?** Both: a mod on top of Native, or a mod that defines every
+table from scratch.
+
+**Is there a finished example?** Yes: [Free Company of Calradia](examples/company/), a mercenary-company mod of about
+3,000 lines of UWLANG that compiles to about 14,000 lines of Module System.
+
+**Which Warband version?** Mount &amp; Blade: Warband 1.174 with the official Module System 1.171.
+
+**Is it free?** Yes, MIT / Apache-2.0.
 
 ## Contributing
 
