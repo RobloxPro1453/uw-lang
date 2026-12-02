@@ -78,6 +78,29 @@ cargo test --workspace
 - Testin geçmesi gerçek kullanımı kanıtlamaz: sahibinin göreceği akışı bir kez gerçekten deneyin.
 - Raporladığınız her sayıyı (test sayısı, satır, maliyet) bir komutun çıktısından alın; ezberden sayı yazmayın.
 
+## CodeRabbit CLI (Kalıcı Kod Denetimi ve Karar Sistemi)
+
+CodeRabbit CLI ekibin kalıcı üyesidir: **token tasarrufu** ve **gözden kaçan hataları yakalamak** için kod yazıldıktan sonra çalıştırılır (`.coderabbit.yaml` otomatik okunur; yalnız kaynak koda odaklanır, `.md`/belge/kit-meta/fixture/lock dosyalarını dışlar). Yalnız `.md`/belge değişen turlarda CodeRabbit çalıştırılmaz.
+
+- **Komut yolu:** `coderabbit` PATH'tedir (Windows'ta PATH'te yoksa `$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe`). Rapor dosyası üretme; `--agent` NDJSON çıktısını (`finding`, `severity`, `fileName`, `startLine`, `codegenInstructions`) doğrudan terminalden oku.
+- **Git tabanlı akış ve kota disiplini (saatte 10 inceleme):**
+  1. Kod yazmaya başlamadan önce başlangıç noktasını kaydet: `$startCommit = git rev-parse HEAD`
+  2. Önce yerel testleri (`cargo test`) yeşil yapıp temiz bir commit at (kırık/test geçmeyen koda inceleme hakkı harcama).
+  3. Oturum/iş birimi commit'lerini tara:
+     ```powershell
+     coderabbit review --agent --committed --base-commit $startCommit --gate major
+     ```
+     *(Commit öncesi küçük yerel kontrol için `coderabbit review --agent --uncommitted`, yeni dosya varsa `--include-untracked`. Çok büyük diff'lerde `--dir crates/uw_core`, `--dir crates/uw_cli`, `--dir py` diye böl; dış bağlam gerekirse `--context <yol>`. Durak sonunda tam PR derinliği için `--deep`. Kayıtlı son bulguları kota harcamadan okumak için `coderabbit review findings`, kota kontrolü için `coderabbit usage`. Oran sınırına girilirse kör döngü yapma, `--use-credits` izinsiz kullanma; sonraki adıma geçip pencere açılınca toplu tara.)*
+  4. **Diff yokken tam kod taraması gerekirse (yalnız nadiren, ör. durak sonu):** `master` tarihçesine sahte boş commit **atma**. Geçici bir orphan dalda boş commit → anlık kopya commit oluşturup `--committed --base-commit <bos-commit> --dir <klasor>` ile tara, bitince `master`'a dönüp geçici dalı sil (`docs/DEVELOPMENT.md`).
+- **Doğrulama şartı:** `Unverified finding`, yanlış pozitif veya Perspektif Anayasası / Python 2.7 uyumuyla çelişen öneri körü körüne uygulanmaz; geçerli bulgulara göre karar tablosu işler:
+
+| CodeRabbit sonucu (geçerli bulgu) | Karar ("yerimizde saymadan ilerle") |
+|---|---|
+| **Temiz / Hafif** (`exit 0`; `0` critical, `0` major; yalnız `minor`/`trivial`) | Yararlı `minor`'ları hızlıca düzelt (kozmetikse geç) → **hemen sıradaki ROADMAP adımına devam et** (tekrar inceleme gerekmez). |
+| **Normal** (`exit 2`; `1–3` `major` veya `1` açık `critical`) | Bulguları düzelt, testle, commit et → **sıradaki ROADMAP adımına devam et** (veri kaybı / bellek akışındaysa tek `--fresh --gate major` doğrula). |
+| **Yüksek Hata / Duraklat** (`exit 2`; `≥ 4` `major` veya `≥ 2` `critical` veya veri kaybı / Native bellek çakışması) | **Yeni ROADMAP işini durdur.** Önce tüm `critical`/`major` hataları kök nedenleriyle düzelt, testle, commit et ve `--fresh --gate major` ile **tekrar doğrula**; temizlenince devam et. |
+| **Patinaj freni** | Aynı diff/dosyada **en fazla 2** düzeltme-inceleme döngüsü. Kalan belirsiz bulguyu `docs/CHECKUP.md`'ye (mimariyse `.evrim/otonom/SORULAR.md`'ye) yaz ve ROADMAP'e devam et. |
+
 ## İş bölümü
 
 2026-11-28'den beri ucuz model (DeepSeek) yok: Claude düşünür, planlar, kodu kendisi yazar, denetler ve belgeler; haftalık kota haftaya yayılır. Alt ajanlar (Sonnet/Haiku) yalnız okuma, denetim ve mekanik belge düzenlemesi içindir; derleyicinin kodunu Claude yazar. **Ekstra özen isteyenler:** veri kaybı riski olan akışlar, staging/derleme zinciri ve `uw_runtime` (Native'i bozma riski), atlas çıkarımı, sözdizimi ve IR tasarımı, Native ile birleştirme kuralları.

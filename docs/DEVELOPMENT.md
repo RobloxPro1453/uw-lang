@@ -34,3 +34,28 @@ Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, ste
 - `Cargo.toml` sets `opt-level = 2` for `serde_json` in the dev profile so the large `atlas.json` loads quickly in tests.
 - Tests leave a clean state: they use unique folders under the system temp directory and never touch the kit folder or a Warband `Modules/` folder.
 - Report numbers (test counts, coverage) directly from command output.
+
+## Code review with CodeRabbit CLI
+
+The repository includes `.coderabbit.yaml` (V2 schema), scoped to source code (`crates/`, `py/`, `examples/**/*.uw`, `lib/**/*.uw`, `editors/`, `.github/`) while excluding Markdown docs, agent metadata, `kit-meta/`, lockfiles, assets, and static test fixtures.
+
+- **Before a coding session:** save the baseline commit: `$startCommit = git rev-parse HEAD` (PowerShell) or `startCommit=$(git rev-parse HEAD)`.
+- **After passing local tests and committing:** run structured agent review with a severity gate:
+  ```powershell
+  coderabbit review --agent --committed --base-commit $startCommit --gate major
+  ```
+  - Exit codes: `0` = no findings at or above `major`; `2` = `major` or `critical` findings detected (gate automatically runs `--fresh`); `1` = error or rate limit.
+  - Pre-commit local check: `coderabbit review --agent --uncommitted` (add `--include-untracked` for new files).
+  - Large multi-crate diffs: split with `--dir crates/uw_core`, `--dir crates/uw_cli`, or `--dir py` (optionally add `--context <path>` for read-only context).
+  - Check cached findings without spending quota: `coderabbit review findings`; inspect quota/health: `coderabbit usage` (10 included reviews per rolling hour) and `coderabbit doctor`.
+  - On Windows, if `coderabbit` is not in `PATH`, use `$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe`.
+- **Full-directory audit when no diff exists (milestone/rare use):** never add fake empty/refill commits to `master`. Create a temporary branch from Git's empty tree without touching the working tree index (requires a clean working tree):
+  ```powershell
+  $emptyBase = git commit-tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904 -m "tmp: empty base"
+  $snap = git commit-tree 'HEAD^{tree}' -p $emptyBase -m "tmp: snapshot"
+  git checkout -b cr-audit-tmp $snap
+  coderabbit review --agent --committed --base-commit $emptyBase --dir crates/uw_core
+  git checkout master
+  git branch -D cr-audit-tmp
+  ```
+- **Decision workflow:** verify every finding against project invariants (`AGENTS.md`, Python 2.7 compatibility in staging scripts); fix and continue ROADMAP on clean/normal findings, pause new ROADMAP features and re-verify (`--fresh --gate major`) when findings are dense (`≥ 4` major, `≥ 2` critical, or data-loss/Native memory issues), capped at 2 review-fix cycles per diff.

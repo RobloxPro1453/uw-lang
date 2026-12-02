@@ -15,7 +15,8 @@ Başlatma: tek tur için genel bir söz ("çalış", "devam et"). Kodu Claude ke
 3. **Yap.** Kodu kendin yaz. Alt ajanları (Sonnet/Haiku) yalnız okuma, denetim ve mekanik belge düzenlemesi için kullan (AGENTS.md > İş bölümü).
 4. **Doğrula.** Derle, test et; yeni davranışa test ekle; görünen işi bir kez gerçekten dene.
 5. **Kaydet.** Commit; AGENTS.md > Proje hafızası tablosuna göre yalnız ilgili belgeler.
-6. **Düşün.** Öğrendiklerinden yeni iş çıkıyorsa ROADMAP'e ekle, biteni işaretle. 1'e dön.
+6. **CodeRabbit denetimi (yalnız kod değiştiyse).** Başlangıç commit'ine göre `coderabbit review --agent --committed --base-commit $startCommit --gate major` çalıştır (`AGENTS.md` > CodeRabbit CLI). Geçerli bulguları karar tablosuna göre düzelt (çok/kritik hata varsa yeni işe geçmeden `--fresh --gate major` ile tekrar doğrula; azsa düzeltip ilerle; aynı diff'te en çok 2 döngü).
+7. **Düşün.** Öğrendiklerinden yeni iş çıkıyorsa ROADMAP'e ekle, biteni işaretle. 1'e dön.
 
 ## Takılınca
 
