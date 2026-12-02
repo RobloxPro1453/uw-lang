@@ -3789,10 +3789,12 @@ impl<'a> Ctx<'a> {
                 TextPart::Expr(expr) => {
                     let before_str = self.next_str;
                     let value = self.expr(expr)?;
-                    let used_str = self.next_str > before_str
-                        || matches!(&value, Arg::Name(name) if is_str_reg(name));
-                    if used_str {
-                        let start = *first_live_str.get_or_insert(before_str);
+                    let retains_str = matches!(&value, Arg::Name(name) if is_str_reg(name))
+                        || (matches!(&value, Arg::Text(_)) && self.next_str > before_str);
+                    if retains_str {
+                        first_live_str.get_or_insert(before_str);
+                    }
+                    if let Some(start) = first_live_str {
                         if self.next_str - start > str_pool_len {
                             return Err(self.error(
                                 span,
