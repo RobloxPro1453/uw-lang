@@ -33,12 +33,27 @@ pub const PROPERTIES_PATH: &str = "kit-meta/core/properties.toml";
 /// The vocabulary as committed (so the tests and the build need no path lookup).
 const PROPERTIES_TOML: &str = include_str!("../../../../kit-meta/core/properties.toml");
 
+/// Where the player aspect prefixes live, relative to the repository root (ROADMAP A0.9).
+pub const ASPECTS_PATH: &str = "kit-meta/core/aspects.toml";
+
+/// The player aspect prefixes as committed.
+const ASPECTS_TOML: &str = include_str!("../../../../kit-meta/core/aspects.toml");
+
 /// The hand-made property vocabulary of the core language (CORE-v0 §4).
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct CoreData {
     /// One entry per property (`[[property]]` in the TOML).
     #[serde(default, rename = "property")]
     pub properties: Vec<Property>,
+    /// Player aspect prefixes checked when resolving `player.<word>` (`[[aspect]]` in `aspects.toml`).
+    #[serde(default, rename = "aspect")]
+    pub aspects: Vec<Aspect>,
+}
+
+/// One player aspect prefix (`path = ["player", "agent"]`, …).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Aspect {
+    pub path: Vec<String>,
 }
 
 /// One property: a path pattern and the operations it stands for.
@@ -87,17 +102,38 @@ pub struct Step {
 
 impl CoreData {
     /// The vocabulary compiled into this build: the hand-made mechanism entries of
-    /// `kit-meta/core/properties.toml` followed by the engine's own words from the kit vocabulary
-    /// (`kit-meta/easy/ops.json`, [`kit::kit_properties`]).
+    /// `kit-meta/core/properties.toml`, the player aspects of `kit-meta/core/aspects.toml`,
+    /// and the engine's own words from the kit vocabulary (`kit-meta/easy/ops.json`, [`kit::kit_properties`]).
     pub fn builtin() -> Result<CoreData, Error> {
         let mut data = CoreData::from_toml(PROPERTIES_TOML, PROPERTIES_PATH)?;
+        data.aspects = CoreData::aspects_from_toml(ASPECTS_TOML, ASPECTS_PATH)?;
         data.properties.extend(kit::kit_properties(&kit::kit_ops()));
         Ok(data)
     }
 
-    /// Only the hand-made entries (`kit-meta/core/properties.toml`).
+    /// Only the hand-made entries (`kit-meta/core/properties.toml` + `kit-meta/core/aspects.toml`).
     pub fn hand_made() -> Result<CoreData, Error> {
-        CoreData::from_toml(PROPERTIES_TOML, PROPERTIES_PATH)
+        let mut data = CoreData::from_toml(PROPERTIES_TOML, PROPERTIES_PATH)?;
+        data.aspects = CoreData::aspects_from_toml(ASPECTS_TOML, ASPECTS_PATH)?;
+        Ok(data)
+    }
+
+    /// Parses player aspects TOML (`[[aspect]] path = [...]`).
+    pub fn aspects_from_toml(text: &str, origin: &str) -> Result<Vec<Aspect>, Error> {
+        #[derive(Deserialize)]
+        struct AspectsFile {
+            #[serde(default, rename = "aspect")]
+            aspects: Vec<Aspect>,
+        }
+        toml::from_str::<AspectsFile>(text).map(|f| f.aspects).map_err(|error| {
+            let at = error.span().map_or(0, |span| span.start);
+            let before = text.get(..at).unwrap_or("");
+            Error {
+                file: origin.to_owned(),
+                line: before.matches('\n').count() as u32 + 1,
+                message: error.message().to_owned(),
+            }
+        })
     }
 
     /// Reads a vocabulary file from disk.
@@ -114,7 +150,7 @@ impl CoreData {
 
     /// Parses vocabulary text; `origin` is the file name the errors point at.
     pub fn from_toml(text: &str, origin: &str) -> Result<CoreData, Error> {
-        toml::from_str(text).map_err(|error| {
+        let mut data: CoreData = toml::from_str(text).map_err(|error| {
             let at = error.span().map_or(0, |span| span.start);
             let before = text.get(..at).unwrap_or("");
             Error {
@@ -122,7 +158,11 @@ impl CoreData {
                 line: before.matches('\n').count() as u32 + 1,
                 message: error.message().to_owned(),
             }
-        })
+        })?;
+        if data.aspects.is_empty() {
+            data.aspects = CoreData::aspects_from_toml(ASPECTS_TOML, ASPECTS_PATH)?;
+        }
+        Ok(data)
     }
 }
 
@@ -260,6 +300,24 @@ fn drop_unused_std(lowered: &mut Lowered) -> std::collections::BTreeSet<String> 
             calls(ops, &mut used);
         }
     }
+    for menu in &lowered.menus {
+        calls(&menu.enter, &mut used);
+        for option in &menu.options {
+            calls(&option.condition, &mut used);
+            calls(&option.consequence, &mut used);
+        }
+    }
+    for (_, option) in &lowered.menu_options {
+        calls(&option.condition, &mut used);
+        calls(&option.consequence, &mut used);
+    }
+    for line in &lowered.dialog_lines {
+        calls(&line.condition, &mut used);
+        calls(&line.consequence, &mut used);
+    }
+    for (_, _, ops) in &lowered.scene_prop_triggers {
+        calls(ops, &mut used);
+    }
     for (name, ops) in &lowered.scripts {
         if !is_std(name) {
             calls(ops, &mut used);
@@ -378,6 +436,9 @@ pub struct Ctx<'a> {
     next_temp: usize,
     /// Vector values handed out so far (rotates over the compiler's position registers).
     next_pos: usize,
+    /// Temporary position registers currently pinned by an in-flight expression/call so another
+    /// argument in the same expression cannot overwrite them.
+    pos_pins: Vec<String>,
     /// The file being lowered (`file:line` in messages).
     file: String,
     /// The feature being lowered (the namespace of its variables and constants).
@@ -473,6 +534,7 @@ impl<'a> Ctx<'a> {
             blocks: vec![Vec::new()],
             next_temp: 0,
             next_pos: 0,
+            pos_pins: Vec::new(),
             file: String::new(),
             feature: String::new(),
             consts: BTreeMap::new(),
@@ -559,21 +621,69 @@ impl<'a> Ctx<'a> {
         slot
     }
 
-    /// A block of `len` consecutive slots of `kind` for the list `name`, kept in `slots.lock` as two lines:
-    /// `name = base` and `name_end = base + len` (one past the last element). Saved games store slots by
-    /// number, so a block never moves: it may grow only into slots nobody else holds, and a smaller list keeps
-    /// its whole block reserved.
+    /// A block of `len` consecutive slots of `kind` for the list `name`: `name = base` in `[<kind>]` and
+    /// `name = base + len` (one past the last element) in `[list_end_<kind>]`. Separate metadata prevents
+    /// list bounds from colliding with scalar fields named `<name>_end`, while existing unambiguous legacy
+    /// `<name>_end` entries in `[<kind>]` remain supported. Saved games store slots by number, so a block
+    /// never moves: it must lie strictly above the kit's own slot range, may grow only into slots nobody
+    /// else holds, and a smaller list keeps its whole block reserved.
     fn list_block(&mut self, kind: &str, name: &str, len: i64, span: Span) -> Result<i64, Error> {
         let kind = slot_space(kind);
-        let end_name = format!("{name}_end");
-        if let (Some(base), Some(end)) = (self.lock.get(kind, name), self.lock.get(kind, &end_name)) {
-            if base + len > end {
+        let native_top = self.highest_slot(kind);
+        let end_table = format!("{LIST_END_LOCK}{kind}");
+        let legacy_end_name = format!("{name}_end");
+        let new_end = self.lock.get(&end_table, name);
+        let scalar_uses_legacy = self
+            .fields
+            .keys()
+            .any(|(fk, fn_)| slot_space(fk) == kind && fn_ == &legacy_end_name);
+        let legacy_end = if new_end.is_none() && !scalar_uses_legacy {
+            self.lock.get(kind, &legacy_end_name)
+        } else {
+            None
+        };
+        if let Some(base) = self.lock.get(kind, name) {
+            let Some(end) = new_end.or(legacy_end).filter(|&end| end > base) else {
+                return Err(self.error(
+                    span,
+                    &format!(
+                        "'{kind}.{name}' is already locked at slot {base} in slots.lock as a single field \
+                         (not a list); give the list a new name"
+                    ),
+                ));
+            };
+            if base <= native_top {
+                return Err(self.error(
+                    span,
+                    &format!(
+                        "list '{name}' has base slot {base} in slots.lock, but the kit uses slots up to {native_top} on every {kind} \
+                         (its slot_* constants and ranges): this list overlaps Native's data. Delete its lines from slots.lock \
+                         to give it free slots (old saves lose this list's values)"
+                    ),
+                ));
+            }
+            let effective_end = if base + len > end {
                 let taken = self
                     .lock
                     .fields()
-                    .filter(|(k, n, _)| *k == kind && *n != name && *n != end_name)
-                    .any(|(_, _, slot)| slot >= end && slot < base + len);
-                if taken || base + len <= self.highest_slot(kind) {
+                    .filter(|(k, n, _)| {
+                        *k == kind
+                            && *n != name
+                            && !(legacy_end.is_some() && *n == legacy_end_name.as_str())
+                    })
+                    .any(|(_, other_name, other_slot)| {
+                        let other_end = self
+                            .lock
+                            .get(&end_table, other_name)
+                            .or_else(|| {
+                                self.lock
+                                    .get(kind, &format!("{other_name}_end"))
+                                    .filter(|&e| e > other_slot)
+                            })
+                            .unwrap_or(other_slot + 1);
+                        other_slot < base + len && other_end > end
+                    });
+                if taken {
                     return Err(self.error(
                         span,
                         &format!(
@@ -583,18 +693,20 @@ impl<'a> Ctx<'a> {
                         ),
                     ));
                 }
-                self.lock.insert(kind, &end_name, base + len);
-            }
-            let end = self.lock.get(kind, &end_name).unwrap_or(base + len);
-            let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(end + 1);
+                self.lock.insert(&end_table, name, base + len);
+                base + len
+            } else {
+                end
+            };
+            let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(effective_end + 1);
             self.next_slot.insert(kind.to_owned(), next);
             return Ok(base);
         }
         let base = self.slot_for(kind, name);
-        if base <= self.highest_slot(kind) {
+        if base <= native_top {
             return Err(self.error(span, &format!("list '{name}' is below the kit's own slot_{kind}_* numbers")));
         }
-        self.lock.insert(kind, &end_name, base + len);
+        self.lock.insert(&end_table, name, base + len);
         let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(base + len + 1);
         self.next_slot.insert(kind.to_owned(), next);
         Ok(base)
@@ -678,27 +790,32 @@ impl<'a> Ctx<'a> {
         Ok(temp)
     }
 
-    /// A value with its scale: a colour (`#RRGGBB`) and a path to an engine value are the engine's own number,
-    /// every other expression is a UW number (thousandths).
+    /// A value with its scale: a colour (`#RRGGBB`), a bool, an object-typed expression, or a path to an
+    /// engine value is the engine's own number; every other expression is a UW number (thousandths).
     fn scaled_value(&mut self, e: &Expr) -> Result<Scaled, Error> {
         match e {
             Expr::Color { rgb, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*rgb)))),
+            Expr::Bool { value, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*value)))),
             Expr::Path(path) => self.value_path_lang(path, false),
+            other if self.expr_kind(other).is_some() => self.expr(other).map(Scaled::Engine),
             other => self.expr(other).map(Scaled::Lang),
         }
     }
 
-    /// A value as the engine holds it: a number in whole units, an object as its id.
+    /// A value as the engine holds it: a number in whole units, an object/colour/bool as its raw value.
     fn engine_value(&mut self, value: &Expr) -> Result<Arg, Error> {
+        if let Expr::Color { rgb, .. } = value {
+            return Ok(Arg::Int(i64::from(*rgb)));
+        }
+        if let Expr::Bool { value, .. } = value {
+            return Ok(Arg::Int(i64::from(*value)));
+        }
         if self.is_kit_global(value) || self.expr_kind(value).is_some() {
             return self.expr(value);
         }
         if let Expr::Path(path) = value {
-            // a kit constant (`slto.kingdom_hero`) or another engine value stays as it is
-            return match self.value_path_lang(path, false)? {
-                Scaled::Engine(arg) => Ok(arg),
-                Scaled::Lang(arg) => self.to_engine(arg, path.span),
-            };
+            // a kit constant (`slto.kingdom_hero`), kit getter, or other engine value stays as it is
+            return self.value_path_in(path, true);
         }
         let span = value.span();
         let arg = self.expr(value)?;
@@ -998,11 +1115,13 @@ impl<'a> Ctx<'a> {
         if self.data.properties.iter().any(|prop| !prop.kit && prop.path.split('(').next() == Some(own.as_str())) {
             return Ok(None);
         }
-        let aspects: [[&str; 2]; 3] = [["player", "agent"], ["troop", "player"], ["party", "main_party"]];
         let mut found: Vec<Vec<String>> = Vec::new();
-        for aspect in aspects {
-            let base: Vec<String> = aspect.iter().map(|part| (*part).to_owned()).collect();
-            if aspect[0] != "player" && self.record_ref(&base).is_none() {
+        for aspect in &self.data.aspects {
+            if aspect.path.is_empty() {
+                continue;
+            }
+            let base = aspect.path.clone();
+            if base[0] != "player" && self.record_ref(&base).is_none() {
                 continue;
             }
             let mut full = base;
@@ -1134,15 +1253,30 @@ impl<'a> Ctx<'a> {
         lowered.scene_prop_triggers = std::mem::take(&mut self.scene_prop_triggers);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
-        let list_names: Vec<(String, String)> = self
+        let declared_lists: Vec<(String, String)> = self
             .field_lists
             .keys()
-            .cloned()
+            .map(|(k, n)| (slot_space(k).to_owned(), n.clone()))
             .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{feature}_{name}"))))
-            .flat_map(|(kind, name)| [(kind.clone(), format!("{name}_end")), (kind, name)])
+            .collect();
+        let list_names: Vec<(String, String)> = declared_lists
+            .iter()
+            .flat_map(|(kind, name)| {
+                let mut entries = vec![(kind.clone(), name.clone())];
+                let legacy_end = format!("{name}_end");
+                let has_new_end = self.lock.get(&format!("{LIST_END_LOCK}{kind}"), name).is_some();
+                let is_scalar = self.fields.keys().any(|(fk, fn_)| slot_space(fk) == kind && fn_ == &legacy_end);
+                if !has_new_end && !is_scalar && self.lock.get(kind, &legacy_end).is_some() {
+                    entries.push((kind.clone(), legacy_end));
+                }
+                entries
+            })
             .collect();
         let mut appended: Vec<(String, i64, String)> = Vec::new();
         for (kind, name, slot) in self.lock.fields() {
+            if kind.starts_with(LIST_END_LOCK) {
+                continue;
+            }
             if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
                 appended.push((table.to_owned(), slot, name.to_owned()));
                 let text = self.texts.values().any(|troop| troop.strip_prefix("trp_") == Some(name))
@@ -1191,6 +1325,7 @@ impl<'a> Ctx<'a> {
         self.feature = file.feature.clone();
         self.file = file.feature.clone();
         self.locals.clear();
+        self.pos_pins.clear();
     }
 
     fn error(&self, span: Span, message: &str) -> Error {
@@ -1478,6 +1613,32 @@ impl<'a> Ctx<'a> {
                                 message: format!(
                                     "field '{}.{}' is already declared at {}:{}",
                                     kind.text, decl.name.text, old.file, old.line
+                                ),
+                            });
+                            continue;
+                        }
+                        if self.field_lists.contains_key(&key) {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!("'{}.{}' is already declared as a list", kind.text, decl.name.text),
+                            });
+                            continue;
+                        }
+                        let space = slot_space(&kind.text);
+                        let end_table = format!("{LIST_END_LOCK}{space}");
+                        let clashes_legacy_end = decl.name.text.strip_suffix("_end").is_some_and(|stem| {
+                            self.field_lists.keys().any(|(lk, ln)| slot_space(lk) == space && ln == stem)
+                                && self.lock.get(&end_table, stem).is_none()
+                                && self.lock.get(space, &decl.name.text).is_some()
+                        });
+                        if clashes_legacy_end {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!(
+                                    "'{}.{}' matches an existing legacy list-end entry in slots.lock; migrate or remove that legacy line first, or pick another name",
+                                    kind.text, decl.name.text
                                 ),
                             });
                             continue;
@@ -2506,8 +2667,8 @@ impl<'a> Ctx<'a> {
                 }
                 Stmt::Assign { place, op, value, .. } => self.place_set(place, *op, value)?,
                 Stmt::SetIndex { list, index, field, op, value, span } if !field.is_empty() => {
-                    // `rows[i].position = v`: the element is read into a hidden local of the list's kind, and the
-                    // property is set on it like on any object (`r.position = v`).
+                    // `rows[i].position = v`: read the element and apply the property setter inside the same
+                    // bounds guard so an out-of-range index never writes to object ID 0.
                     let element = Expr::Index { list: list.clone(), index: Box::new(index.clone()), span: *span };
                     let Some(kind) = self.expr_kind(&element) else {
                         return Err(self.error(
@@ -2515,9 +2676,16 @@ impl<'a> Ctx<'a> {
                             &format!("the elements of '{}' are numbers; give the list a kind to use their properties (`list[N] of ui`)", dotted(list)),
                         ));
                     };
-                    let value_of = self.expr(&element)?;
+                    let Some((list_info, slot_kind, holder)) = self.list_target(list)? else {
+                        return Err(self.error(*span, &format!("'{}' is not a list", dotted(list))));
+                    };
+                    let (slot, whole) = self.element_slot(list_info, index, *span)?;
+                    if let Some(whole) = &whole {
+                        self.emit("try_begin", Vec::new(), *span)?;
+                        self.emit("is_between", vec![whole.clone(), Arg::Int(0), Arg::Int(list_info.len)], *span)?;
+                    }
                     let local = ":_uw_element".to_owned();
-                    self.emit("assign", vec![Arg::Local(local.clone()), value_of], *span)?;
+                    self.emit(&format!("{slot_kind}_get_slot"), vec![Arg::Local(local.clone()), holder, slot], *span)?;
                     self.locals.push(BTreeMap::new());
                     self.declare_local("_uw_element", &local, Some(kind));
                     let mut parts = vec![Ident { text: "_uw_element".to_owned(), span: *span }];
@@ -2525,6 +2693,9 @@ impl<'a> Ctx<'a> {
                     let result = self.place_set(&Path { parts, span: *span }, *op, value);
                     self.locals.pop();
                     result?;
+                    if whole.is_some() {
+                        self.emit("try_end", Vec::new(), *span)?;
+                    }
                 }
                 Stmt::SetIndex { list, index, op, value, span, .. } => self.index_set(list, index, *op, value, *span)?,
                 Stmt::Call(call) => self.call_stmt(call)?,
@@ -3051,10 +3222,7 @@ impl<'a> Ctx<'a> {
             for arg in args {
                 let value = match arg {
                     Expr::Path(path) => self.value_path_in(path, true)?,
-                    other => {
-                        let value = self.expr(other)?;
-                        self.to_engine(value, span)?
-                    }
+                    other => self.engine_value(other)?,
                 };
                 op_args.push(value);
             }
@@ -3122,11 +3290,34 @@ impl<'a> Ctx<'a> {
     }
 
     /// A position register for a vector value (`agent.speed`). The registers are the compiler's own
-    /// (CORE-v0 §4: registers never show); they rotate over the top of the kit's `pos0..pos63`.
-    fn pos_reg(&mut self) -> Arg {
-        let reg = format!("pos{}", 56 + self.next_pos % 8);
-        self.next_pos += 1;
-        Arg::Name(reg)
+    /// (CORE-v0 §4: registers never show); they rotate over `pos56..pos63`, skipping every register
+    /// held by a live `let` position local or pinned by the current expression.
+    fn pos_reg(&mut self, span: Span) -> Result<Arg, Error> {
+        let mut reserved: std::collections::BTreeSet<&str> = self
+            .locals
+            .iter()
+            .flat_map(|scope| scope.values())
+            .filter(|local| local.kind.as_deref() == Some(POSITION_KIND))
+            .map(|local| local.name.as_str())
+            .collect();
+        for pin in &self.pos_pins {
+            reserved.insert(pin.as_str());
+        }
+        for offset in 0..POS_REGS {
+            let idx = (self.next_pos + offset) % POS_REGS;
+            let reg = format!("pos{}", POS_REG_FIRST + idx);
+            if !reserved.contains(reg.as_str()) {
+                self.next_pos = idx + 1;
+                return Ok(Arg::Name(reg));
+            }
+        }
+        Err(self.error(
+            span,
+            &format!(
+                "all {POS_REGS} position registers are held by live `let` position variables; \
+                 keep fewer live position locals in the same scope"
+            ),
+        ))
     }
 
     /// A position written `(x, y)` or `(x, y, z)` (UW numbers): one of the compiler's position registers, filled
@@ -3155,7 +3346,7 @@ impl<'a> Ctx<'a> {
         for item in items {
             values.push(self.expr(item)?);
         }
-        let pos = self.pos_reg();
+        let pos = self.pos_reg(span)?;
         self.emit("init_position", vec![pos.clone()], span)?;
         self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
         for (axis, value) in ["x", "y", "z"].iter().zip(values) {
@@ -3211,7 +3402,7 @@ impl<'a> Ctx<'a> {
 
     /// Reads a vector property (`player.agent.speed`) into a fresh position register.
     fn vector_get(&mut self, path: &Path, prop: &Property) -> Result<Arg, Error> {
-        let pos = self.pos_reg();
+        let pos = self.pos_reg(path.span)?;
         let subst = Subst { object: Some(path), value: Some(pos.clone()), args: Vec::new() };
         self.emit_steps(&prop.get, &subst, path.span)?;
         Ok(pos)
@@ -3347,7 +3538,13 @@ impl<'a> Ctx<'a> {
             if prop.vector {
                 // A vector used as a number is its length (metres): the distance from the origin.
                 let pos = self.vector_get(path, &prop)?;
-                let origin = self.pos_reg();
+                let prev_pins = self.pos_pins.len();
+                if let Arg::Name(reg) = &pos {
+                    self.pos_pins.push(reg.clone());
+                }
+                let origin = self.pos_reg(span);
+                self.pos_pins.truncate(prev_pins);
+                let origin = origin?;
                 self.emit("init_position", vec![origin.clone()], span)?;
                 let dest = self.temp();
                 self.emit("get_distance_between_positions", vec![dest.clone(), pos, origin], span)?;
@@ -3385,13 +3582,6 @@ impl<'a> Ctx<'a> {
             return self.call_value(&call);
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-        if let Some(script) = self.kit_script(&parts) {
-            // a kit script's answer is in reg0, as the engine holds it
-            self.emit_kit_script(&script, &call.args, call.span)?;
-            let dest = self.temp();
-            self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
-            return Ok(dest);
-        }
         if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
             if !has_ret {
                 return Err(self.error(
@@ -3400,6 +3590,13 @@ impl<'a> Ctx<'a> {
                 ));
             }
             self.emit_user_call(&parts, &script, arity, &call.args, call.span)?;
+            let dest = self.temp();
+            self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
+            return Ok(dest);
+        }
+        if let Some(script) = self.kit_script(&parts) {
+            // a kit script's answer is in reg0, as the engine holds it
+            self.emit_kit_script(&script, &call.args, call.span)?;
             let dest = self.temp();
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
@@ -3615,17 +3812,42 @@ impl<'a> Ctx<'a> {
     }
 
     fn compare(&mut self, name: &str, left: &Expr, right: &Expr, span: Span) -> Result<(), Error> {
-        // A kit global or an object (a kit thing such as `scene.town_6_center`, an object value) holds the engine's
-        // value: the other side is compared as the engine holds it, never in thousandths
-        // (`game.current_scene == scene.town_6_center` compared the scene ×1000 with its id and never held).
-        if self.is_kit_global(left)
-            || self.is_kit_global(right)
-            || self.expr_kind(left).is_some()
-            || self.expr_kind(right).is_some()
-        {
+        // An object (a kit thing such as `scene.town_6_center`, a typed object value) holds a raw engine ID:
+        // compare both sides in engine units so ids are never scaled by 1000.
+        if self.expr_kind(left).is_some() || self.expr_kind(right).is_some() {
             let left = self.engine_value(left)?;
             let right = self.engine_value(right)?;
             return self.emit(name, vec![left, right], span);
+        }
+        // A kit global or kit slot holds whole engine units (or a raw constant/id). Keep raw comparisons
+        // against other engine values or exact whole-integer constants, and scale to thousandths against
+        // fractional or runtime UW numbers so fractional precision is never truncated (`1 == 1.5` is false).
+        if self.is_kit_global(left) || self.is_kit_global(right) {
+            let left_s = self.scaled_value(left)?;
+            let right_s = self.scaled_value(right)?;
+            let (l, r) = match (left_s, right_s) {
+                (Scaled::Engine(l), Scaled::Engine(r)) => (l, r),
+                (Scaled::Engine(l), Scaled::Lang(Arg::Int(m))) if m % 1000 == 0 => (l, Arg::Int(m / 1000)),
+                (Scaled::Lang(Arg::Int(m)), Scaled::Engine(r)) if m % 1000 == 0 => (Arg::Int(m / 1000), r),
+                (Scaled::Engine(l), Scaled::Lang(r)) => {
+                    if is_text_arg(&r) {
+                        return Err(self.error(span, "cannot compare a number or kit global with text"));
+                    }
+                    let scaled = self.temp();
+                    self.emit("store_mul", vec![scaled.clone(), l, Arg::Int(1000)], span)?;
+                    (scaled, r)
+                }
+                (Scaled::Lang(l), Scaled::Engine(r)) => {
+                    if is_text_arg(&l) {
+                        return Err(self.error(span, "cannot compare text with a number or kit global"));
+                    }
+                    let scaled = self.temp();
+                    self.emit("store_mul", vec![scaled.clone(), r, Arg::Int(1000)], span)?;
+                    (l, scaled)
+                }
+                (Scaled::Lang(l), Scaled::Lang(r)) => (l, r),
+            };
+            return self.emit(name, vec![l, r], span);
         }
         let left = self.expr(left)?;
         let right = self.expr(right)?;
@@ -3791,35 +4013,44 @@ impl<'a> Ctx<'a> {
             ));
         }
         let mut out = Vec::with_capacity(names.len());
-        for (name, arg) in names.into_iter().zip(args) {
-            if prop.kit {
-                // A kit action's parameter takes the engine's own value: an id as it is, a number in
-                // whole units, a text through a string register (CORE-v0 §4).
-                let value = match (kit::param_unit(&name), arg) {
-                    ("position", other) => self.position_value(other, span)?,
-                    ("text", other) => {
-                        let value = self.expr(other)?;
-                        self.unit_value(value, Some("text"), span)?
-                    }
-                    ("fixed", other) => self.expr(other)?,
-                    (_, Expr::Path(path)) => self.value_path_in(path, true)?,
-                    (_, other) => {
-                        let value = self.expr(other)?;
-                        self.to_engine(value, span)?
-                    }
-                };
-                out.push((name, SubArg::Arg(value)));
-                continue;
-            }
-            let sub = match arg {
-                Expr::Path(path) if path.parts.len() == 1 && self.is_bare_name(&path.parts[0].text) => {
-                    let text = path.parts[0].text.clone();
-                    SubArg::Name(prop.aliases.get(&text).cloned().unwrap_or(text))
+        let prev_pins = self.pos_pins.len();
+        let result = (|| -> Result<(), Error> {
+            for (name, arg) in names.into_iter().zip(args) {
+                if prop.kit {
+                    // A kit action's parameter takes the engine's own value: an id as it is, a number in
+                    // whole units, a text through a string register (CORE-v0 §4).
+                    let value = match (kit::param_unit(&name), arg) {
+                        ("position", other) => {
+                            let pos = self.position_value(other, span)?;
+                            if let Arg::Name(reg) = &pos {
+                                self.pos_pins.push(reg.clone());
+                            }
+                            pos
+                        }
+                        ("text", other) => {
+                            let value = self.expr(other)?;
+                            self.unit_value(value, Some("text"), span)?
+                        }
+                        ("fixed", other) => self.expr(other)?,
+                        (_, Expr::Path(path)) => self.value_path_in(path, true)?,
+                        (_, other) => self.engine_value(other)?,
+                    };
+                    out.push((name, SubArg::Arg(value)));
+                    continue;
                 }
-                other => SubArg::Arg(self.expr(other)?),
-            };
-            out.push((name, sub));
-        }
+                let sub = match arg {
+                    Expr::Path(path) if path.parts.len() == 1 && self.is_bare_name(&path.parts[0].text) => {
+                        let text = path.parts[0].text.clone();
+                        SubArg::Name(prop.aliases.get(&text).cloned().unwrap_or(text))
+                    }
+                    other => SubArg::Arg(self.expr(other)?),
+                };
+                out.push((name, sub));
+            }
+            Ok(())
+        })();
+        self.pos_pins.truncate(prev_pins);
+        result?;
         Ok(out)
     }
 
@@ -3965,8 +4196,15 @@ impl<'a> Ctx<'a> {
 /// The kind of a local that names a position register (`let p = player.agent.position`).
 const POSITION_KIND: &str = "position";
 
+/// First of the compiler's own position registers (`pos56..pos63`) and how many are in the pool.
+const POS_REG_FIRST: usize = 56;
+const POS_REGS: usize = 8;
+
 /// The `slots.lock` tables (`[new_<table>]`) that number the records the build appends to a kit table.
 const APPENDED_LOCK: &str = "new_";
+
+/// The `slots.lock` tables (`[list_end_<kind>]`) that record exclusive end slots for declared lists.
+const LIST_END_LOCK: &str = "list_end_";
 
 /// The hidden troop (without `trp_`) that holds every feature list (`list_holder`).
 const LIST_STORE: &str = "uwstore";

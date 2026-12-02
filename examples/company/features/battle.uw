@@ -202,6 +202,18 @@ while in mission {
     player.agent.bat_stamina += 12 per second
 }
 
+// ---- mission start: clear mission-local battle state so a previous fight cannot settle in a town ---
+
+on mission.before_mission_start {
+    bat_foes = 0
+    bat_raised = 0
+    bat_streak = 0
+    bat_fell = 0
+    bat_tired = 0
+    bat_cry_ready = 0
+    bat_last_kill = 0
+}
+
 // ---- once a second: who is still standing, is a battle on, is the streak still warm ---------------
 
 every 1 seconds {
@@ -399,4 +411,4 @@ extend menu.camp {
 
 // ---- the lords have heard of the company once it has a name --------------------------------------
 
-talk start -> lord_pretalk "I have heard of your company's work in the field, {player.name}. Men say your banner does not go back." when company.rank() >= 3
+talk start -> lord_pretalk "I have heard of your company's work in the field, {player.name}. Men say your banner does not go back." when hud.is_lord(global.g_talk_troop) == 1 and company.rank() >= 3

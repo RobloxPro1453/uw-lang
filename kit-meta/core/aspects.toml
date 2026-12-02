@@ -1,0 +1,11 @@
+# Player aspects for `player.<word>` resolution (ROADMAP A0.9).
+# Each entry lists the dotted path prefix checked when resolving `player.<word>`.
+
+[[aspect]]
+path = ["player", "agent"]
+
+[[aspect]]
+path = ["troop", "player"]
+
+[[aspect]]
+path = ["party", "main_party"]

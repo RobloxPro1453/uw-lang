@@ -54,3 +54,28 @@ fn menu_mistakes_are_named() {
     let err = lower_err(&[("a", "menu m {\n  text = \"T\"\n  on load {\n  }\n}\n")]);
     assert!(err.contains("one event, `on enter"), "{err}");
 }
+
+#[test]
+fn std_function_called_only_from_menu_option_dialog_or_scene_prop_is_kept() {
+    let from_menu = lower_ok(&[(
+        "a",
+        "var b: ui\nmenu m {\n  text = \"T\"\n  option open \"Open\" {\n    b = ui.panel(0.1, 0.1, 0.5, 0.5)\n  }\n}\n",
+    )]);
+    assert!(
+        from_menu.scripts.iter().any(|(name, _)| name == "uw_ui_panel"),
+        "menu option consequence must keep std ui.panel: {:?}",
+        from_menu.scripts.iter().map(|(n, _)| n).collect::<Vec<_>>()
+    );
+
+    let from_extend = lower_ok(&[(
+        "a",
+        "var b: ui\nextend menu.start_phase_2 {\n  option open \"Open\" {\n    b = ui.panel(0.1, 0.1, 0.5, 0.5)\n  }\n}\n",
+    )]);
+    assert!(from_extend.scripts.iter().any(|(name, _)| name == "uw_ui_panel"));
+
+    let from_dialog = lower_ok(&[(
+        "a",
+        "var b: ui\nreply start -> close_window \"Hi\" {\n  b = ui.panel(0.1, 0.1, 0.5, 0.5)\n}\n",
+    )]);
+    assert!(from_dialog.scripts.iter().any(|(name, _)| name == "uw_ui_panel"));
+}

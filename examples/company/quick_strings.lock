@@ -1,4 +1,4 @@
-1243
+1244
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -1242,3 +1242,4 @@ qstr_{s66}:_a_festival_is {s66}:_a_festival_is_under_way.
 qstr_{s60}:_sickness_and_ {s60}:_sickness_and_want.
 qstr_{s62}:_hardship_{reg {s62}:_hardship_{reg53}._Medicine_and_grain_needed.
 qstr_The_caravan_reaches_the The_caravan_reaches_the_gates_of_{s62}._The_merchant_pays_{reg55}_denars;_renown_+6,_morale_+4.
+qstr_Course_dice_and_batt Course,_dice_and_battle_cry_are_only_available_inside_a_scene.

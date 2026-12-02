@@ -23,6 +23,8 @@ import re
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,6 +67,37 @@ def provider():
     return p["apiBase"].rstrip("/"), p["model"], key, p.get("price", {})
 
 
+class _CrossOriginRedirectError(RuntimeError):
+    """Raised when an authenticated API endpoint attempts to redirect to a different origin."""
+
+
+def _origin(url):
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port
+    if port is None:
+        port = 443 if scheme == "https" else (80 if scheme == "http" else None)
+    return (scheme, host, port)
+
+
+class _SameOriginAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse cross-origin redirects so the Authorization bearer key can never leave the provider origin."""
+
+    def __init__(self, allowed_origin):
+        self._allowed_origin = allowed_origin
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        if _origin(resolved) != self._allowed_origin:
+            raise _CrossOriginRedirectError("refused cross-origin redirect from provider endpoint")
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
+def _provider_opener(endpoint):
+    return urllib.request.build_opener(_SameOriginAuthRedirectHandler(_origin(endpoint)))
+
+
 def ask(api, model, key, user, tries=4):
     body = json.dumps({
         "model": model,
@@ -73,14 +106,18 @@ def ask(api, model, key, user, tries=4):
         "temperature": 0.2,
         "max_tokens": 4000,
     }).encode("utf-8")
+    endpoint = api + "/chat/completions"
+    opener = _provider_opener(endpoint)
     for attempt in range(tries):
         try:
-            req = urllib.request.Request(api + "/chat/completions", data=body, headers={
+            req = urllib.request.Request(endpoint, data=body, headers={
                 "Content-Type": "application/json", "Authorization": "Bearer " + key})
-            with urllib.request.urlopen(req, timeout=180) as r:
+            with opener.open(req, timeout=180) as r:
                 data = json.loads(r.read().decode("utf-8"))
             text = data["choices"][0]["message"]["content"]
             return json.loads(text), data.get("usage", {})
+        except _CrossOriginRedirectError:
+            raise
         except Exception as e:  # network, rate limit, bad JSON: retry with backoff
             err = e
             time.sleep(3 * (attempt + 1))

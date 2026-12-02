@@ -68,7 +68,7 @@ Boşa giden parayı ve kotayı sahibi değil **sen** fark edeceksin:
 
 ## 4. Kapat
 
-1. Çalışma ağacı temiz ya da `WIP:` commit'li; derleme geçiyor (geçmiyorsa son commit'i geri al).
+1. Çalışma ağacı temiz ya da `WIP:` commit'li; derleme geçiyor (derleme bozuksa yalnız **bu çevrimin attığı** commit'i/değişikliği geri al; çevrim başlamadan önce bozuk olan veya sahibine ait commit'e asla `revert` atma, engeli `OZET.md`'ye yaz).
 2. **Ders ve kararname:** bu çevrimde tekrar eden ya da pahalı bir şey olduysa tek satır: projeye özgüyse `cv lesson "<ders>"`. Başka projede de aynen geçerliyse (proje adı çıkınca hâlâ doğru) **hemen** `cv lesson "<genelleştirilmiş ders>" --evrensel`: ders o an pakete girer, ölçülür, commit edilir ve GitHub'a gider; damıtmayı bekleme. Ciddi hata olduysa aynı komut `--hata` ile (önce `grep` ile `HATALAR.md`'de benzerini ara). Komut "pakete gitmedi" derse ders yerelde `[evrensel]` kalır, damıtma yeniden bakar. Kalıcı bir yöntem/mimari ilkesi çıkardıysan `.evrim/otonom/KARARNAMELER.md`'ye ekle.
 3. **OZET.md**'yi güncelle: sade Türkçe, teknik terimsiz; "Şu an", "Bitenler" (nereye bakılacağıyla), "Karar verdiklerim", "Takıldıklarım", "Harcama", "Senin bakman gerekenler".
 4. Kota bilgisini al (Claude Code'da `get_usage`; Antigravity'de son `[quota]` bildirimi varsa `100 - remaining`, yoksa `unknown`), sonra: `cv cycle end --id <kimlik> --did "<ne yaptım>" --cost "<kota %, $>" --worth evet|hayir --five .. --week .. --next "<sıradaki>"`. Komut GUNLUK'e yazar, sayaçları günceller, kilidi bırakır, `UYKU` ve `SONRAKI_KAPI` verir. Raporladığın her sayı bir komut çıktısından gelsin.
@@ -77,11 +77,11 @@ Boşa giden parayı ve kotayı sahibi değil **sen** fark edeceksin:
 
 ## 5. Çık ya da uyu
 
-- **Zamanlanmış görev:** bir cümlelik son söz yaz ve bitir. Yeniden planlama yok.
+- **Harici yinelenen zamanlanmış görev (`cron` / dış tetik):** bir cümlelik son söz yaz ve bitir; yeniden planlama yok (dış zamanlayıcı sonraki turu zaten tetikler). Tek seferlik `schedule(DurationSeconds)` uyanışları (`.agent/workflows/loop.md`) ise sürekli döngünün parçasıdır: `DUR` veya `BITTI` gelmedikçe aşağıda sonraki uyanışı kurar.
 - **Oturum uzadı mı?** Aynı sürekli oturumda 8. çevrimi geçtiysen ya da bağlam çok büyüdüyse (her çağrı pahalılaşır) döngüyü bozma, ama OZET'in "Senin bakman gerekenler" kısmına ve son sözüne sahibinin dilinde yaz — Claude Code'da `"yeni oturum aç, 'merhaba' yaz, sonra /loop başla yaz"`, Antigravity'de `"yeni oturum aç, doğrudan 'başla' veya /goal yaz"`. Her çevrimde tekrarlama; en çok 4 çevrimde bir.
 - **Sonraki çevrimi kurma (platforma göre):** `BITTI` veya `DUR` yoksa:
   - **Claude Code (`/loop`):** `ScheduleWakeup(<UYKU>, prompt = aynı metin, reason "<tek cümle>")`.
-  - **Antigravity:** yerleşik `schedule` aracını çağır: `schedule(DurationSeconds: <UYKU>, Prompt: "otonom becerisini yükle ve bir çevrim yap")` ve başka araç çağırmadan turu bitir (beklerken token yakmaz). Sahibi `/goal` başlattıysa ve `KARAR = GO` + `UYKU <= 120` ise beklemeden sonraki çevrime de geçebilirsin; yine de uyku gerektiğinde (`CIK` / kota bekleme / `UYKU > 120`) `schedule` kullan.
+  - **Antigravity:** yerleşik `schedule` aracını çağır: `schedule(DurationSeconds: <UYKU>, Prompt: ".agent/workflows/loop.md akışını sürdür (tek seferlik uyanış: otonom becerisiyle bir çevrim yap; DUR veya BITTI dönmedikçe sonraki schedule uyanışını kur)")` ve başka araç çağırmadan turu bitir (beklerken token yakmaz). Sahibi `/goal` başlattıysa ve `KARAR = GO` + `UYKU <= 120` ise beklemeden sonraki çevrime de geçebilirsin; yine de uyku gerektiğinde (`CIK` / kota bekleme / `UYKU > 120`) `schedule` kullan.
   - Süreler: iş sürüyorsa 60-120 sn; arka planda test/şerit bekleniyorsa 1200 sn; kapı kapalıysa komutun verdiği süre (en çok 3600'lük parçalar). Uyku çevrimlerinde iş yapma.
 
 ## 6. Kurtarma (takılma noktaları)
@@ -89,7 +89,7 @@ Boşa giden parayı ve kotayı sahibi değil **sen** fark edeceksin:
 `cv recover` bulguları listeler; `cv recover --fix` güvenli olanları yapar (bayat kilidi siler, yarım birleştirmeyi `git merge --abort` ile bırakır, ölü şerit kayıtlarını temizler).
 
 - **Asılı süreç:** yalnız kendi başlattığın (şerit kayıtlarındaki) süreçleri durdur. Sahibinin açtığı pencereye dokunma.
-- **Kırık derleme:** son commit'i geri al; proje her çevrim sonunda açılabilir olmalı.
+- **Kırık derleme:** önce bozulmaya hangi değişikliğin yol açtığını ve **bu çevrime ait olup olmadığını** kontrol et (çevrim başı commit'iyle kıyasla). Yalnız bu çevrimin eklediği kırık değişikliği/commit'i geri al; çevrim başlamadan önce zaten bozuk olan ya da sahibine ait commit'i **asla geri alma** — engeli `OZET.md`/`docs/CHECKUP.md`'ye kaydedip commit'i koru.
 - **Git karışıklığı:** çakışma işaretli dosya ya da yarım birleştirme temizlenemiyorsa o işi bırak, OZET'e yaz, başka maddeye geç.
 - **İzin reddi:** aynı çağrıyı tekrarlama; başka yoldan yap ya da maddeyi atla, GUNLUK'e yaz.
 

@@ -156,3 +156,54 @@ fn a_game_getter_that_makes_nothing_is_a_number() {
     let d = ops.iter().find(|o| o.name == "get_distance_between_positions_in_meters").expect("distance");
     assert!(ops.iter().any(|o| o.name == "val_mul" && o.args.first() == d.args.first()), "{ops:?}");
 }
+
+#[test]
+fn an_object_id_returned_by_a_function_is_not_divided_by_1000_in_kit_calls() {
+    let lowered = lower_ok(&[(
+        "k",
+        "fn pick(): party {\n  return party.town_6\n}\nfn f() {\n  party.main_party.relocate_near_party(pick(), 2)\n}\n",
+    )]);
+    let ops = script(&lowered, "f");
+    let call_idx = ops
+        .iter()
+        .position(|o| o.name == "call_script" && o.args.first() == Some(&Arg::Name("script_uw_k_pick".into())))
+        .expect("call to pick");
+    let reloc = ops.iter().find(|o| o.name == "party_relocate_near_party").expect("party_relocate_near_party");
+    let party_arg = &reloc.args[1];
+    assert!(
+        !ops[call_idx..].iter().any(|o| o.name == "store_div" && o.args.first() == Some(party_arg)),
+        "object ID from pick() must not be divided by 1000: {ops:?}"
+    );
+    assert_eq!(reloc.args[2], Arg::Int(2), "numeric radius argument still converts to whole units");
+}
+
+#[test]
+fn position_locals_keep_their_registers_and_release_them_when_scope_ends() {
+    // 10 position allocations after `let p = (1, 0)` must never reuse `p`'s register.
+    let lowered = lower_ok(&[(
+        "k",
+        "var out = 0\nfn f() {\n  let p = (1, 0)\n  let a = game.distance_between_positions_in_meters((2, 0), (3, 0))\n  let b = game.distance_between_positions_in_meters((4, 0), (5, 0))\n  let c = game.distance_between_positions_in_meters((6, 0), (7, 0))\n  let d = game.distance_between_positions_in_meters((8, 0), (9, 0))\n  let e = game.distance_between_positions_in_meters((10, 0), (11, 0))\n  out = p.x + a + b + c + d + e\n}\n",
+    )]);
+    let ops = script(&lowered, "f");
+    let first_init = ops.iter().find(|o| o.name == "init_position").expect("p init");
+    let p_reg = first_init.args[0].clone();
+    let reuses = ops.iter().filter(|o| o.name == "init_position" && o.args[0] == p_reg).count();
+    assert_eq!(reuses, 1, "live position local {p_reg:?} must not be overwritten: {ops:?}");
+    assert!(
+        ops.iter().any(|o| o.name == "position_get_x" && o.args.get(1) == Some(&p_reg)),
+        "p.x reads p's preserved register: {ops:?}"
+    );
+
+    // Releasing positions when inner scopes end allows more than 8 positions in one function.
+    lower_ok(&[(
+        "k",
+        "var x = 0\nfn f() {\n  if x == 0 {\n    let p1 = (1, 0)\n    let p2 = (2, 0)\n    let p3 = (3, 0)\n    let p4 = (4, 0)\n    let p5 = (5, 0)\n    out_x(p1.x + p2.x + p3.x + p4.x + p5.x)\n  }\n  if x == 0 {\n    let q1 = (6, 0)\n    let q2 = (7, 0)\n    let q3 = (8, 0)\n    let q4 = (9, 0)\n    let q5 = (10, 0)\n    out_x(q1.x + q2.x + q3.x + q4.x + q5.x)\n  }\n}\nfn out_x(v) {\n  x = v\n}\n",
+    )]);
+
+    // Nine live position locals at once must produce a clear diagnostic instead of clobbering.
+    let err = lower_err(&[(
+        "k",
+        "fn f() {\n  let p1 = (1, 0)\n  let p2 = (2, 0)\n  let p3 = (3, 0)\n  let p4 = (4, 0)\n  let p5 = (5, 0)\n  let p6 = (6, 0)\n  let p7 = (7, 0)\n  let p8 = (8, 0)\n  let p9 = (9, 0)\n}\n",
+    )]);
+    assert!(err.contains("position registers are held"), "{err}");
+}

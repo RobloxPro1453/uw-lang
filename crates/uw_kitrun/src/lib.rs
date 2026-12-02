@@ -70,11 +70,12 @@ pub struct Kept {
     pub quick_strings: Option<String>,
 }
 
-/// The kit's `variables.txt` seed followed by every kept name it lacks, in kept order.
+/// Preserves every previously kept variable in its existing order, then appends any kit seed names
+/// that were absent from `kept` so existing saved-game indices never shift.
 pub fn merge_variables(kit_seed: &str, kept: &str) -> String {
     let mut seen = std::collections::HashSet::new();
     let mut out = String::new();
-    for line in kit_seed.lines().chain(kept.lines()) {
+    for line in kept.lines().chain(kit_seed.lines()) {
         let name = line.trim();
         if !name.is_empty() && seen.insert(name.to_owned()) {
             out.push_str(name);
@@ -518,11 +519,14 @@ mod tests {
     }
 
     #[test]
-    fn kept_variables_follow_the_kit_seed_and_keep_their_order() {
+    fn kept_variables_preserve_their_order_and_append_new_kit_seed_names() {
         let merged = merge_variables("a\nb\n", "a\nb\nuw_z\nuw_y\n\nb\n");
         assert_eq!(merged, "a\nb\nuw_z\nuw_y\n");
-        // A name the kit seed gained later stays where the kit puts it; kept names follow.
-        assert_eq!(merge_variables("a\nb\nc\n", "a\nb\nuw_z\nc\n"), "a\nb\nc\nuw_z\n");
+        // When the kit seed gains a name that already appeared later in kept order, existing indices must stay fixed.
+        assert_eq!(merge_variables("a\nb\nc\n", "a\nb\nuw_z\nc\n"), "a\nb\nuw_z\nc\n");
+        // Brand-new names from the kit seed are appended at the end; an empty kept list preserves kit seed order.
+        assert_eq!(merge_variables("a\nb\nd\n", "a\nb\nuw_z\n"), "a\nb\nuw_z\nd\n");
+        assert_eq!(merge_variables("a\nb\n", ""), "a\nb\n");
     }
 
     #[test]

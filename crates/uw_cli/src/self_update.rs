@@ -37,6 +37,13 @@ pub fn ensure_current(args: &[String]) -> Option<ExitCode> {
     if newest <= built_from(&exe) {
         return None;
     }
+    if newest <= failed_from(&exe) {
+        eprintln!(
+            "uw: skipping self-update (the last build for this source failed; edit the source to retry, \
+             or set UW_NO_SELF_UPDATE=1 to silence this message)."
+        );
+        return None;
+    }
     eprintln!("uw: the compiler source is newer than this uw; updating itself (cargo install, may take a minute)...");
     // Build into a staging folder first, so the uw on PATH is never missing: only a finished new binary replaces
     // it, and if the swap fails the old one is put back.
@@ -52,12 +59,14 @@ pub fn ensure_current(args: &[String]) -> Option<ExitCode> {
     let fresh = staging.join("bin").join(exe.file_name().unwrap_or_default());
     let built = matches!(&status, Ok(code) if code.success()) && fresh.is_file();
     if !built || !swap_in(&exe, &fresh) {
+        write_failed_stamp(&exe, newest);
         eprintln!(
             "uw: the update failed (see the messages above); running this older uw instead. \
-             Fix the build, or set UW_NO_SELF_UPDATE=1 to skip the check."
+             Future starts will skip rebuilding until the source changes again (or set UW_NO_SELF_UPDATE=1)."
         );
         return None;
     }
+    let _ = std::fs::remove_file(failed_stamp_path(&exe));
     write_stamp(&exe, newest);
     eprintln!("uw: updated; running the new uw");
     let status = Command::new(&exe).args(args).env("UW_NO_SELF_UPDATE", "1").status();
@@ -95,21 +104,41 @@ fn stamp_path(exe: &Path) -> PathBuf {
     exe.with_file_name("uw.source-stamp")
 }
 
-/// The source time this exe stands for: its own build time, or the stamp written by the last update if later.
-fn built_from(exe: &Path) -> SystemTime {
-    let built = std::fs::metadata(exe).and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
-    let stamp = std::fs::read_to_string(stamp_path(exe))
+fn failed_stamp_path(exe: &Path) -> PathBuf {
+    exe.with_file_name("uw.failed-stamp")
+}
+
+fn read_stamp(path: &Path) -> SystemTime {
+    std::fs::read_to_string(path)
         .ok()
         .and_then(|text| text.trim().parse::<u64>().ok())
         .map(|millis| UNIX_EPOCH + Duration::from_millis(millis))
-        .unwrap_or(UNIX_EPOCH);
-    built.max(stamp)
+        .unwrap_or(UNIX_EPOCH)
+}
+
+/// The source time this exe stands for: its own build time, or the stamp written by the last update if later.
+fn built_from(exe: &Path) -> SystemTime {
+    let built = std::fs::metadata(exe).and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
+    built.max(read_stamp(&stamp_path(exe)))
+}
+
+/// The newest source time for which a self-update attempt already failed.
+fn failed_from(exe: &Path) -> SystemTime {
+    read_stamp(&failed_stamp_path(exe))
+}
+
+fn write_stamp_file(path: &Path, newest: SystemTime) {
+    if let Ok(since) = newest.duration_since(UNIX_EPOCH) {
+        let _ = std::fs::write(path, since.as_millis().to_string());
+    }
 }
 
 fn write_stamp(exe: &Path, newest: SystemTime) {
-    if let Ok(since) = newest.duration_since(UNIX_EPOCH) {
-        let _ = std::fs::write(stamp_path(exe), since.as_millis().to_string());
-    }
+    write_stamp_file(&stamp_path(exe), newest);
+}
+
+fn write_failed_stamp(exe: &Path, newest: SystemTime) {
+    write_stamp_file(&failed_stamp_path(exe), newest);
 }
 
 /// The newest modification time among the files that go into `uw`: `Cargo.toml`/`Cargo.lock`, every `.rs`, `.uw` (the
@@ -176,5 +205,21 @@ mod tests {
         set("kit-meta/easy/ops.json", newer); // compiled in with include_str!
         assert_eq!(newest_source(&root), Some(newer));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn failed_stamp_skips_same_source_until_source_changes() {
+        let dir = std::env::temp_dir().join(format!("uw_self_update_fail_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("uw.exe");
+        std::fs::write(&exe, "bin").unwrap();
+        let broken = UNIX_EPOCH + Duration::from_secs(2_000_000);
+        let fixed = UNIX_EPOCH + Duration::from_secs(3_000_000);
+        assert!(broken > failed_from(&exe));
+        write_failed_stamp(&exe, broken);
+        assert!(broken <= failed_from(&exe), "same source timestamp is skipped");
+        assert!(fixed > failed_from(&exe), "a newer source edit triggers a retry");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -29,7 +29,7 @@ fn a_feature_list_takes_a_block_of_troop_slots_in_the_lock() {
     let lowered = lower_ok(&[("s", "var nums: list[10]\nvar other: list[3]\nfn f() {\n  nums[2] = 7\n}\n")]);
     let lock = &lowered.slot_lock;
     let base = lock.get("troop", "uwlist_s_nums").expect("nums in the lock");
-    assert_eq!(lock.get("troop", "uwlist_s_nums_end"), Some(base + 10));
+    assert_eq!(lock.get("list_end_troop", "uwlist_s_nums"), Some(base + 10));
     let other = lock.get("troop", "uwlist_s_other").expect("other in the lock");
     assert!(other > base + 10, "the next list starts after the whole block: {other} vs {base}");
     let set = ops_named(script(&lowered, "f"), "troop_set_slot");
@@ -79,7 +79,7 @@ fn an_object_list_lives_on_each_object() {
     assert_eq!(set[0].args[0], Arg::Local(":a".to_owned()));
     let base = lowered.slot_lock.get("agent", "marks").unwrap();
     assert_eq!(set[0].args[1], Arg::Int(base));
-    assert_eq!(lowered.slot_lock.get("agent", "marks_end"), Some(base + 3));
+    assert_eq!(lowered.slot_lock.get("list_end_agent", "marks"), Some(base + 3));
 }
 
 #[test]
@@ -180,4 +180,70 @@ fn a_party_field_goes_above_the_kits_town_ranges_and_towns_share_the_party_numbe
     let favor = lock.get("party", "favor").expect("a town field is numbered with the party fields");
     assert!(rumor > 250 + 34 && favor > 250 + 34, "above the kit's range: {rumor}, {favor}");
     assert_ne!(rumor, favor);
+}
+
+#[test]
+fn a_list_does_not_overwrite_a_scalar_field_named_with_end_suffix() {
+    let data = CoreData::builtin().unwrap();
+    let src = "var troop.items_end\nvar troop.items: list[4]\n";
+    let first = lower_locked(&parse_files(&[("s", src)]), &atlas(), &data, &SlotLock::new()).unwrap();
+    let scalar_slot = first.slot_lock.get("troop", "items_end").expect("scalar field locked");
+    let list_base = first.slot_lock.get("troop", "items").expect("list base locked");
+    let list_end = first.slot_lock.get("list_end_troop", "items").expect("list end in separate table");
+    assert_ne!(scalar_slot, list_base);
+    assert_ne!(scalar_slot, list_end);
+    assert_eq!(list_end, list_base + 4);
+    let roundtrip = SlotLock::parse(&first.slot_lock.to_text()).unwrap();
+    let second = lower_locked(&parse_files(&[("s", src)]), &atlas(), &data, &roundtrip).unwrap();
+    assert_eq!(second.slot_lock.get("troop", "items_end"), Some(scalar_slot));
+    assert_eq!(second.slot_lock.get("troop", "items"), Some(list_base));
+    assert!(second.warnings.is_empty(), "{:?}", second.warnings);
+
+    // Reverse declaration order works identically.
+    let rev = lower_locked(
+        &parse_files(&[("s", "var troop.items: list[4]\nvar troop.items_end\n")]),
+        &atlas(),
+        &data,
+        &SlotLock::new(),
+    )
+    .unwrap();
+    assert_ne!(rev.slot_lock.get("troop", "items_end"), rev.slot_lock.get("list_end_troop", "items"));
+}
+
+#[test]
+fn a_legacy_list_end_lock_entry_is_preserved_unambiguously() {
+    let data = CoreData::builtin().unwrap();
+    let lock = SlotLock::parse("[troop]\nitems = 500\nitems_end = 504\n").unwrap();
+    let lowered = lower_locked(&parse_files(&[("s", "var troop.items: list[4]\n")]), &atlas(), &data, &lock).unwrap();
+    assert_eq!(lowered.slot_lock.get("troop", "items"), Some(500));
+    assert!(lowered.warnings.is_empty(), "legacy list_end produces no warning: {:?}", lowered.warnings);
+}
+
+#[test]
+fn a_locked_list_overlapping_the_kits_slots_is_refused() {
+    let data = CoreData::builtin().unwrap();
+    // In common::atlas(), slot_troop_end = 2; lock a list at base 2 (overlapping kit slots up to 2).
+    let lock = SlotLock::parse("[troop]\nitems = 2\n[list_end_troop]\nitems = 5\n").unwrap();
+    // Unchanged length still overlaps kit slot 2 -> refused.
+    let err_same = lower_locked(&parse_files(&[("s", "var troop.items: list[3]\n")]), &atlas(), &data, &lock)
+        .expect_err("unchanged locked list overlapping kit slot space must fail");
+    assert!(err_same[0].message.contains("overlaps Native's data"), "{err_same:?}");
+    // Growing length (2 + 8 = 10 > 2) ALSO overlaps kit slot 2 -> refused!
+    let err_grow = lower_locked(&parse_files(&[("s", "var troop.items: list[8]\n")]), &atlas(), &data, &lock)
+        .expect_err("growing locked list overlapping kit slot space must fail");
+    assert!(err_grow[0].message.contains("overlaps Native's data"), "{err_grow:?}");
+}
+
+#[test]
+fn a_dynamic_indexed_property_write_is_guarded_before_resolving_the_object() {
+    let lowered = common::lower_ok(&[(
+        "a",
+        "var rows: list[3] of ui\nfn move_row(i) {\n  rows[i].position = (0.5, 0.5)\n}\n",
+    )]);
+    let ops = script(&lowered, "move_row");
+    let guard = ops.iter().position(|op| op.name == "is_between").expect("bounds check");
+    let read = ops.iter().position(|op| op.name == "troop_get_slot").expect("element read");
+    let set = ops.iter().position(|op| op.name == "overlay_set_position").expect("property write");
+    let end = ops.iter().rposition(|op| op.name == "try_end").expect("closing try_end");
+    assert!(guard < read && read < set && set < end, "guard -> read -> set -> try_end: {ops:?}");
 }

@@ -69,9 +69,18 @@ impl SlotLock {
         self.kinds.get(kind).and_then(|fields| fields.get(name)).copied()
     }
 
-    /// The highest locked slot of a kind.
+    /// The highest locked slot of a kind, including reserved list end bounds (`[list_end_<kind>]`).
     pub fn highest(&self, kind: &str) -> Option<i64> {
-        self.kinds.get(kind).and_then(|fields| fields.values().copied().max())
+        let fields_max = self.kinds.get(kind).and_then(|fields| fields.values().copied().max());
+        let ends_max = self
+            .kinds
+            .get(&format!("list_end_{kind}"))
+            .and_then(|fields| fields.values().copied().max());
+        match (fields_max, ends_max) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        }
     }
 
     /// Records a newly given slot.

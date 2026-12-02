@@ -17,7 +17,11 @@ _line_counts = {}
 def kit_lines(name):
     if name not in _line_counts:
         p = os.path.join(KIT, name)
-        _line_counts[name] = sum(1 for _ in open(p, encoding="utf-8", errors="replace")) if os.path.exists(p) else -1
+        if os.path.exists(p):
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                _line_counts[name] = sum(1 for _ in fh)
+        else:
+            _line_counts[name] = -1
     return _line_counts[name]
 
 
@@ -27,7 +31,8 @@ def git_show(ref, path):
 
 
 def spec_paths(n):
-    text = open(os.path.join(ROOT, "docs", "tasks", "T-%03d.md" % n), encoding="utf-8").read()
+    with open(os.path.join(ROOT, "docs", "tasks", "T-%03d.md" % n), encoding="utf-8") as fh:
+        text = fh.read()
     inp = re.search(r"Your input: `([^`]+)`", text)
     out = re.search(r"- `([^`]+)` exists", text)
     return (inp.group(1) if inp else None), out.group(1)
@@ -36,7 +41,8 @@ def spec_paths(n):
 def input_names(inp):
     if not inp or not inp.startswith("kit-meta/anlam/girdi/"):
         return None
-    data = json.load(open(os.path.join(ROOT, inp), encoding="utf-8"))
+    with open(os.path.join(ROOT, inp), encoding="utf-8") as fh:
+        data = json.load(fh)
     return [d.get("name") or d.get("native") for d in data]
 
 
@@ -79,13 +85,17 @@ def main():
         else:
             note = "%d satir" % text.count("\n")
         bad, total = bad_citations(text)
+        if bad != 0:
+            print("%s HATA     %-48s %s, kanit %d/%d gecerli (%d gecersiz)" % (tid, out, note, total - bad, total, bad))
+            missing.append(tid)
+            continue
         print("%s TAMAM    %-48s %s, kanit %d/%d gecerli" % (tid, out, note, total - bad, total))
         if merge:
             dst = os.path.join(ROOT, out)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(text)
-    print("eksik: %s" % (", ".join(missing) or "yok"))
+    print("eksik/hatali: %s" % (", ".join(missing) or "yok"))
     sys.exit(1 if missing else 0)
 
 

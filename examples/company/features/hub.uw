@@ -22,6 +22,7 @@ var b_cry: ui
 var b_banner: ui
 var close: ui
 var sub: ui
+var hub_in_mission = 0   // 1 when opened from a scene/mission, 0 when opened from a campaign map menu
 
 // The rank as a name (a text is shown where it is written: one line per rank).
 fn rank_title(t: ui) {
@@ -79,14 +80,23 @@ screen company_hub {
         place(b_roads, 0, 5)
         b_banner = ui.button("Show or hide the banner (HUD)")
         place(b_banner, 0, 6)
-        b_course = ui.button("Run the training course")
-        place(b_course, 1, 1)
-        b_records = ui.button("Training records")
-        place(b_records, 1, 2)
-        b_dice = ui.button("Dice with the men")
-        place(b_dice, 1, 3)
-        b_cry = ui.button("Battle cry")
-        place(b_cry, 1, 4)
+        if hub_in_mission == 1 {
+            b_course = ui.button("Run the training course")
+            place(b_course, 1, 1)
+            b_records = ui.button("Training records")
+            place(b_records, 1, 2)
+            b_dice = ui.button("Dice with the men")
+            place(b_dice, 1, 3)
+            b_cry = ui.button("Battle cry")
+            place(b_cry, 1, 4)
+        } else {
+            b_records = ui.button("Training records")
+            place(b_records, 1, 1)
+            let field_note = ui.text("Course, dice and battle cry are only available inside a scene.")
+            field_note.position = (0.54, 0.36)
+            field_note.color = #5C4A32
+            field_note.size = (0.8, 0.8)
+        }
         let hint = ui.text("K opens this book in any scene; in Praven, the pay desk does too.")
         hint.position = (0.12, 0.08)
         hint.color = #5C4A32
@@ -115,16 +125,16 @@ screen company_hub {
         } else if o == b_banner {
             presentation.duration = 0
             hud.toggle()
-        } else if o == b_course {
+        } else if hub_in_mission == 1 and o == b_course {
             presentation.duration = 0
             training.start_course()
         } else if o == b_records {
             presentation.duration = 0
             training.open_board()
-        } else if o == b_dice {
+        } else if hub_in_mission == 1 and o == b_dice {
             presentation.duration = 0
             camp.open_dice()
-        } else if o == b_cry {
+        } else if hub_in_mission == 1 and o == b_cry {
             presentation.duration = 0
             battle.cry()
         }
@@ -137,6 +147,7 @@ on mission.escape_pressed when game.is_presentation_active(company_hub) {
 
 // Way 1: K in any scene.
 on key.pressed(k) when not game.is_presentation_active(company_hub) {
+    hub_in_mission = 1
     company_hub.start()
 }
 
@@ -153,6 +164,7 @@ on mission.after_mission_start when game.current_scene == scene.town_6_center {
 
 on scene_prop.company_desk.use(a: agent) {
     if a == player.agent {
+        hub_in_mission = 1
         company_hub.start()
     }
 }
@@ -161,6 +173,7 @@ on scene_prop.company_desk.use(a: agent) {
 menu quarters {
     text = "Company quarters. Renown {company.renown}, morale {company.morale}, day {company.day}. Most of the company's business is done in the field: press K in any scene, or use the pay desk in Praven."
     option ledger "Open the company hub" {
+        hub_in_mission = 0
         company_hub.start()
     }
     option leave "Leave" {
