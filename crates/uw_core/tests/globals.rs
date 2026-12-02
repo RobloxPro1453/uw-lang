@@ -59,6 +59,12 @@ fn numeric_comparison_with_kit_global_keeps_fractional_precision() {
         ops.iter().any(|op| op.name == "eq" && op.args == [Arg::Global("$current_town".into()), Arg::Name("p_town_6".into())]),
         "object comparison stays raw: {ops:?}"
     );
+    // Comparing a text variable (string register) with a kit global is rejected.
+    let err = lower_err(&[(
+        "a",
+        "var title = \"hi\"\nfn f() {\n  if global.g_cheat_mode == title {\n    title = \"ok\"\n  }\n}\n",
+    )]);
+    assert!(err.contains("cannot compare a text"), "{err}");
 }
 
 #[test]

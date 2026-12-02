@@ -222,7 +222,7 @@ fn a_legacy_list_end_lock_entry_is_preserved_unambiguously() {
 #[test]
 fn a_locked_list_overlapping_the_kits_slots_is_refused() {
     let data = CoreData::builtin().unwrap();
-    // In common::atlas(), slot_troop_end = 2; lock a list at base 2 (overlapping kit slots up to 2).
+    // In common::atlas(), slot_troop_occupation = 2; lock a list at base 2 (overlapping kit slots up to 2).
     let lock = SlotLock::parse("[troop]\nitems = 2\n[list_end_troop]\nitems = 5\n").unwrap();
     // Unchanged length still overlaps kit slot 2 -> refused.
     let err_same = lower_locked(&parse_files(&[("s", "var troop.items: list[3]\n")]), &atlas(), &data, &lock)
@@ -232,6 +232,21 @@ fn a_locked_list_overlapping_the_kits_slots_is_refused() {
     let err_grow = lower_locked(&parse_files(&[("s", "var troop.items: list[8]\n")]), &atlas(), &data, &lock)
         .expect_err("growing locked list overlapping kit slot space must fail");
     assert!(err_grow[0].message.contains("overlaps Native's data"), "{err_grow:?}");
+}
+
+#[test]
+fn scalar_fields_with_end_suffix_do_not_block_unrelated_list_growth() {
+    let data = CoreData::builtin().unwrap();
+    // Scalar `foo` at 100 and scalar `foo_end` at 106 must NOT make `foo` look like a 100..106 list blocking `items` at 101..105 -> 106.
+    let lock = SlotLock::parse("[troop]\nfoo = 100\nitems = 101\nfoo_end = 106\n[list_end_troop]\nitems = 105\n").unwrap();
+    let grown = lower_locked(
+        &parse_files(&[("s", "var troop.foo\nvar troop.foo_end\nvar troop.items: list[5]\n")]),
+        &atlas(),
+        &data,
+        &lock,
+    )
+    .expect("growing items into free slot 105 must succeed");
+    assert_eq!(grown.slot_lock.get("list_end_troop", "items"), Some(106));
 }
 
 #[test]

@@ -672,13 +672,21 @@ impl<'a> Ctx<'a> {
                             && !(legacy_end.is_some() && *n == legacy_end_name.as_str())
                     })
                     .any(|(_, other_name, other_slot)| {
+                        let other_is_scalar = self
+                            .fields
+                            .keys()
+                            .any(|(fk, fn_)| slot_space(fk) == kind && fn_ == other_name);
                         let other_end = self
                             .lock
                             .get(&end_table, other_name)
                             .or_else(|| {
-                                self.lock
-                                    .get(kind, &format!("{other_name}_end"))
-                                    .filter(|&e| e > other_slot)
+                                (!other_is_scalar)
+                                    .then(|| {
+                                        self.lock
+                                            .get(kind, &format!("{other_name}_end"))
+                                            .filter(|&e| e > other_slot)
+                                    })
+                                    .flatten()
                             })
                             .unwrap_or(other_slot + 1);
                         other_slot < base + len && other_end > end
@@ -3290,8 +3298,9 @@ impl<'a> Ctx<'a> {
     }
 
     /// A position register for a vector value (`agent.speed`). The registers are the compiler's own
-    /// (CORE-v0 §4: registers never show); they rotate over `pos56..pos63`, skipping every register
-    /// held by a live `let` position local or pinned by the current expression.
+    /// (CORE-v0 §4: registers never show); they rotate over `pos56..pos62` (`pos63` is reserved by
+    /// Native across script calls), skipping every register held by a live `let` position local or
+    /// pinned by the current expression.
     fn pos_reg(&mut self, span: Span) -> Result<Arg, Error> {
         let mut reserved: std::collections::BTreeSet<&str> = self
             .locals
@@ -3825,22 +3834,21 @@ impl<'a> Ctx<'a> {
         if self.is_kit_global(left) || self.is_kit_global(right) {
             let left_s = self.scaled_value(left)?;
             let right_s = self.scaled_value(right)?;
+            let (Scaled::Engine(la) | Scaled::Lang(la)) = &left_s;
+            let (Scaled::Engine(ra) | Scaled::Lang(ra)) = &right_s;
+            if is_text_arg(la) || is_text_arg(ra) {
+                return Err(self.error(span, "cannot compare a text with a kit global or slot"));
+            }
             let (l, r) = match (left_s, right_s) {
                 (Scaled::Engine(l), Scaled::Engine(r)) => (l, r),
                 (Scaled::Engine(l), Scaled::Lang(Arg::Int(m))) if m % 1000 == 0 => (l, Arg::Int(m / 1000)),
                 (Scaled::Lang(Arg::Int(m)), Scaled::Engine(r)) if m % 1000 == 0 => (Arg::Int(m / 1000), r),
                 (Scaled::Engine(l), Scaled::Lang(r)) => {
-                    if is_text_arg(&r) {
-                        return Err(self.error(span, "cannot compare a number or kit global with text"));
-                    }
                     let scaled = self.temp();
                     self.emit("store_mul", vec![scaled.clone(), l, Arg::Int(1000)], span)?;
                     (scaled, r)
                 }
                 (Scaled::Lang(l), Scaled::Engine(r)) => {
-                    if is_text_arg(&l) {
-                        return Err(self.error(span, "cannot compare text with a number or kit global"));
-                    }
                     let scaled = self.temp();
                     self.emit("store_mul", vec![scaled.clone(), r, Arg::Int(1000)], span)?;
                     (l, scaled)
@@ -4196,9 +4204,10 @@ impl<'a> Ctx<'a> {
 /// The kind of a local that names a position register (`let p = player.agent.position`).
 const POSITION_KIND: &str = "position";
 
-/// First of the compiler's own position registers (`pos56..pos63`) and how many are in the pool.
+/// First of the compiler's own position registers (`pos56..pos62`; `pos63` is reserved by Native)
+/// and how many are in the pool.
 const POS_REG_FIRST: usize = 56;
-const POS_REGS: usize = 8;
+const POS_REGS: usize = 7;
 
 /// The `slots.lock` tables (`[new_<table>]`) that number the records the build appends to a kit table.
 const APPENDED_LOCK: &str = "new_";

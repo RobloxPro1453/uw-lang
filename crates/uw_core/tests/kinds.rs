@@ -193,17 +193,21 @@ fn position_locals_keep_their_registers_and_release_them_when_scope_ends() {
         ops.iter().any(|o| o.name == "position_get_x" && o.args.get(1) == Some(&p_reg)),
         "p.x reads p's preserved register: {ops:?}"
     );
+    assert!(
+        !ops.iter().any(|o| o.args.contains(&Arg::Name("pos63".into()))),
+        "pos63 is reserved by Native and must never be allocated: {ops:?}"
+    );
 
-    // Releasing positions when inner scopes end allows more than 8 positions in one function.
+    // Releasing positions when inner scopes end allows more than 7 positions in one function.
     lower_ok(&[(
         "k",
         "var x = 0\nfn f() {\n  if x == 0 {\n    let p1 = (1, 0)\n    let p2 = (2, 0)\n    let p3 = (3, 0)\n    let p4 = (4, 0)\n    let p5 = (5, 0)\n    out_x(p1.x + p2.x + p3.x + p4.x + p5.x)\n  }\n  if x == 0 {\n    let q1 = (6, 0)\n    let q2 = (7, 0)\n    let q3 = (8, 0)\n    let q4 = (9, 0)\n    let q5 = (10, 0)\n    out_x(q1.x + q2.x + q3.x + q4.x + q5.x)\n  }\n}\nfn out_x(v) {\n  x = v\n}\n",
     )]);
 
-    // Nine live position locals at once must produce a clear diagnostic instead of clobbering.
+    // Eight live position locals at once exceed the 7-register safe pool (pos56..pos62).
     let err = lower_err(&[(
         "k",
-        "fn f() {\n  let p1 = (1, 0)\n  let p2 = (2, 0)\n  let p3 = (3, 0)\n  let p4 = (4, 0)\n  let p5 = (5, 0)\n  let p6 = (6, 0)\n  let p7 = (7, 0)\n  let p8 = (8, 0)\n  let p9 = (9, 0)\n}\n",
+        "fn f() {\n  let p1 = (1, 0)\n  let p2 = (2, 0)\n  let p3 = (3, 0)\n  let p4 = (4, 0)\n  let p5 = (5, 0)\n  let p6 = (6, 0)\n  let p7 = (7, 0)\n  let p8 = (8, 0)\n}\n",
     )]);
     assert!(err.contains("position registers are held"), "{err}");
 }
