@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0%20(no%20Rust)-2E7D32" alt="Download Windows release"></a>
   <a href="https://uwlang.manus.space"><img src="https://img.shields.io/badge/website-uwlang.manus.space-8B4513" alt="UWLANG website"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
   <img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-555" alt="License">
-  <img src="https://img.shields.io/badge/status-pre--release-C9A227" alt="Status">
   <img src="https://img.shields.io/badge/language%20design-v1%20frozen-2E7D32" alt="Language design">
 </p>
 
@@ -154,10 +154,27 @@ UW is pre-release. The compiler in this repository implements a subset of v1 und
 > **Known issue.** Current builds can store UW data in slots and registers that Native also uses, which may corrupt
 > existing saves. Do not use current builds with saves you want to keep. Stop A0 fixes this.
 
-## Getting started
+## Download (Windows — no Rust required)
 
-Requirements: Rust, Warband 1.174, and the official Module System 1.171 with its Python 2.7 from TaleWorlds. Neither
-the game nor the Module System is distributed with this repository.
+Pre-built Windows releases are on the [GitHub Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) page:
+
+- **`uw-v0.1.0-windows-x64.zip`** — Standalone `uw.exe`, bundled portable Python 2.7.18, and the example mods (`company`, `alex`, `steve`, `praven_start`, `menu_demo`).
+  1. Extract the ZIP anywhere and open PowerShell or Command Prompt in that folder.
+  2. Run:
+     ```powershell
+     .\uw.exe build examples\company
+     ```
+     Or enter any mod folder and run `uw build` directly:
+     ```powershell
+     cd examples\company
+     ..\..\uw.exe build
+     ```
+  3. On first run, `uw` automatically downloads the official TaleWorlds **Module System 1.171** directly from `download.taleworlds.com`, verifies its SHA-256 checksum, generates `atlas.json` under `%LOCALAPPDATA%\uw\`, compiles the mod, and installs it into your Warband `Modules/` folder without modifying `Native`. (Pass `--no-install` to compile without copying into Warband, or run `.\uw.exe setup` to prepare the kit first.)
+- **`uw-v0.1.0-examples-compiled.zip`** — Ready-to-play compiled `.txt` overlays for `examples/company` (*Free Company of Calradia*) and `examples/alex`. Copy `Modules/Native` to a new folder, copy the `.txt` files over it, and launch Warband.
+
+## Building from source
+
+Requirements: Rust, Warband 1.174, and (optional — `uw setup` downloads it automatically) the official Module System 1.171 with Python 2.7. Neither the game nor the Module System is distributed with this repository.
 
 ```sh
 git clone https://github.com/RobloxPro1453/uw-lang.git && cd uw-lang
@@ -165,9 +182,7 @@ cargo build --release -p uw_cli
 cargo run -q -p uw_cli -- build examples/alex --no-install
 ```
 
-Place the Module System in a `Module_system*` folder at the repository root, or pass `--kit <dir>`. Without
-`--no-install` the mod is installed into Warband's `Modules/` folder. The Module System folder itself is never
-modified; every build runs in a fresh staging copy. `uw --help` lists all commands.
+If you already have the Module System on disk, place it in a `Module_system*` folder at the repository root or pass `--kit <dir>`. Without `--no-install` the mod is installed into Warband's `Modules/` folder (auto-detected via `UW_MODULES`, Steam `libraryfolders.vdf`, Windows Registry, or GOG). The Module System folder itself is never modified; every build runs in a fresh staging copy. `uw --help` lists all commands.
 
 ## Exam programs
 

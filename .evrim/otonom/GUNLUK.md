@@ -94,3 +94,8 @@ Sıradaki: sahibinin oyun denemeleri, Qwen P4-P6, krallık araştırması
 Yaptım: Büyük Meclis 2 bitti (DIL_V1 donmuş, yapım kitabı ROADMAP); belge yenilemesi (arşiv, harita, CHECKUP/KNOWLEDGE budandı, ucuz model anlatımı kaldırıldı); otonom hafıza dosyaları (KARARNAMELER/DERSLER/NOTLAR/SORULAR) eskimiş maddeler işaretlenerek güncellendi
 Maliyet: haftalık %69, 5 saatlik %32 (get_usage; kanca %95 diyordu, yanlış kalibre) · commit: 0 · Değdi: evet
 Sıradaki: ROADMAP S, sonra A0
+
+## 2026-12-02 · CodeRabbit CLI kurulumu, 18 bulgu ve sıfır-Rust `v0.1.0` Windows sürümü
+Yaptım: CodeRabbit CLI kalıcı kuruldu (`before-coderabbit` etiketi, `.coderabbit.yaml` önce kod-odaklı sonra yaşayan belgeleri açık bırakan ucu açık biçime evrildi, 2 yerel ders kaydedildi); ilk rapordaki 18 bulgu düzeltilip `--fresh --gate major` (`exit 0`) ile doğrulandı; sıfır-Rust Windows `v0.1.0` paketi (`uw setup` otomatik kit indirme + SHA-256 + gömülü 27 şema/`lib/core.uw` + mod/features içi çıplak `uw build` + `release.yml` + derlenmiş örnek ZIP'i + Discord duyurusu) tamamlandı ve temiz odada doğrulandı (672 test yeşil).
+Maliyet: Antigravity oturumu, $0 API · Değdi: evet (ilk gerçek kullanıcı kurulum engelini kaldırdı ve 18 gizli hata kapandı).
+Sıradaki: derleyiciye dönüş — ROADMAP S durağı (veya A0 / Free Company 2. tur bulguları).

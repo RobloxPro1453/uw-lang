@@ -72,20 +72,26 @@ pub fn folder(dir: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
 /// Steps 1-2 of `uw build` (parse, check), callable without the kit.
 pub fn check_sources(dir: &Path, paths: &[PathBuf], atlas: Option<PathBuf>) -> Result<Checked, CheckFailure> {
     // 1. Parse: UW's own words (`lib/*.uw`) first, so every mod sees them (T-079), then the mod's
-    // files.
-    let mut entries: Vec<(PathBuf, bool)> = lib_files(dir).map_err(CheckFailure::Message)?.into_iter().map(|path| (path, true)).collect();
+    // files. When running standalone without a `lib/` folder on disk, fall back to embedded `lib/core.uw`.
+    let on_disk_lib = lib_files(dir).map_err(CheckFailure::Message)?;
+    let mut entries: Vec<(PathBuf, bool)> = on_disk_lib.iter().cloned().map(|path| (path, true)).collect();
     entries.extend(paths.iter().cloned().map(|path| (path, false)));
-    let sources = parse_sources_collect(&entries)?;
+    let mut sources = parse_sources_collect(&entries)?;
+    if on_disk_lib.is_empty() {
+        let builtin = SourceFile::new("core.uw".to_owned(), crate::embedded_meta::BUILTIN_LIB_CORE.to_owned());
+        if let Ok(tree) = uw_syntax::parse(&builtin.text) {
+            sources.insert(0, uw_check::Source { file: builtin, tree });
+        }
+    }
 
     // 2. Check against the atlas, with game names (P5b): the mod's own `names.uw`, otherwise the
     // names `uw new` derives from the kit's display names.
     let mut model = crate::load(atlas.or_else(|| find_up(dir, crate::ATLAS_REL))).map_err(CheckFailure::Message)?;
     install_game_names(&mut model.atlas, dir).map_err(CheckFailure::Message)?;
-    // The record schemas (`kit-meta/records`): `troop … like …` writes its fields through the
-    // troop layout, so a mod without them is told that instead of a guess (T-092).
+    // The record schemas (`kit-meta/records`): disk override when present, else embedded schemas.
     let schemas = match crate::roundtrip::find_schemas_from(dir) {
         Some(schemas) => crate::roundtrip::load_schemas(&schemas).map_err(CheckFailure::Message)?,
-        None => Vec::new(),
+        None => crate::embedded_meta::load_builtin_schemas().map_err(CheckFailure::Message)?,
     };
     let fallback = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "uw_mod".into());
     match uw_check::check_with_schemas(&model.atlas, &sources, &fallback, &schemas) {
@@ -105,7 +111,8 @@ pub fn check_sources(dir: &Path, paths: &[PathBuf], atlas: Option<PathBuf>) -> R
 /// Runs the build, printing progress. `Err` is the message for the user.
 pub fn run(opts: Options) -> Result<(), String> {
     let (dir, paths) = folder(&opts.dir)?;
-    let Checked { sources, model, checked } = match check_sources(&dir, &paths, opts.atlas.clone()) {
+    let atlas = crate::setup::ensure_atlas(&dir, opts.atlas.clone(), opts.kit.clone(), opts.python.clone(), false)?;
+    let Checked { sources, model, checked } = match check_sources(&dir, &paths, Some(atlas)) {
         Ok(checked) => checked,
         Err(CheckFailure::Message(message)) => return Err(message),
         Err(CheckFailure::Parse(problems)) => {
@@ -141,15 +148,8 @@ pub fn run(opts: Options) -> Result<(), String> {
 pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> Result<(), String> {
     let dir = dir.to_path_buf();
     // 3. Emit the overlay.
-    let kit = opts
-        .kit
-        .or_else(|| find_kit(&dir))
-        .or_else(|| std::env::current_dir().ok().and_then(|d| find_kit(&d)))
-        .ok_or("Module System kit not found; pass --kit <folder>")?;
-    let root = find_up(&dir, crate::ATLAS_REL)
-        .and_then(|atlas| atlas.parent()?.parent()?.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| dir.clone());
-    let work = root.join("target").join("uw-build").join(&checked.name);
+    let kit = crate::setup::ensure_kit(&dir, opts.kit, false)?;
+    let work = crate::setup::build_work_dir(&dir, &checked.name);
     let overlay = work.join("overlay");
     reset_dir(&overlay, OVERLAY_MARKER)?;
     let emitted = uw_emit::emit(checked, opts.debug);
@@ -166,10 +166,12 @@ pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> 
     println!("generated {}", overlay.display());
 
     // 4. Run the kit.
-    let python = opts.python.unwrap_or_else(|| PathBuf::from(uw_kitrun::DEFAULT_PYTHON27));
-    if !python.is_file() {
-        return Err(format!("Python 2.7 not found at {} (the kit needs it); pass --python <python.exe>", python.display()));
-    }
+    let python = crate::setup::find_python27(opts.python).ok_or_else(|| {
+        format!(
+            "Python 2.7 not found (checked bundled python27/ and {}); pass --python <python.exe>",
+            uw_kitrun::DEFAULT_PYTHON27
+        )
+    })?;
     println!("building  with the kit (about 30 seconds)...");
     let stage = uw_kitrun::StageOptions {
         kit,
@@ -441,13 +443,9 @@ pub(crate) fn find_kit(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Warband's Modules folder in the default Steam library, if present.
+/// Warband's Modules folder (UW_MODULES, Steam libraries/VDF, Registry, GOG).
 pub(crate) fn find_modules() -> Option<PathBuf> {
-    let candidates = [
-        r"C:\Program Files (x86)\Steam\steamapps\common\MountBlade Warband\Modules",
-        r"C:\Program Files\Steam\steamapps\common\MountBlade Warband\Modules",
-    ];
-    candidates.iter().map(PathBuf::from).find(|p| p.join("Native").join("module.ini").is_file())
+    crate::setup::find_modules()
 }
 
 #[cfg(test)]

@@ -80,7 +80,7 @@ cargo test --workspace
 
 ## CodeRabbit CLI (Kalıcı Kod Denetimi ve Karar Sistemi)
 
-CodeRabbit CLI ekibin kalıcı üyesidir ve **her kod aşamasında otomatik çalışır**: sahibi "CodeRabbit çalıştır" demese bile kod dosyası (`crates/`, `py/`, `examples/**/*.uw`, `lib/**/*.uw`, `editors/`, `.github/`) değişen neredeyse **her** geliştirme/düzeltme turunun sonunda ajan bunu kendiliğinden çalıştırır (**token tasarrufu** ve **gözden kaçan hataları yakalamak** için). `.coderabbit.yaml` otomatik okunur; yalnız kaynak koda odaklanır, `.md`/belge/kit-meta/fixture/lock dosyalarını dışlar. Yalnız `README`/belge/`.md` değişen turlarda CodeRabbit çalıştırılmaz.
+CodeRabbit CLI ekibin kalıcı üyesidir ve **her kod aşamasında otomatik çalışır**: sahibi "CodeRabbit çalıştır" demese bile kod dosyası (`crates/`, `py/`, `examples/**/*.uw`, `lib/**/*.uw`, `editors/`, `.github/`) değişen neredeyse **her** geliştirme/düzeltme turunun sonunda ajan bunu kendiliğinden çalıştırır (**token tasarrufu** ve **gözden kaçan hataları yakalamak** için). `.coderabbit.yaml` otomatik okunur; ağır arşiv/üretilmiş klasörleri (`docs/arsiv/`, `kit-meta/`, `.evrim/`, fixture, lock) dışlar ama yaşayan bağlam belgelerini (`README.md`, `docs/VISION.md`, `docs/ARCHITECTURE.md` vb.) açık bırakır ve esnek/ucu açık talimatlarla serbest analiz yaptırır. Yalnız `README`/belge/`.md` değişen turlarda kota korumak için CodeRabbit çalıştırılmaz.
 
 - **Komut yolu:** `coderabbit` PATH'tedir (Windows'ta PATH'te yoksa `$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe`). Rapor dosyası üretme; `--agent` NDJSON çıktısını (`finding`, `severity`, `fileName`, `startLine`, `codegenInstructions`) doğrudan terminalden oku.
 - **Git tabanlı akış ve kota disiplini (saatte 10 inceleme):**

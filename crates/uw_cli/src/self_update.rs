@@ -29,6 +29,9 @@ pub fn ensure_current(args: &[String]) -> Option<ExitCode> {
     if exe.components().any(|part| part.as_os_str() == "target") {
         return None;
     }
+    if exe.parent().is_some_and(|dir| dir.join("python27").is_dir()) {
+        return None; // standalone release package: never try to run cargo install
+    }
     let root = PathBuf::from(WORKSPACE);
     if !root.join("Cargo.toml").is_file() || !root.join("crates").join("uw_cli").is_dir() {
         return None; // installed from elsewhere, or the checkout moved: nothing to compare with

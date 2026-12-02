@@ -265,10 +265,12 @@ fn native_check() -> ExitCode {
         Ok(model) => model,
         Err(message) => return crate::fail(&message),
     };
-    let Some(kit) = crate::build::find_kit(&root) else {
-        return crate::fail("Module System kit not found");
+    let Some(kit) = crate::setup::find_existing_kit(&root, None) else {
+        return crate::fail("Module System kit not found (run `uw setup`)");
     };
-    let python = PathBuf::from(uw_kitrun::DEFAULT_PYTHON27);
+    let Some(python) = crate::setup::find_python27(None) else {
+        return crate::fail("Python 2.7 not found");
+    };
     let records: BTreeMap<String, Vec<Json>> = model
         .atlas
         .tables
@@ -890,10 +892,13 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Err(message) => return crate::fail(&message),
     };
     println!("modules  {} written from {}", modules.len(), dir.display());
-    let Some(kit) = crate::build::find_kit(dir).or_else(|| crate::build::find_kit(&root)) else {
-        return crate::fail("Module System kit not found");
+    let kit = match crate::setup::ensure_kit(dir, None, false) {
+        Ok(kit) => kit,
+        Err(message) => return crate::fail(&message),
     };
-    let python = PathBuf::from(uw_kitrun::DEFAULT_PYTHON27);
+    let Some(python) = crate::setup::find_python27(None) else {
+        return crate::fail("Python 2.7 not found");
+    };
     let built = match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
         Ok(built) => built,
         Err(message) => return crate::fail(&message),

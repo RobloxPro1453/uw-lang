@@ -1,0 +1,358 @@
+name: Release Windows package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version label for dry-run artifacts (no GitHub Release is published on manual dispatch)'
+        required: false
+        default: 'v0.1.0-dryrun'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      release_name: ${{ steps.meta.outputs.release_name }}
+      release_url: ${{ steps.publish.outputs.url }}
+      release_body: ${{ steps.notes.outputs.body }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            $tag = $env:GITHUB_REF.Substring('refs/tags/'.Length)
+          } else {
+            $tag = '${{ inputs.tag }}'
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_name=UW $tag - Standalone Windows Release" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build release uw.exe (static CRT)
+        shell: pwsh
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-msvc -p uw_cli
+          if (!(Test-Path 'target\x86_64-pc-windows-msvc\release\uw.exe')) { throw 'uw.exe missing' }
+
+      - name: Download and trim portable Python 2.7.18
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msiUrl = 'https://www.python.org/ftp/python/2.7.18/python-2.7.18.amd64.msi'
+          $expectedSha = 'b74a3afa1e0bf2a6fc566a7b70d15c9bfabba3756fb077797d16fffa27800c05'
+          $work = Join-Path $env:RUNNER_TEMP 'py27-prep'
+          $msi = Join-Path $work 'python-2.7.18.amd64.msi'
+          $extract = Join-Path $work 'extract'
+          New-Item -ItemType Directory -Force -Path $work, $extract | Out-Null
+
+          curl.exe -fsSL --retry 3 -o $msi $msiUrl
+          $actualSha = (Get-FileHash -Algorithm SHA256 -Path $msi).Hash.ToLowerInvariant()
+          if ($actualSha -ne $expectedSha) {
+            throw "Python 2.7.18 MSI SHA-256 mismatch: expected $expectedSha, got $actualSha"
+          }
+
+          $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/a', $msi, '/qn', "TARGETDIR=$extract") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "msiexec /a failed with exit code $($proc.ExitCode)"
+          }
+
+          # Ensure python27.dll and all VC90 CRT files referenced by Microsoft.VC90.CRT.manifest sit directly beside python.exe.
+          foreach ($pattern in @('python27.dll', 'msvcr90.dll', 'msvcp90.dll', 'msvcm90.dll', 'Microsoft.VC90.CRT.manifest')) {
+            $found = Get-ChildItem -Path $extract -Recurse -Filter $pattern -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found -and ($found.DirectoryName -ne $extract)) {
+              Copy-Item -Force $found.FullName (Join-Path $extract $found.Name)
+            }
+          }
+          if (!(Test-Path (Join-Path $extract 'python.exe'))) { throw 'python.exe missing after MSI extract' }
+          if (!(Test-Path (Join-Path $extract 'python27.dll'))) { throw 'python27.dll missing after MSI extract' }
+
+          # Remove unneeded development, GUI, test, and duplicate files while keeping LICENSE.txt and core stdlib.
+          $removeDirs = @(
+            'Doc', 'include', 'libs', 'Scripts', 'tcl', 'Tools', 'System32', 'System64', 'Windows',
+            'Lib\test', 'Lib\site-packages', 'Lib\ensurepip', 'Lib\idlelib', 'Lib\lib-tk',
+            'Lib\pydoc_data', 'Lib\lib2to3', 'Lib\distutils\tests', 'Lib\email\test',
+            'Lib\json\tests', 'Lib\sqlite3', 'Lib\ctypes\test', 'Lib\unittest', 'Lib\bsddb',
+            'Lib\curses', 'Lib\msilib'
+          )
+          foreach ($rel in $removeDirs) {
+            $p = Join-Path $extract $rel
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+          }
+          $removeFiles = @(
+            'pythonw.exe', 'NEWS.txt', 'README.txt', 'python-2.7.18.amd64.msi',
+            'DLLs\_tkinter.pyd', 'DLLs\_sqlite3.pyd', 'DLLs\sqlite3.dll', 'DLLs\_bsddb.pyd',
+            'DLLs\tcl85.dll', 'DLLs\tk85.dll', 'DLLs\tclpip85.dll', 'DLLs\tix84.dll', 'DLLs\py.ico', 'DLLs\pyc.ico'
+          )
+          foreach ($rel in $removeFiles) {
+            $p = Join-Path $extract $rel
+            if (Test-Path $p) { Remove-Item -Force $p }
+          }
+          Get-ChildItem -Path $extract -Recurse -Include '*.pyc', '*.pyo' -File | Remove-Item -Force
+
+          # Smoke-test the trimmed portable Python 2.7 runtime.
+          & (Join-Path $extract 'python.exe') -B -E -s -c "import sys, json, re, os, shutil, collections, hashlib, math; print(sys.version)"
+          if ($LASTEXITCODE -ne 0) { throw 'Trimmed Python 2.7 smoke test failed' }
+
+      - name: Assemble standalone Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $pkgRoot = Join-Path $env:RUNNER_TEMP "uw-$tag-windows-x64"
+          $pyExtract = Join-Path $env:RUNNER_TEMP 'py27-prep\extract'
+          if (Test-Path $pkgRoot) { Remove-Item -Recurse -Force $pkgRoot }
+          New-Item -ItemType Directory -Force -Path $pkgRoot, (Join-Path $pkgRoot 'examples') | Out-Null
+
+          Copy-Item 'target\x86_64-pc-windows-msvc\release\uw.exe' (Join-Path $pkgRoot 'uw.exe')
+          Copy-Item -Recurse $pyExtract (Join-Path $pkgRoot 'python27')
+          Copy-Item 'LICENSE-MIT' (Join-Path $pkgRoot 'LICENSE-MIT')
+          Copy-Item 'LICENSE-APACHE' (Join-Path $pkgRoot 'LICENSE-APACHE')
+          Copy-Item 'examples\README.md' (Join-Path $pkgRoot 'examples\README.md')
+          foreach ($ex in @('company', 'alex', 'steve', 'praven_start', 'menu_demo')) {
+            Copy-Item -Recurse (Join-Path 'examples' $ex) (Join-Path $pkgRoot "examples\$ex")
+          }
+
+          @'
+          UW (universal_warband) — Quick Start (Windows, No Rust Required)
+          =================================================================
+
+          What is in this folder:
+            - uw.exe                  Standalone UW compiler for Mount & Blade: Warband 1.174
+            - python27\               Bundled portable Python 2.7.18 (for Module System 1.171)
+            - examples\               Example UW mods (company, alex, steve, praven_start, menu_demo)
+
+          How to compile and install a mod (1 command):
+            1. Open PowerShell or Command Prompt in this folder.
+            2. Run:
+                 .\uw.exe build examples\company
+               (Or enter a mod folder and run `uw build` directly:
+                 cd examples\company
+                 ..\..\uw.exe build)
+
+          What happens on first run:
+            - UW automatically downloads the official TaleWorlds Module System 1.171 ZIP from
+              download.taleworlds.com, verifies its SHA-256 checksum, extracts it to
+              %LOCALAPPDATA%\uw\Module_system 1.171\, and builds %LOCALAPPDATA%\uw\atlas.json.
+            - Subsequent builds skip the download and compile in ~20-35 seconds.
+            - UW auto-detects your Steam/GOG Warband Modules folder and installs the compiled mod
+              without modifying Modules\Native.
+
+          Useful flags:
+            - Compile without copying into Warband Modules:
+                .\uw.exe build examples\company --no-install
+            - Run first-time setup only (download Module System 1.171 + generate atlas):
+                .\uw.exe setup
+            - Specify a custom Warband Modules folder:
+                .\uw.exe build examples\company --modules "D:\Games\MountBlade Warband\Modules"
+            - Check a mod for errors without running the kit:
+                .\uw.exe check examples\company
+
+          Docs & source: https://github.com/RobloxPro1453/uw-lang
+          '@ | Set-Content -Path (Join-Path $pkgRoot 'QUICKSTART.txt') -Encoding utf8
+
+          @'
+          THIRD-PARTY NOTICES
+          ===================
+
+          1. Python 2.7.18 (bundled under python27\)
+             Copyright (c) 2001-2020 Python Software Foundation. All Rights Reserved.
+             Licensed under the Python Software Foundation License Version 2.
+             Full license text is included in python27\LICENSE.txt.
+             Official source: https://www.python.org/downloads/release/python-2718/
+
+          2. TaleWorlds Mount & Blade: Warband Module System 1.171 (NOT bundled)
+             No TaleWorlds files are redistributed in this archive. On first run, `uw setup`
+             or `uw build` downloads the official Module System 1.171 ZIP directly from
+             https://download.taleworlds.com/mb_warband_module_system_1171.zip onto your
+             machine and verifies its SHA-256 checksum.
+          '@ | Set-Content -Path (Join-Path $pkgRoot 'THIRD_PARTY_NOTICES.txt') -Encoding utf8
+
+      - name: Clean-room smoke test (no Rust, no system Python)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $pkgRoot = Join-Path $env:RUNNER_TEMP "uw-$tag-windows-x64"
+          $cleanPkg = Join-Path $env:RUNNER_TEMP 'cleanroom\pkg'
+          $cleanHome = Join-Path $env:RUNNER_TEMP 'cleanroom\home'
+          if (Test-Path (Join-Path $env:RUNNER_TEMP 'cleanroom')) {
+            Remove-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP 'cleanroom')
+          }
+          Copy-Item -Recurse $pkgRoot $cleanPkg
+          New-Item -ItemType Directory -Force -Path $cleanHome | Out-Null
+
+          $savedPath = $env:PATH
+          $savedUwHome = $env:UW_HOME
+          try {
+            $env:PATH = 'C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0'
+            $env:UW_HOME = $cleanHome
+
+            Push-Location $cleanPkg
+            try {
+              .\uw.exe --version
+              if ($LASTEXITCODE -ne 0) { throw 'uw --version failed' }
+
+              .\uw.exe setup
+              if ($LASTEXITCODE -ne 0) { throw 'uw setup failed' }
+
+              # Test 1: build from package root with relative path
+              .\uw.exe build examples\company --no-install
+              if ($LASTEXITCODE -ne 0) { throw 'uw build examples\company failed' }
+
+              # Test 2: bare `uw build` from inside the mod folder (no `cd ..` needed)
+              Push-Location 'examples\alex'
+              try {
+                ..\..\uw.exe build --no-install
+                if ($LASTEXITCODE -ne 0) { throw 'bare uw build inside examples\alex failed' }
+              } finally {
+                Pop-Location
+              }
+            } finally {
+              Pop-Location
+            }
+          } finally {
+            $env:PATH = $savedPath
+            $env:UW_HOME = $savedUwHome
+          }
+
+          foreach ($modName in @('company', 'alex')) {
+            $outDir = Join-Path $cleanHome "build\$modName\staging\out"
+            $txts = Get-ChildItem -Path $outDir -Filter '*.txt' -File -ErrorAction Stop
+            Write-Host "Clean-room built $modName -> $($txts.Count) .txt files"
+            if ($txts.Count -lt 30) {
+              throw "Expected at least 30 compiled .txt files for $modName, found $($txts.Count)"
+            }
+          }
+
+      - name: Assemble compiled examples package and release archives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $distDir = Join-Path $env:RUNNER_TEMP 'dist'
+          $pkgRoot = Join-Path $env:RUNNER_TEMP "uw-$tag-windows-x64"
+          $cleanHome = Join-Path $env:RUNNER_TEMP 'cleanroom\home'
+          $compiledRoot = Join-Path $env:RUNNER_TEMP "uw-$tag-examples-compiled"
+          New-Item -ItemType Directory -Force -Path $distDir, $compiledRoot | Out-Null
+
+          foreach ($modName in @('company', 'alex')) {
+            $srcOut = Join-Path $cleanHome "build\$modName\staging\out"
+            $dstMod = Join-Path $compiledRoot $modName
+            New-Item -ItemType Directory -Force -Path $dstMod | Out-Null
+            Copy-Item (Join-Path $srcOut '*.txt') $dstMod
+          }
+
+          @'
+          UW __TAG__ — Compiled Example Mods (Mount & Blade: Warband 1.174)
+          =================================================================
+
+          This archive contains ready-to-play compiled .txt outputs for two UW example mods
+          built directly from examples/company and examples/alex:
+
+            - company\   Free Company of Calradia (flagship mercenary-company mod)
+            - alex\      Custom town start + stamina HUD bar + Alt-to-sprint
+
+          How to install (no compiler or Rust needed):
+            1. Open your Mount & Blade: Warband `Modules` folder, usually:
+                 C:\Program Files (x86)\Steam\steamapps\common\MountBlade Warband\Modules
+            2. Copy the `Native` folder and rename the copy to `FreeCompany` (for company)
+               or `Alex` (for alex). Never overwrite your original `Native` folder.
+            3. Copy all `.txt` files from `company\` into `Modules\FreeCompany\`
+               (or from `alex\` into `Modules\Alex\`), replacing existing files when prompted.
+            4. Launch Mount & Blade: Warband and choose `FreeCompany` (or `Alex`) in the
+               Current Module dropdown.
+
+          Want to edit the `.uw` files and recompile them yourself (still no Rust required)?
+          Download `uw-__TAG__-windows-x64.zip` from the same GitHub Release.
+          '@.Replace('__TAG__', $tag) | Set-Content -Path (Join-Path $compiledRoot 'README.txt') -Encoding utf8
+
+          $winZip = Join-Path $distDir "uw-$tag-windows-x64.zip"
+          $exZip = Join-Path $distDir "uw-$tag-examples-compiled.zip"
+          Compress-Archive -Path $pkgRoot -DestinationPath $winZip -Force
+          Compress-Archive -Path $compiledRoot -DestinationPath $exZip -Force
+
+          $hashes = @()
+          foreach ($f in @($winZip, $exZip)) {
+            $h = (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLowerInvariant()
+            $hashes += "$h  $(Split-Path -Leaf $f)"
+          }
+          $hashes | Set-Content -Path (Join-Path $distDir 'SHA256SUMS.txt') -Encoding utf8
+          Get-ChildItem $distDir | Format-Table Name, Length
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: uw-release-${{ steps.meta.outputs.tag }}
+          path: ${{ runner.temp }}\dist\*
+
+      - name: Prepare release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $body = @'
+          ### Zero-Rust Standalone Windows Release
+
+          You no longer need Rust, Cargo, or a manual Python 2.7 / Module System setup to compile UW mods on Windows.
+
+          #### Downloads
+          - **`uw-__TAG__-windows-x64.zip`** — Standalone `uw.exe` + bundled portable Python 2.7.18 + example mods (`company`, `alex`, `steve`, `praven_start`, `menu_demo`).
+            - On first run (`uw setup` or `uw build`), UW automatically downloads official TaleWorlds Module System 1.171 from `download.taleworlds.com`, verifies its SHA-256 checksum, generates `atlas.json`, and compiles your mod.
+            - Run `.\uw.exe build examples\company` from the extracted folder, **or** `cd examples\company` and run `..\..\uw.exe build` directly inside any mod folder.
+          - **`uw-__TAG__-examples-compiled.zip`** — Ready-to-play compiled `.txt` overlays for `examples/company` (*Free Company of Calradia*) and `examples/alex` (*Custom Start + Stamina/Sprint*). Copy `Modules\Native`, drop the `.txt` files on top, and play immediately.
+          - **`SHA256SUMS.txt`** — SHA-256 checksums for both archives.
+
+          #### Highlights
+          - **`uw setup`** command for automatic Module System 1.171 download, SHA-256 verification, safe ZIP extraction, and `atlas.json` generation.
+          - **Embedded schemas & standard library**: all 27 record schemas and `lib/core.uw` are compiled into `uw.exe`.
+          - **Flexible `uw build`**: works both with an explicit path (`uw build examples\company`) and bare inside a mod folder or its `features/` subfolder.
+          - **Broader Warband auto-detection**: checks `UW_MODULES`, Steam `libraryfolders.vdf`, Windows Registry, and GOG default paths.
+          - **Zero TaleWorlds redistribution**: TaleWorlds files are never stored in Git or release archives; they are fetched directly from TaleWorlds on your PC.
+          '@.Replace('__TAG__', $tag)
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          $body | Set-Content -Path $notesFile -Encoding utf8
+          "body<<EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $body | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        id: publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ steps.meta.outputs.release_name }}
+          body_path: ${{ runner.temp }}\release-notes.md
+          prerelease: false
+          files: |
+            ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-windows-x64.zip
+            ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-examples-compiled.zip
+            ${{ runner.temp }}\dist\SHA256SUMS.txt
+
+  announce:
+    needs: build-and-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/discord-release.yml
+    with:
+      tag: ${{ needs.build-and-release.outputs.tag }}
+      name: ${{ needs.build-and-release.outputs.release_name }}
+      body: ${{ needs.build-and-release.outputs.release_body }}
+      url: ${{ needs.build-and-release.outputs.release_url }}
+      prerelease: false
+    secrets: inherit

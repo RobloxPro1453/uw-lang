@@ -8,6 +8,7 @@ mod coverage;
 mod view;
 mod easy;
 mod effects;
+mod embedded_meta;
 mod explain;
 mod flow_json;
 mod roundtrip;
@@ -20,6 +21,7 @@ mod build_project;
 mod rename;
 mod find;
 mod self_update;
+mod setup;
 mod tr;
 mod tui;
 mod words;
@@ -28,6 +30,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
+  uw setup [--force] [--kit <folder>] [--python <python27.exe>]
+      download the official TaleWorlds Module System 1.171 and build atlas.json (automatic on first build)
   uw create <mod name>
       make the folder <mod name> here: all of Native as UW text, with game names (names.uw);
       then `cd <mod name>` and `uw build`
@@ -109,6 +113,7 @@ fn main() -> ExitCode {
             println!("uw {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("setup") => setup::cmd(&args[1..]),
         Some("explain") => cmd_explain(&args[1..]),
         Some("browse") => cmd_browse(&args[1..]),
         Some("create") => cmd_create(&args[1..]),
@@ -166,14 +171,14 @@ fn parse(args: &[String]) -> Result<Common, String> {
     Ok(common)
 }
 
-/// The atlas file: `--atlas`, else `UW_ATLAS`, else the one found in this or a parent folder.
+/// The atlas file: `--atlas`, else `UW_ATLAS`, else the one found in this/parent folder or standalone cache.
 pub(crate) fn atlas_path(path: Option<PathBuf>) -> Result<PathBuf, String> {
     path.or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(find_atlas)
         .ok_or_else(|| {
             format!(
-                "no atlas found ({ATLAS_REL} in this or a parent folder); \
-                 build it as described in docs/DEVELOPMENT.md (Atlas)"
+                "no atlas found ({ATLAS_REL} or standalone cache); run `uw setup` (or `uw build`) to download \
+                 Module System 1.171 and generate it automatically"
             )
         })
 }
@@ -457,15 +462,9 @@ fn graph_json(atlas: Option<PathBuf>, tr_dir: Option<PathBuf>, words: &[String],
     ExitCode::SUCCESS
 }
 
-/// The UW folder (atlas, kit-meta, kit): an ancestor of the working folder that has `kit-meta/`,
-/// else the folder this `uw` was built from. Lets `uw create` / `uw build` run from any folder.
+/// The UW folder (atlas, kit-meta, kit): dev repo checkout if present, else standalone data dir.
 pub(crate) fn uw_home() -> Option<PathBuf> {
-    let has_meta = |dir: &Path| dir.join("kit-meta").is_dir();
-    if let Some(found) = std::env::current_dir().ok().and_then(|cwd| cwd.ancestors().find(|d| has_meta(d)).map(Path::to_path_buf)) {
-        return Some(found);
-    }
-    let built_from = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-    has_meta(&built_from).then(|| plain(built_from.canonicalize().unwrap_or(built_from)))
+    setup::dev_repo_root().or_else(|| Some(setup::data_dir()))
 }
 
 /// A Windows `\\?\` long-path prefix removed (canonicalize adds it; it only confuses readers).
@@ -476,14 +475,49 @@ pub(crate) fn plain(path: PathBuf) -> PathBuf {
     }
 }
 
-/// `dir` made absolute against the working folder, then the working folder moved to [`uw_home`]
-/// (every lookup — atlas, schemas, kit, `target/` — starts there).
+/// Resolves `dir` relative to `cwd`. When `dir` is `.` inside a `features/` subfolder of a core
+/// mod (`main.uw` in a parent folder) or a subfolder of a `uw create` project (`uw.lock` in a
+/// parent folder), walks up to the mod root so bare `uw build` works without `cd ..`.
+fn resolve_mod_dir_in(cwd: &Path, dir: &Path) -> PathBuf {
+    let mut absolute = if dir == Path::new(".") {
+        cwd.to_path_buf()
+    } else if dir.is_absolute() {
+        dir.to_path_buf()
+    } else {
+        cwd.join(dir)
+    };
+    if dir == Path::new(".")
+        && !core_build::is_core_project(&absolute)
+        && !absolute.join("uw.lock").is_file()
+    {
+        let has_uw = std::fs::read_dir(&absolute)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| e.path().extension().is_some_and(|x| x == "uw"));
+        let parent_core = absolute
+            .ancestors()
+            .skip(1)
+            .take(4)
+            .find(|anc| core_build::is_core_project(anc) && anc.join("features").is_dir());
+        if let Some(mod_root) = parent_core {
+            if !has_uw || absolute.components().any(|c| c.as_os_str() == "features") {
+                absolute = mod_root.to_path_buf();
+            }
+        } else if let Some(proj_root) =
+            absolute.ancestors().skip(1).take(4).find(|anc| anc.join("uw.lock").is_file())
+        {
+            absolute = proj_root.to_path_buf();
+        }
+    }
+    plain(absolute)
+}
+
+/// Resolves `dir` to an absolute path from the current working directory.
 pub(crate) fn enter_home(dir: &Path) -> Result<PathBuf, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let absolute = if dir.is_absolute() { dir.to_path_buf() } else { cwd.join(dir) };
-    let home = uw_home().ok_or("the UW folder (with kit-meta/) was not found; run uw from inside it once")?;
-    std::env::set_current_dir(&home).map_err(|e| format!("{}: {e}", home.display()))?;
-    Ok(absolute)
+    Ok(resolve_mod_dir_in(&cwd, dir))
 }
 
 /// `uw create <name>`: a new mod folder `<name>` here, holding all of Native as UW text + names.uw.
@@ -543,13 +577,35 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
 }
 
 pub(crate) fn find_atlas() -> Option<PathBuf> {
-    let cwd = std::env::current_dir().ok()?;
-    cwd.ancestors()
-        .map(|dir: &Path| dir.join(ATLAS_REL))
-        .find(|path| path.is_file())
+    setup::find_existing_atlas(None)
 }
 
 pub(crate) fn fail(message: &str) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::FAILURE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_mod_dir_walks_up_from_features_and_keeps_mod_root() {
+        let base = std::env::temp_dir().join(format!("uw-resolve-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mod_root = base.join("company");
+        let features = mod_root.join("features");
+        std::fs::create_dir_all(&features).unwrap();
+        std::fs::write(mod_root.join("main.uw"), "import hub\n").unwrap();
+        std::fs::write(features.join("hub.uw"), "fn foo() {}\n").unwrap();
+
+        // Running `uw build` directly inside the mod folder returns the mod folder.
+        assert_eq!(resolve_mod_dir_in(&mod_root, Path::new(".")), mod_root);
+        // Running `uw build` inside `features/` walks up to the mod root.
+        assert_eq!(resolve_mod_dir_in(&features, Path::new(".")), mod_root);
+        // Passing an explicit path from parent keeps that path.
+        assert_eq!(resolve_mod_dir_in(&base, Path::new("company")), mod_root);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

@@ -23,3 +23,4 @@ uw_emit = { path = "../uw_emit" }
 uw_decomp = { path = "../uw_decomp" }
 uw_easy = { path = "../uw_easy" }
 uw_core = { path = "../uw_core" }
+zip = { version = "2", default-features = false, features = ["deflate"] }

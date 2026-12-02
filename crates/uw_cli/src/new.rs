@@ -19,9 +19,10 @@ pub(crate) fn atlas_and_schemas(atlas_path: Option<PathBuf>) -> Result<(Atlas, V
             format!("no atlas found ({} in this or a parent folder)", crate::ATLAS_REL)
         })?;
     let atlas = Atlas::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let dir = crate::roundtrip::find_schemas()
-        .ok_or("no record schemas found (kit-meta/records in this or a parent folder)")?;
-    let schemas = crate::roundtrip::load_schemas(&dir)?;
+    let schemas = match crate::roundtrip::find_schemas() {
+        Some(dir) => crate::roundtrip::load_schemas(&dir)?,
+        None => crate::embedded_meta::load_builtin_schemas()?,
+    };
     Ok((atlas, schemas))
 }
 

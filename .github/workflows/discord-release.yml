@@ -7,6 +7,24 @@ name: Discord release announcement
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      name:
+        required: true
+        type: string
+      body:
+        required: true
+        type: string
+      url:
+        required: true
+        type: string
+      prerelease:
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -20,11 +38,11 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
           MODDER: ${{ secrets.DISCORD_MODDER_ROLE_ID }}
           DEVELOPER: ${{ secrets.DISCORD_DEVELOPER_ROLE_ID }}
-          TAG: ${{ github.event.release.tag_name }}
-          NAME: ${{ github.event.release.name }}
-          BODY: ${{ github.event.release.body }}
-          URL: ${{ github.event.release.html_url }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          NAME: ${{ inputs.name || github.event.release.name }}
+          BODY: ${{ inputs.body || github.event.release.body }}
+          URL: ${{ inputs.url || github.event.release.html_url }}
+          PRERELEASE: ${{ github.event_name == 'workflow_call' && inputs.prerelease || github.event.release.prerelease }}
         run: |
           if [ -z "$WEBHOOK" ]; then
             echo "DISCORD_ANNOUNCE_WEBHOOK is not set; skipping."

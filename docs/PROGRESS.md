@@ -20,6 +20,12 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-12-02 · Sıfır-Rust `v0.1.0` Windows sürümü + esnek CodeRabbit yapılandırması (Antigravity)
+`uw setup` (resmî TaleWorlds Module System 1.171 otomatik indir/SHA-256 doğrula/güvenli aç/`atlas.json` üret), gömülü 27 şema + `lib/core.uw`, mod/features içinden çıplak `uw build`/`uw check`, Steam VDF/Registry/GOG bulucu ve `.github/workflows/release.yml` (`uw-v0.1.0-windows-x64.zip` statik CRT + taşınabilir Python 2.7.18 + `uw-v0.1.0-examples-compiled.zip` + Discord duyurusu) eklendi.
+`.coderabbit.yaml` yaşayan mimari/tasarım belgelerini bağlam olarak açık bırakıp ucu açık ilkelere gevşetildi; CodeRabbit evrimsel dersleri `.evrim/otonom/DERSLER.md` ve `KARARNAMELER.md`'ye işlendi.
+Doğrulama: `cargo test --workspace` 672 geçti 0 hata (1 yok sayılan); temiz oda testinde `uw setup` otomatik indirme/SHA-256/atlas + `examples/company` (32 `.txt`) + mod içinden çıplak `uw build` `examples/alex` (32 `.txt`) + `features/` içinden çıplak `uw check` yeşil.
+Sıradaki: derleyici geliştirme — ROADMAP S durağı (veya A0 / Free Company 2. tur bulguları).
+
 ## 2026-12-02 · CodeRabbit CLI kalıcı kurulum + ilk raporun 18 bulgusu ve doğrulaması (Antigravity)
 `before-coderabbit` etiketi alındı; `.coderabbit.yaml` (kod odaklı, `.md`/belge/fixture/kit-meta hariç) ve otomatik ajan denetim/karar sistemi (`AGENTS.md`, `KARARNAMELER.md`, `DEVELOPMENT.md`, `WORKER.md`) eklendi.
 `coderabbit-rapor.md` içindeki 18 bulgunun tamamı (`uw_core` bellek/kilit/yazmaç/`pos63`/karşılaştırma/erişilebilirlik/aspects.toml, `uw_kitrun`, `self_update`, `examples/company`, `py/describe.py` CWE-201, `py/anlam_check.py`, `loop.md`/`otonom`) düzeltildi ve yeni testler eklendi.

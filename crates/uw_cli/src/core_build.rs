@@ -414,7 +414,8 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         None => dir,
     };
     let name = mod_name(&dir);
-    let atlas_path = crate::atlas_path(opts.atlas.clone())?;
+    let atlas_path =
+        crate::setup::ensure_atlas(&dir, opts.atlas.clone(), opts.kit.clone(), opts.python.clone(), false)?;
     let atlas = Atlas::from_path(&atlas_path).map_err(|e| format!("{}: {e}", atlas_path.display()))?;
 
     let lock_path = dir.join(LOCK_FILE);
@@ -451,7 +452,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
 
     let schemas = match crate::roundtrip::find_schemas_from(&dir) {
         Some(found) => crate::roundtrip::load_schemas(&found)?,
-        None => Vec::new(),
+        None => crate::embedded_meta::load_builtin_schemas()?,
     };
     let checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
     build::build_checked(&dir, &checked, opts)

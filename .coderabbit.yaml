@@ -7,10 +7,12 @@ reviews:
   poem: false
   collapse_walkthrough: true
   path_filters:
-    # Focus reviews on source code (Rust crates, Python tools, UW stdlib/examples, editor code, CI).
-    # Exclude docs, markdown, agent/evolution metadata, kit dumps, assets, lockfiles, and static fixtures.
-    - "!**/*.md"
-    - "!docs/**"
+    # Keep living docs (README, AGENTS, VISION, ARCHITECTURE, ROADMAP, etc.) visible for full context.
+    # Exclude only heavy archives, generated/kit dumps, static fixtures, agent state, and lockfiles.
+    - "!docs/arsiv/**"
+    - "!docs/tasks/**"
+    - "!docs/bilgi/**"
+    - "!docs/meclis/v2/calisma/**"
     - "!.evrim/**"
     - "!.agent/**"
     - "!.claude/**"
@@ -22,23 +24,26 @@ reviews:
     - "!Module_system 1.171/**"
     - "!site/**"
     - "!_yerel-arsiv/**"
+    - "!coderabbit-rapor*.md"
   path_instructions:
     - path: "crates/**/*.rs"
       instructions: |
-        - Follow the Assembly -> Python architecture: do not suggest mechanic-specific keywords, thresholds, or templates (such as sprint, stealth, cooldown, teleport) in the compiler; engine vocabulary comes from kit metadata (`kit-meta/`).
-        - Flag hardcoded Native Warband record IDs/names in Rust compiler code and any overlap with Native slot or register ranges (`s64-67`, `pos63`, Native slot arrays).
-        - Focus on correctness, bounds safety, determinism, data-loss risks in save/lock/staging flows, and disallowing `unsafe`.
-        - Respect `crates/uw_core/src/lower/` guard tests (forbidden Native identifiers must not appear even in comments).
+        UW is a general-purpose compiler for Mount & Blade: Warband 1.174 (Assembly -> Python philosophy:
+        engine vocabulary comes from kit metadata, not hardcoded game mechanics or Native IDs).
+        Analyze freely for real correctness, architecture, Native memory/slot/register safety, and data-loss risks.
     - path: "py/**/*.py"
       instructions: |
-        - Scripts executed inside TaleWorlds Module System 1.171 staging (`uw_runtime.py`, `atlas_dump.py`, `hooks_meta.py`, `test_uw_runtime.py`) must remain Python 2.7 compatible; do not suggest Python 3-only syntax (f-strings, type annotations, pathlib).
-        - Never write into the read-only `Module_system 1.171/` directory; kit Python runs only in fresh staging with `-B -E -s`.
+        Scripts executed inside Module System 1.171 staging (`uw_runtime.py`, `atlas_dump.py`, `hooks_meta.py`,
+        `test_uw_runtime.py`) target Python 2.7 and must keep `Module_system 1.171/` read-only; other scripts
+        target Python 3. Analyze freely for correctness, edge cases, and security.
     - path: "examples/**/*.uw"
       instructions: |
-        - Flag gameplay/state logic bugs, unreachable branches, invalid state transitions, and Warband engine/UI pitfalls rather than cosmetic style.
-    - path: "lib/**/*.uw"
+        Real Warband mod code written in UW. Use full project context to evaluate gameplay logic,
+        state transitions, and Warband engine behavior.
+    - path: "docs/**/*.md"
       instructions: |
-        - Standard library `.uw` code must stay general-purpose and deterministic without mod-specific assumptions.
+        Living architecture and design documents. Use them as context and flag factual drift against the code
+        when docs are edited, without nitpicking prose style.
   tools:
     clippy:
       enabled: true

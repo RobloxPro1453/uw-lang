@@ -37,7 +37,7 @@ Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, ste
 
 ## Code review with CodeRabbit CLI
 
-The repository includes `.coderabbit.yaml` (V2 schema), scoped to source code (`crates/`, `py/`, `examples/**/*.uw`, `lib/**/*.uw`, `editors/`, `.github/`) while excluding Markdown docs, agent metadata, `kit-meta/`, lockfiles, assets, and static test fixtures.
+The repository includes `.coderabbit.yaml` (V2 schema), keeping living project docs (`README.md`, `AGENTS.md`, `docs/VISION.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, etc.) visible for context with open-ended architectural guidance, while excluding heavy archives (`docs/arsiv/`, `docs/tasks/`, `docs/bilgi/`), agent metadata, `kit-meta/`, lockfiles, assets, and static test fixtures.
 
 - **Before a coding session:** save the baseline commit: `$startCommit = git rev-parse HEAD` (PowerShell) or `startCommit=$(git rev-parse HEAD)`.
 - **After passing local tests and committing:** run structured agent review with a severity gate:
