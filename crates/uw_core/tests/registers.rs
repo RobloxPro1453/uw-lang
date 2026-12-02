@@ -8,7 +8,7 @@ use std::path::Path;
 use uw_core::lower::CoreData;
 
 mod common;
-use common::lower_ok;
+use common::{lower_err, lower_ok};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -44,11 +44,8 @@ var t2: text = "Two"
 var t3: text = "Three"
 var t4: text = "Four"
 var t5: text = "Five"
-var t6: text = "Six"
-var t7: text = "Seven"
-var t8: text = "Eight"
 
-talk start -> close_window "Greetings, {t1} {t2} {t3} {t4} {t5} {t6} {t7} {t8}!" when player.gold >= 0 {
+talk start -> close_window "Greetings, {t1} {t2} {t3} {t4} {t5}!" when player.gold >= 0 {
     t1 = "Updated"
 }
 "#;
@@ -79,6 +76,63 @@ talk start -> close_window "Greetings, {t1} {t2} {t3} {t4} {t5} {t6} {t7} {t8}!"
         check_ops(&d.condition);
         check_ops(&d.consequence);
     }
+}
+
+#[test]
+fn text_with_more_string_substitutions_than_pool_size_is_rejected() {
+    let src = r#"
+var t1: text = "One"
+var t2: text = "Two"
+var t3: text = "Three"
+var t4: text = "Four"
+var t5: text = "Five"
+var t6: text = "Six"
+
+on game.start {
+    display.message("{t1} {t2} {t3} {t4} {t5} {t6}")
+}
+"#;
+    let err = lower_err(&[("too_many_str", src)]);
+    assert!(
+        err.contains("at most 5 text values"),
+        "expected string register pool overflow error, got: {err}"
+    );
+}
+
+#[test]
+fn registers_scanner_rejects_missing_or_empty_kit_without_overwriting() {
+    let root = Path::new(ROOT);
+    let tmp_dir = std::env::temp_dir().join(format!("uw-reg-empty-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+    let out = tmp_dir.join("registers.toml");
+    let sentinel = "# sentinel metadata\n";
+    fs::write(&out, sentinel).unwrap();
+
+    let py = if cfg!(windows) { "python" } else { "python3" };
+
+    // Empty kit directory (no module_*.py)
+    let status_empty = std::process::Command::new(py)
+        .arg(root.join("py/registers.py"))
+        .arg(&tmp_dir)
+        .arg(&out)
+        .status()
+        .expect("run py/registers.py on empty dir");
+    assert!(!status_empty.success(), "empty kit dir must fail");
+    assert_eq!(fs::read_to_string(&out).unwrap(), sentinel, "existing file must not be overwritten");
+
+    // Missing kit directory
+    let missing = tmp_dir.join("does_not_exist");
+    let status_missing = std::process::Command::new(py)
+        .arg(root.join("py/registers.py"))
+        .arg(&missing)
+        .arg(&out)
+        .status()
+        .expect("run py/registers.py on missing dir");
+    assert!(!status_missing.success(), "missing kit dir must fail");
+    assert_eq!(fs::read_to_string(&out).unwrap(), sentinel, "existing file must not be overwritten");
+
+    let _ = fs::remove_dir_all(&tmp_dir);
 }
 
 #[test]

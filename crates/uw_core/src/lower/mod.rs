@@ -3764,11 +3764,13 @@ impl<'a> Ctx<'a> {
 
     /// `"Gold: {gold}"` → a quick string the engine fills in when it shows it. A number goes into one of
     /// the compiler's own registers (`reg52..reg59`, never used by Native) as whole units; a text value is
-    /// inlined (a literal) or referenced by its string register (`{s60}`). Registers never show (CORE-v0 §4).
+    /// inlined (a literal) or referenced by its string register (`{s27}`..`{s37}`). Registers never show (CORE-v0 §4).
     fn text_value(&mut self, parts: &[TextPart], span: Span) -> Result<Arg, Error> {
         let mut text = String::from("@");
         let mut regs = 0usize;
         let num_pool_len = self.data.registers.numeric.uw_pool.len();
+        let str_pool_len = self.data.registers.string.uw_pool.len();
+        let mut first_live_str: Option<usize> = None;
         for part in parts {
             match part {
                 TextPart::Literal(literal) => text.push_str(literal),
@@ -3784,29 +3786,46 @@ impl<'a> Ctx<'a> {
                     self.emit("assign", vec![Arg::Reg(reg), raw], span)?;
                     text.push_str(&format!("{{reg{reg}}}"));
                 }
-                TextPart::Expr(expr) => match self.expr(expr)? {
-                    Arg::Text(inner) => text.push_str(inner.strip_prefix('@').unwrap_or(&inner)),
-                    Arg::Name(name) if is_str_reg(&name) => {
-                        text.push('{');
-                        text.push_str(&name);
-                        text.push('}');
-                    }
-                    number => {
-                        if regs == num_pool_len {
+                TextPart::Expr(expr) => {
+                    let before_str = self.next_str;
+                    let value = self.expr(expr)?;
+                    let used_str = self.next_str > before_str
+                        || matches!(&value, Arg::Name(name) if is_str_reg(name));
+                    if used_str {
+                        let start = *first_live_str.get_or_insert(before_str);
+                        if self.next_str - start > str_pool_len {
                             return Err(self.error(
                                 span,
-                                &format!("a text can show at most {num_pool_len} numbers; split it into two texts"),
+                                &format!(
+                                    "a text can show at most {str_pool_len} text values; split it into two texts"
+                                ),
                             ));
                         }
-                        // Rotating over the whole build keeps two texts of one operation apart.
-                        let reg = self.data.registers.numeric.uw_pool[self.next_text_reg % num_pool_len] as u8;
-                        self.next_text_reg += 1;
-                        regs += 1;
-                        let whole = self.to_engine(number, span)?;
-                        self.emit("assign", vec![Arg::Reg(reg), whole], span)?;
-                        text.push_str(&format!("{{reg{reg}}}"));
                     }
-                },
+                    match value {
+                        Arg::Text(inner) => text.push_str(inner.strip_prefix('@').unwrap_or(&inner)),
+                        Arg::Name(name) if is_str_reg(&name) => {
+                            text.push('{');
+                            text.push_str(&name);
+                            text.push('}');
+                        }
+                        number => {
+                            if regs == num_pool_len {
+                                return Err(self.error(
+                                    span,
+                                    &format!("a text can show at most {num_pool_len} numbers; split it into two texts"),
+                                ));
+                            }
+                            // Rotating over the whole build keeps two texts of one operation apart.
+                            let reg = self.data.registers.numeric.uw_pool[self.next_text_reg % num_pool_len] as u8;
+                            self.next_text_reg += 1;
+                            regs += 1;
+                            let whole = self.to_engine(number, span)?;
+                            self.emit("assign", vec![Arg::Reg(reg), whole], span)?;
+                            text.push_str(&format!("{{reg{reg}}}"));
+                        }
+                    }
+                }
             }
         }
         Ok(Arg::Text(text))

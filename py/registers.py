@@ -24,10 +24,14 @@ POS_RE = re.compile(r"\bpos(\d+)\b")
 
 
 def scan_kit(kit_dir):
+    if not os.path.isdir(kit_dir):
+        raise RuntimeError("kit directory does not exist: %s" % kit_dir)
+    files = sorted(glob.glob(os.path.join(kit_dir, "module_*.py")))
+    if not files:
+        raise RuntimeError("no module_*.py files found in kit directory: %s" % kit_dir)
     used_reg = set()
     used_s = set()
     used_pos = set()
-    files = sorted(glob.glob(os.path.join(kit_dir, "module_*.py")))
     for path in files:
         with open(path, "r", encoding="latin-1") as f:
             for line in f:
@@ -85,7 +89,11 @@ def render_toml(file_count, used_reg, used_s, used_pos):
 def main():
     kit_dir = sys.argv[1] if len(sys.argv) > 1 else KIT_DIR
     out_path = sys.argv[2] if len(sys.argv) > 2 else OUT_PATH
-    file_count, used_reg, used_s, used_pos = scan_kit(kit_dir)
+    try:
+        file_count, used_reg, used_s, used_pos = scan_kit(kit_dir)
+    except RuntimeError as err:
+        sys.stderr.write("error: %s\n" % err)
+        sys.exit(1)
     text = render_toml(file_count, used_reg, used_s, used_pos)
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
