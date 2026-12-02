@@ -91,12 +91,12 @@ işidir ve sözdiziminden bağımsızdır ama S önce gelir ki B0'ın EBNF sözl
 envanteridir, modun kaynak kodu değil; "birebir" = aynı davranış.
 
 **Adımlar.**
-- [ ] **S1 Stres sınavı.** 11 bölümün her mekaniği için v1 ile tam program ya da yeterli parça yazılır
+- [x] **S1 Stres sınavı.** *(2026-12-02: `docs/meclis/v2/STRES_LND.md` içindeki 113 mekaniğin tamamı `kit-meta/anlam/s1/` + `ops.json` kanıtlarıyla dolduruldu — 95 tam, 6 kısmen [dış varlık/motor], 2 motor sınırı, 3 doğrulanmadı, 7 kapsam dışı; **0 DIL_V1 dil boşluğu**.)* 11 bölümün her mekaniği için v1 ile tam program ya da yeterli parça yazılır
   (`docs/meclis/v2/STRES_LND.md`); her satırın sonucu: *tam yazılır / kısmen (neden) / motor sınırı (kit kanıtı) /
   doğrulanmadı*. Kit adları `kit-meta/easy/ops.json`'dan denetlenir, uydurulmaz. Öncelik: görev durum makinesi ve
   seçimler (1), yoldaşlar (5), artefakt ve kristal yükseltme (6), harita ve krallık simülasyonu (7), zindan ve boss (9),
   arayüz ve gelişim (10).
-- [ ] **S2 Kolaylık ölçüsü.** Aynı 10 mekanik üç biçimde yan yana: Native Module System, bugünkü UW, v1. Ölçü: satır sayısı,
+- [x] **S2 Kolaylık ölçüsü.** *(2026-12-02: M1–M10 üçlü karşılaştırması [Native MS · Bugünkü UW · UW v1] `docs/meclis/v2/STRES_LND.md`'ye işlendi; v1'in bugünkü UW'den uzun çıktığı yerler [G1, G4, G5 + yeni G7 HUD, G8 `otherwise`, G9 kayıt bayrak `const fn`] `docs/meclis/v2/S3_GUNDEM.md`'ye eklendi.)* Aynı 10 mekanik üç biçimde yan yana: Native Module System, bugünkü UW, v1. Ölçü: satır sayısı,
   modcunun bilmesi gereken kavram sayısı, ilk okumada anlaşılırlık (sahibinin "oh be" ölçüsü). v1'in bugünkü UW'den uzun
   olduğu her yer işaretlenir (bilinen: kısa yazımların `menu`/`talk` kalkması, KARAR §6 madde 2).
 - [ ] **S3 Sadeleştirme meclisi.** S1 boşlukları + S2 işaretleri; koltuklar: dil mimarı, sahibi (kolaylık), kırmızı takım,

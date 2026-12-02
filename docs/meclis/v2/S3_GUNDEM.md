@@ -164,7 +164,57 @@ mekanik kelime getirmez.
 
 ---
 
-## S1/S2'den gelecek
+## S1/S2'den gelen maddeler (2026-12-02 — `STRES_LND.md` ölçümü)
 
-S1 (`docs/meclis/v2/STRES_LND.md` envanteri) "kısmen" satırları ve S2 ölçüm setinde (aynı belge, M1–M10) v1'in
-bugünkü UW'den uzun çıktığı her yer buraya G7… olarak eklenir; meclis bu belge tamamlanmadan toplanmaz.
+S1 (113 mekanik: 95 tam, 6 kısmen [dış varlık/motor], 2 motor sınırı, 3 doğrulanmadı, 7 kapsam dışı — **0 dil tavanı**)
+ve S2 (M1–M10 üçlü ölçüm) sonucunda mevcut G1–G6'ya eklenen 3 somut gündem maddesi:
+
+## G7 — Bildirimsel HUD (`ui.bar` / `ui.text`) yerine `std.ui` sunumu uzuyor (S2: M7, M8, M10)
+
+**Sorun.** Bugünkü UW'de bir enerji çubuğu (`examples/alex/features/stamina.uw`) 8 satır, 4 durumlu gizlilik yazısı
+(`stealth.uw`) 24 satırdır ve tek ortak HUD sunumuna otomatik derlenir. `DIL_V1.md` §19 `ui.bar`/`ui.text` sözdizimini
+kaldırıp `import std.ui` + `new presentation` modeline geçirir; fakat v1'de kapanım (closure) veya kayıt-zamanı HUD
+kancası olmadan modcu `on load` + `on run` yenileme iskeletini elle kurmak zorundadır (M7 ve M10 bugünkü UW'den uzuyor).
+
+**DIL_V1'deki yeri.** §9 (`std` sıradan UW kaynağı), §12.1 `new presentation`, §19 göç tablosu (`ui.bar` → `std.ui`).
+
+**Seçenekler.**
+- a) `std.ui` içinde sade bir `hud` modülü (v1 `on mission.after_mission_start` + `fn` değeriyle §7): modcu
+  `hud.add_bar(…)` / `hud.add_text(…)` yazar, sunumu `std.ui` yönetir (yeni dil kelimesi yok, %100 kütüphane).
+- b) `new presentation` içinde genel bildirimsel alt kayıt şekeri (tüm sunumlara genel, yalnız HUD'a değil).
+- c) Eski `ui.bar` / `ui.text` sözdizimi korunur.
+
+**Risk.** (c) Anayasa/ilke 2'ye ters (özel UI kelimesi). (a) sıfır yeni kelimeyle hem Anayasa'yı korur hem de M7/M8/M10'u
+bugünkü UW kadar kısa tutar; yalnız `fn` değerinin (§7) veya alan referansının her kare değer okuyabilmesi gerekir.
+
+## G8 — Sürekli koşulda `otherwise` yokluğu (`while c { } otherwise { }`, S2: M10)
+
+**Sorun.** Bugünkü UW'de `examples/alex/features/sprint.uw` 10 satırda `while key.held(alt) and … { … } otherwise { player.speed_modifier = 100% }`
+yazar. `DIL_V1.md` §19 madde düzeyi `while`'ı `when c { every frame { } }` olarak taşır, ancak `when` bloğunun `else` /
+`otherwise` dalı yoktur; modcu `every frame { if c { … } else { … } }` yazmak zorundadır.
+
+**DIL_V1'deki yeri.** §10 (`when`, `every`), §19 göç tablosu.
+
+**Seçenekler.**
+- a) `every frame { if c { … } else { … } }` tek yazım olarak kalır; §19 göç tablosu `while … otherwise` satırını buna
+  yönlendirir (yeni kelime yok, 1 satır fark).
+- b) `when c { … } else { … }` genel koşul bloğu eklenir (dinleyiciyi iki karşıt koşulda tutar).
+
+**Risk.** (a) en sade ve sıfır sürprizli (çünkü `else` içinde başka `on` olayı yazmanın anlamı belirsizleşebilir). (b) yalnız
+iki karşıt `when` üretir ama okunurluk avantajı sınırlı. P0 riski yok.
+
+## G9 — Kayıt bayraklarında kit `const fn` / bit paketi çağrıları (`spr_use_time(1)`, S1: M6 + `KNOWLEDGE.md:132`)
+
+**Sorun.** Amiral gemisi modda (`examples/company`) ve L&D etkileşimli sahne prop'larında (S1 8.2/8.8/9.3) kitin
+`spr_use_time(1)` gibi bit kaydıran sabit fonksiyonları kayıt başlığında (`flags = [...]`) çağrılamıyordu; modcu ham
+`268435456` (`1 << 28`) yazmak zorunda kaldı.
+
+**DIL_V1'deki yeri.** §12.1 `new` (`flags = [...]`), §13 `const fn`.
+
+**Seçenekler.**
+- a) §13 `const fn` zaten derleme zamanında çalışır: `std` veya kitten üretilen sabit yardımcılar (`spr_use_time(n)`,
+  `sokf_*`, `itp_*` bit birleştiricileri) `flags = [...]` içinde serbestçe çağrılır; derleyici bit-OR ile birleştirir.
+- b) Bit birleştirme yalnız `|` işleciyle yapılır; `spr_use_time` kitteki sabite sabit fonksiyon olarak `kit-meta`'dan gelir.
+
+**Risk.** (a) tamamen genel (`const fn` + kayıt alanı), sıfır mekanik kelime, P0 uyumlu; `E` durağı öncesi §12.1'e bir
+cümlelik netlik notu yeter.

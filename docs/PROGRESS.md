@@ -20,6 +20,10 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-12-02 öğleden sonra · A0 tamam + Free Company 2. tur düzeltmeleri + Stop S1/S2 (Antigravity, gözetimsiz)
+A0.1–A0.11 bitti (Native slot/yazmaç/olay/hardwired verisi, `--relock-native`, R15, `cooldown` silindi); CodeRabbit A0'da 2 major buldu (yazı yazmacı taşması, boş kit taraması) → düzeltildi, `--fresh` doğrulaması `blockingFindings: 0`. Free Company #1–#7 düzeldi, CodeRabbit'in bulduğu harita-menüsü bayrağı da kapandı. S1 (113 satır) + S2 (10 mekanik) dolduruldu, ROADMAP S1/S2 `[x]`.
+Sıradaki: S3 sadeleştirme meclisi (`S3_GUNDEM.md` G1–G9), Free Company 3. oyun turu (`CHECKUP.md`), A0-1 oyun sınavı.
+
 ## 2026-12-02 · Sıfır-Rust `v0.1.0` Windows sürümü + esnek CodeRabbit yapılandırması (Antigravity)
 `uw setup` (resmî TaleWorlds Module System 1.171 otomatik indir/SHA-256 doğrula/güvenli aç/`atlas.json` üret), gömülü 27 şema + `lib/core.uw`, mod/features içinden çıplak `uw build`/`uw check`, Steam VDF/Registry/GOG bulucu ve `.github/workflows/release.yml` (`uw-v0.1.0-windows-x64.zip` statik CRT + taşınabilir Python 2.7.18 + `uw-v0.1.0-examples-compiled.zip` + Discord duyurusu) eklendi.
 `.coderabbit.yaml` yaşayan mimari/tasarım belgelerini bağlam olarak açık bırakıp ucu açık ilkelere gevşetildi; CodeRabbit evrimsel dersleri `.evrim/otonom/DERSLER.md` ve `KARARNAMELER.md`'ye işlendi.

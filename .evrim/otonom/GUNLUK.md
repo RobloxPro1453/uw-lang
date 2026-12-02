@@ -99,3 +99,8 @@ Sıradaki: ROADMAP S, sonra A0
 Yaptım: CodeRabbit CLI kalıcı kuruldu (`before-coderabbit` etiketi, `.coderabbit.yaml` önce kod-odaklı sonra yaşayan belgeleri açık bırakan ucu açık biçime evrildi, 2 yerel ders kaydedildi); ilk rapordaki 18 bulgu düzeltilip `--fresh --gate major` (`exit 0`) ile doğrulandı; sıfır-Rust Windows `v0.1.0` paketi (`uw setup` otomatik kit indirme + SHA-256 + gömülü 27 şema/`lib/core.uw` + mod/features içi çıplak `uw build` + `release.yml` + derlenmiş örnek ZIP'i + Discord duyurusu) tamamlandı ve temiz odada doğrulandı (672 test yeşil).
 Maliyet: Antigravity oturumu, $0 API · Değdi: evet (ilk gerçek kullanıcı kurulum engelini kaldırdı ve 18 gizli hata kapandı).
 Sıradaki: derleyiciye dönüş — ROADMAP S durağı (veya A0 / Free Company 2. tur bulguları).
+
+## 2026-12-02 akşam · A0 + Free Company 2. tur + Stop S1/S2
+Yaptım: A0.1-A0.11 (Native bellek güvenliği), CodeRabbit 3 tur (A0: 2 major + 1 minor; Free Company: 1 major) düzeltildi, Free Company #1-#7, STRES_LND 113 satır + S2 tablosu, G7-G9 gündemi.
+Maliyet: Antigravity kotası bitti, CodeRabbit 3 inceleme · Değdi: evet (CodeRabbit gerçek hata yakaladı: yazı yazmacı taşması, bayat hub bayrağı).
+Sıradaki: S3 meclisi, Free Company 3. tur, A0-1 oyun sınavı.

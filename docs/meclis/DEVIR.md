@@ -12,7 +12,13 @@
 - **L&D anlatı atlası** (yerel, depoya girmez: `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/`): Chapter I'in 13 sahne kartı. **Amacı:** v1 bitince ROADMAP > **P** kör sınavı (S1'de okunmaz; S1 girdisi `light-and-darkness-report/`).
 - **DeepSeek anlam verisi** `kit-meta/anlam/`: işlemler 1057/1060, kancalar, slot 569, global 793, S1 kit kopya kâğıdı (113 mekanik), S2 MS tarafı, motor tuzakları (`py/anlam_check.py` ile denetli).
 
-## Sıradaki derleyici işi (ROADMAP sırasıyla)
+## Son durum (2026-12-02 akşam, limit bitti)
+
+- **A0 tamam** (A0.1–A0.11 `[x]`; CodeRabbit denetimi temiz). **Stop S1 + S2 tamam** (`STRES_LND.md`: 95 tam / 6 kısmen / 2 motor sınırı / 3 doğrulanmadı / 7 kapsam dışı). **Free Company #1–#7 düzeldi**, 3. oyun turu `CHECKUP.md` başında.
+- **Sıradaki:** S3 sadeleştirme meclisi (`S3_GUNDEM.md` G1–G9; `DIL_V1.md` donmuş, meclissiz değişmez) → S4; paralel: sahibinin Free Company 3. tur ve A0-1 oyun denemesi. Aşağıdaki "Sıradaki derleyici işi" listesi eskidir: S1/S2 ve A0 bitti.
+- Antigravity kota okuyamaz; CodeRabbit kotası `coderabbit usage` ile okunur (10/saat).
+
+## Sıradaki derleyici işi (ROADMAP sırasıyla; eski liste, üstteki "Son durum" önceliklidir)
 
 1. **⏵ Önce: S — Stres sınavı ve kolaylık turu (`docs/ROADMAP.md` > S; kod yok, tasarım kilidi):**
    - `STRES_LND.md` (113 mekanik, H1 ✅), S2 10 mekanik listesi (H2 ✅) ve `S3_GUNDEM.md` (H3 ✅) hazır.
