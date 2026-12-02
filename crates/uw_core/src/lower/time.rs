@@ -157,7 +157,7 @@ pub(crate) fn build(lowered: &mut Lowered, timed: &[Timed], frame: Vec<Op>, fram
         op("try_end", vec![]),
         op("assign", vec![last.clone(), timer]),
     ];
-    // The saved clock moves only when something reads it (a timed block or a cooldown in seconds).
+    // The saved clock moves only when something reads it (`mission.time` or a timed block).
     if mission_clock || timed.iter().any(|block| block.clock == Clock::Mission) {
         mission.push(op("val_add", vec![mission_now.clone(), elapsed]));
     }

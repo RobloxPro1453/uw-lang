@@ -34,3 +34,27 @@ fn a_scene_prop_event_under_mission_says_where_it_belongs() {
     let err = common::lower_err(&[("a", "on mission.scene_prop_hit {\n}\n")]);
     assert!(err.contains("on scene_prop.<name>.hit"), "{err}");
 }
+
+#[test]
+fn wrong_table_kit_events_under_mission_report_the_right_table() {
+    let err_item = lower_err(&[("a", "on mission.init_item {\n}\n")]);
+    assert!(err_item.contains("ti_on_init_item") && err_item.contains("items"), "{err_item}");
+
+    let err_prsnt = lower_err(&[("a", "on mission.presentation_load {\n}\n")]);
+    assert!(err_prsnt.contains("ti_on_presentation_load") && err_prsnt.contains("presentations"), "{err_prsnt}");
+
+    let err_simple = lower_err(&[("a", "on mission.simulate_battle {\n}\n")]);
+    assert!(err_simple.contains("ti_simulate_battle") && err_simple.contains("simple_triggers"), "{err_simple}");
+}
+
+#[test]
+fn every_kit_trigger_has_an_entry_in_event_tables_toml() {
+    let data = uw_core::lower::CoreData::builtin().expect("load builtin CoreData");
+    assert!(data.event_tables.len() >= 45, "expected >=45 ti_* entries, got {}", data.event_tables.len());
+    assert_eq!(data.event_tables.get("ti_on_agent_hit").map(String::as_str), Some("mission_templates"));
+    assert_eq!(data.event_tables.get("ti_on_scene_prop_hit").map(String::as_str), Some("scene_props"));
+    assert_eq!(data.event_tables.get("ti_on_init_item").map(String::as_str), Some("items"));
+    assert_eq!(data.event_tables.get("ti_on_presentation_load").map(String::as_str), Some("presentations"));
+    assert_eq!(data.event_tables.get("ti_simulate_battle").map(String::as_str), Some("simple_triggers"));
+    assert_eq!(data.event_tables.get("ti_on_init_map_icon").map(String::as_str), Some("map_icons"));
+}

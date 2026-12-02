@@ -305,7 +305,7 @@ impl Ctx<'_> {
                 let live = parts.iter().any(|part| matches!(part, TextPart::Expr(_))).then_some(parts);
                 Ok((prep, text?, live))
             }
-            _ => Err(self.error(e.span(), "a label is a text: `\"Stamina\"`")),
+            _ => Err(self.error(e.span(), "a label is a text: `\"Label text\"`")),
         }
     }
 

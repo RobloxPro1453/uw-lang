@@ -136,7 +136,6 @@ fn field(kind: Option<&str>, name: &str, init: Option<Expr>, range: Option<(i64,
         name: ident(name, line),
         init,
         range: range.map(|(lo, hi)| (milli(lo, line), milli(hi, line))),
-        cooldown: None,
         ty: None,
         span: span(line),
     })
@@ -247,11 +246,11 @@ fn a_player_name_write_comes_from_the_vocabulary() {
     // name is the troop's and the main party's (the player is one object).
     assert_eq!(ops.len(), 3, "{ops:?}");
     assert_eq!(ops[2].name, "party_set_name");
-    assert_eq!(ops[2].args, vec![Arg::Name("p_main_party".to_owned()), Arg::Name("s60".to_owned())]);
+    assert_eq!(ops[2].args, vec![Arg::Name("p_main_party".to_owned()), Arg::Name("s27".to_owned())]);
     assert_eq!(ops[0].name, "str_store_string");
-    assert_eq!(ops[0].args, vec![Arg::Name("s60".to_owned()), Arg::Text("@Alex".to_owned())]);
+    assert_eq!(ops[0].args, vec![Arg::Name("s27".to_owned()), Arg::Text("@Alex".to_owned())]);
     assert_eq!(ops[1].name, "troop_set_name");
-    assert_eq!(ops[1].args, vec![Arg::Name("trp_player".to_owned()), Arg::Name("s60".to_owned())]);
+    assert_eq!(ops[1].args, vec![Arg::Name("trp_player".to_owned()), Arg::Name("s27".to_owned())]);
 }
 
 #[test]

@@ -88,6 +88,16 @@ impl SlotLock {
         self.kinds.entry(kind.to_owned()).or_default().insert(name.to_owned(), slot);
     }
 
+    /// Removes one locked entry, returning its previous slot number if present (used by `--relock-native`).
+    pub fn remove(&mut self, kind: &str, name: &str) -> Option<i64> {
+        let fields = self.kinds.get_mut(kind)?;
+        let removed = fields.remove(name);
+        if fields.is_empty() {
+            self.kinds.remove(kind);
+        }
+        removed
+    }
+
     /// Every `(kind, name, slot)`, sorted by kind then name.
     pub fn fields(&self) -> impl Iterator<Item = (&str, &str, i64)> {
         self.kinds

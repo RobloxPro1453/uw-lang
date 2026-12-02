@@ -309,6 +309,7 @@ fn cmd_build(args: &[String]) -> ExitCode {
         modules: None,
         install: true,
         debug: false,
+        relock_native: false,
     };
     let mut dir = None;
     let mut it = args.iter();
@@ -317,6 +318,10 @@ fn cmd_build(args: &[String]) -> ExitCode {
         let result = match arg.as_str() {
             "--debug" => {
                 opts.debug = true;
+                Ok(())
+            }
+            "--relock-native" => {
+                opts.relock_native = true;
                 Ok(())
             }
             "--no-install" => {

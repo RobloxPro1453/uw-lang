@@ -30,9 +30,8 @@ const MENU_ENTER_FIELD: usize = 4;
 const MENU_OPTIONS_FIELD: usize = 5;
 /// The trigger list of a scene prop record (module_scene_props.py: id, flags, mesh, physics, triggers).
 const SCENE_PROP_TRIGGERS_FIELD: usize = 4;
-/// Mission templates whose id starts with this are multiplayer: the dispatcher stays out of them
-/// until the language says what runs on the server and what on a client.
-const MULTIPLAYER_PREFIX: &str = "multiplayer_";
+/// Target mission template prefixes excluded from single-player dispatch come from
+/// `kit-meta/core/targets.toml` via `uw_core::lower::excluded_template_prefixes()`.
 
 /// True when `dir` is a core project: it has a `main.uw` that is not an old-syntax mod file (those
 /// start with a `mod <name>` line).
@@ -216,12 +215,13 @@ fn number(value: f64) -> String {
 /// The single-player mission templates (the dispatcher's targets), as `uw_runtime.find` names them.
 pub fn player_templates(atlas: &Atlas) -> Vec<String> {
     let Some(table) = atlas.tables.get("mission_templates") else { return Vec::new() };
+    let excluded = uw_core::lower::excluded_template_prefixes();
     table
         .entries
         .iter()
         .filter_map(|entry| {
             let name = entry.name.as_deref()?;
-            if name.starts_with(MULTIPLAYER_PREFIX) {
+            if excluded.iter().any(|prefix| name.starts_with(prefix.as_str())) {
                 return None;
             }
             Some(match entry.dup {
@@ -406,6 +406,48 @@ pub fn to_patches_with(
     Ok(Checked { name: name.to_owned(), patches })
 }
 
+/// R15 guard (ROADMAP A0.5): if a previous build left a staging folder for this mod but
+/// `slots.lock` is missing, refuse to silently generate a brand-new lock that would break existing saves.
+fn check_missing_lock(lock_exists: bool, staging_dir: &Path, relock_native: bool) -> Result<(), String> {
+    if !lock_exists && staging_dir.is_dir() && !relock_native {
+        return Err(format!(
+            "{LOCK_FILE} is missing, but a previous build exists at {} — regenerating {LOCK_FILE} from scratch \
+             can break existing saved games (SAVE-BREAKING). Restore {LOCK_FILE} (e.g. `git checkout {LOCK_FILE}`), \
+             or pass `--relock-native` if you intentionally want to start fresh.",
+            staging_dir.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Removes locked entries that overlap Native kit slot ranges (`<= kit_highest_slot`) so lowering
+/// assigns them free slots above Native (`--relock-native`, ROADMAP A0.5). Feature lists (`uwlist_*`
+/// on `trp_uwstore`) and appended-record tables (`new_*`) are preserved.
+fn relock_native_conflicts(
+    lock: &mut SlotLock,
+    atlas: &Atlas,
+    data: &CoreData,
+) -> Vec<(String, String, i64, i64)> {
+    let conflicting: Vec<(String, String, i64, i64)> = lock
+        .fields()
+        .filter_map(|(kind, name, slot)| {
+            if kind.starts_with("new_") || kind.starts_with("list_end_") {
+                return None;
+            }
+            if kind == "troop" && name.starts_with("uwlist_") {
+                return None;
+            }
+            let top = uw_core::lower::kit_highest_slot(atlas, data, kind);
+            (slot <= top).then(|| (kind.to_owned(), name.to_owned(), slot, top))
+        })
+        .collect();
+    for (kind, name, _, _) in &conflicting {
+        lock.remove(kind, name);
+        lock.remove(&format!("list_end_{kind}"), name);
+    }
+    conflicting
+}
+
 /// `uw build <core project>`.
 pub fn run(opts: build::Options) -> Result<(), String> {
     let dir = opts.dir.canonicalize().map_err(|e| format!("{}: {e}", opts.dir.display()))?;
@@ -419,11 +461,24 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let atlas = Atlas::from_path(&atlas_path).map_err(|e| format!("{}: {e}", atlas_path.display()))?;
 
     let lock_path = dir.join(LOCK_FILE);
+    let staging_dir = crate::setup::build_work_dir(&dir, &name).join("staging");
     let old_lock_text = fs::read_to_string(&lock_path).ok();
-    let lock = match &old_lock_text {
+    check_missing_lock(old_lock_text.is_some(), &staging_dir, opts.relock_native)?;
+    let original_lock = match &old_lock_text {
         Some(text) => SlotLock::parse(text)?,
         None => SlotLock::new(),
     };
+    let mut lock = original_lock.clone();
+    if opts.relock_native {
+        let data = CoreData::builtin().map_err(|e| e.to_string())?;
+        let moved = relock_native_conflicts(&mut lock, &atlas, &data);
+        if !moved.is_empty() {
+            eprintln!("SAVE-BREAKING (--relock-native): re-numbering {} slot(s) out of Native ranges:", moved.len());
+            for (kind, field, old_slot, top) in &moved {
+                eprintln!("  - {kind}.{field}: was slot {old_slot} (Native uses 0..={top})");
+            }
+        }
+    }
     let lowered = match lower_project(&dir, &atlas, &lock) {
         Ok(lowered) => lowered,
         Err(errors) => {
@@ -443,8 +498,8 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let files = read_project(&dir)?.len();
     println!("checked   {files} file(s) of core project '{name}'");
 
-    // The lock only grows (uw_core::slots); write it only when this build added a field.
-    if lowered.slot_lock != lock || (old_lock_text.is_none() && lowered.slot_lock.fields().next().is_some()) {
+    // The lock only grows (uw_core::slots); write it when this build added or re-locked a field.
+    if lowered.slot_lock != original_lock || (old_lock_text.is_none() && lowered.slot_lock.fields().next().is_some()) {
         fs::write(&lock_path, lowered.slot_lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
         println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
     }
@@ -586,5 +641,48 @@ var left = 0
         let errors = kept(&dir).unwrap_err();
         assert!(errors[0].contains("have the same name 'x'"), "{errors:?}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_slots_lock_with_prior_staging_is_refused_without_relock_native() {
+        let staging = std::env::temp_dir().join(format!("uw-r15-staging-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&staging);
+        // Brand-new mod with no prior staging is allowed to start without slots.lock.
+        assert!(check_missing_lock(false, &staging, false).is_ok());
+
+        fs::create_dir_all(&staging).unwrap();
+        let err = check_missing_lock(false, &staging, false).unwrap_err();
+        assert!(err.contains("SAVE-BREAKING"), "{err}");
+        // Passing `--relock-native` or having slots.lock present allows building.
+        assert!(check_missing_lock(false, &staging, true).is_ok());
+        assert!(check_missing_lock(true, &staging, false).is_ok());
+        let _ = fs::remove_dir_all(&staging);
+    }
+
+    #[test]
+    fn relock_native_removes_only_conflicting_slots_and_preserves_safe_and_uwstore_lists() {
+        let atlas = Atlas::from_str(
+            r#"{"schema": 1, "ops": [], "hooks": [],
+                "ranges": [{"name": "slot_town_trade_good_productions_begin", "value": 500, "line": 1}],
+                "constants": [
+                    {"name": "slot_town_trade_good_productions_begin", "value": 500, "module": "module_constants", "line": 1},
+                    {"name": "num_trade_goods", "value": 34, "module": "module_constants", "line": 2},
+                    {"name": "slot_troop_relations_begin", "value": 0, "module": "module_constants", "line": 3}
+                ],
+                "tables": {}}"#,
+        )
+        .unwrap();
+        let data = CoreData::builtin().unwrap();
+        let mut lock = SlotLock::parse(
+            "[party]\nmill = 250\nsafe_party = 540\n\n[troop]\ntrn_drills = 225\nuwlist_calc_keys = 173\n",
+        )
+        .unwrap();
+        let moved = relock_native_conflicts(&mut lock, &atlas, &data);
+        assert_eq!(moved.len(), 1, "only party.mill collides on this atlas (no troop range): {moved:?}");
+        assert_eq!(moved[0].0, "party");
+        assert_eq!(moved[0].1, "mill");
+        assert!(lock.get("party", "mill").is_none());
+        assert_eq!(lock.get("party", "safe_party"), Some(540));
+        assert_eq!(lock.get("troop", "uwlist_calc_keys"), Some(173));
     }
 }

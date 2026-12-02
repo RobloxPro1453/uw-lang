@@ -35,7 +35,7 @@ wld_hardship = 538
 wld_rumor = 537
 
 [troop]
-trn_drills = 225
+trn_drills = 464
 uwlist_battle_bat_rows = 162
 uwlist_battle_bat_rows_end = 168
 uwlist_camp_bet_btn = 169

@@ -84,8 +84,6 @@ pub struct VarDecl {
     pub init: Option<Expr>,
     /// `in lo..hi`
     pub range: Option<(Expr, Expr)>,
-    /// `cooldown` (with an optional unit word: `cooldown seconds`): the variable counts down by itself.
-    pub cooldown: Option<Cooldown>,
     /// `: list[10]`: the written type, if any.
     pub ty: Option<TypeExpr>,
     pub span: Span,
@@ -99,14 +97,6 @@ pub struct TypeExpr {
     pub size: Option<Expr>,
     /// `list[4] of ui`: the kind of object every element holds.
     pub of: Option<Ident>,
-    pub span: Span,
-}
-
-/// `var dash cooldown seconds`: reads as the time left (never below 0), `= 5 seconds` starts it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Cooldown {
-    /// The unit it is read in; `None` = seconds for an agent field, hours otherwise.
-    pub unit: Option<TimeUnit>,
     pub span: Span,
 }
 

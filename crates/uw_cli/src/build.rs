@@ -23,6 +23,8 @@ pub struct Options {
     pub install: bool,
     /// Every menu prints its id in game (`uw: menu-x`, `_` shows as a space in game).
     pub debug: bool,
+    /// Re-number locked slots that collide with Native kit ranges (A0.5; breaks old saves for moved fields).
+    pub relock_native: bool,
 }
 
 /// One source error, with the file and the diagnostic span `uw check --json` needs.

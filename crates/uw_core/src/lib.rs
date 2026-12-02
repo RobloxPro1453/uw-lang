@@ -175,8 +175,7 @@ pub struct Lowered {
     /// Every block the dispatchers run, for the cost report.
     pub schedule: Vec<Scheduled>,
     pub presentations: Vec<Presentation>,
-    /// Native menus/scripts/triggers replaced or disabled (`disable(native.character_creation)`),
-    /// as (table, id, new ops or None to empty it).
+    /// Native entries replaced or disabled in place, as (table, id, new ops or None to empty it).
     pub overrides: Vec<(String, String, Option<Vec<Op>>)>,
     /// The slot lock after this build: the one given in plus every new field (write it back).
     pub slot_lock: slots::SlotLock,

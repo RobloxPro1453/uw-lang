@@ -30,6 +30,26 @@ const ID_FILES: &[(&str, &str)] = &[
 #[derive(Deserialize)]
 struct Hardwired {
     record: Vec<Record>,
+    #[serde(default)]
+    table_rule: Vec<TableRule>,
+    #[serde(default)]
+    dialog_state: Vec<DialogState>,
+}
+
+#[derive(Deserialize)]
+struct TableRule {
+    table: String,
+    fill: String,
+    reason: String,
+    evidence: String,
+    certainty: String,
+}
+
+#[derive(Deserialize)]
+struct DialogState {
+    name: String,
+    position: usize,
+    evidence: String,
 }
 
 #[derive(Deserialize)]
@@ -42,10 +62,13 @@ struct Record {
     certainty: String,
 }
 
-fn records() -> Vec<Record> {
+fn load_hardwired() -> Hardwired {
     let text = fs::read_to_string(TOML).unwrap_or_else(|e| panic!("{TOML}: {e}"));
-    let file: Hardwired = toml::from_str(&text).unwrap_or_else(|e| panic!("{TOML}: {e}"));
-    file.record
+    toml::from_str(&text).unwrap_or_else(|e| panic!("{TOML}: {e}"))
+}
+
+fn records() -> Vec<Record> {
+    load_hardwired().record
 }
 
 /// `evidence` split into the kit file name and the 1-based line number.
@@ -178,4 +201,39 @@ fn ids_resolve_in_the_atlas() {
             }
         }
     }
+}
+
+/// A0.7: the 15 fixed dialog states (`process_dialogs.py:68`) and table-level fill rules match the kit.
+#[test]
+fn fixed_dialog_states_and_table_rules_match_kit() {
+    let hw = load_hardwired();
+    assert_eq!(hw.dialog_state.len(), 15, "process_dialogs.py:68 seeds 15 fixed dialog states");
+    for (idx, st) in hw.dialog_state.iter().enumerate() {
+        assert_eq!(st.position, idx, "dialog_state `{}` position mismatch", st.name);
+        assert_eq!(st.evidence, "process_dialogs.py:68");
+    }
+    assert!(
+        hw.table_rule.iter().any(|r| r.table == "animations" && r.fill == "kit"),
+        "animations must carry fill = \"kit\""
+    );
+    for r in &hw.table_rule {
+        assert!(!r.reason.trim().is_empty());
+        assert!(matches!(r.certainty.as_str(), "comment" | "inferred"));
+        assert!(r.evidence.contains(':'));
+    }
+
+    let kit = Path::new(KIT);
+    if !kit.is_dir() {
+        return;
+    }
+    let pd = fs::read_to_string(kit.join("process_dialogs.py")).expect("read process_dialogs.py");
+    let line68 = pd.lines().nth(67).expect("process_dialogs.py line 68");
+    let list_start = line68.find('[').expect("dialog_states list start");
+    let list_end = line68.rfind(']').expect("dialog_states list end");
+    let kit_states: Vec<String> = line68[list_start + 1..list_end]
+        .split(',')
+        .map(|s| s.trim().trim_matches('"').to_owned())
+        .collect();
+    let toml_states: Vec<String> = hw.dialog_state.iter().map(|s| s.name.clone()).collect();
+    assert_eq!(toml_states, kit_states, "hardwired.toml dialog_states drifted from process_dialogs.py:68");
 }

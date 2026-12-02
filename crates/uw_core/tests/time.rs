@@ -1,4 +1,4 @@
-//! D2 `every` / `after` / `cancel` / `cooldown`, the two hidden dispatchers and the
+//! D2 `every` / `after` / `cancel` and the two hidden dispatchers (`script_uw_game_clock` and
 //! tick cost report (CORE-v0 §4 "Time", §5.1). Sources go through the real parser.
 
 use uw_core::ast::Clock;
@@ -217,9 +217,11 @@ fn a_ready_time_is_written_with_the_clock() {
     );
     assert!(frame.iter().any(|op| op.name == "assign" && op.args[1] == global(CLOCK_MS)), "mission.time reads the clock");
     assert!(frame.iter().any(|op| op.name == "val_add" && op.args[0] == global(CLOCK_MS)), "the clock moves");
-    let msg = lower_err(&[("a", "var agent.dash cooldown\n")]);
-    assert!(msg.contains("`cooldown` is not a word of the language"), "{msg}");
-    assert!(msg.contains("mission.time + 2 seconds"), "the message shows the way: {msg}");
+    // `cooldown` is an ordinary identifier, not a special language keyword: trailing bare words after `var` are a general syntax error.
+    let err = uw_core::parse("a", "a.uw", "var agent.dash cooldown\n").unwrap_err();
+    assert!(!err.is_empty(), "expected general parse error for trailing word after var declaration");
+    let as_var = lower_ok(&[("a", "var cooldown = 5\n")]);
+    assert!(!as_var.script_appends.is_empty(), "`cooldown` works as an ordinary variable name");
 }
 
 #[test]

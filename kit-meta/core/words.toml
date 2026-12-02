@@ -1,0 +1,179 @@
+# Closed keyword contract of the UW core parser (ROADMAP A0.11, U12).
+#
+# Every keyword checked by `crates/uw_core/src/parse.rs` (`at_word`, top-level `item()`, `stmt()`,
+# and `primary()` word branches) must appear here, and no mechanic-specific word (`cooldown`,
+# `sprint`, `stealth`, `stamina`, etc.) may ever enter the parser.
+#
+# `status`:
+#   "core"         = general-purpose UW language keyword
+#   "legacy_short" = v0 short form kept until DIL_V1 unification (B0/E)
+
+[[word]]
+name = "import"
+role = "module"
+status = "core"
+
+[[word]]
+name = "const"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "let"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "var"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "fn"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "of"
+role = "type"
+status = "core"
+
+[[word]]
+name = "in"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "on"
+role = "event"
+status = "core"
+
+[[word]]
+name = "when"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "while"
+role = "control"
+status = "core"
+
+[[word]]
+name = "otherwise"
+role = "control"
+status = "core"
+
+[[word]]
+name = "every"
+role = "time"
+status = "core"
+
+[[word]]
+name = "after"
+role = "time"
+status = "core"
+
+[[word]]
+name = "as"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "cancel"
+role = "time"
+status = "core"
+
+[[word]]
+name = "if"
+role = "control"
+status = "core"
+
+[[word]]
+name = "else"
+role = "control"
+status = "core"
+
+[[word]]
+name = "for"
+role = "control"
+status = "core"
+
+[[word]]
+name = "where"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "return"
+role = "control"
+status = "core"
+
+[[word]]
+name = "and"
+role = "expr"
+status = "core"
+
+[[word]]
+name = "or"
+role = "expr"
+status = "core"
+
+[[word]]
+name = "not"
+role = "expr"
+status = "core"
+
+[[word]]
+name = "true"
+role = "literal"
+status = "core"
+
+[[word]]
+name = "false"
+role = "literal"
+status = "core"
+
+[[word]]
+name = "new"
+role = "record"
+status = "core"
+
+[[word]]
+name = "like"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "ui"
+role = "presentation"
+status = "legacy_short"
+
+[[word]]
+name = "screen"
+role = "presentation"
+status = "legacy_short"
+
+[[word]]
+name = "menu"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "option"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "extend"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "talk"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "reply"
+role = "record"
+status = "legacy_short"

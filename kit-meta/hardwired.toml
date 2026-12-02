@@ -513,7 +513,8 @@ evidence = "module_skills.py:14"
 certainty = "comment"
 
 # Menus: `module_game_menus.py:35` "Note: The first Menu is the initial character creation menu." —
-# only position 0 is marked; menus 1-14 are unmarked.
+# position 0 is comment-marked; position 1 (`start_phase_2`) is the engine's fixed post-character-creation
+# return menu (inferred from engine start flow, ROADMAP A0.7 / E2/3 G16).
 [[record]]
 table = "menus"
 id = "menu_start_game_0"
@@ -521,6 +522,14 @@ position = 0
 reason = "The character-creation menu the engine opens first (module_game_menus.py:39, ID_menus.py:1)."
 evidence = "module_game_menus.py:35"
 certainty = "comment"
+
+[[record]]
+table = "menus"
+id = "menu_start_phase_2"
+position = 1
+reason = "Post-character-creation menu opened by the engine after face/stats screens (module_game_menus.py:55, ID_menus.py:2)."
+evidence = "module_game_menus.py:55"
+certainty = "inferred"
 
 # Animations: `module_animations.py:77-80` "All of the animations are hardcoded ... each animation must
 # stay at the same position"; only the ids of the `unused_human_anim_*` / `unused_horse_anim_*` entries
@@ -533,6 +542,90 @@ position = 0
 reason = "Standing animation, position 0; the marker fixes all 670 animation positions (ID_animations.py:1)."
 evidence = "module_animations.py:77"
 certainty = "comment"
+
+[[table_rule]]
+table = "animations"
+fill = "kit"
+reason = "All 670 animation positions are hardcoded by index in the engine; empty-base mods inherit kit positions."
+evidence = "module_animations.py:77"
+certainty = "comment"
+
+# Fixed dialog states (`process_dialogs.py:68`): positions 0..14 are pre-seeded by the kit compiler
+# before scanning `module_dialogs.py` and matched by index in the engine (ROADMAP A0.7).
+[[dialog_state]]
+name = "start"
+position = 0
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "party_encounter"
+position = 1
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "prisoner_liberated"
+position = 2
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "enemy_defeated"
+position = 3
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "party_relieved"
+position = 4
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "event_triggered"
+position = 5
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "close_window"
+position = 6
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "trade"
+position = 7
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "exchange_members"
+position = 8
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "trade_prisoners"
+position = 9
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "buy_mercenaries"
+position = 10
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "view_char"
+position = 11
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "training"
+position = 12
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "member_chat"
+position = 13
+evidence = "process_dialogs.py:68"
+
+[[dialog_state]]
+name = "prisoner_chat"
+position = 14
+evidence = "process_dialogs.py:68"
 
 # Scenes are deliberately absent: `module_scenes.py` carries no hardwired/hardcoded marker for
 # scn_random_scene / scn_conversation_scene (positions 0 and 1), so the engine's need for them is

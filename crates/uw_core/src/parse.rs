@@ -531,32 +531,13 @@ impl<'a> Parser<'a> {
             let hi = self.expr()?;
             range = Some((lo, hi));
         }
-        let mut cooldown = None;
-        if self.at_word("cooldown") {
-            let mut span = self.bump().span;
-            let mut unit = None;
-            if let Tok::Word(word) = &self.peek().tok {
-                match ast::TimeUnit::from_word(word) {
-                    Some(found) => {
-                        unit = Some(found);
-                        span = join(span, self.bump().span);
-                    }
-                    None => {
-                        self.expected("a unit after `cooldown` (seconds, minutes, hours, days, weeks) or the line end");
-                        return Err(());
-                    }
-                }
-            }
-            cooldown = Some(ast::Cooldown { unit, span });
-        }
-        let end = cooldown
+        let end = range
             .as_ref()
-            .map(|c| c.span)
-            .or_else(|| range.as_ref().map(|(_, hi)| hi.span()))
+            .map(|(_, hi)| hi.span())
             .or_else(|| init.as_ref().map(|e| e.span()))
             .unwrap_or(name.span);
         let end = ty.as_ref().map_or(end, |ty| if ty.span.end > end.end { ty.span } else { end });
-        Ok(VarDecl { kind, name, init, range, cooldown, ty, span: join(start, end) })
+        Ok(VarDecl { kind, name, init, range, ty, span: join(start, end) })
     }
 
     /// `fn NAME (NAME (":" KIND)?, …) { … }`
