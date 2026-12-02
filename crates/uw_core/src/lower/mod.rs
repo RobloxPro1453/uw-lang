@@ -451,6 +451,9 @@ pub struct Ctx<'a> {
     globals: BTreeMap<(String, String), Option<(i64, i64)>>,
     /// Object fields per (kind, name).
     fields: BTreeMap<(String, String), Field>,
+    /// All scalar object field identities `(slot_space, name)` pre-collected before allocation,
+    /// so list-bound checks see scalars declared after a list without changing allocation order.
+    declared_scalars: std::collections::BTreeSet<(String, String)>,
     /// Functions that return an object (`fn panel(…): ui`), per (feature, name) → kind.
     fn_kinds: BTreeMap<(String, String), String>,
     /// Feature variables that hold an object (`var b: ui`), per (feature, name) → kind.
@@ -541,6 +544,7 @@ impl<'a> Ctx<'a> {
             fns: BTreeMap::new(),
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
+            declared_scalars: std::collections::BTreeSet::new(),
             global_kinds: BTreeMap::new(),
             texts: BTreeMap::new(),
             menus: BTreeMap::new(),
@@ -633,10 +637,7 @@ impl<'a> Ctx<'a> {
         let end_table = format!("{LIST_END_LOCK}{kind}");
         let legacy_end_name = format!("{name}_end");
         let new_end = self.lock.get(&end_table, name);
-        let scalar_uses_legacy = self
-            .fields
-            .keys()
-            .any(|(fk, fn_)| slot_space(fk) == kind && fn_ == &legacy_end_name);
+        let scalar_uses_legacy = self.declared_scalars.contains(&(kind.to_owned(), legacy_end_name.clone()));
         let legacy_end = if new_end.is_none() && !scalar_uses_legacy {
             self.lock.get(kind, &legacy_end_name)
         } else {
@@ -672,10 +673,7 @@ impl<'a> Ctx<'a> {
                             && !(legacy_end.is_some() && *n == legacy_end_name.as_str())
                     })
                     .any(|(_, other_name, other_slot)| {
-                        let other_is_scalar = self
-                            .fields
-                            .keys()
-                            .any(|(fk, fn_)| slot_space(fk) == kind && fn_ == other_name);
+                        let other_is_scalar = self.declared_scalars.contains(&(kind.to_owned(), other_name.to_owned()));
                         let other_end = self
                             .lock
                             .get(&end_table, other_name)
@@ -1565,6 +1563,19 @@ impl<'a> Ctx<'a> {
                         }
                     }
                     _ => {}
+                }
+            }
+        }
+        // Pre-collect scalar object field identities so list-bound checks recognize scalars declared
+        // after a list without altering slot allocation order.
+        for file in files {
+            for item in &file.items {
+                let Item::Var(decl) = item else { continue };
+                if decl.cooldown.is_none() && decl.ty.is_none() {
+                    if let Some(kind) = &decl.kind {
+                        self.declared_scalars
+                            .insert((slot_space(&kind.text).to_owned(), decl.name.text.clone()));
+                    }
                 }
             }
         }

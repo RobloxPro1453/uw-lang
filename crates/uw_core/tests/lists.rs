@@ -247,6 +247,16 @@ fn scalar_fields_with_end_suffix_do_not_block_unrelated_list_growth() {
     )
     .expect("growing items into free slot 105 must succeed");
     assert_eq!(grown.slot_lock.get("list_end_troop", "items"), Some(106));
+
+    // Same when the growing list is declared before the scalar fields.
+    let grown_rev = lower_locked(
+        &parse_files(&[("s", "var troop.items: list[5]\nvar troop.foo\nvar troop.foo_end\n")]),
+        &atlas(),
+        &data,
+        &lock,
+    )
+    .expect("growing items declared before scalar fields must also succeed");
+    assert_eq!(grown_rev.slot_lock.get("list_end_troop", "items"), Some(106));
 }
 
 #[test]

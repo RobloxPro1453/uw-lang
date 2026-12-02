@@ -20,6 +20,12 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-12-02 · CodeRabbit CLI kalıcı kurulum + ilk raporun 18 bulgusu ve doğrulaması (Antigravity)
+`before-coderabbit` etiketi alındı; `.coderabbit.yaml` (kod odaklı, `.md`/belge/fixture/kit-meta hariç) ve otomatik ajan denetim/karar sistemi (`AGENTS.md`, `KARARNAMELER.md`, `DEVELOPMENT.md`, `WORKER.md`) eklendi.
+`coderabbit-rapor.md` içindeki 18 bulgunun tamamı (`uw_core` bellek/kilit/yazmaç/`pos63`/karşılaştırma/erişilebilirlik/aspects.toml, `uw_kitrun`, `self_update`, `examples/company`, `py/describe.py` CWE-201, `py/anlam_check.py`, `loop.md`/`otonom`) düzeltildi ve yeni testler eklendi.
+Doğrulama: `cargo test --workspace` 666 geçti 0 hata; `examples/company` ve `examples/alex` gerçek kitle derlendi; Python güvenlik testleri yeşil; CodeRabbit `--fresh --gate major` doğrulaması `exit 0` (`blockingFindings: 0`, kalan tek `minor` de düzeltildi).
+Sıradaki: ROADMAP S durağı (veya CHECKUP Free Company 2. tur bulguları).
+
 ## 2026-11-30 akşam · Amiral gemisinin 1. oyun turu: 4 derleyici hatası + A0 (Claude)
 Sahibinin ekran görüntüleriyle: erken `return` fonksiyonu durdurmuyordu (bayrakla düzeldi), sahne karşılaştırması ×1000,
 fonksiyona verilen yazı rastgele oyun metni, alanlar Native slot aralıklarında (A0.2/A0.3: veriden sınır, `trp_uwstore`).
