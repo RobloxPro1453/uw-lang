@@ -267,8 +267,8 @@ ui.text hud_note_line {
 // the buttons along the bottom.
 
 screen company_sheet {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
 
         hud_title = ui.text("The Free Company of Calradia - the company sheet")
         hud_title.position = (0.07, 0.665)
@@ -305,15 +305,16 @@ screen company_sheet {
         hud_btn_stats.position = (0.07, 0.085)
         hud_btn_ranks = ui.button("Ranks")
         hud_btn_ranks.position = (0.30, 0.085)
-        hud_close = ui.button("X")
-        hud_close.position = (0.90, 0.665)
+        hud_close = ui.button("Return")
+        hud_close.position = (0.80, 0.085)
 
         page = PAGE_STATS
         refresh_sheet()
     }
     on event_state_change(o) {
         if o == hud_close {
-            presentation.duration = 0          // the kit closes the presentation
+            presentation.duration = 0
+            hub.open()
         } else if o == hud_btn_stats {
             page = PAGE_STATS
             refresh_sheet()

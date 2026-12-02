@@ -42,14 +42,27 @@ fn rank_title(t: ui) {
     }
 }
 
+// Full-window parchment overlay drawn inside `on load` instead of presentation field 2 (`background_mesh`).
+// Native only uses `background_mesh = mesh_load_window` on map/menu screens; inside a 3D mission scene with an
+// active HUD, an overlay closes cleanly when `presentation.duration = 0` runs.
+fn parchment() {
+    let bg = ui.mesh(mesh.load_window)
+    bg.position = (0.0, 0.0)
+    bg.size = (1.0, 1.0)
+}
+
+fn open() {
+    company_hub.start()
+}
+
 // A button in the left or right column of the parchment, row `row` from the top.
 fn place(b: ui, col, row) {
-    b.position = (0.12 + col * 0.42, 0.52 - row * 0.075)
+    b.position = (0.12 + col * 0.42, 0.515 - row * 0.062)
 }
 
 screen company_hub {
-    background_mesh = mesh.load_window   // the kit's parchment window, as Native's own screens
     on load {
+        parchment()
         let title = ui.text("The Free Company of Calradia")
         title.position = (0.12, 0.66)
         title.color = #5A1E12
@@ -87,22 +100,24 @@ screen company_hub {
             place(b_records, 1, 2)
             b_dice = ui.button("Dice with the men")
             place(b_dice, 1, 3)
-            b_cry = ui.button("Battle cry")
+            b_cry = ui.button("Battle record (V = cry)")
             place(b_cry, 1, 4)
         } else {
             b_records = ui.button("Training records")
             place(b_records, 1, 1)
-            let field_note = ui.text("Course, dice and battle cry are only available inside a scene.")
-            field_note.position = (0.54, 0.36)
+            b_cry = ui.button("Battle record")
+            place(b_cry, 1, 2)
+            let field_note = ui.text("Course and dice are only available in a scene; press V in battle for the cry.")
+            field_note.position = (0.54, 0.30)
             field_note.color = #5C4A32
             field_note.size = (0.8, 0.8)
         }
-        let hint = ui.text("K opens this book in any scene; in Praven, the pay desk does too.")
-        hint.position = (0.12, 0.08)
+        let hint = ui.text("K opens this book in any scene; V raises the battle cry in combat.")
+        hint.position = (0.12, 0.055)
         hint.color = #5C4A32
         hint.size = (0.8, 0.8)
         close = ui.button("Close")
-        close.position = (0.84, 0.08)
+        close.position = (0.84, 0.055)
     }
     on event_state_change(o) {
         if o == close {
@@ -134,9 +149,9 @@ screen company_hub {
         } else if hub_in_mission == 1 and o == b_dice {
             presentation.duration = 0
             camp.open_dice()
-        } else if hub_in_mission == 1 and o == b_cry {
+        } else if o == b_cry {
             presentation.duration = 0
-            battle.cry()
+            battle.open_report()
         }
     }
 }

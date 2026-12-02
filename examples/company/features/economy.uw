@@ -332,8 +332,8 @@ while company.morale < UNREST and company.founded == 1 {
 // ---- the book as a screen ---------------------------------------------------------------------
 
 screen ledger {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
         let title = ui.text("The company book - day {book_day} - favor here {shown_favor}")
         title.position = (0.16, 0.645)
         title.color = #5A1E12
@@ -358,7 +358,7 @@ screen ledger {
         purse = ui.text("")
         purse.position = (0.16, 0.125)
         purse.color = #5A1E12
-        close = ui.button("Close")
+        close = ui.button("Return")
         close.position = (0.78, 0.10)
     }
     on run {
@@ -371,6 +371,7 @@ screen ledger {
     on event_state_change(o) {
         if o == close {
             presentation.duration = 0
+            hub.open()
         }
     }
 }

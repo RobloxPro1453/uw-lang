@@ -207,8 +207,19 @@ fn lay_butts() {
     }
 }
 
+// Leaving a scene (entering a tavern, returning to the map) cancels any active training run and its timer.
+on mission.before_mission_start {
+    if active != 0 {
+        active = 0
+        cancel trn_timeout
+        cancel trn_shot_timeout
+    }
+}
+
 fn start_course() {
-    if active == 1 {
+    if game.current_scene == scene.town_6_center or game.current_scene == scene.town_6_tavern {
+        display.message("No room for a 150 m flag course inside town walls. Use Camp -> Hold a drill on the training ground.")
+    } else if active == 1 {
         display.message("You are already on the course: flag {next} of {GATES}, {deadline - mission.time} seconds left.")
     } else if active == 2 {
         display.message("Finish the butts first: {hits} of {BUTTS} down.")
@@ -411,8 +422,8 @@ on scene_prop.trn_butt.hit(p: prop) {
 
 // The ledger screen: two columns of five times, the medals, and the buttons (calc.uw's parts).
 screen trn_board {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
         board_title = ui.text("Free Company training ground")
         board_title.position = (0.12, 0.66)
         board_title.color = #5A1E12
@@ -438,13 +449,14 @@ screen trn_board {
         shoot_button.position = (0.12, 0.07)
         reset_button = ui.button("Reset the records")
         reset_button.position = (0.42, 0.07)
-        close_button = ui.button("Close")
+        close_button = ui.button("Return")
         close_button.position = (0.74, 0.07)
         refresh()
     }
     on event_state_change(o) {
         if o == close_button {
             presentation.duration = 0
+            hub.open()
         } else if o == reset_button {
             reset_records()
             refresh()
@@ -462,13 +474,13 @@ extend menu.camp {
     }
 }
 
-// Our own menu: the map-side face of the training ground. The records are here, the drills themselves
-// need a field, so the first option marches the company into Praven's streets.
+// Our own menu: the map-side face of the training ground. Jumps to an open training track so the 150 m flag
+// course has clean open ground instead of narrow town streets.
 menu drill_ground {
     text = "The training ground: stakes for the flag course, straw for the butts. Runs finished {runs}; medals {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze. Press K on the field: the company hub starts a course and shows the records."
-    option march "March the company to the drill field in Praven" {
+    option march "March the company to the open training field" {
         mission.jump = mission_template.town_center
-        scene.town_6_center.jump(0)
+        scene.training_ground_horse_track_1.jump(0)
         screen.mission()
     }
     option back "Back to the camp" {

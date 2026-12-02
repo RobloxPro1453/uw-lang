@@ -221,8 +221,8 @@ every 1 day {
 
 // The dice game. Three stakes, one "throw again" (same stake) and a way out; Esc works too.
 screen camp_dice {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
         title_line = ui.text("Dice by the fire")
         title_line.position = (0.36, 0.58)
         roll_line = ui.text("")
@@ -237,13 +237,14 @@ screen camp_dice {
         }
         again_btn = ui.button("Throw again")
         again_btn.position = (0.26, 0.18)
-        close_btn = ui.button("Enough for tonight")
+        close_btn = ui.button("Return")
         close_btn.position = (0.52, 0.18)
         show_dice()
     }
     on event_state_change(o) {
         if o == close_btn {
             presentation.duration = 0
+            hub.open()
         } else if o == again_btn {
             play(last_bet)
         } else {
@@ -260,17 +261,9 @@ on mission.escape_pressed when game.is_presentation_active(camp_dice) {
     presentation.duration = 0
 }
 
-// From the company hub in a scene: light the fire (once per scene) and open the dice screen where the player stands.
+// From the company hub in a scene: open the dice table cleanly without dropping indoor fireplace props.
 fn open_dice() {
   if not game.is_presentation_active(camp_dice) {
-    if fire_lit == 0 {
-        let p = player.agent.position
-        pos.move_y(p, 250)                  // two and a half metres ahead (the kit counts centimetres)
-        pos.z_to_ground_level = p
-        pos.spawn = p
-        prop.spawn(scene_prop.cmp_campfire)
-        fire_lit = 1
-    }
     camp_dice.start()
   }
 }

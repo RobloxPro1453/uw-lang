@@ -462,8 +462,8 @@ fn fill_papers() {
 }
 
 screen contract_papers {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
         con_paper_title = ui.text("Sealed contract")
         con_paper_title.position = (0.28, 0.62)
         con_paper_title.color = #1E140A
@@ -475,7 +475,7 @@ screen contract_papers {
         con_paper_clock.color = #5A1E12
         con_paper_tear = ui.button("Tear it up")
         con_paper_tear.position = (0.28, 0.28)
-        con_paper_fold = ui.button("Fold it away")
+        con_paper_fold = ui.button("Return")
         con_paper_fold.position = (0.56, 0.28)
         fill_papers()
     }
@@ -489,10 +489,12 @@ screen contract_papers {
     on event_state_change(o) {
         if o == con_paper_fold {
             presentation.duration = 0
+            hub.open()
         }
         if o == con_paper_tear {
             tear_up()
             presentation.duration = 0
+            hub.open()
         }
     }
 }

@@ -360,24 +360,25 @@ fn wld_read_summary() {
 // ---- the rumour board (screen) -----------------------------------------------------------------
 
 screen wld_rumors {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
         wld_title = ui.text("Rumours on the roads, week {wld_weeks}")
         wld_title.position = (0.14, 0.63)
-        let note = ui.text("The company hub (K) opens this board. Close with X or Esc.")
-        note.position = (0.14, 0.14)
+        let note = ui.text("The company hub (K) opens this board.")
+        note.position = (0.14, 0.10)
         for i in 0..RUMOR_ROWS {
             let row = ui.text("")
             row.position = (0.14, 0.56 - i * 0.05)
             wld_rumor_rows[i] = row
         }
-        wld_close = ui.button("X")
-        wld_close.position = (0.86, 0.63)
+        wld_close = ui.button("Return")
+        wld_close.position = (0.78, 0.10)
         wld_fill_rumors()
     }
     on event_state_change(o) {
         if o == wld_close {
             presentation.duration = 0
+            hub.open()
         }
     }
 }

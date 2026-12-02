@@ -282,6 +282,15 @@ fn cry() {
   }
 }
 
+fn open_report() {
+    bat_report.start()
+}
+
+// Live combat hotkey: press V in battle to raise the battle cry without opening any menu.
+on key.pressed(v) when bat_foes > 0 and not game.is_presentation_active(bat_report) {
+    cry()
+}
+
 on mission.escape_pressed when game.is_presentation_active(bat_report) {
     presentation.duration = 0
 }
@@ -342,8 +351,8 @@ on mission.agent_hit(victim: agent) when trigger.param_2 == player.agent and tri
 // ---- the battle record: a screen of our own, opened with the company hub (K) when no enemy is near ----------
 
 screen bat_report {
-    background_mesh = mesh.load_window   // the kit\'s parchment window, as Native\'s own screens
     on load {
+        hub.parchment()
         let title = ui.text("The company's battle record")
         title.position = (0.30, 0.70)
         title.color = #5A1E12
@@ -357,12 +366,13 @@ screen bat_report {
             bat_rows[i].position = (0.30, 0.60 - i * 0.07)
             bat_rows[i].color = #5A1E12
         }
-        bat_close = ui.button("Close")
+        bat_close = ui.button("Return")
         bat_close.position = (0.44, 0.16)
     }
     on event_state_change(o) {
         if o == bat_close {
             presentation.duration = 0
+            hub.open()
         }
     }
 }

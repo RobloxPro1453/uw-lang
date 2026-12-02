@@ -13,33 +13,49 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Şu an denenecek bir şey yok (Free Company 2. tur bitti, 30 Kasım gece)
+## 3. tur — Free Company (2026-12-02 düzeltmeleri) + A0 bellek deneyi
 
-Düzelmesi gerekenler aşağıda "Free Company: 2. turun bulguları". Haftalık kota yenilenince ele alınacak.
+Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **yeni oyun** açıp aşağıdakileri dene:
+
+1. **K ile açılan bölük ekranının kapanması (X / Close ve alt ekranlar)**
+   - Önceki bildirimin: X'e ya da bir alt ekrana basınca yazılar gidiyor, boş parşömen ekranda kalıyordu; alt ekranlarda "Close" yerine "Return" olmalıydı; alt yazı HUD düğmesinin üstüne biniyordu.
+   - Ne değişti: 3B görev sahnelerinde boş kalan kayıt arka planı kaldırıldı, tüm ekranlar kapanınca silinen parşömen katmanına geçti; alt ekranlara merkeze dönen **"Return"** düğmesi eklendi; merkez satır aralığı açıldı.
+   - Beklenen: (a) Merkez ekranda alt yazı hiçbir düğmenin üstüne binmiyor; (b) **X** veya **Close** deyince parşömen dahil ekran tamamen kapanıyor; (c) alt ekranlarda (Defter, Sözleşmeler, Kamp vb.) **Return** deyince temizce merkez ekrana dönülüyor.
+   - **Sonuç:**
+2. **Savaşta V tuşuyla Savaş Narası (Battle Cry)**
+   - Önceki bildirimin: Savaş narası menüden olmaz, savaşta bir tuşa bağlanmalı.
+   - Ne değişti: Savaş alanında **V** tuşuna basınca Savaş Narası atılıyor; merkez ekrandaki düğme artık savaş kaydını ("Battle record") açıyor.
+   - Beklenen: Savaşta **V**'ye basınca moral/nara bildirimi çıkıyor ve diğer oyun kısayollarıyla çakışmıyor.
+   - **Sonuç:**
+3. **Eğitim parkuru yeri ve sahne değişince iptali**
+   - Önceki bildirimin: Eğitim parkuru şehir sokaklarında binaların içine giriyordu ve handa bile süre saymaya devam ediyordu.
+   - Ne değişti: Eğitim parkuru artık geniş açık eğitim sahasına açılıyor; başka sahneye (han, sokak vb.) geçince aktif parkur ve sayaç otomatik iptal oluyor.
+   - Beklenen: (a) Eğitim sahası açık alanda açılıyor, bayraklar binalara girmiyor; (b) parkur açıkken sahneden çıkınca veya hana girince üstte süre sayımı kalmıyor.
+   - **Sonuç:**
+4. **Handa zar oyunu açınca ocak çıkmaması**
+   - Önceki bildirimin: Handa zar ekranını açınca önümüze dev gri bir ocak/fırın çıktı.
+   - Ne değişti: Zar ekranını açarken sahneye ateş/ocak nesnesi doğurma kaldırıldı.
+   - Beklenen: Handa zar oynarken sahnede fazladan nesne/ocak çıkmıyor.
+   - **Sonuç:**
+5. **A0 bellek düzeltmesi (`alex` modu, yeni oyun — değirmen ve yoldaş ilişkisi)**
+   - Önceki bildirimin: 10.000 altınla bile köyde "Build a mill" çıkmıyordu (değirmen bilgisi köyün ticaret malı fiyat yuvasına yazıldığı için).
+   - Ne değişti: UW'nin kendi listeleri ve nesne alanları artık Native'in tüm slot aralıklarının (asker ilişkisi 0..463, köy mal fiyatları 0..534) tamamen üstünde ayrılıyor.
+   - Beklenen: Yeni `alex` oyununda bir köyde **"Build a mill"** seçeneği görünüyor ve kurulabiliyor; **J** sıralama listesi kullanılıp kaydedilip yüklenince yoldaş ilişkisi bozulmuyor.
+   - **Sonuç:**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
-### Free Company: 2. turun bulguları (30 Kasım gece; sırası düzeltme önceliği)
+### Free Company: 2. turun bulguları (30 Kasım gece; #1–#7 2026-12-02'de düzeltildi, 3. turda denenecek)
 
 Çalışanlar: Praven'deki masa çıktı; sol üstteki bölük yazısı ve çubuklar artık temiz; merkez ekran ve sayfalar parşömen.
 
-1. **X'e basınca ekran kapanmıyor:** yazılar gidiyor, boş parşömen ekranda kalıyor. Merkez ekrandan bir düğmeyle başka bir
-   ekrana geçince (ör. "Run the training course") de boş parşömen kalıyor. [makro olabilir: arka planı kayıtta olan bir
-   ekran `presentation.duration = 0` ile kapanınca ya da hemen arkasından başka ekran açılınca; önce kitteki Native
-   ekranlarının kapanışıyla karşılaştırılacak]
-2. **Alt ekranlarda "Close" yerine "Return":** defter, sayfa, günlük vb. kapanınca bölük ekranına (merkez) dönmeli, oyuna
-   değil. [mikro, mod]
-3. **Merkez ekranın alt yazısı** "Show or hide the banner" düğmesinin üstüne biniyor. [mikro, mod]
-4. **Savaş narası menüden olmaz:** savaşta bir tuşa (oyunun kendi tuşlarıyla çakışmayan) ya da savaşa özgü bir yola
-   bağlanmalı. [mikro, mod tasarımı]
-5. **Eğitim parkuru şehirde saçma:** bayraklar düz ileriye konuyor, binaların içine giriyor; dar sokakta koşacak yer yok.
-   Parkur yalnız açık alanda (savaş alanı, eğitim sahası ya da kendi sahnesi) olmalı ya da yer seçimi akıllı olmalı.
-   [mikro, mod tasarımı]
-6. **Handa önümüze bir şey çıktı:** büyük gri bir ocak/fırın. Büyük olasılıkla zar ekranını açınca yakılan kamp ateşi
-   (`cmp_campfire`, kitin ocak modelinin kopyası) handa da yakıldı. Ateş yalnız açık alanda ve doğru modelle olmalı.
-   [mikro, mod]
-7. **Eğitim süresi handa da sayıyor** ("Gates 0 of 5 … Time left 3 s"): parkur başka sahneye taşınmamalı / sahne
-   değişince iptal edilmeli. [mikro, mod]
+1. ~~**X'e basınca ekran kapanmıyor**~~ → **Düzeldi (2026-12-02, 3. tur #1):** Kök neden kitte kanıtlandı (`module_presentations.py:7621`): 3B görev sahnelerinde kayıt alanı `background_mesh = mesh_load_window` kapanınca ekranda kalıyor; tüm 9 ekranda `ui.mesh(mesh.load_window)` katmanına geçildi.
+2. ~~**Alt ekranlarda "Close" yerine "Return"**~~ → **Düzeldi (2026-12-02, 3. tur #1):** 8 alt ekrana merkeze (`hub.open()`) dönen "Return" düğmesi eklendi.
+3. ~~**Merkez ekranın alt yazısı çakışması**~~ → **Düzeldi (2026-12-02, 3. tur #1):** Satır aralığı sıkılaştırılıp alt yazı `y = 0.055`'e alındı.
+4. ~~**Savaş narası menüden olmaz**~~ → **Düzeldi (2026-12-02, 3. tur #2):** Savaşta canlı `V` tuşu bağlandı; merkez düğme savaş kaydına çevrildi.
+5. ~~**Eğitim parkuru şehirde saçma**~~ → **Düzeldi (2026-12-02, 3. tur #3):** Parkur açık `training_ground_horse_track_1` sahnesine taşındı, şehir/han sahneleri engellendi.
+6. ~~**Handa önümüze ocak çıktı**~~ → **Düzeldi (2026-12-02, 3. tur #4):** Zar açılışında iç mekâna ocak/ateş doğurma kaldırıldı.
+7. ~~**Eğitim süresi handa da sayıyor**~~ → **Düzeldi (2026-12-02, 3. tur #3):** `on mission.before_mission_start` ile sahne değişiminde aktif parkur/zamanlayıcı iptal ediliyor.
 8. **Kafa (portre) boyutları küçük** ve ayarlanamıyor (günlükteki kaptan). Eski A8.4 ile aynı sorun. [makro adayı]
 9. Genel not (sahibi): "daha çok yolu var"; amiral gemisi seviyesi için her ekran ve akış tek tek elden geçecek.
 

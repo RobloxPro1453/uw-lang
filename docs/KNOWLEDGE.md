@@ -123,6 +123,7 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 ## Ekranlar (presentation) — 2026-11-28
 - Motor aynı anda tek presentation gösterir: yeni `start_presentation` açık olanı kapatır. HUD her karede kendini yeniden açtığı için modcunun ekranı açıkken HUD bekletilir (`ui.rs` keep-up koşulu).
 - `mesh_white_plane` boyut 1'de ekran biriminin 1/50'sidir (HUD kuralı); `std/ui.uw` `ui.panel` bunu kullanır. Native'in genel pencere arka planı presentation kaydının `background_mesh` alanıdır (`mesh_load_window`, Native'in 15 ekranı).
+- **3B görev sahnesinde `background_mesh` tuzağı (`[KİT]` + `[DENEY]`, 2026-12-02):** Native `module_presentations.py` kayıt alanı `mesh_load_window`'u yalnız harita/menü ekranlarında kullanır; 3B görev sunumlarında (`multiplayer_escape_menu:7621`, `battle:9796`) alan `0` bırakılır ve arka plan `ti_on_presentation_load` içinde `create_mesh_overlay` (`ui.mesh(mesh.load_window)`) ile çizilir. Görev sahnesinde kayıt `background_mesh` verilirse `presentation_set_duration, 0` sonrası boş parşömen ekranda kalabilir (Free Company 2. tur #1).
 - Esc: Native görev şablonları Esc'yi `ti_escape_pressed` ile yakalar (çok oyunculu kaçış menüsü). Tek oyunculu görevde bu tetik varken motorun duraklatma menüsünü açmaması [HİPOTEZ]; deney CHECKUP'ta.
 - Kit `function`/`condition` kuralı: ilk parametresi sonuç olan fonksiyon değerdir; nesne parametresi kendi öznesi değilse argümandır (`ui.mesh(mesh.x)`, `game.is_presentation_active(s)`), nesnenin özelliği değil.
 
