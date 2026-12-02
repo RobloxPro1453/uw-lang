@@ -427,6 +427,7 @@ extend menu.town {
     }
     option eco_ledger "Company ledger" {
         // the screen reads the favor of the town it was opened in, so cache it before opening
+        hub.set_map_mode()
         shown_favor = favor_of(global.current_town)
         ledger.start()
     }

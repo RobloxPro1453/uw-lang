@@ -298,6 +298,7 @@ extend menu.camp {
         call_off_drill()
     }
     option dice "Throw dice with the men" {
+        hub.set_map_mode()
         camp_dice.start()
     }
     option tales "Hear the men's tales by the fire" {

@@ -218,6 +218,7 @@ menu sty_council {
         display.message("Berengar: 'Rank {RANK_THREE}, captain. The last road is a road kings walk, not rabble.'")
     }
     option sty_read_journal "Read the journal" {
+        hub.set_map_mode()
         sty_journal.start()
     }
     option sty_leave_council "Back to the town" {

@@ -55,6 +55,10 @@ fn open() {
     company_hub.start()
 }
 
+fn set_map_mode() {
+    hub_in_mission = 0
+}
+
 // A button in the left or right column of the parchment, row `row` from the top.
 fn place(b: ui, col, row) {
     b.position = (0.12 + col * 0.42, 0.515 - row * 0.062)
@@ -188,7 +192,7 @@ on scene_prop.company_desk.use(a: agent) {
 menu quarters {
     text = "Company quarters. Renown {company.renown}, morale {company.morale}, day {company.day}. Most of the company's business is done in the field: press K in any scene, or use the pay desk in Praven."
     option ledger "Open the company hub" {
-        hub_in_mission = 0
+        set_map_mode()
         company_hub.start()
     }
     option leave "Leave" {

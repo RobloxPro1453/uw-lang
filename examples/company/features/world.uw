@@ -401,6 +401,7 @@ on mission.escape_pressed when game.is_presentation_active(wld_rumors) {
 menu wld_almanac {
     text = "The company almanac. Weeks on the road: {wld_weeks}. Morale {company.morale}, renown {company.renown}."
     option wld_read_rumors "Read the rumours of the roads" {
+        hub.set_map_mode()
         open()                            // the rumour board, on top of the menu
     }
     option wld_word "Word on the roads, week {wld_weeks}" when wld_roads_word == 1 {
@@ -430,6 +431,7 @@ extend menu.camp {
 
 extend menu.town {
     option wld_town_rumors "Ask what they say on the roads" {
+        hub.set_map_mode()
         open()                            // the rumour board, on top of the menu
     }
     option wld_town_round "Stand a round for the company (30 denars)" when player.gold >= TOWN_ROUND_COST {
