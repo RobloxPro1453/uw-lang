@@ -4,7 +4,7 @@
   "description": "UW (Universal Warband): highlighting, completion after a dot, hover with the kit's Turkish notes, errors as you save, snippets.",
   "version": "0.2.0",
   "publisher": "uw-lang",
-  "license": "MIT OR Apache-2.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
     "vscode": "^1.75.0"
   },

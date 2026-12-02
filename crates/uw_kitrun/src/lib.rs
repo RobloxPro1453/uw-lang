@@ -257,31 +257,49 @@ pub fn steps_from_bat(kit: &Path) -> Result<Vec<String>> {
     Ok(steps)
 }
 
-/// Finds every `python.exe <ws> process_<word>.py` (case-insensitive), as `py/kitrun.py` does.
+/// Finds every `python[.exe] <ws> process_<word>.py` (case-insensitive), skipping `rem`/`::` comments.
 fn parse_bat_steps(text: &str) -> Vec<String> {
-    let lower = text.to_ascii_lowercase(); // ASCII-only change: byte offsets stay the same
-    let bytes = text.as_bytes();
     let mut steps = Vec::new();
-    let mut from = 0;
-    while let Some(found) = lower[from..].find("python.exe") {
-        let mut i = from + found + "python.exe".len();
-        from = i;
-        let ws_start = i;
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i == ws_start || !lower[i..].starts_with("process_") {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("rem ") || lower == "rem" || lower.starts_with("::") {
             continue;
         }
-        let name_start = i;
-        i += "process_".len();
-        let word_start = i;
-        while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-            i += 1;
-        }
-        if i > word_start && lower[i..].starts_with(".py") {
-            steps.push(text[name_start..i + 3].to_string());
-            from = i + 3;
+        let bytes = trimmed.as_bytes();
+        let mut from = 0;
+        while let Some(found) = lower[from..].find("python") {
+            let start = from + found;
+            let mut i = start + "python".len();
+            if lower[i..].starts_with(".exe") {
+                i += ".exe".len();
+            }
+            from = i;
+            let before_ok = start == 0
+                || matches!(bytes[start - 1], b'\\' | b'/' | b' ' | b'\t' | b'"' | b'@');
+            if !before_ok {
+                continue;
+            }
+            if i < bytes.len() && bytes[i] == b'"' {
+                i += 1;
+            }
+            let ws_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i == ws_start || !lower[i..].starts_with("process_") {
+                continue;
+            }
+            let name_start = i;
+            i += "process_".len();
+            let word_start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            if i > word_start && lower[i..].starts_with(".py") {
+                steps.push(trimmed[name_start..i + 3].to_string());
+                from = i + 3;
+            }
         }
     }
     steps
@@ -495,12 +513,13 @@ mod tests {
 
     #[test]
     fn bat_steps_keep_order_and_case_and_skip_other_lines() {
-        let bat = "@echo off\r\nC:\\Python27\\python.exe process_init.py\r\nrem python.exe notes.py\r\n\
-                   C:\\Python27\\PYTHON.EXE   Process_Items.py\r\npython.exe process_.py\r\n\
+        let bat = "@echo off\r\npython process_init.py\r\nC:\\Python27\\python.exe process_strings.py\r\n\
+                   rem python process_skipped.py\r\nrem python.exe notes.py\r\n\
+                   \"C:\\Python27\\PYTHON.EXE\"   Process_Items.py\r\npython.exe process_.py\r\n\
                    python.exeprocess_x.py\r\nc:\\python27\\python.exe process_postfx.py\r\n@del *.pyc\r\n";
         assert_eq!(
             parse_bat_steps(bat),
-            ["process_init.py", "Process_Items.py", "process_postfx.py"]
+            ["process_init.py", "process_strings.py", "Process_Items.py", "process_postfx.py"]
         );
     }
 

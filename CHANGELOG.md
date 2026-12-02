@@ -2,6 +2,8 @@
 
 ## [0.1.0] - 2026-12-02
 
+- **License:** switched from MIT / Apache-2.0 to **PolyForm Noncommercial License 1.0.0** (`LICENSE` + `NOTICE`): free for noncommercial modding, learning, and open-source development; commercial use and resale prohibited without permission.
+- **Fix (`uw_kitrun`):** `parse_bat_steps` now parses both bare `python process_*.py` (as shipped in official unmodified TaleWorlds Module System 1.171 `build_module.bat`) and `python.exe process_*.py`, while skipping `rem` / `::` comment lines.
 - **Standalone Windows release (no Rust required):** `.github/workflows/release.yml` builds a statically linked Windows `uw.exe` (`x86_64-pc-windows-msvc`, `+crt-static`), bundles trimmed portable Python 2.7.18 + PSF license and example mods into `uw-v0.1.0-windows-x64.zip`, and publishes ready-to-play compiled `.txt` overlays for `examples/company` and `examples/alex` in `uw-v0.1.0-examples-compiled.zip` plus `SHA256SUMS.txt`.
 - **Automatic Module System 1.171 setup (`uw setup`):** on first run (`uw setup` or `uw build`), UW downloads official TaleWorlds `mb_warband_module_system_1171.zip` directly from `download.taleworlds.com`, verifies its hardcoded SHA-256 checksum, safely extracts it (with zip-slip rejection) into `%LOCALAPPDATA%\uw\` (or `UW_HOME`), and generates `atlas.json` via embedded `atlas_dump.py` using bundled Python 2.7 (`-B -E -s`). Zero TaleWorlds files are stored in Git or release archives.
 - **Embedded schemas & stdlib:** all 27 `kit-meta/records/*.toml` schemas and `lib/core.uw` are compiled into `uw.exe` as standalone fallbacks, so `uw.exe` compiles mods from any folder without a repository checkout.

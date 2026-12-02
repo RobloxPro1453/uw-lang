@@ -13,7 +13,7 @@
   <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0%20(no%20Rust)-2E7D32" alt="Download Windows release"></a>
   <a href="https://uwlang.manus.space"><img src="https://img.shields.io/badge/website-uwlang.manus.space-8B4513" alt="UWLANG website"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
-  <img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-555" alt="License">
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-555" alt="License">
   <img src="https://img.shields.io/badge/language%20design-v1%20frozen-2E7D32" alt="Language design">
 </p>
 
@@ -227,7 +227,7 @@ table from scratch.
 
 **Which Warband version?** Mount &amp; Blade: Warband 1.174 with the official Module System 1.171.
 
-**Is it free?** Yes, MIT / Apache-2.0.
+**Is it free?** Yes, for all noncommercial use (hobby modding, learning, open-source development, community mods) under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use or selling UWLANG/derivatives is not permitted without permission.
 
 ## Contributing
 
@@ -245,6 +245,6 @@ internal working documents are written in Turkish.
   <img src="assets/uwlang-logo.png" alt="UWLANG" width="96">
 </p>
 
-<sub>Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Unofficial; not affiliated with or endorsed by
+<sub>Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (see [NOTICE](NOTICE)). Unofficial; not affiliated with or endorsed by
 TaleWorlds Entertainment. Mount &amp; Blade and Warband are trademarks of their respective owners. This repository
 contains no TaleWorlds assets or Module System source.</sub>

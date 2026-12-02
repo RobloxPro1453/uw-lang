@@ -122,8 +122,8 @@ jobs:
 
           Copy-Item 'target\x86_64-pc-windows-msvc\release\uw.exe' (Join-Path $pkgRoot 'uw.exe')
           Copy-Item -Recurse $pyExtract (Join-Path $pkgRoot 'python27')
-          Copy-Item 'LICENSE-MIT' (Join-Path $pkgRoot 'LICENSE-MIT')
-          Copy-Item 'LICENSE-APACHE' (Join-Path $pkgRoot 'LICENSE-APACHE')
+          Copy-Item 'LICENSE' (Join-Path $pkgRoot 'LICENSE')
+          Copy-Item 'NOTICE' (Join-Path $pkgRoot 'NOTICE')
           Copy-Item 'examples\README.md' (Join-Path $pkgRoot 'examples\README.md')
           foreach ($ex in @('company', 'alex', 'steve', 'praven_start', 'menu_demo')) {
             Copy-Item -Recurse (Join-Path 'examples' $ex) (Join-Path $pkgRoot "examples\$ex")
