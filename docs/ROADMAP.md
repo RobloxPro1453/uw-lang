@@ -111,6 +111,7 @@ hardwired eksikleri A0.7 (E1 kullanır) · şema `default` C5.2 (E1 kullanır) �
 ---
 
 ## ⏵ S — Stres sınavı ve kolaylık turu (kod yok; tasarım kapanmadan kod başlamaz)
+<!-- ilerleme: ağırlık=1.5 kapsam=çekirdek -->
 
 **Amaç:** DIL_V1'i (a) gerçek bir büyük modun bütün mekanikleriyle ve (b) yazım kolaylığıyla sınamak; bulunan her boşluk
 ve her gereksiz uzun yazım, kod yazılmadan önce DIL_V1'e meclisle işlenir.
@@ -148,6 +149,7 @@ mekanikte daha uzun ve daha zor değil; DIL_V1 değişiklikleri meclis kaydıyla
 ---
 
 ## A0 — Native belleği ve Anayasa temizliği (acil; iki şerit, tek kapı)
+<!-- ilerleme: ağırlık=3 kapsam=çekirdek -->
 
 **Amaç:** UW'nin yazdığı hiçbir slot/yazmaç/kayıt konumu Native'in yazdığı ya da hesapladığı konuma düşmez; derleyici Rust'unda
 Native'e ait ad kalmaz. İki şerit: **A0-a** bellek (K1, K2, K3, hardwired eksikleri, olay–tablo eşlemesi; CATISMA U8/U9/U11),
@@ -221,6 +223,7 @@ alex kayıtları kırılır → sahibine sade açıklama, yalnız bayrakla.
 ---
 
 ## A — Saha gerçeği: oyunda görülen her şey çalışsın ya da nedeni bilinsin
+<!-- ilerleme: ağırlık=4.5 kapsam=çekirdek -->
 
 **Amaç:** Önce hatayı görmeye yarayan araç; sonra sahibin bulduğu 5 sorunun kök nedeni (genel çözümle) ve oyunda bekleyen her sınav kapanır; motor davranış deneyleri tek turda ölçülür ki sonraki duraklar ölçülü motor
 bilgisine dayansın. Yeni dil yapısı yok (yalnız hata düzeltmesi, araç ve ölçüm).
@@ -497,6 +500,7 @@ sınav A-1…A-4 + A0-1 oyunda x/5; A6 sonuçları KNOWLEDGE'ta [DENEY]. **Biler
 **İş tahmini:** 4-5 oturum kod (A1: 1,5; A2-A5: 1,5; A6.0: 0,5; A7: 1) + sahibi ile 2 oyun seansı (A1.4 ve A6 turu, her biri ~1 saat).
 
 ## B0 — Derleyici iskeleti: bölme, tek tür denetimi, UIR, `uw_sim`, EBNF
+<!-- ilerleme: ağırlık=4 kapsam=çekirdek -->
 
 **Amaç:** `lower/mod.rs` (3963 satır) tek parçalı; tür bilgisi `expr_kind`/`getter_kind`/`call_kind`/`Scaled`/`to_engine` içinde dağınık ve bilinmeyen tür sessizce sayıya düşer;
 yazmaç havuzu sessizce üst üste biner; oyunsuz doğrulama yok. B0: davranış değişmeden bölünmüş, tek `type_of` ile denetlenen, yazmacı tahsisten gelen, `uw_sim` ile sınanan bir hat.
@@ -537,6 +541,7 @@ metin/konum değer üretimini kapsar (sayı yerelleri bugünkü `:_tN` kalır); 
 ---
 
 ## B — Değerler tamam: ölçekli sayı, bool, metin, liste, konum, demet, fonksiyon, döngü denetimi
+<!-- ilerleme: ağırlık=7 kapsam=çekirdek -->
 
 **Amaç:** Bir değerin dilde gidebildiği her yer her tür için çalışır; modcu `×1000`, `reg0`, `s60`, `pos56`, `try_begin` bayrağı yazmaz; birden çok sonuç tek satır; döngüden/gövdeden çıkış doğrudan.
 **Neden şimdi / sıra gerekçesi:** Sınavların çoğu metinde, listede, erken `return`'de takıldı (E2/8 B-1…B-4); C'nin `class`'ı `list`/`pos`/metin sütunlarına, `when`'in yan etki denetimi `-> bool` fn'e dayanır. Native'in %35'i atama/aritmetik: F (`uw view`) bunun üstüne kurulur.
@@ -604,6 +609,7 @@ Her sınav: G (altın) + K (kit derlemesi) + S (`uw_sim` senaryosu; E2/8 §2 kur
 ---
 
 ## C — Modüller ve sistemler: kütüphane gibi dosya, koşullu çalışan sistem, kendi türün, kayıt literal'i
+<!-- ilerleme: ağırlık=6 kapsam=çekirdek -->
 
 **Amaç:** Modcu kodu kütüphane gibi düzenler; dosya = modül, `import` zinciri = etkinlik; bir sistem yalnız modcunun söylediği yerde ve kim için çalışır; kendi türünü (`class`) tanımlar; kayıt (`new troop.x { … }`) ve görev şablonu UW ifadesiyle yazılır.
 **Neden şimdi / sıra gerekçesi:** Sahibinin iki notu (import zinciri, koşullu sistemler) ve gizlilik dersi (A5). Akış (D: `wait` çerçevesi `uwstore`'da, `when` içinde `every`) ve Native ezme (E: `new … before …`, `game_*`) "hangi kod ne zaman etkin" ve "kayıt nasıl yazılır" sorusuna buradan cevap alır;
@@ -671,6 +677,7 @@ Her sınavın G/K/S üçü sahibi oyunu açmadan yeşil; `lib/` dosyaları dinle
 **Bilerek yapılmayan:** paket dağıtımı (başka modun kütüphanesini indirmek: L/N), `pub`, kalıtım, `class … of … where`, `const` aralık kümeleri (E12), `wait`/akış (D), `override`/`before` (E), `migrate` açılışı (S1 sonrası), std'nin geri kalanı (K). **İş tahmini:** 6 oturum (C1: 1; C2: 1; C3-C4: 1,5; C5: 1,5; C6+C7+C8: 1).
 
 ## E — Native'i adla ezmek (`override`, `native()`, `when false`, `game_*`, `native.lock`) ve eski ön yüzü emekli etmek
+<!-- ilerleme: ağırlık=11 kapsam=çekirdek -->
 
 **Amaç.** Native'in 27 tablosundaki herhangi bir kaydı (menü, seçenek, diyalog satırı, betik, tetik, eşya alanı, asker, parti…)
 kararlı adıyla **tek fiille** (`override`) değiştirmek, öncesine/sonrasına kod eklemek (`native()`), kapatmak (`when false`);
@@ -776,6 +783,7 @@ hepsinde en az bir ezme golden testi; `grep -rn "Native adı" crates` Rust'ta Na
 ---
 
 ## D — Zamanda akan kod: `wait`, `start`, akış, `event`/`emit`
+<!-- ilerleme: ağırlık=8 kapsam=çekirdek -->
 
 **Amaç.** Sinematik, VN konuşması, görev zinciri gibi zamanla süren işleri düz kod gibi yazmak (`wait 2 seconds`, `wait until c`, `wait olay`, `wait f()`), kendi olayını
 tanımlayıp yaymak (`event`/`emit`/`on`). Elle "faz globali + zaman damgası" durum makinesi (E1-03) ortadan kalkar.
@@ -834,6 +842,7 @@ W1–W5 sonucu `docs/KNOWLEDGE.md` [DENEY] satırı; D-2'de satır sayısı komu
 **İş tahmini.** ~7–9 oturum (D1–D3: 3; D4: 2; D5–D6: 2; D7: 1; D8–D10: 1–2 + oyun).
 
 ## F — Native'i okumak: `uw view` (okunurluk ölçüsü blok tabanlı, ≥ %95 op)
+<!-- ilerleme: ağırlık=7 kapsam=v1 -->
 
 **Amaç.** Native'in her kaydı (menü, seçenek, diyalog, betik, tetik, sunum…) çekirdek dilde okunur ve görünüm geri derlenince aynı işlem dizisini verir; `uw view <yol>` bir kaydı
 bütün olarak basar. Görünümde kit biçiminde kalan her satır dilin eksik listesidir (Anayasa 3: eksik = dilin değil derleyicinin borcu).
@@ -881,6 +890,7 @@ Gerileme seti A-1 Alex ve A-3 değirmen, F'nin derleyiciye dokunan adımlarında
 ---
 
 ## G — Native bir UW projesi (`uw new --from native`) ve eski ön yüzün silinmesi
+<!-- ilerleme: ağırlık=9 kapsam=v1 -->
 
 **Amaç.** Native'in tamamı klasörlere ayrılmış, okunur, **düzenlenebilir** çekirdek-dil dosyaları olarak dökülür; dökülmüş projeden derlenen oyun Native ile aynı oynar; modcu "istemediğini sil,
 istediğini o dosyada değiştir" der. Aynı adımda `uw_decomp` çekirdek sözdizimi üretir ve `uw_syntax` + `uw_lower` çalışma alanından silinir (`grep -r "uw_syntax::\|uw_lower::" crates` = 0).
@@ -923,6 +933,7 @@ E14'te silme `grep = 0` şartına bağlıydı ve kalan kullanıcı decomp/`round
 ---
 
 ## H — Motorun %100'ü: kalan işlemler, `ti_*` kancaları, kaçış kapısı, presentation
+<!-- ilerleme: ağırlık=7 kapsam=v1 -->
 
 **Amaç.** 1060 işlemin her biri, 45 `ti_*` kancası her tabloda (tabloya göre), presentation/overlay/tableau işlemleri UW'den erişilir; yetmeyen yerde `ms { }` ham satır yazılır.
 Eski H2 (`game_*` dönüşü) E10'da, eski H6 (görev şablonu) C'de bitti; H onların üstüne kalanı kapatır.
@@ -960,6 +971,7 @@ Eski H2 (`game_*` dönüşü) E10'da, eski H6 (görev şablonu) C'de bitti; H on
 ---
 
 ## I — Sıfırdan dünya: `base: empty`
+<!-- ilerleme: ağırlık=8 kapsam=v1 -->
 
 **Amaç.** Modcu boş tabanla başlar: şehrini, krallığını, kültürünü, lordunu, eşyasını, görev şablonunu, sunumunu kendisi `like`'sız tanımlar; motorun konumsal kurallarını (hardwired 61 kayıt, `game_*` dönüşleri) derleyici
 yer tutucuyla doldurur; Native'in hiçbir betik kuralı (kültür, şehir sahibi) derleyiciye girmez (Anayasa 2, 4).
@@ -1001,6 +1013,7 @@ yer tutucuyla doldurur; Native'in hiçbir betik kuralı (kültür, şehir sahibi
 **İş tahmini.** 7–9 oturum (I2, I5, I6 büyük; I1 sonucu iyi çıkarsa alt sınır).
 
 ## J — Varlıklar ve harita: dosyayı koy, UW halletsin
+<!-- ilerleme: ağırlık=4.5 kapsam=v1 -->
 
 **Amaç.** Modcu model, doku, ses, müzik, harita dosyasını `assets/` altına koyar; kodda adıyla kullanır. `module.ini`, `.brf`
 kaydı, tablo girdisi (`meshes`, `sounds`, `music`, `skins`…) ve dosyanın çıktı klasörüne kopyası derleyicinin işidir.
@@ -1060,6 +1073,7 @@ uyarısı (E2/6 §2b yeniden adlandırma satırı); `uw rename` varlık adını 
 ---
 
 ## K — std: UW ile yazılmış standart kütüphane (D9)
+<!-- ilerleme: ağırlık=4.5 kapsam=v1 -->
 
 **Amaç.** Herkesin yeniden yazdığı genel parçalar `std/*.uw` olarak UW'yle yazılır, derleyici onları adıyla tanımaz. Std, dilin kendi sınavıdır:
 std'yi yazarken dilde eksik çıkan bir şey L'den önce kapanır.
@@ -1106,6 +1120,7 @@ bileşenleri Anayasa'yı delerse (varsayılan renk Rust'a kaçar) → `kit_vocab
 ---
 
 ## L — Araçlar: LSP, VS Code, `uw report`, LLM tanıtım dosyası
+<!-- ilerleme: ağırlık=5.5 kapsam=v1 -->
 
 **Amaç.** Yazarken tamamlama/hata/ipucu; oyunda hatayı bulmak; bir LLM'in UW'yi tek dosyadan öğrenmesi.
 **Neden şimdi.** Dil K ile sabitlendi; araç dilin üstüne bir kez kurulur. **Önemli:** `uw build --debug`, `uw log`, hata biçimi (dosya:satır:sütun + öneri + "ne yapmalı") **A'nın ilk adımında** yapıldı (E2/5 §2.9, E1/12 A2/A4);
@@ -1139,6 +1154,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 ---
 
 ## M — Sağlamlık: kayıt uyumu tam, `.lock` ailesi, tick maliyeti, belirlenimcilik, bulanık test
+<!-- ilerleme: ağırlık=5.5 kapsam=v1 -->
 
 **Amaç.** Büyük mod UW'de yazılınca da derleme hızlı, oyun akıcı, eski kayıt açılır; kırıcı değişiklik **söylenir**.
 **Neden şimdi.** Dil donmadan (O1) önce sözleşmeler sınanır; her durakta S1 gerileme adımı (derle-değiştir-yükle) zaten var, M uzun sürüm sıçramasına ve 200 ajana kalır.
@@ -1174,6 +1190,7 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 ---
 
 ## N — Pilot mod ve öğretim
+<!-- ilerleme: ağırlık=4.5 kapsam=v1 -->
 
 **Amaç.** Sahibinin kendi hikâyesinin dilimi UW ile yazılır (VISION his ölçüsü); öğretim gösterimli; paket paylaşımı.
 **Neden şimdi.** M ile sözleşmeler sağlam; dili donduran O'dan önce gerçek bir kullanıcı (sahibi + dışarıdan biri) onu sınar. Eksik çıkan her şey O'dan önce kapanır.
@@ -1203,6 +1220,7 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 ---
 
 ## O — v1 kapısı: dilin donması
+<!-- ilerleme: ağırlık=3 kapsam=v1 -->
 
 **Amaç.** Dili dondur (`docs/meclis/v2/DIL_V1.md` → **CORE-v1**), ölçüleri tabloya yaz, yayınla, `finalForm`'u yenile.
 **Neden şimdi.** Tüm yapı, std, araç, kayıt, pilot sınandı; dondurma önce değil sonra olur (pilot dilde eksik buldu mu O1 bekler). **Kapıdan önce hiçbir dil kelimesi eklenmez.**
@@ -1241,6 +1259,7 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 
 
 ## P — Kör sınav: Light & Darkness Chapter I (mühürlü v1 ile)
+<!-- ilerleme: ağırlık=3 kapsam=v1 -->
 
 **Amaç (sahibi, 2026-11-30).** "Dilimiz yetiyor mu?" sorusunun son cevabı: O'da donan v1 **kısa süre mühürlenir** ve bir
 yapay zekâ, *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** (aynı davranış) UW ile yeniden yapmaya çalışır.
@@ -1258,6 +1277,7 @@ ucuz ajana (Sonnet/DeepSeek) verilir. Ajanlar yalnız `.uw` yazar (derleyici mü
 **Sonrası.** Bütün boşluk listeleri Q'ya gider; P'de hiçbir şey yamalanmaz.
 
 ## Q — Büyük meclis: kök nedenler (yama yok)
+<!-- ilerleme: ağırlık=1.5 kapsam=v1 -->
 
 **Amaç (sahibi).** P'nin bulduğu eksiklere tek tek yama yapılmaz. Meclis boşlukları kümeler, **ortak kökü** bulur, çözümü
 genel dil kurallarına (Anayasa: özellik deposu değil saf dil) bağlı tasarlar; tek mekaniğe kelime eklemek reddedilir.
@@ -1265,6 +1285,7 @@ genel dil kurallarına (Anayasa: özellik deposu değil saf dil) bağlı tasarla
 geçemeyen maddeleri yeniden koşulur. **Ölçü:** her boşluk satırı bir kök karara bağlanmış ya da "motor sınırı" (kit kanıtı).
 
 ## R — Kalıcı mühür ve Codex (v1'in bitişi)
+<!-- ilerleme: ağırlık=1.5 kapsam=v1 -->
 
 **Mühür.** Dil yapısı (gramer + anlam + kapalı kelime listesi) kalıcı mühürlenir. Yalnız optimizasyon ve yapıyı değiştirmeyen
 kolaylaştırıcılar eklenebilir.

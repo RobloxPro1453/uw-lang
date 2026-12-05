@@ -75,7 +75,8 @@ Native's village menu and a daily block, all written with general constructs.
 ## Where we are
 
 <p align="center">
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 8 percent of the whole v1, about 19 percent of the usable core language" width="100%">
+  <!-- progress is computed, never estimated: docs/ILERLEME.md, run ilerleme.cmd -->
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 10 percent of the whole v1, about 25 percent of the usable core language" width="100%">
 </p>
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
