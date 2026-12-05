@@ -1630,6 +1630,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             self.emit("str_clear", vec![reg.clone()], span)?;
             args = args.into_iter().map(|arg| if is_empty(&arg) { reg.clone() } else { arg }).collect();
         }
+        // The kit reads `call_script`'s script as a text (`statement[1].startswith("cf_", 7)`,
+        // process_operations.py:446) and stops with a Python error on a bare number or register
+        // (`call.script(99999)`). The engine takes the script's number from a local just as well.
+        if name == "call_script" && matches!(args.first(), Some(Arg::Int(_) | Arg::Reg(_))) {
+            let holder = self.temp();
+            let script = std::mem::replace(&mut args[0], holder.clone());
+            self.emit("assign", vec![holder, script], span)?;
+        }
         // `lt`, `neq`, `le` are not operations of their own: the kit defines them as `neg|ge`,
         // `neg|eq`, `neg|gt` (header_operations.py:444-446), so the atlas has no entry for them.
         let alias = match name {

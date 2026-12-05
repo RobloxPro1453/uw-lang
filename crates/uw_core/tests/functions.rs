@@ -190,3 +190,13 @@ fn an_inline_fn_of_another_file_reads_its_own_names() {
     let ops = script(&lowered, "main_f");
     assert!(ops.iter().any(|op| op.args.contains(&Arg::Int(4000))), "BONUS comes from lib: {ops:?}");
 }
+
+#[test]
+fn a_script_number_goes_through_a_local_so_the_kit_can_read_it() {
+    // the kit's `call_script` check calls `.startswith` on the script: a bare 99999 stopped the build
+    let lowered = lower_ok(&[("a", "fn f() {\n  call.script(99999)\n}\n")]);
+    let ops = script(&lowered, "_f");
+    let call = ops.iter().find(|op| op.name == "call_script").expect("call_script");
+    assert!(matches!(call.args.first(), Some(Arg::Local(_))), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(99999))), "{ops:?}");
+}
