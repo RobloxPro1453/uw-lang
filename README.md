@@ -122,7 +122,7 @@ Full detail: [docs/ROADMAP.md](docs/ROADMAP.md) (Turkish).
 | **A0** | Native memory safety: UW data never shares slots or registers with Native; closed keyword list enforced by test | **Done** (2026-12-02) |
 | **A** | Field truth: runtime diagnostics (`uw build --debug`, `uw log`) and a single in-game experiment round | **In progress** (`--debug` and rich errors done; `uw log` next) |
 | **B0** | Compiler skeleton: one type checker, an intermediate representation, a simulator, the grammar as a contract | Planned |
-| **B** | Complete value model: scaled numbers, booleans, text, positions, tuples, function values, loop control | **In progress** (loops, `break`/`continue`, operators, aggregates and tuples written; being merged) |
+| **B** | Complete value model: scaled numbers, booleans, text, positions, tuples, function values, loop control | **In progress** (loops, `break`/`continue`, operators, aggregates and tuples done; booleans, lists of every kind and full functions next) |
 | **C** | Modules and systems: import-driven activation, `when`, `class`, record literals | Planned |
 | **E** | Overriding Native by name: `override`, `native()`, `when false`, `game_*` hooks, fingerprint locks | Planned |
 | **D** | Code over time: `wait`, `start`, flows, user events | Planned |

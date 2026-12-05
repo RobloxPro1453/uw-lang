@@ -101,6 +101,33 @@ on key.pressed(q) {
 - A function in another feature file is called with the file name: `stamina.refill(20)`.
 - A function takes at most 15 parameters (a limit of the Warband virtual machine).
 
+Loops, operators, aggregates and tuples:
+
+```uw
+fn first_square_over(limit) {
+    let i = 0
+    while true max 100 {        // without `max` a while stops after 10 000 turns
+        if i * i > limit {
+            break
+        }
+        i += 1
+    }
+    return i
+}
+
+fn split(n) {
+    return (n / 2, n % 2)       // a tuple; `&`, `|`, `^`, `<<`, `>>` also exist
+}
+
+fn report() {
+    let (half, rest) = split(7)
+    let big = count i in 0..10 where i > 6      // 3; also any / all
+    let total = sum i for i in 0..5 where i > 2 // 7; also min / max
+}
+```
+
+`continue` skips the rest of a turn. `a < b < c` is an error: write `a < b and b < c`.
+
 ### 3.4 HUD elements
 
 ```uw
