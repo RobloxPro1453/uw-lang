@@ -327,6 +327,27 @@ pub fn lower(files: &[File], atlas: &Atlas, data: &CoreData) -> Result<Lowered, 
 /// new fields get numbers above the kit's and the lock's, and [`Lowered::slot_lock`] is the lock to
 /// write back §2).
 pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotLock) -> Result<Lowered, Vec<Error>> {
+    lower_with(files, atlas, data, lock, LowerOptions::default())
+}
+
+/// How a build lowers, beyond the source (`uw build` flags).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LowerOptions {
+    /// `uw build --debug` (ROADMAP A1.1): every `when` of a menu option, a dialog line, a menu's `on enter`
+    /// and an `on` event also prints, in game, each of its `and`/`or` parts with `yes`/`NO` (and the left
+    /// side's value of a comparison), so "why is my option not there" is read off the screen. Off: the output
+    /// is the same as without the flag, to the byte.
+    pub debug: bool,
+}
+
+/// [`lower_locked`] with build options.
+pub fn lower_with(
+    files: &[File],
+    atlas: &Atlas,
+    data: &CoreData,
+    lock: &SlotLock,
+    options: LowerOptions,
+) -> Result<Lowered, Vec<Error>> {
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     for (feature, text) in STD {
@@ -338,6 +359,7 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
     let files = all.as_slice();
     let mut ctx = Ctx::new(atlas, data);
     ctx.lock = lock.clone();
+    ctx.debug = options.debug;
     let mut errors = Vec::new();
     ctx.declare(files, &mut errors);
     // A feature variable starts with its declared value when the game starts (CORE-v0 §4), so every
@@ -592,6 +614,15 @@ pub struct Ctx<'a> {
     pos_pins: Vec<String>,
     /// The file being lowered (`file:line` in messages).
     file: String,
+    /// `--debug` ([`LowerOptions::debug`]) and what it needs: the current file as shown and its text, the
+    /// functions that change nothing (a `when` calling any other function is not split, it would run twice),
+    /// the throttle globals handed out so far and the notes for the build (a `when` left whole).
+    debug: bool,
+    path: String,
+    source: String,
+    pure_fns: std::collections::BTreeSet<(String, String)>,
+    debug_globals: usize,
+    debug_notes: Vec<Error>,
     /// The feature being lowered (the namespace of its variables and constants).
     feature: String,
     /// Constants per (feature, name).
@@ -690,6 +721,12 @@ impl<'a> Ctx<'a> {
             next_pos: 0,
             pos_pins: Vec::new(),
             file: String::new(),
+            debug: false,
+            path: String::new(),
+            source: String::new(),
+            pure_fns: std::collections::BTreeSet::new(),
+            debug_globals: 0,
+            debug_notes: Vec::new(),
             feature: String::new(),
             consts: BTreeMap::new(),
             fns: BTreeMap::new(),
@@ -1468,6 +1505,7 @@ impl<'a> Ctx<'a> {
         appended.sort();
         lowered.appended = appended.into_iter().map(|(table, _, id)| (table, id)).collect();
         lowered.slot_lock = self.lock.clone();
+        lowered.warnings.append(&mut self.debug_notes);
         lowered.menu_appends = std::mem::take(&mut self.menu_appends);
         let mut scripts = std::mem::take(&mut self.scripts);
         scripts.append(&mut lowered.scripts);
@@ -1483,6 +1521,8 @@ impl<'a> Ctx<'a> {
     fn enter(&mut self, file: &File) {
         self.feature = file.feature.clone();
         self.file = file.feature.clone();
+        self.path = file.path.clone();
+        self.source = file.source.clone();
         self.locals.clear();
         self.pos_pins.clear();
     }
@@ -1602,6 +1642,9 @@ impl<'a> Ctx<'a> {
                             });
                         }
                         let key = (file.feature.clone(), name.text.clone());
+                        if block_is_pure(body) {
+                            self.pure_fns.insert(key.clone());
+                        }
                         if self.fns.insert(key, (params.len(), block_returns_value(body))).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -2017,7 +2060,10 @@ impl<'a> Ctx<'a> {
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let result = match when {
-            Some(when) => self.cond(when),
+            Some(when) => {
+                let what = format!("talk {} -> {}", from.text, to.text);
+                self.debug_when(when, &what, false).and_then(|()| self.cond(when))
+            }
             None => Ok(()),
         };
         let shown = match result {
@@ -2078,7 +2124,10 @@ impl<'a> Ctx<'a> {
             self.begin_block();
             self.locals.push(BTreeMap::new());
             let mut result = match &option.when {
-                Some(when) => self.cond(when),
+                Some(when) => {
+                    let what = format!("option {}", option.id.text);
+                    self.debug_when(when, &what, false).and_then(|()| self.cond(when))
+                }
                 None => Ok(()),
             };
             let text = match result {
@@ -2257,7 +2306,7 @@ impl<'a> Ctx<'a> {
         self.begin_block();
         let mut result = Ok(());
         if let Some(condition) = when {
-            result = self.cond(condition);
+            result = self.debug_when(condition, "on game.start", false).and_then(|()| self.cond(condition));
         }
         if result.is_ok() {
             result = self.block(body);
@@ -2335,7 +2384,10 @@ impl<'a> Ctx<'a> {
             }
             if result.is_ok() {
                 result = match (part, when) {
-                    (0, Some(condition)) => self.cond(condition),
+                    (0, Some(condition)) => {
+                        let what = format!("on mission.{trigger}");
+                        self.debug_when(condition, &what, true).and_then(|()| self.cond(condition))
+                    }
                     _ => self.stmts(body),
                 };
             }
@@ -2392,7 +2444,8 @@ impl<'a> Ctx<'a> {
             self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
         }
         if let (Ok(()), Some(condition)) = (&result, when) {
-            result = self.cond(condition);
+            let what = format!("on scene_prop.{prop}.{trigger}");
+            result = self.debug_when(condition, &what, true).and_then(|()| self.cond(condition));
         }
         if result.is_ok() {
             result = self.stmts(body);
@@ -2425,7 +2478,8 @@ impl<'a> Ctx<'a> {
         self.begin_block();
         let mut result = Ok(());
         if let Some(condition) = when {
-            result = self.cond(condition);
+            let what = format!("on menu.{menu}.enter");
+            result = self.debug_when(condition, &what, false).and_then(|()| self.cond(condition));
         }
         if result.is_ok() {
             result = self.block(body);
@@ -2708,6 +2762,7 @@ impl<'a> Ctx<'a> {
                 self.emit("eq", vec![down, Arg::Int(0)], span)?;
             }
             if let Some(condition) = when {
+                self.debug_when(condition, &format!("on key.{edge}"), false)?;
                 self.cond(condition)?;
             }
             self.block(body)?;
@@ -3917,6 +3972,93 @@ impl<'a> Ctx<'a> {
         Ok(flag)
     }
 
+    // ---- --debug: a `when` shown part by part ---------------------------------------------------
+
+    /// With `--debug`, writes in front of a `when` the operations that print each of its `and`/`or` parts in game:
+    /// `[uw features/mill.uw:20] village/build_mill: player.gold >= 500 -> NO (400)`. `what` names the place.
+    /// `throttle` (mission events, which can fire many times a second) prints at most every 2 seconds of mission
+    /// time. A `when` that calls a function that may change things is left whole (it would run twice) and the
+    /// build says so. Without `--debug` this writes nothing.
+    fn debug_when(&mut self, when: &Expr, what: &str, throttle: bool) -> Result<(), Error> {
+        if !self.debug {
+            return Ok(());
+        }
+        let span = when.span();
+        let mut impure = None;
+        visit_calls(when, &mut |call| {
+            let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+            if impure.is_none() {
+                if let Some((script, _, _)) = self.user_fn(&parts) {
+                    let key = match parts.as_slice() {
+                        [name] => (self.feature.clone(), name.clone()),
+                        [feature, name] => (feature.clone(), name.clone()),
+                        _ => return,
+                    };
+                    if !self.pure_fns.contains(&key) {
+                        impure = Some(script);
+                    }
+                }
+            }
+        });
+        if let Some(script) = impure {
+            self.debug_notes.push(Error {
+                file: self.file.clone(),
+                line: span.line,
+                message: format!(
+                    "--debug: the `when` of {what} is not printed in game: it calls `{}`, which may change things, and \
+                     printing would run it twice",
+                    script.trim_start_matches("script_")
+                ),
+                span: Some((span.start, span.end)),
+            });
+            return Ok(());
+        }
+        let mut parts = Vec::new();
+        chain_parts(when, &mut parts);
+        let place = format!("[uw {}:{}] {what}", if self.path.is_empty() { &self.file } else { &self.path }, span.line);
+        if throttle {
+            // print at most every 2 s of mission time; a new mission starts its clock at 0 again (`< 0`)
+            let last = Arg::Global(format!("$uw_dbg_{}", self.debug_globals));
+            self.debug_globals += 1;
+            let now = self.clock_now(Clock::Mission, span)?;
+            let gap = self.temp();
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("store_sub", vec![gap.clone(), now.clone(), last.clone()], span)?;
+            self.push(Op { name: "lt".into(), args: vec![gap.clone(), Arg::Int(0)], neg: false, this_or_next: true });
+            self.emit("ge", vec![gap, Arg::Int(2000)], span)?;
+            self.emit("assign", vec![last, now], span)?;
+        }
+        for part in parts {
+            let words = self.source.get(part.span().start..part.span().end).filter(|w| !w.trim().is_empty());
+            let words = debug_words(words.unwrap_or("(condition)"));
+            let flag = self.cond_value(part)?;
+            // the left side's value of a number comparison: `player.gold >= 500 -> NO (400)`
+            let value = match part {
+                Expr::Binary { op: BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge, left, .. }
+                    if !matches!(**left, Expr::Number { .. } | Expr::Percent { .. } | Expr::Text { .. })
+                        && self.expr_kind(left).is_none() =>
+                {
+                    let shown = vec![TextPart::Literal(" (".into()), TextPart::Expr((**left).clone()), TextPart::Literal(")".into())];
+                    match self.text_value(&shown, span) {
+                        Ok(Arg::Text(text)) => text.trim_start_matches('@').to_owned(),
+                        _ => String::new(),
+                    }
+                }
+                _ => String::new(),
+            };
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("eq", vec![flag, Arg::Int(0)], span)?;
+            self.emit("display_message", vec![Arg::Text(format!("@{place}: {words} -> NO{value}"))], span)?;
+            self.emit("else_try", Vec::new(), span)?;
+            self.emit("display_message", vec![Arg::Text(format!("@{place}: {words} -> yes{value}"))], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+        }
+        if throttle {
+            self.emit("try_end", Vec::new(), span)?;
+        }
+        Ok(())
+    }
+
     // ---- conditions ---------------------------------------------------------------------------
 
     /// Writes the conditions of an expression into the current block: they hold, or the block fails.
@@ -4502,6 +4644,84 @@ fn block_returns_value(body: &Block) -> bool {
         Stmt::For { body, .. } => block_returns_value(body),
         _ => false,
     })
+}
+
+/// A function body that changes nothing (for `--debug`, which runs a `when` once more to print it): only
+/// `let`, `if`, `for` and `return`, and no call of any kind inside. Erring on the safe side is fine: such a
+/// `when` is printed whole as "not split" rather than run twice.
+fn block_is_pure(body: &Block) -> bool {
+    body.iter().all(|stmt| match stmt {
+        Stmt::Let { value, .. } => !expr_has_call(value),
+        Stmt::Return { value, .. } => value.as_ref().is_none_or(|v| !expr_has_call(v)),
+        Stmt::If { cond, then, otherwise, .. } => {
+            !expr_has_call(cond) && block_is_pure(then) && otherwise.as_ref().is_none_or(block_is_pure)
+        }
+        Stmt::For { iter, filter, body, .. } => {
+            !expr_has_call(iter) && filter.as_ref().is_none_or(|f| !expr_has_call(f)) && block_is_pure(body)
+        }
+        _ => false,
+    })
+}
+
+fn expr_has_call(e: &Expr) -> bool {
+    let mut found = false;
+    visit_calls(e, &mut |_| found = true);
+    found
+}
+
+/// Every call inside an expression (text holes, indexes, tuples and operands too).
+fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
+    match e {
+        Expr::Call(call) => {
+            f(call);
+            for arg in &call.args {
+                visit_calls(arg, f);
+            }
+        }
+        Expr::Text { parts, .. } => {
+            for part in parts {
+                if let TextPart::Expr(inner) = part {
+                    visit_calls(inner, f);
+                }
+            }
+        }
+        Expr::Tuple { items, .. } => items.iter().for_each(|item| visit_calls(item, f)),
+        Expr::Index { index, .. } => visit_calls(index, f),
+        Expr::Unary { expr, .. } => visit_calls(expr, f),
+        Expr::Binary { left, right, .. } => {
+            visit_calls(left, f);
+            visit_calls(right, f);
+        }
+        _ => {}
+    }
+}
+
+/// The parts of an `and`/`or` chain (`a and (b or c)` → a, b, c); anything else is one part.
+fn chain_parts<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+    match e {
+        Expr::Binary { op: BinOp::And | BinOp::Or, left, right, .. } => {
+            chain_parts(left, out);
+            chain_parts(right, out);
+        }
+        other => out.push(other),
+    }
+}
+
+/// Source words fit for a quick string: one line, no `{ }` (the engine reads those as holes), no `"`, short.
+fn debug_words(text: &str) -> String {
+    let flat: String = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .map(|c| match c {
+            '{' => '(',
+            '}' => ')',
+            '"' => '\'',
+            c => c,
+        })
+        .collect();
+    if flat.chars().count() > 70 { format!("{}...", flat.chars().take(67).collect::<String>()) } else { flat }
 }
 
 const FOR_HELP: &str =

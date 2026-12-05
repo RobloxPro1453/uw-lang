@@ -149,7 +149,7 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         },
         Err(_) => uw_core::slots::SlotLock::new(),
     };
-    let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock) {
+    let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock, false) {
         Ok(lowered) => (
             Vec::new(),
             lowered.warnings.iter().map(|w| crate::core_build::Problem::plain(w.to_string())).collect::<Vec<_>>(),

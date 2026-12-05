@@ -17,6 +17,10 @@ pub struct File {
     /// `import sistemler.stamina`: the files this one brings in, as paths under `features/` (folders and
     /// file name joined by dots).
     pub imports: Vec<Path>,
+    /// The file as shown (`features/mill.uw`, `std/ui.uw`) and its text: `--debug` writes a condition's own
+    /// words into the line it prints in game (`[uw features/mill.uw:20] … player.gold >= 500 -> NO`).
+    pub path: String,
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]

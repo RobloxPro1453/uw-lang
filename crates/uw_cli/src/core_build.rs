@@ -10,10 +10,11 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use uw_atlas::Atlas;
 use uw_check::{Action, Checked, NewTrigger, Patch, Value};
-use uw_core::lower::{lower_locked, time, CoreData};
+use uw_core::lower::{lower_with, time, CoreData, LowerOptions};
 use uw_core::slots::SlotLock;
 use uw_core::{Arg, Lowered, MissionTarget, TriggerWhen};
 
@@ -161,7 +162,8 @@ pub struct Problem {
     pub help: Option<String>,
     /// Byte range in `text`, kept only when it lies on `line` of `text` (else the caret would lie).
     pub span: Option<(usize, usize)>,
-    pub text: Option<String>,
+    /// The file's text, shared by every problem of that file (one copy however many errors it has).
+    pub text: Option<Arc<str>>,
 }
 
 impl Problem {
@@ -172,7 +174,7 @@ impl Problem {
 
     /// An error of the core lowering or parser; `shown` is its file as shown, `text` that file's text
     /// (`None` for a standard library file, which the project does not hold).
-    pub fn from_error(error: &uw_core::Error, shown: String, text: Option<&str>) -> Problem {
+    pub fn from_error(error: &uw_core::Error, shown: String, text: Option<&Arc<str>>) -> Problem {
         let mut lines = error.message.lines();
         let message = lines.next().unwrap_or_default().trim_end().to_owned();
         let help: Vec<&str> = lines.map(str::trim).filter(|line| !line.is_empty()).collect();
@@ -195,7 +197,7 @@ impl Problem {
             message,
             help: (!help.is_empty()).then(|| help.join("\n")),
             span,
-            text: text.map(str::to_owned),
+            text: text.cloned(),
         }
     }
 
@@ -204,10 +206,11 @@ impl Problem {
         let line = (self.line as usize).max(1);
         match (self.span, &self.text) {
             (Some((start, end)), Some(text)) => {
-                let file = uw_diag::SourceFile::new("", text.as_str());
+                let file = uw_diag::SourceFile::new("", text.as_ref());
                 let (l, c) = file.line_col(start);
                 let (el, ec) = file.line_col(end.max(start + 1).min(text.len()));
-                (l, c, el, ec.max(c + usize::from(el == l)))
+                // at least one column wide on one line; a range over lines keeps its own end
+                (l, c, el, if el == l { ec.max(c + 1) } else { ec })
             }
             _ => (line, 1, line, 1000),
         }
@@ -225,7 +228,7 @@ impl Problem {
                 notes: Vec::new(),
                 help: self.help.clone(),
             };
-            return diag.render(&uw_diag::SourceFile::new(path.as_str(), text.as_str()));
+            return diag.render(&uw_diag::SourceFile::new(path.as_str(), text.as_ref()));
         }
         let mut out = if self.line > 0 {
             format!("error: {}\n --> {path}:{}", self.message, self.line)
@@ -257,8 +260,9 @@ impl std::fmt::Display for Problem {
 
 /// Parses and lowers the project. Errors come back with their place and the file's text, so the
 /// build can draw them (`Problem::render`) and `uw check --json` can give the editor exact columns.
-pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock) -> Result<Lowered, Vec<Problem>> {
+pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) -> Result<Lowered, Vec<Problem>> {
     let files = read_project(dir).map_err(|e| vec![Problem::plain(e)])?;
+    let shared: Vec<Arc<str>> = files.iter().map(|(_, _, text)| Arc::from(text.as_str())).collect();
     let shown = |feature: &str| -> String {
         files
             .iter()
@@ -266,15 +270,15 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock) -> Result<Lower
             .map_or_else(|| feature.to_owned(), |(_, path, _)| path.clone())
     };
     // The text of a file named by its feature (lowering) or by its shown path (parser).
-    let text_of = |name: &str| -> Option<&str> {
-        files.iter().find(|(f, path, _)| f == name || path == name).map(|(_, _, text)| text.as_str())
+    let text_of = |name: &str| -> Option<&Arc<str>> {
+        files.iter().position(|(f, path, _)| f == name || path == name).map(|i| &shared[i])
     };
     let mut parsed = Vec::new();
     let mut errors = Vec::new();
-    for (feature, path, text) in &files {
+    for ((feature, path, text), shared) in files.iter().zip(&shared) {
         match uw_core::parse(feature, path, text) {
             Ok(file) => parsed.push(file),
-            Err(errs) => errors.extend(errs.iter().map(|e| Problem::from_error(e, path.clone(), Some(text)))),
+            Err(errs) => errors.extend(errs.iter().map(|e| Problem::from_error(e, path.clone(), Some(shared)))),
         }
     }
     if !errors.is_empty() {
@@ -283,7 +287,7 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock) -> Result<Lower
     let (parsed, left_out) =
         imported_files(parsed, &shown).map_err(|errs| errs.into_iter().map(Problem::plain).collect::<Vec<_>>())?;
     let data = CoreData::builtin().map_err(|e| vec![Problem::plain(e.to_string())])?;
-    let mut lowered = lower_locked(&parsed, atlas, &data, lock).map_err(|errs| {
+    let mut lowered = lower_with(&parsed, atlas, &data, lock, LowerOptions { debug }).map_err(|errs| {
         errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>()
     })?;
     lowered.warnings.extend(left_out);
@@ -593,7 +597,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             }
         }
     }
-    let lowered = match lower_project(&dir, &atlas, &lock) {
+    let lowered = match lower_project(&dir, &atlas, &lock, opts.debug) {
         Ok(lowered) => lowered,
         Err(errors) => {
             for error in &errors {
@@ -611,6 +615,9 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     }
     let files = read_project(&dir)?.len();
     println!("checked   {files} file(s) of core project '{name}'");
+    if opts.debug {
+        println!("debug     every `when` of an option, a talk line and an `on` event prints its parts in game (yes/NO)");
+    }
 
     // The lock only grows (uw_core::slots); write it when this build added or re-locked a field.
     if lowered.slot_lock != original_lock || (old_lock_text.is_none() && lowered.slot_lock.fields().next().is_some()) {
@@ -726,7 +733,7 @@ mod tests {
   did you mean `agent.speed_modifier`?".into(),
             span: Some((start, start + "player.sped".len())),
         };
-        let problem = Problem::from_error(&error, "features/sprint.uw".into(), Some(text));
+        let problem = Problem::from_error(&error, "features/sprint.uw".into(), Some(&Arc::from(text)));
         assert_eq!(problem.message, "unknown place 'player.sped'");
         assert_eq!(problem.columns(), (2, 5, 2, 16));
         let drawn = problem.render();
@@ -746,6 +753,9 @@ mod tests {
 ")
         );
         assert_eq!(problem.to_string(), "features/sprint.uw:2: unknown place 'player.sped'");
+        // a range over two lines keeps its own end column (the editor underlines up to it)
+        let over = Problem { span: Some((start, text.len() - 2)), ..problem.clone() };
+        assert_eq!(over.columns(), (2, 5, 3, 1));
     }
 
     #[test]
@@ -755,7 +765,7 @@ var b = 2
 ";
         // The span points into line 1 while the error says line 2: no caret rather than a wrong one.
         let error = uw_core::Error { file: "x".into(), line: 2, message: "bad".into(), span: Some((0, 3)) };
-        let problem = Problem::from_error(&error, "features/x.uw".into(), Some(text));
+        let problem = Problem::from_error(&error, "features/x.uw".into(), Some(&Arc::from(text)));
         assert_eq!(problem.span, None);
         assert_eq!(problem.columns(), (2, 1, 2, 1000));
         assert_eq!(problem.render(), "error: bad
@@ -774,7 +784,7 @@ var b = 2
 "), ("features/a.uw", "var x = 1
 var = 2
 ")]);
-        let errors = lower_project(&dir, &atlas(), &SlotLock::new()).unwrap_err();
+        let errors = lower_project(&dir, &atlas(), &SlotLock::new(), false).unwrap_err();
         let _ = fs::remove_dir_all(&dir);
         let first = &errors[0];
         assert_eq!(first.path.as_deref(), Some("features/a.uw"));

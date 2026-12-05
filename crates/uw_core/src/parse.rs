@@ -15,7 +15,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
     let mut p = Parser { file, src: text, toks, pos: 0, errors, imports: Vec::new() };
     let items = p.file();
     let imports = std::mem::take(&mut p.imports);
-    if p.errors.is_empty() { Ok(ast::File { feature: feature.to_string(), items, imports }) } else { Err(p.errors) }
+    if p.errors.is_empty() { Ok(ast::File { feature: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string() }) } else { Err(p.errors) }
 }
 
 fn join(a: Span, b: Span) -> Span {

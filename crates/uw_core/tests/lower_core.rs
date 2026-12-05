@@ -123,7 +123,7 @@ fn text(value: &str, line: u32) -> Expr {
 }
 
 fn file(feature: &str, items: Vec<Item>) -> File {
-    File { feature: feature.to_owned(), items, imports: Vec::new() }
+    File { feature: feature.to_owned(), items, imports: Vec::new(), path: String::new(), source: String::new() }
 }
 
 fn var(name: &str, init: Option<Expr>, range: Option<(i64, i64)>, line: u32) -> Item {
