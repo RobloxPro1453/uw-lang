@@ -41,7 +41,7 @@ impl Ctx<'_> {
                 self.item_warnings.push(Error {
                     file: self.feature.clone(),
                     line: span.line,
-                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error"
+                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error"
                         .to_owned(),
                     span: None,
                 });

@@ -97,5 +97,5 @@ OK
   scene_props cuttable_tree
 
 == warnings
-  tree:24: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error
-  tree:42: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error
+  tree:24: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error
+  tree:42: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error

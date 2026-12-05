@@ -150,8 +150,10 @@ impl Ctx<'_> {
                                 span: (at.end > at.start).then_some((at.start, at.end)),
                             }),
                         }
-                        // a list parameter takes three engine parameters (holder, first slot, size), a pos four
+                        // a list parameter takes three engine parameters (holder, first slot, size), a pos four;
+                        // a text parameter none (it arrives in its string register, B2.1)
                         let engine_params = params.len()
+                            - param_kinds.iter().flatten().filter(|k| k.text == "text").count()
                             + 2 * param_kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count()
                             + 3 * param_kinds.iter().flatten().filter(|k| k.text == "pos").count();
                         if engine_params > 15 && !*inline {

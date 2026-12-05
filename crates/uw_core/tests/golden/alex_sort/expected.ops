@@ -154,4 +154,4 @@ OK
   uw_sort_show features/sort.uw:23 [troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 assign:24 assign:24 assign:24 assign:24 assign:24 str_store_string:24 display_message:24 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 assign:25 assign:25 assign:25 assign:25 assign:25 str_store_string:25 display_message:25]
 
 == warnings
-  sort:28: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error
+  sort:28: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error

@@ -250,6 +250,12 @@ impl Ctx<'_> {
     /// Before a call to a UW function: the four numbers of every position the caller still holds (its `let`
     /// positions, and the ones pinned by the expression being worked out). Position registers are shared by
     /// every script, so the function called may write them; [`Self::restore_positions`] puts them back.
+    /// True when the caller holds a position a UW call must save and restore ([`Self::save_positions`]).
+    pub(super) fn holds_positions(&self) -> bool {
+        !self.pos_pins.is_empty()
+            || self.locals.iter().flat_map(|scope| scope.values()).any(|local| local.kind.as_deref() == Some(POSITION_KIND))
+    }
+
     pub(super) fn save_positions(&mut self, span: Span) -> Result<Vec<(String, Vec<Arg>)>, Error> {
         let mut live: Vec<String> = self
             .locals

@@ -375,7 +375,16 @@ pub(super) fn is_number_expr(value: &Expr) -> bool {
         Expr::Unary { neg: true, expr, .. } => is_number_expr(expr),
         Expr::Binary { op, .. } => matches!(
             op,
-            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr
+            BinOp::Add
+                | BinOp::Sub
+                | BinOp::Mul
+                | BinOp::Div
+                | BinOp::Rem
+                | BinOp::BitAnd
+                | BinOp::BitOr
+                | BinOp::BitXor
+                | BinOp::Shl
+                | BinOp::Shr
         ),
         _ => false,
     }
