@@ -308,6 +308,8 @@ impl Ctx<'_> {
                     }
                     if self.ret_tuple.is_some() {
                         self.return_tuple(value.as_ref(), *span)?;
+                    } else if self.ret_pos {
+                        self.return_pos(value.as_ref(), *span)?;
                     } else if let (true, Some(value)) = (self.ret_text, value) {
                         // `-> text`: the answer goes into the return string register
                         let value = self.expr(value)?;

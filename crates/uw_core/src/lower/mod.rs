@@ -793,6 +793,12 @@ pub struct Ctx<'a> {
     fn_tuples: BTreeMap<(String, String), Vec<Option<String>>>,
     /// The tuple the function being lowered gives, if it gives one.
     ret_tuple: Option<Vec<Option<String>>>,
+    /// `-> pos` functions: their answer comes back as four numbers in `uw_pool` (B2.6).
+    pos_fns: BTreeSet<(String, String)>,
+    /// The function being lowered returns a `pos`.
+    ret_pos: bool,
+    /// Object `pos` fields (`var troop.home: pos`), per (kind, name): four slots `name__x` … `name__rot_z`.
+    pos_fields: BTreeSet<(String, String)>,
 }
 
 /// One `for`/`while` being lowered, for the `break`/`continue` inside it (DIL_V1 §6). A Native loop cannot be
@@ -900,6 +906,9 @@ impl<'a> Ctx<'a> {
             loop_count: 0,
             fn_tuples: BTreeMap::new(),
             ret_tuple: None,
+            pos_fns: BTreeSet::new(),
+            ret_pos: false,
+            pos_fields: BTreeSet::new(),
         }
     }
 

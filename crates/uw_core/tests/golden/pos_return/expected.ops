@@ -1,0 +1,50 @@
+OK
+
+== script_append game_start
+  assign $uw_pos_return_dist, 0
+
+== script uw_pos_return_ahead
+  store_script_param :a, 1
+  agent_get_position pos53, :a
+  position_move_y pos53, 300
+  set_fixed_point_multiplier 1000
+  position_get_x reg52, pos53
+  position_get_y reg53, pos53
+  position_get_z reg54, pos53
+  position_get_rotation_around_z reg55, pos53
+
+== script uw_pos_return_f
+  store_script_param :a, 1
+  agent_get_position pos54, :a
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw0, pos54
+  position_get_y :_uw1, pos54
+  position_get_z :_uw2, pos54
+  position_get_rotation_around_z :_uw3, pos54
+  call_script script_uw_pos_return_ahead, :a
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uw0
+  position_set_y pos54, :_uw1
+  position_set_z pos54, :_uw2
+  position_rotate_z pos54, :_uw3
+  assign :_uw4, reg52
+  assign :_uw5, reg53
+  assign :_uw6, reg54
+  assign :_uw7, reg55
+  init_position pos55
+  set_fixed_point_multiplier 1000
+  position_set_x pos55, :_uw4
+  position_set_y pos55, :_uw5
+  position_set_z pos55, :_uw6
+  position_rotate_z pos55, :_uw7
+  set_fixed_point_multiplier 1000
+  position_get_y :_uw8, pos55
+  set_fixed_point_multiplier 1000
+  position_get_y :_uw9, pos54
+  store_sub :_uw10, :_uw8, :_uw9
+  assign $uw_pos_return_dist, :_uw10
+
+== script_origins
+  uw_pos_return_ahead features/pos_return.uw:3 [store_script_param:3 agent_get_position:4 position_move_y:5 set_fixed_point_multiplier:6 position_get_x:6 position_get_y:6 position_get_z:6 position_get_rotation_around_z:6]
+  uw_pos_return_f features/pos_return.uw:9 [store_script_param:9 agent_get_position:10 set_fixed_point_multiplier:11 position_get_x:11 position_get_y:11 position_get_z:11 position_get_rotation_around_z:11 call_script:11 init_position:11 set_fixed_point_multiplier:11 position_set_x:11 position_set_y:11 position_set_z:11 position_rotate_z:11 assign:11 assign:11 assign:11 assign:11 init_position:11 set_fixed_point_multiplier:11 position_set_x:11 position_set_y:11 position_set_z:11 position_rotate_z:11 set_fixed_point_multiplier:12 position_get_y:12 set_fixed_point_multiplier:12 position_get_y:12 store_sub:12 assign:12]

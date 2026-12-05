@@ -1,0 +1,13 @@
+var dist = 0
+
+fn ahead(a: agent) -> pos {
+  let p = a.position
+  pos.move_y(p, 300)
+  return p
+}
+
+fn f(a: agent) {
+  let here = a.position
+  let there = ahead(a)
+  dist = there.y - here.y
+}
