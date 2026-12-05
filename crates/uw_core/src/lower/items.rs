@@ -402,6 +402,7 @@ impl Ctx<'_> {
         self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
+        self.ret_pos = self.pos_fns.contains(&(self.feature.clone(), name.text.clone()));
         if self.ret_bool {
             if let Some(at) = bare_return(body) {
                 self.ret_bool = false;
@@ -497,6 +498,7 @@ impl Ctx<'_> {
         self.ret_tuple = None;
         self.ret_text = false;
         self.ret_bool = false;
+        self.ret_pos = false;
         let (ops, lines) = self.end_block_lines();
         result?;
         self.script_origins.push(crate::ScriptOrigin {

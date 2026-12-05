@@ -79,13 +79,15 @@ impl Ctx<'_> {
                                 "text" if !*inline => {
                                     self.text_fns.insert(key);
                                 }
+                                "pos" if !*inline => {
+                                    self.pos_fns.insert(key);
+                                }
                                 "text" | "pos" => errors.push(Error {
                                     file: file.feature.clone(),
                                     line: kind.span.line,
                                     message: format!(
-                                        "a function cannot give back a {} yet (DIL_V1 B2.1/B2.6): return a number \
-                                         and build the {} where it is used",
-                                        kind.text, kind.text
+                                        "an `inline fn` cannot give back a {}: make it a plain `fn`",
+                                        kind.text
                                     ),
                                     span: Some((kind.span.start, kind.span.end)),
                                 }),
@@ -143,9 +145,10 @@ impl Ctx<'_> {
                                 span: (at.end > at.start).then_some((at.start, at.end)),
                             }),
                         }
-                        // a list parameter takes three engine parameters (holder, first slot, size)
+                        // a list parameter takes three engine parameters (holder, first slot, size), a pos four
                         let engine_params = params.len()
-                            + 2 * param_kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count();
+                            + 2 * param_kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count()
+                            + 3 * param_kinds.iter().flatten().filter(|k| k.text == "pos").count();
                         if engine_params > 15 && !*inline {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -250,11 +253,19 @@ impl Ctx<'_> {
         for file in files {
             for item in &file.items {
                 let Item::Var(decl) = item else { continue };
-                if decl.ty.is_none() {
-                    if let Some(kind) = &decl.kind {
-                        self.declared_scalars
-                            .insert((slot_space(&kind.text).to_owned(), decl.name.text.clone()));
+                let Some(kind) = &decl.kind else { continue };
+                match &decl.ty {
+                    None => {
+                        self.declared_scalars.insert((slot_space(&kind.text).to_owned(), decl.name.text.clone()));
                     }
+                    // `var troop.home: pos` is four scalar fields (`home__x` … `home__rot_z`)
+                    Some(ty) if ty.name.text == "pos" && ty.size.is_none() && ty.of.is_none() => {
+                        for column in ["x", "y", "z", "rot_z"] {
+                            self.declared_scalars
+                                .insert((slot_space(&kind.text).to_owned(), format!("{}__{column}", decl.name.text)));
+                        }
+                    }
+                    Some(_) => {}
                 }
             }
         }

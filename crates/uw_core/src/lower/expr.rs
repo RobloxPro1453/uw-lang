@@ -292,6 +292,17 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if let Some(key) = self.pos_global(&parts) {
                 return self.pos_global_value(&key, span);
             }
+            // An object `pos` field (`var troop.home: pos`): built again from its four slots.
+            if let Some((kind, slots)) = self.pos_field(&parts) {
+                return self.pos_field_value(path, &kind, slots);
+            }
+        }
+        // A `-> pos` function's answer.
+        if let Expr::Call(call) = e {
+            let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+            if self.pos_fn(&parts) {
+                return self.pos_call_value(call);
+            }
         }
         // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
         if let Expr::Path(path) = e {
@@ -337,7 +348,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Expr::Tuple { items, .. } => (2..=3).contains(&items.len()),
             Expr::Path(path) => {
                 let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
-                self.position_local(e).is_some() || self.pos_global(&parts).is_some() || self.vector_property(&parts).is_some() || {
+                self.position_local(e).is_some()
+                    || self.pos_global(&parts).is_some()
+                    || self.pos_field(&parts).is_some()
+                    || self.vector_property(&parts).is_some()
+                    || {
                     // `player.agent.position`: the player's aspect resolves to the agent's word
                     let aspect = (parts.first().map(String::as_str) == Some("player"))
                         .then(|| parts.iter().skip(1).cloned().collect::<Vec<_>>());
@@ -347,6 +362,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                         self.vector_property(&agent).is_some()
                     })
                 }
+            }
+            Expr::Call(call) => {
+                let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+                self.pos_fn(&parts)
             }
             _ => false,
         }
@@ -546,6 +565,12 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 return Ok(Scaled::Lang(dest));
             }
         }
+        if self.pos_field(&parts).is_some() {
+            return Err(self.pos_as_number(&parts.join("."), span));
+        }
+        if let Some(column) = self.pos_field_axis(path)? {
+            return Ok(Scaled::Lang(column));
+        }
         if let Some((kind, slot, _range)) = self.field_target(&parts) {
             let object = self.object_of(path)?;
             let dest = self.temp();
@@ -667,6 +692,16 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 ));
             }
             return self.inline_call(&parts, call, InlineUse::Value).map(|v| v.unwrap_or(Arg::Int(0)));
+        }
+        if self.pos_fn(&parts) {
+            return Err(self.error(
+                call.span,
+                &format!(
+                    "`{0}()` gives a pos (a place and a facing), not a number\n\
+                     keep it: `let p = {0}(…)` and read `p.x`, `p.y` or `p.z`",
+                    parts.join(".")
+                ),
+            ));
         }
         if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
             if !has_ret {

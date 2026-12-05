@@ -82,9 +82,9 @@ fn a_feature_pos_is_four_saved_numbers_written_and_read_with_the_kits_words() {
 }
 
 #[test]
-fn a_pos_on_every_object_or_with_a_start_value_is_refused() {
-    let msg = lower_err(&[("s", "var agent.home: pos\n")]);
-    assert!(msg.contains("on every object"), "{msg}");
+fn a_pos_with_a_start_value_or_a_clashing_name_is_refused() {
+    let msg = lower_err(&[("s", "var agent.home: pos = 3\n")]);
+    assert!(msg.contains("starts at (0, 0, 0)"), "{msg}");
     let msg = lower_err(&[("s", "var home: pos = 3\n")]);
     assert!(msg.contains("starts at (0, 0, 0)"), "{msg}");
     // a name that would share a global with one of the four numbers, in either order
@@ -137,4 +137,56 @@ fn an_inline_fn_takes_a_pos_as_a_copy() {
     let moved = ops.iter().find(|op| op.name == "position_move_y").expect("moves the copy");
     assert_eq!(moved.args[0], copy.args[0], "{ops:?}");
     assert_ne!(copy.args[0], copy.args[1], "{ops:?}");
+}
+
+#[test]
+fn a_pos_answer_comes_back_as_four_numbers_and_is_built_again_by_the_caller() {
+    let src = "var n = 0\nfn spot(a: agent) -> pos {\n  return a.position\n}\nfn f(a: agent) {\n  let p = spot(a)\n  n = p.x\n}\n";
+    let lowered = lower_ok(&[("s", src)]);
+    let data = CoreData::builtin().expect("builtin data");
+    let regs: Vec<Arg> = data.registers.numeric.uw_pool[..4].iter().map(|r| Arg::Reg(*r as u8)).collect();
+    let spot = script(&lowered, "spot");
+    for (op, reg) in ["position_get_x", "position_get_y", "position_get_z", "position_get_rotation_around_z"].iter().zip(&regs) {
+        assert!(spot.iter().any(|o| o.name == *op && &o.args[0] == reg), "{op} into {reg:?}: {spot:?}");
+    }
+    let f = script(&lowered, "f");
+    let at = f.iter().position(|op| op.name == "call_script").expect("call");
+    // copied right after the call, then built again in a position register of the caller's
+    for (offset, reg) in regs.iter().enumerate() {
+        assert_eq!(f[at + 1 + offset].name, "assign", "{f:?}");
+        assert_eq!(&f[at + 1 + offset].args[1], reg, "{f:?}");
+    }
+    let init = f[at..].iter().find(|op| op.name == "init_position").expect("rebuilt");
+    let Arg::Name(reg) = &init.args[0] else { panic!("{init:?}") };
+    assert!(pos_pool().contains(reg), "{reg}");
+    assert!(f.iter().any(|op| op.name == "position_get_x" && op.args[1] == Arg::Name(reg.clone())), "{f:?}");
+    // a pos answer is never a number, and a `-> pos` function returns a pos
+    let msg = lower_err(&[("s", "var n = 0\nfn spot(a: agent) -> pos {\n  return a.position\n}\nfn f(a: agent) {\n  n = spot(a)\n}\n")]);
+    assert!(msg.contains("gives a pos") && msg.contains("let p = spot"), "{msg}");
+    let msg = lower_err(&[("s", "fn spot() -> pos {\n  return 5\n}\n")]);
+    assert!(msg.contains("is a pos"), "{msg}");
+    let msg = lower_err(&[("s", "inline fn spot(a: agent) -> pos {\n  return a.position\n}\n")]);
+    assert!(msg.contains("inline fn") && msg.contains("pos"), "{msg}");
+}
+
+#[test]
+fn a_pos_field_is_four_slots_on_every_object() {
+    let src = "var agent.home: pos\nvar n = 0\nfn mark(a: agent) {\n  a.home = a.position\n}\nfn back(a: agent) {\n  let p = a.home\n  n = p.y + a.home.x\n}\n";
+    let lowered = lower_ok(&[("s", src)]);
+    let mark = script(&lowered, "mark");
+    let sets: Vec<&Op> = mark.iter().filter(|op| op.name == "agent_set_slot").collect();
+    assert_eq!(sets.len(), 4, "x, y, z, turn: {mark:?}");
+    assert!(names(mark).contains(&"position_get_rotation_around_z"), "{mark:?}");
+    let back = script(&lowered, "back");
+    let gets = back.iter().filter(|op| op.name == "agent_get_slot").count();
+    assert_eq!(gets, 5, "four to build `p`, one for `a.home.x`: {back:?}");
+    assert!(names(back).contains(&"position_rotate_z"), "{back:?}");
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("W1") && w.message.contains("agent.home")), "{:?}", lowered.warnings);
+    // a pos field is never a number, takes only a pos, and is declared once
+    let msg = lower_err(&[("s", "var troop.home: pos\nvar n = 0\nfn f(t: troop) {\n  n = t.home\n}\n")]);
+    assert!(msg.contains("is a pos"), "{msg}");
+    let msg = lower_err(&[("s", "var troop.home: pos\nfn f(t: troop) {\n  t.home = 3\n}\n")]);
+    assert!(msg.contains("'t.home' is a pos"), "{msg}");
+    let msg = lower_err(&[("s", "var agent.home: pos\nvar agent.home__x = 0\n")]);
+    assert!(msg.contains("home__x"), "{msg}");
 }

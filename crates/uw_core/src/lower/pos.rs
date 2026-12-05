@@ -8,6 +8,10 @@
 //!   `init_position` + `position_set_x/y/z` + `position_rotate_z`. Only the turn around z is kept (warning W1).
 //! - `fn f(p: pos)`: a `pos` parameter crosses the call as the same four numbers and is built again inside, so
 //!   the function has a copy of its own (a change inside never reaches the caller's position).
+//! - `fn spot() -> pos`: the answer comes back as the same four numbers in the compiler's own number registers
+//!   (`uw_pool`, the tuple channel), copied right after `call_script` and built again in a caller's register.
+//! - `var troop.home: pos` (every object of a kind): four object fields `home__x` … `home__rot_z`, a slot each
+//!   from `slots.lock`; `t.home` builds a position, `t.home = p` writes the four slots, `t.home.x` reads one (W1).
 //!
 //! Every operation name is the kit's own (`kit-meta/easy/ops.json`).
 
@@ -17,17 +21,13 @@ use super::*;
 const COLUMNS: [&str; 4] = ["x", "y", "z", "rot_z"];
 
 impl Ctx<'_> {
-    /// `var home: pos`: four feature globals. A `pos` on every object waits for B2.4/B2.6 (store columns).
-    pub(super) fn declare_pos_var(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
-        if decl.kind.is_some() {
-            return Err(self.error(
-                ty.span,
-                "a `pos` on every object is not kept yet: keep its numbers in fields (`var agent.home_x = 0`, …) \
-                 or keep one feature `var home: pos`",
-            ));
-        }
+    /// `var home: pos`: four feature globals; `var troop.home: pos`: four slots on every object of the kind.
+    pub(super) fn declare_pos_var(&mut self, decl: &VarDecl, _ty: &crate::ast::TypeExpr) -> Result<(), Error> {
         if decl.init.is_some() || decl.range.is_some() {
             return Err(self.error(decl.span, "a `pos` variable starts at (0, 0, 0); set it in code (`home = a.position`)"));
+        }
+        if let Some(kind) = &decl.kind {
+            return self.declare_pos_field(decl, kind);
         }
         let key = (self.feature.clone(), decl.name.text.clone());
         for column in COLUMNS {
@@ -54,6 +54,146 @@ impl Ctx<'_> {
             span: Some((decl.span.start, decl.span.end)),
         });
         Ok(())
+    }
+
+    /// `var troop.home: pos`: four object fields (`home__x`, `home__y`, `home__z`, `home__rot_z`), each a slot of
+    /// its own taken from `slots.lock` like any other field.
+    fn declare_pos_field(&mut self, decl: &VarDecl, kind: &Ident) -> Result<(), Error> {
+        if !self.is_kind(&kind.text) {
+            return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+        }
+        let name = &decl.name.text;
+        let key = (kind.text.clone(), name.clone());
+        if self.pos_fields.contains(&key)
+            || self.fields.contains_key(&key)
+            || self.field_lists.contains_key(&key)
+        {
+            return Err(self.error(decl.span, &format!("field '{}.{name}' is declared twice", kind.text)));
+        }
+        for column in COLUMNS {
+            let hidden = (kind.text.clone(), format!("{name}__{column}"));
+            if self.fields.contains_key(&hidden) || self.field_lists.contains_key(&hidden) {
+                return Err(self.error(
+                    decl.span,
+                    &format!("'{}.{name}' would share a slot with `var {}.{}`: pick another name", kind.text, kind.text, hidden.1),
+                ));
+            }
+        }
+        let native_top = self.highest_slot(&kind.text);
+        for column in COLUMNS {
+            let hidden = format!("{name}__{column}");
+            let slot = self.slot_for(&kind.text, &hidden);
+            if slot <= native_top {
+                return Err(self.error(
+                    decl.span,
+                    &format!(
+                        "field '{}.{hidden}' has slot {slot} in slots.lock, but the kit uses slots up to {native_top} on \
+                         every {}: delete its line from slots.lock to give it a free number (old saves lose this value)",
+                        kind.text, kind.text
+                    ),
+                ));
+            }
+            let field = Field { slot, range: None, file: self.feature.clone(), line: decl.span.line };
+            self.fields.insert((kind.text.clone(), hidden), field);
+        }
+        self.pos_fields.insert(key);
+        self.item_warnings.push(Error {
+            file: self.feature.clone(),
+            line: decl.span.line,
+            message: format!(
+                "W1: `var {}.{name}: pos` keeps x, y, z and the turn around z only (a tilt is not saved)",
+                kind.text
+            ),
+            span: Some((decl.span.start, decl.span.end)),
+        });
+        Ok(())
+    }
+
+    /// The kind of object and the four slots of an object `pos` field that `parts` names (`a.home`).
+    pub(super) fn pos_field(&self, parts: &[String]) -> Option<(String, [i64; 4])> {
+        let (name, object) = parts.split_last()?;
+        if object.is_empty() || self.pos_fields.is_empty() {
+            return None;
+        }
+        let words = self.kind_words(object);
+        let kind = words.last()?;
+        if !self.pos_fields.contains(&(kind.clone(), name.clone())) {
+            return None;
+        }
+        let mut slots = [0; 4];
+        for (slot, column) in slots.iter_mut().zip(COLUMNS) {
+            *slot = self.fields.get(&(kind.clone(), format!("{name}__{column}")))?.slot;
+        }
+        Some((kind.clone(), slots))
+    }
+
+    /// An object `pos` field read as a position (`a.home`): its four slots built again in a fresh register.
+    pub(super) fn pos_field_value(&mut self, path: &Path, kind: &str, slots: [i64; 4]) -> Result<Arg, Error> {
+        let span = path.span;
+        let object = self.object_of(path)?;
+        let mut numbers = Vec::with_capacity(4);
+        for slot in slots {
+            let dest = self.temp();
+            self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object.clone(), Arg::Int(slot)], span)?;
+            numbers.push(dest);
+        }
+        self.pos_from_numbers(numbers, span)
+    }
+
+    /// `a.home.x`: the number an object `pos` field keeps for that axis, as it is.
+    pub(super) fn pos_field_axis(&mut self, path: &Path) -> Result<Option<Arg>, Error> {
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let Some((axis, prefix)) = parts.split_last() else { return Ok(None) };
+        let Some(index) = ["x", "y", "z"].iter().position(|a| a == axis) else { return Ok(None) };
+        let Some((kind, slots)) = self.pos_field(prefix) else { return Ok(None) };
+        let field_path = Path { parts: path.parts[..path.parts.len() - 1].to_vec(), span: path.span };
+        let object = self.object_of(&field_path)?;
+        let dest = self.temp();
+        self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Int(slots[index])], path.span)?;
+        Ok(Some(dest))
+    }
+
+    /// True when `parts` names a function that gives a `pos` (`fn spot() -> pos`).
+    pub(super) fn pos_fn(&self, parts: &[String]) -> bool {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return false,
+        };
+        self.pos_fns.contains(&key)
+    }
+
+    /// A call of a `-> pos` function: its four numbers come back in the compiler's own number registers
+    /// (`uw_pool`, the tuple channel) and are built again in a fresh position register of the caller's.
+    pub(super) fn pos_call_value(&mut self, call: &Call) -> Result<Arg, Error> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        let Some((script, arity, _)) = self.user_fn(&parts) else {
+            return Err(self.error(call.span, "a position is written `(x, y)` or `(x, y, z)`"));
+        };
+        self.emit_user_call(&parts, &script, arity, call)?;
+        let mut numbers = Vec::with_capacity(4);
+        for index in 0..COLUMNS.len() {
+            // copied right after the call, before anything else can reuse the registers
+            let holder = self.temp();
+            let reg = self.data.registers.numeric.uw_pool[index] as u8;
+            self.emit("assign", vec![holder.clone(), Arg::Reg(reg)], call.span)?;
+            numbers.push(holder);
+        }
+        self.pos_from_numbers(numbers, call.span)
+    }
+
+    /// `return p` in a `-> pos` function: the position's four numbers go into the compiler's own registers.
+    pub(super) fn return_pos(&mut self, value: Option<&Expr>, span: Span) -> Result<(), Error> {
+        let Some(value) = value else {
+            return Err(self.error(span, "this function gives a pos: return one (`return a.position`)"));
+        };
+        if !self.is_position_expr(value) {
+            return Err(self.not_a_pos("the answer of this function", value));
+        }
+        let pos = self.position_value(value, span)?;
+        let regs: Vec<Arg> =
+            (0..COLUMNS.len()).map(|index| Arg::Reg(self.data.registers.numeric.uw_pool[index] as u8)).collect();
+        self.pos_to_numbers(pos, &regs, span)
     }
 
     /// The (feature, name) of a feature `pos` variable that `parts` names (`home`, `camp.home`).
@@ -180,10 +320,30 @@ impl Ctx<'_> {
             [name] if self.local_kind(name).as_deref() == Some(POSITION_KIND) => self.local(name),
             _ => None,
         };
-        if global.is_none() && local.is_none() {
+        let field = if global.is_none() && local.is_none() { self.pos_field(parts) } else { None };
+        if global.is_none() && local.is_none() && field.is_none() {
             return None;
         }
         let what = format!("'{}'", parts.join("."));
+        if let Some((kind, slots)) = field {
+            return Some((|| {
+                if op != AssignOp::Set {
+                    return Err(self.error(span, &format!("{what} is a pos: it only takes `=`")));
+                }
+                if !self.is_position_expr(value) {
+                    return Err(self.not_a_pos(&what, value));
+                }
+                let pos = self.position_value(value, span)?;
+                let numbers = [self.temp(), self.temp(), self.temp(), self.temp()];
+                self.pos_to_numbers(pos, &numbers, span)?;
+                let idents: Vec<Ident> = parts.iter().map(|text| Ident { text: text.clone(), span }).collect();
+                let object = self.object_of(&Path { parts: idents, span })?;
+                for (slot, number) in slots.into_iter().zip(numbers) {
+                    self.emit(&format!("{kind}_set_slot"), vec![object.clone(), Arg::Int(slot), number], span)?;
+                }
+                Ok(())
+            })());
+        }
         Some((|| {
             if op != AssignOp::Set {
                 return Err(self.error(

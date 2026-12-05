@@ -1,0 +1,45 @@
+OK
+
+== script_append game_start
+  assign $uw_pos_field_dist, 0
+
+== script uw_pos_field_mark
+  store_script_param :a, 1
+  store_script_param :t, 2
+  agent_get_position pos53, :a
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw0, pos53
+  position_get_y :_uw1, pos53
+  position_get_z :_uw2, pos53
+  position_get_rotation_around_z :_uw3, pos53
+  troop_set_slot :t, 3, :_uw0
+  troop_set_slot :t, 4, :_uw1
+  troop_set_slot :t, 5, :_uw2
+  troop_set_slot :t, 6, :_uw3
+
+== script uw_pos_field_far
+  store_script_param :a, 1
+  store_script_param :t, 2
+  troop_get_slot :_uw4, :t, 3
+  troop_get_slot :_uw5, :t, 4
+  troop_get_slot :_uw6, :t, 5
+  troop_get_slot :_uw7, :t, 6
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uw4
+  position_set_y pos54, :_uw5
+  position_set_z pos54, :_uw6
+  position_rotate_z pos54, :_uw7
+  position_move_y pos54, 300
+  troop_get_slot :_uw8, :t, 3
+  set_fixed_point_multiplier 1000
+  position_get_y :_uw9, pos54
+  store_add :_uw10, :_uw8, :_uw9
+  assign $uw_pos_field_dist, :_uw10
+
+== script_origins
+  uw_pos_field_mark features/pos_field.uw:4 [store_script_param:4 store_script_param:4 agent_get_position:5 set_fixed_point_multiplier:5 position_get_x:5 position_get_y:5 position_get_z:5 position_get_rotation_around_z:5 troop_set_slot:5 troop_set_slot:5 troop_set_slot:5 troop_set_slot:5]
+  uw_pos_field_far features/pos_field.uw:8 [store_script_param:8 store_script_param:8 troop_get_slot:9 troop_get_slot:9 troop_get_slot:9 troop_get_slot:9 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 position_set_z:9 position_rotate_z:9 position_move_y:10 troop_get_slot:11 set_fixed_point_multiplier:11 position_get_y:11 store_add:11 assign:11]
+
+== warnings
+  pos_field:1: W1: `var troop.camp: pos` keeps x, y, z and the turn around z only (a tilt is not saved)

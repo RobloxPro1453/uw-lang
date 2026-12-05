@@ -1,0 +1,12 @@
+var troop.camp: pos
+var dist = 0
+
+fn mark(a: agent, t: troop) {
+  t.camp = a.position
+}
+
+fn far(a: agent, t: troop) {
+  let c = t.camp
+  pos.move_y(c, 300)
+  dist = t.camp.x + c.y
+}
