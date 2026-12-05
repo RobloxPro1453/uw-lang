@@ -56,11 +56,15 @@ impl Ctx<'_> {
         let max = milli / 1000;
         self.list_holder(span)?;
         self.lock_appended("troops", LIST_STORE);
-        let prefix = format!("uwclass_{}_{}", self.feature, name.text);
+        // the class name's length keeps the key one-to-one (`A_b` + `c` and `A` + `b_c` would meet otherwise)
+        let prefix = format!("uwclass_{}_{}{}", self.feature, name.text.len(), name.text);
         let lock = |field: &str| format!("{prefix}_{field}");
         let mut infos = Vec::with_capacity(fields.len());
         for field in fields {
-            if infos.iter().any(|f: &ClassFieldInfo| f.name == field.name.text) || field.name.text == "free" {
+            if matches!(field.name.text.as_str(), "free" | "_alive") {
+                return Err(self.error(field.name.span, &format!("'{}' is the class's own word; name the field otherwise", field.name.text)));
+            }
+            if infos.iter().any(|f: &ClassFieldInfo| f.name == field.name.text) {
                 return Err(self.error(field.name.span, &format!("'{}' is declared twice in class {}", field.name.text, name.text)));
             }
             let kind = match field.ty.as_ref().map(|t| t.text.as_str()) {
@@ -116,7 +120,9 @@ impl Ctx<'_> {
         let holder = self.list_holder(span)?;
         let slot = self.temp();
         let dest = self.temp();
-        self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
+        // on `none`: an object field gives `none` (so `n.next.next.x = 1` writes nowhere), a number 0
+        let empty = if info.fields[index].kind.is_some() { -1 } else { 0 };
+        self.emit("assign", vec![dest.clone(), Arg::Int(empty)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
         self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.fields[index].base)], span)?;

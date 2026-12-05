@@ -75,7 +75,7 @@ Native's village menu and a daily block, all written with general constructs.
 ## Status
 
 <p align="center">
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 6 percent of the whole v1, about 13 percent of the usable core language" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 8 percent of the whole v1, about 19 percent of the usable core language" width="100%">
 </p>
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
@@ -83,9 +83,9 @@ builds working mods; the roadmap moves it to the full v1 language stop by stop.
 
 | | |
 |---|---|
-| Done | Native memory safety, compile errors with `file:line:column` and suggestions, in-game condition tracing (`uw build --debug`), game log mapping (`uw log`), loops with `break`/`continue`, tuples, aggregates |
-| Next | Booleans and lists of every type, full functions, modules and `class`, code over time (`wait`) |
-| Test suite | 758 tests, all passing |
+| Done | Native memory safety, compile errors with `file:line:column` and suggestions, in-game condition tracing (`uw build --debug`), game log mapping (`uw log`), loops with `break`/`continue`, tuples, aggregates, full functions (typed, default and named arguments, `-> bool`, `inline fn`, list parameters), conditional systems (`when c { on …; every … }`, `every frame`), library files (`lib/`, `uw fix imports`), `class` |
+| Next | Text and position values everywhere, `class` text/position fields, module names (`import … as`), code over time (`wait`) |
+| Test suite | 816 tests, all passing |
 | Test mod | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
 
 UWLANG is pre-release. Keep backups of saves you care about.

@@ -21,6 +21,13 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
 
+## 2026-12-05 akşam · /goal turu: fonksiyonlar, `when`, `class`, `lib/`, bölme (Claude, 4 oturum)
+Dil: B3.3–B3.5 (türlü/varsayılan/adlı argüman, `-> bool`, `inline fn`), B2.4 liste parametresi, B1.3 `true`=1000, C2.1 `when` blokları,
+C2.4 `every frame`, B3.2 `while` uyarısı, C1 `lib/` + `uw fix imports` + döngüsel import hatası, C3.1–C3.2 `class` (`lower/class.rs`).
+Derleyici: B0.1/B0.2 altın ağ (52 vaka) + kit özdeşliği, B0.3 `lower/mod.rs` 5600 → 1403 satır (16 dosya, çıktı aynı). Bulunan: `true`(1) ile
+koşul değeri (1000) uyuşmuyordu; `call.script(sayı)` kiti çökertiyordu. Doğrulama: çalışma alanı 816 test geçti 0 hata; CodeRabbit 3 tur (kalan küçükler CHECKUP).
+Sıradaki: C3.3 (`text/pos` alanlar), C1.2 (`import … as`), B2.1 metin değerleri, D (`wait`).
+
 ## 2026-12-05 · A1.3 `uw log` + A1.4 `log_probe` (Claude)
 `uw log` oyunun `rgl_log.txt` betik hatalarını `.uw` dosya:satırına çevirir (A1.2 biçimi); derleme her `fn` betiğinin işlem başına UW satırını `sourcemap.json`'a yazar. Biçim mod korpusundan (`At script: X. SCRIPT ERROR ON OPCODE N: …; LINE NO: M:`), `LINE NO` 0/1 tabanı belirsiz → opcode ile seçilir (KNOWLEDGE). `examples/log_probe` bilerek hatalı; CHECKUP'ta sahibine tek adım.
 Bulunan: `call.script(<sayı>)` kiti çökertiyor (CHECKUP); alanı olmayan projenin 2. derlemesi `slots.lock` yok diye reddediliyordu (düzeltildi).

@@ -1,27 +1,25 @@
 # Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
 
-## EN SON (2026-12-05, /goal oturumu, bağlam dolunca kesildi): önce bunu oku
+## EN SON (2026-12-05 gece, /goal turu kapandı): önce bunu oku
 
-- **master'da ve origin/main'de (84f2a3e):** B3.3 (türlü parametre, varsayılan, adlı argüman, `-> number/bool`), B3.4 (`-> bool`
-  koşul fn; cevap `:_uw_bool_ret`'te tutulur, sonda `reg0`), B1.3 (`true` = 1000, kit koşulu değer olarak 1000), B3.5 `inline fn`,
-  B2.4 liste parametresi (`fn f(l: list of agent)`, 3 motor parametresi: tutucu/ilk yuva/boy), C2.1 `when c { on…; every… }` +
-  `every D when c`, C2.4 `every frame`, B3.2 madde düzeyi `while` uyarısı, `call.script(sayı)` kit çökmesi düzeltildi;
-  B0.1/B0.2 altın ağ (52 vaka, `UW_BLESS=1`) + kit özdeşliği birleşti. Test: `cargo test --workspace` 802 geçti, 0 hata.
-  Testler: `crates/uw_core/tests/{functions,when_blocks}.rs`. CodeRabbit iki tur yapıldı (patinaj freni doldu).
-- **Bekleyen dal 1 — `claude/b0-3-lower-split…` (oturum `lower-split`, worktree):** B0.3 `lower/mod.rs` bölünmesi, saf taşıma.
-  Bittiyse: dalı incele, altın + kit özdeşliği yeşilse sahibine sorarak master'a birleştir, push. Sonra **C3 `class`** bunun üstüne.
-- **Bekleyen dal 2 — `wip/c1-lib-imports` (df86f21, testi kırık):** C1: `lib/` klasörü, `import lib.x` → `lib/x.uw`, `import std.x`
-  hatası, importsuz projeye uyarı, döngüsel import hatası. Açık karar: eski test `imports_chain_through_subfolders…` iki dosyanın
-  birbirini import etmesini kullanıyor; DIL_V1 §9 döngüyü hata sayar → testi değiştir (öneri) ya da karşılıklı importa izin ver.
-  Eksik: `uw fix imports`. Not: ROADMAP C1.3 "lib dinleyemez" DIL_V1 §9 ile çelişiyor (DIL: dinleyebilir) → SORULAR'a yaz.
-- **Kalan küçük CodeRabbit bulguları (CHECKUP'a yazılmadı, yeni oturum yazsın):** inline gövde hatası çağıranın dosya adıyla
-  raporlanıyor; `every count when …` toplama ayrıştırma sınırı; when_blocks iç içe test daha sıkı olabilir.
-- **Tur sonu belge işi yapılmadı:** CHANGELOG, ROADMAP işaretleri (B3.2–B3.5, B2.4 kısmi, C2.1, C2.4 kısmi, B0.1, B0.2), PROGRESS,
-  README yol haritası ("büyük güncelleme": README + tüm belgeler; sahibinin kuralı, hafıza `doc-update-cadence`).
+**Durum:** master = origin/main, `cargo test --workspace` yeşil (sayı PROGRESS'te). Bu turda biten (4 oturum): B3.3–B3.5 fonksiyonlar +
+`inline fn`, B2.4 liste parametresi, B1.3 `true`=1000, C2.1 `when` blokları, C2.4 `every frame`, B3.2 `while` uyarısı, C1 `lib/` +
+`uw fix imports` + döngüsel import hatası, C3.1–C3.2 `class` (`crates/uw_core/src/lower/class.rs`), B0.1/B0.2 altın ağ + kit özdeşliği,
+B0.3 bölme (`lower/` 16 dosya, `mod.rs` 1403 satır). CodeRabbit: tüm turlar yapıldı, kalan küçükler CHECKUP'ta. İlerleme: v1 %8, çekirdek %19.
 
-> **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
-> eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0).
-> **Dil tasarımı donmuştur:** `docs/meclis/v2/DIL_V1.md` (kararname 2026-11-29). Yeni yapı/kelime yalnız meclisle önce oraya.
+**Yeni oturumun ilk işleri (sahibinin isteği, 2026-12-05, sırayla):**
+1. **Verim incelemesi (kapsamlı ama limiti az yiyerek):** 1–2 oturum önce ~2 saat aralıksız, 2–3 alt ajanla çalışılmış ve 5 saatlik
+   limitin yalnız %30–40'ı harcanmıştı. Loglardan (`cv status` tur ölçüleri: Claude çağrı, yük, bağlam ort/son, kod satırı; oturum
+   dökümleri; git log) o turu bu tur ve önceki turlarla karşılaştır: limit %/biten madde, test artışı, kod/çağrı, bağlam büyüklüğü.
+   Gerçekten verimli miydi, neden? Ders çıkarsa `cv lesson` (genelleşiyorsa `--evrensel`) ve KARARNAMELER'e yöntem; gerekirse turların
+   gidişatını eskiyle kıyaslayan kalıcı bir komut yaz (ör. `cv` ya da `uw` altında). Bu turda görülen: bağlam ~%47'ye çıktı, ana oturum
+   tek başına çok iş yaptı; alt oturumlar (golden-net, lower-split) ucuz ve hızlıydı.
+2. **"Baştan sona neler yaptık" görünümü** (hafıza `history-view`): README/ROADMAP'te eski işler dahil, durak durak, tarihli, güzel biçimde
+   "neredeyiz". Bir sonraki büyük belge güncellemesinde (README yeniden tasarım + tüm belgeler).
+3. Sonra dil: C3.3 (`class` metin/konum alanı), C1.2 (`import … as`, ad alanı), B2.1/B2.6 (metin ve konum değerleri), D (`wait`).
+   Açık soru: SORULAR "lib/ dinleyebilir mi" (DIL_V1 §9 uygulandı).
+
+**Dikkat:** bağlam büyüyünce turu yeni oturumda sürdür; büyük işleri alt oturumlara ver (worktree), ana oturum incele/birleştir.
 
 ## Sahibinin kuralları (2026-12-05)
 

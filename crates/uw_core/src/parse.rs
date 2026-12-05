@@ -562,9 +562,13 @@ impl<'a> Parser<'a> {
                         self.error(m.span, "a method's first parameter is `self`: `fn rest(self) { … }`");
                         continue;
                     }
-                    if param_kinds.first().cloned().flatten().is_none() {
-                        param_kinds[0] = Some(Ident { text: name.text.clone(), span: params[0].span });
+                    if let Some(kind) = param_kinds.first().cloned().flatten() {
+                        if kind.text != name.text {
+                            self.error(kind.span, &format!("a method's `self` is a {}: write `self` alone", name.text));
+                            continue;
+                        }
                     }
+                    param_kinds[0] = Some(Ident { text: name.text.clone(), span: params[0].span });
                     params[0].text = "self".to_owned();
                     let m = Ident { text: format!("{}__{}", name.text, m.text), span: m.span };
                     methods.push(Item::Fn { inline, name: m, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span });

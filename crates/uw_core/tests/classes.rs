@@ -16,7 +16,7 @@ const CAMP: &str = "class Camp max 16 {\n  nights = 0\n  owner: troop\n  fn rest
 fn a_class_takes_a_column_per_field_and_one_for_alive_in_the_lock() {
     let lowered = lower_ok(&[("c", CAMP)]);
     let lock = format!("{:?}", lowered.slot_lock);
-    for column in ["uwclass_c_Camp_nights", "uwclass_c_Camp_owner", "uwclass_c_Camp__alive"] {
+    for column in ["uwclass_c_4Camp_nights", "uwclass_c_4Camp_owner", "uwclass_c_4Camp__alive"] {
         assert!(lock.contains(column), "{column} in {lock}");
     }
 }
@@ -81,4 +81,45 @@ fn class_mistakes_are_explained() {
     assert!(err.contains("1 to 4096"), "{err}");
     let errors = uw_core::parse("c", "features/c.uw", "class NoMax {\n  n = 0\n}\n").expect_err("max needed");
     assert!(errors[0].message.contains("how many of it can live"), "{errors:?}");
+}
+
+#[test]
+fn coderabbit_class_review() {
+    // keys stay one-to-one
+    let lowered = lower_ok(&[("c", "class A_b max 2 {
+  c = 0
+}
+class A max 2 {
+  b_c = 0
+}
+")]);
+    let lock = format!("{:?}", lowered.slot_lock);
+    assert!(lock.contains("uwclass_c_3A_b_c") && lock.contains("uwclass_c_1A_b_c"), "{lock}");
+    // `_alive` and `free` are the class's own words
+    let err = lower_err(&[("c", "class C max 1 {
+  _alive = 0
+}
+")]);
+    assert!(err.contains("class's own word"), "{err}");
+    // an object field on `none` is `none`
+    let lowered = lower_ok(&[("c", "class Node max 2 {
+  next: Node
+  value = 0
+}
+fn f() {
+  let n = Node()
+  let m = n.next
+}
+")]);
+    let ops = script(&lowered, "_f");
+    assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(-1))), "{ops:?}");
+    // a method's self is its own class
+    let errors = uw_core::parse("c", "features/c.uw", "class A max 1 {
+  n = 0
+  fn m(self: B) {
+    self.n = 1
+  }
+}
+").expect_err("self kind");
+    assert!(errors[0].message.contains("`self` is a A"), "{errors:?}");
 }

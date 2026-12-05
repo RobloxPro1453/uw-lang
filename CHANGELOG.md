@@ -12,6 +12,13 @@
 
 ## Unreleased
 
+- Language (C3.1–C3.2): `class Camp max 16 { nights = 0; owner: troop; fn rest(self) { … } }`. `Camp(nights = 2)` takes a free row (or gives `none` when all are taken), `c.nights` reads and writes the row, `c.rest()` calls a method, `c.free()` gives the row back, `for k in Camp where …` goes over the live rows. A class is a kind (`fn keep(k: Camp)`). Fields live in hidden columns kept in `slots.lock`; `text`/`pos` fields come later (C3.3).
+- Language (C1): a `lib/` folder of library files, built only when imported (`import lib.sight` → `lib/sight.uw`); an import cycle is an error; `import std.…` says the standard library is not built yet; a project whose `main.uw` imports nothing gets a warning. New `uw fix imports [folder] [--write]` prints (or adds to `main.uw`) the import lines for the `features/` files `main.uw` does not reach.
+- Language (C2.1, C2.4): `when c { on …; every …; when … }` runs every listener inside only while `c` holds; `every 1 hour when c { }`; `every frame { }`. The old item-level `while c { }` still builds and warns toward `when c { every frame { } }` (B3.2).
+- Language (B3.3–B3.5, B2.4): typed parameters (`n: number`, `ok: bool`, `a: agent`), defaults (`mult: number = 1`), named arguments (`damage(10, mult = 2)`), `-> number` / `-> bool` (a `-> bool` function is a condition and gives false on a path with no `return`), `inline fn` (written into each call: no script, no 15-argument limit, joins the caller's condition), and list parameters passed by reference (`fn top(l: list of agent)`).
+- Fix (B1.3): `true` now equals a holding condition (`x = a > 1; x == true` holds; a kit condition used as a value gives the same), and `call.script(99999)` no longer stops the kit's build.
+- Compiler: the core lowering (`crates/uw_core/src/lower/mod.rs`, 5600 lines) is split into 16 files without changing its output (B0.3), guarded by a golden net of 52 cases (`crates/uw_core/tests/golden`, `UW_BLESS=1`) and kit-build digests of the five example projects (B0.1, B0.2).
+
 - Language (B3.1): `while cond max N { }` (without `max` a loop stops after 10 000 turns instead of freezing the game), `break` and `continue` in `for` and `while`, including loops over the engine's objects.
 - Language (B3.7): operators `%`, `&`, `|`, `^`, `<<`, `>>`; a chained comparison `a < b < c` is now an error that suggests `a < b and b < c`.
 - Language (B3.8): aggregates `count v in S where c`, `any`/`all`, and `sum`/`min`/`max e for v in S [where c]`.

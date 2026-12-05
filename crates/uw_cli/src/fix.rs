@@ -89,7 +89,8 @@ pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
         .map(|(_, shown, _)| shown)
         .filter(|shown| shown.starts_with("features/") && !reached.contains(*shown))
         .map(|shown| {
-            let dotted = shown.trim_start_matches("features/").trim_end_matches(".uw").replace('/', ".");
+            let inner = shown.strip_prefix("features/").unwrap_or(shown);
+            let dotted = inner.strip_suffix(".uw").unwrap_or(inner).replace('/', ".");
             format!("import {dotted}")
         })
         .collect())
@@ -108,7 +109,16 @@ fn add_to_main(dir: &Path, lines: &[String]) -> Result<(), String> {
     }
     let added: Vec<String> = lines.iter().map(|line| format!("{line}{newline}")).collect();
     out.splice(after..after, added);
-    fs::write(&path, out.concat()).map_err(|e| format!("{}: {e}", path.display()))
+    // written beside it first and moved over it, so a failed write never leaves main.uw half written
+    let temp = dir.join("main.uw.uw-fix-tmp");
+    fs::write(&temp, out.concat()).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("{}: {e}", temp.display())
+    })?;
+    fs::rename(&temp, &path).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        format!("{}: {e} (main.uw is unchanged)", path.display())
+    })
 }
 
 #[cfg(test)]
@@ -160,6 +170,13 @@ mod tests {
         let dir = project(&[("main.uw", "var x = 0\n"), ("features/c.uw", "")]);
         run(&["imports".into(), dir.display().to_string(), "--write".into()]).unwrap();
         assert_eq!(fs::read_to_string(dir.join("main.uw")).unwrap(), "import c\nvar x = 0\n");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_features_folder_inside_features_keeps_its_name() {
+        let dir = project(&[("main.uw", ""), ("features/features/c.uw", "")]);
+        assert_eq!(missing_imports(&dir).unwrap(), ["import features.c"]);
         let _ = fs::remove_dir_all(&dir);
     }
 
