@@ -10,6 +10,7 @@
 pub mod ast;
 pub mod lex;
 pub mod lower;
+pub mod modules;
 pub mod parse;
 pub mod slots;
 pub mod view;

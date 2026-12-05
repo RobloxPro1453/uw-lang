@@ -362,6 +362,11 @@ pub fn lower_with(
     lock: &SlotLock,
     options: LowerOptions,
 ) -> Result<Lowered, Vec<Error>> {
+    // clashing names and `_` names used from another file (C1.2-C1.3)
+    let clashes = crate::modules::check(files);
+    if !clashes.is_empty() {
+        return Err(clashes);
+    }
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     for (feature, text) in STD {

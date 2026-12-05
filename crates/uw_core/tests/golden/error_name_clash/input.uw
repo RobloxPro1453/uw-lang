@@ -1,0 +1,6 @@
+//== feature a
+fn b_c() {
+}
+//== feature a_b
+fn c() {
+}
