@@ -228,7 +228,7 @@ impl Ctx<'_> {
     }
 
     /// A position built from its four numbers (x, y, z at fixed point 1000, then the turn around z).
-    fn pos_from_numbers(&mut self, numbers: Vec<Arg>, span: Span) -> Result<Arg, Error> {
+    pub(super) fn pos_from_numbers(&mut self, numbers: Vec<Arg>, span: Span) -> Result<Arg, Error> {
         let pos = self.pos_reg(span)?;
         self.pos_fill(pos.clone(), numbers, span)?;
         Ok(pos)
@@ -287,7 +287,7 @@ impl Ctx<'_> {
     }
 
     /// Writes a position's four numbers into `into` (x, y, z at fixed point 1000, then the turn around z).
-    fn pos_to_numbers(&mut self, pos: Arg, into: &[Arg], span: Span) -> Result<(), Error> {
+    pub(super) fn pos_to_numbers(&mut self, pos: Arg, into: &[Arg], span: Span) -> Result<(), Error> {
         self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
         for (axis, dest) in ["x", "y", "z"].iter().zip(into) {
             self.emit(&format!("position_get_{axis}"), vec![dest.clone(), pos.clone()], span)?;
@@ -296,7 +296,7 @@ impl Ctx<'_> {
     }
 
     /// The error for a value that must be a position but is not one.
-    fn not_a_pos(&self, what: &str, value: &Expr) -> Error {
+    pub(super) fn not_a_pos(&self, what: &str, value: &Expr) -> Error {
         self.error(
             value.span(),
             &format!(

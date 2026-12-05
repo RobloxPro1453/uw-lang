@@ -82,7 +82,8 @@ impl Ctx<'_> {
         }
         if parts.len() >= 2 {
             if let Some((class, index, object)) = self.class_field(&parts, span) {
-                if self.classes[&class].fields[index].kind.is_none() {
+                let field = &self.classes[&class].fields[index];
+                if field.kind.is_none() && field.pos.is_none() {
                     self.scalar_value_check(&parts.join("."), false, value, &format!("'{}'", parts.join(".")))?;
                 }
                 return self.class_set(&class, index, &object, op, value, span);

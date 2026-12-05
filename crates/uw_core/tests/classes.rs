@@ -76,7 +76,7 @@ fn class_mistakes_are_explained() {
     let err = lower_err(&[("c", &format!("{CAMP}fn f() {{\n  let k = Camp(days = 2)\n}}\n"))]);
     assert!(err.contains("has no field 'days'") && err.contains("nights, owner"), "{err}");
     let err = lower_err(&[("c", "class Note max 4 {\n  text_: text\n}\n")]);
-    assert!(err.contains("C3.3"), "{err}");
+    assert!(err.contains("B2.3"), "{err}");
     let err = lower_err(&[("c", "class Bad max 0 {\n  n = 0\n}\n")]);
     assert!(err.contains("1 to 4096"), "{err}");
     let errors = uw_core::parse("c", "features/c.uw", "class NoMax {\n  n = 0\n}\n").expect_err("max needed");
@@ -122,4 +122,46 @@ fn f() {
 }
 ").expect_err("self kind");
     assert!(errors[0].message.contains("`self` is a A"), "{errors:?}");
+}
+
+// C3.3: a `pos` field is four columns (x, y, z, turn around z), like `var troop.home: pos`.
+const SPOT: &str = "class Spot max 4 {\n  home: pos\n  n = 0\n}\n";
+
+#[test]
+fn a_pos_field_takes_four_columns_and_warns_w1() {
+    let lowered = lower_ok(&[("c", SPOT)]);
+    let lock = format!("{:?}", lowered.slot_lock);
+    for column in ["home__x", "home__y", "home__z", "home__rot_z"] {
+        assert!(lock.contains(&format!("uwclass_c_4Spot_{column}")), "{column} in {lock}");
+    }
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("W1")), "{:?}", lowered.warnings);
+}
+
+#[test]
+fn a_pos_field_is_built_written_and_read_by_axis() {
+    let src = format!(
+        "{SPOT}var v = 0\nfn f() {{\n  let s = Spot(home = (1, 2, 3))\n  s.home = (4, 5)\n  let p = s.home\n  v = s.home.y + p.x\n}}\n"
+    );
+    let lowered = lower_ok(&[("c", &src)]);
+    let ops = script(&lowered, "_f");
+    let names: Vec<&str> = ops.iter().map(|op| op.name.as_str()).collect();
+    // constructor and `s.home = …` take the position apart; reading builds it again
+    assert!(names.iter().filter(|n| **n == "position_get_rotation_around_z").count() >= 2, "{names:?}");
+    assert!(names.contains(&"position_rotate_z"), "{names:?}");
+    // 4 columns at construction + 1 alive mark + 1 for n, then 4 for the write
+    assert!(names.iter().filter(|n| **n == "troop_set_slot").count() >= 10, "{names:?}");
+}
+
+#[test]
+fn pos_field_mistakes_are_explained() {
+    let err = lower_err(&[("c", &format!("{SPOT}var v = 0\nfn f() {{\n  let s = Spot()\n  v = s.home\n}}\n"))]);
+    assert!(err.contains("not a number") && err.contains(".x"), "{err}");
+    let err = lower_err(&[("c", &format!("{SPOT}fn f() {{\n  let s = Spot()\n  s.home += (1, 2)\n}}\n"))]);
+    assert!(err.contains("only takes `="), "{err}");
+    let err = lower_err(&[("c", &format!("{SPOT}fn f() {{\n  let s = Spot(home = 5)\n}}\n"))]);
+    assert!(err.contains("is a pos"), "{err}");
+    let err = lower_err(&[("c", "class S max 2 {\n  home: pos = 0\n}\n")]);
+    assert!(err.contains("starts at (0, 0, 0)"), "{err}");
+    let err = lower_err(&[("c", "class S max 2 {\n  home: pos\n  home__x = 0\n}\n")]);
+    assert!(err.contains("pick another name"), "{err}");
 }

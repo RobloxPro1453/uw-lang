@@ -24,7 +24,12 @@ pub(super) struct ClassFieldInfo {
     pub default: Option<Expr>,
     /// First slot of the field's column.
     pub base: i64,
+    /// A `pos` field (C3.3): the first slots of its four columns (x, y, z, turn around z); `base` is the x one.
+    pub pos: Option<[i64; 4]>,
 }
+
+/// The four numbers a `pos` field is kept as (the same as `var troop.home: pos`, W1).
+const POS_COLUMNS: [&str; 4] = ["x", "y", "z", "rot_z"];
 
 impl Ctx<'_> {
     /// First pass: every class name is a kind before any function is read (`fn f(c: Camp)`).
@@ -67,16 +72,49 @@ impl Ctx<'_> {
             if infos.iter().any(|f: &ClassFieldInfo| f.name == field.name.text) {
                 return Err(self.error(field.name.span, &format!("'{}' is declared twice in class {}", field.name.text, name.text)));
             }
-            let kind = match field.ty.as_ref().map(|t| t.text.as_str()) {
+            let ty = field.ty.as_ref().map(|t| t.text.as_str());
+            if ty == Some("pos") {
+                if let Some(default) = &field.default {
+                    return Err(self.error(
+                        default.span(),
+                        "a pos field starts at (0, 0, 0); give it a place in the constructor (`Camp(home = a.position)`)",
+                    ));
+                }
+                let mut bases = [0; 4];
+                for (base, column) in bases.iter_mut().zip(POS_COLUMNS) {
+                    *base = self.list_block("troop", &lock(&format!("{}__{column}", field.name.text)), max, field.span, false)?;
+                }
+                // W1 (DIL_V1 §4): a kept position keeps only its turn around z
+                self.item_warnings.push(Error {
+                    file: self.feature.clone(),
+                    line: field.span.line,
+                    message: format!(
+                        "W1: `{}.{}: pos` keeps x, y, z and the turn around z only (a tilt is not saved)",
+                        name.text, field.name.text
+                    ),
+                    span: Some((field.span.start, field.span.end)),
+                });
+                infos.push(ClassFieldInfo {
+                    name: field.name.text.clone(),
+                    kind: None,
+                    default: None,
+                    base: bases[0],
+                    pos: Some(bases),
+                });
+                continue;
+            }
+            let kind = match ty {
                 None | Some("number") | Some("bool") => None,
-                Some(t @ ("text" | "pos")) => {
+                Some("text") => {
                     return Err(self.error(
                         field.span,
-                        &format!("a {t} field waits for ROADMAP C3.3; keep a number (an index, an id) for now"),
+                        "a text field waits for kept texts (ROADMAP B2.3, C3.3); keep a number (an index, an id) for now",
                     ))
                 }
                 Some(t) if self.is_kind(t) => Some(t.to_owned()),
-                Some(t) => return Err(self.error(field.span, &format!("'{t}' is not a type (number, bool, troop, a class, …)"))),
+                Some(t) => {
+                    return Err(self.error(field.span, &format!("'{t}' is not a type (number, bool, pos, troop, a class, …)")))
+                }
             };
             if let Some(default) = &field.default {
                 if !is_plain_value(default) {
@@ -87,7 +125,18 @@ impl Ctx<'_> {
                 }
             }
             let base = self.list_block("troop", &lock(&field.name.text), max, field.span, false)?;
-            infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: field.default.clone(), base });
+            infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: field.default.clone(), base, pos: None });
+        }
+        // `home__x` next to `home: pos` would share a column key with one of `home`'s four numbers
+        for info in infos.iter().filter(|f| f.pos.is_none()) {
+            if let Some((base, column)) = info.name.rsplit_once("__") {
+                if POS_COLUMNS.contains(&column) && infos.iter().any(|f| f.pos.is_some() && f.name == base) {
+                    return Err(self.error(
+                        span,
+                        &format!("'{}' is the name of one of the numbers `{base}: pos` is kept as: pick another name", info.name),
+                    ));
+                }
+            }
         }
         let alive = self.list_block("troop", &lock("_alive"), max, span, false)?;
         let info = self.classes.entry(name.text.clone()).or_default();
@@ -116,24 +165,91 @@ impl Ctx<'_> {
 
     /// Reads a field of instance `object` (0 when the instance is `none` or out of range).
     pub(super) fn class_get(&mut self, class: &str, index: usize, object: Arg, span: Span) -> Result<Arg, Error> {
+        if self.classes[class].fields[index].pos.is_some() {
+            let name = format!("{}.{}", class, self.classes[class].fields[index].name);
+            return Err(self.pos_as_number(&name, span));
+        }
+        let base = self.classes[class].fields[index].base;
+        self.class_read(class, index, base, object, span)
+    }
+
+    /// Reads the column that starts at `base` for instance `object` (an object field gives `none` on `none`, so
+    /// `n.next.next.x = 1` writes nowhere; a number gives 0).
+    fn class_read(&mut self, class: &str, index: usize, base: i64, object: Arg, span: Span) -> Result<Arg, Error> {
         let info = self.classes[class].clone();
         let holder = self.list_holder(span)?;
         let slot = self.temp();
         let dest = self.temp();
-        // on `none`: an object field gives `none` (so `n.next.next.x = 1` writes nowhere), a number 0
         let empty = if info.fields[index].kind.is_some() { -1 } else { 0 };
         self.emit("assign", vec![dest.clone(), Arg::Int(empty)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
-        self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.fields[index].base)], span)?;
+        self.emit("store_add", vec![slot.clone(), object, Arg::Int(base)], span)?;
         self.emit("troop_get_slot", vec![dest.clone(), holder, slot], span)?;
         self.debug_none(class, index, "read as 0", span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(dest)
     }
 
+    /// `c.home` when `home` is a `pos` field: (class, field index, the instance's path).
+    pub(super) fn class_pos(&self, parts: &[String], span: Span) -> Option<(String, usize, Path)> {
+        self.class_field(parts, span).filter(|(class, index, _)| self.classes[class].fields[*index].pos.is_some())
+    }
+
+    /// `c.home` read as a position: its four columns built again in a fresh position register ((0, 0, 0) on
+    /// `none`).
+    pub(super) fn class_pos_value(&mut self, class: &str, index: usize, object: &Path, span: Span) -> Result<Arg, Error> {
+        let bases = self.classes[class].fields[index].pos.expect("a pos field");
+        let object = self.expr(&Expr::Path(object.clone()))?;
+        let mut numbers = Vec::with_capacity(4);
+        for base in bases {
+            numbers.push(self.class_read(class, index, base, object.clone(), span)?);
+        }
+        self.pos_from_numbers(numbers, span)
+    }
+
+    /// `c.home.x`: the number a `pos` field keeps for that axis, as it is.
+    pub(super) fn class_pos_axis(&mut self, parts: &[String], span: Span) -> Result<Option<Arg>, Error> {
+        let Some((axis, prefix)) = parts.split_last() else { return Ok(None) };
+        let Some(column) = ["x", "y", "z"].iter().position(|a| a == axis) else { return Ok(None) };
+        let Some((class, index, object)) = self.class_pos(prefix, span) else { return Ok(None) };
+        let base = self.classes[&class].fields[index].pos.expect("a pos field")[column];
+        let object = self.expr(&Expr::Path(object))?;
+        self.class_read(&class, index, base, object, span).map(Some)
+    }
+
+    /// `c.home = p`: the position's four numbers into the row's four columns (only `=`; nothing on `none`).
+    fn class_pos_set(&mut self, class: &str, index: usize, object: &Path, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let what = format!("'{}.{}'", class, self.classes[class].fields[index].name);
+        if op != AssignOp::Set {
+            return Err(self.error(span, &format!("{what} is a pos: it only takes `=`")));
+        }
+        if !self.is_position_expr(value) {
+            return Err(self.not_a_pos(&what, value));
+        }
+        let info = self.classes[class].clone();
+        let bases = info.fields[index].pos.expect("a pos field");
+        let object = self.expr(&Expr::Path(object.clone()))?;
+        let pos = self.position_value(value, span)?;
+        let numbers = [self.temp(), self.temp(), self.temp(), self.temp()];
+        self.pos_to_numbers(pos, &numbers, span)?;
+        let holder = self.list_holder(span)?;
+        let slot = self.temp();
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
+        for (base, number) in bases.into_iter().zip(numbers) {
+            self.emit("store_add", vec![slot.clone(), object.clone(), Arg::Int(base)], span)?;
+            self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), number], span)?;
+        }
+        self.debug_none(class, index, "not written", span)?;
+        self.emit("try_end", Vec::new(), span)
+    }
+
     /// `c.nights = v` (and `+=` …); nothing happens on `none`.
     pub(super) fn class_set(&mut self, class: &str, index: usize, object: &Path, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        if self.classes[class].fields[index].pos.is_some() {
+            return self.class_pos_set(class, index, object, op, value, span);
+        }
         let info = self.classes[class].clone();
         let object = self.expr(&Expr::Path(object.clone()))?;
         let value = self.expr(value)?;
@@ -186,6 +302,22 @@ impl Ctx<'_> {
         // every value is worked out once, before the free row is looked for
         let mut values = Vec::with_capacity(info.fields.len());
         for (field, value) in info.fields.iter().zip(&given) {
+            if field.pos.is_some() {
+                // a `pos` field: four numbers, (0, 0, 0) when none is given
+                match value {
+                    Some(value) => {
+                        if !self.is_position_expr(value) {
+                            return Err(self.not_a_pos(&format!("'{class}.{}'", field.name), value));
+                        }
+                        let pos = self.position_value(value, span)?;
+                        let numbers = [self.temp(), self.temp(), self.temp(), self.temp()];
+                        self.pos_to_numbers(pos, &numbers, span)?;
+                        values.extend(numbers);
+                    }
+                    None => values.extend([Arg::Int(0), Arg::Int(0), Arg::Int(0), Arg::Int(0)]),
+                }
+                continue;
+            }
             let arg = match (value, &field.default) {
                 (Some(value), _) => self.expr(value)?,
                 (None, Some(default)) => self.expr(default)?,
@@ -210,8 +342,9 @@ impl Ctx<'_> {
         self.emit("eq", vec![taken, Arg::Int(0)], span)?;
         self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(1)], span)?;
         self.emit("assign", vec![dest.clone(), row.clone()], span)?;
-        for (field, value) in info.fields.iter().zip(values) {
-            self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(field.base)], span)?;
+        let bases = info.fields.iter().flat_map(|field| field.pos.map_or_else(|| vec![field.base], |b| b.to_vec()));
+        for (base, value) in bases.zip(values) {
+            self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(base)], span)?;
             self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), value], span)?;
         }
         self.emit("try_end", Vec::new(), span)?;

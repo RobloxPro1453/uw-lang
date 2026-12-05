@@ -296,6 +296,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if let Some((kind, slots)) = self.pos_field(&parts) {
                 return self.pos_field_value(path, &kind, slots);
             }
+            // A class `pos` field (`c.home`, C3.3): built again from its four columns.
+            if let Some((class, index, object)) = self.class_pos(&parts, span) {
+                return self.class_pos_value(&class, index, &object, span);
+            }
         }
         // A `-> pos` function's answer.
         if let Expr::Call(call) = e {
@@ -351,6 +355,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 self.position_local(e).is_some()
                     || self.pos_global(&parts).is_some()
                     || self.pos_field(&parts).is_some()
+                    || self.class_pos(&parts, path.span).is_some()
                     || self.vector_property(&parts).is_some()
                     || {
                     // `player.agent.position`: the player's aspect resolves to the agent's word
@@ -485,6 +490,12 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return Ok(Scaled::Engine(Arg::Int(-1)));
         }
         if parts.len() >= 2 {
+            if let Some(column) = self.class_pos_axis(&parts, span)? {
+                return Ok(Scaled::Lang(column));
+            }
+            if self.class_pos(&parts, span).is_some() {
+                return Err(self.pos_as_number(&parts.join("."), span));
+            }
             if let Some((class, index, object)) = self.class_field(&parts, span) {
                 let object = self.expr(&Expr::Path(object))?;
                 let value = self.class_get(&class, index, object, span)?;
