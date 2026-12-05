@@ -10,7 +10,8 @@
   %24,6 (`assets/readme/make-progress.ps1`). Tam test 837 geçti; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları.
 - **CodeRabbit borcu:** 2. dalganın üç dalı incelemesiz girdi: `coderabbit review --agent --committed --base-commit 152f44c --gate major`
   (büyükse `--dir crates/uw_core`).
-- **Sıradaki:** (1) CodeRabbit borcu, (2) Zed dil paketi (`editors/zed`, sahibi istedi), (3) `k` maddeleri + C3.3, C1.3–C1.5, D.
+- **Sıradaki:** (1) CodeRabbit borcu, (1b) "gözlü test" araştırması (ROADMAP > Bekleyen havuz: yapay zekâ oyunu kendisi sınar;
+  `uw_sim` + `rgl_log.txt` okuyan oyun içi test koşucusu + ekran görüntüsü), (2) Zed dil paketi (`editors/zed`, sahibi istedi), (3) `k` maddeleri + C3.3, C1.3–C1.5, D.
   Yöntem: 2–3 paralel worktree ajanı, her biri maddeyi kapatır ya da kalanını `k` maddesine yazar.
 
 ## EN SON (2026-12-05 gece, /goal turu bitti, sahibi hedefi kapattı): önce bunu oku

@@ -1314,6 +1314,14 @@ derlemde ara. Mod kodu kopyalanmaz, yalnız davranış incelenir.
 
 ## Bekleyen havuz (durak sonu taramasında yerleştirilir)
 
+- **[ÖNCELİKLİ ADAY] Gözlü test: yapay zekâ oyunu kendisi çalıştırıp sınar (sahibi, 2026-12-05; gerçekçi, üç katman).** Sahibi her zaman
+  oyun deneyi yapamıyor. (1) **`uw_sim`** (B0.7): üretilen işlemleri oyunsuz yürüten benzetici; mantık hatalarının çoğu oyuna gerek
+  kalmadan yakalanır. (2) **Oyun içi test koşucusu:** `uw test --game` modu, oyun açılınca test menüsünü kendiliğinden başlatıp her
+  sınavın sonucunu motor günlüğüne (`rgl_log.txt`) yazar; ajan günlüğü okur. Araştır: Warband komut satırı/otomatik başlatma,
+  `mb_warband_dedicated.exe` (görüntüsüz sunucu, çok oyunculu görevler), WSE gibi motor eklentilerinin 1.174 desteği ve dosyaya
+  yazma işlemleri, 17 moddaki test/hata ayıklama kalıpları (MADEN). (3) **Ekran görüntüsü:** bilgisayar kontrolü aracıyla oyunu
+  açıp ekranı görerek görsel sınav (sunum, menü). Önce (1) ve (2): ucuz ve tekrarlanabilir. İlk adım tek oturumluk araştırma.
+
 - "1 satır → MS" görselleri (README; `uw explain-build`?) → L adayı.
 - UW Studio / TurboUW (kendi editör, canlı menü önizlemesi) → v1 sonrası; L2 VS Code ile yetinilir.
 - Hikâye grafiği (ulaşılamayan aşamayı bulur) → L ile.
