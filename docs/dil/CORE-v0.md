@@ -248,6 +248,18 @@ path       := NAME ("." NAME)*
 - `script.<name>(args…)` → `call_script, "script_<name>", args…` for a script of the atlas' `scripts` table; arguments
   as the engine holds them (`engine_value`); as a value, `reg0` (raw).
 
+### Loops, operators, aggregates, tuples (2026-12-05, DIL_V1 §4.5, §6)
+
+- `while c max N { … }`: the kit's `try_for_range` with a stop flag; without `max` it stops after 10 000 turns.
+  `break` and `continue` in `for` and `while` (also loops over the engine's objects); each must end its block.
+- `%` (`store_mod` on thousandths), `&`, `|`, `^`, `<<`, `>>` (whole numbers, folded when constant).
+  `a < b < c` is an error with the fix `a < b and b < c`.
+- `count v in S [where c]`, `any`/`all v in S where c`, `sum`/`min`/`max e for v in S [where c]` (`lower/agg.rs`):
+  a fresh accumulator and loop; `S` is anything `for` takes. `count`, `sum`, `max` … stay ordinary names where no
+  aggregate can start (`let sum = 0`, `sum - 1`).
+- `return (a, b)`, `let (a, b) = f()`, `let t = f()` with `t.0`, and kit operations with several results give a tuple
+  (`lower/tuple.rs`). Values travel in the compiler's own registers (`kit-meta/registers.toml`), never `reg0`.
+
 ## 5. Generated infrastructure (compiler, invisible to the modder)
 
 1. Dispatchers (D2; `crates/uw_core/src/lower/time.rs`). The hidden trigger count never grows with the

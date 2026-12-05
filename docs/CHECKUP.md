@@ -70,6 +70,12 @@ Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **ye
   (`process_operations.py:446`, sayının `startswith`'i yok). Değişkenle (`let id = 99999` · `call.script(id)`) derleniyor.
   Düzeltme: denetim bunu yakalamalı ya da sayı bir yerel değişkene konup verilmeli (makro, derleyici işi).
 
+### Derleyici: kitin `global.current_town` gibi değerleri türsüz (2026-12-05, README örneği yazılırken bulundu)
+
+- `global.current_town.mill` "unknown name" veriyor; aynı değer `fn has_mill(v: party)` parametresine verilince `v.mill` çalışıyor.
+  Kitin küresel değişkenleri tür taşımıyor (hangi tabloyu tuttuğu bilinmiyor). Makro, küçük: B'nin tür işinde ele alınmalı
+  (kitten tür çıkarımı ya da `global.current_town as party`). Oyunda denenecek bir şey yok.
+
 ### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-05, B2.7/B3 birleştirmesi; oyunda denenecek bir şey yok)
 
 Düzeltilenler: `sum - 1` artık çıkarma; iç içe `let t` dış `t`'yi ezmiyor; `while` içindeki `return (a, b)`. Kalanlar (kenar durum ya da eskiden beri var):

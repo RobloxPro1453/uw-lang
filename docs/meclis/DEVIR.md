@@ -25,6 +25,13 @@
 4. Temizlik (sahibine sor): yerel `claude/b3-*`, `claude/b2-tuples-*` dalları master'da, silinebilir. `examples/alex/quick_strings.lock`
    eski bir derlemeden kirli; sorulmadan commit edilmez.
 
+## İlerleme ölçüsü (README'deki, 2026-12-05)
+
+`assets/readme/make-progress.ps1 -Out <tam yol>\assets\readme\progress.svg` üretir: her durak ROADMAP'teki oturum tahmininin
+ortası kadar ağırlık, dolu kısım işaretli madde oranı. Sonuç: **kullanılabilir çekirdek (S..D) %13, v1 bütünü (S..O) %6.**
+Bir önceki konuşmada sahibine söylenen "%23" yalnız madde listesi olan ilk durakların madde sayısıydı; yanıltıcı, kullanılmaz.
+Durak bitince betikteki `d` değerlerini güncelle, yeniden üret, README'deki "Done / Next" satırını eşitle.
+
 ## Nerede kaldık (2026-12-05 sonu)
 
 - **Bugün biten:** üç dil dalı (B3.1 `while … max N`/`break`/`continue`, B3.7 `% & | ^ << >>`, B3.8 `count/any/all/sum/min/max`,

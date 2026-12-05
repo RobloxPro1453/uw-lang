@@ -162,6 +162,7 @@ UW does not invent engine words. Every record and operation of the Module System
 |---|---|
 | `uw build [dir]` | Check the project, compile it with the kit in an isolated staging copy, print the cost report and install into Warband `Modules/` (`--no-install` skips installing; `--debug` makes every `when` of a menu option, dialog line or `on` event print its parts in game with `yes`/`NO`, e.g. `[uw features/camp.uw:5] option rest: gold >= 500 -> NO (400)`). Errors show `file:line:column`, the source line, a caret and `help:` suggestions. |
 | `uw check [dir]` | Fast error check without building (`--json` is used by the editor extension). |
+| `uw log [dir]` | Read Warband's `rgl_log.txt` after playing and show each script error at its `.uw` file and line (uses the `sourcemap.json` written by the last build). |
 | `uw view` | Measure how much of Native's operation blocks the core language can write. |
 | `uw coverage` | Show test coverage of tables, hooks and operations as four numbers out of 1060 operations: named / compiled / test-proven / proven in game (today 1013 / 663 / 7 / 0); `--all` for details. |
 | `uw explain <name>` | Explain a Native record, who refers to it, and its translations. |

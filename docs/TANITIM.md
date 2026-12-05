@@ -14,6 +14,10 @@ Mount & Blade Warband mod, Module System, module system alternative, Warband pro
 - GitHub About: açıklama, site, topics (`warband`, `warband-mods`, `mount-and-blade`, `module-system`, `modding-tools`,
   `modding`, `programming-language`, `compiler`, `rust`); sosyal önizleme görseli.
 - README: ilk satır H1, tanım paragrafı, site rozeti, alt metinli banner, SSS bölümü.
+- **2026-12-05:** README baştan tasarlandı (sahibinin isteği: resmi dil, az yazı, görsel ağırlıklı). Başlık banner + "A
+  programming language for Mount & Blade: Warband modding" (arama sözcükleri burada), SSS kaldırıldı. Görseller
+  `assets/readme/` (parşömen zemin, mürekkep, arma renkleri: azure `#2f5d8a`, gules `#a23b2a`, vert `#3e7b4f`, or `#b8892b`,
+  purpure `#6e4a7e`; serif yazı). `progress.svg` yol haritasından ölçülerek üretilir; ilerleme değişince yeniden üretilmeli.
 
 ## Sırada (sahibi yapar; metinler aşağıda)
 
@@ -57,7 +61,7 @@ To prove it on something real, I wrote a full mod in it: *Free Company of Calrad
 lines of UWLANG, 14,000 lines of generated Module System): renown and ranks, wages, contracts, battle cry, a story arc and
 nine screens. It is still being play-tested, and finding bugs in it has been the best way to harden the compiler.
 
-It is pre-release (don't use it for saves you care about), MIT / Apache-2.0.
+It is pre-release (don't use it for saves you care about), free for noncommercial use (PolyForm Noncommercial 1.0.0).
 Repo: https://github.com/RobloxPro1453/uw-lang · Site: https://uwlang.manus.space · Discord: https://discord.gg/cjKbchTa2c
 
 Feedback welcome, especially from people who have written Module System mods: what is the most painful thing you'd want

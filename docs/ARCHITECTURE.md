@@ -4,7 +4,7 @@
 
 UW is a general-purpose, high-level language targeting the Warband 1.174 virtual machine. It is neither a small patching tool nor a library of ready-made mechanics.
 
-- **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... otherwise`, `every`, `after`, `on`, `ui.*`; current front end, v1 list: DIL_V1 §2). Gameplay mechanics are user code in `features/*.uw`.
+- **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... max N` with `break` / `continue`, tuples, aggregates (`count`, `sum`, ...), `every`, `after`, `on`, `ui.*`; current front end, v1 list: DIL_V1 §2). Gameplay mechanics are user code in `features/*.uw`.
 - **Words come from the game.** Engine objects (`agent`, `troop`, `party`, `faction`, `scene`, `menu`, `item`, `quest`, ...), their properties and methods, and the engine constants are generated from the Module System 1.171 kit (`kit-meta/easy/ops.json`, `kit-meta/easy/constants.json`, `kit-meta/records/*.toml`), never invented.
 - **No ceiling.** The goal is access to all 1,060 operations, the trigger and `game_*` hooks, and the 27 tables without leaving the language. Assembly-level burdens are the compiler's job: register conflicts, fixed-point scaling, `slots.lock`, `try_begin` / `neg|` / `this_or_next|` flags, a single frame/clock dispatcher and a single HUD presentation.
 
@@ -29,11 +29,15 @@ UW is a general-purpose, high-level language targeting the Warband 1.174 virtual
  <Warband>/Modules/<mod>/
 ```
 
+The build also writes `sourcemap.json` (script name and operation index to `.uw` file and line) next to the staging
+copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script errors into `file:line` messages.
+`uw build --debug` adds trace operations that print, in game, each part of a `when` condition with `yes` / `NO`.
+
 ## 3. Crates
 
 | Crate | Role |
 |---|---|
-| `uw_core` | Main language front end (target design DIL_V1; CORE-v0 = current state): block-syntax parser, lowering (`lower/`), kit vocabulary binding (`lower/kit.rs`), schedulers (`lower/time.rs`), HUD compiler (`lower/ui.rs`), slot lock (`slots.rs`) and the Native-as-UW viewer (`view.rs`). |
+| `uw_core` | Main language front end (target design DIL_V1; CORE-v0 = current state): block-syntax parser, lowering (`lower/`), kit vocabulary binding (`lower/kit.rs`), schedulers (`lower/time.rs`), HUD compiler (`lower/ui.rs`), aggregates (`lower/agg.rs`), tuples (`lower/tuple.rs`), slot lock (`slots.rs`) and the Native-as-UW viewer (`view.rs`). |
 | `uw_easy` | Generates the readable vocabulary for kit operations and constants (`kit-meta/easy/`). |
 | `uw_atlas` | Index of the kit's identifiers, operations, constants and tables (`atlas.json` reader). |
 | `uw_check` | Name, type and reference checker; produces the `Checked` patch and record representation. |
@@ -42,7 +46,7 @@ UW is a general-purpose, high-level language targeting the Warband 1.174 virtual
 | `uw_decomp` | Decompiler turning Native's operation blocks and table records into readable UW (`uw roundtrip`, `uw create`, `uw view`). |
 | `uw_start` | Dry-run analysis of Native's `script_game_start` assignments (`uw explain`). |
 | `uw_diag` | Source spans, line/column calculation and "did you mean ...?" diagnostics. |
-| `uw_cli` | The `uw` command-line tool. |
+| `uw_cli` | The `uw` command-line tool, including the core project build (`core_build.rs`) and the game log reader (`log.rs`). |
 | `uw_syntax`, `uw_lower` | Older record-oriented front end (files starting with `mod <name>`), kept for compatibility and golden tests; retiring (ROADMAP E14 bridge, G9 delete). |
 
 ## 4. Design rules

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="330" viewBox="0 0 1280 330" role="img" aria-labelledby="t d">
+  <title id="t">How UWLANG builds a mod</title>
+  <desc id="d">UW source files are checked against the official Module System kit, compiled to ordinary Module System Python, built by the kit's own scripts in a fresh staging copy, and installed into Warband's Modules folder. Native is never modified.</desc>
+  <style>
+    .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+    .mono  { font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", monospace; }
+    .ink { fill: #1f1a14; } .muted { fill: #6b5e4e; }
+    .card { fill: #fbf5ea; stroke: #cdbfa8; stroke-width: 1; }
+    .arrow { stroke: #1f1a14; stroke-width: 1.5; fill: none; }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f1a14"/>
+    </marker>
+  </defs>
+  <rect width="1280" height="330" rx="16" fill="#f4e9d8"/>
+  <rect x="8" y="8" width="1264" height="314" rx="11" fill="none" stroke="#cdbfa8" stroke-width="1"/>
+
+  <text x="56" y="74" class="serif ink" font-size="32" font-weight="700">How a mod is built</text>
+  <text x="56" y="104" class="serif muted" font-size="16">One command. The official kit does the final build, so the output is a normal Warband module.</text>
+
+  <!-- 1 -->
+  <rect x="56" y="140" width="252" height="132" rx="8" class="card"/>
+  <rect x="56" y="140" width="6" height="132" rx="3" fill="#2f5d8a"/>
+  <text x="82" y="174" class="serif ink" font-size="19" font-weight="700">Your code</text>
+  <text x="82" y="204" class="mono ink" font-size="14">features/*.uw</text>
+  <text x="82" y="232" class="serif muted" font-size="14">variables, functions,</text>
+  <text x="82" y="252" class="serif muted" font-size="14">menus, events, records</text>
+
+  <path d="M316 206 H346" class="arrow" marker-end="url(#head)"/>
+
+  <!-- 2 -->
+  <rect x="354" y="140" width="268" height="132" rx="8" class="card"/>
+  <rect x="354" y="140" width="6" height="132" rx="3" fill="#a23b2a"/>
+  <text x="380" y="174" class="serif ink" font-size="19" font-weight="700">uw build</text>
+  <text x="380" y="204" class="mono ink" font-size="14">check, then compile</text>
+  <text x="380" y="232" class="serif muted" font-size="14">every engine word checked</text>
+  <text x="380" y="252" class="serif muted" font-size="14">against the kit; file:line errors</text>
+
+  <path d="M630 206 H660" class="arrow" marker-end="url(#head)"/>
+
+  <!-- 3 -->
+  <rect x="668" y="140" width="268" height="132" rx="8" class="card"/>
+  <rect x="668" y="140" width="6" height="132" rx="3" fill="#b8892b"/>
+  <text x="694" y="174" class="serif ink" font-size="19" font-weight="700">Module System 1.171</text>
+  <text x="694" y="204" class="mono ink" font-size="14">module_*.py</text>
+  <text x="694" y="232" class="serif muted" font-size="14">the official kit's own scripts,</text>
+  <text x="694" y="252" class="serif muted" font-size="14">run in a fresh staging copy</text>
+
+  <path d="M944 206 H974" class="arrow" marker-end="url(#head)"/>
+
+  <!-- 4 -->
+  <rect x="982" y="140" width="242" height="132" rx="8" class="card"/>
+  <rect x="982" y="140" width="6" height="132" rx="3" fill="#3e7b4f"/>
+  <text x="1008" y="174" class="serif ink" font-size="19" font-weight="700">Warband 1.174</text>
+  <text x="1008" y="204" class="mono ink" font-size="14">Modules/&lt;your mod&gt;</text>
+  <text x="1008" y="232" class="serif muted" font-size="14">installed beside Native,</text>
+  <text x="1008" y="252" class="serif muted" font-size="14">which is never modified</text>
+
+  <text x="56" y="304" class="serif muted" font-size="14">Lock files keep slots, globals and record numbers fixed between builds, so existing saves stay readable.</text>
+</svg>
