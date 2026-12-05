@@ -246,6 +246,14 @@ impl<'a> Parser<'a> {
                 }
                 continue;
             }
+            // `when c { on …; every …; when … }`: a system that runs only while `c` holds (DIL_V1 §10, C2.1)
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "when") {
+                match self.when_block() {
+                    Ok(inner) => items.extend(inner),
+                    Err(()) => self.recover(),
+                }
+                continue;
+            }
             match self.item() {
                 Ok(item) => items.push(item),
                 Err(()) => {
@@ -493,9 +501,82 @@ impl<'a> Parser<'a> {
     fn every_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let period = self.expr()?;
+        // `every 0.5 seconds when sneaking { … }`: the body runs only while the condition holds
+        let mut when = None;
+        if self.at_word("when") {
+            self.bump();
+            when = Some(self.expr()?);
+        }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(period.span());
+        let body = match when {
+            Some(cond) => guard_block(cond, body),
+            None => body,
+        };
         Ok(Item::Every { period, body, span: join(start, end) })
+    }
+
+    /// `when c { item… }`: every listener inside runs only while `c` holds. Written out here, so the rest of the
+    /// compiler sees plain items: an `on` gets `c and <its own when>`, an `every` body is wrapped in `if c { }`,
+    /// an inner `when` joins its condition with `and` (C2.1).
+    fn when_block(&mut self) -> Result<Vec<Item>, ()> {
+        let start = self.bump().span;
+        let cond = self.expr()?;
+        self.expect(Tok::LBrace, "'{' after the `when` condition")?;
+        let mut out = Vec::new();
+        loop {
+            self.skip_newlines();
+            match &self.peek().tok {
+                Tok::RBrace => {
+                    self.bump();
+                    break;
+                }
+                Tok::Eof => {
+                    self.error(start, "this `when` block is never closed: expected '}'");
+                    return Err(());
+                }
+                Tok::Word(word) if word == "when" => {
+                    for item in self.when_block()? {
+                        out.push(item);
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            let at = self.peek().span;
+            let item = match self.item() {
+                Ok(item) => item,
+                Err(()) => {
+                    self.recover();
+                    continue;
+                }
+            };
+            out.push(item);
+            if !matches!(out.last(), Some(Item::On { .. } | Item::Every { .. })) {
+                out.pop();
+                self.error(
+                    at,
+                    "inside `when … { }` write `on`, `every` or another `when`: they are what the condition turns on and off; put `fn`, `var` and the rest outside the block",
+                );
+            }
+        }
+        // the block's condition goes in front of each listener's own
+        for item in &mut out {
+            match item {
+                Item::On { when, .. } => {
+                    *when = Some(match when.take() {
+                        Some(own) => and(cond.clone(), own),
+                        None => cond.clone(),
+                    });
+                }
+                Item::Every { body, .. } => {
+                    let inner = std::mem::take(body);
+                    *body = guard_block(cond.clone(), inner);
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
     }
 
     /// `const NAME = expr`
@@ -1419,4 +1500,16 @@ fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::Cancel { span, .. } => *span,
         Stmt::Call(call) => call.span,
     }
+}
+
+/// `if cond { body }` as the whole block.
+fn guard_block(cond: Expr, body: Block) -> Block {
+    let span = cond.span();
+    vec![Stmt::If { cond, then: body, otherwise: None, span }]
+}
+
+/// `a and b`.
+fn and(left: Expr, right: Expr) -> Expr {
+    let span = join(left.span(), right.span());
+    Expr::Binary { op: BinOp::And, left: Box::new(left), right: Box::new(right), span }
 }

@@ -1,0 +1,83 @@
+//! C2.1 (DIL_V1 §10): `when c { on …; every …; when … }` — a system that runs only while `c` holds; and
+//! `every D when c { }`. The block's condition joins each listener's own (`and`); an `every` body is guarded.
+
+use uw_core::{Arg, Op, TriggerWhen};
+
+mod common;
+use common::{lower_err, lower_ok};
+
+fn all_ops(lowered: &uw_core::Lowered) -> Vec<Op> {
+    let mut out = Vec::new();
+    for (_, ops) in &lowered.scripts {
+        out.extend(ops.iter().cloned());
+    }
+    for t in &lowered.mission_triggers {
+        out.extend(t.conditions.iter().cloned());
+        out.extend(t.body.iter().cloned());
+    }
+    for t in &lowered.simple_triggers {
+        out.extend(t.body.iter().cloned());
+    }
+    out
+}
+
+fn tests_global(ops: &[Op], global: &str) -> bool {
+    ops.iter().any(|op| matches!(op.name.as_str(), "gt" | "ge" | "eq" | "neq") && op.args.contains(&Arg::Global(global.into())))
+}
+
+#[test]
+fn a_when_block_puts_its_condition_before_each_listeners_own() {
+    let lowered = lower_ok(&[(
+        "w",
+        "var sneaking = 0\nvar hits = 0\nwhen sneaking > 0 {\n  on mission.agent_hit(a: agent) when a.is_alive {\n    hits += 1\n  }\n}\n",
+    )]);
+    let trigger = lowered
+        .mission_triggers
+        .iter()
+        .find(|t| t.when == TriggerWhen::Event("ti_on_agent_hit".to_owned()))
+        .expect("trigger");
+    let names: Vec<&str> = trigger.conditions.iter().map(|op| op.name.as_str()).collect();
+    let block = trigger.conditions.iter().position(|op| op.args.contains(&Arg::Global("$uw_w_sneaking".into()))).expect("block cond");
+    let own = names.iter().position(|n| *n == "agent_is_alive").expect("own cond");
+    assert!(block < own, "the block's condition comes first: {names:?}");
+}
+
+#[test]
+fn a_when_block_guards_every_and_nests() {
+    let lowered = lower_ok(&[(
+        "w",
+        "var on_duty = 0\nvar alarm = 0\nvar ticks = 0\nwhen on_duty > 0 {\n  every 1 hour {\n    ticks += 1\n  }\n  when alarm > 0 {\n    every 2 hours {\n      ticks += 2\n    }\n  }\n}\n",
+    )]);
+    let ops = all_ops(&lowered);
+    assert!(tests_global(&ops, "$uw_w_on_duty"), "{ops:?}");
+    assert!(tests_global(&ops, "$uw_w_alarm"), "the inner `when` joins with `and`: {ops:?}");
+}
+
+#[test]
+fn every_takes_a_when_clause() {
+    let lowered = lower_ok(&[("w", "var sneaking = 0\nvar n = 0\nevery 1 hour when sneaking > 0 {\n  n += 1\n}\n")]);
+    assert!(tests_global(&all_ops(&lowered), "$uw_w_sneaking"));
+}
+
+fn parse_err(text: &str) -> String {
+    let errors = uw_core::parse("w", "features/w.uw", text).expect_err("a parse error");
+    errors.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join(" | ")
+}
+
+#[test]
+fn only_listeners_go_inside_a_when_block() {
+    let err = parse_err("var a = 0\nwhen a > 0 {\n  fn f() {\n    a = 1\n  }\n}\n");
+    assert!(err.contains("inside `when … { }` write `on`, `every` or another `when`"), "{err}");
+    let err = parse_err("var a = 0\nwhen a > 0 {\n  every 1 hour {\n    a = 1\n  }\n");
+    assert!(err.contains("never closed"), "{err}");
+}
+
+#[test]
+fn a_listener_with_no_own_when_takes_the_blocks() {
+    let lowered = lower_ok(&[("w", "var a = 0\nwhen a > 0 {\n  on mission.agent_hit(x: agent) {\n    a = 1\n  }\n}\n")]);
+    let trigger = lowered.mission_triggers.iter().find(|t| t.when == TriggerWhen::Event("ti_on_agent_hit".into())).unwrap();
+    assert!(tests_global(&trigger.conditions, "$uw_w_a"), "{:?}", trigger.conditions);
+    // the listener's own `when` is still checked after the block's is joined to it
+    let err = lower_err(&[("w", "var a = 0\nwhen a > 0 {\n  on mission.agent_hit(x: agent) when x.dragon {\n    a = 1\n  }\n}\n")]);
+    assert!(err.contains("dragon"), "{err}");
+}
