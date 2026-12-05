@@ -210,7 +210,12 @@ fn a_list_parameter_takes_holder_first_slot_and_size() {
     let lowered = lower_ok(&[("a", &format!("{TOP}var scores: list[10]\nvar v = 0\nfn f() {{\n  v = top(scores)\n}}\n"))]);
     let args = call_args(script(&lowered, "_f"), "script_uw_a_top");
     assert_eq!(args.len(), 3, "{args:?}");
-    assert!(matches!(&args[0], Arg::Name(n) if n.starts_with("trp_")), "{args:?}");
+    // the holder (the hidden troop) is copied into a local just before the call
+    let ops = script(&lowered, "_f");
+    assert!(
+        ops.iter().any(|op| op.name == "assign" && op.args.first() == Some(&args[0]) && matches!(op.args.get(1), Some(Arg::Name(n)) if n.starts_with("trp_"))),
+        "{ops:?}"
+    );
     assert_eq!(args[2], Arg::Int(10), "{args:?}");
     let top = script(&lowered, "_top");
     let params: Vec<&Op> = top.iter().filter(|op| op.name == "store_script_param").collect();
@@ -261,4 +266,89 @@ fn an_inline_fn_takes_a_list_too() {
     )]);
     let ops = script(&lowered, "_f");
     assert!(!ops.iter().any(|op| op.name == "call_script"), "{ops:?}");
+}
+
+// ---- CodeRabbit review (2026-12-05) -----------------------------------------------------------------------
+
+#[test]
+fn a_bool_fn_starts_false_and_refuses_a_bare_return() {
+    let lowered = lower_ok(&[("a", "fn ok(n: number) -> bool {\n  if n > 1 {\n    return true\n  }\n}\n")]);
+    let ops = script(&lowered, "_ok");
+    assert_eq!(ops.iter().find(|op| op.name == "assign").map(|op| op.args.clone()), Some(vec![Arg::Reg(0), Arg::Int(0)]), "{ops:?}");
+    let err = lower_err(&[("a", "fn ok(n: number) -> bool {\n  if n > 1 {\n    return\n  }\n  return true\n}\n")]);
+    assert!(err.contains("returns true or false on every path"), "{err}");
+}
+
+#[test]
+fn an_inline_value_is_copied_before_the_rest_of_the_expression() {
+    let lowered = lower_ok(&[(
+        "a",
+        "var n = 1\ninline fn read() -> number {\n  return n\n}\nfn bump() -> number {\n  n = 5\n  return 2\n}\nvar v = 0\nfn f() {\n  v = read() + bump()\n}\n",
+    )]);
+    let ops = script(&lowered, "_f");
+    let copy = ops.iter().position(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Global("$uw_a_n".into()))).expect("copy of n");
+    let call = ops.iter().position(|op| op.name == "call_script").expect("bump");
+    assert!(copy < call, "{ops:?}");
+}
+
+#[test]
+fn a_negative_index_is_refused() {
+    let err = lower_err(&[("a", "var scores: list[4]\nfn f() {\n  scores[-0.5] = 7\n}\n")]);
+    assert!(err.contains("negative index"), "{err}");
+}
+
+#[test]
+fn an_inline_fn_with_an_inferred_tuple_is_refused() {
+    let err = lower_err(&[("a", "inline fn pair() {\n  return (1, 2)\n}\n")]);
+    assert!(err.contains("cannot give a tuple"), "{err}");
+}
+
+#[test]
+fn list_descriptors_never_meet_a_written_name() {
+    let lowered = lower_ok(&[("a", "fn put(l: list, l_len: number) {\n  l[3] = l_len\n}\nvar scores: list[4]\nfn f() {\n  put(scores, 1)\n}\n")]);
+    let ops = script(&lowered, "_put");
+    let params: Vec<&Arg> = ops.iter().filter(|op| op.name == "store_script_param").map(|op| &op.args[0]).collect();
+    let mut names: Vec<String> = params.iter().map(|a| format!("{a:?}")).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), 4, "four different locals: {params:?}");
+}
+
+#[test]
+fn a_list_must_hold_what_the_parameter_says() {
+    let src = "fn first(l: list of agent) -> number {\n  return 0\n}\nvar nums: list[4]\nvar v = 0\nfn f() {\n  v = first(nums)\n}\n";
+    let err = lower_err(&[("a", src)]);
+    assert!(err.contains("takes a list of agent, and this is a list of numbers"), "{err}");
+}
+
+#[test]
+fn a_no_value_inline_is_not_a_condition() {
+    let err = lower_err(&[("a", "var v = 0\ninline fn act() {\n  v = 1\n}\nfn f() {\n  if act() {\n    v = 2\n  }\n}\n")]);
+    assert!(err.contains("returns no value"), "{err}");
+}
+
+#[test]
+fn the_list_holder_is_taken_before_later_arguments_run() {
+    let lowered = lower_ok(&[("a", "fn put(l: list, x: number) {\n  l[0] = x\n}\nvar scores: list[4]\nfn f() {\n  put(scores, 1)\n}\n")]);
+    let args = call_args(script(&lowered, "_f"), "script_uw_a_put");
+    assert!(matches!(&args[0], Arg::Local(_)), "the holder travels in a local copy: {args:?}");
+}
+
+#[test]
+fn a_named_after_in_an_inline_body_is_refused() {
+    let err = lower_err(&[("a", "var v = 0\ninline fn later() {\n  after 1 day as job {\n    v = 1\n  }\n}\n")]);
+    assert!(err.contains("after … as NAME"), "{err}");
+}
+
+#[test]
+fn an_inline_text_parameter_is_refused_like_a_plain_ones() {
+    let err = lower_err(&[("a", "inline fn f(x: text) {\n  let y = 1\n}\n")]);
+    assert!(err.contains("text parameter waits"), "{err}");
+}
+
+#[test]
+fn a_kit_condition_as_a_value_equals_true() {
+    let lowered = lower_ok(&[("a", "var x = 0\nfn f() {\n  x = key.held(alt)\n}\n")]);
+    let ops = script(&lowered, "_f");
+    assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(1000))), "{ops:?}");
 }

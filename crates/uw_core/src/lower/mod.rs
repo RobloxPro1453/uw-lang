@@ -1275,6 +1275,11 @@ impl<'a> Ctx<'a> {
 
     /// The slot of element `index` (a UW number): `base + index` in a fresh local, with the index in whole units.
     fn element_slot(&mut self, list: &ListRef, index: &Expr, span: Span) -> Result<(Arg, Option<Arg>), Error> {
+        if let Expr::Unary { neg: true, not: false, expr, .. } = index {
+            if matches!(**expr, Expr::Number { .. } | Expr::Percent { .. }) {
+                return Err(self.error(span, "an index counts from 0: a negative index is outside every list"));
+            }
+        }
         if let Expr::Number { milli, .. } = index {
             if milli % 1000 != 0 || *milli < 0 {
                 return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
@@ -1301,12 +1306,28 @@ impl<'a> Ctx<'a> {
 
     /// A list given to a `list` parameter (B2.4): its holder, first slot and size, as the three script parameters
     /// the function reads. Only lists held by troops (feature lists, `var troop.x: list[N]`) travel this way.
-    fn list_arg(&mut self, arg: &Expr, param: &str) -> Result<[Arg; 3], Error> {
+    fn list_arg(&mut self, arg: &Expr, param: &str, param_kind: &str) -> Result<[Arg; 3], Error> {
         let span = arg.span();
         let found = match arg {
             Expr::Path(path) => self.list_target(path)?,
             _ => None,
         };
+        if let (Some(_), Expr::Path(path)) = (&found, arg) {
+            // what the elements are must match: a list of numbers is not a list of agents
+            let probe = Expr::Index { list: path.clone(), index: Box::new(Expr::Number { milli: 0, span }), span };
+            let have = self.expr_kind(&probe);
+            let want = param_kind.strip_prefix("list:").map(str::to_owned);
+            if have != want {
+                let says = |kind: &Option<String>| match kind {
+                    Some(kind) => format!("a list of {kind}"),
+                    None => "a list of numbers".to_owned(),
+                };
+                return Err(self.error(
+                    span,
+                    &format!("'{param}' takes {}, and this is {}", says(&want), says(&have)),
+                ));
+            }
+        }
         let Some((list, slot_kind, holder)) = found else {
             return Err(self.error(span, &format!("'{param}' takes a list: write the list's name (`top(scores)`)")));
         };
@@ -1792,7 +1813,23 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     }
                     Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span } => {
                         if *inline {
-                            if let Some(message) = inline_body_problem(ret_tuple, body) {
+                            for kind in param_kinds.iter().flatten() {
+                                if let Some(message) = self.param_type_problem(&kind.text) {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: kind.span.line,
+                                        message,
+                                        span: Some((kind.span.start, kind.span.end)),
+                                    });
+                                }
+                            }
+                            let inferred = matches!(self.fn_tuple(&name.text, ret_tuple, body), Ok(Some(_)));
+                            let problem = if inferred && ret_tuple.is_empty() {
+                                Some("an inline function cannot give a tuple; write a plain `fn`")
+                            } else {
+                                inline_body_problem(ret_tuple, body)
+                            };
+                            if let Some(message) = problem {
                                 errors.push(Error {
                                     file: file.feature.clone(),
                                     line: name.span.line,
@@ -1858,7 +1895,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                                 defaults: param_defaults.clone(),
                                 lists: param_kinds
                                     .iter()
-                                    .map(|k| k.as_ref().is_some_and(|k| is_list_kind(&k.text)))
+                                    .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
                                     .collect(),
                             },
                         );
@@ -2479,27 +2516,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let script = format!("uw_{}_{}", self.feature, name.text);
         self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
+        if self.ret_bool {
+            if let Some(at) = bare_return(body) {
+                self.ret_bool = false;
+                return Err(self.error(at, "a `-> bool` function returns true or false on every path: write `return false`"));
+            }
+        }
         for kind in param_kinds.iter().flatten() {
-            match kind.text.as_str() {
-                "number" | "bool" => {}
-                "list" => {}
-                list if list.starts_with("list:") && self.is_kind(&list["list:".len()..]) => {}
-                "text" | "pos" => {
-                    return Err(self.error(
-                        kind.span,
-                        &format!(
-                            "a {} parameter waits for DIL_V1 B2.1/B2.6: pass a number and build the {} inside",
-                            kind.text, kind.text
-                        ),
-                    ))
-                }
-                _ if self.is_kind(&kind.text) => {}
-                _ => {
-                    return Err(self.error(
-                        kind.span,
-                        &format!("'{}' is not a type (number, bool, agent, troop, party, item, …)", kind.text),
-                    ))
-                }
+            if let Some(message) = self.param_type_problem(&kind.text) {
+                return Err(self.error(kind.span, &message));
             }
         }
         self.begin_block();
@@ -2511,6 +2536,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             let local = format!(":{}", param.text);
             let list_kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| is_list_kind(k));
             if let Some(list_kind) = list_kind {
+                // the descriptor's locals are the compiler's own (`:_uwlist3_len`), never a written name
+                let local = self.list_local();
                 self.declare_local(&param.text, &local, Some(list_kind));
                 for part in ["holder", "base", "len"] {
                     slot_no += 1;
@@ -2542,6 +2569,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if result.is_err() {
                 break;
             }
+        }
+        if result.is_ok() && self.ret_bool {
+            // a path that ends without `return` gives false, never the previous call's answer
+            result = self.emit("assign", vec![Arg::Reg(0), Arg::Int(0)], name.span);
         }
         if result.is_ok() {
             result = self.stmts(body);
@@ -2886,6 +2917,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     fn every_item(&mut self, period: &Expr, body: &Block, span: Span) -> Result<(), Error> {
+        // `every frame { … }` (C2.4): a continuous block run on each mission frame by the mission dispatcher;
+        // `when c { every frame { … } }` is what the old item-level `while c { … }` wrote
+        if matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame") {
+            return self.continuous_item(None, body, None, "every frame".to_owned(), span);
+        }
         let (clock, ticks, text) = self.duration_ticks(period, "every")?;
         let count = self.every_count.entry(self.feature.clone()).or_default();
         let global = format!("$uw_{}_every{}", self.feature, count);
@@ -3551,8 +3587,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         Ok(out)
     }
 
-    /// Which parameters of the UW function `parts` names are lists.
-    fn fn_lists(&self, parts: &[String]) -> Vec<bool> {
+    /// A fresh local for a list parameter's descriptor (`:_uwlist3`, with `_holder`, `_base`, `_len`).
+    fn list_local(&mut self) -> String {
+        let n = self.inline_count;
+        self.inline_count += 1;
+        format!(":_uwlist{n}")
+    }
+
+    /// The list kind (`list`, `list:agent`) of each parameter of the UW function `parts` names; `None` for others.
+    fn fn_lists(&self, parts: &[String]) -> Vec<Option<String>> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
             [feature, name] => (feature.clone(), name.clone()),
@@ -3568,6 +3611,22 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             _ => return String::new(),
         };
         self.fn_params.get(&key).and_then(|p| p.names.get(index).cloned()).unwrap_or_default()
+    }
+
+    /// Why a parameter type is not accepted, if it is not: `number`, `bool`, a kind, `list`, `list of <kind>`.
+    fn param_type_problem(&self, kind: &str) -> Option<String> {
+        match kind {
+            "number" | "bool" | "list" => None,
+            list if list.starts_with("list:") => {
+                let of = &list["list:".len()..];
+                (!self.is_kind(of)).then(|| format!("'{of}' is not a kind of object for `list of …` (agent, troop, …)"))
+            }
+            "text" | "pos" => Some(format!(
+                "a {kind} parameter waits for DIL_V1 B2.1/B2.6: pass a number and build the {kind} inside"
+            )),
+            _ if self.is_kind(kind) => None,
+            _ => Some(format!("'{kind}' is not a type (number, bool, agent, troop, party, item, …)")),
+        }
     }
 
     /// The (feature, name) of an `inline fn` that `parts` names, if it names one.
@@ -3599,8 +3658,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let mut bound = Vec::with_capacity(arity);
         for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
             if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
-                let local = format!(":{prefix}{param}");
-                let [holder, base, len] = self.list_arg(arg, param)?;
+                let local = self.list_local();
+                let [holder, base, len] = self.list_arg(arg, param, &list_kind)?;
                 for (part, value) in [("holder", holder), ("base", base), ("len", len)] {
                     self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], arg.span())?;
                 }
@@ -3621,6 +3680,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let saved_prefix = std::mem::replace(&mut self.local_prefix, prefix);
         let saved_loops = std::mem::take(&mut self.loops);
         let saved_locals = std::mem::take(&mut self.locals);
+        // the caller's names are hidden from the body, but its live positions keep their registers
+        let prev_pins = self.pos_pins.len();
+        let live: Vec<String> = saved_locals
+            .iter()
+            .flat_map(|scope| scope.values())
+            .filter(|local| local.kind.as_deref() == Some(POSITION_KIND))
+            .map(|local| local.name.clone())
+            .collect();
+        self.pos_pins.extend(live);
         self.inline_stack.push(key);
         self.locals.push(BTreeMap::new());
         for (param, local, kind) in &bound {
@@ -3635,7 +3703,13 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                         InlineUse::Value if ret_bool && !matches!(value, Expr::Bool { .. }) => {
                             self.cond_value(value).map(Some)
                         }
-                        InlineUse::Value => self.lang_value(value).map(Some),
+                        InlineUse::Value => {
+                            // copied now, as a script's `reg0` would be: `read() + bump()` must not see bump's change
+                            let result = self.lang_value(value)?;
+                            let dest = self.temp();
+                            self.emit("assign", vec![dest.clone(), result], value.span())?;
+                            Ok(Some(dest))
+                        }
                         InlineUse::Stmt => self.expr(value).map(|_| None),
                     }
                 }
@@ -3643,6 +3717,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             }
         })();
         self.locals = saved_locals;
+        self.pos_pins.truncate(prev_pins);
         self.inline_stack.pop();
         self.loops = saved_loops;
         self.local_prefix = saved_prefix;
@@ -3657,9 +3732,13 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let mut call_args = Vec::with_capacity(1 + args.len());
         call_args.push(Arg::Name(script.to_owned()));
         for (index, arg) in args.iter().enumerate() {
-            if lists.get(index).copied().unwrap_or(false) {
+            if let Some(list_kind) = lists.get(index).cloned().flatten() {
                 let name = self.fn_param_name(parts, index);
-                call_args.extend(self.list_arg(arg, &name)?);
+                let [holder, base, len] = self.list_arg(arg, &name, &list_kind)?;
+                // the holder as it is now: a later argument may change the object it names
+                let held = self.temp();
+                self.emit("assign", vec![held.clone(), holder], arg.span())?;
+                call_args.extend([held, base, len]);
                 continue;
             }
             let value = self.expr(arg)?;
@@ -4494,7 +4573,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             self.emit("try_begin", Vec::new(), call.span)?;
             let subst = Subst { object, value: None, args };
             self.emit_steps(&prop.cond, &subst, call.span)?;
-            self.emit("assign", vec![dest.clone(), Arg::Int(1)], call.span)?;
+            // true is the number 1, held as 1000 like `true` and a condition's value (`key.held(alt) == true`)
+            self.emit("assign", vec![dest.clone(), Arg::Int(1000)], call.span)?;
             self.emit("try_end", Vec::new(), call.span)?;
             return Ok(dest);
         }
@@ -4866,9 +4946,21 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Expr::Unary { not: true, expr, span, .. } => self.cond_not(expr, *span),
             Expr::Call(call) => {
                 let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-                if self.inline_key(&parts).is_some() && self.player_call(call)?.is_none() {
-                    // an inline `-> bool` joins the condition itself, like Native's `cf_` lines
-                    return self.inline_call(&parts, call, InlineUse::Cond).map(|_| ());
+                if self.player_call(call)?.is_none() {
+                    if let Some((_, _, has_ret)) = self.user_fn(&parts) {
+                        if !has_ret {
+                            return Err(self.error(
+                                call.span,
+                                &format!("'{}' returns no value: it cannot be a condition", parts.join(".")),
+                            ));
+                        }
+                        if self.inline_key(&parts).is_some() {
+                            // an inline function joins the condition itself, like Native's `cf_` lines
+                            return self.inline_call(&parts, call, InlineUse::Cond).map(|_| ());
+                        }
+                        // a UW function wins over a kit property of the same name, as in values and statements
+                        return self.cond_of_value(e);
+                    }
                 }
                 if self.cond_entry(call)? {
                     return Ok(());
@@ -5501,7 +5593,32 @@ fn inline_body_problem(ret_tuple: &[Ident], body: &Block) -> Option<&'static str
     if block_has_return(body) {
         return Some("an inline function without a value cannot `return` (the caller would stop too); use `if`");
     }
+    if block_has_named_after(body) {
+        return Some("`after … as NAME` names one timer, and an inline body is written once per call; write a plain `fn`");
+    }
     None
+}
+
+fn block_has_named_after(body: &Block) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::After { name: Some(_), .. } => true,
+        Stmt::After { body, .. } => block_has_named_after(body),
+        Stmt::If { then, otherwise, .. } => {
+            block_has_named_after(then) || otherwise.as_ref().is_some_and(block_has_named_after)
+        }
+        Stmt::For { body, .. } | Stmt::While { body, .. } => block_has_named_after(body),
+        _ => false,
+    })
+}
+
+/// The first `return` with no value inside `body`, if any.
+fn bare_return(body: &Block) -> Option<Span> {
+    body.iter().find_map(|stmt| match stmt {
+        Stmt::Return { value: None, span } => Some(*span),
+        Stmt::If { then, otherwise, .. } => bare_return(then).or_else(|| otherwise.as_ref().and_then(bare_return)),
+        Stmt::For { body, .. } | Stmt::While { body, .. } => bare_return(body),
+        _ => None,
+    })
 }
 
 fn block_has_return(body: &Block) -> bool {
@@ -5518,8 +5635,8 @@ fn block_has_return(body: &Block) -> bool {
 struct FnParams {
     names: Vec<String>,
     defaults: Vec<Option<Expr>>,
-    /// `true` for a `list` parameter: it takes three engine parameters.
-    lists: Vec<bool>,
+    /// The list kind of a `list` parameter (`list`, `list:agent`): it takes three engine parameters.
+    lists: Vec<Option<String>>,
 }
 
 /// A value fit for a parameter default: a number, percent, bool or colour, or a negated number.
