@@ -1,4 +1,4 @@
-798
+804
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -797,3 +797,9 @@ qstr_SEARCHING SEARCHING
 qstr_CAUTIOUS CAUTIOUS
 qstr_HIDDEN HIDDEN
 qstr_You_look_like_someone You_look_like_someone_who_could_use_a_guide.^Praven_is_dangerous_at_night.
+qstr_{s36}___x{reg53} {s36}___x{reg53}
+qstr_Notes_of_{s36} Notes_of_{s36}
+qstr_{s36} {s36}
+qstr_{s36}{s29} {s36}{s29}
+qstr_{s27}:_{s28} {s27}:_{s28}
+qstr_{s36}__{s37}__is_dow {s36}_({s37})_is_down

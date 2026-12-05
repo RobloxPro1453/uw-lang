@@ -47,7 +47,8 @@ impl Ctx<'_> {
         // writes the outer loop's variable
         let Arg::Local(base) = self.temp() else { unreachable!("temp gives a local") };
         let local = format!("{base}_{}", var.text);
-        let object_kind = self.for_head(&local, iter, span)?;
+        // no `break` inside an aggregate, so no loop counter is needed
+        let (object_kind, _) = self.for_head(&local, iter, span, None)?;
         self.locals.push(BTreeMap::new());
         self.declare_local(&var.text, &local, object_kind);
         let result = self.aggregate_turn(kind, value, filter, &acc, seen.as_ref(), span);
