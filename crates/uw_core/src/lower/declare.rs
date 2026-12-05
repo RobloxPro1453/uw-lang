@@ -119,6 +119,7 @@ impl Ctx<'_> {
                                     .iter()
                                     .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
                                     .collect(),
+                                positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
                             },
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {

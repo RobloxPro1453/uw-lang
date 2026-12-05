@@ -5,6 +5,9 @@ use super::*;
 impl Ctx<'_> {
     /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
     pub(super) fn declare_list(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
+        if ty.name.text == "pos" && ty.size.is_none() && ty.of.is_none() {
+            return self.declare_pos_var(decl, ty);
+        }
         if ty.name.text != "list" && ty.size.is_none() && decl.kind.is_none() && self.is_kind(&ty.name.text) {
             // `var b: ui`: a feature variable that holds an object (the engine's id, as it is).
             if decl.init.is_some() || decl.range.is_some() {

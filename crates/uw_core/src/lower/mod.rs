@@ -17,6 +17,7 @@ mod items;
 mod kinds;
 pub mod kit;
 mod lists;
+mod pos;
 mod props;
 mod stmt;
 pub mod time;
@@ -640,6 +641,8 @@ pub struct Ctx<'a> {
     /// Temporary position registers currently pinned by an in-flight expression/call so another
     /// argument in the same expression cannot overwrite them.
     pos_pins: Vec<String>,
+    /// Feature variables of type `pos` (B2.6): each is four globals (x, y, z, turn around z).
+    pos_globals: std::collections::BTreeSet<(String, String)>,
     /// The file being lowered (`file:line` in messages).
     file: String,
     /// `--debug` ([`LowerOptions::debug`]) and what it needs: the current file as shown and its text, the
@@ -797,6 +800,7 @@ impl<'a> Ctx<'a> {
             next_temp: 0,
             next_pos: 0,
             pos_pins: Vec::new(),
+            pos_globals: std::collections::BTreeSet::new(),
             file: String::new(),
             debug: false,
             path: String::new(),
@@ -1388,6 +1392,8 @@ struct FnParams {
     defaults: Vec<Option<Expr>>,
     /// The list kind of a `list` parameter (`list`, `list:agent`): it takes three engine parameters.
     lists: Vec<Option<String>>,
+    /// True for a `pos` parameter: it takes four engine parameters (x, y, z, turn around z).
+    positions: Vec<bool>,
 }
 
 const FOR_HELP: &str =

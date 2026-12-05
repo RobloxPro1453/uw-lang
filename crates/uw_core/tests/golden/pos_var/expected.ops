@@ -1,0 +1,34 @@
+OK
+
+== script_append game_start
+  assign $uw_pos_var_dist, 0
+
+== script uw_pos_var_mark
+  store_script_param :a, 1
+  agent_get_position pos53, :a
+  set_fixed_point_multiplier 1000
+  position_get_x $uw_pos_var_home__x, pos53
+  position_get_y $uw_pos_var_home__y, pos53
+  position_get_z $uw_pos_var_home__z, pos53
+  position_get_rotation_around_z $uw_pos_var_home__rot_z, pos53
+
+== script uw_pos_var_far
+  store_script_param :a, 1
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, $uw_pos_var_home__x
+  position_set_y pos54, $uw_pos_var_home__y
+  position_set_z pos54, $uw_pos_var_home__z
+  position_rotate_z pos54, $uw_pos_var_home__rot_z
+  position_move_y pos54, 300
+  set_fixed_point_multiplier 1000
+  position_get_y :_uw0, pos54
+  store_add :_uw1, $uw_pos_var_home__x, :_uw0
+  assign $uw_pos_var_dist, :_uw1
+
+== script_origins
+  uw_pos_var_mark features/pos_var.uw:4 [store_script_param:4 agent_get_position:5 set_fixed_point_multiplier:5 position_get_x:5 position_get_y:5 position_get_z:5 position_get_rotation_around_z:5]
+  uw_pos_var_far features/pos_var.uw:8 [store_script_param:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 position_set_z:9 position_rotate_z:9 position_move_y:10 set_fixed_point_multiplier:11 position_get_y:11 store_add:11 assign:11]
+
+== warnings
+  pos_var:1: W1: `var home: pos` keeps x, y, z and the turn around z only (a tilt is not saved)
