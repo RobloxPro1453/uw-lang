@@ -44,6 +44,8 @@ pub enum Tok {
     MinusAssign,
     StarAssign,
     SlashAssign,
+    /// `%=`
+    PercentAssign,
     EqEq,
     NotEq,
     Lt,
@@ -54,7 +56,14 @@ pub enum Tok {
     Minus,
     Star,
     Slash,
-    /// `|`: only inside a `new` record's layout (`sokf_a|sokf_b`), which is read as text.
+    /// `%` between two values (the remainder); `150%` with the digits touching is a [`Tok::Percent`].
+    Rem,
+    /// `&`, `^`, `<<`, `>>`: bit operations on whole numbers (DIL_V1 §3 `bit_expr`).
+    Amp,
+    Caret,
+    Shl,
+    Shr,
+    /// `|`: a bit operation (`a | b`), and inside a `new` record's layout (`sokf_a|sokf_b`), which is read as text.
     Pipe,
     /// A line break: statements have no terminator (§3), so the parser needs the line ends.
     Newline,
@@ -189,8 +198,10 @@ impl<'a> Lexer<'a> {
             '=' if rest.starts_with("==") => Tok::EqEq,
             '=' => Tok::Assign,
             '!' if rest.starts_with("!=") => Tok::NotEq,
+            '<' if rest.starts_with("<<") => Tok::Shl,
             '<' if rest.starts_with("<=") => Tok::Le,
             '<' => Tok::Lt,
+            '>' if rest.starts_with(">>") => Tok::Shr,
             '>' if rest.starts_with(">=") => Tok::Ge,
             '>' => Tok::Gt,
             '+' if rest.starts_with("+=") => Tok::PlusAssign,
@@ -201,12 +212,16 @@ impl<'a> Lexer<'a> {
             '*' => Tok::Star,
             '/' if rest.starts_with("/=") => Tok::SlashAssign,
             '/' => Tok::Slash,
+            '%' if rest.starts_with("%=") => Tok::PercentAssign,
+            '%' => Tok::Rem,
+            '&' => Tok::Amp,
+            '^' => Tok::Caret,
             '|' => Tok::Pipe,
             _ => return None,
         };
         let n = match tok {
             Tok::DotDot | Tok::EqEq | Tok::NotEq | Tok::Le | Tok::Ge | Tok::PlusAssign | Tok::MinusAssign
-            | Tok::StarAssign | Tok::SlashAssign => 2,
+            | Tok::StarAssign | Tok::SlashAssign | Tok::PercentAssign | Tok::Shl | Tok::Shr => 2,
             _ => 1,
         };
         for _ in 0..n {
@@ -241,6 +256,17 @@ impl<'a> Lexer<'a> {
         rest.starts_with(word) && !rest[word.len()..].chars().next().is_some_and(is_ident)
     }
 
+    /// True when a `%` right here (no space before it) ends a number as a percent sign: no value follows it on
+    /// the line (`140%`, `140% // …`, `x * 150% + 1`), so `10%3` and `10 % 3` stay the remainder.
+    fn percent_suffix_here(&self) -> bool {
+        let Some(after) = self.rest().strip_prefix('%') else { return false };
+        if after.starts_with('=') {
+            return false;
+        }
+        let next = after.trim_start_matches(is_space).chars().next();
+        !next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '(' || c == '"')
+    }
+
     /// `12`, `0.5`, `150%`, `15 per second` (§2).
     fn number(&mut self) {
         let start = self.pos;
@@ -264,14 +290,16 @@ impl<'a> Lexer<'a> {
             milli = milli.saturating_add(scaled);
         }
         let number_end = self.pos;
-        self.skip_space();
-        if self.rest().starts_with('%') {
+        // `150%` is a percent only with the `%` touching the digits and no value after it: `10 % 3` and `10%3`
+        // are the remainder operator.
+        if self.percent_suffix_here() {
             self.advance();
             // §2 only writes whole percents; a fractional one is rounded to the nearest whole.
             let value = if milli % 1000 == 0 { milli / 1000 } else { (milli + 500) / 1000 };
             self.push(Tok::Percent(value), start, line);
             return;
         }
+        self.skip_space();
         if self.word_here("per") {
             self.take_word();
             self.skip_space();

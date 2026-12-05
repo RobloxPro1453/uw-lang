@@ -709,7 +709,29 @@ pub struct Ctx<'a> {
     next_str: usize,
     /// Number registers handed out so far for texts with values (rotates over `reg52..reg59`).
     next_text_reg: usize,
+    /// The `for`/`while` loops around the statement being lowered, innermost last (`break`/`continue`).
+    loops: Vec<LoopCtx>,
+    /// Loops numbered so far (their locals `:_uw_loopN_*`).
+    loop_count: usize,
 }
+
+/// One `for`/`while` being lowered, for the `break`/`continue` inside it (DIL_V1 §6). A Native loop cannot be
+/// left from the middle, so `break` and `continue` set `skip` and every later statement of the turn runs only
+/// while it is 0 (the same guard as an early `return`).
+struct LoopCtx {
+    /// Set by `break` and `continue`; reset at the start of every turn.
+    skip: String,
+    /// A `try_for_range` loop: the local holding its upper bound and its counter. `break` sets the bound to the
+    /// counter, so no turn follows (Native's own `end_cond` idiom, module_scripts.py).
+    range: Option<(String, String)>,
+    /// A loop over the engine's objects (`try_for_agents`, `try_for_parties`, …) has no bound to lower: `break`
+    /// sets this flag and every later turn checks it first and does nothing.
+    brk: String,
+}
+
+/// Turns of a `while` written without `max`: a loop whose condition never fails stops here instead of freezing
+/// the game (DIL_V1 §6 leaves the number to an experiment; 10 000 short turns are still well under a frame).
+const WHILE_DEFAULT_MAX: i64 = 10_000;
 
 impl<'a> Ctx<'a> {
     pub fn new(atlas: &'a Atlas, data: &'a CoreData) -> Ctx<'a> {
@@ -772,6 +794,8 @@ impl<'a> Ctx<'a> {
             menu_appends: Vec::new(),
             next_str: 0,
             next_text_reg: 0,
+            loops: Vec::new(),
+            loop_count: 0,
         }
     }
 
@@ -1286,9 +1310,8 @@ impl<'a> Ctx<'a> {
                 (false, false) => self.expr(expr),
             },
             Expr::Binary { op, left, right, span } => match op {
-                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => {
-                    self.arith_expr(*op, left, right, *span)
-                }
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr
+                | BinOp::BitXor | BinOp::Shl | BinOp::Shr => self.arith_expr(*op, left, right, *span),
                 BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
                 | BinOp::Ge => self.cond_value(e),
             },
@@ -2573,7 +2596,9 @@ impl<'a> Ctx<'a> {
         let locals = std::mem::take(&mut self.locals);
         let was = std::mem::replace(&mut self.continuous, false);
         let depth = std::mem::replace(&mut self.stmts_depth, 0); // its own outermost block (early `return`)
+        let loops = std::mem::take(&mut self.loops); // a `break` here cannot leave a loop it runs after
         let result = self.block(body);
+        self.loops = loops;
         self.stmts_depth = depth;
         self.continuous = was;
         self.locals = locals;
@@ -2847,6 +2872,8 @@ impl<'a> Ctx<'a> {
     fn stmts_inner(&mut self, body: &Block, guards: &mut usize) -> Result<(), Error> {
         for (index, stmt) in body.iter().enumerate() {
             let early = stmt_returns_inside(stmt);
+            // a `break`/`continue` inside an `if` here ends this turn of the loop around it
+            let jumps = !self.loops.is_empty() && stmt_jumps_inside(stmt);
             if early && self.stmts_depth == 1 && *guards == 0 {
                 // the flag starts at 0 in this run of the outermost block
                 self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
@@ -2913,11 +2940,22 @@ impl<'a> Ctx<'a> {
                 }
                 Stmt::For { var, iter, filter, body, span } => {
                     let local = format!(":{}", var.text);
-                    let kind = self.for_head(&local, iter, *span)?;
+                    let jumps = block_jumps(body, false);
+                    let names = jumps.then(|| self.loop_names());
+                    if let (Some(names), true) = (&names, block_jumps(body, true)) {
+                        // a `break` in a loop over the engine's objects is remembered here (see `LoopCtx::brk`)
+                        self.emit("assign", vec![Arg::Local(names.brk.clone()), Arg::Int(0)], *span)?;
+                    }
+                    let end = names.as_ref().map(|n| n.end.clone());
+                    let (kind, counter) = self.for_head(&local, iter, *span, end.as_deref())?;
                     self.locals.push(BTreeMap::new());
                     self.declare_local(&var.text, &local, kind);
                     let mut result = Ok(());
-                    if block_returns(body) {
+                    if let (Some(names), None, true) = (&names, &counter, block_jumps(body, true)) {
+                        // after a `break` in an earlier turn, the remaining turns do nothing
+                        result = self.emit("eq", vec![Arg::Local(names.brk.clone()), Arg::Int(0)], *span);
+                    }
+                    if result.is_ok() && block_returns(body) {
                         // after a `return` in an earlier turn, the remaining turns do nothing
                         result = self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], *span);
                     }
@@ -2925,11 +2963,34 @@ impl<'a> Ctx<'a> {
                         result = self.cond(condition);
                     }
                     if result.is_ok() {
-                        result = self.stmts(body);
+                        result = self.loop_body(names, counter, body, *span);
                     }
                     self.locals.pop();
                     self.emit("try_end", Vec::new(), *span)?;
                     result?;
+                }
+                Stmt::While { cond, max, body, span } => self.while_stmt(cond, max.as_ref(), body, *span)?,
+                Stmt::Break { span } | Stmt::Continue { span } => {
+                    let word = if matches!(stmt, Stmt::Break { .. }) { "break" } else { "continue" };
+                    if index + 1 != body.len() {
+                        return Err(self.error(*span, &format!("`{word}` must end its block: nothing after it would run")));
+                    }
+                    let Some(lp) = self.loops.last() else {
+                        return Err(self.error(
+                            *span,
+                            &format!("`{word}` is only allowed inside a `for` or `while` loop\nto leave a function early, use `return`"),
+                        ));
+                    };
+                    let (skip, range, brk) = (lp.skip.clone(), lp.range.clone(), lp.brk.clone());
+                    self.emit("assign", vec![Arg::Local(skip), Arg::Int(1)], *span)?;
+                    if word == "break" {
+                        match range {
+                            Some((end, counter)) => {
+                                self.emit("assign", vec![Arg::Local(end), Arg::Local(counter)], *span)?
+                            }
+                            None => self.emit("assign", vec![Arg::Local(brk), Arg::Int(1)], *span)?,
+                        }
+                    }
                 }
                 Stmt::After { delay, name, body, span } => self.after_stmt(delay, name.as_ref(), body, *span)?,
                 Stmt::Cancel { name, span } => {
@@ -2953,10 +3014,16 @@ impl<'a> Ctx<'a> {
                     }
                 }
             }
-            if early && index + 1 < body.len() {
-                // what follows runs only if that statement did not return
+            if (early || jumps) && index + 1 < body.len() {
+                // what follows runs only if that statement did not return, break or continue
                 self.emit("try_begin", Vec::new(), stmt_span(stmt))?;
-                self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
+                if early {
+                    self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
+                }
+                if jumps {
+                    let skip = self.loops.last().map(|l| l.skip.clone()).unwrap_or_default();
+                    self.emit("eq", vec![Arg::Local(skip), Arg::Int(0)], stmt_span(stmt))?;
+                }
                 *guards += 1;
             }
         }
@@ -2968,6 +3035,79 @@ impl<'a> Ctx<'a> {
         let result = self.stmts(body);
         self.locals.pop();
         result
+    }
+
+    /// Fresh locals for one loop's `break`/`continue`.
+    fn loop_names(&mut self) -> LoopNames {
+        let n = self.loop_count;
+        self.loop_count += 1;
+        LoopNames {
+            skip: format!(":_uw_loop{n}_skip"),
+            brk: format!(":_uw_loop{n}_brk"),
+            end: format!(":_uw_loop{n}_end"),
+            counter: format!(":_uw_loop{n}_n"),
+        }
+    }
+
+    /// The statements of one turn of a loop. With `break`/`continue` inside (`names`), the turn starts with its
+    /// stop flag at 0 and the loop is on `self.loops` while its body is lowered. `counter` is the counter of a
+    /// `try_for_range` loop whose bound sits in `names.end`.
+    fn loop_body(&mut self, names: Option<LoopNames>, counter: Option<String>, body: &Block, span: Span) -> Result<(), Error> {
+        let Some(names) = names else { return self.stmts(body) };
+        self.emit("assign", vec![Arg::Local(names.skip.clone()), Arg::Int(0)], span)?;
+        let range = counter.map(|counter| (names.end.clone(), counter));
+        self.loops.push(LoopCtx { skip: names.skip, range, brk: names.brk });
+        let result = self.stmts(body);
+        self.loops.pop();
+        result
+    }
+
+    /// `while <cond> (max <count>)? { … }`: Native's own unbounded-loop idiom (module_scripts.py: `assign` a bound,
+    /// `try_for_range` up to it, set the bound to 0 to stop). Every turn first checks the condition; when it fails
+    /// the bound drops to 0 and the turn does nothing, so the loop ends. Without `max` the loop stops after
+    /// [`WHILE_DEFAULT_MAX`] turns.
+    fn while_stmt(&mut self, cond: &Expr, max: Option<&Expr>, body: &Block, span: Span) -> Result<(), Error> {
+        let cap = match max {
+            Some(max) => {
+                let cap = self.engine_value(max)?;
+                if matches!(cap, Arg::Int(n) if n < 1) {
+                    return Err(self.error(max.span(), "`max` is the most turns the loop may run: at least 1"));
+                }
+                cap
+            }
+            None => Arg::Int(WHILE_DEFAULT_MAX),
+        };
+        let names = self.loop_names();
+        let (end, counter) = (names.end.clone(), names.counter.clone());
+        self.emit("assign", vec![Arg::Local(end.clone()), cap], span)?;
+        self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), Arg::Local(end.clone())], span)?;
+        let mut result = Ok(());
+        if block_returns(body) {
+            // after a `return` in an earlier turn, the remaining turns do nothing
+            result = self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], span);
+        }
+        if result.is_ok() {
+            result = self.while_check(cond, &end, span);
+        }
+        if result.is_ok() {
+            let names = block_jumps(body, false).then_some(names);
+            self.locals.push(BTreeMap::new());
+            result = self.loop_body(names, Some(counter), body, span);
+            self.locals.pop();
+        }
+        self.emit("try_end", Vec::new(), span)?;
+        result
+    }
+
+    /// The condition of a `while` at the start of a turn: when it fails, the loop's bound drops to 0 (no turn
+    /// follows) and this turn stops here.
+    fn while_check(&mut self, cond: &Expr, end: &str, span: Span) -> Result<(), Error> {
+        self.emit("try_begin", Vec::new(), span)?;
+        self.cond(cond)?;
+        self.emit("else_try", Vec::new(), span)?;
+        self.emit("assign", vec![Arg::Local(end.to_owned()), Arg::Int(0)], span)?;
+        self.emit("try_end", Vec::new(), span)?;
+        self.emit("gt", vec![Arg::Local(end.to_owned()), Arg::Int(0)], span)
     }
 
     /// A statement call: a user function, a condition property gating the block, or an action/getter.
@@ -3128,6 +3268,12 @@ impl<'a> Ctx<'a> {
                 }
                 self.emit("val_mul", vec![target.clone(), Arg::Int(1000)], span)?;
                 self.emit("val_div", vec![target.clone(), value], span)
+            }
+            AssignOp::Rem => {
+                if matches!(value, Arg::Int(0)) {
+                    return Err(self.error(span, "division by zero"));
+                }
+                self.emit("val_mod", vec![target.clone(), value], span)
             }
         }
     }
@@ -3384,31 +3530,43 @@ impl<'a> Ctx<'a> {
     /// - a kind of engine object (`agent`, `party`, `player`, `prop_instance`): the kit's `try_for_<kind>s`,
     ///   with that operation's optional parameters written as call arguments (`prop_instance(scene_prop.x)`).
     /// - a kind of kit thing (`troop`, `item`, `faction`, …): every entry of its table, by id.
-    fn for_head(&mut self, local: &str, iter: &Expr, span: Span) -> Result<Option<String>, Error> {
+    /// The head of a `for`: the loop operation and the loop variable. Gives the kind of the variable and, when
+    /// `end` is given and the loop is a `try_for_range`, its counter: the upper bound then sits in the local `end`,
+    /// so a `break` can lower it (`LoopCtx::range`). Loops over the engine's objects give no counter.
+    fn for_head(
+        &mut self,
+        local: &str,
+        iter: &Expr,
+        span: Span,
+        end: Option<&str>,
+    ) -> Result<(Option<String>, Option<String>), Error> {
+        let range_counter = |counter: &str| end.map(|_| counter.to_owned());
         if let Expr::Tuple { items, .. } = iter {
             if items.len() == 2 {
                 let lo = self.expr(&items[0])?;
                 let lo = self.to_engine(lo, span)?;
                 let hi = self.expr(&items[1])?;
                 let hi = self.to_engine(hi, span)?;
+                let hi = self.loop_bound(hi, end, span)?;
                 // (try_for_range,<destination>,<lower bound>,<upper bound>), upper exclusive. The engine counts in
                 // whole numbers; the variable is a UW number (thousandths) like every other.
                 let counter = format!("{local}_n");
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), lo, hi], span)?;
-                self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter), Arg::Int(1000)], span)?;
-                return Ok(None);
+                self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter.clone()), Arg::Int(1000)], span)?;
+                return Ok((None, range_counter(&counter)));
             }
         }
         // `for x in cells`: every element of a list, in order.
         if let Expr::Path(path) = iter {
             if let Some((list, kind, holder)) = self.list_target(path)? {
                 let counter = format!("{local}_n");
-                self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), Arg::Int(list.len)], span)?;
+                let hi = self.loop_bound(Arg::Int(list.len), end, span)?;
+                self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
                 let slot = self.temp();
-                self.emit("store_add", vec![slot.clone(), Arg::Local(counter), Arg::Int(list.base)], span)?;
+                self.emit("store_add", vec![slot.clone(), Arg::Local(counter.clone()), Arg::Int(list.base)], span)?;
                 self.emit(&format!("{kind}_get_slot"), vec![Arg::Local(local.to_owned()), holder, slot], span)?;
                 let probe = Expr::Index { list: path.clone(), index: Box::new(Expr::Number { milli: 0, span }), span };
-                return Ok(self.expr_kind(&probe));
+                return Ok((self.expr_kind(&probe), range_counter(&counter)));
             }
         }
         let (kind, args) = match iter {
@@ -3429,17 +3587,25 @@ impl<'a> Ctx<'a> {
                 op_args.push(value);
             }
             self.emit(&op, op_args, span)?;
-            return Ok(Some(kind.text.clone()));
+            return Ok((Some(kind.text.clone()), None));
         }
         if let Some(table) = self.table_of_kind(&kind.text) {
             if !args.is_empty() {
                 return Err(self.error(span, &format!("`for … in {}` takes no arguments", kind.text)));
             }
             let count = table.entries.len() as i64;
-            self.emit("try_for_range", vec![Arg::Local(local.to_owned()), Arg::Int(0), Arg::Int(count)], span)?;
-            return Ok(Some(kind.text.clone()));
+            let hi = self.loop_bound(Arg::Int(count), end, span)?;
+            self.emit("try_for_range", vec![Arg::Local(local.to_owned()), Arg::Int(0), hi], span)?;
+            return Ok((Some(kind.text.clone()), range_counter(local)));
         }
         Err(self.error(kind.span, &format!("'{}' is not a kind of object. {FOR_HELP}", kind.text)))
+    }
+
+    /// A `try_for_range` upper bound: written into the local `end` first when there is one (a `break` lowers it).
+    fn loop_bound(&mut self, hi: Arg, end: Option<&str>, span: Span) -> Result<Arg, Error> {
+        let Some(end) = end else { return Ok(hi) };
+        self.emit("assign", vec![Arg::Local(end.to_owned()), hi], span)?;
+        Ok(Arg::Local(end.to_owned()))
     }
 
     /// The field a path names: `(kind, slot, range)`. The last part is the field name and its kind must end
@@ -3916,6 +4082,13 @@ impl<'a> Ctx<'a> {
             BinOp::Sub => "store_sub",
             BinOp::Mul => "store_mul",
             BinOp::Div => "store_div",
+            // The remainder of two UW numbers is taken on their thousandths as they are: 7.5 % 2 is
+            // 7500 % 2000 = 1500, i.e. 1.5, and whole numbers stay whole. The sign follows the left side
+            // (truncating, like the engine's `store_mod` and Rust's `%`).
+            BinOp::Rem => "store_mod",
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
+                return self.bit_op(op, left, right, span);
+            }
             BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
             | BinOp::Ge => return Err(self.error(span, "this operator has no value")),
         };
@@ -3927,7 +4100,7 @@ impl<'a> Ctx<'a> {
         if is_text_arg(&left) || is_text_arg(&right) {
             return Err(self.error(span, "a text is not a number: it cannot be added, taken away, multiplied or divided"));
         }
-        if name == "store_div" && matches!(right, Arg::Int(0)) {
+        if (name == "store_div" || name == "store_mod") && matches!(right, Arg::Int(0)) {
             return Err(self.error(span, "division by zero"));
         }
         if let (Arg::Int(left), Arg::Int(right)) = (&left, &right) {
@@ -3936,6 +4109,7 @@ impl<'a> Ctx<'a> {
                 "store_sub" => Some(left.wrapping_sub(*right)),
                 "store_mul" => Some(((*left as i128 * *right as i128) / 1000) as i64),
                 "store_div" => Some(((*left as i128 * 1000) / (*right as i128)) as i64),
+                "store_mod" => Some(left.wrapping_rem(*right)),
                 _ => None,
             };
             if let Some(folded) = folded {
@@ -3957,6 +4131,73 @@ impl<'a> Ctx<'a> {
             }
         }
         Ok(dest)
+    }
+
+    /// `&`, `|`, `^`, `<<`, `>>`: bit operations work on whole numbers (DIL_V1 §4.2: Raw). Both sides are cut to
+    /// whole numbers (toward zero, as `to_engine` does), combined with the kit's `store_and` / `store_or` /
+    /// `val_lshift` / `val_rshift`, and the result is a UW number again (×1000), so `(6 & 3) + 1` is 3. The kit
+    /// has no exclusive or: `a ^ b` is `(a | b) - (a & b)`. Two constants are folded here; a constant with a
+    /// fraction is an error.
+    fn bit_op(&mut self, op: BinOp, left: Arg, right: Arg, span: Span) -> Result<Arg, Error> {
+        if is_text_arg(&left) || is_text_arg(&right) {
+            return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+        }
+        let a = self.whole(left, span)?;
+        let b = self.whole(right, span)?;
+        let shift_ok = |n: i64| (0..63).contains(&n);
+        if let (Arg::Int(a), Arg::Int(b)) = (&a, &b) {
+            let (a, b) = (*a, *b);
+            let value = match op {
+                BinOp::BitAnd => a & b,
+                BinOp::BitOr => a | b,
+                BinOp::BitXor => a ^ b,
+                BinOp::Shl | BinOp::Shr if !shift_ok(b) => {
+                    return Err(self.error(span, &format!("a shift moves 0 to 62 places, not {b}")));
+                }
+                BinOp::Shl => a.checked_shl(b as u32).unwrap_or(0),
+                _ => a >> b,
+            };
+            return value
+                .checked_mul(1000)
+                .map(Arg::Int)
+                .ok_or_else(|| self.error(span, "this number is too large for the engine"));
+        }
+        if let (BinOp::Shl | BinOp::Shr, Arg::Int(b)) = (op, &b) {
+            if !shift_ok(*b) {
+                return Err(self.error(span, &format!("a shift moves 0 to 62 places, not {b}")));
+            }
+        }
+        let dest = self.temp();
+        match op {
+            BinOp::BitAnd => self.emit("store_and", vec![dest.clone(), a, b], span)?,
+            BinOp::BitOr => self.emit("store_or", vec![dest.clone(), a, b], span)?,
+            BinOp::BitXor => {
+                let both = self.temp();
+                self.emit("store_and", vec![both.clone(), a.clone(), b.clone()], span)?;
+                self.emit("store_or", vec![dest.clone(), a, b], span)?;
+                self.emit("val_sub", vec![dest.clone(), both], span)?;
+            }
+            _ => {
+                let shift = if op == BinOp::Shl { "val_lshift" } else { "val_rshift" };
+                self.emit("assign", vec![dest.clone(), a], span)?;
+                self.emit(shift, vec![dest.clone(), b], span)?;
+            }
+        }
+        self.emit("val_mul", vec![dest.clone(), Arg::Int(1000)], span)?;
+        Ok(dest)
+    }
+
+    /// A UW number (thousandths) as the whole number a bit operation takes; a constant with a fraction is an error.
+    fn whole(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
+        if let Arg::Int(milli) = value {
+            if milli % 1000 != 0 {
+                return Err(self.error(
+                    span,
+                    &format!("bit operations take whole numbers, not {}", milli as f64 / 1000.0),
+                ));
+            }
+        }
+        self.to_engine(value, span)
     }
 
     /// A condition as a value: 1 when it holds, 0 when it does not.
@@ -4115,7 +4356,8 @@ impl<'a> Ctx<'a> {
                 BinOp::Le => self.compare("le", left, right, *span),
                 BinOp::Gt => self.compare("gt", left, right, *span),
                 BinOp::Ge => self.compare("ge", left, right, *span),
-                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => self.cond_of_value(e),
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr
+                | BinOp::BitXor | BinOp::Shl | BinOp::Shr => self.cond_of_value(e),
             },
             Expr::Unary { not: true, expr, span, .. } => self.cond_not(expr, *span),
             Expr::Call(call) => {
@@ -4656,7 +4898,37 @@ const RET_FLAG: &str = ":_uw_ret";
 fn stmt_returns_inside(stmt: &Stmt) -> bool {
     match stmt {
         Stmt::If { then, otherwise, .. } => block_returns(then) || otherwise.as_ref().is_some_and(block_returns),
-        Stmt::For { body, .. } => block_returns(body),
+        Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns(body),
+        _ => false,
+    }
+}
+
+/// The locals of one loop with `break`/`continue` (see `LoopCtx`).
+struct LoopNames {
+    skip: String,
+    brk: String,
+    end: String,
+    counter: String,
+}
+
+/// True when a `break` (`breaks_only`) or a `break`/`continue` of the loop whose body this is sits in `body`:
+/// in its `if`s, not in a loop inside it (that one's own) nor in an `after` (an error there).
+fn block_jumps(body: &Block, breaks_only: bool) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::Break { .. } => true,
+        Stmt::Continue { .. } => !breaks_only,
+        Stmt::If { then, otherwise, .. } => {
+            block_jumps(then, breaks_only) || otherwise.as_ref().is_some_and(|b| block_jumps(b, breaks_only))
+        }
+        _ => false,
+    })
+}
+
+/// True when a `break`/`continue` sits inside this statement's own `if` blocks, so the statements after it in
+/// the turn must check the loop's stop flag.
+fn stmt_jumps_inside(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::If { then, otherwise, .. } => block_jumps(then, false) || otherwise.as_ref().is_some_and(|b| block_jumps(b, false)),
         _ => false,
     }
 }
@@ -4668,7 +4940,12 @@ fn block_returns(body: &Block) -> bool {
 
 fn stmt_span(stmt: &Stmt) -> Span {
     match stmt {
-        Stmt::If { span, .. } | Stmt::For { span, .. } | Stmt::Return { span, .. } => *span,
+        Stmt::If { span, .. }
+        | Stmt::For { span, .. }
+        | Stmt::While { span, .. }
+        | Stmt::Break { span }
+        | Stmt::Continue { span }
+        | Stmt::Return { span, .. } => *span,
         _ => Span::default(),
     }
 }
@@ -4680,7 +4957,7 @@ fn block_returns_value(body: &Block) -> bool {
         Stmt::If { then, otherwise, .. } => {
             block_returns_value(then) || otherwise.as_ref().is_some_and(block_returns_value)
         }
-        Stmt::For { body, .. } => block_returns_value(body),
+        Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns_value(body),
         _ => false,
     })
 }
@@ -4699,6 +4976,10 @@ fn block_is_pure(body: &Block) -> bool {
         Stmt::For { iter, filter, body, .. } => {
             !expr_has_call(iter) && filter.as_ref().is_none_or(|f| !expr_has_call(f)) && block_is_pure(body)
         }
+        Stmt::While { cond, max, body, .. } => {
+            !expr_has_call(cond) && max.as_ref().is_none_or(|m| !expr_has_call(m)) && block_is_pure(body)
+        }
+        Stmt::Break { .. } | Stmt::Continue { .. } => true,
         _ => false,
     })
 }

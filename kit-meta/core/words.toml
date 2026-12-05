@@ -109,6 +109,21 @@ role = "control"
 status = "core"
 
 [[word]]
+name = "break"
+role = "control"
+status = "core"
+
+[[word]]
+name = "continue"
+role = "control"
+status = "core"
+
+[[word]]
+name = "max"
+role = "clause"
+status = "core"
+
+[[word]]
 name = "and"
 role = "expr"
 status = "core"

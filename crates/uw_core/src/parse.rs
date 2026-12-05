@@ -70,6 +70,12 @@ fn describe(tok: &Tok) -> String {
         Tok::Star => "'*'".into(),
         Tok::Slash => "'/'".into(),
         Tok::Pipe => "'|'".into(),
+        Tok::PercentAssign => "'%='".into(),
+        Tok::Rem => "'%'".into(),
+        Tok::Amp => "'&'".into(),
+        Tok::Caret => "'^'".into(),
+        Tok::Shl => "'<<'".into(),
+        Tok::Shr => "'>>'".into(),
         Tok::Newline => "the end of the line".into(),
         Tok::Eof => "the end of the file".into(),
     }
@@ -120,6 +126,7 @@ impl<'a> Parser<'a> {
                     | Tok::MinusAssign
                     | Tok::StarAssign
                     | Tok::SlashAssign
+                    | Tok::PercentAssign
                     | Tok::LParen
                     | Tok::Dot
             )
@@ -692,6 +699,15 @@ impl<'a> Parser<'a> {
                     return Ok(Stmt::Cancel { name, span });
                 }
                 "for" => return self.for_stmt(),
+                "while" => return self.while_stmt(),
+                // `break` / `continue` end a turn of the loop around them; a variable may still be called so.
+                "break" | "continue" if !self.next_is_place_op() => {
+                    let span = self.bump().span;
+                    if word == "break" {
+                        return Ok(Stmt::Break { span });
+                    }
+                    return Ok(Stmt::Continue { span });
+                }
                 "return" => {
                     let start = self.bump().span;
                     // `return` takes a value only on its own line: the next line starts a new statement.
@@ -729,6 +745,7 @@ impl<'a> Parser<'a> {
             Tok::MinusAssign => Some(AssignOp::Sub),
             Tok::StarAssign => Some(AssignOp::Mul),
             Tok::SlashAssign => Some(AssignOp::Div),
+            Tok::PercentAssign => Some(AssignOp::Rem),
             _ => None,
         };
         if let Some(op) = op {
@@ -801,6 +818,22 @@ impl<'a> Parser<'a> {
         Ok(Stmt::For { var, iter, filter, body, span: join(start, end) })
     }
 
+    /// `while <cond> (max <count>)? { … }` inside a block: a loop that runs while the condition holds, at most
+    /// `max` turns (DIL_V1 §6).
+    fn while_stmt(&mut self) -> Result<Stmt, ()> {
+        let start = self.bump().span;
+        let cond = self.expr()?;
+        let max = if self.at_word("max") {
+            self.bump();
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        let body = self.block()?;
+        let end = body.last().map(stmt_span).unwrap_or(cond.span());
+        Ok(Stmt::While { cond, max, body, span: join(start, end) })
+    }
+
     // ------------------------------------------------------------ expressions
 
     fn expr(&mut self) -> Result<Expr, ()> {
@@ -839,16 +872,35 @@ impl<'a> Parser<'a> {
         self.cmp_expr()
     }
 
+    /// One comparison at most (DIL_V1 §3 `cmp_expr`): `a < b < c` is an error, not `(a < b) < c`.
     fn cmp_expr(&mut self) -> Result<Expr, ()> {
+        let left = self.bit_expr()?;
+        let Some(op) = cmp_op(&self.peek().tok) else { return Ok(left) };
+        self.bump();
+        self.skip_newlines();
+        let right = self.bit_expr()?;
+        if cmp_op(&self.peek().tok).is_some() {
+            let span = self.peek().span;
+            self.error(
+                span,
+                "comparisons do not chain: `a < b < c` would compare the yes/no of `a < b` with `c`
+write `a < b and b < c`",
+            );
+            return Err(());
+        }
+        Ok(binary(op, left, right))
+    }
+
+    /// `&`, `|`, `^`, `<<`, `>>` on whole numbers, all one level between comparison and `+`/`-` (DIL_V1 §3).
+    fn bit_expr(&mut self) -> Result<Expr, ()> {
         let mut left = self.add_expr()?;
         loop {
             let op = match self.peek().tok {
-                Tok::EqEq => BinOp::Eq,
-                Tok::NotEq => BinOp::Ne,
-                Tok::Lt => BinOp::Lt,
-                Tok::Le => BinOp::Le,
-                Tok::Gt => BinOp::Gt,
-                Tok::Ge => BinOp::Ge,
+                Tok::Amp => BinOp::BitAnd,
+                Tok::Pipe => BinOp::BitOr,
+                Tok::Caret => BinOp::BitXor,
+                Tok::Shl => BinOp::Shl,
+                Tok::Shr => BinOp::Shr,
                 _ => return Ok(left),
             };
             self.bump();
@@ -879,6 +931,7 @@ impl<'a> Parser<'a> {
             let op = match self.peek().tok {
                 Tok::Star => BinOp::Mul,
                 Tok::Slash => BinOp::Div,
+                Tok::Rem => BinOp::Rem,
                 _ => return Ok(left),
             };
             self.bump();
@@ -1144,6 +1197,18 @@ fn matching_brace(text: &str, open: usize) -> Option<usize> {
     None
 }
 
+fn cmp_op(tok: &Tok) -> Option<BinOp> {
+    Some(match tok {
+        Tok::EqEq => BinOp::Eq,
+        Tok::NotEq => BinOp::Ne,
+        Tok::Lt => BinOp::Lt,
+        Tok::Le => BinOp::Le,
+        Tok::Gt => BinOp::Gt,
+        Tok::Ge => BinOp::Ge,
+        _ => return None,
+    })
+}
+
 fn stmt_span(stmt: &Stmt) -> Span {
     match stmt {
         Stmt::Let { span, .. }
@@ -1151,6 +1216,9 @@ fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::SetIndex { span, .. }
         | Stmt::If { span, .. }
         | Stmt::For { span, .. }
+        | Stmt::While { span, .. }
+        | Stmt::Break { span }
+        | Stmt::Continue { span }
         | Stmt::Return { span, .. }
         | Stmt::After { span, .. }
         | Stmt::Cancel { span, .. } => *span,

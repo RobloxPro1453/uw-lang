@@ -125,6 +125,8 @@ pub enum AssignOp {
     Sub,
     Mul,
     Div,
+    /// `%=`: the remainder.
+    Rem,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +141,12 @@ pub enum Stmt {
     /// `for x in <what> (where <cond>)? { … }`. `<what>` is a range (`0..10`, kept as a two-item tuple) or a kind
     /// (`agent`, `troop`, `prop_instance(scene_prop.x)`): every object of that kind.
     For { var: Ident, iter: Expr, filter: Option<Expr>, body: Block, span: Span },
+    /// `while <cond> (max <count>)? { … }` inside a block: a loop of at most `max` turns (a default cap without it).
+    While { cond: Expr, max: Option<Expr>, body: Block, span: Span },
+    /// `break`: leaves the innermost `for`/`while`.
+    Break { span: Span },
+    /// `continue`: ends this turn of the innermost `for`/`while`.
+    Continue { span: Span },
     Return { value: Option<Expr>, span: Span },
     /// `after <duration> (as NAME)? { … }`: runs the block once, that long from now.
     After { delay: Expr, name: Option<Ident>, body: Block, span: Span },
@@ -236,6 +244,14 @@ pub enum BinOp {
     Sub,
     Mul,
     Div,
+    /// `%`: the remainder, on UW numbers as they are (`7.5 % 2` is 1.5).
+    Rem,
+    /// `&`, `|`, `^`, `<<`, `>>`: bit operations on whole numbers (a fraction is cut off first).
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
 }
 
 #[derive(Debug, Clone, PartialEq)]
