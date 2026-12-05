@@ -143,8 +143,10 @@ impl Ctx<'_> {
         if self.local_kind(name).as_deref() != Some(TUPLE_KIND) {
             return None;
         }
+        // only the scope that declares this `t`: an inner `let t = …` never borrows values of an outer `t`
+        let scope = self.locals.iter().rev().find(|scope| scope.contains_key(name))?;
         let mut elements = Vec::new();
-        while let Some(local) = self.locals.iter().rev().find_map(|scope| scope.get(&format!("{name}.{}", elements.len()))) {
+        while let Some(local) = scope.get(&format!("{name}.{}", elements.len())) {
             elements.push(local.clone());
         }
         Some(elements)
@@ -464,6 +466,13 @@ impl Ctx<'_> {
     /// `let t = f()`: the tuple kept whole, its values in `t.0`, `t.1`, ….
     pub(super) fn let_tuple_local(&mut self, name: &Ident, value: &Expr, span: Span) -> Result<(), Error> {
         let parts = self.tuple_parts(value, span)?;
+        // fresh holders per `let`, so an inner `let t = …` never overwrites an outer `t`'s values
+        let Arg::Local(base) = self.temp() else { unreachable!("temp gives a local") };
+        // a shorter redeclaration in the same scope must not keep the old `t.2`
+        if let Some(scope) = self.locals.last_mut() {
+            let stale = format!("{}.", name.text);
+            scope.retain(|key, _| !key.starts_with(&stale));
+        }
         self.declare_local(&name.text, &format!(":{}", name.text), Some(TUPLE_KIND.to_owned()));
         for (index, (holder, kind)) in parts.into_iter().enumerate() {
             let element = format!("{}.{index}", name.text);
@@ -474,7 +483,7 @@ impl Ctx<'_> {
                 self.declare_local(&element, &reg, kind);
                 continue;
             }
-            let local = format!(":_uwt_{}_{index}", name.text);
+            let local = format!("{base}_{}_{index}", name.text);
             self.emit("assign", vec![Arg::Local(local.clone()), holder], span)?;
             self.declare_local(&element, &local, kind);
         }

@@ -45,6 +45,14 @@ Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **ye
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
+### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-05, B2.7/B3 birleştirmesi; oyunda denenecek bir şey yok)
+
+Düzeltilenler: `sum - 1` artık çıkarma; iç içe `let t` dış `t`'yi ezmiyor; `while` içindeki `return (a, b)`. Kalanlar (kenar durum ya da eskiden beri var):
+- `for i` sayacı `:i_n` adını alıyor; modcu `i_n` adlı bir değişken de yazarsa ikisi çakışır (eskiden beri, B3 öncesi).
+- Demet döndüren bir fonksiyonun her yolu demet döndürmeli denetimi yok (tek değerli fonksiyonlarda da yok); `return (troop, 2)` türleri bildirilen türle karşılaştırılmıyor.
+- Bit işlemleri ve `+ - * /`: sol taraf, sağ taraftaki bir fonksiyon çağrısı onu değiştirirse yeni değeri okur (eskiden beri, tüm aritmetikte).
+- `count i in 0..3 << 1`, `sum (i+1) * 2 for …`, `50% for`, `while count max …` gibi ayrıştırma kenarları; `<<` taşma denetimi; doğru/yanlış değerin `sum`'a girmesi; kit'in konum sonucu bulunamazsa tanımsız kalması.
+
 ### Free Company: 2. turun bulguları (30 Kasım gece; #1–#7 2026-12-02'de düzeltildi, 3. turda denenecek)
 
 Çalışanlar: Praven'deki masa çıktı; sol üstteki bölük yazısı ve çubuklar artık temiz; merkez ekran ve sayfalar parşömen.

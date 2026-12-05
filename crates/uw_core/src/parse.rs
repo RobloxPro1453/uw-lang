@@ -1079,7 +1079,8 @@ write `a < b and b < c`",
             Tok::Num(_) | Tok::Percent(_) | Tok::Rate { .. } | Tok::Duration { .. } | Tok::Color(_) | Tok::Str { .. } => {
                 kind.takes_value()
             }
-            Tok::Minus => kind.takes_value(),
+            // `sum -i for i in …` folds; `sum - 1` is a name minus one (no `for` on the line)
+            Tok::Minus => kind.takes_value() && self.for_later_on_line(self.pos + 1),
             Tok::LParen => kind.takes_value() && self.paren_then_for(self.pos + 1),
             _ => false,
         };
@@ -1091,6 +1092,18 @@ write `a < b and b < c`",
         }
         // `count a in …`: a name, then `in` (or a word that is clearly not an operator, reported below)
         matches!(&next.tok, Tok::Word(_))
+    }
+
+    /// True when a `for` comes after `from`, before the line ends or a block opens or closes.
+    fn for_later_on_line(&self, from: usize) -> bool {
+        for t in self.toks.iter().skip(from) {
+            match &t.tok {
+                Tok::Word(w) if w == "for" => return true,
+                Tok::Newline | Tok::LBrace | Tok::RBrace | Tok::Eof => return false,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// True when the `(` at `open` closes and the next token is `for` (`max (a + b) for i in …`).

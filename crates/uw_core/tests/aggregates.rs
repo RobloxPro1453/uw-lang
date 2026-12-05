@@ -284,6 +284,14 @@ fn the_words_stay_names_where_no_aggregate_can_start() {
     lower_ok(&[("agg", src)]);
 }
 
+#[test]
+fn a_name_minus_a_number_is_not_an_aggregate() {
+    // `sum - 1` with a variable called `sum` is subtraction; `sum -i for …` still folds
+    let src = "fn f() {\n  let sum = 5\n  return sum - 1\n}\n";
+    assert_eq!(run_fn(src, "f").0, 4000);
+    assert_eq!(value_of("sum -i for i in 0..3"), -3000);
+}
+
 fn parse_error(src: &str) -> String {
     let errors = parse("agg", "features/agg.uw", src).expect_err("a parse error");
     errors.into_iter().map(|e| e.message).collect::<Vec<_>>().join(" | ")

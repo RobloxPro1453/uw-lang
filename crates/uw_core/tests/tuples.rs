@@ -47,6 +47,31 @@ fn a_function_returns_two_values_in_the_compilers_own_registers() {
 }
 
 #[test]
+fn an_inner_tuple_never_borrows_or_overwrites_an_outer_one() {
+    let three = "fn three() {\n  return (1, 2, 3)\n}\n";
+    // inner `t` has two values: `t.2` must not reach the outer `t`'s third value
+    let src = format!("var total = 0\n{three}fn two() {{\n  return (4, 5)\n}}\nfn use() {{\n  let t = three()\n  if total > 0 {{\n    let t = two()\n    total = t.2\n  }}\n}}\n");
+    let msg = lower_err(&[("s", &src)]);
+    assert!(msg.contains("holds 2 values"), "{msg}");
+    // inner `t` gets holders of its own, so the outer `t.0` still reads the outer value
+    let src = format!("var total = 0\n{three}fn use() {{\n  let t = three()\n  if total > 0 {{\n    let t = three()\n    t.0 = 9\n  }}\n  total = t.0\n}}\n");
+    let lowered = lower_ok(&[("s", &src)]);
+    let used = script(&lowered, "use");
+    let holders: std::collections::BTreeSet<&String> = used
+        .iter()
+        .flat_map(|op| op.args.iter())
+        .filter_map(|arg| match arg {
+            Arg::Local(n) if n.starts_with(":_uw") && n.ends_with("_t_0") => Some(n),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(holders.len(), 2, "outer and inner `t.0` live in two places: {used:?}");
+    let write = used.iter().find(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(9000))).expect("t.0 = 9");
+    let last_read = used.iter().rev().find(|op| op.args.iter().skip(1).any(|a| matches!(a, Arg::Local(n) if holders.contains(n)))).expect("total = t.0 reads a holder");
+    assert!(!last_read.args[1..].contains(&write.args[0]), "the outer t.0 is not the inner one: {used:?}");
+}
+
+#[test]
 fn a_tuple_returned_inside_a_while_is_still_a_tuple() {
     let src = "var total = 0\nfn g(n) {\n  while true max 1 {\n    return (n, 2)\n  }\n}\nfn use() {\n  let (a, b) = g(3)\n  total = a + b\n}\n";
     let lowered = lower_ok(&[("s", src)]);
@@ -72,9 +97,11 @@ fn unpacking_swaps_without_reading_a_value_it_just_wrote() {
 fn a_tuple_kept_whole_is_read_with_dot_number() {
     let lowered = lower_ok(&[("s", &format!("{SPLIT}fn use() {{\n  let t = split(8)\n  total = t.1\n  t.0 = 4\n  total += t.0\n}}\n"))]);
     let used = script(&lowered, "use");
-    let reads_second = used.iter().any(|op| op.args.contains(&local(":_uwt_t_1")));
+    let holder = |suffix: &str| used.iter().flat_map(|op| op.args.iter()).find_map(|arg| match arg { Arg::Local(n) if n.starts_with(":_uw") && n.ends_with(suffix) => Some(arg.clone()), _ => None });
+    let second = holder("_t_1").expect("t.1 has a holder of its own");
+    let reads_second = used.iter().any(|op| op.args.contains(&second));
     assert!(reads_second, "`t.1` reads the second value: {used:?}");
-    let writes_first = used.iter().any(|op| op.name == "assign" && op.args == vec![local(":_uwt_t_0"), Arg::Int(4000)]);
+    let writes_first = used.iter().any(|op| op.name == "assign" && Some(&op.args[0]) == holder("_t_0").as_ref() && op.args.get(1) == Some(&Arg::Int(4000)));
     assert!(writes_first, "`t.0 = 4` writes the first value: {used:?}");
 }
 
