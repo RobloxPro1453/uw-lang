@@ -818,7 +818,10 @@ impl Ctx<'_> {
         let was = std::mem::replace(&mut self.continuous, false);
         let depth = std::mem::replace(&mut self.stmts_depth, 0); // its own outermost block (early `return`)
         let loops = std::mem::take(&mut self.loops); // a `break` here cannot leave a loop it runs after
+        let calls = self.text_clobbers;
         let result = self.block(body);
+        // the block runs later: its calls do not run between this point and the next statement
+        self.text_clobbers = calls;
         self.texts_out_of_reach = reach;
         self.loops = loops;
         self.stmts_depth = depth;

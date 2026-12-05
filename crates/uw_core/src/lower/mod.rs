@@ -764,7 +764,7 @@ pub struct Ctx<'a> {
     text_clobbers: usize,
     /// For each string register a live `let` text holds: (the `text_clobbers` when it was written, the
     /// declaration's serial number).
-    text_born: BTreeMap<String, (usize, usize)>,
+    text_born: BTreeMap<String, (usize, usize, usize)>,
     /// `let` texts declared so far (a loop knows which texts were made before it).
     text_serial: usize,
     /// Every read of a `let` text: (register, its serial, where, its name), for the loop check (B2.1).

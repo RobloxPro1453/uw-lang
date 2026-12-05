@@ -59,7 +59,7 @@ impl Ctx<'_> {
     pub(super) fn bind_text(&mut self, name: &str, reg: &str) {
         let serial = self.text_serial;
         self.text_serial += 1;
-        self.text_born.insert(reg.to_owned(), (self.text_clobbers, serial));
+        self.text_born.insert(reg.to_owned(), (self.text_clobbers, serial, self.stmts_depth));
         self.declare_local(name, reg, Some(TEXT_KIND.to_owned()));
     }
 
@@ -117,8 +117,13 @@ impl Ctx<'_> {
             }
             _ => return Err(self.error(span, "a text only takes `=` and `+=` (add text at its end)")),
         }
-        let serial = self.text_born.get(&reg).map_or(0, |(_, serial)| *serial);
-        self.text_born.insert(reg, (self.text_clobbers, serial));
+        // written again in its own block: it holds its words from here on. Written inside a nested block
+        // (`if c { t = "x" }`), another path may have skipped that write after a call, so it stays as it was.
+        if let Some((born, _, depth)) = self.text_born.get_mut(&reg) {
+            if self.stmts_depth <= *depth {
+                *born = self.text_clobbers;
+            }
+        }
         Ok(())
     }
 

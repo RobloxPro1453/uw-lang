@@ -386,7 +386,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return Ok(None);
         }
         let Some(reg) = self.local(name) else { return Ok(None) };
-        let (born, serial) = self.text_born.get(&reg).copied().unwrap_or((self.text_clobbers, 0));
+        let (born, serial, _) = self.text_born.get(&reg).copied().unwrap_or((self.text_clobbers, 0, 0));
         if born != self.text_clobbers {
             return Err(self.error(
                 span,
@@ -744,7 +744,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 TextPart::Expr(expr) => {
                     let calls = self.text_clobbers;
                     let value = self.expr(expr)?;
-                    if self.str_pins.len() > pins && self.text_clobbers != calls {
+                    if (self.str_pins.len() > pins || regs > 0) && self.text_clobbers != calls {
                         // the call ran other UW code that reused the registers this text already reads
                         return Err(self.error(
                             expr.span(),

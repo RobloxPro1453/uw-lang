@@ -105,6 +105,40 @@ fn a_text_does_not_outlive_a_call_or_reach_a_later_block() {
 }
 
 #[test]
+fn a_call_on_one_path_or_in_a_while_loop_is_seen() {
+    // a write in the other branch does not make the text whole again after the call
+    let err = lower_err(&[(
+        "a",
+        "var c = 1\nfn f() {\n}\nfn show() {\n  let t = \"A\"\n  if c > 0 {\n    f()\n  } else {\n    t = \"B\"\n  }\n  display.message(t)\n}\n",
+    )]);
+    assert!(err.contains("made before a function call"), "{err}");
+    let err = lower_err(&[(
+        "a",
+        "fn f() {\n}\nfn show() {\n  let t = \"A\"\n  while t != \"\" max 3 {\n    f()\n  }\n}\n",
+    )]);
+    assert!(err.contains("made before this loop"), "{err}");
+    // a number shown before a call in the same text
+    let err = lower_err(&[(
+        "a",
+        "var n = 1\nfn name() -> text {\n  return \"N\"\n}\nfn show() {\n  display.message(\"{n} {name()}\")\n}\n",
+    )]);
+    assert!(err.contains("calls a function after an earlier"), "{err}");
+}
+
+#[test]
+fn a_text_variable_grows_with_its_own_registers_even_when_lets_hold_most() {
+    let lowered = lower_ok(&[(
+        "a",
+        "var title: text = \"T\"\nfn show() {\n  let a = \"1\"\n  let b = \"2\"\n  let c = \"3\"\n  title += \"!\"\n  display.message(\"{a}{b}{c}\")\n}\n",
+    )]);
+    let ops = script(&lowered, "show");
+    let joined = ops.iter().rev().find(|op| op.name == "str_store_string" && matches!(&op.args[1], Arg::Text(t) if t.matches('{').count() == 2)).unwrap();
+    let Arg::Text(text) = &joined.args[1] else { unreachable!() };
+    let Arg::Name(dest) = &joined.args[0] else { unreachable!() };
+    assert!(!text.contains(&format!("{{{dest}}}{{{dest}}}")), "old words and piece in different registers: {:?}", names_of(ops));
+}
+
+#[test]
 fn too_many_live_texts_is_an_error() {
     let err = lower_err(&[(
         "a",

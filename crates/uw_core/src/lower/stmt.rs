@@ -10,10 +10,24 @@ impl Ctx<'_> {
             AssignOp::Set => self.text_reg(value, span)?,
             AssignOp::Add => {
                 let Arg::Name(piece) = self.text_reg(value, span)? else { unreachable!("text_reg gives a register") };
-                let old = self.str_reg(span)?;
-                self.troop_name_steps(troop, old.clone(), false, span)?;
+                // the piece and the old words stay pinned so neither is handed out again for the joined text
+                let pins = self.str_pins.len();
+                self.str_pins.push(piece.clone());
+                let old = self.str_reg(span);
+                let old = old.and_then(|old| {
+                    let Arg::Name(name) = &old else { unreachable!("str_reg gives a register") };
+                    self.str_pins.push(name.clone());
+                    Ok(old)
+                });
+                let joined = old.and_then(|old| {
+                    self.troop_name_steps(troop, old.clone(), false, span)?;
+                    // with no register left the joined text goes back into the piece's own: the engine reads both first
+                    let joined = self.str_reg(span).unwrap_or_else(|_| Arg::Name(piece.clone()));
+                    Ok((old, joined))
+                });
+                self.str_pins.truncate(pins);
+                let (old, joined) = joined?;
                 let Arg::Name(old_name) = &old else { unreachable!("str_reg gives a register") };
-                let joined = self.str_reg(span)?;
                 let text = format!("@{{{old_name}}}{{{piece}}}");
                 self.emit("str_store_string", vec![joined.clone(), Arg::Text(text)], span)?;
                 joined
@@ -395,11 +409,13 @@ impl Ctx<'_> {
         self.emit("assign", vec![Arg::Local(end.clone()), cap], span)?;
         self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), Arg::Local(end.clone())], span)?;
         let mut result = Ok(());
+        let mut text_snap = None;
         if block_returns(body) {
             // after a `return` in an earlier turn, the remaining turns do nothing
             result = self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], span);
         }
         if result.is_ok() {
+            text_snap = Some((self.text_serial, self.text_reads.len(), self.text_clobbers));
             result = self.while_check(cond, &end, span);
         }
         if result.is_ok() {
@@ -409,6 +425,10 @@ impl Ctx<'_> {
             self.locals.pop();
         }
         self.emit("try_end", Vec::new(), span)?;
+        if let (Ok(()), Some((serial, reads, calls))) = (&result, text_snap) {
+            // the condition runs again after the body: a call in the body reaches the texts it reads
+            return self.text_loop_check(serial, reads, calls);
+        }
         result
     }
 
