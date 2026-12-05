@@ -1,0 +1,87 @@
+OK
+
+== script_append game_start
+  assign $uw_time_every_clocks_n, 0
+
+== script uw_game_clock
+  store_current_hours :uw_now
+  try_begin
+    eq $uw_time_every_clocks_every0, 0
+    store_add $uw_time_every_clocks_every0, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_time_every_clocks_every0
+    store_add $uw_time_every_clocks_every0, :uw_now, 6
+    val_add $uw_time_every_clocks_n, 1000
+  try_end
+  try_begin
+    eq $uw_time_every_clocks_every1, 0
+    store_add $uw_time_every_clocks_every1, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_time_every_clocks_every1
+    store_add $uw_time_every_clocks_every1, :uw_now, 24
+    val_add $uw_time_every_clocks_n, 2000
+  try_end
+  try_begin
+    eq $uw_time_every_clocks_every2, 0
+    store_add $uw_time_every_clocks_every2, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_time_every_clocks_every2
+    store_add $uw_time_every_clocks_every2, :uw_now, 168
+    assign $uw_time_every_clocks_n, 0
+  try_end
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    eq $uw_time_every_clocks_every3, 0
+    store_add $uw_time_every_clocks_every3, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_time_every_clocks_every3
+    store_add $uw_time_every_clocks_every3, $uw_clock_ms, 500
+    val_sub $uw_time_every_clocks_n, 1000
+  try_end
+  try_begin
+    val_add $uw_time_every_clocks_n, 1000
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 1)
+  call_script script_uw_game_clock
+
+== scheduled time_every_clocks:2 Game every 6 hours
+  kind Every { period: 6 } phase 0 ops 9
+
+== scheduled time_every_clocks:5 Game every 1 days
+  kind Every { period: 24 } phase 0 ops 9
+
+== scheduled time_every_clocks:8 Game every 1 weeks
+  kind Every { period: 168 } phase 0 ops 9
+
+== scheduled time_every_clocks:14 Mission every 0.5 seconds
+  kind Every { period: 500 } phase 0 ops 9
+
+== scheduled time_every_clocks:11 Mission while in mission
+  kind Continuous phase 0 ops 3

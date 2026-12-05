@@ -1,0 +1,33 @@
+OK
+
+== script uw_friend_is_lord
+  store_script_param :t, 1
+  assign :_uw0, 0
+  try_begin
+    troop_get_slot :_uw1, :t, slot_troop_occupation
+    eq :_uw1, slto_kingdom_hero
+    assign :_uw0, 1000
+  try_end
+  assign reg0, :_uw0
+
+== script uw_friend_relation
+  store_script_param :t, 1
+  troop_get_slot :_uw2, :t, slot_troop_player_relation
+  store_mul :_uw3, :_uw2, 1000
+  assign reg0, :_uw3
+
+== dialog 0 npc start -> lord_pretalk "Ah, {s27}, my friend! It is good to see you." (friend:13)
+  condition:
+    call_script script_uw_friend_is_lord, $g_talk_troop
+    assign :_uw4, reg0
+    eq :_uw4, 1000
+    call_script script_uw_friend_relation, $g_talk_troop
+    assign :_uw5, reg0
+    gt :_uw5, 10000
+    str_store_troop_name s27, trp_player
+  consequence:
+    (none)
+
+== script_origins
+  uw_friend_is_lord features/friend.uw:5 [store_script_param:5 assign:6 try_begin:6 troop_get_slot:6 eq:6 assign:6 try_end:6 assign:6]
+  uw_friend_relation features/friend.uw:9 [store_script_param:9 troop_get_slot:10 store_mul:10 assign:10]

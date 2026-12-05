@@ -1,0 +1,8 @@
+fn first_big() {
+  for i in 0..10 {
+    if i > 3 {
+      return i
+    }
+  }
+  return 0
+}

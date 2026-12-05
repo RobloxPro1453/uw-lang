@@ -1,0 +1,3 @@
+fn f() {
+  display.message("{count a in agent where a.is_alive} alive")
+}

@@ -1,0 +1,17 @@
+OK
+
+== script uw_global_kit_vars_mark
+  store_script_param :v, 1
+  assign :_uw0, 1000
+  troop_set_slot :v, 3, :_uw0
+
+== script uw_global_kit_vars_f
+  call_script script_uw_global_kit_vars_mark, $current_town
+  try_begin
+    eq $g_cheat_mode, 1
+    assign $g_cheat_mode, 0
+  try_end
+
+== script_origins
+  uw_global_kit_vars_mark features/global_kit_vars.uw:2 [store_script_param:2 assign:3 troop_set_slot:3]
+  uw_global_kit_vars_f features/global_kit_vars.uw:5 [call_script:6 try_begin:7 eq:7 assign:8 try_end:7]

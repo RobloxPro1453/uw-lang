@@ -1,0 +1,35 @@
+//== feature camp
+// features/camp.uw — the camp exam: on the map press Camp, pick "Set up a camp here", rest until morning.
+// No camp word in the language: a menu of our own, one option added to the kit's camp menu, the kit's rest.
+var nights = 0
+
+menu campsite {
+    text = "You pitch your tents beside the road. Rests taken in this camp: {nights}."
+    option rest "Rest until morning (8 hours)" {
+        nights += 1
+        global.g_player_icon_state = pis.camping   // the kit's map icon state: the map shows the camp icon
+        global.g_camp_mode = 1                     // the kit puts the icon back to normal when the rest ends
+        global.auto_menu = campsite                // the kit opens this menu when the rest stops (a click on the map)
+        game.rest_interactive(8, 5, 1)   // the kit's rest_for_hours_interactive: 8 hours, 5x speed, can be attacked
+        screen.return()
+    }
+    option leave "Break camp" {
+        global.g_player_icon_state = pis.normal
+        screen.return()
+    }
+}
+
+extend menu.camp {
+    option look_like_town "Test: show my party as a town on the map" {
+        party.main_party.icon = map_icon.town        // the kit's party_set_icon
+        screen.return()
+    }
+    option look_normal "Test: show my party normally again" {
+        global.g_player_party_icon = -1              // the kit's frame trigger then puts the usual icon back
+        screen.return()
+    }
+    option set_up_camp "Set up a camp here" {
+        global.g_player_icon_state = pis.camping
+        campsite.jump()
+    }
+}

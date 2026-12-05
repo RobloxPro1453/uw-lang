@@ -1,0 +1,14 @@
+OK
+
+== script uw_kind_troop_table_loop_heroes
+  assign :g, 0
+  try_for_range :t, 0, 1
+    troop_is_hero :t
+    store_troop_gold :_uw0, :t
+    val_mul :_uw0, 1000
+    val_add :g, :_uw0
+  try_end
+  assign reg0, :g
+
+== script_origins
+  uw_kind_troop_table_loop_heroes features/kind_troop_table_loop.uw:1 [assign:2 try_for_range:3 troop_is_hero:3 store_troop_gold:4 val_mul:4 val_add:4 try_end:3 assign:6]

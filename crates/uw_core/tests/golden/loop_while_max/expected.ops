@@ -1,0 +1,28 @@
+OK
+
+== script uw_loop_while_max_f
+  assign :n, 0
+  assign :_uw_loop0_end, 50
+  try_for_range :_uw_loop0_n, 0, :_uw_loop0_end
+    try_begin
+      lt :n, 100000
+    else_try
+      assign :_uw_loop0_end, 0
+    try_end
+    gt :_uw_loop0_end, 0
+    val_add :n, 1000
+  try_end
+  assign :_uw_loop1_end, 10000
+  try_for_range :_uw_loop1_n, 0, :_uw_loop1_end
+    try_begin
+      neq 1, 0
+    else_try
+      assign :_uw_loop1_end, 0
+    try_end
+    gt :_uw_loop1_end, 0
+    val_add :n, 1000
+  try_end
+  assign reg0, :n
+
+== script_origins
+  uw_loop_while_max_f features/loop_while_max.uw:1 [assign:2 assign:3 try_for_range:3 try_begin:3 lt:3 else_try:3 assign:3 try_end:3 gt:3 val_add:4 try_end:3 assign:6 try_for_range:6 try_begin:6 neq:6 else_try:6 assign:6 try_end:6 gt:6 val_add:7 try_end:6 assign:9]

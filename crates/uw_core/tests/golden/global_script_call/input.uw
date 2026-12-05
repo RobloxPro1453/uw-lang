@@ -1,0 +1,5 @@
+var n = 0
+fn f() {
+  script.game_start()
+  n = script.game_start(global.current_town, 2)
+}

@@ -1,0 +1,6 @@
+var agent.stamina = 100 in 0..100
+fn drain() {
+  for a in agent {
+    a.stamina -= 10
+  }
+}

@@ -1,0 +1,12 @@
+//== feature guards
+// features/guards.uw — the new-record exam: a troop of your own, copied from the kit's Swadian recruit with a new
+// name, and five of them join you when the game starts. No guard word in the language: a new record, the kit's
+// own party word.
+new troop river_guard like swadian_recruit {
+  name "River Guard"
+  plural_name "River Guards"
+}
+
+on game.start {
+    party.main_party.add_members(troop.river_guard, 5)
+}

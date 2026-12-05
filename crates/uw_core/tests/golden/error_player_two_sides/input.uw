@@ -1,0 +1,5 @@
+var agent.mark = 0
+var troop.mark
+fn f() {
+  player.mark = 1
+}

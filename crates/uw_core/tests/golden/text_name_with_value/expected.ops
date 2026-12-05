@@ -1,0 +1,13 @@
+OK
+
+== script_append game_start
+  assign $uw_text_name_with_value_gold, 0
+
+== script uw_text_name_with_value_show
+  store_div :_uw0, $uw_text_name_with_value_gold, 1000
+  assign reg52, :_uw0
+  str_store_string s27, "@Gold: {reg52} coins"
+  troop_set_name trp_player, s27
+
+== script_origins
+  uw_text_name_with_value_show features/text_name_with_value.uw:2 [store_div:3 assign:3 str_store_string:3 troop_set_name:3]

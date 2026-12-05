@@ -1,0 +1,10 @@
+var agent.stamina = 100 in 0..100
+fn tire() {
+  player.stamina -= 5
+}
+fn rich() {
+  return player.gold
+}
+fn name() {
+  player.name = "Alex"
+}

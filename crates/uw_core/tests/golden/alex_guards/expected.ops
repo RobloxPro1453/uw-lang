@@ -1,0 +1,13 @@
+OK
+
+== script_append game_start
+  party_add_members p_main_party, trp_river_guard, 5
+
+== new troop troops river_guard like swadian_recruit (guards:4)
+  
+  name "River Guard"
+  plural_name "River Guards"
+
+
+== appended
+  troops river_guard

@@ -1,0 +1,5 @@
+extend menu.start_phase_2 {
+  option skip "Skip" {
+    display.message("skipped")
+  }
+}

@@ -1,0 +1,7 @@
+var nums: list[10]
+fn get(i) {
+  return nums[i]
+}
+fn put(i) {
+  nums[i] += 1
+}

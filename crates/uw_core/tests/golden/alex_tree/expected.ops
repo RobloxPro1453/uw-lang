@@ -1,0 +1,97 @@
+OK
+
+== script_append game_start
+  assign $uw_tree_wood, 0
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_numpad_7
+    get_player_agent_no :_uw3
+    agent_get_position pos54, :_uw3
+    position_move_y pos54, 300
+    set_spawn_position pos54
+    spawn_scene_prop spr_cuttable_tree
+  try_end
+  try_begin
+    key_clicked key_numpad_8
+    get_player_agent_no :_uw9
+    agent_get_position pos55, :_uw9
+    position_move_y pos55, 300
+    set_spawn_position pos55
+    spawn_scene_prop spr_dummy_a
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled tree:24 Mission while …
+  kind Continuous phase 0 ops 8
+
+== scheduled tree:42 Mission while …
+  kind Continuous phase 0 ops 8
+
+== new scene_prop scene_props cuttable_tree like tree_a01 (tree:5)
+  
+  scene_prop_flags [sokf_moveable, sokf_destructible, sokf_show_hit_point_bar]
+
+
+== scene_prop cuttable_tree ti_on_scene_prop_init
+  store_trigger_param_1 :p
+  scene_prop_set_hit_points :p, 300
+  scene_prop_get_hit_points :_uw0, :p
+  val_mul :_uw0, 1000
+  store_div :_uw1, :_uw0, 1000
+  assign reg52, :_uw1
+  str_store_string s27, "@Tree ready: {reg52} hit points."
+  display_message s27
+
+== scene_prop cuttable_tree ti_on_scene_prop_destroy
+  store_trigger_param_1 :p
+  prop_instance_get_position pos53, :p
+  position_rotate_y pos53, 85
+  prop_instance_rotate_to_position :p, pos53, 200, 85
+  val_add $uw_tree_wood, 5000
+  store_div :_uw2, $uw_tree_wood, 1000
+  assign reg53, :_uw2
+  str_store_string s28, "@Timber! +5 wood ({reg53} in all)."
+  display_message s28
+
+== scene_prop cuttable_tree ti_on_scene_prop_hit
+  store_trigger_param_1 :p
+  store_trigger_param_2 :_uw4
+  val_mul :_uw4, 1000
+  assign :damage, :_uw4
+  scene_prop_get_hit_points :_uw5, :p
+  val_mul :_uw5, 1000
+  store_sub :_uw6, :_uw5, :damage
+  assign :left, :_uw6
+  try_begin
+    neg|ge :left, 0
+    assign :left, 0
+  try_end
+  store_div :_uw7, :damage, 1000
+  assign reg54, :_uw7
+  store_div :_uw8, :left, 1000
+  assign reg55, :_uw8
+  str_store_string s29, "@Tree hit for {reg54}: {reg55} hit points left."
+  display_message s29
+
+== appended
+  scene_props cuttable_tree

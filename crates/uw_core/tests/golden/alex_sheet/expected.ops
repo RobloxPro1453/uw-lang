@@ -1,0 +1,299 @@
+OK
+
+== script uw_sheet_x_of
+  store_script_param :col, 1
+  store_mul :_uw0, :col, 130
+  val_div :_uw0, 1000
+  store_add :_uw1, 200, :_uw0
+  assign reg0, :_uw1
+
+== script uw_sheet_y_of
+  store_script_param :row, 1
+  store_mul :_uw2, :row, 80
+  val_div :_uw2, 1000
+  store_sub :_uw3, 550, :_uw2
+  assign reg0, :_uw3
+
+== script uw_sheet_recompute
+  assign :all, 0
+  try_for_range :r_n, 0, 4
+    store_mul :r, :r_n, 1000
+    assign :s, 0
+    try_for_range :c_n, 0, 4
+      store_mul :c, :c_n, 1000
+      store_mul :_uw4, :r, 4000
+      val_div :_uw4, 1000
+      store_add :_uw5, :_uw4, :c
+      store_div :_uw6, :_uw5, 1000
+      store_add :_uw7, :_uw6, 464
+      assign :_uw8, 0
+      try_begin
+        is_between :_uw6, 0, 16
+        troop_get_slot :_uw8, trp_uwstore, :_uw7
+      try_end
+      val_add :s, :_uw8
+    try_end
+    store_div :_uw9, :r, 1000
+    store_add :_uw10, :_uw9, 498
+    assign :_uw11, 0
+    try_begin
+      is_between :_uw9, 0, 4
+      troop_get_slot :_uw11, trp_uwstore, :_uw10
+    try_end
+    assign :t, :_uw11
+    store_div :_uw12, :s, 1000
+    assign reg52, :_uw12
+    str_store_string s27, "@{reg52}"
+    overlay_set_text :t, s27
+    val_add :all, :s
+  try_end
+  try_for_range :c_n, 0, 4
+    store_mul :c, :c_n, 1000
+    assign :s, 0
+    try_for_range :r_n, 0, 4
+      store_mul :r, :r_n, 1000
+      store_mul :_uw13, :r, 4000
+      val_div :_uw13, 1000
+      store_add :_uw14, :_uw13, :c
+      store_div :_uw15, :_uw14, 1000
+      store_add :_uw16, :_uw15, 464
+      assign :_uw17, 0
+      try_begin
+        is_between :_uw15, 0, 16
+        troop_get_slot :_uw17, trp_uwstore, :_uw16
+      try_end
+      val_add :s, :_uw17
+    try_end
+    store_div :_uw18, :c, 1000
+    store_add :_uw19, :_uw18, 503
+    assign :_uw20, 0
+    try_begin
+      is_between :_uw18, 0, 4
+      troop_get_slot :_uw20, trp_uwstore, :_uw19
+    try_end
+    assign :t, :_uw20
+    store_div :_uw21, :s, 1000
+    assign reg53, :_uw21
+    str_store_string s28, "@{reg53}"
+    overlay_set_text :t, s28
+  try_end
+  store_div :_uw22, :all, 1000
+  assign reg54, :_uw22
+  str_store_string s29, "@{reg54}"
+  overlay_set_text $uw_sheet_total, s29
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw60, mesh_white_plane
+  assign :p, :_uw60
+  init_position pos59
+  set_fixed_point_multiplier 1000
+  position_set_x pos59, :x1
+  position_set_y pos59, :y1
+  overlay_set_position :p, pos59
+  store_sub :_uw61, :x2, :x1
+  store_mul :_uw62, :_uw61, 50000
+  val_div :_uw62, 1000
+  store_sub :_uw63, :y2, :y1
+  store_mul :_uw64, :_uw63, 50000
+  val_div :_uw64, 1000
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw62
+  position_set_y pos53, :_uw64
+  overlay_set_size :p, pos53
+  assign reg0, :p
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_u
+    start_presentation prsnt_uw_sheet_sheet
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_sheet_sheet
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled sheet:93 Mission while …
+  kind Continuous phase 0 ops 4
+
+== presentation uw_sheet_sheet flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 140, 120, 840, 710
+    assign :_uw23, reg0
+    assign :bg, :_uw23
+    overlay_set_color :bg, 1972756
+    overlay_set_alpha :bg, 220
+    str_store_string s36, "@X"
+    create_button_overlay :_uw24, s36
+    assign $uw_sheet_close, :_uw24
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 800
+    position_set_y pos53, 660
+    overlay_set_position $uw_sheet_close, pos53
+    str_store_string s37, "@Sheet (sums on the right and below)"
+    create_text_overlay :_uw25, s37
+    assign :title, :_uw25
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 200
+    position_set_y pos54, 650
+    overlay_set_position :title, pos54
+    try_for_range :r_n, 0, 4
+      store_mul :r, :r_n, 1000
+      try_for_range :c_n, 0, 4
+        store_mul :c, :c_n, 1000
+        store_mul :_uw26, :r, 4000
+        val_div :_uw26, 1000
+        store_add :_uw27, :_uw26, :c
+        assign :i, :_uw27
+        create_number_box_overlay :_uw28, 0, 1000
+        assign :b, :_uw28
+        call_script script_uw_sheet_x_of, :c
+        assign :_uw29, reg0
+        call_script script_uw_sheet_y_of, :r
+        assign :_uw30, reg0
+        init_position pos55
+        set_fixed_point_multiplier 1000
+        position_set_x pos55, :_uw29
+        position_set_y pos55, :_uw30
+        overlay_set_position :b, pos55
+        store_div :_uw31, :i, 1000
+        store_add :_uw32, :_uw31, 464
+        assign :_uw33, 0
+        try_begin
+          is_between :_uw31, 0, 16
+          troop_get_slot :_uw33, trp_uwstore, :_uw32
+        try_end
+        store_div :_uw34, :_uw33, 1000
+        overlay_set_val :b, :_uw34
+        store_div :_uw35, :i, 1000
+        store_add :_uw36, :_uw35, 481
+        try_begin
+          is_between :_uw35, 0, 16
+          assign :_uw37, :b
+          troop_set_slot trp_uwstore, :_uw36, :_uw37
+        try_end
+      try_end
+      str_store_string s27, "@0"
+      create_text_overlay :_uw38, s27
+      assign :t, :_uw38
+      call_script script_uw_sheet_x_of, 4000
+      assign :_uw39, reg0
+      call_script script_uw_sheet_y_of, :r
+      assign :_uw40, reg0
+      init_position pos56
+      set_fixed_point_multiplier 1000
+      position_set_x pos56, :_uw39
+      position_set_y pos56, :_uw40
+      overlay_set_position :t, pos56
+      store_div :_uw41, :r, 1000
+      store_add :_uw42, :_uw41, 498
+      try_begin
+        is_between :_uw41, 0, 4
+        assign :_uw43, :t
+        troop_set_slot trp_uwstore, :_uw42, :_uw43
+      try_end
+    try_end
+    try_for_range :c_n, 0, 4
+      store_mul :c, :c_n, 1000
+      str_store_string s28, "@0"
+      create_text_overlay :_uw44, s28
+      assign :t, :_uw44
+      call_script script_uw_sheet_x_of, :c
+      assign :_uw45, reg0
+      call_script script_uw_sheet_y_of, 4000
+      assign :_uw46, reg0
+      init_position pos57
+      set_fixed_point_multiplier 1000
+      position_set_x pos57, :_uw45
+      position_set_y pos57, :_uw46
+      overlay_set_position :t, pos57
+      store_div :_uw47, :c, 1000
+      store_add :_uw48, :_uw47, 503
+      try_begin
+        is_between :_uw47, 0, 4
+        assign :_uw49, :t
+        troop_set_slot trp_uwstore, :_uw48, :_uw49
+      try_end
+    try_end
+    str_store_string s29, "@0"
+    create_text_overlay :_uw50, s29
+    assign $uw_sheet_total, :_uw50
+    call_script script_uw_sheet_x_of, 4000
+    assign :_uw51, reg0
+    call_script script_uw_sheet_y_of, 4000
+    assign :_uw52, reg0
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, :_uw51
+    position_set_y pos58, :_uw52
+    overlay_set_position $uw_sheet_total, pos58
+    call_script script_uw_sheet_recompute
+  on_run:
+    (none)
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      eq :o, $uw_sheet_close
+      presentation_set_duration 0
+    try_end
+    try_for_range :i_n, 0, 16
+      store_mul :i, :i_n, 1000
+      try_begin
+        store_div :_uw53, :i, 1000
+        store_add :_uw54, :_uw53, 481
+        assign :_uw55, 0
+        try_begin
+          is_between :_uw53, 0, 16
+          troop_get_slot :_uw55, trp_uwstore, :_uw54
+        try_end
+        eq :o, :_uw55
+        store_div :_uw56, :i, 1000
+        store_add :_uw57, :_uw56, 464
+        store_trigger_param_2 :_uw58
+        val_mul :_uw58, 1000
+        try_begin
+          is_between :_uw56, 0, 16
+          assign :_uw59, :_uw58
+          troop_set_slot trp_uwstore, :_uw57, :_uw59
+        try_end
+      try_end
+    try_end
+    call_script script_uw_sheet_recompute
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_sheet_x_of features/sheet.uw:14 [store_script_param:14 store_mul:15 val_div:15 store_add:15 assign:15]
+  uw_sheet_y_of features/sheet.uw:18 [store_script_param:18 store_mul:19 val_div:19 store_sub:19 assign:19]
+  uw_sheet_recompute features/sheet.uw:22 [assign:23 try_for_range:24 store_mul:24 assign:25 try_for_range:26 store_mul:26 store_mul:27 val_div:27 store_add:27 store_div:27 store_add:27 assign:27 try_begin:27 is_between:27 troop_get_slot:27 try_end:27 val_add:27 try_end:26 store_div:29 store_add:29 assign:29 try_begin:29 is_between:29 troop_get_slot:29 try_end:29 assign:29 store_div:30 assign:30 str_store_string:30 overlay_set_text:30 val_add:31 try_end:24 try_for_range:33 store_mul:33 assign:34 try_for_range:35 store_mul:35 store_mul:36 val_div:36 store_add:36 store_div:36 store_add:36 assign:36 try_begin:36 is_between:36 troop_get_slot:36 try_end:36 val_add:36 try_end:35 store_div:38 store_add:38 assign:38 try_begin:38 is_between:38 troop_get_slot:38 try_end:38 assign:38 store_div:39 assign:39 str_store_string:39 overlay_set_text:39 try_end:33 store_div:41 assign:41 str_store_string:41 overlay_set_text:41]
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

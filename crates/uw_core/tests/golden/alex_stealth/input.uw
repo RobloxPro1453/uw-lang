@@ -1,0 +1,119 @@
+//== feature stealth
+// features/stealth.uw — the stealth exam: crouching (the game's own crouch) shortens how far enemies see you,
+// and a warning comes the moment one does. No stealth word in the language: the kit's crouch mode, positions,
+// line of sight and distance, a loop over agents, and this file's own numbers.
+const SEEN_STANDING = 25   // metres
+const SEEN_CROUCHED = 8
+var seen = 0               // 1 while some enemy sees the player
+import cinema              // the status line hides while a cinematic plays
+var foes = 0               // living enemies in this scene: no enemies, no status line (a town street stays clean)
+var lost_at = -1000        // mission.time when the last enemy lost sight of the player
+const SEARCH_TIME = 10     // seconds the enemy searches after losing sight (orange)
+const CALM_TIME = 40       // seconds after losing sight before the enemy gives up (yellow until then, then blue)
+
+fn sight_range() {
+    if player.crouch_mode != 0 {
+        return SEEN_CROUCHED
+    }
+    return SEEN_STANDING
+}
+
+every 0.5 seconds {
+    let now = 0
+    let count = 0
+    let range = sight_range()
+    let mine = player.agent.team
+    for a in agent where a.is_alive and a.is_human and game.teams_are_enemies(a.team, mine) {
+        count += 1
+        let d = game.distance_between_positions_in_meters(a.position, player.agent.position)
+        if d < range and a.is_in_line_of_sight(player.agent.position) {
+            now = 1
+        }
+    }
+    if now == 1 and seen == 0 {
+        display.message("You have been seen!")
+    }
+    if now == 0 and seen == 1 {
+        lost_at = mission.time
+    }
+    seen = now
+    foes = count
+}
+
+// On screen while enemies are in the scene: red EXPOSED (seen now), orange SEARCHING (lost you < 10 s ago),
+// yellow CAUTIOUS (lost you < 40 s ago), blue HIDDEN (gave up).
+ui.text exposed {
+    label = "EXPOSED"
+    position = top_center
+    color = #E03C31
+    font_size = 150%
+    visible = foes > 0 and cinema.playing == 0 and seen == 1
+}
+ui.text searching {
+    label = "SEARCHING"
+    position = top_center
+    color = #F08A24
+    font_size = 150%
+    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time < lost_at + SEARCH_TIME
+}
+ui.text cautious {
+    label = "CAUTIOUS"
+    position = top_center
+    color = #F2D338
+    font_size = 150%
+    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + SEARCH_TIME and mission.time < lost_at + CALM_TIME
+}
+ui.text hidden {
+    label = "HIDDEN"
+    position = top_center
+    color = #4AA3F0
+    font_size = 150%
+    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + CALM_TIME
+}
+
+//== feature cinema
+// features/cinema.uw — the cinematic exam: press numpad 3 in a scene; the camera rises behind you and glides
+// forward for six seconds under a chapter title, then hands the view back.
+// No cinematic word in the language: the kit's camera and position words, a screen, the mission clock.
+var playing = 0
+var started = 0
+
+screen chapter {
+    on load {
+        let t = ui.text("Chapter I - The Road to Praven")
+        t.position = (0.33, 0.75)
+    }
+    on run {
+        if mission.time > started + 6 seconds {
+            presentation.duration = 0
+        }
+    }
+}
+
+while key.pressed(numpad_3) and playing == 0 {
+    let p = player.agent.position
+    pos.move_y(p, -800)                    // 8 m behind you (the kit counts centimetres)
+    pos.move_z(p, 400)                     // 4 m up
+    mission.cam_set_mode(1, 0, 0)          // the kit's camera mode 1: the script moves the camera
+    mission.cam_set_position(p)
+    pos.move_y(p, 1600)
+    mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
+    player.agent.no_dynamics = 1          // the kit's agent_set_no_dynamics: 1 freezes (Native's wedding scene)
+    started = mission.time
+    playing = 1
+}
+
+while playing == 1 and mission.time > started + 6 seconds {
+    mission.cam_set_mode(0, 500, 0)        // back to the normal camera in half a second
+    player.agent.no_dynamics = 0
+    playing = 0
+}
+
+// The chapter title on the HUD while the shot plays (the `chapter` screen above stays for the K-RENK retest).
+ui.text chapter_title {
+    label     = "Chapter I - The Road to Praven"
+    position  = top_center
+    color     = #FFFFFF
+    font_size = 150%
+    visible   = playing == 1
+}

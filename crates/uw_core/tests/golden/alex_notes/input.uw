@@ -1,0 +1,20 @@
+//== feature notes
+// features/notes.uw — the text exam: a note that grows with every press of numpad 2 and is kept in the save.
+// No note word in the language: a text variable, `+=`, a test for "" and the kit's own message.
+var title: text = "Notes"
+var log = ""
+var presses = 0
+
+on game.start {
+    title = "Notes of {player.name}"
+}
+
+while key.pressed(numpad_2) {
+    presses += 1
+    if log == "" {
+        log = "first"
+    } else {
+        log += ", {presses}"
+    }
+    display.message("{title}: {log}")
+}

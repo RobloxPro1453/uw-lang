@@ -1,0 +1,20 @@
+OK
+
+== script uw_loop_return_in_for_first_big
+  assign :_uw_ret, 0
+  try_for_range :i_n, 0, 10
+    store_mul :i, :i_n, 1000
+    eq :_uw_ret, 0
+    try_begin
+      gt :i, 3000
+      assign reg0, :i
+      assign :_uw_ret, 1
+    try_end
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, 0
+  try_end
+
+== script_origins
+  uw_loop_return_in_for_first_big features/loop_return_in_for.uw:1 [assign:2 try_for_range:2 store_mul:2 eq:2 try_begin:3 gt:3 assign:4 assign:4 try_end:3 try_end:2 try_begin:2 eq:2 assign:7 try_end:7]

@@ -1,0 +1,14 @@
+//== feature a
+var hp = 50
+ui.bar hp_bar {
+  value = hp
+  position = top_right
+  size = (100, 10)
+}
+//== feature b
+var shown = true
+ui.text hello {
+  label = "Hello"
+  position = (400, 300)
+  visible = shown
+}

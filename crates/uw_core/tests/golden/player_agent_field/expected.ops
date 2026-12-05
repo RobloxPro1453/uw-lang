@@ -1,0 +1,32 @@
+OK
+
+== script uw_player_agent_field_tire
+  get_player_agent_no :_uw1
+  agent_get_slot :_uw2, :_uw1, 4
+  val_sub :_uw2, 5000
+  val_clamp :_uw2, 0, 100001
+  agent_set_slot :_uw1, 4, :_uw2
+
+== script uw_player_agent_field_rich
+  store_troop_gold :_uw3, trp_player
+  val_mul :_uw3, 1000
+  assign reg0, :_uw3
+
+== script uw_player_agent_field_name
+  str_store_string s27, "@Alex"
+  troop_set_name trp_player, s27
+  party_set_name p_main_party, s27
+
+== mission_trigger 0 (event ti_on_agent_spawn) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :uw_agent
+    assign :_uw0, 100000
+    val_clamp :_uw0, 0, 100001
+    agent_set_slot :uw_agent, 4, :_uw0
+
+== script_origins
+  uw_player_agent_field_tire features/player_agent_field.uw:2 [get_player_agent_no:3 agent_get_slot:3 val_sub:3 val_clamp:3 agent_set_slot:3]
+  uw_player_agent_field_rich features/player_agent_field.uw:5 [store_troop_gold:6 val_mul:6 assign:6]
+  uw_player_agent_field_name features/player_agent_field.uw:8 [str_store_string:9 troop_set_name:9 party_set_name:9]

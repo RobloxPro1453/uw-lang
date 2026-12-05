@@ -1,0 +1,40 @@
+OK
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw1, mesh_white_plane
+  assign :p, :_uw1
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
+  store_sub :_uw2, :x2, :x1
+  store_mul :_uw3, :_uw2, 50000
+  val_div :_uw3, 1000
+  store_sub :_uw4, :y2, :y1
+  store_mul :_uw5, :_uw4, 50000
+  val_div :_uw5, 1000
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uw3
+  position_set_y pos54, :_uw5
+  overlay_set_size :p, pos54
+  assign reg0, :p
+
+== menu uw_menu_ui_panel_m "T"
+  enter:
+    (none)
+  option uw_menu_ui_panel_open "Open"
+    condition:
+      (none)
+    consequence:
+      call_script script_uw_ui_panel, 100, 100, 500, 500
+      assign :_uw0, reg0
+      assign $uw_menu_ui_panel_b, :_uw0
+
+== script_origins
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

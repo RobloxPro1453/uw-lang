@@ -1,0 +1,30 @@
+OK
+
+== script uw_list_index_guard_get
+  store_script_param :i, 1
+  store_div :_uw0, :i, 1000
+  store_add :_uw1, :_uw0, 3
+  assign :_uw2, 0
+  try_begin
+    is_between :_uw0, 0, 10
+    troop_get_slot :_uw2, trp_uwstore, :_uw1
+  try_end
+  assign reg0, :_uw2
+
+== script uw_list_index_guard_put
+  store_script_param :i, 1
+  store_div :_uw3, :i, 1000
+  store_add :_uw4, :_uw3, 3
+  try_begin
+    is_between :_uw3, 0, 10
+    troop_get_slot :_uw5, trp_uwstore, :_uw4
+    val_add :_uw5, 1000
+    troop_set_slot trp_uwstore, :_uw4, :_uw5
+  try_end
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_list_index_guard_get features/list_index_guard.uw:2 [store_script_param:2 store_div:3 store_add:3 assign:3 try_begin:3 is_between:3 troop_get_slot:3 try_end:3 assign:3]
+  uw_list_index_guard_put features/list_index_guard.uw:5 [store_script_param:5 store_div:6 store_add:6 try_begin:6 is_between:6 troop_get_slot:6 val_add:6 troop_set_slot:6 try_end:6]

@@ -1,0 +1,154 @@
+OK
+
+== script uw_sort_fill
+  try_for_range :i_n, 0, 10
+    store_mul :i, :i_n, 1000
+    store_div :_uw0, :i, 1000
+    store_add :_uw1, :_uw0, 464
+    store_random_in_range :_uw2, 1, 100
+    val_mul :_uw2, 1000
+    try_begin
+      is_between :_uw0, 0, 10
+      assign :_uw3, :_uw2
+      troop_set_slot trp_uwstore, :_uw1, :_uw3
+    try_end
+  try_end
+
+== script uw_sort_sort
+  try_for_range :i_n, 0, 10
+    store_mul :i, :i_n, 1000
+    store_sub :_uw4, 9000, :i
+    store_div :_uw5, :_uw4, 1000
+    try_for_range :j_n, 0, :_uw5
+      store_mul :j, :j_n, 1000
+      try_begin
+        store_div :_uw6, :j, 1000
+        store_add :_uw7, :_uw6, 464
+        assign :_uw8, 0
+        try_begin
+          is_between :_uw6, 0, 10
+          troop_get_slot :_uw8, trp_uwstore, :_uw7
+        try_end
+        store_add :_uw9, :j, 1000
+        store_div :_uw10, :_uw9, 1000
+        store_add :_uw11, :_uw10, 464
+        assign :_uw12, 0
+        try_begin
+          is_between :_uw10, 0, 10
+          troop_get_slot :_uw12, trp_uwstore, :_uw11
+        try_end
+        gt :_uw8, :_uw12
+        store_div :_uw13, :j, 1000
+        store_add :_uw14, :_uw13, 464
+        assign :_uw15, 0
+        try_begin
+          is_between :_uw13, 0, 10
+          troop_get_slot :_uw15, trp_uwstore, :_uw14
+        try_end
+        assign :t, :_uw15
+        store_div :_uw16, :j, 1000
+        store_add :_uw17, :_uw16, 464
+        store_add :_uw18, :j, 1000
+        store_div :_uw19, :_uw18, 1000
+        store_add :_uw20, :_uw19, 464
+        assign :_uw21, 0
+        try_begin
+          is_between :_uw19, 0, 10
+          troop_get_slot :_uw21, trp_uwstore, :_uw20
+        try_end
+        try_begin
+          is_between :_uw16, 0, 10
+          assign :_uw22, :_uw21
+          troop_set_slot trp_uwstore, :_uw17, :_uw22
+        try_end
+        store_add :_uw23, :j, 1000
+        store_div :_uw24, :_uw23, 1000
+        store_add :_uw25, :_uw24, 464
+        try_begin
+          is_between :_uw24, 0, 10
+          assign :_uw26, :t
+          troop_set_slot trp_uwstore, :_uw25, :_uw26
+        try_end
+      try_end
+    try_end
+  try_end
+
+== script uw_sort_show
+  troop_get_slot :_uw27, trp_uwstore, 464
+  store_div :_uw28, :_uw27, 1000
+  assign reg52, :_uw28
+  troop_get_slot :_uw29, trp_uwstore, 465
+  store_div :_uw30, :_uw29, 1000
+  assign reg53, :_uw30
+  troop_get_slot :_uw31, trp_uwstore, 466
+  store_div :_uw32, :_uw31, 1000
+  assign reg54, :_uw32
+  troop_get_slot :_uw33, trp_uwstore, 467
+  store_div :_uw34, :_uw33, 1000
+  assign reg55, :_uw34
+  troop_get_slot :_uw35, trp_uwstore, 468
+  store_div :_uw36, :_uw35, 1000
+  assign reg56, :_uw36
+  str_store_string s27, "@{reg52} {reg53} {reg54} {reg55} {reg56}"
+  display_message s27
+  troop_get_slot :_uw37, trp_uwstore, 469
+  store_div :_uw38, :_uw37, 1000
+  assign reg57, :_uw38
+  troop_get_slot :_uw39, trp_uwstore, 470
+  store_div :_uw40, :_uw39, 1000
+  assign reg58, :_uw40
+  troop_get_slot :_uw41, trp_uwstore, 471
+  store_div :_uw42, :_uw41, 1000
+  assign reg59, :_uw42
+  troop_get_slot :_uw43, trp_uwstore, 472
+  store_div :_uw44, :_uw43, 1000
+  assign reg52, :_uw44
+  troop_get_slot :_uw45, trp_uwstore, 473
+  store_div :_uw46, :_uw45, 1000
+  assign reg53, :_uw46
+  str_store_string s28, "@   ... {reg57} {reg58} {reg59} {reg52} {reg53}"
+  display_message s28
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_j
+    call_script script_uw_sort_fill
+    str_store_string s29, "@Random:"
+    display_message s29
+    call_script script_uw_sort_show
+    call_script script_uw_sort_sort
+    str_store_string s36, "@Sorted:"
+    display_message s36
+    call_script script_uw_sort_show
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled sort:28 Mission while …
+  kind Continuous phase 0 ops 11
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_sort_fill features/sort.uw:5 [try_for_range:6 store_mul:6 store_div:7 store_add:7 store_random_in_range:7 val_mul:7 try_begin:7 is_between:7 assign:7 troop_set_slot:7 try_end:7 try_end:6]
+  uw_sort_sort features/sort.uw:11 [try_for_range:12 store_mul:12 store_sub:13 store_div:13 try_for_range:13 store_mul:13 try_begin:14 store_div:14 store_add:14 assign:14 try_begin:14 is_between:14 troop_get_slot:14 try_end:14 store_add:14 store_div:14 store_add:14 assign:14 try_begin:14 is_between:14 troop_get_slot:14 try_end:14 gt:14 store_div:15 store_add:15 assign:15 try_begin:15 is_between:15 troop_get_slot:15 try_end:15 assign:15 store_div:16 store_add:16 store_add:16 store_div:16 store_add:16 assign:16 try_begin:16 is_between:16 troop_get_slot:16 try_end:16 try_begin:16 is_between:16 assign:16 troop_set_slot:16 try_end:16 store_add:17 store_div:17 store_add:17 try_begin:17 is_between:17 assign:17 troop_set_slot:17 try_end:17 try_end:14 try_end:13 try_end:12]
+  uw_sort_show features/sort.uw:23 [troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 str_store_string:24 display_message:24 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 str_store_string:25 display_message:25]

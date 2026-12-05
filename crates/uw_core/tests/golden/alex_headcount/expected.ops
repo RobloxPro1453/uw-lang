@@ -1,0 +1,156 @@
+OK
+
+== script_append game_start
+  assign $uw_headcount_friends, 0
+  assign $uw_headcount_foes, 0
+  assign $uw_cinema_playing, 0
+  assign $uw_cinema_started, 0
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    eq $uw_headcount_every0, 0
+    store_add $uw_headcount_every0, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_headcount_every0
+    store_add $uw_headcount_every0, $uw_clock_ms, 1000
+    assign $uw_headcount_friends, 0
+    assign $uw_headcount_foes, 0
+    try_for_agents :a
+      agent_is_alive :a
+      agent_is_human :a
+      try_begin
+        agent_is_ally :a
+        try_begin
+          val_add $uw_headcount_friends, 1000
+        try_end
+      else_try
+        val_add $uw_headcount_foes, 1000
+      try_end
+    try_end
+  try_end
+  try_begin
+    neg|is_presentation_active prsnt_uw_hud
+    neg|is_presentation_active prsnt_uw_cinema_chapter
+    start_presentation prsnt_uw_hud
+  try_end
+  try_begin
+    key_clicked key_numpad_3
+    eq $uw_cinema_playing, 0
+    get_player_agent_no :_uw8
+    agent_get_position pos54, :_uw8
+    position_move_y pos54, -800
+    position_move_z pos54, 400
+    mission_cam_set_mode 1, 0, 0
+    mission_cam_set_position pos54
+    position_move_y pos54, 1600
+    mission_cam_animate_to_position pos54, 6000, 0
+    get_player_agent_no :_uw9
+    agent_set_no_dynamics :_uw9, 1
+    assign :_uw10, $uw_clock_ms
+    assign $uw_cinema_started, :_uw10
+    assign $uw_cinema_playing, 1000
+  try_end
+  try_begin
+    eq $uw_cinema_playing, 1000
+    assign :_uw11, $uw_clock_ms
+    store_add :_uw12, $uw_cinema_started, 6000
+    gt :_uw11, :_uw12
+    mission_cam_set_mode 0, 500, 0
+    get_player_agent_no :_uw13
+    agent_set_no_dynamics :_uw13, 0
+    assign $uw_cinema_playing, 0
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled headcount:8 Mission every 1 seconds
+  kind Every { period: 1000 } phase 0 ops 22
+
+== scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 18 ops per frame itself)
+  kind Continuous phase 0 ops 5
+
+== scheduled cinema:19 Mission while …
+  kind Continuous phase 0 ops 17
+
+== scheduled cinema:32 Mission while …
+  kind Continuous phase 0 ops 10
+
+== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+  on_load:
+    set_fixed_point_multiplier 1000
+    store_div :_uw0, $uw_headcount_friends, 1000
+    assign reg52, :_uw0
+    store_div :_uw1, $uw_headcount_foes, 1000
+    assign reg53, :_uw1
+    create_text_overlay $uw_hud_headcount_text, "@Friends: {reg52}   Foes: {reg53}"
+    overlay_set_color $uw_hud_headcount_text, 15260064
+    position_set_x pos1, 20
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_headcount_text, pos1
+    create_text_overlay $uw_hud_chapter_title_text, "@Chapter I - The Road to Praven"
+    overlay_set_color $uw_hud_chapter_title_text, 16777215
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_chapter_title_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_chapter_title_text, pos1
+    presentation_set_duration 999999
+  on_run:
+    set_fixed_point_multiplier 1000
+    assign :_uw2, 0
+    try_begin
+      eq $uw_cinema_playing, 0
+      assign :_uw2, 1000
+    try_end
+    overlay_set_display $uw_hud_headcount_text, :_uw2
+    store_div :_uw3, $uw_headcount_friends, 1000
+    assign reg54, :_uw3
+    store_div :_uw4, $uw_headcount_foes, 1000
+    assign reg55, :_uw4
+    overlay_set_text $uw_hud_headcount_text, "@Friends: {reg54}   Foes: {reg55}"
+    assign :_uw14, 0
+    try_begin
+      eq $uw_cinema_playing, 1000
+      assign :_uw14, 1000
+    try_end
+    overlay_set_display $uw_hud_chapter_title_text, :_uw14
+
+== presentation uw_cinema_chapter flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    str_store_string s27, "@Chapter I - The Road to Praven"
+    create_text_overlay :_uw5, s27
+    assign :t, :_uw5
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 330
+    position_set_y pos53, 750
+    overlay_set_position :t, pos53
+  on_run:
+    try_begin
+      assign :_uw6, $uw_clock_ms
+      store_add :_uw7, $uw_cinema_started, 6000
+      gt :_uw6, :_uw7
+      presentation_set_duration 0
+    try_end

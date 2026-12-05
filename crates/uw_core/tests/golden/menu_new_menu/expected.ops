@@ -1,0 +1,28 @@
+OK
+
+== script_append game_start
+  assign $uw_menu_new_menu_nights, 0
+
+== script uw_menu_new_menu_open
+  jump_to_menu mnu_uw_menu_new_menu_site
+
+== menu uw_menu_new_menu_site "Nights: {reg52}"
+  enter:
+    val_add $uw_menu_new_menu_nights, 0
+    store_div :_uw0, $uw_menu_new_menu_nights, 1000
+    assign reg52, :_uw0
+  option uw_menu_new_menu_rest "Rest ({reg53})"
+    condition:
+      lt $uw_menu_new_menu_nights, 10000
+      store_div :_uw1, $uw_menu_new_menu_nights, 1000
+      assign reg53, :_uw1
+    consequence:
+      val_add $uw_menu_new_menu_nights, 1000
+  option uw_menu_new_menu_leave "Leave"
+    condition:
+      (none)
+    consequence:
+      assign $uw_menu_new_menu_nights, 0
+
+== script_origins
+  uw_menu_new_menu_open features/menu_new_menu.uw:14 [jump_to_menu:15]

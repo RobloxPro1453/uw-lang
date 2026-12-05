@@ -1,0 +1,71 @@
+//== feature story
+// features/story.uw — the visual-novel exam: numpad 6 opens a talk screen with the speaker's portrait, name, a
+// line and two choices; each choice leads to another line (a small branching scene). Esc closes it.
+// No dialogue word in the language: a screen, the kit's portrait overlay, buttons, a step number.
+var step = 0
+var face: ui
+var who: ui
+var line: ui
+var left: ui
+var right: ui
+
+fn show() {
+    who.text = "{troop.npc1.name}"
+    if step == 0 {
+        line.text = "You look like someone who could use a guide.^Praven is dangerous at night."
+        left.text = "Lead the way."
+        right.text = "I can manage alone."
+    } else if step == 1 {
+        line.text = "Good. Keep your purse close and your sword closer."
+        left.text = "Thank you."
+        right.text = "Goodbye."
+    } else {
+        line.text = "Suit yourself. You know where to find me."
+        left.text = "Wait, come back!"
+        right.text = "Goodbye."
+    }
+}
+
+screen talk {
+    on load {
+        let bg = ui.panel(0.05, 0.05, 0.95, 0.40)
+        bg.color = #0E1116
+        bg.alpha = 235
+        face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.npc1)
+        face.size = (0.55, 0.55)
+        face.position = (0.03, 0.04)
+        who = ui.text("")
+        who.position = (0.36, 0.33)
+        line = ui.text("")
+        line.position = (0.36, 0.25)
+        left = ui.button("")
+        left.position = (0.36, 0.10)
+        right = ui.button("")
+        right.position = (0.66, 0.10)
+        show()
+    }
+    on event_state_change(o) {
+        if step == 0 {
+            if o == left {
+                step = 1
+            } else {
+                step = 2
+            }
+            show()
+        } else if step == 2 and o == left {
+            step = 1
+            show()
+        } else {
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(talk) {
+    presentation.duration = 0
+}
+
+while key.pressed(numpad_6) {
+    step = 0
+    talk.start()
+}

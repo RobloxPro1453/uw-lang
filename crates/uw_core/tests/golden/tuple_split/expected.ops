@@ -1,0 +1,27 @@
+OK
+
+== script_append game_start
+  assign $uw_tuple_split_total, 0
+
+== script uw_tuple_split_split
+  store_script_param :n, 1
+  store_mul :_uw0, :n, 1000
+  val_div :_uw0, 2000
+  assign :_uw1, :_uw0
+  store_sub :_uw2, :n, 1000
+  assign :_uw3, :_uw2
+  assign reg52, :_uw1
+  assign reg53, :_uw3
+
+== script uw_tuple_split_use
+  call_script script_uw_tuple_split_split, 10000
+  assign :_uw4, reg52
+  assign :_uw5, reg53
+  assign :a, :_uw4
+  assign :b, :_uw5
+  store_add :_uw6, :a, :b
+  assign $uw_tuple_split_total, :_uw6
+
+== script_origins
+  uw_tuple_split_split features/tuple_split.uw:2 [store_script_param:2 store_mul:3 val_div:3 assign:3 store_sub:3 assign:3 assign:3 assign:3]
+  uw_tuple_split_use features/tuple_split.uw:5 [call_script:6 assign:6 assign:6 assign:6 assign:6 store_add:7 assign:7]

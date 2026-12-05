@@ -1,0 +1,8 @@
+var spent = 0
+fn pay(n) {
+  if spent < n {
+    spent += n
+    return 1
+  }
+  return 0
+}

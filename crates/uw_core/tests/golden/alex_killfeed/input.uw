@@ -1,0 +1,7 @@
+//== feature killfeed
+// features/killfeed.uw — engine events: every time someone falls in a mission, say who.
+// `on mission.<event>` takes any of the kit's `ti_on_*` mission events by its own name; the bound name is the
+// event's first value (here the fallen agent), the rest are `trigger.param_2` ….
+on mission.agent_killed_or_wounded(fallen: agent) when fallen.is_human {
+    display.message("{text.store_agent_name(fallen)} ({fallen.troop_id.name}) is down")   // agent.troop_id gives a troop
+}

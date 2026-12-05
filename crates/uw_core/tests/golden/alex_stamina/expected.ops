@@ -1,0 +1,182 @@
+OK
+
+== script_append game_start
+  assign $uw_cinema_playing, 0
+  assign $uw_cinema_started, 0
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    neg|is_presentation_active prsnt_uw_hud
+    neg|is_presentation_active prsnt_uw_cinema_chapter
+    start_presentation prsnt_uw_hud
+  try_end
+  try_begin
+    get_player_agent_no :_uw1
+    agent_get_slot :_uw2, :_uw1, 29
+    store_mul :_uw3, 15000, :uw_frame_ms
+    val_div :_uw3, 1000
+    val_add :_uw2, :_uw3
+    val_clamp :_uw2, 0, 100001
+    agent_set_slot :_uw1, 29, :_uw2
+  try_end
+  try_begin
+    key_clicked key_numpad_3
+    eq $uw_cinema_playing, 0
+    get_player_agent_no :_uw17
+    agent_get_position pos54, :_uw17
+    position_move_y pos54, -800
+    position_move_z pos54, 400
+    mission_cam_set_mode 1, 0, 0
+    mission_cam_set_position pos54
+    position_move_y pos54, 1600
+    mission_cam_animate_to_position pos54, 6000, 0
+    get_player_agent_no :_uw18
+    agent_set_no_dynamics :_uw18, 1
+    assign :_uw19, $uw_clock_ms
+    assign $uw_cinema_started, :_uw19
+    assign $uw_cinema_playing, 1000
+  try_end
+  try_begin
+    eq $uw_cinema_playing, 1000
+    assign :_uw20, $uw_clock_ms
+    store_add :_uw21, $uw_cinema_started, 6000
+    gt :_uw20, :_uw21
+    mission_cam_set_mode 0, 500, 0
+    get_player_agent_no :_uw22
+    agent_set_no_dynamics :_uw22, 0
+    assign $uw_cinema_playing, 0
+  try_end
+
+== mission_trigger 0 (event ti_on_agent_spawn) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :uw_agent
+    assign :_uw0, 100000
+    val_clamp :_uw0, 0, 100001
+    agent_set_slot :uw_agent, 29, :_uw0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 35 ops per frame itself)
+  kind Continuous phase 0 ops 5
+
+== scheduled stamina:5 Mission while in mission
+  kind Continuous phase 0 ops 9
+
+== scheduled cinema:19 Mission while …
+  kind Continuous phase 0 ops 17
+
+== scheduled cinema:32 Mission while …
+  kind Continuous phase 0 ops 10
+
+== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+  on_load:
+    set_fixed_point_multiplier 1000
+    create_mesh_overlay $uw_hud_stamina_bar_bg, mesh_white_plane
+    overlay_set_color $uw_hud_stamina_bar_bg, 0
+    overlay_set_alpha $uw_hud_stamina_bar_bg, 127
+    position_set_x pos1, 20
+    position_set_y pos1, 20
+    overlay_set_position $uw_hud_stamina_bar_bg, pos1
+    position_set_x pos1, 11000
+    position_set_y pos1, 700
+    overlay_set_size $uw_hud_stamina_bar_bg, pos1
+    create_mesh_overlay $uw_hud_stamina_bar_fill, mesh_white_plane
+    overlay_set_color $uw_hud_stamina_bar_fill, 4170573
+    overlay_set_alpha $uw_hud_stamina_bar_fill, 255
+    position_set_x pos1, 20
+    position_set_y pos1, 20
+    overlay_set_position $uw_hud_stamina_bar_fill, pos1
+    get_player_agent_no :_uw4
+    agent_get_slot :_uw5, :_uw4, 29
+    store_div :_uw6, :_uw5, 1000
+    assign reg52, :_uw6
+    create_text_overlay $uw_hud_stamina_bar_label, "@Stamina: {reg52}"
+    overlay_set_color $uw_hud_stamina_bar_label, 16777215
+    position_set_x pos1, 20
+    position_set_y pos1, 38
+    overlay_set_position $uw_hud_stamina_bar_label, pos1
+    create_text_overlay $uw_hud_chapter_title_text, "@Chapter I - The Road to Praven"
+    overlay_set_color $uw_hud_chapter_title_text, 16777215
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_chapter_title_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_chapter_title_text, pos1
+    presentation_set_duration 999999
+  on_run:
+    set_fixed_point_multiplier 1000
+    try_begin
+      get_player_agent_no :_uw7
+      agent_get_slot :_uw8, :_uw7, 29
+      store_mul :_uw9, :_uw8, 11000
+      try_begin
+        neg|eq 100000, 0
+        val_div :_uw9, 100000
+      else_try
+        assign :_uw9, 0
+      try_end
+      val_clamp :_uw9, 0, 11001
+      position_set_x pos1, :_uw9
+      position_set_y pos1, 700
+      overlay_set_size $uw_hud_stamina_bar_fill, pos1
+    try_end
+    assign :_uw10, 0
+    try_begin
+      eq $uw_cinema_playing, 0
+      assign :_uw10, 1000
+    try_end
+    overlay_set_display $uw_hud_stamina_bar_bg, :_uw10
+    overlay_set_display $uw_hud_stamina_bar_fill, :_uw10
+    overlay_set_display $uw_hud_stamina_bar_label, :_uw10
+    get_player_agent_no :_uw11
+    agent_get_slot :_uw12, :_uw11, 29
+    store_div :_uw13, :_uw12, 1000
+    assign reg53, :_uw13
+    overlay_set_text $uw_hud_stamina_bar_label, "@Stamina: {reg53}"
+    assign :_uw23, 0
+    try_begin
+      eq $uw_cinema_playing, 1000
+      assign :_uw23, 1000
+    try_end
+    overlay_set_display $uw_hud_chapter_title_text, :_uw23
+
+== presentation uw_cinema_chapter flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    str_store_string s27, "@Chapter I - The Road to Praven"
+    create_text_overlay :_uw14, s27
+    assign :t, :_uw14
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 330
+    position_set_y pos53, 750
+    overlay_set_position :t, pos53
+  on_run:
+    try_begin
+      assign :_uw15, $uw_clock_ms
+      store_add :_uw16, $uw_cinema_started, 6000
+      gt :_uw15, :_uw16
+      presentation_set_duration 0
+    try_end
