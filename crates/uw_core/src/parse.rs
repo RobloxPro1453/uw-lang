@@ -182,6 +182,16 @@ impl<'a> Parser<'a> {
         let mut parts = vec![first];
         while self.at(&Tok::Dot) {
             self.bump();
+            // `t.0`: one value of a tuple, by its place (DIL_V1 §4.5)
+            if let Tok::Num(milli) = self.peek().tok {
+                let t = self.bump();
+                if milli % 1000 != 0 || milli < 0 {
+                    self.error(t.span, "a value of a tuple is read by its place: `t.0`, `t.1`, …");
+                    return Err(());
+                }
+                parts.push(Ident { text: (milli / 1000).to_string(), span: t.span });
+                continue;
+            }
             parts.push(self.ident("a name after '.'")?);
         }
         let end = parts.last().map(|p| p.span).unwrap_or(start);
@@ -576,13 +586,28 @@ impl<'a> Parser<'a> {
         }
         let close = self.expect(Tok::RParen, "')'")?;
         let mut ret_kind = None;
+        let mut ret_tuple = Vec::new();
         if self.at(&Tok::Colon) {
             self.bump();
-            ret_kind = Some(self.ident("the kind the function returns (ui, agent, …)")?);
+            if self.at(&Tok::LParen) {
+                // `fn split(…): (agent, number)`: the function gives a tuple, one kind per value
+                self.bump();
+                loop {
+                    ret_tuple.push(self.ident("a kind in the tuple (number, agent, troop, …)")?);
+                    if self.at(&Tok::Comma) {
+                        self.bump();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect(Tok::RParen, "')' after the tuple's kinds")?;
+            } else {
+                ret_kind = Some(self.ident("the kind the function returns (ui, agent, …)")?);
+            }
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close.span);
-        Ok(Item::Fn { name, params, param_kinds, ret_kind, body, span: join(start, end) })
+        Ok(Item::Fn { name, params, param_kinds, ret_kind, ret_tuple, body, span: join(start, end) })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`
@@ -672,6 +697,24 @@ impl<'a> Parser<'a> {
             match word.as_str() {
                 "let" => {
                     let start = self.bump().span;
+                    if self.at(&Tok::LParen) {
+                        // `let (a, b) = f()`: one name per value of a tuple
+                        self.bump();
+                        let mut names = Vec::new();
+                        loop {
+                            names.push(self.ident("a name")?);
+                            if self.at(&Tok::Comma) {
+                                self.bump();
+                            } else {
+                                break;
+                            }
+                        }
+                        self.expect(Tok::RParen, "')' after the names")?;
+                        self.expect(Tok::Assign, "'='")?;
+                        let value = self.expr()?;
+                        let span = join(start, value.span());
+                        return Ok(Stmt::LetTuple { names, value, span });
+                    }
                     let name = self.ident("a name")?;
                     self.expect(Tok::Assign, "'='")?;
                     let value = self.expr()?;
@@ -1316,6 +1359,7 @@ fn cmp_op(tok: &Tok) -> Option<BinOp> {
 fn stmt_span(stmt: &Stmt) -> Span {
     match stmt {
         Stmt::Let { span, .. }
+        | Stmt::LetTuple { span, .. }
         | Stmt::Assign { span, .. }
         | Stmt::SetIndex { span, .. }
         | Stmt::If { span, .. }

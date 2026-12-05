@@ -10,6 +10,7 @@
 mod agg;
 pub mod kit;
 pub mod time;
+mod tuple;
 pub mod ui;
 
 use std::collections::BTreeMap;
@@ -714,6 +715,10 @@ pub struct Ctx<'a> {
     loops: Vec<LoopCtx>,
     /// Loops numbered so far (their locals `:_uw_loopN_*`).
     loop_count: usize,
+    /// Functions that give a tuple (`return (a, b)`), per (feature, name) → the kind of each value (`None` = number).
+    fn_tuples: BTreeMap<(String, String), Vec<Option<String>>>,
+    /// The tuple the function being lowered gives, if it gives one.
+    ret_tuple: Option<Vec<Option<String>>>,
 }
 
 /// One `for`/`while` being lowered, for the `break`/`continue` inside it (DIL_V1 §6). A Native loop cannot be
@@ -797,6 +802,8 @@ impl<'a> Ctx<'a> {
             next_text_reg: 0,
             loops: Vec::new(),
             loop_count: 0,
+            fn_tuples: BTreeMap::new(),
+            ret_tuple: None,
         }
     }
 
@@ -1298,7 +1305,11 @@ impl<'a> Ctx<'a> {
                 Clock::Game => milli.saturating_mul(unit.ticks()),
             })),
             Expr::Text { parts, span } => self.text_value(parts, *span),
-            Expr::Tuple { span, .. } => Err(self.error(*span, "a tuple is only a range, in `for`")),
+            Expr::Tuple { span, .. } => Err(self.error(
+                *span,
+                "`(a, b)` is a tuple (or a position), not one number
+unpack it with `let (a, b) = …`, or read one value: `t.0`",
+            )),
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
             Expr::Index { list, index, span } => self.index_value(list, index, *span),
@@ -1386,6 +1397,9 @@ impl<'a> Ctx<'a> {
         }
         let span = place.span;
         let parts: Vec<String> = place.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(result) = self.tuple_place_set(&parts, op, value, span) {
+            return result;
+        }
         if let Some(troop) = self.text_target(&parts) {
             return self.assign_text(&troop, op, value, span);
         }
@@ -1652,9 +1666,21 @@ impl<'a> Ctx<'a> {
                             });
                         }
                     }
-                    Item::Fn { name, params, ret_kind, body, span, .. } => {
+                    Item::Fn { name, params, ret_kind, ret_tuple, body, span, .. } => {
                         if let Some(kind) = ret_kind {
                             self.fn_kinds.insert((file.feature.clone(), name.text.clone()), kind.text.clone());
+                        }
+                        match self.fn_tuple(&name.text, ret_tuple, body) {
+                            Ok(Some(kinds)) => {
+                                self.fn_tuples.insert((file.feature.clone(), name.text.clone()), kinds);
+                            }
+                            Ok(None) => {}
+                            Err((at, message)) => errors.push(Error {
+                                file: file.feature.clone(),
+                                line: at.line,
+                                message,
+                                span: (at.end > at.start).then_some((at.start, at.end)),
+                            }),
                         }
                         if params.len() > 15 {
                             errors.push(Error {
@@ -2254,6 +2280,7 @@ impl<'a> Ctx<'a> {
         body: &Block,
     ) -> Result<(), Error> {
         let script = format!("uw_{}_{}", self.feature, name.text);
+        self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
         for kind in param_kinds.iter().flatten() {
             if !self.is_kind(&kind.text) {
                 return Err(self.error(kind.span, &format!("'{}' is not a kind of object (agent, troop, party, item, …)", kind.text)));
@@ -2280,6 +2307,7 @@ impl<'a> Ctx<'a> {
             result = self.stmts(body);
         }
         self.locals.pop();
+        self.ret_tuple = None;
         let ops = self.end_block();
         result?;
         self.scripts.push((script, ops));
@@ -2883,6 +2911,13 @@ impl<'a> Ctx<'a> {
                 self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
             }
             match stmt {
+                Stmt::Let { name, value, span } if self.tuple_arity(value).is_some() => {
+                    self.let_tuple_local(name, value, *span)?
+                }
+                Stmt::LetTuple { names, value, span } => self.let_tuple(names, value, *span)?,
+                Stmt::SetIndex { value, field, .. } if field.is_empty() && self.is_tuple_value(value) => {
+                    return Err(self.tuple_in_list(value))
+                }
                 Stmt::Let { name, value, span } if self.is_position_expr(value) => {
                     // `let p = player.agent.position` / `let p = (0.5, 0.5)`: the name is the position register the
                     // value was written into, so the kit's position words take it (`pos.move_y(p, -800)`).
@@ -3009,7 +3044,9 @@ impl<'a> Ctx<'a> {
                             "`return` must end its block (a Native script cannot stop early)",
                         ));
                     }
-                    if let Some(value) = value {
+                    if self.ret_tuple.is_some() {
+                        self.return_tuple(value.as_ref(), *span)?;
+                    } else if let Some(value) = value {
                         let value = self.lang_value(value)?;
                         self.emit("assign", vec![Arg::Reg(0), value], *span)?;
                     }
@@ -3435,6 +3472,9 @@ impl<'a> Ctx<'a> {
             _ => return None,
         };
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(kind) = self.tuple_path_kind(&parts) {
+            return kind;
+        }
         if let Some(kind) = self.getter_kind(&parts) {
             return Some(kind);
         }
@@ -3732,7 +3772,10 @@ impl<'a> Ctx<'a> {
     /// The register of a position local (`let p = player.agent.position`), when `e` names one.
     fn position_local(&self, e: &Expr) -> Option<String> {
         let Expr::Path(path) = e else { return None };
-        let [part] = path.parts.as_slice() else { return None };
+        let [part] = path.parts.as_slice() else {
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            return self.tuple_position(&parts);
+        };
         (self.local_kind(&part.text).as_deref() == Some(POSITION_KIND)).then(|| self.local(&part.text)).flatten()
     }
 
@@ -3805,6 +3848,9 @@ impl<'a> Ctx<'a> {
         }
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         let span = path.span;
+        if let Some(value) = self.tuple_path_value(&parts, span)? {
+            return Ok(value);
+        }
         if let [name] = parts.as_slice() {
             if let (Some(local), Some(POSITION_KIND)) = (self.local(name), self.local_kind(name).as_deref()) {
                 return Ok(Scaled::Engine(Arg::Name(local)));
@@ -3955,6 +4001,9 @@ impl<'a> Ctx<'a> {
     fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
         if let Some(call) = self.player_call(call)? {
             return self.call_value(&call);
+        }
+        if let Some(kinds) = self.call_tuple(call) {
+            return Err(self.tuple_as_number(call, kinds.len()));
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
@@ -4972,7 +5021,7 @@ fn block_returns_value(body: &Block) -> bool {
 /// `when` is printed whole as "not split" rather than run twice.
 fn block_is_pure(body: &Block) -> bool {
     body.iter().all(|stmt| match stmt {
-        Stmt::Let { value, .. } => !expr_has_call(value),
+        Stmt::Let { value, .. } | Stmt::LetTuple { value, .. } => !expr_has_call(value),
         Stmt::Return { value, .. } => value.as_ref().is_none_or(|v| !expr_has_call(v)),
         Stmt::If { cond, then, otherwise, .. } => {
             !expr_has_call(cond) && block_is_pure(then) && otherwise.as_ref().is_none_or(block_is_pure)

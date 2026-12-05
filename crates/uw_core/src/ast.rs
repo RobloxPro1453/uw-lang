@@ -29,7 +29,17 @@ pub enum Item {
     Var(VarDecl),
     /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.
     /// `ret_kind` is the kind written after the parameters (`fn panel(…): ui`): the function returns an object.
-    Fn { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, ret_kind: Option<Ident>, body: Block, span: Span },
+    /// `ret_tuple` is a tuple written there instead (`fn split(…): (agent, number)`, DIL_V1 §4.5): one kind per
+    /// value the function gives (`number` for a number); empty when none is written.
+    Fn {
+        name: Ident,
+        params: Vec<Ident>,
+        param_kinds: Vec<Option<Ident>>,
+        ret_kind: Option<Ident>,
+        ret_tuple: Vec<Ident>,
+        body: Block,
+        span: Span,
+    },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
     /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
     On { event: Path, bound: Option<Ident>, bound_kind: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
@@ -132,6 +142,8 @@ pub enum AssignOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
     Let { name: Ident, value: Expr, span: Span },
+    /// `let (a, b) = f()`: one name per value of a tuple (DIL_V1 §4.5).
+    LetTuple { names: Vec<Ident>, value: Expr, span: Span },
     Assign { place: Path, op: AssignOp, value: Expr, span: Span },
     /// `cells[i] = v` (also `+=` …): one element of a list.
     /// `list[i] = v`, or `list[i].position = v` (`field` holds the names after the element).
