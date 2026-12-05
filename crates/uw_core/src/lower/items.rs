@@ -1,0 +1,1035 @@
+//! Top-level items: `fn`, `on`, `every`, `after`, keys, screens, menus, talk, records and their initial values.
+
+use super::*;
+
+impl Ctx<'_> {
+    pub(super) fn item(&mut self, item: &Item) -> Result<(), Error> {
+        match item {
+            // Constants only stand for their value.
+            Item::Const { .. } => Ok(()),
+            // Handled by `lower` (`init_var`) and `declare`.
+            Item::Var(_) => Ok(()),
+            // an `inline fn` has no script: its body is written into each call ([`Ctx::inline_call`])
+            Item::Fn { inline: true, .. } => Ok(()),
+            Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
+            Item::On { event, bound, bound_kind, when, body, span } => {
+                self.on_item(event, bound, bound_kind, when, body, *span)
+            }
+            Item::WhileIn { context, body, span } => {
+                let name: Vec<&str> = context.parts.iter().map(|part| part.text.as_str()).collect();
+                if name != ["mission"] {
+                    return Err(self.error(
+                        context.span,
+                        &format!("`while in {}`: only `while in mission` exists", name.join(".")),
+                    ));
+                }
+                self.continuous_item(None, body, None, "while in mission".to_owned(), *span)
+            }
+            Item::While { cond, body, otherwise, span } => {
+                // B3.2: still built as before; the new form says the same thing with the general words
+                self.item_warnings.push(Error {
+                    file: self.feature.clone(),
+                    line: span.line,
+                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error"
+                        .to_owned(),
+                    span: None,
+                });
+                let what = if otherwise.is_some() { "while … otherwise" } else { "while …" };
+                self.continuous_item(Some(cond), body, otherwise.as_ref(), what.to_owned(), *span)
+            }
+            Item::Every { period, body, span } => self.every_item(period, body, *span),
+            Item::Ui { part, name, props, span } => self.ui_item(part, name, props, *span),
+            Item::Screen { name, fields, handlers, span } => self.screen_item(name, fields, handlers, *span),
+            Item::Menu { name, fields, handlers, options, span } => self.menu_item(name, fields, handlers, options, *span),
+            Item::Extend { target, options, span } => self.extend_item(target, options, *span),
+            Item::Talk { player, from, to, text, when, body, span } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
+            Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
+        }
+    }
+
+    /// `screen NAME { on <event> (o)? { … } }`: one presentation. Each event is the kit's
+    /// `ti_on_presentation_<event>`; the bound name gets the event's overlay (`store_trigger_param_1`), and the
+    /// event's other values are the kit's `trigger.param_2` …. The screen stays up until the code sets
+    /// `presentation.duration = 0`.
+    pub(super) fn screen_item(
+        &mut self,
+        name: &Ident,
+        fields: &[(Ident, Expr)],
+        handlers: &[crate::ast::ScreenOn],
+        span: Span,
+    ) -> Result<(), Error> {
+        // The presentation record's own fields, by the kit's names (kit-meta/records/presentations.toml).
+        let mut mesh = None;
+        let mut flags = Vec::new();
+        for (field, value) in fields {
+            match field.text.as_str() {
+                "background_mesh" => {
+                    let reference = match value {
+                        Expr::Path(path) => {
+                            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+                            self.record_ref(&parts).filter(|_| parts.first().is_some_and(|kind| kind == "mesh"))
+                        }
+                        _ => None,
+                    };
+                    let Some(reference) = reference else {
+                        return Err(self.error(value.span(), "`background_mesh` takes one of the kit's meshes: `mesh.load_window`"));
+                    };
+                    mesh = Some(reference);
+                }
+                "presentation_flags" => {
+                    let items = match value {
+                        Expr::Tuple { items, .. } => items.clone(),
+                        other => vec![other.clone()],
+                    };
+                    for item in &items {
+                        let native = match item {
+                            Expr::Path(path) => kit::kit_constant(&dotted(path)).filter(|native| {
+                                native.starts_with("prsntf_") && self.atlas.constant(native).is_some()
+                            }),
+                            _ => None,
+                        };
+                        let Some(native) = native else {
+                            return Err(self.error(item.span(), "`presentation_flags` takes the kit's `prsntf_*` flags by their easy names: `overlay.flag.read_only`, `(overlay.flag.read_only, overlay.flag.manual_end_only)`"));
+                        };
+                        flags.push(native.to_owned());
+                    }
+                }
+                other => {
+                    return Err(self.error(
+                        field.span,
+                        &format!("a screen has no field '{other}'; the kit's presentation fields are `presentation_flags` and `background_mesh`"),
+                    ))
+                }
+            }
+        }
+        let mut on_load = Vec::new();
+        let mut on_run = Vec::new();
+        let mut others: Vec<(String, Vec<Op>)> = Vec::new();
+        let mut seen = Vec::new();
+        for handler in handlers {
+            let event = dotted(&handler.event);
+            let trigger = format!("ti_on_presentation_{event}");
+            if self.atlas.constant(&trigger).is_none() {
+                let known: Vec<String> = self
+                    .atlas
+                    .constants
+                    .iter()
+                    .filter_map(|c| c.name.strip_prefix("ti_on_presentation_").map(str::to_owned))
+                    .collect();
+                return Err(self.error(
+                    handler.event.span,
+                    &format!("a screen has no event '{event}'; the kit's are: {}", known.join(", ")),
+                ));
+            }
+            if seen.contains(&event) {
+                return Err(self.error(handler.span, &format!("`on {event}` is written twice in this screen")));
+            }
+            seen.push(event.clone());
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            let mut result = Ok(());
+            if event == "load" {
+                result = self.emit("presentation_set_duration", vec![Arg::Int(999_999)], handler.span);
+            }
+            if let (Some(bound), true) = (&handler.bound, result.is_ok()) {
+                let local = format!(":{}", bound.text);
+                result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+                self.declare_local(&bound.text, &local, Some("ui".to_owned()));
+            }
+            if result.is_ok() {
+                result = self.stmts(&handler.body);
+            }
+            self.locals.pop();
+            let ops = self.end_block();
+            result?;
+            match event.as_str() {
+                "load" => on_load = ops,
+                "run" => on_run = ops,
+                _ => others.push((trigger, ops)),
+            }
+        }
+        if on_load.is_empty() {
+            self.begin_block();
+            let result = self.emit("presentation_set_duration", vec![Arg::Int(999_999)], span);
+            on_load = self.end_block();
+            result?;
+        }
+        self.screen_presentations.push(crate::Presentation {
+            name: format!("uw_{}_{}", self.feature, name.text),
+            flags,
+            mesh,
+            on_load,
+            on_run,
+            others,
+        });
+        Ok(())
+    }
+
+    /// `menu NAME { text = "…" on enter { … } option … }` → a new `game_menus` record.
+    pub(super) fn menu_item(
+        &mut self,
+        name: &Ident,
+        fields: &[(Ident, Expr)],
+        handlers: &[crate::ast::ScreenOn],
+        options: &[crate::ast::MenuOption],
+        span: Span,
+    ) -> Result<(), Error> {
+        let mut text_expr = None;
+        for (field, value) in fields {
+            match field.text.as_str() {
+                "text" => text_expr = Some(value),
+                other => {
+                    return Err(self.error(field.span, &format!("a menu has no field '{other}'; it has `text`, `on enter` and `option`s")))
+                }
+            }
+        }
+        let Some(text_expr) = text_expr else {
+            return Err(self.error(span, "a menu needs its text: `text = \"You make camp.\"`"));
+        };
+        let mut enter_body: Option<&crate::ast::ScreenOn> = None;
+        for handler in handlers {
+            if dotted(&handler.event) != "enter" || handler.bound.is_some() {
+                return Err(self.error(handler.event.span, "a menu has one event, `on enter { … }`: it runs each time the menu opens"));
+            }
+            if enter_body.replace(handler).is_some() {
+                return Err(self.error(handler.span, "`on enter` is written twice in this menu"));
+            }
+        }
+        // The enter block: the modder's code first (it may change what the text shows), then the text's holes.
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let result = match enter_body {
+            Some(handler) => self.stmts(&handler.body),
+            None => Ok(()),
+        };
+        let text = match result {
+            Ok(()) => self.record_text(text_expr),
+            Err(error) => Err(error),
+        };
+        self.locals.pop();
+        let enter = self.end_block();
+        let text = text?;
+        let options = self.menu_options_of(options)?;
+        self.own_menus.push(crate::Menu { name: format!("uw_{}_{}", self.feature, name.text), text, enter, options });
+        Ok(())
+    }
+
+    /// `talk start -> lord_start "Ah, my friend!" when … { … }`: a dialog line. Its text's holes and `when` go into the
+    /// line's condition (the kit shows the line only while it holds), the block into its consequence.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn talk_item(
+        &mut self,
+        player: bool,
+        from: &Ident,
+        to: &Ident,
+        text: &Expr,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let result = match when {
+            Some(when) => {
+                let what = format!("talk {} -> {}", from.text, to.text);
+                self.debug_when(when, &what, false).and_then(|()| self.cond(when))
+            }
+            None => Ok(()),
+        };
+        let shown = match result {
+            Ok(()) => self.record_text(text),
+            Err(error) => Err(error),
+        };
+        self.locals.pop();
+        let condition = self.end_block();
+        let shown = shown?;
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let result = self.stmts(body);
+        self.locals.pop();
+        let consequence = self.end_block();
+        result?;
+        self.dialog_lines.push(crate::DialogLine {
+            player,
+            from: from.text.clone(),
+            to: to.text.clone(),
+            text: shown,
+            condition,
+            consequence,
+            origin: format!("{}:{}", self.file, span.line),
+        });
+        Ok(())
+    }
+
+    /// `extend menu.camp { option … }`: options appended to a kit menu.
+    pub(super) fn extend_item(&mut self, target: &Path, options: &[crate::ast::MenuOption], span: Span) -> Result<(), Error> {
+        let parts: Vec<String> = target.parts.iter().map(|part| part.text.clone()).collect();
+        let [kind, menu] = parts.as_slice() else {
+            return Err(self.error(target.span, "`extend` takes a kit menu: `extend menu.camp { option … }`"));
+        };
+        if kind != "menu" {
+            return Err(self.error(target.span, &format!("only menus can be extended yet (`extend menu.<name>`), not '{kind}'")));
+        }
+        if self.record_ref(&parts).is_none() {
+            return Err(self.error(target.span, &format!("the kit has no menu '{menu}'")));
+        }
+        if options.is_empty() {
+            return Err(self.error(span, "`extend` needs at least one `option`"));
+        }
+        for option in self.menu_options_of(options)? {
+            self.menu_options.push((menu.clone(), option));
+        }
+        Ok(())
+    }
+
+    /// The options of a menu block: the text's holes and `when` go into the option's condition, the block into its
+    /// consequence. Ids get the feature's prefix so two features never share one (`mno_uw_<feature>_<id>`).
+    pub(super) fn menu_options_of(&mut self, options: &[crate::ast::MenuOption]) -> Result<Vec<crate::MenuOpt>, Error> {
+        let mut out: Vec<crate::MenuOpt> = Vec::new();
+        for option in options {
+            let id = format!("uw_{}_{}", self.feature, option.id.text);
+            if out.iter().any(|o| o.id == id) {
+                return Err(self.error(option.id.span, &format!("option '{}' is written twice here", option.id.text)));
+            }
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            let mut result = match &option.when {
+                Some(when) => {
+                    let what = format!("option {}", option.id.text);
+                    self.debug_when(when, &what, false).and_then(|()| self.cond(when))
+                }
+                None => Ok(()),
+            };
+            let text = match result {
+                Ok(()) => self.record_text(&option.text),
+                Err(error) => Err(error),
+            };
+            self.locals.pop();
+            let condition = self.end_block();
+            let text = text?;
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            result = self.stmts(&option.body);
+            self.locals.pop();
+            let consequence = self.end_block();
+            result?;
+            out.push(crate::MenuOpt { id, text, condition, consequence });
+        }
+        Ok(out)
+    }
+
+    /// A text written into a record field (a menu's or an option's text): the engine fills its `{reg}`/`{s}` holes
+    /// when it shows it, so the operations that fill them are emitted into the current block. Never empty: the kit
+    /// writes a record text as one word, and an empty one would break the file.
+    pub(super) fn record_text(&mut self, expr: &Expr) -> Result<String, Error> {
+        let span = expr.span();
+        if !matches!(expr, Expr::Text { .. }) {
+            return Err(self.error(span, "a menu text is written in quotes: `\"Rest for {hours} hours\"`"));
+        }
+        match self.expr(expr)? {
+            Arg::Text(text) => {
+                let text = text.strip_prefix('@').unwrap_or(&text).to_owned();
+                if text.trim().is_empty() {
+                    return Err(self.error(span, "a menu text cannot be empty"));
+                }
+                Ok(text)
+            }
+            Arg::Name(reg) if is_str_reg(&reg) => Ok(format!("{{{reg}}}")),
+            _ => Err(self.error(span, "a menu text is written in quotes")),
+        }
+    }
+
+    /// `var agent.stamina = 100`: the start value written into the spawned agent's slot, clamped.
+    pub(super) fn init_field(&mut self, kind: &Ident, decl: &VarDecl) -> Result<(), Error> {
+        if kind.text != "agent" {
+            return Err(self.error(
+                decl.span,
+                &format!(
+                    "a start value for `{}` fields is not built yet (agent fields get theirs when the agent spawns); leave it out, a new field starts at 0",
+                    kind.text
+                ),
+            ));
+        }
+        let Some(init) = &decl.init else { return Ok(()) };
+        let key = (kind.text.clone(), decl.name.text.clone());
+        let Some(field) = self.fields.get(&key) else { return Ok(()) };
+        let (slot, range) = (field.slot, field.range);
+        self.begin_block();
+        let result = (|| -> Result<(), Error> {
+            let value = self.expr(init)?;
+            let target = self.temp();
+            self.emit("assign", vec![target.clone(), value], decl.span)?;
+            self.clamp(&target, range, decl.span)?;
+            self.emit("agent_set_slot", vec![Arg::Local(AGENT_LOCAL.to_owned()), Arg::Int(slot), target], decl.span)
+        })();
+        let ops = self.end_block();
+        result?;
+        self.agent_init.extend(ops);
+        Ok(())
+    }
+
+    /// `var x = 5` at game start: the UW global gets its declared value, clamped to its range.
+    pub(super) fn init_var(&mut self, decl: &VarDecl) -> Result<(), Error> {
+        self.begin_block();
+        let result = self.init_var_ops(decl);
+        let ops = self.end_block();
+        self.start.extend(ops);
+        result
+    }
+
+    pub(super) fn init_var_ops(&mut self, decl: &VarDecl) -> Result<(), Error> {
+        let name = Self::global_for(&self.feature, &decl.name.text);
+        let target = Arg::Global(name);
+        if let Some(init) = &decl.init {
+            let value = self.expr(init)?;
+            self.emit("assign", vec![target.clone(), value], decl.span)?;
+        }
+        let key = (self.feature.clone(), decl.name.text.clone());
+        let range = self.globals.get(&key).copied().flatten();
+        self.clamp(&target, range, decl.span)
+    }
+
+    pub(super) fn fn_item(
+        &mut self,
+        name: &Ident,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+        body: &Block,
+    ) -> Result<(), Error> {
+        let script = format!("uw_{}_{}", self.feature, name.text);
+        self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
+        self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
+        if self.ret_bool {
+            if let Some(at) = bare_return(body) {
+                self.ret_bool = false;
+                return Err(self.error(at, "a `-> bool` function returns true or false on every path: write `return false`"));
+            }
+        }
+        for kind in param_kinds.iter().flatten() {
+            if let Some(message) = self.param_type_problem(&kind.text) {
+                return Err(self.error(kind.span, &message));
+            }
+        }
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        // the engine's parameter number: a list parameter takes three (holder, first slot, size)
+        let mut slot_no = 0;
+        for (index, param) in params.iter().enumerate() {
+            let local = format!(":{}", param.text);
+            let list_kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| is_list_kind(k));
+            if let Some(list_kind) = list_kind {
+                // the descriptor's locals are the compiler's own (`:_uwlist3_len`), never a written name
+                let local = self.list_local();
+                self.declare_local(&param.text, &local, Some(list_kind));
+                for part in ["holder", "base", "len"] {
+                    slot_no += 1;
+                    // (store_script_param,<destination>,<script_param_no>)
+                    result = self.emit(
+                        "store_script_param",
+                        vec![Arg::Local(format!("{local}_{part}")), Arg::Int(slot_no)],
+                        param.span,
+                    );
+                    if result.is_err() {
+                        break;
+                    }
+                }
+                if result.is_err() {
+                    break;
+                }
+                continue;
+            }
+            slot_no += 1;
+            let kind = param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .map(|kind| kind.text)
+                .filter(|kind| !matches!(kind.as_str(), "number" | "bool"));
+            self.declare_local(&param.text, &local, kind);
+            // (store_script_param,<destination>,<script_param_no>)
+            result = self.emit("store_script_param", vec![Arg::Local(local), Arg::Int(slot_no)], param.span);
+            if result.is_err() {
+                break;
+            }
+        }
+        if result.is_ok() && self.ret_bool {
+            // the answer is kept in a local (a call inside the body may change reg0) and starts false, so a path
+            // that ends without `return` gives false, never the previous call's answer
+            result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
+        }
+        if result.is_ok() {
+            result = self.stmts(body);
+        }
+        if result.is_ok() && self.ret_bool {
+            result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);
+        }
+        self.locals.pop();
+        self.ret_tuple = None;
+        self.ret_bool = false;
+        let (ops, lines) = self.end_block_lines();
+        result?;
+        self.script_origins.push(crate::ScriptOrigin {
+            script: script.clone(),
+            file: self.path.clone(),
+            line: name.span.line,
+            ops: ops.iter().zip(lines.iter().chain(std::iter::repeat(&0))).map(|(op, line)| (op.name.clone(), *line)).collect(),
+        });
+        self.scripts.push((script, ops));
+        Ok(())
+    }
+
+    pub(super) fn on_item(
+        &mut self,
+        event: &Path,
+        bound: &Option<Ident>,
+        bound_kind: &Option<Ident>,
+        when: &Option<Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let name: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
+        if let ["mission", trigger] = name.as_slice() {
+            if trigger.starts_with("scene_prop_") {
+                return Err(self.error(
+                    event.span,
+                    &format!("the kit runs `ti_on_{trigger}` only in a scene prop's own triggers: write `on scene_prop.<name>.{}`", trigger.trim_start_matches("scene_prop_")),
+                ));
+            }
+            return self.mission_event_item(trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body, span);
+        }
+        if let ["scene_prop", prop, trigger] = name.as_slice() {
+            return self.scene_prop_event_item(prop, trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body);
+        }
+        if bound_kind.is_some() {
+            return Err(self.error(span, "only a mission event's bound name takes a kind (`on mission.agent_hit(a: agent)`)"));
+        }
+        if let ["key", edge @ ("pressed" | "released")] = name.as_slice() {
+            let pressed = *edge == "pressed";
+            return self.key_item(pressed, event, bound.as_ref(), when.as_ref(), body, span);
+        }
+        if let ["menu", menu, "enter"] = name.as_slice() {
+            return self.menu_enter_item(menu, event, bound.as_ref(), when.as_ref(), body, span);
+        }
+        if name != ["game", "start"] {
+            return Err(self.error(
+                event.span,
+                &format!("`on {}` is not lowered yet", name.join(".")),
+            ));
+        }
+        if bound.is_some() {
+            return Err(self.error(span, "`on game.start` takes no bound object"));
+        }
+        if !self.atlas.is_hook("game_start") {
+            return Err(self.error(event.span, "the atlas has no `game_start` hook"));
+        }
+        self.begin_block();
+        let mut result = Ok(());
+        if let Some(condition) = when {
+            result = self.debug_when(condition, "on game.start", false).and_then(|()| self.cond(condition));
+        }
+        if result.is_ok() {
+            result = self.block(body);
+        }
+        let ops = self.end_block();
+        result?;
+        self.start.extend(ops);
+        Ok(())
+    }
+
+    /// `on mission.<event> (a: kind)? (when …)? { … }`: a trigger of every mission with the player, on the kit's
+    /// `ti_on_<event>` (or `ti_<event>`: `mission.before_mission_start`). One rule for all of the kit's mission
+    /// events (`agent_hit`, `agent_killed_or_wounded`, `item_picked_up`, …), none named by hand. The bound name
+    /// gets the event's first value (`store_trigger_param_1`), typed with the written kind; the others are the
+    /// kit's `trigger.param_2` …, and `game.trigger_result = v` answers events that take one.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn mission_event_item(
+        &mut self,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        _span: Span,
+    ) -> Result<(), Error> {
+        let constant = [format!("ti_on_{trigger}"), format!("ti_{trigger}")]
+            .into_iter()
+            .find(|name| self.atlas.constant(name).is_some() || self.data.event_tables.contains_key(name));
+        let Some(constant) = constant else {
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no mission event `ti_on_{trigger}`; `on mission.<event>` takes the kit's `ti_on_*` names without `ti_on_`"),
+            ));
+        };
+        if let Some(table) = self.data.event_tables.get(&constant) {
+            if table != "mission_templates" && table != "any" {
+                let hint = match table.as_str() {
+                    "scene_props" => format!("; write `on scene_prop.<name>.{}`", trigger.trim_start_matches("scene_prop_")),
+                    "presentations" => "; put it inside `screen <name> { on <event> { ... } }`".to_owned(),
+                    other => format!("; attach it to a `{other}` record instead of `on mission.*`"),
+                };
+                return Err(self.error(
+                    event.span,
+                    &format!("the kit runs `{constant}` only in `{table}` triggers, not `mission_templates`{hint}"),
+                ));
+            }
+        }
+        if self.atlas.constant(&constant).is_none() {
+            return Err(self.error(
+                event.span,
+                &format!("the atlas does not define `{constant}`"),
+            ));
+        }
+        if let Some(kind) = bound_kind {
+            if !self.is_kind(&kind.text) {
+                return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+            }
+        }
+        // The `when` goes into the trigger's conditions: when it fails the trigger does not fire at all, so the
+        // engine does what it does without it (an `escape_pressed` with a failing `when` leaves Esc to the game).
+        // Conditions and body run apart in the engine, so each reads the event's value itself.
+        let mut conditions = Vec::new();
+        let mut result = Ok(());
+        for part in 0..2 {
+            if part == 0 && when.is_none() {
+                continue;
+            }
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            if let Some(bound) = bound {
+                let local = format!(":{}", bound.text);
+                result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+                self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+            }
+            if result.is_ok() {
+                result = match (part, when) {
+                    (0, Some(condition)) => {
+                        let what = format!("on mission.{trigger}");
+                        self.debug_when(condition, &what, true).and_then(|()| self.cond(condition))
+                    }
+                    _ => self.stmts(body),
+                };
+            }
+            self.locals.pop();
+            let ops = self.end_block();
+            result.clone()?;
+            if part == 0 {
+                conditions = ops;
+            } else {
+                self.mission_events.push(crate::MissionTrigger {
+                    when: crate::TriggerWhen::Event(constant.clone()),
+                    conditions: std::mem::take(&mut conditions),
+                    body: ops,
+                    target: crate::MissionTarget::WithPlayer,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// `on scene_prop.<name>.<event>(p: prop_instance) (when …)? { … }`: a trigger in the scene prop record's own list
+    /// (`ti_on_scene_prop_<event>`; the kit runs those nowhere else). The bound name gets the event's first value
+    /// (for `hit`, `init`, `destroy` the prop instance; for `use` the agent): its kind is the one written. A scene
+    /// prop trigger has no condition block, so `when` opens the body.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn scene_prop_event_item(
+        &mut self,
+        prop: &str,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(), Error> {
+        let constant = format!("ti_on_scene_prop_{trigger}");
+        if self.atlas.constant(&constant).is_none() {
+            return Err(self.error(event.span, &format!("the kit has no scene prop event `{constant}`")));
+        }
+        let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
+            return Err(self.error(event.span, &format!("the kit has no scene prop '{prop}' (nor does this project make one)")));
+        };
+        if let Some(kind) = bound_kind {
+            if !self.is_kind(&kind.text) {
+                return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+            }
+        }
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        if let Some(bound) = bound {
+            let local = format!(":{}", bound.text);
+            result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+            self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+        }
+        if let (Ok(()), Some(condition)) = (&result, when) {
+            let what = format!("on scene_prop.{prop}.{trigger}");
+            result = self.debug_when(condition, &what, true).and_then(|()| self.cond(condition));
+        }
+        if result.is_ok() {
+            result = self.stmts(body);
+        }
+        self.locals.pop();
+        let ops = self.end_block();
+        result?;
+        let name = reference.strip_prefix("spr_").unwrap_or(&reference).to_owned();
+        self.scene_prop_triggers.push((name, constant, ops));
+        Ok(())
+    }
+
+    /// `on menu.start_game_0.enter { … }`: the block runs whenever the kit's menu opens, after the menu's own
+    /// enter operations (CORE-v0 §4 "Kit things"). The menu is the kit's: its name comes from the atlas.
+    pub(super) fn menu_enter_item(
+        &mut self,
+        menu: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        if bound.is_some() {
+            return Err(self.error(span, "`on menu.<name>.enter` takes no bound object"));
+        }
+        if self.record_ref(&["menu".to_owned(), menu.to_owned()]).is_none() {
+            return Err(self.error(event.span, &format!("the kit has no menu '{menu}'")));
+        }
+        self.begin_block();
+        let mut result = Ok(());
+        if let Some(condition) = when {
+            let what = format!("on menu.{menu}.enter");
+            result = self.debug_when(condition, &what, false).and_then(|()| self.cond(condition));
+        }
+        if result.is_ok() {
+            result = self.block(body);
+        }
+        let ops = self.end_block();
+        result?;
+        match self.menu_appends.iter_mut().find(|(name, _)| name == menu) {
+            Some((_, list)) => list.extend(ops),
+            None => self.menu_appends.push((menu.to_owned(), ops)),
+        }
+        Ok(())
+    }
+
+    /// A thing of the kit named by its kind and its name in the kit (`party.town_6` → `p_town_6`,
+    /// `menu.start_game_0` → `mnu_start_game_0`): the reference operations take.
+    /// The kind is the singular of the atlas table (`parties` → `party`); names are never invented, the atlas
+    /// must have the entry.
+    pub(super) fn record_ref(&self, parts: &[String]) -> Option<String> {
+        let [kind, name] = parts else { return None };
+        for (table_name, table) in &self.atlas.tables {
+            let Some(tag) = &table.ref_tag else { continue };
+            if singular(table_name) != *kind {
+                continue;
+            }
+            let reference = format!("{tag}_{name}");
+            return match self.atlas.resolve_ref(&reference) {
+                Some((found, _)) if found == table_name => Some(reference),
+                _ => self.new_refs.get(&(kind.clone(), name.clone())).cloned(),
+            };
+        }
+        // a new town/castle/village is a party
+        self.new_refs.get(&(kind.clone(), name.clone())).cloned()
+    }
+
+    /// A `while` block: one `try_begin … try_end` inside the mission dispatcher, so a failing condition
+    /// never stops another feature.
+    pub(super) fn continuous_item(
+        &mut self,
+        cond: Option<&Expr>,
+        body: &Block,
+        otherwise: Option<&Block>,
+        what: String,
+        span: Span,
+    ) -> Result<(), Error> {
+        self.begin_block();
+        let was = std::mem::replace(&mut self.continuous, true);
+        let result = self.continuous_ops(cond, body, otherwise, span);
+        self.continuous = was;
+        let ops = self.end_block();
+        result?;
+        self.frame_items.push(time::FrameItem { file: self.file.clone(), line: span.line, what, ops: ops.len() });
+        self.frame.extend(ops);
+        Ok(())
+    }
+
+    pub(super) fn continuous_ops(
+        &mut self,
+        cond: Option<&Expr>,
+        body: &Block,
+        otherwise: Option<&Block>,
+        span: Span,
+    ) -> Result<(), Error> {
+        self.emit("try_begin", Vec::new(), span)?;
+        if let Some(cond) = cond {
+            self.cond(cond)?;
+        }
+        self.guarded_body(body, otherwise.is_some(), span)?;
+        if let Some(otherwise) = otherwise {
+            self.emit("else_try", Vec::new(), span)?;
+            self.block(otherwise)?;
+        }
+        self.emit("try_end", Vec::new(), span)
+    }
+
+    /// The `then` part of a block that has an `else`/`otherwise`: in the engine any operation of it that fails also
+    /// jumps to `else_try`, so it gets a `try_begin … try_end` of its own and only the condition decides the branch.
+    pub(super) fn guarded_body(&mut self, body: &Block, has_else: bool, span: Span) -> Result<(), Error> {
+        if !has_else {
+            return self.block(body);
+        }
+        self.emit("try_begin", Vec::new(), span)?;
+        self.block(body)?;
+        self.emit("try_end", Vec::new(), span)
+    }
+
+    /// Lowers a block that runs later from a dispatcher: its own scope (no outer `let`), not continuous.
+    pub(super) fn detached_block(&mut self, body: &Block) -> Result<Vec<Op>, Error> {
+        self.begin_block();
+        let locals = std::mem::take(&mut self.locals);
+        let was = std::mem::replace(&mut self.continuous, false);
+        let depth = std::mem::replace(&mut self.stmts_depth, 0); // its own outermost block (early `return`)
+        let loops = std::mem::take(&mut self.loops); // a `break` here cannot leave a loop it runs after
+        let result = self.block(body);
+        self.loops = loops;
+        self.stmts_depth = depth;
+        self.continuous = was;
+        self.locals = locals;
+        let ops = self.end_block();
+        result.map(|()| ops)
+    }
+
+    pub(super) fn every_item(&mut self, period: &Expr, body: &Block, span: Span) -> Result<(), Error> {
+        // `every frame { … }` (C2.4): a continuous block run on each mission frame by the mission dispatcher;
+        // `when c { every frame { … } }` is what the old item-level `while c { … }` wrote
+        let frame_const = self.consts.contains_key(&(self.feature.clone(), "frame".to_owned()));
+        if !frame_const && matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame") {
+            return self.continuous_item(None, body, None, "every frame".to_owned(), span);
+        }
+        let (clock, ticks, text) = self.duration_ticks(period, "every")?;
+        let count = self.every_count.entry(self.feature.clone()).or_default();
+        let global = format!("$uw_{}_every{}", self.feature, count);
+        *count += 1;
+        let body = self.detached_block(body)?;
+        self.timed.push(time::Timed {
+            clock,
+            kind: time::TimedKind::Every { period: ticks },
+            global,
+            body,
+            file: self.file.clone(),
+            line: span.line,
+            what: format!("every {text}"),
+        });
+        Ok(())
+    }
+
+    /// `after 3 days (as NAME) { … }`: here the due time is written; the block runs from the dispatcher.
+    pub(super) fn after_stmt(&mut self, delay: &Expr, name: Option<&Ident>, body: &Block, span: Span) -> Result<(), Error> {
+        if self.continuous {
+            return Err(self.error(
+                span,
+                "`after` inside a continuous block would start again on every frame and never run; \
+                 use a ready-time variable (`mission.time + 2 seconds`) or `every`",
+            ));
+        }
+        let (clock, ticks, text) = self.duration_ticks(delay, "after")?;
+        let (global, what) = match name {
+            Some(name) => {
+                let key = (self.feature.clone(), name.text.clone());
+                if let Some(line) = self.after_names.get(&key) {
+                    return Err(self.error(
+                        name.span,
+                        &format!("`after … as {}` is already used at line {line} of this feature", name.text),
+                    ));
+                }
+                self.after_names.insert(key, span.line);
+                (format!("$uw_{}_after_{}", self.feature, name.text), format!("after {text} as {}", name.text))
+            }
+            None => {
+                let count = self.after_count.entry(self.feature.clone()).or_default();
+                let global = format!("$uw_{}_after{}", self.feature, count);
+                *count += 1;
+                (global, format!("after {text}"))
+            }
+        };
+        let now = self.clock_now(clock, span)?;
+        let due = Arg::Global(global.clone());
+        self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
+        // 0 means "nothing pending", so a due time is never 0.
+        self.emit("val_max", vec![due, Arg::Int(1)], span)?;
+        let body = self.detached_block(body)?;
+        self.timed.push(time::Timed {
+            clock,
+            kind: time::TimedKind::After,
+            global,
+            body,
+            file: self.file.clone(),
+            line: span.line,
+            what,
+        });
+        Ok(())
+    }
+
+    /// A duration as (clock, ticks, text): `6 hours` → (game, 6), `0.5 seconds` → (mission, 500 ms).
+    /// A constant naming a duration works too.
+    pub(super) fn duration_ticks(&mut self, e: &Expr, what: &str) -> Result<(Clock, i64, String), Error> {
+        let needs = format!("`{what}` needs a duration such as `6 hours` or `0.5 seconds`");
+        let (milli, unit, span) = match e {
+            Expr::Duration { milli, unit, span } => (*milli, *unit, *span),
+            Expr::Path(path) if path.parts.len() == 1 => {
+                let key = (self.feature.clone(), path.parts[0].text.clone());
+                match self.consts.get(&key) {
+                    Some(Expr::Duration { milli, unit, .. }) => (*milli, *unit, path.span),
+                    _ => return Err(self.error(path.span, &needs)),
+                }
+            }
+            other => return Err(self.error(other.span(), &needs)),
+        };
+        let scaled = milli.saturating_mul(unit.ticks());
+        let text = format!("{} {}", milli as f64 / 1000.0, unit.word());
+        if scaled % 1000 != 0 || scaled < 1000 {
+            let message = match unit.clock() {
+                Clock::Game => format!(
+                    "game time moves in whole hours: `{what} {text}` is not possible (hours, days and weeks \
+                     are campaign time; seconds and minutes are mission time)"
+                ),
+                Clock::Mission => format!("`{what} {text}` is shorter than a millisecond"),
+            };
+            return Err(self.error(span, &message));
+        }
+        Ok((unit.clock(), scaled / 1000, text))
+    }
+
+    /// The clock's current value: game hours (`store_current_hours`) or mission milliseconds (`$uw_clock_ms`).
+    pub(super) fn clock_now(&mut self, clock: Clock, span: Span) -> Result<Arg, Error> {
+        match clock {
+            Clock::Mission => {
+                self.mission_clock = true;
+                Ok(Arg::Global(time::CLOCK_MS.to_owned()))
+            }
+            Clock::Game => {
+                let now = self.temp();
+                self.emit("store_current_hours", vec![now.clone()], span)?;
+                Ok(now)
+            }
+        }
+    }
+
+    /// `15 per second` inside a continuous block: the amount for this frame, in thousandths.
+    pub(super) fn rate_amount(&mut self, milli: i64, unit: RateUnit, span: Span) -> Result<Arg, Error> {
+        if !self.continuous {
+            return Err(self.error(
+                span,
+                "a rate (`15 per second`) only makes sense in a continuous block (`while …`), where time \
+                 passes between runs; in `every`/`after` write the amount for one run",
+            ));
+        }
+        let per = match unit {
+            RateUnit::Second => 1_000,
+            RateUnit::Minute => 60_000,
+            RateUnit::Hour => 3_600_000,
+        };
+        let amount = self.temp();
+        self.emit(
+            "store_mul",
+            vec![amount.clone(), Arg::Int(milli), Arg::Local(time::FRAME_MS.to_owned())],
+            span,
+        )?;
+        self.emit("val_div", vec![amount.clone(), Arg::Int(per)], span)?;
+        Ok(amount)
+    }
+
+    /// `on key.pressed(q) { … }` / `on key.released(q) { … }`: runs in the mission dispatcher on the frame
+    /// the key goes down (the engine's own edge: `key_clicked`) or comes up (the dispatcher keeps the key's
+    /// state of the previous frame in a global). A name the kit has as `key_<name>` is a keyboard key;
+    /// otherwise `gk_<name>` is a game control the player can rebind (`kick`, `jump`, …).
+    pub(super) fn key_item(
+        &mut self,
+        pressed: bool,
+        event: &Path,
+        key: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let edge = if pressed { "pressed" } else { "released" };
+        let Some(key) = key else {
+            return Err(self.error(event.span, &format!("`on key.{edge}` needs the key: `on key.{edge}(q)`")));
+        };
+        let (family, name) = self.resolve_key(key)?;
+        let what = format!("on key.{edge}({})", key.text);
+        self.begin_block();
+        let was = std::mem::replace(&mut self.continuous, false);
+        let locals = std::mem::take(&mut self.locals);
+        let result = (|| -> Result<(), Error> {
+            if pressed {
+                self.emit("try_begin", Vec::new(), span)?;
+                self.key_cond(family, "pressed", &name, span)?;
+            } else {
+                let count = self.key_count.entry(self.feature.clone()).or_default();
+                let previous = Arg::Global(format!("$uw_{}_key{}", self.feature, count));
+                *count += 1;
+                let down = self.temp();
+                self.emit("assign", vec![down.clone(), Arg::Int(0)], span)?;
+                self.emit("try_begin", Vec::new(), span)?;
+                self.key_cond(family, "held", &name, span)?;
+                self.emit("assign", vec![down.clone(), Arg::Int(1)], span)?;
+                self.emit("try_end", Vec::new(), span)?;
+                // Remember this frame's state before the body, so a failing body cannot skip it.
+                let was_down = self.temp();
+                self.emit("assign", vec![was_down.clone(), previous.clone()], span)?;
+                self.emit("assign", vec![previous, down.clone()], span)?;
+                self.emit("try_begin", Vec::new(), span)?;
+                self.emit("eq", vec![was_down, Arg::Int(1)], span)?;
+                self.emit("eq", vec![down, Arg::Int(0)], span)?;
+            }
+            if let Some(condition) = when {
+                self.debug_when(condition, &format!("on key.{edge}"), false)?;
+                self.cond(condition)?;
+            }
+            self.block(body)?;
+            self.emit("try_end", Vec::new(), span)
+        })();
+        self.locals = locals;
+        self.continuous = was;
+        let ops = self.end_block();
+        result?;
+        self.frame_items.push(time::FrameItem { file: self.file.clone(), line: span.line, what, ops: ops.len() });
+        self.frame.extend(ops);
+        Ok(())
+    }
+
+    /// A key name → (`key` or `control`, the name as the kit spells it). Spellings from the `key.held`
+    /// property's aliases (`alt` → `left_alt`) are accepted.
+    pub(super) fn resolve_key(&self, key: &Ident) -> Result<(&'static str, String), Error> {
+        let mut name = key.text.clone();
+        if let Some(prop) = self.data.properties.iter().find(|p| p.path.starts_with("key.held(")) {
+            if let Some(alias) = prop.aliases.get(&name) {
+                name = alias.clone();
+            }
+        }
+        if self.atlas.constant(&format!("key_{name}")).is_some() {
+            return Ok(("key", name));
+        }
+        if self.atlas.constant(&format!("gk_{name}")).is_some() {
+            return Ok(("control", name));
+        }
+        Err(self.error(
+            key.span,
+            &format!("unknown key `{}`: the kit has neither `key_{name}` nor `gk_{name}`", key.text),
+        ))
+    }
+
+    /// The condition of the `<family>.<edge>({…})` property (kit-meta/core/properties.toml) for one key.
+    pub(super) fn key_cond(&mut self, family: &str, edge: &str, name: &str, span: Span) -> Result<(), Error> {
+        let prefix = format!("{family}.{edge}(");
+        let Some(prop) = self.data.properties.iter().find(|p| p.path.starts_with(&prefix)).cloned() else {
+            return Err(self.error(span, &format!("properties.toml has no `{prefix}…)` entry")));
+        };
+        let placeholder = placeholders(&prop.path).into_iter().next().unwrap_or_default();
+        let subst = Subst { object: None, value: None, args: vec![(placeholder, SubArg::Name(name.to_owned()))] };
+        self.emit_steps(&prop.cond, &subst, span)
+    }
+}

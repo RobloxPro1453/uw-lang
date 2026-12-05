@@ -1,0 +1,255 @@
+//! User function calls: argument order and names, list parameters, and `inline fn` expansion.
+
+use super::*;
+
+impl Ctx<'_> {
+    pub(super) fn user_fn(&self, parts: &[String]) -> Option<(String, usize, bool)> {
+        match parts {
+            [name] => {
+                let &(arity, has_ret) = self.fns.get(&(self.feature.clone(), name.clone()))?;
+                Some((format!("script_uw_{}_{}", self.feature, name), arity, has_ret))
+            }
+            [feature, name] => {
+                let &(arity, has_ret) = self.fns.get(&(feature.clone(), name.clone()))?;
+                Some((format!("script_uw_{feature}_{name}"), arity, has_ret))
+            }
+            _ => None,
+        }
+    }
+
+    /// A kit operation, property or script has no parameter names to match: `f(x = 1)` is only for UW functions.
+    pub(super) fn no_names(&self, call: &Call) -> Result<(), Error> {
+        match call.names.iter().flatten().next() {
+            Some(name) => Err(self.error(
+                name.span,
+                &format!(
+                    "'{}' is not a UW function: named arguments (`{} = …`) work for functions written with `fn`; \
+                     pass the values in order",
+                    call.callee.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("."),
+                    name.text
+                ),
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// The arguments of a call of a UW function in parameter order: written ones in order, then named ones in their
+    /// place, then each left-out parameter's default (B3.3).
+    pub(super) fn ordered_args(&self, parts: &[String], arity: usize, call: &Call) -> Result<Vec<Expr>, Error> {
+        let shown = parts.join(".");
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return Ok(call.args.clone()),
+        };
+        let Some(params) = self.fn_params.get(&key) else { return Ok(call.args.clone()) };
+        let mut slots: Vec<Option<Expr>> = vec![None; arity];
+        let mut seen_named = false;
+        for (index, arg) in call.args.iter().enumerate() {
+            match call.names.get(index).cloned().flatten() {
+                None => {
+                    if seen_named {
+                        return Err(self.error(
+                            arg.span(),
+                            &format!("in '{shown}(…)' a value without a name cannot follow a named one (`x = …`)"),
+                        ));
+                    }
+                    if index >= arity {
+                        return Err(self.error(call.span, &format!("'{shown}' takes {arity} argument(s)")));
+                    }
+                    slots[index] = Some(arg.clone());
+                }
+                Some(name) => {
+                    seen_named = true;
+                    let Some(at) = params.names.iter().position(|p| *p == name.text) else {
+                        return Err(self.error(
+                            name.span,
+                            &format!(
+                                "'{shown}' has no parameter '{}' (it has: {})",
+                                name.text,
+                                params.names.join(", ")
+                            ),
+                        ));
+                    };
+                    if slots[at].is_some() {
+                        return Err(self.error(name.span, &format!("'{}' is given twice in this call", name.text)));
+                    }
+                    slots[at] = Some(arg.clone());
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(arity);
+        for (at, slot) in slots.into_iter().enumerate() {
+            match slot.or_else(|| params.defaults.get(at).cloned().flatten()) {
+                Some(value) => out.push(value),
+                None => {
+                    return Err(self.error(
+                        call.span,
+                        &format!(
+                            "'{shown}' takes {arity} argument(s): '{}' has no value (write `{shown}(…, {} = …)` \
+                             or give it a default in the `fn`)",
+                            params.names[at], params.names[at]
+                        ),
+                    ))
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub(super) fn fn_param_name(&self, parts: &[String], index: usize) -> String {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return String::new(),
+        };
+        self.fn_params.get(&key).and_then(|p| p.names.get(index).cloned()).unwrap_or_default()
+    }
+
+    /// Why a parameter type is not accepted, if it is not: `number`, `bool`, a kind, `list`, `list of <kind>`.
+    pub(super) fn param_type_problem(&self, kind: &str) -> Option<String> {
+        match kind {
+            "number" | "bool" | "list" => None,
+            list if list.starts_with("list:") => {
+                let of = &list["list:".len()..];
+                (!self.is_kind(of)).then(|| format!("'{of}' is not a kind of object for `list of …` (agent, troop, …)"))
+            }
+            "text" | "pos" => Some(format!(
+                "a {kind} parameter waits for DIL_V1 B2.1/B2.6: pass a number and build the {kind} inside"
+            )),
+            _ if self.is_kind(kind) => None,
+            _ => Some(format!("'{kind}' is not a type (number, bool, agent, troop, party, item, …)")),
+        }
+    }
+
+    /// The (feature, name) of an `inline fn` that `parts` names, if it names one.
+    pub(super) fn inline_key(&self, parts: &[String]) -> Option<(String, String)> {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return None,
+        };
+        self.inline_fns.contains_key(&key).then_some(key)
+    }
+
+    /// Writes an `inline fn`'s body where it is called (B3.5): each argument is worked out once into a local of
+    /// its own, the body runs with the function's own names (feature, `let` locals under a fresh prefix, no
+    /// enclosing loop), and a `return` gives the value (`Value`), joins the condition (`Cond`), or is dropped (`Stmt`).
+    pub(super) fn inline_call(&mut self, parts: &[String], call: &Call, use_: InlineUse) -> Result<Option<Arg>, Error> {
+        let key = self.inline_key(parts).expect("caller checked");
+        if self.inline_stack.contains(&key) {
+            return Err(self.error(
+                call.span,
+                &format!("inline fn '{}' calls itself: its body would never end; write a plain `fn`", parts.join(".")),
+            ));
+        }
+        let inline = self.inline_fns[&key].clone();
+        let arity = inline.params.len();
+        let args = self.ordered_args(parts, arity, call)?;
+        let prefix = format!("_uw_inl{}_", self.inline_count);
+        self.inline_count += 1;
+        let mut bound = Vec::with_capacity(arity);
+        for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
+            if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
+                let local = self.list_local();
+                let [holder, base, len] = self.list_arg(arg, param, &list_kind)?;
+                for (part, value) in [("holder", holder), ("base", base), ("len", len)] {
+                    self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], arg.span())?;
+                }
+                bound.push((param.clone(), local, Some(list_kind)));
+                continue;
+            }
+            let kind = kind.clone().or_else(|| self.expr_kind(arg));
+            let value = self.expr(arg)?;
+            if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(name) if is_str_reg(name)) {
+                return Err(self.error(arg.span(), "a text cannot be passed to a function yet (DIL_V1 B2.1)"));
+            }
+            let local = format!(":{prefix}{param}");
+            self.emit("assign", vec![Arg::Local(local.clone()), value], arg.span())?;
+            bound.push((param.clone(), local, kind));
+        }
+        let ret_bool = self.bool_fns.contains(&key);
+        let saved_feature = std::mem::replace(&mut self.feature, key.0.clone());
+        let saved_prefix = std::mem::replace(&mut self.local_prefix, prefix);
+        let saved_loops = std::mem::take(&mut self.loops);
+        let saved_locals = std::mem::take(&mut self.locals);
+        // the caller's names are hidden from the body, but its live positions keep their registers
+        let prev_pins = self.pos_pins.len();
+        let live: Vec<String> = saved_locals
+            .iter()
+            .flat_map(|scope| scope.values())
+            .filter(|local| local.kind.as_deref() == Some(POSITION_KIND))
+            .map(|local| local.name.clone())
+            .collect();
+        self.pos_pins.extend(live);
+        self.inline_stack.push(key);
+        self.locals.push(BTreeMap::new());
+        for (param, local, kind) in &bound {
+            self.declare_local(param, local, kind.clone());
+        }
+        let result = (|| -> Result<Option<Arg>, Error> {
+            match inline.body.split_last() {
+                Some((Stmt::Return { value: Some(value), .. }, lets)) => {
+                    self.stmts(&lets.to_vec())?;
+                    match use_ {
+                        InlineUse::Cond => self.cond(value).map(|_| None),
+                        InlineUse::Value if ret_bool && !matches!(value, Expr::Bool { .. }) => {
+                            self.cond_value(value).map(Some)
+                        }
+                        InlineUse::Value => {
+                            // copied now, as a script's `reg0` would be: `read() + bump()` must not see bump's change
+                            let result = self.lang_value(value)?;
+                            let dest = self.temp();
+                            self.emit("assign", vec![dest.clone(), result], value.span())?;
+                            Ok(Some(dest))
+                        }
+                        InlineUse::Stmt => self.expr(value).map(|_| None),
+                    }
+                }
+                _ => self.stmts(&inline.body).map(|_| None),
+            }
+        })();
+        self.locals = saved_locals;
+        self.pos_pins.truncate(prev_pins);
+        self.inline_stack.pop();
+        self.loops = saved_loops;
+        self.local_prefix = saved_prefix;
+        self.feature = saved_feature;
+        result
+    }
+
+    pub(super) fn emit_user_call(&mut self, parts: &[String], script: &str, arity: usize, call: &Call) -> Result<(), Error> {
+        let span = call.span;
+        let args = self.ordered_args(parts, arity, call)?;
+        let lists = self.fn_lists(parts);
+        let mut call_args = Vec::with_capacity(1 + args.len());
+        call_args.push(Arg::Name(script.to_owned()));
+        for (index, arg) in args.iter().enumerate() {
+            if let Some(list_kind) = lists.get(index).cloned().flatten() {
+                let name = self.fn_param_name(parts, index);
+                let [holder, base, len] = self.list_arg(arg, &name, &list_kind)?;
+                // the holder as it is now: a later argument may change the object it names
+                let held = self.temp();
+                self.emit("assign", vec![held.clone(), holder], arg.span())?;
+                call_args.extend([held, base, len]);
+                continue;
+            }
+            let value = self.expr(arg)?;
+            // A text is shown, never stored (§6): as a script parameter it would arrive as the quick string's
+            // number and show some other text of the game. Refused until texts can travel (DIL_V1 B2.1).
+            if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(name) if is_str_reg(name)) {
+                return Err(self.error(
+                    arg.span(),
+                    &format!(
+                        "a text cannot be passed to '{}' yet: it would arrive as a number and show another text; \
+                         write the text where it is used (`b = ui.button(\"Pay\")`), or pass a number and pick \
+                         the text with if/else inside the function",
+                        parts.join(".")
+                    ),
+                ));
+            }
+            call_args.push(value);
+        }
+        self.emit("call_script", call_args, span)
+    }
+}

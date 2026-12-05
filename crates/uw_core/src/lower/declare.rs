@@ -1,0 +1,349 @@
+//! The registration pass: every file's declarations (variables, records, functions, …) are known before any body is lowered.
+
+use super::*;
+
+impl Ctx<'_> {
+    /// Collects constants, functions, feature variables and object fields of every file before lowering starts.
+    pub(super) fn declare(&mut self, files: &[File], errors: &mut Vec<Error>) {
+        // Constants and user functions first: range bounds and cross-feature calls may name them.
+        for file in files {
+            for item in &file.items {
+                match item {
+                    Item::Const { name, value, span } => {
+                        let key = (file.feature.clone(), name.text.clone());
+                        if self.consts.insert(key, value.clone()).is_some() {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!("constant '{}' is declared twice", name.text),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span } => {
+                        if *inline {
+                            for kind in param_kinds.iter().flatten() {
+                                if let Some(message) = self.param_type_problem(&kind.text) {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: kind.span.line,
+                                        message,
+                                        span: Some((kind.span.start, kind.span.end)),
+                                    });
+                                }
+                            }
+                            let inferred = matches!(self.fn_tuple(&name.text, ret_tuple, body), Ok(Some(_)));
+                            let problem = if inferred && ret_tuple.is_empty() {
+                                Some("an inline function cannot give a tuple; write a plain `fn`")
+                            } else {
+                                inline_body_problem(ret_tuple, body)
+                            };
+                            if let Some(message) = problem {
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: name.span.line,
+                                    message: format!("inline fn '{}': {message}", name.text),
+                                    span: Some((name.span.start, name.span.end)),
+                                });
+                            }
+                            self.inline_fns.insert(
+                                (file.feature.clone(), name.text.clone()),
+                                InlineFn {
+                                    params: params.iter().map(|p| p.text.clone()).collect(),
+                                    kinds: param_kinds
+                                        .iter()
+                                        .map(|k| {
+                                            k.as_ref()
+                                                .map(|k| k.text.clone())
+                                                .filter(|k| !matches!(k.as_str(), "number" | "bool"))
+                                        })
+                                        .collect(),
+                                    body: body.clone(),
+                                },
+                            );
+                        }
+                        if let Some(kind) = ret_kind {
+                            let key = (file.feature.clone(), name.text.clone());
+                            match kind.text.as_str() {
+                                "number" => {}
+                                "bool" => {
+                                    self.bool_fns.insert(key);
+                                }
+                                "text" | "pos" => errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: kind.span.line,
+                                    message: format!(
+                                        "a function cannot give back a {} yet (DIL_V1 B2.1/B2.6): return a number \
+                                         and build the {} where it is used",
+                                        kind.text, kind.text
+                                    ),
+                                    span: Some((kind.span.start, kind.span.end)),
+                                }),
+                                _ => {
+                                    self.fn_kinds.insert(key, kind.text.clone());
+                                }
+                            }
+                        }
+                        for (default, kind) in param_defaults.iter().zip(param_kinds) {
+                            let Some(default) = default else { continue };
+                            if kind.as_ref().is_some_and(|k| is_list_kind(&k.text)) {
+                                let at = default.span();
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: at.line,
+                                    message: "a list parameter has no default: a call always names the list".to_owned(),
+                                    span: Some((at.start, at.end)),
+                                });
+                                continue;
+                            }
+                            if !is_plain_value(default) {
+                                let at = default.span();
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: at.line,
+                                    message: "a parameter's default must be a plain value (`1`, `0.5`, `true`, \
+                                              `-2`, `#FF0000`): it is written into every call that leaves it out"
+                                        .to_owned(),
+                                    span: Some((at.start, at.end)),
+                                });
+                            }
+                        }
+                        self.fn_params.insert(
+                            (file.feature.clone(), name.text.clone()),
+                            FnParams {
+                                names: params.iter().map(|p| p.text.clone()).collect(),
+                                defaults: param_defaults.clone(),
+                                lists: param_kinds
+                                    .iter()
+                                    .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
+                                    .collect(),
+                            },
+                        );
+                        match self.fn_tuple(&name.text, ret_tuple, body) {
+                            Ok(Some(kinds)) => {
+                                self.fn_tuples.insert((file.feature.clone(), name.text.clone()), kinds);
+                            }
+                            Ok(None) => {}
+                            Err((at, message)) => errors.push(Error {
+                                file: file.feature.clone(),
+                                line: at.line,
+                                message,
+                                span: (at.end > at.start).then_some((at.start, at.end)),
+                            }),
+                        }
+                        // a list parameter takes three engine parameters (holder, first slot, size)
+                        let engine_params = params.len()
+                            + 2 * param_kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count();
+                        if engine_params > 15 && !*inline {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!(
+                                    "function '{}' has {} parameters (a list counts 3); the engine allows at most 15",
+                                    name.text,
+                                    engine_params
+                                ),
+                                ..Default::default()
+                            });
+                        }
+                        let key = (file.feature.clone(), name.text.clone());
+                        if block_is_pure(body) {
+                            self.pure_fns.insert(key.clone());
+                        }
+                        let gives = block_returns_value(body) || ret_kind.as_ref().is_some_and(|k| k.text == "bool");
+                        if self.fns.insert(key, (params.len(), gives)).is_some() {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!("function '{}' is declared twice", name.text),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    Item::NewRecord { kind, id, like, body, span } => {
+                        let tag = self
+                            .atlas
+                            .tables
+                            .iter()
+                            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == kind.text)
+                            .and_then(|(_, table)| table.ref_tag.clone());
+                        // `town`, `castle`, `village` are parties: their reference takes the parties' tag
+                        let tag = tag.or_else(|| matches!(kind.text.as_str(), "town" | "castle" | "village").then(|| "p".to_owned()));
+                        let table = self
+                            .atlas
+                            .tables
+                            .iter()
+                            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == kind.text)
+                            .map(|(table_name, _)| table_name.clone())
+                            .or_else(|| matches!(kind.text.as_str(), "town" | "castle" | "village").then(|| "parties".to_owned()));
+                        match (tag, table) {
+                            (Some(tag), Some(table)) => {
+                                self.lock_appended(&table, &id.text);
+                                let key = (kind.text.clone(), id.text.clone());
+                                if self.new_refs.insert(key, format!("{tag}_{}", id.text)).is_some() {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: span.line,
+                                        message: format!("{} '{}' is made twice", kind.text, id.text),
+                                        ..Default::default()
+                                    });
+                                }
+                                self.new_records.push(crate::NewRecord {
+                                    kind: kind.text.clone(),
+                                    table,
+                                    id: id.text.clone(),
+                                    like: like.text.clone(),
+                                    body: body.clone(),
+                                    origin: format!("{}:{}", file.feature, span.line),
+                                });
+                            }
+                            _ => errors.push(Error {
+                                file: file.feature.clone(),
+                                line: kind.span.line,
+                                message: format!("'{}' is not a kind of record the kit has", kind.text),
+                                ..Default::default()
+                            }),
+                        }
+                    }
+                    Item::Menu { name, span, .. } => {
+                        let key = (file.feature.clone(), name.text.clone());
+                        let id = format!("mnu_uw_{}_{}", file.feature, name.text);
+                        if self.menus.insert(key, id).is_some() {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!("menu '{}' is declared twice", name.text),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    Item::Screen { name, span, .. } => {
+                        let key = (file.feature.clone(), name.text.clone());
+                        let id = format!("prsnt_uw_{}_{}", file.feature, name.text);
+                        if self.screens.insert(key, id).is_some() {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: span.line,
+                                message: format!("screen '{}' is declared twice", name.text),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // Pre-collect scalar object field identities so list-bound checks recognize scalars declared
+        // after a list without altering slot allocation order.
+        for file in files {
+            for item in &file.items {
+                let Item::Var(decl) = item else { continue };
+                if decl.ty.is_none() {
+                    if let Some(kind) = &decl.kind {
+                        self.declared_scalars
+                            .insert((slot_space(&kind.text).to_owned(), decl.name.text.clone()));
+                    }
+                }
+            }
+        }
+        for file in files {
+            self.enter(file);
+            for item in &file.items {
+                let Item::Var(decl) = item else { continue };
+                let is_text = match &decl.ty {
+                    Some(ty) => ty.name.text == "text" && ty.size.is_none() && ty.of.is_none(),
+                    None => matches!(decl.init, Some(Expr::Text { .. })),
+                };
+                if is_text && decl.kind.is_none() {
+                    if let Err(error) = self.declare_text(decl) {
+                        errors.push(error);
+                    }
+                    continue;
+                }
+                if let Some(ty) = &decl.ty {
+                    if let Err(error) = self.declare_list(decl, ty) {
+                        errors.push(error);
+                    }
+                    continue;
+                }
+                let range = match &decl.range {
+                    Some((lo, hi)) => match (self.const_value(lo), self.const_value(hi)) {
+                        (Ok(lo), Ok(hi)) => Some((lo, hi)),
+                        (Err(error), _) | (_, Err(error)) => {
+                            errors.push(error);
+                            None
+                        }
+                    },
+                    None => None,
+                };
+                match &decl.kind {
+                    Some(kind) => {
+                        let key = (kind.text.clone(), decl.name.text.clone());
+                        if let Some(old) = self.fields.get(&key) {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!(
+                                    "field '{}.{}' is already declared at {}:{}",
+                                    kind.text, decl.name.text, old.file, old.line
+                                ),
+                                ..Default::default()
+                            });
+                            continue;
+                        }
+                        if self.field_lists.contains_key(&key) {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!("'{}.{}' is already declared as a list", kind.text, decl.name.text),
+                                ..Default::default()
+                            });
+                            continue;
+                        }
+                        let space = slot_space(&kind.text);
+                        let end_table = format!("{LIST_END_LOCK}{space}");
+                        let clashes_legacy_end = decl.name.text.strip_suffix("_end").is_some_and(|stem| {
+                            self.field_lists.keys().any(|(lk, ln)| slot_space(lk) == space && ln == stem)
+                                && self.lock.get(&end_table, stem).is_none()
+                                && self.lock.get(space, &decl.name.text).is_some()
+                        });
+                        if clashes_legacy_end {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!(
+                                    "'{}.{}' matches an existing legacy list-end entry in slots.lock; migrate or remove that legacy line first, or pick another name",
+                                    kind.text, decl.name.text
+                                ),
+                                ..Default::default()
+                            });
+                            continue;
+                        }
+                        let slot = self.slot_for(&kind.text, &decl.name.text);
+                        let native_top = self.highest_slot(&kind.text);
+                        if slot <= native_top {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!(
+                                    "field '{}.{}' has slot {slot} in slots.lock, but the kit uses slots up to {native_top} on every {} \
+                                     (its slot_* constants and ranges): this field shares a slot with Native's data. Delete its line \
+                                     from slots.lock to give it a free number (old saves lose this field's value)",
+                                    kind.text, decl.name.text, kind.text
+                                ),
+                                ..Default::default()
+                            });
+                            continue;
+                        }
+                        let field =
+                            Field { slot, range, file: file.feature.clone(), line: decl.span.line };
+                        self.fields.insert(key, field);
+                    }
+                    None => {
+                        self.globals.insert((file.feature.clone(), decl.name.text.clone()), range);
+                    }
+                }
+            }
+        }
+    }
+}
