@@ -25,10 +25,19 @@ impl Ctx<'_> {
                         &format!("`while in {}`: only `while in mission` exists", name.join(".")),
                     ));
                 }
+                // C2.4: the old form of `every frame { … }`; an error once the owner's examples are written anew
+                self.item_warnings.push(Error {
+                    file: self.feature.clone(),
+                    line: span.line,
+                    message: "`while in mission { … }` is the old form: write `every frame { … }`; it will become an error"
+                        .to_owned(),
+                    span: None,
+                });
                 self.continuous_item(None, body, None, "while in mission".to_owned(), *span)
             }
             Item::While { cond, body, otherwise, span } => {
-                // B3.2: still built as before; the new form says the same thing with the general words
+                // B3.2/C2.4: still built as before (the owner's examples use it; no silent change of meaning); the
+                // new form says the same thing with the general words
                 self.item_warnings.push(Error {
                     file: self.feature.clone(),
                     line: span.line,
@@ -472,6 +481,9 @@ impl Ctx<'_> {
                 continue;
             }
             slot_no += 1;
+            if param_kinds.get(index).cloned().flatten().is_some_and(|k| k.text == "bool") {
+                self.bool_vars.insert(local.clone());
+            }
             let kind = param_kinds
                 .get(index)
                 .cloned()
@@ -497,6 +509,8 @@ impl Ctx<'_> {
             result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);
         }
         self.locals.pop();
+        // the parameters' bool marks end with the function (feature variables start with `$`)
+        self.bool_vars.retain(|name| !name.starts_with(':'));
         self.ret_tuple = None;
         self.ret_text = false;
         self.ret_bool = false;

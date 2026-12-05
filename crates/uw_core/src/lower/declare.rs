@@ -132,6 +132,10 @@ impl Ctx<'_> {
                                 positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
                                 texts: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "text")).collect(),
                                 kinds: param_kinds.iter().map(|k| k.as_ref().map(|k| k.text.clone())).collect(),
+                                scalars: param_kinds
+                                    .iter()
+                                    .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| matches!(k.as_str(), "number" | "bool")))
+                                    .collect(),
                             },
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {
@@ -380,6 +384,10 @@ impl Ctx<'_> {
                             continue;
                         }
                         self.globals.insert((file.feature.clone(), decl.name.text.clone()), range);
+                        // `var on = false` / `var on: bool`: only true/false (or a condition) goes in (B1.3)
+                        if matches!(decl.init, Some(Expr::Bool { .. })) {
+                            self.bool_vars.insert(Self::global_for(&file.feature, &decl.name.text));
+                        }
                     }
                 }
             }

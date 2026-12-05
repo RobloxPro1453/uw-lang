@@ -1,0 +1,68 @@
+OK
+
+== script_append game_start
+  assign $uw_warn_dead_listener_n, 0
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    eq $uw_warn_dead_listener_every0, 0
+    store_add $uw_warn_dead_listener_every0, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_warn_dead_listener_every0
+    store_add $uw_warn_dead_listener_every0, $uw_clock_ms, 2000
+    try_begin
+      gt $uw_warn_dead_listener_n, 1000
+      assign $uw_warn_dead_listener_n, 0
+    try_end
+  try_end
+  try_begin
+    eq $uw_warn_dead_listener_every1, 0
+    store_add $uw_warn_dead_listener_every1, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_warn_dead_listener_every1
+    store_add $uw_warn_dead_listener_every1, $uw_clock_ms, 1000
+    try_begin
+      neg|eq 0, 0
+      val_add $uw_warn_dead_listener_n, 1000
+    try_end
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    gt $uw_warn_dead_listener_n, 1000
+  body:
+    (none)
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled warn_dead_listener:10 Mission every 2 seconds
+  kind Every { period: 2000 } phase 0 ops 12
+
+== scheduled warn_dead_listener:16 Mission every 1 seconds
+  kind Every { period: 1000 } phase 0 ops 12
+
+== warnings
+  warn_dead_listener:4: this `when` block has nothing inside: write the `on`/`every` it turns on and off, or remove it
+  warn_dead_listener:8: this listener inside `when` has an empty body: it does nothing; write what it should do or remove it
+  warn_dead_listener:15: `when` with a condition that is always false: nothing inside it can ever run

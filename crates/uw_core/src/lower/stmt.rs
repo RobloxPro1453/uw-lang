@@ -82,6 +82,9 @@ impl Ctx<'_> {
         }
         if parts.len() >= 2 {
             if let Some((class, index, object)) = self.class_field(&parts, span) {
+                if self.classes[&class].fields[index].kind.is_none() {
+                    self.scalar_value_check(&parts.join("."), false, value, &format!("'{}'", parts.join(".")))?;
+                }
                 return self.class_set(&class, index, &object, op, value, span);
             }
         }
@@ -96,6 +99,7 @@ impl Ctx<'_> {
             return self.emit("assign", vec![global, value], span);
         }
         if let Some(var) = self.var_target(&parts) {
+            self.var_value_check(&parts, &var, op, value, span)?;
             return self.assign_var(var, op, value, span);
         }
         if let Some((kind, slot, range)) = self.field_target(&parts) {
@@ -515,6 +519,32 @@ impl Ctx<'_> {
         let dest = self.temp();
         let subst = Subst { object: Some(&call.callee), value: Some(dest), args };
         self.emit_steps(&prop.get, &subst, call.span)
+    }
+
+    /// B1.3: a bool variable takes only `=` and no number; `none` goes only into a variable that holds an object.
+    fn var_value_check(&self, parts: &[String], var: &Var, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let shown = parts.join(".");
+        let (native, holds_object) = match var {
+            Var::Local(local) => (local.clone(), parts.len() == 1 && self.local_kind(&parts[0]).is_some()),
+            Var::Global { name, .. } => {
+                let key = match parts {
+                    [name] => (self.feature.clone(), name.clone()),
+                    [feature, name] => (feature.clone(), name.clone()),
+                    _ => (String::new(), String::new()),
+                };
+                (name.clone(), self.global_kinds.contains_key(&key))
+            }
+        };
+        let is_bool = self.bool_vars.contains(&native);
+        if is_bool && op != AssignOp::Set {
+            return Err(self.error(span, &format!("'{shown}' is a bool: it only takes `=` (`{shown} = not {shown}` turns it over)")));
+        }
+        // a local of unknown kind may hold an object: only a bool or a feature number is checked for `none`
+        let known_scalar = is_bool || matches!(var, Var::Global { .. }) && !holds_object;
+        if known_scalar {
+            self.scalar_value_check(&shown, is_bool, value, &format!("'{shown}'"))?;
+        }
+        Ok(())
     }
 
     pub(super) fn assign_var(&mut self, var: Var, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {

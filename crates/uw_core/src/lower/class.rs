@@ -127,6 +127,7 @@ impl Ctx<'_> {
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
         self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.fields[index].base)], span)?;
         self.emit("troop_get_slot", vec![dest.clone(), holder, slot], span)?;
+        self.debug_none(class, index, "read as 0", span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(dest)
     }
@@ -147,7 +148,20 @@ impl Ctx<'_> {
         }
         self.emit_compound(&target, op, value, span)?;
         self.emit("troop_set_slot", vec![holder, slot, target], span)?;
+        self.debug_none(class, index, "not written", span)?;
         self.emit("try_end", Vec::new(), span)
+    }
+
+    /// `uw build --debug` (B1.3): a class field used through `none` (or a row past `max`) says so in game.
+    fn debug_none(&mut self, class: &str, index: usize, what: &str, span: Span) -> Result<(), Error> {
+        if !self.debug {
+            return Ok(());
+        }
+        let place = if self.path.is_empty() { self.file.clone() } else { self.path.clone() };
+        let field = self.classes[class].fields[index].name.clone();
+        self.emit("else_try", Vec::new(), span)?;
+        let text = format!("@[uw {place}:{}] {class}.{field} on none: {what}", span.line);
+        self.emit("display_message", vec![Arg::Text(text)], span)
     }
 
     /// `Camp(place = …, nights = 2)`: the first free row, its fields set (written ones, else their start value,

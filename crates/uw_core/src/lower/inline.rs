@@ -103,6 +103,11 @@ impl Ctx<'_> {
             }
         }
         for (at, value) in out.iter().enumerate() {
+            let scalar = params.scalars.get(at).cloned().flatten();
+            if let Some(scalar) = scalar {
+                let name = &params.names[at];
+                self.scalar_value_check(name, scalar == "bool", value, &format!("parameter '{name}' of '{shown}'"))?;
+            }
             let Some(want) = params.kinds.get(at).cloned().flatten() else { continue };
             if !self.is_kind(&want) {
                 continue; // `number`, `bool`, `text`, `pos`, a list: checked where the value is lowered
@@ -130,6 +135,25 @@ impl Ctx<'_> {
         }
         message.push_str(&format!("\n  pass a {want} here, or change the parameter to `{param}: {have}`"));
         message
+    }
+
+    /// B1.3: what may go into a `bool` / `number` place. A bool takes `true`, `false` or a condition, never a
+    /// number; `none` (no object) only goes into an object or class place.
+    pub(super) fn scalar_value_check(&self, name: &str, is_bool: bool, value: &Expr, what: &str) -> Result<(), Error> {
+        if is_none_expr(value) && self.local("none").is_none() {
+            let ty = if is_bool { "bool" } else { "number" };
+            return Err(self.error(
+                value.span(),
+                &format!("{what} is a {ty}: `none` (no object) only goes into an object or class value; write `0`{}", if is_bool { " or `false`" } else { "" }),
+            ));
+        }
+        if is_bool && is_number_expr(value) {
+            return Err(self.error(
+                value.span(),
+                &format!("{what} is a bool: it takes `true`, `false` or a condition, not a number; for \"n is not zero\" write `n != 0` (`{name} = n != 0`)"),
+            ));
+        }
+        Ok(())
     }
 
     pub(super) fn fn_param_name(&self, parts: &[String], index: usize) -> String {
@@ -336,5 +360,23 @@ impl Ctx<'_> {
         let saved = self.save_positions(span)?;
         self.emit("call_script", call_args, span)?;
         self.restore_positions(saved, span)
+    }
+}
+
+/// `none` written as it is (B1.3).
+pub(super) fn is_none_expr(value: &Expr) -> bool {
+    matches!(value, Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "none")
+}
+
+/// A value that is plainly a number, never true/false (B1.3): a number literal, a negated one, or arithmetic.
+pub(super) fn is_number_expr(value: &Expr) -> bool {
+    match value {
+        Expr::Number { .. } => true,
+        Expr::Unary { neg: true, expr, .. } => is_number_expr(expr),
+        Expr::Binary { op, .. } => matches!(
+            op,
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr
+        ),
+        _ => false,
     }
 }
