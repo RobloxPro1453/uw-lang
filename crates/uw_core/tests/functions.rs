@@ -110,3 +110,83 @@ fn true_equals_a_holding_condition() {
         "`true` compares as 1000: {ops:?}"
     );
 }
+
+// ---- B3.5 `inline fn` -------------------------------------------------------------------------------------
+
+#[test]
+fn an_inline_fn_has_no_script_and_is_written_into_the_call() {
+    let lowered = lower_ok(&[(
+        "a",
+        "inline fn twice(n: number) -> number {\n  let d = n * 2\n  return d\n}\nvar v = 0\nvar d = 5\nfn f() {\n  v = twice(3) + d\n}\n",
+    )]);
+    assert!(!lowered.scripts.iter().any(|(name, _)| name.ends_with("_twice")), "no script for an inline fn");
+    let ops = script(&lowered, "_f");
+    assert!(!ops.iter().any(|op| op.name == "call_script"), "{ops:?}");
+    // the body's `let d` never touches the caller's `d` (a feature variable here) or a caller local `:d`
+    assert!(
+        ops.iter().any(|op| op.args.iter().any(|a| matches!(a, Arg::Local(l) if l.starts_with(":_uw_inl") && l.ends_with("_d")))),
+        "{ops:?}"
+    );
+    assert!(!ops.iter().any(|op| op.args.contains(&Arg::Local(":d".into()))), "{ops:?}");
+}
+
+#[test]
+fn an_inline_bool_fn_joins_the_condition() {
+    let lowered = lower_ok(&[(
+        "a",
+        "inline fn big(n: number) -> bool {\n  return n > 10\n}\nvar v = 0\nfn f() {\n  if big(v) {\n    v = 1\n  }\n}\n",
+    )]);
+    let ops = script(&lowered, "_f");
+    let names: Vec<&str> = ops.iter().map(|op| op.name.as_str()).collect();
+    // no 1/0 flag: the `gt` itself is the `if`'s condition
+    let gt = names.iter().position(|n| *n == "gt").expect("gt");
+    assert_eq!(names[gt - 1], "assign", "the argument goes into the parameter's local first: {names:?}");
+    // a plain `fn` would set a 1/0 flag (`assign … 1000`) and test it; the inline one sets none
+    let is_flag = |op: &Op| {
+        op.name == "assign"
+            && op.args.get(1) == Some(&Arg::Int(1000))
+            && matches!(op.args.first(), Some(Arg::Local(l)) if l.starts_with(":_uw") && !l.starts_with(":_uw_inl"))
+    };
+    assert!(!ops.iter().any(is_flag), "{ops:?}");
+    assert!(!names.contains(&"call_script"), "{names:?}");
+}
+
+#[test]
+fn an_inline_fn_may_take_more_than_15_arguments_and_defaults() {
+    let params: Vec<String> = (0..17).map(|i| format!("p{i}: number")).collect();
+    let args: Vec<String> = (0..16).map(|i| i.to_string()).collect();
+    let src = format!(
+        "inline fn many({}, last: number = 7) -> number {{\n  return p0 + last\n}}\nvar v = 0\nfn f() {{\n  v = many({})\n}}\n",
+        params.join(", "),
+        args.join(", ")
+    );
+    let src = src.replace("p16: number, ", "");
+    lower_ok(&[("a", &src)]);
+}
+
+#[test]
+fn an_inline_procedure_runs_its_statements_in_place() {
+    let lowered = lower_ok(&[("a", "var hits = 0\ninline fn bump(by: number = 1) {\n  hits += by\n}\nfn f() {\n  bump()\n  bump(by = 3)\n}\n")]);
+    let ops = script(&lowered, "_f");
+    assert_eq!(ops.iter().filter(|op| op.name == "val_add").count(), 2, "{ops:?}");
+}
+
+#[test]
+fn inline_fn_limits_are_explained() {
+    let err = lower_err(&[("a", "inline fn loop1(n: number) -> number {\n  return loop1(n)\n}\nvar v = 0\nfn f() {\n  v = loop1(1)\n}\n")]);
+    assert!(err.contains("calls itself"), "{err}");
+    let err = lower_err(&[("a", "inline fn g(n: number) -> number {\n  if n > 1 {\n    return 1\n  }\n  return 0\n}\n")]);
+    assert!(err.contains("`let` lines and one `return`"), "{err}");
+    let err = lower_err(&[("a", "inline fn g(n: number) {\n  if n > 1 {\n    return\n  }\n}\n")]);
+    assert!(err.contains("cannot `return`"), "{err}");
+}
+
+#[test]
+fn an_inline_fn_of_another_file_reads_its_own_names() {
+    let lowered = lower_ok(&[
+        ("lib", "const BONUS = 4\ninline fn plus(n: number) -> number {\n  return n + BONUS\n}\n"),
+        ("main", "var v = 0\nfn f() {\n  v = lib.plus(1)\n}\n"),
+    ]);
+    let ops = script(&lowered, "main_f");
+    assert!(ops.iter().any(|op| op.args.contains(&Arg::Int(4000))), "BONUS comes from lib: {ops:?}");
+}

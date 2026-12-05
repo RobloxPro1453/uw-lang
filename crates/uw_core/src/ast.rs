@@ -32,6 +32,8 @@ pub enum Item {
     /// `ret_tuple` is a tuple written there instead (`fn split(…): (agent, number)`, DIL_V1 §4.5): one kind per
     /// value the function gives (`number` for a number); empty when none is written.
     Fn {
+        /// `inline fn`: the body is written into each call (no script, no 15-argument limit; B3.5).
+        inline: bool,
         name: Ident,
         params: Vec<Ident>,
         param_kinds: Vec<Option<Ident>>,

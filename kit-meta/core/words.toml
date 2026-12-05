@@ -34,6 +34,11 @@ role = "decl"
 status = "core"
 
 [[word]]
+name = "inline"
+role = "decl"
+status = "core"
+
+[[word]]
 name = "of"
 role = "type"
 status = "core"

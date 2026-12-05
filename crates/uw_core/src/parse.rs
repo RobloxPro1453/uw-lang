@@ -269,7 +269,11 @@ impl<'a> Parser<'a> {
                 // read (`let gold = player.gold` is always the player's gold now), the same as a `const`.
                 "let" => return self.const_item(),
                 "var" => return self.var_item().map(Item::Var),
-                "fn" => return self.fn_item(),
+                "fn" => return self.fn_item(false),
+                "inline" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "fn") => {
+                    self.bump();
+                    return self.fn_item(true);
+                }
                 "on" => return self.on_item(),
                 "while" => return self.while_item(),
                 "every" => return self.every_item(),
@@ -559,7 +563,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `fn NAME (NAME (":" KIND)?, …) { … }`
-    fn fn_item(&mut self) -> Result<Item, ()> {
+    fn fn_item(&mut self, inline: bool) -> Result<Item, ()> {
         let start = self.bump().span;
         let name = self.ident("a function name")?;
         self.expect(Tok::LParen, "'('")?;
@@ -620,7 +624,7 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close.span);
-        Ok(Item::Fn { name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span: join(start, end) })
+        Ok(Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span: join(start, end) })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`

@@ -642,6 +642,14 @@ pub struct Ctx<'a> {
     fn_params: BTreeMap<(String, String), FnParams>,
     /// Functions written `-> bool` (B3.4): their answer is a condition.
     bool_fns: std::collections::BTreeSet<(String, String)>,
+    /// `inline fn` bodies per (feature, name) (B3.5): written into each call instead of a script.
+    inline_fns: BTreeMap<(String, String), InlineFn>,
+    /// The `inline fn`s being written out now, innermost last: one that calls itself is refused.
+    inline_stack: Vec<(String, String)>,
+    /// Put in front of the names of `let`/`for` locals while an `inline fn` body is written into a caller, so its
+    /// names never overwrite the caller's (`:_uw_inl3_x`). Empty elsewhere.
+    local_prefix: String,
+    inline_count: usize,
     /// True while lowering the body of a `-> bool` function: `return e` gives `e` as a condition (1 or 0).
     ret_bool: bool,
     /// Feature variables per (feature, name) with their optional range.
@@ -777,6 +785,10 @@ impl<'a> Ctx<'a> {
             fn_params: BTreeMap::new(),
             bool_fns: std::collections::BTreeSet::new(),
             ret_bool: false,
+            inline_fns: BTreeMap::new(),
+            inline_stack: Vec::new(),
+            local_prefix: String::new(),
+            inline_count: 0,
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
             declared_scalars: std::collections::BTreeSet::new(),
@@ -1711,7 +1723,32 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                             });
                         }
                     }
-                    Item::Fn { name, params, param_defaults, ret_kind, ret_tuple, body, span, .. } => {
+                    Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span } => {
+                        if *inline {
+                            if let Some(message) = inline_body_problem(ret_tuple, body) {
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: name.span.line,
+                                    message: format!("inline fn '{}': {message}", name.text),
+                                    span: Some((name.span.start, name.span.end)),
+                                });
+                            }
+                            self.inline_fns.insert(
+                                (file.feature.clone(), name.text.clone()),
+                                InlineFn {
+                                    params: params.iter().map(|p| p.text.clone()).collect(),
+                                    kinds: param_kinds
+                                        .iter()
+                                        .map(|k| {
+                                            k.as_ref()
+                                                .map(|k| k.text.clone())
+                                                .filter(|k| !matches!(k.as_str(), "number" | "bool"))
+                                        })
+                                        .collect(),
+                                    body: body.clone(),
+                                },
+                            );
+                        }
                         if let Some(kind) = ret_kind {
                             let key = (file.feature.clone(), name.text.clone());
                             match kind.text.as_str() {
@@ -1766,7 +1803,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                                 span: (at.end > at.start).then_some((at.start, at.end)),
                             }),
                         }
-                        if params.len() > 15 {
+                        if params.len() > 15 && !*inline {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: span.line,
@@ -1986,6 +2023,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Item::Const { .. } => Ok(()),
             // Handled by `lower` (`init_var`) and `declare`.
             Item::Var(_) => Ok(()),
+            // an `inline fn` has no script: its body is written into each call ([`Ctx::inline_call`])
+            Item::Fn { inline: true, .. } => Ok(()),
             Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
             Item::On { event, bound, bound_kind, when, body, span } => {
                 self.on_item(event, bound, bound_kind, when, body, *span)
@@ -3042,7 +3081,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 Stmt::Let { name, value, span } => {
                     let kind = self.expr_kind(value);
                     let value = self.expr(value)?;
-                    let local = format!(":{}", name.text);
+                    let local = format!(":{}{}", self.local_prefix, name.text);
                     self.emit("assign", vec![Arg::Local(local.clone()), value], *span)?;
                     self.declare_local(&name.text, &local, kind);
                 }
@@ -3091,7 +3130,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     self.emit("try_end", Vec::new(), *span)?;
                 }
                 Stmt::For { var, iter, filter, body, span } => {
-                    let local = format!(":{}", var.text);
+                    let local = format!(":{}{}", self.local_prefix, var.text);
                     let jumps = block_jumps(body, false);
                     let names = jumps.then(|| self.loop_names());
                     if let (Some(names), true) = (&names, block_jumps(body, true)) {
@@ -3298,6 +3337,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return self.call_stmt(&call);
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if self.inline_key(&parts).is_some() {
+            return self.inline_call(&parts, call, InlineUse::Stmt).map(|_| ());
+        }
         if let Some((script, arity, _)) = self.user_fn(&parts) {
             return self.emit_user_call(&parts, &script, arity, call);
         }
@@ -3412,6 +3454,77 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             }
         }
         Ok(out)
+    }
+
+    /// The (feature, name) of an `inline fn` that `parts` names, if it names one.
+    fn inline_key(&self, parts: &[String]) -> Option<(String, String)> {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return None,
+        };
+        self.inline_fns.contains_key(&key).then_some(key)
+    }
+
+    /// Writes an `inline fn`'s body where it is called (B3.5): each argument is worked out once into a local of
+    /// its own, the body runs with the function's own names (feature, `let` locals under a fresh prefix, no
+    /// enclosing loop), and a `return` gives the value (`Value`), joins the condition (`Cond`), or is dropped (`Stmt`).
+    fn inline_call(&mut self, parts: &[String], call: &Call, use_: InlineUse) -> Result<Option<Arg>, Error> {
+        let key = self.inline_key(parts).expect("caller checked");
+        if self.inline_stack.contains(&key) {
+            return Err(self.error(
+                call.span,
+                &format!("inline fn '{}' calls itself: its body would never end; write a plain `fn`", parts.join(".")),
+            ));
+        }
+        let inline = self.inline_fns[&key].clone();
+        let arity = inline.params.len();
+        let args = self.ordered_args(parts, arity, call)?;
+        let prefix = format!("_uw_inl{}_", self.inline_count);
+        self.inline_count += 1;
+        let mut bound = Vec::with_capacity(arity);
+        for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
+            let kind = kind.clone().or_else(|| self.expr_kind(arg));
+            let value = self.expr(arg)?;
+            if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(name) if is_str_reg(name)) {
+                return Err(self.error(arg.span(), "a text cannot be passed to a function yet (DIL_V1 B2.1)"));
+            }
+            let local = format!(":{prefix}{param}");
+            self.emit("assign", vec![Arg::Local(local.clone()), value], arg.span())?;
+            bound.push((param.clone(), local, kind));
+        }
+        let ret_bool = self.bool_fns.contains(&key);
+        let saved_feature = std::mem::replace(&mut self.feature, key.0.clone());
+        let saved_prefix = std::mem::replace(&mut self.local_prefix, prefix);
+        let saved_loops = std::mem::take(&mut self.loops);
+        let saved_locals = std::mem::take(&mut self.locals);
+        self.inline_stack.push(key);
+        self.locals.push(BTreeMap::new());
+        for (param, local, kind) in &bound {
+            self.declare_local(param, local, kind.clone());
+        }
+        let result = (|| -> Result<Option<Arg>, Error> {
+            match inline.body.split_last() {
+                Some((Stmt::Return { value: Some(value), .. }, lets)) => {
+                    self.stmts(&lets.to_vec())?;
+                    match use_ {
+                        InlineUse::Cond => self.cond(value).map(|_| None),
+                        InlineUse::Value if ret_bool && !matches!(value, Expr::Bool { .. }) => {
+                            self.cond_value(value).map(Some)
+                        }
+                        InlineUse::Value => self.lang_value(value).map(Some),
+                        InlineUse::Stmt => self.expr(value).map(|_| None),
+                    }
+                }
+                _ => self.stmts(&inline.body).map(|_| None),
+            }
+        })();
+        self.locals = saved_locals;
+        self.inline_stack.pop();
+        self.loops = saved_loops;
+        self.local_prefix = saved_prefix;
+        self.feature = saved_feature;
+        result
     }
 
     fn emit_user_call(&mut self, parts: &[String], script: &str, arity: usize, call: &Call) -> Result<(), Error> {
@@ -4196,6 +4309,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return Err(self.tuple_as_number(call, kinds.len()));
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if self.inline_key(&parts).is_some() {
+            if !self.user_fn(&parts).is_some_and(|(_, _, has_ret)| has_ret) {
+                return Err(self.error(
+                    call.span,
+                    &format!("'{}' returns no value: call it as a statement of its own", parts.join(".")),
+                ));
+            }
+            return self.inline_call(&parts, call, InlineUse::Value).map(|v| v.unwrap_or(Arg::Int(0)));
+        }
         if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
             if !has_ret {
                 return Err(self.error(
@@ -4604,6 +4726,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             },
             Expr::Unary { not: true, expr, span, .. } => self.cond_not(expr, *span),
             Expr::Call(call) => {
+                let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+                if self.inline_key(&parts).is_some() && self.player_call(call)?.is_none() {
+                    // an inline `-> bool` joins the condition itself, like Native's `cf_` lines
+                    return self.inline_call(&parts, call, InlineUse::Cond).map(|_| ());
+                }
                 if self.cond_entry(call)? {
                     return Ok(());
                 }
@@ -5198,6 +5325,55 @@ fn stmt_span(stmt: &Stmt) -> Span {
 }
 
 /// True when any path inside `body` returns a value (`return <expr>`).
+/// An `inline fn` as written (B3.5): parameter names, object kinds (`None` for numbers/bools) and body.
+#[derive(Debug, Clone)]
+struct InlineFn {
+    params: Vec<String>,
+    kinds: Vec<Option<String>>,
+    body: Block,
+}
+
+/// Where an `inline fn` call stands: a statement, a value, or a condition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InlineUse {
+    Stmt,
+    Value,
+    Cond,
+}
+
+/// Why an `inline fn` body cannot be written into its calls, if it cannot: one with a value is `let`s and a final
+/// `return`; one without never `return`s (a script could stop there, the caller cannot).
+fn inline_body_problem(ret_tuple: &[Ident], body: &Block) -> Option<&'static str> {
+    if !ret_tuple.is_empty() {
+        return Some("an inline function cannot give a tuple; write a plain `fn`");
+    }
+    if block_returns_value(body) {
+        let (last, lets) = body.split_last()?;
+        let lets_ok = lets.iter().all(|s| matches!(s, Stmt::Let { .. }));
+        if !lets_ok || !matches!(last, Stmt::Return { value: Some(_), .. }) {
+            return Some(
+                "an inline function that gives a value is `let` lines and one `return` at the end \
+                 (`inline fn clamp(x: number, lo: number, hi: number) -> number { return min(max(x, lo), hi) }`); \
+                 write a plain `fn` for anything longer",
+            );
+        }
+        return None;
+    }
+    if block_has_return(body) {
+        return Some("an inline function without a value cannot `return` (the caller would stop too); use `if`");
+    }
+    None
+}
+
+fn block_has_return(body: &Block) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::Return { .. } => true,
+        Stmt::If { then, otherwise, .. } => block_has_return(then) || otherwise.as_ref().is_some_and(block_has_return),
+        Stmt::For { body, .. } | Stmt::While { body, .. } => block_has_return(body),
+        _ => false,
+    })
+}
+
 /// What a call of a UW function needs besides its arity: parameter names and defaults (B3.3).
 #[derive(Debug, Clone)]
 struct FnParams {

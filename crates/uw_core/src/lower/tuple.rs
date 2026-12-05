@@ -473,7 +473,7 @@ impl Ctx<'_> {
             let stale = format!("{}.", name.text);
             scope.retain(|key, _| !key.starts_with(&stale));
         }
-        self.declare_local(&name.text, &format!(":{}", name.text), Some(TUPLE_KIND.to_owned()));
+        self.declare_local(&name.text, &format!(":{}{}", self.local_prefix, name.text), Some(TUPLE_KIND.to_owned()));
         for (index, (holder, kind)) in parts.into_iter().enumerate() {
             let element = format!("{}.{index}", name.text);
             if kind.as_deref() == Some(POSITION_KIND) {
@@ -499,7 +499,7 @@ impl Ctx<'_> {
             self.declare_local(name, &reg, kind);
             return Ok(());
         }
-        let local = format!(":{name}");
+        let local = format!(":{}{name}", self.local_prefix);
         self.emit("assign", vec![Arg::Local(local.clone()), holder], span)?;
         self.declare_local(name, &local, kind);
         Ok(())
