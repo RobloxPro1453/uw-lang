@@ -72,7 +72,7 @@ Native's village menu and a daily block, all written with general constructs.
 | Engine words come from the kit | Operations, hooks, tables and constants are read from the official Module System. |
 | No ceiling | All 1,060 engine operations and 27 record tables remain reachable, for mods on Native and for total conversions. |
 
-## Status
+## Where we are
 
 <p align="center">
   <img src="assets/readme/progress.svg" alt="Road to v1: about 8 percent of the whole v1, about 19 percent of the usable core language" width="100%">
@@ -80,6 +80,40 @@ Native's village menu and a daily block, all written with general constructs.
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
 builds working mods; the roadmap moves it to the full v1 language stop by stop.
+
+### From the first day to today
+
+| Date (2026) | Milestone | What it brought |
+|---|---|---|
+| 14–15 Nov | Foundations | Research and architecture; Rust compiler skeleton; 12,815 records of all 27 tables read and written back; a project dumped from Native rebuilds all 32 output files byte for byte; first test mod tried in game |
+| 16 Nov | Readable modding | Object-style writing, `fn`, `every`, translations, first VS Code extension |
+| 21–22 Nov | A new core language | Engine words read from the kit; time, HUD and keys; 17 open-source mods studied |
+| 25 Nov | General language, no feature packs | 901 of 1,060 engine operations reachable from the core language |
+| 26 Nov | Public repository | The source goes online |
+| 28 Nov | Building blocks | Values in text, lists, screens, mission events, a first standard library written in UW; 1,013 operations named |
+| 29 Nov | Whole mods in UW | `import`, menus, dialog lines, new records, saved text; in-game test rounds; v1 specification frozen and the roadmap written |
+| 30 Nov | A large test mod | Free Company of Calradia; its first play test led to compiler fixes |
+| 2 Dec | Safe for saved games | Native memory safety (stop A0); standalone Windows release v0.1.0; 113 mechanics of a large story mod checked against the specification, with no missing language construct |
+| 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
+
+Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md) and [progress log](docs/PROGRESS.md);
+the public commit history starts on 26 November. Details per change are in the [changelog](CHANGELOG.md).
+
+### Stop by stop
+
+| Stop | Subject | Roadmap steps ticked |
+|---|---|---|
+| S | Stress test of the design, simplicity pass | 2 of 4 |
+| A0 | Native memory safety | 11 of 11 |
+| A | Everything works in game, or the reason is known | 3 of 30, 1 under way |
+| B0 | Compiler skeleton | 3 of 9 |
+| B | Complete value types, functions, loops | 6 of 22, 4 more partly built |
+| C | Modules, conditional systems, own types | 2 of 24, 3 more partly built |
+| E, D, F–O | Overriding Native, code over time, reading Native, full engine, empty base, assets, library, tools, robustness, pilot, v1 gate | planned |
+
+After v1 come a blind test, a design review and the final seal (stops P–R).
+
+### Now and next
 
 | | |
 |---|---|

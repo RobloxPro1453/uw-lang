@@ -36,6 +36,40 @@ metin/konum/yazmaç işi, D'nin durum makinesi ve E'nin ezmesi tek tür denetimi
 üstü modcunun en sık işi (başlangıcı ezmek, seçenek kapatmak); D'nin akış çerçevesi C'nin depo ve etkinlik modeline
 dayanır. F–I okumayı, Native'i proje olarak, motorun kalanını ve boş tabanı; J–O varlık, std, araç, sağlamlık, pilot, kapı.
 
+## Yapılanlar (baştan bugüne)
+
+*Ölçüm: 2026-12-05. Tarihler `git log`, `docs/PROGRESS.md` ve `docs/arsiv/progress-2026-11.md`'den; adım sayıları bu
+belgedeki kimlikli işaret kutularından küçük bir betikle sayıldı. Bu bölüm özettir; işaretlerin asıl yeri durakların
+kendisidir.*
+
+### Yol haritasından önce (A–O durakları yokken)
+
+| Tarih (2026) | Ne yapıldı | Modcuya ne kazandırdı |
+|---|---|---|
+| 11-14 → 11-15 | Kurulum, araştırma, büyük mimari meclisi, Rust iskeleti | Native'in 27 tablosu (12815 kayıt) okunup birebir geri yazılıyor; Native'den dökülen proje 32/32 çıktıyı bayt bayt aynı veriyor; ilk deneme modu oyunda açıldı |
+| 11-16 | Okunaklı yazım turları | Nesne yazımı, `fn`, `every`, çeviriler, ilk VS Code eklentisi |
+| 11-21 → 11-22 | Yeni çekirdek dil; 17 açık kaynak mod incelendi | Motor kelimeleri kitten geliyor; zaman, ekran göstergesi, tuşlar, başlangıç akışı |
+| 11-25 | "Özellik deposu değil, saf dil" hizalaması | Çekirdek dilden ulaşılan motor işlemi 901/1060 |
+| 11-26 | Açık depo | Kaynak GitHub'da |
+| 11-28 | Genel yapı taşları | Metin içinde değer, liste, ekran, savaş olayları, UW ile yazılmış ilk standart kütüphane; adlandırılan işlem 1013/1060 |
+| 11-29 | Modun tamamı UW ile; oyunda deneme turları; Büyük Meclis 2 | `import`, menü, diyalog, yeni kayıt, kayıtlı metin; renk ve harita simgesi hataları düzeldi (oyunda doğrulandı); dil tasarımı `DIL_V1.md` donduruldu, bu yol haritası yazıldı |
+| 11-30 | Büyük deneme modu *Free Company of Calradia* | Gerçek boyutta mod kitle derleniyor; ilk oyun turunun bulduğu derleyici hataları düzeldi |
+
+### Durak durak
+
+| Durak | Biten / toplam adım | Tarih (2026) | Modcuya ne kazandırdı |
+|---|---|---|---|
+| **S** Stres sınavı ve kolaylık | 2 / 4 | 11-29 → 12-02 | Büyük bir hikâye modunun 113 mekaniği tasarıma karşı sınandı (95 tam yazılır, dil boşluğu 0); 10 mekanik Native ile yan yana ölçüldü. Kalan: S3 sadeleştirme meclisi, S4 |
+| **A0** Native belleği | 11 / 11 | 11-30 → 12-02 | Mod artık Native'in kayıtlı verisinin üstüne yazmıyor (ilişkiler, ticaret fiyatları, metin yazmaçları). Ayrıca `v0.1.0` Windows sürümü: Rust kurmadan `uw build`. A0-1 oyun sınavının sonuç kaydı henüz yok |
+| **A** Oyunda çalışsın ya da nedeni bilinsin | 3 / 30 (+1 sürüyor) | 11-29 (oyun turları), 12-05 | Hata `dosya:satır:sütun` ve öneriyle çıkıyor; `uw build --debug` bir seçeneğin neden görünmediğini oyunda yazıyor; `uw log` oyundaki betik hatasını `.uw` satırına bağlıyor |
+| **B0** Derleyici iskeleti | 3 / 9 | 12-05 | Modcuya görünmeyen sağlamlık: çıktıyı koruyan altın testler, derleyicinin dev dosyası 16 parçaya bölündü |
+| **B** Değerler, fonksiyon, döngü | 6 / 22 (+4 kısmen) | 12-05 (metin değişkeni, listeler gibi temelleri 11-28 → 11-29) | `while`/`break`/`continue`, yeni işleçler, `count/any/all/sum/min/max`, birden çok değer döndürme, `inline fn`; kısmen: türlü/varsayılan/adlı argüman, `-> bool`, liste parametresi, `true`/`false` |
+| **C** Modüller, sistemler, kendi türün | 2 / 24 (+3 kısmen) | 12-05 (`import` temeli 11-29) | `when` koşulu sağlandıkça çalışan sistemler, `class` ile kendi türün; kısmen: `lib/` kütüphane klasörü, `every frame` |
+| **E, D, F–O** | işaret kutusu henüz yok (adımlar durakların altında) | — | Planlı: Native'i ezmek, zamanda akan kod (`wait`), Native'i okumak, motorun tamamı, boş dünya, varlıklar, std, araçlar, sağlamlık, pilot, v1 kapısı |
+
+**Toplam (işaret kutusu olan duraklar S–C):** 27 / 100 adım. Kutu "bitti"yi gösterir; oyunda deneme bekleyenler
+`docs/CHECKUP.md`'dedir. İş büyüklüğüne göre yüzde (README grafiği): v1'in %8'i, kullanılabilir çekirdeğin %19'u.
+
 ## Nasıl okunur (biçim)
 
 - **Durak** = kendi başına değerli adım; harf sırası yukarıdaki sıradır; aynı anda **tek etkin durak** (⏵).
