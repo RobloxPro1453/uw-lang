@@ -1,5 +1,20 @@
 # Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
 
+## EN ÖNCE (2026-12-05 gece, /loop turu limitte kesildi)
+- **master = origin/main = `152f44c`**: B2.6 pos (kısmen), B2.1/B2.5 geçici metin (kısmen), C1.2/C1.3 ad çakışması + `_`
+  gizliliği (kısmen) birleşti; metindeki sayılar tüm çağrılardan sonra yazmaca yazılıyor (şirket örneği gerilemesi düzeldi).
+  `cargo test --workspace --no-fail-fast` 834 geçti, 1 kırmızı = `kit_identity` (yalnız sahibinin commit'siz alex/steve dosyaları;
+  temiz worktree'de yeşil).
+- **Birleştirilmeyi bekleyen 3 dal (2. dalga, limitte WIP commit'lendi; önce `git log` ile bak, test et, sırayla birleştir):**
+  `worktree-agent-a1a4842e43b4cf916` (B2.6 kapanış: `-> pos`, nesne `pos` alanı), `worktree-agent-abb2b3140d12d3c7d`
+  (B3.3/B3.4/C2.2: "did you mean", özyineleme, `cf_`, koşulda yan etki), `worktree-agent-ac7731ff0636cfce1` (C2.4/C2.5/B1.3:
+  eski `while` hatası, ölü dinleyici uyarısı, bool/none). Worktree'ler `.claude/worktrees/agent-*`. CodeRabbit'siz kalanlar
+  birleştirmeden sonra tek `--committed --gate major` ile taransın.
+- **İlerleme ölçüsü dersi:** maddeler "Kısmen" kalınca README yüzdesi kıpırdamıyor (yalnız `[x]`: v1 %8,1, çekirdek %18,5; kısmen
+  yarım sayılırsa %9,5 / %21,9). Yeni madde açmadan önce yarım maddeleri kapat. `assets/readme/make-progress.ps1` `d` değerleri
+  birleştirmeden sonra güncellenecek.
+- **Sonraki iş (sahibi):** Zed editörü için UW dil paketi (`editors/vscode` gibi `editors/zed`).
+
 ## EN SON (2026-12-05 gece, /goal turu bitti, sahibi hedefi kapattı): önce bunu oku
 
 ### Durum
