@@ -35,6 +35,8 @@ pub enum Item {
         name: Ident,
         params: Vec<Ident>,
         param_kinds: Vec<Option<Ident>>,
+        /// `mult: number = 1`: the value a parameter takes when the call leaves it out (a plain value).
+        param_defaults: Vec<Option<Expr>>,
         ret_kind: Option<Ident>,
         ret_tuple: Vec<Ident>,
         body: Block,
@@ -170,6 +172,8 @@ pub enum Stmt {
 pub struct Call {
     pub callee: Path,
     pub args: Vec<Expr>,
+    /// `f(x, mult = 2)`: the name written before argument `i` (`Some(mult)`), one entry per argument.
+    pub names: Vec<Option<Ident>>,
     pub span: Span,
 }
 

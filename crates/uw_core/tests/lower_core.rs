@@ -305,6 +305,7 @@ fn a_condition_property_gates_an_if_block() {
         vec![on_start(vec![Stmt::If {
             cond: Expr::Call(Call {
                 callee: path(&["key", "held"], 2),
+                names: vec![None],
                 args: vec![Expr::Path(path(&["alt"], 2))],
                 span: span(2),
             }),

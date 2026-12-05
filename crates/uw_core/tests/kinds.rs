@@ -112,7 +112,7 @@ fn an_unknown_kind_is_an_error_with_the_rule() {
     let err = lower_err(&[("x", "fn f() {\n  for a in dragon {\n    let b = 1\n  }\n}\n")]);
     assert!(err.contains("'dragon' is not a kind of object"), "{err}");
     let err = lower_err(&[("x", "fn f(a: dragon) {\n  let b = 1\n}\n")]);
-    assert!(err.contains("'dragon' is not a kind of object"), "{err}");
+    assert!(err.contains("'dragon' is not a type"), "{err}");
 }
 
 #[test]

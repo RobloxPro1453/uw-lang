@@ -565,15 +565,23 @@ impl<'a> Parser<'a> {
         self.expect(Tok::LParen, "'('")?;
         let mut params = Vec::new();
         let mut param_kinds = Vec::new();
+        let mut param_defaults = Vec::new();
         self.skip_newlines();
         if !self.at(&Tok::RParen) {
             loop {
                 params.push(self.ident("a parameter name")?);
                 if self.at(&Tok::Colon) {
                     self.bump();
-                    param_kinds.push(Some(self.ident("a kind after ':' (agent, troop, party, …)")?));
+                    param_kinds.push(Some(self.ident("a type after ':' (number, bool, agent, troop, …)")?));
                 } else {
                     param_kinds.push(None);
+                }
+                // `mult: number = 1`: the value used when a call leaves this parameter out
+                if self.at(&Tok::Assign) {
+                    self.bump();
+                    param_defaults.push(Some(self.expr()?));
+                } else {
+                    param_defaults.push(None);
                 }
                 self.skip_newlines();
                 if self.at(&Tok::Comma) {
@@ -587,7 +595,12 @@ impl<'a> Parser<'a> {
         let close = self.expect(Tok::RParen, "')'")?;
         let mut ret_kind = None;
         let mut ret_tuple = Vec::new();
-        if self.at(&Tok::Colon) {
+        // `-> number` (DIL_V1 §4.6) or the older `: ui`: what the function gives back
+        let arrow = self.at(&Tok::Minus) && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt));
+        if arrow {
+            self.bump();
+        }
+        if arrow || self.at(&Tok::Colon) {
             self.bump();
             if self.at(&Tok::LParen) {
                 // `fn split(…): (agent, number)`: the function gives a tuple, one kind per value
@@ -602,12 +615,12 @@ impl<'a> Parser<'a> {
                 }
                 self.expect(Tok::RParen, "')' after the tuple's kinds")?;
             } else {
-                ret_kind = Some(self.ident("the kind the function returns (ui, agent, …)")?);
+                ret_kind = Some(self.ident("the type the function returns (number, bool, agent, …)")?);
             }
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close.span);
-        Ok(Item::Fn { name, params, param_kinds, ret_kind, ret_tuple, body, span: join(start, end) })
+        Ok(Item::Fn { name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span: join(start, end) })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`
@@ -1209,9 +1222,19 @@ write `a < b and b < c`",
     fn call(&mut self, callee: Path) -> Result<Call, ()> {
         let open = self.expect(Tok::LParen, "'('")?;
         let mut args = Vec::new();
+        let mut names = Vec::new();
         self.skip_newlines();
         if !self.at(&Tok::RParen) {
             loop {
+                // `mult = 2`: a named argument (DIL_V1 §2 `arg`)
+                let named = matches!(self.toks.get(self.pos).map(|t| &t.tok), Some(Tok::Word(_)))
+                    && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Assign));
+                if named {
+                    names.push(Some(self.ident("an argument name")?));
+                    self.bump();
+                } else {
+                    names.push(None);
+                }
                 args.push(self.expr()?);
                 self.skip_newlines();
                 if self.at(&Tok::Comma) {
@@ -1224,7 +1247,7 @@ write `a < b and b < c`",
         }
         let close = self.expect(Tok::RParen, "')' after the arguments")?;
         let span = join(join(callee.span, open.span), close.span);
-        Ok(Call { callee, args, span })
+        Ok(Call { callee, args, names, span })
     }
 
     // ------------------------------------------------------------ text with `{expr}`

@@ -638,6 +638,12 @@ pub struct Ctx<'a> {
     consts: BTreeMap<(String, String), Expr>,
     /// User-defined `fn` items per (feature, name) → (arity, returns_value).
     fns: BTreeMap<(String, String), (usize, bool)>,
+    /// Parameter names and default values of each `fn` (B3.3), for named arguments and left-out ones.
+    fn_params: BTreeMap<(String, String), FnParams>,
+    /// Functions written `-> bool` (B3.4): their answer is a condition.
+    bool_fns: std::collections::BTreeSet<(String, String)>,
+    /// True while lowering the body of a `-> bool` function: `return e` gives `e` as a condition (1 or 0).
+    ret_bool: bool,
     /// Feature variables per (feature, name) with their optional range.
     globals: BTreeMap<(String, String), Option<(i64, i64)>>,
     /// Object fields per (kind, name).
@@ -768,6 +774,9 @@ impl<'a> Ctx<'a> {
             feature: String::new(),
             consts: BTreeMap::new(),
             fns: BTreeMap::new(),
+            fn_params: BTreeMap::new(),
+            bool_fns: std::collections::BTreeSet::new(),
+            ret_bool: false,
             globals: BTreeMap::new(),
             fields: BTreeMap::new(),
             declared_scalars: std::collections::BTreeSet::new(),
@@ -1312,7 +1321,9 @@ impl<'a> Ctx<'a> {
             // `150%` is the number 150 (CORE-v0 §4): the engine's percent fields take it as written.
             Expr::Percent { value, .. } => Ok(Arg::Int(*value * 1000)),
             Expr::Color { rgb, .. } => Ok(Arg::Int(i64::from(*rgb))),
-            Expr::Bool { value, .. } => Ok(Arg::Int(i64::from(*value))),
+            // `true` is the number 1, held as 1000 like every UW number and like a condition's value
+            // ([`Ctx::cond_value`]), so `done == true` and `x = a > 1; x == true` agree (B1.3)
+            Expr::Bool { value, .. } => Ok(Arg::Int(i64::from(*value) * 1000)),
             Expr::Rate { milli, unit, span } => self.rate_amount(*milli, *unit, *span),
             // A duration as a value is an amount of its clock (CORE-v0 §4 "Time"): seconds for mission time
             // (`mission.time + 2 seconds`), hours for game time (`game.current_hours + 1 day`).
@@ -1403,7 +1414,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     fn player_call(&self, call: &Call) -> Result<Option<Call>, Error> {
         Ok(self
             .player_aspect(&call.callee, Some(call.args.len()), false)?
-            .map(|callee| Call { callee, args: call.args.clone(), span: call.span }))
+            .map(|callee| Call { callee, args: call.args.clone(), names: call.names.clone(), span: call.span }))
     }
 
     /// Writes `value` into `place` with `op`, clamping where the place declares a range (CORE-v0 §4).
@@ -1700,10 +1711,49 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                             });
                         }
                     }
-                    Item::Fn { name, params, ret_kind, ret_tuple, body, span, .. } => {
+                    Item::Fn { name, params, param_defaults, ret_kind, ret_tuple, body, span, .. } => {
                         if let Some(kind) = ret_kind {
-                            self.fn_kinds.insert((file.feature.clone(), name.text.clone()), kind.text.clone());
+                            let key = (file.feature.clone(), name.text.clone());
+                            match kind.text.as_str() {
+                                "number" => {}
+                                "bool" => {
+                                    self.bool_fns.insert(key);
+                                }
+                                "text" | "pos" => errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: kind.span.line,
+                                    message: format!(
+                                        "a function cannot give back a {} yet (DIL_V1 B2.1/B2.6): return a number \
+                                         and build the {} where it is used",
+                                        kind.text, kind.text
+                                    ),
+                                    span: Some((kind.span.start, kind.span.end)),
+                                }),
+                                _ => {
+                                    self.fn_kinds.insert(key, kind.text.clone());
+                                }
+                            }
                         }
+                        for default in param_defaults.iter().flatten() {
+                            if !is_plain_value(default) {
+                                let at = default.span();
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: at.line,
+                                    message: "a parameter's default must be a plain value (`1`, `0.5`, `true`, \
+                                              `-2`, `#FF0000`): it is written into every call that leaves it out"
+                                        .to_owned(),
+                                    span: Some((at.start, at.end)),
+                                });
+                            }
+                        }
+                        self.fn_params.insert(
+                            (file.feature.clone(), name.text.clone()),
+                            FnParams {
+                                names: params.iter().map(|p| p.text.clone()).collect(),
+                                defaults: param_defaults.clone(),
+                            },
+                        );
                         match self.fn_tuple(&name.text, ret_tuple, body) {
                             Ok(Some(kinds)) => {
                                 self.fn_tuples.insert((file.feature.clone(), name.text.clone()), kinds);
@@ -2315,9 +2365,26 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     ) -> Result<(), Error> {
         let script = format!("uw_{}_{}", self.feature, name.text);
         self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
+        self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
         for kind in param_kinds.iter().flatten() {
-            if !self.is_kind(&kind.text) {
-                return Err(self.error(kind.span, &format!("'{}' is not a kind of object (agent, troop, party, item, …)", kind.text)));
+            match kind.text.as_str() {
+                "number" | "bool" => {}
+                "text" | "pos" => {
+                    return Err(self.error(
+                        kind.span,
+                        &format!(
+                            "a {} parameter waits for DIL_V1 B2.1/B2.6: pass a number and build the {} inside",
+                            kind.text, kind.text
+                        ),
+                    ))
+                }
+                _ if self.is_kind(&kind.text) => {}
+                _ => {
+                    return Err(self.error(
+                        kind.span,
+                        &format!("'{}' is not a type (number, bool, agent, troop, party, item, …)", kind.text),
+                    ))
+                }
             }
         }
         self.begin_block();
@@ -2325,7 +2392,12 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let mut result = Ok(());
         for (index, param) in params.iter().enumerate() {
             let local = format!(":{}", param.text);
-            let kind = param_kinds.get(index).cloned().flatten().map(|kind| kind.text);
+            let kind = param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .map(|kind| kind.text)
+                .filter(|kind| !matches!(kind.as_str(), "number" | "bool"));
             self.declare_local(&param.text, &local, kind);
             // (store_script_param,<destination>,<script_param_no>)
             result = self.emit(
@@ -2342,6 +2414,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         self.locals.pop();
         self.ret_tuple = None;
+        self.ret_bool = false;
         let (ops, lines) = self.end_block_lines();
         result?;
         self.script_origins.push(crate::ScriptOrigin {
@@ -3087,7 +3160,13 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     if self.ret_tuple.is_some() {
                         self.return_tuple(value.as_ref(), *span)?;
                     } else if let Some(value) = value {
-                        let value = self.lang_value(value)?;
+                        // `-> bool`: whatever is returned is read as a condition (`return a.is_alive`,
+                        // `return n > 10`), so the answer is always true (1) or false (0)
+                        let value = if self.ret_bool && !matches!(value, Expr::Bool { .. }) {
+                            self.cond_value(value)?
+                        } else {
+                            self.lang_value(value)?
+                        };
                         self.emit("assign", vec![Arg::Reg(0), value], *span)?;
                     }
                     if self.stmts_depth > 1 {
@@ -3204,9 +3283,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     /// `call_script` of a kit script: every argument as the engine holds it (an id, or a UW number in whole units).
-    fn emit_kit_script(&mut self, script: &str, args: &[Expr], span: Span) -> Result<(), Error> {
+    fn emit_kit_script(&mut self, script: &str, call: &Call) -> Result<(), Error> {
+        self.no_names(call)?;
+        let span = call.span;
         let mut call_args = vec![Arg::Name(script.to_owned())];
-        for arg in args {
+        for arg in &call.args {
             call_args.push(self.engine_value(arg)?);
         }
         self.emit("call_script", call_args, span)
@@ -3218,10 +3299,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if let Some((script, arity, _)) = self.user_fn(&parts) {
-            return self.emit_user_call(&parts, &script, arity, &call.args, call.span);
+            return self.emit_user_call(&parts, &script, arity, call);
         }
         if let Some(script) = self.kit_script(&parts) {
-            return self.emit_kit_script(&script, &call.args, call.span);
+            return self.emit_kit_script(&script, call);
         }
         if self.cond_entry(call)? {
             return Ok(());
@@ -3253,23 +3334,92 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
     }
 
-    fn emit_user_call(
-        &mut self,
-        parts: &[String],
-        script: &str,
-        arity: usize,
-        args: &[Expr],
-        span: Span,
-    ) -> Result<(), Error> {
-        if args.len() != arity {
-            return Err(self.error(
-                span,
-                &format!("'{}' takes {arity} argument(s)", parts.join(".")),
-            ));
+    /// A kit operation, property or script has no parameter names to match: `f(x = 1)` is only for UW functions.
+    fn no_names(&self, call: &Call) -> Result<(), Error> {
+        match call.names.iter().flatten().next() {
+            Some(name) => Err(self.error(
+                name.span,
+                &format!(
+                    "'{}' is not a UW function: named arguments (`{} = …`) work for functions written with `fn`; \
+                     pass the values in order",
+                    call.callee.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("."),
+                    name.text
+                ),
+            )),
+            None => Ok(()),
         }
+    }
+
+    /// The arguments of a call of a UW function in parameter order: written ones in order, then named ones in their
+    /// place, then each left-out parameter's default (B3.3).
+    fn ordered_args(&self, parts: &[String], arity: usize, call: &Call) -> Result<Vec<Expr>, Error> {
+        let shown = parts.join(".");
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return Ok(call.args.clone()),
+        };
+        let Some(params) = self.fn_params.get(&key) else { return Ok(call.args.clone()) };
+        let mut slots: Vec<Option<Expr>> = vec![None; arity];
+        let mut seen_named = false;
+        for (index, arg) in call.args.iter().enumerate() {
+            match call.names.get(index).cloned().flatten() {
+                None => {
+                    if seen_named {
+                        return Err(self.error(
+                            arg.span(),
+                            &format!("in '{shown}(…)' a value without a name cannot follow a named one (`x = …`)"),
+                        ));
+                    }
+                    if index >= arity {
+                        return Err(self.error(call.span, &format!("'{shown}' takes {arity} argument(s)")));
+                    }
+                    slots[index] = Some(arg.clone());
+                }
+                Some(name) => {
+                    seen_named = true;
+                    let Some(at) = params.names.iter().position(|p| *p == name.text) else {
+                        return Err(self.error(
+                            name.span,
+                            &format!(
+                                "'{shown}' has no parameter '{}' (it has: {})",
+                                name.text,
+                                params.names.join(", ")
+                            ),
+                        ));
+                    };
+                    if slots[at].is_some() {
+                        return Err(self.error(name.span, &format!("'{}' is given twice in this call", name.text)));
+                    }
+                    slots[at] = Some(arg.clone());
+                }
+            }
+        }
+        let mut out = Vec::with_capacity(arity);
+        for (at, slot) in slots.into_iter().enumerate() {
+            match slot.or_else(|| params.defaults.get(at).cloned().flatten()) {
+                Some(value) => out.push(value),
+                None => {
+                    return Err(self.error(
+                        call.span,
+                        &format!(
+                            "'{shown}' takes {arity} argument(s): '{}' has no value (write `{shown}(…, {} = …)` \
+                             or give it a default in the `fn`)",
+                            params.names[at], params.names[at]
+                        ),
+                    ))
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn emit_user_call(&mut self, parts: &[String], script: &str, arity: usize, call: &Call) -> Result<(), Error> {
+        let span = call.span;
+        let args = self.ordered_args(parts, arity, call)?;
         let mut call_args = Vec::with_capacity(1 + args.len());
         call_args.push(Arg::Name(script.to_owned()));
-        for arg in args {
+        for arg in &args {
             let value = self.expr(arg)?;
             // A text is shown, never stored (§6): as a script parameter it would arrive as the quick string's
             // number and show some other text of the game. Refused until texts can travel (DIL_V1 B2.1).
@@ -4053,14 +4203,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     &format!("'{}' returns no value: call it as a statement of its own", parts.join(".")),
                 ));
             }
-            self.emit_user_call(&parts, &script, arity, &call.args, call.span)?;
+            self.emit_user_call(&parts, &script, arity, call)?;
             let dest = self.temp();
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
         }
         if let Some(script) = self.kit_script(&parts) {
             // a kit script's answer is in reg0, as the engine holds it
-            self.emit_kit_script(&script, &call.args, call.span)?;
+            self.emit_kit_script(&script, call)?;
             let dest = self.temp();
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
@@ -4661,6 +4811,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
 
     /// The property a call names, with its arguments.
     fn resolve_call(&mut self, call: &Call) -> Result<(Property, Vec<(String, SubArg)>), Error> {
+        self.no_names(call)?;
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         let Some(hit) = self.find_property(&parts, Some(call.args.len())) else {
             // `var display: ui` hides the kit's `display.message(…)`: say so instead of a bare "unknown".
@@ -4731,6 +4882,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                         let text = path.parts[0].text.clone();
                         SubArg::Name(prop.aliases.get(&text).cloned().unwrap_or(text))
                     }
+                    // a vocabulary step passes its argument to the engine: `true` there is the engine's 1
+                    Expr::Bool { value, .. } => SubArg::Arg(Arg::Int(i64::from(*value))),
                     other => SubArg::Arg(self.expr(other)?),
                 };
                 out.push((name, sub));
@@ -5045,6 +5198,22 @@ fn stmt_span(stmt: &Stmt) -> Span {
 }
 
 /// True when any path inside `body` returns a value (`return <expr>`).
+/// What a call of a UW function needs besides its arity: parameter names and defaults (B3.3).
+#[derive(Debug, Clone)]
+struct FnParams {
+    names: Vec<String>,
+    defaults: Vec<Option<Expr>>,
+}
+
+/// A value fit for a parameter default: a number, percent, bool or colour, or a negated number.
+fn is_plain_value(e: &Expr) -> bool {
+    match e {
+        Expr::Number { .. } | Expr::Percent { .. } | Expr::Bool { .. } | Expr::Color { .. } => true,
+        Expr::Unary { neg: true, not: false, expr, .. } => matches!(**expr, Expr::Number { .. } | Expr::Percent { .. }),
+        _ => false,
+    }
+}
+
 fn block_returns_value(body: &Block) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::Return { value: Some(_), .. } => true,

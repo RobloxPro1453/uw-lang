@@ -276,7 +276,7 @@ impl Ctx<'_> {
                     let Some(kinds) = self.call_tuple(call) else {
                         return Err(self.not_a_tuple(e));
                     };
-                    self.emit_user_call(&parts, &script, arity, &call.args, call.span)?;
+                    self.emit_user_call(&parts, &script, arity, call)?;
                     let mut out = Vec::with_capacity(kinds.len());
                     for (index, kind) in kinds.into_iter().enumerate() {
                         let holder = self.temp();

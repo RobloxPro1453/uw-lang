@@ -1,0 +1,112 @@
+//! B3.3 / B3.4 / B1.3 (DIL_V1 §4.6): typed parameters (`n: number`, `ok: bool`), defaults (`mult: number = 1`), named
+//! arguments (`damage(a, mult = 2)`), `-> number` / `-> bool` returns, and `true` as the number 1 (held as 1000).
+
+use uw_core::{Arg, Op};
+
+mod common;
+use common::{lower_err, lower_ok};
+
+fn script<'a>(lowered: &'a uw_core::Lowered, suffix: &str) -> &'a [Op] {
+    &lowered.scripts.iter().find(|(name, _)| name.ends_with(suffix)).expect("script").1
+}
+
+fn call_args(ops: &[Op], script: &str) -> Vec<Arg> {
+    ops.iter()
+        .find(|op| op.name == "call_script" && op.args.first() == Some(&Arg::Name(script.into())))
+        .unwrap_or_else(|| panic!("no call of {script}: {ops:?}"))
+        .args[1..]
+        .to_vec()
+}
+
+const DAMAGE: &str = "fn damage(hp: number, mult: number = 1, bonus: number = 0) -> number {\n  return hp * mult + bonus\n}\n";
+
+#[test]
+fn a_left_out_parameter_takes_its_default() {
+    let lowered = lower_ok(&[("a", &format!("{DAMAGE}var v = 0\nfn f() {{\n  v = damage(10)\n}}\n"))]);
+    let args = call_args(script(&lowered, "_f"), "script_uw_a_damage");
+    assert_eq!(args, vec![Arg::Int(10_000), Arg::Int(1_000), Arg::Int(0)]);
+}
+
+#[test]
+fn a_named_argument_goes_to_its_parameter_in_any_order() {
+    let lowered = lower_ok(&[("a", &format!("{DAMAGE}var v = 0\nfn f() {{\n  v = damage(10, bonus = 5)\n  v = damage(bonus = 2, hp = 3, mult = 4)\n}}\n"))]);
+    let ops = script(&lowered, "_f");
+    let calls: Vec<Vec<Arg>> = ops
+        .iter()
+        .filter(|op| op.name == "call_script")
+        .map(|op| op.args[1..].to_vec())
+        .collect();
+    assert_eq!(calls[0], vec![Arg::Int(10_000), Arg::Int(1_000), Arg::Int(5_000)]);
+    assert_eq!(calls[1], vec![Arg::Int(3_000), Arg::Int(4_000), Arg::Int(2_000)]);
+}
+
+#[test]
+fn wrong_named_arguments_are_explained() {
+    let src = |call: &str| format!("{DAMAGE}var v = 0\nfn f() {{\n  v = {call}\n}}\n");
+    let err = lower_err(&[("a", &src("damage(10, power = 2)"))]);
+    assert!(err.contains("has no parameter 'power'") && err.contains("hp, mult, bonus"), "{err}");
+    let err = lower_err(&[("a", &src("damage(10, hp = 2)"))]);
+    assert!(err.contains("'hp' is given twice"), "{err}");
+    let err = lower_err(&[("a", &src("damage(mult = 2, 10)"))]);
+    assert!(err.contains("cannot follow a named one"), "{err}");
+    let err = lower_err(&[("a", &src("damage(mult = 2)"))]);
+    assert!(err.contains("'hp' has no value"), "{err}");
+    let err = lower_err(&[("a", &src("damage(1, 2, 3, 4)"))]);
+    assert!(err.contains("takes 3 argument(s)"), "{err}");
+}
+
+#[test]
+fn a_default_must_be_a_plain_value() {
+    let err = lower_err(&[("a", "var g = 1\nfn f(x: number = g) {\n  let y = x\n}\n")]);
+    assert!(err.contains("default must be a plain value"), "{err}");
+    // negative numbers, bools and percents are plain
+    lower_ok(&[("a", "fn f(x: number = -2, y: bool = true, z: number = 50%) {\n  let w = x\n}\n")]);
+}
+
+#[test]
+fn named_arguments_are_only_for_uw_functions() {
+    let err = lower_err(&[("a", "fn f() {\n  player.agent.set_hit_points(value = 50)\n}\n")]);
+    assert!(err.contains("not a UW function"), "{err}");
+}
+
+#[test]
+fn typed_parameters_number_and_bool_are_values_not_objects() {
+    let lowered = lower_ok(&[("a", "var v = 0\nfn g(n: number, ok: bool) {\n  if ok {\n    v = n\n  }\n}\nfn f() {\n  g(2, true)\n}\n")]);
+    let args = call_args(script(&lowered, "_f"), "script_uw_a_g");
+    assert_eq!(args, vec![Arg::Int(2_000), Arg::Int(1_000)]);
+    let err = lower_err(&[("a", "fn g(s: text) {\n  let x = 1\n}\n")]);
+    assert!(err.contains("text parameter waits"), "{err}");
+}
+
+#[test]
+fn arrow_return_types_number_and_object() {
+    lower_ok(&[("a", "fn twice(n: number) -> number {\n  return n * 2\n}\nvar v = 0\nfn f() {\n  v = twice(3)\n}\n")]);
+    let err = lower_err(&[("a", "fn t() -> text {\n  return 1\n}\n")]);
+    assert!(err.contains("cannot give back a text"), "{err}");
+}
+
+#[test]
+fn a_bool_function_returns_a_condition_as_one_or_zero() {
+    // `return n > 10` and `return true` both give 1 (1000) when they hold
+    let lowered = lower_ok(&[(
+        "a",
+        "fn big(n: number) -> bool {\n  return n > 10\n}\nfn yes() -> bool {\n  return true\n}\nvar v = 0\nfn f() {\n  if big(v) and yes() {\n    v = 1\n  }\n}\n",
+    )]);
+    let big = script(&lowered, "_big");
+    let names: Vec<&str> = big.iter().map(|op| op.name.as_str()).collect();
+    assert!(names.contains(&"gt") && names.contains(&"try_begin"), "the comparison becomes 1/0: {names:?}");
+    assert!(big.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(1000))), "{big:?}");
+    let yes = script(&lowered, "_yes");
+    assert!(yes.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Reg(0), Arg::Int(1000)]), "{yes:?}");
+}
+
+#[test]
+fn true_equals_a_holding_condition() {
+    // B1.3: `x = a > 1` stores 1000; `x == true` must hold, so `true` is 1000 too
+    let lowered = lower_ok(&[("a", "var a = 2\nvar x = 0\nvar y = 0\nfn f() {\n  x = a > 1\n  if x == true {\n    y = 1\n  }\n}\n")]);
+    let ops = script(&lowered, "_f");
+    assert!(
+        ops.iter().any(|op| op.name == "eq" && op.args.contains(&Arg::Int(1000))),
+        "`true` compares as 1000: {ops:?}"
+    );
+}
