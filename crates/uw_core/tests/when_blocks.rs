@@ -95,3 +95,26 @@ fn every_frame_is_a_continuous_block_and_replaces_item_level_while() {
     let adds = |ops: &[Op]| ops.iter().filter(|op| op.args.contains(&Arg::Global("$uw_w_n".into()))).count();
     assert_eq!(adds(&new_ops), adds(&old_ops), "same work each frame:\n{new_ops:?}\n{old_ops:?}");
 }
+
+#[test]
+fn an_item_level_while_still_builds_but_warns_toward_when_every_frame() {
+    let lowered = lower_ok(&[("w", "var run = 0\nvar n = 0\nwhile run > 0 {\n  n += 1 per second\n}\n")]);
+    assert!(
+        lowered.warnings.iter().any(|w| w.message.contains("when c { every frame")),
+        "{:?}",
+        lowered.warnings
+    );
+    let quiet = lower_ok(&[("w", "var run = 0\nvar n = 0\nwhen run > 0 {\n  every frame {\n    n += 1 per second\n  }\n}\n")]);
+    assert!(quiet.warnings.is_empty(), "{:?}", quiet.warnings);
+}
+
+#[test]
+fn a_constant_named_frame_keeps_its_meaning() {
+    let lowered = lower_ok(&[("w", "const frame = 2 hours
+var n = 0
+every frame {
+  n += 1
+}
+")]);
+    assert!(!lowered.scripts.iter().any(|(name, _)| name.ends_with("uw_mission_frame")), "a game-clock every, not the frame");
+}

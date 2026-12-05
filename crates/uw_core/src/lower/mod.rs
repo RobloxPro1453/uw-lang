@@ -655,6 +655,10 @@ pub struct Ctx<'a> {
     fn_params: BTreeMap<(String, String), FnParams>,
     /// Functions written `-> bool` (B3.4): their answer is a condition.
     bool_fns: std::collections::BTreeSet<(String, String)>,
+    /// The kind each element of an object list holds (`var troop.crew: list[4] of agent`), per (kind, name).
+    field_list_kinds: BTreeMap<(String, String), String>,
+    /// Warnings found while lowering items (the old item-level `while`, B3.2); copied into [`Lowered::warnings`].
+    item_warnings: Vec<Error>,
     /// `inline fn` bodies per (feature, name) (B3.5): written into each call instead of a script.
     inline_fns: BTreeMap<(String, String), InlineFn>,
     /// The `inline fn`s being written out now, innermost last: one that calls itself is refused.
@@ -799,6 +803,8 @@ impl<'a> Ctx<'a> {
             bool_fns: std::collections::BTreeSet::new(),
             ret_bool: false,
             inline_fns: BTreeMap::new(),
+            item_warnings: Vec::new(),
+            field_list_kinds: BTreeMap::new(),
             inline_stack: Vec::new(),
             local_prefix: String::new(),
             inline_count: 0,
@@ -1196,6 +1202,12 @@ impl<'a> Ctx<'a> {
                     return Err(self.error(decl.span, &format!("'{}.{}' is declared twice", kind.text, decl.name.text)));
                 }
                 let base = self.list_block(&kind.text, &decl.name.text, len, decl.span, true)?;
+                if let Some(of) = &ty.of {
+                    if !self.is_kind(&of.text) {
+                        return Err(self.error(of.span, &format!("'{}' is not a kind of object", of.text)));
+                    }
+                    self.field_list_kinds.insert(key.clone(), of.text.clone());
+                }
                 self.field_lists.insert(key, List { base, len });
             }
             None => {
@@ -1572,6 +1584,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
 
     fn finish(mut self) -> Lowered {
         let mut lowered = Lowered::default();
+        lowered.warnings.append(&mut self.item_warnings);
         if !self.agent_init.is_empty() {
             // CORE-v0 §5.2: one `ti_on_agent_spawn` trigger per mission template gives every new agent
             // the start values of the agent fields.
@@ -1875,7 +1888,18 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                                 }
                             }
                         }
-                        for default in param_defaults.iter().flatten() {
+                        for (default, kind) in param_defaults.iter().zip(param_kinds) {
+                            let Some(default) = default else { continue };
+                            if kind.as_ref().is_some_and(|k| is_list_kind(&k.text)) {
+                                let at = default.span();
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: at.line,
+                                    message: "a list parameter has no default: a call always names the list".to_owned(),
+                                    span: Some((at.start, at.end)),
+                                });
+                                continue;
+                            }
                             if !is_plain_value(default) {
                                 let at = default.span();
                                 errors.push(Error {
@@ -1930,7 +1954,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                         if block_is_pure(body) {
                             self.pure_fns.insert(key.clone());
                         }
-                        if self.fns.insert(key, (params.len(), block_returns_value(body))).is_some() {
+                        let gives = block_returns_value(body) || ret_kind.as_ref().is_some_and(|k| k.text == "bool");
+                        if self.fns.insert(key, (params.len(), gives)).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: span.line,
@@ -2151,6 +2176,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 self.continuous_item(None, body, None, "while in mission".to_owned(), *span)
             }
             Item::While { cond, body, otherwise, span } => {
+                // B3.2: still built as before; the new form says the same thing with the general words
+                self.item_warnings.push(Error {
+                    file: self.feature.clone(),
+                    line: span.line,
+                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error"
+                        .to_owned(),
+                    span: None,
+                });
                 let what = if otherwise.is_some() { "while … otherwise" } else { "while …" };
                 self.continuous_item(Some(cond), body, otherwise.as_ref(), what.to_owned(), *span)
             }
@@ -2462,7 +2495,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return Err(self.error(
                 decl.span,
                 &format!(
-                    "a start value for `{}` fields is not built yet (agent fields get theirs when the agent                      spawns); leave it out, a new field starts at 0",
+                    "a start value for `{}` fields is not built yet (agent fields get theirs when the agent spawns); leave it out, a new field starts at 0",
                     kind.text
                 ),
             ));
@@ -2571,11 +2604,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             }
         }
         if result.is_ok() && self.ret_bool {
-            // a path that ends without `return` gives false, never the previous call's answer
-            result = self.emit("assign", vec![Arg::Reg(0), Arg::Int(0)], name.span);
+            // the answer is kept in a local (a call inside the body may change reg0) and starts false, so a path
+            // that ends without `return` gives false, never the previous call's answer
+            result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
         }
         if result.is_ok() {
             result = self.stmts(body);
+        }
+        if result.is_ok() && self.ret_bool {
+            result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);
         }
         self.locals.pop();
         self.ret_tuple = None;
@@ -2919,7 +2956,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     fn every_item(&mut self, period: &Expr, body: &Block, span: Span) -> Result<(), Error> {
         // `every frame { … }` (C2.4): a continuous block run on each mission frame by the mission dispatcher;
         // `when c { every frame { … } }` is what the old item-level `while c { … }` wrote
-        if matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame") {
+        let frame_const = self.consts.contains_key(&(self.feature.clone(), "frame".to_owned()));
+        if !frame_const && matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame") {
             return self.continuous_item(None, body, None, "every frame".to_owned(), span);
         }
         let (clock, ticks, text) = self.duration_ticks(period, "every")?;
@@ -3332,11 +3370,20 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     } else if let Some(value) = value {
                         // `-> bool`: whatever is returned is read as a condition (`return a.is_alive`,
                         // `return n > 10`), so the answer is always true (1) or false (0)
-                        let value = if self.ret_bool && !matches!(value, Expr::Bool { .. }) {
+                        let bool_ret = self.ret_bool;
+                        let value = if bool_ret && !matches!(value, Expr::Bool { .. }) {
                             self.cond_value(value)?
                         } else {
                             self.lang_value(value)?
                         };
+                        if bool_ret {
+                            // copied into reg0 when the function ends ([`Ctx::fn_item`])
+                            self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), value], *span)?;
+                            if self.stmts_depth > 1 {
+                                self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(1)], *span)?;
+                            }
+                            continue;
+                        }
                         self.emit("assign", vec![Arg::Reg(0), value], *span)?;
                     }
                     if self.stmts_depth > 1 {
@@ -3979,11 +4026,27 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     }
                 }
                 let key = match list.parts.as_slice() {
-                    [name] => (self.feature.clone(), name.text.clone()),
-                    [feature, name] => (feature.text.clone(), name.text.clone()),
-                    _ => return None,
+                    [name] => Some((self.feature.clone(), name.text.clone())),
+                    [feature, name] => Some((feature.text.clone(), name.text.clone())),
+                    _ => None,
                 };
-                return self.list_kinds.get(&key).cloned();
+                if let Some(kind) = key.and_then(|key| self.list_kinds.get(&key).cloned()) {
+                    return Some(kind);
+                }
+                // `t.crew[i]` with `var troop.crew: list[4] of agent`
+                if list.parts.len() >= 2 {
+                    let parts: Vec<String> = list.parts.iter().map(|p| p.text.clone()).collect();
+                    let object = self.kind_words(&parts[..parts.len() - 1]);
+                    let object_kind = if object.len() == 2 && self.record_ref(&object).is_some() {
+                        Some(object[0].clone())
+                    } else {
+                        object.last().cloned()
+                    };
+                    if let Some(kind) = object_kind {
+                        return self.field_list_kinds.get(&(kind, parts[parts.len() - 1].clone())).cloned();
+                    }
+                }
+                return None;
             }
             _ => return None,
         };
@@ -4364,6 +4427,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         let span = path.span;
+        if let [name] = parts.as_slice() {
+            if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
+                return Err(self.error(
+                    span,
+                    &format!("'{name}' is a list: use its elements (`{name}[i]`, `for x in {name}`) or pass it on to a `list` parameter"),
+                ));
+            }
+        }
         if let Some(value) = self.tuple_path_value(&parts, span)? {
             return Ok(value);
         }
@@ -5497,6 +5568,8 @@ fn is_str_reg(name: &str) -> bool {
 
 /// The local an early `return` sets (see `stmts_guarded`).
 const RET_FLAG: &str = ":_uw_ret";
+/// The answer of a `-> bool` function until it ends (then copied into `reg0`).
+const BOOL_RET: &str = ":_uw_bool_ret";
 
 /// True when a `return` sits inside this statement's own blocks (an `if` or `for` body), so it can stop the
 /// function before the statements after it.

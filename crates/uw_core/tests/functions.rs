@@ -97,7 +97,8 @@ fn a_bool_function_returns_a_condition_as_one_or_zero() {
     assert!(names.contains(&"gt") && names.contains(&"try_begin"), "the comparison becomes 1/0: {names:?}");
     assert!(big.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(1000))), "{big:?}");
     let yes = script(&lowered, "_yes");
-    assert!(yes.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Reg(0), Arg::Int(1000)]), "{yes:?}");
+    assert!(yes.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Local(":_uw_bool_ret".into()), Arg::Int(1000)]), "{yes:?}");
+    assert_eq!(yes.last().map(|op| op.args.clone()), Some(vec![Arg::Reg(0), Arg::Local(":_uw_bool_ret".into())]), "{yes:?}");
 }
 
 #[test]
@@ -274,7 +275,20 @@ fn an_inline_fn_takes_a_list_too() {
 fn a_bool_fn_starts_false_and_refuses_a_bare_return() {
     let lowered = lower_ok(&[("a", "fn ok(n: number) -> bool {\n  if n > 1 {\n    return true\n  }\n}\n")]);
     let ops = script(&lowered, "_ok");
-    assert_eq!(ops.iter().find(|op| op.name == "assign").map(|op| op.args.clone()), Some(vec![Arg::Reg(0), Arg::Int(0)]), "{ops:?}");
+    // the answer lives in a local that starts false and goes into reg0 at the very end (a call in the body may use reg0)
+    assert_eq!(ops.iter().find(|op| op.name == "assign").map(|op| op.args.clone()), Some(vec![Arg::Local(":_uw_bool_ret".into()), Arg::Int(0)]), "{ops:?}");
+    assert_eq!(ops.last().map(|op| op.args.clone()), Some(vec![Arg::Reg(0), Arg::Local(":_uw_bool_ret".into())]), "{ops:?}");
+    // a bool function with no `return` at all is still a condition (false)
+    lower_ok(&[("a", "fn never() -> bool {
+  let x = 1
+}
+var v = 0
+fn f() {
+  if never() {
+    v = 1
+  }
+}
+")]);
     let err = lower_err(&[("a", "fn ok(n: number) -> bool {\n  if n > 1 {\n    return\n  }\n  return true\n}\n")]);
     assert!(err.contains("returns true or false on every path"), "{err}");
 }
@@ -330,8 +344,13 @@ fn a_no_value_inline_is_not_a_condition() {
 #[test]
 fn the_list_holder_is_taken_before_later_arguments_run() {
     let lowered = lower_ok(&[("a", "fn put(l: list, x: number) {\n  l[0] = x\n}\nvar scores: list[4]\nfn f() {\n  put(scores, 1)\n}\n")]);
-    let args = call_args(script(&lowered, "_f"), "script_uw_a_put");
+    let ops = script(&lowered, "_f");
+    let args = call_args(ops, "script_uw_a_put");
     assert!(matches!(&args[0], Arg::Local(_)), "the holder travels in a local copy: {args:?}");
+    let copy = ops.iter().position(|op| op.name == "assign" && op.args.first() == Some(&args[0])).expect("copy");
+    let second = ops.iter().position(|op| op.args.contains(&Arg::Int(1000))).unwrap_or(usize::MAX);
+    let call = ops.iter().position(|op| op.name == "call_script").expect("call");
+    assert!(copy < call && copy < second.min(call), "the copy comes before later arguments: {ops:?}");
 }
 
 #[test]
@@ -351,4 +370,35 @@ fn a_kit_condition_as_a_value_equals_true() {
     let lowered = lower_ok(&[("a", "var x = 0\nfn f() {\n  x = key.held(alt)\n}\n")]);
     let ops = script(&lowered, "_f");
     assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(1000))), "{ops:?}");
+}
+
+#[test]
+fn a_list_parameter_is_not_a_value() {
+    let err = lower_err(&[("a", "fn g(l: list) -> number {
+  let x = l
+  return x
+}
+")]);
+    assert!(err.contains("'l' is a list"), "{err}");
+    let err = lower_err(&[("a", "fn g(l: list = 0) {
+  let x = 1
+}
+")]);
+    assert!(err.contains("list parameter has no default"), "{err}");
+}
+
+#[test]
+fn an_object_list_field_keeps_its_element_kind() {
+    lower_ok(&[(
+        "a",
+        "var troop.crew: list[4] of agent
+fn first(l: list of agent) -> number {
+  return 0
+}
+var v = 0
+fn f(t: troop) {
+  v = first(t.crew)
+}
+",
+    )]);
 }
