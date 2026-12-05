@@ -1,0 +1,16 @@
+var hits = 0
+fn counted(a: agent) -> bool {
+  hits += 1
+  return true
+}
+fn wounded(a: agent) -> bool {
+  return counted(a)
+}
+on mission.agent_hit(a: agent) when wounded(a) {
+  hits = 0
+}
+when counted(player.agent) {
+  every 1 hour {
+    hits = 0
+  }
+}

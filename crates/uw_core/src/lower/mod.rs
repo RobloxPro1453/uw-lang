@@ -19,6 +19,7 @@ pub mod kit;
 mod lists;
 mod pos;
 mod props;
+mod purity;
 mod stmt;
 mod text;
 pub mod time;
@@ -440,9 +441,15 @@ pub fn lower_with(
             });
         }
     }
+    if errors.is_empty() {
+        // every function is built now: conditions and recursion can follow calls (C2.2, B3.3)
+        errors.extend(ctx.check_when_conditions());
+        errors.extend(ctx.check_recursion());
+    }
     if !errors.is_empty() {
         return Err(errors);
     }
+    ctx.add_cf_scripts();
     let mut lowered = ctx.finish();
     let used = drop_unused_std(&mut lowered);
     let failed: Vec<Error> = std_errors.into_iter().filter(|(name, _)| used.contains(name)).map(|(_, error)| error).collect();
@@ -770,6 +777,14 @@ pub struct Ctx<'a> {
     /// Calls written so far: a call runs other UW code that reuses the string registers, so a `let` text
     /// made before one no longer holds its words after it (B2.1).
     text_clobbers: usize,
+    /// `when` conditions as lowered, checked for side effects once every function is built (C2.2).
+    when_checks: Vec<purity::WhenCheck>,
+    /// `-> bool` functions called in condition position: each gets a `cf_` copy that fails instead of answering (B3.4).
+    cf_used: BTreeSet<String>,
+    /// Per function script: its first `text` or `pos` local or parameter (held in a shared register), for the recursion check (B3.3).
+    fn_regs: BTreeMap<String, (String, String, u32)>,
+    /// The first `text`/`pos` local of the function being built.
+    cur_fn_reg: Option<(String, u32)>,
     /// For each string register a live `let` text holds: (the `text_clobbers` when it was written, the
     /// declaration's serial number).
     text_born: BTreeMap<String, (usize, usize, usize)>,
@@ -895,6 +910,10 @@ impl<'a> Ctx<'a> {
             next_str: 0,
             str_pins: Vec::new(),
             text_clobbers: 0,
+            when_checks: Vec::new(),
+            cf_used: BTreeSet::new(),
+            fn_regs: BTreeMap::new(),
+            cur_fn_reg: None,
             text_born: BTreeMap::new(),
             text_serial: 0,
             text_reads: Vec::new(),
@@ -1446,6 +1465,8 @@ struct FnParams {
     positions: Vec<bool>,
     /// A `text` parameter: it travels in a string register, not as an engine parameter (B2.1).
     texts: Vec<bool>,
+    /// The written type of each parameter (`troop`, `number`, `list of agent`), `None` when untyped (B3.3).
+    kinds: Vec<Option<String>>,
 }
 
 const FOR_HELP: &str =

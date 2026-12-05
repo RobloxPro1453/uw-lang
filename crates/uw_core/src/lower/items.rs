@@ -39,7 +39,7 @@ impl Ctx<'_> {
                 let what = if otherwise.is_some() { "while … otherwise" } else { "while …" };
                 self.continuous_item(Some(cond), body, otherwise.as_ref(), what.to_owned(), *span)
             }
-            Item::Every { period, body, span } => self.every_item(period, body, *span),
+            Item::Every { period, when, body, span } => self.every_item(period, when.as_ref(), body, *span),
             Item::Ui { part, name, props, span } => self.ui_item(part, name, props, *span),
             Item::Screen { name, fields, handlers, span } => self.screen_item(name, fields, handlers, *span),
             Item::Menu { name, fields, handlers, options, span } => self.menu_item(name, fields, handlers, options, *span),
@@ -416,6 +416,8 @@ impl Ctx<'_> {
         }
         self.begin_block();
         self.locals.push(BTreeMap::new());
+        self.cur_fn_reg = None;
+        self.cur_line = name.span.line;
         let mut result = Ok(());
         // the engine's parameter number: a list parameter takes three (holder, first slot, size)
         let mut slot_no = 0;
@@ -500,6 +502,9 @@ impl Ctx<'_> {
         self.ret_bool = false;
         self.ret_pos = false;
         let (ops, lines) = self.end_block_lines();
+        if let Some(held) = self.cur_fn_reg.take() {
+            self.fn_regs.insert(script.clone(), (self.file.clone(), held.0, held.1));
+        }
         result?;
         self.script_origins.push(crate::ScriptOrigin {
             script: script.clone(),
@@ -558,7 +563,7 @@ impl Ctx<'_> {
         self.begin_block();
         let mut result = Ok(());
         if let Some(condition) = when {
-            result = self.debug_when(condition, "on game.start", false).and_then(|()| self.cond(condition));
+            result = self.debug_when(condition, "on game.start", false).and_then(|()| self.when_cond(condition, "on game.start"));
         }
         if result.is_ok() {
             result = self.block(body);
@@ -638,7 +643,7 @@ impl Ctx<'_> {
                 result = match (part, when) {
                     (0, Some(condition)) => {
                         let what = format!("on mission.{trigger}");
-                        self.debug_when(condition, &what, true).and_then(|()| self.cond(condition))
+                        self.debug_when(condition, &what, true).and_then(|()| self.when_cond(condition, &what))
                     }
                     _ => self.stmts(body),
                 };
@@ -697,7 +702,7 @@ impl Ctx<'_> {
         }
         if let (Ok(()), Some(condition)) = (&result, when) {
             let what = format!("on scene_prop.{prop}.{trigger}");
-            result = self.debug_when(condition, &what, true).and_then(|()| self.cond(condition));
+            result = self.debug_when(condition, &what, true).and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
             result = self.stmts(body);
@@ -731,7 +736,7 @@ impl Ctx<'_> {
         let mut result = Ok(());
         if let Some(condition) = when {
             let what = format!("on menu.{menu}.enter");
-            result = self.debug_when(condition, &what, false).and_then(|()| self.cond(condition));
+            result = self.debug_when(condition, &what, false).and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
             result = self.block(body);
@@ -778,7 +783,7 @@ impl Ctx<'_> {
     ) -> Result<(), Error> {
         self.begin_block();
         let was = std::mem::replace(&mut self.continuous, true);
-        let result = self.continuous_ops(cond, body, otherwise, span);
+        let result = self.continuous_ops(cond, body, otherwise, &what, span);
         self.continuous = was;
         let ops = self.end_block();
         result?;
@@ -792,11 +797,12 @@ impl Ctx<'_> {
         cond: Option<&Expr>,
         body: &Block,
         otherwise: Option<&Block>,
+        what: &str,
         span: Span,
     ) -> Result<(), Error> {
         self.emit("try_begin", Vec::new(), span)?;
         if let Some(cond) = cond {
-            self.cond(cond)?;
+            self.when_cond(cond, what)?;
         }
         self.guarded_body(body, otherwise.is_some(), span)?;
         if let Some(otherwise) = otherwise {
@@ -818,7 +824,7 @@ impl Ctx<'_> {
     }
 
     /// Lowers a block that runs later from a dispatcher: its own scope (no outer `let`), not continuous.
-    pub(super) fn detached_block(&mut self, body: &Block) -> Result<Vec<Op>, Error> {
+    pub(super) fn detached_block(&mut self, body: &Block, when: Option<(&Expr, &str)>) -> Result<Vec<Op>, Error> {
         self.begin_block();
         let locals = std::mem::take(&mut self.locals);
         let reach: BTreeSet<String> = locals
@@ -832,7 +838,16 @@ impl Ctx<'_> {
         let depth = std::mem::replace(&mut self.stmts_depth, 0); // its own outermost block (early `return`)
         let loops = std::mem::take(&mut self.loops); // a `break` here cannot leave a loop it runs after
         let calls = self.text_clobbers;
-        let result = self.block(body);
+        let result = match when {
+            // `every … when c`: the block runs only while `c` holds, checked like every `when` (C2.2)
+            Some((cond, what)) => (|| {
+                self.emit("try_begin", Vec::new(), cond.span())?;
+                self.when_cond(cond, what)?;
+                self.block(body)?;
+                self.emit("try_end", Vec::new(), cond.span())
+            })(),
+            None => self.block(body),
+        };
         // the block runs later: its calls do not run between this point and the next statement
         self.text_clobbers = calls;
         self.texts_out_of_reach = reach;
@@ -844,18 +859,19 @@ impl Ctx<'_> {
         result.map(|()| ops)
     }
 
-    pub(super) fn every_item(&mut self, period: &Expr, body: &Block, span: Span) -> Result<(), Error> {
+    pub(super) fn every_item(&mut self, period: &Expr, when: Option<&Expr>, body: &Block, span: Span) -> Result<(), Error> {
         // `every frame { … }` (C2.4): a continuous block run on each mission frame by the mission dispatcher;
         // `when c { every frame { … } }` is what the old item-level `while c { … }` wrote
         let frame_const = self.consts.contains_key(&(self.feature.clone(), "frame".to_owned()));
         if !frame_const && matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame") {
-            return self.continuous_item(None, body, None, "every frame".to_owned(), span);
+            return self.continuous_item(when, body, None, "every frame".to_owned(), span);
         }
         let (clock, ticks, text) = self.duration_ticks(period, "every")?;
         let count = self.every_count.entry(self.feature.clone()).or_default();
         let global = format!("$uw_{}_every{}", self.feature, count);
         *count += 1;
-        let body = self.detached_block(body)?;
+        let what = format!("every {text}");
+        let body = self.detached_block(body, when.map(|when| (when, what.as_str())))?;
         self.timed.push(time::Timed {
             clock,
             kind: time::TimedKind::Every { period: ticks },
@@ -902,7 +918,7 @@ impl Ctx<'_> {
         self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
         // 0 means "nothing pending", so a due time is never 0.
         self.emit("val_max", vec![due, Arg::Int(1)], span)?;
-        let body = self.detached_block(body)?;
+        let body = self.detached_block(body, None)?;
         self.timed.push(time::Timed {
             clock,
             kind: time::TimedKind::After,
@@ -1029,8 +1045,9 @@ impl Ctx<'_> {
                 self.emit("eq", vec![down, Arg::Int(0)], span)?;
             }
             if let Some(condition) = when {
-                self.debug_when(condition, &format!("on key.{edge}"), false)?;
-                self.cond(condition)?;
+                let what = format!("on key.{edge}");
+                self.debug_when(condition, &what, false)?;
+                self.when_cond(condition, &what)?;
             }
             self.block(body)?;
             self.emit("try_end", Vec::new(), span)

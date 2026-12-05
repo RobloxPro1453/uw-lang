@@ -1,0 +1,5 @@
+ERRORS
+error_when_side_effect:9: the `when` condition of `on mission.agent_hit` must only read, but it calls `error_when_side_effect.wounded`, which changes the game (features/error_when_side_effect.uw:7: calls `error_when_side_effect.counted`, which changes the game (features/error_when_side_effect.uw:3: writes the variable `$uw_error_when_side_effect_hits`))
+  do the change in the block's body, or in a function called from there
+error_when_side_effect:12: the `when` condition of `every 1 hours` must only read, but it calls `error_when_side_effect.counted`, which changes the game (features/error_when_side_effect.uw:3: writes the variable `$uw_error_when_side_effect_hits`)
+  do the change in the block's body, or in a function called from there

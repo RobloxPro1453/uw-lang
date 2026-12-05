@@ -1,0 +1,14 @@
+fn shout(n: number, s: text) {
+  if n > 0 {
+    shout(n - 1, s)
+  }
+}
+fn ping(n: number) {
+  let p = player.agent.position
+  if n > 0 {
+    pong(n - 1)
+  }
+}
+fn pong(n: number) {
+  ping(n)
+}

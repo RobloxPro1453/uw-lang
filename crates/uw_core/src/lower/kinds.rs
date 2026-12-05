@@ -37,6 +37,13 @@ impl<'a> Ctx<'a> {
     }
 
     pub(super) fn declare_local(&mut self, name: &str, native: &str, kind: Option<String>) {
+        if self.cur_fn_reg.is_none() {
+            match kind.as_deref() {
+                Some(TEXT_KIND) => self.cur_fn_reg = Some((format!("the text '{name}'"), self.cur_line)),
+                Some(POSITION_KIND) => self.cur_fn_reg = Some((format!("the pos '{name}'"), self.cur_line)),
+                _ => {}
+            }
+        }
         if let Some(scope) = self.locals.last_mut() {
             scope.insert(name.to_owned(), Local { name: native.to_owned(), kind });
         }
