@@ -1,0 +1,819 @@
+//! Values: `expr`, paths, kit globals, positions, calls used as values, text, arithmetic.
+
+use super::*;
+
+impl Ctx<'_> {
+    /// `global.current_town`: one of the kit's own global variables (`$current_town`, from the kit's `variables.txt`).
+    /// Its value is the engine's, as it is: an object's id or a whole number (`global.g_cheat_mode == 1`).
+    pub(super) fn kit_global(&self, parts: &[String], span: Span) -> Result<Option<Arg>, Error> {
+        let [head, name] = parts else { return Ok(None) };
+        if head != "global" || self.local(head).is_some() || self.globals.contains_key(&(self.feature.clone(), head.clone())) {
+            return Ok(None);
+        }
+        if self.atlas.globals.is_empty() {
+            return Err(self.error(span, "this atlas has no list of the kit's globals; dump it again (docs/DEVELOPMENT.md, atlas)"));
+        }
+        if !self.atlas.has_global(name) {
+            return Err(self.error(span, &format!("the kit has no global variable '{name}' (its globals are in variables.txt)")));
+        }
+        Ok(Some(Arg::Global(format!("${name}"))))
+    }
+
+    /// True when `e` is a kit global (`global.x`) or a kit slot (`t.occupation`): it holds the engine's whole value,
+    /// not thousandths.
+    pub(super) fn is_kit_global(&self, e: &Expr) -> bool {
+        let Expr::Path(path) = e else { return false };
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        (parts.len() == 2 && parts[0] == "global" && self.local("global").is_none() && self.atlas.has_global(&parts[1]))
+            || self.kit_slot_target(&parts).is_some()
+    }
+
+    /// `t.occupation`: one of the kit's own slots of an object (`slot_troop_occupation`, from kit-meta/easy/slots.json),
+    /// when the name is no UW field. Read and written as the engine holds it (an id or a whole number).
+    pub(super) fn kit_slot_target(&self, parts: &[String]) -> Option<(String, String)> {
+        if parts.len() < 2 || self.field_target(parts).is_some() {
+            return None;
+        }
+        let last = parts.last()?;
+        let object = self.kind_words(&parts[..parts.len() - 1]);
+        let kind = object.last()?;
+        let native = kit::kit_slot(&format!("{kind}.{last}"))?;
+        self.atlas.constant(native)?;
+        Some((kind.clone(), native.to_owned()))
+    }
+
+    /// A value as UW numbers are held (thousandths): a kit global or slot, which holds whole units, is scaled up.
+    pub(super) fn lang_value(&mut self, e: &Expr) -> Result<Arg, Error> {
+        if !self.is_kit_global(e) {
+            return self.expr(e);
+        }
+        let span = e.span();
+        let raw = self.expr(e)?;
+        let temp = self.temp();
+        self.emit("store_mul", vec![temp.clone(), raw, Arg::Int(1000)], span)?;
+        Ok(temp)
+    }
+
+    /// A value with its scale: a colour (`#RRGGBB`), a bool, an object-typed expression, or a path to an
+    /// engine value is the engine's own number; every other expression is a UW number (thousandths).
+    pub(super) fn scaled_value(&mut self, e: &Expr) -> Result<Scaled, Error> {
+        match e {
+            Expr::Color { rgb, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*rgb)))),
+            Expr::Bool { value, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*value)))),
+            Expr::Path(path) => self.value_path_lang(path, false),
+            other if self.expr_kind(other).is_some() => self.expr(other).map(Scaled::Engine),
+            other => self.expr(other).map(Scaled::Lang),
+        }
+    }
+
+    /// A value as the engine holds it: a number in whole units, an object/colour/bool as its raw value.
+    pub(super) fn engine_value(&mut self, value: &Expr) -> Result<Arg, Error> {
+        if let Expr::Color { rgb, .. } = value {
+            return Ok(Arg::Int(i64::from(*rgb)));
+        }
+        if let Expr::Bool { value, .. } = value {
+            return Ok(Arg::Int(i64::from(*value)));
+        }
+        if self.is_kit_global(value) || self.expr_kind(value).is_some() {
+            return self.expr(value);
+        }
+        if let Expr::Path(path) = value {
+            // a kit constant (`slto.kingdom_hero`), kit getter, or other engine value stays as it is
+            return self.value_path_in(path, true);
+        }
+        let span = value.span();
+        let arg = self.expr(value)?;
+        self.to_engine(arg, span)
+    }
+
+    /// The hidden troop of the text variable a path names (`title`, `other.title`), if it is one.
+    pub(super) fn text_target(&self, parts: &[String]) -> Option<String> {
+        let key = match parts {
+            [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return None,
+        };
+        self.texts.get(&key).cloned()
+    }
+
+    /// A text value as a string register: a quick string is stored into one, a register is used as it is.
+    pub(super) fn text_reg(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
+        match value {
+            Arg::Text(text) => {
+                let reg = self.str_reg();
+                self.emit("str_store_string", vec![reg.clone(), Arg::Text(text)], span)?;
+                Ok(reg)
+            }
+            Arg::Name(name) if is_str_reg(&name) => Ok(Arg::Name(name)),
+            _ => Err(self.error(span, "a text variable holds text; to keep a number as text write it inside one: `\"{n}\"`")),
+        }
+    }
+
+    /// The value an expression stands for, written into the current block.
+    pub fn expr(&mut self, e: &Expr) -> Result<Arg, Error> {
+        match e {
+            Expr::Number { milli, .. } => Ok(Arg::Int(*milli)),
+            // A percent stays the number as written (`150%` → 150): that is the engine's percent unit.
+            // `150%` is the number 150 (CORE-v0 §4): the engine's percent fields take it as written.
+            Expr::Percent { value, .. } => Ok(Arg::Int(*value * 1000)),
+            Expr::Color { rgb, .. } => Ok(Arg::Int(i64::from(*rgb))),
+            // `true` is the number 1, held as 1000 like every UW number and like a condition's value
+            // ([`Ctx::cond_value`]), so `done == true` and `x = a > 1; x == true` agree (B1.3)
+            Expr::Bool { value, .. } => Ok(Arg::Int(i64::from(*value) * 1000)),
+            Expr::Rate { milli, unit, span } => self.rate_amount(*milli, *unit, *span),
+            // A duration as a value is an amount of its clock (CORE-v0 §4 "Time"): seconds for mission time
+            // (`mission.time + 2 seconds`), hours for game time (`game.current_hours + 1 day`).
+            Expr::Duration { milli, unit, .. } => Ok(Arg::Int(match unit.clock() {
+                Clock::Mission => milli.saturating_mul(unit.ticks()) / 1_000,
+                Clock::Game => milli.saturating_mul(unit.ticks()),
+            })),
+            Expr::Text { parts, span } => self.text_value(parts, *span),
+            Expr::Tuple { span, .. } => Err(self.error(
+                *span,
+                "`(a, b)` is a tuple (or a position), not one number
+unpack it with `let (a, b) = …`, or read one value: `t.0`",
+            )),
+            Expr::Path(path) => self.value_path(path),
+            Expr::Call(call) => self.call_value(call),
+            Expr::Index { list, index, span } => self.index_value(list, index, *span),
+            Expr::Unary { neg, not, expr, span } => match (neg, not) {
+                (_, true) => self.cond_value(e),
+                (true, false) => {
+                    let value = self.expr(expr)?;
+                    self.arith(Arg::Int(0), "store_sub", value, *span)
+                }
+                (false, false) => self.expr(expr),
+            },
+            Expr::Binary { op, left, right, span } => match op {
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr
+                | BinOp::BitXor | BinOp::Shl | BinOp::Shr => self.arith_expr(*op, left, right, *span),
+                BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
+                | BinOp::Ge => self.cond_value(e),
+            },
+            Expr::Aggregate { kind, value, var, iter, filter, span } => {
+                self.aggregate_value(*kind, value.as_deref(), var, iter, filter.as_deref(), *span)
+            }
+        }
+    }
+
+    /// `player.X` with the player as one object (core council S3): the hero is a body in a mission (`player.agent`),
+    /// a troop (`troop.player`) and the main party (`party.main_party`). The word goes to the one aspect that has
+    /// it; two aspects with it is an error naming both; none leaves the path as it is (the kit's own `player.*`,
+    /// a multiplayer player's). A hand-made `player.*` mechanism word (`player.agent`, `player.name`) stays itself.
+    pub(super) fn player_aspect(&self, path: &Path, arity: Option<usize>, write: bool) -> Result<Option<Path>, Error> {
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let [first, word] = parts.as_slice() else { return Ok(None) };
+        if first != "player" || self.local("player").is_some() {
+            return Ok(None);
+        }
+        let own = format!("player.{word}");
+        if self.data.properties.iter().any(|prop| !prop.kit && prop.path.split('(').next() == Some(own.as_str())) {
+            return Ok(None);
+        }
+        let mut found: Vec<Vec<String>> = Vec::new();
+        for aspect in &self.data.aspects {
+            if aspect.path.is_empty() {
+                continue;
+            }
+            let base = aspect.path.clone();
+            if base[0] != "player" && self.record_ref(&base).is_none() {
+                continue;
+            }
+            let mut full = base;
+            full.push(word.clone());
+            let has = self.field_target(&full).is_some()
+                || self.find_property(&full, arity).is_some_and(|hit| {
+                    let prop = &self.data.properties[hit.prop];
+                    if write { !prop.set.is_empty() } else { arity.is_some() || !prop.get.is_empty() || !prop.cond.is_empty() }
+                });
+            if has {
+                found.push(full);
+            }
+        }
+        match found.len() {
+            0 => Ok(None),
+            1 => {
+                let parts = found.remove(0).into_iter().map(|text| Ident { text, span: path.span }).collect();
+                Ok(Some(Path { parts, span: path.span }))
+            }
+            _ => {
+                let options: Vec<String> = found.iter().map(|full| format!("`{}`", full.join("."))).collect();
+                Err(self.error(
+                    path.span,
+                    &format!("`player.{word}` is on more than one side of the player: write {}", options.join(" or ")),
+                ))
+            }
+        }
+    }
+
+    /// A call with `player.X(…)` read as the player's aspect (see [`Ctx::player_aspect`]).
+    pub(super) fn player_call(&self, call: &Call) -> Result<Option<Call>, Error> {
+        Ok(self
+            .player_aspect(&call.callee, Some(call.args.len()), false)?
+            .map(|callee| Call { callee, args: call.args.clone(), names: call.names.clone(), span: call.span }))
+    }
+
+    /// A constant's expression (`BAR_COLOR` → `#3FA34D`); any other expression as it is.
+    pub(super) fn resolve_const(&self, e: &Expr) -> Expr {
+        if let Expr::Path(path) = e {
+            if path.parts.len() == 1 {
+                let key = (self.feature.clone(), path.parts[0].text.clone());
+                if let Some(value) = self.consts.get(&key) {
+                    return value.clone();
+                }
+            }
+        }
+        e.clone()
+    }
+
+    pub(super) fn value_path(&mut self, path: &Path) -> Result<Arg, Error> {
+        self.value_path_in(path, false)
+    }
+
+    /// The engine's number for a language value (thousandths → whole units).
+    pub(super) fn to_engine(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
+        match value {
+            Arg::Int(milli) => Ok(Arg::Int(milli / 1000)),
+            other => {
+                let temp = self.temp();
+                self.emit("store_div", vec![temp.clone(), other, Arg::Int(1000)], span)?;
+                Ok(temp)
+            }
+        }
+    }
+
+    /// A position register for a vector value (`agent.speed`). Rotates over the Native-free pool
+    /// measured in `kit-meta/registers.toml` (`pos53..pos59`; `pos63` is banned by U8), skipping
+    /// every register held by a live `let` position local or pinned by the current expression.
+    pub(super) fn pos_reg(&mut self, span: Span) -> Result<Arg, Error> {
+        let mut reserved: std::collections::BTreeSet<&str> = self
+            .locals
+            .iter()
+            .flat_map(|scope| scope.values())
+            .filter(|local| local.kind.as_deref() == Some(POSITION_KIND))
+            .map(|local| local.name.as_str())
+            .collect();
+        for pin in &self.pos_pins {
+            reserved.insert(pin.as_str());
+        }
+        let pool = &self.data.registers.position.uw_pool;
+        let len = pool.len();
+        for offset in 0..len {
+            let idx = (self.next_pos + offset) % len;
+            let reg = format!("pos{}", pool[idx]);
+            if !reserved.contains(reg.as_str()) {
+                self.next_pos = idx + 1;
+                return Ok(Arg::Name(reg));
+            }
+        }
+        Err(self.error(
+            span,
+            &format!(
+                "all {len} position registers are held by live `let` position variables; \
+                 keep fewer live position locals in the same scope"
+            ),
+        ))
+    }
+
+    /// A position written `(x, y)` or `(x, y, z)` (UW numbers): one of the compiler's position registers, filled
+    /// with the kit's position operations at fixed point 1000, so `(0.5, 0.25)` is half across and a quarter up
+    /// on screen, or metres in a scene.
+    pub(super) fn position_value(&mut self, e: &Expr, span: Span) -> Result<Arg, Error> {
+        if let Some(reg) = self.position_local(e) {
+            return Ok(Arg::Name(reg));
+        }
+        // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
+        if let Expr::Path(path) = e {
+            let path = self.player_aspect(path, None, false)?.unwrap_or_else(|| path.clone());
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            if let Some(index) = self.vector_property(&parts) {
+                let prop = self.data.properties[index].clone();
+                return self.vector_get(&path, &prop);
+            }
+        }
+        let Expr::Tuple { items, .. } = e else {
+            return Err(self.error(e.span(), "a position is written `(x, y)` or `(x, y, z)`"));
+        };
+        if !(2..=3).contains(&items.len()) {
+            return Err(self.error(e.span(), "a position is written `(x, y)` or `(x, y, z)`"));
+        }
+        let mut values = Vec::with_capacity(items.len());
+        for item in items {
+            values.push(self.expr(item)?);
+        }
+        let pos = self.pos_reg(span)?;
+        self.emit("init_position", vec![pos.clone()], span)?;
+        self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
+        for (axis, value) in ["x", "y", "z"].iter().zip(values) {
+            self.emit(&format!("position_set_{axis}"), vec![pos.clone(), value], span)?;
+        }
+        Ok(pos)
+    }
+
+    /// The register of a position local (`let p = player.agent.position`), when `e` names one.
+    pub(super) fn position_local(&self, e: &Expr) -> Option<String> {
+        let Expr::Path(path) = e else { return None };
+        let [part] = path.parts.as_slice() else {
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            return self.tuple_position(&parts);
+        };
+        (self.local_kind(&part.text).as_deref() == Some(POSITION_KIND)).then(|| self.local(&part.text)).flatten()
+    }
+
+    /// True when `e` is a position: `(x, y)` / `(x, y, z)`, a kit position value or a position local.
+    pub(super) fn is_position_expr(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Tuple { items, .. } => (2..=3).contains(&items.len()),
+            Expr::Path(path) => {
+                let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+                self.position_local(e).is_some() || self.vector_property(&parts).is_some() || {
+                    // `player.agent.position`: the player's aspect resolves to the agent's word
+                    let aspect = (parts.first().map(String::as_str) == Some("player"))
+                        .then(|| parts.iter().skip(1).cloned().collect::<Vec<_>>());
+                    aspect.is_some_and(|rest| {
+                        let mut agent = vec!["agent".to_owned()];
+                        agent.extend(rest.into_iter().skip_while(|p| p == "agent"));
+                        self.vector_property(&agent).is_some()
+                    })
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// A string register for a text value. Rotates over the Native-free string register pool
+    /// measured in `kit-meta/registers.toml` (`s27, s28, s29, s36, s37`; `s64..s67` are banned by U8).
+    pub(super) fn str_reg(&mut self) -> Arg {
+        let pool = &self.data.registers.string.uw_pool;
+        let num = pool[self.next_str % pool.len()];
+        self.next_str += 1;
+        Arg::Name(format!("s{num}"))
+    }
+
+    /// Where a getter writes: a text goes into a string register, anything else into a fresh local.
+    pub(super) fn dest_for(&mut self, prop: &Property) -> Arg {
+        if prop.unit.as_deref() == Some("text") {
+            self.str_reg()
+        } else {
+            self.temp()
+        }
+    }
+
+    /// Reads a vector property (`player.agent.speed`) into a fresh position register.
+    pub(super) fn vector_get(&mut self, path: &Path, prop: &Property) -> Result<Arg, Error> {
+        let pos = self.pos_reg(path.span)?;
+        let subst = Subst { object: Some(path), value: Some(pos.clone()), args: Vec::new() };
+        self.emit_steps(&prop.get, &subst, path.span)?;
+        Ok(pos)
+    }
+
+    /// `path` names a vector property: its index.
+    pub(super) fn vector_property(&self, parts: &[String]) -> Option<usize> {
+        let hit = self.find_property(parts, None)?;
+        self.data.properties[hit.prop].vector.then_some(hit.prop)
+    }
+
+    /// A value path. `raw` asks for the engine's own number (an object id for `{object}`): language numbers
+    /// are thousandths, so a variable is divided and a kit getter is left unscaled.
+    pub(super) fn value_path_in(&mut self, path: &Path, raw: bool) -> Result<Arg, Error> {
+        let value = self.value_path_lang(path, raw)?;
+        match value {
+            Scaled::Lang(arg) if raw => self.to_engine(arg, path.span),
+            Scaled::Lang(arg) | Scaled::Engine(arg) => Ok(arg),
+        }
+    }
+
+    pub(super) fn value_path_lang(&mut self, path: &Path, raw: bool) -> Result<Scaled, Error> {
+        if let Some(aspect) = self.player_aspect(path, None, false)? {
+            return self.value_path_lang(&aspect, raw);
+        }
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let span = path.span;
+        if let [name] = parts.as_slice() {
+            if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
+                return Err(self.error(
+                    span,
+                    &format!("'{name}' is a list: use its elements (`{name}[i]`, `for x in {name}`) or pass it on to a `list` parameter"),
+                ));
+            }
+        }
+        if let Some(value) = self.tuple_path_value(&parts, span)? {
+            return Ok(value);
+        }
+        if let [name] = parts.as_slice() {
+            if let (Some(local), Some(POSITION_KIND)) = (self.local(name), self.local_kind(name).as_deref()) {
+                return Ok(Scaled::Engine(Arg::Name(local)));
+            }
+            if let (Some(local), Some(_)) = (self.local(name), self.local_kind(name)) {
+                // An object (`a` of `for a in agent`): the engine's id, as it is.
+                return Ok(Scaled::Engine(Arg::Local(local)));
+            }
+            if self.local(name).is_none() {
+                let key = (self.feature.clone(), name.clone());
+                if self.global_kinds.contains_key(&key) {
+                    return Ok(Scaled::Engine(Arg::Global(Self::global_for(&self.feature, name))));
+                }
+                if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
+                    return Ok(Scaled::Engine(Arg::Name(id.clone())));
+                }
+            }
+        }
+        if let Some(troop) = self.text_target(&parts) {
+            let reg = self.str_reg();
+            self.troop_name_steps(&troop, reg.clone(), false, span)?;
+            return Ok(Scaled::Engine(reg));
+        }
+        if let Some(global) = self.kit_global(&parts, span)? {
+            return Ok(Scaled::Engine(global));
+        }
+        if let Some(var) = self.var_target(&parts) {
+            return Ok(Scaled::Lang(match var {
+                Var::Local(name) => Arg::Local(name),
+                Var::Global { name, .. } => Arg::Global(name),
+            }));
+        }
+        if let [name] = parts.as_slice() {
+            let key = (self.feature.clone(), name.clone());
+            if let Some(constant) = self.consts.get(&key).cloned() {
+                if self.resolving.contains(&key) {
+                    return Err(self.error(span, &format!("constant '{name}' uses itself")));
+                }
+                self.resolving.push(key);
+                let value = self.expr(&constant);
+                self.resolving.pop();
+                return value.map(Scaled::Lang);
+            }
+        }
+        // `cells.length`: the number of elements (a list's size is fixed).
+        if parts.len() >= 2 && parts.last().is_some_and(|last| last == "length") {
+            let list_path = Path { parts: path.parts[..parts.len() - 1].to_vec(), span };
+            if let Some((list, _, _)) = self.list_target(&list_path)? {
+                if let Arg::Int(len) = list.len {
+                    return Ok(Scaled::Lang(Arg::Int(len * 1000)));
+                }
+                let dest = self.temp();
+                self.emit("store_mul", vec![dest.clone(), list.len, Arg::Int(1000)], span)?;
+                return Ok(Scaled::Lang(dest));
+            }
+        }
+        if let Some((kind, slot, _range)) = self.field_target(&parts) {
+            let object = self.object_of(path)?;
+            let dest = self.temp();
+            self.emit(
+                &format!("{kind}_get_slot"),
+                vec![dest.clone(), object, Arg::Int(slot)],
+                span,
+            )?;
+            return Ok(Scaled::Lang(dest));
+        }
+        // A kit thing by name (`troop.player`): the engine's reference, as it is (an id, not a number).
+        if let Some(reference) = self.record_ref(&parts) {
+            return Ok(Scaled::Engine(Arg::Name(reference)));
+        }
+        // `speed.x`: one component of a vector value, in metres (thousandths, like every number).
+        if let Some((axis, prefix)) = parts.split_last() {
+            if matches!(axis.as_str(), "x" | "y" | "z") && prefix.len() == 1 {
+                // `p.x` of a position local (`let p = player.agent.position`)
+                let named = Expr::Path(Path { parts: path.parts[..1].to_vec(), span });
+                if let Some(reg) = self.position_local(&named) {
+                    self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
+                    let dest = self.temp();
+                    self.emit(&format!("position_get_{axis}"), vec![dest.clone(), Arg::Name(reg)], span)?;
+                    return Ok(Scaled::Lang(dest));
+                }
+            }
+            if matches!(axis.as_str(), "x" | "y" | "z") && prefix.len() >= 2 {
+                if let Some(index) = self.vector_property(prefix) {
+                    let prop = self.data.properties[index].clone();
+                    let vector_path = Path { parts: path.parts[..prefix.len()].to_vec(), span };
+                    let pos = self.vector_get(&vector_path, &prop)?;
+                    self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
+                    let dest = self.temp();
+                    self.emit(&format!("position_get_{axis}"), vec![dest.clone(), pos], span)?;
+                    return Ok(Scaled::Lang(dest));
+                }
+            }
+        }
+        if let Some(hit) = self.find_property(&parts, None) {
+            let prop = self.data.properties[hit.prop].clone();
+            if prop.get.is_empty() && !prop.cond.is_empty() {
+                // A yes/no property read as a value: the number 1 when its condition holds, 0 otherwise.
+                let dest = self.temp();
+                self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
+                self.emit("try_begin", Vec::new(), span)?;
+                let subst = Subst { object: Some(path), value: None, args: Vec::new() };
+                self.emit_steps(&prop.cond, &subst, span)?;
+                self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
+                self.emit("try_end", Vec::new(), span)?;
+                return Ok(Scaled::Lang(dest));
+            }
+            if prop.get.is_empty() {
+                return Err(self.error(span, &format!("'{}' has no value", prop.path)));
+            }
+            if prop.vector {
+                // A vector used as a number is its length (metres): the distance from the origin.
+                let pos = self.vector_get(path, &prop)?;
+                let prev_pins = self.pos_pins.len();
+                if let Arg::Name(reg) = &pos {
+                    self.pos_pins.push(reg.clone());
+                }
+                let origin = self.pos_reg(span);
+                self.pos_pins.truncate(prev_pins);
+                let origin = origin?;
+                self.emit("init_position", vec![origin.clone()], span)?;
+                let dest = self.temp();
+                self.emit("get_distance_between_positions", vec![dest.clone(), pos, origin], span)?;
+                self.emit("val_mul", vec![dest.clone(), Arg::Int(10)], span)?; // centimetres → thousandths of a metre
+                return Ok(Scaled::Lang(dest));
+            }
+            let dest = self.dest_for(&prop);
+            let subst = Subst { object: Some(path), value: Some(dest.clone()), args: Vec::new() };
+            self.emit_steps(&prop.get, &subst, span)?;
+            if prop.unit.as_deref() == Some("int") && !raw && self.getter_kind(&parts).is_none() {
+                // The engine's whole units → the language's thousandths (an object's id stays as it is).
+                self.emit("val_mul", vec![dest.clone(), Arg::Int(1000)], span)?;
+                return Ok(Scaled::Lang(dest));
+            }
+            return Ok(Scaled::Engine(dest));
+        }
+        // A kit constant by its easy name (`ca.strength`): the engine's value, as it is. The atlas must know it.
+        if let Some(native) = kit::kit_constant(&parts.join(".")) {
+            if self.atlas.constant(native).is_some() {
+                return Ok(Scaled::Engine(Arg::Name(native.to_owned())));
+            }
+        }
+        // `t.occupation`: a slot of the kit's own (`slot_troop_occupation`), the engine's value as it is.
+        if let Some((kind, native)) = self.kit_slot_target(&parts) {
+            let object = self.object_of(path)?;
+            let dest = self.temp();
+            self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Name(native)], span)?;
+            return Ok(Scaled::Engine(dest));
+        }
+        Err(self.error(span, &format!("unknown name '{}'{}", parts.join("."), self.suggest(&parts))))
+    }
+
+    pub(super) fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
+        if let Some(call) = self.player_call(call)? {
+            return self.call_value(&call);
+        }
+        if let Some(kinds) = self.call_tuple(call) {
+            return Err(self.tuple_as_number(call, kinds.len()));
+        }
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if self.inline_key(&parts).is_some() {
+            if !self.user_fn(&parts).is_some_and(|(_, _, has_ret)| has_ret) {
+                return Err(self.error(
+                    call.span,
+                    &format!("'{}' returns no value: call it as a statement of its own", parts.join(".")),
+                ));
+            }
+            return self.inline_call(&parts, call, InlineUse::Value).map(|v| v.unwrap_or(Arg::Int(0)));
+        }
+        if let Some((script, arity, has_ret)) = self.user_fn(&parts) {
+            if !has_ret {
+                return Err(self.error(
+                    call.span,
+                    &format!("'{}' returns no value: call it as a statement of its own", parts.join(".")),
+                ));
+            }
+            self.emit_user_call(&parts, &script, arity, call)?;
+            let dest = self.temp();
+            self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
+            return Ok(dest);
+        }
+        if let Some(script) = self.kit_script(&parts) {
+            // a kit script's answer is in reg0, as the engine holds it
+            self.emit_kit_script(&script, call)?;
+            let dest = self.temp();
+            self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
+            return Ok(dest);
+        }
+        let makes_object = self.call_kind(call).is_some();
+        let (prop, args) = self.resolve_call(call)?;
+        let object = Some(&call.callee);
+        if !prop.get.is_empty() {
+            let dest = self.dest_for(&prop);
+            let subst = Subst { object, value: Some(dest.clone()), args };
+            self.emit_steps(&prop.get, &subst, call.span)?;
+            if prop.unit.as_deref() == Some("int") && !makes_object {
+                self.emit("val_mul", vec![dest.clone(), Arg::Int(1000)], call.span)?;
+            }
+            return Ok(dest);
+        }
+        if !prop.cond.is_empty() {
+            let dest = self.temp();
+            self.emit("assign", vec![dest.clone(), Arg::Int(0)], call.span)?;
+            self.emit("try_begin", Vec::new(), call.span)?;
+            let subst = Subst { object, value: None, args };
+            self.emit_steps(&prop.cond, &subst, call.span)?;
+            // true is the number 1, held as 1000 like `true` and a condition's value (`key.held(alt) == true`)
+            self.emit("assign", vec![dest.clone(), Arg::Int(1000)], call.span)?;
+            self.emit("try_end", Vec::new(), call.span)?;
+            return Ok(dest);
+        }
+        if !prop.run.is_empty() {
+            return Err(self.error(
+                call.span,
+                &format!("'{}' is an action: write it as a statement of its own, it has no value", prop.path),
+            ));
+        }
+        Err(self.error(call.span, &format!("'{}' has no value", prop.path)))
+    }
+
+    /// `"Gold: {gold}"` → a quick string the engine fills in when it shows it. A number goes into one of
+    /// the compiler's own registers (`reg52..reg59`, never used by Native) as whole units; a text value is
+    /// inlined (a literal) or referenced by its string register (`{s27}`..`{s37}`). Registers never show (CORE-v0 §4).
+    pub(super) fn text_value(&mut self, parts: &[TextPart], span: Span) -> Result<Arg, Error> {
+        let mut text = String::from("@");
+        let mut regs = 0usize;
+        let num_pool_len = self.data.registers.numeric.uw_pool.len();
+        let str_pool_len = self.data.registers.string.uw_pool.len();
+        let mut first_live_str: Option<usize> = None;
+        for part in parts {
+            match part {
+                TextPart::Literal(literal) => text.push_str(literal),
+                TextPart::Expr(expr) if self.is_kit_global(expr) => {
+                    // a kit global or slot already holds whole units: shown as it is
+                    if regs == num_pool_len {
+                        return Err(self.error(span, &format!("a text can show at most {num_pool_len} numbers; split it into two texts")));
+                    }
+                    let reg = self.data.registers.numeric.uw_pool[self.next_text_reg % num_pool_len] as u8;
+                    self.next_text_reg += 1;
+                    regs += 1;
+                    let raw = self.expr(expr)?;
+                    self.emit("assign", vec![Arg::Reg(reg), raw], span)?;
+                    text.push_str(&format!("{{reg{reg}}}"));
+                }
+                TextPart::Expr(expr) => {
+                    let before_str = self.next_str;
+                    let value = self.expr(expr)?;
+                    let retains_str = matches!(&value, Arg::Name(name) if is_str_reg(name))
+                        || (matches!(&value, Arg::Text(_)) && self.next_str > before_str);
+                    if retains_str {
+                        first_live_str.get_or_insert(before_str);
+                    }
+                    if let Some(start) = first_live_str {
+                        if self.next_str - start > str_pool_len {
+                            return Err(self.error(
+                                span,
+                                &format!(
+                                    "a text can show at most {str_pool_len} text values; split it into two texts"
+                                ),
+                            ));
+                        }
+                    }
+                    match value {
+                        Arg::Text(inner) => text.push_str(inner.strip_prefix('@').unwrap_or(&inner)),
+                        Arg::Name(name) if is_str_reg(&name) => {
+                            text.push('{');
+                            text.push_str(&name);
+                            text.push('}');
+                        }
+                        number => {
+                            if regs == num_pool_len {
+                                return Err(self.error(
+                                    span,
+                                    &format!("a text can show at most {num_pool_len} numbers; split it into two texts"),
+                                ));
+                            }
+                            // Rotating over the whole build keeps two texts of one operation apart.
+                            let reg = self.data.registers.numeric.uw_pool[self.next_text_reg % num_pool_len] as u8;
+                            self.next_text_reg += 1;
+                            regs += 1;
+                            let whole = self.to_engine(number, span)?;
+                            self.emit("assign", vec![Arg::Reg(reg), whole], span)?;
+                            text.push_str(&format!("{{reg{reg}}}"));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Arg::Text(text))
+    }
+
+    pub(super) fn arith_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
+        let left = self.lang_value(left)?;
+        let right = self.lang_value(right)?;
+        let name = match op {
+            BinOp::Add => "store_add",
+            BinOp::Sub => "store_sub",
+            BinOp::Mul => "store_mul",
+            BinOp::Div => "store_div",
+            // The remainder of two UW numbers is taken on their thousandths as they are: 7.5 % 2 is
+            // 7500 % 2000 = 1500, i.e. 1.5, and whole numbers stay whole. The sign follows the left side
+            // (truncating, like the engine's `store_mod` and Rust's `%`).
+            BinOp::Rem => "store_mod",
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
+                return self.bit_op(op, left, right, span);
+            }
+            BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
+            | BinOp::Ge => return Err(self.error(span, "this operator has no value")),
+        };
+        self.arith(left, name, right, span)
+    }
+
+    /// Folds two numbers; otherwise writes the operation into a fresh local, keeping thousandths scale.
+    pub(super) fn arith(&mut self, left: Arg, name: &str, right: Arg, span: Span) -> Result<Arg, Error> {
+        if is_text_arg(&left) || is_text_arg(&right) {
+            return Err(self.error(span, "a text is not a number: it cannot be added, taken away, multiplied or divided"));
+        }
+        if (name == "store_div" || name == "store_mod") && matches!(right, Arg::Int(0)) {
+            return Err(self.error(span, "division by zero"));
+        }
+        if let (Arg::Int(left), Arg::Int(right)) = (&left, &right) {
+            let folded = match name {
+                "store_add" => Some(left.wrapping_add(*right)),
+                "store_sub" => Some(left.wrapping_sub(*right)),
+                "store_mul" => Some(((*left as i128 * *right as i128) / 1000) as i64),
+                "store_div" => Some(((*left as i128 * 1000) / (*right as i128)) as i64),
+                "store_mod" => Some(left.wrapping_rem(*right)),
+                _ => None,
+            };
+            if let Some(folded) = folded {
+                return Ok(Arg::Int(folded));
+            }
+        }
+        let dest = self.temp();
+        match name {
+            "store_mul" => {
+                self.emit("store_mul", vec![dest.clone(), left, right], span)?;
+                self.emit("val_div", vec![dest.clone(), Arg::Int(1000)], span)?;
+            }
+            "store_div" => {
+                self.emit("store_mul", vec![dest.clone(), left, Arg::Int(1000)], span)?;
+                self.emit("val_div", vec![dest.clone(), right], span)?;
+            }
+            _ => {
+                self.emit(name, vec![dest.clone(), left, right], span)?;
+            }
+        }
+        Ok(dest)
+    }
+
+    /// `&`, `|`, `^`, `<<`, `>>`: bit operations work on whole numbers (DIL_V1 §4.2: Raw). Both sides are cut to
+    /// whole numbers (toward zero, as `to_engine` does), combined with the kit's `store_and` / `store_or` /
+    /// `val_lshift` / `val_rshift`, and the result is a UW number again (×1000), so `(6 & 3) + 1` is 3. The kit
+    /// has no exclusive or: `a ^ b` is `(a | b) - (a & b)`. Two constants are folded here; a constant with a
+    /// fraction is an error.
+    pub(super) fn bit_op(&mut self, op: BinOp, left: Arg, right: Arg, span: Span) -> Result<Arg, Error> {
+        if is_text_arg(&left) || is_text_arg(&right) {
+            return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+        }
+        let a = self.whole(left, span)?;
+        let b = self.whole(right, span)?;
+        let shift_ok = |n: i64| (0..63).contains(&n);
+        if let (Arg::Int(a), Arg::Int(b)) = (&a, &b) {
+            let (a, b) = (*a, *b);
+            let value = match op {
+                BinOp::BitAnd => a & b,
+                BinOp::BitOr => a | b,
+                BinOp::BitXor => a ^ b,
+                BinOp::Shl | BinOp::Shr if !shift_ok(b) => {
+                    return Err(self.error(span, &format!("a shift moves 0 to 62 places, not {b}")));
+                }
+                BinOp::Shl => a.checked_shl(b as u32).unwrap_or(0),
+                _ => a >> b,
+            };
+            return value
+                .checked_mul(1000)
+                .map(Arg::Int)
+                .ok_or_else(|| self.error(span, "this number is too large for the engine"));
+        }
+        if let (BinOp::Shl | BinOp::Shr, Arg::Int(b)) = (op, &b) {
+            if !shift_ok(*b) {
+                return Err(self.error(span, &format!("a shift moves 0 to 62 places, not {b}")));
+            }
+        }
+        let dest = self.temp();
+        match op {
+            BinOp::BitAnd => self.emit("store_and", vec![dest.clone(), a, b], span)?,
+            BinOp::BitOr => self.emit("store_or", vec![dest.clone(), a, b], span)?,
+            BinOp::BitXor => {
+                let both = self.temp();
+                self.emit("store_and", vec![both.clone(), a.clone(), b.clone()], span)?;
+                self.emit("store_or", vec![dest.clone(), a, b], span)?;
+                self.emit("val_sub", vec![dest.clone(), both], span)?;
+            }
+            _ => {
+                let shift = if op == BinOp::Shl { "val_lshift" } else { "val_rshift" };
+                self.emit("assign", vec![dest.clone(), a], span)?;
+                self.emit(shift, vec![dest.clone(), b], span)?;
+            }
+        }
+        self.emit("val_mul", vec![dest.clone(), Arg::Int(1000)], span)?;
+        Ok(dest)
+    }
+
+    /// A UW number (thousandths) as the whole number a bit operation takes; a constant with a fraction is an error.
+    pub(super) fn whole(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
+        if let Arg::Int(milli) = value {
+            if milli % 1000 != 0 {
+                return Err(self.error(
+                    span,
+                    &format!("bit operations take whole numbers, not {}", milli as f64 / 1000.0),
+                ));
+            }
+        }
+        self.to_engine(value, span)
+    }
+}

@@ -1,0 +1,626 @@
+//! Statements: blocks, assignments, loops, `while`, calls as statements.
+
+use super::*;
+
+impl Ctx<'_> {
+    /// `title = "…"` / `title += "…"`: the value goes into the hidden troop's name.
+    pub(super) fn assign_text(&mut self, troop: &str, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let value = self.expr(value)?;
+        let reg = match op {
+            AssignOp::Set => self.text_reg(value, span)?,
+            AssignOp::Add => {
+                let Arg::Name(piece) = self.text_reg(value, span)? else { unreachable!("text_reg gives a register") };
+                let old = self.str_reg();
+                self.troop_name_steps(troop, old.clone(), false, span)?;
+                let Arg::Name(old_name) = &old else { unreachable!("str_reg gives a register") };
+                let joined = self.str_reg();
+                let text = format!("@{{{old_name}}}{{{piece}}}");
+                self.emit("str_store_string", vec![joined.clone(), Arg::Text(text)], span)?;
+                joined
+            }
+            _ => return Err(self.error(span, "a text only takes `=` and `+=` (add text at its end)")),
+        };
+        self.troop_name_steps(troop, reg, true, span)
+    }
+
+    /// The kit's own `troop.name` getter (into `value`) or setter (from `value`) on a hidden troop: the
+    /// storage of text variables.
+    pub(super) fn troop_name_steps(&mut self, troop: &str, value: Arg, set: bool, span: Span) -> Result<(), Error> {
+        let steps = self
+            .data
+            .properties
+            .iter()
+            .filter(|prop| prop.path == "troop.name")
+            .map(|prop| if set { prop.set.clone() } else { prop.get.clone() })
+            .find(|steps| !steps.is_empty())
+            .ok_or_else(|| self.error(span, "the kit has no `troop.name` to keep a text in"))?;
+        for step in steps {
+            let mut args = Vec::with_capacity(step.args.len());
+            for arg in &step.args {
+                args.push(match arg.as_str() {
+                    "{object}" => Arg::Name(troop.to_owned()),
+                    "{dest}" | "{value}" => value.clone(),
+                    other => self.literal(other, span)?,
+                });
+            }
+            self.emit(&step.op, args, span)?;
+        }
+        Ok(())
+    }
+
+    /// Writes `value` into `place` with `op`, clamping where the place declares a range (CORE-v0 §4).
+    pub fn place_set(&mut self, place: &Path, op: AssignOp, value: &Expr) -> Result<(), Error> {
+        if let Some(aspect) = self.player_aspect(place, None, true)? {
+            return self.place_set(&aspect, op, value);
+        }
+        let span = place.span;
+        let parts: Vec<String> = place.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(result) = self.tuple_place_set(&parts, op, value, span) {
+            return result;
+        }
+        if let Some(troop) = self.text_target(&parts) {
+            return self.assign_text(&troop, op, value, span);
+        }
+        if let Some(global) = self.kit_global(&parts, span)? {
+            if op != AssignOp::Set {
+                return Err(self.error(span, "a kit global only takes `=` (it holds the engine's whole value)"));
+            }
+            let value = self.engine_value(value)?;
+            return self.emit("assign", vec![global, value], span);
+        }
+        if let Some(var) = self.var_target(&parts) {
+            return self.assign_var(var, op, value, span);
+        }
+        if let Some((kind, slot, range)) = self.field_target(&parts) {
+            let object = self.object_of(place)?;
+            return self.assign_field(&kind, slot, range, object, op, value, span);
+        }
+        if let Some(hit) = self.find_property(&parts, None) {
+            let prop = self.data.properties[hit.prop].clone();
+            if prop.set.is_empty() {
+                return Err(self.error(span, &format!("'{}' cannot be written", prop.path)));
+            }
+            if op != AssignOp::Set {
+                return Err(self.error(span, &format!("'{}' only takes `=`", prop.path)));
+            }
+            let unit = prop.set_unit.clone().or_else(|| prop.unit.clone());
+            if unit.as_deref() == Some("position") {
+                let value = self.position_value(value, span)?;
+                let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
+                return self.emit_steps(&prop.set, &subst, span);
+            }
+            // A value carries its own scale: the engine's own number (a colour, a record's id, a kit constant or
+            // global, an object) goes in as it is; only a UW number (thousandths) takes the setter's unit.
+            let value = match self.scaled_value(value)? {
+                Scaled::Engine(arg) => arg,
+                Scaled::Lang(arg) => self.unit_value(arg, unit.as_deref(), span)?,
+            };
+            let subst = Subst { object: Some(place), value: Some(value), args: Vec::new() };
+            return self.emit_steps(&prop.set, &subst, span);
+        }
+        if let Some((kind, native)) = self.kit_slot_target(&parts) {
+            if op != AssignOp::Set {
+                return Err(self.error(span, "a kit slot only takes `=` (it holds the engine's whole value)"));
+            }
+            let object = self.object_of(place)?;
+            let value = self.engine_value(value)?;
+            return self.emit(&format!("{kind}_set_slot"), vec![object, Arg::Name(native), value], span);
+        }
+        Err(self.error(span, &format!("unknown place '{}'{}", parts.join("."), self.suggest(&parts))))
+    }
+
+    pub(super) fn stmts(&mut self, body: &Block) -> Result<(), Error> {
+        self.stmts_depth += 1;
+        let result = self.stmts_guarded(body);
+        self.stmts_depth -= 1;
+        result
+    }
+
+    /// The statements of one block. A statement with a `return` inside it (in an `if` or a `for`) can stop the
+    /// function early: Native scripts cannot stop, so `return` sets `RET_FLAG` and every later statement of this
+    /// block runs only while the flag is 0 (CORE-v0 §3 `return`; found in the flagship mod: `if gold < bet { …
+    /// return }` went on to play the bet). A `return` that ends the outermost block needs none of this.
+    pub(super) fn stmts_guarded(&mut self, body: &Block) -> Result<(), Error> {
+        let mut guards = 0usize;
+        let result = self.stmts_inner(body, &mut guards);
+        for _ in 0..guards {
+            self.emit("try_end", Vec::new(), Span::default())?;
+        }
+        result
+    }
+
+    pub(super) fn stmts_inner(&mut self, body: &Block, guards: &mut usize) -> Result<(), Error> {
+        for (index, stmt) in body.iter().enumerate() {
+            let early = stmt_returns_inside(stmt);
+            // a `break`/`continue` inside an `if` here ends this turn of the loop around it
+            let jumps = !self.loops.is_empty() && stmt_jumps_inside(stmt);
+            if early && self.stmts_depth == 1 && *guards == 0 {
+                // the flag starts at 0 in this run of the outermost block
+                self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
+            }
+            match stmt {
+                Stmt::Let { name, value, span } if self.tuple_arity(value).is_some() => {
+                    self.let_tuple_local(name, value, *span)?
+                }
+                Stmt::LetTuple { names, value, span } => self.let_tuple(names, value, *span)?,
+                Stmt::SetIndex { value, field, .. } if field.is_empty() && self.is_tuple_value(value) => {
+                    return Err(self.tuple_in_list(value))
+                }
+                Stmt::Let { name, value, span } if self.is_position_expr(value) => {
+                    // `let p = player.agent.position` / `let p = (0.5, 0.5)`: the name is the position register the
+                    // value was written into, so the kit's position words take it (`pos.move_y(p, -800)`).
+                    let Arg::Name(reg) = self.position_value(value, *span)? else {
+                        return Err(self.error(*span, "a position is held in a position register"));
+                    };
+                    self.declare_local(&name.text, &reg, Some(POSITION_KIND.to_owned()));
+                }
+                Stmt::Let { name, value, span } => {
+                    let kind = self.expr_kind(value);
+                    let value = self.expr(value)?;
+                    let local = format!(":{}{}", self.local_prefix, name.text);
+                    self.emit("assign", vec![Arg::Local(local.clone()), value], *span)?;
+                    self.declare_local(&name.text, &local, kind);
+                }
+                Stmt::Assign { place, op, value, .. } => self.place_set(place, *op, value)?,
+                Stmt::SetIndex { list, index, field, op, value, span } if !field.is_empty() => {
+                    // `rows[i].position = v`: read the element and apply the property setter inside the same
+                    // bounds guard so an out-of-range index never writes to object ID 0.
+                    let element = Expr::Index { list: list.clone(), index: Box::new(index.clone()), span: *span };
+                    let Some(kind) = self.expr_kind(&element) else {
+                        return Err(self.error(
+                            *span,
+                            &format!("the elements of '{}' are numbers; give the list a kind to use their properties (`list[N] of ui`)", dotted(list)),
+                        ));
+                    };
+                    let Some((list_info, slot_kind, holder)) = self.list_target(list)? else {
+                        return Err(self.error(*span, &format!("'{}' is not a list", dotted(list))));
+                    };
+                    let (slot, whole) = self.element_slot(&list_info, index, *span)?;
+                    if let Some(whole) = &whole {
+                        self.emit("try_begin", Vec::new(), *span)?;
+                        self.emit("is_between", vec![whole.clone(), Arg::Int(0), list_info.len.clone()], *span)?;
+                    }
+                    let local = ":_uw_element".to_owned();
+                    self.emit(&format!("{slot_kind}_get_slot"), vec![Arg::Local(local.clone()), holder, slot], *span)?;
+                    self.locals.push(BTreeMap::new());
+                    self.declare_local("_uw_element", &local, Some(kind));
+                    let mut parts = vec![Ident { text: "_uw_element".to_owned(), span: *span }];
+                    parts.extend(field.iter().cloned());
+                    let result = self.place_set(&Path { parts, span: *span }, *op, value);
+                    self.locals.pop();
+                    result?;
+                    if whole.is_some() {
+                        self.emit("try_end", Vec::new(), *span)?;
+                    }
+                }
+                Stmt::SetIndex { list, index, op, value, span, .. } => self.index_set(list, index, *op, value, *span)?,
+                Stmt::Call(call) => self.call_stmt(call)?,
+                Stmt::If { cond, then, otherwise, span } => {
+                    self.emit("try_begin", Vec::new(), *span)?;
+                    self.cond(cond)?;
+                    self.guarded_body(then, otherwise.is_some(), *span)?;
+                    if let Some(otherwise) = otherwise {
+                        self.emit("else_try", Vec::new(), *span)?;
+                        self.block(otherwise)?;
+                    }
+                    self.emit("try_end", Vec::new(), *span)?;
+                }
+                Stmt::For { var, iter, filter, body, span } => {
+                    let local = format!(":{}{}", self.local_prefix, var.text);
+                    let jumps = block_jumps(body, false);
+                    let names = jumps.then(|| self.loop_names());
+                    if let (Some(names), true) = (&names, block_jumps(body, true)) {
+                        // a `break` in a loop over the engine's objects is remembered here (see `LoopCtx::brk`)
+                        self.emit("assign", vec![Arg::Local(names.brk.clone()), Arg::Int(0)], *span)?;
+                    }
+                    let end = names.as_ref().map(|n| n.end.clone());
+                    let (kind, counter) = self.for_head(&local, iter, *span, end.as_deref())?;
+                    self.locals.push(BTreeMap::new());
+                    self.declare_local(&var.text, &local, kind);
+                    let mut result = Ok(());
+                    if let (Some(names), None, true) = (&names, &counter, block_jumps(body, true)) {
+                        // after a `break` in an earlier turn, the remaining turns do nothing
+                        result = self.emit("eq", vec![Arg::Local(names.brk.clone()), Arg::Int(0)], *span);
+                    }
+                    if result.is_ok() && block_returns(body) {
+                        // after a `return` in an earlier turn, the remaining turns do nothing
+                        result = self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], *span);
+                    }
+                    if let (Ok(()), Some(condition)) = (&result, filter) {
+                        result = self.cond(condition);
+                    }
+                    if result.is_ok() {
+                        result = self.loop_body(names, counter, body, *span);
+                    }
+                    self.locals.pop();
+                    self.emit("try_end", Vec::new(), *span)?;
+                    result?;
+                }
+                Stmt::While { cond, max, body, span } => self.while_stmt(cond, max.as_ref(), body, *span)?,
+                Stmt::Break { span } | Stmt::Continue { span } => {
+                    let word = if matches!(stmt, Stmt::Break { .. }) { "break" } else { "continue" };
+                    if index + 1 != body.len() {
+                        return Err(self.error(*span, &format!("`{word}` must end its block: nothing after it would run")));
+                    }
+                    let Some(lp) = self.loops.last() else {
+                        return Err(self.error(
+                            *span,
+                            &format!("`{word}` is only allowed inside a `for` or `while` loop\nto leave a function early, use `return`"),
+                        ));
+                    };
+                    let (skip, range, brk) = (lp.skip.clone(), lp.range.clone(), lp.brk.clone());
+                    self.emit("assign", vec![Arg::Local(skip), Arg::Int(1)], *span)?;
+                    if word == "break" {
+                        match range {
+                            Some((end, counter)) => {
+                                self.emit("assign", vec![Arg::Local(end), Arg::Local(counter)], *span)?
+                            }
+                            None => self.emit("assign", vec![Arg::Local(brk), Arg::Int(1)], *span)?,
+                        }
+                    }
+                }
+                Stmt::After { delay, name, body, span } => self.after_stmt(delay, name.as_ref(), body, *span)?,
+                Stmt::Cancel { name, span } => {
+                    let global = format!("$uw_{}_after_{}", self.feature, name.text);
+                    self.emit("assign", vec![Arg::Global(global), Arg::Int(0)], *span)?;
+                    self.cancels.push((self.feature.clone(), name.text.clone(), self.file.clone(), span.line));
+                }
+                Stmt::Return { value, span } => {
+                    if index + 1 != body.len() {
+                        return Err(self.error(
+                            *span,
+                            "`return` must end its block (a Native script cannot stop early)",
+                        ));
+                    }
+                    if self.ret_tuple.is_some() {
+                        self.return_tuple(value.as_ref(), *span)?;
+                    } else if let Some(value) = value {
+                        // `-> bool`: whatever is returned is read as a condition (`return a.is_alive`,
+                        // `return n > 10`), so the answer is always true (1) or false (0)
+                        let bool_ret = self.ret_bool;
+                        let value = if bool_ret && !matches!(value, Expr::Bool { .. }) {
+                            self.cond_value(value)?
+                        } else {
+                            self.lang_value(value)?
+                        };
+                        if bool_ret {
+                            // copied into reg0 when the function ends ([`Ctx::fn_item`])
+                            self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), value], *span)?;
+                            if self.stmts_depth > 1 {
+                                self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(1)], *span)?;
+                            }
+                            continue;
+                        }
+                        self.emit("assign", vec![Arg::Reg(0), value], *span)?;
+                    }
+                    if self.stmts_depth > 1 {
+                        self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(1)], *span)?;
+                    }
+                }
+            }
+            if (early || jumps) && index + 1 < body.len() {
+                // what follows runs only if that statement did not return, break or continue
+                self.emit("try_begin", Vec::new(), stmt_span(stmt))?;
+                if early {
+                    self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], stmt_span(stmt))?;
+                }
+                if jumps {
+                    let skip = self.loops.last().map(|l| l.skip.clone()).unwrap_or_default();
+                    self.emit("eq", vec![Arg::Local(skip), Arg::Int(0)], stmt_span(stmt))?;
+                }
+                *guards += 1;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn block(&mut self, body: &Block) -> Result<(), Error> {
+        self.locals.push(BTreeMap::new());
+        let result = self.stmts(body);
+        self.locals.pop();
+        result
+    }
+
+    /// Fresh locals for one loop's `break`/`continue`.
+    pub(super) fn loop_names(&mut self) -> LoopNames {
+        let n = self.loop_count;
+        self.loop_count += 1;
+        LoopNames {
+            skip: format!(":_uw_loop{n}_skip"),
+            brk: format!(":_uw_loop{n}_brk"),
+            end: format!(":_uw_loop{n}_end"),
+            counter: format!(":_uw_loop{n}_n"),
+        }
+    }
+
+    /// The statements of one turn of a loop. With `break`/`continue` inside (`names`), the turn starts with its
+    /// stop flag at 0 and the loop is on `self.loops` while its body is lowered. `counter` is the counter of a
+    /// `try_for_range` loop whose bound sits in `names.end`.
+    pub(super) fn loop_body(&mut self, names: Option<LoopNames>, counter: Option<String>, body: &Block, span: Span) -> Result<(), Error> {
+        let Some(names) = names else { return self.stmts(body) };
+        self.emit("assign", vec![Arg::Local(names.skip.clone()), Arg::Int(0)], span)?;
+        let range = counter.map(|counter| (names.end.clone(), counter));
+        self.loops.push(LoopCtx { skip: names.skip, range, brk: names.brk });
+        let result = self.stmts(body);
+        self.loops.pop();
+        result
+    }
+
+    /// `while <cond> (max <count>)? { … }`: Native's own unbounded-loop idiom (module_scripts.py: `assign` a bound,
+    /// `try_for_range` up to it, set the bound to 0 to stop). Every turn first checks the condition; when it fails
+    /// the bound drops to 0 and the turn does nothing, so the loop ends. Without `max` the loop stops after
+    /// [`WHILE_DEFAULT_MAX`] turns.
+    pub(super) fn while_stmt(&mut self, cond: &Expr, max: Option<&Expr>, body: &Block, span: Span) -> Result<(), Error> {
+        let cap = match max {
+            Some(max) => {
+                let cap = self.engine_value(max)?;
+                if matches!(cap, Arg::Int(n) if n < 1) {
+                    return Err(self.error(max.span(), "`max` is the most turns the loop may run: at least 1"));
+                }
+                cap
+            }
+            None => Arg::Int(WHILE_DEFAULT_MAX),
+        };
+        let names = self.loop_names();
+        let (end, counter) = (names.end.clone(), names.counter.clone());
+        self.emit("assign", vec![Arg::Local(end.clone()), cap], span)?;
+        self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), Arg::Local(end.clone())], span)?;
+        let mut result = Ok(());
+        if block_returns(body) {
+            // after a `return` in an earlier turn, the remaining turns do nothing
+            result = self.emit("eq", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(0)], span);
+        }
+        if result.is_ok() {
+            result = self.while_check(cond, &end, span);
+        }
+        if result.is_ok() {
+            let names = block_jumps(body, false).then_some(names);
+            self.locals.push(BTreeMap::new());
+            result = self.loop_body(names, Some(counter), body, span);
+            self.locals.pop();
+        }
+        self.emit("try_end", Vec::new(), span)?;
+        result
+    }
+
+    /// The condition of a `while` at the start of a turn: when it fails, the loop's bound drops to 0 (no turn
+    /// follows) and this turn stops here.
+    pub(super) fn while_check(&mut self, cond: &Expr, end: &str, span: Span) -> Result<(), Error> {
+        self.emit("try_begin", Vec::new(), span)?;
+        self.cond(cond)?;
+        self.emit("else_try", Vec::new(), span)?;
+        self.emit("assign", vec![Arg::Local(end.to_owned()), Arg::Int(0)], span)?;
+        self.emit("try_end", Vec::new(), span)?;
+        self.emit("gt", vec![Arg::Local(end.to_owned()), Arg::Int(0)], span)
+    }
+
+    /// A statement call: a user function, a condition property gating the block, or an action/getter.
+    /// `script.give_center_to_faction(…)`: one of the kit's own scripts (the atlas' `scripts` table), when the path
+    /// names one and no project function has that name.
+    pub(super) fn kit_script(&self, parts: &[String]) -> Option<String> {
+        let [head, name] = parts else { return None };
+        if head != "script" || self.local("script").is_some() {
+            return None;
+        }
+        let reference = format!("script_{name}");
+        matches!(self.atlas.resolve_ref(&reference), Some((table, _)) if table == "scripts").then_some(reference)
+    }
+
+    /// `call_script` of a kit script: every argument as the engine holds it (an id, or a UW number in whole units).
+    pub(super) fn emit_kit_script(&mut self, script: &str, call: &Call) -> Result<(), Error> {
+        self.no_names(call)?;
+        let span = call.span;
+        let mut call_args = vec![Arg::Name(script.to_owned())];
+        for arg in &call.args {
+            call_args.push(self.engine_value(arg)?);
+        }
+        self.emit("call_script", call_args, span)
+    }
+
+    pub(super) fn call_stmt(&mut self, call: &Call) -> Result<(), Error> {
+        if let Some(call) = self.player_call(call)? {
+            return self.call_stmt(&call);
+        }
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if self.inline_key(&parts).is_some() {
+            return self.inline_call(&parts, call, InlineUse::Stmt).map(|_| ());
+        }
+        if let Some((script, arity, _)) = self.user_fn(&parts) {
+            return self.emit_user_call(&parts, &script, arity, call);
+        }
+        if let Some(script) = self.kit_script(&parts) {
+            return self.emit_kit_script(&script, call);
+        }
+        if self.cond_entry(call)? {
+            return Ok(());
+        }
+        let (prop, args) = self.resolve_call(call)?;
+        if !prop.run.is_empty() {
+            let subst = Subst { object: Some(&call.callee), value: None, args };
+            return self.emit_steps(&prop.run, &subst, call.span);
+        }
+        if prop.get.is_empty() {
+            return Err(self.error(call.span, &format!("'{}' has no operations to run", prop.path)));
+        }
+        let dest = self.temp();
+        let subst = Subst { object: Some(&call.callee), value: Some(dest), args };
+        self.emit_steps(&prop.get, &subst, call.span)
+    }
+
+    pub(super) fn assign_var(&mut self, var: Var, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let (target, range) = match var {
+            Var::Local(name) => (Arg::Local(name), None),
+            Var::Global { name, range } => (Arg::Global(name), range),
+        };
+        let value = self.lang_value(value)?;
+        self.emit_compound(&target, op, value, span)?;
+        self.clamp(&target, range, span)
+    }
+
+    /// `agent.stamina = v`: read, combine, clamp, write the slot.
+    pub(super) fn assign_field(
+        &mut self,
+        kind: &str,
+        slot: i64,
+        range: Option<(i64, i64)>,
+        object: Arg,
+        op: AssignOp,
+        value: &Expr,
+        span: Span,
+    ) -> Result<(), Error> {
+        let get_op = format!("{kind}_get_slot");
+        let set_op = format!("{kind}_set_slot");
+        let target = self.temp();
+        match op {
+            AssignOp::Set => {
+                let value = self.expr(value)?;
+                self.emit("assign", vec![target.clone(), value], span)?;
+            }
+            _ => {
+                self.emit(&get_op, vec![target.clone(), object.clone(), Arg::Int(slot)], span)?;
+                let value = self.expr(value)?;
+                self.emit_compound(&target, op, value, span)?;
+            }
+        }
+        self.clamp(&target, range, span)?;
+        self.emit(&set_op, vec![object, Arg::Int(slot), target], span)
+    }
+
+    /// Combines `value` into `target` while preserving UW's fixed-point thousandths scale.
+    pub(super) fn emit_compound(&mut self, target: &Arg, op: AssignOp, value: Arg, span: Span) -> Result<(), Error> {
+        if is_text_arg(&value) {
+            return Err(self.error(span, "a text is not a number: it can be shown (`\"{…}\"`), not stored or counted"));
+        }
+        match op {
+            AssignOp::Set => self.emit("assign", vec![target.clone(), value], span),
+            AssignOp::Add => self.emit("val_add", vec![target.clone(), value], span),
+            AssignOp::Sub => self.emit("val_sub", vec![target.clone(), value], span),
+            AssignOp::Mul => {
+                self.emit("val_mul", vec![target.clone(), value], span)?;
+                self.emit("val_div", vec![target.clone(), Arg::Int(1000)], span)
+            }
+            AssignOp::Div => {
+                if matches!(value, Arg::Int(0)) {
+                    return Err(self.error(span, "division by zero"));
+                }
+                self.emit("val_mul", vec![target.clone(), Arg::Int(1000)], span)?;
+                self.emit("val_div", vec![target.clone(), value], span)
+            }
+            AssignOp::Rem => {
+                if matches!(value, Arg::Int(0)) {
+                    return Err(self.error(span, "division by zero"));
+                }
+                self.emit("val_mod", vec![target.clone(), value], span)
+            }
+        }
+    }
+
+    /// Emits `val_clamp` when the place declares a range. `in lo..hi` includes `hi`, while the operation's
+    /// upper bound is exclusive (header_operations), so the bound goes in as `hi + 1`.
+    pub(super) fn clamp(&mut self, target: &Arg, range: Option<(i64, i64)>, span: Span) -> Result<(), Error> {
+        match range {
+            Some((lo, hi)) => self.emit(
+                "val_clamp",
+                vec![target.clone(), Arg::Int(lo), Arg::Int(hi.saturating_add(1))],
+                span,
+            ),
+            None => Ok(()),
+        }
+    }
+
+    /// Opens the loop of a `for` and returns the kind of object its variable holds (`None` for a number).
+    /// - `lo..hi` (or `(lo, hi)`): whole numbers from lo up to hi, hi excluded; the variable is a UW number.
+    /// - a kind of engine object (`agent`, `party`, `player`, `prop_instance`): the kit's `try_for_<kind>s`,
+    ///   with that operation's optional parameters written as call arguments (`prop_instance(scene_prop.x)`).
+    /// - a kind of kit thing (`troop`, `item`, `faction`, …): every entry of its table, by id.
+    /// The head of a `for`: the loop operation and the loop variable. Gives the kind of the variable and, when
+    /// `end` is given and the loop is a `try_for_range`, its counter: the upper bound then sits in the local `end`,
+    /// so a `break` can lower it (`LoopCtx::range`). Loops over the engine's objects give no counter.
+    pub(super) fn for_head(
+        &mut self,
+        local: &str,
+        iter: &Expr,
+        span: Span,
+        end: Option<&str>,
+    ) -> Result<(Option<String>, Option<String>), Error> {
+        let range_counter = |counter: &str| end.map(|_| counter.to_owned());
+        if let Expr::Tuple { items, .. } = iter {
+            if items.len() == 2 {
+                let lo = self.expr(&items[0])?;
+                let lo = self.to_engine(lo, span)?;
+                let hi = self.expr(&items[1])?;
+                let hi = self.to_engine(hi, span)?;
+                let hi = self.loop_bound(hi, end, span)?;
+                // (try_for_range,<destination>,<lower bound>,<upper bound>), upper exclusive. The engine counts in
+                // whole numbers; the variable is a UW number (thousandths) like every other.
+                let counter = format!("{local}_n");
+                self.emit("try_for_range", vec![Arg::Local(counter.clone()), lo, hi], span)?;
+                self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter.clone()), Arg::Int(1000)], span)?;
+                return Ok((None, range_counter(&counter)));
+            }
+        }
+        // `for x in cells`: every element of a list, in order.
+        if let Expr::Path(path) = iter {
+            if let Some((list, kind, holder)) = self.list_target(path)? {
+                let counter = format!("{local}_n");
+                let hi = self.loop_bound(list.len.clone(), end, span)?;
+                self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
+                let slot = self.temp();
+                self.emit("store_add", vec![slot.clone(), Arg::Local(counter.clone()), list.base.clone()], span)?;
+                self.emit(&format!("{kind}_get_slot"), vec![Arg::Local(local.to_owned()), holder, slot], span)?;
+                let probe = Expr::Index { list: path.clone(), index: Box::new(Expr::Number { milli: 0, span }), span };
+                return Ok((self.expr_kind(&probe), range_counter(&counter)));
+            }
+        }
+        let (kind, args) = match iter {
+            Expr::Path(path) if path.parts.len() == 1 => (&path.parts[0], &[][..]),
+            Expr::Call(call) if call.callee.parts.len() == 1 => (&call.callee.parts[0], call.args.as_slice()),
+            other => return Err(self.error(other.span(), FOR_HELP)),
+        };
+        if self.local(&kind.text).is_some() || self.var_target(std::slice::from_ref(&kind.text)).is_some() {
+            return Err(self.error(kind.span, FOR_HELP));
+        }
+        if let Some(op) = self.loop_op_of_kind(&kind.text) {
+            let mut op_args = vec![Arg::Local(local.to_owned())];
+            for arg in args {
+                let value = match arg {
+                    Expr::Path(path) => self.value_path_in(path, true)?,
+                    other => self.engine_value(other)?,
+                };
+                op_args.push(value);
+            }
+            self.emit(&op, op_args, span)?;
+            return Ok((Some(kind.text.clone()), None));
+        }
+        if let Some(table) = self.table_of_kind(&kind.text) {
+            if !args.is_empty() {
+                return Err(self.error(span, &format!("`for … in {}` takes no arguments", kind.text)));
+            }
+            let count = table.entries.len() as i64;
+            let hi = self.loop_bound(Arg::Int(count), end, span)?;
+            self.emit("try_for_range", vec![Arg::Local(local.to_owned()), Arg::Int(0), hi], span)?;
+            return Ok((Some(kind.text.clone()), range_counter(local)));
+        }
+        Err(self.error(kind.span, &format!("'{}' is not a kind of object. {FOR_HELP}", kind.text)))
+    }
+
+    /// A `try_for_range` upper bound: written into the local `end` first when there is one (a `break` lowers it).
+    pub(super) fn loop_bound(&mut self, hi: Arg, end: Option<&str>, span: Span) -> Result<Arg, Error> {
+        let Some(end) = end else { return Ok(hi) };
+        self.emit("assign", vec![Arg::Local(end.to_owned()), hi], span)?;
+        Ok(Arg::Local(end.to_owned()))
+    }
+
+    /// The object in front of a place: the path without its last part (`player.agent` of `player.agent.speed`).
+    pub(super) fn object_of(&mut self, path: &Path) -> Result<Arg, Error> {
+        if path.parts.len() < 2 {
+            return Err(self.error(
+                path.span,
+                &format!("'{}' needs an object in front of it", dotted(path)),
+            ));
+        }
+        let mut parts = path.parts.clone();
+        parts.pop();
+        self.value_path_in(&Path { parts, span: path.span }, true)
+    }
+}
