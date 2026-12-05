@@ -1,4 +1,4 @@
-# Devir (`2026-12-05`: yeni oturum buradan başlar)
+# Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
 
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0).
@@ -11,13 +11,27 @@
 ekonomi/tüccarlık modu olacak (VISION, kapsamı henüz konuşulmadı). Sahibi "1-2 işi aynı anda yap, CodeRabbit'i etkili kullan,
 bitince özet geç" diyor: her turda iki derleyici adımı, her adım ayrı commit + arka planda CodeRabbit.
 
-## Yeni oturum: ilk işler (sırayla)
+## Yeni oturum: ilk işler (sırayla) — sahibi "yeni oturum için ayarla" dedi (2026-12-05)
 
-1. **Kısa tut** (bağlam her çağrıda yeniden okunur): dosyaları dar oku, test çıktısını süz, sahibine sade Türkçe anlat.
-2. **A1.3 + A1.4 `uw log`:** önce A1.4'ün bilerek hatalı mini modu (`examples/log_probe/`); sahibi bir kez açar, `rgl_log.txt`
-   fixture olur; sonra `uw log` + `target/uw/sourcemap.json`. A1.1'in `[uw dosya:satır]` biçimi buna temel.
-3. **S3 sadeleştirme meclisi** (`docs/meclis/v2/S3_GUNDEM.md` G1–G9): sahibine tek tek, kod örneğiyle sor → `DIL_V1.md` → S4.
-   Ardından ROADMAP **A2** (yaratmasız başlangıç), **D–E–G** (ağır kısım).
+1. **Üç dil dalını master'a birleştir** (sahibi birleştirmeyi yeni oturuma bıraktı; dallar yerelde, push edilmedi):
+   - `refs/heads/claude/b3-loops-ops-9ae2e7` — B3.1 `while … max N`, `break`, `continue` + B3.7 `% & | ^ << >>`, `a < b < c` hatası
+     (2 commit; kendi CodeRabbit incelemesi yapılmış, bulgular düzeltilmiş).
+   - `refs/heads/claude/b3-aggregates-92af42` — B3.8 `count/any/all/sum/min/max` (1 commit, 13 test; CodeRabbit yok).
+   - `refs/heads/claude/b2-tuples-a9622b` — B2.7 `return (a, b)`, `let (a, b) = f()`, `t.0`, çok çıktılı kit işlemleri (1 commit; CodeRabbit yok).
+   Sıra: `git merge --no-ff` loops-ops → aggregates → tuples; üçü de `crates/uw_core/src/lower/mod.rs` ve `parse.rs`/`ast.rs`'ye
+   dokunuyor, çakışma beklenir (yeni `Expr`/`Stmt` kolları, `chain_parts`/`visit_*` gibi `match`'ler — tüm `match Expr`
+   kollarını derleyici gösterir). Her birleştirmeden sonra `cargo test -p uw_core`; sonunda `cargo build --workspace` +
+   `cargo test --workspace` (tek tek dallar 709–720 civarı; toplam komuttan alınır).
+2. **Tek CodeRabbit** birleşik iş üstünde: `coderabbit review --agent --committed --base-commit af88dda --gate major`
+   (A1.1/A1.2 zaten incelendi; `af88dda` sonrası = üç dal + birleştirmeler). Karar tablosu AGENTS.md. Sonra push
+   (`git push origin master:main`), worktree dalları silinebilir (sahibine sor).
+3. Belgeler: ROADMAP B2.7/B3.1/B3.7/B3.8 işaretle, CHANGELOG'a 3 satır, PROGRESS tek kayıt, README "B: In progress" satırı
+   güncellenir; `docs/guide.md` dil temeline yeni yapılar (kısa örnek).
+4. **Kota dersi:** bu oturum %45'te paralel 3 oturum açtı + her birine CodeRabbit koydu, sahibi kızdı. Kural: paralel oturumlarda
+   CodeRabbit yok, en sonda birleşik işe tek inceleme; uzun konuşmayı uzatma (bağlam 300k'ya çıktı = her çağrı pahalı).
+   Proje kota freni (`cv guard`) haftalık tavana yaklaşınca yeni işi durdurur.
+5. Sonra: A1.3/A1.4 `uw log`, S3 sadeleştirme meclisi (`docs/meclis/v2/S3_GUNDEM.md`), B'nin kalanları (B1 bool/none, B2.4 liste her tür,
+   B3.3–B3.6 fonksiyon tam), C (`class`, `when`), D (`wait`) — amiral gemisi ekonomi modu bunlara dayanır.
 
 ## Nerede kaldık (2026-12-05)
 

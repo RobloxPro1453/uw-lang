@@ -83,9 +83,9 @@ on mission.after_mission_start when said_goodbye == 0 { start farewell(troop.ale
 Every engine word is checked against the kit at compile time, and every error is reported as `file:line:column`
 with a suggested fix.
 
-## Flagship mod: Free Company of Calradia
+## Showcase mod: Free Company of Calradia
 
-A playable mod written entirely in UW: [`examples/company/`](examples/company/). Build a mercenary company in
+A playable test mod written entirely in UW (the flagship, a larger economy and trading mod, is planned): [`examples/company/`](examples/company/). Build a mercenary company in
 Calradia: renown and morale, ranks, daily wages and desertion, a contract board, a battle cry and kill streaks, world
 events, a timed training course, camp feasts and a dice game, a three-chapter story with two endings, nine screens,
 and one hub reached from a key, a desk in Praven and the map menus.
@@ -118,11 +118,11 @@ Full detail: [docs/ROADMAP.md](docs/ROADMAP.md) (Turkish).
 
 | Stop | Goal | State |
 |---|---|---|
-| **S** | Stress test and simplicity pass: every mechanic of a large existing mod written in v1; syntax simplified where v1 is longer than it needs to be | **Next** |
-| **A0** | Native memory safety: UW data never shares slots or registers with Native; closed keyword list enforced by test | Planned |
-| **A** | Field truth: runtime diagnostics (`uw build --debug`, `uw log`) and a single in-game experiment round | Planned |
+| **S** | Stress test and simplicity pass: every mechanic of a large existing mod written in v1; syntax simplified where v1 is longer than it needs to be | **In progress** (stress test done: 95 of 113 mechanics fully written, no language gap; simplification council next) |
+| **A0** | Native memory safety: UW data never shares slots or registers with Native; closed keyword list enforced by test | **Done** (2026-12-02) |
+| **A** | Field truth: runtime diagnostics (`uw build --debug`, `uw log`) and a single in-game experiment round | **In progress** (`--debug` and rich errors done; `uw log` next) |
 | **B0** | Compiler skeleton: one type checker, an intermediate representation, a simulator, the grammar as a contract | Planned |
-| **B** | Complete value model: scaled numbers, booleans, text, positions, tuples, function values, loop control | Planned |
+| **B** | Complete value model: scaled numbers, booleans, text, positions, tuples, function values, loop control | **In progress** (loops, `break`/`continue`, operators, aggregates and tuples written; being merged) |
 | **C** | Modules and systems: import-driven activation, `when`, `class`, record literals | Planned |
 | **E** | Overriding Native by name: `override`, `native()`, `when false`, `game_*` hooks, fingerprint locks | Planned |
 | **D** | Code over time: `wait`, `start`, flows, user events | Planned |
@@ -145,14 +145,19 @@ exam programs passing in the game.
 UW is pre-release. The compiler in this repository implements a subset of v1 under the earlier syntax
 ([CORE-v0](docs/dil/CORE-v0.md), [guide](docs/guide.md)) and moves to v1 stop by stop.
 
+Recent (December 2026): Native memory safety (A0) is complete; compile errors point at `file:line:column` with the
+source line, a caret and `help:` suggestions; `uw build --debug` prints in game why each menu option, dialog line or
+event condition holds or fails (`[uw features/camp.uw:5] option rest: gold >= 500 -> NO (400)`). The workspace test
+suite has 697 tests (2026-12-05).
+
 | Measure (2026-11-29) | Value |
 |---|---|
 | Engine operations with a UW name / compiled / covered by tests / proven in game | 1,013 / 663 / 7 / 0 of 1,060 |
 | Native source readable as UW (`uw view`) | 10.6% |
 | Exam programs passing in game | 1 of 11 |
 
-> **Known issue.** Current builds can store UW data in slots and registers that Native also uses, which may corrupt
-> existing saves. Do not use current builds with saves you want to keep. Stop A0 fixes this.
+> **Saves.** Since stop A0 (2026-12-02) UW data no longer shares slots or registers with Native. UW is still
+> pre-release: keep backups of saves you care about.
 
 ## Download (Windows — no Rust required)
 
@@ -222,7 +227,7 @@ engine operations) with readable code, and reports mistakes as `file:line` error
 **Can UWLANG make a total conversion, or only patch Native?** Both: a mod on top of Native, or a mod that defines every
 table from scratch.
 
-**Is there a finished example?** Yes: [Free Company of Calradia](examples/company/), a mercenary-company mod of about
+**Is there a finished example?** Yes: [Free Company of Calradia](examples/company/), a mercenary-company test mod of about
 3,000 lines of UWLANG that compiles to about 14,000 lines of Module System.
 
 **Which Warband version?** Mount &amp; Blade: Warband 1.174 with the official Module System 1.171.
