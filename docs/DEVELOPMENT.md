@@ -35,6 +35,8 @@ Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, ste
 - Tests leave a clean state: they use unique folders under the system temp directory and never touch the kit folder or a Warband `Modules/` folder.
 - Report numbers (test counts, coverage) directly from command output.
 
+**Round efficiency:** `python -I py/round_compare.py` compares 5-hour plan windows (real usage readings, load, context size, new lines, new tests) from local session logs and git; `--oturum` lists sessions.
+
 ## Code review with CodeRabbit CLI
 
 The repository includes `.coderabbit.yaml` (V2 schema), keeping living project docs (`README.md`, `AGENTS.md`, `docs/VISION.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, etc.) visible for context with open-ended architectural guidance, while excluding heavy archives (`docs/arsiv/`, `docs/tasks/`, `docs/bilgi/`), agent metadata, `kit-meta/`, lockfiles, assets, and static test fixtures.

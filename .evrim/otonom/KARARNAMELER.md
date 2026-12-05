@@ -264,3 +264,14 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 - **Beklenen etki:** Yerimizde saymadan "yaz → CodeRabbit denetle → düzelt → ROADMAP'e devam" döngüsüyle hem token verimi artar hem gizli mantık/bellek hataları erken yakalanır.
 
 - **Kota freni (sahibi, 2026-12-05):** tek fren 5 saatlik plan limitidir (`get_usage`). `cv guard` haftalık/kalibre KOTA_FRENI ve KOTA_UYARI işi durdurmaz; 5 saatlik pencere %90'a yaklaşınca elindekini commit edip dur.
+
+## [2026-12-05] [yontem] Tur verimi: limit = yük; büyük bağlamda oturum değiştirilir (ölçülmüş)
+- **Bulgu (`python -I py/round_compare.py`, 10 pencere):** okunan her %1 plan limiti 0,37–0,44 yüke denk; yüzdeyi iş türü değil
+  harcanan yük belirliyor. 2026-12-05 akşam turunda ana oturum ilk yarıda ort. 236k bağlamla çağrı başı 0,085, ikinci yarıda
+  436k ile 0,114 yük harcadı; küçük bağlamlı yan oturumlar (110–157k) yaklaşık 0,07. "Az limitle çok iş" görünen 2026-11-30'da
+  satırların çoğunu (3653) Claude kotası dışındaki DeepSeek yazdı ve ~2 saatlik oturum iki pencereye bölündü.
+- **Karar:** (1) Ana oturumun bağlamı ~250k'yı (`get_usage` > context) geçince eldeki adım bitirilir, DEVIR yazılır, kalan iş yeni
+  oturumda sürer. (2) Net tarifli kod adımı küçük bağlamlı yan oturuma verilir; ana oturum inceler ve birleştirir; aynı anda
+  çok paralel oturum açılmaz. (3) Turlar kıyaslanırken `py/round_compare.py` kullanılır: yük, bağlam, taşınmamış yeni satır,
+  yeni test; satır sayısı tek başına başarı ölçüsü değildir.
+- **Beklenen etki:** aynı pencerede daha çok iş (akşam turunun ikinci yarısı 150k bağlamla sürseydi tahminen ~%17 puan az harcardı).
