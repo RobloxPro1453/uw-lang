@@ -12,7 +12,7 @@ use crate::Error;
 /// in messages. `Err` carries every error found, in source order.
 pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Error>> {
     let (toks, errors) = crate::lex::lex(file, text);
-    let mut p = Parser { file, src: text, toks, pos: 0, errors, imports: Vec::new() };
+    let mut p = Parser { file, src: text, toks, pos: 0, errors, imports: Vec::new(), aliases: Vec::new() };
     let items = p.file();
     let imports = std::mem::take(&mut p.imports);
     if p.errors.is_empty() { Ok(ast::File { feature: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string() }) } else { Err(p.errors) }
@@ -91,6 +91,9 @@ struct Parser<'a> {
     errors: Vec<Error>,
     /// `import` lines seen so far (`ast::File::imports`).
     imports: Vec<Path>,
+    /// `import lib.building as mill`: (`mill`, `building`). A name written `mill.x` is read as `building.x`
+    /// (C1.2; the file's own name is its namespace, so the alias is only another name for it).
+    aliases: Vec<(String, String)>,
 }
 
 impl<'a> Parser<'a> {
@@ -179,6 +182,10 @@ impl<'a> Parser<'a> {
     fn path(&mut self) -> Result<Path, ()> {
         let first = self.ident("a name")?;
         let start = first.span;
+        let mut first = first;
+        if let Some((_, feature)) = self.aliases.iter().find(|(alias, _)| *alias == first.text) {
+            first.text = feature.clone();
+        }
         let mut parts = vec![first];
         while self.at(&Tok::Dot) {
             self.bump();
@@ -241,7 +248,24 @@ impl<'a> Parser<'a> {
             if matches!(&self.peek().tok, Tok::Word(word) if word == "import") {
                 self.bump();
                 match self.path() {
-                    Ok(path) => self.imports.push(path),
+                    Ok(path) => {
+                        // `import lib.building as mill`
+                        if self.at_word("as") {
+                            self.bump();
+                            match self.ident("a short name after `as`") {
+                                Ok(alias) => {
+                                    let feature = path.parts.last().map(|p| p.text.clone()).unwrap_or_default();
+                                    if self.aliases.iter().any(|(a, _)| *a == alias.text) {
+                                        self.error(alias.span, &format!("`{}` already names another import", alias.text));
+                                    } else {
+                                        self.aliases.push((alias.text, feature));
+                                    }
+                                }
+                                Err(()) => self.recover(),
+                            }
+                        }
+                        self.imports.push(path);
+                    }
                     Err(()) => self.recover(),
                 }
                 continue;
@@ -1482,7 +1506,15 @@ write `a < b and b < c`",
                     let inner = i + 1;
                     let line = line_at(self.src, inner);
                     let (toks, errors) = lex_from(self.file, self.src, inner, close, line);
-                    let mut sub = Parser { file: self.file, src: self.src, toks, pos: 0, errors, imports: Vec::new() };
+                    let mut sub = Parser {
+                        file: self.file,
+                        src: self.src,
+                        toks,
+                        pos: 0,
+                        errors,
+                        imports: Vec::new(),
+                        aliases: self.aliases.clone(),
+                    };
                     match sub.expr() {
                         Ok(expr) => {
                             if !sub.at(&Tok::Eof) {

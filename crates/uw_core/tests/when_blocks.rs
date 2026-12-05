@@ -118,3 +118,17 @@ every frame {
 ")]);
     assert!(!lowered.scripts.iter().any(|(name, _)| name.ends_with("uw_mission_frame")), "a game-clock every, not the frame");
 }
+
+#[test]
+fn an_import_alias_names_the_files_namespace() {
+    // C1.2: `import lib.building as mill` → `mill.cost()` is `building.cost()`, also inside a text hole
+    let lowered = lower_ok(&[
+        ("building", "fn cost() -> number {\n  return 5\n}\n"),
+        ("main", "import lib.building as mill\nvar v = 0\nfn f() {\n  v = mill.cost()\n  display.message(\"{mill.cost()}\")\n}\n"),
+    ]);
+    let ops = lowered.scripts.iter().find(|(n, _)| n.ends_with("main_f")).unwrap().1.clone();
+    let calls = ops.iter().filter(|op| op.name == "call_script" && op.args.first() == Some(&Arg::Name("script_uw_building_cost".into()))).count();
+    assert_eq!(calls, 2, "{ops:?}");
+    let errors = uw_core::parse("m", "features/m.uw", "import lib.a as x\nimport lib.b as x\n").expect_err("twice");
+    assert!(errors[0].message.contains("already names another import"), "{errors:?}");
+}
