@@ -133,7 +133,7 @@ impl<'a> Parser<'a> {
     }
 
     fn error(&mut self, span: Span, message: impl Into<String>) {
-        self.errors.push(Error { file: self.file.to_string(), line: span.line, message: message.into() });
+        self.errors.push(Error { file: self.file.to_string(), line: span.line, message: message.into(), span: Some((span.start, span.end)) });
     }
 
     /// Reports `expected <what>, found <token>` at the current token.

@@ -169,7 +169,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn error(&self, line: u32, message: String) -> Error {
-        Error { file: self.file.to_string(), line, message }
+        Error { file: self.file.to_string(), line, message, ..Default::default() }
     }
 
     /// Operators and punctuation; `None` when `c` does not start one.

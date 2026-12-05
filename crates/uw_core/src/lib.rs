@@ -199,12 +199,15 @@ pub struct Lowered {
     pub warnings: Vec<Error>,
 }
 
-/// A message with its place (`features/sprint.uw:3: …`).
-#[derive(Debug, Clone, PartialEq)]
+/// A message with its place (`features/sprint.uw:3: …`). The first line of `message` is the error; any
+/// further lines are suggestions (`did you mean …`), which the build prints as `help:` lines.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Error {
     pub file: String,
     pub line: u32,
     pub message: String,
+    /// Byte range in the file's text the error points at, when known (the build draws `^^^` under it).
+    pub span: Option<(usize, usize)>,
 }
 
 impl std::fmt::Display for Error {

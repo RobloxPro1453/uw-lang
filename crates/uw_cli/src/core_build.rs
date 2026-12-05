@@ -135,6 +135,7 @@ pub fn imported_files(
                 file: shown(&file.feature),
                 line: 0,
                 message: "not built: main.uw does not import it (nor does any file it imports)".to_owned(),
+                ..Default::default()
             });
         }
     }
@@ -147,30 +148,143 @@ pub fn mod_name(dir: &Path) -> String {
     raw.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect()
 }
 
-/// Parses and lowers the project. Errors come back as printable `path:line: message` lines.
-pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock) -> Result<Lowered, Vec<String>> {
-    let files = read_project(dir).map_err(|e| vec![e])?;
+/// One error (or warning) of a core project, with what is needed to point at it: the file as shown
+/// (`features/x.uw`), the line, the byte range and the file's text. A message's first line is the error;
+/// further lines are suggestions (`did you mean …`), printed as `help:` lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Problem {
+    /// The file as shown, or `None` for a message that names no file (it may carry its own place).
+    pub path: Option<String>,
+    /// 1-based line; 0 when the error has no line.
+    pub line: u32,
+    pub message: String,
+    pub help: Option<String>,
+    /// Byte range in `text`, kept only when it lies on `line` of `text` (else the caret would lie).
+    pub span: Option<(usize, usize)>,
+    pub text: Option<String>,
+}
+
+impl Problem {
+    /// A message that is printed as it is (`path:line: …` already inside, or no place at all).
+    pub fn plain(message: String) -> Problem {
+        Problem { path: None, line: 0, message, help: None, span: None, text: None }
+    }
+
+    /// An error of the core lowering or parser; `shown` is its file as shown, `text` that file's text
+    /// (`None` for a standard library file, which the project does not hold).
+    pub fn from_error(error: &uw_core::Error, shown: String, text: Option<&str>) -> Problem {
+        let mut lines = error.message.lines();
+        let message = lines.next().unwrap_or_default().trim_end().to_owned();
+        let help: Vec<&str> = lines.map(str::trim).filter(|line| !line.is_empty()).collect();
+        let span = match (error.span, text) {
+            (Some((start, end)), Some(text))
+                if error.line > 0
+                    && start <= end
+                    && end <= text.len()
+                    && text.is_char_boundary(start)
+                    && text.is_char_boundary(end)
+                    && text[..start].matches('\n').count() + 1 == error.line as usize =>
+            {
+                Some((start, end))
+            }
+            _ => None,
+        };
+        Problem {
+            path: Some(shown),
+            line: error.line,
+            message,
+            help: (!help.is_empty()).then(|| help.join("\n")),
+            span,
+            text: text.map(str::to_owned),
+        }
+    }
+
+    /// `(line, column, end line, end column)`, 1-based, for an editor; the whole line when the range is unknown.
+    pub fn columns(&self) -> (usize, usize, usize, usize) {
+        let line = (self.line as usize).max(1);
+        match (self.span, &self.text) {
+            (Some((start, end)), Some(text)) => {
+                let file = uw_diag::SourceFile::new("", text.as_str());
+                let (l, c) = file.line_col(start);
+                let (el, ec) = file.line_col(end.max(start + 1).min(text.len()));
+                (l, c, el, ec.max(c + usize::from(el == l)))
+            }
+            _ => (line, 1, line, 1000),
+        }
+    }
+
+    /// The error as `uw build` prints it: `error: …`, `--> file:line:col`, the source line, `^^^` under
+    /// the place and one `help:` line per suggestion (the `uw_diag` layout of the old front end).
+    pub fn render(&self) -> String {
+        let Some(path) = &self.path else { return self.message.clone() };
+        if let (Some((start, end)), Some(text)) = (self.span, &self.text) {
+            let diag = uw_diag::Diagnostic {
+                code: "",
+                message: self.message.clone(),
+                span: uw_diag::Span { start, end },
+                notes: Vec::new(),
+                help: self.help.clone(),
+            };
+            return diag.render(&uw_diag::SourceFile::new(path.as_str(), text.as_str()));
+        }
+        let mut out = if self.line > 0 {
+            format!("error: {}\n --> {path}:{}", self.message, self.line)
+        } else {
+            format!("error: {}\n --> {path}", self.message)
+        };
+        let gutter = self.line.to_string().len();
+        let source = self.text.as_deref().and_then(|text| text.lines().nth((self.line as usize).checked_sub(1)?));
+        if let Some(source) = source {
+            out.push_str(&format!("\n{:gutter$} |\n{} | {}", "", self.line, source.trim_end()));
+        }
+        for help in self.help.iter().flat_map(|h| h.lines()) {
+            out.push_str(&format!("\n   = help: {help}"));
+        }
+        out
+    }
+}
+
+impl std::fmt::Display for Problem {
+    /// One line, `features/x.uw:12: message` (warnings, logs).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.path {
+            Some(path) if self.line > 0 => write!(f, "{path}:{}: {}", self.line, self.message),
+            Some(path) => write!(f, "{path}: {}", self.message),
+            None => f.write_str(&self.message),
+        }
+    }
+}
+
+/// Parses and lowers the project. Errors come back with their place and the file's text, so the
+/// build can draw them (`Problem::render`) and `uw check --json` can give the editor exact columns.
+pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock) -> Result<Lowered, Vec<Problem>> {
+    let files = read_project(dir).map_err(|e| vec![Problem::plain(e)])?;
     let shown = |feature: &str| -> String {
         files
             .iter()
             .find(|(f, _, _)| f == feature)
             .map_or_else(|| feature.to_owned(), |(_, path, _)| path.clone())
     };
+    // The text of a file named by its feature (lowering) or by its shown path (parser).
+    let text_of = |name: &str| -> Option<&str> {
+        files.iter().find(|(f, path, _)| f == name || path == name).map(|(_, _, text)| text.as_str())
+    };
     let mut parsed = Vec::new();
     let mut errors = Vec::new();
     for (feature, path, text) in &files {
         match uw_core::parse(feature, path, text) {
             Ok(file) => parsed.push(file),
-            Err(errs) => errors.extend(errs.into_iter().map(|e| format!("{}:{}: {}", path, e.line, e.message))),
+            Err(errs) => errors.extend(errs.iter().map(|e| Problem::from_error(e, path.clone(), Some(text)))),
         }
     }
     if !errors.is_empty() {
         return Err(errors);
     }
-    let (parsed, left_out) = imported_files(parsed, &shown)?;
-    let data = CoreData::builtin().map_err(|e| vec![e.to_string()])?;
+    let (parsed, left_out) =
+        imported_files(parsed, &shown).map_err(|errs| errs.into_iter().map(Problem::plain).collect::<Vec<_>>())?;
+    let data = CoreData::builtin().map_err(|e| vec![Problem::plain(e.to_string())])?;
     let mut lowered = lower_locked(&parsed, atlas, &data, lock).map_err(|errs| {
-        errs.into_iter().map(|e| format!("{}:{}: {}", shown(&e.file), e.line, e.message)).collect::<Vec<_>>()
+        errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>()
     })?;
     lowered.warnings.extend(left_out);
     Ok(lowered)
@@ -483,7 +597,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         Ok(lowered) => lowered,
         Err(errors) => {
             for error in &errors {
-                eprintln!("{error}");
+                eprintln!("{}\n", error.render());
             }
             return Err(format!(
                 "{} {} found; nothing was built",
@@ -595,6 +709,82 @@ mod tests {
         let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
         let (kept, warnings) = imported_files(parsed, &shown)?;
         Ok((kept.into_iter().map(|f| f.feature).collect(), warnings.into_iter().map(|w| w.file).collect()))
+    }
+
+    #[test]
+    fn a_lowering_error_is_drawn_with_column_caret_and_help_lines() {
+        let text = "on mission.start {
+    player.sped = 2
+}
+";
+        let start = text.find("player.sped").unwrap();
+        let error = uw_core::Error {
+            file: "sprint".into(),
+            line: 2,
+            message: "unknown place 'player.sped'
+  did you mean `agent.speed`?
+  did you mean `agent.speed_modifier`?".into(),
+            span: Some((start, start + "player.sped".len())),
+        };
+        let problem = Problem::from_error(&error, "features/sprint.uw".into(), Some(text));
+        assert_eq!(problem.message, "unknown place 'player.sped'");
+        assert_eq!(problem.columns(), (2, 5, 2, 16));
+        let drawn = problem.render();
+        assert_eq!(
+            drawn,
+            [
+                "error: unknown place 'player.sped'",
+                " --> features/sprint.uw:2:5",
+                "  |",
+                "2 |     player.sped = 2",
+                "  |     ^^^^^^^^^^^",
+                "  |",
+                "  = help: did you mean `agent.speed`?",
+                "  = help: did you mean `agent.speed_modifier`?",
+            ]
+            .join("
+")
+        );
+        assert_eq!(problem.to_string(), "features/sprint.uw:2: unknown place 'player.sped'");
+    }
+
+    #[test]
+    fn a_span_that_is_not_on_the_errors_line_is_dropped_but_the_line_is_still_shown() {
+        let text = "var a = 1
+var b = 2
+";
+        // The span points into line 1 while the error says line 2: no caret rather than a wrong one.
+        let error = uw_core::Error { file: "x".into(), line: 2, message: "bad".into(), span: Some((0, 3)) };
+        let problem = Problem::from_error(&error, "features/x.uw".into(), Some(text));
+        assert_eq!(problem.span, None);
+        assert_eq!(problem.columns(), (2, 1, 2, 1000));
+        assert_eq!(problem.render(), "error: bad
+ --> features/x.uw:2
+  |
+2 | var b = 2");
+        // A standard library file has no text here: place only.
+        let std_error = uw_core::Error { file: "ui".into(), line: 4, message: "bad".into(), span: Some((0, 1)) };
+        assert_eq!(Problem::from_error(&std_error, "ui".into(), None).render(), "error: bad
+ --> ui:4");
+    }
+
+    #[test]
+    fn a_parse_error_of_a_project_points_at_its_file_and_column() {
+        let dir = project(&[("main.uw", "import features.a
+"), ("features/a.uw", "var x = 1
+var = 2
+")]);
+        let errors = lower_project(&dir, &atlas(), &SlotLock::new()).unwrap_err();
+        let _ = fs::remove_dir_all(&dir);
+        let first = &errors[0];
+        assert_eq!(first.path.as_deref(), Some("features/a.uw"));
+        assert_eq!(first.line, 2);
+        assert!(first.span.is_some(), "{first:?}");
+        let drawn = first.render();
+        assert!(drawn.starts_with("error: "), "{drawn}");
+        assert!(drawn.contains(" --> features/a.uw:2:"), "{drawn}");
+        assert!(drawn.contains("2 | var = 2"), "{drawn}");
+        assert!(drawn.contains('^'), "{drawn}");
     }
 
     #[test]

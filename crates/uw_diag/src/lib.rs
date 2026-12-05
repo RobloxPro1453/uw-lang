@@ -65,7 +65,7 @@ impl SourceFile {
     }
 }
 
-/// One compiler error: code, English message, the span it points at, extra notes and help.
+/// One compiler error: code (empty for an uncatalogued error, printed as plain `error:`), English message, the span it points at, extra notes and help.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub code: &'static str,
@@ -83,7 +83,11 @@ impl Diagnostic {
         let gutter = line.to_string().len();
 
         let mut out = Vec::new();
-        out.push(format!("error[{}]: {}", self.code, self.message));
+        if self.code.is_empty() {
+            out.push(format!("error: {}", self.message));
+        } else {
+            out.push(format!("error[{}]: {}", self.code, self.message));
+        }
         out.push(format!(
             "{:w$}--> {}:{}:{}",
             "",
@@ -116,7 +120,8 @@ impl Diagnostic {
         if self.help.is_some() || !self.notes.is_empty() {
             out.push(format!("{:w$} |", "", w = gutter));
         }
-        if let Some(help) = &self.help {
+        // One `help:` line per line of help (several suggestions read as a list).
+        for help in self.help.iter().flat_map(|h| h.lines()).map(str::trim).filter(|l| !l.is_empty()) {
             out.push(format!("{:w$} = help: {}", "", help, w = gutter));
         }
         for note in &self.notes {

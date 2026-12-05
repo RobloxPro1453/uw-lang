@@ -131,7 +131,8 @@ fn found(path: &Path, file: &uw_diag::SourceFile, p: &Problem) -> Found {
 }
 
 /// A core language project (`main.uw` + `features/`): parse and lower it the way `uw build` does, without the
-/// kit, so an editor can show the errors as they are typed. Each error is `path:line: message`.
+/// kit, so an editor can show the errors as they are typed: with `--json`, one object per error with its exact
+/// columns and its suggestions as `help`; without, the same drawing `uw build` prints.
 fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     let atlas_path = match crate::atlas_path(atlas) {
         Ok(path) => path,
@@ -149,27 +150,43 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Err(_) => uw_core::slots::SlotLock::new(),
     };
     let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock) {
-        Ok(lowered) => (Vec::new(), lowered.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>()),
+        Ok(lowered) => (
+            Vec::new(),
+            lowered.warnings.iter().map(|w| crate::core_build::Problem::plain(w.to_string())).collect::<Vec<_>>(),
+        ),
         Err(errors) => (errors, Vec::new()),
     };
     for (severity, list) in [("error", &errors), ("warning", &warnings)] {
-        for text in list {
-            // `features/x.uw:12: message` (a file of the project), or a message with no place.
-            let mut parts = text.splitn(3, ':');
-            let (file, line, message) = match (parts.next(), parts.next(), parts.next()) {
-                (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
-                    (dir.join(file).display().to_string(), line.trim().parse::<usize>().unwrap_or(1).max(1), message.trim().to_owned())
+        for problem in list {
+            let (file, line, column, end_line, end_column, message) = match &problem.path {
+                Some(path) => {
+                    let (line, column, end_line, end_column) = problem.columns();
+                    (dir.join(path).display().to_string(), line, column, end_line, end_column, problem.message.clone())
                 }
-                _ => (dir.join("main.uw").display().to_string(), 1, text.clone()),
+                // `features/x.uw:12: message` (a file of the project), or a message with no place.
+                None => {
+                    let text = &problem.message;
+                    let mut parts = text.splitn(3, ':');
+                    match (parts.next(), parts.next(), parts.next()) {
+                        (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
+                            let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
+                            (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
+                        }
+                        _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
+                    }
+                }
             };
+            let help = problem.help.clone().unwrap_or_default();
             if json {
                 println!(
                     "{}",
                     serde_json::json!({
-                        "file": file, "line": line, "column": 1, "end_line": line, "end_column": 1000,
-                        "severity": severity, "code": "uw", "message": message, "help": "",
+                        "file": file, "line": line, "column": column, "end_line": end_line, "end_column": end_column,
+                        "severity": severity, "code": "uw", "message": message, "help": help,
                     })
                 );
+            } else if severity == "error" && problem.path.is_some() {
+                eprintln!("{}\n", problem.render());
             } else {
                 eprintln!("{severity}: {file}:{line}: {message}");
             }

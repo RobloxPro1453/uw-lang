@@ -8,7 +8,7 @@
 
 1. Warband launcher'ında **alex** modunu seç (29 Kasım gecesi 5. kez kuruldu).
 2. **Yeni oyun** aç. Eski, önemli bir kaydını kullanma: bugünkü derleyicide kaydı bozabilen bilinen bir hata var
-     (yol haritasının ilk kod durağı A0'da düzelecek; değirmen de bu hatadan, aşağıda).
+      (yol haritasının ilk kod durağı A0'da düzelecek; değirmen de bu hatadan, aşağıda).
 3. Karakter yaratma ekranı ve yüz editörü yine çıkacak; bu biliniyor (aşağıda "Henüz düzelmeyenler" 1). Geç ve oyuna gir.
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
@@ -18,30 +18,30 @@
 Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **yeni oyun** açıp aşağıdakileri dene:
 
 1. **K ile açılan bölük ekranının kapanması (X / Close ve alt ekranlar)**
-   - Önceki bildirimin: X'e ya da bir alt ekrana basınca yazılar gidiyor, boş parşömen ekranda kalıyordu; alt ekranlarda "Close" yerine "Return" olmalıydı; alt yazı HUD düğmesinin üstüne biniyordu.
-   - Ne değişti: 3B görev sahnelerinde boş kalan kayıt arka planı kaldırıldı, tüm ekranlar kapanınca silinen parşömen katmanına geçti; alt ekranlara merkeze dönen **"Return"** düğmesi eklendi; merkez satır aralığı açıldı.
-   - Beklenen: (a) Merkez ekranda alt yazı hiçbir düğmenin üstüne binmiyor; (b) **X** veya **Close** deyince parşömen dahil ekran tamamen kapanıyor; (c) alt ekranlarda (Defter, Sözleşmeler, Kamp vb.) **Return** deyince temizce merkez ekrana dönülüyor.
-   - **Sonuç:**
+    - Önceki bildirimin: X'e ya da bir alt ekrana basınca yazılar gidiyor, boş parşömen ekranda kalıyordu; alt ekranlarda "Close" yerine "Return" olmalıydı; alt yazı HUD düğmesinin üstüne biniyordu.
+    - Ne değişti: 3B görev sahnelerinde boş kalan kayıt arka planı kaldırıldı, tüm ekranlar kapanınca silinen parşömen katmanına geçti; alt ekranlara merkeze dönen **"Return"** düğmesi eklendi; merkez satır aralığı açıldı.
+    - Beklenen: (a) Merkez ekranda alt yazı hiçbir düğmenin üstüne binmiyor; (b) **X** veya **Close** deyince parşömen dahil ekran tamamen kapanıyor; (c) alt ekranlarda (Defter, Sözleşmeler, Kamp vb.) **Return** deyince temizce merkez ekrana dönülüyor.
+    - **Sonuç:  "k opens this book..." yazısı ile "show or hide banner.." yazsı çakışmıyor. ve return var artık ve close tam kapatıyor. çalışıyor**&#32;
 2. **Savaşta V tuşuyla Savaş Narası (Battle Cry)**
-   - Önceki bildirimin: Savaş narası menüden olmaz, savaşta bir tuşa bağlanmalı.
-   - Ne değişti: Savaş alanında **V** tuşuna basınca Savaş Narası atılıyor; merkez ekrandaki düğme artık savaş kaydını ("Battle record") açıyor.
-   - Beklenen: Savaşta **V**'ye basınca moral/nara bildirimi çıkıyor ve diğer oyun kısayollarıyla çakışmıyor.
-   - **Sonuç:**
+    - Önceki bildirimin: Savaş narası menüden olmaz, savaşta bir tuşa bağlanmalı.
+    - Ne değişti: Savaş alanında **V** tuşuna basınca Savaş Narası atılıyor; merkez ekrandaki düğme artık savaş kaydını ("Battle record") açıyor.
+    - Beklenen: Savaşta **V**'ye basınca moral/nara bildirimi çıkıyor ve diğer oyun kısayollarıyla çakışmıyor.
+    - **Sonuç: evet çalışıyor**
 3. **Eğitim parkuru yeri ve sahne değişince iptali**
-   - Önceki bildirimin: Eğitim parkuru şehir sokaklarında binaların içine giriyordu ve handa bile süre saymaya devam ediyordu.
-   - Ne değişti: Eğitim parkuru artık geniş açık eğitim sahasına açılıyor; başka sahneye (han, sokak vb.) geçince aktif parkur ve sayaç otomatik iptal oluyor.
-   - Beklenen: (a) Eğitim sahası açık alanda açılıyor, bayraklar binalara girmiyor; (b) parkur açıkken sahneden çıkınca veya hana girince üstte süre sayımı kalmıyor.
-   - **Sonuç:**
+    - Önceki bildirimin: Eğitim parkuru şehir sokaklarında binaların içine giriyordu ve handa bile süre saymaya devam ediyordu.
+    - Ne değişti: Eğitim parkuru artık geniş açık eğitim sahasına açılıyor; başka sahneye (han, sokak vb.) geçince aktif parkur ve sayaç otomatik iptal oluyor.
+    - Beklenen: (a) Eğitim sahası açık alanda açılıyor, bayraklar binalara girmiyor; (b) parkur açıkken sahneden çıkınca veya hana girince üstte süre sayımı kalmıyor.
+    - **Sonuç: sahne değişince iptal oluyo ama bayraklar hala pathfinding rotasıan göre değil direkt karakterin onunde yani yollara ayarlı değil bu mikro mu makro mu bilmiyorum**
 4. **Handa zar oyunu açınca ocak çıkmaması**
-   - Önceki bildirimin: Handa zar ekranını açınca önümüze dev gri bir ocak/fırın çıktı.
-   - Ne değişti: Zar ekranını açarken sahneye ateş/ocak nesnesi doğurma kaldırıldı.
-   - Beklenen: Handa zar oynarken sahnede fazladan nesne/ocak çıkmıyor.
-   - **Sonuç:**
-5. **A0 bellek düzeltmesi (`alex` modu, yeni oyun — değirmen ve yoldaş ilişkisi)**
-   - Önceki bildirimin: 10.000 altınla bile köyde "Build a mill" çıkmıyordu (değirmen bilgisi köyün ticaret malı fiyat yuvasına yazıldığı için).
-   - Ne değişti: UW'nin kendi listeleri ve nesne alanları artık Native'in tüm slot aralıklarının (asker ilişkisi 0..463, köy mal fiyatları 0..534) tamamen üstünde ayrılıyor.
-   - Beklenen: Yeni `alex` oyununda bir köyde **"Build a mill"** seçeneği görünüyor ve kurulabiliyor; **J** sıralama listesi kullanılıp kaydedilip yüklenince yoldaş ilişkisi bozulmuyor.
-   - **Sonuç:**
+    - Önceki bildirimin: Handa zar ekranını açınca önümüze dev gri bir ocak/fırın çıktı.
+    - Ne değişti: Zar ekranını açarken sahneye ateş/ocak nesnesi doğurma kaldırıldı.
+    - Beklenen: Handa zar oynarken sahnede fazladan nesne/ocak çıkmıyor.
+    - **Sonuç: çalışıyor<br><br>benim notlarım: hala mod tam değil sergant ekibi ver diyorum svadyalı milis veriyo yani isimleri doğru ama techizatları filan svadyalı milis ile filan aynı bu bilinçli mi bilmiyorum, bu sadece bir ornek bu modu flagshipten kaldıralım yerine ekonomi-tüccarlık modu yapıcaz daha kapsamlı bu mod test modu olcak flagship değil.**<br>
+5. **A0 bellek düzeltmesi (****`alex`** **modu, yeni oyun — değirmen ve yoldaş ilişkisi)**
+    - Önceki bildirimin: 10.000 altınla bile köyde "Build a mill" çıkmıyordu (değirmen bilgisi köyün ticaret malı fiyat yuvasına yazıldığı için).
+    - Ne değişti: UW'nin kendi listeleri ve nesne alanları artık Native'in tüm slot aralıklarının (asker ilişkisi 0..463, köy mal fiyatları 0..534) tamamen üstünde ayrılıyor.
+    - Beklenen: Yeni `alex` oyununda bir köyde **"Build a mill"** seçeneği görünüyor ve kurulabiliyor; **J** sıralama listesi kullanılıp kaydedilip yüklenince yoldaş ilişkisi bozulmuyor.
+    - **Sonuç: mill i denedim evetseçenek çıktı ve yaptım bişeyler yazdı ama haftalık butce raporuna yansımadı nedense mikro mu makro mu bilmiyorum hata**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
@@ -49,36 +49,46 @@ Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **ye
 
 Çalışanlar: Praven'deki masa çıktı; sol üstteki bölük yazısı ve çubuklar artık temiz; merkez ekran ve sayfalar parşömen.
 
-1. ~~**X'e basınca ekran kapanmıyor**~~ → **Düzeldi (2026-12-02, 3. tur #1):** Kök neden kitte kanıtlandı (`module_presentations.py:7621`): 3B görev sahnelerinde kayıt alanı `background_mesh = mesh_load_window` kapanınca ekranda kalıyor; tüm 9 ekranda `ui.mesh(mesh.load_window)` katmanına geçildi.
-2. ~~**Alt ekranlarda "Close" yerine "Return"**~~ → **Düzeldi (2026-12-02, 3. tur #1):** 8 alt ekrana merkeze (`hub.open()`) dönen "Return" düğmesi eklendi.
-3. ~~**Merkez ekranın alt yazısı çakışması**~~ → **Düzeldi (2026-12-02, 3. tur #1):** Satır aralığı sıkılaştırılıp alt yazı `y = 0.055`'e alındı.
-4. ~~**Savaş narası menüden olmaz**~~ → **Düzeldi (2026-12-02, 3. tur #2):** Savaşta canlı `V` tuşu bağlandı; merkez düğme savaş kaydına çevrildi.
-5. ~~**Eğitim parkuru şehirde saçma**~~ → **Düzeldi (2026-12-02, 3. tur #3):** Parkur açık `training_ground_horse_track_1` sahnesine taşındı, şehir/han sahneleri engellendi.
-6. ~~**Handa önümüze ocak çıktı**~~ → **Düzeldi (2026-12-02, 3. tur #4):** Zar açılışında iç mekâna ocak/ateş doğurma kaldırıldı.
-7. ~~**Eğitim süresi handa da sayıyor**~~ → **Düzeldi (2026-12-02, 3. tur #3):** `on mission.before_mission_start` ile sahne değişiminde aktif parkur/zamanlayıcı iptal ediliyor.
-8. **Kafa (portre) boyutları küçük** ve ayarlanamıyor (günlükteki kaptan). Eski A8.4 ile aynı sorun. [makro adayı]
+1. **~~X'e basınca ekran kapanmıyor~~** → **Düzeldi (2026-12-02, 3. tur #1):** Kök neden kitte kanıtlandı (`module_presentations.py:7621`): 3B görev sahnelerinde kayıt alanı `background_mesh = mesh_load_window` kapanınca ekranda kalıyor; tüm 9 ekranda `ui.mesh(mesh.load_window)` katmanına geçildi.
+2. **~~Alt ekranlarda "Close" yerine "Return"~~** → **Düzeldi (2026-12-02, 3. tur #1):** 8 alt ekrana merkeze (`hub.open()`) dönen "Return" düğmesi eklendi.
+3. **~~Merkez ekranın alt yazısı çakışması~~** → **Düzeldi (2026-12-02, 3. tur #1):** Satır aralığı sıkılaştırılıp alt yazı `y = 0.055`'e alındı.
+4. **~~Savaş narası menüden olmaz~~** → **Düzeldi (2026-12-02, 3. tur #2):** Savaşta canlı `V` tuşu bağlandı; merkez düğme savaş kaydına çevrildi.
+5. **~~Eğitim parkuru şehirde saçma~~** → **Düzeldi (2026-12-02, 3. tur #3):** Parkur açık `training_ground_horse_track_1` sahnesine taşındı, şehir/han sahneleri engellendi.
+6. **~~Handa önümüze ocak çıktı~~** → **Düzeldi (2026-12-02, 3. tur #4):** Zar açılışında iç mekâna ocak/ateş doğurma kaldırıldı.
+7. **~~Eğitim süresi handa da sayıyor~~** → **Düzeldi (2026-12-02, 3. tur #3):** `on mission.before_mission_start` ile sahne değişiminde aktif parkur/zamanlayıcı iptal ediliyor.
+8. **Kafa (portre) boyutları küçük** ve ayarlanamıyor (günlükteki kaptan). Eski A8.4 ile aynı sorun. \[makro adayı\]
 9. Genel not (sahibi): "daha çok yolu var"; amiral gemisi seviyesi için her ekran ve akış tek tek elden geçecek.
+10. **Sahibinin kararı (2026-12-05):** Free Company artık **test modu**, amiral gemisi değil. Amiral gemisi daha kapsamlı
+    **ekonomi/tüccarlık modu** olacak (kapsamı sonra konuşulacak).
 
+### 3. tur sonucu (2026-12-05): #1–#7 ve değirmen seçeneği çalışıyor. Ertelenen mikro hatalar
+
+Sahibinin sözü: "şimdi mikro hatalara bakma, derleyici ve dil daha önemli". Üçü de ilk bakışta sınav kodunun hatası \[mikro\];
+derleyici işi bir durağa gelince bakılacak.
+
+1. Eğitim bayrakları yola göre dizilmiyor, karakterin hemen önüne çıkıyor. \[mikro\]
+2. `alex`: değirmen kuruluyor ama haftalık bütçe raporunda görünmüyor. \[mikro adayı; Native raporuna satır ekleme yolu bakılacak\]
+3. Free Company: "çavuş ekibi" isimleri doğru ama teçhizatı Svadyalı milisle aynı. \[mikro\]
 
 Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacaklar.
 
 1. Oyun Praven'de başlamıyor; stat/ad ekranı ve yüz editörü yine çıkıyor. Girdiğin ad ve yüz sonra koddakiyle eziliyor.
-     **Neden henüz yok:** üç denemede bu iki ekran oyun motorunun kendi adımı çıktı; bir deney daha (A2) gerekiyor.
+      **Neden henüz yok:** üç denemede bu iki ekran oyun motorunun kendi adımı çıktı; bir deney daha (A2) gerekiyor.
 2. Karakter ekranında (C) ad yine değiştirilebiliyor. **Neden:** 1 ile aynı kök; birlikte çözülecek.
 3. **Düzeldi (5. tur):** haritada partiye istediğin simgeyi koymak ve ekran renkleri artık çalışıyor. Konuşma kutusundaki
-     yüz hâlâ biraz küçük (sınav kodunun ayarı; sonraki turda büyütülecek).
+      yüz hâlâ biraz küçük (sınav kodunun ayarı; sonraki turda büyütülecek).
 4. Hesap makinesinin düğmeleri ara sıra takılıyor. **Neden:** henüz bilinmiyor; renkler artık düzeldiği için sonraki turda tek bir denemeyle bakılacak.
 5. **Değirmen yok (10.000 altınla da).** **Neden: derleyici hatası, A0'da düzelecek** — değirmen bilgisi köyde oyunun mal
-     fiyatlarını tuttuğu yere yazılıyor; orası hiç boş olmadığı için oyun "değirmen zaten var" sanıyor. Para ile ilgisi yok.
+      fiyatlarını tuttuğu yere yazılıyor; orası hiç boş olmadığı için oyun "değirmen zaten var" sanıyor. Para ile ilgisi yok.
 6. **Ekran açıkken Esc oyunun duraklatma menüsünü de açıyor.** **Neden:** derleyici hatası değil; oyun motoru Esc'yi bu
-     yöntemle yakalasak da kendi menüsünü açıyor. Başka modların çözümüne bakılacak; yoksa "oyunun sınırı" diye yazılacak.
+      yöntemle yakalasak da kendi menüsünü açıyor. Başka modların çözümüne bakılacak; yoksa "oyunun sınırı" diye yazılacak.
 7. **Yoldaşlarla gezilebilen kamp** (senin asıl kamp isteğin). **Neden:** yeni bir sınav; önce tasarlanacak, sonra yazılacak.
 8. Kamp menüsünden yeniden dinlenince parti tıkladığın yere birkaç adım yürüyor; ayrıca dinlenme 8 saat dolmadan (yaklaşık
-     1 saatte) menüye dönüyor. **Neden:** henüz bilinmiyor; oyunun kendi benzer seçeneği de aynı yöntemi kullanıyor, onunla
+      1 saatte) menüye dönüyor. **Neden:** henüz bilinmiyor; oyunun kendi benzer seçeneği de aynı yöntemi kullanıyor, onunla
 
-     karşılaştırılacak.
+      karşılaştırılacak.
 9. Ağaç yalnız belli açılardan vuruluyor ve devrilince altı açık görünüyor. **Neden:** seçtiğimiz ağaç modelinin kendisi;
-     başka model ya da devrilince oyunun kendi devrik ağacına geçmek denenecek.
+      başka model ya da devrilince oyunun kendi devrik ağacına geçmek denenecek.
 10. **Senin iki dil sorun** (4. tur): **"Özellik yalnız belli yerlerde çalışabiliyor mu?"** — Dilin planında var ("şu
     görev sahnesindeyken çalış" diye yazmak), ama derleyiciye henüz girmedi; yol haritasında C durağı. Bugün yalnız kodun
 

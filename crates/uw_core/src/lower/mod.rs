@@ -211,6 +211,7 @@ impl CoreData {
                     file: origin.to_owned(),
                     line: before.matches('\n').count() as u32 + 1,
                     message: error.message().to_owned(),
+                    ..Default::default()
                 }
             })
     }
@@ -224,6 +225,7 @@ impl CoreData {
                 file: origin.to_owned(),
                 line: before.matches('\n').count() as u32 + 1,
                 message: error.message().to_owned(),
+                ..Default::default()
             }
         })
     }
@@ -249,6 +251,7 @@ impl CoreData {
                     file: origin.to_owned(),
                     line: before.matches('\n').count() as u32 + 1,
                     message: error.message().to_owned(),
+                    ..Default::default()
                 }
             })
     }
@@ -267,6 +270,7 @@ impl CoreData {
                 file: origin.to_owned(),
                 line: before.matches('\n').count() as u32 + 1,
                 message: error.message().to_owned(),
+                ..Default::default()
             }
         })
     }
@@ -279,6 +283,7 @@ impl CoreData {
             file: origin.clone(),
             line: 0,
             message: error.to_string(),
+            ..Default::default()
         })?;
         CoreData::from_toml(&text, &origin)
     }
@@ -292,6 +297,7 @@ impl CoreData {
                 file: origin.to_owned(),
                 line: before.matches('\n').count() as u32 + 1,
                 message: error.message().to_owned(),
+                ..Default::default()
             }
         })?;
         if data.aspects.is_empty() {
@@ -387,6 +393,7 @@ pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotL
                 file: file.clone(),
                 line: *line,
                 message: format!("`cancel {name}`: this feature has no `after … as {name}`"),
+                ..Default::default()
             });
         }
     }
@@ -1440,6 +1447,7 @@ impl<'a> Ctx<'a> {
                             "'{name}' ({table}) is no longer in the source; its place stays so the records after it keep \
                              their numbers in old saves"
                         ),
+                        ..Default::default()
                     });
                 }
                 continue;
@@ -1453,6 +1461,7 @@ impl<'a> Ctx<'a> {
                         "field '{kind}.{name}' is no longer declared; its slot {slot} stays reserved so old saves \
                          are not read by another field (delete the line only if no saved game uses it)"
                     ),
+                    ..Default::default()
                 });
             }
         }
@@ -1479,7 +1488,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn error(&self, span: Span, message: &str) -> Error {
-        Error { file: self.file.clone(), line: span.line, message: message.to_owned() }
+        Error { file: self.file.clone(), line: span.line, message: message.to_owned(), span: Some((span.start, span.end)) }
     }
 
     fn emit(&mut self, name: &str, mut args: Vec<Arg>, span: Span) -> Result<(), Error> {
@@ -1572,6 +1581,7 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: span.line,
                                 message: format!("constant '{}' is declared twice", name.text),
+                                ..Default::default()
                             });
                         }
                     }
@@ -1588,6 +1598,7 @@ impl<'a> Ctx<'a> {
                                     name.text,
                                     params.len()
                                 ),
+                                ..Default::default()
                             });
                         }
                         let key = (file.feature.clone(), name.text.clone());
@@ -1596,6 +1607,7 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: span.line,
                                 message: format!("function '{}' is declared twice", name.text),
+                                ..Default::default()
                             });
                         }
                     }
@@ -1624,6 +1636,7 @@ impl<'a> Ctx<'a> {
                                         file: file.feature.clone(),
                                         line: span.line,
                                         message: format!("{} '{}' is made twice", kind.text, id.text),
+                                        ..Default::default()
                                     });
                                 }
                                 self.new_records.push(crate::NewRecord {
@@ -1639,6 +1652,7 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: kind.span.line,
                                 message: format!("'{}' is not a kind of record the kit has", kind.text),
+                                ..Default::default()
                             }),
                         }
                     }
@@ -1650,6 +1664,7 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: span.line,
                                 message: format!("menu '{}' is declared twice", name.text),
+                                ..Default::default()
                             });
                         }
                     }
@@ -1661,6 +1676,7 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: span.line,
                                 message: format!("screen '{}' is declared twice", name.text),
+                                ..Default::default()
                             });
                         }
                     }
@@ -1722,6 +1738,7 @@ impl<'a> Ctx<'a> {
                                     "field '{}.{}' is already declared at {}:{}",
                                     kind.text, decl.name.text, old.file, old.line
                                 ),
+                                ..Default::default()
                             });
                             continue;
                         }
@@ -1730,6 +1747,7 @@ impl<'a> Ctx<'a> {
                                 file: file.feature.clone(),
                                 line: decl.span.line,
                                 message: format!("'{}.{}' is already declared as a list", kind.text, decl.name.text),
+                                ..Default::default()
                             });
                             continue;
                         }
@@ -1748,6 +1766,7 @@ impl<'a> Ctx<'a> {
                                     "'{}.{}' matches an existing legacy list-end entry in slots.lock; migrate or remove that legacy line first, or pick another name",
                                     kind.text, decl.name.text
                                 ),
+                                ..Default::default()
                             });
                             continue;
                         }
@@ -1763,6 +1782,7 @@ impl<'a> Ctx<'a> {
                                      from slots.lock to give it a free number (old saves lose this field's value)",
                                     kind.text, decl.name.text, kind.text
                                 ),
+                                ..Default::default()
                             });
                             continue;
                         }
