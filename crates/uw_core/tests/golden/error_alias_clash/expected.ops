@@ -1,0 +1,3 @@
+ERRORS
+hud:1: `hud_tools` is already a name of this file (features/hud.uw:3); pick another short name after `as`
+hud:2: `stamina` is already the name of features/stamina.uw: `stamina.x` would not say which one; pick another short name after `as`

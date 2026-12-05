@@ -1,0 +1,3 @@
+ERRORS
+hud:3: `_left` is private to features/stamina.uw (a name starting with `_` is used only in its own file; features/stamina.uw:1)
+  remove the `_` there to use it from other files
