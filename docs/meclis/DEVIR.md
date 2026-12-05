@@ -26,7 +26,7 @@ bitince özet geç" diyor: her turda iki derleyici adımı, her adım ayrı comm
   `--debug` yokken çıktı bayt bayt aynı (test). **Oyunda denenmedi** (CHECKUP'a sahibi için madde eklenebilir: alex'i
   `--debug` ile kurup köyde "Build a mill" satırlarını okumak; A4.1 de bunu bekliyor).
 - **A1.2 bitti:** çekirdek hataları `--> dosya:satır:sütun` + kaynak satırı + `^^^` + `help:` önerileri; `uw check --json` gerçek sütun.
-- CodeRabbit A1.2: 1 major + 1 minor düzeltildi. **Test:** `cargo test --workspace` 696 geçti, 0 hata (2026-12-05).
+- CodeRabbit A1.2: 1 major + 1 minor düzeltildi. **Test:** `cargo test --workspace` 697 geçti, 0 hata (2026-12-05; CodeRabbit A1.1 bulguları da düzeltildi).
 - `examples/alex/quick_strings.lock` oturum öncesinden kirli (bir alex derlemesinin çıktısı); sahibine sorulmadan commit edilmedi.
 
 ## Yol haritası gerçeği (sahibine söylenen, tutarlı kal)
