@@ -381,6 +381,8 @@ pub fn lower_with(
     let mut ctx = Ctx::new(atlas, data);
     ctx.lock = lock.clone();
     ctx.debug = options.debug;
+    // what the parser found that can never do anything (C2.5)
+    ctx.item_warnings.extend(files.iter().flat_map(|file| file.warnings.iter().cloned()));
     let mut errors = Vec::new();
     ctx.declare(files, &mut errors);
     // A feature variable starts with its declared value when the game starts (CORE-v0 §4), so every
@@ -670,6 +672,9 @@ pub struct Ctx<'a> {
     fn_params: BTreeMap<(String, String), FnParams>,
     /// Functions written `-> bool` (B3.4): their answer is a condition.
     bool_fns: std::collections::BTreeSet<(String, String)>,
+    /// Variables that hold a bool (B1.3), by their engine name (`:on` for a parameter, `$uw_…` for a feature
+    /// variable): a number given to one is an error.
+    bool_vars: std::collections::BTreeSet<String>,
     /// The kind each element of an object list holds (`var troop.crew: list[4] of agent`), per (kind, name).
     field_list_kinds: BTreeMap<(String, String), String>,
     /// Declared classes by name (DIL_V1 §8; [`class`]).
@@ -838,6 +843,7 @@ impl<'a> Ctx<'a> {
             fns: BTreeMap::new(),
             fn_params: BTreeMap::new(),
             bool_fns: std::collections::BTreeSet::new(),
+            bool_vars: std::collections::BTreeSet::new(),
             ret_bool: false,
             inline_fns: BTreeMap::new(),
             item_warnings: Vec::new(),
@@ -1437,6 +1443,8 @@ struct FnParams {
     positions: Vec<bool>,
     /// A `text` parameter: it travels in a string register, not as an engine parameter (B2.1).
     texts: Vec<bool>,
+    /// `number` or `bool` when the parameter is written so (B1.3): a bool takes no number, neither takes `none`.
+    scalars: Vec<Option<String>>,
 }
 
 const FOR_HELP: &str =

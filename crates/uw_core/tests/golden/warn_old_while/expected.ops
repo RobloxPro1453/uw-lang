@@ -1,0 +1,56 @@
+OK
+
+== script_append game_start
+  assign $uw_warn_old_while_n, 0
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    lt $uw_warn_old_while_n, 3000
+    try_begin
+      val_add $uw_warn_old_while_n, 1000
+    try_end
+  else_try
+    assign $uw_warn_old_while_n, 0
+  try_end
+  try_begin
+    val_add $uw_warn_old_while_n, 1000
+  try_end
+  try_begin
+    try_begin
+      lt $uw_warn_old_while_n, 3000
+      val_add $uw_warn_old_while_n, 1000
+    try_end
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled warn_old_while:4 Mission while … otherwise
+  kind Continuous phase 0 ops 8
+
+== scheduled warn_old_while:11 Mission while in mission
+  kind Continuous phase 0 ops 3
+
+== scheduled warn_old_while:17 Mission every frame
+  kind Continuous phase 0 ops 6
+
+== warnings
+  warn_old_while:4: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error
+  warn_old_while:11: `while in mission { … }` is the old form: write `every frame { … }`; it will become an error

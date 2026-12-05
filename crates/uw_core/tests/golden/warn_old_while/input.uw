@@ -1,0 +1,20 @@
+// C2.4: the old item-level `while` still builds (the owner's examples use it) but says the new form
+var n = 0
+
+while n < 3 {
+    n += 1
+}
+otherwise {
+    n = 0
+}
+
+while in mission {
+    n += 1
+}
+
+// the new form: no warning
+when n < 3 {
+    every frame {
+        n += 1
+    }
+}

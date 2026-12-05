@@ -21,6 +21,9 @@ pub struct File {
     /// words into the line it prints in game (`[uw features/mill.uw:20] … player.gold >= 500 -> NO`).
     pub path: String,
     pub source: String,
+    /// What the parser saw that builds but does nothing (C2.5: a `when` block with nothing in it, a listener
+    /// with an empty body inside `when`, a `when false`); the lowering adds them to its warnings.
+    pub warnings: Vec<crate::Error>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

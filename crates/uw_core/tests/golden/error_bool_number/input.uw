@@ -1,0 +1,33 @@
+// B1.3: a bool takes true, false or a condition; `none` only goes into an object or a class
+var on = false
+var off: bool
+var count = 0
+
+fn set(flag: bool, n: number) {
+    flag = 1
+}
+
+fn a() {
+    on = 5
+}
+
+fn b() {
+    on = count > 2
+    off = not on
+}
+
+fn c() {
+    on += 1
+}
+
+fn d() {
+    count = none
+}
+
+fn e() {
+    set(count + 1, 2)
+}
+
+fn f() {
+    set(true, none)
+}

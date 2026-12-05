@@ -12,10 +12,18 @@ use crate::Error;
 /// in messages. `Err` carries every error found, in source order.
 pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Error>> {
     let (toks, errors) = crate::lex::lex(file, text);
-    let mut p = Parser { file, src: text, toks, pos: 0, errors, imports: Vec::new(), aliases: Vec::new() };
+    let mut p = Parser { file, src: text, toks, pos: 0, errors, warnings: Vec::new(), imports: Vec::new(), aliases: Vec::new() };
     let items = p.file();
     let imports = std::mem::take(&mut p.imports);
-    if p.errors.is_empty() { Ok(ast::File { feature: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string() }) } else { Err(p.errors) }
+    let warnings = std::mem::take(&mut p.warnings)
+        .into_iter()
+        .map(|w| Error { file: feature.to_string(), ..w })
+        .collect();
+    if p.errors.is_empty() {
+        Ok(ast::File { feature: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string(), warnings })
+    } else {
+        Err(p.errors)
+    }
 }
 
 fn join(a: Span, b: Span) -> Span {
@@ -89,6 +97,8 @@ struct Parser<'a> {
     toks: Vec<Token>,
     pos: usize,
     errors: Vec<Error>,
+    /// `ast::File::warnings` (C2.5).
+    warnings: Vec<Error>,
     /// `import` lines seen so far (`ast::File::imports`).
     imports: Vec<Path>,
     /// `import lib.building as mill`: (`mill`, `building`). A name written `mill.x` is read as `building.x`
@@ -145,6 +155,11 @@ impl<'a> Parser<'a> {
 
     fn error(&mut self, span: Span, message: impl Into<String>) {
         self.errors.push(Error { file: self.file.to_string(), line: span.line, message: message.into(), span: Some((span.start, span.end)) });
+    }
+
+    /// A warning: the code builds, but part of it can never do anything (C2.5).
+    fn warn(&mut self, span: Span, message: &str) {
+        self.warnings.push(Error { file: self.file.to_string(), line: span.line, message: message.to_owned(), span: Some((span.start, span.end)) });
     }
 
     /// Reports `expected <what>, found <token>` at the current token.
@@ -660,6 +675,13 @@ impl<'a> Parser<'a> {
                     continue;
                 }
             };
+            match &item {
+                Item::On { body, .. } | Item::Every { body, .. } if body.is_empty() => {
+                    // C2.5: it would run and do nothing, which is never what was meant
+                    self.warn(at, "this listener inside `when` has an empty body: it does nothing; write what it should do or remove it");
+                }
+                _ => {}
+            }
             out.push(item);
             if !matches!(out.last(), Some(Item::On { .. } | Item::Every { .. })) {
                 out.pop();
@@ -668,6 +690,11 @@ impl<'a> Parser<'a> {
                     "inside `when … { }` write `on`, `every` or another `when`: they are what the condition turns on and off; put `fn`, `var` and the rest outside the block",
                 );
             }
+        }
+        if out.is_empty() {
+            self.warn(start, "this `when` block has nothing inside: write the `on`/`every` it turns on and off, or remove it");
+        } else if matches!(cond, Expr::Bool { value: false, .. } | Expr::Number { milli: 0, .. }) {
+            self.warn(start, "`when` with a condition that is always false: nothing inside it can ever run");
         }
         // the block's condition goes in front of each listener's own
         for item in &mut out {
@@ -734,6 +761,18 @@ impl<'a> Parser<'a> {
         if self.at(&Tok::Assign) {
             self.bump();
             init = Some(self.expr()?);
+        }
+        // `var on: bool` is `var on = false` (B1.3): a feature bool is known by its true/false start value
+        if kind.is_none() && ty.as_ref().is_some_and(|ty| ty.name.text == "bool" && ty.size.is_none() && ty.of.is_none()) {
+            let at = ty.take().map(|ty| ty.span).unwrap_or(name.span);
+            match &init {
+                None => init = Some(Expr::Bool { value: false, span: at }),
+                Some(Expr::Bool { .. }) => {}
+                Some(other) => {
+                    self.error(other.span(), "a `bool` variable starts `true` or `false`");
+                    return Err(());
+                }
+            }
         }
         let mut range = None;
         if self.at_word("in") {
@@ -1512,6 +1551,7 @@ write `a < b and b < c`",
                         toks,
                         pos: 0,
                         errors,
+                        warnings: Vec::new(),
                         imports: Vec::new(),
                         aliases: self.aliases.clone(),
                     };

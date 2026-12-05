@@ -182,12 +182,29 @@ pub fn imported_files(
         if keep {
             kept.push(file);
         } else {
-            warnings.push(uw_core::Error {
-                file: shown(&file.feature),
-                line: 0,
-                message: "not built: main.uw does not import it (nor does any file it imports)".to_owned(),
-                ..Default::default()
-            });
+            // C2.5 (U15): a listener in a file nobody imports never fires; say which, not only "not built"
+            let listeners: Vec<u32> = file
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    uw_core::ast::Item::On { span, .. }
+                    | uw_core::ast::Item::Every { span, .. }
+                    | uw_core::ast::Item::While { span, .. }
+                    | uw_core::ast::Item::WhileIn { span, .. } => Some(span.line),
+                    _ => None,
+                })
+                .collect();
+            let message = if listeners.is_empty() {
+                "not built: main.uw does not import it (nor does any file it imports)".to_owned()
+            } else {
+                let lines: Vec<String> = listeners.iter().map(u32::to_string).collect();
+                format!(
+                    "not built: main.uw does not import it (nor does any file it imports), so its {} listener(s) (`on`/`every`, line {}) never run; add `import` for it where it should run",
+                    listeners.len(),
+                    lines.join(", ")
+                )
+            };
+            warnings.push(uw_core::Error { file: shown(&file.feature), line: 0, message, ..Default::default() });
         }
     }
     Ok((kept, warnings))
@@ -838,6 +855,25 @@ mod tests {
         let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
         let (kept, warnings) = imported_files(parsed, &shown)?;
         Ok((kept.into_iter().map(|f| f.feature).collect(), warnings.into_iter().map(|w| w.file).collect()))
+    }
+
+    #[test]
+    fn a_file_nobody_imports_names_the_listeners_that_never_run() {
+        let dir = project(&[
+            ("main.uw", "import used\n"),
+            ("features/used.uw", "var a = 1\n"),
+            ("features/lonely.uw", "var b = 1\non mission.start {\n    b = 2\n}\nevery 2 seconds {\n    b = 3\n}\n"),
+            ("features/quiet.uw", "var c = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (_, warnings) = imported_files(parsed, &shown).unwrap();
+        let lonely = warnings.iter().find(|w| w.file.ends_with("lonely.uw")).expect("lonely.uw is reported");
+        assert!(lonely.message.contains("2 listener(s)") && lonely.message.contains("line 2, 5"), "{}", lonely.message);
+        let quiet = warnings.iter().find(|w| w.file.ends_with("quiet.uw")).expect("quiet.uw is reported");
+        assert!(!quiet.message.contains("listener"), "{}", quiet.message);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

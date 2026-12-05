@@ -101,3 +101,17 @@ fn debug_leaves_kit_scripts_and_constants_that_call_whole() {
     assert!(notes.iter().any(|m| m.contains("`game_start`")), "{notes:?}");
     assert!(notes.iter().any(|m| m.contains("`uw_h_bump`")), "{notes:?}");
 }
+
+/// B1.3: a class field read or written through `none` says so in game with `--debug`; without it nothing is added.
+#[test]
+fn debug_class_field_on_none() {
+    let src = "class Camp max 4 {\n  nights = 0\n}\nvar n = 0\nfn f(c: Camp) {\n  n = c.nights\n  c.nights = 2\n}\n";
+    let plain = lower(&[("camp", src)], false);
+    let debug = lower(&[("camp", src)], true);
+    let script = |l: &Lowered| l.scripts.iter().find(|(name, _)| name == "uw_camp_f").map(|(_, ops)| ops.clone()).expect("f is built");
+    assert!(messages(&script(&plain)).is_empty());
+    let shown = messages(&script(&debug));
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(shown[0].contains("Camp.nights on none: read as 0") && shown[0].contains(":6]"), "{shown:?}");
+    assert!(shown[1].contains("Camp.nights on none: not written"), "{shown:?}");
+}
