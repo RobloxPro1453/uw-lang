@@ -187,3 +187,9 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
     test ajanları kafalarını boşaltır: bir sistem K menüsünden, bir kasabadaki ofiste masadaki kâğıttan, harita menülerinden
     ya da bambaşka bir yoldan açılabilir; tek bir arayüz kalıbı kural diye sunulmaz. (Numpad tuşları Warband'da silah
     tuşudur; kullanılmaz.)
+
+## Sahibinin kararı (2026-12-05, amiral gemisi)
+
+Free Company (`examples/company`) amiral gemisi değil, **test modu**dur. Amiral gemisi daha kapsamlı bir
+**ekonomi/tüccarlık modu** olacak (kapsamı sonra konuşulacak). Şimdilik öncelik derleyici ve dil; mikro (sınav kodu)
+hataları ayrıca not edilir, sonra bakılır.

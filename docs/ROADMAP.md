@@ -200,11 +200,11 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 (düzeltme sahibinin dosyalarında sahibinin onayıyla; derleyici kodunda değil).
 
 **A1 Araç (ilk adım)**
-- [ ] **A1.1** `--debug` çekirdekte: `crates/uw_cli/src/build.rs:25` `debug` bayrağı `crates/uw_core/src/lib.rs` `LowerOptions`'a geçer (bugün yalnız menü kimliği basıyor, `main.rs:41`).
+- [x] **A1.1** (2026-12-05: `LowerOptions { debug }` + `lower_with`; seçenek/talk/menü girişi/`on` olayı; olaylar 2 sn kısıtlı; yan etkili `fn` çağıran `when` parçalanmaz + uyarı; test `crates/uw_core/tests/debug.rs`) `--debug` çekirdekte: `crates/uw_cli/src/build.rs:25` `debug` bayrağı `crates/uw_core/src/lib.rs` `LowerOptions`'a geçer (bugün yalnız menü kimliği basıyor, `main.rs:41`).
       Her `menu` seçeneği, `talk` satırı ve `when`'li `on`/`every` için koşul `and`/`or` zincirinde **parçalanır** (yalnız yan etkisiz ifade ve yan etkisiz `fn`; yan etkili çağrı bulunursa
       parçalanmaz + derleme notu). Üretilen: menüde `menu enter`'da bir kez, olayda 2 sn'de bir (gizli global, `variables.lock`'a girer) şu satır: `[uw mill.uw:20] village/build_mill hidden: player.gold >= 500 NO (400); has_mill(current_town) == 0 yes`.
       Normal derlemede sıfır maliyet (altın test: bayraksız çıktı değişmez). Test: golden `debug_menus` yanına `debug_option_split`, `debug_when_split`, `debug_impure_not_split`.
-- [ ] **A1.2** Derleme hata biçimi (`crates/uw_diag`): `dosya:satır:sütun`, kaynak satırı, işaret, "ne yapmalı" cümlesi (E2/5 §2.9 örneği). Test: `crates/uw_cli/tests/golden` `error_*` çıktıları yeni biçimle güncellenir.
+- [x] **A1.2** (2026-12-05: çekirdek hataları `core_build::Problem` ile `uw_diag` çiziminde; öneriler ayrı `help:` satırı; `uw check --json` gerçek sütun + help. Eski önyüz zaten bu biçimdeydi) Derleme hata biçimi (`crates/uw_diag`): `dosya:satır:sütun`, kaynak satırı, işaret, "ne yapmalı" cümlesi (E2/5 §2.9 örneği). Test: `crates/uw_cli/tests/golden` `error_*` çıktıları yeni biçimle güncellenir.
 - [ ] **A1.3** `uw log`: Warband'ın `rgl_log.txt` dosyasını (Warband klasörü; `--modules` yolundan türetilir) okur, son oturumun betik hatalarını `script_uw_<özellik>_<ad>` → `dosya:satır` eşler
       (derleme `target/uw/sourcemap.json` yazar), LLM'e yapıştırılacak kısa paket basar. **Biçim kitten bilinmiyor:** önce A1.4'ün bilerek hatalı modu gerçek bir `rgl_log.txt` üretir; fixture oradan alınır.
       Test: `crates/uw_cli/tests/fixtures/rgl_log_sample.txt` ile altın test.

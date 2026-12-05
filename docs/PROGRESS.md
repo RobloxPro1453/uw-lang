@@ -20,6 +20,10 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+## 2026-12-05 · A1.1 `--debug` + A1.2 hata biçimi (Claude)
+A1.2: çekirdek hataları `dosya:satır:sütun`, kaynak satırı, `^^^` ve ayrı `help:` önerileriyle (`core_build::Problem`, `uw_diag`); `uw check --json` gerçek sütun verir. A1.1: `uw build --debug` her `when`'i `and`/`or` parçalarına ayırıp oyunda `yes`/`NO` (+ sol değer) basar; olaylar 2 sn kısıtlı, yan etkili `fn` parçalanmaz.
+CodeRabbit: A1.2'de 1 major (hata başına dosya kopyası → `Arc<str>`) + 1 minor (çok satırlı bitiş sütunu) düzeltildi. Doğrulama: çalışma alanı 696 test geçti 0 hata; company kopyası `--debug` ile kitten 32 dosya çıktı (130 hata ayıklama satırı).
+Sahibi: 3. tur sonuçları CHECKUP'ta; 3 mikro hata ertelendi; Free Company test modu, amiral gemisi ekonomi modu (VISION). Sıradaki: A1.3/A1.4 (`uw log`), S3 meclisi.
 ## 2026-12-02 öğleden sonra · A0 tamam + Free Company 2. tur düzeltmeleri + Stop S1/S2 (Antigravity, gözetimsiz)
 A0.1–A0.11 bitti (Native slot/yazmaç/olay/hardwired verisi, `--relock-native`, R15, `cooldown` silindi); CodeRabbit A0'da 2 major buldu (yazı yazmacı taşması, boş kit taraması) → düzeltildi, `--fresh` doğrulaması `blockingFindings: 0`. Free Company #1–#7 düzeldi, CodeRabbit'in bulduğu harita-menüsü bayrağı da kapandı. S1 (113 satır) + S2 (10 mekanik) dolduruldu, ROADMAP S1/S2 `[x]`.
 Sıradaki: S3 sadeleştirme meclisi (`S3_GUNDEM.md` G1–G9), Free Company 3. oyun turu (`CHECKUP.md`), A0-1 oyun sınavı.
