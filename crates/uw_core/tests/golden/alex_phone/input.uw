@@ -1,0 +1,55 @@
+//== feature phone
+// features/phone.uw — the phone exam: press numpad 1 in a scene or battle, a "phone" opens in the corner: a live clock,
+// how many friends are still standing, and a "Call medic" button that heals you. Esc puts it away.
+// No phone word in the language: a screen, the kit's parts, a loop over agents and the kit's own words.
+var clock: ui
+var friends: ui
+var call: ui
+var close: ui
+
+fn count_friends() {
+    let n = 0
+    for a in agent where a.is_alive and a.is_human and a.is_ally {
+        n += 1
+    }
+    return n
+}
+
+screen phone {
+    on load {
+        let bg = ui.panel(0.72, 0.36, 0.95, 0.68)
+        bg.color = #101418
+        bg.alpha = 230
+        close = ui.button("X")
+        close.position = (0.91, 0.63)
+        let title = ui.text("- Phone -")
+        title.position = (0.75, 0.62)
+        clock = ui.text("")
+        clock.position = (0.75, 0.56)
+        friends = ui.text("")
+        friends.position = (0.75, 0.50)
+        call = ui.button("Call medic")
+        call.position = (0.75, 0.42)
+    }
+    on run {
+        clock.text = "Time: {mission.time} s"
+        friends.text = "Friends up: {count_friends()}"
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+        if o == call {
+            player.hit_points = 100   // the kit's agent_set_hit_points: percent of full health
+            display.message("The medic patched you up.")
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(phone) {
+    presentation.duration = 0
+}
+
+while key.pressed(numpad_1) {   // numpad 1: P is one of the game's own keys
+    phone.start()
+}

@@ -1,0 +1,150 @@
+OK
+
+== script uw_phone_count_friends
+  assign :n, 0
+  try_for_agents :a
+    agent_is_alive :a
+    agent_is_human :a
+    agent_is_ally :a
+    val_add :n, 1000
+  try_end
+  assign reg0, :n
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw11, mesh_white_plane
+  assign :p, :_uw11
+  init_position pos58
+  set_fixed_point_multiplier 1000
+  position_set_x pos58, :x1
+  position_set_y pos58, :y1
+  overlay_set_position :p, pos58
+  store_sub :_uw12, :x2, :x1
+  store_mul :_uw13, :_uw12, 50000
+  val_div :_uw13, 1000
+  store_sub :_uw14, :y2, :y1
+  store_mul :_uw15, :_uw14, 50000
+  val_div :_uw15, 1000
+  init_position pos59
+  set_fixed_point_multiplier 1000
+  position_set_x pos59, :_uw13
+  position_set_y pos59, :_uw15
+  overlay_set_size :p, pos59
+  assign reg0, :p
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    key_clicked key_numpad_1
+    start_presentation prsnt_uw_phone_phone
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_phone_phone
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled phone:52 Mission while …
+  kind Continuous phase 0 ops 4
+
+== presentation uw_phone_phone flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 720, 360, 950, 680
+    assign :_uw0, reg0
+    assign :bg, :_uw0
+    overlay_set_color :bg, 1053720
+    overlay_set_alpha :bg, 230
+    str_store_string s27, "@X"
+    create_button_overlay :_uw1, s27
+    assign $uw_phone_close, :_uw1
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 910
+    position_set_y pos53, 630
+    overlay_set_position $uw_phone_close, pos53
+    str_store_string s28, "@- Phone -"
+    create_text_overlay :_uw2, s28
+    assign :title, :_uw2
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 750
+    position_set_y pos54, 620
+    overlay_set_position :title, pos54
+    str_clear s29
+    create_text_overlay :_uw3, s29
+    assign $uw_phone_clock, :_uw3
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 750
+    position_set_y pos55, 560
+    overlay_set_position $uw_phone_clock, pos55
+    str_clear s36
+    create_text_overlay :_uw4, s36
+    assign $uw_phone_friends, :_uw4
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, 750
+    position_set_y pos56, 500
+    overlay_set_position $uw_phone_friends, pos56
+    str_store_string s37, "@Call medic"
+    create_button_overlay :_uw5, s37
+    assign $uw_phone_call, :_uw5
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, 750
+    position_set_y pos57, 420
+    overlay_set_position $uw_phone_call, pos57
+  on_run:
+    assign :_uw6, $uw_clock_ms
+    store_div :_uw7, :_uw6, 1000
+    assign reg52, :_uw7
+    str_store_string s27, "@Time: {reg52} s"
+    overlay_set_text $uw_phone_clock, s27
+    call_script script_uw_phone_count_friends
+    assign :_uw8, reg0
+    store_div :_uw9, :_uw8, 1000
+    assign reg53, :_uw9
+    str_store_string s28, "@Friends up: {reg53}"
+    overlay_set_text $uw_phone_friends, s28
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      eq :o, $uw_phone_close
+      presentation_set_duration 0
+    try_end
+    try_begin
+      eq :o, $uw_phone_call
+      get_player_agent_no :_uw10
+      agent_set_hit_points :_uw10, 100
+      str_store_string s29, "@The medic patched you up."
+      display_message s29
+    try_end
+
+== script_origins
+  uw_phone_count_friends features/phone.uw:9 [assign:10 try_for_agents:11 agent_is_alive:11 agent_is_human:11 agent_is_ally:11 val_add:12 try_end:11 assign:14]
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

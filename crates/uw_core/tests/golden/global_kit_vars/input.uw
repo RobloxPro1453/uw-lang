@@ -1,0 +1,10 @@
+var troop.mark
+fn mark(v: troop) {
+  v.mark = 1
+}
+fn f() {
+  mark(global.current_town)
+  if global.g_cheat_mode == 1 {
+    global.g_cheat_mode = 0
+  }
+}

@@ -1,0 +1,49 @@
+OK
+
+== script_append game_start
+  assign $uw_camp_nights, 0
+
+== menu uw_camp_campsite "You pitch your tents beside the road. Rests taken in this camp: {reg52}."
+  enter:
+    store_div :_uw0, $uw_camp_nights, 1000
+    assign reg52, :_uw0
+  option uw_camp_rest "Rest until morning (8 hours)"
+    condition:
+      (none)
+    consequence:
+      val_add $uw_camp_nights, 1000
+      assign $g_player_icon_state, pis_camping
+      assign $g_camp_mode, 1
+      assign $auto_menu, mnu_uw_camp_campsite
+      rest_for_hours_interactive 8, 5, 1
+      change_screen_return
+  option uw_camp_leave "Break camp"
+    condition:
+      (none)
+    consequence:
+      assign $g_player_icon_state, pis_normal
+      change_screen_return
+
+== extend menu camp
+  option uw_camp_look_like_town "Test: show my party as a town on the map"
+    condition:
+      (none)
+    consequence:
+      party_set_icon p_main_party, icon_town
+      change_screen_return
+
+== extend menu camp
+  option uw_camp_look_normal "Test: show my party normally again"
+    condition:
+      (none)
+    consequence:
+      assign $g_player_party_icon, -1
+      change_screen_return
+
+== extend menu camp
+  option uw_camp_set_up_camp "Set up a camp here"
+    condition:
+      (none)
+    consequence:
+      assign $g_player_icon_state, pis_camping
+      jump_to_menu mnu_uw_camp_campsite

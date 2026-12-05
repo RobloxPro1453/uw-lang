@@ -1,0 +1,261 @@
+OK
+
+== script_append game_start
+  assign $uw_stealth_seen, 0
+  assign $uw_stealth_foes, 0
+  assign $uw_stealth_lost_at, -1000000
+  assign $uw_cinema_playing, 0
+  assign $uw_cinema_started, 0
+
+== script uw_stealth_sight_range
+  assign :_uw_ret, 0
+  try_begin
+    get_player_agent_no :_uw1
+    agent_get_crouch_mode :_uw0, :_uw1
+    val_mul :_uw0, 1000
+    neg|eq :_uw0, 0
+    assign reg0, 8000
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, 25000
+  try_end
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    eq $uw_stealth_every0, 0
+    store_add $uw_stealth_every0, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_stealth_every0
+    store_add $uw_stealth_every0, $uw_clock_ms, 500
+    assign :now, 0
+    assign :count, 0
+    call_script script_uw_stealth_sight_range
+    assign :_uw2, reg0
+    assign :range, :_uw2
+    get_player_agent_no :_uw4
+    agent_get_team :_uw3, :_uw4
+    val_mul :_uw3, 1000
+    assign :mine, :_uw3
+    try_for_agents :a
+      agent_is_alive :a
+      agent_is_human :a
+      agent_get_team :_uw5, :a
+      store_div :_uw6, :mine, 1000
+      teams_are_enemies :_uw5, :_uw6
+      val_add :count, 1000
+      agent_get_position pos53, :a
+      get_player_agent_no :_uw7
+      agent_get_position pos54, :_uw7
+      get_distance_between_positions_in_meters :_uw8, pos53, pos54
+      val_mul :_uw8, 1000
+      assign :d, :_uw8
+      try_begin
+        neg|ge :d, :range
+        get_player_agent_no :_uw9
+        agent_get_position pos55, :_uw9
+        agent_is_in_line_of_sight :a, pos55
+        assign :now, 1000
+      try_end
+    try_end
+    try_begin
+      eq :now, 1000
+      eq $uw_stealth_seen, 0
+      str_store_string s27, "@You have been seen!"
+      display_message s27
+    try_end
+    try_begin
+      eq :now, 0
+      eq $uw_stealth_seen, 1000
+      assign :_uw10, $uw_clock_ms
+      assign $uw_stealth_lost_at, :_uw10
+    try_end
+    assign $uw_stealth_seen, :now
+    assign $uw_stealth_foes, :count
+  try_end
+  try_begin
+    neg|is_presentation_active prsnt_uw_hud
+    neg|is_presentation_active prsnt_uw_cinema_chapter
+    start_presentation prsnt_uw_hud
+  try_end
+  try_begin
+    key_clicked key_numpad_3
+    eq $uw_cinema_playing, 0
+    get_player_agent_no :_uw26
+    agent_get_position pos57, :_uw26
+    position_move_y pos57, -800
+    position_move_z pos57, 400
+    mission_cam_set_mode 1, 0, 0
+    mission_cam_set_position pos57
+    position_move_y pos57, 1600
+    mission_cam_animate_to_position pos57, 6000, 0
+    get_player_agent_no :_uw27
+    agent_set_no_dynamics :_uw27, 1
+    assign :_uw28, $uw_clock_ms
+    assign $uw_cinema_started, :_uw28
+    assign $uw_cinema_playing, 1000
+  try_end
+  try_begin
+    eq $uw_cinema_playing, 1000
+    assign :_uw29, $uw_clock_ms
+    store_add :_uw30, $uw_cinema_started, 6000
+    gt :_uw29, :_uw30
+    mission_cam_set_mode 0, 500, 0
+    get_player_agent_no :_uw31
+    agent_set_no_dynamics :_uw31, 0
+    assign $uw_cinema_playing, 0
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled stealth:20 Mission every 0.5 seconds
+  kind Every { period: 500 } phase 0 ops 52
+
+== scheduled (hud):0 Mission keep prsnt_uw_hud up (5 parts; it runs 51 ops per frame itself)
+  kind Continuous phase 0 ops 5
+
+== scheduled cinema:19 Mission while …
+  kind Continuous phase 0 ops 17
+
+== scheduled cinema:32 Mission while …
+  kind Continuous phase 0 ops 10
+
+== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+  on_load:
+    set_fixed_point_multiplier 1000
+    create_text_overlay $uw_hud_exposed_text, "@EXPOSED"
+    overlay_set_color $uw_hud_exposed_text, 14695473
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_exposed_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_exposed_text, pos1
+    create_text_overlay $uw_hud_searching_text, "@SEARCHING"
+    overlay_set_color $uw_hud_searching_text, 15764004
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_searching_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_searching_text, pos1
+    create_text_overlay $uw_hud_cautious_text, "@CAUTIOUS"
+    overlay_set_color $uw_hud_cautious_text, 15913784
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_cautious_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_cautious_text, pos1
+    create_text_overlay $uw_hud_hidden_text, "@HIDDEN"
+    overlay_set_color $uw_hud_hidden_text, 4891632
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_hidden_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_hidden_text, pos1
+    create_text_overlay $uw_hud_chapter_title_text, "@Chapter I - The Road to Praven"
+    overlay_set_color $uw_hud_chapter_title_text, 16777215
+    position_set_x pos1, 400
+    position_set_y pos1, 710
+    overlay_set_position $uw_hud_chapter_title_text, pos1
+    position_set_x pos1, 1500
+    position_set_y pos1, 1500
+    overlay_set_size $uw_hud_chapter_title_text, pos1
+    presentation_set_duration 999999
+  on_run:
+    set_fixed_point_multiplier 1000
+    assign :_uw11, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 1000
+      assign :_uw11, 1000
+    try_end
+    overlay_set_display $uw_hud_exposed_text, :_uw11
+    assign :_uw12, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 0
+      assign :_uw13, $uw_clock_ms
+      store_add :_uw14, $uw_stealth_lost_at, 10000
+      neg|ge :_uw13, :_uw14
+      assign :_uw12, 1000
+    try_end
+    overlay_set_display $uw_hud_searching_text, :_uw12
+    assign :_uw15, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 0
+      assign :_uw16, $uw_clock_ms
+      store_add :_uw17, $uw_stealth_lost_at, 10000
+      ge :_uw16, :_uw17
+      assign :_uw18, $uw_clock_ms
+      store_add :_uw19, $uw_stealth_lost_at, 40000
+      neg|ge :_uw18, :_uw19
+      assign :_uw15, 1000
+    try_end
+    overlay_set_display $uw_hud_cautious_text, :_uw15
+    assign :_uw20, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 0
+      assign :_uw21, $uw_clock_ms
+      store_add :_uw22, $uw_stealth_lost_at, 40000
+      ge :_uw21, :_uw22
+      assign :_uw20, 1000
+    try_end
+    overlay_set_display $uw_hud_hidden_text, :_uw20
+    assign :_uw32, 0
+    try_begin
+      eq $uw_cinema_playing, 1000
+      assign :_uw32, 1000
+    try_end
+    overlay_set_display $uw_hud_chapter_title_text, :_uw32
+
+== presentation uw_cinema_chapter flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    str_store_string s28, "@Chapter I - The Road to Praven"
+    create_text_overlay :_uw23, s28
+    assign :t, :_uw23
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, 330
+    position_set_y pos56, 750
+    overlay_set_position :t, pos56
+  on_run:
+    try_begin
+      assign :_uw24, $uw_clock_ms
+      store_add :_uw25, $uw_cinema_started, 6000
+      gt :_uw24, :_uw25
+      presentation_set_duration 0
+    try_end
+
+== script_origins
+  uw_stealth_sight_range features/stealth.uw:13 [assign:14 try_begin:14 get_player_agent_no:14 agent_get_crouch_mode:14 val_mul:14 eq:14 assign:15 assign:15 try_end:14 try_begin:14 eq:14 assign:17 try_end:17]

@@ -1,0 +1,187 @@
+OK
+
+== script_append game_start
+  assign $uw_story_step, 0
+
+== script uw_story_show
+  str_store_troop_name s27, trp_npc1
+  str_store_string s28, "@{s27}"
+  overlay_set_text $uw_story_who, s28
+  try_begin
+    eq $uw_story_step, 0
+    try_begin
+      str_store_string s29, "@You look like someone who could use a guide.^Praven is dangerous at night."
+      overlay_set_text $uw_story_line, s29
+      str_store_string s36, "@Lead the way."
+      overlay_set_text $uw_story_left, s36
+      str_store_string s37, "@I can manage alone."
+      overlay_set_text $uw_story_right, s37
+    try_end
+  else_try
+    try_begin
+      eq $uw_story_step, 1000
+      try_begin
+        str_store_string s27, "@Good. Keep your purse close and your sword closer."
+        overlay_set_text $uw_story_line, s27
+        str_store_string s28, "@Thank you."
+        overlay_set_text $uw_story_left, s28
+        str_store_string s29, "@Goodbye."
+        overlay_set_text $uw_story_right, s29
+      try_end
+    else_try
+      str_store_string s36, "@Suit yourself. You know where to find me."
+      overlay_set_text $uw_story_line, s36
+      str_store_string s37, "@Wait, come back!"
+      overlay_set_text $uw_story_left, s37
+      str_store_string s27, "@Goodbye."
+      overlay_set_text $uw_story_right, s27
+    try_end
+  try_end
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw6, mesh_white_plane
+  assign :p, :_uw6
+  init_position pos59
+  set_fixed_point_multiplier 1000
+  position_set_x pos59, :x1
+  position_set_y pos59, :y1
+  overlay_set_position :p, pos59
+  store_sub :_uw7, :x2, :x1
+  store_mul :_uw8, :_uw7, 50000
+  val_div :_uw8, 1000
+  store_sub :_uw9, :y2, :y1
+  store_mul :_uw10, :_uw9, 50000
+  val_div :_uw10, 1000
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw8
+  position_set_y pos53, :_uw10
+  overlay_set_size :p, pos53
+  assign reg0, :p
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_numpad_6
+    assign $uw_story_step, 0
+    start_presentation prsnt_uw_story_talk
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_story_talk
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled story:67 Mission while …
+  kind Continuous phase 0 ops 5
+
+== presentation uw_story_talk flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 50, 50, 950, 400
+    assign :_uw0, reg0
+    assign :bg, :_uw0
+    overlay_set_color :bg, 921878
+    overlay_set_alpha :bg, 235
+    create_mesh_overlay_with_tableau_material :_uw1, -1, tableau_troop_note_mesh, trp_npc1
+    assign $uw_story_face, :_uw1
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 550
+    position_set_y pos53, 550
+    overlay_set_size $uw_story_face, pos53
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 30
+    position_set_y pos54, 40
+    overlay_set_position $uw_story_face, pos54
+    str_clear s28
+    create_text_overlay :_uw2, s28
+    assign $uw_story_who, :_uw2
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 360
+    position_set_y pos55, 330
+    overlay_set_position $uw_story_who, pos55
+    str_clear s29
+    create_text_overlay :_uw3, s29
+    assign $uw_story_line, :_uw3
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, 360
+    position_set_y pos56, 250
+    overlay_set_position $uw_story_line, pos56
+    str_clear s36
+    create_button_overlay :_uw4, s36
+    assign $uw_story_left, :_uw4
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, 360
+    position_set_y pos57, 100
+    overlay_set_position $uw_story_left, pos57
+    str_clear s37
+    create_button_overlay :_uw5, s37
+    assign $uw_story_right, :_uw5
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, 660
+    position_set_y pos58, 100
+    overlay_set_position $uw_story_right, pos58
+    call_script script_uw_story_show
+  on_run:
+    (none)
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      eq $uw_story_step, 0
+      try_begin
+        try_begin
+          eq :o, $uw_story_left
+          try_begin
+            assign $uw_story_step, 1000
+          try_end
+        else_try
+          assign $uw_story_step, 2000
+        try_end
+        call_script script_uw_story_show
+      try_end
+    else_try
+      try_begin
+        eq $uw_story_step, 2000
+        eq :o, $uw_story_left
+        try_begin
+          assign $uw_story_step, 1000
+          call_script script_uw_story_show
+        try_end
+      else_try
+        presentation_set_duration 0
+      try_end
+    try_end
+
+== script_origins
+  uw_story_show features/story.uw:11 [str_store_troop_name:12 str_store_string:12 overlay_set_text:12 try_begin:13 eq:13 try_begin:13 str_store_string:14 overlay_set_text:14 str_store_string:15 overlay_set_text:15 str_store_string:16 overlay_set_text:16 try_end:13 else_try:13 try_begin:17 eq:17 try_begin:17 str_store_string:18 overlay_set_text:18 str_store_string:19 overlay_set_text:19 str_store_string:20 overlay_set_text:20 try_end:17 else_try:17 str_store_string:22 overlay_set_text:22 str_store_string:23 overlay_set_text:23 str_store_string:24 overlay_set_text:24 try_end:17 try_end:13]
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

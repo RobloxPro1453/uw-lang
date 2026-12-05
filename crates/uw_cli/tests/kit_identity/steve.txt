@@ -1,0 +1,8 @@
+# Kit identity of examples/steve (ROADMAP B0.2): `uw build` fails today with:
+error: 'agent.speed' cannot be written
+ --> features/sprint.uw:6:5
+  |
+6 |     player.agent.speed = SPEED
+  |     ^^^^^^^^^^^^^^^^^^
+
+error: 1 error found; nothing was built

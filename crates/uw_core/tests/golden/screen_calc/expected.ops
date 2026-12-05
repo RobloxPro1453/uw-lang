@@ -1,0 +1,38 @@
+OK
+
+== script uw_screen_calc_open
+  start_presentation prsnt_uw_screen_calc_calc
+
+== presentation uw_screen_calc_calc flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    str_store_string s27, "@0"
+    create_button_overlay :_uw0, s27
+    assign $uw_screen_calc_shown, :_uw0
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 500
+    position_set_y pos53, 250
+    overlay_set_position $uw_screen_calc_shown, pos53
+    assign :_uw1, $uw_screen_calc_shown
+    troop_set_slot trp_uwstore, 3, :_uw1
+  on_run:
+    try_begin
+      key_clicked key_escape
+      presentation_set_duration 0
+    try_end
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      troop_get_slot :_uw2, trp_uwstore, 3
+      store_div :_uw3, :_uw2, 1000
+      eq :o, :_uw3
+      str_store_string s28, "@hit"
+      overlay_set_text $uw_screen_calc_shown, s28
+    try_end
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_screen_calc_open features/screen_calc.uw:20 [start_presentation:21]

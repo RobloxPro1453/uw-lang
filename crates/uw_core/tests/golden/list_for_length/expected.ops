@@ -1,0 +1,17 @@
+OK
+
+== script uw_list_for_length_total
+  assign :s, 0
+  try_for_range :x_n, 0, 4
+    store_add :_uw0, :x_n, 3
+    troop_get_slot :x, trp_uwstore, :_uw0
+    val_add :s, :x
+  try_end
+  store_add :_uw1, :s, 4000
+  assign reg0, :_uw1
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_list_for_length_total features/list_for_length.uw:2 [assign:3 try_for_range:4 store_add:4 troop_get_slot:4 val_add:5 try_end:4 store_add:7 assign:7]

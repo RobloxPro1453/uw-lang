@@ -1,0 +1,31 @@
+OK
+
+== script_append game_start
+  assign $uw_main_total, 0
+  call_script script_uw_math_util_do_nothing, 1000
+  call_script script_uw_main_local_helper, 10000
+  assign :_uw3, reg0
+  assign $uw_main_total, :_uw3
+
+== script uw_math_util_double_plus
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_mul :_uw0, :a, 2000
+  val_div :_uw0, 1000
+  store_add :_uw1, :_uw0, :b
+  assign reg0, :_uw1
+
+== script uw_math_util_do_nothing
+  store_script_param :a, 1
+  assign :t, :a
+
+== script uw_main_local_helper
+  store_script_param :v, 1
+  call_script script_uw_math_util_double_plus, :v, 5000
+  assign :_uw2, reg0
+  assign reg0, :_uw2
+
+== script_origins
+  uw_math_util_double_plus features/math_util.uw:1 [store_script_param:1 store_script_param:1 store_mul:2 val_div:2 store_add:2 assign:2]
+  uw_math_util_do_nothing features/math_util.uw:4 [store_script_param:4 assign:5]
+  uw_main_local_helper features/main.uw:2 [store_script_param:2 call_script:3 assign:3 assign:3]

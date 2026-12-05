@@ -1,0 +1,80 @@
+OK
+
+== script_append game_start
+  assign $uw_a_hp, 50000
+  assign $uw_b_shown, 1
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    neg|is_presentation_active prsnt_uw_hud
+    start_presentation prsnt_uw_hud
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 20 ops per frame itself)
+  kind Continuous phase 0 ops 4
+
+== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+  on_load:
+    set_fixed_point_multiplier 1000
+    create_mesh_overlay $uw_hud_hp_bar_bg, mesh_white_plane
+    overlay_set_color $uw_hud_hp_bar_bg, 0
+    overlay_set_alpha $uw_hud_hp_bar_bg, 127
+    position_set_x pos1, 880
+    position_set_y pos1, 720
+    overlay_set_position $uw_hud_hp_bar_bg, pos1
+    position_set_x pos1, 5000
+    position_set_y pos1, 500
+    overlay_set_size $uw_hud_hp_bar_bg, pos1
+    create_mesh_overlay $uw_hud_hp_bar_fill, mesh_white_plane
+    overlay_set_color $uw_hud_hp_bar_fill, 4170573
+    overlay_set_alpha $uw_hud_hp_bar_fill, 255
+    position_set_x pos1, 880
+    position_set_y pos1, 720
+    overlay_set_position $uw_hud_hp_bar_fill, pos1
+    create_text_overlay $uw_hud_hello_text, "@Hello"
+    overlay_set_color $uw_hud_hello_text, 16777215
+    position_set_x pos1, 400
+    position_set_y pos1, 300
+    overlay_set_position $uw_hud_hello_text, pos1
+    presentation_set_duration 999999
+  on_run:
+    set_fixed_point_multiplier 1000
+    try_begin
+      store_mul :_uw0, $uw_a_hp, 5000
+      try_begin
+        neq 100000, 0
+        val_div :_uw0, 100000
+      else_try
+        assign :_uw0, 0
+      try_end
+      val_clamp :_uw0, 0, 5001
+      position_set_x pos1, :_uw0
+      position_set_y pos1, 500
+      overlay_set_size $uw_hud_hp_bar_fill, pos1
+    try_end
+    assign :_uw1, 0
+    try_begin
+      neq $uw_b_shown, 0
+      assign :_uw1, 1000
+    try_end
+    overlay_set_display $uw_hud_hello_text, :_uw1

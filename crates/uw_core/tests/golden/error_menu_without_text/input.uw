@@ -1,0 +1,4 @@
+menu m {
+  option x "X" {
+  }
+}

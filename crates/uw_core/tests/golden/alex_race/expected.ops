@@ -1,0 +1,282 @@
+OK
+
+== script_append game_start
+  assign $uw_race_racing, 0
+  assign $uw_race_next, 0
+  assign $uw_race_started, 0
+
+== script uw_race_add_time
+  store_script_param :t, 1
+  assign :placed, 0
+  assign :carry, :t
+  try_for_range :i_n, 0, 5
+    store_mul :i, :i_n, 1000
+    try_begin
+      eq :placed, 0
+      assign :_uw6, 0
+      try_begin
+        store_div :_uw0, :i, 1000
+        store_add :_uw1, :_uw0, 472
+        assign :_uw2, 0
+        try_begin
+          is_between :_uw0, 0, 5
+          troop_get_slot :_uw2, trp_uwstore, :_uw1
+        try_end
+        eq :_uw2, 0
+        assign :_uw6, 1
+      else_try
+        store_div :_uw3, :i, 1000
+        store_add :_uw4, :_uw3, 472
+        assign :_uw5, 0
+        try_begin
+          is_between :_uw3, 0, 5
+          troop_get_slot :_uw5, trp_uwstore, :_uw4
+        try_end
+        neg|ge :carry, :_uw5
+        assign :_uw6, 1
+      try_end
+      neg|eq :_uw6, 0
+      store_div :_uw7, :i, 1000
+      store_add :_uw8, :_uw7, 472
+      assign :_uw9, 0
+      try_begin
+        is_between :_uw7, 0, 5
+        troop_get_slot :_uw9, trp_uwstore, :_uw8
+      try_end
+      assign :old, :_uw9
+      store_div :_uw10, :i, 1000
+      store_add :_uw11, :_uw10, 472
+      try_begin
+        is_between :_uw10, 0, 5
+        assign :_uw12, :carry
+        troop_set_slot trp_uwstore, :_uw11, :_uw12
+      try_end
+      assign :carry, :old
+      try_begin
+        eq :carry, 0
+        assign :placed, 1000
+      try_end
+    try_end
+  try_end
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw57, mesh_white_plane
+  assign :p, :_uw57
+  init_position pos57
+  set_fixed_point_multiplier 1000
+  position_set_x pos57, :x1
+  position_set_y pos57, :y1
+  overlay_set_position :p, pos57
+  store_sub :_uw58, :x2, :x1
+  store_mul :_uw59, :_uw58, 50000
+  val_div :_uw59, 1000
+  store_sub :_uw60, :y2, :y1
+  store_mul :_uw61, :_uw60, 50000
+  val_div :_uw61, 1000
+  init_position pos58
+  set_fixed_point_multiplier 1000
+  position_set_x pos58, :_uw59
+  position_set_y pos58, :_uw61
+  overlay_set_size :p, pos58
+  assign reg0, :p
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    key_clicked key_numpad_4
+    get_player_agent_no :_uw13
+    agent_get_position pos53, :_uw13
+    try_for_range :k_n, 0, 3
+      store_mul :k, :k_n, 1000
+      position_move_y pos53, 3000
+      store_div :_uw14, :k, 1000
+      store_add :_uw15, :_uw14, 464
+      set_fixed_point_multiplier 1000
+      position_get_x :_uw16, pos53
+      try_begin
+        is_between :_uw14, 0, 3
+        assign :_uw17, :_uw16
+        troop_set_slot trp_uwstore, :_uw15, :_uw17
+      try_end
+      store_div :_uw18, :k, 1000
+      store_add :_uw19, :_uw18, 468
+      set_fixed_point_multiplier 1000
+      position_get_y :_uw20, pos53
+      try_begin
+        is_between :_uw18, 0, 3
+        assign :_uw21, :_uw20
+        troop_set_slot trp_uwstore, :_uw19, :_uw21
+      try_end
+      position_set_z_to_ground_level pos53
+      set_spawn_position pos53
+      spawn_scene_prop spr_headquarters_flag_swadian
+    try_end
+    assign $uw_race_racing, 1000
+    assign $uw_race_next, 0
+    assign :_uw22, $uw_clock_ms
+    assign $uw_race_started, :_uw22
+    str_store_string s27, "@Go! Pass the three flags in order."
+    display_message s27
+  try_end
+  try_begin
+    eq $uw_race_racing, 1000
+    get_player_agent_no :_uw23
+    agent_get_position pos54, :_uw23
+    set_fixed_point_multiplier 1000
+    position_get_x :_uw24, pos54
+    store_div :_uw25, $uw_race_next, 1000
+    store_add :_uw26, :_uw25, 464
+    assign :_uw27, 0
+    try_begin
+      is_between :_uw25, 0, 3
+      troop_get_slot :_uw27, trp_uwstore, :_uw26
+    try_end
+    store_sub :_uw28, :_uw24, :_uw27
+    assign :dx, :_uw28
+    set_fixed_point_multiplier 1000
+    position_get_y :_uw29, pos54
+    store_div :_uw30, $uw_race_next, 1000
+    store_add :_uw31, :_uw30, 468
+    assign :_uw32, 0
+    try_begin
+      is_between :_uw30, 0, 3
+      troop_get_slot :_uw32, trp_uwstore, :_uw31
+    try_end
+    store_sub :_uw33, :_uw29, :_uw32
+    assign :dy, :_uw33
+    try_begin
+      store_mul :_uw34, :dx, :dx
+      val_div :_uw34, 1000
+      store_mul :_uw35, :dy, :dy
+      val_div :_uw35, 1000
+      store_add :_uw36, :_uw34, :_uw35
+      neg|ge :_uw36, 9000
+      val_add $uw_race_next, 1000
+      try_begin
+        eq $uw_race_next, 3000
+        try_begin
+          assign :_uw37, $uw_clock_ms
+          store_sub :_uw38, :_uw37, $uw_race_started
+          assign :t, :_uw38
+          assign $uw_race_racing, 0
+          call_script script_uw_race_add_time, :t
+          store_div :_uw39, :t, 1000
+          assign reg52, :_uw39
+          str_store_string s28, "@Finished in {reg52} seconds!"
+          display_message s28
+        try_end
+      else_try
+        store_div :_uw40, $uw_race_next, 1000
+        assign reg53, :_uw40
+        str_store_string s29, "@Flag {reg53} of 3"
+        display_message s29
+      try_end
+    try_end
+  try_end
+  try_begin
+    key_clicked key_numpad_5
+    start_presentation prsnt_uw_race_ranking
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_race_ranking
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled race:29 Mission while …
+  kind Continuous phase 0 ops 36
+
+== scheduled race:45 Mission while …
+  kind Continuous phase 0 ops 55
+
+== scheduled race:80 Mission while …
+  kind Continuous phase 0 ops 4
+
+== presentation uw_race_ranking flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 350, 300, 650, 750
+    assign :_uw41, reg0
+    assign :bg, :_uw41
+    overlay_set_color :bg, 1053720
+    overlay_set_alpha :bg, 220
+    str_store_string s36, "@Best times"
+    create_text_overlay :_uw42, s36
+    assign :title, :_uw42
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 400
+    position_set_y pos55, 680
+    overlay_set_position :title, pos55
+    try_for_range :i_n, 0, 5
+      store_mul :i, :i_n, 1000
+      store_div :_uw43, :i, 1000
+      store_add :_uw44, :_uw43, 478
+      store_add :_uw45, :i, 1000
+      store_div :_uw46, :_uw45, 1000
+      assign reg54, :_uw46
+      store_div :_uw47, :i, 1000
+      store_add :_uw48, :_uw47, 472
+      assign :_uw49, 0
+      try_begin
+        is_between :_uw47, 0, 5
+        troop_get_slot :_uw49, trp_uwstore, :_uw48
+      try_end
+      store_div :_uw50, :_uw49, 1000
+      assign reg55, :_uw50
+      str_store_string s37, "@{reg54}.  {reg55} s"
+      create_text_overlay :_uw51, s37
+      try_begin
+        is_between :_uw43, 0, 5
+        assign :_uw52, :_uw51
+        troop_set_slot trp_uwstore, :_uw44, :_uw52
+      try_end
+      store_div :_uw53, :i, 1000
+      store_add :_uw54, :_uw53, 478
+      try_begin
+        is_between :_uw53, 0, 5
+        troop_get_slot :_uw_element, trp_uwstore, :_uw54
+        store_mul :_uw55, :i, 50
+        val_div :_uw55, 1000
+        store_sub :_uw56, 600, :_uw55
+        init_position pos56
+        set_fixed_point_multiplier 1000
+        position_set_x pos56, 400
+        position_set_y pos56, :_uw56
+        overlay_set_position :_uw_element, pos56
+      try_end
+    try_end
+  on_run:
+    (none)
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_race_add_time features/race.uw:13 [store_script_param:13 assign:15 assign:16 try_for_range:17 store_mul:17 try_begin:18 eq:18 assign:18 try_begin:18 store_div:18 store_add:18 assign:18 try_begin:18 is_between:18 troop_get_slot:18 try_end:18 eq:18 assign:18 else_try:18 store_div:18 store_add:18 assign:18 try_begin:18 is_between:18 troop_get_slot:18 try_end:18 ge:18 assign:18 try_end:18 eq:18 store_div:19 store_add:19 assign:19 try_begin:19 is_between:19 troop_get_slot:19 try_end:19 assign:19 store_div:20 store_add:20 try_begin:20 is_between:20 assign:20 troop_set_slot:20 try_end:20 assign:21 try_begin:22 eq:22 assign:23 try_end:22 try_end:18 try_end:17]
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

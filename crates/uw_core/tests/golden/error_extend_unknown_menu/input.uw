@@ -1,0 +1,4 @@
+extend menu.nowhere {
+  option x "X" {
+  }
+}

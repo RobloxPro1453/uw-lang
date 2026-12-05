@@ -1,0 +1,3 @@
+fn f() {
+  return sum a.hit_points for a in agent where a.is_alive
+}

@@ -1,0 +1,14 @@
+//== feature friend
+// features/friend.uw — the dialog exam: a lord whose relation with you is above 10 greets you as a friend instead
+// of the kit's own greeting, then the talk goes on at the kit's "Anything else?" (`lord_pretalk`; `lord_start` would add the lord's news comment).
+// No greeting word in the language: one dialog line in front of the kit's lines of `start`, the kit's troop
+// slots and the kit's global for the troop you talk to.
+fn is_lord(t: troop) {
+    return t.occupation == slto.kingdom_hero        // the kit's slot_troop_occupation
+}
+
+fn relation(t: troop) {
+    return t.player_relation                        // the kit's slot_troop_player_relation
+}
+
+talk start -> lord_pretalk "Ah, {player.name}, my friend! It is good to see you." when is_lord(global.g_talk_troop) == 1 and relation(global.g_talk_troop) > 10

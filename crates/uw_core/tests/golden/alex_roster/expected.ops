@@ -1,0 +1,127 @@
+OK
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw13, mesh_white_plane
+  assign :p, :_uw13
+  init_position pos56
+  set_fixed_point_multiplier 1000
+  position_set_x pos56, :x1
+  position_set_y pos56, :y1
+  overlay_set_position :p, pos56
+  store_sub :_uw14, :x2, :x1
+  store_mul :_uw15, :_uw14, 50000
+  val_div :_uw15, 1000
+  store_sub :_uw16, :y2, :y1
+  store_mul :_uw17, :_uw16, 50000
+  val_div :_uw17, 1000
+  init_position pos57
+  set_fixed_point_multiplier 1000
+  position_set_x pos57, :_uw15
+  position_set_y pos57, :_uw17
+  overlay_set_size :p, pos57
+  assign reg0, :p
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_r
+    start_presentation prsnt_uw_roster_roster
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_roster_roster
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled roster:36 Mission while …
+  kind Continuous phase 0 ops 4
+
+== presentation uw_roster_roster flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 300, 100, 700, 700
+    assign :_uw0, reg0
+    assign :bg, :_uw0
+    overlay_set_color :bg, 1972756
+    overlay_set_alpha :bg, 220
+    str_store_string s27, "@X"
+    create_button_overlay :_uw1, s27
+    assign $uw_roster_close, :_uw1
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 660
+    position_set_y pos53, 650
+    overlay_set_position $uw_roster_close, pos53
+    str_store_string s28, "@Your party"
+    create_text_overlay :_uw2, s28
+    assign :title, :_uw2
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 340
+    position_set_y pos54, 650
+    overlay_set_position :title, pos54
+    party_get_num_companion_stacks :_uw3, p_main_party
+    val_mul :_uw3, 1000
+    store_div :_uw4, :_uw3, 1000
+    try_for_range :i_n, 0, :_uw4
+      store_mul :i, :i_n, 1000
+      try_begin
+        neg|ge :i, 15000
+        store_div :_uw5, :i, 1000
+        party_stack_get_troop_id :_uw6, p_main_party, :_uw5
+        assign :t, :_uw6
+        store_div :_uw7, :i, 1000
+        party_stack_get_size :_uw8, p_main_party, :_uw7
+        val_mul :_uw8, 1000
+        assign :n, :_uw8
+        str_store_troop_name s29, :t
+        store_div :_uw9, :n, 1000
+        assign reg52, :_uw9
+        str_store_string s36, "@{s29}   x{reg52}"
+        create_text_overlay :_uw10, s36
+        assign :row, :_uw10
+        store_mul :_uw11, :i, 33
+        val_div :_uw11, 1000
+        store_sub :_uw12, 600, :_uw11
+        init_position pos55
+        set_fixed_point_multiplier 1000
+        position_set_x pos55, 340
+        position_set_y pos55, :_uw12
+        overlay_set_position :row, pos55
+      try_end
+    try_end
+  on_run:
+    (none)
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      eq :o, $uw_roster_close
+      presentation_set_duration 0
+    try_end
+
+== script_origins
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

@@ -1,0 +1,22 @@
+var shown: ui
+var keys: list[2]
+screen calc {
+    on load {
+        shown = ui.button("0")
+        shown.position = (0.5, 0.25)
+        keys[0] = shown
+    }
+    on event_state_change(o) {
+        if o == keys[0] {
+            shown.text = "hit"
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+fn open() {
+    calc.start()
+}

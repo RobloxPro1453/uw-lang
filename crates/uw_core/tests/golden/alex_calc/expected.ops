@@ -1,0 +1,299 @@
+OK
+
+== script_append game_start
+  assign $uw_calc_entry, 0
+  assign $uw_calc_acc, 0
+  assign $uw_calc_pending, 0
+
+== script uw_calc_make_key
+  store_script_param :k, 1
+  store_script_param :x, 2
+  store_script_param :y, 3
+  try_begin
+    neg|ge :k, 10000
+    try_begin
+      store_div :_uw0, :k, 1000
+      assign reg52, :_uw0
+      str_store_string s27, "@{reg52}"
+      create_button_overlay :_uw1, s27
+      assign $uw_calc_made, :_uw1
+    try_end
+  else_try
+    try_begin
+      eq :k, 10000
+      try_begin
+        str_store_string s28, "@+"
+        create_button_overlay :_uw2, s28
+        assign $uw_calc_made, :_uw2
+      try_end
+    else_try
+      try_begin
+        eq :k, 11000
+        try_begin
+          str_store_string s29, "@-"
+          create_button_overlay :_uw3, s29
+          assign $uw_calc_made, :_uw3
+        try_end
+      else_try
+        try_begin
+          eq :k, 12000
+          try_begin
+            str_store_string s36, "@*"
+            create_button_overlay :_uw4, s36
+            assign $uw_calc_made, :_uw4
+          try_end
+        else_try
+          try_begin
+            eq :k, 13000
+            try_begin
+              str_store_string s37, "@/"
+              create_button_overlay :_uw5, s37
+              assign $uw_calc_made, :_uw5
+            try_end
+          else_try
+            try_begin
+              eq :k, 14000
+              try_begin
+                str_store_string s27, "@="
+                create_button_overlay :_uw6, s27
+                assign $uw_calc_made, :_uw6
+              try_end
+            else_try
+              str_store_string s28, "@C"
+              create_button_overlay :_uw7, s28
+              assign $uw_calc_made, :_uw7
+            try_end
+          try_end
+        try_end
+      try_end
+    try_end
+  try_end
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position $uw_calc_made, pos53
+  store_div :_uw8, :k, 1000
+  store_add :_uw9, :_uw8, 464
+  try_begin
+    is_between :_uw8, 0, 16
+    assign :_uw10, $uw_calc_made
+    troop_set_slot trp_uwstore, :_uw9, :_uw10
+  try_end
+
+== script uw_calc_apply
+  try_begin
+    eq $uw_calc_pending, 0
+    try_begin
+      assign $uw_calc_acc, $uw_calc_entry
+    try_end
+  else_try
+    try_begin
+      eq $uw_calc_pending, 1000
+      try_begin
+        store_add :_uw11, $uw_calc_acc, $uw_calc_entry
+        assign $uw_calc_acc, :_uw11
+      try_end
+    else_try
+      try_begin
+        eq $uw_calc_pending, 2000
+        try_begin
+          store_sub :_uw12, $uw_calc_acc, $uw_calc_entry
+          assign $uw_calc_acc, :_uw12
+        try_end
+      else_try
+        try_begin
+          eq $uw_calc_pending, 3000
+          try_begin
+            store_mul :_uw13, $uw_calc_acc, $uw_calc_entry
+            val_div :_uw13, 1000
+            assign $uw_calc_acc, :_uw13
+          try_end
+        else_try
+          try_begin
+            neg|eq $uw_calc_entry, 0
+            store_mul :_uw14, $uw_calc_acc, 1000
+            val_div :_uw14, $uw_calc_entry
+            assign $uw_calc_acc, :_uw14
+          try_end
+        try_end
+      try_end
+    try_end
+  try_end
+
+== script uw_calc_press
+  store_script_param :k, 1
+  try_begin
+    neg|ge :k, 10000
+    try_begin
+      store_mul :_uw15, $uw_calc_entry, 10000
+      val_div :_uw15, 1000
+      store_add :_uw16, :_uw15, :k
+      assign $uw_calc_entry, :_uw16
+      store_div :_uw17, $uw_calc_entry, 1000
+      assign reg53, :_uw17
+      str_store_string s29, "@{reg53}"
+      overlay_set_text $uw_calc_display, s29
+    try_end
+  else_try
+    try_begin
+      eq :k, 15000
+      try_begin
+        assign $uw_calc_entry, 0
+        assign $uw_calc_acc, 0
+        assign $uw_calc_pending, 0
+        str_store_string s36, "@0"
+        overlay_set_text $uw_calc_display, s36
+      try_end
+    else_try
+      call_script script_uw_calc_apply
+      store_div :_uw18, $uw_calc_acc, 1000
+      assign reg54, :_uw18
+      str_store_string s37, "@{reg54}"
+      overlay_set_text $uw_calc_display, s37
+      assign $uw_calc_entry, 0
+      try_begin
+        eq :k, 14000
+        try_begin
+          assign $uw_calc_pending, 0
+        try_end
+      else_try
+        store_sub :_uw19, :k, 9000
+        assign $uw_calc_pending, :_uw19
+      try_end
+    try_end
+  try_end
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw33, mesh_white_plane
+  assign :p, :_uw33
+  init_position pos56
+  set_fixed_point_multiplier 1000
+  position_set_x pos56, :x1
+  position_set_y pos56, :y1
+  overlay_set_position :p, pos56
+  store_sub :_uw34, :x2, :x1
+  store_mul :_uw35, :_uw34, 50000
+  val_div :_uw35, 1000
+  store_sub :_uw36, :y2, :y1
+  store_mul :_uw37, :_uw36, 50000
+  val_div :_uw37, 1000
+  init_position pos57
+  set_fixed_point_multiplier 1000
+  position_set_x pos57, :_uw35
+  position_set_y pos57, :_uw37
+  overlay_set_size :p, pos57
+  assign reg0, :p
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_k
+    start_presentation prsnt_uw_calc_calc
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_calc_calc
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled calc:101 Mission while …
+  kind Continuous phase 0 ops 4
+
+== presentation uw_calc_calc flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 260, 200, 720, 700
+    assign :_uw20, reg0
+    assign :bg, :_uw20
+    overlay_set_color :bg, 1972756
+    overlay_set_alpha :bg, 220
+    str_store_string s27, "@X"
+    create_button_overlay :_uw21, s27
+    assign $uw_calc_close, :_uw21
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 680
+    position_set_y pos54, 650
+    overlay_set_position $uw_calc_close, pos54
+    str_store_string s28, "@0"
+    create_text_overlay :_uw22, s28
+    assign $uw_calc_display, :_uw22
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 450
+    position_set_y pos55, 620
+    overlay_set_position $uw_calc_display, pos55
+    try_for_range :row_n, 0, 4
+      store_mul :row, :row_n, 1000
+      try_for_range :col_n, 0, 4
+        store_mul :col, :col_n, 1000
+        store_mul :_uw23, :row, 4000
+        val_div :_uw23, 1000
+        store_add :_uw24, :_uw23, :col
+        assign :k, :_uw24
+        store_mul :_uw25, :col, 100
+        val_div :_uw25, 1000
+        store_add :_uw26, 300, :_uw25
+        store_mul :_uw27, :row, 80
+        val_div :_uw27, 1000
+        store_sub :_uw28, 500, :_uw27
+        call_script script_uw_calc_make_key, :k, :_uw26, :_uw28
+      try_end
+    try_end
+  on_run:
+    (none)
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      eq :o, $uw_calc_close
+      presentation_set_duration 0
+    try_end
+    try_for_range :k_n, 0, 16
+      store_mul :k, :k_n, 1000
+      try_begin
+        store_div :_uw29, :k, 1000
+        store_add :_uw30, :_uw29, 464
+        assign :_uw31, 0
+        try_begin
+          is_between :_uw29, 0, 16
+          troop_get_slot :_uw31, trp_uwstore, :_uw30
+        try_end
+        store_div :_uw32, :_uw31, 1000
+        eq :o, :_uw32
+        call_script script_uw_calc_press, :k
+      try_end
+    try_end
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_calc_make_key features/calc.uw:15 [store_script_param:15 store_script_param:15 store_script_param:15 try_begin:16 ge:16 try_begin:16 store_div:17 assign:17 str_store_string:17 create_button_overlay:17 assign:17 try_end:16 else_try:16 try_begin:18 eq:18 try_begin:18 str_store_string:19 create_button_overlay:19 assign:19 try_end:18 else_try:18 try_begin:20 eq:20 try_begin:20 str_store_string:21 create_button_overlay:21 assign:21 try_end:20 else_try:20 try_begin:22 eq:22 try_begin:22 str_store_string:23 create_button_overlay:23 assign:23 try_end:22 else_try:22 try_begin:24 eq:24 try_begin:24 str_store_string:25 create_button_overlay:25 assign:25 try_end:24 else_try:24 try_begin:26 eq:26 try_begin:26 str_store_string:27 create_button_overlay:27 assign:27 try_end:26 else_try:26 str_store_string:29 create_button_overlay:29 assign:29 try_end:26 try_end:24 try_end:22 try_end:20 try_end:18 try_end:16 init_position:31 set_fixed_point_multiplier:31 position_set_x:31 position_set_y:31 overlay_set_position:31 store_div:32 store_add:32 try_begin:32 is_between:32 assign:32 troop_set_slot:32 try_end:32]
+  uw_calc_apply features/calc.uw:34 [try_begin:35 eq:35 try_begin:35 assign:36 try_end:35 else_try:35 try_begin:37 eq:37 try_begin:37 store_add:38 assign:38 try_end:37 else_try:37 try_begin:39 eq:39 try_begin:39 store_sub:40 assign:40 try_end:39 else_try:39 try_begin:41 eq:41 try_begin:41 store_mul:42 val_div:42 assign:42 try_end:41 else_try:41 try_begin:43 eq:43 store_mul:44 val_div:44 assign:44 try_end:43 try_end:41 try_end:39 try_end:37 try_end:35]
+  uw_calc_press features/calc.uw:48 [store_script_param:48 try_begin:49 ge:49 try_begin:49 store_mul:50 val_div:50 store_add:50 assign:50 store_div:51 assign:51 str_store_string:51 overlay_set_text:51 try_end:49 else_try:49 try_begin:52 eq:52 try_begin:52 assign:53 assign:54 assign:55 str_store_string:56 overlay_set_text:56 try_end:52 else_try:52 call_script:58 store_div:59 assign:59 str_store_string:59 overlay_set_text:59 assign:60 try_begin:61 eq:61 try_begin:61 assign:62 try_end:61 else_try:61 store_sub:64 assign:64 try_end:61 try_end:52 try_end:49]
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]

@@ -1,0 +1,46 @@
+//== feature cinema
+// features/cinema.uw — the cinematic exam: press numpad 3 in a scene; the camera rises behind you and glides
+// forward for six seconds under a chapter title, then hands the view back.
+// No cinematic word in the language: the kit's camera and position words, a screen, the mission clock.
+var playing = 0
+var started = 0
+
+screen chapter {
+    on load {
+        let t = ui.text("Chapter I - The Road to Praven")
+        t.position = (0.33, 0.75)
+    }
+    on run {
+        if mission.time > started + 6 seconds {
+            presentation.duration = 0
+        }
+    }
+}
+
+while key.pressed(numpad_3) and playing == 0 {
+    let p = player.agent.position
+    pos.move_y(p, -800)                    // 8 m behind you (the kit counts centimetres)
+    pos.move_z(p, 400)                     // 4 m up
+    mission.cam_set_mode(1, 0, 0)          // the kit's camera mode 1: the script moves the camera
+    mission.cam_set_position(p)
+    pos.move_y(p, 1600)
+    mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
+    player.agent.no_dynamics = 1          // the kit's agent_set_no_dynamics: 1 freezes (Native's wedding scene)
+    started = mission.time
+    playing = 1
+}
+
+while playing == 1 and mission.time > started + 6 seconds {
+    mission.cam_set_mode(0, 500, 0)        // back to the normal camera in half a second
+    player.agent.no_dynamics = 0
+    playing = 0
+}
+
+// The chapter title on the HUD while the shot plays (the `chapter` screen above stays for the K-RENK retest).
+ui.text chapter_title {
+    label     = "Chapter I - The Road to Praven"
+    position  = top_center
+    color     = #FFFFFF
+    font_size = 150%
+    visible   = playing == 1
+}

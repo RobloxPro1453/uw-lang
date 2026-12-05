@@ -1,0 +1,7 @@
+fn living() {
+  let n = 0
+  for a in agent where a.is_alive {
+    n += a.hit_points
+  }
+  return n
+}

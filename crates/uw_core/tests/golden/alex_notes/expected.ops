@@ -1,0 +1,63 @@
+OK
+
+== script_append game_start
+  str_store_string s27, "@Notes"
+  troop_set_name trp_uwtext_notes_title, s27
+  str_clear s28
+  troop_set_name trp_uwtext_notes_log, s28
+  assign $uw_notes_presses, 0
+  str_store_troop_name s29, trp_player
+  str_store_string s36, "@Notes of {s29}"
+  troop_set_name trp_uwtext_notes_title, s36
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_numpad_2
+    val_add $uw_notes_presses, 1000
+    try_begin
+      str_store_troop_name s37, trp_uwtext_notes_log
+      str_is_empty s37
+      try_begin
+        str_store_string s27, "@first"
+        troop_set_name trp_uwtext_notes_log, s27
+      try_end
+    else_try
+      store_div :_uw0, $uw_notes_presses, 1000
+      assign reg52, :_uw0
+      str_store_string s28, "@, {reg52}"
+      str_store_troop_name s29, trp_uwtext_notes_log
+      str_store_string s36, "@{s29}{s28}"
+      troop_set_name trp_uwtext_notes_log, s36
+    try_end
+    str_store_troop_name s37, trp_uwtext_notes_title
+    str_store_troop_name s27, trp_uwtext_notes_log
+    str_store_string s28, "@{s37}: {s27}"
+    display_message s28
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled notes:11 Mission while …
+  kind Continuous phase 0 ops 23
+
+== appended
+  troops uwtext_notes_title
+  troops uwtext_notes_log

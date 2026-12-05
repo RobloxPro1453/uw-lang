@@ -1,0 +1,66 @@
+OK
+
+== script_append game_start
+  assign $uw_mill_mills, 0
+
+== script uw_mill_has_mill
+  store_script_param :v, 1
+  party_get_slot :_uw0, :v, 535
+  assign reg0, :_uw0
+
+== script uw_mill_build_mill
+  store_script_param :v, 1
+  assign :_uw1, 1000
+  party_set_slot :v, 535, :_uw1
+  val_add $uw_mill_mills, 1000
+  troop_remove_gold trp_player, 300
+
+== script uw_game_clock
+  store_current_hours :uw_now
+  try_begin
+    eq $uw_mill_every0, 0
+    store_add $uw_mill_every0, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_mill_every0
+    store_add $uw_mill_every0, :uw_now, 24
+    try_begin
+      gt $uw_mill_mills, 0
+      store_mul :_uw4, 20000, $uw_mill_mills
+      val_div :_uw4, 1000
+      store_div :_uw5, :_uw4, 1000
+      troop_add_gold trp_player, :_uw5
+      store_div :_uw6, $uw_mill_mills, 1000
+      assign reg52, :_uw6
+      store_mul :_uw7, 20000, $uw_mill_mills
+      val_div :_uw7, 1000
+      store_div :_uw8, :_uw7, 1000
+      assign reg53, :_uw8
+      str_store_string s28, "@Your {reg52} mill(s) paid {reg53} denars."
+      display_message s28
+    try_end
+  try_end
+
+== simple_trigger 0 (every 1)
+  call_script script_uw_game_clock
+
+== scheduled mill:25 Game every 1 days
+  kind Every { period: 24 } phase 0 ops 23
+
+== extend menu village
+  option uw_mill_build_mill "Build a mill here (300 denars)"
+    condition:
+      store_troop_gold :_uw2, trp_player
+      val_mul :_uw2, 1000
+      ge :_uw2, 300000
+      call_script script_uw_mill_has_mill, $current_town
+      assign :_uw3, reg0
+      eq :_uw3, 0
+    consequence:
+      call_script script_uw_mill_build_mill, $current_town
+      str_store_string s27, "@Your mill turns by the river. It will pay 20 denars a day."
+      display_message s27
+
+== script_origins
+  uw_mill_has_mill features/mill.uw:8 [store_script_param:8 party_get_slot:9 assign:9]
+  uw_mill_build_mill features/mill.uw:12 [store_script_param:12 assign:13 party_set_slot:13 val_add:14 troop_remove_gold:15]

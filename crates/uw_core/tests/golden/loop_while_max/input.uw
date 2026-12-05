@@ -1,0 +1,10 @@
+fn f() {
+  let n = 0
+  while n < 100 max 50 {
+    n += 1
+  }
+  while true {
+    n += 1
+  }
+  return n
+}

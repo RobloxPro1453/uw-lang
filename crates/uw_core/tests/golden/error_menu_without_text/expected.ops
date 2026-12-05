@@ -1,0 +1,2 @@
+ERRORS
+error_menu_without_text:1: a menu needs its text: `text = "You make camp."`

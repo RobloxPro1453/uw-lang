@@ -1,0 +1,4 @@
+var hits = 0
+on mission.agent_hit(a: agent) when a.is_alive {
+  hits += a.hit_points
+}

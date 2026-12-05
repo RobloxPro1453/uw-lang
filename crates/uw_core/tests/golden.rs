@@ -1,0 +1,336 @@
+//! Golden net of the core lowering (ROADMAP B0.1): every folder under `tests/golden/` holds an
+//! `input.uw` and the expected text of its lowering, `expected.ops` (every script, trigger, menu,
+//! dialog line, presentation, … with its operations, or the errors) and `expected.lock` (the
+//! `slots.lock` the build would write back).
+//!
+//! `input.uw` is one feature named after the case folder; lines `//== feature <name>` split it into
+//! several features (the text after each marker, up to the next one, is that feature's file). The
+//! atlas is the small inline one of `common/`, or, with a `kit_atlas` marker file, the stripped kit
+//! atlas in `tests/fixtures/` (no kit dump needed either way).
+//!
+//! Every case is also lowered twice: the two dumps must be byte-identical (U14 determinism).
+//!
+//! After a deliberate change to the lowering, `UW_BLESS=1 cargo test -p uw_core --test golden`
+//! rewrites the expected files from the current output. Blessing is not a way to make a test pass:
+//! always read the diff it wrote (`git diff crates/uw_core/tests/golden`).
+
+mod common;
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use uw_atlas::Atlas;
+use uw_core::lower::{lower, CoreData};
+use uw_core::{Arg, Lowered, MissionTarget, Op, TriggerWhen};
+
+const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
+const MARKER: &str = "//== feature ";
+
+fn bless() -> bool {
+    std::env::var_os("UW_BLESS").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+/// A CRLF checkout must not change the goldens.
+fn norm(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+fn cases() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(GOLDEN)
+        .expect("tests/golden exists")
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.is_dir())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// The case's features as (feature, text).
+fn sources(case: &Path) -> Vec<(String, String)> {
+    let name = case.file_name().unwrap().to_string_lossy().into_owned();
+    let text = norm(&fs::read_to_string(case.join("input.uw")).unwrap_or_else(|e| panic!("{name}/input.uw: {e}")));
+    if !text.lines().any(|line| line.starts_with(MARKER)) {
+        return vec![(name, text)];
+    }
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        if let Some(feature) = line.strip_prefix(MARKER) {
+            out.push((feature.trim().to_owned(), String::new()));
+        } else if let Some((_, body)) = out.last_mut() {
+            body.push_str(line);
+            body.push('\n');
+        } else {
+            assert!(line.trim().is_empty() || line.trim_start().starts_with("//"), "{name}: text before the first `{MARKER}` line");
+        }
+    }
+    out
+}
+
+/// The stripped kit atlas (names, ids, op codes and constants of Module System 1.171; no kit text) for
+/// cases with a `kit_atlas` marker file: real mod code such as the Alex features needs the whole kit
+/// vocabulary. Made from `target/uw-staging/atlas.json` by keeping each entry's index, name, id and dup.
+const KIT_ATLAS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json");
+
+/// Each atlas is read once for all cases.
+fn atlas_for(case: &Path) -> &'static Atlas {
+    static KIT: OnceLock<Atlas> = OnceLock::new();
+    static INLINE: OnceLock<Atlas> = OnceLock::new();
+    if case.join("kit_atlas").is_file() {
+        KIT.get_or_init(|| Atlas::from_path(KIT_ATLAS).unwrap_or_else(|e| panic!("{KIT_ATLAS}: {e}")))
+    } else {
+        INLINE.get_or_init(common::atlas)
+    }
+}
+
+fn lower_case(sources: &[(String, String)], atlas: &Atlas) -> Result<Lowered, Vec<String>> {
+    let mut files = Vec::new();
+    let mut errors = Vec::new();
+    for (feature, text) in sources {
+        match uw_core::parse(feature, &format!("features/{feature}.uw"), text) {
+            Ok(file) => files.push(file),
+            Err(errs) => errors.extend(errs.iter().map(|e| format!("parse {e}"))),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let data = CoreData::builtin().expect("the committed properties.toml is valid");
+    lower(&files, atlas, &data).map_err(|errs| errs.iter().map(|e| e.to_string()).collect())
+}
+
+fn arg(a: &Arg) -> String {
+    match a {
+        Arg::Int(n) => n.to_string(),
+        Arg::Local(name) | Arg::Global(name) => name.clone(), // already `:x` / `$x`
+        Arg::Reg(n) => format!("reg{n}"),
+        Arg::Name(name) => name.clone(),
+        Arg::Text(text) => format!("{text:?}"),
+    }
+}
+
+/// Operations one per line, indented like the Module System source (`try_*` blocks).
+fn ops(out: &mut String, indent: usize, list: &[Op]) {
+    if list.is_empty() {
+        let _ = writeln!(out, "{:indent$}(none)", "");
+        return;
+    }
+    let mut depth = 0usize;
+    for op in list {
+        if op.name == "try_end" || op.name == "else_try" {
+            depth = depth.saturating_sub(1);
+        }
+        let mut head = String::new();
+        if op.neg {
+            head.push_str("neg|");
+        }
+        if op.this_or_next {
+            head.push_str("this_or_next|");
+        }
+        head.push_str(&op.name);
+        let args: Vec<String> = op.args.iter().map(arg).collect();
+        let pad = indent + 2 * depth;
+        if args.is_empty() {
+            let _ = writeln!(out, "{:pad$}{head}", "");
+        } else {
+            let _ = writeln!(out, "{:pad$}{head} {}", "", args.join(", "));
+        }
+        if op.name.starts_with("try_") && op.name != "try_end" || op.name == "else_try" {
+            depth += 1;
+        }
+    }
+}
+
+fn section(out: &mut String, title: &str) {
+    let _ = writeln!(out, "\n== {title}");
+}
+
+/// The text dump of a lowering: stable, one operation per line.
+fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
+    let lowered = match result {
+        Ok(lowered) => lowered,
+        Err(errors) => {
+            let mut out = String::from("ERRORS\n");
+            for e in errors {
+                let _ = writeln!(out, "{e}");
+            }
+            return (out, String::new());
+        }
+    };
+    let mut out = String::from("OK\n");
+    for (name, list) in &lowered.script_appends {
+        section(&mut out, &format!("script_append {name}"));
+        ops(&mut out, 2, list);
+    }
+    for (name, list) in &lowered.menu_appends {
+        section(&mut out, &format!("menu_append {name}"));
+        ops(&mut out, 2, list);
+    }
+    for (name, list) in &lowered.scripts {
+        section(&mut out, &format!("script {name}"));
+        ops(&mut out, 2, list);
+    }
+    for (i, t) in lowered.mission_triggers.iter().enumerate() {
+        let when = match &t.when {
+            TriggerWhen::Interval(s) => format!("every {s}"),
+            TriggerWhen::Event(e) => format!("event {e}"),
+        };
+        let target = match &t.target {
+            MissionTarget::WithPlayer => "with_player".to_owned(),
+            MissionTarget::Named(names) => names.join(" "),
+        };
+        section(&mut out, &format!("mission_trigger {i} ({when}) -> {target}"));
+        out.push_str("  conditions:\n");
+        ops(&mut out, 4, &t.conditions);
+        out.push_str("  body:\n");
+        ops(&mut out, 4, &t.body);
+    }
+    for (i, t) in lowered.simple_triggers.iter().enumerate() {
+        section(&mut out, &format!("simple_trigger {i} (every {})", t.interval));
+        ops(&mut out, 2, &t.body);
+    }
+    for s in &lowered.schedule {
+        section(&mut out, &format!("scheduled {}:{} {:?} {}", s.file, s.line, s.clock, s.what));
+        let _ = writeln!(out, "  kind {:?} phase {} ops {}", s.kind, s.phase, s.ops);
+    }
+    for p in &lowered.presentations {
+        section(&mut out, &format!("presentation {} flags [{}] mesh {:?}", p.name, p.flags.join(", "), p.mesh));
+        out.push_str("  on_load:\n");
+        ops(&mut out, 4, &p.on_load);
+        out.push_str("  on_run:\n");
+        ops(&mut out, 4, &p.on_run);
+        for (event, list) in &p.others {
+            let _ = writeln!(out, "  {event}:");
+            ops(&mut out, 4, list);
+        }
+    }
+    for (table, id, body) in &lowered.overrides {
+        section(&mut out, &format!("override {table} {id}"));
+        match body {
+            Some(list) => ops(&mut out, 2, list),
+            None => out.push_str("  (emptied)\n"),
+        }
+    }
+    for m in &lowered.menus {
+        section(&mut out, &format!("menu {} {:?}", m.name, m.text));
+        out.push_str("  enter:\n");
+        ops(&mut out, 4, &m.enter);
+        for o in &m.options {
+            menu_option(&mut out, o);
+        }
+    }
+    for (menu, o) in &lowered.menu_options {
+        section(&mut out, &format!("extend menu {menu}"));
+        menu_option(&mut out, o);
+    }
+    for (i, d) in lowered.dialog_lines.iter().enumerate() {
+        section(
+            &mut out,
+            &format!("dialog {i} {} {} -> {} {:?} ({})", if d.player { "player" } else { "npc" }, d.from, d.to, d.text, d.origin),
+        );
+        out.push_str("  condition:\n");
+        ops(&mut out, 4, &d.condition);
+        out.push_str("  consequence:\n");
+        ops(&mut out, 4, &d.consequence);
+    }
+    for r in &lowered.new_records {
+        section(&mut out, &format!("new {} {} {} like {} ({})", r.kind, r.table, r.id, r.like, r.origin));
+        let _ = writeln!(out, "  {}", r.body);
+    }
+    for (prop, event, list) in &lowered.scene_prop_triggers {
+        section(&mut out, &format!("scene_prop {prop} {event}"));
+        ops(&mut out, 2, list);
+    }
+    if !lowered.appended.is_empty() {
+        section(&mut out, "appended");
+        for (table, id) in &lowered.appended {
+            let _ = writeln!(out, "  {table} {id}");
+        }
+    }
+    if !lowered.script_origins.is_empty() {
+        section(&mut out, "script_origins");
+        for o in &lowered.script_origins {
+            let lines: Vec<String> = o.ops.iter().map(|(file, line)| format!("{file}:{line}")).collect();
+            let _ = writeln!(out, "  {} {}:{} [{}]", o.script, o.file, o.line, lines.join(" "));
+        }
+    }
+    if !lowered.warnings.is_empty() {
+        section(&mut out, "warnings");
+        for w in &lowered.warnings {
+            let _ = writeln!(out, "  {w}");
+        }
+    }
+    (out, lowered.slot_lock.to_text())
+}
+
+fn menu_option(out: &mut String, o: &uw_core::MenuOpt) {
+    let _ = writeln!(out, "  option {} {:?}", o.id, o.text);
+    out.push_str("    condition:\n");
+    ops(out, 6, &o.condition);
+    out.push_str("    consequence:\n");
+    ops(out, 6, &o.consequence);
+}
+
+/// A short line diff: the first lines that differ, with their numbers.
+fn diff(expected: &str, actual: &str) -> String {
+    let e: Vec<&str> = expected.lines().collect();
+    let a: Vec<&str> = actual.lines().collect();
+    let mut out = String::new();
+    let mut shown = 0;
+    for i in 0..e.len().max(a.len()) {
+        let (x, y) = (e.get(i), a.get(i));
+        if x != y {
+            let _ = writeln!(out, "  line {}:\n    - {}\n    + {}", i + 1, x.unwrap_or(&"<end>"), y.unwrap_or(&"<end>"));
+            shown += 1;
+            if shown == 12 {
+                out.push_str("  … (more differences)\n");
+                break;
+            }
+        }
+    }
+    let _ = writeln!(out, "  ({} expected lines, {} actual lines)", e.len(), a.len());
+    out
+}
+
+#[test]
+fn golden_lowering() {
+    let cases = cases();
+    assert!(cases.len() >= 40, "the golden net needs at least 40 cases (ROADMAP B0.1), found {}", cases.len());
+    let mut failures = Vec::new();
+    for case in &cases {
+        let name = case.file_name().unwrap().to_string_lossy().into_owned();
+        let sources = sources(case);
+        let atlas = atlas_for(case);
+        let (ops_text, lock_text) = dump(&lower_case(&sources, atlas));
+        let (again_ops, again_lock) = dump(&lower_case(&sources, atlas));
+        if ops_text != again_ops || lock_text != again_lock {
+            failures.push(format!("{name}: lowering twice gives different output\n{}", diff(&ops_text, &again_ops)));
+            continue;
+        }
+        for (file, actual) in [("expected.ops", &ops_text), ("expected.lock", &lock_text)] {
+            let path = case.join(file);
+            if bless() {
+                fs::write(&path, actual).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+                continue;
+            }
+            let expected = match fs::read_to_string(&path) {
+                Ok(text) => norm(&text),
+                Err(_) => {
+                    failures.push(format!("{name}/{file} is missing (run with UW_BLESS=1)"));
+                    continue;
+                }
+            };
+            if &expected != actual {
+                failures.push(format!("{name}/{file} differs:\n{}", diff(&expected, actual)));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} golden cases failed (after a deliberate change: UW_BLESS=1 cargo test -p uw_core --test golden, then read the diff):\n\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
+}
