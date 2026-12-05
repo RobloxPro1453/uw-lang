@@ -1629,6 +1629,13 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         Ok(())
     }
 
+    /// [`Ctx::push`] of an operation made earlier, keeping the UW line it was made on.
+    fn push_at(&mut self, op: Op, line: u32) {
+        let now = std::mem::replace(&mut self.cur_line, line);
+        self.push(op);
+        self.cur_line = now;
+    }
+
     fn push(&mut self, op: Op) {
         match self.blocks.last_mut() {
             Some(block) => block.push(op),
@@ -4561,11 +4568,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     fn cond_or(&mut self, left: &Expr, right: &Expr, span: Span) -> Result<(), Error> {
         self.begin_block();
         let result = self.cond(left);
-        let mut left_ops = self.end_block();
+        let (mut left_ops, left_lines) = self.end_block_lines();
         result?;
         self.begin_block();
         let result = self.cond(right);
-        let right_ops = self.end_block();
+        let (right_ops, right_lines) = self.end_block_lines();
         result?;
         // `this_or_next|A` ORs A with the very next operation only: `this_or_next|A, B, C` is (A or B) and C. So the
         // two sides join only when the right side is a pure OR chain (conditions only, each but the last marked
@@ -4582,21 +4589,21 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if let Some(last) = left_ops.last_mut() {
                 last.this_or_next = true;
             }
-            for op in left_ops.into_iter().chain(right_ops) {
-                self.push(op);
+            for (op, line) in left_ops.into_iter().zip(left_lines.iter().copied().chain(std::iter::repeat(0))).chain(right_ops.into_iter().zip(right_lines.iter().copied().chain(std::iter::repeat(0)))) {
+                self.push_at(op, line);
             }
             return Ok(());
         }
         let flag = self.temp();
         self.emit("assign", vec![flag.clone(), Arg::Int(0)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
-        for op in left_ops {
-            self.push(op);
+        for (op, line) in left_ops.into_iter().zip(left_lines.iter().copied().chain(std::iter::repeat(0))) {
+            self.push_at(op, line);
         }
         self.emit("assign", vec![flag.clone(), Arg::Int(1)], span)?;
         self.emit("else_try", Vec::new(), span)?;
-        for op in right_ops {
-            self.push(op);
+        for (op, line) in right_ops.into_iter().zip(right_lines.iter().copied().chain(std::iter::repeat(0))) {
+            self.push_at(op, line);
         }
         self.emit("assign", vec![flag.clone(), Arg::Int(1)], span)?;
         self.emit("try_end", Vec::new(), span)?;
@@ -4607,15 +4614,16 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     fn cond_not(&mut self, inner: &Expr, span: Span) -> Result<(), Error> {
         self.begin_block();
         let result = self.cond(inner);
-        let mut ops = self.end_block();
+        let (mut ops, lines) = self.end_block_lines();
         result?;
         if let Some(mut last) = ops.pop() {
             if self.can_fail(&last) && ops.iter().all(|op| !self.can_fail(op)) {
                 last.neg = !last.neg;
-                for op in ops {
-                    self.push(op);
+                let last_line = lines.get(ops.len()).copied().unwrap_or(self.cur_line);
+                for (op, line) in ops.into_iter().zip(lines.iter().copied().chain(std::iter::repeat(0))) {
+                    self.push_at(op, line);
                 }
-                self.push(last);
+                self.push_at(last, last_line);
                 return Ok(());
             }
             ops.push(last);
@@ -4623,8 +4631,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let flag = self.temp();
         self.emit("assign", vec![flag.clone(), Arg::Int(0)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
-        for op in ops {
-            self.push(op);
+        for (op, line) in ops.into_iter().zip(lines.iter().copied().chain(std::iter::repeat(0))) {
+            self.push_at(op, line);
         }
         self.emit("assign", vec![flag.clone(), Arg::Int(1)], span)?;
         self.emit("try_end", Vec::new(), span)?;

@@ -4,16 +4,16 @@ error: in game: UNVERIFIED engine text, stack no 6 (party_stack_get_troop_id)
  --> features/probe.uw:9
   |
 9 |     picked = party.main_party.stack_get_troop_id(count + 5)
-   = help: the game wrote: At script: game_start. At script: uw_probe_out_of_list. SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5
-   = help: called through: game_start -> uw_probe_out_of_list
+   = help: the game wrote: SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5 At script: uw_probe_out_of_list. At script: game_start.
+   = help: scripts the game named: uw_probe_out_of_list, game_start
    = help: logged 2 times
 
 error: in game: UNVERIFIED engine text, script id 99999 (call_script)
  --> features/probe.uw:16
    |
 16 |     call.script(id)
-   = help: the game wrote: At script: game_start. At script: uw_probe_missing_script. SCRIPT ERROR ON OPCODE 1: UNVERIFIED engine text, script id 99999; LINE NO: 2
-   = help: called through: game_start -> uw_probe_missing_script
+   = help: the game wrote: SCRIPT ERROR ON OPCODE 1: UNVERIFIED engine text, script id 99999; LINE NO: 2 At script: uw_probe_missing_script. At script: game_start.
+   = help: scripts the game named: uw_probe_missing_script, game_start
 
 not from this mod's UW code (Native, the kit or another mod):
-  At script: restore_hitpoints. SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1
+  SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1 At script: restore_hitpoints.

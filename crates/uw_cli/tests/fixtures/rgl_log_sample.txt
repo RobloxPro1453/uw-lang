@@ -1,9 +1,14 @@
 UW TEST FIXTURE, NOT A REAL rgl_log.txt (ROADMAP A1.3/A1.4). Replace with the real log of examples/log_probe once
-the owner has run it (CHECKUP). The line layout ("At script: X. SCRIPT ERROR ON OPCODE N: ...; LINE NO: M:") is
-the one quoted from real logs in the open-source mods (docs/KNOWLEDGE.md > uw log); the engine's own words for
-these two errors and the LINE NO counting (0-based here) are NOT verified yet.
+the owner has run it (CHECKUP). The layout (an error line "SCRIPT ERROR ON OPCODE N: ...; LINE NO: M:", then
+an "At script" record naming the script on the next line) is the one quoted from real logs in the open-source mods (docs/KNOWLEDGE.md >
+rgl_log); the engine's own words for these two errors, the order of several "At script" records and the
+LINE NO counting (0-based here) are NOT verified yet.
 Loading module...
-At script: game_start. At script: uw_probe_out_of_list. SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5:
-At script: game_start. At script: uw_probe_missing_script. SCRIPT ERROR ON OPCODE 1: UNVERIFIED engine text, script id 99999; LINE NO: 2:
-At script: game_start. At script: uw_probe_out_of_list. SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5:
-At script: restore_hitpoints. SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1:
+SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5:
+At script: uw_probe_out_of_list. At script: game_start.
+SCRIPT ERROR ON OPCODE 1: UNVERIFIED engine text, script id 99999; LINE NO: 2:
+At script: uw_probe_missing_script. At script: game_start.
+SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5:
+At script: uw_probe_out_of_list. At script: game_start.
+SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1:
+At script: restore_hitpoints.

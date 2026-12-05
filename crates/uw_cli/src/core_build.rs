@@ -657,18 +657,19 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
     }
     print!("{}", time::report(&lowered));
-    let map_path = sourcemap_path(&dir, &name);
-    if let Some(parent) = map_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    }
-    fs::write(&map_path, sourcemap_json(&name, &lowered, &atlas)).map_err(|e| format!("{}: {e}", map_path.display()))?;
 
     let schemas = match crate::roundtrip::find_schemas_from(&dir) {
         Some(found) => crate::roundtrip::load_schemas(&found)?,
         None => crate::embedded_meta::load_builtin_schemas()?,
     };
     let checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
-    build::build_checked(&dir, &checked, opts)
+    build::build_checked(&dir, &checked, opts)?;
+    // Only a finished build replaces the source map: `uw log` must read the map of the mod the game runs.
+    let map_path = sourcemap_path(&dir, &name);
+    if let Some(parent) = map_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    fs::write(&map_path, sourcemap_json(&name, &lowered, &atlas)).map_err(|e| format!("{}: {e}", map_path.display()))
 }
 
 #[cfg(test)]

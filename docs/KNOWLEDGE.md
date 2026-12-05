@@ -28,8 +28,9 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **`rgl_log.txt` betik hatası biçimi (`uw log`, 2026-12-05; [KORPUS], oyunda DOĞRULANMADI):** açık kaynak modların kendi notlarında
   alıntılanan gerçek kayıt satırları: `At script: equip_best_melee_weapon. SCRIPT ERROR ON OPCODE 23: Invalid Script Parameter ID: 2; LINE NO: 2:`
   ve `At script: restore_hitpoints. … SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1:` (`warband-opensource-mods`
-  07-brytenwalda `module_mission_templates.py:1225`, `module_scripts.py:55530`). Betik adı `script_` öneki olmadan yazılır; iç içe çağrıda
-  birden çok `At script:` dizilir (sırası doğrulanmadı; `uw log` sonuncuyu hatanın betiği sayar). `LINE NO` betikteki işlem sırasıdır ama
+  07-brytenwalda `module_mission_templates.py:1225`, `module_scripts.py:55530`). Betik adı `script_` öneki olmadan yazılır. Brytenwalda notu `At script:` kaydının hata satırının
+  **ardından** geldiğini gösteriyor (ilk hatanın önünde kayıt yok); `uw log` bir hatadan sonraki kayıtları o hataya bağlar. İç içe
+  çağrıda birden çok `At script:` dizilir (sırası doğrulanmadı; `uw log` hepsini dener, opcode'u tutan betiği alır). `LINE NO` betikteki işlem sırasıdır ama
   0'dan mı 1'den mi saydığı kanıtlarda çelişiyor (restore_hitpoints → 0'dan, equip_best_melee_weapon → 1'den); `uw log` iki yeri de dener,
   yalnız opcode'u tutanı alır. `rgl_log.txt` Warband klasöründe, her açılışta yeniden yazılır varsayılıyor (doğrulanmadı). Kanıt: A1.4 `log_probe` (CHECKUP).
 
