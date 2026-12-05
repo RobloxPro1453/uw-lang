@@ -15,7 +15,7 @@ OK
   assign :_uw_loop1_end, 10000
   try_for_range :_uw_loop1_n, 0, :_uw_loop1_end
     try_begin
-      neq 1, 0
+      neq 1000, 0
     else_try
       assign :_uw_loop1_end, 0
     try_end

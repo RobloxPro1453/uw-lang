@@ -2,7 +2,7 @@ OK
 
 == script_append game_start
   assign $uw_a_hp, 50000
-  assign $uw_b_shown, 1
+  assign $uw_b_shown, 1000
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer

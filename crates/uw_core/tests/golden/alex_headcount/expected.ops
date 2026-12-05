@@ -154,3 +154,7 @@ OK
       gt :_uw6, :_uw7
       presentation_set_duration 0
     try_end
+
+== warnings
+  cinema:19: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error
+  cinema:32: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error

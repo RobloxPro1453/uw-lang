@@ -185,3 +185,6 @@ OK
 == script_origins
   uw_story_show features/story.uw:11 [str_store_troop_name:12 str_store_string:12 overlay_set_text:12 try_begin:13 eq:13 try_begin:13 str_store_string:14 overlay_set_text:14 str_store_string:15 overlay_set_text:15 str_store_string:16 overlay_set_text:16 try_end:13 else_try:13 try_begin:17 eq:17 try_begin:17 str_store_string:18 overlay_set_text:18 str_store_string:19 overlay_set_text:19 str_store_string:20 overlay_set_text:20 try_end:17 else_try:17 str_store_string:22 overlay_set_text:22 str_store_string:23 overlay_set_text:23 str_store_string:24 overlay_set_text:24 try_end:17 try_end:13]
   uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
+
+== warnings
+  story:67: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error
