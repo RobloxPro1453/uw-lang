@@ -31,10 +31,10 @@ OK
       store_div :_uw5, :_uw4, 1000
       troop_add_gold trp_player, :_uw5
       store_div :_uw6, $uw_mill_mills, 1000
-      assign reg52, :_uw6
       store_mul :_uw7, 20000, $uw_mill_mills
       val_div :_uw7, 1000
       store_div :_uw8, :_uw7, 1000
+      assign reg52, :_uw6
       assign reg53, :_uw8
       str_store_string s28, "@Your {reg52} mill(s) paid {reg53} denars."
       display_message s28

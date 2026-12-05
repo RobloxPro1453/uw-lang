@@ -74,15 +74,15 @@ fn typed_parameters_number_and_bool_are_values_not_objects() {
     let lowered = lower_ok(&[("a", "var v = 0\nfn g(n: number, ok: bool) {\n  if ok {\n    v = n\n  }\n}\nfn f() {\n  g(2, true)\n}\n")]);
     let args = call_args(script(&lowered, "_f"), "script_uw_a_g");
     assert_eq!(args, vec![Arg::Int(2_000), Arg::Int(1_000)]);
-    let err = lower_err(&[("a", "fn g(s: text) {\n  let x = 1\n}\n")]);
-    assert!(err.contains("text parameter waits"), "{err}");
+    lower_ok(&[("a", "fn g(s: text) {\n  let x = 1\n}\n")]);
+    // a text parameter travels in a string register (DIL_V1 B2.1, tests/text_temp.rs)
 }
 
 #[test]
 fn arrow_return_types_number_and_object() {
     lower_ok(&[("a", "fn twice(n: number) -> number {\n  return n * 2\n}\nvar v = 0\nfn f() {\n  v = twice(3)\n}\n")]);
     let err = lower_err(&[("a", "fn t() -> text {\n  return 1\n}\n")]);
-    assert!(err.contains("cannot give back a text"), "{err}");
+    assert!(err.contains("write it inside one"), "{err}");
 }
 
 #[test]
@@ -362,7 +362,7 @@ fn a_named_after_in_an_inline_body_is_refused() {
 #[test]
 fn an_inline_text_parameter_is_refused_like_a_plain_ones() {
     let err = lower_err(&[("a", "inline fn f(x: text) {\n  let y = 1\n}\n")]);
-    assert!(err.contains("text parameter waits"), "{err}");
+    assert!(err.contains("inline fn` cannot take a text"), "{err}");
 }
 
 #[test]

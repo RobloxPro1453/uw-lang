@@ -99,8 +99,8 @@ OK
   on_load:
     set_fixed_point_multiplier 1000
     store_div :_uw0, $uw_headcount_friends, 1000
-    assign reg52, :_uw0
     store_div :_uw1, $uw_headcount_foes, 1000
+    assign reg52, :_uw0
     assign reg53, :_uw1
     create_text_overlay $uw_hud_headcount_text, "@Friends: {reg52}   Foes: {reg53}"
     overlay_set_color $uw_hud_headcount_text, 15260064
@@ -125,8 +125,8 @@ OK
     try_end
     overlay_set_display $uw_hud_headcount_text, :_uw2
     store_div :_uw3, $uw_headcount_friends, 1000
-    assign reg54, :_uw3
     store_div :_uw4, $uw_headcount_foes, 1000
+    assign reg54, :_uw3
     assign reg55, :_uw4
     overlay_set_text $uw_hud_headcount_text, "@Friends: {reg54}   Foes: {reg55}"
     assign :_uw14, 0

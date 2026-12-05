@@ -25,7 +25,12 @@ impl Ctx<'_> {
                     Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span } => {
                         if *inline {
                             for kind in param_kinds.iter().flatten() {
-                                if let Some(message) = self.param_type_problem(&kind.text) {
+                                let problem = if kind.text == "text" {
+                                    Some("an `inline fn` cannot take a text yet: make it a plain `fn`".to_owned())
+                                } else {
+                                    self.param_type_problem(&kind.text)
+                                };
+                                if let Some(message) = problem {
                                     errors.push(Error {
                                         file: file.feature.clone(),
                                         line: kind.span.line,
@@ -70,6 +75,9 @@ impl Ctx<'_> {
                                 "number" => {}
                                 "bool" => {
                                     self.bool_fns.insert(key);
+                                }
+                                "text" if !*inline => {
+                                    self.text_fns.insert(key);
                                 }
                                 "text" | "pos" => errors.push(Error {
                                     file: file.feature.clone(),
@@ -120,6 +128,7 @@ impl Ctx<'_> {
                                     .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
                                     .collect(),
                                 positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
+                                texts: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "text")).collect(),
                             },
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {

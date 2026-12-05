@@ -401,7 +401,18 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         }
         // `str_store_troop_name(<string_register>, <troop_id>)` → a value: `text.store_troop_name(troop.player)`
         // is a text (the register is the compiler's, CORE-v0 §4). Operations that change a register in place
-        // (`str_clear`, `str_encode_url`) or test one (`str_is_empty`) have no use while registers never show.
+        // (`str_clear`, `str_encode_url`) or test one (`str_is_empty`) take a `let` text (B2.5):
+        // `text.encode_url(t)`, `if text.is_empty(t)`.
+        ("text", [register]) if native.starts_with("str_") && base_param(register).starts_with("str") => {
+            let clean = clean_params(&[register])?;
+            prop.path = action_path(&op.easy, &clean);
+            let steps = vec![Step { op: native.to_owned(), args: vec![format!("{{{}}}", clean[0])] }];
+            if native.starts_with("str_is_") {
+                prop.cond = steps;
+            } else {
+                prop.run = steps;
+            }
+        }
         ("text", [register, rest @ ..]) if native.starts_with("str_store_") && base_param(register).starts_with("str") => {
             let clean = clean_params(rest)?;
             prop.unit = Some("text".to_owned());

@@ -76,35 +76,35 @@ OK
 == script uw_sort_show
   troop_get_slot :_uw27, trp_uwstore, 464
   store_div :_uw28, :_uw27, 1000
-  assign reg52, :_uw28
   troop_get_slot :_uw29, trp_uwstore, 465
   store_div :_uw30, :_uw29, 1000
-  assign reg53, :_uw30
   troop_get_slot :_uw31, trp_uwstore, 466
   store_div :_uw32, :_uw31, 1000
-  assign reg54, :_uw32
   troop_get_slot :_uw33, trp_uwstore, 467
   store_div :_uw34, :_uw33, 1000
-  assign reg55, :_uw34
   troop_get_slot :_uw35, trp_uwstore, 468
   store_div :_uw36, :_uw35, 1000
+  assign reg52, :_uw28
+  assign reg53, :_uw30
+  assign reg54, :_uw32
+  assign reg55, :_uw34
   assign reg56, :_uw36
   str_store_string s27, "@{reg52} {reg53} {reg54} {reg55} {reg56}"
   display_message s27
   troop_get_slot :_uw37, trp_uwstore, 469
   store_div :_uw38, :_uw37, 1000
-  assign reg57, :_uw38
   troop_get_slot :_uw39, trp_uwstore, 470
   store_div :_uw40, :_uw39, 1000
-  assign reg58, :_uw40
   troop_get_slot :_uw41, trp_uwstore, 471
   store_div :_uw42, :_uw41, 1000
-  assign reg59, :_uw42
   troop_get_slot :_uw43, trp_uwstore, 472
   store_div :_uw44, :_uw43, 1000
-  assign reg52, :_uw44
   troop_get_slot :_uw45, trp_uwstore, 473
   store_div :_uw46, :_uw45, 1000
+  assign reg57, :_uw38
+  assign reg58, :_uw40
+  assign reg59, :_uw42
+  assign reg52, :_uw44
   assign reg53, :_uw46
   str_store_string s28, "@   ... {reg57} {reg58} {reg59} {reg52} {reg53}"
   display_message s28
@@ -151,7 +151,7 @@ OK
 == script_origins
   uw_sort_fill features/sort.uw:5 [try_for_range:6 store_mul:6 store_div:7 store_add:7 store_random_in_range:7 val_mul:7 try_begin:7 is_between:7 assign:7 troop_set_slot:7 try_end:7 try_end:6]
   uw_sort_sort features/sort.uw:11 [try_for_range:12 store_mul:12 store_sub:13 store_div:13 try_for_range:13 store_mul:13 try_begin:14 store_div:14 store_add:14 assign:14 try_begin:14 is_between:14 troop_get_slot:14 try_end:14 store_add:14 store_div:14 store_add:14 assign:14 try_begin:14 is_between:14 troop_get_slot:14 try_end:14 gt:14 store_div:15 store_add:15 assign:15 try_begin:15 is_between:15 troop_get_slot:15 try_end:15 assign:15 store_div:16 store_add:16 store_add:16 store_div:16 store_add:16 assign:16 try_begin:16 is_between:16 troop_get_slot:16 try_end:16 try_begin:16 is_between:16 assign:16 troop_set_slot:16 try_end:16 store_add:17 store_div:17 store_add:17 try_begin:17 is_between:17 assign:17 troop_set_slot:17 try_end:17 try_end:14 try_end:13 try_end:12]
-  uw_sort_show features/sort.uw:23 [troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 troop_get_slot:24 store_div:24 assign:24 str_store_string:24 display_message:24 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 troop_get_slot:25 store_div:25 assign:25 str_store_string:25 display_message:25]
+  uw_sort_show features/sort.uw:23 [troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 troop_get_slot:24 store_div:24 assign:24 assign:24 assign:24 assign:24 assign:24 str_store_string:24 display_message:24 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 troop_get_slot:25 store_div:25 assign:25 assign:25 assign:25 assign:25 assign:25 str_store_string:25 display_message:25]
 
 == warnings
   sort:28: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error

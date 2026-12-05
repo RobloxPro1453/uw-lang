@@ -109,15 +109,12 @@ impl Ctx<'_> {
     /// Why a parameter type is not accepted, if it is not: `number`, `bool`, a kind, `list`, `list of <kind>`.
     pub(super) fn param_type_problem(&self, kind: &str) -> Option<String> {
         match kind {
-            "number" | "bool" | "list" => None,
+            "number" | "bool" | "list" | "text" => None,
             list if list.starts_with("list:") => {
                 let of = &list["list:".len()..];
                 (!self.is_kind(of)).then(|| format!("'{of}' is not a kind of object for `list of …` (agent, troop, …)"))
             }
             "pos" => None,
-            "text" => Some(format!(
-                "a {kind} parameter waits for DIL_V1 B2.1/B2.6: pass a number and build the {kind} inside"
-            )),
             _ if self.is_kind(kind) => None,
             _ => Some(format!("'{kind}' is not a type (number, bool, agent, troop, party, item, …)")),
         }
@@ -233,12 +230,33 @@ impl Ctx<'_> {
         let args = self.ordered_args(parts, arity, call)?;
         let lists = self.fn_lists(parts);
         let positions = self.fn_positions(parts);
+        let texts = self.fn_texts(parts);
         let mut call_args = Vec::with_capacity(1 + args.len());
         call_args.push(Arg::Name(script.to_owned()));
+        // text arguments: worked out first (pinned), moved into the parameter registers just before the call
+        let pins = self.str_pins.len();
+        let mut moves: Vec<(String, String)> = Vec::new();
+        let mut calls_after_text: Option<usize> = None;
+        let result = (|| {
         for (index, arg) in args.iter().enumerate() {
             if positions.get(index).copied().unwrap_or(false) {
                 let name = self.fn_param_name(parts, index);
                 call_args.extend(self.pos_arg(arg, &name)?);
+                continue;
+            }
+            if texts.get(index).copied().unwrap_or(false) {
+                let value = self.expr(arg)?;
+                if !is_text_arg(&value) {
+                    return Err(self.error(
+                        arg.span(),
+                        &format!("'{}' takes a text here: write it in quotes (`\"{{n}}\"` shows a number)", parts.join(".")),
+                    ));
+                }
+                let Arg::Name(reg) = self.text_reg(value, arg.span())? else { unreachable!("text_reg gives a register") };
+                self.str_pins.push(reg.clone());
+                let dst = self.text_param_reg(moves.len());
+                moves.push((reg, dst));
+                calls_after_text.get_or_insert(self.text_clobbers);
                 continue;
             }
             if let Some(list_kind) = lists.get(index).cloned().flatten() {
@@ -266,6 +284,19 @@ impl Ctx<'_> {
             }
             call_args.push(value);
         }
+        if calls_after_text.is_some_and(|calls| calls != self.text_clobbers) {
+            return Err(self.error(
+                span,
+                &format!(
+                    "an argument of '{}' calls a function after a text argument, and the call reuses the string                      registers; work that argument out into a `let` before the call",
+                    parts.join(".")
+                ),
+            ));
+        }
+        self.move_text_args(std::mem::take(&mut moves), span)
+        })();
+        self.str_pins.truncate(pins);
+        result?;
         // the function called may write the shared position registers: keep the caller's live ones
         let saved = self.save_positions(span)?;
         self.emit("call_script", call_args, span)?;

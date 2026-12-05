@@ -250,7 +250,6 @@ OK
       store_add :_uw48, :_uw47, 478
       store_add :_uw49, :i, 1000
       store_div :_uw50, :_uw49, 1000
-      assign reg54, :_uw50
       store_div :_uw51, :i, 1000
       store_add :_uw52, :_uw51, 472
       assign :_uw53, 0
@@ -259,6 +258,7 @@ OK
         troop_get_slot :_uw53, trp_uwstore, :_uw52
       try_end
       store_div :_uw54, :_uw53, 1000
+      assign reg54, :_uw50
       assign reg55, :_uw54
       str_store_string s37, "@{reg54}.  {reg55} s"
       create_text_overlay :_uw55, s37

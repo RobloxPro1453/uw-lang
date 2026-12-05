@@ -87,8 +87,8 @@ OK
     assign :left, 0
   try_end
   store_div :_uw7, :damage, 1000
-  assign reg54, :_uw7
   store_div :_uw8, :left, 1000
+  assign reg54, :_uw7
   assign reg55, :_uw8
   str_store_string s29, "@Tree hit for {reg54}: {reg55} hit points left."
   display_message s29

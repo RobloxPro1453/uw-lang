@@ -213,7 +213,7 @@ impl Ctx<'_> {
             // a string reads a register (`troop_set_face_keys` reads nothing else in Native).
             Some("text") => match value {
                 Arg::Text(text) => {
-                    let reg = self.str_reg();
+                    let reg = self.str_reg(span)?;
                     self.emit("str_store_string", vec![reg.clone(), Arg::Text(text)], span)?;
                     Ok(reg)
                 }

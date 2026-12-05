@@ -139,6 +139,12 @@ impl<'a> Ctx<'a> {
     /// The kind of object an expression gives, when the compiler knows it: a kit thing (`party.town_6`) or a
     /// local that holds an object.
     pub(super) fn expr_kind(&self, e: &Expr) -> Option<String> {
+        if let Expr::Path(path) = e {
+            // a `let` text is a value, not an object
+            if path.parts.len() == 1 && self.local_kind(&path.parts[0].text).as_deref() == Some(TEXT_KIND) {
+                return None;
+            }
+        }
         let path = match e {
             Expr::Path(path) => path,
             Expr::Call(call) => return self.call_kind(call),

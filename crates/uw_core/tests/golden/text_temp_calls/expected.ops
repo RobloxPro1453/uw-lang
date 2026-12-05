@@ -1,0 +1,42 @@
+OK
+
+== script_append game_start
+  assign $uw_text_temp_calls_gold, 5000
+
+== script uw_text_temp_calls_greet
+  store_script_param :times, 1
+  store_div :_uw0, :times, 1000
+  assign reg52, :_uw0
+  str_store_string s37, "@Hello {s37} x{reg52}"
+
+== script uw_text_temp_calls_both
+  str_store_string s27, "@{s37} / {s36}"
+  display_message s27
+
+== script uw_text_temp_calls_flip
+  str_store_string_reg s28, s36
+  str_store_string_reg s36, s37
+  str_store_string_reg s37, s28
+  call_script script_uw_text_temp_calls_both
+
+== script uw_text_temp_calls_show
+  store_div :_uw1, $uw_text_temp_calls_gold, 1000
+  assign reg53, :_uw1
+  str_store_string s29, "@Gold {reg53}"
+  str_store_string s29, "@{s29}!"
+  display_message s29
+  str_store_troop_name s36, trp_player
+  str_store_string s37, "@{s36}"
+  call_script script_uw_text_temp_calls_greet, 2000
+  display_message s37
+  str_store_string s27, "@left"
+  str_store_string s28, "@right"
+  str_store_string_reg s37, s27
+  str_store_string_reg s36, s28
+  call_script script_uw_text_temp_calls_flip
+
+== script_origins
+  uw_text_temp_calls_greet features/text_temp_calls.uw:4 [store_script_param:4 store_div:5 assign:5 str_store_string:5]
+  uw_text_temp_calls_both features/text_temp_calls.uw:8 [str_store_string:9 display_message:9]
+  uw_text_temp_calls_flip features/text_temp_calls.uw:12 [str_store_string_reg:13 str_store_string_reg:13 str_store_string_reg:13 call_script:13]
+  uw_text_temp_calls_show features/text_temp_calls.uw:16 [store_div:17 assign:17 str_store_string:17 str_store_string:18 display_message:19 str_store_troop_name:20 str_store_string:20 call_script:20 display_message:21 str_store_string:22 str_store_string:22 str_store_string_reg:22 str_store_string_reg:22 call_script:22]

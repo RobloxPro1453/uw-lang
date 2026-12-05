@@ -40,6 +40,7 @@ pub fn atlas() -> Atlas {
         "troop_raise_attribute", "jump_to_menu",
         // text values (D5)
         "str_store_troop_name", "str_store_party_name", "str_store_date", "party_set_name", "str_clear",
+        "str_store_string_reg", "str_encode_url",
         // a reader and a writer sharing one word (K-SİMGE)
         "party_set_icon",
         // kit operations with several results (tuples, B2.7)
