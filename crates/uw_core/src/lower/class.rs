@@ -229,7 +229,10 @@ impl Ctx<'_> {
         }
         let info = self.classes[class].clone();
         let bases = info.fields[index].pos.expect("a pos field");
-        let object = self.expr(&Expr::Path(object.clone()))?;
+        // the row is copied first: working out the value (a `-> pos` call) may change the variable holding it
+        let held = self.expr(&Expr::Path(object.clone()))?;
+        let object = self.temp();
+        self.emit("assign", vec![object.clone(), held], span)?;
         let pos = self.position_value(value, span)?;
         let numbers = [self.temp(), self.temp(), self.temp(), self.temp()];
         self.pos_to_numbers(pos, &numbers, span)?;

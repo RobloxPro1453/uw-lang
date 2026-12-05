@@ -39,72 +39,73 @@ OK
     val_add :_uw10, 1000
     troop_set_slot trp_uwstore, :_uw9, :_uw10
   try_end
+  assign :_uw11, :s
   init_position pos54
   set_fixed_point_multiplier 1000
   position_set_x pos54, 10000
   position_set_y pos54, 20000
   set_fixed_point_multiplier 1000
-  position_get_x :_uw11, pos54
-  position_get_y :_uw12, pos54
-  position_get_z :_uw13, pos54
-  position_get_rotation_around_z :_uw14, pos54
+  position_get_x :_uw12, pos54
+  position_get_y :_uw13, pos54
+  position_get_z :_uw14, pos54
+  position_get_rotation_around_z :_uw15, pos54
   try_begin
-    is_between :s, 0, 4
-    store_add :_uw15, :s, 464
-    troop_set_slot trp_uwstore, :_uw15, :_uw11
-    store_add :_uw15, :s, 469
-    troop_set_slot trp_uwstore, :_uw15, :_uw12
-    store_add :_uw15, :s, 474
-    troop_set_slot trp_uwstore, :_uw15, :_uw13
-    store_add :_uw15, :s, 479
-    troop_set_slot trp_uwstore, :_uw15, :_uw14
+    is_between :_uw11, 0, 4
+    store_add :_uw16, :_uw11, 464
+    troop_set_slot trp_uwstore, :_uw16, :_uw12
+    store_add :_uw16, :_uw11, 469
+    troop_set_slot trp_uwstore, :_uw16, :_uw13
+    store_add :_uw16, :_uw11, 474
+    troop_set_slot trp_uwstore, :_uw16, :_uw14
+    store_add :_uw16, :_uw11, 479
+    troop_set_slot trp_uwstore, :_uw16, :_uw15
   try_end
-  assign :_uw17, 0
+  assign :_uw18, 0
   try_begin
     is_between :s, 0, 4
-    store_add :_uw16, :s, 464
-    troop_get_slot :_uw17, trp_uwstore, :_uw16
+    store_add :_uw17, :s, 464
+    troop_get_slot :_uw18, trp_uwstore, :_uw17
   try_end
-  assign :_uw19, 0
+  assign :_uw20, 0
   try_begin
     is_between :s, 0, 4
-    store_add :_uw18, :s, 469
-    troop_get_slot :_uw19, trp_uwstore, :_uw18
+    store_add :_uw19, :s, 469
+    troop_get_slot :_uw20, trp_uwstore, :_uw19
   try_end
-  assign :_uw21, 0
+  assign :_uw22, 0
   try_begin
     is_between :s, 0, 4
-    store_add :_uw20, :s, 474
-    troop_get_slot :_uw21, trp_uwstore, :_uw20
+    store_add :_uw21, :s, 474
+    troop_get_slot :_uw22, trp_uwstore, :_uw21
   try_end
-  assign :_uw23, 0
+  assign :_uw24, 0
   try_begin
     is_between :s, 0, 4
-    store_add :_uw22, :s, 479
-    troop_get_slot :_uw23, trp_uwstore, :_uw22
+    store_add :_uw23, :s, 479
+    troop_get_slot :_uw24, trp_uwstore, :_uw23
   try_end
   init_position pos55
   set_fixed_point_multiplier 1000
-  position_set_x pos55, :_uw17
-  position_set_y pos55, :_uw19
-  position_set_z pos55, :_uw21
-  position_rotate_z pos55, :_uw23
-  assign :_uw25, 0
+  position_set_x pos55, :_uw18
+  position_set_y pos55, :_uw20
+  position_set_z pos55, :_uw22
+  position_rotate_z pos55, :_uw24
+  assign :_uw26, 0
   try_begin
     is_between :s, 0, 4
-    store_add :_uw24, :s, 469
-    troop_get_slot :_uw25, trp_uwstore, :_uw24
+    store_add :_uw25, :s, 469
+    troop_get_slot :_uw26, trp_uwstore, :_uw25
   try_end
   set_fixed_point_multiplier 1000
-  position_get_x :_uw26, pos55
-  store_add :_uw27, :_uw25, :_uw26
-  assign $uw_class_pos_far, :_uw27
+  position_get_x :_uw27, pos55
+  store_add :_uw28, :_uw26, :_uw27
+  assign $uw_class_pos_far, :_uw28
 
 == appended
   troops uwstore
 
 == script_origins
-  uw_class_pos_mark features/class_pos.uw:9 [store_script_param:9 agent_get_position:10 set_fixed_point_multiplier:10 position_get_x:10 position_get_y:10 position_get_z:10 position_get_rotation_around_z:10 assign:10 assign:10 try_for_range:10 eq:10 store_add:10 troop_get_slot:10 eq:10 troop_set_slot:10 assign:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 try_end:10 assign:10 try_begin:11 is_between:11 store_add:11 troop_get_slot:11 val_add:11 troop_set_slot:11 try_end:11 init_position:12 set_fixed_point_multiplier:12 position_set_x:12 position_set_y:12 set_fixed_point_multiplier:12 position_get_x:12 position_get_y:12 position_get_z:12 position_get_rotation_around_z:12 try_begin:12 is_between:12 store_add:12 troop_set_slot:12 store_add:12 troop_set_slot:12 store_add:12 troop_set_slot:12 store_add:12 troop_set_slot:12 try_end:12 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 init_position:13 set_fixed_point_multiplier:13 position_set_x:13 position_set_y:13 position_set_z:13 position_rotate_z:13 assign:14 try_begin:14 is_between:14 store_add:14 troop_get_slot:14 try_end:14 set_fixed_point_multiplier:14 position_get_x:14 store_add:14 assign:14]
+  uw_class_pos_mark features/class_pos.uw:9 [store_script_param:9 agent_get_position:10 set_fixed_point_multiplier:10 position_get_x:10 position_get_y:10 position_get_z:10 position_get_rotation_around_z:10 assign:10 assign:10 try_for_range:10 eq:10 store_add:10 troop_get_slot:10 eq:10 troop_set_slot:10 assign:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 store_add:10 troop_set_slot:10 try_end:10 assign:10 try_begin:11 is_between:11 store_add:11 troop_get_slot:11 val_add:11 troop_set_slot:11 try_end:11 assign:12 init_position:12 set_fixed_point_multiplier:12 position_set_x:12 position_set_y:12 set_fixed_point_multiplier:12 position_get_x:12 position_get_y:12 position_get_z:12 position_get_rotation_around_z:12 try_begin:12 is_between:12 store_add:12 troop_set_slot:12 store_add:12 troop_set_slot:12 store_add:12 troop_set_slot:12 store_add:12 troop_set_slot:12 try_end:12 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 assign:13 try_begin:13 is_between:13 store_add:13 troop_get_slot:13 try_end:13 init_position:13 set_fixed_point_multiplier:13 position_set_x:13 position_set_y:13 position_set_z:13 position_rotate_z:13 assign:14 try_begin:14 is_between:14 store_add:14 troop_get_slot:14 try_end:14 set_fixed_point_multiplier:14 position_get_x:14 store_add:14 assign:14]
 
 == warnings
   class_pos:3: W1: `Spot.home: pos` keeps x, y, z and the turn around z only (a tilt is not saved)
