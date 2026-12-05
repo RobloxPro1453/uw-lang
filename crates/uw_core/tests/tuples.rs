@@ -99,7 +99,7 @@ fn a_tuple_kept_whole_is_read_with_dot_number() {
     let used = script(&lowered, "use");
     let holder = |suffix: &str| used.iter().flat_map(|op| op.args.iter()).find_map(|arg| match arg { Arg::Local(n) if n.starts_with(":_uw") && n.ends_with(suffix) => Some(arg.clone()), _ => None });
     let second = holder("_t_1").expect("t.1 has a holder of its own");
-    let reads_second = used.iter().any(|op| op.args.contains(&second));
+    let reads_second = used.iter().any(|op| op.args.iter().skip(1).any(|arg| *arg == second));
     assert!(reads_second, "`t.1` reads the second value: {used:?}");
     let writes_first = used.iter().any(|op| op.name == "assign" && Some(&op.args[0]) == holder("_t_0").as_ref() && op.args.get(1) == Some(&Arg::Int(4000)));
     assert!(writes_first, "`t.0 = 4` writes the first value: {used:?}");
