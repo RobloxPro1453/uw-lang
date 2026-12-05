@@ -284,3 +284,11 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 - **Tarif (bundan sonra):** her oturum <250k; 2–3 paralel worktree, her biri tek madde + yazılı tarif (dosya alanı + test komutu,
   belge okutma yok); madde boyu ~1–2 saat; CodeRabbit madde sonunda bir kez `--gate major`, en çok 2 düzeltme; birleştirme
   bağımlılık sırasıyla, her birleştirmeden hemen sonra test; tur başı/sonu `get_usage` yüzdesi `metrics.jsonl`'a (bayat `quotaEnd`).
+
+## [2026-12-05] [yontem] Madde ya kapanır ya bölünür ("yerinde sayma" çözümü, sahibi)
+- **Bulgu:** 2026-12-05'te 5 madde "Kısmen" notuyla bırakıldı; README yüzdesi yalnız `[x]` saydığı için iş yapıldığı hâlde ilerleme
+  kıpırdamadı (v1 %8,1, çekirdek %18,5).
+- **Karar:** Bir madde tur sonunda ya `[x]` olur ya da **bölünür**: yapılan kısım `[x]`, kalan iş hemen altına `**<ID>k Kalan (<ID>):**`
+  yeni madde olarak yazılır (ne kaldığı tek cümle). "Kısmen" notuyla açık madde bırakmak yasak. Alt ajan tarifleri "maddeyi kapat
+  ya da kalanını `k` maddesine yaz" der. Turun sonunda `assets/readme/make-progress.ps1` `d` değerleri ROADMAP sayımından güncellenir.
+- **Etki (ölçülmüş):** bölme sonrası v1 %10,7, çekirdek %24,6.
