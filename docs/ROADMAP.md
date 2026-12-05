@@ -1222,6 +1222,15 @@ ile kayıtlı; eşik **ölçüye göre** konur (varsayılan 30 FPS altı = hata;
 ## O — v1 kapısı: dilin donması
 <!-- ilerleme: ağırlık=3 kapsam=v1 -->
 
+**MS eşitlik kapısı (sahibi, 2026-12-05: "v1 bitince editörü açıp istediğim modu yapamazsam emeğim boşa gider").** v1, aşağıdakilerin
+hepsi geçmeden ilan edilemez; her durak sonu taramasında `uw coverage` çalıştırılır ve "MS eşitliği %" PROGRESS kaydına yazılır.
+- [ ] **O0.1 Motorun tamamı yazılabilir.** `uw coverage`: kitin 1.060 işleminin, 45 `ti_*` + 49 `game_*` kancasının ve 27 tablonun her biri UW'den (kolay katman ya da ham kaçış kapısıyla) yazılabilir; eksik = 0. Test: `crates/uw_cli/tests/coverage.rs` %100 eşiği.
+- [ ] **O0.2 Gerçek modlar UW ile yazılır.** 17 açık kaynak moddan en az 3'ünün (biri Diplomacy) temsilî sistemleri (menü + slot + tetik + sunum + diyalog) UW'de yeniden yazılır, kit derlemesi aynı davranışı verir, UW satırı MS satırından az. Test: `examples/parite_*` kit derleme testleri.
+- [ ] **O0.3 Sıfırdan tam dönüşüm.** `base: empty` ile 27 tablonun hepsini tanımlayan küçük bir mod derlenir ve oyunda açılır (I durağı sonucu). Test: kit derlemesi + CHECKUP oyun denemesi.
+- [ ] **O0.4 Editörde yazılır.** VS Code ve Zed dil paketi: renklendirme, hata satırı, tamamlama, `uw explain`; sahibi editörü açıp tek başına yeni bir mod yazar (CHECKUP oyun sınavı). Test: `crates/uw_cli/tests/vscode_grammar.rs` + Zed eşi.
+- [ ] **O0.5 Kaçış kapısı her yerde.** Kolay katmanın yetmediği her yerde modcu dilden çıkmadan ham işlem bloğu yazabilir; MS'de yazılıp UW'de yazılamayan bilinen tek örnek kalmaz (MADEN boşluk listesi boş). Test: golden `raw_escape_*`.
+
+
 **Amaç.** Dili dondur (`docs/meclis/v2/DIL_V1.md` → **CORE-v1**), ölçüleri tabloya yaz, yayınla, `finalForm`'u yenile.
 **Neden şimdi.** Tüm yapı, std, araç, kayıt, pilot sınandı; dondurma önce değil sonra olur (pilot dilde eksik buldu mu O1 bekler). **Kapıdan önce hiçbir dil kelimesi eklenmez.**
 **Giriş koşulu.** N bitti; açık dilde-eksik bulgu yok; son deney turu için sahibi hazır.

@@ -292,3 +292,9 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
   yeni madde olarak yazılır (ne kaldığı tek cümle). "Kısmen" notuyla açık madde bırakmak yasak. Alt ajan tarifleri "maddeyi kapat
   ya da kalanını `k` maddesine yaz" der. Turun sonunda `assets/readme/make-progress.ps1` `d` değerleri ROADMAP sayımından güncellenir.
 - **Etki (ölçülmüş):** bölme sonrası v1 %10,7, çekirdek %24,6.
+
+## [2026-12-05] [hedef] MS eşitlik kapısı (sahibi)
+- **Sahibinin endişesi:** v1 bitince editörü açıp istediği modu yapamamak; UW'nin Module System'den geri kalması.
+- **Karar:** ROADMAP O durağına O0.1–O0.5 "MS eşitlik kapısı" eklendi (motorun %100'ü, 3 gerçek mod yeniden yazımı, sıfırdan
+  dönüşüm, VS Code + Zed ile sahibinin tek başına mod yazması, kaçış kapısı). Bunlar geçmeden v1 ilan edilmez. Her durak sonu
+  taramasında `uw coverage` koşulur, "MS eşitliği %" PROGRESS'e yazılır; düşen ya da yerinde sayan eşitlik durak kapanışını durdurur.
