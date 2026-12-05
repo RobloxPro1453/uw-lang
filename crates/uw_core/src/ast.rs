@@ -260,6 +260,51 @@ pub enum Expr {
     Index { list: Path, index: Box<Expr>, span: Span },
     Unary { neg: bool, not: bool, expr: Box<Expr>, span: Span },
     Binary { op: BinOp, left: Box<Expr>, right: Box<Expr>, span: Span },
+    /// `count v in S where c`, `any …`, `all …`, `sum e for v in S where c`, `min …`, `max …` (DIL_V1 §4.5):
+    /// one value folded over the same objects a `for v in S where c` visits. `value` is the `e` of
+    /// `sum`/`min`/`max` (`None` for `count`/`any`/`all`); `iter` is what `for` takes (a range is a 2-tuple).
+    Aggregate { kind: AggKind, value: Option<Box<Expr>>, var: Ident, iter: Box<Expr>, filter: Option<Box<Expr>>, span: Span },
+}
+
+/// Which fold an [`Expr::Aggregate`] makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AggKind {
+    Count,
+    Any,
+    All,
+    Sum,
+    Min,
+    Max,
+}
+
+impl AggKind {
+    pub fn from_word(word: &str) -> Option<AggKind> {
+        match word {
+            "count" => Some(AggKind::Count),
+            "any" => Some(AggKind::Any),
+            "all" => Some(AggKind::All),
+            "sum" => Some(AggKind::Sum),
+            "min" => Some(AggKind::Min),
+            "max" => Some(AggKind::Max),
+            _ => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            AggKind::Count => "count",
+            AggKind::Any => "any",
+            AggKind::All => "all",
+            AggKind::Sum => "sum",
+            AggKind::Min => "min",
+            AggKind::Max => "max",
+        }
+    }
+
+    /// `sum`/`min`/`max` fold a value (`sum e for v in S`); `count`/`any`/`all` only the objects.
+    pub fn takes_value(self) -> bool {
+        matches!(self, AggKind::Sum | AggKind::Min | AggKind::Max)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -281,7 +326,8 @@ impl Expr {
             | Expr::Tuple { span, .. }
             | Expr::Index { span, .. }
             | Expr::Unary { span, .. }
-            | Expr::Binary { span, .. } => *span,
+            | Expr::Binary { span, .. }
+            | Expr::Aggregate { span, .. } => *span,
             Expr::Path(path) => path.span,
             Expr::Call(call) => call.span,
         }
