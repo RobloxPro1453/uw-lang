@@ -22,8 +22,9 @@ pub fn check(files: &[File]) -> Vec<Error> {
     let mut engine: BTreeMap<(&str, String), (&File, &str, u32)> = BTreeMap::new();
     for file in files {
         for (table, name, line) in top_names(file) {
-            // a constant has no engine name; a class's is `uwclass_<module>_<length><name>`, which cannot clash
-            if matches!(table, "const" | "class") {
+            // no engine name of its own: a constant, an inline function (written into each call), an object field
+            // (`var agent.x`, a slot); a class's is `uwclass_<module>_<length><name>`, which cannot clash
+            if matches!(table, "const" | "class" | "inline" | "field") {
                 continue;
             }
             let made = format!("uw_{}_{}", file.feature, name);
@@ -135,8 +136,8 @@ fn top_names(file: &File) -> Vec<(&'static str, &str, u32)> {
     let mut names = Vec::new();
     for item in &file.items {
         let (table, ident) = match item {
-            Item::Fn { name, .. } => ("script", name),
-            Item::Var(decl) => ("global", &decl.name),
+            Item::Fn { name, inline, .. } => (if *inline { "inline" } else { "script" }, name),
+            Item::Var(decl) => (if decl.kind.is_some() { "field" } else { "global" }, &decl.name),
             Item::Const { name, .. } => ("const", name),
             Item::Menu { name, .. } => ("menu", name),
             Item::Screen { name, .. } => ("screen", name),
