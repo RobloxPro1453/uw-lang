@@ -7,6 +7,7 @@
 //! Numbers are the language's fixed-point thousandths ([`crate::ast::Expr::Number`]); a property entry says
 //! in which unit the engine wants the value (`unit = "int"`: ÷1000, `"percent"`: the percent as written).
 
+mod agg;
 pub mod kit;
 pub mod time;
 pub mod ui;
@@ -1315,6 +1316,9 @@ impl<'a> Ctx<'a> {
                 BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
                 | BinOp::Ge => self.cond_value(e),
             },
+            Expr::Aggregate { kind, value, var, iter, filter, span } => {
+                self.aggregate_value(*kind, value.as_deref(), var, iter, filter.as_deref(), *span)
+            }
         }
     }
 
@@ -5013,6 +5017,9 @@ fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
             visit_calls(left, f);
             visit_calls(right, f);
         }
+        Expr::Aggregate { value, iter, filter, .. } => {
+            value.iter().chain(Some(iter)).chain(filter).for_each(|inner| visit_calls(inner, f));
+        }
         _ => {}
     }
 }
@@ -5035,6 +5042,9 @@ fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
         Expr::Binary { left, right, .. } => {
             visit_exprs(left, f);
             visit_exprs(right, f);
+        }
+        Expr::Aggregate { value, iter, filter, .. } => {
+            value.iter().chain(Some(iter)).chain(filter).for_each(|inner| visit_exprs(inner, f));
         }
         _ => {}
     }

@@ -4,7 +4,7 @@
 //! ends (`return` takes a value only on its own line). Errors are collected per file: a broken item is
 //! reported and skipped, so one file can show several messages.
 
-use crate::ast::{self, AssignOp, BinOp, Block, Call, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl};
+use crate::ast::{self, AggKind, AssignOp, BinOp, Block, Call, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl};
 use crate::lex::{line_at, lex_from, Tok, Token};
 use crate::Error;
 
@@ -1011,7 +1011,10 @@ write `a < b and b < c`",
                     self.bump();
                     Ok(Expr::Bool { value: false, span: t.span })
                 }
-                _ => Ok(Expr::Path(self.path()?)),
+                _ => match AggKind::from_word(&word) {
+                    Some(kind) if self.starts_aggregate(kind) => self.aggregate(kind),
+                    _ => Ok(Expr::Path(self.path()?)),
+                },
             },
             Tok::LParen => self.tuple_or_paren(),
             _ => {
@@ -1019,6 +1022,106 @@ write `a < b and b < c`",
                 Err(())
             }
         }
+    }
+
+    /// True when `count`/`any`/`all`/`sum`/`min`/`max` here opens an aggregate rather than naming something: the
+    /// words are only keywords in that place (DIL_V1 §2), so `let count = 0` and `count += 1` keep working.
+    /// `count|any|all` need a name next (`count a …`); `sum|min|max` a value next that is not an operator or a
+    /// call/field of the word itself (`max(a, b)`, `max.x`, `sum > 0`). `min (a.hp) for …` is read as a call
+    /// unless a `for` follows the parenthesis.
+    fn starts_aggregate(&self, kind: AggKind) -> bool {
+        let Some(next) = self.toks.get(self.pos + 1) else { return false };
+        let starts_value = match &next.tok {
+            Tok::Word(w) => !matches!(w.as_str(), "and" | "or" | "in" | "where" | "for" | "per" | "as" | "else" | "otherwise"),
+            Tok::Num(_) | Tok::Percent(_) | Tok::Rate { .. } | Tok::Duration { .. } | Tok::Color(_) | Tok::Str { .. } => {
+                kind.takes_value()
+            }
+            Tok::Minus => kind.takes_value(),
+            Tok::LParen => kind.takes_value() && self.paren_then_for(self.pos + 1),
+            _ => false,
+        };
+        if !starts_value {
+            return false;
+        }
+        if kind.takes_value() {
+            return true;
+        }
+        // `count a in …`: a name, then `in` (or a word that is clearly not an operator, reported below)
+        matches!(&next.tok, Tok::Word(_))
+    }
+
+    /// True when the `(` at `open` closes and the next token is `for` (`max (a + b) for i in …`).
+    fn paren_then_for(&self, open: usize) -> bool {
+        let mut depth = 0usize;
+        for (i, t) in self.toks.iter().enumerate().skip(open) {
+            match t.tok {
+                Tok::LParen => depth += 1,
+                Tok::RParen => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return matches!(self.toks.get(i + 1).map(|t| &t.tok), Some(Tok::Word(w)) if w == "for");
+                    }
+                }
+                Tok::Eof => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// `count v in S [where c]` / `sum e for v in S [where c]` (DIL_V1 §3 `aggregate`). `S` is what `for` takes.
+    fn aggregate(&mut self, kind: AggKind) -> Result<Expr, ()> {
+        let start = self.bump().span;
+        let word = kind.word();
+        let value = if kind.takes_value() {
+            let value = self.add_expr()?;
+            if !self.at_word("for") {
+                let t = self.peek().clone();
+                let found = describe(&t.tok);
+                self.error(
+                    t.span,
+                    format!("expected 'for' after the value of `{word}`, found {found}: write `{word} a.hp for a in agent where …`"),
+                );
+                return Err(());
+            }
+            self.bump();
+            Some(Box::new(value))
+        } else {
+            None
+        };
+        let var = self.ident("a name")?;
+        if !self.at_word("in") {
+            let t = self.peek().clone();
+            let found = describe(&t.tok);
+            let example = if kind.takes_value() {
+                format!("{word} … for {} in agent where …", var.text)
+            } else {
+                format!("{word} {} in agent where …", var.text)
+            };
+            self.error(t.span, format!("expected 'in' after `{word} … {}`, found {found}: write `{example}`", var.text));
+            return Err(());
+        }
+        self.bump();
+        let mut iter = self.add_expr()?;
+        if self.at(&Tok::DotDot) {
+            // `lo..hi`: the same range as `for i in lo..hi`, upper bound excluded.
+            self.bump();
+            let hi = self.add_expr()?;
+            let span = join(iter.span(), hi.span());
+            iter = Expr::Tuple { items: vec![iter, hi], span };
+        }
+        let mut end = iter.span();
+        let filter = if self.at_word("where") {
+            self.bump();
+            // the condition takes `and`/`or`/`not` and comparisons, as after `for … where`; so it runs to the end
+            // of the expression: `(count a in agent where a.is_alive) > 3` compares the count
+            let filter = self.expr()?;
+            end = filter.span();
+            Some(Box::new(filter))
+        } else {
+            None
+        };
+        Ok(Expr::Aggregate { kind, value, var, iter: Box::new(iter), filter, span: join(start, end) })
     }
 
     /// `(expr)` is just that expression; `(expr, expr, …)` is a tuple.
