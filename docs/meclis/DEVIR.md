@@ -29,6 +29,13 @@
   `C:/Users/yasink/cv-calisma/universal_warband/lane-*` worktree'leri DeepSeek döneminden; ayrı karar.
 - Bağlı oturumlar boşta: golden-net, lower-split, verim-incelemesi, readme-roadmap (arşivlenebilir).
 
+### ÖNCELİKLİ: motor akışını kontrol (sahibi 2026-12-05, steve denemesi)
+- Menü 0 `change_screen_map` karakter yaratmayı yalnız erteliyor: C tuşunda yaratma kipi, kayıt sorusu, yüz editörü, `start_phase_2`,
+  tüccar prologu geri geldi (kanıt `docs/bilgi/baslangic-akisi.md`, ROADMAP A8.7). Sahibi "tam kontrol" istiyor; SORULAR'da meclis
+  sorusu. Önerilen sıra: A2.1 (17 mod derleminde yaratmasız başlangıç + "yaratma bitti" koşulu, alt oturumda ucuz), A2.2 deney modu
+  (`set_player_troop` + kendi `start_phase_2`), sonra küçük "motor akışları" meclisi. Sahibinin modcu örneği: "karakteri kod verir,
+  Praven hanının üst katındaki odada başlar (kit: `town_6_tavern`, `town_6_room`), C'de ad yazma/yaratma ekranı asla çıkmaz".
+
 ### İLK İŞ: verim incelemesini doğru turla yenile (sahibi 2026-12-05: önceki analiz yanlış turu seçti)
 - Sahibinin hatırladığı ucuz tur **bugünkü (2026-12-05) sabah turu**: ~2 saat aralıksız, 2–3 alt ajan, limitin %30–40'ı; tur 16–18,
   B3.1/B3.7 + B2.7 + B3.8 üç paralel alt oturumda (`claude/b3-loops-ops-*`, `claude/b2-tuples-*`, `claude/b3-aggregates-*`) + A1.1/A1.2.

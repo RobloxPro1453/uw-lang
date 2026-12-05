@@ -10,6 +10,17 @@ Neden soruyorum: ... Şimdilik yaptığım (güvenli varsayılan): ... Seçenekl
 **Cevap:** (sahibi buraya yazar)
 -->
 
+### 2026-12-05 · Motorun kendi akışını tam kontrol edemiyoruz (sahibinin endişesi; meclis gündemi)
+Neden soruyorum: sahibi `steve`'de karakter yaratmayı atlatmaya çalıştı; motor yaratma durumunu içinde tutup C tuşunda yaratma
+ekranı, yüz editörü, `start_phase_2` ve Native prologunu geri getirdi. Sahibi: "modluyoruz ama oyun kendi bildiği akışa devam ediyor,
+tam kontrol lazım; motora müdahale gerekebilir". Şimdilik yaptığım: kanıtı `docs/bilgi/baslangic-akisi.md` ve ROADMAP A8.7'ye yazdım;
+çözüm adayları yol haritasında: A2.1 (17 modda yaratmasız başlangıç + motorun "yaratma bitti" koşulu), A2.2 (`set_player_troop` deneyi),
+E durağı (Native menü/betik/`game_*` kancalarını adla ezmek: `start_phase_2`'yi kendi menümüz yapmak prologu keser). Açık konu: motorun
+**sabit kodlu** akışları (karakter yaratma kipi, yüz editörü gibi modül sisteminden görünmeyen adımlar) için bir "motor akışları
+haritası" (hangi akış nerede, hangisi kancayla ezilir, hangisi motor sınırı) ve gerekirse motor dışı yol (WSE benzeri eklenti) meclise
+gelmeli. Seçenekler: A) A2.1/A2.2'yi öne al, sonuca göre meclis. B) Hemen "motor akışları" meclisi (küçük boyutlu).
+**Cevap:** (sahibi buraya yazar)
+
 ### 2026-12-05 · `lib/` dosyası olay dinleyebilir mi? (yol haritası ile dil tasarımı çelişiyor)
 Neden soruyorum: ROADMAP C1.3 "`lib/` dosyası `on`/`every`/`when` yazamaz" diyor; donmuş dil tasarımı DIL_V1 §9 ise "kütüphane
 dosyası dinleyici içerebilir, içerirse import edildiği her yerde çalışır" diyor. Şimdilik yaptığım (güvenli varsayılan): DIL_V1'e

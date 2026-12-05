@@ -372,7 +372,7 @@ Her madde önce **derleyici mi, sınav kodu mu** ayrımıyla açılır (sınav k
   > **Görünüş [makro] = K-RENK (CHECKUP 11):** `calc.uw:72` `bg.color = #1E1A14` → üretilen `1972` (koyu mavi); yerleşim mikro.
   > **Takılma [belirsiz]:** `ui.button` = kitin `create_button_overlay`; kapatacak deney K-RENK düzeldikten sonra: hangi tuş, kaç
   > hızlı tık, takılınca Esc çalışıyor mu (tek gözlem).
-- [ ] **A8.7 Başlangıç akışı** (A1/A2'nin kanıtı güçlendi): stat ve ad ekranı, ardından yüz editörü çıkıyor; girilen ad ve yüz
+- [ ] **A8.7 Başlangıç akışı** (A1/A2'nin kanıtı güçlendi): stat ve ad ekranı, ardından yüz editörü çıkıyor; girilen ad ve yüz **Yeni kanıt (2026-12-05, sahibi, steve):** menü 0 `change_screen_map` zinciri yalnız erteliyor; C ile yaratma kipi + kayıt sorusu + yüz editörü + `start_phase_2` + tüccar prologu geri geliyor (`docs/bilgi/baslangic-akisi.md`). A2.1/A2.2 öncelik.
   sonra kodun `const` değerleriyle eziliyor, ama C ekranında ad yine değiştirilebiliyor. Akış atlaması tam değil: A1.1–A1.3 bu
   iki ekranı (stat/ad ve yüz) ayrı ayrı hedefler.
   > **[belirsiz] (CHECKUP 1–2):** sınıflama ve aday satır A2 başında.

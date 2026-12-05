@@ -8,6 +8,12 @@ Yeni Oyun'a basınca motorun ne yaptığı ve UW'nin bu zinciri nereden kesebile
 - **[DENEY D4]** Karakter yaratma zinciri bitince motor kendisi menü 1'e (`start_phase_2`) gider. Native kodunda bu menüye atlayan yok ([KİT] `uw explain mnu_start_phase_2`: "used nowhere"). Kanıt: c varyantında menü 1'in gövdesi `change_screen_map` yapıldı; bütün karakter yaratma ekranlarından sonra prolog açılmadı, doğrudan Praven yanında haritaya geçildi.
 - **[DENEY D4]** Menü 0'da `change_screen_return` (a) menü 0'ı atlar ama zinciri kesmez: yüz editörü, başlangıç krallığı seçimi, "maceraya atıl" menüsü ve prolog yine geldi. Parti Praven'de değildi: `game_start`'ta yapılan taşımayı sonraki başlangıç akışı eziyor.
 - **[DENEY D4]** Menü 0'da `change_screen_map` (b) bütün zinciri atlar, ama karakter boş kalır: ad, yüz, başlangıç eşyası ve istatistik verilmez. Bunları karakter yaratma veriyor.
+- **[DENEY 2026-12-05, sahibi, `examples/steve`] (b) YANLIŞLANDI: zincir atlanmıyor, ERTELENİYOR.** Menü 0'da `change_screen_map`
+  sonrası oyun Praven yanında haritada başladı; ama **C** (karakter ekranı) açılınca ekran **yaratma kipinde** geldi (ek özellik/
+  beceri/silah puanı, "kaydetme yöntemi" sorusu, ad değiştirilebilir), onaylanınca **yüz editörü**, sonra `start_phase_2`
+  ("kervana katıl / şehir seç") ve Native'in **tüccar prologu** ("dar sokakta uyandın") geldi. Sonuç: motor "karakter yaratılmadı"
+  durumunu kendi içinde tutuyor; menü 0'dan kaçmak bu durumu kapatmıyor. 15 Kasım (b) deneyinde C'ye basılmamıştı.
+  Açık: motorun "yaratma bitti" bayrağını kapatan bir işlem/yol (A2.1 derlem taraması, A2.2 `set_player_troop` deneyi).
 
 - **[DENEY 2026-11-15, praven_start]** Aynı kesme UW ile yazılıp `uw build` ile derlendi (`examples/praven_start`): sahibi oyunda doğruladı. "Merhaba maceracı", cinsiyet, geçmiş soruları, isim/istatistik ve yüz editörü Native gibi geldi; prolog (tüccar görevi) gelmedi, oyun doğrudan Praven yanında haritada başladı. UW'nin derleme zinciri oyunda ilk kez kanıtlandı.
 
