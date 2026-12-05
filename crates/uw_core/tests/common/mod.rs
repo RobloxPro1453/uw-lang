@@ -23,6 +23,8 @@ pub fn atlas() -> Atlas {
     let conds = ["str_is_empty", 
         "eq", "neq", "lt", "le", "gt", "ge", "key_is_down", "key_clicked", "game_key_is_down", "game_key_clicked",
         "is_presentation_active", "agent_is_alive", "troop_is_hero", "is_between",
+        // a kit operation with several results that can fail (tuples, B2.7)
+        "cast_ray",
     ];
     let plain = ["try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents", "try_for_parties", "try_for_players", "troop_set_slot", "display_message", "agent_set_slot", "agent_set_speed_modifier", "call_script", "troop_set_name",
         "set_fixed_point_multiplier", "position_set_x", "position_set_y", "overlay_set_position", "overlay_set_size",
@@ -36,6 +38,8 @@ pub fn atlas() -> Atlas {
         "str_store_troop_name", "str_store_party_name", "str_store_date", "party_set_name", "str_clear",
         // a reader and a writer sharing one word (K-SİMGE)
         "party_set_icon",
+        // kit operations with several results (tuples, B2.7)
+        "get_scene_boundaries", "mouse_get_world_projection",
     ];
     let mut ops = Vec::new();
     let mut code = 1;

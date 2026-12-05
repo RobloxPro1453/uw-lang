@@ -495,3 +495,114 @@ pub fn op_doc(native: &str) -> Option<(&'static str, &'static str)> {
     });
     notes.get(native).map(|(short, long)| (short.as_str(), long.as_str()))
 }
+/// The kit's meaning notes on every operation (`kit-meta/anlam/islemler/ops-*.json`): which parameters the
+/// operation writes (`yazilir`), their kind (`tur`), and whether it can fail (`kosul`).
+const MEANING_JSON: [&str; 6] = [
+    include_str!("../../../../kit-meta/anlam/islemler/ops-01.json"),
+    include_str!("../../../../kit-meta/anlam/islemler/ops-02.json"),
+    include_str!("../../../../kit-meta/anlam/islemler/ops-03.json"),
+    include_str!("../../../../kit-meta/anlam/islemler/ops-04.json"),
+    include_str!("../../../../kit-meta/anlam/islemler/ops-05.json"),
+    include_str!("../../../../kit-meta/anlam/islemler/ops-06.json"),
+];
+
+#[derive(Debug, Deserialize)]
+struct MeaningOp {
+    #[serde(default)]
+    params: Vec<MeaningParam>,
+    #[serde(default)]
+    kosul: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct MeaningParam {
+    no: usize,
+    ad: String,
+    #[serde(default)]
+    tur: String,
+    #[serde(default)]
+    yazilir: bool,
+}
+
+/// One parameter of a kit operation with several results.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MultiParam {
+    /// The kit's parameter name, cleaned (`hit_position_register`).
+    pub name: String,
+    /// The kit's kind of the value (`pos`, `scene_prop`, `fixed_point`, …), from the meaning notes.
+    pub kind: String,
+    /// True when the operation writes this parameter: one element of the tuple it gives.
+    pub out: bool,
+}
+
+/// A kit operation that writes more than one result (`get_scene_boundaries(<position_min>, <position_max>)`):
+/// called as a value it gives a tuple (DIL_V1 §4.5). Found from the kit's meaning data, never a hand list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MultiOp {
+    /// Easy name (`scene.boundaries`).
+    pub easy: String,
+    pub native: String,
+    /// Every parameter in the kit's order.
+    pub params: Vec<MultiParam>,
+    /// How many of the inputs must be written (the rest are optional, `[ray_length_fixed_point]`).
+    pub required_inputs: usize,
+    /// The operation can fail (`cast_ray` hits nothing).
+    pub can_fail: bool,
+}
+
+impl MultiOp {
+    pub fn inputs(&self) -> impl Iterator<Item = &MultiParam> {
+        self.params.iter().filter(|param| !param.out)
+    }
+
+    pub fn outputs(&self) -> impl Iterator<Item = &MultiParam> {
+        self.params.iter().filter(|param| param.out)
+    }
+}
+
+/// Every kit operation with more than one written parameter, named as `ops.json` names it.
+pub fn multi_output_ops() -> &'static [MultiOp] {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static OPS: OnceLock<Vec<MultiOp>> = OnceLock::new();
+    OPS.get_or_init(|| {
+        let mut meaning: HashMap<String, MeaningOp> = HashMap::new();
+        for text in MEANING_JSON {
+            if let Ok(part) = serde_json::from_str::<HashMap<String, MeaningOp>>(text) {
+                meaning.extend(part);
+            }
+        }
+        let mut out = Vec::new();
+        for op in kit_ops() {
+            let Some(note) = meaning.get(&op.native) else { continue };
+            if note.params.iter().filter(|param| param.yazilir).count() < 2 || op.easy.split('.').count() != 2 {
+                continue;
+            }
+            let mut params: Vec<&MeaningParam> = note.params.iter().collect();
+            params.sort_by_key(|param| param.no);
+            let names: Vec<&str> = params.iter().map(|param| param.ad.as_str()).collect();
+            let Some(clean) = clean_params(&names) else { continue };
+            let params: Vec<MultiParam> = params
+                .iter()
+                .zip(clean)
+                .map(|(param, name)| MultiParam { name, kind: param.tur.clone(), out: param.yazilir })
+                .collect();
+            let inputs: Vec<&MultiParam> = params.iter().filter(|param| !param.out).collect();
+            let mut required_inputs = inputs.len();
+            while required_inputs > 0 && {
+                let last = &inputs[required_inputs - 1].name;
+                op.doc.contains(&format!("[{last}]")) || op.doc.contains(&format!("[<{last}>]"))
+            } {
+                required_inputs -= 1;
+            }
+            out.push(MultiOp {
+                easy: op.easy.clone(),
+                native: op.native.clone(),
+                params,
+                required_inputs,
+                can_fail: note.kosul,
+            });
+        }
+        out
+    })
+}
