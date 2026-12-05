@@ -116,7 +116,7 @@ impl<'a> Parser<'a> {
         matches!(&self.peek().tok, Tok::Word(w) if w == word)
     }
 
-    /// True when the token after this one continues a place (`after = 3`, `cancel(x)`, `after.x`).
+    /// True when the token after this one continues a place (`after = 3`, `cancel(x)`, `after.x`, `break[0] = 1`).
     fn next_is_place_op(&self) -> bool {
         self.toks.get(self.pos + 1).is_some_and(|next| {
             matches!(
@@ -128,6 +128,7 @@ impl<'a> Parser<'a> {
                     | Tok::SlashAssign
                     | Tok::PercentAssign
                     | Tok::LParen
+                    | Tok::LBracket
                     | Tok::Dot
             )
         })

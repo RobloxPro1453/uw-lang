@@ -129,3 +129,16 @@ fn max_is_still_a_name_outside_a_while() {
     // `max` is a word only after a `while` condition
     assert_eq!(value("let max = 2\nreturn max"), 2000);
 }
+
+#[test]
+fn a_list_may_still_be_called_break() {
+    // `break[0] = 1` is an element of a list, not the loop word
+    let lowered = lower_ok(&[("a", "var break: list[2]\nvar continue: list[2]\nfn f() {\nbreak[0] = 1\ncontinue[1] = 2\n}\n")]);
+    assert!(lowered.scripts.iter().any(|(name, _)| name.ends_with("_f")));
+}
+
+#[test]
+fn an_or_group_does_not_leak_into_the_next_condition() {
+    // the runner itself: `(a or b) and false` must be false
+    assert_eq!(value("let r = 0\nif (1 == 1 or 2 == 2) and 0 == 1 {\nr = 1\n}\nreturn r"), 0);
+}

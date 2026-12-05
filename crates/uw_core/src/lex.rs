@@ -257,14 +257,19 @@ impl<'a> Lexer<'a> {
     }
 
     /// True when a `%` right here (no space before it) ends a number as a percent sign: no value follows it on
-    /// the line (`140%`, `140% // …`, `x * 150% + 1`), so `10%3` and `10 % 3` stay the remainder.
+    /// the line (`140%`, `140% // …`, `x * 150% + 1`, `s > 50% and t`), so `10%3` and `10 % 3` stay the remainder.
     fn percent_suffix_here(&self) -> bool {
         let Some(after) = self.rest().strip_prefix('%') else { return false };
         if after.starts_with('=') {
             return false;
         }
-        let next = after.trim_start_matches(is_space).chars().next();
-        !next.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '(' || c == '"')
+        let after = after.trim_start_matches(is_space);
+        let word: String = after.chars().take_while(|c| is_ident(*c)).collect();
+        // words that join or end an expression, never a value of their own
+        if ["and", "or", "max", "where", "in", "as", "else", "otherwise"].contains(&word.as_str()) {
+            return true;
+        }
+        !after.chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '(' || c == '"')
     }
 
     /// `12`, `0.5`, `150%`, `15 per second` (§2).

@@ -131,7 +131,8 @@ impl Sim {
                         or_held |= holds;
                         continue;
                     }
-                    let holds = holds || std::mem::take(&mut or_held);
+                    // the group ends here: its `this_or_next|` results never reach the next condition
+                    let holds = std::mem::take(&mut or_held) || holds;
                     if !holds {
                         return false;
                     }

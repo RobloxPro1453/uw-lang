@@ -49,6 +49,9 @@ fn percent_sign_still_reads_as_a_percent() {
     assert_eq!(value("return 10 % 3"), 1000, "with spaces it is the remainder");
     assert_eq!(value("return 10%3"), 1000, "a value after it makes it the remainder");
     assert_eq!(value("let x = 10\nx %= 4\nreturn x"), 2000, "`%=` keeps the remainder");
+    // a word that joins or ends an expression keeps the percent
+    assert_eq!(value("let r = 0\nif 150% and 2 > 1 {\nr = 1\n}\nreturn r"), 1000);
+    assert_eq!(value("let r = 0\nif 0 > 150% or 2 > 1 {\nr = 1\n}\nreturn r"), 1000);
 }
 
 #[test]
