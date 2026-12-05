@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="t d">
-  <title id="t">Road to UWLANG v1: about 10 percent done</title>
-  <desc id="d">21 roadmap stops, each drawn to the size of its estimated work; the filled part is the share of checked items. Usable core language: about 25 percent. Whole v1: about 10 percent. Measured on 5 December 2026.</desc>
+  <title id="t">Road to UWLANG v1: about 9 percent tested (10 claimed)</title>
+  <desc id="d">21 roadmap stops, each drawn to the size of its estimated work; the filled part is the tested share (items checked off and backed by a test). Claimed, i.e. checked off: whole v1 10 percent, core 24 percent. Usable core language tested: about 21 percent. Whole v1 tested: about 9 percent. Measured on 5 December 2026.</desc>
   <style>
     .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
     .ink { fill: #1f1a14; } .muted { fill: #6b5e4e; }
@@ -12,12 +12,12 @@
   <rect x="8" y="8" width="1264" height="404" rx="11" fill="none" stroke="#cdbfa8" stroke-width="1"/>
 
   <text x="56" y="78" class="serif ink" font-size="32" font-weight="700">Road to v1</text>
-  <text x="56" y="108" class="serif muted" font-size="16">Each stop is drawn to the size of its estimated work. The filled part is what is finished.</text>
+  <text x="56" y="108" class="serif muted" font-size="16">Each stop is drawn to the size of its estimated work. The filled part is what is finished and tested (claimed: 10% of v1).</text>
 
-  <text x="1224" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">10%</text>
-  <text x="1224" y="104" text-anchor="end" class="serif muted" font-size="14">whole v1</text>
-  <text x="1040" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">25%</text>
-  <text x="1040" y="104" text-anchor="end" class="serif muted" font-size="14">usable core</text>
+  <text x="1224" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">9%</text>
+  <text x="1224" y="104" text-anchor="end" class="serif muted" font-size="14">whole v1 tested</text>
+  <text x="1040" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">21%</text>
+  <text x="1040" y="104" text-anchor="end" class="serif muted" font-size="14">core tested</text>
 
   <path d="M56 210 V202 H531.1 V210" fill="none" stroke="#1f1a14" stroke-width="1.5"/>
   <text x="293.6" y="192" text-anchor="middle" class="serif ink" font-size="14">usable core language</text>
@@ -25,22 +25,21 @@
   <text x="879.6" y="192" text-anchor="middle" class="serif muted" font-size="14">reading Native, the full engine, tooling, the v1 gate</text>
 
   <rect x="56" y="236" width="14.9" height="40" rx="3" class="seg"/>
-  <rect x="56" y="236" width="7.5" height="40" rx="3" class="fill-active"/>
-  <text x="63.5" y="300" text-anchor="middle" class="serif lab">S</text>
+  <text x="63.5" y="300" text-anchor="middle" class="serif lab-muted">S</text>
   <rect x="74.9" y="236" width="29.8" height="40" rx="3" class="seg"/>
   <rect x="74.9" y="236" width="29.8" height="40" rx="3" class="fill-done"/>
   <text x="89.8" y="300" text-anchor="middle" class="serif lab">A0</text>
   <rect x="108.7" y="236" width="44.7" height="40" rx="3" class="seg"/>
-  <rect x="108.7" y="236" width="8.9" height="40" rx="3" class="fill-active"/>
+  <rect x="108.7" y="236" width="7.5" height="40" rx="3" class="fill-active"/>
   <text x="131.1" y="300" text-anchor="middle" class="serif lab">A</text>
   <rect x="157.4" y="236" width="39.7" height="40" rx="3" class="seg"/>
-  <rect x="157.4" y="236" width="13.2" height="40" rx="3" class="fill-active"/>
+  <rect x="157.4" y="236" width="8.8" height="40" rx="3" class="fill-active"/>
   <text x="177.3" y="300" text-anchor="middle" class="serif lab">B0</text>
   <rect x="201.2" y="236" width="69.6" height="40" rx="3" class="seg"/>
-  <rect x="201.2" y="236" width="33.5" height="40" rx="3" class="fill-active"/>
+  <rect x="201.2" y="236" width="33.2" height="40" rx="3" class="fill-active"/>
   <text x="235.9" y="300" text-anchor="middle" class="serif lab">B</text>
   <rect x="274.7" y="236" width="59.6" height="40" rx="3" class="seg"/>
-  <rect x="274.7" y="236" width="17" height="40" rx="3" class="fill-active"/>
+  <rect x="274.7" y="236" width="14.9" height="40" rx="3" class="fill-active"/>
   <text x="304.5" y="300" text-anchor="middle" class="serif lab">C</text>
   <rect x="338.3" y="236" width="109.3" height="40" rx="3" class="seg"/>
   <text x="393" y="300" text-anchor="middle" class="serif lab-muted">E</text>

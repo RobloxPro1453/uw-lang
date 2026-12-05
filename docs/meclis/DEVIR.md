@@ -1,6 +1,8 @@
 # Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
 
 ## EN ÖNCE (2026-12-05 gece sonu): bütün dallar birleşti
+
+İlerleme v2: test edilmiş % başlık, iddia % yanında (docs/ILERLEME.md)
 - **İlerleme standardı (sahibi):** yüzde artık yalnız `ilerleme.cmd` / `docs/ILERLEME.md` ile hesaplanır (ROADMAP kutuları + durak
   ağırlıkları; P–R de dahil). Ölçüm: v1 %10,1, çekirdek %24,6. Durak eklerken başlık altına `<!-- ilerleme: … -->` satırı yaz.
 - **master = origin/main** (`git log -1`): B2.6 `[x]`, B3.4/C2.2/C2.5 `[x]`; B1.3, B2.1, B2.4, B2.5, B3.3, C1.1, C1.2, C2.4, C3.2
