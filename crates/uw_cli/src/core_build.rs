@@ -43,16 +43,19 @@ pub fn is_core_project(dir: &Path) -> bool {
     }
 }
 
-/// The project's files as (feature, shown path, text): `main.uw` first, then every `.uw` under `features/`
-/// (subfolders too, `features/sistemler/stamina.uw`) sorted by path. A file's feature name is its file name
+/// The project's files as (feature, shown path, text): `main.uw` first, then every `.uw` under `features/` and
+/// `lib/` (subfolders too, `features/sistemler/stamina.uw`) sorted by path. A file's feature name is its file name
 /// (`stamina`), so two files of one name in different folders are an error: `stamina.MAX` must name one.
+/// A `lib/` file is a library (DIL_V1 §9): it is built only when some built file imports it (`import lib.sight`).
 pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String> {
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
     let mut files = vec![("main".to_owned(), "main.uw".to_owned(), read(&dir.join("main.uw"))?)];
-    let features = dir.join("features");
     let mut found = Vec::new();
-    if features.is_dir() {
-        collect_uw(&features, "features", &mut found)?;
+    for folder in ["features", "lib"] {
+        let path = dir.join(folder);
+        if path.is_dir() {
+            collect_uw(&path, folder, &mut found)?;
+        }
     }
     found.sort();
     let mut seen: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
@@ -85,10 +88,21 @@ fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Resu
     Ok(())
 }
 
+/// The file an import names (DIL_V1 §9): `import lib.sight` → `lib/sight.uw`; any other `import a.b` →
+/// `features/a/b.uw` (projects written before `lib/`). `std.` is kept for the standard library.
+pub fn import_target(parts: &[&str]) -> Result<String, String> {
+    match parts {
+        ["std", ..] => Err("the standard library (`import std.…`) is not built yet (ROADMAP C1.5)".to_owned()),
+        ["lib", rest @ ..] if !rest.is_empty() => Ok(format!("lib/{}.uw", rest.join("/"))),
+        _ => Ok(format!("features/{}.uw", parts.join("/"))),
+    }
+}
+
 /// The files the build uses. When `main.uw` imports anything, only `main.uw` and what it imports (and what
 /// those import, and so on) are built; every other file is reported as not imported. With no `import` in
-/// `main.uw`, every file is built (projects written before imports). An import of a missing file is an
-/// error either way. Returns the kept files and one warning per file left out.
+/// `main.uw`, every `features/` file is built (projects written before imports) together with the `lib/` files
+/// they import. An import of a missing file is an error either way. Returns the kept files and one warning per
+/// file left out (and, for a project with no import at all, one warning that says how to add them).
 pub fn imported_files(
     parsed: Vec<uw_core::ast::File>,
     shown: &dyn Fn(&str) -> String,
@@ -100,7 +114,17 @@ pub fn imported_files(
     for (i, file) in parsed.iter().enumerate() {
         for import in &file.imports {
             let dotted: Vec<&str> = import.parts.iter().map(|part| part.text.as_str()).collect();
-            let wanted = format!("features/{}.uw", dotted.join("/"));
+            let wanted = match import_target(&dotted) {
+                Ok(wanted) => wanted,
+                Err(why) => {
+                    errors.push(format!("{}:{}: import {}: {why}", shown(&file.feature), import.span.line, dotted.join(".")));
+                    continue;
+                }
+            };
+            if wanted == shown(&file.feature) {
+                errors.push(format!("{}:{}: a file cannot import itself", shown(&file.feature), import.span.line));
+                continue;
+            }
             match by_path.get(&wanted) {
                 Some(&j) => edges[i].push(j),
                 None => errors.push(format!(
@@ -115,19 +139,45 @@ pub fn imported_files(
     if !errors.is_empty() {
         return Err(errors);
     }
+    // a file that imports itself through others (DIL_V1 §9: a cycle is an error)
+    if let Some(cycle) = import_cycle(&edges) {
+        let names: Vec<String> = cycle.iter().map(|&i| shown(&parsed[i].feature)).collect();
+        return Err(vec![format!("imports go round in a circle: {}", names.join(" -> "))]);
+    }
     let main = parsed.iter().position(|file| file.feature == "main");
-    let Some(main) = main.filter(|&m| !parsed[m].imports.is_empty()) else {
-        return Ok((parsed, Vec::new()));
-    };
+    let is_lib = |file: &uw_core::ast::File| shown(&file.feature).starts_with("lib/");
     let mut keep = vec![false; parsed.len()];
-    let mut queue = vec![main];
+    let mut queue: Vec<usize> = Vec::new();
+    let mut warnings = Vec::new();
+    match main.filter(|&m| !parsed[m].imports.is_empty()) {
+        Some(main) => queue.push(main),
+        None => {
+            // a project written before imports: every features/ file, and the lib/ files they import
+            queue.extend((0..parsed.len()).filter(|&i| !is_lib(&parsed[i])));
+            let unimported: Vec<String> = parsed
+                .iter()
+                .filter(|f| f.feature != "main" && !is_lib(f))
+                .map(|f| shown(&f.feature))
+                .collect();
+            if !unimported.is_empty() {
+                warnings.push(uw_core::Error {
+                    file: "main.uw".to_owned(),
+                    line: 0,
+                    message: format!(
+                        "main.uw imports nothing, so all {} files under features/ are built; `uw fix imports` writes their `import` lines into main.uw (a file then runs only where it is imported)",
+                        unimported.len()
+                    ),
+                    ..Default::default()
+                });
+            }
+        }
+    }
     while let Some(i) = queue.pop() {
         if !std::mem::replace(&mut keep[i], true) {
             queue.extend(edges[i].iter().copied());
         }
     }
     let mut kept = Vec::new();
-    let mut warnings = Vec::new();
     for (file, keep) in parsed.into_iter().zip(keep) {
         if keep {
             kept.push(file);
@@ -141,6 +191,40 @@ pub fn imported_files(
         }
     }
     Ok((kept, warnings))
+}
+
+/// One import cycle (the files in order, the first again at the end), if there is one.
+fn import_cycle(edges: &[Vec<usize>]) -> Option<Vec<usize>> {
+    // 0 = not seen, 1 = on the current path, 2 = done
+    fn visit(i: usize, edges: &[Vec<usize>], state: &mut [u8], path: &mut Vec<usize>) -> Option<Vec<usize>> {
+        state[i] = 1;
+        path.push(i);
+        for &j in &edges[i] {
+            if state[j] == 1 {
+                let from = path.iter().position(|&k| k == j).unwrap_or(0);
+                let mut cycle = path[from..].to_vec();
+                cycle.push(j);
+                return Some(cycle);
+            }
+            if state[j] == 0 {
+                if let Some(cycle) = visit(j, edges, state, path) {
+                    return Some(cycle);
+                }
+            }
+        }
+        path.pop();
+        state[i] = 2;
+        None
+    }
+    let mut state = vec![0u8; edges.len()];
+    for i in 0..edges.len() {
+        if state[i] == 0 {
+            if let Some(cycle) = visit(i, edges, &mut state, &mut Vec::new()) {
+                return Some(cycle);
+            }
+        }
+    }
+    None
 }
 
 /// The mod's name from its folder: lower case, anything but a letter or digit becomes `_`.
@@ -843,14 +927,13 @@ var = 2
             ("features/ozellikler/sprint.uw", "import sistemler.stamina
 var fast = 0
 "),
-            ("features/sistemler/stamina.uw", "import ozellikler.sprint
-var left = 0
+            ("features/sistemler/stamina.uw", "var left = 0
 "),
             ("features/extra.uw", "var x = 0
 "),
         ]);
         let (kept, left_out) = kept(&dir).unwrap();
-        assert_eq!(kept, ["main", "sprint", "stamina"], "a cycle is fine, each file once");
+        assert_eq!(kept, ["main", "sprint", "stamina"], "main -> sprint -> stamina");
         assert_eq!(left_out, ["features/extra.uw"]);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -863,7 +946,54 @@ var left = 0
 ")]);
         let (kept, left_out) = kept(&dir).unwrap();
         assert_eq!(kept, ["main", "c", "b"]);
-        assert!(left_out.is_empty());
+        // one advice warning on main.uw (`uw fix imports`), no file left out
+        assert_eq!(left_out, ["main.uw"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lib_file_is_built_only_when_imported() {
+        // no import in main: features are built, and the lib file a feature imports; the other lib file is not
+        let dir = project(&[
+            ("main.uw", "var a = 0
+"),
+            ("features/c.uw", "import lib.sight
+var c = 0
+"),
+            ("lib/sight.uw", "fn sees() -> number {
+  return 1
+}
+"),
+            ("lib/unused.uw", "var u = 0
+"),
+        ]);
+        let (built, left_out) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "c", "sight"]);
+        assert!(left_out.contains(&"lib/unused.uw".to_owned()), "{left_out:?}");
+        let _ = fs::remove_dir_all(&dir);
+        // main imports: the chain decides
+        let dir = project(&[("main.uw", "import lib.sight
+"), ("lib/sight.uw", "var s = 0
+"), ("features/c.uw", "")]);
+        let (built, left_out) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "sight"]);
+        assert_eq!(left_out, ["features/c.uw"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn std_imports_and_import_cycles_are_errors() {
+        let dir = project(&[("main.uw", "import std.ui
+")]);
+        let errors = kept(&dir).unwrap_err();
+        assert!(errors[0].contains("standard library"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+        let dir = project(&[("main.uw", "import lib.a
+"), ("lib/a.uw", "import lib.b
+"), ("lib/b.uw", "import lib.a
+")]);
+        let errors = kept(&dir).unwrap_err();
+        assert!(errors[0].contains("circle") && errors[0].contains("lib/a.uw"), "{errors:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 

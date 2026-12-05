@@ -21,6 +21,7 @@ mod new;
 mod build_project;
 mod rename;
 mod find;
+mod fix;
 mod self_update;
 mod setup;
 mod tr;
@@ -47,6 +48,9 @@ const USAGE: &str = "usage:
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)
+  uw fix imports [folder] [--write]
+      print the `import` lines main.uw lacks for files under features/ it does not reach;
+      --write: add them to main.uw after its own imports
   uw graph <thing> [--depth N] [--mermaid] [--html <file.html>] [--tr <languages/tr dir>]
       what <thing> leads to, as a tree (or a Mermaid chart / an HTML page with the drawing)
   uw graph --json <flow.json> [<thing>]
@@ -141,6 +145,7 @@ fn main() -> ExitCode {
         },
         Some("corpus") => corpus::cmd(&args[1..]),
         Some("log") => log::cmd(&args[1..]),
+        Some("fix") => fix::cmd(&args[1..]),
         _ => {
             println!("uw {}", env!("CARGO_PKG_VERSION"));
             println!("{USAGE}");

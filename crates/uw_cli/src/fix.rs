@@ -1,0 +1,174 @@
+//! `uw fix imports [folder] [--write]` (ROADMAP C1.1): the `import` lines `main.uw` lacks for every file under
+//! `features/` that no import chain reaches. Without `--write` it only prints them; with `--write` it adds them to
+//! `main.uw` after its own imports (nothing else in the file changes).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use crate::core_build::{import_target, read_project};
+
+pub fn cmd(args: &[String]) -> ExitCode {
+    match run(args) {
+        Ok(out) => {
+            print!("{out}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<String, String> {
+    let mut what = None;
+    let mut folder: Option<PathBuf> = None;
+    let mut write = false;
+    for arg in args {
+        match arg.as_str() {
+            "--write" => write = true,
+            other if other.starts_with("--") => return Err(format!("unknown option {other}")),
+            other if what.is_none() => what = Some(other.to_owned()),
+            other => folder = Some(PathBuf::from(other)),
+        }
+    }
+    match what.as_deref() {
+        Some("imports") => {}
+        _ => return Err("usage: uw fix imports [folder] [--write]".to_owned()),
+    }
+    let dir = folder.unwrap_or_else(|| PathBuf::from("."));
+    let lines = missing_imports(&dir)?;
+    if lines.is_empty() {
+        return Ok("main.uw already reaches every file under features/\n".to_owned());
+    }
+    let mut out = String::new();
+    if write {
+        add_to_main(&dir, &lines)?;
+        out.push_str(&format!("added {} import line(s) to main.uw:\n", lines.len()));
+    } else {
+        out.push_str("main.uw does not reach these files; add the lines (or run with --write):\n");
+    }
+    for line in &lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// `import a.b` for every `features/a/b.uw` that `main.uw`'s import chain does not reach, sorted by path.
+/// `lib/` files are libraries: they are built when imported and never added here.
+pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
+    let files = read_project(dir)?;
+    let mut imports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (feature, shown, text) in &files {
+        let parsed = uw_core::parse(feature, shown, text).map_err(|errors| {
+            let first = errors.first().map(|e| format!("{shown}:{}: {}", e.line, e.message)).unwrap_or_default();
+            format!("fix the parse errors first: {first}")
+        })?;
+        let targets = parsed
+            .imports
+            .iter()
+            .filter_map(|import| {
+                let parts: Vec<&str> = import.parts.iter().map(|p| p.text.as_str()).collect();
+                import_target(&parts).ok()
+            })
+            .collect();
+        imports.insert(shown.clone(), targets);
+    }
+    let mut reached = BTreeSet::new();
+    let mut queue = vec!["main.uw".to_owned()];
+    while let Some(file) = queue.pop() {
+        if reached.insert(file.clone()) {
+            queue.extend(imports.get(&file).cloned().unwrap_or_default());
+        }
+    }
+    Ok(files
+        .iter()
+        .map(|(_, shown, _)| shown)
+        .filter(|shown| shown.starts_with("features/") && !reached.contains(*shown))
+        .map(|shown| {
+            let dotted = shown.trim_start_matches("features/").trim_end_matches(".uw").replace('/', ".");
+            format!("import {dotted}")
+        })
+        .collect())
+}
+
+/// Puts `lines` into `main.uw` right after its last `import` line (at the top when it has none), keeping the
+/// file's own line ending.
+fn add_to_main(dir: &Path, lines: &[String]) -> Result<(), String> {
+    let path = dir.join("main.uw");
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
+    let after = out.iter().rposition(|line| line.trim_start().starts_with("import ")).map_or(0, |i| i + 1);
+    if after > 0 && !out[after - 1].ends_with('\n') {
+        out[after - 1].push_str(newline);
+    }
+    let added: Vec<String> = lines.iter().map(|line| format!("{line}{newline}")).collect();
+    out.splice(after..after, added);
+    fs::write(&path, out.concat()).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project(files: &[(&str, &str)]) -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "uw_fix_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        for (name, text) in files {
+            let path = dir.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn lists_unreached_features_and_never_lib_files() {
+        let dir = project(&[
+            ("main.uw", "import a\nvar x = 0\n"),
+            ("features/a.uw", "import sub.b\n"),
+            ("features/sub/b.uw", ""),
+            ("features/c.uw", ""),
+            ("features/sub/d.uw", ""),
+            ("lib/l.uw", ""),
+        ]);
+        assert_eq!(missing_imports(&dir).unwrap(), ["import c", "import sub.d"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_puts_the_lines_after_mains_imports_and_keeps_the_rest() {
+        let dir = project(&[
+            ("main.uw", "import a\r\nvar x = 0\r\n"),
+            ("features/a.uw", ""),
+            ("features/c.uw", ""),
+        ]);
+        run(&["imports".into(), dir.display().to_string(), "--write".into()]).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("main.uw")).unwrap(), "import a\r\nimport c\r\nvar x = 0\r\n");
+        assert!(missing_imports(&dir).unwrap().is_empty(), "a second run has nothing to add");
+        let _ = fs::remove_dir_all(&dir);
+        // no import yet: the lines go on top
+        let dir = project(&[("main.uw", "var x = 0\n"), ("features/c.uw", "")]);
+        run(&["imports".into(), dir.display().to_string(), "--write".into()]).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("main.uw")).unwrap(), "import c\nvar x = 0\n");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn without_write_nothing_changes() {
+        let dir = project(&[("main.uw", "var x = 0\n"), ("features/c.uw", "")]);
+        let out = run(&["imports".into(), dir.display().to_string()]).unwrap();
+        assert!(out.contains("import c"), "{out}");
+        assert_eq!(fs::read_to_string(dir.join("main.uw")).unwrap(), "var x = 0\n");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
