@@ -1,5 +1,24 @@
 # Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
 
+## EN SON (2026-12-05, /goal oturumu, bağlam dolunca kesildi): önce bunu oku
+
+- **master'da ve origin/main'de (84f2a3e):** B3.3 (türlü parametre, varsayılan, adlı argüman, `-> number/bool`), B3.4 (`-> bool`
+  koşul fn; cevap `:_uw_bool_ret`'te tutulur, sonda `reg0`), B1.3 (`true` = 1000, kit koşulu değer olarak 1000), B3.5 `inline fn`,
+  B2.4 liste parametresi (`fn f(l: list of agent)`, 3 motor parametresi: tutucu/ilk yuva/boy), C2.1 `when c { on…; every… }` +
+  `every D when c`, C2.4 `every frame`, B3.2 madde düzeyi `while` uyarısı, `call.script(sayı)` kit çökmesi düzeltildi;
+  B0.1/B0.2 altın ağ (52 vaka, `UW_BLESS=1`) + kit özdeşliği birleşti. Test: `cargo test --workspace` 802 geçti, 0 hata.
+  Testler: `crates/uw_core/tests/{functions,when_blocks}.rs`. CodeRabbit iki tur yapıldı (patinaj freni doldu).
+- **Bekleyen dal 1 — `claude/b0-3-lower-split…` (oturum `lower-split`, worktree):** B0.3 `lower/mod.rs` bölünmesi, saf taşıma.
+  Bittiyse: dalı incele, altın + kit özdeşliği yeşilse sahibine sorarak master'a birleştir, push. Sonra **C3 `class`** bunun üstüne.
+- **Bekleyen dal 2 — `wip/c1-lib-imports` (df86f21, testi kırık):** C1: `lib/` klasörü, `import lib.x` → `lib/x.uw`, `import std.x`
+  hatası, importsuz projeye uyarı, döngüsel import hatası. Açık karar: eski test `imports_chain_through_subfolders…` iki dosyanın
+  birbirini import etmesini kullanıyor; DIL_V1 §9 döngüyü hata sayar → testi değiştir (öneri) ya da karşılıklı importa izin ver.
+  Eksik: `uw fix imports`. Not: ROADMAP C1.3 "lib dinleyemez" DIL_V1 §9 ile çelişiyor (DIL: dinleyebilir) → SORULAR'a yaz.
+- **Kalan küçük CodeRabbit bulguları (CHECKUP'a yazılmadı, yeni oturum yazsın):** inline gövde hatası çağıranın dosya adıyla
+  raporlanıyor; `every count when …` toplama ayrıştırma sınırı; when_blocks iç içe test daha sıkı olabilir.
+- **Tur sonu belge işi yapılmadı:** CHANGELOG, ROADMAP işaretleri (B3.2–B3.5, B2.4 kısmi, C2.1, C2.4 kısmi, B0.1, B0.2), PROGRESS,
+  README yol haritası ("büyük güncelleme": README + tüm belgeler; sahibinin kuralı, hafıza `doc-update-cadence`).
+
 > **Perspektif Anayasası (Asla Şaşma!):** **Module System = Assembly, UW = Python.** Derleyiciye mekaniğe özgü kelime
 > eklenmez; yalnız genel dil yapı taşları ve kitten gelen motor kelimeleri. "Her şeyi kapsayamayız, her şeyi kapsatırız" (P0).
 > **Dil tasarımı donmuştur:** `docs/meclis/v2/DIL_V1.md` (kararname 2026-11-29). Yeni yapı/kelime yalnız meclisle önce oraya.
