@@ -87,3 +87,17 @@ fn debug_impure_not_split() {
     // a function that only computes is split like any other part
     assert_eq!(messages(&options[1].condition).len(), 2, "{:?}", options[1].condition);
 }
+
+#[test]
+fn debug_leaves_kit_scripts_and_constants_that_call_whole() {
+    // a kit script may change the game; a constant is written out at each use, so its call would run again too
+    let src = "var n = 0\nfn bump() {\n  n += 1\n  return n\n}\nconst NEXT = bump() + 1\n\
+               menu m {\n  text = \"M\"\n  option a \"A\" when script.game_start() > 0 {\n  }\n  option b \"B\" when NEXT > 3 {\n  }\n}\n";
+    let lowered = lower(&[("h", src)], true);
+    for option in &lowered.menus[0].options {
+        assert!(messages(&option.condition).is_empty(), "{} must stay whole: {:?}", option.id, option.condition);
+    }
+    let notes: Vec<&str> = lowered.warnings.iter().map(|w| w.message.as_str()).filter(|m| m.contains("--debug")).collect();
+    assert!(notes.iter().any(|m| m.contains("`game_start`")), "{notes:?}");
+    assert!(notes.iter().any(|m| m.contains("`uw_h_bump`")), "{notes:?}");
+}

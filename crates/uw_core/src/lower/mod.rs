@@ -3984,22 +3984,7 @@ impl<'a> Ctx<'a> {
             return Ok(());
         }
         let span = when.span();
-        let mut impure = None;
-        visit_calls(when, &mut |call| {
-            let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
-            if impure.is_none() {
-                if let Some((script, _, _)) = self.user_fn(&parts) {
-                    let key = match parts.as_slice() {
-                        [name] => (self.feature.clone(), name.clone()),
-                        [feature, name] => (feature.clone(), name.clone()),
-                        _ => return,
-                    };
-                    if !self.pure_fns.contains(&key) {
-                        impure = Some(script);
-                    }
-                }
-            }
-        });
+        let impure = self.impure_call(when, &mut Vec::new());
         if let Some(script) = impure {
             self.debug_notes.push(Error {
                 file: self.file.clone(),
@@ -4057,6 +4042,60 @@ impl<'a> Ctx<'a> {
             self.emit("try_end", Vec::new(), span)?;
         }
         Ok(())
+    }
+
+    /// The first call inside `e` that may change things, for `--debug` (which runs a `when` once more): a project
+    /// function that is not pure ([`block_is_pure`]) or any kit script. A constant or live name (`let` at the top)
+    /// is followed into its value, since lowering writes that value at each use; `seen` stops a cycle.
+    fn impure_call(&self, e: &Expr, seen: &mut Vec<(String, String)>) -> Option<String> {
+        let mut found = None;
+        let mut names: Vec<(String, String)> = Vec::new();
+        visit_exprs(e, &mut |inner| {
+            match inner {
+                Expr::Call(call) if found.is_none() => {
+                    let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+                    if let Some(script) = self.kit_script(&parts) {
+                        found = Some(script);
+                    } else if let Some((script, _, _)) = self.user_fn(&parts) {
+                        let key = match parts.as_slice() {
+                            [name] => (self.feature.clone(), name.clone()),
+                            [feature, name] => (feature.clone(), name.clone()),
+                            _ => return,
+                        };
+                        if !self.pure_fns.contains(&key) {
+                            found = Some(script);
+                        }
+                    }
+                }
+                Expr::Path(path) => {
+                    let parts: Vec<&str> = path.parts.iter().map(|p| p.text.as_str()).collect();
+                    let key = match parts.as_slice() {
+                        [name] => (self.feature.clone(), (*name).to_owned()),
+                        [feature, name] => ((*feature).to_owned(), (*name).to_owned()),
+                        _ => return,
+                    };
+                    if self.consts.contains_key(&key) {
+                        names.push(key);
+                    }
+                }
+                _ => {}
+            }
+        });
+        if found.is_some() {
+            return found;
+        }
+        for key in names {
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key.clone());
+            if let Some(value) = self.consts.get(&key) {
+                if let Some(script) = self.impure_call(value, seen) {
+                    return Some(script);
+                }
+            }
+        }
+        None
     }
 
     // ---- conditions ---------------------------------------------------------------------------
@@ -4647,7 +4686,8 @@ fn block_returns_value(body: &Block) -> bool {
 }
 
 /// A function body that changes nothing (for `--debug`, which runs a `when` once more to print it): only
-/// `let`, `if`, `for` and `return`, and no call of any kind inside. Erring on the safe side is fine: such a
+/// `let`, `if`, `for` and `return`, and no call of any kind inside (a constant the body names is not
+/// followed; `impure_call` follows the constants of the `when` itself). Erring on the safe side is fine: such a
 /// `when` is printed whole as "not split" rather than run twice.
 fn block_is_pure(body: &Block) -> bool {
     body.iter().all(|stmt| match stmt {
@@ -4691,6 +4731,29 @@ fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
         Expr::Binary { left, right, .. } => {
             visit_calls(left, f);
             visit_calls(right, f);
+        }
+        _ => {}
+    }
+}
+
+/// Every expression inside `e`, `e` first (call arguments, text holes, indexes, tuples and operands too).
+fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
+    f(e);
+    match e {
+        Expr::Call(call) => call.args.iter().for_each(|arg| visit_exprs(arg, f)),
+        Expr::Text { parts, .. } => {
+            for part in parts {
+                if let TextPart::Expr(inner) = part {
+                    visit_exprs(inner, f);
+                }
+            }
+        }
+        Expr::Tuple { items, .. } => items.iter().for_each(|item| visit_exprs(item, f)),
+        Expr::Index { index, .. } => visit_exprs(index, f),
+        Expr::Unary { expr, .. } => visit_exprs(expr, f),
+        Expr::Binary { left, right, .. } => {
+            visit_exprs(left, f);
+            visit_exprs(right, f);
         }
         _ => {}
     }
