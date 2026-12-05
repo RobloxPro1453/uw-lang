@@ -12,6 +12,7 @@
 
 ## Unreleased
 
+- Language (C3.3, part): a class can hold a position: `class Spot max 4 { home: pos }`, `Spot(home = a.position)`, `s.home = p`, `let p = s.home`, `s.home.y` (four columns: x, y, z and the turn around z; warning W1). A text field still waits for kept texts (B2.3) and says so.
 - Language (B2.6, done): `fn spot() -> pos { return a.position }` gives a position back (four numbers in the compiler's own registers, built again by the caller: `let p = spot()`; `n = spot()` is an error), and `var troop.home: pos` / `var agent.home: pos` keeps a position on every object as four fields in `slots.lock` (`t.home = a.position`, `let p = t.home`, `t.home.x`; warning W1). A `pos` parameter now counts as four of the engine's 15 parameters.
 - Language (C1.2–C1.3): two names that would become the same engine name (`fn b_c` in `a.uw` and `fn c` in `a_b.uw` → `uw_a_b_c`) and an `import … as y` whose `y` is already another file's or this file's name are now compile errors naming both places; a top-level name starting with `_` is private to its file (`stamina._left` from another file is an error with a hint).
 - Language (B2.6, partly): `pos`: `var home: pos` is kept in the save as four numbers (x, y, z, turn around z; warning W1: a tilt is not kept), `fn f(p: pos)` takes a position (passed as a copy), `home.x` / `p.x` read numbers, `let q = p` is a copy, and `n = p` (a pos given to a number) is now an error that names `p.x` / `p.y` / `p.z` instead of silently copying a register number. `-> pos` returns and `pos` on every object come later.
