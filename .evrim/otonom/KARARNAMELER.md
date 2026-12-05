@@ -268,8 +268,9 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 ## [2026-12-05] [yontem] Tur verimi: limit = yük; büyük bağlamda oturum değiştirilir (ölçülmüş)
 - **Bulgu (`python -I py/round_compare.py`, 10 pencere):** okunan her %1 plan limiti 0,37–0,44 yüke denk; yüzdeyi iş türü değil
   harcanan yük belirliyor. 2026-12-05 akşam turunda ana oturum ilk yarıda ort. 236k bağlamla çağrı başı 0,085, ikinci yarıda
-  436k ile 0,114 yük harcadı; küçük bağlamlı yan oturumlar (110–157k) yaklaşık 0,07. "Az limitle çok iş" görünen 2026-11-30'da
-  satırların çoğunu (3653) Claude kotası dışındaki DeepSeek yazdı ve ~2 saatlik oturum iki pencereye bölündü.
+  436k ile 0,114 yük harcadı; küçük bağlamlı yan oturumlar (110–157k) yaklaşık 0,07. 2026-11-30'da satırların çoğunu (3653) Claude kotası dışındaki
+  DeepSeek yazdı. **Düzeltme (sahibi, 2026-12-05):** sahibinin hatırladığı "az limitle çok iş" turu 11-30 değil, **2026-12-05 sabah
+  turudur** (tur 16–18: B3.1/B3.7, B2.7, B3.8 üç paralel alt oturumda + A1.1/A1.2); o turun ayrıntılı ölçümü henüz yapılmadı (DEVIR).
 - **Karar:** (1) Ana oturumun bağlamı ~250k'yı (`get_usage` > context) geçince eldeki adım bitirilir, DEVIR yazılır, kalan iş yeni
   oturumda sürer. (2) Net tarifli kod adımı küçük bağlamlı yan oturuma verilir; ana oturum inceler ve birleştirir; aynı anda
   çok paralel oturum açılmaz. (3) Turlar kıyaslanırken `py/round_compare.py` kullanılır: yük, bağlam, taşınmamış yeni satır,

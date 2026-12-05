@@ -29,6 +29,13 @@
   `C:/Users/yasink/cv-calisma/universal_warband/lane-*` worktree'leri DeepSeek döneminden; ayrı karar.
 - Bağlı oturumlar boşta: golden-net, lower-split, verim-incelemesi, readme-roadmap (arşivlenebilir).
 
+### İLK İŞ: verim incelemesini doğru turla yenile (sahibi 2026-12-05: önceki analiz yanlış turu seçti)
+- Sahibinin hatırladığı ucuz tur **bugünkü (2026-12-05) sabah turu**: ~2 saat aralıksız, 2–3 alt ajan, limitin %30–40'ı; tur 16–18,
+  B3.1/B3.7 + B2.7 + B3.8 üç paralel alt oturumda (`claude/b3-loops-ops-*`, `claude/b2-tuples-*`, `claude/b3-aggregates-*`) + A1.1/A1.2.
+  `python -I py/round_compare.py` + o oturumların dökümleri ile bu turu akşam /goal turuyla karşılaştır (biten madde / limit %, ana
+  oturum bağlamı, alt oturum payı, CodeRabbit tur sayısı). KARARNAMELER'deki "Tur verimi" kararını bulguya göre güncelle; gerekirse
+  `py/round_compare.py`'a tur→oturum eşlemesi ekle. Limiti az yiyerek (alt oturumda, Sonnet yeter).
+
 ### Sıradaki dil işleri (yol haritası sırası)
 1. **C3.3** `class` metin/konum/liste alanları; C3.2 kalanı (`--debug` günlük, bırakılmış örneğe erişim uyarısı).
 2. **C1.2 kalanı** (`uw_<modül-yolu>_<ad>` adlandırma, ad çakışması), **C1.3** (SORULAR cevabına göre), **C1.4–C1.5** (`std/`).
