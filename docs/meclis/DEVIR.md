@@ -1,33 +1,54 @@
 # Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
 
-## EN SON (2026-12-05 gece, /goal turu kapandı): önce bunu oku
+## EN SON (2026-12-05 gece, /goal turu bitti, sahibi hedefi kapattı): önce bunu oku
 
-**Durum:** master = origin/main, `cargo test --workspace` yeşil (sayı PROGRESS'te). Bu turda biten (4 oturum): B3.3–B3.5 fonksiyonlar +
-`inline fn`, B2.4 liste parametresi, B1.3 `true`=1000, C2.1 `when` blokları, C2.4 `every frame`, B3.2 `while` uyarısı, C1 `lib/` +
-`uw fix imports` + döngüsel import hatası, C3.1–C3.2 `class` (`crates/uw_core/src/lower/class.rs`), B0.1/B0.2 altın ağ + kit özdeşliği,
-B0.3 bölme (`lower/` 16 dosya, `mod.rs` 1403 satır). CodeRabbit: tüm turlar yapıldı, kalan küçükler CHECKUP'ta. İlerleme: v1 %8, çekirdek %19.
+### Durum
+- **master = origin/main = `e06ad7e`.** `cargo test --workspace` en son tam koşuda 816 geçti, 0 hata (o andan sonra yalnız ayrıştırıcıya
+  `import … as` + 1 test eklendi; `uw_core` testleri yeşil). Limit: 5 saatlik pencere %87'de bırakıldı (18:30'da yenilenir).
+- **Bu turda biten (dil):** B3.3–B3.5 (türlü/varsayılan/adlı argüman, `-> bool`, `inline fn`), B2.4 liste parametresi, B1.3 `true`=1000,
+  C2.1 `when` blokları + `every … when`, C2.4 `every frame`, B3.2 madde düzeyi `while` uyarısı, C1 `lib/` + `uw fix imports` + döngüsel
+  import hatası, C1.2 `import lib.x as y`, C3.1–C3.2 `class` (`crates/uw_core/src/lower/class.rs`), `call.script(sayı)` kit çökmesi.
+- **Bu turda biten (derleyici/araç):** B0.1/B0.2 altın ağ (`crates/uw_core/tests/golden`, 52 vaka, `UW_BLESS=1`) + kit özdeşliği
+  (`crates/uw_cli/tests/kit_identity.rs`), B0.3 bölme (`lower/` 17 dosya, `mod.rs` ~1400 satır), `py/round_compare.py` (5 saatlik
+  pencereleri karşılaştırır; ders + kararname yazıldı), README zaman çizelgesi + ROADMAP "Yapılanlar (baştan bugüne)" (`0608c52`).
+- Testler: `crates/uw_core/tests/{functions,when_blocks,classes}.rs`, `crates/uw_cli/src/fix.rs` içi testler.
+- İlerleme (README grafiği, `assets/readme/make-progress.ps1`): v1 %8, kullanılabilir çekirdek %19. ROADMAP 30 bitti / 70 açık (+ kısmi notlar).
 
-**Yeni oturumun ilk işleri (sahibinin isteği, 2026-12-05, sırayla):**
-1. **Verim incelemesi (kapsamlı ama limiti az yiyerek):** 1–2 oturum önce ~2 saat aralıksız, 2–3 alt ajanla çalışılmış ve 5 saatlik
-   limitin yalnız %30–40'ı harcanmıştı. Loglardan (`cv status` tur ölçüleri: Claude çağrı, yük, bağlam ort/son, kod satırı; oturum
-   dökümleri; git log) o turu bu tur ve önceki turlarla karşılaştır: limit %/biten madde, test artışı, kod/çağrı, bağlam büyüklüğü.
-   Gerçekten verimli miydi, neden? Ders çıkarsa `cv lesson` (genelleşiyorsa `--evrensel`) ve KARARNAMELER'e yöntem; gerekirse turların
-   gidişatını eskiyle kıyaslayan kalıcı bir komut yaz (ör. `cv` ya da `uw` altında). Bu turda görülen: bağlam ~%47'ye çıktı, ana oturum
-   tek başına çok iş yaptı; alt oturumlar (golden-net, lower-split) ucuz ve hızlıydı.
-2. **"Baştan sona neler yaptık" görünümü** (hafıza `history-view`): README/ROADMAP'te eski işler dahil, durak durak, tarihli, güzel biçimde
-   "neredeyiz". Bir sonraki büyük belge güncellemesinde (README yeniden tasarım + tüm belgeler).
-3. Sonra dil: C3.3 (`class` metin/konum alanı), C1.2 kalanı (`uw_<modül-yolu>_<ad>`, ad çakışması; `as` yapıldı), B2.1/B2.6 (metin ve konum değerleri), D (`wait`).
-   Not: 1. ve 2. madde bu turda alt oturumlarla yapıldı (`py/round_compare.py`, README zaman çizelgesi); `examples/alex/*.lock`'ta
-   birinin `--debug` derlemesinden `uw_dbg_*` girdileri var → kit özdeşliği testi çalışma alanında kırmızı (derleyici hatası değil).
-   Açık soru: SORULAR "lib/ dinleyebilir mi" (DIL_V1 §9 uygulandı).
+### Commit'lenmemiş, sahibine ait (dokunma, sor)
+- `docs/CHECKUP.md`: ~890 satırlık değişiklik başka bir oturumdan/sahibinden (mod denemeleri). İçine benim 3 maddelik
+  "CodeRabbit'in bıraktığı küçük bulgular" notum da karıştı (inline hata dosya adı, `every count when` ayrıştırma, iç içe `when` testi).
+- `examples/alex/quick_strings.lock`, `variables.lock`: birinin `uw build --debug` derlemesinden `uw_dbg_*` girdileri. Bu yüzden
+  `kit_identity` testi çalışma alanında **kırmızı** (derleyici hatası değil; kilitler temizken yeşil). Sahibine sor: commit mi, geri al mı.
 
-**Dikkat:** bağlam büyüyünce turu yeni oturumda sürdür; büyük işleri alt oturumlara ver (worktree), ana oturum incele/birleştir.
+### Açık soru (SORULAR.md)
+- `lib/` dosyası olay dinleyebilir mi? ROADMAP C1.3 "dinleyemez", DIL_V1 §9 "dinleyebilir"; şimdilik DIL_V1 uygulandı.
+
+### Temizlik (sahibine sorup yap)
+- Birleşmiş dallar/worktree'ler silinebilir: `claude/b0-golden-net-693565`, `claude/b0-3-lower-split-bdd9a3`, `claude/b2-tuples-*`,
+  `claude/b3-*` (`.claude/worktrees/` altında), `wip/c1-lib-imports` (master'a kiraz toplandı). Eski `cv/T-*` dalları ve
+  `C:/Users/yasink/cv-calisma/universal_warband/lane-*` worktree'leri DeepSeek döneminden; ayrı karar.
+- Bağlı oturumlar boşta: golden-net, lower-split, verim-incelemesi, readme-roadmap (arşivlenebilir).
+
+### Sıradaki dil işleri (yol haritası sırası)
+1. **C3.3** `class` metin/konum/liste alanları; C3.2 kalanı (`--debug` günlük, bırakılmış örneğe erişim uyarısı).
+2. **C1.2 kalanı** (`uw_<modül-yolu>_<ad>` adlandırma, ad çakışması), **C1.3** (SORULAR cevabına göre), **C1.4–C1.5** (`std/`).
+3. **B2.1/B2.6** metin ve konum değerleri (parametre/dönüş; şimdi hata veriyor), **B3.3 kalanı** (tür uyuşmazlığı "did you mean",
+   özyineleme denetimi), **B3.4/C2.2** koşulda yan etki denetimi, **C2.5** sessiz dinleyici uyarısı (başlanmadı).
+4. Sonra **D** (`wait`, akış) → E. B0.4–B0.9 (tür denetimi `check.rs`, UIR, `uw_sim`, EBNF) altın ağ sayesinde artık güvenle yapılabilir.
+
+### Çalışma yöntemi (bu turdan ders)
+- Ana oturumun bağlamı büyüdükçe her adım pahalılaşır: büyük işleri **alt oturumlara (worktree)** ver, ana oturum yalnız
+  planla/incele/birleştir; bağlam ~%40'ı geçince turu yeni oturumda sürdür. Verim ölçüsü: `py/round_compare.py`.
+- CodeRabbit: 8000 satırlık saf taşıma gibi işleri incelemeye sokma; `--dir` ve dar `--base-commit` ile böl. En çok 2 düzeltme turu.
+- Paylaşılan klasörde çalışan oturum dal değiştirmez/stash yapmaz; temiz doğrulama gerekirse geçici `git worktree add --detach`
+  (kit klasörü orada olmadığı için kit testleri atlanır, kanıt sayılmaz).
 
 ## Sahibinin kuralları (2026-12-05)
 
 - **Önce derleyici ve dil;** mikro (sınav kodu) hataları CHECKUP "Ertelenen mikro hatalar"da bekler, onlara CodeRabbit harcanmaz.
 - **Tek fren 5 saatlik plan limiti** (`get_usage`); `cv guard` haftalık KOTA_FRENI/UYARI işi durdurmaz (KARARNAMELER).
-- Her turda 1–2 derleyici adımı; paralel oturum yok; CodeRabbit en sonda birleşik işe tek kez; bitince sade özet.
+- Her turda büyük derleyici adımları; alt oturum serbest (sahibi 2026-12-05); CodeRabbit en sonda birleşik işe; bitince sade özet.
+- Belge düzeni (hafıza `doc-update-cadence`): büyük güncellemede README yeniden tasarım + tüm belgeler; küçükte yalnız README yol haritası; belgeler tur sonunda bir kez.
 - **Free Company = test modu;** amiral gemisi ekonomi/tüccarlık modu (kapsam henüz konuşulmadı, kod yazılmaz).
 
 ## Yeni oturum: ilk işler (sahibi CHECKUP'a deneme sonuçlarını yazıp "merhaba" diyecek)
