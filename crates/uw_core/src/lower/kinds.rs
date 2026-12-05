@@ -45,7 +45,8 @@ impl<'a> Ctx<'a> {
     /// A kind of object: the singular of an atlas table operations can name (`troop`, `party`, `item`), or the
     /// subject of the kit's operations (`agent`, `prop_instance`, `player`: `agent_*`, `prop_instance_*`).
     pub(super) fn is_kind(&self, word: &str) -> bool {
-        self.table_of_kind(word).is_some() || self.loop_op_of_kind(word).is_some() || self.is_vocab_subject(word) || {
+        self.classes.contains_key(word)
+            || self.table_of_kind(word).is_some() || self.loop_op_of_kind(word).is_some() || self.is_vocab_subject(word) || {
             let prefix = format!("{word}_");
             self.atlas.ops.iter().any(|op| op.name.starts_with(&prefix))
         }
@@ -69,7 +70,16 @@ impl<'a> Ctx<'a> {
         if let Ok(Some(aspect)) = self.player_call(call) {
             return self.call_kind(&aspect);
         }
+        if let Some(method) = self.method_call(call) {
+            return self.call_kind(&method);
+        }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        // `Camp(…)` makes a Camp
+        if let [name] = parts.as_slice() {
+            if self.classes.contains_key(name) && self.user_fn(&parts).is_none() {
+                return Some(name.clone());
+            }
+        }
         if self.user_fn(&parts).is_some() {
             let key = match parts.as_slice() {
                 [name] => (self.feature.clone(), name.clone()),
@@ -166,6 +176,11 @@ impl<'a> Ctx<'a> {
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         if let Some(kind) = self.tuple_path_kind(&parts) {
             return kind;
+        }
+        if parts.len() >= 2 {
+            if let Some((class, index, _)) = self.class_field(&parts, path.span) {
+                return self.classes[&class].fields[index].kind.clone();
+            }
         }
         if let Some(kind) = self.getter_kind(&parts) {
             return Some(kind);

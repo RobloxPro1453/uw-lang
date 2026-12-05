@@ -5,6 +5,8 @@ use super::*;
 impl Ctx<'_> {
     /// Collects constants, functions, feature variables and object fields of every file before lowering starts.
     pub(super) fn declare(&mut self, files: &[File], errors: &mut Vec<Error>) {
+        // Class names are kinds before any function's parameters are read (`fn f(c: Camp)`).
+        self.register_class_names(files, errors);
         // Constants and user functions first: range bounds and cross-feature calls may name them.
         for file in files {
             for item in &file.items {
@@ -249,6 +251,12 @@ impl Ctx<'_> {
         for file in files {
             self.enter(file);
             for item in &file.items {
+                if let Item::Class { name, max, fields, span } = item {
+                    if let Err(error) = self.declare_class(name, max, fields, *span) {
+                        errors.push(error);
+                    }
+                    continue;
+                }
                 let Item::Var(decl) = item else { continue };
                 let is_text = match &decl.ty {
                     Some(ty) => ty.name.text == "text" && ty.size.is_none() && ty.of.is_none(),

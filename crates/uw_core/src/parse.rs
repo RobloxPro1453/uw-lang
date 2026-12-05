@@ -4,7 +4,7 @@
 //! ends (`return` takes a value only on its own line). Errors are collected per file: a broken item is
 //! reported and skipped, so one file can show several messages.
 
-use crate::ast::{self, AggKind, AssignOp, BinOp, Block, Call, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl};
+use crate::ast::{self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl};
 use crate::lex::{line_at, lex_from, Tok, Token};
 use crate::Error;
 
@@ -242,6 +242,16 @@ impl<'a> Parser<'a> {
                 self.bump();
                 match self.path() {
                     Ok(path) => self.imports.push(path),
+                    Err(()) => self.recover(),
+                }
+                continue;
+            }
+            // `class Camp max 16 { … }`: the class and its methods as plain functions (DIL_V1 §8, C3.1)
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "class")
+                && matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_)))
+            {
+                match self.class_item() {
+                    Ok(inner) => items.extend(inner),
                     Err(()) => self.recover(),
                 }
                 continue;
@@ -514,6 +524,77 @@ impl<'a> Parser<'a> {
             None => body,
         };
         Ok(Item::Every { period, body, span: join(start, end) })
+    }
+
+    /// `class NAME max N { field (: type)? (= value)?  …  fn m(self, …) { … } … }` → the class item, then each method
+    /// as a plain function `NAME__m` whose `self` has the class as its kind.
+    fn class_item(&mut self) -> Result<Vec<Item>, ()> {
+        let start = self.bump().span;
+        let name = self.ident("a class name")?;
+        if !self.at_word("max") {
+            let at = self.peek().span;
+            self.error(at, "a class says how many of it can live at once: `class Camp max 16 { … }` (the engine has no heap)");
+            return Err(());
+        }
+        self.bump();
+        let max = self.expr()?;
+        self.expect(Tok::LBrace, "'{' after the class's `max`")?;
+        let mut fields = Vec::new();
+        let mut methods = Vec::new();
+        loop {
+            self.skip_newlines();
+            match &self.peek().tok {
+                Tok::RBrace => {
+                    self.bump();
+                    break;
+                }
+                Tok::Eof => {
+                    self.error(start, "this `class` is never closed: expected '}'");
+                    return Err(());
+                }
+                Tok::Word(w) if w == "fn" => {
+                    let Item::Fn { inline, name: m, mut params, mut param_kinds, param_defaults, ret_kind, ret_tuple, body, span } =
+                        self.fn_item(false)?
+                    else {
+                        unreachable!("fn_item gives a fn")
+                    };
+                    if params.first().map(|p| p.text.as_str()) != Some("self") {
+                        self.error(m.span, "a method's first parameter is `self`: `fn rest(self) { … }`");
+                        continue;
+                    }
+                    if param_kinds.first().cloned().flatten().is_none() {
+                        param_kinds[0] = Some(Ident { text: name.text.clone(), span: params[0].span });
+                    }
+                    params[0].text = "self".to_owned();
+                    let m = Ident { text: format!("{}__{}", name.text, m.text), span: m.span };
+                    methods.push(Item::Fn { inline, name: m, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span });
+                }
+                Tok::Word(_) => {
+                    let field = self.ident("a field name")?;
+                    let mut ty = None;
+                    if self.at(&Tok::Colon) {
+                        self.bump();
+                        ty = Some(self.ident("the field's type (number, bool, troop, …)")?);
+                    }
+                    let mut default = None;
+                    if self.at(&Tok::Assign) {
+                        self.bump();
+                        default = Some(self.expr()?);
+                    }
+                    let span = join(field.span, default.as_ref().map(|d| d.span()).or(ty.as_ref().map(|t| t.span)).unwrap_or(field.span));
+                    fields.push(ClassField { name: field, ty, default, span });
+                }
+                _ => {
+                    let at = self.peek().span;
+                    self.error(at, "inside a class write fields (`nights = 0`, `owner: troop`) and methods (`fn rest(self) { … }`)");
+                    return Err(());
+                }
+            }
+        }
+        let span = join(start, name.span);
+        let mut out = vec![Item::Class { name, max, fields, span }];
+        out.extend(methods);
+        Ok(out)
     }
 
     /// `when c { item… }`: every listener inside runs only while `c` holds. Written out here, so the rest of the

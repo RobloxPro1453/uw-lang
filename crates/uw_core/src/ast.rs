@@ -72,6 +72,18 @@ pub enum Item {
     /// one of its records with the written fields changed. `body` is the text between the braces, in the kit's
     /// record layout (kit-meta/records, the layout `uw new --from native` writes).
     NewRecord { kind: Ident, id: Ident, like: Ident, body: String, span: Span },
+    /// `class Camp max 16 { nights = 0; owner: troop }` (DIL_V1 §8): a kind of the modder's own. Its methods
+    /// (`fn rest(self) { … }`) are written out as plain functions `Camp__rest(self: Camp, …)` next to it.
+    Class { name: Ident, max: Expr, fields: Vec<ClassField>, span: Span },
+}
+
+/// One field of a `class`: `nights = 0`, `owner: troop`, `ready: bool = true`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClassField {
+    pub name: Ident,
+    pub ty: Option<Ident>,
+    pub default: Option<Expr>,
+    pub span: Span,
 }
 
 /// One option of a menu: `option ID "Text" (when <cond>)? { … }`. The text may show values (`"Rest ({h} h)"`);

@@ -208,6 +208,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
 
     /// A call with `player.X(…)` read as the player's aspect (see [`Ctx::player_aspect`]).
     pub(super) fn player_call(&self, call: &Call) -> Result<Option<Call>, Error> {
+        // `c.rest()` on a class instance is the method `Camp__rest(c)`
+        if let Some(method) = self.method_call(call) {
+            return Ok(Some(method));
+        }
         Ok(self
             .player_aspect(&call.callee, Some(call.args.len()), false)?
             .map(|callee| Call { callee, args: call.args.clone(), names: call.names.clone(), span: call.span }))
@@ -389,6 +393,20 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         let span = path.span;
+        // `none`: no object (DIL_V1 K11), the engine's -1, never a real id or class row
+        if parts.len() == 1 && parts[0] == "none" && self.local("none").is_none() {
+            return Ok(Scaled::Engine(Arg::Int(-1)));
+        }
+        if parts.len() >= 2 {
+            if let Some((class, index, object)) = self.class_field(&parts, span) {
+                let object = self.expr(&Expr::Path(object))?;
+                let value = self.class_get(&class, index, object, span)?;
+                return Ok(match self.classes[&class].fields[index].kind {
+                    Some(_) => Scaled::Engine(value),
+                    None => Scaled::Lang(value),
+                });
+            }
+        }
         if let [name] = parts.as_slice() {
             if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
                 return Err(self.error(
@@ -555,6 +573,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     pub(super) fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
         if let Some(call) = self.player_call(call)? {
             return self.call_value(&call);
+        }
+        if let [name] = call.callee.parts.as_slice() {
+            if self.classes.contains_key(&name.text) && self.user_fn(std::slice::from_ref(&name.text)).is_none() {
+                return self.class_new(&name.text.clone(), call);
+            }
         }
         if let Some(kinds) = self.call_tuple(call) {
             return Err(self.tuple_as_number(call, kinds.len()));

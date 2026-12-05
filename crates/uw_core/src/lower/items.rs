@@ -12,6 +12,8 @@ impl Ctx<'_> {
             // an `inline fn` has no script: its body is written into each call ([`Ctx::inline_call`])
             Item::Fn { inline: true, .. } => Ok(()),
             Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
+            // a class is its columns (declared with the variables) and its methods (plain functions)
+            Item::Class { .. } => Ok(()),
             Item::On { event, bound, bound_kind, when, body, span } => {
                 self.on_item(event, bound, bound_kind, when, body, *span)
             }

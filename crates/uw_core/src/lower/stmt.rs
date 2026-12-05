@@ -58,6 +58,11 @@ impl Ctx<'_> {
         if let Some(result) = self.tuple_place_set(&parts, op, value, span) {
             return result;
         }
+        if parts.len() >= 2 {
+            if let Some((class, index, object)) = self.class_field(&parts, span) {
+                return self.class_set(&class, index, &object, op, value, span);
+            }
+        }
         if let Some(troop) = self.text_target(&parts) {
             return self.assign_text(&troop, op, value, span);
         }
@@ -421,6 +426,20 @@ impl Ctx<'_> {
         if let Some(call) = self.player_call(call)? {
             return self.call_stmt(&call);
         }
+        // `c.free()`: the class row is free again
+        if let Some((last, object)) = call.callee.parts.split_last() {
+            if last.text == "free" && !object.is_empty() && call.args.is_empty() {
+                let object = Path { parts: object.to_vec(), span: call.span };
+                if let Some(class) = self.class_of(&Expr::Path(object.clone())) {
+                    return self.class_free(&class, &object, call.span);
+                }
+            }
+        }
+        if let [name] = call.callee.parts.as_slice() {
+            if self.classes.contains_key(&name.text) && self.user_fn(std::slice::from_ref(&name.text)).is_none() {
+                return self.class_new(&name.text.clone(), call).map(|_| ());
+            }
+        }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
         if self.inline_key(&parts).is_some() {
             return self.inline_call(&parts, call, InlineUse::Stmt).map(|_| ());
@@ -579,6 +598,14 @@ impl Ctx<'_> {
         };
         if self.local(&kind.text).is_some() || self.var_target(std::slice::from_ref(&kind.text)).is_some() {
             return Err(self.error(kind.span, FOR_HELP));
+        }
+        if self.classes.contains_key(&kind.text) {
+            if !args.is_empty() {
+                return Err(self.error(span, &format!("`for … in {}` takes no arguments", kind.text)));
+            }
+            let class = kind.text.clone();
+            let counter = self.class_for_head(&class, local, span, end)?;
+            return Ok((Some(class), counter));
         }
         if let Some(op) = self.loop_op_of_kind(&kind.text) {
             let mut op_args = vec![Arg::Local(local.to_owned())];

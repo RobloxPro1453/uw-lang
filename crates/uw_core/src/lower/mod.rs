@@ -8,6 +8,7 @@
 //! in which unit the engine wants the value (`unit = "int"`: ÷1000, `"percent"`: the percent as written).
 
 mod agg;
+mod class;
 mod cond;
 mod declare;
 mod expr;
@@ -662,6 +663,8 @@ pub struct Ctx<'a> {
     bool_fns: std::collections::BTreeSet<(String, String)>,
     /// The kind each element of an object list holds (`var troop.crew: list[4] of agent`), per (kind, name).
     field_list_kinds: BTreeMap<(String, String), String>,
+    /// Declared classes by name (DIL_V1 §8; [`class`]).
+    classes: BTreeMap<String, class::ClassInfo>,
     /// Warnings found while lowering items (the old item-level `while`, B3.2); copied into [`Lowered::warnings`].
     item_warnings: Vec<Error>,
     /// `inline fn` bodies per (feature, name) (B3.5): written into each call instead of a script.
@@ -810,6 +813,7 @@ impl<'a> Ctx<'a> {
             inline_fns: BTreeMap::new(),
             item_warnings: Vec::new(),
             field_list_kinds: BTreeMap::new(),
+            classes: BTreeMap::new(),
             inline_stack: Vec::new(),
             local_prefix: String::new(),
             inline_count: 0,
