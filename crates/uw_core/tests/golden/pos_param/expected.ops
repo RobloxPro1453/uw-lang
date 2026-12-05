@@ -27,13 +27,24 @@ OK
   position_get_y :_uw2, pos54
   position_get_z :_uw3, pos54
   position_get_rotation_around_z :_uw4, pos54
-  call_script script_uw_pos_param_east, :_uw1, :_uw2, :_uw3, :_uw4
-  assign :_uw5, reg0
   set_fixed_point_multiplier 1000
-  position_get_x :_uw6, pos54
-  store_add :_uw7, :_uw5, :_uw6
-  assign $uw_pos_param_total, :_uw7
+  position_get_x :_uw5, pos54
+  position_get_y :_uw6, pos54
+  position_get_z :_uw7, pos54
+  position_get_rotation_around_z :_uw8, pos54
+  call_script script_uw_pos_param_east, :_uw1, :_uw2, :_uw3, :_uw4
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uw5
+  position_set_y pos54, :_uw6
+  position_set_z pos54, :_uw7
+  position_rotate_z pos54, :_uw8
+  assign :_uw9, reg0
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw10, pos54
+  store_add :_uw11, :_uw9, :_uw10
+  assign $uw_pos_param_total, :_uw11
 
 == script_origins
   uw_pos_param_east features/pos_param.uw:3 [store_script_param:3 store_script_param:3 store_script_param:3 store_script_param:3 init_position:3 set_fixed_point_multiplier:3 position_set_x:3 position_set_y:3 position_set_z:3 position_rotate_z:3 position_move_x:4 set_fixed_point_multiplier:5 position_get_x:5 assign:5]
-  uw_pos_param_use features/pos_param.uw:8 [store_script_param:8 agent_get_position:9 set_fixed_point_multiplier:10 position_get_x:10 position_get_y:10 position_get_z:10 position_get_rotation_around_z:10 call_script:10 assign:10 set_fixed_point_multiplier:10 position_get_x:10 store_add:10 assign:10]
+  uw_pos_param_use features/pos_param.uw:8 [store_script_param:8 agent_get_position:9 set_fixed_point_multiplier:10 position_get_x:10 position_get_y:10 position_get_z:10 position_get_rotation_around_z:10 set_fixed_point_multiplier:10 position_get_x:10 position_get_y:10 position_get_z:10 position_get_rotation_around_z:10 call_script:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 position_set_z:10 position_rotate_z:10 assign:10 set_fixed_point_multiplier:10 position_get_x:10 store_add:10 assign:10]

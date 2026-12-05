@@ -87,6 +87,11 @@ fn a_pos_on_every_object_or_with_a_start_value_is_refused() {
     assert!(msg.contains("on every object"), "{msg}");
     let msg = lower_err(&[("s", "var home: pos = 3\n")]);
     assert!(msg.contains("starts at (0, 0, 0)"), "{msg}");
+    // a name that would share a global with one of the four numbers, in either order
+    let msg = lower_err(&[("s", "var home: pos\nvar home__x = 0\n")]);
+    assert!(msg.contains("pick another name"), "{msg}");
+    let msg = lower_err(&[("s", "var home__rot_z = 0\nvar home: pos\n")]);
+    assert!(msg.contains("pick another name"), "{msg}");
 }
 
 #[test]
@@ -101,6 +106,13 @@ fn a_pos_parameter_crosses_the_call_as_four_numbers_and_is_a_copy_inside() {
     let call = f.iter().find(|op| op.name == "call_script").expect("calls east");
     assert_eq!(call.args.len(), 5, "script + four numbers: {call:?}");
     assert!(names(f).contains(&"position_get_rotation_around_z"), "{f:?}");
+    // position registers are shared by every script: the caller's live `q` is put back right after the call
+    let get = f.iter().find(|op| op.name == "agent_get_position").expect("q");
+    let q = get.args[0].clone();
+    let at = f.iter().position(|op| op.name == "call_script").expect("call");
+    let back = f[at + 1..].iter().position(|op| op.name == "init_position" && op.args[0] == q).expect("q rebuilt");
+    let read = f.iter().rposition(|op| op.name == "position_get_x" && op.args[1] == q).expect("q.x");
+    assert!(at + 1 + back < read, "q is rebuilt before `q.x` reads it: {f:?}");
     // a number where a pos is wanted
     let msg = lower_err(&[("s", "var n = 0\nfn east(p: pos) -> number {\n  return p.x\n}\nfn f() {\n  n = east(3)\n}\n")]);
     assert!(msg.contains("parameter 'p' is a pos"), "{msg}");

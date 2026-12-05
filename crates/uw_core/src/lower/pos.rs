@@ -30,6 +30,15 @@ impl Ctx<'_> {
             return Err(self.error(decl.span, "a `pos` variable starts at (0, 0, 0); set it in code (`home = a.position`)"));
         }
         let key = (self.feature.clone(), decl.name.text.clone());
+        for column in COLUMNS {
+            let hidden = (key.0.clone(), format!("{}__{column}", key.1));
+            if self.globals.contains_key(&hidden) || self.global_lists.contains_key(&hidden) {
+                return Err(self.error(
+                    decl.span,
+                    &format!("'{}' would share a global with `var {}`: pick another name", key.1, hidden.1),
+                ));
+            }
+        }
         if self.pos_globals.contains(&key) || self.globals.contains_key(&key) || self.global_lists.contains_key(&key) {
             return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
         }
@@ -81,6 +90,12 @@ impl Ctx<'_> {
     /// A position built from its four numbers (x, y, z at fixed point 1000, then the turn around z).
     fn pos_from_numbers(&mut self, numbers: Vec<Arg>, span: Span) -> Result<Arg, Error> {
         let pos = self.pos_reg(span)?;
+        self.pos_fill(pos.clone(), numbers, span)?;
+        Ok(pos)
+    }
+
+    /// Fills `pos` from its four numbers (x, y, z at fixed point 1000, then the turn around z).
+    fn pos_fill(&mut self, pos: Arg, numbers: Vec<Arg>, span: Span) -> Result<(), Error> {
         self.emit("init_position", vec![pos.clone()], span)?;
         self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
         let mut numbers = numbers.into_iter();
@@ -89,8 +104,46 @@ impl Ctx<'_> {
             self.emit(&format!("position_set_{axis}"), vec![pos.clone(), value], span)?;
         }
         let rot = numbers.next().expect("four numbers");
-        self.emit("position_rotate_z", vec![pos.clone(), rot], span)?;
-        Ok(pos)
+        self.emit("position_rotate_z", vec![pos, rot], span)
+    }
+
+    /// Before a call to a UW function: the four numbers of every position the caller still holds (its `let`
+    /// positions, and the ones pinned by the expression being worked out). Position registers are shared by
+    /// every script, so the function called may write them; [`Self::restore_positions`] puts them back.
+    pub(super) fn save_positions(&mut self, span: Span) -> Result<Vec<(String, Vec<Arg>)>, Error> {
+        let mut live: Vec<String> = self
+            .locals
+            .iter()
+            .flat_map(|scope| scope.values())
+            .filter(|local| local.kind.as_deref() == Some(POSITION_KIND))
+            .map(|local| local.name.clone())
+            .chain(self.pos_pins.iter().cloned())
+            .collect();
+        live.sort();
+        live.dedup();
+        let mut saved = Vec::with_capacity(live.len());
+        for reg in live {
+            let numbers = vec![self.temp(), self.temp(), self.temp(), self.temp()];
+            self.pos_to_numbers(Arg::Name(reg.clone()), &numbers, span)?;
+            saved.push((reg, numbers));
+        }
+        Ok(saved)
+    }
+
+    /// After the call: every saved position back in its own register (only its turn around z is kept, as W1).
+    pub(super) fn restore_positions(&mut self, saved: Vec<(String, Vec<Arg>)>, span: Span) -> Result<(), Error> {
+        for (reg, numbers) in saved {
+            self.pos_fill(Arg::Name(reg), numbers, span)?;
+        }
+        Ok(())
+    }
+
+    /// `var home__x` next to `var home: pos` would share a global with one of `home`'s four numbers.
+    pub(super) fn pos_column_clash(&self, feature: &str, name: &str) -> Option<String> {
+        let (base, column) = name.rsplit_once("__")?;
+        (COLUMNS.contains(&column) && self.pos_globals.contains(&(feature.to_owned(), base.to_owned()))).then(|| {
+            format!("'{name}' is the name of one of the numbers `var {base}: pos` is kept as: pick another name")
+        })
     }
 
     /// Writes a position's four numbers into `into` (x, y, z at fixed point 1000, then the turn around z).

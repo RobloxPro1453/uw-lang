@@ -266,6 +266,9 @@ impl Ctx<'_> {
             }
             call_args.push(value);
         }
-        self.emit("call_script", call_args, span)
+        // the function called may write the shared position registers: keep the caller's live ones
+        let saved = self.save_positions(span)?;
+        self.emit("call_script", call_args, span)?;
+        self.restore_positions(saved, span)
     }
 }

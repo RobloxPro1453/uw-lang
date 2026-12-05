@@ -349,6 +349,15 @@ impl Ctx<'_> {
                         self.fields.insert(key, field);
                     }
                     None => {
+                        if let Some(message) = self.pos_column_clash(&file.feature, &decl.name.text) {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message,
+                                span: Some((decl.span.start, decl.span.end)),
+                            });
+                            continue;
+                        }
                         self.globals.insert((file.feature.clone(), decl.name.text.clone()), range);
                     }
                 }
