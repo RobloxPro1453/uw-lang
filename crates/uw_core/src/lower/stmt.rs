@@ -58,6 +58,9 @@ impl Ctx<'_> {
         if let Some(result) = self.tuple_place_set(&parts, op, value, span) {
             return result;
         }
+        if let Some(result) = self.pos_place_set(&parts, op, value, span) {
+            return result;
+        }
         if parts.len() >= 2 {
             if let Some((class, index, object)) = self.class_field(&parts, span) {
                 return self.class_set(&class, index, &object, op, value, span);
@@ -154,7 +157,9 @@ impl Ctx<'_> {
                 Stmt::Let { name, value, span } if self.is_position_expr(value) => {
                     // `let p = player.agent.position` / `let p = (0.5, 0.5)`: the name is the position register the
                     // value was written into, so the kit's position words take it (`pos.move_y(p, -800)`).
-                    let Arg::Name(reg) = self.position_value(value, *span)? else {
+                    let held = self.position_value(value, *span)?;
+                    // `let q = p`: a copy of its own, so moving `q` never moves `p`
+                    let Arg::Name(reg) = self.own_position(held, *span)? else {
                         return Err(self.error(*span, "a position is held in a position register"));
                     };
                     self.declare_local(&name.text, &reg, Some(POSITION_KIND.to_owned()));

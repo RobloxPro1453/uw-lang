@@ -286,6 +286,13 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         if let Some(reg) = self.position_local(e) {
             return Ok(Arg::Name(reg));
         }
+        // A feature `pos` variable (`var home: pos`): built again from the four numbers it keeps.
+        if let Expr::Path(path) = e {
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            if let Some(key) = self.pos_global(&parts) {
+                return self.pos_global_value(&key, span);
+            }
+        }
         // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
         if let Expr::Path(path) = e {
             let path = self.player_aspect(path, None, false)?.unwrap_or_else(|| path.clone());
@@ -330,7 +337,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Expr::Tuple { items, .. } => (2..=3).contains(&items.len()),
             Expr::Path(path) => {
                 let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
-                self.position_local(e).is_some() || self.vector_property(&parts).is_some() || {
+                self.position_local(e).is_some() || self.pos_global(&parts).is_some() || self.vector_property(&parts).is_some() || {
                     // `player.agent.position`: the player's aspect resolves to the agent's word
                     let aspect = (parts.first().map(String::as_str) == Some("player"))
                         .then(|| parts.iter().skip(1).cloned().collect::<Vec<_>>());
@@ -419,8 +426,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return Ok(value);
         }
         if let [name] = parts.as_slice() {
-            if let (Some(local), Some(POSITION_KIND)) = (self.local(name), self.local_kind(name).as_deref()) {
-                return Ok(Scaled::Engine(Arg::Name(local)));
+            if self.local_kind(name).as_deref() == Some(POSITION_KIND) || self.pos_global(&parts).is_some() {
+                // a pos is never a number by itself (DIL_V1 §4: `n = p` was a silent copy of the register)
+                return Err(self.pos_as_number(name, span));
             }
             if let (Some(local), Some(_)) = (self.local(name), self.local_kind(name)) {
                 // An object (`a` of `for a in agent`): the engine's id, as it is.
@@ -487,6 +495,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         // A kit thing by name (`troop.player`): the engine's reference, as it is (an id, not a number).
         if let Some(reference) = self.record_ref(&parts) {
             return Ok(Scaled::Engine(Arg::Name(reference)));
+        }
+        // `home.x` of a feature `pos` variable: the number it keeps.
+        if let Some(column) = self.pos_global_axis(&parts) {
+            return Ok(Scaled::Lang(column));
         }
         // `speed.x`: one component of a vector value, in metres (thousandths, like every number).
         if let Some((axis, prefix)) = parts.split_last() {

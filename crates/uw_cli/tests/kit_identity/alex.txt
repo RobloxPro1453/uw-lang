@@ -4,9 +4,9 @@ overlay/.uw-overlay 57d7bb51236972c9
 overlay/module_dialogs.py 034e9f3f5787183d
 overlay/module_game_menus.py 2027d986193768e2
 overlay/module_mission_templates.py b38f028893b5a40d
-overlay/module_presentations.py f49a6efbd91098c8
-overlay/module_scene_props.py 73be2b6e24cd8188
-overlay/module_scripts.py 768f7783fd658e01
+overlay/module_presentations.py e7eaa6e9153524d2
+overlay/module_scene_props.py f851ea940661cb1f
+overlay/module_scripts.py d010c923446e7672
 overlay/module_simple_triggers.py c4fd2566c0dc9e2f
 overlay/module_troops.py a8c056a3a44bb822
 overlay/uw_runtime.py bfbdfc486ceef949
@@ -30,7 +30,7 @@ out/quests.txt a488578f844e76c3
 out/quick_strings.txt 574acdcae04f0d8a
 out/scene_props.txt c7c11511078265c6
 out/scenes.txt e373f7add0f83194
-out/scripts.txt 992a965fcc3343dc
+out/scripts.txt 48fdc6e36726d9c1
 out/simple_triggers.txt 5073859738d6749c
 out/skills.txt a7043dc0be2f38de
 out/skins.txt cca85dd8f234577b

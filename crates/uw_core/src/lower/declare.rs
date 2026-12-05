@@ -119,6 +119,7 @@ impl Ctx<'_> {
                                     .iter()
                                     .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
                                     .collect(),
+                                positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
                             },
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {
@@ -348,6 +349,15 @@ impl Ctx<'_> {
                         self.fields.insert(key, field);
                     }
                     None => {
+                        if let Some(message) = self.pos_column_clash(&file.feature, &decl.name.text) {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message,
+                                span: Some((decl.span.start, decl.span.end)),
+                            });
+                            continue;
+                        }
                         self.globals.insert((file.feature.clone(), decl.name.text.clone()), range);
                     }
                 }

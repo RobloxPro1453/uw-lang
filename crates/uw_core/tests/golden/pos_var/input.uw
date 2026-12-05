@@ -1,0 +1,12 @@
+var home: pos
+var dist = 0
+
+fn mark(a: agent) {
+  home = a.position
+}
+
+fn far(a: agent) {
+  let p = home
+  pos.move_y(p, 300)
+  dist = home.x + p.y
+}

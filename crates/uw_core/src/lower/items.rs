@@ -441,6 +441,17 @@ impl Ctx<'_> {
                 }
                 continue;
             }
+            if param_kinds.get(index).cloned().flatten().is_some_and(|k| k.text == "pos") {
+                // a `pos` takes four engine parameters (x, y, z, turn around z) and is built again here
+                match self.pos_param(param, slot_no) {
+                    Ok(last) => slot_no = last,
+                    Err(error) => {
+                        result = Err(error);
+                        break;
+                    }
+                }
+                continue;
+            }
             slot_no += 1;
             let kind = param_kinds
                 .get(index)

@@ -21,6 +21,8 @@ pub fn atlas() -> Atlas {
         "party_get_icon", "agent_get_horse",
         // remainder and bit operations (B3.7)
         "store_mod", "store_and", "store_or", "val_mod", "val_lshift", "val_rshift",
+        // a position's rotation around z (B2.6)
+        "position_get_rotation_around_z",
     ];
     let conds = ["str_is_empty", 
         "eq", "neq", "lt", "le", "gt", "ge", "key_is_down", "key_clicked", "game_key_is_down", "game_key_clicked",
@@ -42,6 +44,8 @@ pub fn atlas() -> Atlas {
         "party_set_icon",
         // kit operations with several results (tuples, B2.7)
         "get_scene_boundaries", "mouse_get_world_projection",
+        // positions (B2.6)
+        "agent_get_position", "position_set_z", "position_rotate_z", "copy_position", "position_move_x", "position_move_y",
     ];
     let mut ops = Vec::new();
     let mut code = 1;

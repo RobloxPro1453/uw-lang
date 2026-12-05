@@ -64,23 +64,23 @@ OK
   store_script_param :y1, 2
   store_script_param :x2, 3
   store_script_param :y2, 4
-  create_mesh_overlay :_uw57, mesh_white_plane
-  assign :p, :_uw57
+  create_mesh_overlay :_uw61, mesh_white_plane
+  assign :p, :_uw61
   init_position pos57
   set_fixed_point_multiplier 1000
   position_set_x pos57, :x1
   position_set_y pos57, :y1
   overlay_set_position :p, pos57
-  store_sub :_uw58, :x2, :x1
-  store_mul :_uw59, :_uw58, 50000
-  val_div :_uw59, 1000
-  store_sub :_uw60, :y2, :y1
-  store_mul :_uw61, :_uw60, 50000
-  val_div :_uw61, 1000
+  store_sub :_uw62, :x2, :x1
+  store_mul :_uw63, :_uw62, 50000
+  val_div :_uw63, 1000
+  store_sub :_uw64, :y2, :y1
+  store_mul :_uw65, :_uw64, 50000
+  val_div :_uw65, 1000
   init_position pos58
   set_fixed_point_multiplier 1000
-  position_set_x pos58, :_uw59
-  position_set_y pos58, :_uw61
+  position_set_x pos58, :_uw63
+  position_set_y pos58, :_uw65
   overlay_set_size :p, pos58
   assign reg0, :p
 
@@ -171,15 +171,26 @@ OK
           store_sub :_uw38, :_uw37, $uw_race_started
           assign :t, :_uw38
           assign $uw_race_racing, 0
+          set_fixed_point_multiplier 1000
+          position_get_x :_uw39, pos54
+          position_get_y :_uw40, pos54
+          position_get_z :_uw41, pos54
+          position_get_rotation_around_z :_uw42, pos54
           call_script script_uw_race_add_time, :t
-          store_div :_uw39, :t, 1000
-          assign reg52, :_uw39
+          init_position pos54
+          set_fixed_point_multiplier 1000
+          position_set_x pos54, :_uw39
+          position_set_y pos54, :_uw40
+          position_set_z pos54, :_uw41
+          position_rotate_z pos54, :_uw42
+          store_div :_uw43, :t, 1000
+          assign reg52, :_uw43
           str_store_string s28, "@Finished in {reg52} seconds!"
           display_message s28
         try_end
       else_try
-        store_div :_uw40, $uw_race_next, 1000
-        assign reg53, :_uw40
+        store_div :_uw44, $uw_race_next, 1000
+        assign reg53, :_uw44
         str_store_string s29, "@Flag {reg53} of 3"
         display_message s29
       try_end
@@ -212,7 +223,7 @@ OK
   kind Continuous phase 0 ops 36
 
 == scheduled race:45 Mission while …
-  kind Continuous phase 0 ops 55
+  kind Continuous phase 0 ops 66
 
 == scheduled race:80 Mission while …
   kind Continuous phase 0 ops 4
@@ -221,13 +232,13 @@ OK
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 350, 300, 650, 750
-    assign :_uw41, reg0
-    assign :bg, :_uw41
+    assign :_uw45, reg0
+    assign :bg, :_uw45
     overlay_set_color :bg, 1053720
     overlay_set_alpha :bg, 220
     str_store_string s36, "@Best times"
-    create_text_overlay :_uw42, s36
-    assign :title, :_uw42
+    create_text_overlay :_uw46, s36
+    assign :title, :_uw46
     init_position pos55
     set_fixed_point_multiplier 1000
     position_set_x pos55, 400
@@ -235,39 +246,39 @@ OK
     overlay_set_position :title, pos55
     try_for_range :i_n, 0, 5
       store_mul :i, :i_n, 1000
-      store_div :_uw43, :i, 1000
-      store_add :_uw44, :_uw43, 478
-      store_add :_uw45, :i, 1000
-      store_div :_uw46, :_uw45, 1000
-      assign reg54, :_uw46
       store_div :_uw47, :i, 1000
-      store_add :_uw48, :_uw47, 472
-      assign :_uw49, 0
+      store_add :_uw48, :_uw47, 478
+      store_add :_uw49, :i, 1000
+      store_div :_uw50, :_uw49, 1000
+      assign reg54, :_uw50
+      store_div :_uw51, :i, 1000
+      store_add :_uw52, :_uw51, 472
+      assign :_uw53, 0
+      try_begin
+        is_between :_uw51, 0, 5
+        troop_get_slot :_uw53, trp_uwstore, :_uw52
+      try_end
+      store_div :_uw54, :_uw53, 1000
+      assign reg55, :_uw54
+      str_store_string s37, "@{reg54}.  {reg55} s"
+      create_text_overlay :_uw55, s37
       try_begin
         is_between :_uw47, 0, 5
-        troop_get_slot :_uw49, trp_uwstore, :_uw48
+        assign :_uw56, :_uw55
+        troop_set_slot trp_uwstore, :_uw48, :_uw56
       try_end
-      store_div :_uw50, :_uw49, 1000
-      assign reg55, :_uw50
-      str_store_string s37, "@{reg54}.  {reg55} s"
-      create_text_overlay :_uw51, s37
+      store_div :_uw57, :i, 1000
+      store_add :_uw58, :_uw57, 478
       try_begin
-        is_between :_uw43, 0, 5
-        assign :_uw52, :_uw51
-        troop_set_slot trp_uwstore, :_uw44, :_uw52
-      try_end
-      store_div :_uw53, :i, 1000
-      store_add :_uw54, :_uw53, 478
-      try_begin
-        is_between :_uw53, 0, 5
-        troop_get_slot :_uw_element, trp_uwstore, :_uw54
-        store_mul :_uw55, :i, 50
-        val_div :_uw55, 1000
-        store_sub :_uw56, 600, :_uw55
+        is_between :_uw57, 0, 5
+        troop_get_slot :_uw_element, trp_uwstore, :_uw58
+        store_mul :_uw59, :i, 50
+        val_div :_uw59, 1000
+        store_sub :_uw60, 600, :_uw59
         init_position pos56
         set_fixed_point_multiplier 1000
         position_set_x pos56, 400
-        position_set_y pos56, :_uw56
+        position_set_y pos56, :_uw60
         overlay_set_position :_uw_element, pos56
       try_end
     try_end

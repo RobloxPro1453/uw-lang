@@ -1,0 +1,6 @@
+var n = 0
+
+fn f(a: agent) {
+  let p = a.position
+  n = p
+}

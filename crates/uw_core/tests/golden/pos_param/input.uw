@@ -1,0 +1,11 @@
+var total = 0
+
+fn east(p: pos) -> number {
+  pos.move_x(p, 100)
+  return p.x
+}
+
+fn use(a: agent) {
+  let p = a.position
+  total = east(p) + p.x
+}

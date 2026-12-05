@@ -114,7 +114,8 @@ impl Ctx<'_> {
                 let of = &list["list:".len()..];
                 (!self.is_kind(of)).then(|| format!("'{of}' is not a kind of object for `list of …` (agent, troop, …)"))
             }
-            "text" | "pos" => Some(format!(
+            "pos" => None,
+            "text" => Some(format!(
                 "a {kind} parameter waits for DIL_V1 B2.1/B2.6: pass a number and build the {kind} inside"
             )),
             _ if self.is_kind(kind) => None,
@@ -149,6 +150,8 @@ impl Ctx<'_> {
         let prefix = format!("_uw_inl{}_", self.inline_count);
         self.inline_count += 1;
         let mut bound = Vec::with_capacity(arity);
+        // `pos` arguments stay pinned until the body has run
+        let arg_pins = self.pos_pins.len();
         for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
             if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
                 let local = self.list_local();
@@ -157,6 +160,13 @@ impl Ctx<'_> {
                     self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], arg.span())?;
                 }
                 bound.push((param.clone(), local, Some(list_kind)));
+                continue;
+            }
+            if kind.as_deref() == Some("pos") {
+                let reg = self.inline_pos_param(arg, param)?;
+                // pinned until the body runs, so a later argument never takes its register
+                self.pos_pins.push(reg.clone());
+                bound.push((param.clone(), reg, Some(POSITION_KIND.to_owned())));
                 continue;
             }
             let kind = kind.clone().or_else(|| self.expr_kind(arg));
@@ -210,7 +220,7 @@ impl Ctx<'_> {
             }
         })();
         self.locals = saved_locals;
-        self.pos_pins.truncate(prev_pins);
+        self.pos_pins.truncate(prev_pins.min(arg_pins));
         self.inline_stack.pop();
         self.loops = saved_loops;
         self.local_prefix = saved_prefix;
@@ -222,9 +232,15 @@ impl Ctx<'_> {
         let span = call.span;
         let args = self.ordered_args(parts, arity, call)?;
         let lists = self.fn_lists(parts);
+        let positions = self.fn_positions(parts);
         let mut call_args = Vec::with_capacity(1 + args.len());
         call_args.push(Arg::Name(script.to_owned()));
         for (index, arg) in args.iter().enumerate() {
+            if positions.get(index).copied().unwrap_or(false) {
+                let name = self.fn_param_name(parts, index);
+                call_args.extend(self.pos_arg(arg, &name)?);
+                continue;
+            }
             if let Some(list_kind) = lists.get(index).cloned().flatten() {
                 let name = self.fn_param_name(parts, index);
                 let [holder, base, len] = self.list_arg(arg, &name, &list_kind)?;
@@ -250,6 +266,9 @@ impl Ctx<'_> {
             }
             call_args.push(value);
         }
-        self.emit("call_script", call_args, span)
+        // the function called may write the shared position registers: keep the caller's live ones
+        let saved = self.save_positions(span)?;
+        self.emit("call_script", call_args, span)?;
+        self.restore_positions(saved, span)
     }
 }
