@@ -54,6 +54,14 @@ Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **ye
     - Beklenen: iki hata satırı (biri `uw_probe_out_of_list`, biri `uw_probe_missing_script` adını taşıyor). Oyunun kendisi bozulmaz.
     - **Sonuç:**
 
+2. **`--debug`: bir seçeneğin neden çıkıp çıkmadığını oyunda görmek**
+    - Ne için: `uw build --debug`, seçeneklerin koşullarını parça parça oyun ekranına yazıyor; oyunda hiç denenmedi.
+    - Ne yapacaksın: `uw build examples/alex --debug` ile kur, Alex modunda bir köye gir ve köy menüsünü aç.
+      Ekranın sol altında `[uw features/mill.uw:19] option build_mill: …` diye başlayan satırları aşağıya yaz.
+    - Beklenen: koşulun her parçası için bir satır, sonunda `yes` ya da `NO` (yanında altın miktarın). 300 altının altındaysan
+      `NO` görmelisin ve "Build a mill here" seçeneği çıkmamalı. Bitince `--debug` olmadan yeniden kur.
+    - **Sonuç:**
+
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
 ### Derleyici: `call.script(<sayı>)` kiti çökertiyor (2026-12-05, A1.4 sırasında bulundu; oyunda denenecek bir şey yok)
