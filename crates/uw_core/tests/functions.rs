@@ -200,3 +200,65 @@ fn a_script_number_goes_through_a_local_so_the_kit_can_read_it() {
     assert!(matches!(call.args.first(), Some(Arg::Local(_))), "{ops:?}");
     assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(1) == Some(&Arg::Int(99999))), "{ops:?}");
 }
+
+// ---- B2.4 list parameters (DIL_V1 K14: a list is passed, not copied) ----------------------------------------
+
+const TOP: &str = "fn top(l: list) -> number {\n  let best = 0\n  for x in l {\n    if x > best {\n      best = x\n    }\n  }\n  return best\n}\n";
+
+#[test]
+fn a_list_parameter_takes_holder_first_slot_and_size() {
+    let lowered = lower_ok(&[("a", &format!("{TOP}var scores: list[10]\nvar v = 0\nfn f() {{\n  v = top(scores)\n}}\n"))]);
+    let args = call_args(script(&lowered, "_f"), "script_uw_a_top");
+    assert_eq!(args.len(), 3, "{args:?}");
+    assert!(matches!(&args[0], Arg::Name(n) if n.starts_with("trp_")), "{args:?}");
+    assert_eq!(args[2], Arg::Int(10), "{args:?}");
+    let top = script(&lowered, "_top");
+    let params: Vec<&Op> = top.iter().filter(|op| op.name == "store_script_param").collect();
+    assert_eq!(params.len(), 3, "{top:?}");
+    // the loop runs to the size that arrived, not a fixed number
+    let range = top.iter().find(|op| op.name == "try_for_range").expect("loop");
+    assert!(matches!(range.args.get(2), Some(Arg::Local(l)) if l.ends_with("_len")), "{range:?}");
+}
+
+#[test]
+fn a_list_parameter_is_read_and_written_by_index_with_a_guard() {
+    let lowered = lower_ok(&[(
+        "a",
+        "fn bump(l: list, i: number) {\n  l[i] += 1\n  l[0] = l.length\n}\nvar scores: list[4]\nfn f() {\n  bump(scores, 2)\n}\n",
+    )]);
+    let ops = script(&lowered, "_bump");
+    // engine parameters: holder, first slot, size, then i
+    assert!(ops.iter().any(|op| op.name == "store_script_param" && op.args.get(1) == Some(&Arg::Int(4))), "{ops:?}");
+    assert!(ops.iter().filter(|op| op.name == "is_between").count() >= 2, "both writes are guarded: {ops:?}");
+    assert!(ops.iter().any(|op| op.name == "troop_set_slot"), "{ops:?}");
+}
+
+#[test]
+fn a_list_of_objects_parameter_gives_its_elements_their_kind() {
+    lower_ok(&[(
+        "a",
+        "fn first_alive(l: list of agent) -> number {\n  for a in l {\n    if a.is_alive {\n      return 1\n    }\n  }\n  return 0\n}\nvar crew: list[4] of agent\nvar v = 0\nfn f() {\n  v = first_alive(crew)\n}\n",
+    )]);
+}
+
+#[test]
+fn list_parameter_mistakes_are_explained() {
+    let err = lower_err(&[("a", &format!("{TOP}var v = 0\nfn f() {{\n  v = top(5)\n}}\n"))]);
+    assert!(err.contains("'l' takes a list"), "{err}");
+    let err = lower_err(&[("a", &format!("{TOP}var party.log: list[3]\nvar v = 0\nfn f(p: party) {{\n  v = top(p.log)\n}}\n"))]);
+    assert!(err.contains("held by a party cannot be passed yet"), "{err}");
+    // five lists are 15 engine parameters, six are too many
+    let six: Vec<String> = (0..6).map(|i| format!("l{i}: list")).collect();
+    let err = lower_err(&[("a", &format!("fn g({}) {{\n  let x = 1\n}}\n", six.join(", ")))]);
+    assert!(err.contains("a list counts 3"), "{err}");
+}
+
+#[test]
+fn an_inline_fn_takes_a_list_too() {
+    let lowered = lower_ok(&[(
+        "a",
+        "inline fn size(l: list) -> number {\n  return l.length\n}\nvar scores: list[6]\nvar v = 0\nfn f() {\n  v = size(scores)\n}\n",
+    )]);
+    let ops = script(&lowered, "_f");
+    assert!(!ops.iter().any(|op| op.name == "call_script"), "{ops:?}");
+}

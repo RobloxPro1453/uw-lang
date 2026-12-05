@@ -536,6 +536,19 @@ struct List {
     len: i64,
 }
 
+/// Where a list's elements are, as the code that reads them sees it: fixed numbers for a declared list, or the
+/// locals of a list parameter (`fn top(l: list of troop)`, B2.4), which the caller fills in.
+#[derive(Debug, Clone)]
+struct ListRef {
+    base: Arg,
+    len: Arg,
+}
+
+/// The local kind a list parameter gets: `list` or `list:troop` (its elements' kind).
+fn is_list_kind(kind: &str) -> bool {
+    kind == "list" || kind.starts_with("list:")
+}
+
 /// The kind each element of a feature list holds (`list[4] of ui`), per (feature, name).
 type ListKinds = BTreeMap<(String, String), String>;
 
@@ -1218,8 +1231,20 @@ impl<'a> Ctx<'a> {
 
     /// The list a path names, with its slot kind and the object holding it: `cells` / `other.cells` (a feature
     /// list) or `t.notes` / `troop.player.notes` (an object list). `None` when the path is not a list.
-    fn list_target(&mut self, path: &Path) -> Result<Option<(List, String, Arg)>, Error> {
+    fn list_target(&mut self, path: &Path) -> Result<Option<(ListRef, String, Arg)>, Error> {
+        let fixed = |list: List| ListRef { base: Arg::Int(list.base), len: Arg::Int(list.len) };
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        // a list parameter: its holder, first slot and size arrived as three script parameters
+        if let [name] = parts.as_slice() {
+            if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
+                let native = self.local(name).expect("a local with a kind");
+                return Ok(Some((
+                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")) },
+                    "troop".to_owned(),
+                    Arg::Local(format!("{native}_holder")),
+                )));
+            }
+        }
         let feature_key = match parts.as_slice() {
             [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
             [feature, name] => Some((feature.clone(), name.clone())),
@@ -1227,7 +1252,7 @@ impl<'a> Ctx<'a> {
         };
         if let Some(key) = feature_key {
             if let Some(list) = self.global_lists.get(&key).copied() {
-                return Ok(Some((list, "troop".to_owned(), self.list_holder(path.span)?)));
+                return Ok(Some((fixed(list), "troop".to_owned(), self.list_holder(path.span)?)));
             }
         }
         if parts.len() >= 2 {
@@ -1241,7 +1266,7 @@ impl<'a> Ctx<'a> {
             if let Some(kind) = object_kind {
                 if let Some(list) = self.field_lists.get(&(kind.clone(), last.clone())).copied() {
                     let holder = self.object_of(path)?;
-                    return Ok(Some((list, kind, holder)));
+                    return Ok(Some((fixed(list), kind, holder)));
                 }
             }
         }
@@ -1249,18 +1274,52 @@ impl<'a> Ctx<'a> {
     }
 
     /// The slot of element `index` (a UW number): `base + index` in a fresh local, with the index in whole units.
-    fn element_slot(&mut self, list: List, index: &Expr, span: Span) -> Result<(Arg, Option<Arg>), Error> {
+    fn element_slot(&mut self, list: &ListRef, index: &Expr, span: Span) -> Result<(Arg, Option<Arg>), Error> {
         if let Expr::Number { milli, .. } = index {
-            if milli % 1000 != 0 || *milli < 0 || milli / 1000 >= list.len {
-                return Err(self.error(span, &format!("index {} is outside the list (0 to {})", *milli as f64 / 1000.0, list.len - 1)));
+            if milli % 1000 != 0 || *milli < 0 {
+                return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
             }
-            return Ok((Arg::Int(list.base + milli / 1000), None));
+            if let (Arg::Int(base), Arg::Int(len)) = (&list.base, &list.len) {
+                if milli / 1000 >= *len {
+                    return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, len - 1)));
+                }
+                return Ok((Arg::Int(base + milli / 1000), None));
+            }
         }
-        let value = self.expr(index)?;
-        let whole = self.to_engine(value, span)?;
+        let whole = match index {
+            // a list parameter's size is known only when it runs: a written index is checked then
+            Expr::Number { milli, .. } => Arg::Int(milli / 1000),
+            _ => {
+                let value = self.expr(index)?;
+                self.to_engine(value, span)?
+            }
+        };
         let slot = self.temp();
-        self.emit("store_add", vec![slot.clone(), whole.clone(), Arg::Int(list.base)], span)?;
+        self.emit("store_add", vec![slot.clone(), whole.clone(), list.base.clone()], span)?;
         Ok((slot, Some(whole)))
+    }
+
+    /// A list given to a `list` parameter (B2.4): its holder, first slot and size, as the three script parameters
+    /// the function reads. Only lists held by troops (feature lists, `var troop.x: list[N]`) travel this way.
+    fn list_arg(&mut self, arg: &Expr, param: &str) -> Result<[Arg; 3], Error> {
+        let span = arg.span();
+        let found = match arg {
+            Expr::Path(path) => self.list_target(path)?,
+            _ => None,
+        };
+        let Some((list, slot_kind, holder)) = found else {
+            return Err(self.error(span, &format!("'{param}' takes a list: write the list's name (`top(scores)`)")));
+        };
+        if slot_kind != "troop" {
+            return Err(self.error(
+                span,
+                &format!(
+                    "a list held by a {slot_kind} cannot be passed yet: only feature lists and troop lists travel \
+                     (`var scores: list[10]`, `var troop.notes: list[4]`)"
+                ),
+            ));
+        }
+        Ok([holder, list.base, list.len])
     }
 
     /// `cells[i]`: the element, or 0 when `i` is outside the list (the engine has no exceptions; a write outside
@@ -1269,14 +1328,14 @@ impl<'a> Ctx<'a> {
         let Some((list, kind, holder)) = self.list_target(list_path)? else {
             return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
         };
-        let (slot, whole) = self.element_slot(list, index, span)?;
+        let (slot, whole) = self.element_slot(&list, index, span)?;
         let dest = self.temp();
         match whole {
             None => self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), holder, slot], span)?,
             Some(whole) => {
                 self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
                 self.emit("try_begin", Vec::new(), span)?;
-                self.emit("is_between", vec![whole, Arg::Int(0), Arg::Int(list.len)], span)?;
+                self.emit("is_between", vec![whole, Arg::Int(0), list.len.clone()], span)?;
                 self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), holder, slot], span)?;
                 self.emit("try_end", Vec::new(), span)?;
             }
@@ -1289,11 +1348,11 @@ impl<'a> Ctx<'a> {
         let Some((list, kind, holder)) = self.list_target(list_path)? else {
             return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
         };
-        let (slot, whole) = self.element_slot(list, index, span)?;
+        let (slot, whole) = self.element_slot(&list, index, span)?;
         let value = self.expr(value)?;
         if let Some(whole) = &whole {
             self.emit("try_begin", Vec::new(), span)?;
-            self.emit("is_between", vec![whole.clone(), Arg::Int(0), Arg::Int(list.len)], span)?;
+            self.emit("is_between", vec![whole.clone(), Arg::Int(0), list.len.clone()], span)?;
         }
         let target = self.temp();
         if op == AssignOp::Set {
@@ -1797,6 +1856,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                             FnParams {
                                 names: params.iter().map(|p| p.text.clone()).collect(),
                                 defaults: param_defaults.clone(),
+                                lists: param_kinds
+                                    .iter()
+                                    .map(|k| k.as_ref().is_some_and(|k| is_list_kind(&k.text)))
+                                    .collect(),
                             },
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {
@@ -1811,14 +1874,17 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                                 span: (at.end > at.start).then_some((at.start, at.end)),
                             }),
                         }
-                        if params.len() > 15 && !*inline {
+                        // a list parameter takes three engine parameters (holder, first slot, size)
+                        let engine_params = params.len()
+                            + 2 * param_kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count();
+                        if engine_params > 15 && !*inline {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: span.line,
                                 message: format!(
-                                    "function '{}' has {} parameters; the engine allows at most 15",
+                                    "function '{}' has {} parameters (a list counts 3); the engine allows at most 15",
                                     name.text,
-                                    params.len()
+                                    engine_params
                                 ),
                                 ..Default::default()
                             });
@@ -2416,6 +2482,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         for kind in param_kinds.iter().flatten() {
             match kind.text.as_str() {
                 "number" | "bool" => {}
+                "list" => {}
+                list if list.starts_with("list:") && self.is_kind(&list["list:".len()..]) => {}
                 "text" | "pos" => {
                     return Err(self.error(
                         kind.span,
@@ -2437,8 +2505,31 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let mut result = Ok(());
+        // the engine's parameter number: a list parameter takes three (holder, first slot, size)
+        let mut slot_no = 0;
         for (index, param) in params.iter().enumerate() {
             let local = format!(":{}", param.text);
+            let list_kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| is_list_kind(k));
+            if let Some(list_kind) = list_kind {
+                self.declare_local(&param.text, &local, Some(list_kind));
+                for part in ["holder", "base", "len"] {
+                    slot_no += 1;
+                    // (store_script_param,<destination>,<script_param_no>)
+                    result = self.emit(
+                        "store_script_param",
+                        vec![Arg::Local(format!("{local}_{part}")), Arg::Int(slot_no)],
+                        param.span,
+                    );
+                    if result.is_err() {
+                        break;
+                    }
+                }
+                if result.is_err() {
+                    break;
+                }
+                continue;
+            }
+            slot_no += 1;
             let kind = param_kinds
                 .get(index)
                 .cloned()
@@ -2447,11 +2538,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 .filter(|kind| !matches!(kind.as_str(), "number" | "bool"));
             self.declare_local(&param.text, &local, kind);
             // (store_script_param,<destination>,<script_param_no>)
-            result = self.emit(
-                "store_script_param",
-                vec![Arg::Local(local), Arg::Int(index as i64 + 1)],
-                param.span,
-            );
+            result = self.emit("store_script_param", vec![Arg::Local(local), Arg::Int(slot_no)], param.span);
             if result.is_err() {
                 break;
             }
@@ -3107,10 +3194,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     let Some((list_info, slot_kind, holder)) = self.list_target(list)? else {
                         return Err(self.error(*span, &format!("'{}' is not a list", dotted(list))));
                     };
-                    let (slot, whole) = self.element_slot(list_info, index, *span)?;
+                    let (slot, whole) = self.element_slot(&list_info, index, *span)?;
                     if let Some(whole) = &whole {
                         self.emit("try_begin", Vec::new(), *span)?;
-                        self.emit("is_between", vec![whole.clone(), Arg::Int(0), Arg::Int(list_info.len)], *span)?;
+                        self.emit("is_between", vec![whole.clone(), Arg::Int(0), list_info.len.clone()], *span)?;
                     }
                     let local = ":_uw_element".to_owned();
                     self.emit(&format!("{slot_kind}_get_slot"), vec![Arg::Local(local.clone()), holder, slot], *span)?;
@@ -3464,6 +3551,25 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         Ok(out)
     }
 
+    /// Which parameters of the UW function `parts` names are lists.
+    fn fn_lists(&self, parts: &[String]) -> Vec<bool> {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return Vec::new(),
+        };
+        self.fn_params.get(&key).map(|p| p.lists.clone()).unwrap_or_default()
+    }
+
+    fn fn_param_name(&self, parts: &[String], index: usize) -> String {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return String::new(),
+        };
+        self.fn_params.get(&key).and_then(|p| p.names.get(index).cloned()).unwrap_or_default()
+    }
+
     /// The (feature, name) of an `inline fn` that `parts` names, if it names one.
     fn inline_key(&self, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
@@ -3492,6 +3598,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         self.inline_count += 1;
         let mut bound = Vec::with_capacity(arity);
         for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
+            if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
+                let local = format!(":{prefix}{param}");
+                let [holder, base, len] = self.list_arg(arg, param)?;
+                for (part, value) in [("holder", holder), ("base", base), ("len", len)] {
+                    self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], arg.span())?;
+                }
+                bound.push((param.clone(), local, Some(list_kind)));
+                continue;
+            }
             let kind = kind.clone().or_else(|| self.expr_kind(arg));
             let value = self.expr(arg)?;
             if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(name) if is_str_reg(name)) {
@@ -3538,9 +3653,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     fn emit_user_call(&mut self, parts: &[String], script: &str, arity: usize, call: &Call) -> Result<(), Error> {
         let span = call.span;
         let args = self.ordered_args(parts, arity, call)?;
+        let lists = self.fn_lists(parts);
         let mut call_args = Vec::with_capacity(1 + args.len());
         call_args.push(Arg::Name(script.to_owned()));
-        for arg in &args {
+        for (index, arg) in args.iter().enumerate() {
+            if lists.get(index).copied().unwrap_or(false) {
+                let name = self.fn_param_name(parts, index);
+                call_args.extend(self.list_arg(arg, &name)?);
+                continue;
+            }
             let value = self.expr(arg)?;
             // A text is shown, never stored (§6): as a script parameter it would arrive as the quick string's
             // number and show some other text of the game. Refused until texts can travel (DIL_V1 B2.1).
@@ -3773,6 +3894,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Expr::Path(path) => path,
             Expr::Call(call) => return self.call_kind(call),
             Expr::Index { list, .. } => {
+                if let [name] = list.parts.as_slice() {
+                    if let Some(kind) = self.local_kind(&name.text).filter(|kind| is_list_kind(kind)) {
+                        return kind.strip_prefix("list:").map(str::to_owned);
+                    }
+                }
                 let key = match list.parts.as_slice() {
                     [name] => (self.feature.clone(), name.text.clone()),
                     [feature, name] => (feature.text.clone(), name.text.clone()),
@@ -3915,10 +4041,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         if let Expr::Path(path) = iter {
             if let Some((list, kind, holder)) = self.list_target(path)? {
                 let counter = format!("{local}_n");
-                let hi = self.loop_bound(Arg::Int(list.len), end, span)?;
+                let hi = self.loop_bound(list.len.clone(), end, span)?;
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
                 let slot = self.temp();
-                self.emit("store_add", vec![slot.clone(), Arg::Local(counter.clone()), Arg::Int(list.base)], span)?;
+                self.emit("store_add", vec![slot.clone(), Arg::Local(counter.clone()), list.base.clone()], span)?;
                 self.emit(&format!("{kind}_get_slot"), vec![Arg::Local(local.to_owned()), holder, slot], span)?;
                 let probe = Expr::Index { list: path.clone(), index: Box::new(Expr::Number { milli: 0, span }), span };
                 return Ok((self.expr_kind(&probe), range_counter(&counter)));
@@ -4210,7 +4336,12 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         if parts.len() >= 2 && parts.last().is_some_and(|last| last == "length") {
             let list_path = Path { parts: path.parts[..parts.len() - 1].to_vec(), span };
             if let Some((list, _, _)) = self.list_target(&list_path)? {
-                return Ok(Scaled::Lang(Arg::Int(list.len * 1000)));
+                if let Arg::Int(len) = list.len {
+                    return Ok(Scaled::Lang(Arg::Int(len * 1000)));
+                }
+                let dest = self.temp();
+                self.emit("store_mul", vec![dest.clone(), list.len, Arg::Int(1000)], span)?;
+                return Ok(Scaled::Lang(dest));
             }
         }
         if let Some((kind, slot, _range)) = self.field_target(&parts) {
@@ -5387,6 +5518,8 @@ fn block_has_return(body: &Block) -> bool {
 struct FnParams {
     names: Vec<String>,
     defaults: Vec<Option<Expr>>,
+    /// `true` for a `list` parameter: it takes three engine parameters.
+    lists: Vec<bool>,
 }
 
 /// A value fit for a parameter default: a number, percent, bool or colour, or a negated number.

@@ -576,7 +576,14 @@ impl<'a> Parser<'a> {
                 params.push(self.ident("a parameter name")?);
                 if self.at(&Tok::Colon) {
                     self.bump();
-                    param_kinds.push(Some(self.ident("a type after ':' (number, bool, agent, troop, …)")?));
+                    let mut kind = self.ident("a type after ':' (number, bool, agent, troop, list of …)")?;
+                    // `l: list of troop`: the list is passed, not copied (DIL_V1 K14); kept as `list:troop`
+                    if kind.text == "list" && self.at_word("of") {
+                        self.bump();
+                        let of = self.ident("the kind of the list's elements after 'of'")?;
+                        kind.text = format!("list:{}", of.text);
+                    }
+                    param_kinds.push(Some(kind));
                 } else {
                     param_kinds.push(None);
                 }
