@@ -55,7 +55,8 @@ pub enum Item {
     Ui { part: Ident, name: Ident, props: Vec<(Ident, Expr)>, span: Span },
     /// `every <duration> { … }`: runs again and again on the game clock (hours, days, weeks) or the
     /// mission clock (seconds, minutes), CORE-v0 §4 "Time".
-    Every { period: Expr, body: Block, span: Span },
+    /// `every <period> (when c)? { … }`; `when` is also the condition of a `when c { }` block around it.
+    Every { period: Expr, when: Option<Expr>, body: Block, span: Span },
     /// `screen NAME { on load { … } on event_state_change(o) { … } }`: a presentation the modder builds with
     /// the kit's overlay operations; opened with `presentation.start(NAME)`.
     /// `fields` are the presentation record's own fields by their kit names (`background_mesh = mesh.load_window`).

@@ -62,10 +62,18 @@ impl Ctx<'_> {
                 Some(name) => {
                     seen_named = true;
                     let Some(at) = params.names.iter().position(|p| *p == name.text) else {
+                        let near = params
+                            .names
+                            .iter()
+                            .map(|p| (edit_distance(&name.text, p), p))
+                            .filter(|(distance, p)| *distance <= (p.len() / 3).max(1))
+                            .min_by_key(|(distance, _)| *distance)
+                            .map(|(_, p)| format!("\n  did you mean `{p} = …`?"))
+                            .unwrap_or_default();
                         return Err(self.error(
                             name.span,
                             &format!(
-                                "'{shown}' has no parameter '{}' (it has: {})",
+                                "'{shown}' has no parameter '{}' (it has: {}){near}",
                                 name.text,
                                 params.names.join(", ")
                             ),
@@ -94,7 +102,34 @@ impl Ctx<'_> {
                 }
             }
         }
+        for (at, value) in out.iter().enumerate() {
+            let Some(want) = params.kinds.get(at).cloned().flatten() else { continue };
+            if !self.is_kind(&want) {
+                continue; // `number`, `bool`, `text`, `pos`, a list: checked where the value is lowered
+            }
+            let Some(have) = self.expr_kind(value).filter(|have| *have != want) else { continue };
+            return Err(self.error(value.span(), &self.kind_mismatch(&shown, &params.names[at], &want, &have, value)));
+        }
         Ok(out)
+    }
+
+    /// "`f` takes a troop for 'who', this is an agent", with the kit getter that turns one into the other when
+    /// there is one (`a.troop_id`).
+    fn kind_mismatch(&self, shown: &str, param: &str, want: &str, have: &str, value: &Expr) -> String {
+        let mut message = format!("'{shown}' takes a {want} for '{param}', but this is a {have}");
+        if let Expr::Path(path) = value {
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            for suffix in ["_id", "_no"] {
+                let mut candidate = parts.clone();
+                candidate.push(format!("{want}{suffix}"));
+                if self.getter_kind(&candidate).as_deref() == Some(want) {
+                    message.push_str(&format!("\n  did you mean `{}`?", candidate.join(".")));
+                    return message;
+                }
+            }
+        }
+        message.push_str(&format!("\n  pass a {want} here, or change the parameter to `{param}: {have}`"));
+        message
     }
 
     pub(super) fn fn_param_name(&self, parts: &[String], index: usize) -> String {

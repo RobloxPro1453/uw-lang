@@ -173,6 +173,11 @@ impl Ctx<'_> {
                             // an inline function joins the condition itself, like Native's `cf_` lines
                             return self.inline_call(&parts, call, InlineUse::Cond).map(|_| ());
                         }
+                        if let Some((script, arity)) = self.cf_script(&parts) {
+                            // a `-> bool` function as a condition: its `cf_` copy fails the block itself, as
+                            // Native's `cf_` scripts do (B3.4)
+                            return self.emit_user_call(&parts, &script, arity, call);
+                        }
                         // a UW function wins over a kit property of the same name, as in values and statements
                         return self.cond_of_value(e);
                     }
@@ -340,7 +345,9 @@ impl Ctx<'_> {
         let (mut ops, lines) = self.end_block_lines();
         result?;
         if let Some(mut last) = ops.pop() {
-            if self.can_fail(&last) && ops.iter().all(|op| !self.can_fail(op)) {
+            // Native never writes `neg|call_script` (no line of the kit does): a failing script is negated with a
+            // local flag around it, as below, not with `neg`, which the engine is not known to honour on a script call
+            if self.can_fail(&last) && last.name != "call_script" && ops.iter().all(|op| !self.can_fail(op)) {
                 last.neg = !last.neg;
                 let last_line = lines.get(ops.len()).copied().unwrap_or(self.cur_line);
                 for (op, line) in ops.into_iter().zip(lines.iter().copied().chain(std::iter::repeat(0))) {

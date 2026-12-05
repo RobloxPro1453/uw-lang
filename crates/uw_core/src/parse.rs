@@ -543,11 +543,7 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(period.span());
-        let body = match when {
-            Some(cond) => guard_block(cond, body),
-            None => body,
-        };
-        Ok(Item::Every { period, body, span: join(start, end) })
+        Ok(Item::Every { period, when, body, span: join(start, end) })
     }
 
     /// `class NAME max N { field (: type)? (= value)?  …  fn m(self, …) { … } … }` → the class item, then each method
@@ -678,9 +674,11 @@ impl<'a> Parser<'a> {
                         None => cond.clone(),
                     });
                 }
-                Item::Every { body, .. } => {
-                    let inner = std::mem::take(body);
-                    *body = guard_block(cond.clone(), inner);
+                Item::Every { when, .. } => {
+                    *when = Some(match when.take() {
+                        Some(own) => and(cond.clone(), own),
+                        None => cond.clone(),
+                    });
                 }
                 _ => {}
             }
@@ -1617,12 +1615,6 @@ fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::Cancel { span, .. } => *span,
         Stmt::Call(call) => call.span,
     }
-}
-
-/// `if cond { body }` as the whole block.
-fn guard_block(cond: Expr, body: Block) -> Block {
-    let span = cond.span();
-    vec![Stmt::If { cond, then: body, otherwise: None, span }]
 }
 
 /// `a and b`.
