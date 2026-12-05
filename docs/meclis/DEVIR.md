@@ -16,7 +16,9 @@ B0.3 bölme (`lower/` 16 dosya, `mod.rs` 1403 satır). CodeRabbit: tüm turlar y
    tek başına çok iş yaptı; alt oturumlar (golden-net, lower-split) ucuz ve hızlıydı.
 2. **"Baştan sona neler yaptık" görünümü** (hafıza `history-view`): README/ROADMAP'te eski işler dahil, durak durak, tarihli, güzel biçimde
    "neredeyiz". Bir sonraki büyük belge güncellemesinde (README yeniden tasarım + tüm belgeler).
-3. Sonra dil: C3.3 (`class` metin/konum alanı), C1.2 (`import … as`, ad alanı), B2.1/B2.6 (metin ve konum değerleri), D (`wait`).
+3. Sonra dil: C3.3 (`class` metin/konum alanı), C1.2 kalanı (`uw_<modül-yolu>_<ad>`, ad çakışması; `as` yapıldı), B2.1/B2.6 (metin ve konum değerleri), D (`wait`).
+   Not: 1. ve 2. madde bu turda alt oturumlarla yapıldı (`py/round_compare.py`, README zaman çizelgesi); `examples/alex/*.lock`'ta
+   birinin `--debug` derlemesinden `uw_dbg_*` girdileri var → kit özdeşliği testi çalışma alanında kırmızı (derleyici hatası değil).
    Açık soru: SORULAR "lib/ dinleyebilir mi" (DIL_V1 §9 uygulandı).
 
 **Dikkat:** bağlam büyüyünce turu yeni oturumda sürdür; büyük işleri alt oturumlara ver (worktree), ana oturum incele/birleştir.
