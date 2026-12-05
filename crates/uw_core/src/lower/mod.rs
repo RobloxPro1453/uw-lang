@@ -19,12 +19,13 @@ pub mod kit;
 mod lists;
 mod props;
 mod stmt;
+mod text;
 pub mod time;
 mod tuple;
 pub mod ui;
 mod util;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path as FsPath;
 
 use serde::Deserialize;
@@ -755,6 +756,25 @@ pub struct Ctx<'a> {
     menu_appends: Vec<(String, Vec<Op>)>,
     /// String registers handed out so far for text values (rotates over the compiler's own `s60..s67`).
     next_str: usize,
+    /// String registers pinned by an in-flight expression or call (a text's earlier parts, a call's text
+    /// arguments) so a later part cannot be handed the same register (B2.1).
+    str_pins: Vec<String>,
+    /// Calls written so far: a call runs other UW code that reuses the string registers, so a `let` text
+    /// made before one no longer holds its words after it (B2.1).
+    text_clobbers: usize,
+    /// For each string register a live `let` text holds: (the `text_clobbers` when it was written, the
+    /// declaration's serial number).
+    text_born: BTreeMap<String, (usize, usize)>,
+    /// `let` texts declared so far (a loop knows which texts were made before it).
+    text_serial: usize,
+    /// Every read of a `let` text: (register, its serial, where, its name), for the loop check (B2.1).
+    text_reads: Vec<(String, usize, Span, String)>,
+    /// `let` texts of the enclosing function that an `after`/`every` block cannot reach.
+    texts_out_of_reach: BTreeSet<String>,
+    /// `-> text` functions: their answer is in the return string register (B2.1).
+    text_fns: BTreeSet<(String, String)>,
+    /// The function being lowered returns a text.
+    ret_text: bool,
     /// Number registers handed out so far for texts with values (rotates over `reg52..reg59`).
     next_text_reg: usize,
     /// The `for`/`while` loops around the statement being lowered, innermost last (`break`/`continue`).
@@ -858,6 +878,14 @@ impl<'a> Ctx<'a> {
             mission_events: Vec::new(),
             menu_appends: Vec::new(),
             next_str: 0,
+            str_pins: Vec::new(),
+            text_clobbers: 0,
+            text_born: BTreeMap::new(),
+            text_serial: 0,
+            text_reads: Vec::new(),
+            texts_out_of_reach: BTreeSet::new(),
+            text_fns: BTreeSet::new(),
+            ret_text: false,
             next_text_reg: 0,
             loops: Vec::new(),
             loop_count: 0,
@@ -1157,6 +1185,7 @@ impl<'a> Ctx<'a> {
         self.source = file.source.clone();
         self.locals.clear();
         self.pos_pins.clear();
+        self.str_pins.clear();
     }
 
     fn error(&self, span: Span, message: &str) -> Error {
@@ -1177,13 +1206,17 @@ impl<'a> Ctx<'a> {
             return self.emit("str_clear", vec![reg], span);
         }
         if args.iter().any(is_empty) {
-            let reg = self.str_reg();
+            let reg = self.str_reg(span)?;
             self.emit("str_clear", vec![reg.clone()], span)?;
             args = args.into_iter().map(|arg| if is_empty(&arg) { reg.clone() } else { arg }).collect();
         }
         // The kit reads `call_script`'s script as a text (`statement[1].startswith("cf_", 7)`,
         // process_operations.py:446) and stops with a Python error on a bare number or register
         // (`call.script(99999)`). The engine takes the script's number from a local just as well.
+        if name == "call_script" {
+            // the called code reuses the string registers: a `let` text made before this no longer holds
+            self.text_clobbers += 1;
+        }
         if name == "call_script" && matches!(args.first(), Some(Arg::Int(_) | Arg::Reg(_))) {
             let holder = self.temp();
             let script = std::mem::replace(&mut args[0], holder.clone());
@@ -1287,6 +1320,9 @@ impl<'a> Ctx<'a> {
 /// The kind of a local that names a position register (`let p = player.agent.position`).
 const POSITION_KIND: &str = "position";
 
+/// The kind of a local that names a string register (`let t = "Hello {x}"`, `s: text`; B2.1).
+const TEXT_KIND: &str = "$text";
+
 /// The `slots.lock` tables (`[new_<table>]`) that number the records the build appends to a kit table.
 const APPENDED_LOCK: &str = "new_";
 
@@ -1388,6 +1424,8 @@ struct FnParams {
     defaults: Vec<Option<Expr>>,
     /// The list kind of a `list` parameter (`list`, `list:agent`): it takes three engine parameters.
     lists: Vec<Option<String>>,
+    /// A `text` parameter: it travels in a string register, not as an engine parameter (B2.1).
+    texts: Vec<bool>,
 }
 
 const FOR_HELP: &str =

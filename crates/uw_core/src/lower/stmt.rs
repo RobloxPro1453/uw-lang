@@ -10,10 +10,10 @@ impl Ctx<'_> {
             AssignOp::Set => self.text_reg(value, span)?,
             AssignOp::Add => {
                 let Arg::Name(piece) = self.text_reg(value, span)? else { unreachable!("text_reg gives a register") };
-                let old = self.str_reg();
+                let old = self.str_reg(span)?;
                 self.troop_name_steps(troop, old.clone(), false, span)?;
                 let Arg::Name(old_name) = &old else { unreachable!("str_reg gives a register") };
-                let joined = self.str_reg();
+                let joined = self.str_reg(span)?;
                 let text = format!("@{{{old_name}}}{{{piece}}}");
                 self.emit("str_store_string", vec![joined.clone(), Arg::Text(text)], span)?;
                 joined
@@ -55,6 +55,11 @@ impl Ctx<'_> {
         }
         let span = place.span;
         let parts: Vec<String> = place.parts.iter().map(|part| part.text.clone()).collect();
+        if let [name] = parts.as_slice() {
+            if self.local_kind(name).as_deref() == Some(TEXT_KIND) {
+                return self.assign_text_local(name, op, value, span);
+            }
+        }
         if let Some(result) = self.tuple_place_set(&parts, op, value, span) {
             return result;
         }
@@ -162,9 +167,14 @@ impl Ctx<'_> {
                 Stmt::Let { name, value, span } => {
                     let kind = self.expr_kind(value);
                     let value = self.expr(value)?;
-                    let local = format!(":{}{}", self.local_prefix, name.text);
-                    self.emit("assign", vec![Arg::Local(local.clone()), value], *span)?;
-                    self.declare_local(&name.text, &local, kind);
+                    if is_text_arg(&value) {
+                        // `let t = "Hello {x}"`: a temporary text in a string register (B2.1)
+                        self.let_text(&name.text, value, *span)?;
+                    } else {
+                        let local = format!(":{}{}", self.local_prefix, name.text);
+                        self.emit("assign", vec![Arg::Local(local.clone()), value], *span)?;
+                        self.declare_local(&name.text, &local, kind);
+                    }
                 }
                 Stmt::Assign { place, op, value, .. } => self.place_set(place, *op, value)?,
                 Stmt::SetIndex { list, index, field, op, value, span } if !field.is_empty() => {
@@ -279,6 +289,15 @@ impl Ctx<'_> {
                     }
                     if self.ret_tuple.is_some() {
                         self.return_tuple(value.as_ref(), *span)?;
+                    } else if let (true, Some(value)) = (self.ret_text, value) {
+                        // `-> text`: the answer goes into the return string register
+                        let value = self.expr(value)?;
+                        let reg = self.text_param_reg(0);
+                        self.store_text(&reg, value, *span)?;
+                        if self.stmts_depth > 1 {
+                            self.emit("assign", vec![Arg::Local(RET_FLAG.to_owned()), Arg::Int(1)], *span)?;
+                        }
+                        continue;
                     } else if let Some(value) = value {
                         // `-> bool`: whatever is returned is read as a condition (`return a.is_alive`,
                         // `return n > 10`), so the answer is always true (1) or false (0)
@@ -342,13 +361,18 @@ impl Ctx<'_> {
     /// stop flag at 0 and the loop is on `self.loops` while its body is lowered. `counter` is the counter of a
     /// `try_for_range` loop whose bound sits in `names.end`.
     pub(super) fn loop_body(&mut self, names: Option<LoopNames>, counter: Option<String>, body: &Block, span: Span) -> Result<(), Error> {
-        let Some(names) = names else { return self.stmts(body) };
+        let (serial, reads, calls) = (self.text_serial, self.text_reads.len(), self.text_clobbers);
+        let Some(names) = names else {
+            self.stmts(body)?;
+            return self.text_loop_check(serial, reads, calls);
+        };
         self.emit("assign", vec![Arg::Local(names.skip.clone()), Arg::Int(0)], span)?;
         let range = counter.map(|counter| (names.end.clone(), counter));
         self.loops.push(LoopCtx { skip: names.skip, range, brk: names.brk });
         let result = self.stmts(body);
         self.loops.pop();
-        result
+        result?;
+        self.text_loop_check(serial, reads, calls)
     }
 
     /// `while <cond> (max <count>)? { … }`: Native's own unbounded-loop idiom (module_scripts.py: `assign` a bound,

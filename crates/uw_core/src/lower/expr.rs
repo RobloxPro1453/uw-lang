@@ -100,7 +100,7 @@ impl Ctx<'_> {
     pub(super) fn text_reg(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
         match value {
             Arg::Text(text) => {
-                let reg = self.str_reg();
+                let reg = self.str_reg(span)?;
                 self.emit("str_store_string", vec![reg.clone(), Arg::Text(text)], span)?;
                 Ok(reg)
             }
@@ -346,20 +346,81 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     /// A string register for a text value. Rotates over the Native-free string register pool
-    /// measured in `kit-meta/registers.toml` (`s27, s28, s29, s36, s37`; `s64..s67` are banned by U8).
-    pub(super) fn str_reg(&mut self) -> Arg {
+    /// measured in `kit-meta/registers.toml` (`s27, s28, s29, s36, s37`; `s64..s67` are banned by U8),
+    /// skipping every register held by a live `let` text or pinned by the current expression (B2.1).
+    pub(super) fn str_reg(&mut self, span: Span) -> Result<Arg, Error> {
+        let held = self.held_text_regs();
         let pool = &self.data.registers.string.uw_pool;
-        let num = pool[self.next_str % pool.len()];
-        self.next_str += 1;
-        Arg::Name(format!("s{num}"))
+        let len = pool.len();
+        for offset in 0..len {
+            let idx = (self.next_str + offset) % len;
+            let reg = format!("s{}", pool[idx]);
+            if !held.contains(&reg) && !self.str_pins.contains(&reg) {
+                self.next_str = idx + 1;
+                return Ok(Arg::Name(reg));
+            }
+        }
+        Err(self.error(
+            span,
+            &format!(
+                "a text can show at most {len} text values at once ({held} held by `let` texts); \
+                 split it into two texts or keep fewer `let` texts alive",
+                held = held.len()
+            ),
+        ))
+    }
+
+    /// The string register a `let` text or `text` parameter named `name` holds, checked to still hold its
+    /// words: a call (or the engine between an `after`'s two moments) reuses the string registers (B2.1).
+    pub(super) fn text_local_read(&mut self, name: &str, span: Span) -> Result<Option<Arg>, Error> {
+        if self.local(name).is_none() && self.texts_out_of_reach.contains(name) {
+            return Err(self.error(
+                span,
+                &format!(
+                    "the text '{name}' does not live into this block: it runs later, when the engine has reused \
+                     its string register; build the text inside the block, or keep it in a `var … : text`"
+                ),
+            ));
+        }
+        if self.local_kind(name).as_deref() != Some(TEXT_KIND) {
+            return Ok(None);
+        }
+        let Some(reg) = self.local(name) else { return Ok(None) };
+        let (born, serial) = self.text_born.get(&reg).copied().unwrap_or((self.text_clobbers, 0));
+        if born != self.text_clobbers {
+            return Err(self.error(
+                span,
+                &format!(
+                    "the text '{name}' was made before a function call, and the call reused its string register; \
+                     make the text after the call, or keep it in a `var … : text`"
+                ),
+            ));
+        }
+        self.text_reads.push((reg.clone(), serial, span, name.to_owned()));
+        Ok(Some(Arg::Name(reg)))
+    }
+
+    /// Writes a text value into string register `reg`: a quick string is stored, another register copied.
+    pub(super) fn store_text(&mut self, reg: &str, value: Arg, span: Span) -> Result<(), Error> {
+        match value {
+            Arg::Text(text) => self.emit("str_store_string", vec![Arg::Name(reg.to_owned()), Arg::Text(text)], span),
+            Arg::Name(src) if is_str_reg(&src) => {
+                if src == reg {
+                    return Ok(());
+                }
+                // (str_store_string_reg,<string_register>,<string_no>): copies one string register to another
+                self.emit("str_store_string_reg", vec![Arg::Name(reg.to_owned()), Arg::Name(src)], span)
+            }
+            _ => Err(self.error(span, "a text variable holds text; to keep a number as text write it inside one: `\"{n}\"`")),
+        }
     }
 
     /// Where a getter writes: a text goes into a string register, anything else into a fresh local.
-    pub(super) fn dest_for(&mut self, prop: &Property) -> Arg {
+    pub(super) fn dest_for(&mut self, prop: &Property, span: Span) -> Result<Arg, Error> {
         if prop.unit.as_deref() == Some("text") {
-            self.str_reg()
+            self.str_reg(span)
         } else {
-            self.temp()
+            Ok(self.temp())
         }
     }
 
@@ -419,6 +480,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return Ok(value);
         }
         if let [name] = parts.as_slice() {
+            if let Some(reg) = self.text_local_read(name, span)? {
+                return Ok(Scaled::Engine(reg));
+            }
             if let (Some(local), Some(POSITION_KIND)) = (self.local(name), self.local_kind(name).as_deref()) {
                 return Ok(Scaled::Engine(Arg::Name(local)));
             }
@@ -437,7 +501,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             }
         }
         if let Some(troop) = self.text_target(&parts) {
-            let reg = self.str_reg();
+            let reg = self.str_reg(span)?;
             self.troop_name_steps(&troop, reg.clone(), false, span)?;
             return Ok(Scaled::Engine(reg));
         }
@@ -544,7 +608,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 self.emit("val_mul", vec![dest.clone(), Arg::Int(10)], span)?; // centimetres → thousandths of a metre
                 return Ok(Scaled::Lang(dest));
             }
-            let dest = self.dest_for(&prop);
+            let dest = self.dest_for(&prop, span)?;
             let subst = Subst { object: Some(path), value: Some(dest.clone()), args: Vec::new() };
             self.emit_steps(&prop.get, &subst, span)?;
             if prop.unit.as_deref() == Some("int") && !raw && self.getter_kind(&parts).is_none() {
@@ -600,6 +664,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 ));
             }
             self.emit_user_call(&parts, &script, arity, call)?;
+            if let Some(reg) = self.text_fn_reg(&parts) {
+                // a `-> text` function's answer is in the return string register until the next call
+                return Ok(Arg::Name(reg));
+            }
             let dest = self.temp();
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
@@ -615,7 +683,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let (prop, args) = self.resolve_call(call)?;
         let object = Some(&call.callee);
         if !prop.get.is_empty() {
-            let dest = self.dest_for(&prop);
+            let dest = self.dest_for(&prop, call.span)?;
             let subst = Subst { object, value: Some(dest.clone()), args };
             self.emit_steps(&prop.get, &subst, call.span)?;
             if prop.unit.as_deref() == Some("int") && !makes_object {
@@ -647,11 +715,17 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     /// the compiler's own registers (`reg52..reg59`, never used by Native) as whole units; a text value is
     /// inlined (a literal) or referenced by its string register (`{s27}`..`{s37}`). Registers never show (CORE-v0 §4).
     pub(super) fn text_value(&mut self, parts: &[TextPart], span: Span) -> Result<Arg, Error> {
+        // the string registers this text reads stay pinned until it is whole, so a later part never gets one
+        let pins = self.str_pins.len();
+        let result = self.text_value_parts(parts, pins, span);
+        self.str_pins.truncate(pins);
+        result
+    }
+
+    fn text_value_parts(&mut self, parts: &[TextPart], pins: usize, span: Span) -> Result<Arg, Error> {
         let mut text = String::from("@");
         let mut regs = 0usize;
         let num_pool_len = self.data.registers.numeric.uw_pool.len();
-        let str_pool_len = self.data.registers.string.uw_pool.len();
-        let mut first_live_str: Option<usize> = None;
         for part in parts {
             match part {
                 TextPart::Literal(literal) => text.push_str(literal),
@@ -668,22 +742,24 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     text.push_str(&format!("{{reg{reg}}}"));
                 }
                 TextPart::Expr(expr) => {
-                    let before_str = self.next_str;
+                    let calls = self.text_clobbers;
                     let value = self.expr(expr)?;
-                    let retains_str = matches!(&value, Arg::Name(name) if is_str_reg(name))
-                        || (matches!(&value, Arg::Text(_)) && self.next_str > before_str);
-                    if retains_str {
-                        first_live_str.get_or_insert(before_str);
+                    if self.str_pins.len() > pins && self.text_clobbers != calls {
+                        // the call ran other UW code that reused the registers this text already reads
+                        return Err(self.error(
+                            expr.span(),
+                            "this part calls a function after an earlier text value of the same text, and the call \
+                             reuses the string registers; put the call first, or show it in a text of its own",
+                        ));
                     }
-                    if let Some(start) = first_live_str {
-                        if self.next_str - start > str_pool_len {
-                            return Err(self.error(
-                                span,
-                                &format!(
-                                    "a text can show at most {str_pool_len} text values; split it into two texts"
-                                ),
-                            ));
+                    match &value {
+                        Arg::Name(name) if is_str_reg(name) => self.str_pins.push(name.clone()),
+                        Arg::Text(inner) => {
+                            for reg in str_refs(inner) {
+                                self.str_pins.push(reg);
+                            }
                         }
+                        _ => {}
                     }
                     match value {
                         Arg::Text(inner) => text.push_str(inner.strip_prefix('@').unwrap_or(&inner)),
@@ -839,4 +915,19 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         self.to_engine(value, span)
     }
+}
+
+/// The string registers a quick string reads (`"@{s27} and {s28}"` → `s27`, `s28`).
+pub(super) fn str_refs(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        rest = &rest[open + 1..];
+        let Some(close) = rest.find('}') else { break };
+        if is_str_reg(&rest[..close]) {
+            out.push(rest[..close].to_owned());
+        }
+        rest = &rest[close + 1..];
+    }
+    out
 }

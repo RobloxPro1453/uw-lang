@@ -401,6 +401,7 @@ impl Ctx<'_> {
         let script = format!("uw_{}_{}", self.feature, name.text);
         self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
+        self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
         if self.ret_bool {
             if let Some(at) = bare_return(body) {
                 self.ret_bool = false;
@@ -417,8 +418,23 @@ impl Ctx<'_> {
         let mut result = Ok(());
         // the engine's parameter number: a list parameter takes three (holder, first slot, size)
         let mut slot_no = 0;
+        let mut text_no = 0;
         for (index, param) in params.iter().enumerate() {
             let local = format!(":{}", param.text);
+            if param_kinds.get(index).cloned().flatten().is_some_and(|kind| kind.text == "text") {
+                // a text parameter arrives in its string register, not as an engine parameter (B2.1)
+                if text_no == self.text_param_max() {
+                    result = Err(self.error(
+                        param.span,
+                        &format!("a function takes at most {} text parameters (string registers)", self.text_param_max()),
+                    ));
+                    break;
+                }
+                let reg = self.text_param_reg(text_no);
+                text_no += 1;
+                self.bind_text(&param.text, &reg);
+                continue;
+            }
             let list_kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| is_list_kind(k));
             if let Some(list_kind) = list_kind {
                 // the descriptor's locals are the compiler's own (`:_uwlist3_len`), never a written name
@@ -468,6 +484,7 @@ impl Ctx<'_> {
         }
         self.locals.pop();
         self.ret_tuple = None;
+        self.ret_text = false;
         self.ret_bool = false;
         let (ops, lines) = self.end_block_lines();
         result?;
@@ -791,10 +808,18 @@ impl Ctx<'_> {
     pub(super) fn detached_block(&mut self, body: &Block) -> Result<Vec<Op>, Error> {
         self.begin_block();
         let locals = std::mem::take(&mut self.locals);
+        let reach: BTreeSet<String> = locals
+            .iter()
+            .flat_map(|scope| scope.iter())
+            .filter(|(_, local)| local.kind.as_deref() == Some(TEXT_KIND))
+            .map(|(name, _)| name.clone())
+            .collect();
+        let reach = std::mem::replace(&mut self.texts_out_of_reach, reach);
         let was = std::mem::replace(&mut self.continuous, false);
         let depth = std::mem::replace(&mut self.stmts_depth, 0); // its own outermost block (early `return`)
         let loops = std::mem::take(&mut self.loops); // a `break` here cannot leave a loop it runs after
         let result = self.block(body);
+        self.texts_out_of_reach = reach;
         self.loops = loops;
         self.stmts_depth = depth;
         self.continuous = was;
