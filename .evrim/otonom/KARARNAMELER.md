@@ -276,3 +276,11 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
   çok paralel oturum açılmaz. (3) Turlar kıyaslanırken `py/round_compare.py` kullanılır: yük, bağlam, taşınmamış yeni satır,
   yeni test; satır sayısı tek başına başarı ölçüsü değildir.
 - **Beklenen etki:** aynı pencerede daha çok iş (akşam turunun ikinci yarısı 150k bağlamla sürseydi tahminen ~%17 puan az harcardı).
+- **Sabah turu ölçümü (2026-12-05 gece, Sonnet denetimi, oturum dökümlerindeki `get_usage` okumaları):** sabah turu ~2 saatte
+  5 saatlik limitin ~65 puanını yedi ("%30" bir okumayla desteklenmedi; haftalık yüzde olabilir), akşam 3 saatte 87 puan.
+  Madde/%1: sabah ~0,12, akşam ~0,15; %1 başına yük her pencerede 0,37–0,44. Yani "sıçrama" verim değil, **iş yoğunluğuydu**.
+  Sabahın gerçek üstünlüğü çağrı başına ucuzluktu: ana oturum ort. 213k (akşam 356k, tepe 571k), 3 paralel yan oturum, ana oturum
+  yalnız birleştirdi. Kayıp: CodeRabbit yan oturum başına 4–11 kez (çağrıların ~%10'u); birleşmede iki dal imza çakışması.
+- **Tarif (bundan sonra):** her oturum <250k; 2–3 paralel worktree, her biri tek madde + yazılı tarif (dosya alanı + test komutu,
+  belge okutma yok); madde boyu ~1–2 saat; CodeRabbit madde sonunda bir kez `--gate major`, en çok 2 düzeltme; birleştirme
+  bağımlılık sırasıyla, her birleştirmeden hemen sonra test; tur başı/sonu `get_usage` yüzdesi `metrics.jsonl`'a (bayat `quotaEnd`).
