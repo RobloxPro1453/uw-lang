@@ -511,6 +511,7 @@ fn drop_unused_std(lowered: &mut Lowered) -> std::collections::BTreeSet<String> 
         }
     }
     lowered.scripts.retain(|(name, _)| !is_std(name) || used.contains(name));
+    lowered.script_origins.retain(|o| !is_std(&o.script) || used.contains(&o.script));
     used
 }
 
@@ -608,6 +609,12 @@ pub struct Ctx<'a> {
     data: &'a CoreData,
     /// Blocks being filled; the last one receives the operations.
     blocks: Vec<Vec<Op>>,
+    /// The UW source line of every operation in `blocks` (same shape), for `uw log`.
+    block_lines: Vec<Vec<u32>>,
+    /// The line of the latest emitted operation that had one.
+    cur_line: u32,
+    /// Where each user `fn` script comes from ([`crate::ScriptOrigin`]).
+    script_origins: Vec<crate::ScriptOrigin>,
     next_temp: usize,
     /// Vector values handed out so far (rotates over the compiler's position registers).
     next_pos: usize,
@@ -745,6 +752,9 @@ impl<'a> Ctx<'a> {
             atlas,
             data,
             blocks: vec![Vec::new()],
+            block_lines: vec![Vec::new()],
+            cur_line: 0,
+            script_origins: Vec::new(),
             next_temp: 0,
             next_pos: 0,
             pos_pins: Vec::new(),
@@ -1281,11 +1291,17 @@ impl<'a> Ctx<'a> {
     /// Starts a nested operation block (a condition, a hook body, a script).
     pub fn begin_block(&mut self) {
         self.blocks.push(Vec::new());
+        self.block_lines.push(Vec::new());
     }
 
     /// Closes the innermost block and gives its operations back.
     pub fn end_block(&mut self) -> Vec<Op> {
-        self.blocks.pop().unwrap_or_default()
+        self.end_block_lines().0
+    }
+
+    /// [`Ctx::end_block`] with the UW source line of every operation.
+    fn end_block_lines(&mut self) -> (Vec<Op>, Vec<u32>) {
+        (self.blocks.pop().unwrap_or_default(), self.block_lines.pop().unwrap_or_default())
     }
 
     /// The value an expression stands for, written into the current block.
@@ -1486,6 +1502,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         lowered.dialog_lines = std::mem::take(&mut self.dialog_lines);
         lowered.new_records = std::mem::take(&mut self.new_records);
         lowered.scene_prop_triggers = std::mem::take(&mut self.scene_prop_triggers);
+        lowered.script_origins = std::mem::take(&mut self.script_origins);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
         let declared_lists: Vec<(String, String)> = self
@@ -1573,6 +1590,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     fn emit(&mut self, name: &str, mut args: Vec<Arg>, span: Span) -> Result<(), Error> {
+        if span.line > 0 {
+            self.cur_line = span.line;
+        }
         // An empty quick string (`"@"`) breaks the kit's `quick_strings.txt`: it is saved as a line with no
         // text, the next build step's loader drops that line, and every quick string after it moves down
         // by one, so later texts show their neighbour's words (the phone exam, 2026-11-28). An empty text
@@ -1613,6 +1633,13 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         match self.blocks.last_mut() {
             Some(block) => block.push(op),
             None => self.blocks.push(vec![op]),
+        }
+        // `blocks` and `block_lines` grow and shrink together; a block made by `push` above gets its line list here.
+        if self.block_lines.len() < self.blocks.len() {
+            self.block_lines.push(Vec::new());
+        }
+        if let Some(lines) = self.block_lines.last_mut() {
+            lines.push(self.cur_line);
         }
     }
 
@@ -2308,8 +2335,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         self.locals.pop();
         self.ret_tuple = None;
-        let ops = self.end_block();
+        let (ops, lines) = self.end_block_lines();
         result?;
+        self.script_origins.push(crate::ScriptOrigin {
+            script: script.clone(),
+            file: self.path.clone(),
+            line: name.span.line,
+            ops: ops.iter().zip(lines.iter().chain(std::iter::repeat(&0))).map(|(op, line)| (op.name.clone(), *line)).collect(),
+        });
         self.scripts.push((script, ops));
         Ok(())
     }

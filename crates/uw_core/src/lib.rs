@@ -159,6 +159,17 @@ pub struct NewRecord {
     pub origin: String,
 }
 
+/// Where a script the build adds (`uw_<feature>_<name>`) comes from, for `uw log`: the file as shown
+/// (`features/x.uw`), the `fn` line, and per operation of the script (in the kit's order) its name and
+/// UW source line (0 when the operation has no line of its own).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ScriptOrigin {
+    pub script: String,
+    pub file: String,
+    pub line: u32,
+    pub ops: Vec<(String, u32)>,
+}
+
 /// Everything a set of UW core files turns into.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lowered {
@@ -197,6 +208,8 @@ pub struct Lowered {
     pub scene_prop_triggers: Vec<(String, String, Vec<Op>)>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
+    /// The source of every user `fn` script, for mapping the game's script errors back (`uw log`).
+    pub script_origins: Vec<ScriptOrigin>,
 }
 
 /// A message with its place (`features/sprint.uw:3: …`). The first line of `message` is the error; any

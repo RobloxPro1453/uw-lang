@@ -566,13 +566,44 @@ fn relock_native_conflicts(
     conflicting
 }
 
-/// `uw build <core project>`.
-pub fn run(opts: build::Options) -> Result<(), String> {
-    let dir = opts.dir.canonicalize().map_err(|e| format!("{}: {e}", opts.dir.display()))?;
-    let dir = match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+/// The project folder as one absolute path without Windows' `\\?\` prefix (the build folder is named from it).
+pub fn project_dir(dir: &Path) -> Result<PathBuf, String> {
+    let dir = dir.canonicalize().map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(plain) => PathBuf::from(plain),
         None => dir,
-    };
+    })
+}
+
+pub const SOURCEMAP_FILE: &str = "sourcemap.json";
+
+/// Where `uw build` leaves the source map of a core project and `uw log` reads it.
+pub fn sourcemap_path(dir: &Path, name: &str) -> PathBuf {
+    crate::setup::build_work_dir(dir, name).join(SOURCEMAP_FILE)
+}
+
+/// The source map (`uw log`): per user `fn` script, its file and line, and per operation its name, the
+/// kit's opcode (what the game's `SCRIPT ERROR ON OPCODE` names) and its UW line.
+pub fn sourcemap_json(name: &str, lowered: &Lowered, atlas: &Atlas) -> String {
+    let scripts: Vec<serde_json::Value> = lowered
+        .script_origins
+        .iter()
+        .map(|origin| {
+            let ops: Vec<serde_json::Value> = origin
+                .ops
+                .iter()
+                .map(|(op, line)| serde_json::json!([op, atlas.op(op).map(|o| o.code), line]))
+                .collect();
+            serde_json::json!({"script": origin.script, "file": origin.file, "line": origin.line, "ops": ops})
+        })
+        .collect();
+    let map = serde_json::json!({"version": 1, "mod": name, "scripts": scripts});
+    serde_json::to_string(&map).unwrap_or_default()
+}
+
+/// `uw build <core project>`.
+pub fn run(opts: build::Options) -> Result<(), String> {
+    let dir = project_dir(&opts.dir)?;
     let name = mod_name(&dir);
     let atlas_path =
         crate::setup::ensure_atlas(&dir, opts.atlas.clone(), opts.kit.clone(), opts.python.clone(), false)?;
@@ -619,12 +650,18 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         println!("debug     every `when` of an option, a talk line and an `on` event prints its parts in game (yes/NO)");
     }
 
-    // The lock only grows (uw_core::slots); write it when this build added or re-locked a field.
-    if lowered.slot_lock != original_lock || (old_lock_text.is_none() && lowered.slot_lock.fields().next().is_some()) {
+    // The lock only grows (uw_core::slots); write it when this build added or re-locked a field, and on the
+    // first build even when it is empty: the next build refuses to run without it once staging exists.
+    if lowered.slot_lock != original_lock || old_lock_text.is_none() {
         fs::write(&lock_path, lowered.slot_lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
         println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
     }
     print!("{}", time::report(&lowered));
+    let map_path = sourcemap_path(&dir, &name);
+    if let Some(parent) = map_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    fs::write(&map_path, sourcemap_json(&name, &lowered, &atlas)).map_err(|e| format!("{}: {e}", map_path.display()))?;
 
     let schemas = match crate::roundtrip::find_schemas_from(&dir) {
         Some(found) => crate::roundtrip::load_schemas(&found)?,

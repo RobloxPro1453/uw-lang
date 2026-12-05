@@ -15,6 +15,7 @@ mod roundtrip;
 mod graph;
 mod graph_export;
 mod impact;
+mod log;
 mod model;
 mod new;
 mod build_project;
@@ -43,6 +44,9 @@ const USAGE: &str = "usage:
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
       --debug: in game every menu prints its id, so you see what to override
+  uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
+      read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
+      every script error of the last game session at its .uw file and line (needs one `uw build` first)
   uw graph <thing> [--depth N] [--mermaid] [--html <file.html>] [--tr <languages/tr dir>]
       what <thing> leads to, as a tree (or a Mermaid chart / an HTML page with the drawing)
   uw graph --json <flow.json> [<thing>]
@@ -136,6 +140,7 @@ fn main() -> ExitCode {
             }
         },
         Some("corpus") => corpus::cmd(&args[1..]),
+        Some("log") => log::cmd(&args[1..]),
         _ => {
             println!("uw {}", env!("CARGO_PKG_VERSION"));
             println!("{USAGE}");

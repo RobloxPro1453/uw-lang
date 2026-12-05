@@ -1,0 +1,17 @@
+// probe.uw — two mistakes the compiler cannot see, so only the game finds them.
+
+var picked = 0   // where the wrong read lands
+
+// 1. An index past the end of a list: the player's party has only a few troop stacks,
+//    and this asks for one five places after the last.
+fn out_of_list() {
+    let count = party.main_party.num_companion_stacks
+    picked = party.main_party.stack_get_troop_id(count + 5)
+}
+
+// 2. A call to a script that does not exist: script number 99999 is far past the game's last script.
+//    (Through a variable: written as a bare number the kit itself refuses it, see CHECKUP.)
+fn missing_script() {
+    let id = 99999
+    call.script(id)
+}

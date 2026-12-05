@@ -25,6 +25,14 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 - **`this_or_next|A` yalnız bir sonraki işlemle VEYA'lanır (2026-11-29, Qwen denetimi):** `this_or_next|A, B, C` = (A veya B) ve C; arada `store_*` olursa (hep tutar) grup hep geçer. Çekirdek `cond_or` iki tarafı ancak sağ taraf saf koşul zinciriyse birleştirir (eski ön yüz `uw_lower::is_pure_or` aynı kuralı biliyordu). `then` içinde başarısız işlem de `else_try`'a düşer: `else` varsa `then` kendi `try`'ına sarılır. `try_for_*` gövdesinde başarısız koşul yalnız o turu atlar, döngüyü kırmaz: `for … where` gövdesine `try` gerekmez.
 - **Kanca yorumları güvenilmez:** 10 Native `game_*` script'i yorumda "Output: reg0" der ama gövdede `set_trigger_result` çağırır. `kit-meta/hooks.toml` ikisini ayrı tutar; kanal kesinliği oyun deneyiyle. (tur 2)
 
+- **`rgl_log.txt` betik hatası biçimi (`uw log`, 2026-12-05; [KORPUS], oyunda DOĞRULANMADI):** açık kaynak modların kendi notlarında
+  alıntılanan gerçek kayıt satırları: `At script: equip_best_melee_weapon. SCRIPT ERROR ON OPCODE 23: Invalid Script Parameter ID: 2; LINE NO: 2:`
+  ve `At script: restore_hitpoints. … SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1:` (`warband-opensource-mods`
+  07-brytenwalda `module_mission_templates.py:1225`, `module_scripts.py:55530`). Betik adı `script_` öneki olmadan yazılır; iç içe çağrıda
+  birden çok `At script:` dizilir (sırası doğrulanmadı; `uw log` sonuncuyu hatanın betiği sayar). `LINE NO` betikteki işlem sırasıdır ama
+  0'dan mı 1'den mi saydığı kanıtlarda çelişiyor (restore_hitpoints → 0'dan, equip_best_melee_weapon → 1'den); `uw log` iki yeri de dener,
+  yalnız opcode'u tutanı alır. `rgl_log.txt` Warband klasöründe, her açılışta yeniden yazılır varsayılıyor (doğrulanmadı). Kanıt: A1.4 `log_probe` (CHECKUP).
+
 ## Eski bulguların özü (ayrıntı: docs/arsiv/knowledge-2026-11.md)
 
 - **Faz 0 (D1-D3, 2026-11-15):** kit staging kopyasında 29 adım ~27 s hatasız ve bayt bayt tekrarlanabilir; `ID_*.py`'siz kopya çalışmaz (bootstrap şart). Atlas: 1060 op, 49 `game_*`, 27 tablo, 12815 kayıt. 29 modül sarmalayıcıyla ve 27 tablo atlastan yeniden basılınca 32 çıktı bayt bayt eşit.

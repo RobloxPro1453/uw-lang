@@ -1,0 +1,8 @@
+// main.uw — log_probe: a small mod that is wrong on purpose (ROADMAP A1.4).
+// Start a new game with it once: Warband writes two script errors to rgl_log.txt, and `uw log` must point
+// each of them at its line in features/probe.uw. Nothing else changes: the game goes on as Native.
+
+on game.start {
+    probe.out_of_list()
+    probe.missing_script()
+}

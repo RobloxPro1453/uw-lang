@@ -43,7 +43,24 @@ Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **ye
     - Beklenen: Yeni `alex` oyununda bir köyde **"Build a mill"** seçeneği görünüyor ve kurulabiliyor; **J** sıralama listesi kullanılıp kaydedilip yüklenince yoldaş ilişkisi bozulmuyor.
     - **Sonuç: mill i denedim evetseçenek çıktı ve yaptım bişeyler yazdı ama haftalık butce raporuna yansımadı nedense mikro mu makro mu bilmiyorum hata**
 
+## Hata kaydı denemesi — `log_probe` (2026-12-05, tek adım)
+
+1. **Bilerek bozuk küçük mod: oyunun hata kaydını görmek**
+    - Ne için: oyun bir betik hatası görünce bunu Warband klasöründeki `rgl_log.txt` dosyasına yazar. Yeni `uw log` komutu bu satırları
+      `.uw` dosyasındaki satıra çeviriyor; ama oyunun bu satırları tam olarak nasıl yazdığını henüz kendi gözümüzle görmedik.
+    - Ne yapacaksın: `uw build examples/log_probe` ile modu kur. Launcher'da **log_probe** modunu seç, **yeni oyun** başlat, ilk ekran
+      gelince oyunu kapat. Sonra Warband klasöründeki (Modules klasörünün yanındaki) `rgl_log.txt` dosyasını aç; içinde
+      `SCRIPT ERROR` ya da `SCRIPT WARNING` geçen bütün satırları aşağıya yapıştır. Hiç yoksa "yok" yaz; oyun kapanırsa "oyun kapandı" yaz.
+    - Beklenen: iki hata satırı (biri `uw_probe_out_of_list`, biri `uw_probe_missing_script` adını taşıyor). Oyunun kendisi bozulmaz.
+    - **Sonuç:**
+
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
+
+### Derleyici: `call.script(<sayı>)` kiti çökertiyor (2026-12-05, A1.4 sırasında bulundu; oyunda denenecek bir şey yok)
+
+- `call.script(99999)` gibi çıplak sayıyla betik çağrısını UW kabul ediyor, ama kit `(call_script, 99999)` satırında çöküyor
+  (`process_operations.py:446`, sayının `startswith`'i yok). Değişkenle (`let id = 99999` · `call.script(id)`) derleniyor.
+  Düzeltme: denetim bunu yakalamalı ya da sayı bir yerel değişkene konup verilmeli (makro, derleyici işi).
 
 ### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-05, B2.7/B3 birleştirmesi; oyunda denenecek bir şey yok)
 
