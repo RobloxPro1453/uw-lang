@@ -11,6 +11,14 @@
 ekonomi/tüccarlık modu olacak (VISION, kapsamı henüz konuşulmadı). Sahibi "1-2 işi aynı anda yap, CodeRabbit'i etkili kullan,
 bitince özet geç" diyor: her turda iki derleyici adımı, her adım ayrı commit + arka planda CodeRabbit.
 
+## GÜNCEL (2026-12-05 akşam): A1.3 `uw log` + A1.4 `log_probe` BİTTİ (kod); oyun kaydı bekleniyor
+
+- `uw log [klasör]` → `rgl_log.txt` (Modules'ün yanı) betik hatalarını `.uw` dosya:satırına çevirir; `uw build` `sourcemap.json`'u
+  yapı klasörüne yazar (`core_build::sourcemap_path`). Kod: `crates/uw_cli/src/log.rs`, `uw_core` `Lowered::script_origins`.
+- **Sahibinden beklenen:** CHECKUP "Hata kaydı denemesi — log_probe" → gerçek satırlar gelince `crates/uw_cli/tests/fixtures/rgl_log_sample.txt`
+  ve `rgl_log_expected.txt` gerçek kayıtla yenilenir; `LINE NO` tabanı ve `At script` sırası KNOWLEDGE'ta "doğrulanmadı" olarak duruyor.
+- Yeni bulunan makro hata: `call.script(<sayı>)` kiti çökertiyor (CHECKUP, düzeltilmedi). Sıradaki: S3 meclisi ya da B kalanları (madde 5).
+
 ## GÜNCEL (2026-12-05 öğlen): aşağıdaki 1–3 BİTTİ
 
 Üç dal birleşti, CodeRabbit bulguları işlendi (ertelenenler CHECKUP "Derleyici: CodeRabbit'in ertelenen bulguları"),

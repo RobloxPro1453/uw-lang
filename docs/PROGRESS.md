@@ -21,6 +21,10 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
 
+## 2026-12-05 · A1.3 `uw log` + A1.4 `log_probe` (Claude)
+`uw log` oyunun `rgl_log.txt` betik hatalarını `.uw` dosya:satırına çevirir (A1.2 biçimi); derleme her `fn` betiğinin işlem başına UW satırını `sourcemap.json`'a yazar. Biçim mod korpusundan (`At script: X. SCRIPT ERROR ON OPCODE N: …; LINE NO: M:`), `LINE NO` 0/1 tabanı belirsiz → opcode ile seçilir (KNOWLEDGE). `examples/log_probe` bilerek hatalı; CHECKUP'ta sahibine tek adım.
+Bulunan: `call.script(<sayı>)` kiti çökertiyor (CHECKUP); alanı olmayan projenin 2. derlemesi `slots.lock` yok diye reddediliyordu (düzeltildi).
+Doğrulama: çalışma alanı 758 test geçti, 0 hata; CodeRabbit 1 major + 3 minor, hepsi düzeltildi (`At script:` kaydı hatadan sonra gelir). Sıradaki: sahibinin gerçek `rgl_log.txt`'i → fixture; sonra S3 meclisi / B kalanları.
 ## 2026-12-05 · Üç dil dalı birleşti: B3.1 döngüler, B3.7 işleçler, B3.8 toplama, B2.7 demet (Claude)
 `while … max N`, `break`/`continue`, `% & | ^ << >>`, `count/any/all/sum/min/max`, `return (a, b)` / `let (a, b)` / `t.0` master'da. Birleştirme 2 anlam hatası çıkardı (aggregate yeni `for_head` imzası; `while` içindeki demet dönüşü görünmüyordu), testle düzeltildi.
 CodeRabbit (birleşik, `af88dda..`): 1 critical (yanlış alarm, derleniyor) + 10 major; gerçek olanlar düzeltildi (`sum - 1` çıkarma kalır; iç demet dış demeti ezmez/ödünç almaz), kalanlar CHECKUP'ta. Doğrulama: çalışma alanı 751 test geçti 0 hata; kılavuz örneği derleniyor.
