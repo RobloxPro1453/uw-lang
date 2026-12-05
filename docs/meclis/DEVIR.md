@@ -11,7 +11,13 @@
 ekonomi/tüccarlık modu olacak (VISION, kapsamı henüz konuşulmadı). Sahibi "1-2 işi aynı anda yap, CodeRabbit'i etkili kullan,
 bitince özet geç" diyor: her turda iki derleyici adımı, her adım ayrı commit + arka planda CodeRabbit.
 
-## Yeni oturum: ilk işler (sırayla) — sahibi "yeni oturum için ayarla" dedi (2026-12-05)
+## GÜNCEL (2026-12-05 öğlen): aşağıdaki 1–3 BİTTİ
+
+Üç dal birleşti, CodeRabbit bulguları işlendi (ertelenenler CHECKUP "Derleyici: CodeRabbit'in ertelenen bulguları"),
+belgeler güncellendi, 751 test geçti. Worktree dalları (`claude/b3-*`, `claude/b2-tuples-*`) master'da; silmek için sahibine sor.
+**Sahibi: tek fren 5 saatlik limit**; `cv guard` haftalık KOTA_FRENI/UYARI işi durdurmaz. Sıradaki: madde 5 (A1.3/A1.4 `uw log`).
+
+## Eski plan (tarihçe) — sahibi "yeni oturum için ayarla" dedi (2026-12-05)
 
 1. **Üç dil dalını master'a birleştir** (sahibi birleştirmeyi yeni oturuma bıraktı; dallar yerelde, push edilmedi).
    **2026-12-05 tur 17:** loops-ops birleşti (`cargo test -p uw_core` 197 geçti, 0 hata); `cv guard` KOTA_FRENI yüzünden

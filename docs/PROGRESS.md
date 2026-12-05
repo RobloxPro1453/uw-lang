@@ -20,6 +20,11 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 ## 2026-01-15 14:30 · kısa başlık (kim: Claude / otonom / sahibi)
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
+
+## 2026-12-05 · Üç dil dalı birleşti: B3.1 döngüler, B3.7 işleçler, B3.8 toplama, B2.7 demet (Claude)
+`while … max N`, `break`/`continue`, `% & | ^ << >>`, `count/any/all/sum/min/max`, `return (a, b)` / `let (a, b)` / `t.0` master'da. Birleştirme 2 anlam hatası çıkardı (aggregate yeni `for_head` imzası; `while` içindeki demet dönüşü görünmüyordu), testle düzeltildi.
+CodeRabbit (birleşik, `af88dda..`): 1 critical (yanlış alarm, derleniyor) + 10 major; gerçek olanlar düzeltildi (`sum - 1` çıkarma kalır; iç demet dış demeti ezmez/ödünç almaz), kalanlar CHECKUP'ta. Doğrulama: çalışma alanı 751 test geçti 0 hata; kılavuz örneği derleniyor.
+Sahibi: tek fren 5 saatlik limit (`cv guard` haftalık freni durdurmaz). Sıradaki: A1.3/A1.4 `uw log`, S3 meclisi, B'nin kalanları.
 ## 2026-12-05 · A1.1 `--debug` + A1.2 hata biçimi (Claude)
 A1.2: çekirdek hataları `dosya:satır:sütun`, kaynak satırı, `^^^` ve ayrı `help:` önerileriyle (`core_build::Problem`, `uw_diag`); `uw check --json` gerçek sütun verir. A1.1: `uw build --debug` her `when`'i `and`/`or` parçalarına ayırıp oyunda `yes`/`NO` (+ sol değer) basar; olaylar 2 sn kısıtlı, yan etkili `fn` parçalanmaz.
 CodeRabbit: A1.2'de 1 major (hata başına dosya kopyası → `Arc<str>`) + 1 minor (çok satırlı bitiş sütunu) düzeltildi. Doğrulama: çalışma alanı 696 test geçti 0 hata; company kopyası `--debug` ile kitten 32 dosya çıktı (130 hata ayıklama satırı).
