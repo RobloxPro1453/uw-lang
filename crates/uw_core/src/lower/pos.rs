@@ -207,8 +207,8 @@ impl Ctx<'_> {
     }
 
     /// One of the four globals of a feature `pos` variable (`$uw_camp_home__x`).
-    fn pos_column(key: &(String, String), column: &str) -> Arg {
-        Arg::Global(Self::global_for(&key.0, &format!("{}__{column}", key.1)))
+    fn pos_column(&self, key: &(String, String), column: &str) -> Arg {
+        Arg::Global(self.global_for(&key.0, &format!("{}__{column}", key.1)))
     }
 
     /// `home.x` (a feature `pos` variable's part): the number it keeps, as it is.
@@ -218,17 +218,17 @@ impl Ctx<'_> {
             return None;
         }
         let key = self.pos_global(prefix)?;
-        Some(Self::pos_column(&key, axis))
+        Some(self.pos_column(&key, axis))
     }
 
     /// A feature `pos` variable read as a position: built again in a fresh position register.
     pub(super) fn pos_global_value(&mut self, key: &(String, String), span: Span) -> Result<Arg, Error> {
-        let numbers: Vec<Arg> = COLUMNS.iter().map(|c| Self::pos_column(key, c)).collect();
+        let numbers: Vec<Arg> = COLUMNS.iter().map(|c| self.pos_column(key, c)).collect();
         self.pos_from_numbers(numbers, span)
     }
 
     /// A position built from its four numbers (x, y, z at fixed point 1000, then the turn around z).
-    fn pos_from_numbers(&mut self, numbers: Vec<Arg>, span: Span) -> Result<Arg, Error> {
+    pub(super) fn pos_from_numbers(&mut self, numbers: Vec<Arg>, span: Span) -> Result<Arg, Error> {
         let pos = self.pos_reg(span)?;
         self.pos_fill(pos.clone(), numbers, span)?;
         Ok(pos)
@@ -250,6 +250,12 @@ impl Ctx<'_> {
     /// Before a call to a UW function: the four numbers of every position the caller still holds (its `let`
     /// positions, and the ones pinned by the expression being worked out). Position registers are shared by
     /// every script, so the function called may write them; [`Self::restore_positions`] puts them back.
+    /// True when the caller holds a position a UW call must save and restore ([`Self::save_positions`]).
+    pub(super) fn holds_positions(&self) -> bool {
+        !self.pos_pins.is_empty()
+            || self.locals.iter().flat_map(|scope| scope.values()).any(|local| local.kind.as_deref() == Some(POSITION_KIND))
+    }
+
     pub(super) fn save_positions(&mut self, span: Span) -> Result<Vec<(String, Vec<Arg>)>, Error> {
         let mut live: Vec<String> = self
             .locals
@@ -287,7 +293,7 @@ impl Ctx<'_> {
     }
 
     /// Writes a position's four numbers into `into` (x, y, z at fixed point 1000, then the turn around z).
-    fn pos_to_numbers(&mut self, pos: Arg, into: &[Arg], span: Span) -> Result<(), Error> {
+    pub(super) fn pos_to_numbers(&mut self, pos: Arg, into: &[Arg], span: Span) -> Result<(), Error> {
         self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
         for (axis, dest) in ["x", "y", "z"].iter().zip(into) {
             self.emit(&format!("position_get_{axis}"), vec![dest.clone(), pos.clone()], span)?;
@@ -296,7 +302,7 @@ impl Ctx<'_> {
     }
 
     /// The error for a value that must be a position but is not one.
-    fn not_a_pos(&self, what: &str, value: &Expr) -> Error {
+    pub(super) fn not_a_pos(&self, what: &str, value: &Expr) -> Error {
         self.error(
             value.span(),
             &format!(
@@ -357,7 +363,7 @@ impl Ctx<'_> {
             let pos = self.position_value(value, span)?;
             match (global, local) {
                 (Some(key), _) => {
-                    let columns: Vec<Arg> = COLUMNS.iter().map(|c| Self::pos_column(&key, c)).collect();
+                    let columns: Vec<Arg> = COLUMNS.iter().map(|c| self.pos_column(&key, c)).collect();
                     self.pos_to_numbers(pos, &columns, span)
                 }
                 (None, Some(reg)) if pos == Arg::Name(reg.clone()) => Ok(()),

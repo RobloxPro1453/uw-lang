@@ -41,7 +41,7 @@ impl Ctx<'_> {
                 self.item_warnings.push(Error {
                     file: self.feature.clone(),
                     line: span.line,
-                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (an `otherwise` becomes `when not c { every frame { … } }`); it will become an error"
+                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error"
                         .to_owned(),
                     span: None,
                 });
@@ -170,7 +170,7 @@ impl Ctx<'_> {
             result?;
         }
         self.screen_presentations.push(crate::Presentation {
-            name: format!("uw_{}_{}", self.feature, name.text),
+            name: format!("uw_{}_{}", self.here(), name.text),
             flags,
             mesh,
             on_load,
@@ -225,7 +225,7 @@ impl Ctx<'_> {
         let enter = self.end_block();
         let text = text?;
         let options = self.menu_options_of(options)?;
-        self.own_menus.push(crate::Menu { name: format!("uw_{}_{}", self.feature, name.text), text, enter, options });
+        self.own_menus.push(crate::Menu { name: format!("uw_{}_{}", self.here(), name.text), text, enter, options });
         Ok(())
     }
 
@@ -302,7 +302,7 @@ impl Ctx<'_> {
     pub(super) fn menu_options_of(&mut self, options: &[crate::ast::MenuOption]) -> Result<Vec<crate::MenuOpt>, Error> {
         let mut out: Vec<crate::MenuOpt> = Vec::new();
         for option in options {
-            let id = format!("uw_{}_{}", self.feature, option.id.text);
+            let id = format!("uw_{}_{}", self.here(), option.id.text);
             if out.iter().any(|o| o.id == id) {
                 return Err(self.error(option.id.span, &format!("option '{}' is written twice here", option.id.text)));
             }
@@ -393,7 +393,7 @@ impl Ctx<'_> {
     }
 
     pub(super) fn init_var_ops(&mut self, decl: &VarDecl) -> Result<(), Error> {
-        let name = Self::global_for(&self.feature, &decl.name.text);
+        let name = self.global_for(&self.feature, &decl.name.text);
         let target = Arg::Global(name);
         if let Some(init) = &decl.init {
             let value = self.expr(init)?;
@@ -411,7 +411,7 @@ impl Ctx<'_> {
         param_kinds: &[Option<Ident>],
         body: &Block,
     ) -> Result<(), Error> {
-        let script = format!("uw_{}_{}", self.feature, name.text);
+        let script = format!("uw_{}_{}", self.here(), name.text);
         self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
@@ -889,8 +889,9 @@ impl Ctx<'_> {
             return self.continuous_item(when, body, None, "every frame".to_owned(), span);
         }
         let (clock, ticks, text) = self.duration_ticks(period, "every")?;
+        let here = self.here();
         let count = self.every_count.entry(self.feature.clone()).or_default();
-        let global = format!("$uw_{}_every{}", self.feature, count);
+        let global = format!("$uw_{here}_every{count}");
         *count += 1;
         let what = format!("every {text}");
         let body = self.detached_block(body, when.map(|when| (when, what.as_str())))?;
@@ -926,11 +927,12 @@ impl Ctx<'_> {
                     ));
                 }
                 self.after_names.insert(key, span.line);
-                (format!("$uw_{}_after_{}", self.feature, name.text), format!("after {text} as {}", name.text))
+                (format!("$uw_{}_after_{}", self.here(), name.text), format!("after {text} as {}", name.text))
             }
             None => {
+                let here = self.here();
                 let count = self.after_count.entry(self.feature.clone()).or_default();
-                let global = format!("$uw_{}_after{}", self.feature, count);
+                let global = format!("$uw_{here}_after{count}");
                 *count += 1;
                 (global, format!("after {text}"))
             }
@@ -1049,8 +1051,9 @@ impl Ctx<'_> {
                 self.emit("try_begin", Vec::new(), span)?;
                 self.key_cond(family, "pressed", &name, span)?;
             } else {
+                let here = self.here();
                 let count = self.key_count.entry(self.feature.clone()).or_default();
-                let previous = Arg::Global(format!("$uw_{}_key{}", self.feature, count));
+                let previous = Arg::Global(format!("$uw_{here}_key{count}"));
                 *count += 1;
                 let down = self.temp();
                 self.emit("assign", vec![down.clone(), Arg::Int(0)], span)?;

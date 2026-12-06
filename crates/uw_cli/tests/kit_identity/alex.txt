@@ -42,6 +42,6 @@ out/triggers.txt 0ae6b615a2ddbfbe
 out/troops.txt 2c68fd25963f93de
 out/variable_uses.txt 49cbb63b0b44db29
 out/variables.txt 2777f3863b60fabf
-lock/slots.lock 743de5a0300acf23
+lock/slots.lock d182570f8b5dcf79
 lock/variables.lock 2777f3863b60fabf
 lock/quick_strings.lock 574acdcae04f0d8a

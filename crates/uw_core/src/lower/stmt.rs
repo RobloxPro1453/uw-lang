@@ -4,7 +4,7 @@ use super::*;
 
 impl Ctx<'_> {
     /// `title = "…"` / `title += "…"`: the value goes into the hidden troop's name.
-    pub(super) fn assign_text(&mut self, troop: &str, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+    pub(super) fn assign_text(&mut self, troop: Arg, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
         let value = self.expr(value)?;
         let reg = match op {
             AssignOp::Set => self.text_reg(value, span)?,
@@ -20,7 +20,7 @@ impl Ctx<'_> {
                     Ok(old)
                 });
                 let joined = old.and_then(|old| {
-                    self.troop_name_steps(troop, old.clone(), false, span)?;
+                    self.troop_name_steps(troop.clone(), old.clone(), false, span)?;
                     // with no register left the joined text goes back into the piece's own: the engine reads both first
                     let joined = self.str_reg(span).unwrap_or_else(|_| Arg::Name(piece.clone()));
                     Ok((old, joined))
@@ -39,7 +39,7 @@ impl Ctx<'_> {
 
     /// The kit's own `troop.name` getter (into `value`) or setter (from `value`) on a hidden troop: the
     /// storage of text variables.
-    pub(super) fn troop_name_steps(&mut self, troop: &str, value: Arg, set: bool, span: Span) -> Result<(), Error> {
+    pub(super) fn troop_name_steps(&mut self, troop: Arg, value: Arg, set: bool, span: Span) -> Result<(), Error> {
         let steps = self
             .data
             .properties
@@ -52,7 +52,7 @@ impl Ctx<'_> {
             let mut args = Vec::with_capacity(step.args.len());
             for arg in &step.args {
                 args.push(match arg.as_str() {
-                    "{object}" => Arg::Name(troop.to_owned()),
+                    "{object}" => troop.clone(),
                     "{dest}" | "{value}" => value.clone(),
                     other => self.literal(other, span)?,
                 });
@@ -82,14 +82,18 @@ impl Ctx<'_> {
         }
         if parts.len() >= 2 {
             if let Some((class, index, object)) = self.class_field(&parts, span) {
-                if self.classes[&class].fields[index].kind.is_none() {
+                let field = &self.classes[&class].fields[index];
+                if field.kind.is_none() && field.pos.is_none() && field.text.is_none() && field.list.is_none() {
                     self.scalar_value_check(&parts.join("."), false, value, &format!("'{}'", parts.join(".")))?;
                 }
                 return self.class_set(&class, index, &object, op, value, span);
             }
         }
         if let Some(troop) = self.text_target(&parts) {
-            return self.assign_text(&troop, op, value, span);
+            return self.assign_text(Arg::Name(troop), op, value, span);
+        }
+        if let Some(done) = self.text_field_set(place, &parts, op, value, span)? {
+            return Ok(done);
         }
         if let Some(global) = self.kit_global(&parts, span)? {
             if op != AssignOp::Set {
@@ -231,7 +235,11 @@ impl Ctx<'_> {
                         self.emit("try_end", Vec::new(), *span)?;
                     }
                 }
-                Stmt::SetIndex { list, index, op, value, span, .. } => self.index_set(list, index, *op, value, *span)?,
+                Stmt::SetIndex { list, index, op, value, span, .. } => {
+                    if self.text_index_set(list, index, *op, value, *span)?.is_none() {
+                        self.index_set(list, index, *op, value, *span)?
+                    }
+                }
                 Stmt::Call(call) => self.call_stmt(call)?,
                 Stmt::If { cond, then, otherwise, span } => {
                     self.emit("try_begin", Vec::new(), *span)?;
@@ -313,7 +321,7 @@ impl Ctx<'_> {
                     return Err(self.error(*span, "`emit` (an event of your own) is not built yet (D5 in the roadmap)"));
                 }
                 Stmt::Cancel { name, span } => {
-                    let global = format!("$uw_{}_after_{}", self.feature, name.text);
+                    let global = format!("$uw_{}_after_{}", self.here(), name.text);
                     self.emit("assign", vec![Arg::Global(global), Arg::Int(0)], *span)?;
                     self.cancels.push((self.feature.clone(), name.text.clone(), self.file.clone(), span.line));
                 }

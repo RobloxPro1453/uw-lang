@@ -1,0 +1,34 @@
+OK
+
+== script uw_lock_text_segment_f
+  store_script_param :i, 1
+  store_div :_uw0, :i, 1000
+  assign :_uw1, :_uw0
+  try_begin
+    is_between :_uw1, 0, 4
+    try_begin
+      is_between :_uw1, 0, 2
+      store_sub :_uw3, :_uw1, 0
+      store_add :_uw2, :_uw3, trp_uwtext_lock_text_segment_log_0
+    else_try
+      is_between :_uw1, 2, 4
+      store_sub :_uw3, :_uw1, 2
+      store_add :_uw2, :_uw3, trp_uwtext_lock_text_segment_log_2
+    try_end
+    str_store_string s27, "@x"
+    troop_set_name :_uw2, s27
+  try_end
+  str_store_string s28, "@last"
+  troop_set_name trp_uwtext_lock_text_segment_log_3, s28
+  str_store_troop_name s29, trp_uwtext_lock_text_segment_log_1
+  troop_set_name trp_uwtext_lock_text_segment_title, s29
+
+== appended
+  troops uwtext_lock_text_segment_log_0
+  troops uwtext_lock_text_segment_log_1
+  troops uwtext_lock_text_segment_title
+  troops uwtext_lock_text_segment_log_2
+  troops uwtext_lock_text_segment_log_3
+
+== script_origins
+  uw_lock_text_segment_f features/lock_text_segment.uw:4 [store_script_param:4 store_div:5 assign:5 try_begin:5 is_between:5 try_begin:5 is_between:5 store_sub:5 store_add:5 else_try:5 is_between:5 store_sub:5 store_add:5 try_end:5 str_store_string:5 troop_set_name:5 try_end:5 str_store_string:6 troop_set_name:6 str_store_troop_name:7 troop_set_name:7]

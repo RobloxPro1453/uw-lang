@@ -94,6 +94,9 @@ const USAGE: &str = "usage:
       --texts all|1,3: write only the numbered other texts (the record's own name is renamed too)
   uw rename <dir> <record> \"<new name>\" ...
       the same, for the project folder <dir>
+  uw rename module <old file> <new file> [<dir>]
+      move a core project file (features/x.uw -> features/a/x.uw) keeping its engine names, so
+      saved games keep its values (slots.lock [modules]); a file moved by hand fails the build
   uw find \"<text>\" [<dir>] [--part] [--json]
       every project text that contains <text>: the .uw record texts and the
       languages/<lang>/*.csv translations; a whole word by default, --part also matches
@@ -131,6 +134,7 @@ fn main() -> ExitCode {
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
         Some("new") => new::cmd(&args[1..]),
         Some("build-project") => build_project::cmd(&args[1..]),
+        Some("rename") if args.get(1).map(String::as_str) == Some("module") => rename_module(&args[2..]),
         Some("rename") => rename::cmd(&args[1..]),
         Some("words") => words::cmd(&args[1..]),
         Some("easy") => easy::cmd(&args[1..]),
@@ -593,6 +597,26 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
 
 pub(crate) fn find_atlas() -> Option<PathBuf> {
     setup::find_existing_atlas(None)
+}
+
+/// `uw rename module <old.uw> <new.uw> [<dir>]` (C1.4): moves a core project file keeping its saved names.
+fn rename_module(args: &[String]) -> ExitCode {
+    let (old, new, dir) = match args {
+        [old, new] => (old, new, Path::new(".")),
+        [old, new, dir] => (old, new, Path::new(dir.as_str())),
+        _ => return fail("usage: uw rename module <old file> <new file> [<project dir>], e.g. features/x.uw features/a/x.uw"),
+    };
+    let dir = match enter_home(dir) {
+        Ok(dir) => dir,
+        Err(message) => return fail(&message),
+    };
+    match core_build::rename_module(&dir, old, new) {
+        Ok(done) => {
+            println!("{done}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => fail(&message),
+    }
 }
 
 pub(crate) fn fail(message: &str) -> ExitCode {

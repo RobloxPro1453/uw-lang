@@ -136,7 +136,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
             Expr::Start { call, span } => self.start_flow(call, *span),
-            Expr::Index { list, index, span } => self.index_value(list, index, *span),
+            Expr::Index { list, index, span } => match self.text_index_value(list, index, *span)? {
+                Some(text) => Ok(text),
+                None => self.index_value(list, index, *span),
+            },
             Expr::Unary { neg, not, expr, span } => match (neg, not) {
                 (_, true) => self.cond_value(e),
                 (true, false) => {
@@ -297,6 +300,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if let Some((kind, slots)) = self.pos_field(&parts) {
                 return self.pos_field_value(path, &kind, slots);
             }
+            // A class `pos` field (`c.home`, C3.3): built again from its four columns.
+            if let Some((class, index, object)) = self.class_pos(&parts, span) {
+                return self.class_pos_value(&class, index, &object, span);
+            }
         }
         // A `-> pos` function's answer.
         if let Expr::Call(call) = e {
@@ -352,6 +359,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 self.position_local(e).is_some()
                     || self.pos_global(&parts).is_some()
                     || self.pos_field(&parts).is_some()
+                    || self.class_pos(&parts, path.span).is_some()
                     || self.vector_property(&parts).is_some()
                     || {
                     // `player.agent.position`: the player's aspect resolves to the agent's word
@@ -502,13 +510,17 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             }
         }
         if parts.len() >= 2 {
+            if let Some(column) = self.class_pos_axis(&parts, span)? {
+                return Ok(Scaled::Lang(column));
+            }
+            if self.class_pos(&parts, span).is_some() {
+                return Err(self.pos_as_number(&parts.join("."), span));
+            }
             if let Some((class, index, object)) = self.class_field(&parts, span) {
                 let object = self.expr(&Expr::Path(object))?;
                 let value = self.class_get(&class, index, object, span)?;
-                return Ok(match self.classes[&class].fields[index].kind {
-                    Some(_) => Scaled::Engine(value),
-                    None => Scaled::Lang(value),
-                });
+                let field = &self.classes[&class].fields[index];
+                return Ok(if field.kind.is_some() || field.text.is_some() { Scaled::Engine(value) } else { Scaled::Lang(value) });
             }
         }
         if let [name] = parts.as_slice() {
@@ -537,7 +549,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if self.local(name).is_none() {
                 let key = (self.feature.clone(), name.clone());
                 if self.global_kinds.contains_key(&key) {
-                    return Ok(Scaled::Engine(Arg::Global(Self::global_for(&self.feature, name))));
+                    return Ok(Scaled::Engine(Arg::Global(self.global_for(&self.feature, name))));
                 }
                 if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
                     return Ok(Scaled::Engine(Arg::Name(id.clone())));
@@ -546,8 +558,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         if let Some(troop) = self.text_target(&parts) {
             let reg = self.str_reg(span)?;
-            self.troop_name_steps(&troop, reg.clone(), false, span)?;
+            self.troop_name_steps(Arg::Name(troop), reg.clone(), false, span)?;
             return Ok(Scaled::Engine(reg));
+        }
+        if let Some(text) = self.text_field_value(path, &parts, span)? {
+            return Ok(Scaled::Engine(text));
         }
         if let Some(global) = self.kit_global(&parts, span)? {
             return Ok(Scaled::Engine(global));

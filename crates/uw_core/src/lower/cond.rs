@@ -173,10 +173,13 @@ impl Ctx<'_> {
                             // an inline function joins the condition itself, like Native's `cf_` lines
                             return self.inline_call(&parts, call, InlineUse::Cond).map(|_| ());
                         }
-                        if let Some((script, arity)) = self.cf_script(&parts) {
-                            // a `-> bool` function as a condition: its `cf_` copy fails the block itself, as
-                            // Native's `cf_` scripts do (B3.4)
-                            return self.emit_user_call(&parts, &script, arity, call);
+                        // a `-> bool` function as a condition: its `cf_` copy fails the block itself, as Native's
+                        // `cf_` scripts do (B3.4). Not while the caller holds a position: a failing call would skip
+                        // the restore after it, so the answer is read as a value instead.
+                        if !self.holds_positions() {
+                            if let Some((script, arity)) = self.cf_script(&parts) {
+                                return self.emit_user_call(&parts, &script, arity, call);
+                            }
                         }
                         // a UW function wins over a kit property of the same name, as in values and statements
                         return self.cond_of_value(e);

@@ -162,8 +162,8 @@ impl Ctx<'_> {
         Some((key.0, key.1, info))
     }
 
-    fn flow_global(feature: &str, name: &str, part: &str) -> Arg {
-        Arg::Global(format!("$uw_{feature}_{name}__{part}"))
+    fn flow_global(&self, feature: &str, name: &str, part: &str) -> Arg {
+        Arg::Global(format!("$uw_{}_{name}__{part}", self.pre(feature)))
     }
 
     /// E-M1-01: a flow is never called like a plain function.
@@ -216,7 +216,7 @@ impl Ctx<'_> {
         let dest = self.temp();
         self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
-        self.emit("neq", vec![Self::flow_global(feature, name, "state"), Arg::Int(0)], span)?;
+        self.emit("neq", vec![self.flow_global(feature, name, "state"), Arg::Int(0)], span)?;
         self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(dest)
@@ -224,7 +224,7 @@ impl Ctx<'_> {
 
     /// `f.cancel_all()`: no copy of `f` goes on.
     pub(super) fn flow_cancel_all(&mut self, feature: &str, name: &str, span: Span) -> Result<(), Error> {
-        self.emit("assign", vec![Self::flow_global(feature, name, "state"), Arg::Int(0)], span)
+        self.emit("assign", vec![self.flow_global(feature, name, "state"), Arg::Int(0)], span)
     }
 
     /// `h.running` (true while the flow the handle names goes on) or `h.cancel()` on a handle: one test per flow
@@ -237,7 +237,7 @@ impl Ctx<'_> {
             self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
         }
         for (feature, name, fid) in flows {
-            let state = Self::flow_global(&feature, &name, "state");
+            let state = self.flow_global(&feature, &name, "state");
             self.emit("try_begin", Vec::new(), span)?;
             self.emit("eq", vec![handle.clone(), Arg::Int(fid)], span)?;
             match &dest {
@@ -287,7 +287,7 @@ impl Ctx<'_> {
             carried.push(keep);
             block_lets(steps, &mut declared);
         }
-        let state = Self::flow_global(&feature, &name.text, "state");
+        let state = self.flow_global(&feature, &name.text, "state");
         let span = name.span;
         let mut kinds: BTreeMap<String, (Option<String>, bool)> = BTreeMap::new();
 
@@ -320,7 +320,7 @@ impl Ctx<'_> {
                 for local in &carried[index] {
                     let (kind, is_bool) = kinds.get(local).cloned().unwrap_or((None, false));
                     let native = format!(":{local}");
-                    self.emit("assign", vec![Arg::Local(native.clone()), Self::flow_global(&feature, &name.text, local)], *at)?;
+                    self.emit("assign", vec![Arg::Local(native.clone()), self.flow_global(&feature, &name.text, local)], *at)?;
                     if is_bool {
                         self.bool_vars.insert(native.clone());
                     }
@@ -339,7 +339,7 @@ impl Ctx<'_> {
         self.locals = outer_locals;
         self.bool_vars = outer_bools;
         result?;
-        let step = format!("uw_{feature}_{}__step", name.text);
+        let step = format!("uw_{}_{}__step", self.pre(&feature), name.text);
         self.flow_steps.push(step.clone());
         self.scripts.push((step, ops));
         Ok(())
@@ -356,7 +356,7 @@ impl Ctx<'_> {
         carried: &[Vec<String>],
         kinds: &mut BTreeMap<String, (Option<String>, bool)>,
     ) -> Result<(), Error> {
-        let state = Self::flow_global(feature, name, "state");
+        let state = self.flow_global(feature, name, "state");
         let Some((what, at, _)) = waits.get(k as usize - 1) else {
             // the last step is over: the flow ends
             self.emit("try_begin", Vec::new(), Span::default())?;
@@ -371,7 +371,7 @@ impl Ctx<'_> {
             Wait::Time(delay) => {
                 let (clock, ticks, _) = self.duration_ticks(delay, "wait")?;
                 let now = self.clock_now(clock, at)?;
-                self.emit("store_add", vec![Self::flow_global(feature, name, "due"), now, Arg::Int(ticks)], at)?;
+                self.emit("store_add", vec![self.flow_global(feature, name, "due"), now, Arg::Int(ticks)], at)?;
             }
             Wait::Until(_) => {}
             Wait::On { call, .. } => {
@@ -401,7 +401,7 @@ impl Ctx<'_> {
             }
             let is_bool = self.bool_vars.contains(&native);
             kinds.insert(local.clone(), (kind, is_bool));
-            self.emit("assign", vec![Self::flow_global(feature, name, local), Arg::Local(native)], at)?;
+            self.emit("assign", vec![self.flow_global(feature, name, local), Arg::Local(native)], at)?;
         }
         self.emit("try_end", Vec::new(), at)
     }
@@ -412,7 +412,7 @@ impl Ctx<'_> {
             Wait::Time(delay) => {
                 let (clock, _, _) = self.duration_ticks(delay, "wait")?;
                 let now = self.clock_now(clock, at)?;
-                self.emit("ge", vec![now, Self::flow_global(feature, name, "due")], at)
+                self.emit("ge", vec![now, self.flow_global(feature, name, "due")], at)
             }
             Wait::Until(cond) => self.when_cond(cond, "wait until"),
             Wait::On { call, .. } => Err(self.error(call.span, "`wait f()` / `wait event(..)` are not built yet (D3k/D5)")),

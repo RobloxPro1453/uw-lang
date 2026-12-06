@@ -14,6 +14,9 @@ pub(super) struct ClassInfo {
     pub fields: Vec<ClassFieldInfo>,
     /// First slot of the `_alive` column (1 = the row is taken).
     pub alive: i64,
+    /// Rows laid out in every column (`max` rounded up to a power of two, or what `slots.lock` already holds):
+    /// `max` may grow up to it later without moving a saved row (C3.3).
+    pub reserved: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -24,7 +27,16 @@ pub(super) struct ClassFieldInfo {
     pub default: Option<Expr>,
     /// First slot of the field's column.
     pub base: i64,
+    /// A `pos` field (C3.3): the first slots of its four columns (x, y, z, turn around z); `base` is the x one.
+    pub pos: Option<[i64; 4]>,
+    /// A `text` field (C3.3): one hidden troop per reserved row (B2.3 run).
+    pub text: Option<super::text_runs::TextRun>,
+    /// A `list[N]` field (C3.3): `N` slots per reserved row from `base` (row `r` starts at `base + r * N`).
+    pub list: Option<i64>,
 }
+
+/// The four numbers a `pos` field is kept as (the same as `var troop.home: pos`, W1).
+const POS_COLUMNS: [&str; 4] = ["x", "y", "z", "rot_z"];
 
 impl Ctx<'_> {
     /// First pass: every class name is a kind before any function is read (`fn f(c: Camp)`).
@@ -53,12 +65,33 @@ impl Ctx<'_> {
         if milli % 1000 != 0 || !(1_000..=4_096_000).contains(&milli) {
             return Err(self.error(max.span(), "a class's `max` is a whole number, 1 to 4096"));
         }
+        let max_at = max.span();
         let max = milli / 1000;
         self.list_holder(span)?;
         self.lock_appended("troops", LIST_STORE);
         // the class name's length keeps the key one-to-one (`A_b` + `c` and `A` + `b_c` would meet otherwise)
-        let prefix = format!("uwclass_{}_{}{}", self.feature, name.text.len(), name.text);
+        let prefix = format!("uwclass_{}_{}{}", self.here(), name.text.len(), name.text);
         let lock = |field: &str| format!("{prefix}_{field}");
+        // the rows every column lays out: kept from an earlier build (saved rows never move), else room to grow
+        let alive_key = lock("_alive");
+        let locked = match (self.lock.get("troop", &alive_key), self.lock.get(&format!("{LIST_END_LOCK}troop"), &alive_key)) {
+            (Some(base), Some(end)) if end > base => Some(end - base),
+            _ => None,
+        };
+        let reserved = match locked {
+            Some(reserved) if max > reserved => {
+                return Err(self.error(
+                    max_at,
+                    &format!(
+                        "E8: class {} grew to max {max}, past the {reserved} rows saved games already lay out for it \
+                         (slots.lock); keep `max` at {reserved} or less, or give the bigger class a new name",
+                        name.text
+                    ),
+                ))
+            }
+            Some(reserved) => reserved,
+            None => (max as u64).next_power_of_two().min(4096) as i64,
+        };
         let mut infos = Vec::with_capacity(fields.len());
         for field in fields {
             if matches!(field.name.text.as_str(), "free" | "_alive") {
@@ -67,16 +100,101 @@ impl Ctx<'_> {
             if infos.iter().any(|f: &ClassFieldInfo| f.name == field.name.text) {
                 return Err(self.error(field.name.span, &format!("'{}' is declared twice in class {}", field.name.text, name.text)));
             }
-            let kind = match field.ty.as_ref().map(|t| t.text.as_str()) {
-                None | Some("number") | Some("bool") => None,
-                Some(t @ ("text" | "pos")) => {
+            let ty = field.ty.as_ref().map(|t| t.text.as_str());
+            if ty == Some("pos") {
+                if let Some(default) = &field.default {
                     return Err(self.error(
-                        field.span,
-                        &format!("a {t} field waits for ROADMAP C3.3; keep a number (an index, an id) for now"),
-                    ))
+                        default.span(),
+                        "a pos field starts at (0, 0, 0); give it a place in the constructor (`Camp(home = a.position)`)",
+                    ));
                 }
+                let mut bases = [0; 4];
+                for (base, column) in bases.iter_mut().zip(POS_COLUMNS) {
+                    let column = lock(&format!("{}__{column}", field.name.text));
+                    self.class_columns.insert(column.clone());
+                    *base = self.list_block("troop", &column, reserved, field.span, false)?;
+                }
+                // W1 (DIL_V1 §4): a kept position keeps only its turn around z
+                self.item_warnings.push(Error {
+                    file: self.feature.clone(),
+                    line: field.span.line,
+                    message: format!(
+                        "W1: `{}.{}: pos` keeps x, y, z and the turn around z only (a tilt is not saved)",
+                        name.text, field.name.text
+                    ),
+                    span: Some((field.span.start, field.span.end)),
+                });
+                infos.push(ClassFieldInfo {
+                    name: field.name.text.clone(),
+                    kind: None,
+                    default: None,
+                    base: bases[0],
+                    pos: Some(bases),
+                    text: None,
+                    list: None,
+                });
+                continue;
+            }
+            if ty == Some("text") {
+                if let Some(default) = &field.default {
+                    return Err(self.error(default.span(), "a text field starts empty; give it words in the constructor (`Camp(name = \"…\")`)"));
+                }
+                let id = format!("uwtext_{}_{}{}_{}", self.here(), name.text.len(), name.text, field.name.text);
+                let run = self.text_run(&id, reserved, field.span)?;
+                infos.push(ClassFieldInfo { name: field.name.text.clone(), kind: None, default: None, base: 0, pos: None, text: Some(run), list: None });
+                continue;
+            }
+            if ty == Some("list") {
+                let Some(size) = &field.size else {
+                    return Err(self.error(field.span, "a list field needs its number of elements: `items: list[4]`"));
+                };
+                let n = self.const_value(size)?;
+                if n % 1000 != 0 || !(1_000..=4_096_000).contains(&n) {
+                    return Err(self.error(size.span(), "a list has a whole number of elements, 1 to 4096"));
+                }
+                let n = n / 1000;
+                let kind = match &field.of {
+                    None => None,
+                    Some(of) if of.text == "number" || of.text == "bool" => None,
+                    Some(of) if self.is_kind(&of.text) => Some(of.text.clone()),
+                    Some(of) => {
+                        return Err(self.error(
+                            of.span,
+                            &format!("a list field holds numbers or objects (`list[4] of troop`); '{}' is not one (one level only)", of.text),
+                        ))
+                    }
+                };
+                if field.default.is_some() {
+                    return Err(self.error(field.span, "a list field starts with every element 0; set elements with `c.items[i] = v`"));
+                }
+                // a saved row is `n` slots wide: another width would read the next row's elements
+                let column = lock(&field.name.text);
+                if let (Some(base), Some(end)) = (self.lock.get("troop", &column), self.lock.get(&format!("{LIST_END_LOCK}troop"), &column)) {
+                    if end - base != reserved * n {
+                        return Err(self.error(
+                            field.span,
+                            &format!(
+                                "list field '{}' was laid out {} elements wide in slots.lock; saved rows would shift with {n}:                                  keep its size, or give the field a new name",
+                                field.name.text,
+                                (end - base) / reserved.max(1)
+                            ),
+                        ));
+                    }
+                }
+                self.class_columns.insert(column.clone());
+                let base = self.list_block("troop", &column, reserved * n, field.span, false)?;
+                infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: None, base, pos: None, text: None, list: Some(n) });
+                continue;
+            }
+            if field.size.is_some() {
+                return Err(self.error(field.span, "only a `list` has a size in `[ ]`"));
+            }
+            let kind = match ty {
+                None | Some("number") | Some("bool") => None,
                 Some(t) if self.is_kind(t) => Some(t.to_owned()),
-                Some(t) => return Err(self.error(field.span, &format!("'{t}' is not a type (number, bool, troop, a class, …)"))),
+                Some(t) => {
+                    return Err(self.error(field.span, &format!("'{t}' is not a type (number, bool, pos, troop, a class, …)")))
+                }
             };
             if let Some(default) = &field.default {
                 if !is_plain_value(default) {
@@ -86,12 +204,26 @@ impl Ctx<'_> {
                     return Err(self.error(default.span(), "an object field starts empty (`none`); set it in the constructor"));
                 }
             }
-            let base = self.list_block("troop", &lock(&field.name.text), max, field.span, false)?;
-            infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: field.default.clone(), base });
+            self.class_columns.insert(lock(&field.name.text));
+            let base = self.list_block("troop", &lock(&field.name.text), reserved, field.span, false)?;
+            infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: field.default.clone(), base, pos: None, text: None, list: None });
         }
-        let alive = self.list_block("troop", &lock("_alive"), max, span, false)?;
+        // `home__x` next to `home: pos` would share a column key with one of `home`'s four numbers
+        for info in infos.iter().filter(|f| f.pos.is_none()) {
+            if let Some((base, column)) = info.name.rsplit_once("__") {
+                if POS_COLUMNS.contains(&column) && infos.iter().any(|f| f.pos.is_some() && f.name == base) {
+                    return Err(self.error(
+                        span,
+                        &format!("'{}' is the name of one of the numbers `{base}: pos` is kept as: pick another name", info.name),
+                    ));
+                }
+            }
+        }
+        self.class_columns.insert(alive_key.clone());
+        let alive = self.list_block("troop", &alive_key, reserved, span, false)?;
         let info = self.classes.entry(name.text.clone()).or_default();
         info.max = max;
+        info.reserved = reserved;
         info.fields = infos;
         info.alive = alive;
         Ok(())
@@ -114,26 +246,140 @@ impl Ctx<'_> {
         Some((class, index, object))
     }
 
+    /// `c.items` when `items` is a `list[N]` field: the row's `N` slots, or an empty list (length 0, so every index
+    /// is outside) when `c` is `none`.
+    pub(super) fn class_list(&mut self, path: &Path, parts: &[String]) -> Result<Option<(ListRef, String, Arg)>, Error> {
+        let span = path.span;
+        let Some((class, index, object)) = self.class_field(parts, span) else { return Ok(None) };
+        let info = self.classes[&class].clone();
+        let field = &info.fields[index];
+        let Some(n) = field.list else { return Ok(None) };
+        let row = self.expr(&Expr::Path(object))?;
+        let base = self.temp();
+        let len = self.temp();
+        self.emit("assign", vec![len.clone(), Arg::Int(0)], span)?;
+        self.emit("assign", vec![base.clone(), Arg::Int(field.base)], span)?;
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("is_between", vec![row.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
+        self.emit("assign", vec![len.clone(), Arg::Int(n)], span)?;
+        self.emit("store_mul", vec![base.clone(), row, Arg::Int(n)], span)?;
+        self.emit("val_add", vec![base.clone(), Arg::Int(field.base)], span)?;
+        self.emit("try_end", Vec::new(), span)?;
+        let holder = self.list_holder(span)?;
+        Ok(Some((ListRef { base, len }, "troop".to_owned(), holder)))
+    }
+
     /// Reads a field of instance `object` (0 when the instance is `none` or out of range).
     pub(super) fn class_get(&mut self, class: &str, index: usize, object: Arg, span: Span) -> Result<Arg, Error> {
+        let field = self.classes[class].fields[index].clone();
+        if let Some(run) = &field.text {
+            // an empty text on `none`
+            let row = self.temp();
+            self.emit("assign", vec![row.clone(), object], span)?;
+            return self.text_run_read(run, Ok(row), span);
+        }
+        if field.list.is_some() {
+            return Err(self.error(span, &format!("'{class}.{}' is a list: use its elements (`c.{0}[i]`)", field.name)));
+        }
+        if self.classes[class].fields[index].pos.is_some() {
+            let name = format!("{}.{}", class, self.classes[class].fields[index].name);
+            return Err(self.pos_as_number(&name, span));
+        }
+        let base = self.classes[class].fields[index].base;
+        self.class_read(class, index, base, object, span)
+    }
+
+    /// Reads the column that starts at `base` for instance `object` (an object field gives `none` on `none`, so
+    /// `n.next.next.x = 1` writes nowhere; a number gives 0).
+    fn class_read(&mut self, class: &str, index: usize, base: i64, object: Arg, span: Span) -> Result<Arg, Error> {
         let info = self.classes[class].clone();
         let holder = self.list_holder(span)?;
         let slot = self.temp();
         let dest = self.temp();
-        // on `none`: an object field gives `none` (so `n.next.next.x = 1` writes nowhere), a number 0
         let empty = if info.fields[index].kind.is_some() { -1 } else { 0 };
         self.emit("assign", vec![dest.clone(), Arg::Int(empty)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
-        self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.fields[index].base)], span)?;
+        self.emit("store_add", vec![slot.clone(), object, Arg::Int(base)], span)?;
         self.emit("troop_get_slot", vec![dest.clone(), holder, slot], span)?;
         self.debug_none(class, index, "read as 0", span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(dest)
     }
 
+    /// `c.home` when `home` is a `pos` field: (class, field index, the instance's path).
+    pub(super) fn class_pos(&self, parts: &[String], span: Span) -> Option<(String, usize, Path)> {
+        self.class_field(parts, span).filter(|(class, index, _)| self.classes[class].fields[*index].pos.is_some())
+    }
+
+    /// `c.home` read as a position: its four columns built again in a fresh position register ((0, 0, 0) on
+    /// `none`).
+    pub(super) fn class_pos_value(&mut self, class: &str, index: usize, object: &Path, span: Span) -> Result<Arg, Error> {
+        let bases = self.classes[class].fields[index].pos.expect("a pos field");
+        let object = self.expr(&Expr::Path(object.clone()))?;
+        let mut numbers = Vec::with_capacity(4);
+        for base in bases {
+            numbers.push(self.class_read(class, index, base, object.clone(), span)?);
+        }
+        self.pos_from_numbers(numbers, span)
+    }
+
+    /// `c.home.x`: the number a `pos` field keeps for that axis, as it is.
+    pub(super) fn class_pos_axis(&mut self, parts: &[String], span: Span) -> Result<Option<Arg>, Error> {
+        let Some((axis, prefix)) = parts.split_last() else { return Ok(None) };
+        let Some(column) = ["x", "y", "z"].iter().position(|a| a == axis) else { return Ok(None) };
+        let Some((class, index, object)) = self.class_pos(prefix, span) else { return Ok(None) };
+        let base = self.classes[&class].fields[index].pos.expect("a pos field")[column];
+        let object = self.expr(&Expr::Path(object))?;
+        self.class_read(&class, index, base, object, span).map(Some)
+    }
+
+    /// `c.home = p`: the position's four numbers into the row's four columns (only `=`; nothing on `none`).
+    fn class_pos_set(&mut self, class: &str, index: usize, object: &Path, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        let what = format!("'{}.{}'", class, self.classes[class].fields[index].name);
+        if op != AssignOp::Set {
+            return Err(self.error(span, &format!("{what} is a pos: it only takes `=`")));
+        }
+        if !self.is_position_expr(value) {
+            return Err(self.not_a_pos(&what, value));
+        }
+        let info = self.classes[class].clone();
+        let bases = info.fields[index].pos.expect("a pos field");
+        // the row is copied first: working out the value (a `-> pos` call) may change the variable holding it
+        let held = self.expr(&Expr::Path(object.clone()))?;
+        let object = self.temp();
+        self.emit("assign", vec![object.clone(), held], span)?;
+        let pos = self.position_value(value, span)?;
+        let numbers = [self.temp(), self.temp(), self.temp(), self.temp()];
+        self.pos_to_numbers(pos, &numbers, span)?;
+        let holder = self.list_holder(span)?;
+        let slot = self.temp();
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
+        for (base, number) in bases.into_iter().zip(numbers) {
+            self.emit("store_add", vec![slot.clone(), object.clone(), Arg::Int(base)], span)?;
+            self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), number], span)?;
+        }
+        self.debug_none(class, index, "not written", span)?;
+        self.emit("try_end", Vec::new(), span)
+    }
+
     /// `c.nights = v` (and `+=` …); nothing happens on `none`.
     pub(super) fn class_set(&mut self, class: &str, index: usize, object: &Path, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        if self.classes[class].fields[index].pos.is_some() {
+            return self.class_pos_set(class, index, object, op, value, span);
+        }
+        let field = self.classes[class].fields[index].clone();
+        if field.list.is_some() {
+            return Err(self.error(span, &format!("'{class}.{}' is a list: set its elements (`c.{0}[i] = v`)", field.name)));
+        }
+        if let Some(run) = &field.text {
+            // nothing happens on `none` (the row is outside the run)
+            let held = self.expr(&Expr::Path(object.clone()))?;
+            let row = self.temp();
+            self.emit("assign", vec![row.clone(), held], span)?;
+            return self.with_text_element(run, Ok(row), span, |ctx, troop| ctx.assign_text(troop, op, value, span));
+        }
         let info = self.classes[class].clone();
         let object = self.expr(&Expr::Path(object.clone()))?;
         let value = self.expr(value)?;
@@ -184,18 +430,12 @@ impl Ctx<'_> {
             }
         }
         // every value is worked out once, before the free row is looked for
-        let mut values = Vec::with_capacity(info.fields.len());
-        for (field, value) in info.fields.iter().zip(&given) {
-            let arg = match (value, &field.default) {
-                (Some(value), _) => self.expr(value)?,
-                (None, Some(default)) => self.expr(default)?,
-                (None, None) if field.kind.is_some() => Arg::Int(-1),
-                (None, None) => Arg::Int(0),
-            };
-            let held = self.temp();
-            self.emit("assign", vec![held.clone(), arg], span)?;
-            values.push(held);
+        let pins = self.str_pins.len();
+        let worked = self.class_new_values(class, &info, &given, span);
+        if worked.is_err() {
+            self.str_pins.truncate(pins);
         }
+        let (values, texts) = worked?;
         let holder = self.list_holder(span)?;
         let dest = self.temp();
         let row = self.temp();
@@ -210,12 +450,101 @@ impl Ctx<'_> {
         self.emit("eq", vec![taken, Arg::Int(0)], span)?;
         self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(1)], span)?;
         self.emit("assign", vec![dest.clone(), row.clone()], span)?;
-        for (field, value) in info.fields.iter().zip(values) {
-            self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(field.base)], span)?;
+        let bases = info
+            .fields
+            .iter()
+            .filter(|field| field.text.is_none() && field.list.is_none())
+            .flat_map(|field| field.pos.map_or_else(|| vec![field.base], |b| b.to_vec()));
+        for (base, value) in bases.zip(values) {
+            self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(base)], span)?;
             self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), value], span)?;
         }
+        for (run, reg) in texts {
+            let troop = self.text_element_troop(&run, row.clone(), span)?;
+            self.troop_name_steps(troop, reg, true, span)?;
+        }
+        // a row taken again starts with every list element 0
+        for field in info.fields.iter().filter(|field| field.list.is_some()) {
+            let n = field.list.expect("a list field");
+            let first = self.temp();
+            let k = self.temp();
+            let at = self.temp();
+            self.emit("store_mul", vec![first.clone(), row.clone(), Arg::Int(n)], span)?;
+            self.emit("val_add", vec![first.clone(), Arg::Int(field.base)], span)?;
+            self.emit("try_for_range", vec![k.clone(), Arg::Int(0), Arg::Int(n)], span)?;
+            self.emit("store_add", vec![at.clone(), first, k], span)?;
+            self.emit("troop_set_slot", vec![holder.clone(), at, Arg::Int(0)], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+        }
         self.emit("try_end", Vec::new(), span)?;
+        self.str_pins.truncate(pins);
         Ok(dest)
+    }
+
+    /// The constructor's values (number/object/pos slots), and each text field's words in a pinned string register.
+    #[allow(clippy::type_complexity)]
+    fn class_new_values(
+        &mut self,
+        class: &str,
+        info: &ClassInfo,
+        given: &[Option<&Expr>],
+        span: Span,
+    ) -> Result<(Vec<Arg>, Vec<(super::text_runs::TextRun, Arg)>), Error> {
+        let mut values = Vec::with_capacity(info.fields.len());
+        let mut texts = Vec::new();
+        for (field, value) in info.fields.iter().zip(given) {
+            if field.list.is_some() {
+                if let Some(value) = value {
+                    return Err(self.error(value.span(), &format!("'{}' is a list: it starts with every element 0", field.name)));
+                }
+                continue;
+            }
+            if let Some(run) = &field.text {
+                // a text field: its words in a string register held until the row is filled (empty when not given)
+                let reg = match value {
+                    Some(value) => {
+                        let arg = self.expr(value)?;
+                        self.text_reg(arg, span)?
+                    }
+                    None => {
+                        let reg = self.str_reg(span)?;
+                        self.emit("str_clear", vec![reg.clone()], span)?;
+                        reg
+                    }
+                };
+                if let Arg::Name(name) = &reg {
+                    self.str_pins.push(name.clone());
+                }
+                texts.push((run.clone(), reg));
+                continue;
+            }
+            if field.pos.is_some() {
+                // a `pos` field: four numbers, (0, 0, 0) when none is given
+                match value {
+                    Some(value) => {
+                        if !self.is_position_expr(value) {
+                            return Err(self.not_a_pos(&format!("'{class}.{}'", field.name), value));
+                        }
+                        let pos = self.position_value(value, span)?;
+                        let numbers = [self.temp(), self.temp(), self.temp(), self.temp()];
+                        self.pos_to_numbers(pos, &numbers, span)?;
+                        values.extend(numbers);
+                    }
+                    None => values.extend([Arg::Int(0), Arg::Int(0), Arg::Int(0), Arg::Int(0)]),
+                }
+                continue;
+            }
+            let arg = match (value, &field.default) {
+                (Some(value), _) => self.expr(value)?,
+                (None, Some(default)) => self.expr(default)?,
+                (None, None) if field.kind.is_some() => Arg::Int(-1),
+                (None, None) => Arg::Int(0),
+            };
+            let held = self.temp();
+            self.emit("assign", vec![held.clone(), arg], span)?;
+            values.push(held);
+        }
+        Ok((values, texts))
     }
 
     /// `c.free()`: the row is free again (its fields keep their values until the row is taken).

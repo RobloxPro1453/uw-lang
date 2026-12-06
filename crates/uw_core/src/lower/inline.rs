@@ -7,11 +7,11 @@ impl Ctx<'_> {
         match parts {
             [name] => {
                 let &(arity, has_ret) = self.fns.get(&(self.feature.clone(), name.clone()))?;
-                Some((format!("script_uw_{}_{}", self.feature, name), arity, has_ret))
+                Some((format!("script_uw_{}_{}", self.here(), name), arity, has_ret))
             }
             [feature, name] => {
                 let &(arity, has_ret) = self.fns.get(&(feature.clone(), name.clone()))?;
-                Some((format!("script_uw_{feature}_{name}"), arity, has_ret))
+                Some((format!("script_uw_{}_{name}", self.pre(feature)), arity, has_ret))
             }
             _ => None,
         }
@@ -376,7 +376,16 @@ pub(super) fn is_number_expr(value: &Expr) -> bool {
         Expr::Unary { neg: true, expr, .. } => is_number_expr(expr),
         Expr::Binary { op, .. } => matches!(
             op,
-            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr
+            BinOp::Add
+                | BinOp::Sub
+                | BinOp::Mul
+                | BinOp::Div
+                | BinOp::Rem
+                | BinOp::BitAnd
+                | BinOp::BitOr
+                | BinOp::BitXor
+                | BinOp::Shl
+                | BinOp::Shr
         ),
         _ => false,
     }

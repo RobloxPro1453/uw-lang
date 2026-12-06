@@ -23,6 +23,7 @@ mod props;
 mod purity;
 mod stmt;
 mod text;
+mod text_runs;
 pub mod time;
 mod tuple;
 pub mod ui;
@@ -366,11 +367,6 @@ pub fn lower_with(
     lock: &SlotLock,
     options: LowerOptions,
 ) -> Result<Lowered, Vec<Error>> {
-    // clashing names and `_` names used from another file (C1.2-C1.3)
-    let clashes = crate::modules::check(files);
-    if !clashes.is_empty() {
-        return Err(clashes);
-    }
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     for (feature, text) in STD {
@@ -379,8 +375,24 @@ pub fn lower_with(
         }
         all.push(crate::parse(feature, &format!("std/{feature}.uw"), text)?);
     }
+    // clashing names and `_` names used from another file (C1.2-C1.3); a std file is a library like any other
+    let clashes = crate::modules::check(&all);
+    if !clashes.is_empty() {
+        return Err(clashes);
+    }
+    // the scripts of the standard files: one nobody calls is left out of the build
+    let std_scripts: BTreeSet<String> = all[given..]
+        .iter()
+        .flat_map(|file| {
+            file.items.iter().filter_map(move |item| match item {
+                Item::Fn { name, inline: false, .. } => Some(format!("uw_{}_{}", file.module, name.text)),
+                _ => None,
+            })
+        })
+        .collect();
     let files = all.as_slice();
     let mut ctx = Ctx::new(atlas, data);
+    ctx.prefixes = files.iter().map(|file| (file.feature.clone(), file.module.clone())).collect();
     ctx.lock = lock.clone();
     ctx.debug = options.debug;
     // what the parser found that can never do anything (C2.5)
@@ -403,7 +415,7 @@ pub fn lower_with(
             if decl.kind.is_none() {
                 if let (Some(troop), Some(init)) = (ctx.text_target(std::slice::from_ref(&decl.name.text)), &decl.init) {
                     ctx.begin_block();
-                    let result = ctx.assign_text(&troop, AssignOp::Set, init, decl.span);
+                    let result = ctx.assign_text(Arg::Name(troop), AssignOp::Set, init, decl.span);
                     let ops = ctx.end_block();
                     ctx.start.extend(ops);
                     if let Err(error) = result {
@@ -428,7 +440,7 @@ pub fn lower_with(
         for item in &file.items {
             if let Err(error) = ctx.item(item) {
                 match (is_std, item) {
-                    (true, Item::Fn { name, .. }) => std_errors.push((format!("uw_{}_{}", file.feature, name.text), error)),
+                    (true, Item::Fn { name, .. }) => std_errors.push((format!("uw_{}_{}", file.module, name.text), error)),
                     _ => errors.push(error),
                 }
             }
@@ -454,7 +466,7 @@ pub fn lower_with(
     }
     ctx.add_cf_scripts();
     let mut lowered = ctx.finish();
-    let used = drop_unused_std(&mut lowered);
+    let used = drop_unused_std(&mut lowered, &std_scripts);
     let failed: Vec<Error> = std_errors.into_iter().filter(|(name, _)| used.contains(name)).map(|(_, error)| error).collect();
     if !failed.is_empty() {
         return Err(failed);
@@ -467,12 +479,15 @@ pub fn std_sources() -> &'static [(&'static str, &'static str)] {
     STD
 }
 
-/// The standard library: UW files shipped with the compiler (`crates/uw_core/std/`), lowered with every project.
-const STD: &[(&str, &str)] = &[("ui", include_str!("../../std/ui.uw"))];
+/// The standard library (C1.5, DIL_V1 §9): UW files shipped with the compiler (`crates/uw_core/std/`), lowered
+/// with every project (`import std.math` names one; `math.clamp(…)` works either way). Each is a library file
+/// like `lib/x.uw` (same rules, no word of its own in the compiler); a function nobody calls is left out.
+const STD: &[(&str, &str)] =
+    &[("math", include_str!("../../std/math.uw")), ("ui", include_str!("../../std/ui.uw"))];
 
-/// Leaves out every standard-library function no code calls (directly or through another one).
-fn drop_unused_std(lowered: &mut Lowered) -> std::collections::BTreeSet<String> {
-    let is_std = |script: &str| STD.iter().any(|(feature, _)| script.starts_with(&format!("uw_{feature}_")));
+/// Leaves out every standard-library function (`std_scripts`) no code calls (directly or through another one).
+fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTreeSet<String> {
+    let is_std = |script: &str| std_scripts.contains(script);
     let calls = |ops: &[Op], into: &mut std::collections::BTreeSet<String>| {
         for op in ops.iter().filter(|op| op.name == "call_script") {
             if let Some(Arg::Name(name)) = op.args.first() {
@@ -672,6 +687,8 @@ pub struct Ctx<'a> {
     debug_notes: Vec<Error>,
     /// The feature being lowered (the namespace of its variables and constants).
     feature: String,
+    /// Each feature's engine-name part (`ast::File::module`, C1.2k): `sistemler_stamina` for `stamina`.
+    prefixes: BTreeMap<String, String>,
     /// Constants per (feature, name).
     consts: BTreeMap<(String, String), Expr>,
     /// User-defined `fn` items per (feature, name) → (arity, returns_value).
@@ -712,6 +729,14 @@ pub struct Ctx<'a> {
     global_kinds: BTreeMap<(String, String), String>,
     /// Text variables (`var title: text`) and the hidden troop whose name holds each (`trp_uwtext_<feature>_<name>`).
     texts: BTreeMap<(String, String), String>,
+    /// Feature lists of texts (`var log: list[32] of text`, B2.3) per (feature, name).
+    text_lists: BTreeMap<(String, String), text_runs::TextRun>,
+    /// Text fields (`var party.nick: text max 256`, B2.3) per (kind, name).
+    text_fields: BTreeMap<(String, String), text_runs::TextRun>,
+    /// Every hidden troop a text lives in (`uwtext_…`), so two texts never share one.
+    text_records: BTreeSet<String>,
+    /// The `slots.lock` names of every class column (`uwclass_…`), declared like feature lists.
+    class_columns: BTreeSet<String>,
     /// Menus declared in the project (`menu NAME`) and their kit id (`mnu_uw_<feature>_<name>`).
     menus: BTreeMap<(String, String), String>,
     /// Menus and kit-menu options built so far.
@@ -869,6 +894,7 @@ impl<'a> Ctx<'a> {
             debug_globals: 0,
             debug_notes: Vec::new(),
             feature: String::new(),
+            prefixes: BTreeMap::new(),
             consts: BTreeMap::new(),
             fns: BTreeMap::new(),
             fn_params: BTreeMap::new(),
@@ -887,6 +913,10 @@ impl<'a> Ctx<'a> {
             declared_scalars: std::collections::BTreeSet::new(),
             global_kinds: BTreeMap::new(),
             texts: BTreeMap::new(),
+            text_lists: BTreeMap::new(),
+            text_fields: BTreeMap::new(),
+            text_records: BTreeSet::new(),
+            class_columns: BTreeSet::new(),
             menus: BTreeMap::new(),
             own_menus: Vec::new(),
             menu_options: Vec::new(),
@@ -957,9 +987,19 @@ impl<'a> Ctx<'a> {
         Arg::Local(name)
     }
 
-    /// The Native global of a feature variable (CORE-v0 §4: `$uw_<feature>_<name>`).
-    pub fn global_for(feature: &str, name: &str) -> String {
-        format!("$uw_{feature}_{name}")
+    /// The Native global of a feature variable (CORE-v0 §4: `$uw_<module>_<name>`).
+    pub fn global_for(&self, feature: &str, name: &str) -> String {
+        format!("$uw_{}_{name}", self.pre(feature))
+    }
+
+    /// A feature's engine-name part (C1.2k): its module path (`sistemler_stamina`), or the feature itself.
+    pub(crate) fn pre(&self, feature: &str) -> String {
+        self.prefixes.get(feature).cloned().unwrap_or_else(|| feature.to_owned())
+    }
+
+    /// The engine-name part of the feature being lowered.
+    pub(crate) fn here(&self) -> String {
+        self.pre(&self.feature)
     }
 
     /// The slot of a field (CORE-v0 §4): its number in `slots.lock` if it has one, otherwise one above
@@ -1093,7 +1133,13 @@ impl<'a> Ctx<'a> {
         if self.texts.contains_key(&key) || self.globals.contains_key(&key) || self.global_lists.contains_key(&key) {
             return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
         }
-        let id = text_record(&format!("{}_{}", self.feature, decl.name.text));
+        if self.text_lists.contains_key(&key) {
+            return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
+        }
+        let id = text_record(&format!("{}_{}", self.here(), decl.name.text));
+        if !self.text_records.insert(id.clone()) {
+            return Err(self.error(decl.span, &format!("the hidden troop '{id}' is already another text's; pick another name")));
+        }
         self.lock_appended("troops", &id);
         self.texts.insert(key, format!("trp_{id}"));
         Ok(())
@@ -1171,7 +1217,8 @@ impl<'a> Ctx<'a> {
             .field_lists
             .keys()
             .map(|(k, n)| (slot_space(k).to_owned(), n.clone()))
-            .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{feature}_{name}"))))
+            .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{}_{name}", self.pre(feature)))))
+            .chain(self.class_columns.iter().map(|name| ("troop".to_owned(), name.clone())))
             .collect();
         let list_names: Vec<(String, String)> = declared_lists
             .iter()
@@ -1193,8 +1240,8 @@ impl<'a> Ctx<'a> {
             }
             if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
                 appended.push((table.to_owned(), slot, name.to_owned()));
-                let text = self.texts.values().any(|troop| troop.strip_prefix("trp_") == Some(name))
-                    || (table == "troops" && name == LIST_STORE && !self.global_lists.is_empty());
+                let text = self.text_records.contains(name)
+                    || (table == "troops" && name == LIST_STORE && !(self.global_lists.is_empty() && self.class_columns.is_empty()));
                 let record = self.new_records.iter().chain(&lowered.new_records).any(|r| r.table == table && r.id == name);
                 if !text && !record {
                     lowered.warnings.push(Error {

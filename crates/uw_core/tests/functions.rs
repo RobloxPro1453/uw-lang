@@ -402,3 +402,20 @@ fn f(t: troop) {
 ",
     )]);
 }
+
+#[test]
+fn coderabbit_debt_review() {
+    // a shift or xor is a number, never a bool
+    let err = lower_err(&[("f", "fn g(b: bool) {\n}\nfn f() {\n  g(1 << 1)\n}\n")]);
+    assert!(err.contains("bool"), "{err}");
+    // a text parameter takes no engine parameter: 3 pos (12) + 3 numbers + 1 text = 15
+    lower_ok(&[("f", "fn g(a: pos, b: pos, c: pos, x: number, y: number, z: number, t: text) {\n}\n")]);
+    // a `-> bool` condition while the caller holds a position: the answer is read as a value, so the restore
+    // after the call always runs (no `cf_` copy that would fail the block first)
+    let lowered = lower_ok(&[("f", "var v = 0\nfn ok() -> bool {\n  return true\n}\nfn f(a: agent) {\n  let p = a.position\n  if ok() {\n    v = 1\n  }\n  v = p.x\n}\n")]);
+    let ops = script(&lowered, "_f");
+    assert!(ops.iter().all(|op| op.args.first() != Some(&Arg::Name("script_cf_uw_f_ok".into()))), "{ops:?}");
+    let lowered = lower_ok(&[("f", "var v = 0\nfn ok() -> bool {\n  return true\n}\nfn f() {\n  if ok() {\n    v = 1\n  }\n}\n")]);
+    let ops = script(&lowered, "_f");
+    assert!(ops.iter().any(|op| op.args.first() == Some(&Arg::Name("script_cf_uw_f_ok".into()))), "{ops:?}");
+}

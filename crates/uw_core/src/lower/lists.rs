@@ -16,7 +16,7 @@ impl Ctx<'_> {
             let key = (self.feature.clone(), decl.name.text.clone());
             self.globals.insert(key.clone(), None);
             self.global_kinds.insert(key, "flow".to_owned());
-            let global = Self::global_for(&self.feature, &decl.name.text);
+            let global = self.global_for(&self.feature, &decl.name.text);
             self.start.push(Op { name: "assign".to_owned(), args: vec![Arg::Global(global), Arg::Int(-1)], neg: false, this_or_next: false });
             return Ok(());
         }
@@ -69,7 +69,7 @@ impl Ctx<'_> {
                 if self.global_lists.contains_key(&key) || self.globals.contains_key(&key) {
                     return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
                 }
-                let lock_name = format!("uwlist_{}_{}", self.feature, decl.name.text);
+                let lock_name = format!("uwlist_{}_{}", self.here(), decl.name.text);
                 let base = self.list_block("troop", &lock_name, len, decl.span, false)?;
                 if let Some(of) = &ty.of {
                     if !self.is_kind(&of.text) {
@@ -120,6 +120,9 @@ impl Ctx<'_> {
             }
         }
         if parts.len() >= 2 {
+            if let Some(found) = self.class_list(path, &parts)? {
+                return Ok(Some(found));
+            }
             let last = &parts[parts.len() - 1];
             let object = self.kind_words(&parts[..parts.len() - 1]);
             let object_kind = if object.len() == 2 && self.record_ref(&object).is_some() {
