@@ -242,6 +242,8 @@ fn empty(path: &str) -> Property {
 /// share one entry, the first operation of a kind wins). `ops` is usually [`kit_ops`].
 pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
     let mut out: Vec<Property> = Vec::new();
+    // added last, so an operation of the kind itself keeps its word (`troop.x` of a `troop_*` op wins)
+    let mut foreign: Vec<Property> = Vec::new();
     for op in ops {
         let all: Vec<&str> = op.params.iter().map(String::as_str).collect();
         // Trailing optional parameters (`[time_speed]`) may be left out (the engine's default) or written:
@@ -256,6 +258,7 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
         if let Some(entry) = name_getter(op) {
             add_or_merge(&mut out, entry);
         }
+        foreign.extend(foreign_object_getters(op));
         for len in required..=all.len() {
             let Some(entry) = shape(op, &all[..len]) else { continue };
             let key = sig_key(&entry.path);
@@ -265,6 +268,9 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
                 None => out.push(entry),
             }
         }
+    }
+    for entry in foreign {
+        add_or_merge(&mut out, entry);
     }
     out
 }
@@ -284,6 +290,39 @@ fn name_getter(op: &KitOp) -> Option<Property> {
     prop.unit = Some("text".to_owned());
     prop.get = vec![step(&op.native, &["{dest}", "{object}"])];
     Some(prop)
+}
+
+/// A getter whose one object is not its own subject (`store_character_level(<destination>, <troop_id>)`, easy
+/// `game.character_level`): the object-property form `shape` gives (`game.character_level` read from `{object}`) can
+/// never be written, since nothing in front of it is a `game`. So the same operation is also
+/// - a call taking the object: `game.character_level(troop.player)`, for every such getter;
+/// - when the subject is the whole game, a word of the object's own kind: `troop.character_level`
+///   (`troop.player.character_level`, `player.character_level`), as `name_getter` does for `troop.name`.
+/// The same rule for every operation of this shape; nothing is listed by hand.
+fn foreign_object_getters(op: &KitOp) -> Vec<Property> {
+    let mut out = Vec::new();
+    if op.kind != "property_get" || op.easy.split('.').count() != 2 || op.easy.contains('(') {
+        return out;
+    }
+    let [dest, object] = op.params.as_slice() else { return out };
+    if dest != "destination" || !is_object_param(object) || is_subject_param(object, &op.subject) {
+        return out;
+    }
+    let Some(clean) = clean_params(&[object.as_str()]) else { return out };
+    let mut call = empty(&action_path(&op.easy, &clean));
+    call.unit = Some("int".to_owned());
+    call.get = vec![step(&op.native, &["{dest}", &format!("{{{}}}", clean[0])])];
+    out.push(call);
+    let base = base_param(object);
+    let kind = base.strip_suffix("_id").or_else(|| base.strip_suffix("_no")).unwrap_or(base);
+    if op.subject == "game" && BARE_OBJECTS.contains(&kind) {
+        let name = op.easy.split_once('.').map_or("", |(_, name)| name);
+        let mut prop = empty(&format!("{kind}.{name}"));
+        prop.unit = Some("int".to_owned());
+        prop.get = vec![step(&op.native, &["{dest}", "{object}"])];
+        out.push(prop);
+    }
+    out
 }
 
 fn add_or_merge(out: &mut Vec<Property>, entry: Property) {

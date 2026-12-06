@@ -19,6 +19,8 @@ pub fn atlas() -> Atlas {
         "store_current_hours", "store_current_scene", "store_mission_timer_c_msec", "position_get_x", "position_get_y", "position_get_z", "val_abs", "get_distance_between_positions", "store_agent_hit_points", "create_mesh_overlay", "create_text_overlay",
         "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range", "create_button_overlay", "store_trigger_param_1", "agent_get_troop_id", "party_stack_get_troop_id", "party_stack_get_size", "party_get_num_companion_stacks", "get_distance_between_positions_in_meters",
         "party_get_icon", "agent_get_horse",
+        // a getter whose one object is not its subject (`game.character_level(troop.player)`)
+        "store_character_level",
         // remainder and bit operations (B3.7)
         "store_mod", "store_and", "store_or", "val_mod", "val_lshift", "val_rshift",
         // a position's rotation around z (B2.6)
