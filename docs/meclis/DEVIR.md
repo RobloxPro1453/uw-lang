@@ -17,6 +17,9 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 ## Sahibinin denemesi bekleniyor (CHECKUP)
 - override menü denemesi (Kamp menüsü), override metin cevabı (envanterde "N UW denars"), `uw log` tuzak notu (gerçek günlükte opcode çözümü).
 
+## Sahibinin bu geceki talimatı (2026-12-06)
+Sahibi başında değil: 5s pencere (23:30 yerel) yenilenince Zed/modüler editör + E kalanları; pencere ~%90'a gelince ya da iş bitince commit + push, sonra `shutdown /s /t 120` ile bilgisayarı kapat.
+
 ## Sıradaki
 1. 2. dalga CodeRabbit sonucu (base `e6cd8c7`): bulgu varsa düzelt (çıktı CHECKUP'ta değilse yeniden koş: `coderabbit review findings`).
 2. **Zed eklentisi + modüler editör çekirdeği** (sahibi 2026-12-06, 5s pencere yenilenince): tree-sitter CLI indirme İZNİ VERİLDİ. Sahibi: "v1'den sonra baştan yapmayalım, modüler olsun". Tasarım: zekâ tek yerde — `uw lsp` (Rust dil sunucusu: tanı, hover/explain+tuzak, tamamlama) + tek tree-sitter dilbilgisi (`editors/tree-sitter-uw/`); VS Code ve Zed (`editors/zed/`) ince istemci. VS Code'un `extension.js`'deki kendi mantığı LSP'ye taşınır.
