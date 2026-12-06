@@ -17,8 +17,11 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 ## Sahibinin denemesi bekleniyor (CHECKUP)
 - override menü denemesi (Kamp menüsü), override metin cevabı (envanterde "N UW denars"), `uw log` tuzak notu (gerçek günlükte opcode çözümü).
 
-## Sahibinin bu geceki talimatı (2026-12-06)
-Sahibi başında değil: 5s pencere (23:30 yerel) yenilenince Zed/modüler editör + E kalanları; pencere ~%90'a gelince ya da iş bitince commit + push, sonra `shutdown /s /t 120` ile bilgisayarı kapat.
+## Sahibinin deneyi (2026-12-06 gece)
+- Sabit nokta: git etiketi `deneme-2026-12-06` (uw.exe = PATH'teki uw). Paket masaüstünde: `UW-deneme-2026-12-06` (+ .zip) ve `modyapcaz`.
+- Sahibi Qwen Code'a tüccar modunu yazdırıyor: `modyapcaz/TUCCAR_MODU_TALIMATI.md` (9 aşama, 45 adım, ILERLEME.md/KARARLAR.md, git + CodeRabbit `--context` UW belgeleri) ve `modyapcaz/.coderabbit.yaml`. Qwen'in [DİL EKSİĞİ]/[TAKILDI] notları dilin eksik listesidir → ROADMAP girdisi.
+- Bu paket 2. dalga CodeRabbit'in 8 major'ı düzelmeden yayınlandı; düzeltince yeni etiket + paket.
+- GitHub release sayfası açılmadı (`gh` kurulu değil).
 
 ## Sıradaki
 1. **ÖNCE (karar tablosu "Duraklat": 8 major):** 2. dalga CodeRabbit (base `e6cd8c7`; tam metin kota harcamadan `coderabbit review findings`). Major'lar, hepsi `crates/uw_core/src/lower/items.rs` + 1 test:
