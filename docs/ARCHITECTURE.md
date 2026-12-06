@@ -44,7 +44,6 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 | `uw_emit` | Emits the Python 2.7 staging wrappers (`module_*.py`), `uw_runtime.py` helpers and `ID_*.py` pre-writes. |
 | `uw_kitrun` | Builds a clean staging copy of the kit on every build and runs its `process_*.py` scripts; the kit folder is never written. |
 | `uw_decomp` | Decompiler turning Native's operation blocks and table records into readable UW (`uw roundtrip`, `uw create`, `uw view`). |
-| `uw_start` | Dry-run analysis of Native's `script_game_start` assignments (`uw explain`). |
 | `uw_diag` | Source spans, line/column calculation and "did you mean ...?" diagnostics. |
 | `uw_cli` | The `uw` command-line tool, including the core project build (`core_build.rs`) and the game log reader (`log.rs`). |
 | `uw_syntax`, `uw_lower` | Older record-oriented front end (files starting with `mod <name>`), kept for compatibility and golden tests; retiring (ROADMAP E14 bridge, G9 delete). |
