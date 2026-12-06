@@ -1,8 +1,8 @@
 {
   "name": "uw-lang",
   "displayName": "UW (Universal Warband)",
-  "description": "UW (Universal Warband): highlighting, completion after a dot, hover with the kit's Turkish notes, errors as you save, snippets.",
-  "version": "0.2.0",
+  "description": "Mount & Blade Warband modding language UW: highlighting, completion, hover with kit notes, diagnostics on save, snippets.",
+  "version": "0.3.0",
   "publisher": "uw-lang",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
@@ -13,7 +13,8 @@
     "onLanguage:uw"
   ],
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Snippets"
   ],
   "contributes": {
     "configuration": {
@@ -22,7 +23,7 @@
         "uw.path": {
           "type": "string",
           "default": "uw",
-          "description": "Path to the `uw` command (`uw` when it is on PATH)."
+          "description": "Path to the `uw` command. Default `uw` (must be on PATH). Example: %USERPROFILE%\\.cargo\\bin\\uw.exe"
         }
       }
     },
@@ -36,7 +37,11 @@
         "extensions": [
           ".uw"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/uw.svg",
+          "dark": "./icons/uw.svg"
+        }
       }
     ],
     "grammars": [
@@ -52,5 +57,12 @@
         "path": "./snippets/uw.json"
       }
     ]
-  }
+  },
+  "icon": "icons/uw.png",
+  "keywords": [
+    "uw",
+    "warband",
+    "mount and blade",
+    "modding"
+  ]
 }

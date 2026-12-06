@@ -80,6 +80,26 @@ fn manifest_runs_the_check_extension_for_uw_files() {
     assert!(entry.is_file(), "{} is missing", entry.display());
 }
 
+/// 0.3.0: the newer forms (override, on game.*, native, class, import as, inline fn, max, `->`) are
+/// coloured, and the manifest ships its icon and snippets.
+#[test]
+fn grammar_covers_newer_forms_and_manifest_ships_icon() {
+    let grammar = load("syntaxes/uw.tmLanguage.json");
+    let mut words = Vec::new();
+    regex_words(&grammar, &mut words);
+    for w in ["override", "script", "menu", "dialog", "native", "class", "inline", "import", "as", "max", "game", "every", "when", "while"] {
+        assert!(words.iter().any(|x| x == w), "grammar does not mention {w}");
+    }
+    assert!(grammar.to_string().contains("->"), "the `->` return arrow is not coloured");
+    let manifest = load("package.json");
+    let icon = manifest["icon"].as_str().expect("icon");
+    assert!(PathBuf::from(DIR).join(icon).is_file(), "{icon} is missing");
+    let snippets = std::fs::read_to_string(PathBuf::from(DIR).join("snippets/uw.json")).expect("snippets");
+    for p in ["override script", "override menu", "on game", "class", "every"] {
+        assert!(snippets.contains(&format!("\"prefix\": \"{p}")), "snippet {p} missing");
+    }
+}
+
 #[test]
 fn language_configuration_toggles_comments_and_matches_brackets() {
     let config = load("language-configuration.json");

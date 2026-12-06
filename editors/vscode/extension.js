@@ -256,7 +256,7 @@ function coreMarkdown(word) {
   const lines = ['```uw', word.path.replace(/\{([^}]*)\}/g, '$1'), '```'];
   if (word.note) lines.push(word.note);
   if (word.long) lines.push('', word.long);
-  for (const trap of word.traps || []) lines.push('', '**Kit tuzağı** ' + trap);
+  for (const trap of word.traps || []) lines.push('', '> **Kit tuzağı:** ' + String(trap).replace(/\s*\n+\s*/g, ' '));
   const uses = { value: 'okunur', set: 'yazılır (`=`)', condition: 'koşul', action: 'eylem', std: 'standart kütüphane (UW ile yazılı)' };
   const kinds = word.uses.map((u) => uses[u] || u).join(', ');
   const tail = [];

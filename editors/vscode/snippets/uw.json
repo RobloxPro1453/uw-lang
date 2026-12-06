@@ -29,31 +29,125 @@
   "Mission event": {
     "prefix": "on mission",
     "description": "Görev sahnesinde bir olay olunca çalış (kitin ti_on_* olayları).",
-    "body": ["on mission.${1:agent_hit}(${2:a}: ${3:agent}) {", "    $0", "}"]
+    "body": [
+      "on mission.${1:agent_hit}(${2:a}: ${3:agent}) {",
+      "    $0",
+      "}"
+    ]
   },
   "Every object of a kind": {
     "prefix": "for in kind",
     "description": "Bir türün bütün nesnelerini gez (agent, troop, party, …).",
-    "body": ["for ${1:a} in ${2:agent} where ${1:a}.is_alive {", "    $0", "}"]
+    "body": [
+      "for ${1:a} in ${2:agent} where ${1:a}.is_alive {",
+      "    $0",
+      "}"
+    ]
   },
   "Number range": {
     "prefix": "for range",
     "description": "0'dan n'e kadar say (n dahil değil).",
-    "body": ["for ${1:i} in 0..${2:10} {", "    $0", "}"]
+    "body": [
+      "for ${1:i} in 0..${2:10} {",
+      "    $0",
+      "}"
+    ]
   },
   "Function": {
     "prefix": "fn",
     "description": "Kendi işlevin; dosyadan dosyaya `dosya.işlev()` ile çağrılır.",
-    "body": ["fn ${1:name}(${2:a: agent}) {", "    $0", "}"]
+    "body": [
+      "fn ${1:name}(${2:a: agent}) {",
+      "    $0",
+      "}"
+    ]
   },
   "Key press": {
     "prefix": "key",
     "description": "Görev sahnesinde bir tuşa basınca (oyunun kendi tuşlarından kaçın).",
-    "body": ["while key.pressed(${1:numpad_2}) {", "    $0", "}"]
+    "body": [
+      "while key.pressed(${1:numpad_2}) {",
+      "    $0",
+      "}"
+    ]
   },
   "Every so often": {
     "prefix": "every",
     "description": "Belli aralıkla tekrar et (saniye görev saatine, saat/gün oyun saatine göre).",
-    "body": ["every ${1:1} ${2|second,seconds,hour,hours,day,days|} {", "    $0", "}"]
+    "body": [
+      "every ${1:1} ${2|second,seconds,hour,hours,day,days|} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "Override script": {
+    "prefix": "override script",
+    "description": "Native betiğini kendi gövdenle değiştir.",
+    "body": [
+      "override script.${1:game_get_troop_wage}(${2:troop, party}) -> ${3|number,text|} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "Override menu": {
+    "prefix": "override menu",
+    "description": "Native menüsünün metnini ya da seçeneğini değiştir.",
+    "body": [
+      "override menu.${1:camp} \"${2:Yeni metin}\" {",
+      "    $0",
+      "}"
+    ]
+  },
+  "On game hook": {
+    "prefix": "on game",
+    "description": "Oyun kancası (game_* betik olayı).",
+    "body": [
+      "on game.${1:start} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "Class": {
+    "prefix": "class",
+    "description": "Kendi veri tipini tanımla.",
+    "body": [
+      "class ${1:Name} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "Import as": {
+    "prefix": "import",
+    "description": "Başka dosyayı kütüphane olarak al.",
+    "body": [
+      "import ${1:lib/file} as ${2:name}"
+    ]
+  },
+  "Every when": {
+    "prefix": "every when",
+    "description": "Belli aralıkla, koşul doğruysa çalış.",
+    "body": [
+      "every ${1:1} ${2|second,seconds,hour,hours,day,days|} when ${3:true} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "While max": {
+    "prefix": "while",
+    "description": "Üst sınırı olan döngü.",
+    "body": [
+      "while ${1:cond} max ${2:100} {",
+      "    $0",
+      "}"
+    ]
+  },
+  "Inline fn": {
+    "prefix": "inline fn",
+    "description": "Çağrı yerine açılan işlev.",
+    "body": [
+      "inline fn ${1:name}(${2:a}) {",
+      "    $0",
+      "}"
+    ]
   }
 }
