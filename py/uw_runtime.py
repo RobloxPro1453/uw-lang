@@ -21,6 +21,7 @@ Rules:
     e.g. 1 for a script's body, (5, 3, 4) for the consequences of trigger 3 of a mission template.
 """
 import copy
+import hashlib
 
 
 class UwRuntimeError(Exception):
@@ -286,3 +287,54 @@ def remove_option(lst, ref, path, option_id, key=None):
 def add_entry(lst, entry, key=None):
     """One new entry at the end of the list (new menu); its name must be new."""
     return extend(lst, [entry], key)
+
+
+# Native fingerprints (K7): a mod that changes a Native entry records the entry's fingerprint in
+# `native.lock`; the build checks it, so a Native record that changed under the mod stops the build
+# instead of being silently patched. There is no delete helper: an entry is closed (`when false`), never
+# removed, because saved games number records by place.
+
+def fingerprint(entry):
+    """sha1 hex of repr(entry): the same entry gives the same text, any field change a new one."""
+    text = repr(entry)
+    if not isinstance(text, bytes):
+        text = text.encode("utf-8")
+    return hashlib.sha1(text).hexdigest()
+
+
+def expect(lst, ref, hash, origin, key=None):
+    """Index of `ref` (as find()), after checking that the entry still has the fingerprint `hash`
+    the mod was written against; `origin` (`features/x.uw:12`) names the line that patches it."""
+    i = find(lst, ref, key)
+    found = fingerprint(lst[i])
+    if found != hash:
+        raise UwRuntimeError("%s: the Native entry %r changed since it was locked (native.lock has %s, "
+                             "the kit now gives %s); check the change, then relock it"
+                             % (origin, ref, hash, found))
+    return i
+
+
+def _result_codes():
+    try:
+        import header_operations as h
+    except ImportError:  # outside the kit (unit tests): only reached when no codes are given
+        raise UwRuntimeError("header_operations (the kit) is not importable")
+    return {"set_trigger_result": h.set_trigger_result, "set_result_string": h.set_result_string,
+            "assign": h.assign, "str_store_string": h.str_store_string}
+
+
+def results_to_pool(ops, reg, sreg, codes=None):
+    """Copy of an operation block in which `(set_trigger_result, v)` becomes `(assign, reg, v)` and
+    `(set_result_string, s)` becomes `(str_store_string, sreg, s)`: a Native body copied into a
+    script of its own (K1 copy form) leaves its results in the pool instead of ending the trigger.
+    `codes` maps those four names to their operation numbers (default: the kit's header_operations)."""
+    codes = codes or _result_codes()
+    out = []
+    for op in ops:
+        if isinstance(op, (tuple, list)) and op and op[0] == codes["set_trigger_result"]:
+            out.append(_rebuild(op, (codes["assign"], reg) + tuple(op[1:])))
+        elif isinstance(op, (tuple, list)) and op and op[0] == codes["set_result_string"]:
+            out.append(_rebuild(op, (codes["str_store_string"], sreg) + tuple(op[1:])))
+        else:
+            out.append(copy.deepcopy(op))
+    return _rebuild(ops, out)
