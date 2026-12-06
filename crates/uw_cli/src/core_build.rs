@@ -1153,9 +1153,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let lowered = match lower_project(&dir, &atlas, &lock, opts.debug) {
         Ok(lowered) => lowered,
         Err(errors) => {
-            for error in &errors {
-                eprintln!("{}\n", crate::anlam::with_trap_notes(error.render()));
-            }
+            crate::anlam::eprint_noted(errors.iter().map(Problem::render));
             return Err(format!(
                 "{} {} found; nothing was built",
                 errors.len(),

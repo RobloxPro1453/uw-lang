@@ -12,3 +12,5 @@ SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5:
 At script: uw_probe_out_of_list. At script: game_start.
 SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1:
 At script: restore_hitpoints.
+SCRIPT ERROR ON OPCODE 1747: UNVERIFIED engine text, made-up line of another mod; LINE NO: 3:
+At script: fixture_other_mod_script.

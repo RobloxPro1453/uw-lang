@@ -220,7 +220,13 @@ pub fn report(log: &str, log_name: &str, map: &BTreeMap<String, MapScript>, read
     let mut texts: BTreeMap<String, Option<Arc<str>>> = BTreeMap::new();
     let mut ours = Vec::new();
     let mut others = Vec::new();
+    // The kit's trap notes for the operation the opcode stands for and the scripts the game named,
+    // each trap once in the whole report.
+    let mut notes = crate::anlam::TrapNotes::default();
     for (error, count) in &seen {
+        let mut names: Vec<String> = crate::anlam::op_name(error.opcode).map(str::to_owned).into_iter().collect();
+        names.extend(error.chain.iter().map(|script| format!("script_{script}")));
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         match locate(error, map) {
             Some(place) => {
                 let text = texts.entry(place.file.clone()).or_insert_with(|| read(&place.file).map(Arc::from)).clone();
@@ -245,11 +251,11 @@ pub fn report(log: &str, log_name: &str, map: &BTreeMap<String, MapScript>, read
                 if error.warning {
                     drawn = drawn.replacen("error:", "warning:", 1);
                 }
-                ours.push(drawn);
+                ours.push(notes.attach_with(drawn, &names));
             }
             None => {
                 let times = if *count > 1 { format!(" ({count} times)") } else { String::new() };
-                others.push(format!("  {}{times}", error.as_logged()));
+                others.push(notes.attach_with(format!("  {}{times}", error.as_logged()), &names));
             }
         }
     }

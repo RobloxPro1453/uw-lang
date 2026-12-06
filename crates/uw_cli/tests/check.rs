@@ -68,6 +68,66 @@ fn json_points_at_the_unknown_name() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// L3k: an error naming a kit operation with a known trap carries the trap as a note, in the text
+/// output and in the JSON `help` the editor shows; the same trap is noted once per run.
+#[test]
+fn an_error_about_a_trapped_operation_carries_the_kit_trap() {
+    let dir = scratch("trap");
+    std::fs::write(
+        dir.join("input.uw"),
+        "mod broken\n\noverride menu start_phase_2 {\n    on enter {\n        call_script()\n        call_script()\n    }\n}\n",
+    )
+    .expect("input.uw");
+
+    let text = Command::new(env!("CARGO_BIN_EXE_uw"))
+        .arg("check")
+        .arg(&dir)
+        .args(["--atlas", FIXTURE])
+        .output()
+        .expect("uw runs");
+    let err = String::from_utf8(text.stderr).expect("utf-8 stderr");
+    let note = "= note: kit trap (tuzak-1 #15) about `call_script`";
+    assert_eq!(err.matches(note).count(), 1, "two errors, the trap noted once:\n{err}");
+
+    let (ok, out, _) = check(&dir);
+    assert!(!ok);
+    let first: serde_json::Value = serde_json::from_str(out.lines().next().expect("an error")).expect("JSON");
+    assert!(first["help"].as_str().unwrap_or("").contains("kit trap (tuzak-1 #15) about `call_script`"), "{first}");
+
+    // `uw build` stops on the same errors, with the same note.
+    let build = Command::new(env!("CARGO_BIN_EXE_uw"))
+        .arg("build")
+        .arg(&dir)
+        .args(["--atlas", FIXTURE])
+        .output()
+        .expect("uw runs");
+    assert!(!build.status.success());
+    let err = String::from_utf8(build.stderr).expect("utf-8 stderr");
+    assert_eq!(err.matches(note).count(), 1, "uw build:\n{err}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// L3k, core language (`main.uw`): `set_relation` written as a call is not a word; the error carries the
+/// kit's trap about it (tuzak-1 #2) in the text output and in the JSON `help`.
+#[test]
+fn a_core_error_about_a_trapped_operation_carries_the_kit_trap() {
+    let dir = scratch("core-trap");
+    std::fs::write(dir.join("main.uw"), "fn f() {\n    set_relation(1, 2, 3)\n}\n").expect("main.uw");
+
+    let text = Command::new(env!("CARGO_BIN_EXE_uw")).arg("check").arg(&dir).output().expect("uw runs");
+    assert!(!text.status.success());
+    let err = String::from_utf8(text.stderr).expect("utf-8 stderr");
+    assert!(err.contains("= note: kit trap (tuzak-1 #2) about `set_relation`"), "{err}");
+
+    let json = Command::new(env!("CARGO_BIN_EXE_uw")).arg("check").arg(&dir).arg("--json").output().expect("uw runs");
+    let out = String::from_utf8(json.stdout).expect("utf-8 stdout");
+    let first: serde_json::Value = serde_json::from_str(out.lines().next().expect("an error")).expect("JSON");
+    assert!(first["help"].as_str().unwrap_or("").contains("kit trap (tuzak-1 #2) about `set_relation`"), "{first}");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn a_clean_folder_is_zero_errors_and_exit_0() {
     let dir = scratch("clean");

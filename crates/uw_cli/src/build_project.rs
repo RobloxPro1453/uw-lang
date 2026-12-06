@@ -73,9 +73,7 @@ fn modules_with_items(
     let checked = match uw_check::check_with_schemas(atlas, &sources, name, schemas) {
         Ok(checked) => checked,
         Err(errors) => {
-            for error in &errors {
-                eprintln!("{}\n", error.diag.render(&sources[error.file].file));
-            }
+            crate::anlam::eprint_noted(errors.iter().map(|error| error.diag.render(&sources[error.file].file)));
             return Err(format!(
                 "{} problem{} in {}; nothing was built",
                 errors.len(),
@@ -907,7 +905,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         eprintln!("{line}");
     }
     for problem in built.report.steps.iter().flat_map(|s| &s.problems) {
-        eprintln!("kit warning: {problem}");
+        eprintln!("{}", crate::anlam::with_trap_notes(format!("kit warning: {problem}")));
     }
     println!("built     {} files in {:.0} s", built.report.outputs.len(), built.report.total_seconds);
     let mut ok = built.report.failed_steps.is_empty();

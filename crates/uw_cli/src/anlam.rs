@@ -65,6 +65,8 @@ pub struct Trap {
 pub struct Anlam {
     meanings: BTreeMap<String, Vec<Meaning>>,
     traps: BTreeMap<String, Vec<Trap>>,
+    /// Trap rows read, and how many of them are tied to at least one kit name.
+    rows: (usize, usize),
 }
 
 /// The embedded files, parsed once.
@@ -97,10 +99,22 @@ impl Anlam {
             for line in text.lines() {
                 let Some(trap) = trap_row(file, line) else { continue };
                 let (summary_cell, native_cell) = trap.1;
-                let mut names: Vec<String> =
-                    backticked(summary_cell).chain(backticked(native_cell)).filter(|n| out.is_kit_name(n)).collect();
+                let mut names: Vec<String> = Vec::new();
+                for word in backticked(summary_cell).chain(backticked(native_cell)) {
+                    match word.strip_suffix('*') {
+                        // `script_game_event_*`: every kit name the meaning files know under that prefix.
+                        Some(prefix) => names.extend(out.names_with_prefix(prefix)),
+                        None if out.is_kit_name(&word) => names.push(word),
+                        None => {}
+                    }
+                }
+                // Outside backticks only a whole operation or hook name counts (`set_relation`), never a
+                // plain word of the sentence.
+                names.extend(plain_words(summary_cell).filter(|w| out.is_op_or_hook(w)).map(str::to_owned));
                 names.sort();
                 names.dedup();
+                out.rows.0 += 1;
+                out.rows.1 += usize::from(!names.is_empty());
                 for name in names {
                     out.traps.entry(name).or_default().push(trap.0.clone());
                 }
@@ -111,10 +125,43 @@ impl Anlam {
 
     /// True when the trap tables can point at `name`: a name the meaning files know, or one in a
     /// form only kit names take (`script_…`, `ti_…`, `mnu_…`, `p_…`, `$…`). Keeps words like
-    /// `mt` (a file abbreviation) out of the index.
+    /// `mt` (a file abbreviation) out of the index, and short operations without `_` (`gt`, `eq`,
+    /// `div`) too: as whole words they would tie a trap to almost every message.
     fn is_kit_name(&self, name: &str) -> bool {
+        if !name.contains('_') {
+            return false;
+        }
         !self.meanings_of(name).is_empty()
             || ["script_", "ti_", "mnu_", "p_", "$"].iter().any(|p| name.starts_with(p) && name.len() > p.len())
+    }
+
+    /// True for a name the meaning files know as an operation or a hook and that has an `_` (so no
+    /// short word such as `div` or `gt` is taken from plain text).
+    fn is_op_or_hook(&self, name: &str) -> bool {
+        name.contains('_') && self.meanings_of(name).iter().any(|m| m.kind == "operation" || m.kind == "hook")
+    }
+
+    /// Kit names known to the meaning files that start with `prefix` (a trap's `script_game_event_*`).
+    /// A prefix shorter than 6 letters or without `_` gives nothing.
+    fn names_with_prefix(&self, prefix: &str) -> Vec<String> {
+        if prefix.len() < 6 || !prefix.contains('_') {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for spelled in Self::spellings(prefix) {
+            for key in self.meanings.keys().filter(|k| k.starts_with(spelled.as_str())) {
+                // Scripts are keyed bare: give them back in the form the trap wrote.
+                let name = if prefix.starts_with("script_") && !key.starts_with("script_") {
+                    format!("script_{key}")
+                } else {
+                    key.clone()
+                };
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+        out
     }
 
     /// The names `name` may be written under in the files: itself, without `script_` (scripts and
@@ -157,6 +204,12 @@ impl Anlam {
             }
         }
         out
+    }
+
+    /// (trap rows read, rows tied to at least one kit name).
+    #[cfg(test)]
+    pub fn trap_rows(&self) -> (usize, usize) {
+        self.rows
     }
 
     /// The names the trap tables point at.
@@ -225,17 +278,73 @@ impl Anlam {
     }
 }
 
-/// A rendered diagnostic with the kit's trap notes added below it (unchanged when none applies).
+/// A rendered diagnostic with the kit's trap notes added below it (unchanged when none applies). A note
+/// already in the text is not added again.
 pub fn with_trap_notes(rendered: String) -> String {
-    let notes = get().trap_notes(&rendered);
-    if notes.is_empty() {
-        return rendered;
+    TrapNotes::default().attach(rendered)
+}
+
+/// The trap notes of one command run: every message UW prints goes through [`TrapNotes::attach`], and
+/// a trap noted under an earlier message is not repeated under the next one.
+#[derive(Debug, Default)]
+pub struct TrapNotes {
+    shown: std::collections::BTreeSet<String>,
+}
+
+impl TrapNotes {
+    /// `rendered` with a `= note:` line for each kit trap whose name it contains (and `extra` names, such
+    /// as the operation an engine opcode stands for), skipping notes shown before in this run.
+    pub fn attach_with(&mut self, rendered: String, extra: &[&str]) -> String {
+        let text = if extra.is_empty() { rendered.clone() } else { format!("{rendered} {}", extra.join(" ")) };
+        let mut out = rendered;
+        for note in get().trap_notes(&text) {
+            if out.contains(&note) || !self.shown.insert(note.clone()) {
+                continue;
+            }
+            out.push_str(&format!("\n  = note: {note}"));
+        }
+        out
     }
-    let mut out = rendered;
-    for note in notes {
-        out.push_str(&format!("\n  = note: {note}"));
+
+    /// [`TrapNotes::attach_with`] without extra names.
+    pub fn attach(&mut self, rendered: String) -> String {
+        self.attach_with(rendered, &[])
     }
-    out
+}
+
+/// The messages UW prints for one command, each with the run's trap notes ([`TrapNotes`]).
+pub fn noted(rendered: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut notes = TrapNotes::default();
+    rendered.into_iter().map(|r| notes.attach(r)).collect()
+}
+
+/// Prints [`noted`] messages to stderr, each followed by a blank line (`uw build`, `uw check`).
+pub fn eprint_noted(rendered: impl IntoIterator<Item = String>) {
+    for message in noted(rendered) {
+        eprintln!("{message}\n");
+    }
+}
+
+/// The kit operation an engine opcode stands for (`SCRIPT ERROR ON OPCODE 1652` is
+/// `party_stack_get_troop_id`), read from the kit vocabulary `kit-meta/easy/ops.json`. The flag bits
+/// above the operation number (`neg|`, `this_or_next|`) are ignored when the exact number is not known.
+pub fn op_name(opcode: u64) -> Option<&'static str> {
+    static OPS: OnceLock<BTreeMap<u64, String>> = OnceLock::new();
+    let ops = OPS.get_or_init(|| {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(include_str!("../../../kit-meta/easy/ops.json")) else {
+            return BTreeMap::new();
+        };
+        let mut map = BTreeMap::new();
+        for op in value.get("ops").and_then(|v| v.as_array()).into_iter().flatten() {
+            if let (Some(code), Some(native)) =
+                (op.get("code").and_then(|v| v.as_u64()), op.get("native").and_then(|v| v.as_str()))
+            {
+                map.entry(code).or_insert_with(|| native.to_owned());
+            }
+        }
+        map
+    });
+    ops.get(&opcode).or_else(|| ops.get(&(opcode & 0x0FFF_FFFF))).map(String::as_str)
 }
 
 /// One trap table row (`| 2 | summary | native | proof | fix | try |`): the trap and its two text
@@ -257,14 +366,30 @@ fn trap_row<'a>(file: &str, line: &'a str) -> Option<(Trap, (&'a str, &'a str))>
     Some((Trap { file: file.to_owned(), number: cells[0].to_owned(), summary, fix }, (cells[1], cells[2])))
 }
 
-/// The backticked words of a markdown cell that look like one name (no spaces, dots or colons).
+/// The names written in the backticks of a markdown cell: every name-shaped word inside them
+/// (`(call_script, "script_x")` gives `call_script` and `script_x`; `set_show_messages 0/1` gives
+/// `set_show_messages`). A word ending in `*` keeps it (a prefix, see [`Anlam::names_with_prefix`]).
 fn backticked(cell: &str) -> impl Iterator<Item = String> + '_ {
-    cell.split('`').skip(1).step_by(2).filter_map(|word| {
-        let ok = !word.is_empty()
-            && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-            && !word.chars().next().is_some_and(|c| c.is_ascii_digit());
-        ok.then(|| word.to_owned())
+    cell.split('`').skip(1).step_by(2).flat_map(|inside| {
+        inside
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '*'))
+            .filter_map(|word| {
+                let star = word.find('*');
+                // A `*` only at the end, after a name.
+                if star.is_some_and(|i| i + 1 != word.len() || i == 0) {
+                    return None;
+                }
+                let ok = word.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+                    && word.len() > 1;
+                ok.then(|| word.to_owned())
+            })
+            .collect::<Vec<_>>()
     })
+}
+
+/// The name-shaped words of a cell's plain text (backticked parts included; the caller filters).
+fn plain_words(cell: &str) -> impl Iterator<Item = &str> {
+    cell.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| w.len() > 1)
 }
 
 /// One line of plain text: markdown line breaks and runs of spaces become one space.
@@ -331,10 +456,36 @@ mod tests {
     }
 
     #[test]
+    fn notes_once_per_run_and_never_twice() {
+        let mut notes = TrapNotes::default();
+        let first = notes.attach("error: `set_relation` is not allowed".into());
+        assert_eq!(first.matches("= note: kit trap (tuzak-1 #2)").count(), 1, "{first}");
+        assert_eq!(with_trap_notes(first.clone()), first, "a note already in the text is not added again");
+        let second = notes.attach("error: set_relation again".into());
+        assert!(!second.contains("= note"), "shown once per run: {second}");
+        let by_code = TrapNotes::default().attach_with("SCRIPT ERROR ON OPCODE 1747".into(), &[op_name(1747).unwrap()]);
+        assert!(by_code.contains("about `agent_set_wielded_item`"), "{by_code}");
+        assert!(!TrapNotes::default().attach("error: x gt y".into()).contains("note"), "short words do not match");
+    }
+
+    #[test]
+    fn opcodes_name_kit_operations() {
+        assert_eq!(op_name(1), Some("call_script"));
+        assert_eq!(op_name(1652), Some("party_stack_get_troop_id"));
+        assert_eq!(op_name(0x4000_0000 | 1652), Some("party_stack_get_troop_id"), "flag bits are ignored");
+        assert_eq!(op_name(999_999), None);
+    }
+
+    #[test]
     fn embedded_files_load() {
         let a = get();
         assert!(!a.meanings_of("call_script").is_empty(), "operations");
         assert!(!a.meanings_of("ti_on_party_encounter").is_empty(), "hooks");
         assert!(!a.traps_of("set_relation").is_empty(), "tuzak-1 row 2 names set_relation");
+        let (rows, tied) = a.trap_rows();
+        assert!(rows >= 51 && tied >= 17, "trap rows tied to a kit name: {tied}/{rows}");
+        assert!(!a.trap_names().any(|n| !n.contains('_')), "no short name such as `gt` is a trap name");
+        assert!(!a.traps_of("set_show_messages").is_empty(), "`set_show_messages 0/1` inside backticks");
+        assert!(!a.traps_of("script_game_event_sell_item").is_empty(), "`script_game_event_*` is a prefix");
     }
 }

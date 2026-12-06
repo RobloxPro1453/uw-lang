@@ -51,4 +51,7 @@ assert(names('a.troop_id').includes('gold'), 'a chain takes the kind of its last
 const hp = words.find((w) => w.subject === 'agent' && w.name === 'hit_points' && w.uses.includes('value'));
 const md = ext.coreMarkdown(hp);
 assert(/can/i.test(md), 'the hover has the kit\'s Turkish note: ' + md);
+const trapped = words.find((w) => w.native === 'agent_set_wielded_item');
+assert(trapped && trapped.traps.length > 0, 'the kit trap about agent_set_wielded_item comes with the word');
+assert(ext.coreMarkdown(trapped).includes('Kit tuzağı'), 'the hover shows the kit trap: ' + ext.coreMarkdown(trapped));
 console.log('core editor help: ok (' + words.length + ' words)');

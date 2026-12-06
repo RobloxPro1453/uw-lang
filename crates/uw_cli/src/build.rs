@@ -124,15 +124,11 @@ pub fn run(opts: Options) -> Result<(), String> {
         Ok(checked) => checked,
         Err(CheckFailure::Message(message)) => return Err(message),
         Err(CheckFailure::Parse(problems)) => {
-            for p in &problems {
-                eprintln!("{}\n", p.diag.render(&p.file));
-            }
+            crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
             return Err("fix the errors above and run `uw build` again".into());
         }
         Err(CheckFailure::Errors(problems)) => {
-            for p in &problems {
-                eprintln!("{}\n", p.diag.render(&p.file));
-            }
+            crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
             return Err(format!(
                 "{} {} found; nothing was built",
                 problems.len(),
@@ -213,7 +209,7 @@ pub fn build_checked_with(
     }
     let problems: Vec<&String> = report.steps.iter().flat_map(|s| &s.problems).collect();
     for line in &problems {
-        eprintln!("kit warning: {line}");
+        eprintln!("{}", crate::anlam::with_trap_notes(format!("kit warning: {line}")));
     }
     let out = work.join("staging").join("out");
     println!("built     {} files in {:.0} s", report.outputs.len(), report.total_seconds);
@@ -378,9 +374,7 @@ pub(crate) fn parse_sources(entries: &[(PathBuf, bool)]) -> Result<Vec<uw_check:
         Ok(sources) => Ok(sources),
         Err(CheckFailure::Message(message)) => Err(message),
         Err(CheckFailure::Parse(problems)) | Err(CheckFailure::Errors(problems)) => {
-            for p in &problems {
-                eprintln!("{}\n", p.diag.render(&p.file));
-            }
+            crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
             Err("fix the errors above and run `uw build` again".into())
         }
     }

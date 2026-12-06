@@ -94,12 +94,18 @@ fn core_words() -> ExitCode {
         let on_object = steps.clone().any(|step| step.args.iter().any(|arg| arg == "{object}"));
         let native = steps.map(|step| step.op.clone()).next().unwrap_or_default();
         let (note, long) = uw_core::lower::kit::op_doc(&native).unwrap_or(("", ""));
+        // The kit's trap notes about the operation (L3k), for the editor hover.
+        let traps: Vec<String> = if native.is_empty() {
+            Vec::new()
+        } else {
+            crate::anlam::get().traps_of(&native).iter().map(|t| format!("{} #{}: {}", t.file, t.number, t.summary)).collect()
+        };
         println!(
             "{}",
             serde_json::json!({
                 "path": prop.path, "subject": subject, "name": name, "params": params, "uses": uses,
                 "unit": prop.unit, "vector": prop.vector, "on_object": on_object, "native": native,
-                "kit": prop.kit, "note": note, "long": long,
+                "kit": prop.kit, "note": note, "long": long, "traps": traps,
             })
         );
     }

@@ -72,14 +72,15 @@ fn check_folder(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Err(CheckFailure::Message(message)) => failed(&message, json),
         Err(CheckFailure::Parse(problems)) | Err(CheckFailure::Errors(problems)) => {
             if json {
+                let mut notes = crate::anlam::TrapNotes::default();
                 for p in &problems {
-                    emit(found(&p.path, &p.file, p));
+                    let mut f = found(&p.path, &p.file, p);
+                    f.help = help_with_notes(&mut notes, &f.message, std::mem::take(&mut f.help));
+                    emit(f);
                 }
                 summary(true, problems.len());
             } else {
-                for p in &problems {
-                    eprintln!("{}\n", p.diag.render(&p.file));
-                }
+                crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
             }
             ExitCode::FAILURE
         }
@@ -106,8 +107,8 @@ fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                 }
                 summary(true, errors.len());
             } else {
-                for error in &errors {
-                    eprintln!("  {error}");
+                for line in crate::anlam::noted(errors.iter().map(|error| format!("  {error}"))) {
+                    eprintln!("{line}");
                 }
             }
             ExitCode::FAILURE
@@ -156,6 +157,7 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         ),
         Err(errors) => (errors, Vec::new()),
     };
+    let mut notes = crate::anlam::TrapNotes::default();
     for (severity, list) in [("error", &errors), ("warning", &warnings)] {
         for problem in list {
             let (file, line, column, end_line, end_column, message) = match &problem.path {
@@ -176,8 +178,9 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                     }
                 }
             };
-            let help = problem.help.clone().unwrap_or_default();
+            let mut help = problem.help.clone().unwrap_or_default();
             if json {
+                help = help_with_notes(&mut notes, &message, help);
                 println!(
                     "{}",
                     serde_json::json!({
@@ -186,9 +189,9 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                     })
                 );
             } else if severity == "error" && problem.path.is_some() {
-                eprintln!("{}\n", crate::anlam::with_trap_notes(problem.render()));
+                eprintln!("{}\n", notes.attach(problem.render()));
             } else {
-                eprintln!("{severity}: {file}:{line}: {message}");
+                eprintln!("{}", notes.attach(format!("{severity}: {file}:{line}: {message}")));
             }
         }
     }
@@ -198,6 +201,19 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         println!("ok: no errors");
     }
     if errors.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// `help` with the kit's trap notes for `message` and `help` added as lines: the editor shows `help`
+/// under the squiggle (`uw check --json`).
+fn help_with_notes(notes: &mut crate::anlam::TrapNotes, message: &str, mut help: String) -> String {
+    let noted = notes.attach(format!("{message}\n{help}"));
+    for note in noted.lines().filter_map(|l| l.trim().strip_prefix("= note: ")) {
+        if !help.is_empty() {
+            help.push('\n');
+        }
+        help.push_str(note);
+    }
+    help
 }
 
 fn emit(p: Found) {
