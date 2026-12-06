@@ -61,6 +61,8 @@ fn fake_kit(root: &Path) {
     for module in ["module_troops", "module_dialogs", "module_simple_triggers"] {
         std::fs::write(kit.join(format!("{module}.py")), "# native\n").expect("kit module");
     }
+    // The build only needs a path that exists to get as far as the overlay; the kit step then fails.
+    std::fs::write(root.join("python.exe"), "").expect("fake python");
 }
 
 fn uw(cwd: &Path, atlas: &Path, args: &[&str]) -> (bool, String) {
@@ -68,6 +70,7 @@ fn uw(cwd: &Path, atlas: &Path, args: &[&str]) -> (bool, String) {
         .args(args)
         .current_dir(cwd)
         .env("UW_ATLAS", atlas)
+        .env("UW_PYTHON", cwd.join("python.exe"))
         .output()
         .expect("uw runs");
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
