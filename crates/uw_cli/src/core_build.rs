@@ -1185,7 +1185,27 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         None => crate::embedded_meta::load_builtin_schemas()?,
     };
     let checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
-    build::build_checked(&dir, &checked, opts)?;
+    // E8: the Native entries the mod changes are fingerprinted by the kit and checked against `native.lock`
+    // after the kit ran and before anything is installed.
+    let entries = crate::native_guard::locked_entries(&lowered, &atlas);
+    let relock = opts.relock.clone();
+    let project = dir.clone();
+    build::build_checked_with(&dir, &checked, opts, &mut |work, staging, python| {
+        let current = crate::native_guard::take_fingerprints(work, staging, python, &entries)?;
+        let applied = crate::native_guard::apply(&project, work, &current, &relock)?;
+        for path in &applied.relocked {
+            println!("relocked  {path} (native.lock now holds the kit's new version)");
+        }
+        if applied.wrote {
+            println!(
+                "wrote     {} ({} Native entr{} the mod changes; commit it)",
+                crate::native_guard::NATIVE_LOCK_FILE,
+                current.len(),
+                if current.len() == 1 { "y" } else { "ies" }
+            );
+        }
+        Ok(())
+    })?;
     // Only a finished build replaces the source map: `uw log` must read the map of the mod the game runs.
     let map_path = sourcemap_path(&dir, &name);
     if let Some(parent) = map_path.parent() {

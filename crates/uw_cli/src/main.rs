@@ -17,6 +17,7 @@ mod graph;
 mod graph_export;
 mod impact;
 mod log;
+mod native_guard;
 mod model;
 mod new;
 mod build_project;
@@ -46,6 +47,8 @@ const USAGE: &str = "usage:
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
       --debug: in game every menu prints its id, so you see what to override
+      --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
+      after looking at the change, accept the kit's new version
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)
@@ -325,6 +328,7 @@ fn cmd_build(args: &[String]) -> ExitCode {
         install: true,
         debug: false,
         relock_native: false,
+        relock: Vec::new(),
     };
     let mut dir = None;
     let mut it = args.iter();
@@ -339,6 +343,13 @@ fn cmd_build(args: &[String]) -> ExitCode {
                 opts.relock_native = true;
                 Ok(())
             }
+            "--relock" => match it.next() {
+                Some(path) => {
+                    opts.relock.push(path.clone());
+                    Ok(())
+                }
+                None => Err("--relock needs <table>.<id> (e.g. scripts.game_start) or `all`".to_owned()),
+            },
             "--no-install" => {
                 opts.install = false;
                 Ok(())
