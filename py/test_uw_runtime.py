@@ -209,5 +209,53 @@ class Dialogs(unittest.TestCase):
         self.assertRaises(uw.UwRuntimeError, uw.insert_before_state, self.dialogs, "uw_none_0", [[]])
 
 
+# Operation numbers from the kit's header_operations.py (set_trigger_result 2075, set_result_string 60,
+# assign 2133, str_store_string 2320).
+CODES = {"set_trigger_result": 2075, "set_result_string": 60, "assign": 2133, "str_store_string": 2320}
+
+
+class Fingerprints(unittest.TestCase):
+    def setUp(self):
+        self.lst = [
+            ("game_get_troop_wage", [(2075, 0), (60, "str_x")]),
+            ("other", []),
+        ]
+
+    def test_same_entry_same_hash(self):
+        a = ("alpha", 0, [(1, "script_x")], [(0, 0, 0, [], [])])
+        b = ("alpha", 0, [(1, "script_x")], [(0, 0, 0, [], [])])
+        self.assertEqual(uw.fingerprint(a), uw.fingerprint(b))
+        self.assertEqual(len(uw.fingerprint(a)), 40)
+
+    def test_field_change_new_hash(self):
+        a = ("alpha", 0, [(1, "script_x")])
+        self.assertNotEqual(uw.fingerprint(a), uw.fingerprint(("alpha", 1, [(1, "script_x")])))
+        self.assertNotEqual(uw.fingerprint(a), uw.fingerprint(("alpha", 0, [(1, "script_y")])))
+        # A tuple and a list with the same items are different kit data.
+        self.assertNotEqual(uw.fingerprint(a), uw.fingerprint(["alpha", 0, [(1, "script_x")]]))
+
+    def test_expect_passes_and_names_the_origin_on_change(self):
+        h = uw.fingerprint(self.lst[1])
+        self.assertEqual(uw.expect(self.lst, "other", h, "features/a.uw:3", KEY), 1)
+        try:
+            uw.expect(self.lst, "game_get_troop_wage", h, "features/a.uw:7", KEY)
+        except uw.UwRuntimeError as e:
+            self.assertIn("features/a.uw:7", str(e))
+            self.assertIn("game_get_troop_wage", str(e))
+        else:
+            self.fail("a changed fingerprint must stop the build")
+
+    def test_expect_still_finds_like_find(self):
+        self.assertRaises(uw.UwRuntimeError, uw.expect, self.lst, "gamma", "0" * 40, "x.uw:1", KEY)
+
+    def test_results_to_pool(self):
+        body = [(1, "x"), (2075, ":wage"), (60, "str_wage"), (2075, 0)]
+        out = uw.results_to_pool(body, "reg0", "s0", CODES)
+        self.assertEqual(out, [(1, "x"), (2133, "reg0", ":wage"), (2320, "s0", "str_wage"), (2133, "reg0", 0)])
+        self.assertIsInstance(out, list)
+        self.assertEqual(body[1], (2075, ":wage"), "input block was mutated")
+        self.assertIsInstance(uw.results_to_pool(tuple(body), 0, 0, CODES), tuple)
+
+
 if __name__ == "__main__":
     unittest.main()

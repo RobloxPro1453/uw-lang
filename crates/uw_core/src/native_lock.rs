@@ -1,0 +1,396 @@
+//! `native.lock`: the fingerprint of every Native entry a mod changes (`override`, `native()`), kept between builds (K7).
+//!
+//! A fingerprint is `sha1(repr(entry))`, taken by the kit's own Python (`uw_runtime.fingerprint`). The mod was written
+//! against that exact entry; when the kit's entry changes under it, the build stops and lists what changed instead of
+//! patching a record it no longer knows (`uw_runtime.expect`). The owner looks at the change and accepts it with
+//! `--relock <table>.<id>`, one entry at a time.
+//!
+//! Like `slots.lock` the file only grows: an entry the mod no longer changes keeps its line, marked `unused = true`, so
+//! taking the change back later checks against the same fingerprint. The file is plain TOML, one table per kit table,
+//! sorted, so it diffs cleanly:
+//!
+//! ```toml
+//! [scripts]
+//! game_get_troop_wage = "2f1c…"
+//! game_start = { fingerprint = "9ab0…", unused = true }
+//! ```
+
+use std::collections::BTreeMap;
+
+/// One locked Native entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Locked {
+    /// sha1 hex of `repr(entry)`.
+    pub fingerprint: String,
+    /// The mod no longer changes this entry (its line stays: the lock only grows).
+    pub unused: bool,
+}
+
+/// A locked entry whose Native record has a new fingerprint now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub table: String,
+    pub id: String,
+    /// What `native.lock` holds.
+    pub locked: String,
+    /// What the kit gives now.
+    pub found: String,
+}
+
+impl Changed {
+    /// `<table>.<id>`, the path `--relock` takes.
+    pub fn path(&self) -> String {
+        format!("{}.{}", self.table, self.id)
+    }
+}
+
+/// The fingerprints locked so far, per kit table and entry id.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NativeLock {
+    tables: BTreeMap<String, BTreeMap<String, Locked>>,
+}
+
+impl NativeLock {
+    /// An empty lock (a mod that has never changed a Native entry).
+    pub fn new() -> NativeLock {
+        NativeLock::default()
+    }
+
+    /// Reads `native.lock` text: per table, `id = "<sha1>"` or `id = { fingerprint = "<sha1>", unused = true }`.
+    pub fn parse(text: &str) -> Result<NativeLock, String> {
+        let table: toml::Table = text.parse().map_err(|e| format!("native.lock: {e}"))?;
+        let mut lock = NativeLock::new();
+        for (name, entries) in table {
+            let toml::Value::Table(entries) = entries else {
+                return Err(format!(
+                    "native.lock: `{name}` must be a table of `id = \"<fingerprint>\"` lines"
+                ));
+            };
+            for (id, value) in entries {
+                let locked = match &value {
+                    toml::Value::String(fp) => Locked {
+                        fingerprint: fp.clone(),
+                        unused: false,
+                    },
+                    toml::Value::Table(t) => {
+                        let Some(fp) = t.get("fingerprint").and_then(toml::Value::as_str) else {
+                            return Err(format!(
+                                "native.lock: `{name}.{id}` has no `fingerprint = \"…\"`"
+                            ));
+                        };
+                        let unused = match t.get("unused") {
+                            None => false,
+                            Some(v) => v.as_bool().ok_or_else(|| {
+                                format!("native.lock: `{name}.{id}` `unused` must be true or false")
+                            })?,
+                        };
+                        if let Some(other) =
+                            t.keys().find(|k| *k != "fingerprint" && *k != "unused")
+                        {
+                            return Err(format!(
+                                "native.lock: `{name}.{id}` has an unknown key `{other}`"
+                            ));
+                        }
+                        Locked {
+                            fingerprint: fp.to_owned(),
+                            unused,
+                        }
+                    }
+                    _ => {
+                        return Err(format!(
+                            "native.lock: `{name}.{id}` must be a fingerprint in quotes"
+                        ))
+                    }
+                };
+                if !is_sha1(&locked.fingerprint) {
+                    return Err(format!(
+                        "native.lock: `{name}.{id}` is not a sha1 fingerprint (40 hex digits)"
+                    ));
+                }
+                lock.tables
+                    .entry(name.clone())
+                    .or_default()
+                    .insert(id, locked);
+            }
+        }
+        Ok(lock)
+    }
+
+    /// The text to write back: a header, then one sorted table per kit table.
+    pub fn to_text(&self) -> String {
+        let mut out = String::from(
+            "# GENERATED by uw: the fingerprint of every Native entry this mod changes. Commit this file.\n\
+             # When the kit's entry changes the build stops; look at the change, then accept it with\n\
+             # `uw build --relock <table>.<id>`. An entry the mod no longer changes keeps its line (unused).\n",
+        );
+        for (table, entries) in &self.tables {
+            out.push_str(&format!("\n[{}]\n", key(table)));
+            for (id, locked) in entries {
+                if locked.unused {
+                    out.push_str(&format!(
+                        "{} = {{ fingerprint = \"{}\", unused = true }}\n",
+                        key(id),
+                        locked.fingerprint
+                    ));
+                } else {
+                    out.push_str(&format!("{} = \"{}\"\n", key(id), locked.fingerprint));
+                }
+            }
+        }
+        out
+    }
+
+    /// The locked entry `table.id`, if the mod ever changed it.
+    pub fn get(&self, table: &str, id: &str) -> Option<&Locked> {
+        self.tables.get(table).and_then(|entries| entries.get(id))
+    }
+
+    /// Every `(table, id, locked)`, sorted by table then id.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str, &Locked)> {
+        self.tables.iter().flat_map(|(table, entries)| {
+            entries
+                .iter()
+                .map(move |(id, l)| (table.as_str(), id.as_str(), l))
+        })
+    }
+
+    /// The entries whose kit fingerprint (`current`: `(table, id, fingerprint)` of every entry this build changes)
+    /// differs from the locked one. An entry not yet in the lock is not a change: [`NativeLock::grow`] adds it.
+    pub fn changed<'a, I>(&self, current: I) -> Vec<Changed>
+    where
+        I: IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+    {
+        let mut out: Vec<Changed> = current
+            .into_iter()
+            .filter_map(|(table, id, found)| {
+                let locked = self.get(table, id)?;
+                (locked.fingerprint != found).then(|| Changed {
+                    table: table.to_owned(),
+                    id: id.to_owned(),
+                    locked: locked.fingerprint.clone(),
+                    found: found.to_owned(),
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| (&a.table, &a.id).cmp(&(&b.table, &b.id)));
+        out.dedup();
+        out
+    }
+
+    /// [`NativeLock::changed`] as a build error: one line per changed entry and the `--relock` line that accepts it.
+    pub fn check<'a, I>(&self, current: I) -> Result<(), String>
+    where
+        I: IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+    {
+        let changed = self.changed(current);
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let mut msg = format!(
+            "native.lock: {} Native entr{} changed in the kit since the mod was written against {}:",
+            changed.len(),
+            if changed.len() == 1 { "y" } else { "ies" },
+            if changed.len() == 1 { "it" } else { "them" }
+        );
+        for c in &changed {
+            msg.push_str(&format!(
+                "\n  {} (locked {}, kit now {})",
+                c.path(),
+                short(&c.locked),
+                short(&c.found)
+            ));
+        }
+        for c in &changed {
+            msg.push_str(&format!(
+                "\nhelp: look at the change, then accept it: uw build --relock {}",
+                c.path()
+            ));
+        }
+        Err(msg)
+    }
+
+    /// The lock after a build that changes the entries `current`: a new entry is added with its fingerprint, an
+    /// entry used again loses `unused`, an entry no longer used gets `unused = true`. Nothing is ever removed and a
+    /// locked fingerprint is never overwritten here (that is [`NativeLock::relock`]); returns the entries added.
+    pub fn grow<'a, I>(&mut self, current: I) -> Vec<String>
+    where
+        I: IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+    {
+        let mut used: BTreeMap<(String, String), String> = BTreeMap::new();
+        for (table, id, fp) in current {
+            used.insert((table.to_owned(), id.to_owned()), fp.to_owned());
+        }
+        for entries in self.tables.values_mut() {
+            for locked in entries.values_mut() {
+                locked.unused = true;
+            }
+        }
+        let mut added = Vec::new();
+        for ((table, id), fp) in used {
+            let entries = self.tables.entry(table.clone()).or_default();
+            match entries.get_mut(&id) {
+                Some(locked) => locked.unused = false,
+                None => {
+                    entries.insert(
+                        id.clone(),
+                        Locked {
+                            fingerprint: fp,
+                            unused: false,
+                        },
+                    );
+                    added.push(format!("{table}.{id}"));
+                }
+            }
+        }
+        added
+    }
+
+    /// Accepts the kit's new fingerprint of `path` (`<table>.<id>`; the table part is up to the first dot, so an id
+    /// may hold dots). The entry must already be locked: relocking is accepting a change, not adding an entry.
+    pub fn relock(&mut self, path: &str, fingerprint: &str) -> Result<(), String> {
+        let Some((table, id)) = path.split_once('.') else {
+            return Err(format!(
+                "--relock {path}: write <table>.<id>, e.g. scripts.game_start"
+            ));
+        };
+        if !is_sha1(fingerprint) {
+            return Err(format!(
+                "--relock {path}: `{fingerprint}` is not a sha1 fingerprint"
+            ));
+        }
+        let Some(locked) = self.tables.get_mut(table).and_then(|e| e.get_mut(id)) else {
+            return Err(format!("--relock {path}: native.lock has no such entry"));
+        };
+        locked.fingerprint = fingerprint.to_owned();
+        Ok(())
+    }
+}
+
+fn is_sha1(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The first 10 hex digits, enough to tell two fingerprints apart in a message.
+fn short(fp: &str) -> &str {
+    fp.get(..10).unwrap_or(fp)
+}
+
+/// A TOML key: bare when it can be, quoted otherwise (`"start[2]"`).
+fn key(k: &str) -> String {
+    if !k.is_empty()
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        k.to_owned()
+    } else {
+        toml::Value::from(k).to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const C: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn text_round_trips_sorted_with_quoted_ids() {
+        let mut lock = NativeLock::new();
+        lock.grow([
+            ("scripts", "game_start", A),
+            ("dialogs", "start[2]", B),
+            ("scripts", "game_get_troop_wage", C),
+        ]);
+        lock.grow([("scripts", "game_start", A)]);
+        let text = lock.to_text();
+        assert!(
+            text.find("[dialogs]").unwrap() < text.find("[scripts]").unwrap(),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"start[2]\" = { fingerprint = \"bbbb"),
+            "{text}"
+        );
+        assert!(text.contains(&format!("game_start = \"{A}\"\n")), "{text}");
+        assert_eq!(NativeLock::parse(&text).unwrap(), lock);
+    }
+
+    #[test]
+    fn only_grows_and_marks_unused() {
+        let mut lock = NativeLock::new();
+        assert_eq!(
+            lock.grow([("scripts", "a", A), ("menus", "camp", B)]),
+            ["menus.camp", "scripts.a"]
+        );
+        assert!(lock.grow([("scripts", "a", A)]).is_empty());
+        let camp = lock
+            .get("menus", "camp")
+            .expect("an unused entry keeps its line");
+        assert!(camp.unused);
+        assert_eq!(camp.fingerprint, B);
+        assert!(!lock.get("scripts", "a").unwrap().unused);
+        // Used again: same line, `unused` gone; grow never overwrites a locked fingerprint.
+        lock.grow([("menus", "camp", C)]);
+        let camp = lock.get("menus", "camp").unwrap();
+        assert!(!camp.unused);
+        assert_eq!(camp.fingerprint, B);
+        assert_eq!(lock.entries().count(), 2);
+    }
+
+    #[test]
+    fn check_lists_changed_entries_with_relock_hint() {
+        let mut lock = NativeLock::new();
+        lock.grow([("scripts", "game_start", A), ("menus", "camp", B)]);
+        assert!(lock
+            .check([
+                ("scripts", "game_start", A),
+                ("menus", "camp", B),
+                ("scripts", "new_one", C)
+            ])
+            .is_ok());
+        let changed = lock.changed([("scripts", "game_start", C), ("menus", "camp", B)]);
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].path(), "scripts.game_start");
+        let err = lock
+            .check([("scripts", "game_start", C), ("menus", "camp", A)])
+            .unwrap_err();
+        assert!(err.contains("2 Native entries changed"), "{err}");
+        assert!(
+            err.contains("menus.camp") && err.contains("scripts.game_start"),
+            "{err}"
+        );
+        assert!(err.contains("--relock scripts.game_start"), "{err}");
+        assert!(err.contains("--relock menus.camp"), "{err}");
+    }
+
+    #[test]
+    fn relock_accepts_a_change_only_for_locked_entries() {
+        let mut lock = NativeLock::new();
+        lock.grow([("dialogs", "start.x[1]", A)]);
+        lock.relock("dialogs.start.x[1]", C).unwrap();
+        assert_eq!(lock.get("dialogs", "start.x[1]").unwrap().fingerprint, C);
+        assert!(lock.check([("dialogs", "start.x[1]", C)]).is_ok());
+        assert!(lock.relock("dialogs.other", C).is_err());
+        assert!(lock.relock("nodot", C).is_err());
+        assert!(lock.relock("dialogs.start.x[1]", "xyz").is_err());
+    }
+
+    #[test]
+    fn bad_text_is_refused() {
+        assert!(NativeLock::parse("a = 1\n").is_err());
+        assert!(NativeLock::parse("[scripts]\na = 3\n").is_err());
+        assert!(NativeLock::parse("[scripts]\na = \"short\"\n").is_err());
+        assert!(NativeLock::parse(&format!(
+            "[scripts]\na = {{ fingerprint = \"{A}\", unused = 1 }}\n"
+        ))
+        .is_err());
+        assert!(NativeLock::parse(&format!(
+            "[scripts]\na = {{ fingerprint = \"{A}\", other = true }}\n"
+        ))
+        .is_err());
+        assert!(NativeLock::parse(&format!("[scripts]\na = {{ unused = true }}\n")).is_err());
+        assert_eq!(NativeLock::parse("").unwrap(), NativeLock::new());
+    }
+}
