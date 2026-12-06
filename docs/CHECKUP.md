@@ -26,6 +26,13 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 4. **"Resume travelling."** yerine **"UW override: break camp and ride on."** yazmalı; ona basınca yolculuk sürmeli ve **"UW override: Native's resume ran (after Native)"** yazısı çıkmalı.
 - **Sonuç:**
 
+## Override metin cevabı ve uw log notu denemesi (2026-12-06, oyunda henüz denenmedi)
+
+1. **Override metin cevabı denemesi:** `override_probe` kurulu. Launcher'da `override_probe`'u seç, yeni oyun aç, **I** tuşuyla envanteri aç. Altınını **"N UW denars"** diye görmelisin. Tüccarda 100'den ucuz bir eşyanın fiyatı hâlâ **"N denars"** yazmalı.
+- **Sonuç:**
+2. **`uw log` tuzak notu denemesi:** Bir oyun oturumundan sonra `uw log` çalıştır. SCRIPT ERROR satırlarının altında **"kit trap"** notu çıkıyor mu, işlem adı doğru mu bak (opcode çözümü gerçek günlükte henüz doğrulanmadı).
+- **Sonuç:**
+
 ## D — `wait` ilk deneme (2026-12-06, oyunda henüz denenmedi)
 
 Küçük bir deneme modu: `fn sahne() { display_message("1"); wait 3 seconds; display_message("2"); wait 1 day; display_message("3") }` ve bir tuşla `start sahne()`.

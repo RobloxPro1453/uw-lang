@@ -187,8 +187,11 @@ what you write, else from the kit's comment on the hook, else from the name itse
 - `override script.x(a) { before; native(); after }` keeps Native's body where `native()` stands and runs your code
   around it. `native()` comes once; several wraps nest in import order.
 - `override script.game_<hook>(a, b) -> number { … return v }` gives the hook's answer (`set_trigger_result`, also
-  written to `reg0` because Native's own scripts read it there). Only hooks that answer with `set_trigger_result`
-  take this so far; overriding menus, dialog lines and records is next (ROADMAP E11).
+  written to `reg0` because Native's own scripts read it there). `-> text` answers text hooks (channel `s0` or
+  `result_string`, from the kit's comment); a wrong kind is an error that says which to write. An untyped number
+  parameter of an override is read at x1000 scale, like UW numbers.
+- `override script.x(a) when c { … }` runs your body when `c` holds and Native's otherwise (works with `-> T`;
+  not together with `native()`).
 
 ```uw
 // Every soldier costs 1 denar a week, heroes nothing (tested in game: examples/probes/override_probe)
@@ -206,11 +209,11 @@ override script.game_get_troop_wage(troop, party) -> number {
 - `override menu.<name>.<option> ("new text")? (when c)? { … }` changes one option; `when false` hides it.
 - `override dialog.<state>[n] …` changes dialog line `n` of a state (Native's lines count from 0).
 - `override <kind>.<name> { field = value }` changes fields of one record (item, troop, party, ...).
-- Not yet: `when <cond>` on scripts, copy form, `name#n`, trigger overrides (ROADMAP E11k). Probe: `examples/probes/override_menu_probe`.
+- `override menu.<name> when c {…}` is conditional too. Not yet: option/dialog "Native or new" by condition, `name#n`, trigger overrides (ROADMAP E11k). Probe: `examples/probes/override_menu_probe`.
 
 **`native.lock`** (next to `slots.lock`; commit it) records a fingerprint of every Native script you override or wrap.
 If the kit changes, `uw build` stops before installing anything; after you have looked at the change run
-`uw build --relock <table>.<id>` (or `--relock all`). Only scripts are locked so far.
+`uw build --relock <table>.<id>` (or `--relock all`). Overridden scripts, whole-record overrides and menus whose opening block you replace are locked; menu text, option edits, `native()` wraps and dialog lines are not.
 
 ## 4. Command-line tool
 

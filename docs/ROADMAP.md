@@ -567,7 +567,8 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
 - [x] **E7.1** (2026-12-06) `Lowered.overrides`/`script_prepends` → `Patch` (`ReplaceBody`, yeni `Action::Prepend`), yama sırası önce değiştir sonra sar/ekle; D4b hatası betikler için kalktı. Test: `kit_identity`, `overrides.rs`.
 - [x] **E8.1** (2026-12-06) `crates/uw_core/src/native_lock.rs` oku/yaz/yalnız büyü/`unused`/`changed`/`check`/`relock` (derlemeye bağlama + `--relock` bayrağı E8'de kaldı). Test: `native_lock.rs` birim testleri.
 - [x] **E10.1** (2026-12-06) `on game.X` dönüşsüz dinleyici: 49 kit kancası (`hooks.toml`) + motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, `rgl_log.txt` kanıtı) yeni betik; dinleyici başına `try` bloğu, `reg0` saklama. Oyunda kanıtlı (C tuşu, ok atma). Test: `crates/uw_core/tests/game_hooks.rs`.
-- [x] **E10.2** (2026-12-06) `override script.game_X(p) -> number { return v }`: `set_trigger_result` + `reg0`'a aynı tam sayı (Native toplam ücret `reg0` okur), parametre türü kitin yorumundan (`Hook::param_kind`). Oyunda kanıtlı (asker ücreti). Kalan: `s0`/`result_string`/yalnız-`reg0` kanalları. Test: `overrides.rs`.
+- [x] **E10.2** (2026-12-06) `override script.game_X(p) -> number { return v }`: `set_trigger_result` + `reg0`'a aynı tam sayı (Native toplam ücret `reg0` okur), parametre türü kitin yorumundan (`Hook::param_kind`). Oyunda kanıtlı (asker ücreti). Test: `overrides.rs`.
+- [x] **E10.3** (2026-12-06) `-> text` (kanal kitin yorumundan: `s0` ya da `result_string`; not kancalarında `set_trigger_result 1`), yalnız `reg0` bekleyen kancada `-> number`; yanlış türde "-> text yaz" hatası. **Davranış:** override'ın türsüz sayı parametresi ×1000 ölçekte okunur. Kalan: `item_extra_text` rengini UW'den seçme. Test: `overrides.rs`.
 - [x] **E12.1** (2026-12-06) Krallık aralığı araştırması `docs/bilgi/krallik-araligi.md` (öneri c: bekçinin önüne ekle, zincir sabitleri derleyici hesaplar). Oyun deneyi ve kod E12'de kaldı.
 - [ ] **E1** `kit-meta/hardwired.toml` genişler: menü 1 `start_phase_2`, `process_dialogs.py:68`'in 15 durumu, animasyonlar (`fill = "kit"`);
   `kit-meta/records/*.toml` `default` sütunu (U6). Test: `crates/uw_decomp/tests/hardwired_t122.rs` (kit ID dosyasıyla konum eşit) +
@@ -588,13 +589,15 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
   kalkar, `NativeEdit` → `Patch` (`replace_field/replace_body/prepend_ops/append_ops/change_option/insert_before_state` + `expect`).
   Test: `examples/*` kit derlemesi, dokunulmayan çıktılar `native.baseline.json` ile bayt-aynı; iki derleme bayt aynı (U14).
 - [x] **E8.2** (2026-12-06) `uw_cli/src/native_guard.rs`: override/sarılan kit betiklerinin parmak izi `native.lock`'a kilitlenir, kit değişirse derleme hiçbir şey kurmadan durur; `uw build --relock <tablo>.<id>` / `--relock all`. Test: `native_guard.rs` + `uw_cli/tests/native_lock.rs`.
-- [ ] **E8k Kalan:** menü/diyalog/kayıt girdilerinin kilitlenmesi (şimdi yalnız betikler); kayıp lock + önceki derleme = hata (oyunda/E-3 sınavıyla doğrulanacak).
+- [x] **E8k** (2026-12-06) `native.lock` betik + bütün-kayıt override'ı (ref_tag'li her tablo; tekrar eden ad `ad#n`) + açılış bloğu değişen menüleri kilitler. Kilitlenmeyen: menü metni, seçenek düzenlemesi, `native()` sarması, diyalog satırları.
+- [ ] **E8k Kalan:** seçenek/diyalog kilidi; kayıp lock + önceki derleme = hata (oyunda/E-3 sınavıyla doğrulanacak).
 - [ ] **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
 - [ ] **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
   (`base: empty` kitle derleme); W2 uyarısı; Deney 5 (kanal) satırı CHECKUP'a. Test: her kanca için golden (`game_get_troop_wage` demet/kanal çeşitlerinden
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.
 - [x] **E11.1** (2026-12-06) `override menu.<ad> ("metin")? {…}`, `override menu.<ad>.<seçenek> ("metin")? (when k)? {…}` (`when false` gizler), `override dialog.<durum>[n] …` (Native satırları 0'dan), `override <tür>.<ad> { alanlar }`; adlar atlastan doğrulanır ("did you mean"). Oyunda: menü probu CHECKUP'ta; diyalog oyunda denenmedi. Test: `crates/uw_core/tests/overrides.rs`.
-- [ ] **E11k Kalan:** betiklerde `when <koşul>`, seçenek/diyalog kopya biçimi, `ad#n`, tetik ezme (basit tetik, görev şablonu tetiği), `uw_cli/tests/override_tables.rs` kapsam testi (27 tablo, tablo başına bir ezme + bir `when false`), diyalog oyun denemesi.
+- [x] **E11k.1** (2026-12-06) `override script.x when c { … }` (koşul tutarsa yeni gövde, tutmazsa Native; `-> T` ile de), `override menu.x when c {…}`; `when`+`native()` birlikte hata, `cf_` betikleri hata.
+- [ ] **E11k Kalan:** seçenek/diyalogda koşula göre Native-ya-da-yeni biçimi, `ad#n` override, `ad#n`, tetik ezme (basit tetik, görev şablonu tetiği), `uw_cli/tests/override_tables.rs` kapsam testi (27 tablo, tablo başına bir ezme + bir `when false`), diyalog oyun denemesi.
 - [ ] **E12** **Krallık araştırması (eski E4)** + `const` aralık kümeleri: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
   (`module_scripts.py`) kurulumunu `docs/bilgi/krallik-araligi.md` belgesine; aralığa üye ekleme yolu üç aday arasında `uw_kitrun` + oyun deneyiyle seçilir
   (a: `_end` kaydırma, b: sarma ile yeni gizli liste, c: yalnız sona ekleyip `kingdoms` kümesini ardışık yapma). Sonuç yazılıp kod: `before <kit_end>` yerleştirme + `x in kingdoms`
@@ -997,6 +1000,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 **Adımlar** (kaba: 5–6 oturum).
 - L1 `crates/uw_lsp`: `initialize`, `publishDiagnostics` (`uw check --json` yolu), kaydedince. Test: `crates/uw_lsp/tests/diag.rs` (hatalı dosya → beklenen aralık).
 - L2 Tamamlama + hover: `town_6` → "Praven", diyalog satırı adı, `player.` yönleri, `kit-meta/aciklama` metni. Test: `tests/complete.rs` altın JSON.
+- [x] **L3k** (2026-12-06) kit tuzak notu bütün hata yollarında (`build`, `check`, `log` opcode→işlem adı, VS Code hover "Kit tuzağı"); 51 tuzaktan 17'si bir ada bağlı.
 - L3 Tanıma git + "kit işleminin UW adı ne?" (`uw explain <ad>` kitin anlam ve tuzak notlarını gösterir: `crates/uw_cli/src/anlam.rs`, 2026-12-06; çekirdeğe bağla; kalan: **L3k** tuzak notu `build.rs`/`build_project.rs`/`log.rs` hata yollarına yayılır, `uw_diag` ile ortaklaşır). Test: `uw_cli` altın.
 - L4 `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
 - L5 `uw why` (L-K2) + `uw tried/tries` (L-K3). Test: `crates/uw_cli/tests/why.rs`, `tests/tries.rs` (CHECKUP kopyasında; asıl dosyaya yazma testi `tempdir`).

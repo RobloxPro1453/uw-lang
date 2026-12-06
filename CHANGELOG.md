@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Kit trap notes on every error path (L3k):** `uw build` (old/core/record projects), `uw check` (text and `--json` help), `uw log` (SCRIPT ERROR opcode shown as the operation name from `kit-meta/easy/ops.json`) and the VS Code core hover ("Kit tuzağı" line) show the matching trap note.
+- **`override` answers text and may be conditional:** `override script.game_X(p) -> text { return "…" }` (channel from the kit's comment: `s0` or `result_string`), `-> number` on `reg0`-only hooks; `override script.x when c { … }` (new body if `c` holds, Native's otherwise), `override menu.x when c {…}`. **Behaviour change:** an untyped number parameter of an override is now read at x1000 scale (before, `amount >= 100` really compared against 100.000).
+- **`native.lock` covers more:** whole-record overrides (every table with a ref_tag; repeated names as `name#n`) and menus whose opening block you replace are locked too. Not locked: menu text, option edits, `native()` wraps, dialog lines.
 - **`uw explain <name>` shows the kit's meaning and trap notes** (`kit-meta/anlam/`, built into `uw`); `uw build` / `uw check` errors add the matching trap line as `note: kit trap`.
 - **`override` for menus, menu options, dialog lines and records:** `override menu.<name> ("text")? {…}`, `override menu.<name>.<option> ("text")? (when c)? {…}` (`when false` hides it), `override dialog.<state>[n] …` (Native's lines count from 0), `override <kind>.<name> { fields }`. Names are checked against the atlas ("did you mean"). Probe mod: `examples/probes/override_menu_probe`.
 - **`native.lock` is part of `uw build`:** the fingerprints of the Native scripts you override or wrap are locked; if the kit changes, the build stops before installing anything. `uw build --relock <table>.<id>` (or `--relock all`) accepts the change. Commit `native.lock`.

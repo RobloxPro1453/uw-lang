@@ -113,3 +113,5 @@ Found by eight DeepSeek writers and the merge; each is a Q (root-cause council) 
   `bg2.dds`, `warrider_logo.dds` (a module overrides one by shipping the same name in its own `Textures/`, not yet tried);
   the main menu's button texts are `languages/<lang>/ui.csv` keys (`ui_start_a_new_game`); `module.ini` holds switches
   such as `has_tutorial`. Hiding or moving a main-menu button: no kit or `module.ini` way found yet (engine screen).
+- [E10 2026-12-06] Before E10, an `override` read an untyped number parameter as a raw engine integer while UW numbers are x1000 fixed point, so `amount >= 100` really compared with 100.000. Fixed: the parameter is now scaled (`val_mul`) on read; typed object parameters are unchanged. Found while building `override_probe` (not yet seen in game).
+- [E8 2026-12-06] Native fingerprints (`sha1(repr(entry))` in the kit's Python 2.7) are stable between runs, so `native.lock` does not flap on rebuilds.

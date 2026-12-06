@@ -267,19 +267,22 @@ yorumundan ya da adından gelir: `(troop, party)`):
 - `override script.x(a) { önce; native(); sonra }` → Native'in kendi kodu yerinde çalışır, öncesine ve sonrasına
   eklenir. `native()` bir kez yazılır; birden çok sarma `import` sırasıyla iç içe geçer.
 - `override script.game_<kanca>(a, b) -> number { … return v }` → kancanın cevabını sen verirsin
-  (`set_trigger_result`; Native'in kendi betikleri cevabı `reg0`'dan okuduğu için oraya da yazılır). Bugün yalnız
-  `set_trigger_result` ile cevap veren kancalarda.
+  (`set_trigger_result`; Native'in kendi betikleri cevabı `reg0`'dan okuduğu için oraya da yazılır). Yazı cevaplı
+  kancada `-> text` (kanal `s0` ya da `result_string`, kitin yorumundan); yanlış tür hatası hangisini yazacağını söyler.
+  Türsüz sayı parametresi ×1000 ölçekte okunur (UW sayıları gibi).
+- `override script.x(a) when k { … }` → koşul tutarsa senin gövden, tutmazsa Native'inki (`-> T` ile de olur;
+  `native()` ile birlikte yazılamaz).
 
 Menü, seçenek, diyalog satırı ve kayıt için de aynı kelime (adlar atlastan doğrulanır):
 - `override menu.<ad> ("yeni metin")? { … }` → Native menüsü açıldıktan sonra senin kodun çalışır, başlık değişebilir.
 - `override menu.<ad>.<seçenek> ("yeni metin")? (when k)? { … }` → tek seçeneği değiştirir; `when false` gizler.
 - `override dialog.<durum>[n] …` → durumun n. satırı (Native satırları 0'dan sayılır).
 - `override <tür>.<ad> { alan = değer }` → tek kaydın alanlarını değiştirir.
-- Henüz yok: betiklerde `when <koşul>`, kopya biçimi, `ad#n`, tetik ezme (ROADMAP E11k). Deneme modu: `examples/probes/override_menu_probe`.
+- `override menu.<ad> when k {…}` de koşullu. Henüz yok: seçenek/diyalogda koşula göre "Native ya da yeni", `ad#n`, tetik ezme (ROADMAP E11k). Deneme modu: `examples/probes/override_menu_probe`.
 
 `native.lock` (`slots.lock`'un yanında; commit'le): ezdiğin/sardığın Native betiklerinin parmak izini tutar. Kit
 değişirse `uw build` hiçbir şey kurmadan durur; değişikliğe baktıktan sonra `uw build --relock <tablo>.<id>` (ya da
-`--relock all`). Şimdilik yalnız betikler kilitlenir.
+`--relock all`). Ezilen betikler, bütün-kayıt ezmeleri ve açılış bloğunu değiştirdiğin menüler kilitlenir; menü metni, seçenek düzenlemesi, `native()` sarması ve diyalog satırları kilitlenmez.
 
 ```uw
 // Her asker haftada 1 dinar, kahramanlar 0 (oyunda denendi, examples/probes/override_probe)
