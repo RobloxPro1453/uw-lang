@@ -1,4 +1,4 @@
-698
+701
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -697,3 +697,6 @@ qstr_{!}DEBUG____Total_tr {!}DEBUG_--_Total_trade_for_{s4}:_{reg4}
 qstr_{!}DEBUG____Total_at {!}DEBUG_--_Total_attacks_for_{s4}:_{reg4}
 qstr_UW_start_probe:_C_bl UW_start_probe:_C_blocked,_jumping_to_our_menu
 qstr_UW_start_probe:_our_ UW_start_probe:_our_own_request,_letting_it_through
+qstr_{s29} {s29}
+qstr_STR_{reg52}___AGI_{r STR_{reg52}___AGI_{reg53}___INT_{reg54}___CHA_{reg55}
+qstr_Gold_{reg56}___XP_{r Gold_{reg56}___XP_{reg57}___(Esc_closes)
