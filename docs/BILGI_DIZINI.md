@@ -39,6 +39,7 @@ Kural: "bu zaten biliniyor mu?" sorusunun cevabı bu tabloda. Yeni bilgi türü 
 | docs/meclis/v2/DIL_V1.md | donmuş dil tasarımı | sözdizimi/kelime kararı | bölüm no |
 | .evrim/otonom/KARARNAMELER.md (etkin özet üstte) | proje kuralları | mimari/yöntem kararı | `grep -n '^## ' ` |
 | .evrim/otonom/DERSLER.md (≤40) | pahalıya patlayan hatalar | işe başlarken tümü | baştan |
+| `.evrim/otonom/VERIM.md`, `py/verim.py` | Tur tur verim (puan / 5s kota puanı) ve yöntem karşılaştırması; sıradaki yöntem denemesi | Tur başında hangi yöntemle çalışacağına karar verirken; tur sonunda `kaydet` | `python py/verim.py durum` |
 | `.evrim\cv.cmd status` | tur metrikleri, kota, ders sayısı | oturum başı ve bitişi | komut |
 
 ## D. Deney döngüsü ("probe -> 2 dk -> [DENEY]")

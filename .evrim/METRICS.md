@@ -27,9 +27,10 @@ Bu dosya `cv round` tarafından üretilir, elle düzenlenmez. Ham veri: `.evrim/
 | 16 | 2026-12-05 | paket | hybrid | 93 | 6,14 | 198k / 265k | 675 | 0,909 | 0 / 0 | - | 0 (-) | 0 | 0 | 38 | 0 → - |  |
 | 17 | 2026-12-05 | paket | hybrid | 5 | 0,21 | 121k / 123k | 907 | 0,023 | 0 / 0 | - | 0 (-) | 0 | 0 | 3 | 8 → 8 | israf: kota freni: 2 dal birlesmeden kaldi |
 | 18 | 2026-12-05 | paket | hybrid | 62 | 3,19 | 167k / 203k | 1653 | 0,193 | 0 / 0 | - | 0 (-) | 0 | 0 | 26 | 8 → 10 | hata: birlestirme 2 anlam hatasi (for_head imzasi, while icinde demet donusu); CodeRabbit 2 gercek major |
+| 19 | 2026-12-05 | paket | hybrid | 1591 (965 yan) | 126,97 | 286k / 458k | 21540 | 0,589 | 0 / 0 | - | 0 (-) | 0 | 0 | 1318 | 20 → - |  |
 
 ## Son 5 turun ortalaması
 
 | Claude yükü | Çağrı | Yük / 100 satır | Tarif / kod | Ucuz $ | Süre dk |
 |---|---|---|---|---|---|
-| 3,54 | 55,8 | 0,69 | 0 | 0 | 19,61 |
+| 28,05 | 361,8 | 0,57 | 0 | 0 | 279,68 |

@@ -76,6 +76,7 @@ cargo test --workspace
 
 - Yeni davranış için test ekleyin; her zaman doğru dönen kontrol test değildir.
 - Testin geçmesi gerçek kullanımı kanıtlamaz: sahibinin göreceği akışı bir kez gerçekten deneyin.
+- **Verim kaydı (her iş turunun sonu, zorunlu):** `python py/verim.py kaydet …` (ölçülmüş 5 saatlik kota puanı + çıktılar + yöntem etiketleri); `durum` "ANALIZ_ZAMANI" derse `analiz` (`.evrim/otonom/VERIM.md`). Kural: KARARNAMELER "Verim döngüsü".
 - Raporladığınız her sayıyı (test sayısı, satır, maliyet) bir komutun çıktısından alın; ezberden sayı yazmayın.
 
 ## CodeRabbit CLI (Kalıcı Kod Denetimi ve Karar Sistemi)

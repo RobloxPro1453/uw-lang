@@ -11,6 +11,11 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 
 ## Etkin kararnameler
 
+## [2026-12-06] [verimlilik] Verim döngüsü: ölç, karşılaştır, yöntem dene (sahibi: "evrim yok ortada")
+- **Bulgu:** `cv round` çıktıyı kod satırıyla ölçüyor (bu projede asıl çıktı kapanan madde, oyunda kanıt, bulunan hata); tur 19 bir gün açık kaldı; GUNLUK "Değdi: evet" hep evet; hangi yöntemin denendiği yazılmıyordu → "ne yapınca verim artıyor" cevapsızdı.
+- **Karar:** (1) Her iş turu sonunda `python py/verim.py kaydet --kota5s <5s puanı> --yontem <etiketler> --kapanan N --deney N --hata N --test N [--belge N]` (kota5s = `get_usage` 5 saatlik yüzde farkı, ölçülmüş). (2) `py/verim.py durum` `ANALIZ_ZAMANI` derse (4 tur) **aynı turda** `py/verim.py analiz` → `.evrim/otonom/VERIM.md`; en verimli yöntem varsayılan olur, hiç denenmeyenlerden **biri** sonraki 4 turda denenir; yeni yöntem icat edilirse `METHODS`'a eklenir. (3) Ağırlıklar ve yöntemler de hipotezdir: analiz değiştirebilir, gerekçe `cv lesson`. (4) Hedef: aynı işin kota maliyeti tur tur düşsün (örn. %40 → %10); düşmüyorsa analiz nedenini yazar.
+- **İlk ölçüm (2026-12-06, 4 tahmini tur):** probe-dongusu 0,94 puan/kota-puanı; alt-ajan-serit 0,72; tek-akis 0,25; alt-ajan-denetim 0,27.
+
 ## [2026-11-14] [strateji] Derleyici kitin üstüne oturur, onu değiştirmez
 - **Bulgu:** Module System 1.171'in `process_*.py` zinciri yıllardır test edilmiş; Python 2.7 ile çalışıyor.
 - **Karar:** Derleyici ~~Python 3~~ **Rust** ile yazılır (bkz. aşağıdaki Rust kararnamesi) ve yalnız `module_*.py` üretir; build kitin kendi Python 2.7'siyle yapılır. Kit dosyaları depoya girmez (TaleWorlds kodu, açık kaynak depo); yol `uw.toml`'dan okunur.
