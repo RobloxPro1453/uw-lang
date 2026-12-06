@@ -66,6 +66,13 @@ fn native_lock_is_written_held_and_guards_kit_changes() {
         fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
     }
     let _ = fs::remove_file(copy.join("native.lock"));
+    // E8k: a whole-record override and a replaced menu enter block are locked too (in the copy only)
+    let mut main = fs::read_to_string(copy.join("main.uw")).unwrap();
+    main.push_str(
+        "\noverride troop.swadian_recruit { level 22 }\n\
+         \noverride menu.camp {\n    display.message(\"UW override: camp opens\")\n}\n",
+    );
+    fs::write(copy.join("main.uw"), main).unwrap();
     let home = root.join("home");
 
     let (ok, out) = build(&copy, &home, &tools, &[]);
@@ -89,5 +96,25 @@ fn native_lock_is_written_held_and_guards_kit_changes() {
     let (ok, out) = build(&copy, &home, &tools, &["--relock", "scripts.game_get_troop_wage"]);
     assert!(ok, "{out}");
     assert_eq!(fs::read_to_string(copy.join("native.lock")).unwrap(), lock, "relock takes the kit's fingerprint back");
+
+    // the overridden record and the menu whose enter block is replaced are locked by the kit's own fingerprint
+    let section = |name: &str| -> Vec<String> {
+        let rest = lock.split(&format!("[{name}]\n")).nth(1).unwrap_or("");
+        rest.lines().take_while(|l| !l.starts_with('[')).map(str::to_owned).collect()
+    };
+    let troop = section("troops")
+        .into_iter()
+        .find(|l| l.starts_with("swadian_recruit = \""))
+        .unwrap_or_else(|| panic!("the overridden troop is locked:\n{lock}"));
+    assert!(section("menus").iter().any(|l| l.starts_with("camp = \"")), "the replaced menu is locked:\n{lock}");
+    let fake = "swadian_recruit = \"1111111111111111111111111111111111111111\"";
+    fs::write(copy.join("native.lock"), lock.replace(&troop, fake)).unwrap();
+    let (ok, out) = build(&copy, &home, &tools, &[]);
+    assert!(!ok, "{out}");
+    assert!(out.contains("--relock troops.swadian_recruit"), "{out}");
+    assert!(fs::read_to_string(copy.join("native.lock")).unwrap().contains(fake), "a stopped build keeps the lock");
+    let (ok, out) = build(&copy, &home, &tools, &["--relock", "troops.swadian_recruit"]);
+    assert!(ok, "{out}");
+    assert_eq!(fs::read_to_string(copy.join("native.lock")).unwrap(), lock, "relock takes the record's fingerprint back");
     let _ = fs::remove_dir_all(&root);
 }
