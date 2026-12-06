@@ -15,6 +15,7 @@ channels = []
 
 [game_missile_launch]
 evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+played = "called: yes (arrow shot in battle, 2026-12-06 play)"
 channels = []
 
 [game_missile_dives_into_water]
@@ -23,8 +24,10 @@ channels = []
 
 [game_troop_upgrades_button_clicked]
 evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+played = "called: not seen (party screen upgrade button, 2026-12-06 play)"
 channels = []
 
 [game_character_screen_requested]
 evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+played = "called: yes (C on the map, 2026-12-06 play)"
 channels = []

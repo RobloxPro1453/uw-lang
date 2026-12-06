@@ -13,7 +13,16 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Motorun gizli kancaları (2026-12-06, oyunda henüz denenmedi)
+## C kancası karakter ekranını durdurabiliyor mu? (2026-12-06, oyunda henüz denenmedi)
+
+İlk denemede C kancası çalıştı. Şimdi kanca motora bir cevap veriyor: **tek** basışta "1", **çift** basışta "0".
+Hangisinde karakter ekranının açılmadığını görürsek, o ekranın yerine kendi ekranımızı koyabiliriz.
+Mod zaten kuruldu (hook_probe). Launcher'da seç, yeni oyun aç, karakter yaratmayı geç.
+1. Haritada **C**'ye bas → "UW probe: C #1, answered 1" yazar. **Karakter ekranı açıldı mı?** Açıldıysa kapat.
+2. **C**'ye tekrar bas → "UW probe: C #2, answered 0" yazar. **Karakter ekranı açıldı mı?**
+- **Sonuç:**
+
+## Motorun gizli kancaları (2026-12-06, denendi: C ve ok atma çalıştı, yükseltme çalışmadı)
 
 Oyunun günlüğü, motorun 6 betiği adıyla aradığını ama bulamadığını gösterdi. UW artık bunları yazabiliyor. Bu deneme modu
 her birinde ekrana bir satır yazdırır; hangisinin gerçekten çağrıldığını görürüz. En önemlisi C tuşu: bu çalışırsa
@@ -24,7 +33,8 @@ launcher'da **hook_probe** modunu seç, yeni oyun aç ve karakter yaratmayı ge�
 1. Haritada **C** tuşuna bas → ekranın sol altında **"UW probe: character screen requested (C)"** yazıyor mu? Karakter ekranı yine açılıyor mu?
 2. Parti ekranında (P) yükseltilebilir bir askerin **yükselt** düğmesine bas → **"UW probe: troop upgrade button clicked"** yazıyor mu?
 3. Bir savaşta ok ya da cirit at → **"UW probe: missile launched"** yazıyor mu? Suya atınca **"missile dived into water"** de çıkıyor mu?
-- **Sonuç:**
+
+- **Sonuç: evet "C" olan çalıştı ama asker yukseltmede bişey yazmadı, missile lanched de yazdı çalıştı o da ok atınca denedim oldu**
 
 ## D — `wait` ilk deneme (2026-12-06, oyunda henüz denenmedi)
 

@@ -2,8 +2,18 @@
 // Names from the engine's own log (rgl_log.txt "UNABLE TO MAP GAME SCRIPT CODE"); kit-meta/engine_hooks.toml.
 // Each one only prints a line, so a play session shows which ones the engine really calls, and when.
 
+// Probe 2: does the hook's answer stop the engine's own character screen? Odd C presses answer 1, even ones 0.
+var c_presses = 0
+
 on game.character_screen_requested {
-  display.message("UW probe: character screen requested (C)")
+  c_presses += 1
+  if c_presses % 2 == 1 {
+    game.trigger_result = 1
+    display.message("UW probe: C #{c_presses}, answered 1")
+  } else {
+    game.trigger_result = 0
+    display.message("UW probe: C #{c_presses}, answered 0")
+  }
 }
 
 on game.troop_upgrades_button_clicked {

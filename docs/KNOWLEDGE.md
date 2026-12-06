@@ -34,6 +34,11 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
   0'dan mı 1'den mi saydığı kanıtlarda çelişiyor (restore_hitpoints → 0'dan, equip_best_melee_weapon → 1'den); `uw log` iki yeri de dener,
   yalnız opcode'u tutanı alır. `rgl_log.txt` Warband klasöründe, her açılışta yeniden yazılır varsayılıyor (doğrulanmadı). Kanıt: A1.4 `log_probe` (CHECKUP).
 
+## Motorun kitte olmayan kancaları — [DENEY 2026-12-06] (sahibi, `examples/hook_probe`)
+- 1.174 motoru, kitte (1.171) olmayan betikleri adıyla arıyor (`rgl_log.txt`: `UNABLE TO MAP GAME SCRIPT CODE`); UW bu adla betik yazınca motor **çağırıyor**.
+- Çağrıldığı görülen: `game_character_screen_requested` (haritada C), `game_missile_launch` (ok atınca). Görülmeyen: `game_troop_upgrades_button_clicked` (parti ekranında yükselt düğmesi). Denenmedi: suya düşme, parti görüş, parti hızı.
+- Açık: kancanın cevabı (`set_trigger_result`) karakter ekranını durdurur mu (CHECKUP "C kancası …"). Kayıt: `kit-meta/engine_hooks.toml` > `played`.
+
 ## Eski bulguların özü (ayrıntı: docs/arsiv/knowledge-2026-11.md)
 
 - **Faz 0 (D1-D3, 2026-11-15):** kit staging kopyasında 29 adım ~27 s hatasız ve bayt bayt tekrarlanabilir; `ID_*.py`'siz kopya çalışmaz (bootstrap şart). Atlas: 1060 op, 49 `game_*`, 27 tablo, 12815 kayıt. 29 modül sarmalayıcıyla ve 27 tablo atlastan yeniden basılınca 32 çıktı bayt bayt eşit.
