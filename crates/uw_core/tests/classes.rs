@@ -82,6 +82,10 @@ fn each_text_value_is_stored_before_the_next_argument_runs() {
     assert_eq!(calls.len(), 2, "{ops:?}");
     assert!(names.iter().any(|&n| calls[0] < n && n < calls[1]), "first stored between the calls: {ops:?}");
     assert!(names.iter().any(|&n| n > calls[1]), "{ops:?}");
+    // the row is reserved (2, which `for k in Camp` skips) while the calls run, and live (1) only after them
+    let set_alive = |v: i64| ops.iter().position(|op| op.name == "troop_set_slot" && op.args.get(2) == Some(&Arg::Int(v)));
+    let (reserved, live) = (set_alive(2).expect("reserved"), set_alive(1).expect("live"));
+    assert!(reserved < calls[0] && calls[1] < live, "{ops:?}");
 }
 
 #[test]

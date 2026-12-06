@@ -633,6 +633,17 @@ fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
         let bytes = fs::read(from)?;
         write_new_file(to, &bytes)?;
     }
+    // a file saved at `from` meanwhile (an editor replacing it) is never removed: the old name goes only while
+    // it still holds what `to` holds, so removing it loses nothing; otherwise both files stay
+    let same = matches!((fs::read(from), fs::read(to)), (Ok(a), Ok(b)) if a == b);
+    if !same {
+        return Err(std::io::Error::other(format!(
+            "{} changed while it was moved; both {} and {} are kept",
+            from.display(),
+            from.display(),
+            to.display()
+        )));
+    }
     if let Err(e) = fs::remove_file(from) {
         let _ = fs::remove_file(to);
         return Err(e);
@@ -656,6 +667,22 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
         .map_err(|_| format!("{LOCK_FILE} is missing: the project was never built, so just move the file"))?;
     let mut lock = SlotLock::parse(&text)?;
     let every_path: Vec<String> = read_project(dir)?.into_iter().map(|(_, path, _)| path).collect();
+    if lock.is_legacy() {
+        // writing the table settles every file's name: when another file still looks renamed by hand, it would
+        // be written under its new name, so the table is written by hand once instead (all renames at a time)
+        let as_before: Vec<String> =
+            every_path.iter().map(|p| if *p == new { old.clone() } else { p.clone() }).collect();
+        let built_before = sourcemap_files(&sourcemap_path(dir, &mod_name(dir)));
+        let others: Vec<String> =
+            legacy_renames(&lock, &as_before, &built_before).into_iter().map(|(path, _)| path).collect();
+        if !others.is_empty() {
+            return Err(format!(
+                "{} also look renamed by hand; {LOCK_FILE} was written before its [modules] table, so give every file its old name at once: add these lines at the end of {LOCK_FILE} and, for each renamed file, write its old file name on the right (the name its saved values have)\n{}\nnothing was changed",
+                others.join(", "),
+                legacy_modules_block(&every_path)
+            ));
+        }
+    }
     // a lock written before `[modules]`: the other files keep their file names once the table is written
     let legacy_old = lock.is_legacy() && lock.module(&old).is_none();
     keep_legacy_names(&mut lock, &every_path);
@@ -697,7 +724,7 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
         let made = to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| move_no_replace(&from, &to));
         if let Err(e) = made {
             let _ = fs::remove_file(&fresh);
-            return Err(format!("{old} -> {new}: {e}; nothing was changed"));
+            return Err(format!("{old} -> {new}: {e}; {LOCK_FILE} was not changed"));
         }
     }
     if let Err(e) = fs::rename(&fresh, &lock_path) {
@@ -1534,6 +1561,19 @@ fn f() {
         let lock = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
         let built = lower_project(&dir, kit_atlas(), &lock, false).unwrap();
         assert_eq!(built.slot_lock.module("features/a/z.uw"), Some("z"));
+        let _ = fs::remove_dir_all(&dir);
+        // two files renamed by hand (x -> a, y -> b): one rename must not settle b under its new name
+        let dir = project(&[("main.uw", ""), ("features/a.uw", ""), ("features/b.uw", "")]);
+        let legacy = "[troop]\nuwlist_x_l = 90\nuwlist_y_l = 91\n";
+        fs::write(dir.join(LOCK_FILE), legacy).unwrap();
+        let refused = rename_module(&dir, "features/x.uw", "features/a.uw").unwrap_err();
+        assert!(refused.contains("features/b.uw") && refused.contains("nothing was changed"), "{refused}");
+        assert_eq!(fs::read_to_string(dir.join(LOCK_FILE)).unwrap(), legacy, "the lock is untouched");
+        // one renamed file: the rename goes through
+        fs::write(dir.join(LOCK_FILE), "[troop]\nuwlist_x_l = 90\nuwlist_b_l = 91\n").unwrap();
+        rename_module(&dir, "features/x.uw", "features/a.uw").unwrap();
+        let lock = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
+        assert_eq!((lock.module("features/a.uw"), lock.module("features/b.uw")), (Some("x"), Some("b")));
         let _ = fs::remove_dir_all(&dir);
     }
 

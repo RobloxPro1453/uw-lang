@@ -6,6 +6,10 @@
 
 use super::*;
 
+/// `_alive` of a row its constructor has taken but not yet filled (0 = free, 1 = live). A script runs whole
+/// between two saves, so no saved game holds it.
+const ROW_RESERVED: i64 = 2;
+
 /// A declared class: where its columns are.
 #[derive(Debug, Clone, Default)]
 pub(super) struct ClassInfo {
@@ -444,7 +448,9 @@ impl Ctx<'_> {
         self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(info.alive)], span)?;
         self.emit("troop_get_slot", vec![taken.clone(), holder.clone(), slot.clone()], span)?;
         self.emit("eq", vec![taken, Arg::Int(0)], span)?;
-        self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(1)], span)?;
+        // 2 = reserved while the values are worked out: no other constructor takes it (it looks for 0) and
+        // `for k in Camp` (which looks for 1) does not see a half-made row, so a value's code cannot free it
+        self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(ROW_RESERVED)], span)?;
         self.emit("assign", vec![dest.clone(), row.clone()], span)?;
         self.emit("try_end", Vec::new(), span)?;
         // every value is worked out once, in order, whether or not a row was free
@@ -463,6 +469,9 @@ impl Ctx<'_> {
         }
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
+        // the row is whole: it is live from now on
+        self.emit("store_add", vec![slot.clone(), dest.clone(), Arg::Int(info.alive)], span)?;
+        self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(1)], span)?;
         let bases = info
             .fields
             .iter()
