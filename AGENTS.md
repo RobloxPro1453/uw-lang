@@ -11,6 +11,15 @@ Geçmişte proje 3 kez yön değiştirmek zorunda kaldı çünkü yapay zekâ mo
 3. **Sıfır tavan (%100 Module System gücü):** Dilin motor kelimeleri uydurulmaz; doğrudan kitten (`kit-meta/easy/ops.json`, sabitler, kayıt şemaları) gelir. Kolay katman yetmediğinde modcu dilden çıkmadan motorun 1.060 işlemine, ~94 tetik/betik kancasına (45 `ti_*` + 49 `game_*`) ve 27 tablosuna eksiksiz erişir; Assembly eziyeti (`reg0`, slot çakışması, sabit nokta `×1000`, `try_begin` ham bayrakları) derleyicinin işidir.
 4. **Hem Native üstüne mod hem sıfırdan tam dönüşüm:** UW yalnız "Native üstüne küçük yama" aracı değildir; hem Native dünyasını genişletmeyi/değiştirmeyi hem de tüm tabloları tanımlamayı kapsar (`docs/meclis/v2/DIL_V1.md`).
 
+## Kalıcı yön (her oturum, her platform; DEVIR'den bağımsız)
+
+- **Okuma sırası:** `docs/meclis/DEVIR.md` → `docs/BILGI_DIZINI.md` (neyin nerede olduğu: kit anlam/tuzak dosyaları, eski araştırmalar, dersler, komutlar). Temel sağlamdır: bir şeyi yeniden araştırmadan/kurmadan önce orada ve `kit-meta/anlam/`'da ara; baştan temel kurma.
+- **v1 bitişi (sahibi, 2026-12-06):** Module System ile yapılabilen her şey = şimdiye kadar yapılmış bütün modları **saf UW** ile yazabilmek (ölçü: `warband-opensource-mods/` derlemi, `uw corpus`/`uw roundtrip`).
+- **Amiral gemisi:** topluluk için gövde gösterisi tüccarlık modu, prototip değil, dopdolu ve ince işlenmiş; sahibinin düşünme tarzı "milimetrik hesaplarla kilometrelerce yol". Tek kaynak: `docs/amiral-gemisi/ON_RAPOR.md` (§3a–3b bağlayıcı); ayrıntılı tasarım orta-küçük mecliste, sahibiyle.
+- **Evrim (verim döngüsü):** her iş turu sonunda `python py/verim.py kaydet …`, 4 turda bir `analiz`; yöntemler ölçülür, en verimlisi varsayılan, denenmemiş biri denenir (KARARNAMELER "Verim döngüsü", `.evrim/otonom/VERIM.md`). Amaç aynı işin kota maliyetini tur tur düşürmek.
+- **Sahibiyle iletişim:** iç teknik kararlar Claude'da; sahibine yalnız genel sorular (yön, hedef, modcunun/oyuncunun deneyimi). Push'u ajan kendisi yapar, sahibine yaptırmaz. Oyunda deneme: tek adımlık, 2 dakikalık, sade (CHECKUP).
+- **Tek fren 5 saatlik pencere** (`get_usage`, ~%90); kota bekçisinin haftalık/kalibre uyarıları işi durdurmaz (KARARNAMELER).
+
 ## Oturumun ilk işi
 
 - `.evrim/config.json` > `kurulum` `"bekliyor"` ise sahibinin ilk mesajı ne olursa olsun ("merhaba" bile) `cv-init` becerisini uygula: sessiz tarama, başmimar sohbeti, `finalForm` sözleşmesi, sonunda kendi platformunun gerçek başlatma yolunu söyle (**Antigravity**'de `"başla"`, `/goal` veya `/schedule` — `/loop` yoktur; **Claude Code**'da `/loop başla`; **Codex**'te `"başla"`).

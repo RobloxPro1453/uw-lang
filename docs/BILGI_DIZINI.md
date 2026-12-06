@@ -36,6 +36,7 @@ Kural: "bu zaten biliniyor mu?" sorusunun cevabı bu tabloda. Yeni bilgi türü 
 | docs/bilgi/baslangic-akisi.md, krallik-araligi.md, sira-baglari.md | yeni oyun akışı; krallık aralıkları; id/sıra bağları | başlangıç/kayıt ekleme işleri | başlık araması |
 | docs/bilgi/maden/ (12 konu), altyapi/OZET.md | 17 modun yöntemi (engine-quirks, scripts-style, native-patching...) | yeni mekanik kurarken "başkası nasıl yaptı?" | `grep -rn "<konu>" docs/bilgi/maden` |
 | docs/bilgi/anlam/ | Native kavramları (menü, diyalog, şehir...) modder gözüyle | anlamayı gerektiren iş | dosya adı |
+| docs/amiral-gemisi/ON_RAPOR.md | amiral gemisi tüccarlık modu: sahibinin taslağı, düşünme tarzı (§3a), ayrıntılar (§3b), meclis gündemi | mod tasarımı, meclis, "bu mekanik nasıl olmalı?" | §3a–3b önce |
 | docs/meclis/v2/DIL_V1.md | donmuş dil tasarımı | sözdizimi/kelime kararı | bölüm no |
 | .evrim/otonom/KARARNAMELER.md (etkin özet üstte) | proje kuralları | mimari/yöntem kararı | `grep -n '^## ' ` |
 | .evrim/otonom/DERSLER.md (≤40) | pahalıya patlayan hatalar | işe başlarken tümü | baştan |
