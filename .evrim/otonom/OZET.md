@@ -1,25 +1,20 @@
 # Özet (sahibi için, sade)
 
-## Şu an (2026-12-06 öğlen, tek otonom çevrim)
-Yeni dil artık oyunun **bütün motor kancalarını** dinleyebiliyor; önceden yalnız "oyun başladı" kancası vardı.
-Testler: 886 geçti, 0 hata. Kod incelemesi (CodeRabbit) temiz çıktı.
+## Şu an (2026-12-06 akşam, paralel alt ajan turu)
+Bir saatte 7 iş birleşti, hepsi GitHub'da. Testler: 923 geçti, 0 hata. 5 saatlik pencere ~%85'te bırakıldı (20:30'da yenilenir).
 
 ## Bitenler
-- **`on game.<kanca>`:** kitin 49 kancasının hepsi (ör. ücret hesabı, parti karşılaşması) artık UW'de yazılabiliyor.
-  Oyunun günlüğünde motorun aradığı ama kitte olmayan 6 kanca da eklendi; en önemlisi **C tuşu**
-  (`game.character_screen_requested`): karakter yaratmasız başlangıç için kapı olabilir.
-- **Hata düzeltmesi:** "oyun başlayınca / menü açılınca, şu koşulda" diye yazılan bir kod, koşul tutmayınca ondan sonra
-  yazılmış bütün kodları da sessizce atlatıyordu. Artık her parça birbirinden bağımsız.
-- Deneme modu: `examples/probes/hook_probe` (commit `fb59b60`).
+- **Bilgi unutulmasın:** `uw explain <ad>` artık kitin anlamını ve bilinen tuzağını söylüyor; derleme hatalarında, `uw log`'da ve VS Code'da fareyle üstüne gelince de tuzak notu çıkıyor.
+- **`override` genişledi:** menü, menü seçeneği, diyalog satırı ve kayıtlar (asker, eşya…) artık adıyla değiştirilebiliyor; betiklerde "şu koşulda benim kodum, değilse Native'inki" (`when`); kancalara metin cevabı (`-> text`).
+- **Native kilidi:** değiştirdiğin Native parçalarının parmak izi saklanıyor; oyunun kiti değişirse derleme hiçbir şey kurmadan durup uyarıyor (`--relock` ile bilerek kabul edersin).
+- **Hata düzeltmesi:** override'da sayı karşılaştırması 1000 kat yanlış ölçekteydi; düzeldi.
+- **Temizlik:** README baştan yazıldı; belge yığınları arşive (hiçbir şey silinmedi); kullanılmayan kod arşive.
+- **VS Code eklentisi 0.3.0** bilgisayarına kuruldu (simge, hazır kod parçaları, yeni renklendirme).
 
 ## Karar verdiklerim
-- Haftalık uyarı "çık" dedi; senin kuralınla (tek fren 5 saatlik limit) çalıştım. Pencere %33'te.
-- Kancaların adı elle yazılmadı: kitin kanca listesinden ve oyunun kendi günlüğünden geliyor.
+- Haftalık kota uyarısını senin kuralınla fren saymadım; tek fren 5 saatlik pencere.
+- Zed eklentisini sonraya bıraktım: dil tanımı aracını internetten indirmek gerekiyor, izin isteyeceğim.
 
 ## Senin bakman gerekenler
-- `docs/CHECKUP.md` en üstteki "Motorun gizli kancaları": `hook_probe` modunu kur, haritada **C**'ye bas,
-  ekrana yazı çıkıyor mu? Sonuç satırına yaz. Bu cevap karakter yaratmasız başlangıcın yolunu belirler.
-
-## Sıradaki
-1. C kancası çalışıyorsa: karakter yaratmayı atlayan başlangıç deneyi (A2.2).
-2. Kancaya değer döndürme (`override script.game_X -> T`), 3. C3.2k, B2.3k, C3.3k, D (`wait`) kalanları.
+- VS Code'u kapatıp aç, bir `.uw` dosyası aç: sağ altta "UW" ve dosya simgesi görünmeli.
+- Oyunda 3 kısa deneme `docs/CHECKUP.md`'de: Kamp menüsü (override menü), envanterde "N UW denars", `uw log` tuzak notu.

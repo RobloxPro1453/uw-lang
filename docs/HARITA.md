@@ -80,6 +80,7 @@
 |---|---|---|
 | `docs/arsiv/README.md` | Resmî arşiv sicil kayıt defteri ve 3 yön değişiminin kök neden özeti | — |
 | `docs/arsiv/dersler-2026-12.md` | DERSLER.md tavanı için birleştirilen/geçersizleşen 32 dersin özgün satırları (DeepSeek dönemi, kabuk, kota, bağlam, slot, setter, CodeRabbit) | Birleşik dersler `.evrim/otonom/DERSLER.md` |
+| `docs/arsiv/devir-2026-12-06.md` | 2026-12-05/06 DEVIR bloklarının tamamı (temizlik planı, E durağı açılışı, oyundan kanıtlar, sahibinin yönü) | Kısa DEVIR `docs/meclis/DEVIR.md` |
 | `docs/arsiv/meclis-yon1-yon2/` | İlk büyük meclis (KARAR, kanıt H1-H3, tasarım/eleştiri/itiraz), YÖN-2 proje modeli, opencode meclisi | Kalıcı kuralları KARARNAMELER + ARCHITECTURE'da; yön: maden |
 | `docs/arsiv/kilavuz-yon1-yon2/` | Klasik v1 `.uw` (`uw_syntax`) döneminin 1.950 satırlık eski Türkçe kılavuzu (`UW_KILAVUZU.md`) | `docs/kilavuz/UW_KILAVUZU.md` + `docs/dil/CORE-v0.md` |
 | `docs/arsiv/meclis-yon3/` | YÖN-3A dünya durumu derleyicisi (`KARAR`, `M1-M4`) ve YÖN-3B ilk dil taslakları (`dil/KARAR-DIL`, `D1`, `D2`, `D4`) | `docs/arsiv/meclis-maden/KARAR.md`, `docs/dil/CORE-v0.md`, `docs/dil/D3-SOZLUK.md` |

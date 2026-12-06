@@ -114,3 +114,8 @@ Sıradaki: C3.3 liste alanı, B2.3 kalıcı metin, A2 başlangıç akışı
 Yaptım: on game.<hook> tüm motor kancaları (49 kit + 6 motor), dinleyici when hatası düzeltildi, hook_probe deneme modu
 Maliyet: 5s ~%11 (22→33), $0 · commit: 0 · Değdi: evet
 Sıradaki: C kancası oyun sonucu → A2.2; E10 override script.game_X
+
+## 2026-12-06 19:41 · kota 5s %85 / hafta %74
+Yaptım: 9 paralel alt ajan: explain anlam/tuzak+L3k, E11/E11k.1 override, E10.3 -> text, E8/E8k native.lock, belge temizliği, DERSLER 51->26, VS Code 0.3.0 kuruldu
+Maliyet: 5s %83, $0 · commit: 0 · Değdi: evet
+Sıradaki: 2. dalga CodeRabbit bulguları, Zed eklentisi (indirme izni), E11k/E10.3/E8k kalanları
