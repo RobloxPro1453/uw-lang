@@ -12,16 +12,33 @@
   <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0-3e7b4f?style=flat-square" alt="Download"></a>
   <a href="docs/guide.md"><img src="https://img.shields.io/badge/docs-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/discord-join-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <img src="https://img.shields.io/badge/tests-879%20passing-3e7b4f?style=flat-square" alt="879 tests passing">
   <img src="https://img.shields.io/badge/status-pre--release-a23b2a?style=flat-square" alt="Pre-release">
+</p>
+
+<p align="center">
+  <a href="#what-it-looks-like">What it looks like</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#where-we-are">Where we are</a> ·
+  <a href="#from-the-first-day-to-today">History</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#documentation">Documentation</a>
 </p>
 
 <br>
 
 UWLANG is a compiler for Warband 1.174 mods. Source files end in `.uw` and read like an ordinary programming language.
-The compiler handles what the Module System leaves to the author: registers, slot numbers, fixed-point arithmetic and
-record numbering. Its output is standard Module System source, built by the official kit.
+The compiler handles what the Module System leaves to the author: registers, slot numbers, fixed-point arithmetic,
+`try_begin` flags and record numbering. Its output is standard Module System source, built by the official kit.
 
-## Example
+| | |
+|---|---|
+| **Goal of v1** | Everything the Module System can do, written in plain UW: every open-source Warband mod can be rewritten in UW alone |
+| **Scope** | Mods on top of Native and total conversions that define every table from scratch |
+| **Engine reach** | All 1,060 kit operations, every `game_*` hook and `ti_*` trigger, all 27 record tables |
+| **Showcase in progress** | A detailed trade-empire mod, written in UW, for the community |
+
+## What it looks like
 
 A building that pays daily income, from the [`examples/alex`](examples/alex) test mod:
 
@@ -60,7 +77,37 @@ Native's village menu and a daily block, all written with general constructs.
   <img src="assets/one-line.svg" alt="One line of UW becomes seven lines of Module System" width="100%">
 </p>
 
-### Newer features
+### Changing Native by its name
+
+Any Native script can be replaced, turned off or wrapped, and any engine hook answered. Both examples below were
+tried in game ([`examples/probes`](examples/probes)):
+
+```uw
+// Soldiers cost 1 denar a week, heroes nothing: the engine asks this hook for every wage.
+override script.game_get_troop_wage(troop, party) -> number {
+    if troop.is_hero {
+        return 0
+    }
+    return 1
+}
+
+// Native's encounter code still runs where native() stands.
+override script.game_event_party_encounter(other) {
+    display.message("an encounter starts")
+    native()
+}
+
+// C on the map: block the engine's character screen and show our own.
+on game.character_screen_requested {
+    game.trigger_result = 1
+    sheet.start()
+}
+```
+
+`on game.<hook>` reaches the kit's 49 hooks and six more that the 1.174 engine looks for by name although the kit
+never defines them; their names were found in the game's own log.
+
+### More of the language
 
 ```uw
 import std.math
@@ -76,9 +123,9 @@ fn rest_a_while(c: Camp) {
 }
 ```
 
-`import std.math` brings `min`, `max` and `clamp` from the standard library built into `uw`.
-Engine names follow the file path (`features/systems/stamina.uw` builds `uw_systems_stamina_…`), and
-`uw rename module features/x.uw features/a/x.uw` moves a file without losing saved names.
+`import std.math` brings `min`, `max` and `clamp` from the standard library, itself written in UW. Engine names follow
+the file path (`features/systems/stamina.uw` builds `uw_systems_stamina_…`), and `uw rename module` moves a file
+without losing saved names.
 
 ## How it works
 
@@ -88,21 +135,46 @@ Engine names follow the file path (`features/systems/stamina.uw` builds `uw_syst
 
 | Principle | Meaning |
 |---|---|
-| A language, not a feature pack | The compiler contains no gameplay mechanics. Every mechanic is user code. |
-| Engine words come from the kit | Operations, hooks, tables and constants are read from the official Module System. |
-| No ceiling | All 1,060 engine operations and 27 record tables remain reachable, for mods on Native and for total conversions. |
+| A language, not a feature pack | The compiler contains no gameplay mechanics. Sprinting, stealth or trade are user code. |
+| Engine words come from the kit | Operations, hooks, tables and constants are read from the official Module System, never invented. |
+| No ceiling | When the easy layer is not enough, every engine operation and table is still reachable without leaving the language. |
+| Saved games stay safe | Slot numbers live in lock files that only grow; UW data never lands in Native's slot or register ranges. |
 
 ## Where we are
 
 <p align="center">
-  <!-- progress is computed, never estimated: docs/ILERLEME.md, run ilerleme.cmd -->
+  <!-- progress is computed, never estimated: run ilerleme.cmd (assets/readme/make-progress.ps1) -->
   <img src="assets/readme/progress.svg" alt="Road to v1: about 17 percent of the whole v1 tested (19 claimed), about 41 percent of the usable core language tested (46 claimed)" width="100%">
 </p>
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
-builds working mods; the roadmap moves it to the full v1 language stop by stop.
+builds working mods; the roadmap moves it to the full v1 language stop by stop. The bar above is computed from the
+roadmap's check boxes, weighted by the size of each stop.
 
-### From the first day to today
+| Stop | Subject | Steps done |
+|---|---|---|
+| S | Stress test of the design, simplicity pass | 2 of 4 |
+| A0 | Native memory safety | 11 of 11 |
+| A | Everything works in game, or the reason is known | 8 of 30 |
+| B0 | Compiler skeleton | 3 of 9 |
+| B | Complete value types, functions, loops | 8 of 22 |
+| C | Modules, conditional systems, own types | 8 of 24 |
+| **E** | **Overriding Native by name (current stop)** | 8 of 21: scripts and engine hooks proven in game; menus, dialog lines and records next |
+| D | Code over time (`wait`, `start`, events) | 4 of 8, parser and flow core |
+| F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned |
+| P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
+
+| | |
+|---|---|
+| **Done** | Native memory safety; errors with `file:line:column` and suggestions; in-game condition tracing (`uw build --debug`); game log mapping (`uw log`); loops, tuples, aggregates; typed, default and named arguments, `inline fn`; conditional systems (`when c { … }`); library files (`lib/`); `class` with number, object, text, list and position fields; module names and `import std.math`; every engine hook; `override script.x`; a start with no character creation |
+| **Now** | Stop E: `override` for menus, options, dialog lines and records; the Native-change lock in the build |
+| **Next** | `wait` inside blocks and events, more of the standard library, new kingdoms and towns inside Native's ranges |
+| **Tests** | 879 passing (`cargo test --workspace`) |
+| **Test mod** | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
+
+UWLANG is pre-release. Keep backups of saves you care about.
+
+## From the first day to today
 
 | Date (2026) | Milestone | What it brought |
 |---|---|---|
@@ -116,39 +188,11 @@ builds working mods; the roadmap moves it to the full v1 language stop by stop.
 | 30 Nov | A large test mod | Free Company of Calradia; its first play test led to compiler fixes |
 | 2 Dec | Safe for saved games | Native memory safety (stop A0); standalone Windows release v0.1.0; 113 mechanics of a large story mod checked against the specification, with no missing language construct |
 | 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
-| 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names with a `[modules]` lock and `uw rename module`; `import std.math` (a standard library written in UW); `wait` / `start` flows (first slice); research on when a spawned agent counts as finished |
-| 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, including six the 1.174 engine looks for but the kit lacks (found in the game's own log); `override script.x` replaces, turns off or wraps (`native()`) any Native script, and `-> number` answers an engine hook (troop wages); a start with no character creation, proven in game; 25 more kit readers; a Native-change lock; documents cleaned up (507 → 53 living files, the rest archived) and a knowledge index every session reads |
+| 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names and `uw rename module`; `import std.math`; first slice of `wait` / `start` flows |
+| 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; groundwork for a lock on changed Native entries; project documents reorganised, finished work archived |
 
-Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md) and [progress log](docs/PROGRESS.md);
-the public commit history starts on 26 November. Details per change are in the [changelog](CHANGELOG.md).
-
-### Stop by stop
-
-| Stop | Subject | Roadmap steps ticked |
-|---|---|---|
-| S | Stress test of the design, simplicity pass | 2 of 4 |
-| A0 | Native memory safety | 11 of 11 |
-| A | Everything works in game, or the reason is known | 8 of 30 |
-| B0 | Compiler skeleton | 3 of 9 |
-| B | Complete value types, functions, loops | 8 of 22 |
-| C | Modules, conditional systems, own types | 8 of 24 |
-| D | Code over time (`wait`, `start`, events) | 4 of 8, parser and flow core only |
-| E | Overriding Native by name (`override`, `native()`, engine hooks) | 8 of 21: scripts, hook listeners and answers proven in game; menus, dialog lines and records next |
-| F–O | Reading Native, full engine, empty base, assets, library, tools, robustness, pilot, v1 gate | planned |
-
-After v1 come a blind test, a design review and the final seal (stops P–R).
-
-### Now and next
-
-| | |
-|---|---|
-| Done | Native memory safety, compile errors with `file:line:column` and suggestions, in-game condition tracing (`uw build --debug`), game log mapping (`uw log`), loops with `break`/`continue`, tuples, aggregates, full functions (typed, default and named arguments, `-> bool`, `-> pos`, `inline fn`, list parameters), conditional systems (`when c { on …; every … }`, `every frame`), library files (`lib/`, `uw fix imports`), `class` with number, object, text, list and position fields, kept text lists, module names (`import … as`, `import std.math`, `uw rename module`), every engine hook (`on game.<hook>`), `override script.x` (replace, `when false`, `native()` wrap, `-> number` hook answer), a start with no character creation |
-| Now | Stop E: `override` for menus, menu options, dialog lines and records (items, troops, parties); the Native-change lock in the build |
-| Next | `wait` inside blocks, events, more of the standard library, new kingdoms and towns inside Native's ranges |
-| Test suite | 903 tests passing |
-| Test mod | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
-
-UWLANG is pre-release. Keep backups of saves you care about.
+Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md); the public commit history
+starts on 26 November. Details per change are in the [changelog](CHANGELOG.md) and the [progress log](docs/PROGRESS.md).
 
 ## Getting started
 
@@ -175,9 +219,9 @@ cargo run -q -p uw_cli -- build examples/alex --no-install
 |---|---|
 | [Language guide](docs/guide.md) | The language as the current compiler accepts it |
 | [Specification v1](docs/meclis/v2/DIL_V1.md) | The frozen v1 design (Turkish) |
-| [Roadmap](docs/ROADMAP.md) | Every stop from A0 to v1 (Turkish) |
-| [Architecture](docs/ARCHITECTURE.md) | Crates, staging, lock files |
-| [Development](docs/DEVELOPMENT.md) | Building, testing, adding a language feature |
+| [Roadmap](docs/ROADMAP.md) | Open work from here to v1 (Turkish; finished items in `docs/arsiv/`) |
+| [Architecture](docs/ARCHITECTURE.md) | Crates, build pipeline, hooks and overrides, lock files |
+| [Development](docs/DEVELOPMENT.md) | Building, testing, adding a language feature, roadmap format |
 | [VS Code extension](editors/vscode) | Highlighting, diagnostics, completion |
 
 ## Contributing

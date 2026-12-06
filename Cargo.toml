@@ -10,7 +10,6 @@ members = [
     "crates/uw_emit",
     "crates/uw_kitrun",
     "crates/uw_decomp",
-    "crates/uw_start",
     "crates/uw_core",
     "crates/uw_cli",
 ]

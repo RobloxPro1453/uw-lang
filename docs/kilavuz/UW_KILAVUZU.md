@@ -241,6 +241,45 @@ olayın ilk değeridir (`hit`, `init`, `destroy`: nesnenin örneği; `use`: kull
 Native'in kendi betikleri adıyla çağrılır: `script.give_center_to_faction(party.town_6, faction.kingdom_2)`. Argümanlar
 motordaki gibi gider (nesne kimliği, tam sayı); değer olarak kullanılırsa betiğin cevabı (`reg0`) gelir.
 
+### 3.4i. Motor kancaları (`on game.<ad>`) ve Native'i adıyla değiştirmek (`override`)
+
+**Kancayı dinlemek.** Motorun çağırdığı her `game_*` betiği `on game.<ad>` ile dinlenir: kitin 49 kancası
+(`kit-meta/hooks.toml`) ve kitte olmayan ama 1.174 motorunun adıyla aradığı 6 kanca (`kit-meta/engine_hooks.toml`;
+adlar oyunun `rgl_log.txt` günlüğünden, ör. `game.character_screen_requested` = haritada C). Kitin kancasında blok
+Native'in kendi kodundan **sonra** eklenir; motorun ek kancasında o adla yeni betik yazılır. Her dinleyici kendi
+`try` bloğundadır: tutmayan bir `when` Native'i ya da başka dinleyiciyi atlatmaz. Parantezdeki ad kancanın ilk
+parametresini alır. Kancaya cevap: `game.trigger_result = …`.
+
+```uw
+// Karakter ekranını engelle, yerine kendi ekranını aç (oyunda denendi, examples/probes/start_probe)
+on game.character_screen_requested {
+    game.trigger_result = 1
+    sheet.start()
+}
+```
+
+**Native betiğini adıyla değiştirmek** (`override script.<ad>`; parametreler parantezde, türü yazılmazsa kitin
+yorumundan ya da adından gelir: `(troop, party)`):
+
+- `override script.x(a, b) { … }` → Native'in gövdesi tamamen bunun olur. Bir betiğin tek sahibi olur; ikinci tam
+  değiştirme derleme hatasıdır.
+- `override script.x when false` → betiğin gövdesi boşaltılır (Native o işi hiç yapmaz).
+- `override script.x(a) { önce; native(); sonra }` → Native'in kendi kodu yerinde çalışır, öncesine ve sonrasına
+  eklenir. `native()` bir kez yazılır; birden çok sarma `import` sırasıyla iç içe geçer.
+- `override script.game_<kanca>(a, b) -> number { … return v }` → kancanın cevabını sen verirsin
+  (`set_trigger_result`; Native'in kendi betikleri cevabı `reg0`'dan okuduğu için oraya da yazılır). Bugün yalnız
+  `set_trigger_result` ile cevap veren kancalarda; menü, diyalog satırı ve kayıt için `override` sırada (ROADMAP E11).
+
+```uw
+// Her asker haftada 1 dinar, kahramanlar 0 (oyunda denendi, examples/probes/override_probe)
+override script.game_get_troop_wage(troop, party) -> number {
+    if troop.is_hero {
+        return 0
+    }
+    return 1
+}
+```
+
 ### 3.5. Oyunun Kendi Kelimeleri (Kit Varlıkları ve İşlemleri)
 
 UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve işlemler noktalı adlarla kullanılır:

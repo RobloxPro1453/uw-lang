@@ -7,21 +7,30 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Out) { $Out = Join-Path $root 'assets/readme/progress.svg' }
 if (-not $Roadmap) { $Roadmap = Join-Path $root 'docs/ROADMAP.md' }
 $inv = [Globalization.CultureInfo]::InvariantCulture
-$lines = Get-Content -Encoding UTF8 $Roadmap
 $stops = New-Object System.Collections.ArrayList
-$cur = $null; $grp = $null; $warn = @()
+$byId = @{}
+$warn = @()
+# Kapanan maddeler arşive taşınır (docs/arsiv/roadmap-*.md); kutuları aynı durağa sayılır. Arşivde yeni durak açılmaz.
+$sources = @(@{path=$Roadmap; tag='r'; main=$true})
+Get-ChildItem -Path (Join-Path $root 'docs/arsiv') -Filter 'roadmap-2026-12-*.md' -ErrorAction SilentlyContinue | Sort-Object Name |
+  ForEach-Object { $sources += @{path=$_.FullName; tag=$_.BaseName; main=$false} }
+foreach ($src in $sources) {
+$lines = Get-Content -Encoding UTF8 $src.path
+$cur = $null; $grp = $null
 for ($i = 0; $i -lt $lines.Count; $i++) {
   $l = $lines[$i]
   if ($l -match '^## ') {
     $cur = $null; $grp = $null
     if ($l -match '^## (?:\S+ )?([A-Z]\d?) — ') {
-      $id = $Matches[1]; $found = $null
+      $id = $Matches[1]
+      if (-not $src.main) { if ($byId.ContainsKey($id)) { $cur = $byId[$id] }; continue }
+      $found = $null
       for ($j = $i + 1; $j -le $i + 2 -and $j -lt $lines.Count; $j++) {
         if ($lines[$j] -match '<!-- ilerleme: ağırlık=([\d.]+) kapsam=(çekirdek|v1) -->') { $found = $Matches; break }
       }
       if ($found) {
         $cur = @{k=$id; w=[double]::Parse($found[1], $inv); core=($found[2] -eq 'çekirdek'); g=[ordered]@{}; claimed=0.0; tested=0.0}
-        [void]$stops.Add($cur)
+        [void]$stops.Add($cur); $byId[$id] = $cur
       } else { $warn += "UYARI: '$id' durağının altında ilerleme satırı yok; hesaba girmedi" }
     }
     continue
@@ -29,7 +38,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
   if (-not $cur) { continue }
   if ($l -match '^- \[( |x)\] ') {
     $chk = ($Matches[1] -eq 'x')
-    if ($l -match '^- \[( |x)\] \*\*([A-Z]\d?\.\d+)([a-z]?)') { $key = $Matches[2] } else { $key = "satir$($i + 1)" }
+    if ($l -match '^- \[( |x)\] \*\*([A-Z]\d?\.\d+)([a-z]?)') { $key = $Matches[2] } else { $key = "$($src.tag)-satir$($i + 1)" }
     if (-not $cur.g.Contains($key)) { $cur.g[$key] = @{n=0; x=0; size=1.0; test=$false} }
     $grp = $cur.g[$key]
     $grp.n++; if ($chk) { $grp.x++ }
@@ -39,6 +48,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($l -match '^- ' -or $l -match '^\S') { $grp = $null }
     elseif ($l -match 'Test:|tests/|golden') { $grp.test = $true }
   }
+}
 }
 $unw = @()
 foreach ($s in $stops) {
