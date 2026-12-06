@@ -61,6 +61,9 @@ fn for_goes_over_live_rows_and_free_gives_a_row_back() {
     let ops = script(&lowered, "_f");
     assert!(ops.iter().filter(|op| op.name == "try_for_range").count() >= 2, "{ops:?}");
     assert!(ops.iter().any(|op| op.name == "troop_set_slot" && op.args.get(2) == Some(&Arg::Int(0))), "free: {ops:?}");
+    // free gives back only a live row (1), never one a constructor holds (2)
+    let free_at = ops.iter().position(|op| op.name == "troop_set_slot" && op.args.get(2) == Some(&Arg::Int(0))).unwrap();
+    assert!(ops[free_at - 1].name == "eq" && ops[free_at - 1].args.get(1) == Some(&Arg::Int(1)), "{ops:?}");
 }
 
 #[test]

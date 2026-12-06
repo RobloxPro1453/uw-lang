@@ -551,13 +551,18 @@ fn legacy_renames(lock: &SlotLock, every_path: &[String], built_before: &[String
     let known = |path: &str| {
         built_before.iter().any(|old| old == path) || lock.fields().any(|(_, name, _)| carries_part(name, stem_of(path)))
     };
-    let (what, old) = match (gone.first(), orphan) {
-        (Some(old), _) => (format!("{old}, built before, is gone"), old.to_string()),
-        (None, Some(name)) => (
+    let (what, old) = match (gone.as_slice(), orphan) {
+        ([old], _) => (format!("{old}, built before, is gone"), old.to_string()),
+        // several gone files: only the modder knows which one this was
+        ([_, _, ..], _) => (
+            format!("{} (built before) are gone", gone.iter().map(|g| g.as_str()).collect::<Vec<_>>().join(", ")),
+            "<the one this file was>".to_owned(),
+        ),
+        ([], Some(name)) => (
             format!("{LOCK_FILE} keeps `{name}` of a file no project file is named for now"),
             "features/<its old file name>.uw".to_owned(),
         ),
-        (None, None) => return Vec::new(),
+        ([], None) => return Vec::new(),
     };
     let block = legacy_modules_block(every_path);
     every_path
@@ -1550,6 +1555,10 @@ fn f() {
         let mut every = vec!["main.uw".to_owned(), "features/y.uw".to_owned()];
         let errs = legacy_renames(&SlotLock::parse("[agent]\n").unwrap(), &every, &["features/x.uw".to_owned()]);
         assert!(errs.len() == 1 && errs[0].1.contains("uw rename module features/x.uw features/y.uw"), "{errs:?}");
+        // two gone files: no guessed pair, the modder picks
+        let two = ["features/w.uw".to_owned(), "features/x.uw".to_owned()];
+        let errs = legacy_renames(&SlotLock::parse("[agent]\n").unwrap(), &every, &two);
+        assert!(errs[0].1.contains("features/w.uw, features/x.uw") && errs[0].1.contains("<the one this file was>"), "{errs:?}");
         // moved to another folder under the same file name: same legacy names, nothing to ask
         every[1] = "features/b/x.uw".to_owned();
         assert!(legacy_renames(&SlotLock::parse("[agent]\n").unwrap(), &every, &["features/x.uw".to_owned()]).is_empty());

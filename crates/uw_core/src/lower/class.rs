@@ -569,6 +569,10 @@ impl Ctx<'_> {
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
         self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.alive)], span)?;
+        // only a live row: a row a constructor holds (reserved) is never given away under it
+        let alive = self.temp();
+        self.emit("troop_get_slot", vec![alive.clone(), holder.clone(), slot.clone()], span)?;
+        self.emit("eq", vec![alive, Arg::Int(1)], span)?;
         self.emit("troop_set_slot", vec![holder, slot, Arg::Int(0)], span)?;
         self.emit("try_end", Vec::new(), span)
     }
