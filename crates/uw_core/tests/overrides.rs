@@ -25,7 +25,9 @@ fn a_body_replaces_the_native_script_and_reads_its_parameters() {
     let ops = replaced(&lowered, "give_center_to_lord");
     assert_eq!(ops[0].name, "store_script_param");
     assert_eq!(ops[0].args, vec![Arg::Local(":center".into()), Arg::Int(1)]);
-    assert_eq!(ops[1].args, vec![Arg::Local(":lord".into()), Arg::Int(2)]);
+    // a plain number parameter comes as a whole number: it is scaled to a UW number (× 1000) once
+    assert_eq!((ops[1].name.as_str(), &ops[1].args), ("val_mul", &vec![Arg::Local(":center".into()), Arg::Int(1000)]));
+    assert_eq!(ops[2].args, vec![Arg::Local(":lord".into()), Arg::Int(2)]);
     assert!(ops.iter().any(|op| op.name == "assign" && op.args.contains(&Arg::Local(":lord".into()))), "{:?}", names(ops));
 }
 
@@ -90,8 +92,12 @@ fn wrong_uses_say_what_to_write() {
     assert!(err.contains("no script 'no_such_script'"), "{err}");
     let err = lower_err(&[("m", "override script.give_center_to_lord() -> number {\n  return 1\n}\n")]);
     assert!(err.contains("plain script"), "{err}");
-    let err = lower_err(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 1\n}\n")]);
-    assert!(err.contains("reg0"), "{err}");
+    let err = lower_err(&[("m", "override script.game_get_money_text(amount) -> number {\n  return 1\n}\n")]);
+    assert!(err.contains("result_string") && err.contains("-> text"), "{err}");
+    let err = lower_err(&[("m", "override script.game_get_troop_wage(troop, party) -> text {\n  return \"x\"\n}\n")]);
+    assert!(err.contains("trigger_result") && err.contains("-> number"), "{err}");
+    let err = lower_err(&[("m", "override script.game_start() -> number {\n  return 1\n}\n")]);
+    assert!(err.contains("nothing the kit shows"), "{err}");
     let err = lower_err(&[("m", "override quest.x.y { a 1 }\n")]);
     assert!(err.contains("is not a kind of record") || err.contains("named `<kind>.<name>`"), "{err}");
     let err = lower_err(&[("m", "override menu.camp.camp_action.x when false\n")]);
@@ -263,8 +269,6 @@ fn names_the_kit_does_not_have_are_errors_with_a_suggestion() {
     assert!(message.contains("say which"), "{message}");
     let message = lower_err(&[("m", "override troop.nobody { level 5 }\n")]);
     assert!(message.contains("no troop 'nobody'"), "{message}");
-    let message = lower_err(&[("m", "var x = 0\noverride menu.camp when x > 0 {\n  x = 1\n}\n")]);
-    assert!(message.contains("a menu has no condition"), "{message}");
     let message = lower_err(&[("m", "override script.give_center_to_lord \"x\"\n")]);
     assert!(message.contains("a script override takes a body"), "{message}");
 }
@@ -278,4 +282,136 @@ fn an_entry_has_one_owner_but_wraps_add() {
         ("b", "var k = 0\noverride menu.camp.camp_action {\n  native()\n  k = 1\n}\n"),
     ]);
     assert_eq!(edits_at(&lowered, &menu("camp")).len(), 2);
+}
+
+// ROADMAP E10: the hook's other answer channels (kit-meta/hooks.toml, from the kit's `OUTPUT:` comments).
+
+fn op_line(op: &Op) -> (String, Vec<Arg>) {
+    (op.name.clone(), op.args.clone())
+}
+
+/// The string register a `-> text` answer function leaves its answer in (`s<n>`), from the ops.
+fn text_reg(ops: &[Op], sink: &str) -> Arg {
+    let op = ops.iter().find(|op| op.name == sink).unwrap_or_else(|| panic!("no {sink}: {:?}", names(ops)));
+    let reg = op.args.last().cloned().unwrap();
+    assert!(matches!(&reg, Arg::Name(n) if n.starts_with('s')), "{reg:?}");
+    reg
+}
+
+#[test]
+fn a_text_answer_goes_to_the_result_string() {
+    let lowered = lower_ok(&[("m", "override script.game_get_money_text(amount) -> text {\n  return \"{amount} coins\"\n}\n")]);
+    let ops = replaced(&lowered, "game_get_money_text");
+    assert!(names(ops).contains(&"call_script"), "{:?}", names(ops));
+    let reg = text_reg(ops, "set_result_string");
+    assert_eq!(op_line(ops.last().unwrap()), ("set_result_string".into(), vec![reg]));
+    assert!(!names(ops).contains(&"set_trigger_result"), "{:?}", names(ops));
+}
+
+#[test]
+fn a_text_answer_goes_to_s0_and_a_note_says_it_has_one() {
+    let lowered = lower_ok(&[("m", "override script.game_get_scene_name(scene) -> text {\n  return \"A field\"\n}\n")]);
+    let ops = replaced(&lowered, "game_get_scene_name");
+    let reg = text_reg(ops, "str_store_string_reg");
+    assert_eq!(op_line(ops.last().unwrap()), ("str_store_string_reg".into(), vec![Arg::Name("s0".into()), reg]));
+    // the note hooks answer trigger_result 1 where Native gives a note (module_scripts.py:4613)
+    let lowered = lower_ok(&[("m", "override script.game_get_troop_note(troop, note) -> text {\n  return \"A note\"\n}\n")]);
+    let ops = replaced(&lowered, "game_get_troop_note");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 2..], ["str_store_string_reg", "set_trigger_result"], "{n:?}");
+    assert_eq!(ops.last().unwrap().args, vec![Arg::Int(1)]);
+    // item extra text: trigger_result is its colour, 0 for the default
+    let lowered = lower_ok(&[("m", "override script.game_get_item_extra_text(item, n, extra) -> text {\n  return \"Fine\"\n}\n")]);
+    let ops = replaced(&lowered, "game_get_item_extra_text");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 2..], ["set_result_string", "set_trigger_result"], "{n:?}");
+    assert_eq!(ops.last().unwrap().args, vec![Arg::Int(0)]);
+}
+
+#[test]
+fn a_reg0_hook_gets_its_number_in_reg0_alone() {
+    let lowered = lower_ok(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 3\n}\n")]);
+    let ops = replaced(&lowered, "game_get_multiplayer_game_type_enum");
+    let n = names(ops);
+    assert!(!n.contains(&"set_trigger_result"), "{n:?}");
+    let last = ops.last().unwrap();
+    assert_eq!((last.name.as_str(), &last.args[0]), ("assign", &Arg::Reg(0)), "{n:?}");
+}
+
+// ROADMAP E11k: `override script.x when c { … }`, the new body when `c` holds, Native's own otherwise.
+
+fn script_part<'a>(parts: &'a [(String, Vec<Op>)], script: &str) -> &'a [Op] {
+    parts.iter().find(|(n, _)| n == script).map(|(_, ops)| ops.as_slice()).unwrap_or_else(|| panic!("no part for {script}: {parts:?}"))
+}
+
+#[test]
+fn when_runs_the_new_body_if_its_condition_holds_else_natives() {
+    let lowered = lower_ok(&[("m", "var n = 0\noverride script.give_center_to_lord(center) when center == 5 {\n  n += 1\n}\n")]);
+    assert!(lowered.overrides.is_empty(), "Native's body is kept: {:?}", lowered.overrides);
+    let before = script_part(&lowered.script_prepends, "give_center_to_lord");
+    let n = names(before);
+    assert_eq!(&n[..5], ["try_begin", "store_script_param", "val_mul", "eq", "try_begin"], "{n:?}");
+    let eq = before.iter().find(|op| op.name == "eq").unwrap();
+    assert_eq!(eq.args, vec![Arg::Local(":center".into()), Arg::Int(5000)], "the number compared as a UW number");
+    assert_eq!(&n[n.len() - 2..], ["try_end", "else_try"], "{n:?}");
+    assert!(n.contains(&"val_add"), "{n:?}");
+    assert_eq!(names(script_part(&lowered.script_appends, "give_center_to_lord")), ["try_end"]);
+    // the hook answer takes it too: Native's own answer when the condition fails
+    let lowered = lower_ok(&[("m", "override script.game_get_troop_wage(troop, party) -> number when troop == troop.player {\n  return 0\n}\n")]);
+    let n = names(script_part(&lowered.script_prepends, "game_get_troop_wage"));
+    assert!(n.contains(&"set_trigger_result") && n.ends_with(&["try_end", "else_try"]), "{n:?}");
+}
+
+#[test]
+fn a_wrap_runs_around_both_branches_of_when() {
+    for order in [["w", "c"], ["c", "w"]] {
+        let file = |f: &str| match f {
+            "w" => ("w", "var a = 0\noverride script.give_center_to_lord {\n  a += 1\n  native()\n  a += 2\n}\n"),
+            _ => ("c", "var b = 0\noverride script.give_center_to_lord(center) when center == 5 {\n  b += 1\n}\n"),
+        };
+        let lowered = lower_ok(&[file(order[0]), file(order[1])]);
+        let before = names(script_part(&lowered.script_prepends, "give_center_to_lord"));
+        let after = names(script_part(&lowered.script_appends, "give_center_to_lord"));
+        // the split is nearest Native's body: it ends the prepend and starts the append
+        assert_eq!(before.last(), Some(&"else_try"), "{order:?} {before:?}");
+        assert_eq!(after.first(), Some(&"try_end"), "{order:?} {after:?}");
+        assert_eq!(after.iter().filter(|n| **n == "try_end").count(), 2, "{order:?} {after:?}");
+    }
+}
+
+#[test]
+fn when_on_a_script_says_where_it_cannot_go() {
+    let err = lower_err(&[("m", "override script.give_center_to_lord when true {\n  native()\n}\n")]);
+    assert!(err.contains("no `native()`"), "{err}");
+    let err = lower_err(&[("m", "var n = 0\noverride script.game_character_screen_requested when n == 1 {\n  n += 1\n}\n")]);
+    assert!(err.contains("no Native body"), "{err}");
+    let err = lower_err(&[("m", "var n = 0\noverride script.cf_multiplayer_evaluate_poll when n == 1 {\n  n += 1\n}\n")]);
+    assert!(err.contains("condition script"), "{err}");
+    let err = lower_err(&[(
+        "m",
+        "var n = 0\noverride script.give_center_to_lord when n == 1 {\n  n += 1\n}\noverride script.give_center_to_lord {\n  n += 2\n}\n",
+    )]);
+    assert!(err.contains("already overridden"), "{err}");
+}
+
+#[test]
+fn when_chooses_a_menus_enter_block() {
+    let lowered = lower_ok(&[("m", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n")]);
+    let edits = edits_at(&lowered, &menu("camp"));
+    let before = names(ops_at(&edits, &[4], BlockEdit::Prepend));
+    assert_eq!(&before[..3], ["try_begin", "eq", "try_begin"], "{before:?}");
+    assert_eq!(&before[before.len() - 2..], ["try_end", "else_try"], "{before:?}");
+    assert_eq!(names(ops_at(&edits, &[4], BlockEdit::Append)), ["try_end"]);
+    assert!(!edits.iter().any(|e| matches!(e.change, EditChange::Ops { how: BlockEdit::Replace, .. })), "{edits:?}");
+    // a wrap of the same menu (in a file before it) is applied after the split, so it runs around both branches
+    let lowered = lower_ok(&[
+        ("w", "var a = 0\noverride menu.camp {\n  a += 1\n  native()\n}\n"),
+        ("c", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n"),
+    ]);
+    let first = &lowered.native_edits[0];
+    assert!(matches!(&first.change, EditChange::Ops { how: BlockEdit::Prepend, ops, .. } if ops.last().is_some_and(|o| o.name == "else_try")), "{first:?}");
+    let err = lower_err(&[("m", "var n = 0\noverride menu.camp when n == 1\n")]);
+    assert!(err.contains("needs the body"), "{err}");
+    let err = lower_err(&[("m", "var n = 0\noverride menu.camp \"Hi\" when n == 1 {\n  n += 1\n}\n")]);
+    assert!(err.contains("enter block only"), "{err}");
 }
