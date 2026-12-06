@@ -22,6 +22,7 @@ mod props;
 mod purity;
 mod stmt;
 mod text;
+mod text_runs;
 pub mod time;
 mod tuple;
 pub mod ui;
@@ -413,7 +414,7 @@ pub fn lower_with(
             if decl.kind.is_none() {
                 if let (Some(troop), Some(init)) = (ctx.text_target(std::slice::from_ref(&decl.name.text)), &decl.init) {
                     ctx.begin_block();
-                    let result = ctx.assign_text(&troop, AssignOp::Set, init, decl.span);
+                    let result = ctx.assign_text(Arg::Name(troop), AssignOp::Set, init, decl.span);
                     let ops = ctx.end_block();
                     ctx.start.extend(ops);
                     if let Err(error) = result {
@@ -727,6 +728,14 @@ pub struct Ctx<'a> {
     global_kinds: BTreeMap<(String, String), String>,
     /// Text variables (`var title: text`) and the hidden troop whose name holds each (`trp_uwtext_<feature>_<name>`).
     texts: BTreeMap<(String, String), String>,
+    /// Feature lists of texts (`var log: list[32] of text`, B2.3) per (feature, name).
+    text_lists: BTreeMap<(String, String), text_runs::TextRun>,
+    /// Text fields (`var party.nick: text max 256`, B2.3) per (kind, name).
+    text_fields: BTreeMap<(String, String), text_runs::TextRun>,
+    /// Every hidden troop a text lives in (`uwtext_…`), so two texts never share one.
+    text_records: BTreeSet<String>,
+    /// The `slots.lock` names of every class column (`uwclass_…`), declared like feature lists.
+    class_columns: BTreeSet<String>,
     /// Menus declared in the project (`menu NAME`) and their kit id (`mnu_uw_<feature>_<name>`).
     menus: BTreeMap<(String, String), String>,
     /// Menus and kit-menu options built so far.
@@ -895,6 +904,10 @@ impl<'a> Ctx<'a> {
             declared_scalars: std::collections::BTreeSet::new(),
             global_kinds: BTreeMap::new(),
             texts: BTreeMap::new(),
+            text_lists: BTreeMap::new(),
+            text_fields: BTreeMap::new(),
+            text_records: BTreeSet::new(),
+            class_columns: BTreeSet::new(),
             menus: BTreeMap::new(),
             own_menus: Vec::new(),
             menu_options: Vec::new(),
@@ -1107,7 +1120,13 @@ impl<'a> Ctx<'a> {
         if self.texts.contains_key(&key) || self.globals.contains_key(&key) || self.global_lists.contains_key(&key) {
             return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
         }
+        if self.text_lists.contains_key(&key) {
+            return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
+        }
         let id = text_record(&format!("{}_{}", self.here(), decl.name.text));
+        if !self.text_records.insert(id.clone()) {
+            return Err(self.error(decl.span, &format!("the hidden troop '{id}' is already another text's; pick another name")));
+        }
         self.lock_appended("troops", &id);
         self.texts.insert(key, format!("trp_{id}"));
         Ok(())
@@ -1182,6 +1201,7 @@ impl<'a> Ctx<'a> {
             .keys()
             .map(|(k, n)| (slot_space(k).to_owned(), n.clone()))
             .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{}_{name}", self.pre(feature)))))
+            .chain(self.class_columns.iter().map(|name| ("troop".to_owned(), name.clone())))
             .collect();
         let list_names: Vec<(String, String)> = declared_lists
             .iter()
@@ -1203,8 +1223,8 @@ impl<'a> Ctx<'a> {
             }
             if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
                 appended.push((table.to_owned(), slot, name.to_owned()));
-                let text = self.texts.values().any(|troop| troop.strip_prefix("trp_") == Some(name))
-                    || (table == "troops" && name == LIST_STORE && !self.global_lists.is_empty());
+                let text = self.text_records.contains(name)
+                    || (table == "troops" && name == LIST_STORE && !(self.global_lists.is_empty() && self.class_columns.is_empty()));
                 let record = self.new_records.iter().chain(&lowered.new_records).any(|r| r.table == table && r.id == name);
                 if !text && !record {
                     lowered.warnings.push(Error {

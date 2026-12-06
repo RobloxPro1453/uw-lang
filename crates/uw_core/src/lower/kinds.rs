@@ -172,6 +172,11 @@ impl<'a> Ctx<'a> {
                 // `t.crew[i]` with `var troop.crew: list[4] of agent`
                 if list.parts.len() >= 2 {
                     let parts: Vec<String> = list.parts.iter().map(|p| p.text.clone()).collect();
+                    // `c.items[i]` with a class field `items: list[4] of troop`
+                    if let Some((class, index, _)) = self.class_field(&parts, list.span) {
+                        let field = &self.classes[&class].fields[index];
+                        return field.list.and(field.kind.clone());
+                    }
                     let object = self.kind_words(&parts[..parts.len() - 1]);
                     let object_kind = if object.len() == 2 && self.record_ref(&object).is_some() {
                         Some(object[0].clone())

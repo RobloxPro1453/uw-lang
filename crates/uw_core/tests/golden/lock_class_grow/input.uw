@@ -1,0 +1,13 @@
+// C3.3: a class grows from max 5 to max 8 inside the 8 rows its columns reserved: no slot, no troop moves
+class Camp max 8 {
+  nights = 0
+  name: text
+  items: list[2] of troop
+}
+fn f(t: troop) {
+  let c = Camp(name = "North")
+  c.name += " camp"
+  c.items[1] = t
+  let n = c.items[1]
+  display.message("{c.name}")
+}

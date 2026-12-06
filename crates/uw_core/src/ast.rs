@@ -91,6 +91,9 @@ pub enum Item {
 pub struct ClassField {
     pub name: Ident,
     pub ty: Option<Ident>,
+    /// `items: list[4] (of troop)`: the list's size and element kind (C3.3).
+    pub size: Option<Expr>,
+    pub of: Option<Ident>,
     pub default: Option<Expr>,
     pub span: Span,
 }
@@ -136,6 +139,8 @@ pub struct TypeExpr {
     pub size: Option<Expr>,
     /// `list[4] of ui`: the kind of object every element holds.
     pub of: Option<Ident>,
+    /// `text max 256`: for how many objects a text field is kept (B2.3).
+    pub max: Option<Expr>,
     pub span: Span,
 }
 

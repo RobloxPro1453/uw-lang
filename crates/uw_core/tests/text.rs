@@ -193,3 +193,59 @@ fn a_text_given_to_a_function_is_an_error_not_another_text() {
     // a number argument still works
     lower_ok(&[("a", "fn twice(n) {\n  return n * 2\n}\nfn go() {\n  let x = twice(3)\n}\n")]);
 }
+
+// B2.3: kept texts in numbers (`list[N] of text`, `var party.nick: text max N`).
+
+#[test]
+fn a_list_of_texts_is_a_run_of_hidden_troops_and_a_known_index_names_one() {
+    let lowered = lower_ok(&[("a", "var log: list[3] of text\nfn f() {\n  log[2] = \"last\"\n}\n")]);
+    let lock = lowered.slot_lock.to_text();
+    for i in 0..3 {
+        assert!(lock.contains(&format!("uwtext_a_log_{i} = {i}")), "{lock}");
+    }
+    let ops = script(&lowered, "f");
+    let set = ops.iter().find(|op| op.name == "troop_set_name").expect("a name is set");
+    assert_eq!(set.args[0], Arg::Name("trp_uwtext_a_log_2".into()), "{ops:?}");
+    assert!(!ops.iter().any(|op| op.name == "is_between"), "a written index needs no guard: {ops:?}");
+}
+
+#[test]
+fn an_index_known_only_in_game_is_guarded() {
+    let lowered = lower_ok(&[("a", "var log: list[3] of text\nfn f(i: number) {\n  log[i] = \"x\"\n  let t = log[i]\n}\n")]);
+    let ops = script(&lowered, "f");
+    let guards = ops.iter().filter(|op| op.name == "is_between" && op.args[2] == Arg::Int(3)).count();
+    assert_eq!(guards, 2, "read and write both check 0..3: {ops:?}");
+    // a read outside the list is an empty text
+    assert!(ops.iter().any(|op| op.name == "str_clear"), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "store_add" && op.args[2] == Arg::Name("trp_uwtext_a_log_0".into())), "{ops:?}");
+}
+
+#[test]
+fn a_written_index_outside_the_list_is_an_error() {
+    let err = lower_err(&[("a", "var log: list[3] of text\nfn f() {\n  log[3] = \"x\"\n}\n")]);
+    assert!(err.contains("index 3 is outside the list (0 to 2)"), "{err}");
+}
+
+#[test]
+fn a_text_field_on_a_kind_needs_max_and_never_lives_on_an_agent() {
+    let err = lower_err(&[("a", "var party.nick: text\n")]);
+    assert!(err.contains("text max 256"), "{err}");
+    let err = lower_err(&[("a", "var agent.nick: text max 8\n")]);
+    assert!(err.contains("agents end with their mission"), "{err}");
+    let err = lower_err(&[("a", "var title: text max 8\n")]);
+    assert!(err.contains("one text needs no `max`"), "{err}");
+}
+
+#[test]
+fn a_text_field_reads_the_troop_of_the_objects_id() {
+    let lowered = lower_ok(&[("a", "var party.nick: text max 4\nfn f(p: party) {\n  p.nick = \"Camp\"\n}\n")]);
+    let ops = script(&lowered, "f");
+    assert!(ops.iter().any(|op| op.name == "is_between" && op.args[2] == Arg::Int(4)), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "store_add" && op.args[2] == Arg::Name("trp_uwtextof_party_nick_0".into())), "{ops:?}");
+}
+
+#[test]
+fn two_texts_never_share_a_hidden_troop() {
+    let err = lower_err(&[("a", "var log: list[2] of text\nvar log_1: text\n")]);
+    assert!(err.contains("already another text's"), "{err}");
+}

@@ -611,17 +611,34 @@ impl<'a> Parser<'a> {
                 Tok::Word(_) => {
                     let field = self.ident("a field name")?;
                     let mut ty = None;
+                    let mut size = None;
+                    let mut of = None;
+                    let mut end = field.span;
                     if self.at(&Tok::Colon) {
                         self.bump();
-                        ty = Some(self.ident("the field's type (number, bool, troop, …)")?);
+                        let t = self.ident("the field's type (number, bool, text, pos, list[N], troop, …)")?;
+                        end = t.span;
+                        // `items: list[4] (of troop)`
+                        if self.at(&Tok::LBracket) {
+                            self.bump();
+                            size = Some(self.expr()?);
+                            end = self.expect(Tok::RBracket, "']'")?.span;
+                            if self.at_word("of") {
+                                self.bump();
+                                let kind = self.ident("a kind after `of` (troop, agent, …)")?;
+                                end = kind.span;
+                                of = Some(kind);
+                            }
+                        }
+                        ty = Some(t);
                     }
                     let mut default = None;
                     if self.at(&Tok::Assign) {
                         self.bump();
                         default = Some(self.expr()?);
                     }
-                    let span = join(field.span, default.as_ref().map(|d| d.span()).or(ty.as_ref().map(|t| t.span)).unwrap_or(field.span));
-                    fields.push(ClassField { name: field, ty, default, span });
+                    let span = join(field.span, default.as_ref().map(|d| d.span()).unwrap_or(end));
+                    fields.push(ClassField { name: field, ty, size, of, default, span });
                 }
                 _ => {
                     let at = self.peek().span;
@@ -753,7 +770,15 @@ impl<'a> Parser<'a> {
                 end = kind.span;
                 of = Some(kind);
             }
-            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size, of });
+            // `var party.nick: text max 256` (B2.3)
+            let mut max = None;
+            if self.at_word("max") {
+                self.bump();
+                let count = self.expr()?;
+                end = count.span();
+                max = Some(count);
+            }
+            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size, of, max });
         }
         let mut init = None;
         if self.at(&Tok::Assign) {
@@ -761,6 +786,10 @@ impl<'a> Parser<'a> {
             init = Some(self.expr()?);
         }
         // `var on: bool` is `var on = false` (B1.3): a feature bool is known by its true/false start value
+        if let Some(max) = ty.as_ref().filter(|ty| ty.name.text != "text").and_then(|ty| ty.max.as_ref()) {
+            self.error(max.span(), "`max` here is for a text on every object (`var party.nick: text max 256`)");
+            return Err(());
+        }
         if kind.is_none() && ty.as_ref().is_some_and(|ty| ty.name.text == "bool" && ty.size.is_none() && ty.of.is_none()) {
             let at = ty.take().map(|ty| ty.span).unwrap_or(name.span);
             match &init {

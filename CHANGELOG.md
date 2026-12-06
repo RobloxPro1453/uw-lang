@@ -12,6 +12,7 @@
 
 ## Unreleased
 
+- Language (B2.3, C3.3): kept texts in numbers and richer class fields: `var log: list[32] of text` (`log[i] = "…"`, `log[i] += …`, `let t = log[i]`), `var party.nick: text max 256` (`p.nick = "…"`), each element a hidden troop that never moves when the list grows (old saves keep their texts; an agent cannot keep a text); a class may now hold `name: text` and `items: list[4] (of troop)` fields, and its `max` may grow inside the rows its columns reserved (a power of two), while growing past them is error E8.
 - Language (C3.3, part): a class can hold a position: `class Spot max 4 { home: pos }`, `Spot(home = a.position)`, `s.home = p`, `let p = s.home`, `s.home.y` (four columns: x, y, z and the turn around z; warning W1). A text field still waits for kept texts (B2.3) and says so.
 - Language (C1.2k): engine names follow the module path: `features/sistemler/stamina.uw` builds `uw_sistemler_stamina_drain`, `lib/sight.uw` builds `uw_lib_sight_…` (code still writes `stamina.drain()`); a project built before keeps its old names (`slots.lock` without `[modules]`), so saved games are safe.
 - Language (C1.3, decided): a `lib/` (and `std`) file may listen to events (`on`/`every`), as DIL_V1 §9 says; it runs only where it is imported. Privacy (`_x`) now also covers the standard library files.

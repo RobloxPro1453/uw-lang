@@ -109,10 +109,3 @@ OK
 
 == warnings
   class_pos:3: W1: `Spot.home: pos` keeps x, y, z and the turn around z only (a tilt is not saved)
-  slots.lock:0: 'uwstore' (troops) is no longer in the source; its place stays so the records after it keep their numbers in old saves
-  slots.lock:0: field 'troop.uwclass_class_pos_4Spot__alive' is no longer declared; its slot 489 stays reserved so old saves are not read by another field (delete the line only if no saved game uses it)
-  slots.lock:0: field 'troop.uwclass_class_pos_4Spot_home__rot_z' is no longer declared; its slot 479 stays reserved so old saves are not read by another field (delete the line only if no saved game uses it)
-  slots.lock:0: field 'troop.uwclass_class_pos_4Spot_home__x' is no longer declared; its slot 464 stays reserved so old saves are not read by another field (delete the line only if no saved game uses it)
-  slots.lock:0: field 'troop.uwclass_class_pos_4Spot_home__y' is no longer declared; its slot 469 stays reserved so old saves are not read by another field (delete the line only if no saved game uses it)
-  slots.lock:0: field 'troop.uwclass_class_pos_4Spot_home__z' is no longer declared; its slot 474 stays reserved so old saves are not read by another field (delete the line only if no saved game uses it)
-  slots.lock:0: field 'troop.uwclass_class_pos_4Spot_visits' is no longer declared; its slot 484 stays reserved so old saves are not read by another field (delete the line only if no saved game uses it)
