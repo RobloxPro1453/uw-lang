@@ -287,7 +287,7 @@ impl Ctx<'_> {
                 }
                 let Item::Var(decl) = item else { continue };
                 let is_text = match &decl.ty {
-                    Some(ty) => ty.name.text == "text" && ty.size.is_none() && ty.of.is_none(),
+                    Some(ty) => ty.name.text == "text" && ty.size.is_none() && ty.of.is_none() && ty.max.is_none(),
                     None => matches!(decl.init, Some(Expr::Text { .. })),
                 };
                 if is_text && decl.kind.is_none() {
@@ -297,7 +297,21 @@ impl Ctx<'_> {
                     continue;
                 }
                 if let Some(ty) = &decl.ty {
-                    if let Err(error) = self.declare_list(decl, ty) {
+                    // kept texts in numbers (B2.3): `list[N] of text`, `var party.nick: text max N`
+                    let text_list = ty.name.text == "list" && ty.of.as_ref().is_some_and(|of| of.text == "text");
+                    let text_field = ty.name.text == "text" && ty.size.is_none() && ty.of.is_none();
+                    let result = if text_list {
+                        self.text_list_len(ty).and_then(|len| self.declare_text_list(decl, len))
+                    } else if let (true, Some(kind)) = (text_field, &decl.kind) {
+                        self.declare_text_field(decl, kind, ty)
+                    } else if let (true, Some(max)) = (text_field, &ty.max) {
+                        Err(self.error(max.span(), "one text needs no `max`: write `var title: text`"))
+                    } else if let Some(max) = &ty.max {
+                        Err(self.error(max.span(), "`max` here is for a text on every object (`var party.nick: text max 256`)"))
+                    } else {
+                        self.declare_list(decl, ty)
+                    };
+                    if let Err(error) = result {
                         errors.push(error);
                     }
                     continue;

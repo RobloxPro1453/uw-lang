@@ -753,7 +753,15 @@ impl<'a> Parser<'a> {
                 end = kind.span;
                 of = Some(kind);
             }
-            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size, of });
+            // `var party.nick: text max 256` (B2.3)
+            let mut max = None;
+            if self.at_word("max") {
+                self.bump();
+                let count = self.expr()?;
+                end = count.span();
+                max = Some(count);
+            }
+            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size, of, max });
         }
         let mut init = None;
         if self.at(&Tok::Assign) {

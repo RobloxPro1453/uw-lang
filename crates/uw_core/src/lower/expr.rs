@@ -135,7 +135,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             )),
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
-            Expr::Index { list, index, span } => self.index_value(list, index, *span),
+            Expr::Index { list, index, span } => match self.text_index_value(list, index, *span)? {
+                Some(text) => Ok(text),
+                None => self.index_value(list, index, *span),
+            },
             Expr::Unary { neg, not, expr, span } => match (neg, not) {
                 (_, true) => self.cond_value(e),
                 (true, false) => {
@@ -540,8 +543,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         if let Some(troop) = self.text_target(&parts) {
             let reg = self.str_reg(span)?;
-            self.troop_name_steps(&troop, reg.clone(), false, span)?;
+            self.troop_name_steps(Arg::Name(troop), reg.clone(), false, span)?;
             return Ok(Scaled::Engine(reg));
+        }
+        if let Some(text) = self.text_field_value(path, &parts, span)? {
+            return Ok(Scaled::Engine(text));
         }
         if let Some(global) = self.kit_global(&parts, span)? {
             return Ok(Scaled::Engine(global));

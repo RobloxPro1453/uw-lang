@@ -8,6 +8,8 @@
 //! atlas is the small inline one of `common/`, or, with a `kit_atlas` marker file, the stripped kit
 //! atlas in `tests/fixtures/` (no kit dump needed either way).
 //!
+//! An optional `input.lock` is the `slots.lock` of an earlier build (a case about growth: old places must stay).
+//!
 //! Every case is also lowered twice: the two dumps must be byte-identical (U14 determinism).
 //!
 //! After a deliberate change to the lowering, `UW_BLESS=1 cargo test -p uw_core --test golden`
@@ -22,7 +24,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use uw_atlas::Atlas;
-use uw_core::lower::{lower, CoreData};
+use uw_core::lower::{lower_locked, CoreData};
+use uw_core::slots::SlotLock;
 use uw_core::{Arg, Lowered, MissionTarget, Op, TriggerWhen};
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
@@ -84,7 +87,7 @@ fn atlas_for(case: &Path) -> &'static Atlas {
     }
 }
 
-fn lower_case(sources: &[(String, String)], atlas: &Atlas) -> Result<Lowered, Vec<String>> {
+fn lower_case(sources: &[(String, String)], atlas: &Atlas, lock: &SlotLock) -> Result<Lowered, Vec<String>> {
     let mut files = Vec::new();
     let mut errors = Vec::new();
     for (feature, text) in sources {
@@ -97,7 +100,7 @@ fn lower_case(sources: &[(String, String)], atlas: &Atlas) -> Result<Lowered, Ve
         return Err(errors);
     }
     let data = CoreData::builtin().expect("the committed properties.toml is valid");
-    lower(&files, atlas, &data).map_err(|errs| errs.iter().map(|e| e.to_string()).collect())
+    lower_locked(&files, atlas, &data, lock).map_err(|errs| errs.iter().map(|e| e.to_string()).collect())
 }
 
 fn arg(a: &Arg) -> String {
@@ -302,8 +305,12 @@ fn golden_lowering() {
         let name = case.file_name().unwrap().to_string_lossy().into_owned();
         let sources = sources(case);
         let atlas = atlas_for(case);
-        let (ops_text, lock_text) = dump(&lower_case(&sources, atlas));
-        let (again_ops, again_lock) = dump(&lower_case(&sources, atlas));
+        let lock = match fs::read_to_string(case.join("input.lock")) {
+            Ok(text) => SlotLock::parse(&norm(&text)).unwrap_or_else(|e| panic!("{}/input.lock: {e}", case.display())),
+            Err(_) => SlotLock::new(),
+        };
+        let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock));
+        let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock));
         if ops_text != again_ops || lock_text != again_lock {
             failures.push(format!("{name}: lowering twice gives different output\n{}", diff(&ops_text, &again_ops)));
             continue;

@@ -131,6 +131,8 @@ pub struct TypeExpr {
     pub size: Option<Expr>,
     /// `list[4] of ui`: the kind of object every element holds.
     pub of: Option<Ident>,
+    /// `text max 256`: for how many objects a text field is kept (B2.3).
+    pub max: Option<Expr>,
     pub span: Span,
 }
 
