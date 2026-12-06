@@ -12,7 +12,7 @@
   <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0-3e7b4f?style=flat-square" alt="Download"></a>
   <a href="docs/guide.md"><img src="https://img.shields.io/badge/docs-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/discord-join-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
-  <img src="https://img.shields.io/badge/tests-879%20passing-3e7b4f?style=flat-square" alt="879 tests passing">
+  <img src="https://img.shields.io/badge/tests-928%20passing-3e7b4f?style=flat-square" alt="928 tests passing">
   <img src="https://img.shields.io/badge/status-pre--release-a23b2a?style=flat-square" alt="Pre-release">
 </p>
 
@@ -169,7 +169,7 @@ roadmap's check boxes, weighted by the size of each stop.
 | **Done** | Native memory safety; errors with `file:line:column` and suggestions; in-game condition tracing (`uw build --debug`); game log mapping (`uw log`); loops, tuples, aggregates; typed, default and named arguments, `inline fn`; conditional systems (`when c { … }`); library files (`lib/`); `class` with number, object, text, list and position fields; module names and `import std.math`; every engine hook; `override script.x`; a start with no character creation |
 | **Now** | Stop E: done: `override` for menus, options, dialog lines and records, the Native-change lock (`native.lock`) in the build, kit meaning/trap notes in `uw explain`. Next: the remaining E parts (scripts `when`, trigger overrides, locking menus) |
 | **Next** | `wait` inside blocks and events, more of the standard library, new kingdoms and towns inside Native's ranges |
-| **Tests** | 879 passing (`cargo test --workspace`) |
+| **Tests** | 928 passing (`cargo test --workspace`) |
 | **Test mod** | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
 
 UWLANG is pre-release. Keep backups of saves you care about.

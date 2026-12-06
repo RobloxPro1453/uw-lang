@@ -154,6 +154,10 @@ pub struct NativeEdit {
     pub change: EditChange,
     /// `features/x.uw:12`.
     pub origin: String,
+    /// The edit depends on the Native entry's current content, so `native.lock` must cover it (a `when` split
+    /// keeps Native's block in its `else_try` branch). `EditChange::Record` and a menu's replaced enter block
+    /// are locked by their kind; this marks the conditional ones.
+    pub locks_native: bool,
 }
 
 /// The Native entry an [`NativeEdit`] changes.

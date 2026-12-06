@@ -371,13 +371,30 @@ fn a_text_answer_goes_to_s0_and_a_note_says_it_has_one() {
 }
 
 #[test]
-fn a_reg0_hook_gets_its_number_in_reg0_alone() {
-    let lowered = lower_ok(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 3\n}\n")]);
-    let ops = replaced(&lowered, "game_get_multiplayer_game_type_enum");
-    let n = names(ops);
-    assert!(!n.contains(&"set_trigger_result"), "{n:?}");
-    let last = ops.last().unwrap();
-    assert_eq!((last.name.as_str(), &last.args[0]), ("assign", &Arg::Reg(0)), "{n:?}");
+fn a_text_hook_can_be_turned_off() {
+    lower_ok(&[("m", "override script.game_get_scene_name(scene) -> text when false\n")]);
+}
+
+#[test]
+fn a_text_answer_must_return_on_every_path() {
+    let err = lower_err(&[("m", "override script.game_get_scene_name(scene) -> text {\n  let x = 1\n}\n")]);
+    assert!(err.contains("returns a text on every path"), "{err}");
+    let err = lower_err(&[("m", "fn f() -> text {\n  let x = 1\n}\n")]);
+    assert!(err.contains("returns a text on every path"), "{err}");
+    let partial = "override script.game_get_money_text(amount) -> text {\n  if amount > 0 {\n    return \"{amount} coins\"\n  }\n}\n";
+    let err = lower_err(&[("m", partial)]);
+    assert!(err.contains("returns a text on every path"), "{err}");
+    let err = lower_err(&[("m", "fn f() -> text {\n  return\n}\n")]);
+    assert!(err.contains("write `return"), "{err}");
+    lower_ok(&[("m", "fn f(c) -> text {\n  if c {\n    return \"a\"\n  } else {\n    return \"b\"\n  }\n}\n")]);
+    lower_ok(&[("m", "fn f(c) -> text {\n  if c {\n    return \"a\"\n  } else {\n    return \"b\"\n  }\n  let unreachable = 1\n}\n")]);
+}
+
+#[test]
+fn a_hook_that_answers_two_registers_takes_no_single_number() {
+    let err = lower_err(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 3\n}\n")]);
+    assert!(err.contains("answers through reg0 + reg1"), "{err}");
+    assert!(err.contains("it takes no `-> kind`"), "{err}");
 }
 
 // ROADMAP E11k: `override script.x when c { … }`, the new body when `c` holds, Native's own otherwise.
@@ -392,16 +409,37 @@ fn when_runs_the_new_body_if_its_condition_holds_else_natives() {
     assert!(lowered.overrides.is_empty(), "Native's body is kept: {:?}", lowered.overrides);
     let before = script_part(&lowered.script_prepends, "give_center_to_lord");
     let n = names(before);
-    assert_eq!(&n[..5], ["try_begin", "store_script_param", "val_mul", "eq", "try_begin"], "{n:?}");
+    assert_eq!(&n[..7], ["try_begin", "store_script_param", "val_mul", "assign", "eq", "try_begin", "assign"], "{n:?}");
+    let keep = Arg::Local(":_uw_keep_reg0_give_center_to_lord".into());
+    assert_eq!(before[3].args, vec![keep.clone(), Arg::Reg(0)], "the condition's reg0 is kept");
+    assert_eq!(before[6].args, vec![Arg::Reg(0), keep.clone()], "the new body sees the caller's reg0");
     let eq = before.iter().find(|op| op.name == "eq").unwrap();
     assert_eq!(eq.args, vec![Arg::Local(":center".into()), Arg::Int(5000)], "the number compared as a UW number");
-    assert_eq!(&n[n.len() - 2..], ["try_end", "else_try"], "{n:?}");
+    assert_eq!(&n[n.len() - 3..], ["try_end", "else_try", "assign"], "{n:?}");
+    assert_eq!(before[n.len() - 1].args, vec![Arg::Reg(0), keep], "Native sees the caller's reg0");
     assert!(n.contains(&"val_add"), "{n:?}");
     assert_eq!(names(script_part(&lowered.script_appends, "give_center_to_lord")), ["try_end"]);
     // the hook answer takes it too: Native's own answer when the condition fails
     let lowered = lower_ok(&[("m", "override script.game_get_troop_wage(troop, party) -> number when troop == troop.player {\n  return 0\n}\n")]);
     let n = names(script_part(&lowered.script_prepends, "game_get_troop_wage"));
-    assert!(n.contains(&"set_trigger_result") && n.ends_with(&["try_end", "else_try"]), "{n:?}");
+    assert!(n.contains(&"set_trigger_result") && n.ends_with(&["try_end", "else_try", "assign"]), "{n:?}");
+}
+
+#[test]
+fn a_when_split_of_game_start_leaves_the_start_ops_outside_it() {
+    let lowered = lower_ok(&[(
+        "m",
+        "var a = 0\non game.start {\n  a += 1\n}\noverride script.game_start when a == 1 {\n  a += 2\n}\n",
+    )]);
+    let flat: Vec<&str> = lowered
+        .script_appends
+        .iter()
+        .filter(|(script, _)| script == "game_start")
+        .flat_map(|(_, ops)| names(ops))
+        .collect();
+    let close = flat.iter().position(|n| *n == "try_end").expect("the split's try_end");
+    let start_add = flat.iter().position(|n| *n == "val_add").expect("the start listener");
+    assert!(close < start_add, "the start ops must run outside the Native branch: {flat:?}");
 }
 
 #[test]
@@ -413,9 +451,15 @@ fn a_wrap_runs_around_both_branches_of_when() {
         };
         let lowered = lower_ok(&[file(order[0]), file(order[1])]);
         let before = names(script_part(&lowered.script_prepends, "give_center_to_lord"));
-        let after = names(script_part(&lowered.script_appends, "give_center_to_lord"));
+        let after: Vec<&str> = lowered
+            .script_appends
+            .iter()
+            .filter(|(script, _)| script == "give_center_to_lord")
+            .flat_map(|(_, ops)| names(ops))
+            .collect();
         // the split is nearest Native's body: it ends the prepend and starts the append
-        assert_eq!(before.last(), Some(&"else_try"), "{order:?} {before:?}");
+        assert_eq!(before[before.len() - 2], "else_try", "{order:?} {before:?}");
+        assert_eq!(before.last(), Some(&"assign"), "reg0 is given back to Native: {order:?} {before:?}");
         assert_eq!(after.first(), Some(&"try_end"), "{order:?} {after:?}");
         assert_eq!(after.iter().filter(|n| **n == "try_end").count(), 2, "{order:?} {after:?}");
     }
@@ -437,21 +481,37 @@ fn when_on_a_script_says_where_it_cannot_go() {
 }
 
 #[test]
+fn a_when_override_condition_only_reads() {
+    let script = "var hits = 0\nfn counted() -> bool {\n  hits += 1\n  return true\n}\n";
+    let on_script = format!("{script}override script.give_center_to_lord when counted() {{\n  hits = 0\n}}\n");
+    let err = lower_err(&[("m", on_script.as_str())]);
+    assert!(err.contains("must only read"), "{err}");
+    assert!(err.contains("script.give_center_to_lord"), "{err}");
+
+    let on_menu = format!("{script}override menu.camp when counted() {{\n  hits = 0\n}}\n");
+    let err = lower_err(&[("m", on_menu.as_str())]);
+    assert!(err.contains("must only read"), "{err}");
+}
+
+#[test]
 fn when_chooses_a_menus_enter_block() {
     let lowered = lower_ok(&[("m", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n")]);
     let edits = edits_at(&lowered, &menu("camp"));
     let before = names(ops_at(&edits, &[4], BlockEdit::Prepend));
-    assert_eq!(&before[..3], ["try_begin", "eq", "try_begin"], "{before:?}");
-    assert_eq!(&before[before.len() - 2..], ["try_end", "else_try"], "{before:?}");
+    assert_eq!(&before[..3], ["try_begin", "assign", "eq"], "{before:?}");
+    assert_eq!(&before[before.len() - 3..], ["try_end", "else_try", "assign"], "{before:?}");
     assert_eq!(names(ops_at(&edits, &[4], BlockEdit::Append)), ["try_end"]);
     assert!(!edits.iter().any(|e| matches!(e.change, EditChange::Ops { how: BlockEdit::Replace, .. })), "{edits:?}");
+    assert!(edits.iter().all(|e| e.locks_native), "a split keeps Native's block: {edits:?}");
     // a wrap of the same menu (in a file before it) is applied after the split, so it runs around both branches
     let lowered = lower_ok(&[
         ("w", "var a = 0\noverride menu.camp {\n  a += 1\n  native()\n}\n"),
         ("c", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n"),
     ]);
     let first = &lowered.native_edits[0];
-    assert!(matches!(&first.change, EditChange::Ops { how: BlockEdit::Prepend, ops, .. } if ops.last().is_some_and(|o| o.name == "else_try")), "{first:?}");
+    assert!(matches!(&first.change, EditChange::Ops { how: BlockEdit::Prepend, ops, .. } if ops.get(ops.len() - 2).is_some_and(|o| o.name == "else_try")), "{first:?}");
+    assert!(first.locks_native, "{first:?}");
+    assert_eq!(lowered.native_edits.iter().filter(|e| e.locks_native).count(), 2, "only the split's two edits lock: {:?}", lowered.native_edits);
     let err = lower_err(&[("m", "var n = 0\noverride menu.camp when n == 1\n")]);
     assert!(err.contains("needs the body"), "{err}");
     let err = lower_err(&[("m", "var n = 0\noverride menu.camp \"Hi\" when n == 1 {\n  n += 1\n}\n")]);
