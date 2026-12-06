@@ -1,6 +1,6 @@
 # Amiral gemisi mod: ön rapor (2026-12-06)
 
-Durum: **ön rapor**. Sahibinin kaba taslağı (2026-12-06) anlamlandırıldı; ayrıntılı tasarım orta-küçük çaplı bir
+Durum: **ön rapor** (2 konuşma; §3a düşünme tarzı ve §3b ayrıntılar sahibinin sözleri, bağlayıcı). Sahibinin kaba taslağı (2026-12-06) anlamlandırıldı; ayrıntılı tasarım orta-küçük çaplı bir
 **mecliste** yapılacak (aşağıda gündem). Bu belge karar değil, meclisin girdisidir. Sahibinin sözleri "Sahibi:" ile.
 
 ## 1. Ne bu mod, neden
@@ -34,6 +34,38 @@ Not: oyunlar ilham olarak anılıyor; mod onların adını, görselini, içeriğ
 3. Kervanlar zamanla yol alır (harita masasında ilerler); olaylar gelir (baskın, bozulan mal, fırsat) → masadan karar.
 4. Kâr → evi/bahçeyi/ofisi geliştir, şube aç, itibar kazan; büyüdükçe yeni sistemler açılır.
 5. İsteyen oyuncu kervana kendisi katılabilir (3B dünyaya çıkış) — meclis kararı: zorunlu mu, seçenek mi, hiç mi?
+
+## 3a. Sahibinin düşünme tarzı (2026-12-06, meclisin ve her oturumun anlaması gereken)
+
+Sahibi: **"milimetrik hesaplarla kilometrelerce yol yapmak."** En küçük ayrıntı mimar gibi ince ince işlenir; sahibini
+mutlu eden şey **küçük ayrıntıların varlığıdır**. Basit bir şey istenmiyor, **dopdolu** bir mod isteniyor. Her sistem
+"gerçekte nasıl olurdu?" sorusuyla düşünülür (yürüyen adam zaman harcar, yük ağırlaşınca yavaşlar, mektup gecikir ve
+para tutar) ve bu gerçeklik oyuncuya ilerleme çubuğuyla değil **dünyanın kendi diliyle** (mektup, söylenti, defter
+kaydı) yansır. Meclis bir mekaniği "yeterince iyi" diye kapatmadan önce bu ölçütle bakar.
+
+## 3b. Sahibinin ayrıntıları (2026-12-06, 2. konuşma)
+
+Akış örneği "Praven'den 10 yağ al, Suno'da sat" üzerinden:
+- **Başlangıç gücü yok:** oyuncu sıradan bir şehirlidir; kervanı, atı, eşeği, malı yoktur. **Evin nerede olduğu**
+  açık soru (meclis: oyuncu seçer mi, hikâye mi belirler, sonra taşınılabilir mi?).
+- **İlk iş insanla yapılır:** emir masadan verilir ama işi **Marnid** (yoldaş) yapar: evden çıkar, **yürüyerek** (ya da
+  atla) Praven'e gider, malı alır, Suno'ya gider, satar, eve döner. Işınlanma yok: **yol zaman tutar**, oyuncu bunu
+  hesaba katmak zorunda kalabilir.
+- **Ağırlık:** çok mal alınca tek kişinin yükü ağırlaşır, **yürüme yavaşlar, süre uzar** (oyunun ağırlık değerleri
+  kullanılır).
+- **Yolda olaylar:** "acır cutur" şeyler olur (meclis olay havuzunu tasarlar).
+- **İlerleme çubuğu yok:** oyuncu süreci çubukla görmez; Marnid **mektup** yollar ("şu an Suno'ya doğru yoldayım"),
+  mektuplar **gecikmeli** gelir (yazıldığı andaki durumu anlatır) ve **ulak masrafı** tutar (1-2 dinar).
+- **Büyüme yolu:** para gelince birkaç **at/eşek** alınır; hayvanlara **bakmak** gerekir; oyuncu yetişemeyince
+  **bakıcı** tutulur; sonra **çiftlik** alınabilir.
+- **Mülk piyasası:** mülk alma, **kiraya verme** (ve muhtemelen kiralama) bir ekonomi katmanı olabilir.
+- Claude'un 1. konuşmadaki akışı (masa → şehir defteri → rota → kervan kartı → yola çıkış → olay → satış → hesap
+  kaydı) çerçeve olarak kabul edildi; yukarıdakiler onu **başlangıç dönemi** için gerçekçi hâle getirir: kervan ve
+  kervan kartı oyunun ilerleyen aşamasıdır, ilk saatler "bir adam, iki ayak, bir sırt yükü" ile başlar.
+- **Açılış sinematiği:** sen ve Marnid sokakta yürüyüp konuşursunuz (kontrol oyuncuda değil, animasyonlu, diyaloglu);
+  para kazanmaya dair buruk ama jenerik olmayan, özgün bir hikâye.
+- **Harita masası:** evden bahçeye, odaya, masaya oturunca haritaya tıklanır ve **tam ekran** strateji oyunu gibi bir
+  arayüz açılır.
 
 ## 4. UW ile yapılabilirlik (bugünkü durum, 2026-12-06)
 
