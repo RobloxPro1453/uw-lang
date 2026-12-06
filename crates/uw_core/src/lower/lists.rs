@@ -8,6 +8,18 @@ impl Ctx<'_> {
         if ty.name.text == "pos" && ty.size.is_none() && ty.of.is_none() {
             return self.declare_pos_var(decl, ty);
         }
+        if ty.name.text == "flow" && ty.size.is_none() && ty.of.is_none() && decl.kind.is_none() {
+            // `var h: flow`: a flow's handle, `none` until a `start` is kept in it (DIL_V1 §11)
+            if decl.init.is_some() || decl.range.is_some() {
+                return Err(self.error(decl.span, "a flow variable starts as `none`; set it with `h = start f()`"));
+            }
+            let key = (self.feature.clone(), decl.name.text.clone());
+            self.globals.insert(key.clone(), None);
+            self.global_kinds.insert(key, "flow".to_owned());
+            let global = Self::global_for(&self.feature, &decl.name.text);
+            self.start.push(Op { name: "assign".to_owned(), args: vec![Arg::Global(global), Arg::Int(-1)], neg: false, this_or_next: false });
+            return Ok(());
+        }
         if ty.name.text != "list" && ty.size.is_none() && decl.kind.is_none() && self.is_kind(&ty.name.text) {
             // `var b: ui`: a feature variable that holds an object (the engine's id, as it is).
             if decl.init.is_some() || decl.range.is_some() {

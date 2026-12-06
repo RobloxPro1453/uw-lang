@@ -298,6 +298,20 @@ impl Ctx<'_> {
                     }
                 }
                 Stmt::After { delay, name, body, span } => self.after_stmt(delay, name.as_ref(), body, *span)?,
+                Stmt::Start { call, span } => {
+                    self.start_flow(call, *span)?;
+                }
+                Stmt::Wait { span, .. } => {
+                    // a flow's own-level `wait`s are cut out by [`Ctx::flow_body`]; any other one is here
+                    return Err(self.error(
+                        *span,
+                        "`wait` belongs in a function's own steps: put it in a `fn` (the function becomes a flow) and \
+                         `start` that function here",
+                    ));
+                }
+                Stmt::Emit { span, .. } => {
+                    return Err(self.error(*span, "`emit` (an event of your own) is not built yet (D5 in the roadmap)"));
+                }
                 Stmt::Cancel { name, span } => {
                     let global = format!("$uw_{}_after_{}", self.feature, name.text);
                     self.emit("assign", vec![Arg::Global(global), Arg::Int(0)], *span)?;
@@ -496,6 +510,21 @@ impl Ctx<'_> {
             }
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        // `f.cancel_all()` (a flow) and `h.cancel()` (a flow handle)
+        if let Some((last, object)) = parts.split_last() {
+            if last == "cancel_all" && call.args.is_empty() {
+                if let Some((feature, name, _)) = self.flow_of(object) {
+                    return self.flow_cancel_all(&feature, &name, call.span);
+                }
+            }
+            if last == "cancel" && call.args.is_empty() && !object.is_empty() {
+                let handle = Expr::Path(Path { parts: call.callee.parts[..object.len()].to_vec(), span: call.span });
+                if self.expr_kind(&handle).as_deref() == Some("flow") {
+                    let handle = self.expr(&handle)?;
+                    return self.flow_handle(handle, true, call.span).map(|_| ());
+                }
+            }
+        }
         if self.inline_key(&parts).is_some() {
             return self.inline_call(&parts, call, InlineUse::Stmt).map(|_| ());
         }

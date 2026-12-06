@@ -12,6 +12,7 @@ mod class;
 mod cond;
 mod declare;
 mod expr;
+mod flow;
 mod inline;
 mod items;
 mod kinds;
@@ -819,6 +820,14 @@ pub struct Ctx<'a> {
     ret_pos: bool,
     /// Object `pos` fields (`var troop.home: pos`), per (kind, name): four slots `name__x` … `name__rot_z`.
     pos_fields: BTreeSet<(String, String)>,
+    /// The flows (functions with `wait`), by (feature, name).
+    flows: BTreeMap<(String, String), flow::FlowInfo>,
+    /// The step script of each flow, in the order they were built.
+    flow_steps: Vec<String>,
+    /// True while `start` emits its call: a flow is called only through `start`.
+    allow_flow_call: bool,
+    /// The map's call of `script_uw_flow_step` (an interval-0 simple trigger), when the mod has flows.
+    flow_map_trigger: Option<Op>,
 }
 
 /// One `for`/`while` being lowered, for the `break`/`continue` inside it (DIL_V1 §6). A Native loop cannot be
@@ -934,6 +943,10 @@ impl<'a> Ctx<'a> {
             pos_fns: BTreeSet::new(),
             ret_pos: false,
             pos_fields: BTreeSet::new(),
+            flows: BTreeMap::new(),
+            flow_steps: Vec::new(),
+            allow_flow_call: false,
+            flow_map_trigger: None,
         }
     }
 
@@ -1114,6 +1127,10 @@ impl<'a> Ctx<'a> {
     fn finish(mut self) -> Lowered {
         let mut lowered = Lowered::default();
         lowered.warnings.append(&mut self.item_warnings);
+        self.flow_dispatch();
+        if let Some(call) = self.flow_map_trigger.take() {
+            lowered.simple_triggers.push(crate::SimpleTrigger { interval: 0.0, body: vec![call] });
+        }
         if !self.agent_init.is_empty() {
             // CORE-v0 §5.2: one `ti_on_agent_spawn` trigger per mission template gives every new agent
             // the start values of the agent fields.

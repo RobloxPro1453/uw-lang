@@ -1,0 +1,24 @@
+var stage = 0
+var talk: flow
+
+fn farewell(gift: number) {
+    stage = 1
+    let left = gift * 2
+    wait 3 seconds
+    stage = left
+    wait until stage == 0
+    wait 2 days
+    stage = gift
+}
+
+fn begin() {
+    talk = start farewell(5)
+}
+
+fn stop() {
+    if talk.running {
+        talk.cancel()
+    }
+    farewell.cancel_all()
+    stage = farewell.count
+}

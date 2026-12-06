@@ -1,0 +1,129 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_wait_start_talk, -1
+  assign $uw_flow_wait_start_stage, 0
+
+== script uw_flow_wait_start_farewell__step
+  assign :_uw_flow_state, $uw_flow_wait_start_farewell__state
+  try_begin
+    eq :_uw_flow_state, 1
+    assign :gift, $uw_flow_wait_start_farewell__gift
+    assign :left, $uw_flow_wait_start_farewell__left
+    ge $uw_clock_ms, $uw_flow_wait_start_farewell__due
+    assign $uw_flow_wait_start_farewell__state, 2
+    assign $uw_flow_wait_start_stage, :left
+    try_begin
+      eq $uw_flow_wait_start_farewell__state, 2
+      assign $uw_flow_wait_start_farewell__gift, :gift
+    try_end
+  try_end
+  try_begin
+    eq :_uw_flow_state, 2
+    assign :gift, $uw_flow_wait_start_farewell__gift
+    eq $uw_flow_wait_start_stage, 0
+    assign $uw_flow_wait_start_farewell__state, 3
+    try_begin
+      eq $uw_flow_wait_start_farewell__state, 3
+      store_current_hours :_uw1
+      store_add $uw_flow_wait_start_farewell__due, :_uw1, 48
+      assign $uw_flow_wait_start_farewell__gift, :gift
+    try_end
+  try_end
+  try_begin
+    eq :_uw_flow_state, 3
+    assign :gift, $uw_flow_wait_start_farewell__gift
+    store_current_hours :_uw2
+    ge :_uw2, $uw_flow_wait_start_farewell__due
+    assign $uw_flow_wait_start_farewell__state, 4
+    assign $uw_flow_wait_start_stage, :gift
+    try_begin
+      eq $uw_flow_wait_start_farewell__state, 4
+      assign $uw_flow_wait_start_farewell__state, 0
+    try_end
+  try_end
+
+== script uw_flow_wait_start_farewell
+  store_script_param :gift, 1
+  try_begin
+    eq $uw_flow_wait_start_farewell__state, 0
+    assign $uw_flow_wait_start_farewell__state, 1
+    assign $uw_flow_wait_start_stage, 1000
+    store_mul :_uw0, :gift, 2000
+    val_div :_uw0, 1000
+    assign :left, :_uw0
+    try_begin
+      eq $uw_flow_wait_start_farewell__state, 1
+      store_add $uw_flow_wait_start_farewell__due, $uw_clock_ms, 3000
+      assign $uw_flow_wait_start_farewell__gift, :gift
+      assign $uw_flow_wait_start_farewell__left, :left
+    try_end
+    assign reg0, 1
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_wait_start_begin
+  call_script script_uw_flow_wait_start_farewell, 5000
+  assign :_uw3, reg0
+  assign $uw_flow_wait_start_talk, :_uw3
+
+== script uw_flow_wait_start_stop
+  try_begin
+    assign :_uw4, 0
+    try_begin
+      eq $uw_flow_wait_start_talk, 1
+      neq $uw_flow_wait_start_farewell__state, 0
+      assign :_uw4, 1000
+    try_end
+    neq :_uw4, 0
+    try_begin
+      eq $uw_flow_wait_start_talk, 1
+      assign $uw_flow_wait_start_farewell__state, 0
+    try_end
+  try_end
+  assign $uw_flow_wait_start_farewell__state, 0
+  assign :_uw5, 0
+  try_begin
+    neq $uw_flow_wait_start_farewell__state, 0
+    assign :_uw5, 1000
+  try_end
+  assign $uw_flow_wait_start_stage, :_uw5
+
+== script uw_flow_step
+  call_script script_uw_flow_wait_start_farewell__step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 2
+
+== script_origins
+  uw_flow_wait_start_farewell features/flow_wait_start.uw:4 [store_script_param:4 try_begin:4 eq:4 assign:4 assign:5 store_mul:6 val_div:6 assign:6 try_begin:7 eq:7 store_add:7 assign:7 assign:7 try_end:7 assign:4 else_try:4 assign:4 try_end:4]
+  uw_flow_wait_start_begin features/flow_wait_start.uw:14 [call_script:15 assign:15 assign:15]
+  uw_flow_wait_start_stop features/flow_wait_start.uw:18 [try_begin:19 assign:19 try_begin:19 eq:19 neq:19 assign:19 try_end:19 neq:19 try_begin:20 eq:20 assign:20 try_end:20 try_end:19 assign:22 assign:23 try_begin:23 neq:23 assign:23 try_end:23 assign:23]

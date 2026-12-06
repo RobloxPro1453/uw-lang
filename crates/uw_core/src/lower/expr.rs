@@ -135,6 +135,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             )),
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
+            Expr::Start { call, span } => self.start_flow(call, *span),
             Expr::Index { list, index, span } => self.index_value(list, index, *span),
             Expr::Unary { neg, not, expr, span } => match (neg, not) {
                 (_, true) => self.cond_value(e),
@@ -483,6 +484,22 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         // `none`: no object (DIL_V1 K11), the engine's -1, never a real id or class row
         if parts.len() == 1 && parts[0] == "none" && self.local("none").is_none() {
             return Ok(Scaled::Engine(Arg::Int(-1)));
+        }
+        // `f.count` (a flow) and `h.running` (a flow handle)
+        if let Some((last, object)) = parts.split_last() {
+            if last == "count" {
+                if let Some((feature, name, _)) = self.flow_of(object) {
+                    return self.flow_count(&feature, &name, span).map(Scaled::Lang);
+                }
+            }
+            if last == "running" && !object.is_empty() {
+                let handle = Expr::Path(Path { parts: path.parts[..object.len()].to_vec(), span });
+                if self.expr_kind(&handle).as_deref() == Some("flow") {
+                    let handle = self.expr(&handle)?;
+                    let running = self.flow_handle(handle, false, span)?.expect("a value for `running`");
+                    return Ok(Scaled::Lang(running));
+                }
+            }
         }
         if parts.len() >= 2 {
             if let Some((class, index, object)) = self.class_field(&parts, span) {

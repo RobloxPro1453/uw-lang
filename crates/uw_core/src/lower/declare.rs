@@ -22,7 +22,10 @@ impl Ctx<'_> {
                             });
                         }
                     }
-                    Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span } => {
+                    Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span } => {
+                        if let Some(error) = self.declare_flow(file, *inline, name, ret_kind.as_ref(), ret_tuple, max.as_ref(), body) {
+                            errors.push(error);
+                        }
                         if *inline {
                             for kind in param_kinds.iter().flatten() {
                                 let problem = if kind.text == "text" {
@@ -392,5 +395,55 @@ impl Ctx<'_> {
                 }
             }
         }
+    }
+
+    /// A function with `wait` in it is a flow (DIL_V1 §11): it gets a flow number; `max` is checked (E-M1-06).
+    #[allow(clippy::too_many_arguments)]
+    fn declare_flow(
+        &mut self,
+        file: &File,
+        inline: bool,
+        name: &Ident,
+        ret_kind: Option<&Ident>,
+        ret_tuple: &[Ident],
+        max: Option<&Expr>,
+        body: &Block,
+    ) -> Option<Error> {
+        let error = |span: Span, message: String| {
+            Some(Error { file: file.feature.clone(), line: span.line, message, span: Some((span.start, span.end)) })
+        };
+        let waits = flow::block_waits(body);
+        let Some(_) = waits else {
+            return max.and_then(|max| {
+                error(max.span(), format!("`max` limits the copies of a flow, and '{}' has no `wait`", name.text))
+            });
+        };
+        if inline {
+            return error(name.span, format!("inline fn '{}' cannot `wait`: make it a plain `fn`", name.text));
+        }
+        if ret_kind.is_some() || !ret_tuple.is_empty() {
+            return error(
+                name.span,
+                format!("flow '{}' cannot give a value yet (`wait f()` comes with D3k): leave out `->`", name.text),
+            );
+        }
+        if let Some(max) = max {
+            let count = match max {
+                Expr::Number { milli, .. } if milli % 1000 == 0 => milli / 1000,
+                _ => return error(max.span(), "`max` takes a whole number: `max 8`".to_owned()),
+            };
+            if !(1..=255).contains(&count) {
+                return error(max.span(), format!("`max {count}`: a flow keeps at most 255 copies at once"));
+            }
+            if count > 1 {
+                return error(
+                    max.span(),
+                    format!("`max {count}`: more than one copy of a flow at once is not built yet (D3k); write no `max`"),
+                );
+            }
+        }
+        let fid = self.flows.len() as i64 + 1;
+        self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid });
+        None
     }
 }

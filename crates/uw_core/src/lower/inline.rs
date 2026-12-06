@@ -286,6 +286,7 @@ impl Ctx<'_> {
 
     pub(super) fn emit_user_call(&mut self, parts: &[String], script: &str, arity: usize, call: &Call) -> Result<(), Error> {
         let span = call.span;
+        self.plain_flow_call(parts, span)?;
         let args = self.ordered_args(parts, arity, call)?;
         let lists = self.fn_lists(parts);
         let positions = self.fn_positions(parts);
