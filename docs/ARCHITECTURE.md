@@ -37,7 +37,7 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 
 | Crate | Role |
 |---|---|
-| `uw_core` | Main language front end (target design DIL_V1; CORE-v0 = current state): block-syntax parser, lowering (`lower/`), kit vocabulary binding (`lower/kit.rs`), schedulers (`lower/time.rs`), HUD compiler (`lower/ui.rs`), aggregates (`lower/agg.rs`), tuples (`lower/tuple.rs`), slot lock (`slots.rs`) and the Native-as-UW viewer (`view.rs`). |
+| `uw_core` | Main language front end (target design DIL_V1; CORE-v0 = current state): block-syntax parser, lowering (`lower/`), kit vocabulary binding (`lower/kit.rs`), schedulers (`lower/time.rs`), HUD compiler (`lower/ui.rs`), classes (`lower/class.rs`), kept text (`lower/text_runs.rs`), `wait`/`start` flows (`lower/flow.rs`), the built-in standard library written in UW (`std/*.uw`), aggregates (`lower/agg.rs`), tuples (`lower/tuple.rs`), slot lock (`slots.rs`) and the Native-as-UW viewer (`view.rs`). |
 | `uw_easy` | Generates the readable vocabulary for kit operations and constants (`kit-meta/easy/`). |
 | `uw_atlas` | Index of the kit's identifiers, operations, constants and tables (`atlas.json` reader). |
 | `uw_check` | Name, type and reference checker; produces the `Checked` patch and record representation. |
@@ -53,7 +53,7 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 
 1. **The kit is read-only.** The Module System folder is never written; builds run in a fresh staging copy.
 2. **Native plus difference, deterministic.** Records the modder did not touch stay byte-identical to Native. The same input yields the same output on every machine.
-3. **Save-game safety.** Slot numbers for object fields (for example `var agent.stamina`) are locked in `slots.lock`. The file only grows; the number of a deleted field is not reused. Since A0 (2026-12-02) fields start above the kit's own slot ranges (`kit-meta/slot_bases.toml`), registers come from Native-free pools (`kit-meta/registers.toml`) and lists live on the hidden troop `trp_uwstore`; lock format 2 is ROADMAP B1.4.
+3. **Save-game safety.** Slot numbers for object fields (for example `var agent.stamina`) are locked in `slots.lock`. The file only grows; the number of a deleted field is not reused. Since A0 (2026-12-02) fields start above the kit's own slot ranges (`kit-meta/slot_bases.toml`), registers come from Native-free pools (`kit-meta/registers.toml`) and lists live on the hidden troop `trp_uwstore`; lock format 2 is ROADMAP B1.4. Since C1.4 `slots.lock` also has a `[modules]` table (file path to engine-name part, so a module keeps its script and global names); `uw rename module <old> <new>` moves a file together with its entry.
 4. **One dispatcher, one HUD.** However many feature files exist, the compiler emits at most one campaign-clock trigger (`script_uw_game_clock`), one frame trigger and one start trigger per mission (`script_uw_mission_frame`), and one shared HUD presentation (`prsnt_uw_hud`). Work with the same period is spread across time slices, and the per-frame operation cost is reported.
 5. **Transparent fixed point.** All numbers in the language are thousandths-fixed-point (`0.5` is `500`). The compiler converts scale at engine boundaries (using the parameter information in `ops.json`) and preserves it across multiplication and division.
 6. **Safe installation.** `uw build` overwrites only a mod folder carrying its own `.uw-installed` marker, never a Warband mod the user installed by hand.

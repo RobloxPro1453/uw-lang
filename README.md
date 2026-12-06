@@ -60,6 +60,26 @@ Native's village menu and a daily block, all written with general constructs.
   <img src="assets/one-line.svg" alt="One line of UW becomes seven lines of Module System" width="100%">
 </p>
 
+### Newer features
+
+```uw
+import std.math
+
+class Camp max 16 { nights = 0; name: text; home: pos }
+
+var party.nick: text max 256
+var log: list[32] of text
+
+fn rest_a_while(c: Camp) {
+    wait 2 seconds
+    c.nights = min(c.nights + 1, 7)
+}
+```
+
+`import std.math` brings `min`, `max` and `clamp` from the standard library built into `uw`.
+Engine names follow the file path (`features/systems/stamina.uw` builds `uw_systems_stamina_…`), and
+`uw rename module features/x.uw features/a/x.uw` moves a file without losing saved names.
+
 ## How it works
 
 <p align="center">
@@ -76,7 +96,7 @@ Native's village menu and a daily block, all written with general constructs.
 
 <p align="center">
   <!-- progress is computed, never estimated: docs/ILERLEME.md, run ilerleme.cmd -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 9 percent of the whole v1 tested (10 claimed), about 21 percent of the usable core language tested (24 claimed)" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 13 percent of the whole v1 tested (15 claimed), about 33 percent of the usable core language tested (36 claimed)" width="100%">
 </p>
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
@@ -96,6 +116,7 @@ builds working mods; the roadmap moves it to the full v1 language stop by stop.
 | 30 Nov | A large test mod | Free Company of Calradia; its first play test led to compiler fixes |
 | 2 Dec | Safe for saved games | Native memory safety (stop A0); standalone Windows release v0.1.0; 113 mechanics of a large story mod checked against the specification, with no missing language construct |
 | 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
+| 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names with a `[modules]` lock and `uw rename module`; `import std.math` (a standard library written in UW); `wait` / `start` flows (first slice); research on when a spawned agent counts as finished |
 
 Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md) and [progress log](docs/PROGRESS.md);
 the public commit history starts on 26 November. Details per change are in the [changelog](CHANGELOG.md).
@@ -106,11 +127,12 @@ the public commit history starts on 26 November. Details per change are in the [
 |---|---|---|
 | S | Stress test of the design, simplicity pass | 2 of 4 |
 | A0 | Native memory safety | 11 of 11 |
-| A | Everything works in game, or the reason is known | 3 of 30, 1 under way |
+| A | Everything works in game, or the reason is known | 7 of 30 |
 | B0 | Compiler skeleton | 3 of 9 |
-| B | Complete value types, functions, loops | 6 of 22, 4 more partly built |
-| C | Modules, conditional systems, own types | 2 of 24, 3 more partly built |
-| E, D, F–O | Overriding Native, code over time, reading Native, full engine, empty base, assets, library, tools, robustness, pilot, v1 gate | planned |
+| B | Complete value types, functions, loops | 8 of 22 |
+| C | Modules, conditional systems, own types | 8 of 24 |
+| D | Code over time (`wait`, `start`, events) | 4 of 8, parser and flow core only |
+| E, F–O | Overriding Native, reading Native, full engine, empty base, assets, library, tools, robustness, pilot, v1 gate | planned |
 
 After v1 come a blind test, a design review and the final seal (stops P–R).
 
@@ -118,9 +140,10 @@ After v1 come a blind test, a design review and the final seal (stops P–R).
 
 | | |
 |---|---|
-| Done | Native memory safety, compile errors with `file:line:column` and suggestions, in-game condition tracing (`uw build --debug`), game log mapping (`uw log`), loops with `break`/`continue`, tuples, aggregates, full functions (typed, default and named arguments, `-> bool`, `inline fn`, list parameters), conditional systems (`when c { on …; every … }`, `every frame`), library files (`lib/`, `uw fix imports`), `class` |
-| Next | Text and position values everywhere, `class` text/position fields, module names (`import … as`), code over time (`wait`) |
-| Test suite | 816 tests, all passing |
+| Done | Native memory safety, compile errors with `file:line:column` and suggestions, in-game condition tracing (`uw build --debug`), game log mapping (`uw log`), loops with `break`/`continue`, tuples, aggregates, full functions (typed, default and named arguments, `-> bool`, `-> pos`, `inline fn`, list parameters), conditional systems (`when c { on …; every … }`, `every frame`), library files (`lib/`, `uw fix imports`), `class` with number, object, text, list and position fields, kept text lists, module names (`import … as`, `import std.math`, `uw rename module`) |
+| Now | Code over time: `wait 2 seconds`, `wait until c` and `start f()` work in a function body, not yet inside `if` / `for`; `event` / `emit` are parsed but not built |
+| Next | `wait` inside blocks, events, more of the standard library, in-game experiments for stop A |
+| Test suite | 878 tests passing (one identity check fails only because of uncommitted local example files) |
 | Test mod | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
 
 UWLANG is pre-release. Keep backups of saves you care about.

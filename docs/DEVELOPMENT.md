@@ -25,7 +25,7 @@ Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, ste
 
 1. **Specification.** The syntax or concept must already be in `docs/meclis/v2/DIL_V1.md` (frozen; new constructs only through a council). DIL_V1 changes only via council; update `docs/dil/CORE-v0.md` while it exists (until E14/G9).
 2. **Vocabulary (engine words).** Engine operations are not written into the compiler by hand (`crates/uw_core/tests/kit_vocab.rs` checks this). The naming rules live in `crates/uw_easy/src/ops.rs`; shape matching happens in `crates/uw_core/src/lower/kit.rs`.
-3. **Parsing and lowering.** AST nodes go in `crates/uw_core/src/ast.rs` and `parser.rs`, code generation in `crates/uw_core/src/lower/mod.rs`, and the reverse reading for `uw view` in `crates/uw_core/src/view.rs`.
+3. **Parsing and lowering.** (Classes: `lower/class.rs`; kept text: `lower/text_runs.rs`; `wait`/`start` flows: `lower/flow.rs`; standard library files in UW: `crates/uw_core/std/`, imported as `import std.x`.) AST nodes go in `crates/uw_core/src/ast.rs` and `parser.rs`, code generation in `crates/uw_core/src/lower/mod.rs`, and the reverse reading for `uw view` in `crates/uw_core/src/view.rs`.
 4. **Tests and documentation.** Add tests under `crates/uw_core/tests/` that fail when the behavior breaks, and update `CHANGELOG.md` and `docs/guide.md` for user-visible changes.
 
 ## Tests
