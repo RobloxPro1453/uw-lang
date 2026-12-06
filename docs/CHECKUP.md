@@ -13,12 +13,20 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## `override` 2. deneme: haftalık toplam (2026-12-06, oyunda henüz denenmedi)
+## `override` 3. deneme: ücret (2026-12-06, oyunda henüz denenmedi)
+
+2. denemede herkes 0 aldı: derleyici türü yazılmamış `troop`'u sayı sanıp bölüyordu, her asker "sen" oluyordu. Düzeldi
+(tür artık kitin kendi açıklamasından geliyor). Mod yeniden kuruldu: **override_probe**, yeni oyun.
+1. **P** → askerlere tıklayınca ücret **1**, sana ve yoldaşlara **0** mı? Sağ alttaki **haftalık** toplam asker sayın kadar mı?
+- **Sonuç:**
+
+## `override` 2. deneme: haftalık toplam (2026-12-06, denendi: herkes 0 → derleyici hatası bulundu, düzeldi; 3. deneme aşağıda)
 
 Toplam ücret 1000 ile çarpılıyordu (derleyici hatası, düzeldi). Deneme kodu da artık seni ve yoldaşlarını saymıyor.
 Mod yeniden kuruldu: **override_probe**, yeni oyun.
 1. **P** → sağ alttaki **haftalık** toplam, **asker sayın kadar** mı (7 askerle 7)?
-- **Sonuç:**
+
+- **Sonuç:   maaş 0 dinar diyo bu sefer her birime o yzuden yazmıyo toplam maaş göremedim**
 
 ## Native'i adıyla değiştirmek: `override` (2026-12-06, denendi: asker başı 1 ✓, sarma ✓; toplam ×1000 çıktı → düzeltildi, 2. deneme aşağıda)
 

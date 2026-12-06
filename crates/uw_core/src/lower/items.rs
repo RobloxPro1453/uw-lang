@@ -1250,7 +1250,12 @@ impl Ctx<'_> {
             self.override_owners.insert(script.clone(), (self.feature.clone(), span.line));
         }
         if disable {
-            self.native_replaced.push((script, Vec::new()));
+            if engine_only {
+                // no Native body to empty: the build makes an empty script of that name
+                self.put_engine_script(script, Vec::new());
+            } else {
+                self.native_replaced.push((script, Vec::new()));
+            }
             return Ok(());
         }
         if let Some(answer) = answer {
@@ -1296,15 +1301,7 @@ impl Ctx<'_> {
                 ops.push(Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false });
             }
             if engine_only {
-                // the engine-only hook is made by the build: the answer first, then any listeners
-                match self.hook_scripts.iter_mut().find(|(n, _)| *n == script) {
-                    Some((_, existing)) => {
-                        let rest = std::mem::take(existing);
-                        *existing = ops;
-                        existing.extend(rest);
-                    }
-                    None => self.hook_scripts.insert(0, (script, ops)),
-                }
+                self.put_engine_script(script, ops);
             } else {
                 self.native_replaced.push((script, ops));
             }
@@ -1313,7 +1310,11 @@ impl Ctx<'_> {
         let body = body.cloned().unwrap_or_default();
         if !wraps {
             let ops = self.override_part(params, param_kinds, &body)?;
-            self.native_replaced.push((script, ops));
+            if engine_only {
+                self.put_engine_script(script, ops);
+            } else {
+                self.native_replaced.push((script, ops));
+            }
             return Ok(());
         }
         let at = body.iter().position(is_native_call).unwrap_or(0);
@@ -1324,8 +1325,14 @@ impl Ctx<'_> {
             return Err(self.error(span, &format!("'{script}' has no Native body to keep: write `on game.{}` or a body without `native()`", script.trim_start_matches("game_"))));
         }
         let keep_reg0 = super::kit::engine_hook(&script).is_some_and(|h| h.channels.iter().any(|c| c == "reg0"));
-        let before = self.override_part(params, param_kinds, &body[..at])?;
-        let after = self.override_part(params, param_kinds, &body[at + 1..])?;
+        // one scope for both halves: a name made before `native()` is read after it (`let saved = …; native();
+        // player.gold = saved`); each half is still its own block below
+        self.locals.push(BTreeMap::new());
+        let before = self.override_block(params, param_kinds, &body[..at]);
+        let after = before.as_ref().ok().map(|_| self.override_block(params, param_kinds, &body[at + 1..]));
+        self.locals.pop();
+        let before = before?;
+        let after = after.unwrap_or_else(|| Ok(Vec::new()))?;
         let before = listener_ops(before, false, &script);
         let after = listener_ops(after, keep_reg0, &script);
         if !before.is_empty() {
@@ -1348,10 +1355,50 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    /// One part of an override: the script's parameters read into the bound names, then the statements.
+    /// The kinds of an override's parameters: the written one, else the kit's comment of the hook
+    /// (`param1: troop_id` → `troop`), else the parameter's own name when it is a kind (`(troop, party)`). An
+    /// object read as a plain number would be divided like a UW number (game test 2026-12-06: every troop
+    /// became troop 0, the player).
+    pub(super) fn hook_param_kinds(&self, script: &str, params: &[Ident], written: &[Option<Ident>]) -> Vec<Option<Ident>> {
+        let hook = super::kit::engine_hook(script);
+        params
+            .iter()
+            .enumerate()
+            .map(|(index, param)| {
+                if let Some(Some(kind)) = written.get(index) {
+                    return Some(kind.clone());
+                }
+                let from_kit = hook.and_then(|h| h.param_kind(index + 1)).filter(|k| self.is_kind(k));
+                let guessed = from_kit.or_else(|| self.is_kind(&param.text).then(|| param.text.clone()));
+                guessed.map(|text| Ident { text, span: param.span })
+            })
+            .collect()
+    }
+
+    /// The script an engine-only hook becomes: this body first, then any `on game.<hook>` listeners.
+    fn put_engine_script(&mut self, script: String, ops: Vec<Op>) {
+        match self.hook_scripts.iter_mut().find(|(n, _)| *n == script) {
+            Some((_, existing)) => {
+                let rest = std::mem::take(existing);
+                *existing = ops;
+                existing.extend(rest);
+            }
+            None => self.hook_scripts.insert(0, (script, ops)),
+        }
+    }
+
+    /// One part of an override in a scope of its own: [`Ctx::override_block`].
     fn override_part(&mut self, params: &[Ident], param_kinds: &[Option<Ident>], stmts: &[Stmt]) -> Result<Vec<Op>, Error> {
-        self.begin_block();
         self.locals.push(BTreeMap::new());
+        let ops = self.override_block(params, param_kinds, stmts);
+        self.locals.pop();
+        ops
+    }
+
+    /// One part of an override in the current scope: the script's parameters read into the bound names, then
+    /// the statements.
+    fn override_block(&mut self, params: &[Ident], param_kinds: &[Option<Ident>], stmts: &[Stmt]) -> Result<Vec<Op>, Error> {
+        self.begin_block();
         let mut result = Ok(());
         if !stmts.is_empty() {
             for (index, param) in params.iter().enumerate() {
@@ -1368,7 +1415,6 @@ impl Ctx<'_> {
         if result.is_ok() {
             result = self.stmts(&stmts.to_vec());
         }
-        self.locals.pop();
         let ops = self.end_block();
         result.map(|()| ops)
     }

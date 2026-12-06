@@ -680,6 +680,31 @@ pub struct Hook {
     pub script: String,
     pub source: HookSource,
     pub channels: Vec<String>,
+    /// The kit's comment above the script (`param1: troop_id, param2: party-id`).
+    pub comment: Vec<String>,
+}
+
+impl Hook {
+    /// The kind of parameter `no` (1-based) as the kit's comment names it (`param1: troop_id` → `troop`,
+    /// `param2: party-id` → `party`); `None` when the comment does not say.
+    pub fn param_kind(&self, no: usize) -> Option<String> {
+        let key = format!("param{no}");
+        for line in &self.comment {
+            let lower = line.to_ascii_lowercase();
+            for piece in lower.split(',') {
+                let Some((name, what)) = piece.split_once(':') else { continue };
+                if name.trim() != key {
+                    continue;
+                }
+                let word: String = what.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
+                let stem = word.strip_suffix("_id").or_else(|| word.strip_suffix("-id")).or_else(|| word.strip_suffix("_no"));
+                if let Some(stem) = stem {
+                    return Some(stem.to_owned());
+                }
+            }
+        }
+        None
+    }
 }
 
 fn read_hooks(text: &str, source: HookSource) -> Vec<Hook> {
@@ -692,7 +717,12 @@ fn read_hooks(text: &str, source: HookSource) -> Vec<Hook> {
                 .and_then(toml::Value::as_array)
                 .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
                 .unwrap_or_default();
-            Hook { script, source: source.clone(), channels }
+            let comment = entry
+                .get("comment")
+                .and_then(toml::Value::as_array)
+                .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default();
+            Hook { script, source: source.clone(), channels, comment }
         })
         .collect()
 }

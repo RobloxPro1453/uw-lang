@@ -97,3 +97,53 @@ fn wrong_uses_say_what_to_write() {
     let err = lower_err(&[("m", "override script.give_center_to_lord {\n  native()\n  native()\n}\n")]);
     assert!(err.contains("once"), "{err}");
 }
+
+#[test]
+fn hook_parameters_take_their_kind_from_the_kit_or_their_name() {
+    // game test 2026-12-06: an untyped `troop` was a number, divided by 1000, and every troop became the player
+    let lowered = lower_ok(&[(
+        "m",
+        "override script.game_get_troop_wage(troop, party) -> number {
+  if troop.is_hero {
+    return 0
+  }
+  return 1
+}
+",
+    )]);
+    let (_, body) = lowered.scripts.iter().find(|(n, _)| n == "uw_m_override__game_get_troop_wage").expect("answer fn");
+    let hero = body.iter().find(|op| op.name == "troop_is_hero").expect("reads is_hero");
+    assert_eq!(hero.args[0], Arg::Local(":troop".into()), "{:?}", names(body));
+    assert!(!names(body).contains(&"store_div"), "an object is not divided: {:?}", names(body));
+}
+
+#[test]
+fn a_name_made_before_native_is_read_after_it() {
+    // CodeRabbit 2026-12-06: each half had its own scope, so `saved` was unknown after `native()`
+    let lowered = lower_ok(&[(
+        "m",
+        "var kept = 0
+override script.give_center_to_lord(center) {
+  let saved = kept
+  native()
+  kept = saved
+}
+",
+    )]);
+    let (_, post) = lowered.script_appends.iter().find(|(s, _)| s == "give_center_to_lord").expect("after part");
+    assert!(post.iter().any(|op| op.args.contains(&Arg::Local(":saved".into()))), "{:?}", names(post));
+}
+
+#[test]
+fn an_engine_only_hook_overridden_with_a_body_or_off_is_made_by_the_build() {
+    let lowered = lower_ok(&[("m", "var n = 0
+override script.game_character_screen_requested {
+  n += 1
+}
+")]);
+    assert!(lowered.scripts.iter().any(|(s, _)| s == "game_character_screen_requested"));
+    assert!(lowered.overrides.is_empty(), "{:?}", lowered.overrides);
+    let lowered = lower_ok(&[("m", "override script.game_character_screen_requested when false
+")]);
+    assert!(lowered.scripts.iter().any(|(s, ops)| s == "game_character_screen_requested" && ops.is_empty()));
+}

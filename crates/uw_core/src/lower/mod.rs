@@ -390,6 +390,30 @@ pub fn lower_with(
             })
         })
         .collect();
+    // `override script.game_x(troop, party) -> T`: the parameters without a written kind take the hook's (the
+    // kit's comment, or the parameter's own name when it is a kind), in the override and in its answer function
+    {
+        let kinds = Ctx::new(atlas, data);
+        for file in &mut all {
+            let mut answers: Vec<(String, Vec<Option<Ident>>)> = Vec::new();
+            for item in &mut file.items {
+                if let Item::Override { target, params, param_kinds, answer, .. } = item {
+                    let script = target.parts.last().map(|p| p.text.clone()).unwrap_or_default();
+                    *param_kinds = kinds.hook_param_kinds(&script, params, param_kinds);
+                    if let Some(answer) = answer {
+                        answers.push((answer.text.clone(), param_kinds.clone()));
+                    }
+                }
+            }
+            for item in &mut file.items {
+                if let Item::Fn { name, param_kinds, .. } = item {
+                    if let Some((_, found)) = answers.iter().find(|(n, _)| *n == name.text) {
+                        *param_kinds = found.clone();
+                    }
+                }
+            }
+        }
+    }
     let files = all.as_slice();
     let mut ctx = Ctx::new(atlas, data);
     ctx.prefixes = files.iter().map(|file| (file.feature.clone(), file.module.clone())).collect();
