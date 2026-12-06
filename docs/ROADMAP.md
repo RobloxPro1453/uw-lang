@@ -257,7 +257,7 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 > "Praven'de başlamıyor" bundan olabilir. Aday satır: `global.current_town = party.town_6` (+ `global.g_starting_town`).
 > Kapatacak deney: A6 #5 (`set_player_troop`) + bu aday satırla bir yeni oyun.
 - [x] **A2.1** Araştırma: 17 modda `start_game_0`, `start_phase_2`, yaratmasız başlayan modlar; motorun "yaratma bitti" koşulu. Kanıt `docs/bilgi/baslangic-akisi.md`'ye [KİT]/[DERLEM] etiketiyle.
-- [ ] **A2.2** Deney 1 (`set_player_troop` ile önceden hazır birliğe geç, sonra `change_screen_map`; E2/3 §7.1) + menü 0 `change_screen_map` + statları `game.start`'ta verme: tek küçük UW programı, A6 turuna.
+- [x] **A2.2 (2026-12-06, oyunda kanıtlı)** Yaratmasız başlangıç: menü 0 → harita, `on game.character_screen_requested { game.trigger_result = 1; <kendi screen> }` (`examples/start_probe`, KNOWLEDGE). Eski plan: Deney 1 (`set_player_troop` ile önceden hazır birliğe geç, sonra `change_screen_map`; E2/3 §7.1) + menü 0 `change_screen_map` + statları `game.start`'ta verme: tek küçük UW programı, A6 turuna.
       Sonuç ya genel dil yolu (kit kelimeleriyle; yeni kelime yok) ya da kanıtlı **motor sınırı** (KNOWLEDGE [DENEY], VISION bitiş çizgisi notu).
 - [ ] **A2.3** Test: `crates/uw_core/tests/start_flow.rs` ve `examples/alex` altın derleme testi başlangıç menü satırlarını sabitler. Oyun sınavı A-1 (aşağıda).
 

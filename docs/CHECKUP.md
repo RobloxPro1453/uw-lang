@@ -13,13 +13,13 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Karakter ekranı 4. deneme: kendi ekranımız (2026-12-06, oyunda henüz denenmedi)
+## Karakter ekranı 4. deneme: kendi ekranımız (2026-12-06, denendi: ÇALIŞTI — statlar doğru, Esc kapatıyor, C yeniden açıyor; görünüş çıplak)
 
 Motorun karakter ekranı menüden açılmıyor (3 yol denendi). Genel yol: C'yi engelleyip kendi ekranımızı göstermek.
 Mod kuruldu: **start_probe**, **yeni oyun**.
 1. Haritada **C** → sol üstte adın (steve), **STR/AGI/INT/CHA** sayıları, **Gold** ve **XP** yazan bir ekran çıkıyor mu? Sayılar doğru mu (STR 3 eklenmişti)?
 2. **Esc** → ekran kapanıp haritaya dönüyor mu? Sonra tekrar C çalışıyor mu?
-- **Sonuç:**
+    - **Sonuç:  evet çıkıyor ama arkaplanı filan yok, str 7 agi 7 int 5 chr 6, gold 300 xp 124, diyor yani ui çok kotu ama yazıyo escyebasıncakapanıyo cye basınca geri açılıyo**
 
 ### Derleyici notu (oyunda denenecek bir şey yok)
 - `game.character_level(troop)` yazılamıyor ("unknown property"): kitin `store_character_level` işlemi `game` öznesinde ve nesne parametresi alıyor; `game.attribute_level(troop, ca.x)` çalışıyor ama bu çalışmıyor. Genel kural düzeltilecek.
