@@ -520,7 +520,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if self.local(name).is_none() {
                 let key = (self.feature.clone(), name.clone());
                 if self.global_kinds.contains_key(&key) {
-                    return Ok(Scaled::Engine(Arg::Global(Self::global_for(&self.feature, name))));
+                    return Ok(Scaled::Engine(Arg::Global(self.global_for(&self.feature, name))));
                 }
                 if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
                     return Ok(Scaled::Engine(Arg::Name(id.clone())));

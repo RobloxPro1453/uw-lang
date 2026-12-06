@@ -299,7 +299,7 @@ impl Ctx<'_> {
                 }
                 Stmt::After { delay, name, body, span } => self.after_stmt(delay, name.as_ref(), body, *span)?,
                 Stmt::Cancel { name, span } => {
-                    let global = format!("$uw_{}_after_{}", self.feature, name.text);
+                    let global = format!("$uw_{}_after_{}", self.here(), name.text);
                     self.emit("assign", vec![Arg::Global(global), Arg::Int(0)], *span)?;
                     self.cancels.push((self.feature.clone(), name.text.clone(), self.file.clone(), span.line));
                 }

@@ -57,7 +57,7 @@ impl Ctx<'_> {
         self.list_holder(span)?;
         self.lock_appended("troops", LIST_STORE);
         // the class name's length keeps the key one-to-one (`A_b` + `c` and `A` + `b_c` would meet otherwise)
-        let prefix = format!("uwclass_{}_{}{}", self.feature, name.text.len(), name.text);
+        let prefix = format!("uwclass_{}_{}{}", self.here(), name.text.len(), name.text);
         let lock = |field: &str| format!("{prefix}_{field}");
         let mut infos = Vec::with_capacity(fields.len());
         for field in fields {

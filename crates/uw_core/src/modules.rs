@@ -1,8 +1,9 @@
 //! Modules and their names (DIL_V1 §9, ROADMAP C1.2-C1.3): checks made over all built files at once, before
 //! lowering.
 //!
-//! - **Clashing names.** A file's engine names are `uw_<module>_<name>` (`<module>` is the file's namespace, its
-//!   file name: `features/sistemler/stamina.uw` → `stamina`, so `stamina.drain()`). Two different modules can
+//! - **Clashing names.** A file's engine names are `uw_<module>_<name>` (`<module>` is `File::module`, its module
+//!   path: `features/sistemler/stamina.uw` → `uw_sistemler_stamina_drain`; code names the file by its file name,
+//!   `stamina.drain()`). Two different modules can
 //!   still give one engine name (`a_b` + `c` and `a` + `b_c` are both `uw_a_b_c`); that is an error naming both
 //!   places, as is an `import … as y` whose `y` is already another module's name or a name of the same file.
 //! - **Privacy (K12).** A top-level name that starts with `_` belongs to its file: `other._x` from another file
@@ -27,7 +28,7 @@ pub fn check(files: &[File]) -> Vec<Error> {
             if matches!(table, "const" | "class" | "inline" | "field") {
                 continue;
             }
-            let made = format!("uw_{}_{}", file.feature, name);
+            let made = format!("uw_{}_{}", file.module, name);
             match engine.get(&(table, made.clone())) {
                 Some(&(other, other_name, other_line)) if other.feature != file.feature || other_name != name => {
                     errors.push(Error {

@@ -12,14 +12,14 @@ impl<'a> Ctx<'a> {
                 }
                 let key = (self.feature.clone(), name.clone());
                 self.globals.get(&key).map(|range| Var::Global {
-                    name: Self::global_for(&self.feature, name),
+                    name: self.global_for(&self.feature, name),
                     range: *range,
                 })
             }
             [feature, name] => {
                 let key = (feature.clone(), name.clone());
                 self.globals.get(&key).map(|range| Var::Global {
-                    name: Self::global_for(feature, name),
+                    name: self.global_for(feature, name),
                     range: *range,
                 })
             }

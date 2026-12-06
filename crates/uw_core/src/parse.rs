@@ -20,7 +20,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         .map(|w| Error { file: feature.to_string(), ..w })
         .collect();
     if p.errors.is_empty() {
-        Ok(ast::File { feature: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string(), warnings })
+        Ok(ast::File { feature: feature.to_string(), module: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string(), warnings })
     } else {
         Err(p.errors)
     }

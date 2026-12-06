@@ -1,0 +1,30 @@
+// std/math.uw — small number helpers, written in UW like any library file (no compiler word). Every project
+// may call them (`math.clamp(x, 0, 100)`, or after `import std.math as m`, `m.clamp(…)`); one nobody calls
+// is left out of the build.
+
+// The smaller of two numbers.
+fn min(a: number, b: number) -> number {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+// The larger of two numbers.
+fn max(a: number, b: number) -> number {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+// `x` kept between `lo` and `hi`.
+fn clamp(x: number, lo: number, hi: number) -> number {
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
