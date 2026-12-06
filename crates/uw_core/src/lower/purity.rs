@@ -238,7 +238,7 @@ impl Ctx<'_> {
         let rest = script.strip_prefix("cf_").unwrap_or(script);
         self.fns
             .keys()
-            .find(|(feature, name)| format!("uw_{feature}_{name}") == rest)
+            .find(|(feature, name)| format!("uw_{}_{name}", self.pre(feature)) == rest)
             .map_or_else(|| rest.to_owned(), |(feature, name)| format!("{feature}.{name}"))
     }
 

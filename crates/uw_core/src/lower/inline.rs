@@ -7,11 +7,11 @@ impl Ctx<'_> {
         match parts {
             [name] => {
                 let &(arity, has_ret) = self.fns.get(&(self.feature.clone(), name.clone()))?;
-                Some((format!("script_uw_{}_{}", self.feature, name), arity, has_ret))
+                Some((format!("script_uw_{}_{}", self.here(), name), arity, has_ret))
             }
             [feature, name] => {
                 let &(arity, has_ret) = self.fns.get(&(feature.clone(), name.clone()))?;
-                Some((format!("script_uw_{feature}_{name}"), arity, has_ret))
+                Some((format!("script_uw_{}_{name}", self.pre(feature)), arity, has_ret))
             }
             _ => None,
         }

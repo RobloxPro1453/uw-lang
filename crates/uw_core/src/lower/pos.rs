@@ -207,8 +207,8 @@ impl Ctx<'_> {
     }
 
     /// One of the four globals of a feature `pos` variable (`$uw_camp_home__x`).
-    fn pos_column(key: &(String, String), column: &str) -> Arg {
-        Arg::Global(Self::global_for(&key.0, &format!("{}__{column}", key.1)))
+    fn pos_column(&self, key: &(String, String), column: &str) -> Arg {
+        Arg::Global(self.global_for(&key.0, &format!("{}__{column}", key.1)))
     }
 
     /// `home.x` (a feature `pos` variable's part): the number it keeps, as it is.
@@ -218,12 +218,12 @@ impl Ctx<'_> {
             return None;
         }
         let key = self.pos_global(prefix)?;
-        Some(Self::pos_column(&key, axis))
+        Some(self.pos_column(&key, axis))
     }
 
     /// A feature `pos` variable read as a position: built again in a fresh position register.
     pub(super) fn pos_global_value(&mut self, key: &(String, String), span: Span) -> Result<Arg, Error> {
-        let numbers: Vec<Arg> = COLUMNS.iter().map(|c| Self::pos_column(key, c)).collect();
+        let numbers: Vec<Arg> = COLUMNS.iter().map(|c| self.pos_column(key, c)).collect();
         self.pos_from_numbers(numbers, span)
     }
 
@@ -363,7 +363,7 @@ impl Ctx<'_> {
             let pos = self.position_value(value, span)?;
             match (global, local) {
                 (Some(key), _) => {
-                    let columns: Vec<Arg> = COLUMNS.iter().map(|c| Self::pos_column(&key, c)).collect();
+                    let columns: Vec<Arg> = COLUMNS.iter().map(|c| self.pos_column(&key, c)).collect();
                     self.pos_to_numbers(pos, &columns, span)
                 }
                 (None, Some(reg)) if pos == Arg::Name(reg.clone()) => Ok(()),

@@ -13,6 +13,11 @@ pub struct Span {
 pub struct File {
     /// `main` for main.uw, else the feature name (file stem).
     pub feature: String,
+    /// The part of the file's engine names after `uw_` (C1.2k, DIL_V1 §9): its module path with `_` for the
+    /// dots (`features/sistemler/stamina.uw` → `sistemler_stamina`, so `uw_sistemler_stamina_drain`;
+    /// `lib/sight.uw` → `lib_sight`). `parse` sets it to `feature`; the project build sets the path's one
+    /// (or the one `slots.lock` keeps for the file, C1.4). Code still names the file by `feature`.
+    pub module: String,
     pub items: Vec<Item>,
     /// `import sistemler.stamina`: the files this one brings in, as paths under `features/` (folders and
     /// file name joined by dots).

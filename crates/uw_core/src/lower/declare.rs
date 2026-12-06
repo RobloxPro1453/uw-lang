@@ -229,7 +229,7 @@ impl Ctx<'_> {
                     }
                     Item::Menu { name, span, .. } => {
                         let key = (file.feature.clone(), name.text.clone());
-                        let id = format!("mnu_uw_{}_{}", file.feature, name.text);
+                        let id = format!("mnu_uw_{}_{}", self.pre(&file.feature), name.text);
                         if self.menus.insert(key, id).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -241,7 +241,7 @@ impl Ctx<'_> {
                     }
                     Item::Screen { name, span, .. } => {
                         let key = (file.feature.clone(), name.text.clone());
-                        let id = format!("prsnt_uw_{}_{}", file.feature, name.text);
+                        let id = format!("prsnt_uw_{}_{}", self.pre(&file.feature), name.text);
                         if self.screens.insert(key, id).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -388,7 +388,7 @@ impl Ctx<'_> {
                         self.globals.insert((file.feature.clone(), decl.name.text.clone()), range);
                         // `var on = false` / `var on: bool`: only true/false (or a condition) goes in (B1.3)
                         if matches!(decl.init, Some(Expr::Bool { .. })) {
-                            self.bool_vars.insert(Self::global_for(&file.feature, &decl.name.text));
+                            self.bool_vars.insert(self.global_for(&file.feature, &decl.name.text));
                         }
                     }
                 }

@@ -9,15 +9,39 @@
 //! ```toml
 //! [agent]
 //! stamina = 34
+//!
+//! [modules]
+//! "features/sistemler/stamina.uw" = "sistemler_stamina"
 //! ```
+//!
+//! `[modules]` (C1.4) keeps the engine-name part each project file was first built with (`uw_<part>_<name>`):
+//! saved games hold those names (globals, list slots, text records), so a file keeps its part for ever, and a
+//! file moved to another folder takes its old part with it through `uw rename module`.
 
 use std::collections::BTreeMap;
 
+/// The table of `slots.lock` that holds module names instead of slot numbers.
+const MODULES: &str = "modules";
+
 /// The slot numbers given out so far, per kind and field name.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct SlotLock {
     kinds: BTreeMap<String, BTreeMap<String, i64>>,
+    /// Project file as shown (`features/a/b.uw`) → its engine-name part (`a_b`).
+    modules: BTreeMap<String, String>,
+    /// Read from a lock written before `[modules]` existed: its files were built with their file name as the
+    /// engine-name part, and keep it.
+    legacy: bool,
 }
+
+/// Two locks are equal when they write the same text (`legacy` is how a lock was read, not what it holds).
+impl PartialEq for SlotLock {
+    fn eq(&self, other: &SlotLock) -> bool {
+        self.kinds == other.kinds && self.modules == other.modules
+    }
+}
+
+impl Eq for SlotLock {}
 
 impl SlotLock {
     /// An empty lock (a project that has never been built).
@@ -29,11 +53,20 @@ impl SlotLock {
     /// may share a number (that would mean two fields write the same saved value).
     pub fn parse(text: &str) -> Result<SlotLock, String> {
         let table: toml::Table = text.parse().map_err(|e| format!("slots.lock: {e}"))?;
-        let mut lock = SlotLock::new();
+        let mut lock = SlotLock { legacy: !table.contains_key(MODULES), ..SlotLock::new() };
         for (kind, fields) in table {
             let toml::Value::Table(fields) = fields else {
                 return Err(format!("slots.lock: `{kind}` must be a table of `field = slot` lines"));
             };
+            if kind == MODULES {
+                for (path, part) in fields {
+                    let Some(part) = part.as_str() else {
+                        return Err(format!("slots.lock: `[modules]` \"{path}\" must be a name in quotes"));
+                    };
+                    lock.modules.insert(path, part.to_owned());
+                }
+                continue;
+            }
             let mut seen: BTreeMap<i64, String> = BTreeMap::new();
             for (name, value) in fields {
                 let Some(slot) = value.as_integer() else {
@@ -61,7 +94,38 @@ impl SlotLock {
                 out.push_str(&format!("{name} = {slot}\n"));
             }
         }
+        if !self.modules.is_empty() {
+            out.push_str(&format!("\n[{MODULES}]\n"));
+            for (path, part) in &self.modules {
+                out.push_str(&format!("{} = {}\n", toml::Value::from(path.as_str()), toml::Value::from(part.as_str())));
+            }
+        }
         out
+    }
+
+    /// The engine-name part `slots.lock` keeps for a project file (`features/a/b.uw`), if it was built before.
+    pub fn module(&self, path: &str) -> Option<&str> {
+        self.modules.get(path).map(String::as_str)
+    }
+
+    /// Every kept `(file, engine-name part)`, sorted by file.
+    pub fn modules(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.modules.iter().map(|(path, part)| (path.as_str(), part.as_str()))
+    }
+
+    /// Keeps a file's engine-name part.
+    pub fn set_module(&mut self, path: &str, part: &str) {
+        self.modules.insert(path.to_owned(), part.to_owned());
+    }
+
+    /// Forgets a file's kept part (it moved: `uw rename module`), returning it.
+    pub fn remove_module(&mut self, path: &str) -> Option<String> {
+        self.modules.remove(path)
+    }
+
+    /// True for a lock written before `[modules]`: its files keep their file name as the engine-name part.
+    pub fn is_legacy(&self) -> bool {
+        self.legacy
     }
 
     /// The locked slot of `kind.name`, if it was ever given one.
@@ -120,6 +184,22 @@ mod tests {
         assert!(text.find("[agent]").unwrap() < text.find("[troop]").unwrap());
         assert!(text.find("rage = 35").unwrap() < text.find("stamina = 34").unwrap());
         assert_eq!(SlotLock::parse(&text).unwrap(), lock);
+    }
+
+    #[test]
+    fn modules_round_trip_and_mark_old_locks() {
+        let old = SlotLock::parse("[agent]\na = 3\n").unwrap();
+        assert!(old.is_legacy(), "a lock without [modules] was written before it");
+        let mut lock = old.clone();
+        lock.set_module("features/a/b.uw", "a_b");
+        let text = lock.to_text();
+        assert!(text.contains("[modules]\n\"features/a/b.uw\" = \"a_b\"\n"), "{text}");
+        let again = SlotLock::parse(&text).unwrap();
+        assert!(!again.is_legacy());
+        assert_eq!(again.module("features/a/b.uw"), Some("a_b"));
+        assert_eq!(again.get("agent", "a"), Some(3));
+        assert!(!SlotLock::new().is_legacy(), "a project never built uses the folder names");
+        assert!(SlotLock::parse("[modules]\n\"x.uw\" = 3\n").is_err());
     }
 
     #[test]
