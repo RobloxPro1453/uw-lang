@@ -17,9 +17,40 @@ const MATCHES: usize = 12;
 
 /// Explains `query`; a partial name lists what matches. `Err` only when nothing matches.
 pub fn explain(model: &Model, query: &str, all: bool) -> Result<String, String> {
+    let anlam = crate::anlam::get();
     match model.resolve(query) {
-        Some(target) => Ok(render(model, &target, &model.describe(&target), all)),
-        None => matches(model, query),
+        Some(target) => {
+            let mut out = render(model, &target, &model.describe(&target), all);
+            let id = target_name(model, &target);
+            out.push_str(&kit_part(&anlam.section(&[query, id.as_deref().unwrap_or("")], all)));
+            Ok(out)
+        }
+        None => {
+            // Not in the atlas: what the kit's meaning/trap notes say about the exact name, if anything.
+            let kit = anlam.section(&[query], all);
+            match matches(model, query) {
+                Ok(list) => Ok(format!("{list}{}", kit_part(&kit))),
+                Err(_) if !kit.is_empty() => Ok(format!("{}\n{kit}", query.trim())),
+                Err(message) => Err(message),
+            }
+        }
+    }
+}
+
+/// The kit-notes block under an explanation (a blank line first), or nothing.
+fn kit_part(section: &str) -> String {
+    if section.is_empty() {
+        String::new()
+    } else {
+        format!("\n{section}")
+    }
+}
+
+/// The name a target is written as in the kit (`p_town_6`, `set_relation`, `$g_x`).
+fn target_name(model: &Model, target: &Target) -> Option<String> {
+    match target {
+        Target::Entry { .. } => native_id(model, target),
+        Target::Global(name) | Target::Op(name) | Target::Const(name) => Some(name.clone()),
     }
 }
 

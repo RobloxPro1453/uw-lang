@@ -1,5 +1,6 @@
 //! The `uw` command line tool.
 
+mod anlam;
 mod build;
 mod core_build;
 mod check;

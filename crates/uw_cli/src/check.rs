@@ -186,7 +186,7 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                     })
                 );
             } else if severity == "error" && problem.path.is_some() {
-                eprintln!("{}\n", problem.render());
+                eprintln!("{}\n", crate::anlam::with_trap_notes(problem.render()));
             } else {
                 eprintln!("{severity}: {file}:{line}: {message}");
             }

@@ -1104,7 +1104,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         Ok(lowered) => lowered,
         Err(errors) => {
             for error in &errors {
-                eprintln!("{}\n", error.render());
+                eprintln!("{}\n", crate::anlam::with_trap_notes(error.render()));
             }
             return Err(format!(
                 "{} {} found; nothing was built",

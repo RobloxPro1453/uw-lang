@@ -54,6 +54,37 @@ fn leads_to_lists_what_a_thing_mentions() {
 }
 
 #[test]
+fn kit_meaning_and_trap_for_a_name_not_in_the_atlas() {
+    // `set_relation` is not in the fixture atlas; kit-meta/anlam still knows what it means
+    // (islemler) and that tuzak-1 row 2 warns about it.
+    let (ok, out, err) = uw(&["set_relation"]);
+    assert!(ok, "{out}{err}");
+    assert!(out.starts_with("set_relation\n"), "{out}");
+    assert!(out.contains("kit:      (operation) "), "{out}");
+    assert!(out.contains("trap:     tuzak-1 #2: "), "{out}");
+    assert!(!out.contains("trap fix:"), "{out}");
+    let (ok, out, _) = uw(&["--all", "set_relation"]);
+    assert!(ok);
+    assert!(out.contains("trap fix: "), "{out}");
+}
+
+#[test]
+fn kit_meaning_follows_a_resolved_script() {
+    // The fixture's script_game_start is keyed bare (`game_start`) in betikler/ and kancalar/.
+    let (ok, out, _) = uw(&["script_game_start"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("kit:      (script) "), "{out}");
+    assert!(out.contains("kit:      (hook) "), "{out}");
+}
+
+#[test]
+fn unknown_name_still_fails() {
+    let (ok, _, err) = uw(&["zzqx_not_a_name"]);
+    assert!(!ok);
+    assert!(err.contains("is not in Native"), "{err}");
+}
+
+#[test]
 fn shadowed_duplicate_is_flagged_unreachable() {
     let (ok, out, _) = uw(&["menu_camp"]);
     assert!(ok);
