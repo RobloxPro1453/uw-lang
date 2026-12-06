@@ -6,6 +6,10 @@
 
 use super::*;
 
+/// `_alive` of a row its constructor has taken but not yet filled (0 = free, 1 = live). A script runs whole
+/// between two saves, so no saved game holds it.
+const ROW_RESERVED: i64 = 2;
+
 /// A declared class: where its columns are.
 #[derive(Debug, Clone, Default)]
 pub(super) struct ClassInfo {
@@ -429,13 +433,9 @@ impl Ctx<'_> {
                 return Err(self.error(arg.span(), &format!("'{}' is given twice", info.fields[at].name)));
             }
         }
-        // every value is worked out once, before the free row is looked for
-        let pins = self.str_pins.len();
-        let worked = self.class_new_values(class, &info, &given, span);
-        if worked.is_err() {
-            self.str_pins.truncate(pins);
-        }
-        let (values, texts) = worked?;
+        // the first free row is taken before the values are worked out: each text value goes into its row's text
+        // troop as soon as it is made, so a later value (a call that returns text in the same string register,
+        // or runs code reusing the registers) cannot overwrite it first
         let holder = self.list_holder(span)?;
         let dest = self.temp();
         let row = self.temp();
@@ -448,20 +448,38 @@ impl Ctx<'_> {
         self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(info.alive)], span)?;
         self.emit("troop_get_slot", vec![taken.clone(), holder.clone(), slot.clone()], span)?;
         self.emit("eq", vec![taken, Arg::Int(0)], span)?;
-        self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(1)], span)?;
+        // 2 = reserved while the values are worked out: no other constructor takes it (it looks for 0) and
+        // `for k in Camp` (which looks for 1) does not see a half-made row, so a value's code cannot free it
+        self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(ROW_RESERVED)], span)?;
         self.emit("assign", vec![dest.clone(), row.clone()], span)?;
+        self.emit("try_end", Vec::new(), span)?;
+        // every value is worked out once, in order, whether or not a row was free
+        let (values, empty_texts) = self.class_new_values(class, &info, &given, &dest, span)?;
+        if !empty_texts.is_empty() {
+            // every text field not given starts empty: one cleared register serves them all
+            let reg = self.str_reg(span)?;
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
+            self.emit("str_clear", vec![reg.clone()], span)?;
+            for run in empty_texts {
+                let troop = self.text_element_troop(&run, dest.clone(), span)?;
+                self.troop_name_steps(troop, reg.clone(), true, span)?;
+            }
+            self.emit("try_end", Vec::new(), span)?;
+        }
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
+        // the row is whole: it is live from now on
+        self.emit("store_add", vec![slot.clone(), dest.clone(), Arg::Int(info.alive)], span)?;
+        self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), Arg::Int(1)], span)?;
         let bases = info
             .fields
             .iter()
             .filter(|field| field.text.is_none() && field.list.is_none())
             .flat_map(|field| field.pos.map_or_else(|| vec![field.base], |b| b.to_vec()));
         for (base, value) in bases.zip(values) {
-            self.emit("store_add", vec![slot.clone(), row.clone(), Arg::Int(base)], span)?;
+            self.emit("store_add", vec![slot.clone(), dest.clone(), Arg::Int(base)], span)?;
             self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), value], span)?;
-        }
-        for (run, reg) in texts {
-            let troop = self.text_element_troop(&run, row.clone(), span)?;
-            self.troop_name_steps(troop, reg, true, span)?;
         }
         // a row taken again starts with every list element 0
         for field in info.fields.iter().filter(|field| field.list.is_some()) {
@@ -469,7 +487,7 @@ impl Ctx<'_> {
             let first = self.temp();
             let k = self.temp();
             let at = self.temp();
-            self.emit("store_mul", vec![first.clone(), row.clone(), Arg::Int(n)], span)?;
+            self.emit("store_mul", vec![first.clone(), dest.clone(), Arg::Int(n)], span)?;
             self.emit("val_add", vec![first.clone(), Arg::Int(field.base)], span)?;
             self.emit("try_for_range", vec![k.clone(), Arg::Int(0), Arg::Int(n)], span)?;
             self.emit("store_add", vec![at.clone(), first, k], span)?;
@@ -477,21 +495,21 @@ impl Ctx<'_> {
             self.emit("try_end", Vec::new(), span)?;
         }
         self.emit("try_end", Vec::new(), span)?;
-        self.str_pins.truncate(pins);
         Ok(dest)
     }
 
-    /// The constructor's values (number/object/pos slots), and each text field's words in a pinned string register.
-    #[allow(clippy::type_complexity)]
+    /// The constructor's values (number/object/pos slots, held in locals); each given text is stored into the
+    /// row `dest` right away (when a row was free). Returns the values and the text fields not given.
     fn class_new_values(
         &mut self,
         class: &str,
         info: &ClassInfo,
         given: &[Option<&Expr>],
+        dest: &Arg,
         span: Span,
-    ) -> Result<(Vec<Arg>, Vec<(super::text_runs::TextRun, Arg)>), Error> {
+    ) -> Result<(Vec<Arg>, Vec<super::text_runs::TextRun>), Error> {
         let mut values = Vec::with_capacity(info.fields.len());
-        let mut texts = Vec::new();
+        let mut empty_texts = Vec::new();
         for (field, value) in info.fields.iter().zip(given) {
             if field.list.is_some() {
                 if let Some(value) = value {
@@ -500,22 +518,17 @@ impl Ctx<'_> {
                 continue;
             }
             if let Some(run) = &field.text {
-                // a text field: its words in a string register held until the row is filled (empty when not given)
-                let reg = match value {
-                    Some(value) => {
-                        let arg = self.expr(value)?;
-                        self.text_reg(arg, span)?
-                    }
-                    None => {
-                        let reg = self.str_reg(span)?;
-                        self.emit("str_clear", vec![reg.clone()], span)?;
-                        reg
-                    }
+                let Some(value) = value else {
+                    empty_texts.push(run.clone());
+                    continue;
                 };
-                if let Arg::Name(name) = &reg {
-                    self.str_pins.push(name.clone());
-                }
-                texts.push((run.clone(), reg));
+                let arg = self.expr(value)?;
+                let reg = self.text_reg(arg, span)?;
+                self.emit("try_begin", Vec::new(), span)?;
+                self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
+                let troop = self.text_element_troop(run, dest.clone(), span)?;
+                self.troop_name_steps(troop, reg, true, span)?;
+                self.emit("try_end", Vec::new(), span)?;
                 continue;
             }
             if field.pos.is_some() {
@@ -544,7 +557,7 @@ impl Ctx<'_> {
             self.emit("assign", vec![held.clone(), arg], span)?;
             values.push(held);
         }
-        Ok((values, texts))
+        Ok((values, empty_texts))
     }
 
     /// `c.free()`: the row is free again (its fields keep their values until the row is taken).
@@ -556,6 +569,10 @@ impl Ctx<'_> {
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
         self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.alive)], span)?;
+        // only a live row: a row a constructor holds (reserved) is never given away under it
+        let alive = self.temp();
+        self.emit("troop_get_slot", vec![alive.clone(), holder.clone(), slot.clone()], span)?;
+        self.emit("eq", vec![alive, Arg::Int(1)], span)?;
         self.emit("troop_set_slot", vec![holder, slot, Arg::Int(0)], span)?;
         self.emit("try_end", Vec::new(), span)
     }

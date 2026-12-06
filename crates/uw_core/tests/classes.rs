@@ -61,6 +61,9 @@ fn for_goes_over_live_rows_and_free_gives_a_row_back() {
     let ops = script(&lowered, "_f");
     assert!(ops.iter().filter(|op| op.name == "try_for_range").count() >= 2, "{ops:?}");
     assert!(ops.iter().any(|op| op.name == "troop_set_slot" && op.args.get(2) == Some(&Arg::Int(0))), "free: {ops:?}");
+    // free gives back only a live row (1), never one a constructor holds (2)
+    let free_at = ops.iter().position(|op| op.name == "troop_set_slot" && op.args.get(2) == Some(&Arg::Int(0))).unwrap();
+    assert!(ops[free_at - 1].name == "eq" && ops[free_at - 1].args.get(1) == Some(&Arg::Int(1)), "{ops:?}");
 }
 
 #[test]
@@ -69,6 +72,33 @@ fn a_class_is_a_kind_for_parameters_and_other_files() {
         ("c", CAMP),
         ("m", "var v = 0\nfn keep(k: Camp) {\n  k.rest()\n  v = k.nights\n}\nfn f() {\n  let k = Camp(owner = troop.player)\n  keep(k)\n}\n"),
     ]);
+}
+
+#[test]
+fn each_text_value_is_stored_before_the_next_argument_runs() {
+    // two calls return text in the same string register: the first is kept in its row before the second runs
+    let src = "class Camp max 4 {\n  first: text\n  second: text\n}\nfn first_word() -> text {\n  return \"a\"\n}\nfn second_word() -> text {\n  return \"b\"\n}\nfn f() {\n  let k = Camp(first = first_word(), second = second_word())\n}\n";
+    let lowered = lower_ok(&[("c", src)]);
+    let ops = script(&lowered, "_f");
+    let calls: Vec<usize> = ops.iter().enumerate().filter(|(_, op)| op.name == "call_script").map(|(i, _)| i).collect();
+    let names: Vec<usize> = ops.iter().enumerate().filter(|(_, op)| op.name == "troop_set_name").map(|(i, _)| i).collect();
+    assert_eq!(calls.len(), 2, "{ops:?}");
+    assert!(names.iter().any(|&n| calls[0] < n && n < calls[1]), "first stored between the calls: {ops:?}");
+    assert!(names.iter().any(|&n| n > calls[1]), "{ops:?}");
+    // the row is reserved (2, which `for k in Camp` skips) while the calls run, and live (1) only after them
+    let set_alive = |v: i64| ops.iter().position(|op| op.name == "troop_set_slot" && op.args.get(2) == Some(&Arg::Int(v)));
+    let (reserved, live) = (set_alive(2).expect("reserved"), set_alive(1).expect("live"));
+    assert!(reserved < calls[0] && calls[1] < live, "{ops:?}");
+}
+
+#[test]
+fn a_constructor_without_texts_does_not_run_out_of_string_registers() {
+    let fields: String = (0..8).map(|i| format!("  t{i}: text\n")).collect();
+    let src = format!("class Many max 2 {{\n{fields}}}\nfn f() {{\n  let k = Many()\n}}\n");
+    let lowered = lower_ok(&[("c", &src)]);
+    let ops = script(&lowered, "_f");
+    assert_eq!(ops.iter().filter(|op| op.name == "str_clear").count(), 1, "one cleared register: {ops:?}");
+    assert_eq!(ops.iter().filter(|op| op.name == "troop_set_name").count(), 8, "{ops:?}");
 }
 
 #[test]
