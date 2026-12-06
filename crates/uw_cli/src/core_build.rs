@@ -459,26 +459,33 @@ pub fn assign_modules(
     lock: &mut SlotLock,
 ) -> Result<(), Vec<(String, String)>> {
     let mut errors = Vec::new();
+    // a lock written before `[modules]`: every project file keeps its file name, built now or later
+    keep_legacy_names(lock, every_path);
+    // kept files that are no longer in the project: a new file may be one of them moved (or renamed)
+    let gone: Vec<(String, String)> = lock
+        .modules()
+        .filter(|(old, _)| !every_path.iter().any(|p| p == old))
+        .map(|(old, part)| (old.to_owned(), part.to_owned()))
+        .collect();
     for file in parsed.iter_mut() {
         let path = file.path.clone();
         if let Some(part) = lock.module(&path) {
             file.module = part.to_owned();
             continue;
         }
-        let gone = lock
-            .modules()
-            .find(|(old, _)| stem_of(old) == file.feature && !every_path.iter().any(|p| p == old))
-            .map(|(old, part)| (old.to_owned(), part.to_owned()));
-        if let Some((old, part)) = gone {
+        // the gone file of the same name first, else any gone file: a new file while a built one is gone may
+        // be that file moved under another name, and only the modder knows
+        let candidate = gone.iter().find(|(old, _)| stem_of(old) == file.feature).or(gone.first());
+        if let Some((old, part)) = candidate {
             errors.push((
                 path.clone(),
                 format!(
-                    "this file was built before as {old} (its saved names are `uw_{part}_…`); moved, it would get new names and saved games would lose its values\n  run `uw rename module {old} {path}` to keep its names\n  or, to start it fresh (its saved values are lost), delete the line \"{old}\" under [modules] in slots.lock"
+                    "this file is new while {old}, built before, is gone (its saved names are `uw_{part}_…`); if this is that file moved or renamed, it would get new names and saved games would lose its values\n  run `uw rename module {old} {path}` to keep its names\n  or, if {old} was deleted on purpose (its saved values are lost), delete the line \"{old}\" under [modules] in slots.lock"
                 ),
             ));
             continue;
         }
-        let part = if lock.is_legacy() { file.feature.clone() } else { module_part(&path) };
+        let part = module_part(&path);
         lock.set_module(&path, &part);
         file.module = part;
     }
@@ -489,6 +496,18 @@ pub fn assign_modules(
     }
 }
 
+/// For a lock written before `[modules]`: records every project file under its file name (what it was built
+/// with), so writing the table does not give any file, built now or not, other names.
+fn keep_legacy_names(lock: &mut SlotLock, every_path: &[String]) {
+    if lock.is_legacy() {
+        for path in every_path {
+            if lock.module(path).is_none() {
+                lock.set_module(path, stem_of(path));
+            }
+        }
+    }
+}
+
 /// `uw rename module <old.uw> <new.uw>` (C1.4): moves a project file to another place keeping its engine names.
 /// The file is moved when it is still at `old` (never over another file); when it was moved already, only
 /// `slots.lock` changes. Returns what was done, for printing.
@@ -496,7 +515,7 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     let (old, new) = (old.replace('\\', "/"), new.replace('\\', "/"));
     for path in [&old, &new] {
         let under = path.starts_with("features/") || path.starts_with("lib/");
-        if !under || !path.ends_with(".uw") || path.split('/').any(|part| part.is_empty() || part == "..") {
+        if !under || !path.ends_with(".uw") || path.split('/').any(|part| part.is_empty() || part == ".." || part == ".") {
             return Err(format!("{path}: name a project file as shown in messages, like features/a/x.uw or lib/x.uw"));
         }
     }
@@ -504,12 +523,21 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     let text = fs::read_to_string(&lock_path)
         .map_err(|_| format!("{LOCK_FILE} is missing: the project was never built, so just move the file"))?;
     let mut lock = SlotLock::parse(&text)?;
+    let every_path: Vec<String> = read_project(dir)?.into_iter().map(|(_, path, _)| path).collect();
+    // a lock written before `[modules]`: the other files keep their file names once the table is written
+    let legacy_old = lock.is_legacy() && lock.module(&old).is_none();
+    keep_legacy_names(&mut lock, &every_path);
+    if legacy_old && lock.module(&old).is_none() {
+        lock.set_module(&old, stem_of(&old)); // moved by hand already: it was built under its file name
+    }
+    if lock.module(&new).is_some() && every_path.contains(&new) && legacy_old {
+        lock.remove_module(&new); // recorded just now from the moved file itself, not built under that name
+    }
     if lock.module(&new).is_some() {
         return Err(format!("{new} is already in {LOCK_FILE}; pick another place"));
     }
     let part = match lock.module(&old) {
         Some(part) => part.to_owned(),
-        None if lock.is_legacy() => stem_of(&old).to_owned(),
         None => return Err(format!("{old} is not in {LOCK_FILE}: it was never built, so just move the file")),
     };
     let (from, to) = (dir.join(&old), dir.join(&new));
@@ -527,7 +555,10 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     };
     lock.remove_module(&old);
     lock.set_module(&new, &part);
-    if let Err(e) = fs::write(&lock_path, lock.to_text()) {
+    // the new lock is written whole beside the old one, then put in its place: a failed write leaves the old
+    let fresh = dir.join(format!("{LOCK_FILE}.new"));
+    if let Err(e) = fs::write(&fresh, lock.to_text()).and_then(|()| fs::rename(&fresh, &lock_path)) {
+        let _ = fs::remove_file(&fresh);
         if moved {
             let _ = fs::rename(&to, &from); // put the file back: the lock and the files must agree
         }
@@ -1299,6 +1330,32 @@ fn f() {
         let refused = rename_module(&dir, "features/y.uw", "features/z.uw").unwrap_err();
         assert!(refused.contains("both"), "{refused}");
         assert!(dir.join("features/y.uw").is_file(), "nothing is overwritten");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_renamed_file_and_an_old_lock_keep_their_names() {
+        // x.uw renamed by hand to y.uw: maybe the same file, so the build asks
+        let dir = project(&[("main.uw", ""), ("features/x.uw", "var a = 1\n")]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        fs::rename(dir.join("features/x.uw"), dir.join("features/y.uw")).unwrap();
+        let errors = lower_project(&dir, kit_atlas(), &first.slot_lock, false).unwrap_err();
+        assert!(errors[0].render().contains("uw rename module features/x.uw features/y.uw"), "{}", errors[0].render());
+        let _ = fs::remove_dir_all(&dir);
+        // a lock from before [modules]: moving one file keeps every other file's (even unbuilt) file name
+        let dir = project(&[
+            ("main.uw", "import b.y\n"),
+            ("features/a/x.uw", "var a = 1\n"),
+            ("features/b/y.uw", "var b = 1\n"),
+        ]);
+        fs::write(dir.join(LOCK_FILE), "[agent]\n").unwrap();
+        rename_module(&dir, "features/a/x.uw", "features/c/x.uw").unwrap();
+        let lock = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
+        assert!(!lock.is_legacy());
+        assert_eq!(lock.module("features/c/x.uw"), Some("x"));
+        assert_eq!(lock.module("features/b/y.uw"), Some("y"), "not `b_y`");
+        let built = lower_project(&dir, kit_atlas(), &lock, false).unwrap();
+        assert_eq!(built.slot_lock.module("features/b/y.uw"), Some("y"));
         let _ = fs::remove_dir_all(&dir);
     }
 
