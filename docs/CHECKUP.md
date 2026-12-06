@@ -84,14 +84,6 @@ Düzeltilenler: `sum - 1` artık çıkarma; iç içe `let t` dış `t`'yi ezmiyo
 - Bit işlemleri ve `+ - * /`: sol taraf, sağ taraftaki bir fonksiyon çağrısı onu değiştirirse yeni değeri okur (eskiden beri, tüm aritmetikte).
 - `count i in 0..3 << 1`, `sum (i+1) * 2 for …`, `50% for`, `while count max …` gibi ayrıştırma kenarları; `<<` taşma denetimi; doğru/yanlış değerin `sum`'a girmesi; kit'in konum sonucu bulunamazsa tanımsız kalması.
 
-### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-06, C1.4 / C3.3 düzeltme turu; oyunda denenecek bir şey yok)
-
-Düzeltilenler: `uw rename module` başka dosyanın üstüne yazmıyor, geçici kilit yalnız yeni dosya olarak açılıyor, eski kilitte elle yeniden adlandırma derlemeyi durduruyor, `Camp(a(), b())` metinleri birbirini ezmiyor. 2 inceleme turu doldu, kalanlar:
-- `uw rename module` taşımasında, dosya bağlandıktan sonra bir editör aynı anda kaynağı kaydederse çok kısa bir an kalıyor (içerik karşılaştırılıyor ama silme ile arasında an var). Tam çözüm: işletim sisteminin "üstüne yazmadan taşı" çağrısı (Windows MoveFileEx bayraksız, Linux renameat2).
-- Aynı anda iki `uw rename module` çalışırsa ikincisi birincinin kaydını düşürebilir: kilidi okumadan önce süreçler arası kilit gerekiyor.
-- Eski kilitte `features/a_b.uw` → `features/a.uw` adlandırması kaçabilir: `uwlist_a_b_…` adı `a` dosyasına da uyuyor (dosya adında `_` belirsizliği).
-- Kurucu: satır artık değerlerden önce alınıyor. Bir değer eski bir tutamaçla aynı satırın metnini okursa yeni metni görür (`Camp(label = "yeni", copy = eski.label)`); bir değer satır boşaltırsa (`max 1` doluyken) kurucu yine `none` verir. İkisi de seyrek; metinleri satır yerine geçici bir yerde tutmak çözer.
-
 ### Free Company: 2. turun bulguları (30 Kasım gece; #1–#7 2026-12-02'de düzeltildi, 3. turda denenecek)
 
 Çalışanlar: Praven'deki masa çıktı; sol üstteki bölük yazısı ve çubuklar artık temiz; merkez ekran ve sayfalar parşömen.
