@@ -19,7 +19,7 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 
 ## Sıradaki
 1. 2. dalga CodeRabbit sonucu (base `e6cd8c7`): bulgu varsa düzelt (çıktı CHECKUP'ta değilse yeniden koş: `coderabbit review findings`).
-2. **Zed eklentisi** (sahibi istedi): tree-sitter dilbilgisi gerekiyor; dilbilgisini üretmek için tree-sitter CLI indirmek gerekir → sahibinden indirme izni al, sonra `editors/zed/`.
+2. **Zed eklentisi + modüler editör çekirdeği** (sahibi 2026-12-06, 5s pencere yenilenince): tree-sitter CLI indirme İZNİ VERİLDİ. Sahibi: "v1'den sonra baştan yapmayalım, modüler olsun". Tasarım: zekâ tek yerde — `uw lsp` (Rust dil sunucusu: tanı, hover/explain+tuzak, tamamlama) + tek tree-sitter dilbilgisi (`editors/tree-sitter-uw/`); VS Code ve Zed (`editors/zed/`) ince istemci. VS Code'un `extension.js`'deki kendi mantığı LSP'ye taşınır.
 3. ROADMAP E kalanları: E11k (seçenek/diyalogda koşullu Native-ya-da-yeni, `ad#n`, tetik ezme, `override_tables.rs`), E10.3 kalanı (item_extra_text rengi), E8k kalanı (seçenek/diyalog kilidi, kayıp lock).
 4. Amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
 
