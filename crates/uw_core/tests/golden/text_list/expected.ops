@@ -22,7 +22,7 @@ OK
   assign :_uw4, :p
   try_begin
     is_between :_uw4, 0, 4
-    store_add :_uw5, :_uw4, trp_uwtext_party_nick_0
+    store_add :_uw5, :_uw4, trp_uwtextof_party_nick_0
     store_div :_uw6, $uw_text_list_day, 1000
     assign reg53, :_uw6
     str_store_string s37, "@Camp {reg53}"
@@ -41,7 +41,7 @@ OK
   str_clear s28
   try_begin
     is_between :_uw10, 0, 4
-    store_add :_uw11, :_uw10, trp_uwtext_party_nick_0
+    store_add :_uw11, :_uw10, trp_uwtextof_party_nick_0
     str_store_troop_name s28, :_uw11
   try_end
   str_store_troop_name s29, trp_uwtext_text_list_log_1
@@ -52,10 +52,10 @@ OK
   troops uwtext_text_list_log_0
   troops uwtext_text_list_log_1
   troops uwtext_text_list_log_2
-  troops uwtext_party_nick_0
-  troops uwtext_party_nick_1
-  troops uwtext_party_nick_2
-  troops uwtext_party_nick_3
+  troops uwtextof_party_nick_0
+  troops uwtextof_party_nick_1
+  troops uwtextof_party_nick_2
+  troops uwtextof_party_nick_3
 
 == script_origins
   uw_text_list_note features/text_list.uw:4 [store_script_param:4 store_div:5 assign:5 str_store_string:5 troop_set_name:5 store_div:6 assign:6 try_begin:6 is_between:6 store_add:6 str_store_string:6 str_store_troop_name:6 str_store_string:6 troop_set_name:6 try_end:6 assign:7 try_begin:7 is_between:7 store_add:7 store_div:7 assign:7 str_store_string:7 troop_set_name:7 try_end:7 store_div:8 assign:8 str_clear:8 try_begin:8 is_between:8 store_add:8 str_store_troop_name:8 try_end:8 display_message:9 assign:10 str_clear:10 try_begin:10 is_between:10 store_add:10 str_store_troop_name:10 try_end:10 str_store_troop_name:10 str_store_string:10 display_message:10]

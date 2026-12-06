@@ -240,3 +240,15 @@ fn a_class_grows_inside_its_reserved_rows_and_past_them_is_e8() {
     let errors = build("class G max 9 {\n  n = 0\n}\n").expect_err("past the reserved rows");
     assert!(errors.iter().any(|e| e.message.contains("E8") && e.message.contains("8 rows")), "{errors:?}");
 }
+
+#[test]
+fn a_list_field_keeps_its_width_and_max_is_only_for_texts() {
+    use uw_core::lower::{lower_locked, CoreData};
+    let first = lower_ok(&[("c", "class L max 2 {\n  items: list[4]\n}\n")]);
+    let lock = uw_core::slots::SlotLock::parse(&first.slot_lock.to_text()).expect("lock text");
+    let files = common::parse_files(&[("c", "class L max 2 {\n  items: list[2]\n}\n")]);
+    let errors = lower_locked(&files, &common::atlas(), &CoreData::builtin().unwrap(), &lock).expect_err("width changed");
+    assert!(errors.iter().any(|e| e.message.contains("4 elements wide")), "{errors:?}");
+    let errors = uw_core::parse("c", "features/c.uw", "var ready: bool max 8\n").expect_err("max on a bool");
+    assert!(errors[0].message.contains("`max` here is for a text"), "{errors:?}");
+}

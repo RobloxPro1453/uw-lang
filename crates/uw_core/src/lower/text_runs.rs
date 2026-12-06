@@ -118,7 +118,8 @@ impl Ctx<'_> {
         if self.text_fields.contains_key(&key) || self.fields.contains_key(&key) || self.field_lists.contains_key(&key) {
             return Err(self.error(decl.span, &format!("'{}.{}' is declared twice", kind.text, decl.name.text)));
         }
-        let run = self.text_run(&text_record(&format!("{}_{}", kind.text, decl.name.text)), milli / 1000, decl.span)?;
+        // `uwtextof_` keeps a field's troops apart from a feature list's (`var nick: list[8] of text` in feature `party`)
+        let run = self.text_run(&format!("uwtextof_{}_{}", kind.text, decl.name.text), milli / 1000, decl.span)?;
         self.text_fields.insert(key, run);
         Ok(())
     }

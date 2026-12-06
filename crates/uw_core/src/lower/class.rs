@@ -167,8 +167,22 @@ impl Ctx<'_> {
                 if field.default.is_some() {
                     return Err(self.error(field.span, "a list field starts with every element 0; set elements with `c.items[i] = v`"));
                 }
-                self.class_columns.insert(lock(&field.name.text));
-                let base = self.list_block("troop", &lock(&field.name.text), reserved * n, field.span, false)?;
+                // a saved row is `n` slots wide: another width would read the next row's elements
+                let column = lock(&field.name.text);
+                if let (Some(base), Some(end)) = (self.lock.get("troop", &column), self.lock.get(&format!("{LIST_END_LOCK}troop"), &column)) {
+                    if end - base != reserved * n {
+                        return Err(self.error(
+                            field.span,
+                            &format!(
+                                "list field '{}' was laid out {} elements wide in slots.lock; saved rows would shift with {n}:                                  keep its size, or give the field a new name",
+                                field.name.text,
+                                (end - base) / reserved.max(1)
+                            ),
+                        ));
+                    }
+                }
+                self.class_columns.insert(column.clone());
+                let base = self.list_block("troop", &column, reserved * n, field.span, false)?;
                 infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: None, base, pos: None, text: None, list: Some(n) });
                 continue;
             }

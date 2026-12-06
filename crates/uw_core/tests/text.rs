@@ -241,7 +241,7 @@ fn a_text_field_reads_the_troop_of_the_objects_id() {
     let lowered = lower_ok(&[("a", "var party.nick: text max 4\nfn f(p: party) {\n  p.nick = \"Camp\"\n}\n")]);
     let ops = script(&lowered, "f");
     assert!(ops.iter().any(|op| op.name == "is_between" && op.args[2] == Arg::Int(4)), "{ops:?}");
-    assert!(ops.iter().any(|op| op.name == "store_add" && op.args[2] == Arg::Name("trp_uwtext_party_nick_0".into())), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "store_add" && op.args[2] == Arg::Name("trp_uwtextof_party_nick_0".into())), "{ops:?}");
 }
 
 #[test]

@@ -307,7 +307,8 @@ fn golden_lowering() {
         let atlas = atlas_for(case);
         let lock = match fs::read_to_string(case.join("input.lock")) {
             Ok(text) => SlotLock::parse(&norm(&text)).unwrap_or_else(|e| panic!("{}/input.lock: {e}", case.display())),
-            Err(_) => SlotLock::new(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SlotLock::new(),
+            Err(e) => panic!("{}/input.lock: {e}", case.display()),
         };
         let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock));
         let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock));

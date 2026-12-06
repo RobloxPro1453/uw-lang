@@ -786,6 +786,10 @@ impl<'a> Parser<'a> {
             init = Some(self.expr()?);
         }
         // `var on: bool` is `var on = false` (B1.3): a feature bool is known by its true/false start value
+        if let Some(max) = ty.as_ref().filter(|ty| ty.name.text != "text").and_then(|ty| ty.max.as_ref()) {
+            self.error(max.span(), "`max` here is for a text on every object (`var party.nick: text max 256`)");
+            return Err(());
+        }
         if kind.is_none() && ty.as_ref().is_some_and(|ty| ty.name.text == "bool" && ty.size.is_none() && ty.of.is_none()) {
             let at = ty.take().map(|ty| ty.span).unwrap_or(name.span);
             match &init {
