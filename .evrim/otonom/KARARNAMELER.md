@@ -298,3 +298,5 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 - **Karar:** ROADMAP O durağına O0.1–O0.5 "MS eşitlik kapısı" eklendi (motorun %100'ü, 3 gerçek mod yeniden yazımı, sıfırdan
   dönüşüm, VS Code + Zed ile sahibinin tek başına mod yazması, kaçış kapısı). Bunlar geçmeden v1 ilan edilmez. Her durak sonu
   taramasında `uw coverage` koşulur, "MS eşitliği %" PROGRESS'e yazılır; düşen ya da yerinde sayan eşitlik durak kapanışını durdurur.
+
+- **Motor sınırı son karardır (sahibi 2026-12-06):** dolambaçlı en az 3 yol (gizli asker/parti, sunum/overlay, kare tetiği, tuş yakalama, kamera, menü zinciri, game_* kancası) kanıtla denenmeden bir mekanik 'yapılamaz' yazılmaz; amaç araçtan önce gelir.

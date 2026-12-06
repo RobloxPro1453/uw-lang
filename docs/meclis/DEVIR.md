@@ -1,5 +1,12 @@
 # Devir (`2026-12-06` gece: yeni oturum buradan başlar)
 
+## SAHİBİNİN YÖNÜ (2026-12-06 sabah, kalıcı)
+- **Modcu felsefesi:** amaç araçtan önce gelir. Çinli modcular Warband'da yalnız Module System ile Black Myth Wukong, CS 1.6, LoL, birebir görsel roman yaptı. Bir şey "yoksa" eğip bükerek elde edilir (ön kapı → arka → çatı → tünel). "Motor sınırı" son karardır: en az 3 dolambaçlı yol kanıtla denenmeden yazılmaz (KARARNAMELER).
+- **Süre:** 1–2 yıl olabilir; ama sonunda ek geliştirme süreci olmadan çalışmalı (v1 = gerçekten kullanılabilir).
+- **Yatırım 1:** motor sınırı denen her şeyi modcu gözüyle yeniden incele (`docs/bilgi/motor-siniri-yollari.md`, karakter yaratmasız başlangıç dahil).
+- **Yatırım 2:** oyun içi deneme darboğazı: otomatik/yapay zekâ ile oyun testi (`yardimciolabilir/` repoları, `docs/bilgi/otomatik-oyun-testi.md`).
+- **Kararlar Claude'da:** aşırı kritik değilse sahibine sorulmaz; karar verilip rapor edilir.
+
 ## EN ÖNCE (2026-12-06 gece, alt ajan turu)
 - master (yerel, **push edilmedi**; origin/main = ebb973b): B2.3, C3.3, C1.2k–C1.5, D1–D4 kısmi, A2.1 birleşti. Test 878 geçti; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları.
 - **Alt ajan tuzağı:** worktree ajanları origin/main'den açılıyor; önce push et ya da brief'e `git merge --ff-only master` yaz.
