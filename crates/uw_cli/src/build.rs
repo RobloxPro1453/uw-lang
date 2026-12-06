@@ -25,6 +25,9 @@ pub struct Options {
     pub debug: bool,
     /// Re-number locked slots that collide with Native kit ranges (A0.5; breaks old saves for moved fields).
     pub relock_native: bool,
+    /// `--relock <table>.<id>` / `--relock all`: accept the kit's new fingerprint of a Native entry in
+    /// `native.lock` (E8, core projects).
+    pub relock: Vec<String>,
 }
 
 /// One source error, with the file and the diagnostic span `uw check --json` needs.
@@ -112,6 +115,9 @@ pub fn check_sources(dir: &Path, paths: &[PathBuf], atlas: Option<PathBuf>) -> R
 
 /// Runs the build, printing progress. `Err` is the message for the user.
 pub fn run(opts: Options) -> Result<(), String> {
+    if !opts.relock.is_empty() {
+        return Err("--relock is for a core project (a folder with main.uw): this mod folder keeps no native.lock".into());
+    }
     let (dir, paths) = folder(&opts.dir)?;
     let atlas = crate::setup::ensure_atlas(&dir, opts.atlas.clone(), opts.kit.clone(), opts.python.clone(), false)?;
     let Checked { sources, model, checked } = match check_sources(&dir, &paths, Some(atlas)) {
@@ -148,6 +154,17 @@ pub fn run(opts: Options) -> Result<(), String> {
 /// Steps 3-5 of `uw build` for checked patches, whatever made them (a `.uw` mod folder, or a core
 /// language project, `crate::core_build`): emit the overlay, run the kit in staging, install.
 pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> Result<(), String> {
+    build_checked_with(dir, checked, opts, &mut |_, _, _| Ok(()))
+}
+
+/// [`build_checked`] with a check run after the kit built the mod and before it is installed:
+/// `before_install(work folder, staging folder, Python 2.7)`; an `Err` stops the build with nothing installed.
+pub fn build_checked_with(
+    dir: &Path,
+    checked: &uw_check::Checked,
+    opts: Options,
+    before_install: &mut dyn FnMut(&Path, &Path, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     let dir = dir.to_path_buf();
     // 3. Emit the overlay.
     let kit = crate::setup::ensure_kit(&dir, opts.kit, false)?;
@@ -175,6 +192,7 @@ pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> 
         )
     })?;
     println!("building  with the kit (about 30 seconds)...");
+    let python_used = python.clone();
     let stage = uw_kitrun::StageOptions {
         kit,
         staging: work.join("staging"),
@@ -200,6 +218,7 @@ pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> 
     let out = work.join("staging").join("out");
     println!("built     {} files in {:.0} s", report.outputs.len(), report.total_seconds);
     save_kept_order(&dir, &out)?;
+    before_install(&work, &work.join("staging"), &python_used)?;
 
     // 5. Install.
     if !opts.install {
