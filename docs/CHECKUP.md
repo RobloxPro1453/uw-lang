@@ -13,6 +13,15 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
+## Karakter yaratmasız başlangıç: C artık bizde (2026-12-06, oyunda henüz denenmedi)
+
+Steve denemesinde haritaya doğrudan geçiyorduk ama C'ye basınca karakter yaratma geri geliyordu. Şimdi C'yi biz yakalıyoruz.
+Mod kuruldu: launcher'da **start_probe**'u seç, **yeni oyun** aç. Karakter yaratma çıkmadan haritada, Praven yanında başlamalısın.
+1. Haritada **C** → "C #1 blocked" yazar. **Hiçbir ekran açılmamalı.** Açıldı mı?
+2. **C** tekrar → "C #2 blocked, opening the screen ourselves" yazar ve karakter ekranı açılır. **Normal karakter ekranı mı** (statlar, Steve adı), yoksa **karakter yaratma** mı (soru, yüz editörü, sonra "kervana katıl" menüsü)?
+3. **C** üçüncü kez (motorun kendi yolu) → yaratma zinciri geri geliyor mu?
+- **Sonuç:**
+
 ## C kancası karakter ekranını durdurabiliyor mu? (2026-12-06, denendi: evet, cevap 1 ekranı durduruyor)
 
 İlk denemede C kancası çalıştı. Şimdi kanca motora bir cevap veriyor: **tek** basışta "1", **çift** basışta "0".

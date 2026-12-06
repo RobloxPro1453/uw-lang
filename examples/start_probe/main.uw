@@ -1,0 +1,49 @@
+// main.uw — start_probe (A2.2, 2026-12-06): steve's creation-free start + the C hook.
+// Before: menu 0 -> map skipped creation, but C brought the whole creation chain back. Now C is ours.
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"  // a face code from the kit (Borcha's)
+
+// Runs before menu 0: stats, skills, money and gear.
+on game.start {
+    player.raise_attribute(ca.strength, 3)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 1)
+    player.raise_attribute(ca.charisma, 2)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 1)
+    player.add_gold(300)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+}
+
+// Menu 0: name, face and place, then straight to the map (skips the engine's creation chain).
+on menu.start_game_0.enter {
+    player.name = "steve"
+    player.face_keys = FACE
+    player.relocate_near_party(party.town_6, 1)
+    screen.map()
+}
+
+// C on the map: 1st press blocked; 2nd press blocked and our own call opens the character screen;
+// 3rd press and later: the engine's own way (to compare with the known result: creation comes back).
+var c_presses = 0
+
+on game.character_screen_requested {
+    c_presses += 1
+    if c_presses == 1 {
+        game.trigger_result = 1
+        display.message("UW start_probe: C #1 blocked")
+    } else if c_presses == 2 {
+        game.trigger_result = 1
+        display.message("UW start_probe: C #2 blocked, opening the screen ourselves")
+        screen.view_character()
+    } else {
+        game.trigger_result = 0
+        display.message("UW start_probe: C #{c_presses}, engine's own way")
+    }
+}
