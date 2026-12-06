@@ -19,6 +19,7 @@
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
 | `docs/BILGI_DIZINI.md` | **Bilgi dizini:** projede neyin nerede olduğu (komutlar, kit-meta, docs/bilgi, dersler, deney döngüsü); her oturum işe başlamadan okur | Oturum başı; "bu zaten biliniyor mu?" |
+| `docs/amiral-gemisi/ON_RAPOR.md` | **Amiral gemisi mod (tüccarlık) ön raporu:** sahibinin taslağı, oynanış döngüsü, UW ile yapılabilirlik, meclis gündemi, kalite çıtası, v1 bitiş ölçütü | Amiral gemisi meclisi ve tasarımı |
 | `docs/CHECKUP.md` | Bilinen hatalar, sahibinin oyunda deneyecekleri | Kapanan madde silinir |
 | `CHANGELOG.md` | Kullanıcının göreceği değişiklikler | En üste |
 

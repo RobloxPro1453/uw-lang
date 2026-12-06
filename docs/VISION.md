@@ -193,3 +193,15 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
 Free Company (`examples/company`) amiral gemisi değil, **test modu**dur. Amiral gemisi daha kapsamlı bir
 **ekonomi/tüccarlık modu** olacak (kapsamı sonra konuşulacak). Şimdilik öncelik derleyici ve dil; mikro (sınav kodu)
 hataları ayrıca not edilir, sonra bakılır.
+
+## Sahibinin kararları (2026-12-06, amiral gemisi kapsamı ve v1 bitişi)
+
+- **Amiral gemisi = tüccarlık modu, gövde gösterisi:** prototip değil, "neredeyse başka bir oyun"; her santimetrekaresi
+  işlenmiş, akıcı ve güzel arayüzlü. Masa başından yönetilen bir ticaret imparatorluğu: tıklanır Kalradya haritası
+  (strateji oyunu masası gibi), kervan kurma ve adam atama, derin ama oyuncuya sade yansıyan ekonomi; bahçeli ev-ofis
+  görev sahnesi, odada harita masası, küçük olaylar ve ayrıntılar. Ön rapor: `docs/amiral-gemisi/ON_RAPOR.md`;
+  ayrıntılı tasarım orta-küçük bir mecliste yapılacak.
+- **Kitle:** bütün topluluk (Discord sunucusu açıldı, ilk meraklılar geldi).
+- **v1 bitti demek:** "Module System ile yapılabilecek her şeyi yapabilmek" = şimdiye kadar yapılmış bütün modları
+  **saf UW ile** yazabilecek kapasite. Ölçü: açık kaynak mod derlemi taraması (`uw corpus`/`uw roundtrip`).
+- **Sorular:** sahibine yalnız genel sorular (yön, hedef, modcunun deneyimi); iç teknik kararlar Claude'da.
