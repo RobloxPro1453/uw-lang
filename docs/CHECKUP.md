@@ -13,12 +13,13 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## `override` 3. deneme: ücret (2026-12-06, oyunda henüz denenmedi)
+## `override` 3. deneme: ücret (2026-12-06, denendi: ÇALIŞTI — asker 1, kahraman 0, toplam doğru)
 
 2. denemede herkes 0 aldı: derleyici türü yazılmamış `troop`'u sayı sanıp bölüyordu, her asker "sen" oluyordu. Düzeldi
 (tür artık kitin kendi açıklamasından geliyor). Mod yeniden kuruldu: **override_probe**, yeni oyun.
 1. **P** → askerlere tıklayınca ücret **1**, sana ve yoldaşlara **0** mı? Sağ alttaki **haftalık** toplam asker sayın kadar mı?
-- **Sonuç:**
+
+- **Sonuç:  evet düzgün çalışıyor gordugum kadarıyla**
 
 ## `override` 2. deneme: haftalık toplam (2026-12-06, denendi: herkes 0 → derleyici hatası bulundu, düzeldi; 3. deneme aşağıda)
 
