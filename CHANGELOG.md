@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `uw build --debug`: a class constructor with no free row, and a read or write on a freed class instance, now print a line in game (C3.2k).
+
 ## [0.1.0] - 2026-12-02
 
 - **License:** switched from MIT / Apache-2.0 to **PolyForm Noncommercial License 1.0.0** (`LICENSE` + `NOTICE`): free for noncommercial modding, learning, and open-source development; commercial use and resale prohibited without permission.
@@ -11,6 +15,7 @@
 - **Broader Warband auto-detection:** checks `UW_MODULES`, Steam default paths, Steam `libraryfolders.vdf` extra drives, Windows Registry (`SteamPath` / `Mount&Blade Warband`), and GOG Galaxy default paths.
 
 ## Unreleased
+- `uw build --debug`: a class constructor with no free row, and a read or write on a freed class instance, now print a line in game.
 
 - Language (B2.6, done): `fn spot() -> pos { return a.position }` gives a position back (four numbers in the compiler's own registers, built again by the caller: `let p = spot()`; `n = spot()` is an error), and `var troop.home: pos` / `var agent.home: pos` keeps a position on every object as four fields in `slots.lock` (`t.home = a.position`, `let p = t.home`, `t.home.x`; warning W1). A `pos` parameter now counts as four of the engine's 15 parameters.
 - Language (C1.2–C1.3): two names that would become the same engine name (`fn b_c` in `a.uw` and `fn c` in `a_b.uw` → `uw_a_b_c`) and an `import … as y` whose `y` is already another file's or this file's name are now compile errors naming both places; a top-level name starting with `_` is private to its file (`stamina._left` from another file is an error with a hint).
