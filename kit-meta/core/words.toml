@@ -84,6 +84,31 @@ role = "time"
 status = "core"
 
 [[word]]
+name = "wait"
+role = "time"
+status = "core"
+
+[[word]]
+name = "until"
+role = "time"
+status = "core"
+
+[[word]]
+name = "start"
+role = "time"
+status = "core"
+
+[[word]]
+name = "event"
+role = "time"
+status = "core"
+
+[[word]]
+name = "emit"
+role = "time"
+status = "core"
+
+[[word]]
 name = "as"
 role = "clause"
 status = "core"

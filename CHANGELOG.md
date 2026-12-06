@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **D1 (partial):** the parser reads `wait 2 seconds`, `wait until c`, `wait f()`, `wait event(x) when c`, `start f()`, `emit e()`, `event e(..)` and `fn f() max N`; the words stay free as names elsewhere.
+- **D2 (partial):** a `fn` with `wait` in it is a flow: `start f()` returns a `flow` handle (`var h: flow`, `none` by default), with `h.running`, `h.cancel()`, `f.cancel_all()`, `f.count`; calling a flow plainly, `start` on a non-flow and `max` outside 1..255 are errors.
+- **D3 (partial):** flows are cut at their own-level `wait`s into a start script and a step script; locals read after a `wait` are kept in saved globals, text/positions/lists crossing a `wait` are an error.
+- **D4 (partial):** one `script_uw_flow_step` steps every flow, called each mission frame and by an interval-0 simple trigger on the map.
+
 ## [0.1.0] - 2026-12-02
 
 - **License:** switched from MIT / Apache-2.0 to **PolyForm Noncommercial License 1.0.0** (`LICENSE` + `NOTICE`): free for noncommercial modding, learning, and open-source development; commercial use and resale prohibited without permission.

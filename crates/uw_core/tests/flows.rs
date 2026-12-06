@@ -1,0 +1,133 @@
+//! ROADMAP D (DIL_V1 §11): flows — `wait`, `start`, `flow` handles — and the errors around them.
+//! The full operation dump of a flow is the golden case `tests/golden/flow_wait_start`.
+
+use uw_core::ast::{Expr, Item, Stmt, Wait};
+use uw_core::lower::time::MISSION_FRAME;
+use uw_core::{Arg, Op};
+
+mod common;
+use common::{lower_err, lower_ok, parse_files};
+
+fn script<'a>(lowered: &'a uw_core::Lowered, name: &str) -> &'a [Op] {
+    &lowered.scripts.iter().find(|(script, _)| script == name).unwrap_or_else(|| panic!("no script {name}")).1
+}
+
+fn fn_body(source: &str) -> Vec<Stmt> {
+    let files = parse_files(&[("a", source)]);
+    match &files[0].items[0] {
+        Item::Fn { body, .. } => body.clone(),
+        other => panic!("not a fn: {other:?}"),
+    }
+}
+
+#[test]
+fn every_wait_form_parses() {
+    let body = fn_body(
+        "fn f() {\n  wait 2 seconds\n  wait until n == 3\n  wait g(1)\n  wait quest_done(q) when q == 3\n  wait delay\n}\n",
+    );
+    assert!(matches!(&body[0], Stmt::Wait { what: Wait::Time(Expr::Duration { .. }), .. }));
+    assert!(matches!(&body[1], Stmt::Wait { what: Wait::Until(_), .. }));
+    assert!(matches!(&body[2], Stmt::Wait { what: Wait::On { when: None, .. }, .. }));
+    assert!(matches!(&body[3], Stmt::Wait { what: Wait::On { when: Some(_), .. }, .. }));
+    assert!(matches!(&body[4], Stmt::Wait { what: Wait::Time(Expr::Path(_)), .. }));
+}
+
+#[test]
+fn start_emit_event_and_max_parse() {
+    let files = parse_files(&[(
+        "a",
+        "event quest_done(q: number)\nfn f() max 4 {\n  wait 1 second\n}\nfn g() {\n  start f()\n  let h = start f()\n  emit quest_done(3)\n}\n",
+    )]);
+    assert!(matches!(&files[0].items[0], Item::Event { params, .. } if params.len() == 1));
+    assert!(matches!(&files[0].items[1], Item::Fn { max: Some(_), .. }));
+    let Item::Fn { body, .. } = &files[0].items[2] else { panic!() };
+    assert!(matches!(&body[0], Stmt::Start { .. }));
+    assert!(matches!(&body[1], Stmt::Let { value: Expr::Start { .. }, .. }));
+    assert!(matches!(&body[2], Stmt::Emit { .. }));
+}
+
+#[test]
+fn the_words_stay_free_as_names() {
+    // `wait`, `start`, `event`, `emit` are words only where the grammar puts them
+    lower_ok(&[("a", "var wait = 1\nvar start = 2\nvar event = 3\nfn f() {\n  wait = start + event\n}\n")]);
+}
+
+#[test]
+fn a_flow_runs_from_both_clocks() {
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait 1 second\n  n = 1\n}\nfn g() {\n  start f()\n}\n")]);
+    let step = Op { name: "call_script".into(), args: vec![Arg::Name("script_uw_flow_step".into())], neg: false, this_or_next: false };
+    assert!(script(&lowered, MISSION_FRAME).contains(&step), "the mission dispatcher steps the flows");
+    assert!(lowered.simple_triggers.iter().any(|t| t.interval == 0.0 && t.body == vec![step.clone()]), "and the map");
+    assert!(script(&lowered, "uw_flow_step").iter().any(|op| op.args == vec![Arg::Name("script_uw_a_f__step".into())]));
+}
+
+#[test]
+fn no_flow_no_stepper() {
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  n = 1\n}\n")]);
+    assert!(lowered.simple_triggers.is_empty());
+    assert!(!lowered.scripts.iter().any(|(name, _)| name == "uw_flow_step"));
+}
+
+#[test]
+fn a_flow_is_not_called_plainly() {
+    let message = lower_err(&[("a", "fn f() {\n  wait 1 second\n}\nfn g() {\n  f()\n}\n")]);
+    assert!(message.contains("`f` waits, so it cannot be called like a normal function"), "{message}");
+    assert!(message.contains("start f(..)"), "{message}");
+}
+
+#[test]
+fn start_needs_a_flow() {
+    let message = lower_err(&[("a", "var n = 0\nfn f() {\n  n = 1\n}\nfn g() {\n  start f()\n}\n")]);
+    assert!(message.contains("`f` has no `wait`, so it is not a flow"), "{message}");
+}
+
+#[test]
+fn text_does_not_cross_a_wait() {
+    let message = lower_err(&[("a", "fn f() {\n  let line = \"Hello\"\n  wait 1 second\n  display_message(line)\n}\n")]);
+    assert!(message.contains("`line` is text and lives past this `wait`"), "{message}");
+}
+
+#[test]
+fn max_is_checked() {
+    let message = lower_err(&[("a", "fn f() max 300 {\n  wait 1 second\n}\n")]);
+    assert!(message.contains("at most 255 copies"), "{message}");
+    let message = lower_err(&[("a", "fn f() max 2 {\n  wait 1 second\n}\n")]);
+    assert!(message.contains("not built yet"), "{message}");
+    let message = lower_err(&[("a", "var n = 0\nfn f() max 1 {\n  n = 1\n}\n")]);
+    assert!(message.contains("has no `wait`"), "{message}");
+}
+
+#[test]
+fn wait_outside_a_function_or_nested_is_an_error() {
+    let message = lower_err(&[("a", "var n = 0\nevery 1 hour {\n  wait 1 second\n  n = 1\n}\n")]);
+    assert!(message.contains("`wait` belongs in a function's own steps"), "{message}");
+    let message = lower_err(&[("a", "var n = 0\nfn f() {\n  if n > 0 {\n    wait 1 second\n  }\n}\n")]);
+    assert!(message.contains("inside `if`/`for`/`while` is not built yet"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait 2.5 hours\n}\n")]);
+    assert!(message.contains("whole hours"), "{message}");
+}
+
+#[test]
+fn not_yet_built_parts_say_so() {
+    let message = lower_err(&[("a", "event done(q: number)\n")]);
+    assert!(message.contains("not built yet (D5"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait 1 second\n}\nfn g() {\n  wait f()\n}\n")]);
+    assert!(message.contains("not built yet"), "{message}");
+}
+
+#[test]
+fn kept_locals_never_touch_the_control_globals() {
+    // a parameter called `state` or `due` must not overwrite the flow's own state or deadline (CodeRabbit)
+    let lowered = lower_ok(&[("a", "var n = 0\nfn job(state: number, due: number) {\n  wait 1 second\n  n = state + due\n}\nfn g() {\n  start job(7, 8)\n}\n")]);
+    let start = script(&lowered, "uw_a_job");
+    let writes = |name: &str| start.iter().any(|op| op.name == "assign" && op.args.first() == Some(&Arg::Global(name.into())));
+    assert!(writes("$uw_a_job__l_state") && writes("$uw_a_job__l_due"));
+    assert!(!start.iter().any(|op| op.args == vec![Arg::Global("$uw_a_job__state".into()), Arg::Local(":state".into())]));
+}
+
+#[test]
+fn a_flow_handle_starts_as_none() {
+    let lowered = lower_ok(&[("a", "var h: flow\nfn f() {\n  wait 1 second\n}\nfn g() {\n  h = start f()\n  if h == none {\n    h.cancel()\n  }\n}\n")]);
+    let start = &lowered.script_appends.iter().find(|(name, _)| name == "game_start").expect("game_start").1;
+    assert!(start.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global("$uw_a_h".into()), Arg::Int(-1)]));
+}

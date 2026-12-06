@@ -201,7 +201,7 @@ pub(super) fn expr_has_call(e: &Expr) -> bool {
 /// Every call inside an expression (text holes, indexes, tuples and operands too).
 pub(super) fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
     match e {
-        Expr::Call(call) => {
+        Expr::Call(call) | Expr::Start { call, .. } => {
             f(call);
             for arg in &call.args {
                 visit_calls(arg, f);
@@ -232,7 +232,7 @@ pub(super) fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
 pub(super) fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
     f(e);
     match e {
-        Expr::Call(call) => call.args.iter().for_each(|arg| visit_exprs(arg, f)),
+        Expr::Call(call) | Expr::Start { call, .. } => call.args.iter().for_each(|arg| visit_exprs(arg, f)),
         Expr::Text { parts, .. } => {
             for part in parts {
                 if let TextPart::Expr(inner) = part {

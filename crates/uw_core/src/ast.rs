@@ -49,9 +49,13 @@ pub enum Item {
         param_defaults: Vec<Option<Expr>>,
         ret_kind: Option<Ident>,
         ret_tuple: Vec<Ident>,
+        /// `fn patrol() max 8 { … }` (DIL_V1 §11): how many copies of a flow may run at once (1 when not written).
+        max: Option<Expr>,
         body: Block,
         span: Span,
     },
+    /// `event quest_done(q: number)` (DIL_V1 §10): an event of the modder's own, raised with `emit`, heard with `on`.
+    Event { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, span: Span },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
     /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
     On { event: Path, bound: Option<Ident>, bound_kind: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
@@ -194,6 +198,24 @@ pub enum Stmt {
     After { delay: Expr, name: Option<Ident>, body: Block, span: Span },
     /// `cancel NAME`: a pending `after … as NAME` does not run.
     Cancel { name: Ident, span: Span },
+    /// `wait …` (DIL_V1 §11): the function around it is a flow; it goes on from here later.
+    Wait { what: Wait, span: Span },
+    /// `start f(x)` on its own line: the flow runs alongside, its handle is not kept.
+    Start { call: Call, span: Span },
+    /// `emit quest_done(3)`: every listener of the modder's own event runs now, in import order.
+    Emit { call: Call, span: Span },
+}
+
+/// What a `wait` waits for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Wait {
+    /// `wait 2 seconds`, `wait 3 days`, `wait delay` (a constant duration).
+    Time(Expr),
+    /// `wait until c`: `c` is read again at every step until it holds.
+    Until(Expr),
+    /// `wait f(x)` (another flow, run to its end) or `wait quest_done(q) when q == 3` (an event; the names in
+    /// the parentheses get its values). Which one it is the lowering decides from the name.
+    On { call: Call, when: Option<Expr> },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -324,6 +346,8 @@ pub enum Expr {
     /// one value folded over the same objects a `for v in S where c` visits. `value` is the `e` of
     /// `sum`/`min`/`max` (`None` for `count`/`any`/`all`); `iter` is what `for` takes (a range is a 2-tuple).
     Aggregate { kind: AggKind, value: Option<Box<Expr>>, var: Ident, iter: Box<Expr>, filter: Option<Box<Expr>>, span: Span },
+    /// `start f(x)` (DIL_V1 §11): runs the flow `f` alongside until its first `wait`; the value is its `flow` handle.
+    Start { call: Call, span: Span },
 }
 
 /// Which fold an [`Expr::Aggregate`] makes.
@@ -387,7 +411,8 @@ impl Expr {
             | Expr::Index { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Binary { span, .. }
-            | Expr::Aggregate { span, .. } => *span,
+            | Expr::Aggregate { span, .. }
+            | Expr::Start { span, .. } => *span,
             Expr::Path(path) => path.span,
             Expr::Call(call) => call.span,
         }

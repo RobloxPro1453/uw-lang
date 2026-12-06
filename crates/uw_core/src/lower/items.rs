@@ -55,6 +55,10 @@ impl Ctx<'_> {
             Item::Extend { target, options, span } => self.extend_item(target, options, *span),
             Item::Talk { player, from, to, text, when, body, span } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
             Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
+            Item::Event { span, .. } => Err(self.error(
+                *span,
+                "`event` (an event of your own) is not built yet (D5 in the roadmap); a `var` that a flow reads with                  `wait until` does the same for now",
+            )),
         }
     }
 
@@ -503,7 +507,11 @@ impl Ctx<'_> {
             result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
         }
         if result.is_ok() {
-            result = self.stmts(body);
+            result = if self.flows.contains_key(&(self.feature.clone(), name.text.clone())) {
+                self.flow_body(name, body)
+            } else {
+                self.stmts(body)
+            };
         }
         if result.is_ok() && self.ret_bool {
             result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);

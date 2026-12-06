@@ -4,7 +4,7 @@
 //! ends (`return` takes a value only on its own line). Errors are collected per file: a broken item is
 //! reported and skipped, so one file can show several messages.
 
-use crate::ast::{self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl};
+use crate::ast::{self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl, Wait};
 use crate::lex::{line_at, lex_from, Tok, Token};
 use crate::Error;
 
@@ -332,6 +332,8 @@ impl<'a> Parser<'a> {
                     return self.fn_item(true);
                 }
                 "on" => return self.on_item(),
+                // `event NAME(…)`: only when a name and `(` follow, so a variable may still be called `event`
+                "event" if self.path_then_paren(self.pos + 1) => return self.event_item(),
                 "while" => return self.while_item(),
                 "every" => return self.every_item(),
                 "screen" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
@@ -357,6 +359,36 @@ impl<'a> Parser<'a> {
         }
         self.expected(ITEM_LIST);
         Err(())
+    }
+
+    /// `event NAME(a: kind, b)`: an event of the modder's own (DIL_V1 §10).
+    fn event_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let name = self.ident("the event's name")?;
+        self.expect(Tok::LParen, "'('")?;
+        let mut params = Vec::new();
+        let mut param_kinds = Vec::new();
+        self.skip_newlines();
+        if !self.at(&Tok::RParen) {
+            loop {
+                params.push(self.ident("a value name")?);
+                if self.at(&Tok::Colon) {
+                    self.bump();
+                    param_kinds.push(Some(self.ident("a type after ':' (number, agent, troop, …)")?));
+                } else {
+                    param_kinds.push(None);
+                }
+                self.skip_newlines();
+                if self.at(&Tok::Comma) {
+                    self.bump();
+                    self.skip_newlines();
+                } else {
+                    break;
+                }
+            }
+        }
+        let close = self.expect(Tok::RParen, "')'")?;
+        Ok(Item::Event { name, params, param_kinds, span: join(start, close.span) })
     }
 
     /// `on <event> (<bound>)? (when <cond>)? { … }`
@@ -588,7 +620,7 @@ impl<'a> Parser<'a> {
                     return Err(());
                 }
                 Tok::Word(w) if w == "fn" => {
-                    let Item::Fn { inline, name: m, mut params, mut param_kinds, param_defaults, ret_kind, ret_tuple, body, span } =
+                    let Item::Fn { inline, name: m, mut params, mut param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span } =
                         self.fn_item(false)?
                     else {
                         unreachable!("fn_item gives a fn")
@@ -606,7 +638,7 @@ impl<'a> Parser<'a> {
                     param_kinds[0] = Some(Ident { text: name.text.clone(), span: params[0].span });
                     params[0].text = "self".to_owned();
                     let m = Ident { text: format!("{}__{}", name.text, m.text), span: m.span };
-                    methods.push(Item::Fn { inline, name: m, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span });
+                    methods.push(Item::Fn { inline, name: m, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span });
                 }
                 Tok::Word(_) => {
                     let field = self.ident("a field name")?;
@@ -885,9 +917,15 @@ impl<'a> Parser<'a> {
                 ret_kind = Some(self.ident("the type the function returns (number, bool, agent, …)")?);
             }
         }
+        // `max 8`: how many copies of this flow may run at once (DIL_V1 §11)
+        let mut max = None;
+        if self.at_word("max") {
+            self.bump();
+            max = Some(self.expr()?);
+        }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close.span);
-        Ok(Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, body, span: join(start, end) })
+        Ok(Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span: join(start, end) })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`
@@ -1016,6 +1054,24 @@ impl<'a> Parser<'a> {
                     let end = body.last().map(stmt_span).unwrap_or(delay.span());
                     return Ok(Stmt::After { delay, name, body, span: join(start, end) });
                 }
+                // `wait …` (DIL_V1 §11); a variable may still be called `wait`
+                "wait" if !self.next_is_place_op() => return self.wait_stmt(),
+                // `start f(x)` on its own line: the handle is not kept
+                "start" if self.path_then_paren(self.pos + 1) => {
+                    let start = self.bump().span;
+                    let callee = self.path()?;
+                    let call = self.call(callee)?;
+                    let span = join(start, call.span);
+                    return Ok(Stmt::Start { call, span });
+                }
+                // `emit NAME(…)`
+                "emit" if self.path_then_paren(self.pos + 1) => {
+                    let start = self.bump().span;
+                    let name = self.path()?;
+                    let call = self.call(name)?;
+                    let span = join(start, call.span);
+                    return Ok(Stmt::Emit { call, span });
+                }
                 "cancel" if !self.next_is_place_op() => {
                     let start = self.bump().span;
                     let name = self.ident("the name of an `after … as NAME`")?;
@@ -1090,6 +1146,49 @@ impl<'a> Parser<'a> {
         }
         self.expected("'=', '+=', '-=', '*=', '/=' or '(' after this name");
         Err(())
+    }
+
+    /// `wait 2 seconds` | `wait until c` | `wait f(x)` | `wait quest_done(q) when q == 3`.
+    fn wait_stmt(&mut self) -> Result<Stmt, ()> {
+        let start = self.bump().span;
+        if self.at_word("until") {
+            self.bump();
+            let cond = self.expr()?;
+            let span = join(start, cond.span());
+            return Ok(Stmt::Wait { what: Wait::Until(cond), span });
+        }
+        if self.path_then_paren(self.pos) {
+            let callee = self.path()?;
+            let call = self.call(callee)?;
+            let mut when = None;
+            if self.at_word("when") {
+                self.bump();
+                when = Some(self.expr()?);
+            }
+            let end = when.as_ref().map(Expr::span).unwrap_or(call.span);
+            return Ok(Stmt::Wait { what: Wait::On { call, when }, span: join(start, end) });
+        }
+        if matches!(self.peek().tok, Tok::Newline | Tok::RBrace | Tok::Eof) {
+            self.expected("what to wait for: `wait 2 seconds`, `wait until c`, `wait f()` or `wait event(x) when c`");
+            return Err(());
+        }
+        let time = self.expr()?;
+        let span = join(start, time.span());
+        Ok(Stmt::Wait { what: Wait::Time(time), span })
+    }
+
+    /// True when a dotted name followed by `(` starts at token `at` (`f(`, `mission.agent_killed(`).
+    fn path_then_paren(&self, mut at: usize) -> bool {
+        loop {
+            if !matches!(self.toks.get(at).map(|t| &t.tok), Some(Tok::Word(_))) {
+                return false;
+            }
+            match self.toks.get(at + 1).map(|t| &t.tok) {
+                Some(Tok::Dot) => at += 2,
+                Some(Tok::LParen) => return true,
+                _ => return false,
+            }
+        }
     }
 
     fn if_stmt(&mut self) -> Result<Stmt, ()> {
@@ -1333,6 +1432,14 @@ write `a < b and b < c`",
                 "false" => {
                     self.bump();
                     Ok(Expr::Bool { value: false, span: t.span })
+                }
+                // `start f(x)`: only when a call follows, so a variable may still be called `start`
+                "start" if self.path_then_paren(self.pos + 1) => {
+                    self.bump();
+                    let callee = self.path()?;
+                    let call = self.call(callee)?;
+                    let span = join(t.span, call.span);
+                    Ok(Expr::Start { call, span })
                 }
                 _ => match AggKind::from_word(&word) {
                     Some(kind) if self.starts_aggregate(kind) => self.aggregate(kind),
@@ -1681,7 +1788,10 @@ fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::Continue { span }
         | Stmt::Return { span, .. }
         | Stmt::After { span, .. }
-        | Stmt::Cancel { span, .. } => *span,
+        | Stmt::Cancel { span, .. }
+        | Stmt::Wait { span, .. }
+        | Stmt::Start { span, .. }
+        | Stmt::Emit { span, .. } => *span,
         Stmt::Call(call) => call.span,
     }
 }
