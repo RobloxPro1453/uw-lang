@@ -62,6 +62,10 @@ fn a_hook_answer_is_a_function_whose_result_the_hook_gives_back() {
     let call = ops.iter().find(|op| op.name == "call_script").expect("calls the answer function");
     assert_eq!(call.args[0], Arg::Name("script_uw_m_override__game_get_troop_wage".into()));
     assert!(n.contains(&"set_trigger_result"), "{n:?}");
+    // Native's callers read the answer from reg0: the same whole number goes there last
+    let set = ops.iter().find(|op| op.name == "set_trigger_result").unwrap();
+    let last = ops.last().unwrap();
+    assert_eq!((last.name.as_str(), &last.args[0], &last.args[1]), ("assign", &Arg::Reg(0), &set.args[0]));
     assert!(lowered.scripts.iter().any(|(name, _)| name == "uw_m_override__game_get_troop_wage"));
 }
 

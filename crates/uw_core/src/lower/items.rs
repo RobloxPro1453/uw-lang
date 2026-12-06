@@ -1288,7 +1288,13 @@ impl Ctx<'_> {
                 value: call,
                 span,
             };
-            let ops = self.override_part(params, param_kinds, std::slice::from_ref(&set))?;
+            let mut ops = self.override_part(params, param_kinds, std::slice::from_ref(&set))?;
+            // Native's own scripts call a hook and read its answer from reg0 (`game_get_total_wage` calls
+            // `game_get_troop_wage` and sums reg0; hooks.toml `reg0_writes`): the answer goes there too, as the
+            // same whole number the engine gets (game test 2026-12-06: the total was the answer × 1000).
+            if let Some(value) = ops.iter().rev().find(|op| op.name == "set_trigger_result").and_then(|op| op.args.first().cloned()) {
+                ops.push(Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false });
+            }
             if engine_only {
                 // the engine-only hook is made by the build: the answer first, then any listeners
                 match self.hook_scripts.iter_mut().find(|(n, _)| *n == script) {

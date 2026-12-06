@@ -1,6 +1,10 @@
 // override_probe (ROADMAP E, 2026-12-06): Native scripts changed by their name.
-// 1. An engine hook answered: every troop costs 1 denar a week (the party screen shows the wages).
+// 1. An engine hook answered: every soldier costs 1 denar a week, heroes (the player, companions) nothing,
+// as in Native. The party screen shows each wage and the weekly total.
 override script.game_get_troop_wage(troop, party) -> number {
+    if troop.is_hero {
+        return 0
+    }
     return 1
 }
 
