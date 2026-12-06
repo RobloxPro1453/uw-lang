@@ -37,7 +37,7 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 ## Motorun kitte olmayan kancaları — [DENEY 2026-12-06] (sahibi, `examples/hook_probe`)
 - 1.174 motoru, kitte (1.171) olmayan betikleri adıyla arıyor (`rgl_log.txt`: `UNABLE TO MAP GAME SCRIPT CODE`); UW bu adla betik yazınca motor **çağırıyor**.
 - Çağrıldığı görülen: `game_character_screen_requested` (haritada C), `game_missile_launch` (ok atınca). Görülmeyen: `game_troop_upgrades_button_clicked` (parti ekranında yükselt düğmesi). Denenmedi: suya düşme, parti görüş, parti hızı.
-- Açık: kancanın cevabı (`set_trigger_result`) karakter ekranını durdurur mu (CHECKUP "C kancası …"). Kayıt: `kit-meta/engine_hooks.toml` > `played`.
+- **Cevap kanalı kanıtlandı:** `game_character_screen_requested` içinde `set_trigger_result 1` → motorun karakter ekranı açılmıyor; `0` → açılıyor. UW: `on game.character_screen_requested { game.trigger_result = 1 }` ekranı kendi ekranımızla değiştirmenin yolu. Kayıt: `kit-meta/engine_hooks.toml` > `played`.
 
 ## Eski bulguların özü (ayrıntı: docs/arsiv/knowledge-2026-11.md)
 

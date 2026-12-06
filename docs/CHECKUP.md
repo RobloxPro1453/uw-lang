@@ -13,14 +13,14 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## C kancası karakter ekranını durdurabiliyor mu? (2026-12-06, oyunda henüz denenmedi)
+## C kancası karakter ekranını durdurabiliyor mu? (2026-12-06, denendi: evet, cevap 1 ekranı durduruyor)
 
 İlk denemede C kancası çalıştı. Şimdi kanca motora bir cevap veriyor: **tek** basışta "1", **çift** basışta "0".
 Hangisinde karakter ekranının açılmadığını görürsek, o ekranın yerine kendi ekranımızı koyabiliriz.
 Mod zaten kuruldu (hook_probe). Launcher'da seç, yeni oyun aç, karakter yaratmayı geç.
 1. Haritada **C**'ye bas → "UW probe: C #1, answered 1" yazar. **Karakter ekranı açıldı mı?** Açıldıysa kapat.
 2. **C**'ye tekrar bas → "UW probe: C #2, answered 0" yazar. **Karakter ekranı açıldı mı?**
-- **Sonuç:**
+    - **Sonuç: answered1 yazınca yani haritada ilk c ye basışta açılmadı karakter ekranı answered 0 yazınca yani #2 basışında açıldı ama isim değiştirilebiliyo bunu anlamadım farklı bi olay buyuk ihtimal yani oyun ortasında isim değiştilebiliyomu nativede bilmiyom**
 
 ## Motorun gizli kancaları (2026-12-06, denendi: C ve ok atma çalıştı, yükseltme çalışmadı)
 

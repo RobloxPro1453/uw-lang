@@ -29,5 +29,5 @@ channels = []
 
 [game_character_screen_requested]
 evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
-played = "called: yes (C on the map, 2026-12-06 play)"
-channels = []
+played = "called: yes (C on the map); set_trigger_result 1 = the engine's character screen does not open, 0 = it opens (2026-12-06 play)"
+channels = ["trigger_result"]
