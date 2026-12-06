@@ -8,31 +8,31 @@ OK
   assign :_uw_flow_state, $uw_flow_wait_start_farewell__state
   try_begin
     eq :_uw_flow_state, 1
-    assign :gift, $uw_flow_wait_start_farewell__gift
-    assign :left, $uw_flow_wait_start_farewell__left
+    assign :gift, $uw_flow_wait_start_farewell__l_gift
+    assign :left, $uw_flow_wait_start_farewell__l_left
     ge $uw_clock_ms, $uw_flow_wait_start_farewell__due
     assign $uw_flow_wait_start_farewell__state, 2
     assign $uw_flow_wait_start_stage, :left
     try_begin
       eq $uw_flow_wait_start_farewell__state, 2
-      assign $uw_flow_wait_start_farewell__gift, :gift
+      assign $uw_flow_wait_start_farewell__l_gift, :gift
     try_end
   try_end
   try_begin
     eq :_uw_flow_state, 2
-    assign :gift, $uw_flow_wait_start_farewell__gift
+    assign :gift, $uw_flow_wait_start_farewell__l_gift
     eq $uw_flow_wait_start_stage, 0
     assign $uw_flow_wait_start_farewell__state, 3
     try_begin
       eq $uw_flow_wait_start_farewell__state, 3
       store_current_hours :_uw1
       store_add $uw_flow_wait_start_farewell__due, :_uw1, 48
-      assign $uw_flow_wait_start_farewell__gift, :gift
+      assign $uw_flow_wait_start_farewell__l_gift, :gift
     try_end
   try_end
   try_begin
     eq :_uw_flow_state, 3
-    assign :gift, $uw_flow_wait_start_farewell__gift
+    assign :gift, $uw_flow_wait_start_farewell__l_gift
     store_current_hours :_uw2
     ge :_uw2, $uw_flow_wait_start_farewell__due
     assign $uw_flow_wait_start_farewell__state, 4
@@ -55,8 +55,8 @@ OK
     try_begin
       eq $uw_flow_wait_start_farewell__state, 1
       store_add $uw_flow_wait_start_farewell__due, $uw_clock_ms, 3000
-      assign $uw_flow_wait_start_farewell__gift, :gift
-      assign $uw_flow_wait_start_farewell__left, :left
+      assign $uw_flow_wait_start_farewell__l_gift, :gift
+      assign $uw_flow_wait_start_farewell__l_left, :left
     try_end
     assign reg0, 1
   else_try

@@ -9,7 +9,7 @@
 //!
 //! Every step script is called from `script_uw_flow_step`, which the mission dispatcher calls every frame and an
 //! interval-0 simple trigger calls on the map. Where a flow is lives in globals: `$uw_F_f__state` (0 = not running,
-//! `k` = waiting at its `k`-th `wait`), `$uw_F_f__due` (when a time wait is over) and one `$uw_F_f__<name>` per
+//! `k` = waiting at its `k`-th `wait`), `$uw_F_f__due` (when a time wait is over) and one `$uw_F_f__l_<name>` per
 //! local that lives past a `wait`. A step goes on at most one `wait` per call ("the rest goes on at the next step").
 
 use super::*;
@@ -44,12 +44,8 @@ fn expr_names(e: &Expr, out: &mut BTreeSet<String>) {
             out.insert(path.parts[0].text.clone());
         }
         Expr::Call(call) | Expr::Start { call, .. } => {
+            // the arguments are visited by `visit_exprs` itself
             out.insert(call.callee.parts[0].text.clone());
-            if let Expr::Start { call, .. } = inner {
-                for arg in &call.args {
-                    expr_names(arg, out);
-                }
-            }
         }
         Expr::Index { list, .. } => {
             out.insert(list.parts[0].text.clone());
@@ -320,7 +316,7 @@ impl Ctx<'_> {
                 for local in &carried[index] {
                     let (kind, is_bool) = kinds.get(local).cloned().unwrap_or((None, false));
                     let native = format!(":{local}");
-                    self.emit("assign", vec![Arg::Local(native.clone()), self.flow_global(&feature, &name.text, local)], *at)?;
+                    self.emit("assign", vec![Arg::Local(native.clone()), self.flow_global(&feature, &name.text, &format!("l_{local}"))], *at)?;
                     if is_bool {
                         self.bool_vars.insert(native.clone());
                     }
@@ -401,7 +397,7 @@ impl Ctx<'_> {
             }
             let is_bool = self.bool_vars.contains(&native);
             kinds.insert(local.clone(), (kind, is_bool));
-            self.emit("assign", vec![self.flow_global(feature, name, local), Arg::Local(native)], at)?;
+            self.emit("assign", vec![self.flow_global(feature, name, &format!("l_{local}")), Arg::Local(native)], at)?;
         }
         self.emit("try_end", Vec::new(), at)
     }

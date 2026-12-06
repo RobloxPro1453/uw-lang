@@ -116,6 +116,16 @@ fn not_yet_built_parts_say_so() {
 }
 
 #[test]
+fn kept_locals_never_touch_the_control_globals() {
+    // a parameter called `state` or `due` must not overwrite the flow's own state or deadline (CodeRabbit)
+    let lowered = lower_ok(&[("a", "var n = 0\nfn job(state: number, due: number) {\n  wait 1 second\n  n = state + due\n}\nfn g() {\n  start job(7, 8)\n}\n")]);
+    let start = script(&lowered, "uw_a_job");
+    let writes = |name: &str| start.iter().any(|op| op.name == "assign" && op.args.first() == Some(&Arg::Global(name.into())));
+    assert!(writes("$uw_a_job__l_state") && writes("$uw_a_job__l_due"));
+    assert!(!start.iter().any(|op| op.args == vec![Arg::Global("$uw_a_job__state".into()), Arg::Local(":state".into())]));
+}
+
+#[test]
 fn a_flow_handle_starts_as_none() {
     let lowered = lower_ok(&[("a", "var h: flow\nfn f() {\n  wait 1 second\n}\nfn g() {\n  h = start f()\n  if h == none {\n    h.cancel()\n  }\n}\n")]);
     let start = &lowered.script_appends.iter().find(|(name, _)| name == "game_start").expect("game_start").1;
