@@ -57,13 +57,14 @@ impl Ctx<'_> {
             Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
             Item::Override { target, index, params, param_kinds, answer, text, when, disable, body, record, span } => {
                 if target.parts.first().is_some_and(|p| p.text == "script") {
-                    if let Some(extra) = text.as_ref().map(Expr::span).or(when.as_ref().map(Expr::span)).or(index.map(|(_, s)| s)) {
+                    if let Some(extra) = text.as_ref().map(Expr::span).or(index.map(|(_, s)| s)) {
                         return Err(self.error(
                             extra,
-                            "a script override takes a body or `when false`: a text, a `when` condition or a `[n]` belong to a menu option or a dialog line",
+                            "a script override takes a body, `when <condition> { … }` or `when false`: a text or a `[n]` belong to a menu option or a dialog line",
                         ));
                     }
-                    self.override_item(target, params, param_kinds, answer.as_ref(), *disable, body.as_ref(), *span)
+                    let parts = ScriptOverride { params, param_kinds, answer: answer.as_ref(), when: when.as_ref(), disable: *disable, body: body.as_ref() };
+                    self.override_item(target, &parts, *span)
                 } else {
                     let what = OverrideParts {
                         index: *index,
@@ -1231,17 +1232,10 @@ impl Ctx<'_> {
     ///   and the hook becomes "read the parameters, give back what the function returns" through the hook's
     ///   channel (`kit-meta/hooks.toml`; `trigger_result` only so far).
     /// The script's parameters are the bound names, read with `store_script_param`.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn override_item(
-        &mut self,
-        target: &Path,
-        params: &[Ident],
-        param_kinds: &[Option<Ident>],
-        answer: Option<&Ident>,
-        disable: bool,
-        body: Option<&Block>,
-        span: Span,
-    ) -> Result<(), Error> {
+    /// - `when c { … }` (with or without `-> kind`): when `c` holds the new body runs, else Native's own body
+    ///   (`try_begin, c, try_begin, <new>, try_end, else_try, <Native>, try_end`).
+    pub(super) fn override_item(&mut self, target: &Path, what: &ScriptOverride<'_>, span: Span) -> Result<(), Error> {
+        let ScriptOverride { params, param_kinds, answer, when, disable, body } = *what;
         let parts: Vec<&str> = target.parts.iter().map(|p| p.text.as_str()).collect();
         let ["script", name] = parts.as_slice() else {
             return Err(self.error(
@@ -1259,6 +1253,26 @@ impl Ctx<'_> {
             return Err(self.error(target.span, &format!("the kit has no script '{script}'")));
         }
         let wraps = body.is_some_and(|b| b.iter().any(is_native_call));
+        if let Some(cond) = when {
+            if wraps {
+                return Err(self.error(
+                    cond.span(),
+                    "`when c { … }` already keeps Native's body for when `c` fails: it takes no `native()` (write the wrap as its own override)",
+                ));
+            }
+            if engine_only {
+                return Err(self.error(
+                    cond.span(),
+                    &format!("'{script}' has no Native body to fall back to: write the condition inside the body (`if c {{ … }}`)"),
+                ));
+            }
+            if script.starts_with("cf_") {
+                return Err(self.error(
+                    cond.span(),
+                    &format!("'{script}' is a condition script (its failing is its answer): write the condition inside the body"),
+                ));
+            }
+        }
         if !wraps {
             if let Some((file, line)) = self.override_owners.get(&script) {
                 return Err(self.error(
@@ -1285,21 +1299,47 @@ impl Ctx<'_> {
                 ));
             }
             let channels = super::kit::engine_hook(&script).map(|h| h.channels.clone()).unwrap_or_default();
-            if channels != ["trigger_result"] {
-                return Err(self.error(
-                    span,
-                    &format!(
-                        "'{script}' answers through {}: only hooks that answer with `set_trigger_result` take `-> number` so far (E10)",
-                        if channels.is_empty() { "nothing the kit shows".to_owned() } else { channels.join(" + ") }
-                    ),
-                ));
-            }
-            let call = Expr::Call(crate::ast::Call {
+            let has = |c: &str| channels.iter().any(|x| x == c);
+            let shown = if channels.is_empty() { "nothing the kit shows".to_owned() } else { channels.join(" + ") };
+            let call = crate::ast::Call {
                 callee: Path { parts: vec![answer.clone()], span: answer.span },
                 args: params.iter().map(|p| Expr::Path(Path { parts: vec![p.clone()], span: p.span })).collect(),
                 names: vec![None; params.len()],
                 span,
-            });
+            };
+            if let Some(reg) = self.text_fn_reg(std::slice::from_ref(&answer.text)) {
+                // `-> text`: the hook's text channel (hooks.toml, from the kit's `OUTPUT:` comment)
+                if !has("s0") && !has("result_string") {
+                    return Err(self.error(
+                        span,
+                        &format!("'{script}' answers through {shown}, not a text: write `-> number`"),
+                    ));
+                }
+                let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                let op = |name: &str, args: Vec<Arg>| Op { name: name.into(), args, neg: false, this_or_next: false };
+                if has("s0") {
+                    // (str_store_string_reg, <string_register>, <string_no>)
+                    ops.push(op("str_store_string_reg", vec![Arg::Name("s0".into()), Arg::Name(reg.clone())]));
+                    if has("trigger_result") {
+                        // the note hooks: Native sets 1 where it gives a note, 0 for none (module_scripts.py:4527, 4613)
+                        ops.push(op("set_trigger_result", vec![Arg::Int(1)]));
+                    }
+                }
+                if has("result_string") {
+                    // (set_result_string, <string_register>)
+                    ops.push(op("set_result_string", vec![Arg::Name(reg)]));
+                    if has("trigger_result") {
+                        // game_get_item_extra_text: "trigger_result = text color (0 for default)"
+                        ops.push(op("set_trigger_result", vec![Arg::Int(0)]));
+                    }
+                }
+                return self.place_override(script, ops, engine_only, params, param_kinds, when);
+            }
+            if channels != ["trigger_result"] && channels != ["reg0"] {
+                let hint = if has("s0") || has("result_string") { "its answer is a text: write `-> text`" } else { "it takes no `-> kind`" };
+                return Err(self.error(span, &format!("'{script}' answers through {shown}: {hint}")));
+            }
+            let call = Expr::Call(call);
             let set = Stmt::Assign {
                 place: Path {
                     parts: vec![
@@ -1316,25 +1356,21 @@ impl Ctx<'_> {
             // Native's own scripts call a hook and read its answer from reg0 (`game_get_total_wage` calls
             // `game_get_troop_wage` and sums reg0; hooks.toml `reg0_writes`): the answer goes there too, as the
             // same whole number the engine gets (game test 2026-12-06: the total was the answer × 1000).
-            if let Some(value) = ops.iter().rev().find(|op| op.name == "set_trigger_result").and_then(|op| op.args.first().cloned()) {
-                ops.push(Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false });
+            if let Some(at) = ops.iter().rposition(|op| op.name == "set_trigger_result") {
+                let value = ops[at].args.first().cloned().unwrap_or(Arg::Int(0));
+                if channels == ["reg0"] {
+                    // a reg0-only hook (`OUTPUT: reg0 = …`): the whole number goes to reg0 alone
+                    ops[at] = Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false };
+                } else {
+                    ops.push(Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false });
+                }
             }
-            if engine_only {
-                self.put_engine_script(script, ops);
-            } else {
-                self.native_replaced.push((script, ops));
-            }
-            return Ok(());
+            return self.place_override(script, ops, engine_only, params, param_kinds, when);
         }
         let body = body.cloned().unwrap_or_default();
         if !wraps {
             let ops = self.override_part(params, param_kinds, &body)?;
-            if engine_only {
-                self.put_engine_script(script, ops);
-            } else {
-                self.native_replaced.push((script, ops));
-            }
-            return Ok(());
+            return self.place_override(script, ops, engine_only, params, param_kinds, when);
         }
         let at = body.iter().position(is_native_call).unwrap_or(0);
         if body.iter().filter(|s| is_native_call(s)).count() > 1 {
@@ -1394,6 +1430,71 @@ impl Ctx<'_> {
             .collect()
     }
 
+    /// Where a script override's new body goes: in place of Native's body, or (`when c`) in front of it as
+    /// `try_begin, <params>, c, try_begin, <new body>, try_end, else_try, <Native's body>, try_end`. The new body
+    /// sits in its own try, so a condition failing inside it never falls through to Native's body as well. The
+    /// split stays nearest to Native's body: a `native()` wrap of the same script runs around both branches.
+    fn place_override(
+        &mut self,
+        script: String,
+        ops: Vec<Op>,
+        engine_only: bool,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+        when: Option<&Expr>,
+    ) -> Result<(), Error> {
+        let Some(cond) = when else {
+            if engine_only {
+                self.put_engine_script(script, ops);
+            } else {
+                self.native_replaced.push((script, ops));
+            }
+            return Ok(());
+        };
+        self.locals.push(BTreeMap::new());
+        self.begin_block();
+        let mut result = self.read_override_params(params, param_kinds);
+        if result.is_ok() {
+            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.cond(cond));
+        }
+        let head = self.end_block();
+        self.locals.pop();
+        result?;
+        let plain = |name: &str| Op { name: name.to_owned(), args: Vec::new(), neg: false, this_or_next: false };
+        let mut before = vec![plain("try_begin")];
+        before.extend(head);
+        before.push(plain("try_begin"));
+        before.extend(ops);
+        before.push(plain("try_end"));
+        before.push(plain("else_try"));
+        match self.native_prepends.iter_mut().find(|(n, _)| *n == script) {
+            Some((_, existing)) => existing.extend(before),
+            None => self.native_prepends.push((script.clone(), before)),
+        }
+        match self.hook_appends.iter_mut().find(|(n, _)| *n == script) {
+            Some((_, existing)) => existing.insert(0, plain("try_end")),
+            None => self.hook_appends.push((script, vec![plain("try_end")])),
+        }
+        Ok(())
+    }
+
+    /// The script's parameters read into the bound names (`store_script_param`), in the current scope.
+    fn read_override_params(&mut self, params: &[Ident], param_kinds: &[Option<Ident>]) -> Result<(), Error> {
+        for (index, param) in params.iter().enumerate() {
+            let local = format!(":{}", param.text);
+            let kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| k != "number");
+            // (store_script_param,<destination>,<script_param_no>)
+            self.emit("store_script_param", vec![Arg::Local(local.clone()), Arg::Int(index as i64 + 1)], param.span)?;
+            if kind.is_none() {
+                // Native and the engine pass whole numbers; a UW number is kept × 1000 (`amount >= 100` is
+                // `(ge, ":amount", 100000)`), so a plain number parameter is scaled once on reading
+                self.emit("val_mul", vec![Arg::Local(local.clone()), Arg::Int(1000)], param.span)?;
+            }
+            self.declare_local(&param.text, &local, kind);
+        }
+        Ok(())
+    }
+
     /// The script an engine-only hook becomes: this body first, then any `on game.<hook>` listeners.
     fn put_engine_script(&mut self, script: String, ops: Vec<Op>) {
         match self.hook_scripts.iter_mut().find(|(n, _)| *n == script) {
@@ -1420,16 +1521,7 @@ impl Ctx<'_> {
         self.begin_block();
         let mut result = Ok(());
         if !stmts.is_empty() {
-            for (index, param) in params.iter().enumerate() {
-                let local = format!(":{}", param.text);
-                let kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| k != "number");
-                // (store_script_param,<destination>,<script_param_no>)
-                result = self.emit("store_script_param", vec![Arg::Local(local.clone()), Arg::Int(index as i64 + 1)], param.span);
-                self.declare_local(&param.text, &local, kind);
-                if result.is_err() {
-                    break;
-                }
-            }
+            result = self.read_override_params(params, param_kinds);
         }
         if result.is_ok() {
             result = self.stmts(&stmts.to_vec());
@@ -1442,6 +1534,17 @@ impl Ctx<'_> {
 /// `native()` on its own line: where an override keeps Native's own body.
 fn is_native_call(stmt: &Stmt) -> bool {
     matches!(stmt, Stmt::Call(call) if call.args.is_empty() && call.callee.parts.len() == 1 && call.callee.parts[0].text == "native")
+}
+
+/// The parts of a script `override` ([`Ctx::override_item`]).
+#[derive(Clone, Copy)]
+pub(super) struct ScriptOverride<'a> {
+    pub params: &'a [Ident],
+    pub param_kinds: &'a [Option<Ident>],
+    pub answer: Option<&'a Ident>,
+    pub when: Option<&'a Expr>,
+    pub disable: bool,
+    pub body: Option<&'a Block>,
 }
 
 /// The parts of an `override` of an entry that is not a script ([`Ctx::override_entry`]).
@@ -1552,22 +1655,24 @@ impl Ctx<'_> {
         if let (Some((_, index_span)), crate::EditAt::Entry { .. }) = (what.index, &at) {
             return Err(self.error(index_span, "`[n]` names a dialog line; a menu and its options go by name"));
         }
+        // the owner key is the resolved entry (its table/menu/line and the block's place), not the written name
+        let key = format!("{at:?}{:?}", fields.body);
         if fields.condition.is_none() {
             if let Some(when) = what.when {
-                return Err(self.error(when.span(), "a menu has no condition to change: `when` belongs to an option or a dialog line (`when false` empties the menu's enter block)"));
+                return self.override_menu_when(&at, &fields, (&shown, &key), when, what, origin, span);
             }
         }
         let wraps = what.body.is_some_and(|b| b.iter().any(is_native_call));
         // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
         let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
         if owns {
-            if let Some((file, line)) = self.override_owners.get(&shown) {
+            if let Some((file, line)) = self.override_owners.get(&key) {
                 return Err(self.error(
                     span,
                     &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
                 ));
             }
-            self.override_owners.insert(shown.clone(), (self.feature.clone(), span.line));
+            self.override_owners.insert(key, (self.feature.clone(), span.line));
         }
         let mut edits = Vec::new();
         let mut wrap_edits = Vec::new();
@@ -1594,6 +1699,7 @@ impl Ctx<'_> {
         if let Some(text) = text {
             edits.push(edit(crate::EditChange::Text { path: fields.text.clone(), text }));
         }
+        let mut text_fill = None;
         match &fields.condition {
             Some(path) if set_condition => {
                 edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Replace, ops: condition }))
@@ -1601,10 +1707,9 @@ impl Ctx<'_> {
             Some(path) if !condition.is_empty() => {
                 wrap_edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
             }
-            // a menu's text is filled by its enter block, before the menu shows
-            None if !condition.is_empty() => {
-                wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
-            }
+            // a menu's text is filled by its enter block, before the menu shows: at the block's end, so its holes
+            // show what the enter block (Native's or the override's) has just set
+            None if !condition.is_empty() => text_fill = Some(condition),
             _ => {}
         }
         if what.disable && fields.condition.is_none() {
@@ -1633,9 +1738,72 @@ impl Ctx<'_> {
                 }
             }
         }
+        if let Some(fill) = text_fill {
+            // after this override's own wrap: the holes show what the whole enter block set
+            wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Append, ops: fill }));
+        }
         // replacements first, so a wrap or a text's holes land on the block that is kept
         self.native_edits.extend(edits);
         self.native_edits.extend(wrap_edits);
+        Ok(())
+    }
+
+    /// `override menu.x when c { … }`: a menu has no condition of its own, so `c` chooses its enter block — the
+    /// new body when `c` holds, Native's own otherwise (`try_begin, c, try_begin, <new>, try_end, else_try,
+    /// <Native>, try_end`), as a script's `when` does. The split goes first among the menu's edits, so a
+    /// `native()` wrap of the same menu runs around both branches.
+    #[allow(clippy::too_many_arguments)]
+    fn override_menu_when(
+        &mut self,
+        at: &crate::EditAt,
+        fields: &EntryFields,
+        (shown, key): (&str, &str),
+        when: &Expr,
+        what: &OverrideParts<'_>,
+        origin: String,
+        span: Span,
+    ) -> Result<(), Error> {
+        let Some(body) = what.body else {
+            return Err(self.error(when.span(), &format!("`override {shown} when c` needs the body that runs when `c` holds: `override {shown} when c {{ … }}`")));
+        };
+        if let Some(text) = what.text {
+            return Err(self.error(text.span(), "a menu's `when` chooses its enter block only; change its text in an override without `when`"));
+        }
+        if body.iter().any(is_native_call) {
+            return Err(self.error(
+                when.span(),
+                "`when c { … }` already keeps Native's block for when `c` fails: it takes no `native()` (write the wrap as its own override)",
+            ));
+        }
+        if let Some((file, line)) = self.override_owners.get(key) {
+            return Err(self.error(
+                span,
+                &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
+            ));
+        }
+        self.override_owners.insert(key.to_owned(), (self.feature.clone(), span.line));
+        self.locals.push(BTreeMap::new());
+        self.begin_block();
+        let result = self.debug_when(when, shown, false).and_then(|()| self.cond(when));
+        let head = self.end_block();
+        self.locals.pop();
+        result?;
+        let ops = self.override_part(&[], &[], body)?;
+        let plain = |name: &str| Op { name: name.to_owned(), args: Vec::new(), neg: false, this_or_next: false };
+        let mut before = vec![plain("try_begin")];
+        before.extend(head);
+        before.push(plain("try_begin"));
+        before.extend(ops);
+        before.push(plain("try_end"));
+        before.push(plain("else_try"));
+        let edit = |how, ops| crate::NativeEdit {
+            at: at.clone(),
+            change: crate::EditChange::Ops { path: fields.body.clone(), how, ops },
+            origin: origin.clone(),
+        };
+        // first among the edits: the build applies them in order, each prepend going in front of the last
+        let first = [edit(crate::BlockEdit::Prepend, before), edit(crate::BlockEdit::Append, vec![plain("try_end")])];
+        self.native_edits.splice(0..0, first);
         Ok(())
     }
 

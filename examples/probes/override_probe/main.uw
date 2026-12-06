@@ -17,3 +17,9 @@ override script.game_event_party_encounter(other) {
     native()
     display.message("UW override: Native's encounter code ran (after Native)")
 }
+
+// 3. A hook answered with a text, only when a condition holds (ROADMAP E10/E11k): amounts of 100 and more
+// are written "N UW denars"; smaller ones keep Native's own "N denars".
+override script.game_get_money_text(amount) -> text when amount >= 100 {
+    return "{amount} UW denars"
+}

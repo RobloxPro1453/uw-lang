@@ -68,7 +68,7 @@ pub fn atlas() -> Atlas {
         r#"{{
   "schema": 1,
   "ops": [{}],
-  "hooks": ["game_start", "game_get_troop_wage", "game_event_party_encounter", "game_get_multiplayer_game_type_enum"],
+  "hooks": ["game_start", "game_get_troop_wage", "game_event_party_encounter", "game_get_multiplayer_game_type_enum", "game_get_money_text", "game_get_scene_name", "game_get_troop_note", "game_get_item_extra_text"],
   "ranges": [{{"name": "slot_town_trade_good_prices_begin", "value": 250, "line": null}}],
   "constants": [
     {{"name": "slot_town_trade_good_prices_begin", "value": 250, "module": "module_constants.py", "line": null}},
@@ -110,7 +110,7 @@ pub fn atlas() -> Atlas {
     }},
     "scripts": {{
       "module": "module_scripts.py", "var": "scripts", "id_file": null, "id_prefix": "script", "ref_tag": "script",
-      "entries": [{{"index": 0, "name": "game_start", "id": "script_game_start", "dup": null, "line": null, "value": "script_game_start"}}, {{"index": 1, "name": "game_get_troop_wage", "id": "script_game_get_troop_wage", "dup": null, "line": null, "value": "script_game_get_troop_wage"}}, {{"index": 2, "name": "game_event_party_encounter", "id": "script_game_event_party_encounter", "dup": null, "line": null, "value": "script_game_event_party_encounter"}}, {{"index": 3, "name": "game_get_multiplayer_game_type_enum", "id": "script_game_get_multiplayer_game_type_enum", "dup": null, "line": null, "value": "script_game_get_multiplayer_game_type_enum"}}, {{"index": 4, "name": "give_center_to_lord", "id": "script_give_center_to_lord", "dup": null, "line": null, "value": "script_give_center_to_lord"}}]
+      "entries": [{{"index": 0, "name": "game_start", "id": "script_game_start", "dup": null, "line": null, "value": "script_game_start"}}, {{"index": 1, "name": "game_get_troop_wage", "id": "script_game_get_troop_wage", "dup": null, "line": null, "value": "script_game_get_troop_wage"}}, {{"index": 2, "name": "game_event_party_encounter", "id": "script_game_event_party_encounter", "dup": null, "line": null, "value": "script_game_event_party_encounter"}}, {{"index": 3, "name": "game_get_multiplayer_game_type_enum", "id": "script_game_get_multiplayer_game_type_enum", "dup": null, "line": null, "value": "script_game_get_multiplayer_game_type_enum"}}, {{"index": 4, "name": "give_center_to_lord", "id": "script_give_center_to_lord", "dup": null, "line": null, "value": "script_give_center_to_lord"}}, {{"index": 5, "name": "game_get_money_text", "id": "script_game_get_money_text", "dup": null, "line": null, "value": "script_game_get_money_text"}}, {{"index": 6, "name": "game_get_scene_name", "id": "script_game_get_scene_name", "dup": null, "line": null, "value": "script_game_get_scene_name"}}, {{"index": 7, "name": "game_get_troop_note", "id": "script_game_get_troop_note", "dup": null, "line": null, "value": "script_game_get_troop_note"}}, {{"index": 8, "name": "game_get_item_extra_text", "id": "script_game_get_item_extra_text", "dup": null, "line": null, "value": "script_game_get_item_extra_text"}}, {{"index": 9, "name": "cf_multiplayer_evaluate_poll", "id": "script_cf_multiplayer_evaluate_poll", "dup": null, "line": null, "value": "script_cf_multiplayer_evaluate_poll"}}]
     }},
     "menus": {{
       "module": "module_game_menus.py", "var": "menus", "id_file": null, "id_prefix": "mnu", "ref_tag": "mnu",
