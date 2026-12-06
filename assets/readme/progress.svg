@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="t d">
-  <title id="t">Road to UWLANG v1: about 13 percent tested (15 claimed)</title>
-  <desc id="d">21 roadmap stops, each drawn to the size of its estimated work; the filled part is the tested share (items checked off and backed by a test). Claimed, i.e. checked off: whole v1 15 percent, core 36 percent. Usable core language tested: about 33 percent. Whole v1 tested: about 13 percent. Measured on 6 December 2026.</desc>
+  <title id="t">Road to UWLANG v1: about 17 percent tested (19 claimed)</title>
+  <desc id="d">21 roadmap stops, each drawn to the size of its estimated work; the filled part is the tested share (items checked off and backed by a test). Claimed, i.e. checked off: whole v1 19 percent, core 45 percent. Usable core language tested: about 41 percent. Whole v1 tested: about 17 percent. Measured on 6 December 2026.</desc>
   <style>
     .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
     .ink { fill: #1f1a14; } .muted { fill: #6b5e4e; }
@@ -12,11 +12,11 @@
   <rect x="8" y="8" width="1264" height="404" rx="11" fill="none" stroke="#cdbfa8" stroke-width="1"/>
 
   <text x="56" y="78" class="serif ink" font-size="32" font-weight="700">Road to v1</text>
-  <text x="56" y="108" class="serif muted" font-size="16">Each stop is drawn to the size of its estimated work. The filled part is what is finished and tested (claimed: 15% of v1).</text>
+  <text x="56" y="108" class="serif muted" font-size="16">Each stop is drawn to the size of its estimated work. The filled part is what is finished and tested (claimed: 19% of v1).</text>
 
-  <text x="1224" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">13%</text>
+  <text x="1224" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">17%</text>
   <text x="1224" y="104" text-anchor="end" class="serif muted" font-size="14">whole v1 tested</text>
-  <text x="1040" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">33%</text>
+  <text x="1040" y="80" text-anchor="end" class="serif ink" font-size="44" font-weight="700">41%</text>
   <text x="1040" y="104" text-anchor="end" class="serif muted" font-size="14">core tested</text>
 
   <path d="M56 210 V202 H531.1 V210" fill="none" stroke="#1f1a14" stroke-width="1.5"/>
@@ -42,7 +42,8 @@
   <rect x="274.7" y="236" width="24.8" height="40" rx="3" class="fill-active"/>
   <text x="304.5" y="300" text-anchor="middle" class="serif lab">C</text>
   <rect x="338.3" y="236" width="109.3" height="40" rx="3" class="seg"/>
-  <text x="393" y="300" text-anchor="middle" class="serif lab-muted">E</text>
+  <rect x="338.3" y="236" width="36.4" height="40" rx="3" class="fill-active"/>
+  <text x="393" y="300" text-anchor="middle" class="serif lab">E</text>
   <rect x="451.6" y="236" width="79.5" height="40" rx="3" class="seg"/>
   <rect x="451.6" y="236" width="39.7" height="40" rx="3" class="fill-active"/>
   <text x="491.4" y="300" text-anchor="middle" class="serif lab">D</text>

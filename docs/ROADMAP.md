@@ -713,43 +713,46 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
   ardışık değilse gizli liste → U9(a) `uwstore` (Native askerinde değil). Yeni üyenin aralığa girişi deneyle seçilir (E10).
 
 **Adımlar** (kimlik `E1`…; her adımda test):
-- **E1** `kit-meta/hardwired.toml` genişler: menü 1 `start_phase_2`, `process_dialogs.py:68`'in 15 durumu, animasyonlar (`fill = "kit"`);
+- [x] **E4.1** (2026-12-06) `override script.x { … }` / `when false` / `(p) -> number` ayrıştırma (`Item::Override`, `fn_signature`), `override` kapalı kelime listesinde. Test: `crates/uw_core/tests/overrides.rs`.
+- [x] **E6.1** (2026-12-06) İniş: gövde değiştir, boşalt, `{ a; native(); b }` sarma (öncesi `prepend_ops`, sonrası `append_ops`, her parça `try` bloğunda, ortak ad kapsamı), tek sahip (K6); motora özgü kanca gövde/`when false` ile betik olur. Oyunda kanıtlı (`examples/probes/override_probe`, KNOWLEDGE). Test: `overrides.rs`.
+- [x] **E7.1** (2026-12-06) `Lowered.overrides`/`script_prepends` → `Patch` (`ReplaceBody`, yeni `Action::Prepend`), yama sırası önce değiştir sonra sar/ekle; D4b hatası betikler için kalktı. Test: `kit_identity`, `overrides.rs`.
+- [x] **E8.1** (2026-12-06) `crates/uw_core/src/native_lock.rs` oku/yaz/yalnız büyü/`unused`/`changed`/`check`/`relock` (derlemeye bağlama + `--relock` bayrağı E8'de kaldı). Test: `native_lock.rs` birim testleri.
+- [x] **E10.1** (2026-12-06) `on game.X` dönüşsüz dinleyici: 49 kit kancası (`hooks.toml`) + motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, `rgl_log.txt` kanıtı) yeni betik; dinleyici başına `try` bloğu, `reg0` saklama. Oyunda kanıtlı (C tuşu, ok atma). Test: `crates/uw_core/tests/game_hooks.rs`.
+- [x] **E10.2** (2026-12-06) `override script.game_X(p) -> number { return v }`: `set_trigger_result` + `reg0`'a aynı tam sayı (Native toplam ücret `reg0` okur), parametre türü kitin yorumundan (`Hook::param_kind`). Oyunda kanıtlı (asker ücreti). Kalan: `s0`/`result_string`/yalnız-`reg0` kanalları. Test: `overrides.rs`.
+- [x] **E12.1** (2026-12-06) Krallık aralığı araştırması `docs/bilgi/krallik-araligi.md` (öneri c: bekçinin önüne ekle, zincir sabitleri derleyici hesaplar). Oyun deneyi ve kod E12'de kaldı.
+- [ ] **E1** `kit-meta/hardwired.toml` genişler: menü 1 `start_phase_2`, `process_dialogs.py:68`'in 15 durumu, animasyonlar (`fill = "kit"`);
   `kit-meta/records/*.toml` `default` sütunu (U6). Test: `crates/uw_decomp/tests/hardwired_t122.rs` (kit ID dosyasıyla konum eşit) +
   yeni `records_default.rs` ("hardwired tablolarda her alanın default'u var"). *(A0-a ile kesişirse yalnız eksik kalan tamamlanır.)*
-- **E2** `py/uw_runtime.py`: `fingerprint(entry)`, `expect(lst, ref, hash, origin)`, `results_to_pool(ops, reg, sreg)`; silme işlevi yok.
+- [x] **E2** `py/uw_runtime.py`: `fingerprint(entry)`, `expect(lst, ref, hash, origin)`, `results_to_pool(ops, reg, sreg)`; silme işlevi yok.
   Test: `py/test_uw_runtime.py` — aynı kit iki kez aynı hash, alan değişince farklı, `results_to_pool` tetik sonucunu atamaya çevirir.
-- **E3** `crates/uw_core/src/native_edit.rs` (yeni): `NativeEdit { target, form: Field|Replace|Wrap{before,after}|Copy|When(cond), expect, origin }`,
+- [ ] **E3** `crates/uw_core/src/native_edit.rs` (yeni): `NativeEdit { target, form: Field|Replace|Wrap{before,after}|Copy|When(cond), expect, origin }`,
   `Target = Name|Option|DialogLine{state,n}|Trigger{owner,n}`; K6 sahiplik denetimi. Test: `uw_core/tests/golden/native_edit_*`
   (iki sahip = E4 metni, iki dönüşsüz sarma = zincir sırası).
-- **E4** `uw_core/src/parse.rs` + `ast.rs`: `override_item`, `native_call`, `new … -> … before …`, `on game.X`; eski `menu/screen/extend/talk/reply/disable`
+- [ ] **E4** `uw_core/src/parse.rs` + `ast.rs`: `override_item`, `native_call`, `new … -> … before …`, `on game.X`; eski `menu/screen/extend/talk/reply/disable`
   E3/E7 hata metinleri. Test: U12 kapalı liste sözleşme testi, eski yazım hata metni altın dosyası.
-- **E5** Deney **s68+/pos64+**: `uw_kitrun` ile `str_store_string s70` + `pos70` okunur mu (kit derlemesi + oyun satırı CHECKUP kuyruğuna).
+- [ ] **E5** Deney **s68+/pos64+**: `uw_kitrun` ile `str_store_string s70` + `pos70` okunur mu (kit derlemesi + oyun satırı CHECKUP kuyruğuna).
   Sonuç: varsa K9 havuzu orada, yoksa `registers.toml` havuzu. Test: `uw_core/tests/golden/k9_pool_*`.
-- **E6** `uw_core/src/lower/` (B0 sonrası `lower/native.rs`): sarma/kopya ayrımı, K5 kanal inişi (`hooks.toml`), K9 sakla/geri yükle,
+- [ ] **E6** `uw_core/src/lower/` (B0 sonrası `lower/native.rs`): sarma/kopya ayrımı, K5 kanal inişi (`hooks.toml`), K9 sakla/geri yükle,
   K2 `when` koşulunun seçenekte `(eq,1,0)`/betikte `try_begin` olarak inişi. Test: golden — sarma = prepend/append, kopya + `results_to_pool`,
   `return` → `set_trigger_result`+`reg0`; `uw_sim`: kopya biçiminde `native()` değer döndürür.
-- **E7** `uw_core/src/lib.rs:178` (ölü `overrides`, `disable(native…)` yorumu) silinir → `native_edits`; `uw_cli/src/core_build.rs:246` D4b hatası
+- [ ] **E7** `uw_core/src/lib.rs:178` (ölü `overrides`, `disable(native…)` yorumu) silinir → `native_edits`; `uw_cli/src/core_build.rs:246` D4b hatası
   kalkar, `NativeEdit` → `Patch` (`replace_field/replace_body/prepend_ops/append_ops/change_option/insert_before_state` + `expect`).
   Test: `examples/*` kit derlemesi, dokunulmayan çıktılar `native.baseline.json` ile bayt-aynı; iki derleme bayt aynı (U14).
-- **E8** `uw_core/src/native_lock.rs` (`slots.rs` yanında): oku/yaz/yalnız büyüt, `unused = true`, `uw build --relock <yol>`; kayıp lock + önceki derleme = hata.
+- [ ] **E8** `uw_core/src/native_lock.rs` (`slots.rs` yanında): oku/yaz/yalnız büyüt, `unused = true`, `uw build --relock <yol>`; kayıp lock + önceki derleme = hata.
   Test: `native_lock.rs` birim + `uw_cli/tests/native_lock.rs` (kit kaydı elle değişmiş kopya → E1 hatası, **E-3 sınavının otomatik yarısı**).
-- **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
-- **E4/E6/E7 kısmi (2026-12-06):** `override script.x { … }` (gövde değiştir), `override script.x when false` (boşalt), `{ a; native(); b }` sarma (öncesi `prepend_ops`, sonrası `append_ops`, her parça kendi `try` bloğunda, sarmalar zincirlenir), tek sahip (K6). Kalan: menü/diyalog/kayıt/tetik hedefleri (E11), `native.lock` bağlama (E8, şerit), kopya biçimi `native()` değer döndürme. Test `crates/uw_core/tests/overrides.rs`; oyun `examples/probes/override_probe` (CHECKUP).
-- **E10 kısmi 2 (2026-12-06):** `override script.game_X(p) -> number { return v }`: gövde düz işlev, kanca `set_trigger_result` ile döndürür (`trigger_result` kanallı kancalar). Kalan: `reg0`/`s0`/`result_string` kanalları.
-- **E12 araştırma (2026-12-06):** `docs/bilgi/krallik-araligi.md`: öneri (c) yeni kayıt bitiş bekçisinin hemen önüne, zincir sabitleri derleyici hesaplar; oyun deneyi yok.
-- **E10 kısmi (2026-12-06):** `on game.X` dönüşsüz dinleyici 49 kit kancasının hepsinde (`hooks.toml`) + motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, kaynak `rgl_log.txt`) yeni betik olarak; her dinleyici kendi `try` bloğunda, `reg0` kanalı saklanır. Kalan: `override script.game_X -> T`, `s0` saklama, K11 yer tutucular. Oyun denemesi `examples/probes/hook_probe` (CHECKUP).
-- **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
+- [ ] **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
+- [ ] **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
   (`base: empty` kitle derleme); W2 uyarısı; Deney 5 (kanal) satırı CHECKUP'a. Test: her kanca için golden (`game_get_troop_wage` demet/kanal çeşitlerinden
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.
-- **E11** Tablo yayılımı (eski E3): menü/seçenek, diyalog, betik, basit tetik, görev şablonu tetiği, eşya alanı, asker, parti, fraksiyon, sahne nesnesi — aynı genel
+- [ ] **E11** Tablo yayılımı (eski E3): menü/seçenek, diyalog, betik, basit tetik, görev şablonu tetiği, eşya alanı, asker, parti, fraksiyon, sahne nesnesi — aynı genel
   kuralla, tabloya özel Rust yok. Test: tablo başına bir ezme + bir `when false` (uygunsa) kit derlemesi; kapsam tablosu `uw_cli/tests/override_tables.rs` 27 tabloyu sayar.
-- **E12** **Krallık araştırması (eski E4)** + `const` aralık kümeleri: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
+- [ ] **E12** **Krallık araştırması (eski E4)** + `const` aralık kümeleri: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
   (`module_scripts.py`) kurulumunu `docs/bilgi/krallik-araligi.md` belgesine; aralığa üye ekleme yolu üç aday arasında `uw_kitrun` + oyun deneyiyle seçilir
   (a: `_end` kaydırma, b: sarma ile yeni gizli liste, c: yalnız sona ekleyip `kingdoms` kümesini ardışık yapma). Sonuç yazılıp kod: `before <kit_end>` yerleştirme + `x in kingdoms`
   inişi. Test: `uw_core/tests/golden/const_range_*`, `uw_sim` `for k in kingdoms`; kit derlemesi `new faction.x before kingdoms_end` + `game_start` Native bozulmaz.
-- **E13** Eski sınavlar yeni sözdizimine: `examples/menu_demo` (`override menu`/`change option`/`remove option`) → `override … when false` / `new … before …`; oyunda aynı görünüm
+- [ ] **E13** Eski sınavlar yeni sözdizimine: `examples/menu_demo` (`override menu`/`change option`/`remove option`) → `override … when false` / `new … before …`; oyunda aynı görünüm
   (E2/3 deney 9), sonra `uw_check` ezme yolu kapatılır. Test: `uw_cli/tests/tmp_menu_demo.rs` yeni biçime çevrilir ve `tmp_` önekinden çıkar.
-- **E14 (son adım: emeklilik, E2/2-derleyici §2.13)** Önce **göç testi** `uw_cli/tests/migrate_locks.rs`: aynı proje eski ön yüzle ve yeni ön yüzle derlenir; `[new_troops]`
+- [ ] **E14 (son adım: emeklilik, E2/2-derleyici §2.13)** Önce **göç testi** `uw_cli/tests/migrate_locks.rs`: aynı proje eski ön yüzle ve yeni ön yüzle derlenir; `[new_troops]`
   ve `mod` kayıtlarının kilitleri **aynı numarayı** alır (E1/10 (c)5; R9). Sonra sırayla: (1) `core_build.rs:282-295` köprü kalkmış mı (C'de yapıldı, grep ile doğrula); (2) ezme yolu
   `uw_core`'da (E7); (3) `tests/golden` girdileri çekirdeğe çevrilir (`uw_cli/tests/golden.rs`, `structured.rs`, `naming.rs`); (4) yalnız-eskide olanlar envanteri: `area`→std, `attempt/require`→`if`,
   `save`→`var`, ham işlem/`$global`→kaçış kapısı `ms { }` (çekirdeği G2, tamamı H2; H gelmediğinden bu kullanıma sahip örnek varsa o örnek `uw_decomp` ile E sonunda eski yolda **dondurulur**, yeni özellik almaz);
