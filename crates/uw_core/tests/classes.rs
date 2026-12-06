@@ -72,6 +72,29 @@ fn a_class_is_a_kind_for_parameters_and_other_files() {
 }
 
 #[test]
+fn each_text_value_is_stored_before_the_next_argument_runs() {
+    // two calls return text in the same string register: the first is kept in its row before the second runs
+    let src = "class Camp max 4 {\n  first: text\n  second: text\n}\nfn first_word() -> text {\n  return \"a\"\n}\nfn second_word() -> text {\n  return \"b\"\n}\nfn f() {\n  let k = Camp(first = first_word(), second = second_word())\n}\n";
+    let lowered = lower_ok(&[("c", src)]);
+    let ops = script(&lowered, "_f");
+    let calls: Vec<usize> = ops.iter().enumerate().filter(|(_, op)| op.name == "call_script").map(|(i, _)| i).collect();
+    let names: Vec<usize> = ops.iter().enumerate().filter(|(_, op)| op.name == "troop_set_name").map(|(i, _)| i).collect();
+    assert_eq!(calls.len(), 2, "{ops:?}");
+    assert!(names.iter().any(|&n| calls[0] < n && n < calls[1]), "first stored between the calls: {ops:?}");
+    assert!(names.iter().any(|&n| n > calls[1]), "{ops:?}");
+}
+
+#[test]
+fn a_constructor_without_texts_does_not_run_out_of_string_registers() {
+    let fields: String = (0..8).map(|i| format!("  t{i}: text\n")).collect();
+    let src = format!("class Many max 2 {{\n{fields}}}\nfn f() {{\n  let k = Many()\n}}\n");
+    let lowered = lower_ok(&[("c", &src)]);
+    let ops = script(&lowered, "_f");
+    assert_eq!(ops.iter().filter(|op| op.name == "str_clear").count(), 1, "one cleared register: {ops:?}");
+    assert_eq!(ops.iter().filter(|op| op.name == "troop_set_name").count(), 8, "{ops:?}");
+}
+
+#[test]
 fn class_mistakes_are_explained() {
     let err = lower_err(&[("c", &format!("{CAMP}fn f() {{\n  let k = Camp(days = 2)\n}}\n"))]);
     assert!(err.contains("has no field 'days'") && err.contains("nights, owner"), "{err}");

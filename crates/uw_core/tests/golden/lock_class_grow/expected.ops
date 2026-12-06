@@ -2,28 +2,34 @@ OK
 
 == script uw_lock_class_grow_f
   store_script_param :t, 1
-  assign :_uw0, 0
+  assign :_uw0, -1
+  try_for_range :_uw1, 0, 8
+    eq :_uw0, -1
+    store_add :_uw2, :_uw1, 490
+    troop_get_slot :_uw3, trp_uwstore, :_uw2
+    eq :_uw3, 0
+    troop_set_slot trp_uwstore, :_uw2, 1
+    assign :_uw0, :_uw1
+  try_end
+  assign :_uw4, 0
   str_store_string s27, "@North"
-  assign :_uw1, -1
-  try_for_range :_uw2, 0, 8
-    eq :_uw1, -1
-    store_add :_uw3, :_uw2, 490
-    troop_get_slot :_uw4, trp_uwstore, :_uw3
-    eq :_uw4, 0
-    troop_set_slot trp_uwstore, :_uw3, 1
-    assign :_uw1, :_uw2
-    store_add :_uw3, :_uw2, 464
-    troop_set_slot trp_uwstore, :_uw3, :_uw0
-    store_add :_uw5, :_uw2, trp_uwtext_lock_class_grow_4Camp_name_0
+  try_begin
+    ge :_uw0, 0
+    store_add :_uw5, :_uw0, trp_uwtext_lock_class_grow_4Camp_name_0
     troop_set_name :_uw5, s27
-    store_mul :_uw6, :_uw2, 2
+  try_end
+  try_begin
+    ge :_uw0, 0
+    store_add :_uw2, :_uw0, 464
+    troop_set_slot trp_uwstore, :_uw2, :_uw4
+    store_mul :_uw6, :_uw0, 2
     val_add :_uw6, 473
     try_for_range :_uw7, 0, 2
       store_add :_uw8, :_uw6, :_uw7
       troop_set_slot trp_uwstore, :_uw8, 0
     try_end
   try_end
-  assign :c, :_uw1
+  assign :c, :_uw0
   assign :_uw9, :c
   try_begin
     is_between :_uw9, 0, 8
@@ -84,4 +90,4 @@ OK
   troops uwtext_lock_class_grow_4Camp_name_7
 
 == script_origins
-  uw_lock_class_grow_f features/lock_class_grow.uw:7 [store_script_param:7 assign:8 str_store_string:8 assign:8 try_for_range:8 eq:8 store_add:8 troop_get_slot:8 eq:8 troop_set_slot:8 assign:8 store_add:8 troop_set_slot:8 store_add:8 troop_set_name:8 store_mul:8 val_add:8 try_for_range:8 store_add:8 troop_set_slot:8 try_end:8 try_end:8 assign:8 assign:9 try_begin:9 is_between:9 store_add:9 str_store_string:9 str_store_troop_name:9 str_store_string:9 troop_set_name:9 try_end:9 assign:10 assign:10 try_begin:10 is_between:10 assign:10 store_mul:10 val_add:10 try_end:10 store_add:10 try_begin:10 is_between:10 assign:10 troop_set_slot:10 try_end:10 assign:11 assign:11 try_begin:11 is_between:11 assign:11 store_mul:11 val_add:11 try_end:11 store_add:11 assign:11 try_begin:11 is_between:11 troop_get_slot:11 try_end:11 assign:11 assign:12 str_clear:12 try_begin:12 is_between:12 store_add:12 str_store_troop_name:12 try_end:12 str_store_string:12 display_message:12]
+  uw_lock_class_grow_f features/lock_class_grow.uw:7 [store_script_param:7 assign:8 try_for_range:8 eq:8 store_add:8 troop_get_slot:8 eq:8 troop_set_slot:8 assign:8 try_end:8 assign:8 str_store_string:8 try_begin:8 ge:8 store_add:8 troop_set_name:8 try_end:8 try_begin:8 ge:8 store_add:8 troop_set_slot:8 store_mul:8 val_add:8 try_for_range:8 store_add:8 troop_set_slot:8 try_end:8 try_end:8 assign:8 assign:9 try_begin:9 is_between:9 store_add:9 str_store_string:9 str_store_troop_name:9 str_store_string:9 troop_set_name:9 try_end:9 assign:10 assign:10 try_begin:10 is_between:10 assign:10 store_mul:10 val_add:10 try_end:10 store_add:10 try_begin:10 is_between:10 assign:10 troop_set_slot:10 try_end:10 assign:11 assign:11 try_begin:11 is_between:11 assign:11 store_mul:11 val_add:11 try_end:11 store_add:11 assign:11 try_begin:11 is_between:11 troop_get_slot:11 try_end:11 assign:11 assign:12 str_clear:12 try_begin:12 is_between:12 store_add:12 str_store_troop_name:12 try_end:12 str_store_string:12 display_message:12]
