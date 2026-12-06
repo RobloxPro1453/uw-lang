@@ -13,13 +13,23 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
-## Karakter ekranını kendimiz açabilir miyiz? (2026-12-06, oyunda henüz denenmedi)
+## Karakter ekranı 3. deneme: kendi isteğimizi geçiriyoruz (2026-12-06, oyunda henüz denenmedi)
+
+Tahmin: ekranı açma işlemi önce yine C kancasına soruyor, biz de kendimizi engelliyorduk. Şimdi kendi isteğimiz geçiyor.
+Mod kuruldu: **start_probe**, **yeni oyun**.
+1. Haritada **C** → bizim menü açılır → **"View character (our call)"** → ekranda **"our own request, letting it through"** yazıyor mu? Ardından **normal karakter ekranı** mı, **karakter yaratma** mı, **hiçbir şey** mi?
+2. Ekrandan çıkınca oyun takılı kalıyor mu, haritaya dönebiliyor musun?
+3. Haritada **Kamp** → **"UW: view character (our call)"** → aynı sorular.
+- **Sonuç:**
+
+## Karakter ekranını kendimiz açabilir miyiz? (2026-12-06, denendi: menü açıldı; "view character" sonrası menü takıldı)
 
 C artık her zaman engelleniyor ve bizim menümüze atlıyor. Mod kuruldu: **start_probe**, **yeni oyun**.
 1. Haritada **C** → "C blocked, jumping to our menu" yazar. **Bizim menü** ("our character menu") açıldı mı?
 2. Açıldıysa **"View character (our call)"** → **normal karakter ekranı** mı (statlar, Steve) yoksa **karakter yaratma** mı?
 3. Haritada **Kamp** düğmesi → **"UW: view character (our call)"** → yine: normal ekran mı, yaratma mı?
-- **Sonuç:**
+
+- **Sonuç:  ilk basışta bizim menumuz açıldı, back to map dedim geri c bastım duzgun açıldı geri, sonra view character our call a bastım ama bişey olmadı, back to map da çalışmadı ondan sonra yani o ekarnda kaldık sonsuza dek tuara basılıyo ama bişey olmuyo, oyun donmadı yani ama tuşlara basınca bişey olmuyodu**
 
 ## Karakter yaratmasız başlangıç: C artık bizde (2026-12-06, denendi: engelleme çalışıyor; kancadan ekran açılmıyor; motorun yolu yaratmayı geri getiriyor)
 

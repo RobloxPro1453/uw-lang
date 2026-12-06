@@ -29,17 +29,26 @@ on menu.start_game_0.enter {
     screen.map()
 }
 
-// Probe 2 (C #2 in the hook did not open the screen, C #3 brought creation back): C is always blocked
-// and jumps to our own menu; the character screen is opened from a menu option instead (two places to compare).
+// Probe 3: probe 2 got stuck after "View character (our call)". Guess: `change_screen_view_character` asks this
+// same hook first, and the hook blocked our own request. Now our own request is marked and let through.
+var opening = 0
+
 on game.character_screen_requested {
-    game.trigger_result = 1
-    display.message("UW start_probe: C blocked, jumping to our menu")
-    sheet.jump()
+    if opening == 1 {
+        opening = 0
+        game.trigger_result = 0
+        display.message("UW start_probe: our own request, letting it through")
+    } else {
+        game.trigger_result = 1
+        display.message("UW start_probe: C blocked, jumping to our menu")
+        sheet.jump()
+    }
 }
 
 menu sheet {
     text = "UW start_probe: our character menu (opened from the C hook)"
     option view "View character (our call)" {
+        opening = 1
         screen.view_character()
     }
     option back "Back to the map" {
@@ -49,6 +58,7 @@ menu sheet {
 
 extend menu.camp {
     option uw_view "UW: view character (our call)" {
+        opening = 1
         screen.view_character()
     }
 }

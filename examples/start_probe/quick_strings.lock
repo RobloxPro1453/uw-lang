@@ -1,4 +1,4 @@
-697
+698
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -696,3 +696,4 @@ qstr_{!}DEBUG____Total_ru {!}DEBUG_--_Total_rural_production_for_{s4}_region:_{r
 qstr_{!}DEBUG____Total_tr {!}DEBUG_--_Total_trade_for_{s4}:_{reg4}
 qstr_{!}DEBUG____Total_at {!}DEBUG_--_Total_attacks_for_{s4}:_{reg4}
 qstr_UW_start_probe:_C_bl UW_start_probe:_C_blocked,_jumping_to_our_menu
+qstr_UW_start_probe:_our_ UW_start_probe:_our_own_request,_letting_it_through
