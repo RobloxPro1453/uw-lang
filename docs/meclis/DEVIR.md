@@ -1,4 +1,11 @@
-# Devir (`2026-12-05` akşam: yeni oturum buradan başlar)
+# Devir (`2026-12-06` gece: yeni oturum buradan başlar)
+
+## EN ÖNCE (2026-12-06 gece, alt ajan turu)
+- master (yerel, **push edilmedi**; origin/main = ebb973b): B2.3, C3.3, C1.2k–C1.5, D1–D4 kısmi, A2.1 birleşti. Test 878 geçti; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları.
+- **Alt ajan tuzağı:** worktree ajanları origin/main'den açılıyor; önce push et ya da brief'e `git merge --ff-only master` yaz.
+- **Sıradaki:** C3.2k yeniden (eski `f4fc119`), B2.3k, C3.3k, D1k–D4k, D5–D10 (event/emit, flows.lock, uw_sim); A2 oyun deneyleri `docs/bilgi/baslangic-akisi.md`; CHECKUP üstünde `wait` denemesi.
+- CHECKUP: sahibinin commit'siz dosyası; ajan eklemeleri elle içine kondu (commit'lenmedi).
+
 
 ## EN ÖNCE (2026-12-05 gece sonu): bütün dallar birleşti
 
