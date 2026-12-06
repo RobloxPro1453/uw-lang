@@ -29,21 +29,26 @@ on menu.start_game_0.enter {
     screen.map()
 }
 
-// C on the map: 1st press blocked; 2nd press blocked and our own call opens the character screen;
-// 3rd press and later: the engine's own way (to compare with the known result: creation comes back).
-var c_presses = 0
-
+// Probe 2 (C #2 in the hook did not open the screen, C #3 brought creation back): C is always blocked
+// and jumps to our own menu; the character screen is opened from a menu option instead (two places to compare).
 on game.character_screen_requested {
-    c_presses += 1
-    if c_presses == 1 {
-        game.trigger_result = 1
-        display.message("UW start_probe: C #1 blocked")
-    } else if c_presses == 2 {
-        game.trigger_result = 1
-        display.message("UW start_probe: C #2 blocked, opening the screen ourselves")
+    game.trigger_result = 1
+    display.message("UW start_probe: C blocked, jumping to our menu")
+    sheet.jump()
+}
+
+menu sheet {
+    text = "UW start_probe: our character menu (opened from the C hook)"
+    option view "View character (our call)" {
         screen.view_character()
-    } else {
-        game.trigger_result = 0
-        display.message("UW start_probe: C #{c_presses}, engine's own way")
+    }
+    option back "Back to the map" {
+        screen.map()
+    }
+}
+
+extend menu.camp {
+    option uw_view "UW: view character (our call)" {
+        screen.view_character()
     }
 }
