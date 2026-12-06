@@ -21,14 +21,10 @@ haritası" (hangi akış nerede, hangisi kancayla ezilir, hangisi motor sınır�
 gelmeli. Seçenekler: A) A2.1/A2.2'yi öne al, sonuca göre meclis. B) Hemen "motor akışları" meclisi (küçük boyutlu).
 **Cevap:** (sahibi buraya yazar)
 
-### 2026-12-05 · `lib/` dosyası olay dinleyebilir mi? (yol haritası ile dil tasarımı çelişiyor)
-Neden soruyorum: ROADMAP C1.3 "`lib/` dosyası `on`/`every`/`when` yazamaz" diyor; donmuş dil tasarımı DIL_V1 §9 ise "kütüphane
-dosyası dinleyici içerebilir, içerirse import edildiği her yerde çalışır" diyor. Şimdilik yaptığım (güvenli varsayılan): DIL_V1'e
-uydum, `lib/` dosyası dinleyebilir; yalnız import edilince derlenir. Seçenekler: A) DIL_V1 kalsın, ROADMAP C1.3 düzeltilsin (öneri:
-"sistem yalnız modcunun dediği yerde çalışır" kuralını import zinciri zaten sağlıyor). B) Kütüphane dinleyemesin (DIL_V1 meclisle değişir).
-**Cevap:** (sahibi buraya yazar)
-
 ## Kapananlar
+
+### 2026-12-05 · `lib/` dosyası olay dinleyebilir mi? → **A (evet, dinleyebilir)**
+Sahibi 2026-12-06: "Evet, dinleyebilsin." DIL_V1 §9 geçerli; import edildiği yerde çalışır. ROADMAP C1.3 buna göre düzeltildi.
 
 ### 2026-11-15 · Native'in kodu UW'ye çevrilsin mi? → **A (olduğu gibi kalsın, "Native + fark")**
 Sahibi: "A olsun, aşırı iş yüküne gerek yok, gücümüzü daha önemli yerlere harcayalım." Meclis kararı onaylandı.
