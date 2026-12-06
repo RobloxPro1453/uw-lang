@@ -1,3 +1,31 @@
-// main.uw — the whole game (core language, docs/dil/CORE-v0.md).
-// D4a: the start flow (skip character creation, start in Praven's streets) is not built yet (D4b);
-// start a normal new game and walk into any town, village or battle to try the features.
+// main.uw — Alex: no character creation at all (no questions, no stat window, no face editor, no prologue).
+// Everything the creation would give is given by this code. Proven path: docs/bilgi/baslangic-akisi.md (D4 b).
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"  // a face code from the kit (Borcha's)
+
+// Runs before menu 0: stats, skills, money and gear.
+on game.start {
+    player.raise_attribute(ca.strength, 3)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 1)
+    player.raise_attribute(ca.charisma, 2)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 1)
+    player.add_gold(300)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+}
+
+// Menu 0: name, face and place, then straight to the map. `screen.map()` here skips the engine's whole
+// creation chain, so the character window and the face editor never open.
+on menu.start_game_0.enter {
+    player.name = "steve"
+    player.face_keys = FACE
+    player.relocate_near_party(party.town_6, 1)   // next to Praven (the place is set at the end of the chain)
+    screen.map()
+}

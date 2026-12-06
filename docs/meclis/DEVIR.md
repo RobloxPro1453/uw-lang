@@ -1,5 +1,11 @@
 # Devir (`2026-12-06` gece: yeni oturum buradan başlar)
 
+## OYUNDAN YENİ KANIT (2026-12-06, sahibinin log_probe denemesi, CHECKUP)
+- **log_probe:** `rgl_log.txt`'de beklenen iki `SCRIPT ERROR` satırı YOK (sahibi Praven tüccar görevine kadar oynadı). Kök neden araştırılacak: deneme kodu hiç koştu mu, motor bu hataları başka yere mi yazıyor; `uw log` buna göre düzelecek (A1.3/A1.4).
+- **Büyük ipucu:** günlükte `WARNING: UNABLE TO MAP GAME SCRIPT CODE: game_character_screen_requested` (ve `game_check_party_sees_party`, `game_get_party_speed_multiplier`, `game_missile_launch`, `game_troop_upgrades_button_clicked` …). Motor 1.174 C tuşunda bu betiği arıyor: tanımlarsak C ekranını yakalama yolu olabilir → karakter yaratmasız başlangıç (A2, `docs/bilgi/motor-siniri-yollari.md`) için ilk deney. Bu kancalar UW'nin `game_*` listesine (kit 1.171'de yok, motorda var) eklenmeli.
+- `--debug` (#2): sahibi "display_message ile yes/no satırları çıktı" dedi → A1.1 oyunda kanıtlandı sayılabilir.
+- Sahibinin commit'siz dosyaları karara bağlandı: CHECKUP + steve denemesi commit'lendi, alex kilitlerindeki `--debug` artıkları geri alındı, kit_identity yeniden kaydedildi.
+
 ## SAHİBİNİN YÖNÜ (2026-12-06 sabah, kalıcı)
 - **Modcu felsefesi:** amaç araçtan önce gelir. Çinli modcular Warband'da yalnız Module System ile Black Myth Wukong, CS 1.6, LoL, birebir görsel roman yaptı. Bir şey "yoksa" eğip bükerek elde edilir (ön kapı → arka → çatı → tünel). "Motor sınırı" son karardır: en az 3 dolambaçlı yol kanıtla denenmeden yazılmaz (KARARNAMELER).
 - **Süre:** 1–2 yıl olabilir; ama sonunda ek geliştirme süreci olmadan çalışmalı (v1 = gerçekten kullanılabilir).
