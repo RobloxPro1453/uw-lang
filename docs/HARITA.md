@@ -44,6 +44,7 @@
 | `docs/WORKER.md` | "Çalış" denince tur düzeni |
 | `docs/kilavuz/UW_KILAVUZU.md` | Çekirdek dilin (`uw_core`, `main.uw` + `features/*.uw`) Türkçe kullanıcı kılavuzu |
 | `docs/bilgi/README.md` | Bilgi tabanı kuralları (kanıt etiketleri) |
+| `docs/bilgi/otomatik-oyun-testi.md` | Oyunu yapay zekânın kendisi denemesi: dış araçlar, hat önerisi, ilk deney |
 | `docs/bilgi/baslangic-akisi.md` | Yeni oyunun başlangıç sırası ve nereden kesilir |
 | `docs/bilgi/diyaloglar-ve-ceviri.md` | Diyalog satır kimlikleri, resmî çeviri dosyaları |
 | `docs/bilgi/harita.md` | Dünya haritası (`map.txt`) biçimi |
