@@ -1,6 +1,11 @@
 # Devir (`2026-12-06` öğlen: yeni oturum buradan başlar)
 
-## EN SON (2026-12-06 akşam): BÜYÜK TEMİZLİK yarıda — önce bunu bitir
+## EN SON (2026-12-06 gece): sahibinin iki endişesi — İLK İŞ
+1. **Bilgi unutulmasın (temel sağlam, baştan temel kurulmasın):** sıradaki kod işi **kit anlamını `uw explain`'e bağlamak** (`kit-meta/anlam/{tuzaklar,kancalar,slotlar,globaller,betikler}` şu an hiçbir kodda okunmuyor; altın değerinde). Bir ad sorulunca anlamı + tuzağı kendiliğinden çıksın; ardından derleyici hata/uyarılarında ilgili tuzak satırı. Önce `docs/BILGI_DIZINI.md` oku.
+2. **claudevolution evrimi:** verim döngüsü kuruldu (`py/verim.py`, KARARNAME "Verim döngüsü", `.evrim/otonom/VERIM.md`). Her iş turu sonunda `kaydet` (ölçülmüş 5s puanı), 4 turda bir `analiz`, en verimli yöntem varsayılan, denenmemiş birini dene. İlk analiz: probe-dongusu 0,94 en iyi. Kalan: guard kancasının sürekli yanlış "kota" uyarısı (paket ayarı), DERSLER 49→≤40, KARARNAMELER etkin özet.
+README ilerleme: v1 %16,7, çekirdek %40,7 (ROADMAP E kutulu).
+
+## (2026-12-06 akşam): BÜYÜK TEMİZLİK yarıda — kalanlar
 Sahibi istedi: belgeler/klasörler "çorba", eski bilgi unutuluyor, README yenilensin. Üç denetim raporu: `docs/arsiv/temizlik-2026-12-06/` (audit_docs, audit_knowledge, audit_layout).
 **Yapıldı:** canlı belge 507 → 53 (`docs/tasks`, meclis-v2 çalışma, graph_viewer, bilgi denetim/stres/altyapı ham → `docs/arsiv/`); yerel çöp `_yerel/` (git dışı); deneme modları `examples/probes/`; **`docs/BILGI_DIZINI.md`** (her oturum okur, AGENTS'ta bağlı). `override` 3. deneme oyunda çalıştı.
 **Kalan (sırayla):**
