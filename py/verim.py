@@ -73,7 +73,7 @@ def efficiency(entry):
 
 
 def cmd_kaydet(a):
-    rows = load()
+    rows = [r for r in load() if not r.get("analiz")]  # analysis markers carry no round
     now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
     since = rows[-1]["son"] if rows else None
     # the first record has no previous time: the whole history is not this round's
