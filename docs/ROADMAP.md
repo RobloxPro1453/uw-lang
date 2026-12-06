@@ -734,6 +734,7 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
 - **E8** `uw_core/src/native_lock.rs` (`slots.rs` yanında): oku/yaz/yalnız büyüt, `unused = true`, `uw build --relock <yol>`; kayıp lock + önceki derleme = hata.
   Test: `native_lock.rs` birim + `uw_cli/tests/native_lock.rs` (kit kaydı elle değişmiş kopya → E1 hatası, **E-3 sınavının otomatik yarısı**).
 - **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
+- **E10 kısmi (2026-12-06):** `on game.X` dönüşsüz dinleyici 49 kit kancasının hepsinde (`hooks.toml`) + motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, kaynak `rgl_log.txt`) yeni betik olarak; her dinleyici kendi `try` bloğunda, `reg0` kanalı saklanır. Kalan: `override script.game_X -> T`, `s0` saklama, K11 yer tutucular. Oyun denemesi `examples/hook_probe` (CHECKUP).
 - **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
   (`base: empty` kitle derleme); W2 uyarısı; Deney 5 (kanal) satırı CHECKUP'a. Test: her kanca için golden (`game_get_troop_wage` demet/kanal çeşitlerinden
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.

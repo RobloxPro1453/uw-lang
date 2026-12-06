@@ -2,11 +2,11 @@
 # Rewrite only after a deliberate change: UW_BLESS=1 cargo test -p uw_cli --test kit_identity
 overlay/.uw-overlay 57d7bb51236972c9
 overlay/module_dialogs.py 034e9f3f5787183d
-overlay/module_game_menus.py 2027d986193768e2
+overlay/module_game_menus.py 370454dcff6187da
 overlay/module_mission_templates.py b38f028893b5a40d
 overlay/module_presentations.py 700175ff0fd66f72
 overlay/module_scene_props.py 196587f150091137
-overlay/module_scripts.py d577f7a5d5e2d81e
+overlay/module_scripts.py eb65fa922391e140
 overlay/module_simple_triggers.py c4fd2566c0dc9e2f
 overlay/module_troops.py a8c056a3a44bb822
 overlay/uw_runtime.py bfbdfc486ceef949
@@ -17,7 +17,7 @@ out/factions.txt 6fbdea1190307f18
 out/info_pages.txt 6eea5834347ba1fb
 out/item_kinds1.txt 6048d326392ca9c1
 out/map_icons.txt 04c72de65ee07cb2
-out/menus.txt 2e54dc17c45f47f7
+out/menus.txt ac91fe93ae3bd847
 out/meshes.txt de1749e9a23c4de9
 out/mission_templates.txt dee0ea11e869b277
 out/music.txt c12238e000446e4d
@@ -30,7 +30,7 @@ out/quests.txt a488578f844e76c3
 out/quick_strings.txt 574acdcae04f0d8a
 out/scene_props.txt 367f954ded0f0482
 out/scenes.txt e373f7add0f83194
-out/scripts.txt 7b45f3ada636ad6d
+out/scripts.txt 5586054f210acc59
 out/simple_triggers.txt 5073859738d6749c
 out/skills.txt a7043dc0be2f38de
 out/skins.txt cca85dd8f234577b

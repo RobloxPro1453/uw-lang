@@ -6,13 +6,41 @@ use uw_core::{Arg, Op};
 mod common;
 use common::{lower_err, lower_ok};
 
+/// One listener's body without the `try_begin … try_end` it is wrapped in (`game_hooks.rs` tests the wrapping).
+fn unwrap_listener(ops: &[Op]) -> Vec<Op> {
+    // a listener's block is the outermost one (variable starts before it are flat): drop only depth-0 blocks
+    let mut depth = 0usize;
+    let mut out = Vec::new();
+    for op in ops {
+        match op.name.as_str() {
+            "try_begin" | "try_for_range" | "try_for_range_backwards" | "try_for_agents" | "try_for_parties"
+            | "try_for_players" => {
+                depth += 1;
+                if depth == 1 && op.name == "try_begin" {
+                    continue;
+                }
+            }
+            "try_end" => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(op.clone());
+    }
+    out
+}
+
 fn start_ops(source: &str) -> Vec<Op> {
     let lowered = lower_ok(&[("main", source)]);
     lowered
         .script_appends
         .into_iter()
         .find(|(name, _)| name == "game_start")
-        .map(|(_, ops)| ops)
+        // without the listener's own try_begin/try_end (game_hooks.rs tests the wrapping)
+        .map(|(_, ops)| unwrap_listener(&ops))
         .unwrap_or_default()
 }
 

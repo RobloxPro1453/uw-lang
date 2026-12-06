@@ -617,3 +617,58 @@ pub fn multi_output_ops() -> &'static [MultiOp] {
         out
     })
 }
+
+/// The kit's engine hooks with their return channels (`py/hooks_meta.py` writes it from the kit).
+pub const HOOKS_PATH: &str = "kit-meta/hooks.toml";
+const HOOKS_TOML: &str = include_str!("../../../../kit-meta/hooks.toml");
+/// Engine hooks the kit does not define but the engine looks for (names from the engine's own log).
+pub const ENGINE_HOOKS_PATH: &str = "kit-meta/engine_hooks.toml";
+const ENGINE_HOOKS_TOML: &str = include_str!("../../../../kit-meta/engine_hooks.toml");
+
+/// Where an engine hook script comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HookSource {
+    /// The kit defines the script: `on game.<name>` appends to its body.
+    Kit,
+    /// Only the engine knows the name: `on game.<name>` makes the script.
+    EngineOnly,
+}
+
+/// One engine hook: its script name (`game_get_troop_wage`), where it comes from, and the channels the engine
+/// reads back after it runs (`trigger_result`, `result_string`, `s0`, `reg0`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hook {
+    pub script: String,
+    pub source: HookSource,
+    pub channels: Vec<String>,
+}
+
+fn read_hooks(text: &str, source: HookSource) -> Vec<Hook> {
+    let table: toml::Table = text.parse().expect("hooks file is valid TOML");
+    table
+        .into_iter()
+        .map(|(script, entry)| {
+            let channels = entry
+                .get("channels")
+                .and_then(toml::Value::as_array)
+                .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default();
+            Hook { script, source: source.clone(), channels }
+        })
+        .collect()
+}
+
+/// Every engine hook UW knows: the kit's (`hooks.toml`) and the engine-only ones (`engine_hooks.toml`).
+pub fn engine_hooks() -> &'static [Hook] {
+    static HOOKS: std::sync::OnceLock<Vec<Hook>> = std::sync::OnceLock::new();
+    HOOKS.get_or_init(|| {
+        let mut hooks = read_hooks(HOOKS_TOML, HookSource::Kit);
+        hooks.extend(read_hooks(ENGINE_HOOKS_TOML, HookSource::EngineOnly));
+        hooks
+    })
+}
+
+/// The engine hook with this script name (`game_get_troop_wage`).
+pub fn engine_hook(script: &str) -> Option<&'static Hook> {
+    engine_hooks().iter().find(|hook| hook.script == script)
+}

@@ -1,8 +1,8 @@
 # Kit identity of examples/steve (ROADMAP B0.2): FNV-1a 64 of every file `uw build` makes.
 # Rewrite only after a deliberate change: UW_BLESS=1 cargo test -p uw_cli --test kit_identity
 overlay/.uw-overlay 57d7bb51236972c9
-overlay/module_game_menus.py 514d26bcce2fc3a5
-overlay/module_scripts.py cb382b2650857943
+overlay/module_game_menus.py 6541aa7d84cbad81
+overlay/module_scripts.py 01c7e1af0bdf3299
 overlay/uw_runtime.py bfbdfc486ceef949
 out/actions.txt 8e410d6c5f69e477
 out/conversation.txt 434cb1283a7de4ae
@@ -11,7 +11,7 @@ out/factions.txt 6fbdea1190307f18
 out/info_pages.txt 6eea5834347ba1fb
 out/item_kinds1.txt 6048d326392ca9c1
 out/map_icons.txt 04c72de65ee07cb2
-out/menus.txt 1695e2dbc1daf932
+out/menus.txt e23d2b739abb8ddb
 out/meshes.txt de1749e9a23c4de9
 out/mission_templates.txt 609c30ae059ffb9d
 out/music.txt c12238e000446e4d
@@ -24,7 +24,7 @@ out/quests.txt a488578f844e76c3
 out/quick_strings.txt af60ea282848d0d4
 out/scene_props.txt c6f7fe606b6dca09
 out/scenes.txt e373f7add0f83194
-out/scripts.txt 34293473a4db9678
+out/scripts.txt 428f7d5cb771635a
 out/simple_triggers.txt 9a9be5e60212239e
 out/skills.txt a7043dc0be2f38de
 out/skins.txt cca85dd8f234577b

@@ -6,9 +6,11 @@ OK
   str_clear s28
   troop_set_name trp_uwtext_notes_log, s28
   assign $uw_notes_presses, 0
-  str_store_troop_name s29, trp_player
-  str_store_string s36, "@Notes of {s29}"
-  troop_set_name trp_uwtext_notes_title, s36
+  try_begin
+    str_store_troop_name s29, trp_player
+    str_store_string s36, "@Notes of {s29}"
+    troop_set_name trp_uwtext_notes_title, s36
+  try_end
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer

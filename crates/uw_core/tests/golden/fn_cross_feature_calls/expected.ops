@@ -2,10 +2,12 @@ OK
 
 == script_append game_start
   assign $uw_main_total, 0
-  call_script script_uw_math_util_do_nothing, 1000
-  call_script script_uw_main_local_helper, 10000
-  assign :_uw3, reg0
-  assign $uw_main_total, :_uw3
+  try_begin
+    call_script script_uw_math_util_do_nothing, 1000
+    call_script script_uw_main_local_helper, 10000
+    assign :_uw3, reg0
+    assign $uw_main_total, :_uw3
+  try_end
 
 == script uw_math_util_double_plus
   store_script_param :a, 1

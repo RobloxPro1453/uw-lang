@@ -800,6 +800,10 @@ pub struct Ctx<'a> {
     mission_events: Vec<crate::MissionTrigger>,
     /// `on menu.<name>.enter` blocks per menu (name without its tag), appended to the menu's enter block.
     menu_appends: Vec<(String, Vec<Op>)>,
+    /// `on game.<hook>` blocks per kit hook script other than `game_start`, appended to its body.
+    hook_appends: Vec<(String, Vec<Op>)>,
+    /// `on game.<hook>` blocks per engine-only hook (`engine_hooks.toml`): the script the build makes.
+    hook_scripts: Vec<(String, Vec<Op>)>,
     /// String registers handed out so far for text values (rotates over the compiler's own `s60..s67`).
     next_str: usize,
     /// String registers pinned by an in-flight expression or call (a text's earlier parts, a call's text
@@ -952,6 +956,8 @@ impl<'a> Ctx<'a> {
             agent_init: Vec::new(),
             mission_events: Vec::new(),
             menu_appends: Vec::new(),
+            hook_appends: Vec::new(),
+            hook_scripts: Vec::new(),
             next_str: 0,
             str_pins: Vec::new(),
             text_clobbers: 0,
@@ -1282,6 +1288,8 @@ impl<'a> Ctx<'a> {
                 .script_appends
                 .push(("game_start".to_owned(), std::mem::take(&mut self.start)));
         }
+        lowered.script_appends.append(&mut self.hook_appends);
+        lowered.scripts.append(&mut self.hook_scripts);
         lowered
     }
 

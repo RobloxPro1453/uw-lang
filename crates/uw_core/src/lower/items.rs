@@ -570,29 +570,87 @@ impl Ctx<'_> {
         if let ["menu", menu, "enter"] = name.as_slice() {
             return self.menu_enter_item(menu, event, bound.as_ref(), when.as_ref(), body, span);
         }
-        if name != ["game", "start"] {
-            return Err(self.error(
-                event.span,
-                &format!("`on {}` is not lowered yet", name.join(".")),
-            ));
+        if let ["game", hook] = name.as_slice() {
+            return self.game_hook_item(hook, event, bound.as_ref(), when.as_ref(), body, span);
         }
-        if bound.is_some() {
+        Err(self.error(event.span, &format!("`on {}` is not lowered yet", name.join("."))))
+    }
+
+    /// `on game.<hook> (a)? (when …)? { … }` (DIL_V1 §14): a listener of the engine hook script `game_<hook>`,
+    /// one rule for every hook, none named by hand. A kit hook (`kit-meta/hooks.toml`, defined by the kit) gets the
+    /// block at the end of its Native body, after the Native answer; an engine-only hook (`kit-meta/engine_hooks.toml`,
+    /// names from the engine's own log) gets a script of that name made of its listeners. Each listener is its own
+    /// `try_begin … try_end`, so a failing `when` never stops Native's code or another listener; on a hook whose
+    /// answer is `reg0` the register is kept around the block. The bound name gets the hook's first parameter.
+    /// Listeners do not answer: owning the answer is `override script.game_<hook>` (E10).
+    pub(super) fn game_hook_item(
+        &mut self,
+        hook: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let script = format!("game_{hook}");
+        let what = format!("on game.{hook}");
+        let source = match super::kit::engine_hook(&script) {
+            Some(found) if found.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script) => {
+                super::kit::HookSource::EngineOnly
+            }
+            _ if self.atlas.is_hook(&script) => super::kit::HookSource::Kit,
+            _ => {
+                let mut names: Vec<String> = self.atlas.hooks.iter().map(|h| h.replacen("game_", "game.", 1)).collect();
+                names.extend(
+                    super::kit::engine_hooks()
+                        .iter()
+                        .filter(|h| h.source == super::kit::HookSource::EngineOnly)
+                        .map(|h| h.script.replacen("game_", "game.", 1)),
+                );
+                let near = names.iter().find(|n| n.contains(hook) || hook.contains(n.trim_start_matches("game.")));
+                let hint = near.map_or_else(
+                    || "engine hooks are the kit's `game_*` scripts (`kit-meta/hooks.toml`) and `kit-meta/engine_hooks.toml`".to_owned(),
+                    |n| format!("did you mean `{n}`?"),
+                );
+                return Err(self.error(event.span, &format!("`game.{hook}` is not an engine hook: {hint}")));
+            }
+        };
+        if script == "game_start" && bound.is_some() {
             return Err(self.error(span, "`on game.start` takes no bound object"));
         }
-        if !self.atlas.is_hook("game_start") {
-            return Err(self.error(event.span, "the atlas has no `game_start` hook"));
-        }
+        let channels = super::kit::engine_hook(&script).map(|h| h.channels.clone()).unwrap_or_default();
         self.begin_block();
+        self.locals.push(BTreeMap::new());
         let mut result = Ok(());
-        if let Some(condition) = when {
-            result = self.debug_when(condition, "on game.start", false).and_then(|()| self.when_cond(condition, "on game.start"));
+        if let Some(bound) = bound {
+            let local = format!(":{}", bound.text);
+            // (store_script_param,<destination>,<script_param_no>): the Native body may read `_1` itself, and the
+            // kit warns when `store_script_param_1` comes twice in one script
+            result = self.emit("store_script_param", vec![Arg::Local(local.clone()), Arg::Int(1)], bound.span);
+            self.declare_local(&bound.text, &local, None);
+        }
+        if let (Ok(()), Some(condition)) = (&result, when) {
+            result = self.debug_when(condition, &what, false).and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
-            result = self.block(body);
+            result = self.stmts(body);
         }
-        let ops = self.end_block();
+        self.locals.pop();
+        let inner = self.end_block();
         result?;
-        self.start.extend(ops);
+        let ops = listener_ops(inner, channels.iter().any(|c| c == "reg0"), &script);
+        if script == "game_start" {
+            self.start.extend(ops);
+            return Ok(());
+        }
+        let list = match source {
+            super::kit::HookSource::Kit => &mut self.hook_appends,
+            super::kit::HookSource::EngineOnly => &mut self.hook_scripts,
+        };
+        match list.iter_mut().find(|(name, _)| *name == script) {
+            Some((_, existing)) => existing.extend(ops),
+            None => list.push((script, ops)),
+        }
         Ok(())
     }
 
@@ -763,7 +821,7 @@ impl Ctx<'_> {
         if result.is_ok() {
             result = self.block(body);
         }
-        let ops = self.end_block();
+        let ops = listener_ops(self.end_block(), false, menu);
         result?;
         match self.menu_appends.iter_mut().find(|(name, _)| name == menu) {
             Some((_, list)) => list.extend(ops),
@@ -1117,4 +1175,26 @@ impl Ctx<'_> {
         let subst = Subst { object: None, value: None, args: vec![(placeholder, SubArg::Name(name.to_owned()))] };
         self.emit_steps(&prop.cond, &subst, span)
     }
+}
+
+/// One listener appended to Native code (a hook body, a menu's enter block): its own `try_begin … try_end`, so a
+/// failing condition stops only this listener, never the Native code before it nor a listener after it. When the
+/// engine reads `reg0` back from the script, the listener keeps it (`:_uw_keep_reg0_<script>`).
+fn listener_ops(inner: Vec<Op>, keep_reg0: bool, owner: &str) -> Vec<Op> {
+    if inner.is_empty() {
+        return inner;
+    }
+    let plain = |name: &str, args: Vec<Arg>| Op { name: name.to_owned(), args, neg: false, this_or_next: false };
+    let keep = format!(":_uw_keep_reg0_{owner}");
+    let mut ops = Vec::with_capacity(inner.len() + 4);
+    if keep_reg0 {
+        ops.push(plain("assign", vec![Arg::Local(keep.clone()), Arg::Reg(0)]));
+    }
+    ops.push(plain("try_begin", vec![]));
+    ops.extend(inner);
+    ops.push(plain("try_end", vec![]));
+    if keep_reg0 {
+        ops.push(plain("assign", vec![Arg::Reg(0), Arg::Local(keep)]));
+    }
+    ops
 }

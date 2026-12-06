@@ -13,6 +13,19 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
+## Motorun gizli kancaları (2026-12-06, oyunda henüz denenmedi)
+
+Oyunun günlüğü, motorun 6 betiği adıyla aradığını ama bulamadığını gösterdi. UW artık bunları yazabiliyor. Bu deneme modu
+her birinde ekrana bir satır yazdırır; hangisinin gerçekten çağrıldığını görürüz. En önemlisi C tuşu: bu çalışırsa
+karakter yaratma ekranını atlayan başlangıca bir kapı açılır.
+
+Kurmak için proje klasöründe bir kez şunu çalıştır: `cargo run -q -p uw_cli --bin uw -- build examples/hook_probe`, sonra
+launcher'da **hook_probe** modunu seç, yeni oyun aç ve karakter yaratmayı geç.
+1. Haritada **C** tuşuna bas → ekranın sol altında **"UW probe: character screen requested (C)"** yazıyor mu? Karakter ekranı yine açılıyor mu?
+2. Parti ekranında (P) yükseltilebilir bir askerin **yükselt** düğmesine bas → **"UW probe: troop upgrade button clicked"** yazıyor mu?
+3. Bir savaşta ok ya da cirit at → **"UW probe: missile launched"** yazıyor mu? Suya atınca **"missile dived into water"** de çıkıyor mu?
+- **Sonuç:**
+
 ## D — `wait` ilk deneme (2026-12-06, oyunda henüz denenmedi)
 
 Küçük bir deneme modu: `fn sahne() { display_message("1"); wait 3 seconds; display_message("2"); wait 1 day; display_message("3") }` ve bir tuşla `start sahne()`.

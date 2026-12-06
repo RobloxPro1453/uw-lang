@@ -1,7 +1,9 @@
 OK
 
 == script_append game_start
-  party_add_members p_main_party, trp_river_guard, 5
+  try_begin
+    party_add_members p_main_party, trp_river_guard, 5
+  try_end
 
 == new troop troops river_guard like swadian_recruit (guards:4)
   

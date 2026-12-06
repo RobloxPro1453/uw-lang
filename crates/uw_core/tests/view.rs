@@ -15,9 +15,41 @@ fn name(text: &str) -> Arg {
 }
 
 /// The line, lowered again inside `game.start`: the operations it gives.
+/// One listener's body without the `try_begin … try_end` it is wrapped in (`game_hooks.rs` tests the wrapping).
+fn unwrap_listener(ops: &[Op]) -> Vec<Op> {
+    // a listener's block is the outermost one (variable starts before it are flat): drop only depth-0 blocks
+    let mut depth = 0usize;
+    let mut out = Vec::new();
+    for op in ops {
+        match op.name.as_str() {
+            "try_begin" | "try_for_range" | "try_for_range_backwards" | "try_for_agents" | "try_for_parties"
+            | "try_for_players" => {
+                depth += 1;
+                if depth == 1 && op.name == "try_begin" {
+                    continue;
+                }
+            }
+            "try_end" => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(op.clone());
+    }
+    out
+}
+
 fn back(line: &str) -> Vec<Op> {
     let lowered = lower_ok(&[("main", &format!("on game.start {{\n  {line}\n}}\n"))]);
-    lowered.script_appends.iter().flat_map(|(_, ops)| ops.clone()).collect()
+    // without the listener's own try_begin/try_end (game_hooks.rs tests the wrapping)
+    lowered
+        .script_appends
+        .iter()
+        .flat_map(|(_, ops)| unwrap_listener(ops))
+        .collect()
 }
 
 #[test]

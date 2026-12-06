@@ -1,0 +1,30 @@
+# Engine hooks the kit (Module System 1.171) does not define but the 1.174 engine looks for by name.
+# Evidence: the engine's own log (rgl_log.txt) at module load prints, for each script name it looks up and
+# does not find, `WARNING: UNABLE TO MAP GAME SCRIPT CODE: <name>` (owner's play, 2026-12-06, docs/CHECKUP.md).
+# Names are copied from that log, never invented. What the engine passes in and expects back is NOT known yet:
+# `channels = []` until a game experiment shows it, so `on game.<name>` only adds a new script of that name.
+# Kit hooks (the 49 `game_*` scripts the kit defines) live in hooks.toml.
+
+[game_check_party_sees_party]
+evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+channels = []
+
+[game_get_party_speed_multiplier]
+evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+channels = []
+
+[game_missile_launch]
+evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+channels = []
+
+[game_missile_dives_into_water]
+evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+channels = []
+
+[game_troop_upgrades_button_clicked]
+evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+channels = []
+
+[game_character_screen_requested]
+evidence = "rgl_log.txt: UNABLE TO MAP GAME SCRIPT CODE"
+channels = []

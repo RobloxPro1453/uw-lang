@@ -3,9 +3,11 @@ OK
 == script_append game_start
   assign $uw_fixed_point_mul_div_x, 6000
   assign $uw_fixed_point_mul_div_y, 0
-  store_mul :_uw0, $uw_fixed_point_mul_div_x, 1000
-  val_div :_uw0, 4000
-  assign $uw_fixed_point_mul_div_y, :_uw0
-  store_mul :_uw1, $uw_fixed_point_mul_div_y, 1500
-  val_div :_uw1, 1000
-  assign $uw_fixed_point_mul_div_y, :_uw1
+  try_begin
+    store_mul :_uw0, $uw_fixed_point_mul_div_x, 1000
+    val_div :_uw0, 4000
+    assign $uw_fixed_point_mul_div_y, :_uw0
+    store_mul :_uw1, $uw_fixed_point_mul_div_y, 1500
+    val_div :_uw1, 1000
+    assign $uw_fixed_point_mul_div_y, :_uw1
+  try_end

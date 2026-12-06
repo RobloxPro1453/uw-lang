@@ -83,13 +83,41 @@ fn lower_all(files: &[File]) -> Lowered {
     }
 }
 
-/// The operations appended to `game_start`.
-fn game_start(lowered: &Lowered) -> &[Op] {
+/// One listener's body without the `try_begin … try_end` it is wrapped in (`game_hooks.rs` tests the wrapping).
+fn unwrap_listener(ops: &[Op]) -> Vec<Op> {
+    // a listener's block is the outermost one (variable starts before it are flat): drop only depth-0 blocks
+    let mut depth = 0usize;
+    let mut out = Vec::new();
+    for op in ops {
+        match op.name.as_str() {
+            "try_begin" | "try_for_range" | "try_for_range_backwards" | "try_for_agents" | "try_for_parties"
+            | "try_for_players" => {
+                depth += 1;
+                if depth == 1 && op.name == "try_begin" {
+                    continue;
+                }
+            }
+            "try_end" => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(op.clone());
+    }
+    out
+}
+
+/// The operations appended to `game_start`, without the `try_begin`/`try_end` each listener is wrapped in
+/// (`game_hooks.rs` tests the wrapping).
+fn game_start(lowered: &Lowered) -> Vec<Op> {
     lowered
         .script_appends
         .iter()
         .find(|(script, _)| script == "game_start")
-        .map(|(_, ops)| ops.as_slice())
+        .map(|(_, ops)| unwrap_listener(ops))
         .unwrap_or_else(|| panic!("no game_start append in {lowered:?}"))
 }
 
@@ -171,13 +199,13 @@ fn a_feature_variable_starts_in_game_start_and_adds() {
     let lowered = lower_all(&files);
     let ops = game_start(&lowered);
 
-    let start = find(ops, "assign");
+    let start = find(&ops, "assign");
     assert_eq!(
         start.args,
         vec![Arg::Global("$uw_main_x".to_owned()), Arg::Int(5000)],
         "`var x = 5` gives the global its start value at game start"
     );
-    let add = find(ops, "val_add");
+    let add = find(&ops, "val_add");
     assert_eq!(add.args, vec![Arg::Global("$uw_main_x".to_owned()), Arg::Int(2000)]);
     assert!(lowered.scripts.is_empty(), "a game.start body is not a new script");
 }
@@ -203,7 +231,7 @@ fn an_agent_field_gets_a_slot_above_the_kit_slots_and_clamps_its_writes() {
     let atlas = atlas();
     let ops = game_start(&lowered);
 
-    let set = find(ops, "agent_set_slot");
+    let set = find(&ops, "agent_set_slot");
     let Arg::Int(slot) = set.args[1] else {
         panic!("the field slot must be a number: {:?}", set.args);
     };
@@ -216,7 +244,7 @@ fn an_agent_field_gets_a_slot_above_the_kit_slots_and_clamps_its_writes() {
         .expect("the atlas has slot_agent_* constants");
     assert!(slot > highest, "slot {slot} must be above every slot_agent_* ({highest})");
 
-    let clamp = find(ops, "val_clamp");
+    let clamp = find(&ops, "val_clamp");
     assert_eq!(
         clamp.args[1..],
         [Arg::Int(0), Arg::Int(100_001)],
@@ -224,9 +252,9 @@ fn an_agent_field_gets_a_slot_above_the_kit_slots_and_clamps_its_writes() {
     );
 
     // The object of the write is the player's agent, fetched once in front of the read.
-    let agent = find(ops, "get_player_agent_no");
+    let agent = find(&ops, "get_player_agent_no");
     assert_eq!(set.args[0], agent.args[0], "the slot write uses the agent the object gave");
-    let read = find(ops, "agent_get_slot");
+    let read = find(&ops, "agent_get_slot");
     assert_eq!(read.args[1], agent.args[0]);
     assert_eq!(read.args[2], Arg::Int(slot));
 }
@@ -318,14 +346,14 @@ fn a_condition_property_gates_an_if_block() {
     let ops = game_start(&lowered);
 
     assert_eq!(ops[0].name, "try_begin");
-    let key = find(ops, "key_is_down");
+    let key = find(&ops, "key_is_down");
     assert_eq!(
         key.args,
         vec![Arg::Name("key_left_alt".to_owned())],
         "`alt` is the alias of `left_alt`, and the key constant comes from the atlas"
     );
-    assert_eq!(find(ops, "str_store_string").args[1], Arg::Text("@Uw".to_owned()));
-    assert_eq!(find(ops, "troop_set_name").args[1], find(ops, "str_store_string").args[0]);
+    assert_eq!(find(&ops, "str_store_string").args[1], Arg::Text("@Uw".to_owned()));
+    assert_eq!(find(&ops, "troop_set_name").args[1], find(&ops, "str_store_string").args[0]);
     assert_eq!(ops.last().map(|op| op.name.as_str()), Some("try_end"));
 }
 
@@ -364,7 +392,7 @@ set = [{ op = "assign", args = ["$uw_main_level", "{value}"] }]
     )];
     let lowered = lower(&files, &atlas(), &data).expect("lowered");
     let ops = game_start(&lowered);
-    let divide = find(ops, "store_div");
+    let divide = find(&ops, "store_div");
     assert_eq!(
         divide.args[1..],
         [Arg::Global("$uw_main_v".to_owned()), Arg::Int(1000)],

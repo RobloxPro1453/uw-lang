@@ -15,7 +15,7 @@ fn op_entry(name: &str, code: u32, lhs: bool, can_fail: bool) -> String {
 pub fn atlas() -> Atlas {
     let lhs = [
         "assign", "val_add", "val_sub", "val_mul", "val_div", "val_clamp", "val_min", "val_max", "store_add",
-        "store_sub", "store_mul", "store_div", "store_script_param", "get_player_agent_no", "agent_get_slot",
+        "store_sub", "store_mul", "store_div", "store_script_param", "store_script_param_1", "get_player_agent_no", "agent_get_slot",
         "store_current_hours", "store_current_scene", "store_mission_timer_c_msec", "position_get_x", "position_get_y", "position_get_z", "val_abs", "get_distance_between_positions", "store_agent_hit_points", "create_mesh_overlay", "create_text_overlay",
         "store_troop_gold", "agent_get_team", "party_get_num_companions", "troop_get_slot", "store_random_in_range", "create_button_overlay", "store_trigger_param_1", "agent_get_troop_id", "party_stack_get_troop_id", "party_stack_get_size", "party_get_num_companion_stacks", "get_distance_between_positions_in_meters",
         "party_get_icon", "agent_get_horse",
@@ -66,7 +66,7 @@ pub fn atlas() -> Atlas {
         r#"{{
   "schema": 1,
   "ops": [{}],
-  "hooks": ["game_start"],
+  "hooks": ["game_start", "game_get_troop_wage", "game_event_party_encounter", "game_get_multiplayer_game_type_enum"],
   "ranges": [{{"name": "slot_town_trade_good_prices_begin", "value": 250, "line": null}}],
   "constants": [
     {{"name": "slot_town_trade_good_prices_begin", "value": 250, "module": "module_constants.py", "line": null}},

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Engine hooks (`on game.<hook>`, DIL_V1 §14):** every one of the kit's 49 `game_*` scripts (`kit-meta/hooks.toml`) can now be listened to, not only `game.start`; the listener goes to the end of Native's body. Six hooks the 1.174 engine looks for but the kit lacks (`kit-meta/engine_hooks.toml`, names from the engine's own log, e.g. `game.character_screen_requested`) become new scripts. `on game.<hook>(p)` gets the hook's first parameter; `reg0` is kept on hooks that answer in it. Probe mod: `examples/hook_probe`.
+- **Fix:** a failing `when` on `on game.start` or `on menu.<name>.enter` silently skipped every listener written after it: each listener is now its own `try_begin … try_end`.
 - **D1 (partial):** the parser reads `wait 2 seconds`, `wait until c`, `wait f()`, `wait event(x) when c`, `start f()`, `emit e()`, `event e(..)` and `fn f() max N`; the words stay free as names elsewhere.
 - **D2 (partial):** a `fn` with `wait` in it is a flow: `start f()` returns a `flow` handle (`var h: flow`, `none` by default), with `h.running`, `h.cancel()`, `f.cancel_all()`, `f.count`; calling a flow plainly, `start` on a non-flow and `max` outside 1..255 are errors.
 - **D3 (partial):** flows are cut at their own-level `wait`s into a start script and a step script; locals read after a `wait` are kept in saved globals, text/positions/lists crossing a `wait` are an error.
