@@ -7,7 +7,7 @@ kapalıysa arka kapı, çatı, tünel. "Motor sınırı" ancak dolambaçlı her 
 
 Etiketler: **[KİT]** `Module_system 1.171/` dosya:satır · **[DERLEM]** `warband-opensource-mods/mods/` dosya:satır ·
 **[ÇIKARIM]** akıl yürütme, oyunda kanıtlanmadı. Light & Darkness'in **kaynak kodu bu makinede yok**; yalnız oynanış
-araştırması var (`ornek mod mekanik arastirmasi (stres testi)/light-and-darkness-report/`). L&D'nin bu mekanikleri
+araştırması var (`_yerel/stres-testi/light-and-darkness-report/`). L&D'nin bu mekanikleri
 oynanışta gösterdiği [DERLEM değil, rapor] bilgisi, "MS ile yapılabiliyor" demenin en güçlü kanıtıdır.
 
 ## 1. Bulunan "sınır" iddiaları ve hüküm

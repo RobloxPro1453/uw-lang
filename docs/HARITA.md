@@ -67,9 +67,9 @@
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `crates/uw_core/std/` | UW ile yazılmış standart kütüphane (C1.5): `math.uw`, `ui.uw`; `uw` içine gömülü, `import std.math` ile adlanır, çağrılmayan işlev derlemeye girmez; projede `std/` klasörü hatadır |
 | `kit-meta/anlam/` | DeepSeek 2026-11-30 yapılandırılmış anlam verisi: işlemler (tür, birim, bağlam), `game_*`/`ti_*` kancaları, slotlar, globaller, 46 betik, S1 kit kopya kâğıdı, S2 Module System tarafı, motor tuzakları; girdiler `girdi/` (`py/anlam_prep.py`), denetim `py/anlam_check.py`; doğrulanmamış okuma, kullanmadan örnekle |
-| `ornek mod mekanik arastirmasi (stres testi)/` | Yerel, depoya girmez. `light-and-darkness-report/` = S1'in mekanik envanteri (`STRES_LND.md` kaynağı); `ligh and darkness bastan sona tum hikaye/` = **P kör sınavının tek girdisi** (Chapter I anlatı atlası; v1 mühürlenince yapay zekâ bunu okuyup modu birebir yapmaya çalışır) |
-| `_yerel-arsiv/` | Yerel, depoya girmez: eski proje kopyaları (`geminiversion/`, `opencode-session/`), eski `hikayem/` dökümü, üretilmiş `flow*.json`; `README.md` neden taşındığını yazar; okunmaz |
-| `llm-raporlari/` | Dış LLM'lerin ham raporları (Manus vb.); süzülmeden karar dayanağı olmaz (`docs/bilgi/README.md` kanıt etiketleri) |
+| `_yerel/stres-testi/` | Yerel, depoya girmez. `light-and-darkness-report/` = S1'in mekanik envanteri (`STRES_LND.md` kaynağı); `ligh and darkness bastan sona tum hikaye/` = **P kör sınavının tek girdisi** (Chapter I anlatı atlası; v1 mühürlenince yapay zekâ bunu okuyup modu birebir yapmaya çalışır) |
+| `_yerel/arsiv/` | Yerel, depoya girmez: eski proje kopyaları (`geminiversion/`, `opencode-session/`), eski `hikayem/` dökümü, üretilmiş `flow*.json`; `README.md` neden taşındığını yazar; okunmaz |
+| `_yerel/llm-raporlari/` | Dış LLM'lerin ham raporları (Manus vb.); süzülmeden karar dayanağı olmaz (`docs/bilgi/README.md` kanıt etiketleri) |
 | `yardimciolabilir/README.md` | Yerel ön Ar-Ge kütüphanesi: 11 dış Warband aracı/projesi inceleme ve sentez raporları (`_raporlar/`; ön araştırma, %100 doğru kabul edilmez, yerel/depoya girmez) |
 
 ## Arşiv (yerini yenisine bırakmış; varsayılan olarak okunmaz)

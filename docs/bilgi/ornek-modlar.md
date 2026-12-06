@@ -1,6 +1,6 @@
 # Kaynağı açık örnek modlar (`ornek-modlar/`)
 
-Yerel referans, **depoya girmez** (lisanslar karışık). Yalnız kaynak dosyaları (`*.py`, `*.txt`, README, LICENSE) seyrek klonlandı (2026-11-15). Kaynak: Manus raporu `llm-raporlari/manus-ai/09-acik-kaynakli-modlar.md` **[İDDİA]**; depo varlığı ve commit'ler doğrulandı.
+Yerel referans, **depoya girmez** (lisanslar karışık). Yalnız kaynak dosyaları (`*.py`, `*.txt`, README, LICENSE) seyrek klonlandı (2026-11-15). Kaynak: Manus raporu `_yerel/llm-raporlari/manus-ai/09-acik-kaynakli-modlar.md` **[İDDİA]**; depo varlığı ve commit'ler doğrulandı.
 
 | Mod | Commit | Tür | Lisans (kendi değişiklikleri) |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Yerel referans, **depoya girmez** (lisanslar karışık). Yalnız kaynak dosyala
 3. **Mekanik kalıp örnekleri** (sahibinin kendi mekaniklerini tasarlarken ve UW ilkellerinin yeterliliğini sınarken): Diplado savaşta tuşla at çağırma/taunt [İDDİA], PW kaynak toplama/ağaç kesme sahne nesneleri + kalıcı kayıt [İDDİA], PK sunucu log script'leri [İDDİA].
 4. Kod kopyalama: yalnız izin verici lisanslı kısımlardan (MC'nin MIT kısmı, PW'nin BSD benzeri kısmı) ve lisans notu korunarak; diğerleri yalnız fikir için okunur.
 
-## Stres testi girdisi: Light & Darkness – Heroes of Calradia (`ornek mod mekanik arastirmasi (stres testi)/`)
+## Stres testi girdisi: Light & Darkness – Heroes of Calradia (`_yerel/stres-testi/`)
 
 Sahibinin eklediği araştırma raporu (2026-11-16, 13 dosya, ~2600 satır, Türkçe): modun **kodu değil**, oynanıştan çıkarılmış mekanik envanteri (11 başlık, ~100 alt mekanik, kaynaklı). Derleyici bitince her mekanik UW ile yazılıp "tam / kısmen / motor sınırı / doğrulanmadı" diye ölçülecek (ROADMAP "Stres testi"). Tasarımda şimdiden gözetilecek ilkeller:
 

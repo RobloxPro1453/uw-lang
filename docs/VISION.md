@@ -157,7 +157,7 @@ Bu, döngünün ilk sözleşmesidir (`finalForm`). Sonraki fazlar için sözleş
 
 ## Sahibinin kararı (2026-11-30, kör sınav)
 
-- v1 bitince **kısa süre mühürlenir** (hiç değiştirilmez) ve bir yapay zekâ, yerel `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/` atlasını okuyarak *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** UW ile yeniden yapmaya çalışır. Soru tek: **dilimiz yetiyor mu?** Klasörün tek amacı budur (ROADMAP > P).
+- v1 bitince **kısa süre mühürlenir** (hiç değiştirilmez) ve bir yapay zekâ, yerel `_yerel/stres-testi/ligh and darkness bastan sona tum hikaye/` atlasını okuyarak *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** UW ile yeniden yapmaya çalışır. Soru tek: **dilimiz yetiyor mu?** Klasörün tek amacı budur (ROADMAP > P).
 
 ## Sahibinin kararları (2026-11-30, v1'in bitişi ve sonrası)
 

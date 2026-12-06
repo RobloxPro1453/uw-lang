@@ -2,13 +2,13 @@
 
 ## EN SON (2026-12-06 öğleden sonra): E durağı açıldı, master = origin/main = `d5a6250`
 - Biten: `override script.x` (değiştir / `when false` / `native()` sarma / `-> number` kanca cevabı, `crates/uw_core/tests/overrides.rs`), kanca parametre türü kitin yorumundan (`Hook::param_kind`), cevap `reg0`'a da yazılır; 25 kit okuyucusu (`foreign_getters.rs`); `native_lock.rs` + `py/uw_runtime.py` `fingerprint/expect/results_to_pool` (henüz derlemeye BAĞLI DEĞİL); `docs/bilgi/krallik-araligi.md` (öneri c, oyunsuz).
-- A2.2 kapandı (oyunda): yaratmasız başlangıç = menü 0 → harita + `on game.character_screen_requested { game.trigger_result = 1; kendi screen }` (`examples/start_probe`). Motorun karakter ekranı menüden açılmıyor (3 yol, KNOWLEDGE).
+- A2.2 kapandı (oyunda): yaratmasız başlangıç = menü 0 → harita + `on game.character_screen_requested { game.trigger_result = 1; kendi screen }` (`examples/probes/start_probe`). Motorun karakter ekranı menüden açılmıyor (3 yol, KNOWLEDGE).
 - **Bekleyen oyun denemesi:** CHECKUP "`override` 3. deneme: ücret" (override_probe kurulu).
 - **Sıradaki büyük adımlar:** E11 `override` menü/seçenek/diyalog/kayıt (eski `uw_check` arka ucunda `ChangeOption`/`ReplaceRecord` hazır, köprü işi), E8 kilidi `core_build`'e bağlama + `--relock`, E10 kalan kanallar (`reg0`/`s0`/`result_string`). Yöntem işe yaradı: 2–3 worktree alt ajanı ayrık dosyalarda + Claude çekirdek; her adım küçük oyun denemesiyle.
 
 ## EN SON (2026-12-06 öğlen, otonom çevrim)
 - `fb59b60`: `on game.<hook>` artık her motor kancasında (49 kit + motorun 6 ek kancası `kit-meta/engine_hooks.toml`); her dinleyici kendi `try` bloğunda (eski hata: tutmayan `when` sonraki dinleyicileri atlıyordu). Test 886 geçti.
-- **Sahibinin denemesi bekleniyor:** CHECKUP "Motorun gizli kancaları" (`examples/hook_probe`, C tuşu). C kancası çağrılıyorsa A2.2 deneyi: kancada `change_screen_map`/kendi ekranımız → karakter yaratmasız başlangıç.
+- **Sahibinin denemesi bekleniyor:** CHECKUP "Motorun gizli kancaları" (`examples/probes/hook_probe`, C tuşu). C kancası çağrılıyorsa A2.2 deneyi: kancada `change_screen_map`/kendi ekranımız → karakter yaratmasız başlangıç.
 - Bilinen küçük not: kit, bağlı parametreli dinleyicide "store_script_param_1 is used more than once" uyarısı veriyor (Native de 1. parametreyi okuyor; zararsız).
 - Sıradaki: E10 kalanı (`override script.game_X -> T`, `s0` saklama), C3.2k, B2.3k, C3.3k, D1k–D4k.
 

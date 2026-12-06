@@ -29,7 +29,7 @@ Doğrulama: `cargo test --workspace` 903 geçti 0 hata; CodeRabbit 1 major + 1 m
 ## 2026-12-06 · `on game.<hook>` bütün motor kancaları + dinleyici koşulu hatası (Claude, otonom çevrim)
 Yeni derleyici yalnız `on game.start`'ı tanıyordu; artık 49 kit kancasının hepsi (`hooks.toml`) ve motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, adlar `rgl_log.txt`'den, ör. `game.character_screen_requested`) yazılabiliyor. Dile eklenen kelime yok: kanca adları veriden.
 Bulunan hata: `on game.start when …` / `on menu.X.enter when …` tutmayınca sonraki dinleyiciler sessizce atlanıyordu → her dinleyici kendi `try` bloğunda.
-Doğrulama: `cargo test --workspace` 886 geçti 0 hata (+7 `game_hooks.rs`); `examples/hook_probe` kitle derlendi, `scripts.txt`'de `game_character_screen_requested` var. Oyun denemesi CHECKUP'ta (C tuşu).
+Doğrulama: `cargo test --workspace` 886 geçti 0 hata (+7 `game_hooks.rs`); `examples/probes/hook_probe` kitle derlendi, `scripts.txt`'de `game_character_screen_requested` var. Oyun denemesi CHECKUP'ta (C tuşu).
 Sıradaki: oyun sonucu gelince C kancasıyla karakter yaratmasız başlangıç deneyi (A2.2); E10 kalanı `override script.game_X -> T`.
 
 ## 2026-12-06 gece · alt ajan turu: B2.3, C3.3, C1.2k–C1.5, D1–D4 kısmi, A2.1 (Claude + 5 alt ajan)
@@ -73,7 +73,7 @@ Sıradaki: derleyici geliştirme — ROADMAP S durağı (veya A0 / Free Company 
 
 ## 2026-12-02 · CodeRabbit CLI kalıcı kurulum + ilk raporun 18 bulgusu ve doğrulaması (Antigravity)
 `before-coderabbit` etiketi alındı; `.coderabbit.yaml` (kod odaklı, `.md`/belge/fixture/kit-meta hariç) ve otomatik ajan denetim/karar sistemi (`AGENTS.md`, `KARARNAMELER.md`, `DEVELOPMENT.md`, `WORKER.md`) eklendi.
-`coderabbit-rapor.md` içindeki 18 bulgunun tamamı (`uw_core` bellek/kilit/yazmaç/`pos63`/karşılaştırma/erişilebilirlik/aspects.toml, `uw_kitrun`, `self_update`, `examples/company`, `py/describe.py` CWE-201, `py/anlam_check.py`, `loop.md`/`otonom`) düzeltildi ve yeni testler eklendi.
+`_yerel/coderabbit-rapor.md` içindeki 18 bulgunun tamamı (`uw_core` bellek/kilit/yazmaç/`pos63`/karşılaştırma/erişilebilirlik/aspects.toml, `uw_kitrun`, `self_update`, `examples/company`, `py/describe.py` CWE-201, `py/anlam_check.py`, `loop.md`/`otonom`) düzeltildi ve yeni testler eklendi.
 Doğrulama: `cargo test --workspace` 666 geçti 0 hata; `examples/company` ve `examples/alex` gerçek kitle derlendi; Python güvenlik testleri yeşil; CodeRabbit `--fresh --gate major` doğrulaması `exit 0` (`blockingFindings: 0`, kalan tek `minor` de düzeltildi).
 Sıradaki: ROADMAP S durağı (veya CHECKUP Free Company 2. tur bulguları).
 
@@ -92,7 +92,7 @@ Doğrulama: `uw build examples/company` done; oyun denemesi CHECKUP'ta (10 madde
 ## 2026-11-30 · DeepSeek anlam verisi, L&D atlası = P kör sınavı, çalışma alanı toparlandı (Claude + başka oturum)
 Son DeepSeek bütçesi ($1.87) `kit-meta/anlam/`: işlemler 1057/1060, kancalar, slot 569, global 793, S1 kopya kâğıdı (113), S2 MS tarafı, tuzaklar.
 Başka oturum L&D Chapter I anlatı atlasını yerelde bitirdi; sahibi amacını koydu: v1 mühürlenince kör sınav (ROADMAP > P, VISION).
-Kök: eski kopyalar `_yerel-arsiv/`, ikonlar `assets/kaynak/`. Doğrulama: `anlam_check.py`, `docs_map` yeşil; kod değişmedi.
+Kök: eski kopyalar `_yerel/arsiv/`, ikonlar `assets/kaynak/`. Doğrulama: `anlam_check.py`, `docs_map` yeşil; kod değişmedi.
 Sıradaki: S1 (veriyle).
 
 ## 2026-11-29 akşam · 5 oyun deneyi turu, mikro/makro ayrımı, K-RENK ve K-SİMGE (Claude + Sonnet/Opus oturumları)

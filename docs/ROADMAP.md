@@ -257,7 +257,7 @@ sonra `call_script script_uw_mill_has_mill` → `eq 0`; seçenek `village` menü
 > "Praven'de başlamıyor" bundan olabilir. Aday satır: `global.current_town = party.town_6` (+ `global.g_starting_town`).
 > Kapatacak deney: A6 #5 (`set_player_troop`) + bu aday satırla bir yeni oyun.
 - [x] **A2.1** Araştırma: 17 modda `start_game_0`, `start_phase_2`, yaratmasız başlayan modlar; motorun "yaratma bitti" koşulu. Kanıt `docs/bilgi/baslangic-akisi.md`'ye [KİT]/[DERLEM] etiketiyle.
-- [x] **A2.2 (2026-12-06, oyunda kanıtlı)** Yaratmasız başlangıç: menü 0 → harita, `on game.character_screen_requested { game.trigger_result = 1; <kendi screen> }` (`examples/start_probe`, KNOWLEDGE). Eski plan: Deney 1 (`set_player_troop` ile önceden hazır birliğe geç, sonra `change_screen_map`; E2/3 §7.1) + menü 0 `change_screen_map` + statları `game.start`'ta verme: tek küçük UW programı, A6 turuna.
+- [x] **A2.2 (2026-12-06, oyunda kanıtlı)** Yaratmasız başlangıç: menü 0 → harita, `on game.character_screen_requested { game.trigger_result = 1; <kendi screen> }` (`examples/probes/start_probe`, KNOWLEDGE). Eski plan: Deney 1 (`set_player_troop` ile önceden hazır birliğe geç, sonra `change_screen_map`; E2/3 §7.1) + menü 0 `change_screen_map` + statları `game.start`'ta verme: tek küçük UW programı, A6 turuna.
       Sonuç ya genel dil yolu (kit kelimeleriyle; yeni kelime yok) ya da kanıtlı **motor sınırı** (KNOWLEDGE [DENEY], VISION bitiş çizgisi notu).
 - [ ] **A2.3** Test: `crates/uw_core/tests/start_flow.rs` ve `examples/alex` altın derleme testi başlangıç menü satırlarını sabitler. Oyun sınavı A-1 (aşağıda).
 
@@ -734,10 +734,10 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
 - **E8** `uw_core/src/native_lock.rs` (`slots.rs` yanında): oku/yaz/yalnız büyüt, `unused = true`, `uw build --relock <yol>`; kayıp lock + önceki derleme = hata.
   Test: `native_lock.rs` birim + `uw_cli/tests/native_lock.rs` (kit kaydı elle değişmiş kopya → E1 hatası, **E-3 sınavının otomatik yarısı**).
 - **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
-- **E4/E6/E7 kısmi (2026-12-06):** `override script.x { … }` (gövde değiştir), `override script.x when false` (boşalt), `{ a; native(); b }` sarma (öncesi `prepend_ops`, sonrası `append_ops`, her parça kendi `try` bloğunda, sarmalar zincirlenir), tek sahip (K6). Kalan: menü/diyalog/kayıt/tetik hedefleri (E11), `native.lock` bağlama (E8, şerit), kopya biçimi `native()` değer döndürme. Test `crates/uw_core/tests/overrides.rs`; oyun `examples/override_probe` (CHECKUP).
+- **E4/E6/E7 kısmi (2026-12-06):** `override script.x { … }` (gövde değiştir), `override script.x when false` (boşalt), `{ a; native(); b }` sarma (öncesi `prepend_ops`, sonrası `append_ops`, her parça kendi `try` bloğunda, sarmalar zincirlenir), tek sahip (K6). Kalan: menü/diyalog/kayıt/tetik hedefleri (E11), `native.lock` bağlama (E8, şerit), kopya biçimi `native()` değer döndürme. Test `crates/uw_core/tests/overrides.rs`; oyun `examples/probes/override_probe` (CHECKUP).
 - **E10 kısmi 2 (2026-12-06):** `override script.game_X(p) -> number { return v }`: gövde düz işlev, kanca `set_trigger_result` ile döndürür (`trigger_result` kanallı kancalar). Kalan: `reg0`/`s0`/`result_string` kanalları.
 - **E12 araştırma (2026-12-06):** `docs/bilgi/krallik-araligi.md`: öneri (c) yeni kayıt bitiş bekçisinin hemen önüne, zincir sabitleri derleyici hesaplar; oyun deneyi yok.
-- **E10 kısmi (2026-12-06):** `on game.X` dönüşsüz dinleyici 49 kit kancasının hepsinde (`hooks.toml`) + motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, kaynak `rgl_log.txt`) yeni betik olarak; her dinleyici kendi `try` bloğunda, `reg0` kanalı saklanır. Kalan: `override script.game_X -> T`, `s0` saklama, K11 yer tutucular. Oyun denemesi `examples/hook_probe` (CHECKUP).
+- **E10 kısmi (2026-12-06):** `on game.X` dönüşsüz dinleyici 49 kit kancasının hepsinde (`hooks.toml`) + motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, kaynak `rgl_log.txt`) yeni betik olarak; her dinleyici kendi `try` bloğunda, `reg0` kanalı saklanır. Kalan: `override script.game_X -> T`, `s0` saklama, K11 yer tutucular. Oyun denemesi `examples/probes/hook_probe` (CHECKUP).
 - **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
   (`base: empty` kitle derleme); W2 uyarısı; Deney 5 (kanal) satırı CHECKUP'a. Test: her kanca için golden (`game_get_troop_wage` demet/kanal çeşitlerinden
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.
@@ -1282,7 +1282,7 @@ hepsi geçmeden ilan edilemez; her durak sonu taramasında `uw coverage` çalı�
 
 **Amaç (sahibi, 2026-11-30).** "Dilimiz yetiyor mu?" sorusunun son cevabı: O'da donan v1 **kısa süre mühürlenir** ve bir
 yapay zekâ, *Light & Darkness: Heroes of Calradia* Chapter I'i **birebir** (aynı davranış) UW ile yeniden yapmaya çalışır.
-**Girdi (yalnız bunlar).** Yerel anlatı atlası `ornek mod mekanik arastirmasi (stres testi)/ligh and darkness bastan sona tum hikaye/`
+**Girdi (yalnız bunlar).** Yerel anlatı atlası `_yerel/stres-testi/ligh and darkness bastan sona tum hikaye/`
 (depoya girmez: `README.md` → `RAPOR.md`, kronoloji, dallanmalar, 13 sahne kartı, karakterler, mekânlar, belirsizlikler);
 dil için yalnız `docs/dil/CORE-v1.md`, `docs/guide.md`, std ve kit verisi (`kit-meta/`). Eski mekanik envanteri
 (`light-and-darkness-report/`) S1'in girdisiydi; P'de kullanılmaz.

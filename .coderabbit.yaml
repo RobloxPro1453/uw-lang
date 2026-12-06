@@ -23,7 +23,7 @@ reviews:
     - "!**/*.lock"
     - "!Module_system 1.171/**"
     - "!site/**"
-    - "!_yerel-arsiv/**"
+    - "!_yerel/arsiv/**"
     - "!coderabbit-rapor*.md"
   path_instructions:
     - path: "crates/**/*.rs"

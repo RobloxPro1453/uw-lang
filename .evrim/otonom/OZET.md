@@ -10,7 +10,7 @@ Testler: 886 geçti, 0 hata. Kod incelemesi (CodeRabbit) temiz çıktı.
   (`game.character_screen_requested`): karakter yaratmasız başlangıç için kapı olabilir.
 - **Hata düzeltmesi:** "oyun başlayınca / menü açılınca, şu koşulda" diye yazılan bir kod, koşul tutmayınca ondan sonra
   yazılmış bütün kodları da sessizce atlatıyordu. Artık her parça birbirinden bağımsız.
-- Deneme modu: `examples/hook_probe` (commit `fb59b60`).
+- Deneme modu: `examples/probes/hook_probe` (commit `fb59b60`).
 
 ## Karar verdiklerim
 - Haftalık uyarı "çık" dedi; senin kuralınla (tek fren 5 saatlik limit) çalıştım. Pencere %33'te.

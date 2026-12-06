@@ -7,7 +7,7 @@ mekanik UW v1 (`docs/meclis/v2/DIL_V1.md`) ile yazılabiliyor mu? Her satır şu
 İskelet 2026-11-29'da açıldı (DEVIR H1–H2); 113 mekanik (S1) ve 10 mekanik üçlü kolaylık ölçümü (S2) 2026-12-02'de
 `kit-meta/anlam/s1/`, `kit-meta/anlam/s2/module-system-tarafi.md` ve `kit-meta/easy/ops.json` kanıtlarıyla tamamlandı.
 
-**Kaynak.** Yerel klasör `ornek mod mekanik arastirmasi (stres testi)/light-and-darkness-report/`: README, 11
+**Kaynak.** Yerel klasör `_yerel/stres-testi/light-and-darkness-report/`: README, 11
 `mekanik-NN.md` bölümü, `sources.md`. Klasör depoya girmez (`.git/info/exclude`); bu belge yalnız rapordaki **başlığı ve
 yeri** (dosya:satır) taşır, metni kopyalamaz. Aynı klasördeki `ligh and darkness bastan sona tum hikaye/` atlası S1'in değil
 **P kör sınavının** girdisidir (ROADMAP > P); S1/S2 boyunca **hiç okunmamıştır** ki sınav kör kalsın.

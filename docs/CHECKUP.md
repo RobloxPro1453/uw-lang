@@ -92,7 +92,7 @@ Oyunun günlüğü, motorun 6 betiği adıyla aradığını ama bulamadığını
 her birinde ekrana bir satır yazdırır; hangisinin gerçekten çağrıldığını görürüz. En önemlisi C tuşu: bu çalışırsa
 karakter yaratma ekranını atlayan başlangıca bir kapı açılır.
 
-Kurmak için proje klasöründe bir kez şunu çalıştır: `cargo run -q -p uw_cli --bin uw -- build examples/hook_probe`, sonra
+Kurmak için proje klasöründe bir kez şunu çalıştır: `cargo run -q -p uw_cli --bin uw -- build examples/probes/hook_probe`, sonra
 launcher'da **hook_probe** modunu seç, yeni oyun aç ve karakter yaratmayı geç.
 1. Haritada **C** tuşuna bas → ekranın sol altında **"UW probe: character screen requested (C)"** yazıyor mu? Karakter ekranı yine açılıyor mu?
 2. Parti ekranında (P) yükseltilebilir bir askerin **yükselt** düğmesine bas → **"UW probe: troop upgrade button clicked"** yazıyor mu?
