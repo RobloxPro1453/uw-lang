@@ -496,7 +496,7 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
         }
     };
     let mut used = std::collections::BTreeSet::new();
-    for (_, ops) in lowered.script_appends.iter().chain(&lowered.menu_appends) {
+    for (_, ops) in lowered.script_appends.iter().chain(&lowered.menu_appends).chain(&lowered.script_prepends) {
         calls(ops, &mut used);
     }
     for trigger in &lowered.mission_triggers {
@@ -804,6 +804,12 @@ pub struct Ctx<'a> {
     hook_appends: Vec<(String, Vec<Op>)>,
     /// `on game.<hook>` blocks per engine-only hook (`engine_hooks.toml`): the script the build makes.
     hook_scripts: Vec<(String, Vec<Op>)>,
+    /// `override script.x { … }`/`when false`/`-> T` bodies: Native scripts replaced whole, by name.
+    native_replaced: Vec<(String, Vec<Op>)>,
+    /// The `before` part of `override script.x { …; native(); … }` wraps, put in front of Native's body.
+    native_prepends: Vec<(String, Vec<Op>)>,
+    /// The file and line that owns each replaced script (one owner per script, M3 K6).
+    override_owners: BTreeMap<String, (String, u32)>,
     /// String registers handed out so far for text values (rotates over the compiler's own `s60..s67`).
     next_str: usize,
     /// String registers pinned by an in-flight expression or call (a text's earlier parts, a call's text
@@ -958,6 +964,9 @@ impl<'a> Ctx<'a> {
             menu_appends: Vec::new(),
             hook_appends: Vec::new(),
             hook_scripts: Vec::new(),
+            native_replaced: Vec::new(),
+            native_prepends: Vec::new(),
+            override_owners: BTreeMap::new(),
             next_str: 0,
             str_pins: Vec::new(),
             text_clobbers: 0,
@@ -1289,6 +1298,10 @@ impl<'a> Ctx<'a> {
                 .push(("game_start".to_owned(), std::mem::take(&mut self.start)));
         }
         lowered.script_appends.append(&mut self.hook_appends);
+        lowered.script_prepends = std::mem::take(&mut self.native_prepends);
+        lowered
+            .overrides
+            .extend(self.native_replaced.drain(..).map(|(script, ops)| ("scripts".to_owned(), script, Some(ops))));
         lowered.scripts.append(&mut self.hook_scripts);
         lowered
     }

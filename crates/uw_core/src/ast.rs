@@ -88,6 +88,18 @@ pub enum Item {
     /// `class Camp max 16 { nights = 0; owner: troop }` (DIL_V1 §8): a kind of the modder's own. Its methods
     /// (`fn rest(self) { … }`) are written out as plain functions `Camp__rest(self: Camp, …)` next to it.
     Class { name: Ident, max: Expr, fields: Vec<ClassField>, span: Span },
+    /// `override script.x { … }`, `override script.x when false`, `override script.game_x(a) -> number { … }`
+    /// (DIL_V1 §14): a Native entry changed by its name. `answer` names the plain function the parser made of a
+    /// `-> kind` body (`override__game_x`); `disable` is `when false`.
+    Override {
+        target: Path,
+        params: Vec<Ident>,
+        param_kinds: Vec<Option<Ident>>,
+        answer: Option<Ident>,
+        disable: bool,
+        body: Option<Block>,
+        span: Span,
+    },
 }
 
 /// One field of a `class`: `nights = 0`, `owner: troop`, `ready: bool = true`.

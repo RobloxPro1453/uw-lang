@@ -30,7 +30,7 @@ pub fn atlas() -> Atlas {
         // a kit operation with several results that can fail (tuples, B2.7)
         "cast_ray",
     ];
-    let plain = ["try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents", "try_for_parties", "try_for_players", "troop_set_slot", "display_message", "agent_set_slot", "agent_set_speed_modifier", "call_script", "troop_set_name",
+    let plain = ["try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents", "try_for_parties", "try_for_players", "troop_set_slot", "display_message", "set_trigger_result", "agent_set_slot", "agent_set_speed_modifier", "call_script", "troop_set_name",
         "set_fixed_point_multiplier", "position_set_x", "position_set_y", "overlay_set_position", "overlay_set_size",
         "overlay_set_color", "overlay_set_alpha", "overlay_set_display", "overlay_set_text", "start_presentation",
         "presentation_set_duration", "agent_get_speed", "init_position", "agent_set_hit_points",
@@ -108,7 +108,7 @@ pub fn atlas() -> Atlas {
     }},
     "scripts": {{
       "module": "module_scripts.py", "var": "scripts", "id_file": null, "id_prefix": "script", "ref_tag": "script",
-      "entries": [{{"index": 0, "name": "game_start", "id": "script_game_start", "dup": null, "line": null, "value": "script_game_start"}}]
+      "entries": [{{"index": 0, "name": "game_start", "id": "script_game_start", "dup": null, "line": null, "value": "script_game_start"}}, {{"index": 1, "name": "game_get_troop_wage", "id": "script_game_get_troop_wage", "dup": null, "line": null, "value": "script_game_get_troop_wage"}}, {{"index": 2, "name": "game_event_party_encounter", "id": "script_game_event_party_encounter", "dup": null, "line": null, "value": "script_game_event_party_encounter"}}, {{"index": 3, "name": "game_get_multiplayer_game_type_enum", "id": "script_game_get_multiplayer_game_type_enum", "dup": null, "line": null, "value": "script_game_get_multiplayer_game_type_enum"}}, {{"index": 4, "name": "give_center_to_lord", "id": "script_give_center_to_lord", "dup": null, "line": null, "value": "script_give_center_to_lord"}}]
     }},
     "menus": {{
       "module": "module_game_menus.py", "var": "menus", "id_file": null, "id_prefix": "mnu", "ref_tag": "mnu",

@@ -85,6 +85,8 @@ pub enum Action {
     ReplaceBody,
     /// Append `ops` to the operation block at `path`.
     Append,
+    /// Put `ops` in front of the operation block at `path` (`override script.x { …; native(); … }`).
+    Prepend,
     /// Replace the text field at `path` (`text "…"`, menu field 2).
     ReplaceText(String),
     /// Add a new option to the menu's option list (`option …`).

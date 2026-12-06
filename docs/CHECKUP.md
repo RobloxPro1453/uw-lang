@@ -13,6 +13,14 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
+## Native'i adıyla değiştirmek: `override` (2026-12-06, oyunda henüz denenmedi)
+
+Dilin yeni büyük yeteneği: Native'in bir betiğini adıyla değiştirmek ya da araya girmek. Mod kuruldu: **override_probe**, **yeni oyun** (karakter yaratmayı normal geç).
+1. **P** (parti ekranı) → askerlerin **haftalık ücreti** her asker için **1** mi görünüyor (sağ altta toplam ücret, asker sayısı kadar)?
+2. Haritada bir partiye (haydut, tüccar) **tıklayıp yaklaş** → karşılaşma menüsü açılırken sol altta önce **"encounter #1 starts (before Native)"**, sonra **"Native's encounter code ran (after Native)"** yazıyor mu? Karşılaşma menüsü **normal** çalışıyor mu (saldır / ayrıl)?
+
+- **Sonuç:   bilirklere tıklayınca haftalık ucret 1 dinar yazıyo ama parti ekranında sağ alttaki özette (moral, para, haftalık yazan yer) aftalık dinar 8000 diyor (7 asker+ ben varken) snra denemek için 4 asker daha aldım (11 asker + ben olduk) bu sefer de 12000 diyor sasnırım 1000 ile çarpıyor ve beni de sayıyor nedense haftalık butceden eksiltiyor beni de normalde olmaması lazım ben birlik değilim kendimim yani<br><br>haydutlara yaklaştım evet yazıyo oyle şeyler #3 filan bişeyler yazdı iki tane after bilmemne filan da yazdı 2 satır bieşy yazdı tam okuymaadım ama yazdı köylere filan yaklaşınca da oluyo onlar da parti sayılıyo sanırım,**
+
 ## Karakter ekranı 4. deneme: kendi ekranımız (2026-12-06, denendi: ÇALIŞTI — statlar doğru, Esc kapatıyor, C yeniden açıyor; görünüş çıplak)
 
 Motorun karakter ekranı menüden açılmıyor (3 yol denendi). Genel yol: C'yi engelleyip kendi ekranımızı göstermek.

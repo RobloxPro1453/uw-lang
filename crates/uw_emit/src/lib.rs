@@ -182,8 +182,12 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
         let _ = writeln!(out);
         let _ = writeln!(out, "# {}", patch.origin);
         match &patch.action {
-            Action::ReplaceBody | Action::Append => {
-                let func = if matches!(&patch.action, Action::ReplaceBody) { "replace_body" } else { "append_ops" };
+            Action::ReplaceBody | Action::Append | Action::Prepend => {
+                let func = match &patch.action {
+                    Action::ReplaceBody => "replace_body",
+                    Action::Prepend => "prepend_ops",
+                    _ => "append_ops",
+                };
                 let _ = writeln!(out, "{var} = _uw.{func}({var}, {entry}, {path}, [", var = patch.var, entry = py_str(&patch.entry));
                 for op in &patch.ops {
                     let _ = writeln!(out, "    {},  # {}", op_stmt(op), op.origin);

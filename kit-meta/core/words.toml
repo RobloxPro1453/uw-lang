@@ -189,6 +189,11 @@ role = "record"
 status = "core"
 
 [[word]]
+name = "override"
+role = "record"
+status = "core"
+
+[[word]]
 name = "like"
 role = "record"
 status = "legacy_short"

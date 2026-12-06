@@ -176,6 +176,9 @@ pub struct ScriptOrigin {
 pub struct Lowered {
     /// Operations appended to the end of an existing Native script (`game_start`).
     pub script_appends: Vec<(String, Vec<Op>)>,
+    /// Operations put in front of an existing Native script's body (the `before` part of an
+    /// `override script.x { …; native(); … }` wrap).
+    pub script_prepends: Vec<(String, Vec<Op>)>,
     /// Operations appended to the enter block of an existing Native menu (`on menu.start_game_0.enter`), per
     /// menu name without its `mnu_` tag, in source order.
     pub menu_appends: Vec<(String, Vec<Op>)>,

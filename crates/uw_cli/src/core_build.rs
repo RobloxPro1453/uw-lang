@@ -826,8 +826,8 @@ pub fn to_patches_with(
     atlas: &Atlas,
     schemas: &[uw_decomp::records::Schema],
 ) -> Result<Checked, String> {
-    if !lowered.overrides.is_empty() {
-        return Err("`disable`/`override` of Native entries is not built yet (D4b)".into());
+    if let Some((table, id, _)) = lowered.overrides.iter().find(|(table, _, _)| table != "scripts") {
+        return Err(format!("`override` of a {table} entry ('{id}') is not built yet: only scripts so far (ROADMAP E11)"));
     }
     let mut patches = Vec::new();
     let patch = |module: &str, var: &str, entry: &str, path: Vec<usize>, action: Action, body: Vec<uw_check::Op>| Patch {
@@ -839,6 +839,15 @@ pub fn to_patches_with(
         ops: body,
         origin: "uw core".into(),
     };
+    // `override script.x { … }` / `when false` / `-> T`: the script's body replaced whole (field 1)
+    for (_, script, body) in &lowered.overrides {
+        let body = body.as_deref().unwrap_or_default();
+        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::ReplaceBody, ops(atlas, body)));
+    }
+    // after a replacement, so listeners and wraps land on the body that is kept
+    for (script, body) in &lowered.script_prepends {
+        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::Prepend, ops(atlas, body)));
+    }
     for (script, body) in &lowered.script_appends {
         patches.push(patch("module_scripts", "scripts", script, vec![1], Action::Append, ops(atlas, body)));
     }

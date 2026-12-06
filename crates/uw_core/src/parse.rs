@@ -295,6 +295,16 @@ impl<'a> Parser<'a> {
                 }
                 continue;
             }
+            // `override script.x { … }`: a Native entry changed by its name (DIL_V1 §14)
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "override")
+                && matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_)))
+            {
+                match self.override_item() {
+                    Ok(inner) => items.extend(inner),
+                    Err(()) => self.recover(),
+                }
+                continue;
+            }
             // `when c { on …; every …; when … }`: a system that runs only while `c` holds (DIL_V1 §10, C2.1)
             if matches!(&self.peek().tok, Tok::Word(word) if word == "when") {
                 match self.when_block() {
@@ -851,9 +861,12 @@ impl<'a> Parser<'a> {
     }
 
     /// `fn NAME (NAME (":" KIND)?, …) { … }`
-    fn fn_item(&mut self, inline: bool) -> Result<Item, ()> {
-        let start = self.bump().span;
-        let name = self.ident("a function name")?;
+    /// `(a, b: agent, mult: number = 1) -> number`: a function's parameters and what it gives back, shared by
+    /// `fn` and `override script.X(…) -> T`.
+    #[allow(clippy::type_complexity)]
+    fn fn_signature(
+        &mut self,
+    ) -> Result<(Vec<Ident>, Vec<Option<Ident>>, Vec<Option<Expr>>, Option<Ident>, Vec<Ident>, Span), ()> {
         self.expect(Tok::LParen, "'('")?;
         let mut params = Vec::new();
         let mut param_kinds = Vec::new();
@@ -917,6 +930,86 @@ impl<'a> Parser<'a> {
                 ret_kind = Some(self.ident("the type the function returns (number, bool, agent, …)")?);
             }
         }
+        Ok((params, param_kinds, param_defaults, ret_kind, ret_tuple, close.span))
+    }
+
+    /// `override <path>(params)? (-> kind)? (when false)? { … }` (DIL_V1 §14, ROADMAP E): a Native entry changed by
+    /// its name. `override script.x { … }` replaces the body (a `native()` line in it keeps Native's own body
+    /// there); `override script.x when false` empties it; `override script.game_x(a) -> number { return … }`
+    /// answers an engine hook: its body becomes a plain function `override__game_x` and the hook gives back
+    /// what it returns.
+    fn override_item(&mut self) -> Result<Vec<Item>, ()> {
+        let start = self.bump().span;
+        let target = self.path()?;
+        let mut params = Vec::new();
+        let mut param_kinds = Vec::new();
+        let mut ret_kind = None;
+        let mut end = target.span;
+        if self.at(&Tok::LParen) || (self.at(&Tok::Minus) && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt))) {
+            let sig = if self.at(&Tok::LParen) {
+                self.fn_signature()?
+            } else {
+                // `override script.x -> number { … }`: no parameters written
+                let here = self.peek().span;
+                self.bump();
+                self.bump();
+                let kind = self.ident("the type the hook gives back (number, …)")?;
+                (Vec::new(), Vec::new(), Vec::new(), Some(kind), Vec::new(), here)
+            };
+            if sig.2.iter().any(Option::is_some) || !sig.4.is_empty() {
+                let span = sig.5;
+                self.error(span, "an override takes the Native script's parameters as they come: no defaults, no tuple");
+                return Err(());
+            }
+            params = sig.0;
+            param_kinds = sig.1;
+            ret_kind = sig.3;
+            end = sig.5;
+        }
+        let mut disable = false;
+        if self.at_word("when") && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Word(w)) if w == "false") {
+            self.bump();
+            end = self.bump().span;
+            disable = true;
+        }
+        let body = if self.at(&Tok::LBrace) { Some(self.block()?) } else { None };
+        if let Some(last) = body.as_ref().and_then(|b| b.last()) {
+            end = stmt_span(last);
+        }
+        let span = join(start, end);
+        if disable && body.is_some() {
+            self.error(span, "`override … when false` turns the entry off: it takes no body");
+            return Err(());
+        }
+        if !disable && body.is_none() {
+            self.error(span, "an override needs a body `{ … }` (or `when false` to turn the entry off)");
+            return Err(());
+        }
+        let Some(kind) = ret_kind else {
+            return Ok(vec![Item::Override { target, params, param_kinds, answer: None, disable, body, span }]);
+        };
+        // the answer's body is a plain function (its `return`s and paths are the function's), the hook calls it
+        let last = target.parts.last().map(|p| p.text.clone()).unwrap_or_default();
+        let name = Ident { text: format!("override__{last}"), span: target.span };
+        let func = Item::Fn {
+            inline: false,
+            name: name.clone(),
+            params: params.clone(),
+            param_kinds: param_kinds.clone(),
+            param_defaults: vec![None; params.len()],
+            ret_kind: Some(kind),
+            ret_tuple: Vec::new(),
+            max: None,
+            body: body.unwrap_or_default(),
+            span,
+        };
+        Ok(vec![func, Item::Override { target, params, param_kinds, answer: Some(name), disable, body: None, span }])
+    }
+
+    fn fn_item(&mut self, inline: bool) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let name = self.ident("a function name")?;
+        let (params, param_kinds, param_defaults, ret_kind, ret_tuple, close_span) = self.fn_signature()?;
         // `max 8`: how many copies of this flow may run at once (DIL_V1 §11)
         let mut max = None;
         if self.at_word("max") {
@@ -924,7 +1017,7 @@ impl<'a> Parser<'a> {
             max = Some(self.expr()?);
         }
         let body = self.block()?;
-        let end = body.last().map(stmt_span).unwrap_or(close.span);
+        let end = body.last().map(stmt_span).unwrap_or(close_span);
         Ok(Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span: join(start, end) })
     }
 
