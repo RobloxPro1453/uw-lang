@@ -13,6 +13,14 @@
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
 
+## D — `wait` ilk deneme (2026-12-06, oyunda henüz denenmedi)
+
+Küçük bir deneme modu: `fn sahne() { display_message("1"); wait 3 seconds; display_message("2"); wait 1 day; display_message("3") }` ve bir tuşla `start sahne()`.
+1. Bir sahnede (köy, şehir sokağı) tuşa bas → hemen **"1"**, 3 saniye sonra **"2"** yazmalı. 3 saniye dolmadan tuşa tekrar basınca ikinci bir "1" çıkmamalı.
+2. Haritaya çık, bir gün bekle (boşluk tuşu) → **"3"** yazmalı.
+3. "2"den sonra haritada kaydet, oyunu kapat, kaydı aç, bir gün bekle → **"3"** yine yazmalı.
+- **Sonuç:**
+
 ## 3. tur — Free Company (2026-12-02 düzeltmeleri) + A0 bellek deneyi
 
 Free Company modunu (`examples/company`) derleyip Warband'a kurduktan sonra **yeni oyun** açıp aşağıdakileri dene:

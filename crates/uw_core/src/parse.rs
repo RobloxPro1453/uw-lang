@@ -333,12 +333,7 @@ impl<'a> Parser<'a> {
                 }
                 "on" => return self.on_item(),
                 // `event NAME(…)`: only when a name and `(` follow, so a variable may still be called `event`
-                "event"
-                    if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_)))
-                        && self.toks.get(self.pos + 2).is_some_and(|n| n.tok == Tok::LParen) =>
-                {
-                    return self.event_item()
-                }
+                "event" if self.path_then_paren(self.pos + 1) => return self.event_item(),
                 "while" => return self.while_item(),
                 "every" => return self.every_item(),
                 "screen" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
@@ -1070,10 +1065,7 @@ impl<'a> Parser<'a> {
                     return Ok(Stmt::Start { call, span });
                 }
                 // `emit NAME(…)`
-                "emit"
-                    if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_)))
-                        && self.toks.get(self.pos + 2).is_some_and(|n| n.tok == Tok::LParen) =>
-                {
+                "emit" if self.path_then_paren(self.pos + 1) => {
                     let start = self.bump().span;
                     let name = self.path()?;
                     let call = self.call(name)?;

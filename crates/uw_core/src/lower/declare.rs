@@ -434,6 +434,9 @@ impl Ctx<'_> {
                 error(max.span(), format!("`max` limits the copies of a flow, and '{}' has no `wait`", name.text))
             });
         };
+        // known as a flow even when its signature has an error below, so its body gives no second error
+        let fid = self.flows.len() as i64 + 1;
+        self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid });
         if inline {
             return error(name.span, format!("inline fn '{}' cannot `wait`: make it a plain `fn`", name.text));
         }
@@ -458,8 +461,6 @@ impl Ctx<'_> {
                 );
             }
         }
-        let fid = self.flows.len() as i64 + 1;
-        self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid });
         None
     }
 }
