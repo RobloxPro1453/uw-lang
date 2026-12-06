@@ -1,5 +1,18 @@
 # Devir (`2026-12-06` öğlen: yeni oturum buradan başlar)
 
+## EN SON (2026-12-06 akşam): BÜYÜK TEMİZLİK yarıda — önce bunu bitir
+Sahibi istedi: belgeler/klasörler "çorba", eski bilgi unutuluyor, README yenilensin. Üç denetim raporu: `docs/arsiv/temizlik-2026-12-06/` (audit_docs, audit_knowledge, audit_layout).
+**Yapıldı:** canlı belge 507 → 53 (`docs/tasks`, meclis-v2 çalışma, graph_viewer, bilgi denetim/stres/altyapı ham → `docs/arsiv/`); yerel çöp `_yerel/` (git dışı); deneme modları `examples/probes/`; **`docs/BILGI_DIZINI.md`** (her oturum okur, AGENTS'ta bağlı). `override` 3. deneme oyunda çalıştı.
+**Kalan (sırayla):**
+1. README baştan (sahibi: büyük güncelleme = README yeniden tasarım + "baştan bugüne ne yapıldı" görünümü; test sayısı 878 → güncel `cargo test` çıktısından; bugünkü kazanımlar: `on game.*`, `override`, yaratmasız başlangıç).
+2. DEVIR'i ~50 satıra indir (eski "EN ÖNCE/EN SON" blokları arşive), PROGRESS'i tarih sırasına koy + şablon satırını sil + 2026-11 kayıtları `docs/arsiv/progress-2026-11.md`'ye.
+3. ROADMAP (1374 satır) böl: A0 tamamı + A–D kapanan maddeler → `docs/arsiv/roadmap-2026-12-a0-a-b-c-d.md`; biçim kuralları → DEVELOPMENT; E durağına bugünkü işler işlendi.
+4. CHECKUP kapanan deneyleri → `docs/arsiv/checkup-2026-12.md`; KNOWLEDGE "Oyun deneyi turu" blokları → `docs/arsiv/knowledge-2026-12.md`.
+5. ARCHITECTURE + kılavuz (`docs/kilavuz/UW_KILAVUZU.md`, `docs/guide.md`): `on game.*`, `override`, `native_lock.rs`, kit okuyucuları.
+6. DERSLER 49 → ≤40 (plan audit_knowledge §3), KARARNAMELER başına 15 satırlık "ETKİN ÖZET".
+7. Metrik düzeltmeleri (audit_knowledge §3): çevrim commit sayısı `git rev-list`, "Değdi" yerine sayı ([DENEY] sayısı, kapanan madde, test farkı), tur 19 kapat; guard uyarısı yalnız ölçülen 5s ≥%85'te (paket ayarı: `cv lesson --evensel` ya da paket önerisi, `.evrim` paket dosyası elle değil).
+8. Açık soru sahibine: `crates/uw_start` (uw_cli kullanmıyor) yaşıyor mu? `py/` tek seferlik betikler → `py/arsiv/`.
+
 ## EN SON (2026-12-06 öğleden sonra): E durağı açıldı, master = origin/main = `d5a6250`
 - Biten: `override script.x` (değiştir / `when false` / `native()` sarma / `-> number` kanca cevabı, `crates/uw_core/tests/overrides.rs`), kanca parametre türü kitin yorumundan (`Hook::param_kind`), cevap `reg0`'a da yazılır; 25 kit okuyucusu (`foreign_getters.rs`); `native_lock.rs` + `py/uw_runtime.py` `fingerprint/expect/results_to_pool` (henüz derlemeye BAĞLI DEĞİL); `docs/bilgi/krallik-araligi.md` (öneri c, oyunsuz).
 - A2.2 kapandı (oyunda): yaratmasız başlangıç = menü 0 → harita + `on game.character_screen_requested { game.trigger_result = 1; kendi screen }` (`examples/probes/start_probe`). Motorun karakter ekranı menüden açılmıyor (3 yol, KNOWLEDGE).

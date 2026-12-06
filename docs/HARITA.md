@@ -18,6 +18,7 @@
 | `docs/ILERLEME.md` | İlerleme standardı: yüzde yalnız ROADMAP kutularından ve durak ağırlıklarından hesaplanır (`ilerleme.cmd`) | Yüzde sorulunca, durak eklerken okunur; kural değişirse sahibinin onayıyla |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
+| `docs/BILGI_DIZINI.md` | **Bilgi dizini:** projede neyin nerede olduğu (komutlar, kit-meta, docs/bilgi, dersler, deney döngüsü); her oturum işe başlamadan okur | Oturum başı; "bu zaten biliniyor mu?" |
 | `docs/CHECKUP.md` | Bilinen hatalar, sahibinin oyunda deneyecekleri | Kapanan madde silinir |
 | `CHANGELOG.md` | Kullanıcının göreceği değişiklikler | En üste |
 

@@ -1,6 +1,6 @@
 # Yapay zekâ ajanları için rehber
 
-universal_warband (UW): Mount & Blade: Warband 1.174 için Rust ile yazılan **genel amaçlı modlama dili ve derleyicisidir**; Module System 1.171'in yapabildiği her şeyi Module System bilmeden, daha kolay ve hatasız yapmak için (birincil kullanıcı sahibinin kendisi, sonra açık kaynak). Bir sonraki oturum önce [docs/meclis/DEVIR.md](docs/meclis/DEVIR.md) okur. Başlamadan önce [docs/VISION.md](docs/VISION.md) dosyasını okuyun. Sahibi Türkçe konuşur; teknik bilmeyebilir, sade anlatın.
+universal_warband (UW): Mount & Blade: Warband 1.174 için Rust ile yazılan **genel amaçlı modlama dili ve derleyicisidir**; Module System 1.171'in yapabildiği her şeyi Module System bilmeden, daha kolay ve hatasız yapmak için (birincil kullanıcı sahibinin kendisi, sonra açık kaynak). Bir sonraki oturum önce [docs/meclis/DEVIR.md](docs/meclis/DEVIR.md), sonra **[docs/BILGI_DIZINI.md](docs/BILGI_DIZINI.md)** okur (projede neyin nerede olduğu: kitin anlam/tuzak dosyaları, eski araştırmalar, dersler, `uw explain/words/graph` komutları, oyun deneme döngüsü; bir şeyi yeniden araştırmadan/yapmadan önce orada bak). Başlamadan önce [docs/VISION.md](docs/VISION.md) dosyasını okuyun. Sahibi Türkçe konuşur; teknik bilmeyebilir, sade anlatın.
 
 ## Perspektif Anayasası (Assembly → Python — Asla Şaşma!)
 
