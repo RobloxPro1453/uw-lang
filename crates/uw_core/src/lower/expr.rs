@@ -502,10 +502,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             if let Some((class, index, object)) = self.class_field(&parts, span) {
                 let object = self.expr(&Expr::Path(object))?;
                 let value = self.class_get(&class, index, object, span)?;
-                return Ok(match self.classes[&class].fields[index].kind {
-                    Some(_) => Scaled::Engine(value),
-                    None => Scaled::Lang(value),
-                });
+                let field = &self.classes[&class].fields[index];
+                return Ok(if field.kind.is_some() || field.text.is_some() { Scaled::Engine(value) } else { Scaled::Lang(value) });
             }
         }
         if let [name] = parts.as_slice() {

@@ -86,6 +86,9 @@ pub enum Item {
 pub struct ClassField {
     pub name: Ident,
     pub ty: Option<Ident>,
+    /// `items: list[4] (of troop)`: the list's size and element kind (C3.3).
+    pub size: Option<Expr>,
+    pub of: Option<Ident>,
     pub default: Option<Expr>,
     pub span: Span,
 }

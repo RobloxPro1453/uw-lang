@@ -108,6 +108,9 @@ impl Ctx<'_> {
             }
         }
         if parts.len() >= 2 {
+            if let Some(found) = self.class_list(path, &parts)? {
+                return Ok(Some(found));
+            }
             let last = &parts[parts.len() - 1];
             let object = self.kind_words(&parts[..parts.len() - 1]);
             let object_kind = if object.len() == 2 && self.record_ref(&object).is_some() {

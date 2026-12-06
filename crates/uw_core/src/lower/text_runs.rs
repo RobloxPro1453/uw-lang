@@ -154,7 +154,7 @@ impl Ctx<'_> {
     }
 
     /// The troop of element `whole` (an engine number known to be inside the run): `first + i` of its segment.
-    fn text_element_troop(&mut self, run: &TextRun, whole: Arg, span: Span) -> Result<Arg, Error> {
+    pub(super) fn text_element_troop(&mut self, run: &TextRun, whole: Arg, span: Span) -> Result<Arg, Error> {
         let troop = self.temp();
         if let [(first, _)] = run.segments.as_slice() {
             self.emit("store_add", vec![troop.clone(), whole, Arg::Name(run.troop(*first))], span)?;
@@ -197,7 +197,7 @@ impl Ctx<'_> {
     }
 
     /// Runs `body` with the troop of element `whole` (or the known troop), inside a bounds guard when needed.
-    fn with_text_element(
+    pub(super) fn with_text_element(
         &mut self,
         run: &TextRun,
         at: Result<Arg, Arg>,
@@ -217,7 +217,7 @@ impl Ctx<'_> {
     }
 
     /// Reads element `at` into a fresh string register (empty outside the run).
-    fn text_run_read(&mut self, run: &TextRun, at: Result<Arg, Arg>, span: Span) -> Result<Arg, Error> {
+    pub(super) fn text_run_read(&mut self, run: &TextRun, at: Result<Arg, Arg>, span: Span) -> Result<Arg, Error> {
         let reg = self.str_reg(span)?;
         let Arg::Name(name) = &reg else { unreachable!("str_reg gives a register") };
         // pinned while the guard and the troop's number are worked out

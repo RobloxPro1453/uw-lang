@@ -718,6 +718,8 @@ pub struct Ctx<'a> {
     text_fields: BTreeMap<(String, String), text_runs::TextRun>,
     /// Every hidden troop a text lives in (`uwtext_…`), so two texts never share one.
     text_records: BTreeSet<String>,
+    /// The `slots.lock` names of every class column (`uwclass_…`), declared like feature lists.
+    class_columns: BTreeSet<String>,
     /// Menus declared in the project (`menu NAME`) and their kit id (`mnu_uw_<feature>_<name>`).
     menus: BTreeMap<(String, String), String>,
     /// Menus and kit-menu options built so far.
@@ -888,6 +890,7 @@ impl<'a> Ctx<'a> {
             text_lists: BTreeMap::new(),
             text_fields: BTreeMap::new(),
             text_records: BTreeSet::new(),
+            class_columns: BTreeSet::new(),
             menus: BTreeMap::new(),
             own_menus: Vec::new(),
             menu_options: Vec::new(),
@@ -1171,6 +1174,7 @@ impl<'a> Ctx<'a> {
             .keys()
             .map(|(k, n)| (slot_space(k).to_owned(), n.clone()))
             .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{feature}_{name}"))))
+            .chain(self.class_columns.iter().map(|name| ("troop".to_owned(), name.clone())))
             .collect();
         let list_names: Vec<(String, String)> = declared_lists
             .iter()
@@ -1193,7 +1197,7 @@ impl<'a> Ctx<'a> {
             if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
                 appended.push((table.to_owned(), slot, name.to_owned()));
                 let text = self.text_records.contains(name)
-                    || (table == "troops" && name == LIST_STORE && !self.global_lists.is_empty());
+                    || (table == "troops" && name == LIST_STORE && !(self.global_lists.is_empty() && self.class_columns.is_empty()));
                 let record = self.new_records.iter().chain(&lowered.new_records).any(|r| r.table == table && r.id == name);
                 if !text && !record {
                     lowered.warnings.push(Error {

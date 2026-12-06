@@ -75,8 +75,8 @@ fn a_class_is_a_kind_for_parameters_and_other_files() {
 fn class_mistakes_are_explained() {
     let err = lower_err(&[("c", &format!("{CAMP}fn f() {{\n  let k = Camp(days = 2)\n}}\n"))]);
     assert!(err.contains("has no field 'days'") && err.contains("nights, owner"), "{err}");
-    let err = lower_err(&[("c", "class Note max 4 {\n  text_: text\n}\n")]);
-    assert!(err.contains("B2.3"), "{err}");
+    let err = lower_err(&[("c", "class Note max 4 {\n  t: text = 1\n}\n")]);
+    assert!(err.contains("a text field starts empty"), "{err}");
     let err = lower_err(&[("c", "class Bad max 0 {\n  n = 0\n}\n")]);
     assert!(err.contains("1 to 4096"), "{err}");
     let errors = uw_core::parse("c", "features/c.uw", "class NoMax {\n  n = 0\n}\n").expect_err("max needed");
@@ -164,4 +164,79 @@ fn pos_field_mistakes_are_explained() {
     assert!(err.contains("starts at (0, 0, 0)"), "{err}");
     let err = lower_err(&[("c", "class S max 2 {\n  home: pos\n  home__x = 0\n}\n")]);
     assert!(err.contains("pick another name"), "{err}");
+}
+
+// C3.3: text and list fields, and the reserved rows a class may grow into.
+
+const NOTE: &str = "class Note max 3 {\n  title: text\n  marks: list[2]\n}\n";
+
+#[test]
+fn a_text_field_is_a_hidden_troop_per_reserved_row() {
+    let lowered = lower_ok(&[("c", &format!("{NOTE}fn f() {{\n  let n = Note(title = \"Hi\")\n  n.title += \"!\"\n  let t = n.title\n}}\n"))]);
+    let lock = lowered.slot_lock.to_text();
+    // max 3 reserves 4 rows: one troop each
+    for row in 0..4 {
+        assert!(lock.contains(&format!("uwtext_c_4Note_title_{row} ")), "{lock}");
+    }
+    assert!(!lock.contains("uwtext_c_4Note_title_4 "), "{lock}");
+    let ops = script(&lowered, "_f");
+    let first = Arg::Name("trp_uwtext_c_4Note_title_0".into());
+    assert!(ops.iter().filter(|op| op.name == "store_add" && op.args[2] == first).count() >= 3, "constructor, write, read: {ops:?}");
+    // `none` (-1) is outside the run: a read is empty, a write skipped
+    assert!(ops.iter().any(|op| op.name == "is_between" && op.args[1] == Arg::Int(0) && op.args[2] == Arg::Int(4)), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "str_clear"), "{ops:?}");
+}
+
+#[test]
+fn a_list_field_takes_n_slots_per_row_and_is_empty_on_none() {
+    let lowered = lower_ok(&[("c", &format!("{NOTE}fn f(n: Note) {{\n  n.marks[1] = 5\n  let m = n.marks[1]\n}}\n"))]);
+    let ops = script(&lowered, "_f");
+    // row `n` starts at base + n * 2; on `none` the length stays 0 so the index guard fails
+    assert!(ops.iter().any(|op| op.name == "store_mul" && op.args[2] == Arg::Int(2)), "{ops:?}");
+    assert!(ops.iter().any(|op| op.name == "is_between" && op.args[2] == Arg::Int(3)), "row guard by max: {ops:?}");
+    assert!(ops.iter().any(|op| op.name == "assign" && op.args[1] == Arg::Int(2)), "{ops:?}");
+    let lock = lowered.slot_lock.to_text();
+    let base = lowered.slot_lock.get("troop", "uwclass_c_4Note_marks").expect("marks column");
+    let end = lowered.slot_lock.get("list_end_troop", "uwclass_c_4Note_marks").expect("marks end");
+    assert_eq!(end - base, 8, "4 reserved rows x 2 elements: {lock}");
+}
+
+#[test]
+fn a_list_of_objects_field_gives_objects_and_the_constructor_zeroes_lists() {
+    let lowered = lower_ok(&[(
+        "c",
+        "class Crew max 2 {\n  men: list[3] of troop\n}\nfn f(t: troop) {\n  let c = Crew()\n  c.men[0] = t\n  let first = c.men[0]\n  first.name = \"Ser\"\n}\n",
+    )]);
+    let ops = script(&lowered, "_f");
+    assert!(ops.iter().any(|op| op.name == "troop_set_slot" && op.args[2] == Arg::Int(0)), "zeroed: {ops:?}");
+}
+
+#[test]
+fn text_and_list_field_mistakes_are_explained() {
+    let err = lower_err(&[("c", &format!("{NOTE}fn f(n: Note) {{\n  n.marks = 2\n}}\n"))]);
+    assert!(err.contains("is a list"), "{err}");
+    let err = lower_err(&[("c", &format!("{NOTE}fn f(n: Note) {{\n  let x = n.marks\n}}\n"))]);
+    assert!(err.contains("is a list"), "{err}");
+    let err = lower_err(&[("c", &format!("{NOTE}fn f() {{\n  let n = Note(marks = 1)\n}}\n"))]);
+    assert!(err.contains("starts with every element 0"), "{err}");
+    let err = lower_err(&[("c", "class B max 2 {\n  rows: list[2] of list\n}\n")]);
+    assert!(err.contains("one level only"), "{err}");
+    let err = lower_err(&[("c", "class B max 2 {\n  rows: list\n}\n")]);
+    assert!(err.contains("needs its number of elements"), "{err}");
+}
+
+#[test]
+fn a_class_grows_inside_its_reserved_rows_and_past_them_is_e8() {
+    use uw_core::lower::{lower_locked, CoreData};
+    let first = lower_ok(&[("c", "class G max 5 {\n  n = 0\n}\n")]);
+    let lock = uw_core::slots::SlotLock::parse(&first.slot_lock.to_text()).expect("lock text");
+    let build = |source: &str| {
+        let files = common::parse_files(&[("c", source)]);
+        lower_locked(&files, &common::atlas(), &CoreData::builtin().unwrap(), &lock)
+    };
+    // 5 → 8: inside the 8 reserved rows, the same slots
+    let grown = build("class G max 8 {\n  n = 0\n}\n").expect("grows silently");
+    assert_eq!(grown.slot_lock, first.slot_lock);
+    let errors = build("class G max 9 {\n  n = 0\n}\n").expect_err("past the reserved rows");
+    assert!(errors.iter().any(|e| e.message.contains("E8") && e.message.contains("8 rows")), "{errors:?}");
 }

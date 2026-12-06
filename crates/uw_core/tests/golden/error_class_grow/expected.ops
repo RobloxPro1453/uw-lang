@@ -1,0 +1,2 @@
+ERRORS
+error_class_grow:2: E8: class Camp grew to max 6, past the 4 rows saved games already lay out for it (slots.lock); keep `max` at 4 or less, or give the bigger class a new name
