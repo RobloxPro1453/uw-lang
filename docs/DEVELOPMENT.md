@@ -61,3 +61,43 @@ The repository includes `.coderabbit.yaml` (V2 schema), keeping living project d
   git branch -D cr-audit-tmp
   ```
 - **Decision workflow:** verify every finding against project invariants (`AGENTS.md`, Python 2.7 compatibility in staging scripts); fix and continue ROADMAP on clean/normal findings, pause new ROADMAP features and re-verify (`--fresh --gate major`) when findings are dense (`≥ 4` major, `≥ 2` critical, or data-loss/Native memory issues), capped at 2 review-fix cycles per diff.
+
+## Roadmap format (`docs/ROADMAP.md`)
+
+Moved here from the roadmap on 2026-12-06. The roadmap keeps only open work; closed items go to
+`docs/arsiv/roadmap-2026-12-*.md` under the same `## <stop> — ` heading, and `assets/readme/make-progress.ps1`
+(`ilerleme.cmd`) counts their boxes towards that stop. Each stop heading is followed by
+`<!-- ilerleme: ağırlık=<n> kapsam=çekirdek|v1 -->`; only `- [ ]` / `- [x]` lines count, grouped by the
+`**X.N**` id, and a group counts as tested when its text names `Test:`, `tests/` or `golden`.
+
+
+- **Durak** = kendi başına değerli adım; harf sırası yukarıdaki sıradır; aynı anda **tek etkin durak** (⏵).
+- Durum: `[ ]` bekliyor · `[~]` sürüyor · `[x]` bitti (testli **ve** oyunda) · `[-]` bilerek bırakıldı (nedeni yanında).
+- Her durakta: **Amaç** · **Neden şimdi** · **Giriş koşulu** · **Tasarım kararları** (DIL_V1 / CATISMA U# / masa M#) ·
+  **Adımlar** (kimlik `C3.2`; dosya/crate + test) · **Oyun sınavı** · **Kayıt uyumu** · **Riskler** · **Bitti ölçüsü** ·
+  **Bilerek yapılmayan** · iş tahmini.
+- Yeni iş amacına hizmet ettiği en erken açık durağa adım olarak; uymuyorsa "Bekleyen havuz"a.
+- Tasarım donmuştur: durak içinde yeni dil yapısı gerekirse önce `DIL_V1.md`'ye meclisle (mimar + risk + kırmızı takım)
+  satır eklenir, sonra kod.
+
+
+#### Durak açılış taraması (her durağın ilk işi)
+
+1. Önceki durağın bulgularını oku; bu durağa düşenleri adım olarak ekle.
+2. Adımları güncel koda göre doğrula (`grep`, `uw coverage`, `uw view`); yapılmışı `[x]`, eksiği ekle.
+3. Durağın bağlı olduğu deney sonuçlarını (A6) oku; "sonuç şuysa şu seçenek" satırlarından seçileni adımın altına yaz.
+4. Sınavları kesinleştir (`SINAVLAR.md`); tuşlar oyunun kısayollarıyla çakışmasın.
+
+#### Durak sonu taraması (her durak bunsuz kapanmaz)
+
+1. **Oyun:** durağın sınavları + **gerileme seti** (`SINAVLAR.md` §8: 5 sınav + A0-1 Native belleği) + **S1 adımı**
+   (setin kaydı alınır → her sınava bir alan + liste elemanı + kayıt + `wait` eklenir → derlenir → eski kayıt yüklenir →
+   hepsi hâlâ geçer) tek deney turu sayfasında (`docs/CHECKUP.md`).
+2. **Kod:** `cargo build --workspace`, `cargo test --workspace`, `cargo clippy`; değişen her `lower/*.rs` baştan okunur
+   (ölü yol, sınava özel dal, kitten gelmeyen kelime); kapalı kelime listesi testi; "Rust'ta Native adı = 0" taraması;
+   "UW ataması Native aralığında = 0" testi; iki derleme bayt aynı.
+3. **Ölçü:** dört kapsam rakamı, `uw view`, sınav x/N — komut çıktısından, PROGRESS'e.
+4. **Kayıt:** derleme raporundaki kayıt etkisi bölümü okunur; `KAYIT KIRAR` satırı varsa nedeni PROGRESS'e.
+5. **Belge:** `DIL_V1.md` (yalnız meclis kararıyla), `UW_KILAVUZU.md`, CHANGELOG, KNOWLEDGE ([DENEY] sonuçları), HARITA, DEVIR.
+6. **Derlem kanıtı:** durağın yapılarıyla 17 moddan en az bir gerçek sistemin UW'de yazılabildiği gösterilir.
+7. Bulgular: küçük olan o an; büyük olan sonraki durağa adım; durak `[x]`.
