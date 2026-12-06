@@ -529,6 +529,12 @@ impl<'a> Parser<'a> {
         self.bump();
         let like = self.path()?;
         let like = like.parts.last().cloned().ok_or(())?;
+        let (body, close) = self.raw_braces()?;
+        Ok(Item::NewRecord { kind, id, like, body, span: join(start, close) })
+    }
+
+    /// The text between a `{` and its matching `}` as written (a record layout), and the `}`'s span.
+    fn raw_braces(&mut self) -> Result<(String, Span), ()> {
         let open = self.expect(Tok::LBrace, "'{'")?;
         let mut depth = 1usize;
         let close = loop {
@@ -549,7 +555,7 @@ impl<'a> Parser<'a> {
             }
         };
         let body = self.src.get(open.span.end..close.span.start).unwrap_or_default().to_owned();
-        Ok(Item::NewRecord { kind, id, like, body, span: join(start, close.span) })
+        Ok((body, close.span))
     }
 
     /// `talk|reply <from> -> <to> "Text" (when <cond>)? ({ … })?`
@@ -938,13 +944,59 @@ impl<'a> Parser<'a> {
     /// there); `override script.x when false` empties it; `override script.game_x(a) -> number { return … }`
     /// answers an engine hook: its body becomes a plain function `override__game_x` and the hook gives back
     /// what it returns.
+    ///
+    /// The same verb takes any Native entry by its path (ROADMAP E11): a menu (`menu.x`, its enter block), a menu
+    /// option (`menu.x.option`) and a dialog line (`dialog.state[n]`, K8) take a statement body the same way, an
+    /// option or a line also a quoted text and a `when`; any other path is a record (`troop.x { level 22 }`), whose
+    /// braces hold the kit's record layout as `new` writes it.
     fn override_item(&mut self) -> Result<Vec<Item>, ()> {
         let start = self.bump().span;
         let target = self.path()?;
+        let mut end = target.span;
+        let mut index = None;
+        if self.at(&Tok::LBracket) {
+            self.bump();
+            let t = self.bump().clone();
+            let Tok::Num(milli) = t.tok else {
+                self.error(t.span, "a dialog line is named by its place among its state's lines: `dialog.start[0]`");
+                return Err(());
+            };
+            if milli % 1000 != 0 || milli < 0 {
+                self.error(t.span, "a line's place is a whole number from 0: `dialog.start[0]`");
+                return Err(());
+            }
+            end = self.expect(Tok::RBracket, "']'")?.span;
+            index = Some((milli / 1000, t.span));
+        }
+        let kind = target.parts.first().map(|p| p.text.as_str()).unwrap_or_default();
+        if !matches!(kind, "script" | "menu" | "dialog") {
+            // a record: `override troop.x { <record layout> }`, as `new` writes it
+            if !self.at(&Tok::LBrace) {
+                let at = self.peek().span;
+                self.error(
+                    at,
+                    "a record override takes its fields in braces: `override troop.x { level 22 }` (a record is never turned off: saved games count records by place)",
+                );
+                return Err(());
+            }
+            let (body, close) = self.raw_braces()?;
+            return Ok(vec![Item::Override {
+                target,
+                index,
+                params: Vec::new(),
+                param_kinds: Vec::new(),
+                answer: None,
+                text: None,
+                when: None,
+                disable: false,
+                body: None,
+                record: Some(body),
+                span: join(start, close),
+            }]);
+        }
         let mut params = Vec::new();
         let mut param_kinds = Vec::new();
         let mut ret_kind = None;
-        let mut end = target.span;
         if self.at(&Tok::LParen) || (self.at(&Tok::Minus) && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt))) {
             let sig = if self.at(&Tok::LParen) {
                 self.fn_signature()?
@@ -966,11 +1018,23 @@ impl<'a> Parser<'a> {
             ret_kind = sig.3;
             end = sig.5;
         }
+        let mut text = None;
+        if matches!(self.peek().tok, Tok::Str { .. }) {
+            let written = self.expr()?;
+            end = written.span();
+            text = Some(written);
+        }
         let mut disable = false;
-        if self.at_word("when") && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Word(w)) if w == "false") {
+        let mut when = None;
+        if self.at_word("when") {
             self.bump();
-            end = self.bump().span;
-            disable = true;
+            let cond = self.expr()?;
+            end = cond.span();
+            if matches!(cond, Expr::Bool { value: false, .. }) {
+                disable = true;
+            } else {
+                when = Some(cond);
+            }
         }
         let body = if self.at(&Tok::LBrace) { Some(self.block()?) } else { None };
         if let Some(last) = body.as_ref().and_then(|b| b.last()) {
@@ -981,12 +1045,24 @@ impl<'a> Parser<'a> {
             self.error(span, "`override … when false` turns the entry off: it takes no body");
             return Err(());
         }
-        if !disable && body.is_none() {
+        if !disable && body.is_none() && text.is_none() && when.is_none() {
             self.error(span, "an override needs a body `{ … }` (or `when false` to turn the entry off)");
             return Err(());
         }
         let Some(kind) = ret_kind else {
-            return Ok(vec![Item::Override { target, params, param_kinds, answer: None, disable, body, span }]);
+            return Ok(vec![Item::Override {
+                target,
+                index,
+                params,
+                param_kinds,
+                answer: None,
+                text,
+                when,
+                disable,
+                body,
+                record: None,
+                span,
+            }]);
         };
         // the answer's body is a plain function (its `return`s and paths are the function's), the hook calls it
         let last = target.parts.last().map(|p| p.text.clone()).unwrap_or_default();
@@ -1003,7 +1079,22 @@ impl<'a> Parser<'a> {
             body: body.unwrap_or_default(),
             span,
         };
-        Ok(vec![func, Item::Override { target, params, param_kinds, answer: Some(name), disable, body: None, span }])
+        Ok(vec![
+            func,
+            Item::Override {
+                target,
+                index,
+                params,
+                param_kinds,
+                answer: Some(name),
+                text,
+                when,
+                disable,
+                body: None,
+                record: None,
+                span,
+            },
+        ])
     }
 
     fn fn_item(&mut self, inline: bool) -> Result<Item, ()> {

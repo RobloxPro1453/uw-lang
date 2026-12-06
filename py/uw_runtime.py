@@ -220,6 +220,33 @@ def insert_before_state(lst, state, entries):
     return insert_before(lst, at, entries)
 
 
+def _line_index(lst, state, n):
+    """Index of the `n`-th (from 0) line of dialog state `state`, in list order. Dialog lines have no name
+    (field 0 is the speaker), so a line is named by its state (field 1) and its place among that state's lines."""
+    hits = [i for i, entry in enumerate(lst) if entry[1] == state]
+    if not hits:
+        raise UwRuntimeError("no dialog line in state %r" % (state,))
+    if not 0 <= n < len(hits):
+        raise UwRuntimeError("dialog state %r has %d lines; there is no line %d" % (state, len(hits), n))
+    return hits[n]
+
+
+def line_ops(lst, state, n, path, ops, how):
+    """The operation block at `path` of a dialog line replaced (`how` "replace") or `ops` put in front of
+    ("prepend") / after ("append") it. Call it before lines are inserted for the same state (the build does):
+    the place counts the lines in the list as it is."""
+    i = _line_index(lst, state, n)
+    entry = copy.deepcopy(lst[i])
+    return _with(lst, i, _set_in(entry, _path(path), lambda old: _block(old, ops, how)))
+
+
+def line_text(lst, state, n, path, text):
+    """The text field at `path` of a dialog line set to `text`."""
+    i = _line_index(lst, state, n)
+    entry = copy.deepcopy(lst[i])
+    return _with(lst, i, _set_in(entry, _path(path), lambda _old: text))
+
+
 # Menu text and options.
 # Menu layout module_game_menus.py:20-32: field 2 text, field 5 option list; an option is
 # (id, condition block, text, consequence block[, door text]). Option ids are written without the

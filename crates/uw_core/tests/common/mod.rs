@@ -114,7 +114,11 @@ pub fn atlas() -> Atlas {
     }},
     "menus": {{
       "module": "module_game_menus.py", "var": "menus", "id_file": null, "id_prefix": "mnu", "ref_tag": "mnu",
-      "entries": [{{"index": 0, "name": "start_game_0", "id": "mnu_start_game_0", "dup": null, "line": null, "value": "mnu_start_game_0"}}, {{"index": 1, "name": "start_phase_2", "id": "mnu_start_phase_2", "dup": null, "line": null, "value": "mnu_start_phase_2"}}]
+      "entries": [{{"index": 0, "name": "start_game_0", "id": "mnu_start_game_0", "dup": null, "line": null, "value": "mnu_start_game_0"}}, {{"index": 1, "name": "start_phase_2", "id": "mnu_start_phase_2", "dup": null, "line": null, "value": "mnu_start_phase_2"}}, {{"index": 2, "name": "camp", "id": "menu_camp", "dup": null, "line": null, "value": ["camp", 4096, "You set up camp.", "none", {{"list": []}}, {{"list": [["camp_action", {{"list": []}}, "Take an action.", {{"list": []}}], ["camp_wait_here", {{"list": []}}, "Wait here for some time.", {{"list": []}}]]}}]}}]
+    }},
+    "dialogs": {{
+      "module": "module_dialogs.py", "var": "dialogs", "id_file": null, "id_prefix": "dlga", "ref_tag": null,
+      "entries": [{{"index": 0, "name": null, "id": "dlga_start:close_window", "dup": null, "line": null, "value": {{"list": [4095, "start", {{"list": []}}, "Hello.", "close_window", {{"list": []}}]}}}}, {{"index": 1, "name": null, "id": "dlga_start:member_chat", "dup": null, "line": null, "value": {{"list": [4095, "start", {{"list": []}}, "Yes?", "member_chat", {{"list": []}}]}}}}, {{"index": 2, "name": null, "id": "dlga_member_chat:close_window", "dup": null, "line": null, "value": {{"list": [69631, "member_chat", {{"list": []}}, "Never mind.", "close_window", {{"list": []}}]}}}}]
     }},
     "meshes": {{
       "module": "module_meshes.py", "var": "meshes", "id_file": null, "id_prefix": "mesh", "ref_tag": "mesh",

@@ -832,6 +832,8 @@ pub struct Ctx<'a> {
     native_replaced: Vec<(String, Vec<Op>)>,
     /// The `before` part of `override script.x { …; native(); … }` wraps, put in front of Native's body.
     native_prepends: Vec<(String, Vec<Op>)>,
+    /// `override menu.x …`, `override dialog.s[n] …`, `override troop.x { … }`: edits of other Native entries.
+    native_edits: Vec<crate::NativeEdit>,
     /// The file and line that owns each replaced script (one owner per script, M3 K6).
     override_owners: BTreeMap<String, (String, u32)>,
     /// String registers handed out so far for text values (rotates over the compiler's own `s60..s67`).
@@ -990,6 +992,7 @@ impl<'a> Ctx<'a> {
             hook_scripts: Vec::new(),
             native_replaced: Vec::new(),
             native_prepends: Vec::new(),
+            native_edits: Vec::new(),
             override_owners: BTreeMap::new(),
             next_str: 0,
             str_pins: Vec::new(),
@@ -1326,6 +1329,7 @@ impl<'a> Ctx<'a> {
         lowered
             .overrides
             .extend(self.native_replaced.drain(..).map(|(script, ops)| ("scripts".to_owned(), script, Some(ops))));
+        lowered.native_edits = std::mem::take(&mut self.native_edits);
         lowered.scripts.append(&mut self.hook_scripts);
         lowered
     }

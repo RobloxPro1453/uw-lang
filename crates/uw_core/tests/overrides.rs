@@ -92,8 +92,10 @@ fn wrong_uses_say_what_to_write() {
     assert!(err.contains("plain script"), "{err}");
     let err = lower_err(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 1\n}\n")]);
     assert!(err.contains("reg0"), "{err}");
-    let err = lower_err(&[("m", "override menu.camp when false\n")]);
-    assert!(err.contains("only `override script.<name>`"), "{err}");
+    let err = lower_err(&[("m", "override quest.x.y { a 1 }\n")]);
+    assert!(err.contains("is not a kind of record") || err.contains("named `<kind>.<name>`"), "{err}");
+    let err = lower_err(&[("m", "override menu.camp.camp_action.x when false\n")]);
+    assert!(err.contains("write `menu.<menu>`"), "{err}");
     let err = lower_err(&[("m", "override script.give_center_to_lord {\n  native()\n  native()\n}\n")]);
     assert!(err.contains("once"), "{err}");
 }
@@ -146,4 +148,134 @@ override script.game_character_screen_requested {
     let lowered = lower_ok(&[("m", "override script.game_character_screen_requested when false
 ")]);
     assert!(lowered.scripts.iter().any(|(s, ops)| s == "game_character_screen_requested" && ops.is_empty()));
+}
+
+// ROADMAP E11: the same verb on menus, menu options, dialog lines and records.
+
+use uw_core::{BlockEdit, EditAt, EditChange, NativeEdit};
+
+fn edits_at<'a>(lowered: &'a uw_core::Lowered, at: &EditAt) -> Vec<&'a NativeEdit> {
+    lowered.native_edits.iter().filter(|e| &e.at == at).collect()
+}
+
+fn menu(name: &str) -> EditAt {
+    EditAt::Entry { table: "menus".into(), name: name.into() }
+}
+
+fn ops_at<'a>(edits: &[&'a NativeEdit], want: &[usize], want_how: BlockEdit) -> &'a [Op] {
+    edits
+        .iter()
+        .find_map(|e| match &e.change {
+            EditChange::Ops { path, how, ops } if path == want && *how == want_how => Some(ops.as_slice()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no {want_how:?} at {want:?}: {edits:?}"))
+}
+
+#[test]
+fn a_menu_override_replaces_its_enter_block_and_text() {
+    let lowered = lower_ok(&[("m", "var seen = 0\noverride menu.camp \"A quiet camp.\" {\n  seen += 1\n}\n")]);
+    let edits = edits_at(&lowered, &menu("camp"));
+    assert!(edits.iter().any(|e| e.change == EditChange::Text { path: vec![2], text: "A quiet camp.".into() }), "{edits:?}");
+    let enter = ops_at(&edits, &[4], BlockEdit::Replace);
+    assert!(names(enter).contains(&"val_add"), "{:?}", names(enter));
+    assert_eq!(edits[0].origin, "m:2");
+}
+
+#[test]
+fn a_menu_wrap_keeps_natives_enter_block() {
+    let lowered = lower_ok(&[("m", "var a = 0\noverride menu.camp {\n  a += 1\n  native()\n  a += 2\n}\n")]);
+    let edits = edits_at(&lowered, &menu("camp"));
+    let before = ops_at(&edits, &[4], BlockEdit::Prepend);
+    let after = ops_at(&edits, &[4], BlockEdit::Append);
+    assert_eq!((before[0].name.as_str(), after[0].name.as_str()), ("try_begin", "try_begin"));
+    assert!(!edits.iter().any(|e| matches!(e.change, EditChange::Ops { how: BlockEdit::Replace, .. })), "{edits:?}");
+}
+
+#[test]
+fn when_false_empties_a_menus_enter_block() {
+    let lowered = lower_ok(&[("m", "override menu.camp when false\n")]);
+    assert!(ops_at(&edits_at(&lowered, &menu("camp")), &[4], BlockEdit::Replace).is_empty());
+}
+
+#[test]
+fn an_option_override_changes_text_condition_and_consequence_at_its_place() {
+    let lowered = lower_ok(&[(
+        "m",
+        "var n = 0\noverride menu.camp.camp_wait_here \"Rest a while.\" when n > 2 {\n  n = 0\n}\n",
+    )]);
+    let edits = edits_at(&lowered, &menu("camp"));
+    // camp_wait_here is the 2nd option of the kit's camp menu: field 5, place 1
+    assert!(edits.iter().any(|e| e.change == EditChange::Text { path: vec![5, 1, 2], text: "Rest a while.".into() }), "{edits:?}");
+    let condition = ops_at(&edits, &[5, 1, 1], BlockEdit::Replace);
+    assert!(names(condition).contains(&"gt"), "{:?}", names(condition));
+    let consequence = ops_at(&edits, &[5, 1, 3], BlockEdit::Replace);
+    assert!(names(consequence).contains(&"assign"), "{:?}", names(consequence));
+}
+
+#[test]
+fn when_false_hides_an_option() {
+    let lowered = lower_ok(&[("m", "override menu.camp.camp_action when false\n")]);
+    let edits = edits_at(&lowered, &menu("camp"));
+    let condition = ops_at(&edits, &[5, 0, 1], BlockEdit::Replace);
+    assert_eq!(condition.len(), 1, "{condition:?}");
+    assert_eq!((condition[0].name.as_str(), &condition[0].args), ("eq", &vec![Arg::Int(1), Arg::Int(0)]));
+    assert_eq!(edits.len(), 1, "only the condition changes: {edits:?}");
+}
+
+#[test]
+fn a_dialog_line_is_named_by_its_state_and_place() {
+    let lowered = lower_ok(&[("m", "var talks = 0\noverride dialog.start[1] \"What now?\" {\n  native()\n  talks += 1\n}\n")]);
+    let at = EditAt::Line { state: "start".into(), n: 1 };
+    let edits = edits_at(&lowered, &at);
+    assert!(edits.iter().any(|e| e.change == EditChange::Text { path: vec![3], text: "What now?".into() }), "{edits:?}");
+    let after = ops_at(&edits, &[5], BlockEdit::Append);
+    assert!(names(after).contains(&"val_add"), "{:?}", names(after));
+}
+
+#[test]
+fn when_false_hides_a_dialog_line() {
+    let lowered = lower_ok(&[("m", "override dialog.member_chat[0] when false\n")]);
+    let edits = edits_at(&lowered, &EditAt::Line { state: "member_chat".into(), n: 0 });
+    assert_eq!(names(ops_at(&edits, &[2], BlockEdit::Replace)), vec!["eq"]);
+}
+
+#[test]
+fn a_record_override_keeps_its_layout_for_the_record_layer() {
+    let lowered = lower_ok(&[("m", "override troop.player { level 5 }\n")]);
+    let edits = edits_at(&lowered, &EditAt::Entry { table: "troops".into(), name: "player".into() });
+    assert_eq!(edits.len(), 1);
+    let EditChange::Record { kind, body } = &edits[0].change else { panic!("{edits:?}") };
+    assert_eq!((kind.as_str(), body.trim()), ("troop", "level 5"));
+}
+
+#[test]
+fn names_the_kit_does_not_have_are_errors_with_a_suggestion() {
+    let message = lower_err(&[("m", "override menu.cmap when false\n")]);
+    assert!(message.contains("no menu 'cmap'") && message.contains("menu.camp"), "{message}");
+    let message = lower_err(&[("m", "override menu.camp.camp_wait \"x\"\n")]);
+    assert!(message.contains("no option 'camp_wait'") && message.contains("menu.camp.camp_wait_here"), "{message}");
+    let message = lower_err(&[("m", "override dialog.strat[0] when false\n")]);
+    assert!(message.contains("no dialog line in state 'strat'") && message.contains("dialog.start[0]"), "{message}");
+    let message = lower_err(&[("m", "override dialog.start[2] when false\n")]);
+    assert!(message.contains("has 2 Native line(s)"), "{message}");
+    let message = lower_err(&[("m", "override dialog.start when false\n")]);
+    assert!(message.contains("say which"), "{message}");
+    let message = lower_err(&[("m", "override troop.nobody { level 5 }\n")]);
+    assert!(message.contains("no troop 'nobody'"), "{message}");
+    let message = lower_err(&[("m", "var x = 0\noverride menu.camp when x > 0 {\n  x = 1\n}\n")]);
+    assert!(message.contains("a menu has no condition"), "{message}");
+    let message = lower_err(&[("m", "override script.give_center_to_lord \"x\"\n")]);
+    assert!(message.contains("a script override takes a body"), "{message}");
+}
+
+#[test]
+fn an_entry_has_one_owner_but_wraps_add() {
+    let message = lower_err(&[("a", "override menu.camp.camp_action when false\n"), ("b", "override menu.camp.camp_action \"x\"\n")]);
+    assert!(message.contains("already overridden"), "{message}");
+    let lowered = lower_ok(&[
+        ("a", "override menu.camp.camp_action when false\n"),
+        ("b", "var k = 0\noverride menu.camp.camp_action {\n  native()\n  k = 1\n}\n"),
+    ]);
+    assert_eq!(edits_at(&lowered, &menu("camp")).len(), 2);
 }

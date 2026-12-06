@@ -16,7 +16,7 @@ use uw_atlas::Atlas;
 use uw_check::{Action, Checked, NewTrigger, Patch, Value};
 use uw_core::lower::{lower_with, time, CoreData, LowerOptions};
 use uw_core::slots::SlotLock;
-use uw_core::{Arg, Lowered, MissionTarget, TriggerWhen};
+use uw_core::{Arg, BlockEdit, EditAt, EditChange, Lowered, MissionTarget, TriggerWhen};
 
 use crate::build;
 
@@ -843,6 +843,56 @@ pub fn to_patches_with(
     for (_, script, body) in &lowered.overrides {
         let body = body.as_deref().unwrap_or_default();
         patches.push(patch("module_scripts", "scripts", script, vec![1], Action::ReplaceBody, ops(atlas, body)));
+    }
+    // `override menu.x …` / `menu.x.option` / `dialog.state[n]` / `<kind>.<name> { … }` (ROADMAP E11): what is
+    // replaced first, then the wraps, so a wrap lands on the block that is kept. They come before the lines and
+    // options the build adds, so a dialog line's place counts Native's lines only.
+    let replaces = |edit: &&uw_core::NativeEdit| !matches!(edit.change, EditChange::Ops { how: BlockEdit::Prepend | BlockEdit::Append, .. });
+    let ordered = lowered.native_edits.iter().filter(replaces).chain(lowered.native_edits.iter().filter(|e| !replaces(e)));
+    for edit in ordered {
+        let mut made = match (&edit.at, &edit.change) {
+            (EditAt::Entry { table, name }, EditChange::Ops { path, how, ops: body }) if table == "menus" => {
+                let action = match how {
+                    BlockEdit::Replace => Action::ReplaceBody,
+                    BlockEdit::Prepend => Action::Prepend,
+                    BlockEdit::Append => Action::Append,
+                };
+                patch("module_game_menus", "game_menus", name, path.clone(), action, ops(atlas, body))
+            }
+            (EditAt::Entry { table, name }, EditChange::Text { path, text }) if table == "menus" => {
+                patch("module_game_menus", "game_menus", name, path.clone(), Action::ReplaceText(text.clone()), Vec::new())
+            }
+            (EditAt::Line { state, n }, EditChange::Ops { path, how, ops: body }) => {
+                let how = match how {
+                    BlockEdit::Replace => "replace",
+                    BlockEdit::Prepend => "prepend",
+                    BlockEdit::Append => "append",
+                };
+                let action = Action::LineOps { state: state.clone(), n: *n, how: how.into() };
+                patch("module_dialogs", "dialogs", state, path.clone(), action, ops(atlas, body))
+            }
+            (EditAt::Line { state, n }, EditChange::Text { path, text }) => {
+                let action = Action::LineText { state: state.clone(), n: *n, text: text.clone() };
+                patch("module_dialogs", "dialogs", state, path.clone(), action, Vec::new())
+            }
+            (EditAt::Entry { name, .. }, EditChange::Record { kind, body }) => {
+                // the record layer copies the Native record with the written fields changed, as for `new`
+                let text = format!("override {kind} {name} {{{body}}}\n");
+                let file = uw_diag::SourceFile::new(edit.origin.clone(), text.clone());
+                let tree = uw_syntax::parse(&text).map_err(|diag| diag.render(&file))?;
+                let sources = [uw_check::Source { file, tree }];
+                let checked = uw_check::check_with_schemas(atlas, &sources, name, schemas).map_err(|errors| {
+                    errors.iter().map(|e| e.diag.render(&sources[0].file)).collect::<Vec<_>>().join("\n")
+                })?;
+                let Some(found) = checked.patches.into_iter().find(|p| matches!(p.action, Action::ReplaceRecord { .. })) else {
+                    return Err(format!("{}: `override {kind}.{name}` made no record", edit.origin));
+                };
+                found
+            }
+            (at, change) => return Err(format!("{}: `override` cannot make {change:?} at {at:?} yet", edit.origin)),
+        };
+        made.origin = edit.origin.clone();
+        patches.push(made);
     }
     // after a replacement, so listeners and wraps land on the body that is kept
     for (script, body) in &lowered.script_prepends {
@@ -1705,5 +1755,64 @@ fn f() {
         assert!(lock.get("party", "mill").is_none());
         assert_eq!(lock.get("party", "safe_party"), Some(540));
         assert_eq!(lock.get("troop", "uwlist_calc_keys"), Some(173));
+    }
+
+    /// A small atlas with whole records: a menu with its options, three dialog lines and a troop (ROADMAP E11).
+    fn edit_atlas() -> Atlas {
+        let text = r#"{
+          "schema": 1, "kit_hash": "edit",
+          "ops": [{"name":"eq","code":31,"line":null,"signature":"","lhs":false,"can_fail":true,"global_lhs":false}],
+          "hooks": ["game_start"], "ranges": [], "constants": [],
+          "tables": {
+            "troops": {"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
+              "entries": [{"index":0,"name":"swadian_crossbowman","id":"trp_swadian_crossbowman","dup":null,"line":1,
+                "value":{"list":["swadian_crossbowman","Swadian Crossbowman","Swadian Crossbowmen",1041,0,0,15,{"list":[]},107374184469,153,0,"face_a","face_b"]}}]},
+            "menus": {"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+              "entries": [{"index":0,"name":"camp","id":"menu_camp","dup":null,"line":1,
+                "value":["camp",4096,"You set up camp.","none",{"list":[]},{"list":[
+                  ["camp_action",{"list":[]},"Take an action.",{"list":[]}],
+                  ["camp_wait_here",{"list":[]},"Wait here for some time.",{"list":[]}]]}]}]},
+            "dialogs": {"module":"module_dialogs","var":"dialogs","id_file":null,"id_prefix":"dlga_","ref_tag":null,
+              "entries": [
+                {"index":0,"name":null,"id":"dlga_start:close_window","dup":null,"line":1,"value":{"list":[4095,"start",{"list":[]},"Hello.","close_window",{"list":[]}]}},
+                {"index":1,"name":null,"id":"dlga_start:member_chat","dup":null,"line":2,"value":{"list":[4095,"start",{"list":[]},"Yes?","member_chat",{"list":[]}]}}]}
+          }
+        }"#;
+        Atlas::from_str(text).expect("the edit atlas loads")
+    }
+
+    /// ROADMAP E11: `override` of a menu, an option, a dialog line and a record becomes patches on the right field of
+    /// the right entry, and the Python wrapper names that place.
+    #[test]
+    fn overrides_of_menus_options_lines_and_records_patch_the_named_field() {
+        let dir = project(&[(
+            "main.uw",
+            "override menu.camp \"A quiet camp.\" {\n  native()\n}\n\
+             override menu.camp.camp_wait_here when false\n\
+             override dialog.start[1] \"What now?\"\n\
+             override troop.swadian_crossbowman { level 22 }\n",
+        )]);
+        let atlas = edit_atlas();
+        let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let _ = fs::remove_dir_all(&dir);
+        let schema = uw_decomp::records::Schema::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/records/troops.toml"))
+            .expect("the troops schema loads");
+        let checked = to_patches_with("t", &lowered, &atlas, &[schema]).unwrap();
+        let of = |module: &str| -> String {
+            let patches: Vec<&Patch> = checked.patches.iter().filter(|p| p.module == module).collect();
+            uw_emit::section(module, &patches, false)
+        };
+        let menus = of("module_game_menus");
+        assert!(menus.contains("game_menus = _uw.set_text(game_menus, \"camp\", 2, \"A quiet camp.\")"), "{menus}");
+        // camp_wait_here is the kit's 2nd option: its condition block (field 1) becomes (eq, 1, 0)
+        assert!(menus.contains("game_menus = _uw.replace_body(game_menus, \"camp\", (5, 1, 1,), ["), "{menus}");
+        assert!(menus.contains("(eq, 1, 0)"), "{menus}");
+        let dialogs = of("module_dialogs");
+        assert!(dialogs.contains("dialogs = _uw.line_text(dialogs, \"start\", 1, 3, \"What now?\")"), "{dialogs}");
+        let troops = of("module_troops");
+        assert!(troops.contains("troops = _uw.replace_entry(troops, \"swadian_crossbowman\", [\"swadian_crossbowman\""), "{troops}");
+        // level 22 is packed into the attributes field (level << 32 | agility 8 << 8 | strength 21), the rest kept
+        assert!(troops.contains(&format!(", [], {}, 153,", (22u64 << 32) | (8 << 8) | 21)), "{troops}");
+        assert!(troops.contains("# main:6"), "the patch names its source line: {troops}");
     }
 }

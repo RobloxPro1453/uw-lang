@@ -111,6 +111,13 @@ pub enum Action {
     /// same schema path as [`Action::NewRecord`]). The entry keeps its place in the list, so nothing
     /// that points at it by number shifts.
     ReplaceRecord { value: String },
+    /// The operation block at `path` of the `n`-th (from 0) Native dialog line of `state` replaced, or the
+    /// patch's `ops` put in front of / after it (`override dialog.<state>[n] …`, K8). Dialog lines have no name, so
+    /// a line is found by its state and its place among that state's lines. `how` is `replace`, `prepend` or
+    /// `append`.
+    LineOps { state: String, n: usize, how: String },
+    /// The text field at `path` of that dialog line set.
+    LineText { state: String, n: usize, text: String },
     /// New dialog lines (`dialog <troop> <name> { … }`, T-102): whole records of the
     /// `module_dialogs.py` `dialogs` list, put in front of Native's lines for `state` so the mod's
     /// line is the first one scanned there.

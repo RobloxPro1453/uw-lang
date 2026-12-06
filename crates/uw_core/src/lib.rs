@@ -147,6 +147,46 @@ pub struct DialogLine {
     pub origin: String,
 }
 
+/// One change `override` makes to a Native entry (ROADMAP E11): where, what, and the source line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NativeEdit {
+    pub at: EditAt,
+    pub change: EditChange,
+    /// `features/x.uw:12`.
+    pub origin: String,
+}
+
+/// The Native entry an [`NativeEdit`] changes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EditAt {
+    /// A named entry of a kit table (`menus` `camp`): `table` is the atlas table, `name` the entry's bare name
+    /// (`name#n` when the kit repeats it).
+    Entry { table: String, name: String },
+    /// The `n`-th (from 0) Native line of dialog state `state`, in the kit's order (K8 `dialog.<state>[n]`).
+    Line { state: String, n: usize },
+}
+
+/// What an [`NativeEdit`] does. `path` is the field index from the entry down (a menu's enter block is `[4]`, the
+/// consequence of its 3rd option `[5, 2, 3]`, a dialog line's condition `[2]`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum EditChange {
+    /// The operation block at `path` replaced, or `ops` put in front of / after it (`native()` wrap).
+    Ops { path: Vec<usize>, how: BlockEdit, ops: Vec<Op> },
+    /// The text field at `path` set.
+    Text { path: Vec<usize>, text: String },
+    /// A whole record replaced in place: `body` is the record layout as written (kit-meta/records), checked and
+    /// copied from the Native record by the record layer, like a `new` record. `kind` is the written kind.
+    Record { kind: String, body: String },
+}
+
+/// How an operation block is changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockEdit {
+    Replace,
+    Prepend,
+    Append,
+}
+
 /// A new record (`new troop x like y { … }`), checked and copied by the record layer (`uw_check`, kit-meta/records).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewRecord {
@@ -193,6 +233,9 @@ pub struct Lowered {
     pub presentations: Vec<Presentation>,
     /// Native entries replaced or disabled in place, as (table, id, new ops or None to empty it).
     pub overrides: Vec<(String, String, Option<Vec<Op>>)>,
+    /// Native menus, menu options, dialog lines and records changed by `override` (ROADMAP E11), in source order:
+    /// each a field of one entry set, replaced or wrapped. The same few edits serve every table.
+    pub native_edits: Vec<NativeEdit>,
     /// The slot lock after this build: the one given in plus every new field (write it back).
     pub slot_lock: slots::SlotLock,
     /// Every record the build appends to a kit table, as (table, id without its tag), in `slots.lock` order
