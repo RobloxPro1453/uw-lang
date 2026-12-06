@@ -46,6 +46,7 @@
 | `docs/bilgi/README.md` | Bilgi tabanı kuralları (kanıt etiketleri) |
 | `docs/bilgi/otomatik-oyun-testi.md` | Oyunu yapay zekânın kendisi denemesi: dış araçlar, hat önerisi, ilk deney |
 | `docs/bilgi/baslangic-akisi.md` | Yeni oyunun başlangıç sırası ve nereden kesilir |
+| `docs/bilgi/motor-siniri-yollari.md` | "Motor sınırı" denen her iddia, dolambaçlı yolları ve oyun deneyleri (karakter yaratmasız başlangıç dahil) |
 | `docs/bilgi/diyaloglar-ve-ceviri.md` | Diyalog satır kimlikleri, resmî çeviri dosyaları |
 | `docs/bilgi/harita.md` | Dünya haritası (`map.txt`) biçimi |
 | `docs/bilgi/sira-baglari.md` | Native kayıtlarının sıra bağları (hangi tablo sıraya bağlı) |
