@@ -109,3 +109,8 @@ Sıradaki: S3 meclisi, Free Company 3. tur, A0-1 oyun sınavı.
 Yaptım: C3.3 kısmi (class pos alanı) + CodeRabbit borcu 2 major 2 minor + 1 minor düzeltildi; 842 test geçti, tek kırmızı sahibinin kirli examples dosyaları
 Maliyet: 5s %11, haftalık %38->%40, $0 · commit: 0 · Değdi: evet
 Sıradaki: C3.3 liste alanı, B2.3 kalıcı metin, A2 başlangıç akışı
+
+## 2026-12-06 14:35 · kota 5s %33 / hafta %54
+Yaptım: on game.<hook> tüm motor kancaları (49 kit + 6 motor), dinleyici when hatası düzeltildi, hook_probe deneme modu
+Maliyet: 5s ~%11 (22→33), $0 · commit: 0 · Değdi: evet
+Sıradaki: C kancası oyun sonucu → A2.2; E10 override script.game_X

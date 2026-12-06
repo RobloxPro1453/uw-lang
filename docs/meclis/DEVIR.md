@@ -1,4 +1,10 @@
-# Devir (`2026-12-06` gece: yeni oturum buradan başlar)
+# Devir (`2026-12-06` öğlen: yeni oturum buradan başlar)
+
+## EN SON (2026-12-06 öğlen, otonom çevrim)
+- `fb59b60`: `on game.<hook>` artık her motor kancasında (49 kit + motorun 6 ek kancası `kit-meta/engine_hooks.toml`); her dinleyici kendi `try` bloğunda (eski hata: tutmayan `when` sonraki dinleyicileri atlıyordu). Test 886 geçti.
+- **Sahibinin denemesi bekleniyor:** CHECKUP "Motorun gizli kancaları" (`examples/hook_probe`, C tuşu). C kancası çağrılıyorsa A2.2 deneyi: kancada `change_screen_map`/kendi ekranımız → karakter yaratmasız başlangıç.
+- Bilinen küçük not: kit, bağlı parametreli dinleyicide "store_script_param_1 is used more than once" uyarısı veriyor (Native de 1. parametreyi okuyor; zararsız).
+- Sıradaki: E10 kalanı (`override script.game_X -> T`, `s0` saklama), C3.2k, B2.3k, C3.3k, D1k–D4k.
 
 ## OYUNDAN YENİ KANIT (2026-12-06, sahibinin log_probe denemesi, CHECKUP)
 - **log_probe:** `rgl_log.txt`'de beklenen iki `SCRIPT ERROR` satırı YOK (sahibi Praven tüccar görevine kadar oynadı). Kök neden araştırılacak: deneme kodu hiç koştu mu, motor bu hataları başka yere mi yazıyor; `uw log` buna göre düzelecek (A1.3/A1.4).

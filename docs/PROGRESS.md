@@ -21,6 +21,12 @@ Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıc
 Ne yapıldı (commit kısa kimliği). Ne bulundu. Doğrulama: "testler 42/42" gibi komut çıktısından. Sıradaki: ...
 -->
 
+## 2026-12-06 · `on game.<hook>` bütün motor kancaları + dinleyici koşulu hatası (Claude, otonom çevrim)
+Yeni derleyici yalnız `on game.start`'ı tanıyordu; artık 49 kit kancasının hepsi (`hooks.toml`) ve motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, adlar `rgl_log.txt`'den, ör. `game.character_screen_requested`) yazılabiliyor. Dile eklenen kelime yok: kanca adları veriden.
+Bulunan hata: `on game.start when …` / `on menu.X.enter when …` tutmayınca sonraki dinleyiciler sessizce atlanıyordu → her dinleyici kendi `try` bloğunda.
+Doğrulama: `cargo test --workspace` 886 geçti 0 hata (+7 `game_hooks.rs`); `examples/hook_probe` kitle derlendi, `scripts.txt`'de `game_character_screen_requested` var. Oyun denemesi CHECKUP'ta (C tuşu).
+Sıradaki: oyun sonucu gelince C kancasıyla karakter yaratmasız başlangıç deneyi (A2.2); E10 kalanı `override script.game_X -> T`.
+
 ## 2026-12-06 gece · alt ajan turu: B2.3, C3.3, C1.2k–C1.5, D1–D4 kısmi, A2.1 (Claude + 5 alt ajan)
 Metin listeleri ve nesne başına metin (B2.3), `class` text/list/pos alanları + büyüme E8 (C3.3), modül yolu adları + `[modules]` kilidi + `uw rename module` + `std/` (C1), `wait`/`start`/flow temeli (D1–D4 kısmi), A2.1 araştırması (yaratma bitti koşulu kitte/modlarda yok, 6 oyun deneyi).
 Doğrulama: `cargo test --workspace --no-fail-fast` 878 geçti; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları. CodeRabbit: 4 dal + birleşik inceleme; kalan ertelenenler CHECKUP'ta.

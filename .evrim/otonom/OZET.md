@@ -1,26 +1,25 @@
 # Özet (sahibi için, sade)
 
-## Şu an (2026-12-06 gece, tek otonom çevrim)
-Dil ilerliyor: bir `class` artık bir **konum** tutabiliyor (`home: pos`). Geride kalan kod incelemesi borcu da kapandı,
-bulunan 4 hata düzeltildi. Testler: 842 geçti; tek kırmızı test senin commit'lenmemiş `examples/alex` ve
-`examples/steve` dosyaların yüzünden (derleyici hatası değil).
+## Şu an (2026-12-06 öğlen, tek otonom çevrim)
+Yeni dil artık oyunun **bütün motor kancalarını** dinleyebiliyor; önceden yalnız "oyun başladı" kancası vardı.
+Testler: 886 geçti, 0 hata. Kod incelemesi (CodeRabbit) temiz çıktı.
 
 ## Bitenler
-- **C3.3 (kısmi):** `class Spot max 4 { home: pos }` → `Spot(home = a.position)`, `s.home = p`, `let p = s.home`,
-  `s.home.y`. Yanlış kullanımlar açık hata veriyor. Metin alanı, "kalıcı metin" işi (B2.3) bitince gelecek.
-- **Kod incelemesi borcu** (dünkü üç dal): koşul olarak kullanılan `-> bool` işlevi, bir konum tutulurken o konumu
-  bozabiliyordu → düzeldi. Eski `while … otherwise` uyarısının önerdiği yazım davranışı değiştiriyordu → doğru öneri.
-  İki küçük tür/sayım hatası da düzeldi.
-- Commit'ler yerelde: `14c2e37`, `6b6692d`, `0d3cd26` (+ bu özet). **Push yapılmadı** (otonom çevrim push yapmaz).
+- **`on game.<kanca>`:** kitin 49 kancasının hepsi (ör. ücret hesabı, parti karşılaşması) artık UW'de yazılabiliyor.
+  Oyunun günlüğünde motorun aradığı ama kitte olmayan 6 kanca da eklendi; en önemlisi **C tuşu**
+  (`game.character_screen_requested`): karakter yaratmasız başlangıç için kapı olabilir.
+- **Hata düzeltmesi:** "oyun başlayınca / menü açılınca, şu koşulda" diye yazılan bir kod, koşul tutmayınca ondan sonra
+  yazılmış bütün kodları da sessizce atlatıyordu. Artık her parça birbirinden bağımsız.
+- Deneme modu: `examples/hook_probe` (commit `fb59b60`).
 
 ## Karar verdiklerim
-- Haftalık uyarı "çık" dedi; senin kuralınla (tek fren 5 saatlik limit) çalıştım. 5 saatlik pencere %7'deydi.
+- Haftalık uyarı "çık" dedi; senin kuralınla (tek fren 5 saatlik limit) çalıştım. Pencere %33'te.
+- Kancaların adı elle yazılmadı: kitin kanca listesinden ve oyunun kendi günlüğünden geliyor.
 
 ## Senin bakman gerekenler
-- `examples/alex/*.lock`, `examples/steve/` (sprint/stamina silinmiş, `main.uw` değişmiş), `docs/CHECKUP.md`:
-  commit'lenmemiş, senin. Commit mi, geri al mı? Bunlar durdukça `kit_identity` testi kırmızı kalır.
-- Push: `git push origin master:main` (testler yeşil, tek kırmızı yukarıdaki).
+- `docs/CHECKUP.md` en üstteki "Motorun gizli kancaları": `hook_probe` modunu kur, haritada **C**'ye bas,
+  ekrana yazı çıkıyor mu? Sonuç satırına yaz. Bu cevap karakter yaratmasız başlangıcın yolunu belirler.
 
 ## Sıradaki
-1. C3.3 liste alanı, 2. B2.3 kalıcı metin (sonra metin alanı), 3. C1.2k / C1.3, 4. D (`wait`).
-Öncelikli araştırma: A2 başlangıç akışı (karakter yaratma ekranının geri gelmesi).
+1. C kancası çalışıyorsa: karakter yaratmayı atlayan başlangıç deneyi (A2.2).
+2. Kancaya değer döndürme (`override script.game_X -> T`), 3. C3.2k, B2.3k, C3.3k, D (`wait`) kalanları.
