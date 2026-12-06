@@ -9,6 +9,23 @@ Bu dosya, otonom yazılım ofisinin kendi kendine aldığı tempo ayarlarını, 
 - **Beklenen etki:** ...
 -->
 
+## ETKİN ÖZET
+
+Aşağıdaki kararnamelerin şu an geçerli çekirdeği (ayrıntı ve gerekçe ilgili başlıkta; yerini alanlar başlıklarında işaretli):
+- **Kota freni (2026-12-05):** tek fren 5 saatlik plan limiti (`get_usage`, ~%90); `cv guard` haftalık/kalibre uyarıları işi durdurmaz.
+- **Verim döngüsü (2026-12-06):** her iş turu sonunda `python py/verim.py kaydet …`; `ANALIZ_ZAMANI` (4 tur) ise aynı turda `analiz`; en verimli yöntem varsayılan.
+- **Tur verimi (2026-12-05):** limit = yük; bağlam ~250k'yı geçince devir notu yazıp oturum değiştir.
+- **Madde ya kapanır ya bölünür (2026-12-05):** tur sonunda `[x]` ya da yapılan kısım `[x]` + kalan `<ID>k` maddesi; "Kısmen" açık madde yasak.
+- **Belge yaşam döngüsü (2026-11-22):** tek giriş `docs/HARITA.md`; haritasız/diskte olmayan belge `cargo test`'i kırar; canlı/başvuru/arşiv üç katman.
+- **Hiçbir şey silinmez (2026-11-29):** eskiyen `docs/arsiv/`'e nedeniyle taşınır, kaydı `docs/arsiv/README.md` sicilinde.
+- **Kelimeler oyundan gelir (2026-11-22):** motor kelimeleri `kit-meta/easy/ops.json`'dan; derleyiciye mekanik kelime eklenmez.
+- **Ad uydurma yasağı (2026-11-15):** Native'e ait her ad kitten/atlas'tan alınır; uydurma örnek açıkça işaretlenir.
+- **Önce dikey dilim (2026-11-14):** yeni özellik, onu kullanan örnek + altın test olmadan eklenmez.
+- **Native belleği ölçülür (2026-11-29, A0):** tahmin edilmez; **mikro/makro (2026-11-29):** oyun bulgusu önce sınıflanır.
+- **DIL_V1 donmuş (2026-11-29):** `docs/meclis/v2/DIL_V1.md`; mimariyi değiştiren karar meclis olmadan alınmaz.
+- **MS eşitlik kapısı (2026-12-05):** ROADMAP O0.1–O0.5 geçmeden v1 ilan edilmez; **motor sınırı** ancak 3+ dolambaçlı yol kanıtla denenince yazılır.
+- **CodeRabbit (2026-12-02):** kalıcı kod denetçisi; bulgu karar tablosu AGENTS.md'de.
+
 ## Etkin kararnameler
 
 ## [2026-12-06] [verimlilik] Verim döngüsü: ölç, karşılaştır, yöntem dene (sahibi: "evrim yok ortada")
