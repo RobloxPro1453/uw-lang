@@ -189,6 +189,24 @@ fn a_menu_override_replaces_its_enter_block_and_text() {
 }
 
 #[test]
+fn a_menu_texts_holes_are_filled_after_its_enter_block() {
+    let lowered = lower_ok(&[("m", "var seen = 0\noverride menu.camp \"Seen {seen} times.\" {\n  seen += 1\n}\n")]);
+    let edits = edits_at(&lowered, &menu("camp"));
+    assert!(names(ops_at(&edits, &[4], BlockEdit::Replace)).contains(&"val_add"));
+    // the hole reads `seen` after the new body raised it
+    assert!(!ops_at(&edits, &[4], BlockEdit::Append).is_empty(), "{edits:?}");
+    assert!(!edits.iter().any(|e| matches!(e.change, EditChange::Ops { how: BlockEdit::Prepend, .. })), "{edits:?}");
+}
+
+#[test]
+fn only_a_script_takes_an_answer_kind() {
+    for src in ["override menu.camp -> number {\n  return 1\n}\n", "override dialog.start[0] -> text {\n  return \"x\"\n}\n"] {
+        let errors = uw_core::parse("m", "features/m.uw", src).expect_err(src);
+        assert!(errors.iter().any(|e| e.message.contains("gives back nothing")), "{errors:?}");
+    }
+}
+
+#[test]
 fn a_menu_wrap_keeps_natives_enter_block() {
     let lowered = lower_ok(&[("m", "var a = 0\noverride menu.camp {\n  a += 1\n  native()\n  a += 2\n}\n")]);
     let edits = edits_at(&lowered, &menu("camp"));
@@ -282,6 +300,30 @@ fn an_entry_has_one_owner_but_wraps_add() {
         ("b", "var k = 0\noverride menu.camp.camp_action {\n  native()\n  k = 1\n}\n"),
     ]);
     assert_eq!(edits_at(&lowered, &menu("camp")).len(), 2);
+}
+
+#[test]
+fn an_entry_has_one_name_so_one_owner_cannot_be_dodged() {
+    // the kit's prefixed ids are not other names for the same entry: one written name per entry, so the
+    // one-owner check (keyed by the entry itself) cannot be passed by spelling it another way
+    for (src, want) in [
+        ("override script.script_give_center_to_lord when false\n", "no script"),
+        ("override menu.menu_camp when false\n", "no menu"),
+        ("override menu.camp.mno_camp_action when false\n", "no option"),
+    ] {
+        let err = lower_err(&[("m", src)]);
+        assert!(err.contains(want), "{src}: {err}");
+    }
+    // a menu's `when` and its option are different entries: both may be owned
+    lower_ok(&[(
+        "m",
+        "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\noverride menu.camp.camp_action when false\n",
+    )]);
+    let err = lower_err(&[(
+        "m",
+        "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\noverride menu.camp when false\n",
+    )]);
+    assert!(err.contains("already overridden"), "{err}");
 }
 
 // ROADMAP E10: the hook's other answer channels (kit-meta/hooks.toml, from the kit's `OUTPUT:` comments).

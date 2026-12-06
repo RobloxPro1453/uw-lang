@@ -1013,6 +1013,13 @@ impl<'a> Parser<'a> {
                 self.error(span, "an override takes the Native script's parameters as they come: no defaults, no tuple");
                 return Err(());
             }
+            if let (Some(kind_written), false) = (&sig.3, kind == "script") {
+                self.error(
+                    kind_written.span,
+                    "`-> kind` answers an engine hook (`override script.game_x(p) -> number { … }`): a menu or a dialog line gives back nothing",
+                );
+                return Err(());
+            }
             params = sig.0;
             param_kinds = sig.1;
             ret_kind = sig.3;

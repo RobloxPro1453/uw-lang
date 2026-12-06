@@ -1655,22 +1655,24 @@ impl Ctx<'_> {
         if let (Some((_, index_span)), crate::EditAt::Entry { .. }) = (what.index, &at) {
             return Err(self.error(index_span, "`[n]` names a dialog line; a menu and its options go by name"));
         }
+        // the owner key is the resolved entry (its table/menu/line and the block's place), not the written name
+        let key = format!("{at:?}{:?}", fields.body);
         if fields.condition.is_none() {
             if let Some(when) = what.when {
-                return self.override_menu_when(&at, &fields, &shown, when, what, origin, span);
+                return self.override_menu_when(&at, &fields, (&shown, &key), when, what, origin, span);
             }
         }
         let wraps = what.body.is_some_and(|b| b.iter().any(is_native_call));
         // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
         let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
         if owns {
-            if let Some((file, line)) = self.override_owners.get(&shown) {
+            if let Some((file, line)) = self.override_owners.get(&key) {
                 return Err(self.error(
                     span,
                     &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
                 ));
             }
-            self.override_owners.insert(shown.clone(), (self.feature.clone(), span.line));
+            self.override_owners.insert(key, (self.feature.clone(), span.line));
         }
         let mut edits = Vec::new();
         let mut wrap_edits = Vec::new();
@@ -1697,6 +1699,7 @@ impl Ctx<'_> {
         if let Some(text) = text {
             edits.push(edit(crate::EditChange::Text { path: fields.text.clone(), text }));
         }
+        let mut text_fill = None;
         match &fields.condition {
             Some(path) if set_condition => {
                 edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Replace, ops: condition }))
@@ -1704,10 +1707,9 @@ impl Ctx<'_> {
             Some(path) if !condition.is_empty() => {
                 wrap_edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
             }
-            // a menu's text is filled by its enter block, before the menu shows
-            None if !condition.is_empty() => {
-                wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
-            }
+            // a menu's text is filled by its enter block, before the menu shows: at the block's end, so its holes
+            // show what the enter block (Native's or the override's) has just set
+            None if !condition.is_empty() => text_fill = Some(condition),
             _ => {}
         }
         if what.disable && fields.condition.is_none() {
@@ -1736,6 +1738,10 @@ impl Ctx<'_> {
                 }
             }
         }
+        if let Some(fill) = text_fill {
+            // after this override's own wrap: the holes show what the whole enter block set
+            wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Append, ops: fill }));
+        }
         // replacements first, so a wrap or a text's holes land on the block that is kept
         self.native_edits.extend(edits);
         self.native_edits.extend(wrap_edits);
@@ -1751,7 +1757,7 @@ impl Ctx<'_> {
         &mut self,
         at: &crate::EditAt,
         fields: &EntryFields,
-        shown: &str,
+        (shown, key): (&str, &str),
         when: &Expr,
         what: &OverrideParts<'_>,
         origin: String,
@@ -1769,13 +1775,13 @@ impl Ctx<'_> {
                 "`when c { … }` already keeps Native's block for when `c` fails: it takes no `native()` (write the wrap as its own override)",
             ));
         }
-        if let Some((file, line)) = self.override_owners.get(shown) {
+        if let Some((file, line)) = self.override_owners.get(key) {
             return Err(self.error(
                 span,
                 &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
             ));
         }
-        self.override_owners.insert(shown.to_owned(), (self.feature.clone(), span.line));
+        self.override_owners.insert(key.to_owned(), (self.feature.clone(), span.line));
         self.locals.push(BTreeMap::new());
         self.begin_block();
         let result = self.debug_when(when, shown, false).and_then(|()| self.cond(when));
