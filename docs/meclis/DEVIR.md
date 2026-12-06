@@ -21,7 +21,13 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 Sahibi başında değil: 5s pencere (23:30 yerel) yenilenince Zed/modüler editör + E kalanları; pencere ~%90'a gelince ya da iş bitince commit + push, sonra `shutdown /s /t 120` ile bilgisayarı kapat.
 
 ## Sıradaki
-1. 2. dalga CodeRabbit sonucu (base `e6cd8c7`): bulgu varsa düzelt (çıktı CHECKUP'ta değilse yeniden koş: `coderabbit review findings`).
+1. **ÖNCE (karar tablosu "Duraklat": 8 major):** 2. dalga CodeRabbit (base `e6cd8c7`; tam metin kota harcamadan `coderabbit review findings`). Major'lar, hepsi `crates/uw_core/src/lower/items.rs` + 1 test:
+   - ~1474 `gamestart` split'i UW başlangıç işlemleri eklenmeden kapanmalı (başlatıcılar/`on game.start` yalnız Native dalında kalıyor olabilir — ciddi, önce doğrula).
+   - ~1458 override `when` koşulu `cond` yerine `when_cond` (yan etki denetimi); koşuldaki fn çağrısı `reg0`/girdi yazmaçlarını Native gövdesinden önce ezebilir → koru ya da reddet.
+   - ~1318 `-> text` cevabı her yolda `return` etmeli. ~1338 `game_get_multiplayer_game_type_enum` reg0+reg1 ister: tekli `-> number` reddedilsin.
+   - ~1805 koşullu menü değiştirmesi `native.lock`'a girmeli (sarma/metin hariç). ~1806 `drop_unused_std` `native_edits` içindeki `EditChange::Ops`'u da taramalı.
+   - `crates/uw_cli/tests/check.rs:118` iki çekirdek check komutu açık atlas fixture'ı almalı.
+   Minor'lar: build.rs/build_project.rs tek `TrapNotes` izleyici; gövdesiz `when true` override reddi; menü metni tüm enter işlemlerinden sonra; menü `when` tanı metni; `cf_` denetimi çözümlenmiş adla; CHECKUP `uw log` denemesi tekrarlanabilir hata; VS Code README/package.json `%USERPROFILE%` örneği; ARCHITECTURE/guide/kılavuz: `native()` sarılmış betikler kilitlenir.
 2. **Zed eklentisi + modüler editör çekirdeği** (sahibi 2026-12-06, 5s pencere yenilenince): tree-sitter CLI indirme İZNİ VERİLDİ. Sahibi: "v1'den sonra baştan yapmayalım, modüler olsun". Tasarım: zekâ tek yerde — `uw lsp` (Rust dil sunucusu: tanı, hover/explain+tuzak, tamamlama) + tek tree-sitter dilbilgisi (`editors/tree-sitter-uw/`); VS Code ve Zed (`editors/zed/`) ince istemci. VS Code'un `extension.js`'deki kendi mantığı LSP'ye taşınır.
 3. ROADMAP E kalanları: E11k (seçenek/diyalogda koşullu Native-ya-da-yeni, `ad#n`, tetik ezme, `override_tables.rs`), E10.3 kalanı (item_extra_text rengi), E8k kalanı (seçenek/diyalog kilidi, kayıp lock).
 4. Amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
