@@ -156,6 +156,50 @@ UW does not invent engine words. Every record and operation of the Module System
 
 `uw words` lists every name a `.uw` file may use.
 
+A getter whose object is not its own subject is both a call and a word of that object:
+`game.character_level(troop.player)`, `troop.player.character_level` and `player.character_level` are the same kit
+operation (`store_character_level`). The rule covers every kit operation of that shape; none is listed by hand.
+
+### 3.6 Engine hooks and changing Native by name
+
+**Listening to a hook.** Every `game_*` script the engine calls is reachable as `on game.<name>`: the kit's 49 hooks
+(`kit-meta/hooks.toml`) and 6 hooks the 1.174 engine looks up by name although the kit does not define them
+(`kit-meta/engine_hooks.toml`, names taken from the game's own `rgl_log.txt`, for example
+`game.character_screen_requested` = C on the map). On a kit hook the block runs after Native's own body; on an
+engine-only hook the build makes a script of that name. Each listener sits in its own `try` block, so a failing
+`when` never skips Native or another listener. A name in parentheses gets the hook's first parameter; a hook is
+answered with `game.trigger_result = …`.
+
+```uw
+// Block the engine's character screen and show your own (tested in game: examples/probes/start_probe)
+on game.character_screen_requested {
+    game.trigger_result = 1
+    sheet.start()
+}
+```
+
+**Changing a Native script by its name** (`override script.<name>`; parameters in parentheses take their kind from
+what you write, else from the kit's comment on the hook, else from the name itself, as in `(troop, party)`):
+
+- `override script.x(a, b) { … }` replaces Native's body. One override owns a script; a second full replacement is
+  a build error.
+- `override script.x when false` empties the script.
+- `override script.x(a) { before; native(); after }` keeps Native's body where `native()` stands and runs your code
+  around it. `native()` comes once; several wraps nest in import order.
+- `override script.game_<hook>(a, b) -> number { … return v }` gives the hook's answer (`set_trigger_result`, also
+  written to `reg0` because Native's own scripts read it there). Only hooks that answer with `set_trigger_result`
+  take this so far; overriding menus, dialog lines and records is next (ROADMAP E11).
+
+```uw
+// Every soldier costs 1 denar a week, heroes nothing (tested in game: examples/probes/override_probe)
+override script.game_get_troop_wage(troop, party) -> number {
+    if troop.is_hero {
+        return 0
+    }
+    return 1
+}
+```
+
 ## 4. Command-line tool
 
 | Command | Purpose |

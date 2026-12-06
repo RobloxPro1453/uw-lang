@@ -27,7 +27,7 @@ Küçük bir deneme modu: `fn sahne() { display_message("1"); wait 3 seconds; di
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
-### Derleyici: `game.character_level(troop)` yazılamıyor (2026-12-06, karakter ekranı 4. denemesinden)
+### ~~Derleyici: `game.character_level(troop)` yazılamıyor~~ (2026-12-06; düzeldi: `game.character_level(troop.player)` ve `player.character_level` yazılıyor, test `crates/uw_core/tests/foreign_getters.rs`)
 
 - `game.character_level(troop)` yazılamıyor ("unknown property"): kitin `store_character_level` işlemi `game` öznesinde ve nesne parametresi alıyor; `game.attribute_level(troop, ca.x)` çalışıyor ama bu çalışmıyor. Genel kural düzeltilecek.
 
