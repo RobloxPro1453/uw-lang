@@ -11,10 +11,10 @@
 //! - the file only grows (`uw_core::native_lock`), is written whole beside itself and renamed over the old one, and
 //!   a copy is kept in the build folder: a lock that is gone while that copy exists stops the build.
 //!
-//! Locked are kit scripts the mod overrides or wraps, kit menus whose enter block it replaces, and kit records it
-//! overrides whole (`override troop.x { … }`, any record table); see [`locked_entries`]. Adding to an entry (a menu
-//! option, mission template triggers, dialog lines) does not depend on what the entry holds, so those entries are not
-//! locked.
+//! Locked are kit scripts the mod overrides or wraps, kit menus whose enter block it replaces or chooses with
+//! `when`, and kit records it overrides whole (`override troop.x { … }`, any record table); see
+//! [`locked_entries`]. Adding to an entry (a menu option, mission template triggers, dialog lines) does not
+//! depend on what the entry holds, so those entries are not locked.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -47,8 +47,9 @@ pub struct LockedEntry {
 ///
 /// - `scripts`: a kit script the mod overrides (its body replaced or emptied) or wraps (`native()`, listeners);
 /// - `menus`: a kit menu whose enter block the mod replaces (`override menu.x { … }` without `native()`, or `when
-///   false`): the kit's block is thrown away, so a kit change to it would be lost silently. A menu's text, its
-///   options, a `native()` wrap of its enter block and `on menu.x.enter` keep or add to what the kit has: not locked;
+///   false`) or chooses (`override menu.x when c { … }`, which keeps the kit's block for when `c` fails): the kit's
+///   block is thrown away or kept, so a kit change to it would be lost silently. A menu's text, its options, a
+///   `native()` wrap of its enter block and `on menu.x.enter` keep or add to what the kit has: not locked;
 /// - any record table (`troops`, `items`, `parties`, `factions`, …): a record the mod overrides whole
 ///   (`override troop.x { … }`): the record is copied from the kit's and written back, so every field the mod did not
 ///   write comes from the kit version it was written against.
@@ -66,11 +67,12 @@ pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<LockedEntry> {
     wanted.extend(lowered.script_appends.iter().map(|(id, _)| ("scripts", id.as_str())));
     for edit in &lowered.native_edits {
         let EditAt::Entry { table, name } = &edit.at else { continue };
-        let locks = match &edit.change {
-            EditChange::Record { .. } => true,
-            EditChange::Ops { path, how: BlockEdit::Replace, .. } => table == "menus" && path.as_slice() == [MENU_ENTER_FIELD],
-            _ => false,
-        };
+        let locks = edit.locks_native
+            || match &edit.change {
+                EditChange::Record { .. } => true,
+                EditChange::Ops { path, how: BlockEdit::Replace, .. } => table == "menus" && path.as_slice() == [MENU_ENTER_FIELD],
+                _ => false,
+            };
         if locks {
             wanted.push((table, name));
         }
@@ -423,7 +425,12 @@ mod tests {
     }
 
     fn edit(table: &str, name: &str, change: EditChange) -> uw_core::NativeEdit {
-        uw_core::NativeEdit { at: EditAt::Entry { table: table.into(), name: name.into() }, change, origin: "m:1".into() }
+        uw_core::NativeEdit {
+            at: EditAt::Entry { table: table.into(), name: name.into() },
+            change,
+            origin: "m:1".into(),
+            locks_native: false,
+        }
     }
 
     fn ops(path: Vec<usize>, how: BlockEdit) -> EditChange {
@@ -451,6 +458,17 @@ mod tests {
         assert_eq!(paths, ["menus.camp", "scripts.game_start", "troops.swadian_recruit", "troops.twin#2"]);
         let troop = locked_entries(&lowered, &atlas()).into_iter().find(|e| e.table == "troops").unwrap();
         assert_eq!((troop.module.as_str(), troop.var.as_str()), ("module_troops", "troops"));
+
+        // a `when` split keeps Native's enter block in its `else_try`: locked, although it is not a `Replace`
+        let lowered = Lowered {
+            native_edits: vec![uw_core::NativeEdit {
+                locks_native: true,
+                ..edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Prepend))
+            }],
+            ..Lowered::default()
+        };
+        let paths: Vec<String> = locked_entries(&lowered, &atlas()).iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
+        assert_eq!(paths, ["menus.camp"]);
 
         // only additions and option / text edits: nothing locked
         let lowered = Lowered {

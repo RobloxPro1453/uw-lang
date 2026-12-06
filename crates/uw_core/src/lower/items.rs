@@ -439,6 +439,19 @@ impl Ctx<'_> {
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_pos = self.pos_fns.contains(&(self.feature.clone(), name.text.clone()));
+        if self.ret_text {
+            if let Some(at) = bare_return(body) {
+                self.ret_text = false;
+                return Err(self.error(at, "a `-> text` function returns a text on every path: write `return \"…\"`"));
+            }
+            if !all_paths_return(body) {
+                self.ret_text = false;
+                return Err(self.error(
+                    name.span,
+                    "a `-> text` function returns a text on every path: end it with `return`",
+                ));
+            }
+        }
         if self.ret_bool {
             if let Some(at) = bare_return(body) {
                 self.ret_bool = false;
@@ -1433,7 +1446,9 @@ impl Ctx<'_> {
     /// Where a script override's new body goes: in place of Native's body, or (`when c`) in front of it as
     /// `try_begin, <params>, c, try_begin, <new body>, try_end, else_try, <Native's body>, try_end`. The new body
     /// sits in its own try, so a condition failing inside it never falls through to Native's body as well. The
-    /// split stays nearest to Native's body: a `native()` wrap of the same script runs around both branches.
+    /// split stays nearest to Native's body: a `native()` wrap of the same script runs around both branches. A
+    /// `-> bool` fn called by the condition answers in reg0, so the caller's reg0 is kept around the condition
+    /// and given back to whichever branch runs.
     fn place_override(
         &mut self,
         script: String,
@@ -1453,27 +1468,43 @@ impl Ctx<'_> {
         };
         self.locals.push(BTreeMap::new());
         self.begin_block();
+        let keep = format!(":_uw_keep_reg0_{script}");
         let mut result = self.read_override_params(params, param_kinds);
         if result.is_ok() {
-            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.cond(cond));
+            // the condition (a `-> bool` fn's answer is reg0) must not change what either branch is given
+            result = self.emit("assign", vec![Arg::Local(keep.clone()), Arg::Reg(0)], cond.span());
+        }
+        if result.is_ok() {
+            let what = format!("script.{script}");
+            result = self.debug_when(cond, &what, false).and_then(|()| self.when_cond(cond, &what));
         }
         let head = self.end_block();
         self.locals.pop();
         result?;
         let plain = |name: &str| Op { name: name.to_owned(), args: Vec::new(), neg: false, this_or_next: false };
+        let restore = |ops: &mut Vec<Op>| {
+            ops.push(Op {
+                name: "assign".into(),
+                args: vec![Arg::Reg(0), Arg::Local(keep.clone())],
+                neg: false,
+                this_or_next: false,
+            });
+        };
         let mut before = vec![plain("try_begin")];
         before.extend(head);
         before.push(plain("try_begin"));
+        restore(&mut before);
         before.extend(ops);
         before.push(plain("try_end"));
         before.push(plain("else_try"));
+        restore(&mut before);
         match self.native_prepends.iter_mut().find(|(n, _)| *n == script) {
             Some((_, existing)) => existing.extend(before),
             None => self.native_prepends.push((script.clone(), before)),
         }
-        match self.hook_appends.iter_mut().find(|(n, _)| *n == script) {
+        match self.split_appends.iter_mut().find(|(n, _)| *n == script) {
             Some((_, existing)) => existing.insert(0, plain("try_end")),
-            None => self.hook_appends.push((script, vec![plain("try_end")])),
+            None => self.split_appends.push((script, vec![plain("try_end")])),
         }
         Ok(())
     }
@@ -1676,7 +1707,7 @@ impl Ctx<'_> {
         }
         let mut edits = Vec::new();
         let mut wrap_edits = Vec::new();
-        let edit = |change| crate::NativeEdit { at: at.clone(), change, origin: origin.clone() };
+        let edit = |change| crate::NativeEdit { at: at.clone(), change, origin: origin.clone(), locks_native: false };
         // the condition (and the text's holes, which the engine fills from it before it shows the text)
         self.begin_block();
         self.locals.push(BTreeMap::new());
@@ -1784,22 +1815,37 @@ impl Ctx<'_> {
         self.override_owners.insert(key.to_owned(), (self.feature.clone(), span.line));
         self.locals.push(BTreeMap::new());
         self.begin_block();
-        let result = self.debug_when(when, shown, false).and_then(|()| self.cond(when));
+        let keep = ":_uw_keep_reg0_menu".to_owned();
+        let mut result = self.emit("assign", vec![Arg::Local(keep.clone()), Arg::Reg(0)], span);
+        if result.is_ok() {
+            result = self.debug_when(when, shown, false).and_then(|()| self.when_cond(when, shown));
+        }
         let head = self.end_block();
         self.locals.pop();
         result?;
         let ops = self.override_part(&[], &[], body)?;
         let plain = |name: &str| Op { name: name.to_owned(), args: Vec::new(), neg: false, this_or_next: false };
+        let restore = |ops: &mut Vec<Op>| {
+            ops.push(Op {
+                name: "assign".into(),
+                args: vec![Arg::Reg(0), Arg::Local(keep.clone())],
+                neg: false,
+                this_or_next: false,
+            });
+        };
         let mut before = vec![plain("try_begin")];
         before.extend(head);
         before.push(plain("try_begin"));
+        restore(&mut before);
         before.extend(ops);
         before.push(plain("try_end"));
         before.push(plain("else_try"));
+        restore(&mut before);
         let edit = |how, ops| crate::NativeEdit {
             at: at.clone(),
             change: crate::EditChange::Ops { path: fields.body.clone(), how, ops },
             origin: origin.clone(),
+            locks_native: true,
         };
         // first among the edits: the build applies them in order, each prepend going in front of the last
         let first = [edit(crate::BlockEdit::Prepend, before), edit(crate::BlockEdit::Append, vec![plain("try_end")])];
@@ -1913,6 +1959,7 @@ impl Ctx<'_> {
             at: crate::EditAt::Entry { table: table_name.clone(), name: name.clone() },
             change: crate::EditChange::Record { kind: kind.clone(), body: body.to_owned() },
             origin,
+            locks_native: false,
         });
         Ok(())
     }

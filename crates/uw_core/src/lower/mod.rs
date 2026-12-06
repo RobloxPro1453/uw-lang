@@ -542,6 +542,11 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
             calls(ops, &mut used);
         }
     }
+    for edit in &lowered.native_edits {
+        if let crate::EditChange::Ops { ops, .. } = &edit.change {
+            calls(ops, &mut used);
+        }
+    }
     for menu in &lowered.menus {
         calls(&menu.enter, &mut used);
         for option in &menu.options {
@@ -826,6 +831,9 @@ pub struct Ctx<'a> {
     menu_appends: Vec<(String, Vec<Op>)>,
     /// `on game.<hook>` blocks per kit hook script other than `game_start`, appended to its body.
     hook_appends: Vec<(String, Vec<Op>)>,
+    /// The `try_end` closing a `when` split (`override script.x when c { … }`), emitted before `start` and
+    /// `hook_appends` so the operations that must run on every call stay outside the Native branch.
+    split_appends: Vec<(String, Vec<Op>)>,
     /// `on game.<hook>` blocks per engine-only hook (`engine_hooks.toml`): the script the build makes.
     hook_scripts: Vec<(String, Vec<Op>)>,
     /// `override script.x { … }`/`when false`/`-> T` bodies: Native scripts replaced whole, by name.
@@ -989,6 +997,7 @@ impl<'a> Ctx<'a> {
             mission_events: Vec::new(),
             menu_appends: Vec::new(),
             hook_appends: Vec::new(),
+            split_appends: Vec::new(),
             hook_scripts: Vec::new(),
             native_replaced: Vec::new(),
             native_prepends: Vec::new(),
@@ -1319,6 +1328,7 @@ impl<'a> Ctx<'a> {
         let mut scripts = std::mem::take(&mut self.scripts);
         scripts.append(&mut lowered.scripts);
         lowered.scripts = scripts;
+        lowered.script_appends.append(&mut self.split_appends);
         if !self.start.is_empty() {
             lowered
                 .script_appends

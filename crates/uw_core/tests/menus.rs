@@ -78,4 +78,10 @@ fn std_function_called_only_from_menu_option_dialog_or_scene_prop_is_kept() {
         "var b: ui\nreply start -> close_window \"Hi\" {\n  b = ui.panel(0.1, 0.1, 0.5, 0.5)\n}\n",
     )]);
     assert!(from_dialog.scripts.iter().any(|(name, _)| name == "uw_ui_panel"));
+
+    let from_override = lower_ok(&[(
+        "a",
+        "var b: ui\noverride menu.camp {\n  b = ui.panel(0.1, 0.1, 0.5, 0.5)\n}\n",
+    )]);
+    assert!(from_override.scripts.iter().any(|(name, _)| name == "uw_ui_panel"));
 }

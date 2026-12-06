@@ -262,7 +262,7 @@ comment = ["script_game_multiplayer_event_duel_offered", "Input: arg1 = agent_no
 
 [game_get_multiplayer_game_type_enum]
 source = "module_scripts.py:11524"
-channels = ["reg0"]
+channels = ["reg0", "reg1"]
 body = { set_trigger_result = 0, set_result_string = 0, reg0_writes = 1, s0_writes = 0 }
 comment = ["script_game_get_multiplayer_game_type_enum", "Input: none", "Output: reg0:first type, reg1:type count"]
 

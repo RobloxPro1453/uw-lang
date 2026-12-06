@@ -1071,37 +1071,40 @@ impl<'a> Parser<'a> {
                 span,
             }]);
         };
-        // the answer's body is a plain function (its `return`s and paths are the function's), the hook calls it
+        // the answer's body is a plain function (its `return`s and paths are the function's), the hook calls it.
+        // `when false` empties the script: there is no body to answer, so no function is made.
         let last = target.parts.last().map(|p| p.text.clone()).unwrap_or_default();
         let name = Ident { text: format!("override__{last}"), span: target.span };
-        let func = Item::Fn {
-            inline: false,
-            name: name.clone(),
+        let over = Item::Override {
+            target,
+            index,
             params: params.clone(),
             param_kinds: param_kinds.clone(),
-            param_defaults: vec![None; params.len()],
+            answer: (!disable).then_some(name.clone()),
+            text,
+            when,
+            disable,
+            body: None,
+            record: None,
+            span,
+        };
+        if disable {
+            return Ok(vec![over]);
+        }
+        let param_defaults = vec![None; params.len()];
+        let func = Item::Fn {
+            inline: false,
+            name,
+            params,
+            param_kinds,
+            param_defaults,
             ret_kind: Some(kind),
             ret_tuple: Vec::new(),
             max: None,
             body: body.unwrap_or_default(),
             span,
         };
-        Ok(vec![
-            func,
-            Item::Override {
-                target,
-                index,
-                params,
-                param_kinds,
-                answer: Some(name),
-                text,
-                when,
-                disable,
-                body: None,
-                record: None,
-                span,
-            },
-        ])
+        Ok(vec![func, over])
     }
 
     fn fn_item(&mut self, inline: bool) -> Result<Item, ()> {

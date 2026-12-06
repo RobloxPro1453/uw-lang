@@ -170,6 +170,20 @@ pub(super) fn block_returns_value(body: &Block) -> bool {
     })
 }
 
+/// True when `body` cannot reach its end: a `return <value>`, or an `if`/`else` whose two arms cannot. What
+/// follows a statement that cannot fall through is unreachable and does not change the answer.
+pub(super) fn all_paths_return(body: &Block) -> bool {
+    body.iter().any(stmt_returns)
+}
+
+fn stmt_returns(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Return { value: Some(_), .. } => true,
+        Stmt::If { then, otherwise: Some(otherwise), .. } => all_paths_return(then) && all_paths_return(otherwise),
+        _ => false,
+    }
+}
+
 /// A function body that changes nothing (for `--debug`, which runs a `when` once more to print it): only
 /// `let`, `if`, `for` and `return`, and no call of any kind inside (a constant the body names is not
 /// followed; `impure_call` follows the constants of the `when` itself). Erring on the safe side is fine: such a
