@@ -11,8 +11,10 @@
 //! - the file only grows (`uw_core::native_lock`), is written whole beside itself and renamed over the old one, and
 //!   a copy is kept in the build folder: a lock that is gone while that copy exists stops the build.
 //!
-//! Adding to an entry (a menu option, mission template triggers, dialog lines) does not depend on what the entry
-//! holds, so those entries are not locked.
+//! Locked are kit scripts the mod overrides or wraps, kit menus whose enter block it replaces, and kit records it
+//! overrides whole (`override troop.x { … }`, any record table); see [`locked_entries`]. Adding to an entry (a menu
+//! option, mission template triggers, dialog lines) does not depend on what the entry holds, so those entries are not
+//! locked.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,39 +22,72 @@ use std::process::Command;
 
 use uw_atlas::Atlas;
 use uw_core::native_lock::NativeLock;
-use uw_core::Lowered;
+use uw_core::{BlockEdit, EditAt, EditChange, Lowered};
 
 /// The lock's file name in the project folder (next to `slots.lock`).
 pub const NATIVE_LOCK_FILE: &str = "native.lock";
 /// `--relock all`: accept every changed entry at once.
 pub const RELOCK_ALL: &str = "all";
 
-/// A locked kit table: the patch module it lives in and the list variable in it.
-fn table_source(table: &str) -> Option<(&'static str, &'static str)> {
-    match table {
-        "scripts" => Some(("module_scripts", "scripts")),
-        _ => None,
-    }
+/// A menu record is (id, flags, text, mesh, enter operations, options) (module_game_menus.py:20-32).
+const MENU_ENTER_FIELD: usize = 4;
+
+/// One Native entry the build changes the inside of: its atlas table and name (`name#n` when the kit repeats it), and
+/// where the kit keeps it (the patch module and the list variable in it, from the atlas).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LockedEntry {
+    pub table: String,
+    pub id: String,
+    pub module: String,
+    pub var: String,
 }
 
-/// `(table, id)` of every Native entry this build changes the inside of, sorted, once each: the kit scripts the mod
-/// overrides or wraps. A script the mod makes itself is not Native and is left out.
-pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<(String, String)> {
-    let native = |id: &str| {
-        atlas
-            .tables
-            .get("scripts")
-            .is_some_and(|t| t.entries.iter().any(|e| e.name.as_deref() == Some(id)))
-    };
-    let mut out: Vec<(String, String)> = lowered
-        .overrides
-        .iter()
-        .filter(|(table, _, _)| table == "scripts")
-        .map(|(_, id, _)| id.as_str())
-        .chain(lowered.script_prepends.iter().map(|(id, _)| id.as_str()))
-        .chain(lowered.script_appends.iter().map(|(id, _)| id.as_str()))
-        .filter(|id| native(id))
-        .map(|id| ("scripts".to_owned(), id.to_owned()))
+/// Every Native entry this build changes the inside of, sorted, once each. What the mod's result depends on is
+/// locked; what only adds to an entry is not (E8):
+///
+/// - `scripts`: a kit script the mod overrides (its body replaced or emptied) or wraps (`native()`, listeners);
+/// - `menus`: a kit menu whose enter block the mod replaces (`override menu.x { … }` without `native()`, or `when
+///   false`): the kit's block is thrown away, so a kit change to it would be lost silently. A menu's text, its
+///   options, a `native()` wrap of its enter block and `on menu.x.enter` keep or add to what the kit has: not locked;
+/// - any record table (`troops`, `items`, `parties`, `factions`, …): a record the mod overrides whole
+///   (`override troop.x { … }`): the record is copied from the kit's and written back, so every field the mod did not
+///   write comes from the kit version it was written against.
+///
+/// Dialog line edits, new options, lines and records are not locked. An entry the mod makes itself is not Native and
+/// is left out; so is a table the atlas does not know.
+pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<LockedEntry> {
+    let mut wanted: Vec<(&str, &str)> = Vec::new();
+    for (table, id, _) in &lowered.overrides {
+        if table == "scripts" {
+            wanted.push(("scripts", id));
+        }
+    }
+    wanted.extend(lowered.script_prepends.iter().map(|(id, _)| ("scripts", id.as_str())));
+    wanted.extend(lowered.script_appends.iter().map(|(id, _)| ("scripts", id.as_str())));
+    for edit in &lowered.native_edits {
+        let EditAt::Entry { table, name } = &edit.at else { continue };
+        let locks = match &edit.change {
+            EditChange::Record { .. } => true,
+            EditChange::Ops { path, how: BlockEdit::Replace, .. } => table == "menus" && path.as_slice() == [MENU_ENTER_FIELD],
+            _ => false,
+        };
+        if locks {
+            wanted.push((table, name));
+        }
+    }
+    let mut out: Vec<LockedEntry> = wanted
+        .into_iter()
+        .filter_map(|(table, id)| {
+            let info = atlas.tables.get(table)?;
+            // the name as the kit's list is searched by (`uw_runtime.find`): `name#n` when the kit repeats it
+            let (bare, _) = id.split_once('#').unwrap_or((id, ""));
+            let entry = info.entries.iter().find(|e| e.name.as_deref() == Some(id) || e.name.as_deref() == Some(bare))?;
+            let id = match entry.dup {
+                Some(n) if !id.contains('#') => format!("{id}#{n}"),
+                _ => id.to_owned(),
+            };
+            Some(LockedEntry { table: table.to_owned(), id, module: info.module.clone(), var: info.var.clone() })
+        })
         .collect();
     out.sort();
     out.dedup();
@@ -61,22 +96,26 @@ pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<(String, String)>
 
 /// Python 2.7 text that prints `table<TAB>id<TAB>sha1` for each entry, from the kit's own list (`native_<module>`, the
 /// overlay's untouched copy) in the staging folder it runs in.
-pub fn fingerprint_script(entries: &[(String, String)]) -> Result<String, String> {
+pub fn fingerprint_script(entries: &[LockedEntry]) -> Result<String, String> {
     let mut out = String::from(
         "# GENERATED by uw (native.lock, E8): fingerprints of the Native entries the mod changes.\n\
          import os, sys\n\
          sys.path.insert(0, os.getcwd())\n\
          import uw_runtime as _uw\n",
     );
-    for (table, id) in entries {
-        let (module, var) = table_source(table).ok_or_else(|| format!("native.lock: table `{table}` is not lockable"))?;
+    let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    for entry in entries {
+        if !word(&entry.module) || !word(&entry.var) {
+            return Err(format!("native.lock: table `{}` has no kit module to fingerprint it from", entry.table));
+        }
         let lit = |s: &str| serde_json::Value::from(s).to_string();
         out.push_str(&format!(
             "_lst = __import__({native}).{var}\n\
              print('%s\\t%s\\t%s' % ({table}, {id}, _uw.fingerprint(_lst[_uw.find(_lst, {id})])))\n",
-            native = lit(&format!("native_{module}")),
-            table = lit(table),
-            id = lit(id),
+            native = lit(&format!("native_{}", entry.module)),
+            var = entry.var,
+            table = lit(&entry.table),
+            id = lit(&entry.id),
         ));
     }
     Ok(out)
@@ -101,7 +140,7 @@ pub fn take_fingerprints(
     work: &Path,
     staging: &Path,
     python: &Path,
-    entries: &[(String, String)],
+    entries: &[LockedEntry],
 ) -> Result<Vec<(String, String, String)>, String> {
     if entries.is_empty() {
         return Ok(Vec::new());
@@ -220,8 +259,15 @@ fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!("{name}.{}.tmp", std::process::id()));
+    // a file already there is not this call's: it is left alone, and nothing is written
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|e| format!("{}: {}: {e}; {} was not changed", path.display(), tmp.display(), path.display()))?;
+    // from here the temporary file is this call's own: a failure removes it
     let result = (|| {
-        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        let mut file = file;
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
@@ -344,13 +390,102 @@ mod tests {
         assert!(apply(&dir, &work, &[fp("scripts", "game_start", B)], &[]).unwrap_err().contains("--relock"));
     }
 
+    fn locked(table: &str, id: &str, module: &str, var: &str) -> LockedEntry {
+        LockedEntry { table: table.into(), id: id.into(), module: module.into(), var: var.into() }
+    }
+
     #[test]
     fn script_and_output_lines() {
-        let text = fingerprint_script(&[("scripts".into(), "game_start".into())]).unwrap();
+        let text = fingerprint_script(&[locked("scripts", "game_start", "module_scripts", "scripts")]).unwrap();
         assert!(text.contains("__import__(\"native_module_scripts\").scripts"), "{text}");
         assert!(text.contains("_uw.find(_lst, \"game_start\")"), "{text}");
-        assert!(fingerprint_script(&[("menus".into(), "x".into())]).is_err());
+        let text = fingerprint_script(&[locked("troops", "swadian_recruit", "module_troops", "troops")]).unwrap();
+        assert!(text.contains("__import__(\"native_module_troops\").troops"), "{text}");
+        assert!(text.contains("print('%s\\t%s\\t%s' % (\"troops\", \"swadian_recruit\""), "{text}");
+        assert!(fingerprint_script(&[locked("x", "y", "", "x")]).is_err());
+        assert!(fingerprint_script(&[locked("x", "y", "m", "x; import os")]).is_err());
         assert_eq!(parse_fingerprints(&format!("scripts\tgame_start\t{A}\r\n\n")).unwrap(), [fp("scripts", "game_start", A)]);
         assert!(parse_fingerprints("scripts\tgame_start\tshort\n").is_err());
+    }
+
+    fn atlas() -> Atlas {
+        Atlas::from_str(
+            r#"{"schema":1,"kit_hash":"guard","ops":[],"hooks":[],"ranges":[],"constants":[],"tables":{
+            "scripts":{"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_","ref_tag":"script",
+              "entries":[{"index":0,"name":"game_start","id":"script_game_start","dup":null,"line":1,"value":null}]},
+            "menus":{"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+              "entries":[{"index":0,"name":"camp","id":"menu_camp","dup":null,"line":1,"value":null}]},
+            "troops":{"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
+              "entries":[{"index":0,"name":"swadian_recruit","id":"trp_swadian_recruit","dup":null,"line":1,"value":null},
+                         {"index":1,"name":"twin","id":"trp_twin","dup":2,"line":2,"value":null}]}}}"#,
+        )
+        .expect("test atlas")
+    }
+
+    fn edit(table: &str, name: &str, change: EditChange) -> uw_core::NativeEdit {
+        uw_core::NativeEdit { at: EditAt::Entry { table: table.into(), name: name.into() }, change, origin: "m:1".into() }
+    }
+
+    fn ops(path: Vec<usize>, how: BlockEdit) -> EditChange {
+        EditChange::Ops { path, how, ops: Vec::new() }
+    }
+
+    #[test]
+    fn what_is_locked() {
+        let lowered = Lowered {
+            overrides: vec![("scripts".into(), "game_start".into(), None), ("scripts".into(), "uw_own".into(), None)],
+            native_edits: vec![
+                edit("troops", "swadian_recruit", EditChange::Record { kind: "troop".into(), body: " level 22 ".into() }),
+                edit("troops", "twin", EditChange::Record { kind: "troop".into(), body: String::new() }),
+                // a replaced enter block is locked; a wrap, the text and an option are not
+                edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Replace)),
+                edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Prepend)),
+                edit("menus", "camp", EditChange::Text { path: vec![2], text: "T".into() }),
+                edit("menus", "camp", ops(vec![5, 1, 1], BlockEdit::Replace)),
+                // a record the kit does not have is not Native
+                edit("troops", "nobody", EditChange::Record { kind: "troop".into(), body: String::new() }),
+            ],
+            ..Lowered::default()
+        };
+        let paths: Vec<String> = locked_entries(&lowered, &atlas()).iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
+        assert_eq!(paths, ["menus.camp", "scripts.game_start", "troops.swadian_recruit", "troops.twin#2"]);
+        let troop = locked_entries(&lowered, &atlas()).into_iter().find(|e| e.table == "troops").unwrap();
+        assert_eq!((troop.module.as_str(), troop.var.as_str()), ("module_troops", "troops"));
+
+        // only additions and option / text edits: nothing locked
+        let lowered = Lowered {
+            menu_appends: vec![("camp".into(), Vec::new())],
+            native_edits: vec![
+                edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Append)),
+                edit("menus", "camp", EditChange::Text { path: vec![2], text: "T".into() }),
+            ],
+            ..Lowered::default()
+        };
+        assert!(locked_entries(&lowered, &atlas()).is_empty());
+    }
+
+    #[test]
+    fn a_temporary_file_already_there_is_left_alone() {
+        let (dir, _) = scratch("tmp-there");
+        let path = dir.join(NATIVE_LOCK_FILE);
+        fs::write(&path, "old").unwrap();
+        let tmp = dir.join(format!("{NATIVE_LOCK_FILE}.{}.tmp", std::process::id()));
+        fs::write(&tmp, "someone else's").unwrap();
+        let err = write_replacing(&path, b"new").unwrap_err();
+        assert!(err.contains("was not changed"), "{err}");
+        assert_eq!(fs::read_to_string(&tmp).unwrap(), "someone else's", "a file this call did not make is kept");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[test]
+    fn a_temporary_file_made_by_a_failed_write_is_removed() {
+        let (dir, _) = scratch("tmp-failed");
+        // the target is a folder with a file in it: the new file is made and written, the rename fails
+        let path = dir.join(NATIVE_LOCK_FILE);
+        fs::create_dir_all(path.join("inside")).unwrap();
+        assert!(write_replacing(&path, b"new").is_err());
+        let tmp = dir.join(format!("{NATIVE_LOCK_FILE}.{}.tmp", std::process::id()));
+        assert!(!tmp.exists(), "the call's own temporary file is removed");
+        assert!(path.join("inside").is_dir());
     }
 }
