@@ -3,7 +3,7 @@
 
 Reads the kit read-only (Module_system 1.171/) and writes:
   kit-meta/anlam/girdi/<job>-NN.json   facts a script can count (line ranges, refs, params)
-  docs/tasks/T-NNN.md                  one spec per chunk
+  docs/arsiv/tasks/T-NNN.md                  one spec per chunk
 The model only adds meaning; every fact it needs to cite is already in the input file.
 Run: python -B -E -s py/anlam_prep.py
 """

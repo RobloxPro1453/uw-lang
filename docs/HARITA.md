@@ -26,7 +26,7 @@
 | Belge | Ne | Durum |
 |---|---|---|
 | `docs/meclis/v2/DIL_V1.md` | **UW v1 dil şartnamesi** (donmuş tasarım): gramer, türler, modüller, olaylar, `wait`, `new`/`override`, bellek ve kayıt, hata modeli | **Tek geçerli dil tanımı**; yeni yapı yalnız meclisle buraya |
-| `docs/meclis/v2/` | Büyük Meclis 2 (2026-11-29): `KARAR.md` (kararlar, oylar), `SINAVLAR.md` (v1 ile yazılmış 6 sınav programı), `ESKI_DENETIM.md` (yanlış çıkan eski bilgiler), `SABAH.md` (sahibine özet), `TASARIM.md` (meclisin düzeni), `calisma/` (ham kâğıtlar; gerekmedikçe okunmaz) | **En güncel** yol ve dil kararı |
+| `docs/meclis/v2/` | Büyük Meclis 2 (2026-11-29): `KARAR.md` (kararlar, oylar), `SINAVLAR.md` (v1 ile yazılmış 6 sınav programı), `TASARIM.md` (meclisin düzeni), `calisma/` (ham kâğıtlar; gerekmedikçe okunmaz) | **En güncel** yol ve dil kararı |
 | `docs/meclis/v2/STRES_LND.md` | S1 stres sınavı: Light & Darkness envanterinin 113 mekaniği (rapor yeri, güven; v1 yapısı ve sonuç S1'de dolar) + S2 ölçüm seti (10 mekanik, bugünkü UW ve kit yerleri) | S durağında; açıldı 2026-11-29 (iskelet) |
 | `docs/meclis/v2/S3_GUNDEM.md` | S3 sadeleştirme meclisinin gündemi (G1–G6: kısa yazımlar, troop/agent, bool, olay adları, `key_`, `;`/yapıştırma); karar vermez | S3'ten önce; S1/S2 işaretleri sona eklenir |
 | `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
@@ -52,22 +52,17 @@
 | `docs/bilgi/harita.md` | Dünya haritası (`map.txt`) biçimi |
 | `docs/bilgi/sira-baglari.md` | Native kayıtlarının sıra bağları (hangi tablo sıraya bağlı) |
 | `docs/bilgi/ornek-modlar.md` | `ornek-modlar/` klasöründeki 6 mod ve lisansları |
-| `docs/bilgi/proje-kipi-deneyi.md` | Proje kipi deneyinin sonucu |
 | `docs/bilgi/VIZYON_YOL_HARITASI_V2.md` | v1.0 dil bittikten sonraki uzun vadeli ürün ve ekosistem kurgusu (`TurboUW`, `UW Pack / Mod Merger`, `UW Suite`, `UW Sim`, `Worldgen`, `WSE2`) |
 | `docs/bilgi/anlam/` | Native kavramlarının anlamı (oyuncu, harita, zaman, bölgeler, diyalog, menü, asker, şehir) |
-| `docs/bilgi/denetim/` | Native kayıtlarının denetim raporları |
-| `docs/bilgi/altyapi/` | **Maden dalga 1:** 17 modun elle kurduğu altyapı; özet `OZET.md` |
+| `docs/bilgi/altyapi/` | **Maden dalga 1 özeti:** 17 modun elle kurduğu altyapı, `OZET.md` (ham taramalar arşivde) |
 | `docs/bilgi/maden/` | **Maden dalga 2:** 12 konuda 17 mod karşılaştırması; her dosyanın sonunda "For UW" |
-| `docs/bilgi/stres/` | İki modun mekanik/UW karşılaştırma tablosu |
 | `docs/TANITIM.md` | Tanıtım ve arama motoru (SEO): ad kuralı, yapılanlar, sırada olanlar, hazır İngilizce forum/Reddit/release/video metinleri |
-| `docs/graph_viewer/` | Menü akışı görüntüleyicisi (veri biçimi, istemler, örnek) |
 | `docs/coverage-gold.txt` | `uw coverage --gold` girdisi (oyunda kanıtlanmış hücreler) |
 
 ## Makine kayıtları (insan okumaz; yalnız üzerinde çalışılan iş okunur)
 
 | Yer | Ne |
 |---|---|
-| `docs/tasks/` | Ucuz model tarifleri ve raporları: `T-001…T-171` tarihçe; `T-172…T-217` 2026-11-30 "anlam" veri işleri (`py/anlam_prep.py`, çıktı `kit-meta/anlam/`), `T-218…T-225` amiral gemisi mod özellikleri (`py/company_specs.py`, `examples/company/`); kodu Claude yazar |
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `crates/uw_core/std/` | UW ile yazılmış standart kütüphane (C1.5): `math.uw`, `ui.uw`; `uw` içine gömülü, `import std.math` ile adlanır, çağrılmayan işlev derlemeye girmez; projede `std/` klasörü hatadır |
@@ -93,7 +88,11 @@
 | `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları (2026-11-22 ve öncesi) | `docs/PROGRESS.md` |
 | `docs/arsiv/checkup-2026-11.md` | Budanmadan önceki CHECKUP (geçen/düzelen deneyler, K1–K2 anlatısı, Qwen maddeleri, eski ön yüz sınavları) | `docs/CHECKUP.md`, `docs/ROADMAP.md` A0/A |
 | `docs/arsiv/knowledge-2026-11.md` | KNOWLEDGE'ın 2026-11-15 tarihçesi (Faz 0 deneyleri, ilk meclis ölçümleri) | `docs/KNOWLEDGE.md` "Eski bulguların özü" |
-| `docs/arsiv/dallar-cv-2026-11.md` | 137 eski ucuz model dalı (`cv/T-*`, silinmedi): tarih, son commit, görev durumu, neden durdukları | Kodu Claude `master`'da yazar; tarifler `docs/tasks/` |
+| `docs/arsiv/dallar-cv-2026-11.md` | 137 eski ucuz model dalı (`cv/T-*`, silinmedi): tarih, son commit, görev durumu, neden durdukları | Kodu Claude `master`'da yazar; tarifler `docs/arsiv/tasks/` |
+| `docs/arsiv/tasks/` | Ucuz model tarifleri `T-001…T-225` ve raporları (2026-11-28'den beri ucuz model yok) | Tarihçe; kod Claude'da |
+| `docs/arsiv/meclis-v2-calisma/`, `docs/arsiv/meclis-v2/` | Büyük Meclis 2 çalışma kâğıtları, `TASARIM`, `SABAH`, `ESKI_DENETIM` (meclis 2026-11-29 bitti) | Kararlar `docs/meclis/v2/KARAR.md`, dil `DIL_V1.md` |
+| `docs/arsiv/graph_viewer/` | Menü akışı görüntüleyicisi briefi (ayrı proje; `uw graph --json` kalır) | `uw graph` |
+| `docs/arsiv/bilgi-denetim/`, `docs/arsiv/bilgi-stres/`, `docs/arsiv/bilgi-altyapi/`, `docs/arsiv/proje-kipi-deneyi.md` | Tek seferlik denetim raporları, eski ön yüzle stres ölçümü, 17 modun ham altyapı taramaları, bitmiş proje kipi deneyi (2026-12-06 temizliği) | `docs/bilgi/altyapi/OZET.md`, `docs/bilgi/maden/` |
 | `docs/arsiv/meclis-v1/` | Büyük Meclis 1. aşama kararı (dört koltuk, A–O) | `docs/meclis/v2/KARAR.md` |
 | `docs/arsiv/meclis-cekirdek/` | Çekirdek Dil Meclisi (kapsatma ilkesi P0, türlü değerler, dilimler) | `docs/meclis/v2/DIL_V1.md` (P0 §0'da) |
 | `docs/arsiv/meclis-maden/` | Maden dil çekirdeği kararı (D0–D9, katmanlar) ve koltukları | `docs/meclis/v2/DIL_V1.md`, `docs/ROADMAP.md` |

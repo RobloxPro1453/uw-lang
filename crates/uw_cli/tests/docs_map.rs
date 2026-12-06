@@ -23,7 +23,7 @@ fn collect(dir: &Path, out: &mut Vec<String>, root: &Path) {
         let path = entry.path();
         let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
         // Archive, task log and the viewer program are covered by their folder rows only.
-        if rel.starts_with("docs/arsiv/") || rel.starts_with("docs/tasks/") || rel.starts_with("docs/graph_viewer/program") {
+        if rel.starts_with("docs/arsiv/")  {
             continue;
         }
         if path.is_dir() {

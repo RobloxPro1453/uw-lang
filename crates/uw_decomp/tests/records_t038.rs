@@ -1,4 +1,4 @@
-//! T-038: meshes, sounds and music round-trip on the real atlas (docs/tasks/T-038.md).
+//! T-038: meshes, sounds and music round-trip on the real atlas (docs/arsiv/tasks/T-038.md).
 //! Each test skips when `target/uw-staging/atlas.json` is absent, like the factions test.
 
 use uw_atlas::Atlas;

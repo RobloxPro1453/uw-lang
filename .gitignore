@@ -25,5 +25,5 @@ coderabbit-rapor*.md
 .evrim/STATUS.md
 
 # graph_viewer: local sample data (contains game texts) and the separate app's workspace
-docs/graph_viewer/sample_flow.json
-docs/graph_viewer/program/
+docs/arsiv/graph_viewer/sample_flow.json
+docs/arsiv/graph_viewer/program/

@@ -1,5 +1,5 @@
 //! T-066: the readable fields of sounds, music, animations, particle_systems, skins and
-//! postfx_params (`docs/tasks/T-066.md`). Each table must round-trip every record exactly on the
+//! postfx_params (`docs/arsiv/tasks/T-066.md`). Each table must round-trip every record exactly on the
 //! real atlas and its typed fields must print readably. Skips itself when the atlas is absent
 //! (`target/uw-staging/atlas.json`, see docs/DEVELOPMENT.md).
 

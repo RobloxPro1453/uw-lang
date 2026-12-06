@@ -1,4 +1,4 @@
-//! T-075: record field and part names are full English words (`docs/tasks/T-075.md`). A troop must
+//! T-075: record field and part names are full English words (`docs/arsiv/tasks/T-075.md`). A troop must
 //! print `strength 20`, never `str 20`, and no schema may bring an old short name back.
 
 use std::path::Path;

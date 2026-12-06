@@ -56,7 +56,7 @@
     "^AGENTS\\.md$",
     "^docs/VISION\\.md$",
     "^docs/WORKER\\.md$",
-    "^docs/tasks/(?!.*\\.report\\.md$)",
+    "^docs/arsiv/tasks/(?!.*\\.report\\.md$)",
     "^Module_system 1\\.171/",
     "^(build|dist|node_modules|vendor|target)/",
     "^scripts/"
@@ -77,10 +77,10 @@
   },
   "tasks": {
     "_comment": "Ucuz modele verilen tarifler. prefix: iş adı öneki (T-001). rules: ajanın sistem mesajı olarak aldığı kurallar dosyası.",
-    "dir": "docs/tasks",
+    "dir": "docs/arsiv/tasks",
     "prefix": "T",
     "pattern": "^T-\\d+\\.md$",
-    "rules": "docs/tasks/README.md"
+    "rules": "docs/arsiv/tasks/README.md"
   },
   "delegate": {
     "_comment": "Ucuz model ajanı ve şeritler. Anahtar YALNIZ ortam değişkeninden okunur (keyEnv); hiçbir dosyaya yazılmaz. worktreeRoot içinde ~ ev klasörü, {project} proje adıdır. peakUtc: pahalı saat pencereleri (UTC, hafta içi); şeritler bu saatlerde iş başlatmaz. price: milyon token başına dolar (yoğun saat); dışında offpeakFactor ile çarpılır. plugins: projeye özgü araçlar (proje köküne göre yol) ya da paketle gelenler ('builtin:crlf').",

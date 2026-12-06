@@ -1,5 +1,5 @@
 //! Real-atlas round-trip of the T-036 record schemas: scenes, skins, postfx_params
-//! (`docs/tasks/T-036.md`). Every record must print as UW record text and parse back identical.
+//! (`docs/arsiv/tasks/T-036.md`). Every record must print as UW record text and parse back identical.
 //!
 //! The full atlas made by `py/atlas_dump.py` is not in git; the tests skip themselves when it is
 //! missing (`target/uw-staging/atlas.json`, see docs/DEVELOPMENT.md).
