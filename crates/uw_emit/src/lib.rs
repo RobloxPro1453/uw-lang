@@ -321,6 +321,30 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
                 let _ = writeln!(out, "    ],");
                 let _ = writeln!(out, "))");
             }
+            // A Native dialog line changed by its state and place (`override dialog.<state>[n] …`): dialog lines
+            // have no name, so the runtime counts the lines of that state in the kit's order.
+            Action::LineOps { state, n, how } => {
+                let _ = writeln!(
+                    out,
+                    "{var} = _uw.line_ops({var}, {state}, {n}, {path}, {how}, [",
+                    var = patch.var,
+                    state = py_str(state),
+                    how = py_str(how)
+                );
+                for op in &patch.ops {
+                    let _ = writeln!(out, "    {},  # {}", op_stmt(op), op.origin);
+                }
+                let _ = writeln!(out, "])");
+            }
+            Action::LineText { state, n, text } => {
+                let _ = writeln!(
+                    out,
+                    "{var} = _uw.line_text({var}, {state}, {n}, {path}, {text})",
+                    var = patch.var,
+                    state = py_str(state),
+                    text = py_str(text)
+                );
+            }
             Action::ReplaceRecord { value } => {
                 let _ = writeln!(
                     out,

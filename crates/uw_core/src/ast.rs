@@ -91,13 +91,23 @@ pub enum Item {
     /// `override script.x { … }`, `override script.x when false`, `override script.game_x(a) -> number { … }`
     /// (DIL_V1 §14): a Native entry changed by its name. `answer` names the plain function the parser made of a
     /// `-> kind` body (`override__game_x`); `disable` is `when false`.
+    ///
+    /// The same verb changes any Native entry by its path (ROADMAP E11): `override menu.camp { … }` (its enter
+    /// block), `override menu.camp.camp_wait_here "Text" when c { … }` (an option), `override dialog.start[3] …`
+    /// (the 4th Native line of a dialog state, K8), `override troop.swadian_recruit { level 22 }` (a record: the
+    /// braces hold the kit's record layout as written, kept in `record`). `index` is the `[n]` after the path,
+    /// `text` the quoted text, `when` a condition other than `false`.
     Override {
         target: Path,
+        index: Option<(i64, Span)>,
         params: Vec<Ident>,
         param_kinds: Vec<Option<Ident>>,
         answer: Option<Ident>,
+        text: Option<Expr>,
+        when: Option<Expr>,
         disable: bool,
         body: Option<Block>,
+        record: Option<String>,
         span: Span,
     },
 }

@@ -55,8 +55,27 @@ impl Ctx<'_> {
             Item::Extend { target, options, span } => self.extend_item(target, options, *span),
             Item::Talk { player, from, to, text, when, body, span } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
             Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
-            Item::Override { target, params, param_kinds, answer, disable, body, span } => {
-                self.override_item(target, params, param_kinds, answer.as_ref(), *disable, body.as_ref(), *span)
+            Item::Override { target, index, params, param_kinds, answer, text, when, disable, body, record, span } => {
+                if target.parts.first().is_some_and(|p| p.text == "script") {
+                    if let Some(extra) = text.as_ref().map(Expr::span).or(when.as_ref().map(Expr::span)).or(index.map(|(_, s)| s)) {
+                        return Err(self.error(
+                            extra,
+                            "a script override takes a body or `when false`: a text, a `when` condition or a `[n]` belong to a menu option or a dialog line",
+                        ));
+                    }
+                    self.override_item(target, params, param_kinds, answer.as_ref(), *disable, body.as_ref(), *span)
+                } else {
+                    let what = OverrideParts {
+                        index: *index,
+                        params,
+                        text: text.as_ref(),
+                        when: when.as_ref(),
+                        disable: *disable,
+                        body: body.as_ref(),
+                        record: record.as_deref(),
+                    };
+                    self.override_entry(target, &what, *span)
+                }
             }
             Item::Event { span, .. } => Err(self.error(
                 *span,
@@ -1424,3 +1443,314 @@ impl Ctx<'_> {
 fn is_native_call(stmt: &Stmt) -> bool {
     matches!(stmt, Stmt::Call(call) if call.args.is_empty() && call.callee.parts.len() == 1 && call.callee.parts[0].text == "native")
 }
+
+/// The parts of an `override` of an entry that is not a script ([`Ctx::override_entry`]).
+pub(super) struct OverrideParts<'a> {
+    pub index: Option<(i64, Span)>,
+    pub params: &'a [Ident],
+    pub text: Option<&'a Expr>,
+    pub when: Option<&'a Expr>,
+    pub disable: bool,
+    pub body: Option<&'a Block>,
+    pub record: Option<&'a str>,
+}
+
+/// Where the parts of one Native entry are: its condition block, its text and its operation block, as field paths
+/// from the entry down (module_game_menus.py:20-32, module_dialogs.py:9-17).
+struct EntryFields {
+    condition: Option<Vec<usize>>,
+    text: Vec<usize>,
+    body: Vec<usize>,
+}
+
+/// A table entry's value as a list: the atlas writes a record as a list, or as `{"list": […]}`.
+fn value_list(value: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
+    value.as_array().or_else(|| value.get("list").and_then(serde_json::Value::as_array))
+}
+
+/// The closest of `names` to `wanted`, when it is close enough to be a misspelling.
+fn nearest<'a>(wanted: &str, names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    names
+        .into_iter()
+        .map(|name| (super::util::edit_distance(wanted, name), name))
+        .filter(|(distance, name)| {
+            *distance <= (name.len().max(wanted.len()) / 3).max(2) || name.starts_with(wanted) || wanted.starts_with(name)
+        })
+        .min_by_key(|(distance, _)| *distance)
+        .map(|(_, name)| name)
+}
+
+fn did_you_mean(near: Option<&str>, written: impl Fn(&str) -> String) -> String {
+    near.map(|n| format!("\n  did you mean `{}`?", written(n))).unwrap_or_default()
+}
+
+impl Ctx<'_> {
+    /// `override` of a Native entry that is not a script (ROADMAP E11): the same verb on every table.
+    /// - `override menu.x { … }`: the menu's enter block replaced; `{ a; native(); b }` wraps it; `when false`
+    ///   empties it; a quoted text replaces the menu's text.
+    /// - `override menu.x.option ("text")? (when c)? { … }`: an option's consequence, text and condition;
+    ///   `when false` hides it (its condition becomes `(eq, 1, 0)`, K2).
+    /// - `override dialog.state[n] …`: the same on the `n`-th (from 0) Native line of `state` (K8).
+    /// - `override troop.x { <record layout> }`: a record replaced in place with the written fields changed.
+    /// Every name is the kit's (the atlas): a name it does not have is an error, never a guess.
+    pub(super) fn override_entry(&mut self, target: &Path, what: &OverrideParts<'_>, span: Span) -> Result<(), Error> {
+        let parts: Vec<String> = target.parts.iter().map(|p| p.text.clone()).collect();
+        if let Some(param) = what.params.first() {
+            return Err(self.error(param.span, "only a script override takes parameters"));
+        }
+        let origin = format!("{}:{}", self.file, span.line);
+        if let Some(body) = what.record {
+            return self.override_record(target, &parts, what.index, body, origin);
+        }
+        let (at, fields, shown) = match parts.as_slice() {
+            [kind, menu] if kind == "menu" => {
+                let (name, _) = self.native_menu(target, menu)?;
+                let fields = EntryFields { condition: None, text: vec![MENU_TEXT], body: vec![MENU_ENTER] };
+                (crate::EditAt::Entry { table: "menus".into(), name }, fields, format!("menu.{menu}"))
+            }
+            [kind, menu, option] if kind == "menu" => {
+                let (name, options) = self.native_menu(target, menu)?;
+                let ids: Vec<String> = options.iter().filter_map(|o| value_list(o)?.first()?.as_str().map(str::to_owned)).collect();
+                let Some(at) = ids.iter().position(|id| id == option) else {
+                    let near = nearest(option, ids.iter().map(String::as_str));
+                    return Err(self.error(
+                        target.span,
+                        &format!(
+                            "menu '{menu}' of the kit has no option '{option}'{}",
+                            did_you_mean(near, |n| format!("menu.{menu}.{n}"))
+                        ),
+                    ));
+                };
+                let fields = EntryFields {
+                    condition: Some(vec![MENU_OPTIONS, at, 1]),
+                    text: vec![MENU_OPTIONS, at, 2],
+                    body: vec![MENU_OPTIONS, at, 3],
+                };
+                (crate::EditAt::Entry { table: "menus".into(), name }, fields, format!("menu.{menu}.{option}"))
+            }
+            [kind, state] if kind == "dialog" => {
+                let Some((n, _)) = what.index else {
+                    return Err(self.error(
+                        target.span,
+                        &format!("a dialog state has many lines: say which, from 0 in the kit's order: `override dialog.{state}[0] …`"),
+                    ));
+                };
+                let n = self.native_line(target, state, n)?;
+                let fields = EntryFields { condition: Some(vec![2]), text: vec![3], body: vec![5] };
+                (crate::EditAt::Line { state: state.clone(), n }, fields, format!("dialog.{state}[{n}]"))
+            }
+            _ => {
+                return Err(self.error(
+                    target.span,
+                    &format!(
+                        "`override {}`: write `menu.<menu>`, `menu.<menu>.<option>`, `dialog.<state>[n]`, `script.<script>` or a record `<kind>.<name> {{ … }}`",
+                        parts.join(".")
+                    ),
+                ))
+            }
+        };
+        if let (Some((_, index_span)), crate::EditAt::Entry { .. }) = (what.index, &at) {
+            return Err(self.error(index_span, "`[n]` names a dialog line; a menu and its options go by name"));
+        }
+        if fields.condition.is_none() {
+            if let Some(when) = what.when {
+                return Err(self.error(when.span(), "a menu has no condition to change: `when` belongs to an option or a dialog line (`when false` empties the menu's enter block)"));
+            }
+        }
+        let wraps = what.body.is_some_and(|b| b.iter().any(is_native_call));
+        // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
+        let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
+        if owns {
+            if let Some((file, line)) = self.override_owners.get(&shown) {
+                return Err(self.error(
+                    span,
+                    &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
+                ));
+            }
+            self.override_owners.insert(shown.clone(), (self.feature.clone(), span.line));
+        }
+        let mut edits = Vec::new();
+        let mut wrap_edits = Vec::new();
+        let edit = |change| crate::NativeEdit { at: at.clone(), change, origin: origin.clone() };
+        // the condition (and the text's holes, which the engine fills from it before it shows the text)
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        let set_condition = fields.condition.is_some() && (what.disable || what.when.is_some());
+        if fields.condition.is_some() && what.disable {
+            // (eq, 1, 0): never true, so the option or line is never shown (K2)
+            result = self.emit("eq", vec![Arg::Int(1), Arg::Int(0)], span);
+        } else if let Some(when) = what.when {
+            result = self.debug_when(when, &shown, false).and_then(|()| self.cond(when));
+        }
+        let text = match (result, what.text) {
+            (Ok(()), Some(text)) => self.record_text(text).map(Some),
+            (Ok(()), None) => Ok(None),
+            (Err(error), _) => Err(error),
+        };
+        self.locals.pop();
+        let condition = self.end_block();
+        let text = text?;
+        if let Some(text) = text {
+            edits.push(edit(crate::EditChange::Text { path: fields.text.clone(), text }));
+        }
+        match &fields.condition {
+            Some(path) if set_condition => {
+                edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Replace, ops: condition }))
+            }
+            Some(path) if !condition.is_empty() => {
+                wrap_edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
+            }
+            // a menu's text is filled by its enter block, before the menu shows
+            None if !condition.is_empty() => {
+                wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
+            }
+            _ => {}
+        }
+        if what.disable && fields.condition.is_none() {
+            edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Replace, ops: Vec::new() }));
+        }
+        if let Some(body) = what.body {
+            if !wraps {
+                let ops = self.override_part(&[], &[], body)?;
+                edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Replace, ops }));
+            } else {
+                if body.iter().filter(|s| is_native_call(s)).count() > 1 {
+                    return Err(self.error(span, "`native()` may come once in an override: Native's block runs once"));
+                }
+                let at = body.iter().position(is_native_call).unwrap_or(0);
+                self.locals.push(BTreeMap::new());
+                let before = self.override_block(&[], &[], &body[..at]);
+                let after = before.as_ref().ok().map(|_| self.override_block(&[], &[], &body[at + 1..]));
+                self.locals.pop();
+                let before = listener_ops(before?, false, &shown);
+                let after = listener_ops(after.unwrap_or_else(|| Ok(Vec::new()))?, false, &shown);
+                if !before.is_empty() {
+                    wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Prepend, ops: before }));
+                }
+                if !after.is_empty() {
+                    wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Append, ops: after }));
+                }
+            }
+        }
+        // replacements first, so a wrap or a text's holes land on the block that is kept
+        self.native_edits.extend(edits);
+        self.native_edits.extend(wrap_edits);
+        Ok(())
+    }
+
+    /// A Native menu by its bare name: its atlas name (`name#n` when the kit repeats it) and its options.
+    fn native_menu(&self, target: &Path, menu: &str) -> Result<(String, Vec<serde_json::Value>), Error> {
+        let table = self.atlas.tables.get("menus");
+        let entries: Vec<&uw_atlas::Entry> = table
+            .into_iter()
+            .flat_map(|t| &t.entries)
+            .filter(|e| e.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(menu)))
+            .collect();
+        let entry = match entries.as_slice() {
+            [one] => *one,
+            [] => {
+                let near = nearest(menu, table.into_iter().flat_map(|t| &t.entries).filter_map(|e| e.name.as_deref()));
+                return Err(self.error(
+                    target.span,
+                    &format!("the kit has no menu '{menu}'{}", did_you_mean(near, |n| format!("menu.{n}"))),
+                ));
+            }
+            many => {
+                return Err(self.error(target.span, &format!("the kit has {} menus named '{menu}'; UW cannot tell which one you mean", many.len())));
+            }
+        };
+        let name = entry.name.clone().unwrap_or_default();
+        let options = value_list(&entry.value)
+            .and_then(|record| record.get(MENU_OPTIONS))
+            .and_then(value_list)
+            .cloned();
+        match options {
+            Some(options) => Ok((name, options)),
+            // the atlas holds the whole record of every menu; one without it is an old dump
+            None => Err(self.error(
+                target.span,
+                &format!("the atlas has no record of menu '{menu}' (an old dump?): rebuild it (docs/DEVELOPMENT.md, Atlas)"),
+            )),
+        }
+    }
+
+    /// The `n`-th Native line of dialog state `state`, checked against the kit's dialog table.
+    fn native_line(&self, target: &Path, state: &str, n: i64) -> Result<usize, Error> {
+        let lines: Vec<&serde_json::Value> = self
+            .atlas
+            .tables
+            .get("dialogs")
+            .into_iter()
+            .flat_map(|t| &t.entries)
+            .filter_map(|e| value_list(&e.value)?.get(1))
+            .collect();
+        let count = lines.iter().filter(|s| s.as_str() == Some(state)).count();
+        if count == 0 {
+            let mut states: Vec<&str> = lines.iter().filter_map(|s| s.as_str()).collect();
+            states.sort_unstable();
+            states.dedup();
+            let near = nearest(state, states.iter().copied());
+            return Err(self.error(
+                target.span,
+                &format!("the kit has no dialog line in state '{state}'{}", did_you_mean(near, |s| format!("dialog.{s}[0]"))),
+            ));
+        }
+        let n = usize::try_from(n).unwrap_or(usize::MAX);
+        if n >= count {
+            return Err(self.error(
+                target.span,
+                &format!("dialog state '{state}' has {count} Native line(s): write a place from 0 to {}", count - 1),
+            ));
+        }
+        Ok(n)
+    }
+
+    /// `override <kind>.<name> { <record layout> }`: a Native record replaced in place, with the written fields
+    /// changed (the record layer checks the fields, as it does for `new`).
+    fn override_record(&mut self, target: &Path, parts: &[String], index: Option<(i64, Span)>, body: &str, origin: String) -> Result<(), Error> {
+        if let Some((_, index_span)) = index {
+            return Err(self.error(index_span, "`[n]` names a dialog line; a record goes by its name"));
+        }
+        let [kind, name] = parts else {
+            return Err(self.error(target.span, "a record is named `<kind>.<name>`: `override troop.swadian_recruit { level 22 }`"));
+        };
+        // `town`, `castle`, `village` are parties
+        let lookup = if matches!(kind.as_str(), "town" | "castle" | "village") { "party" } else { kind.as_str() };
+        let Some((table_name, table)) = self
+            .atlas
+            .tables
+            .iter()
+            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == lookup)
+        else {
+            return Err(self.error(target.span, &format!("'{kind}' is not a kind of record the kit has")));
+        };
+        let found = table.entries.iter().any(|e| e.name.as_deref() == Some(name.as_str()));
+        if !found {
+            let near = nearest(name, table.entries.iter().filter_map(|e| e.name.as_deref()));
+            return Err(self.error(
+                target.span,
+                &format!("the kit has no {kind} '{name}'{}", did_you_mean(near, |n| format!("{kind}.{n}"))),
+            ));
+        }
+        let shown = format!("{kind}.{name}");
+        if let Some((file, line)) = self.override_owners.get(&shown) {
+            return Err(self.error(
+                target.span,
+                &format!("{shown} is already overridden in {file} (line {line}): put both changes in one `override`"),
+            ));
+        }
+        self.override_owners.insert(shown, (self.feature.clone(), target.span.line));
+        self.native_edits.push(crate::NativeEdit {
+            at: crate::EditAt::Entry { table: table_name.clone(), name: name.clone() },
+            change: crate::EditChange::Record { kind: kind.clone(), body: body.to_owned() },
+            origin,
+        });
+        Ok(())
+    }
+}
+
+/// A menu record is (id, flags, text, mesh, enter operations, options) (module_game_menus.py:20-32).
+const MENU_TEXT: usize = 2;
+const MENU_ENTER: usize = 4;
+const MENU_OPTIONS: usize = 5;

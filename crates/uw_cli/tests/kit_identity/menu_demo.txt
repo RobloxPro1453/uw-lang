@@ -2,7 +2,7 @@
 # Rewrite only after a deliberate change: UW_BLESS=1 cargo test -p uw_cli --test kit_identity
 overlay/.uw-overlay 57d7bb51236972c9
 overlay/module_game_menus.py 29693a8fbd734bf2
-overlay/uw_runtime.py a751d88119722360
+overlay/uw_runtime.py 0fbdb7544c78d032
 out/actions.txt 8e410d6c5f69e477
 out/conversation.txt 741c2646d578b9a3
 out/dialog_states.txt 53c64d04920ae613

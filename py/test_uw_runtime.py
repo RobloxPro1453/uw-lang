@@ -208,6 +208,20 @@ class Dialogs(unittest.TestCase):
     def test_a_state_native_never_plays_is_an_error(self):
         self.assertRaises(uw.UwRuntimeError, uw.insert_before_state, self.dialogs, "uw_none_0", [[]])
 
+    def test_a_line_is_changed_by_its_state_and_place(self):
+        # `override dialog.start[1] "Who goes there?" when false`: the 2nd line of "start", counted from 0
+        out = uw.line_text(self.dialogs, "start", 1, 3, "Who goes there?")
+        out = uw.line_ops(out, "start", 1, 2, [(31, 1, 0)], "replace")
+        self.assertEqual(out[1], [None, "start", [(31, 1, 0)], "Who goes there?", "lord_meet_neutral", []])
+        self.assertIs(out[0], self.preparation)
+        self.assertIs(out[2], self.dialogs[2])
+        out = uw.line_ops(self.dialogs, "lord_meet_neutral", 0, 5, [(2133, "$x", 1)], "append")
+        self.assertEqual(out[2][5], [(2133, "$x", 1)])
+
+    def test_a_line_that_is_not_there_is_an_error(self):
+        self.assertRaises(uw.UwRuntimeError, uw.line_text, self.dialogs, "start", 2, 3, "x")
+        self.assertRaises(uw.UwRuntimeError, uw.line_ops, self.dialogs, "nowhere", 0, 2, [], "replace")
+
 
 # Operation numbers from the kit's header_operations.py (set_trigger_result 2075, set_result_string 60,
 # assign 2133, str_store_string 2320).
