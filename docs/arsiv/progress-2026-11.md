@@ -1,7 +1,98 @@
-# ARŞİV — eski ilerleme kayıtları (2026-11-14 … 2026-11-22)
+# ARŞİV — eski ilerleme kayıtları (2026-11-14 … 2026-11-30)
 
 > Durum: arşiv. Güncel kayıtlar `docs/PROGRESS.md`; kalıcı bilgi `docs/KNOWLEDGE.md` ve `docs/bilgi/`.
 
+
+## 2026-11-30 akşam · Amiral gemisinin 1. oyun turu: 4 derleyici hatası + A0 (Claude)
+Sahibinin ekran görüntüleriyle: erken `return` fonksiyonu durdurmuyordu (bayrakla düzeldi), sahne karşılaştırması ×1000,
+fonksiyona verilen yazı rastgele oyun metni, alanlar Native slot aralıklarında (A0.2/A0.3: veriden sınır, `trp_uwstore`).
+Mod: parşömen ekranlar (`mesh.load_window`), tek HUD düzeni, iki sütunlu merkez ekranı, görev notları, menü dönüşleri.
+Doğrulama: workspace 655 test geçti; mod kitle derlenip kuruldu (2988 satır → 14146). Sıradaki: CHECKUP 2. tur.
+
+## 2026-11-30 · Amiral gemisi mod "Free Company of Calradia" (Claude + 8 DeepSeek yazarı)
+`examples/company/`: 11 dosya, 3041 satır UW → 14103 satır üretilmiş Module System; kitle derlenir, Warband'a kuruldu.
+Çekirdek + ana ekran (K, Praven'de masa, harita menüleri) Claude; 8 sistem DeepSeek, birleştirme ve düzeltmeler Claude.
+Makro düzeltme: modun kendi diyalog durumu kit derlemesini kırıyordu (`uw_runtime`, test). Dil boşlukları KNOWLEDGE'da.
+Doğrulama: `uw build examples/company` done; oyun denemesi CHECKUP'ta (10 madde). Sıradaki: sahibinin oyun turu.
+
+## 2026-11-30 · DeepSeek anlam verisi, L&D atlası = P kör sınavı, çalışma alanı toparlandı (Claude + başka oturum)
+Son DeepSeek bütçesi ($1.87) `kit-meta/anlam/`: işlemler 1057/1060, kancalar, slot 569, global 793, S1 kopya kâğıdı (113), S2 MS tarafı, tuzaklar.
+Başka oturum L&D Chapter I anlatı atlasını yerelde bitirdi; sahibi amacını koydu: v1 mühürlenince kör sınav (ROADMAP > P, VISION).
+Kök: eski kopyalar `_yerel/arsiv/`, ikonlar `assets/kaynak/`. Doğrulama: `anlam_check.py`, `docs_map` yeşil; kod değişmedi.
+Sıradaki: S1 (veriyle).
+
+## 2026-11-29 akşam · 5 oyun deneyi turu, mikro/makro ayrımı, K-RENK ve K-SİMGE (Claude + Sonnet/Opus oturumları)
+Sahibi CHECKUP'la 5 tur denedi; her bulgu kitten kanıtla mikro (sınav kodu → `examples/alex` düzeltildi) ya da makro
+(derleyici) diye ayrıldı (yeni kararname). Makro: K-RENK ve K-SİMGE genel kuralla düzeldi (değer kendi birimini taşır;
+kit yazıcısı kendi birimini tutar), 648 test geçti, 5. turda oyunda doğrulandı. K3 değirmenin nedeni çıktı (A0).
+Doğrulama: `cargo test --workspace` (derleyici oturumu), `docs_map` yeşil. Sıradaki: S.
+
+## 2026-11-29 öğleden sonra · Belge yenilemesi ve S durağı (Claude + Sonnet/Haiku denetçiler)
+3 denetim + 4 düzeltme + 1 doğrulama alt ajanı. Eski meclisler/planlar arşive (ARS-09…13), CHECKUP 162→38 satır (yalnız
+sahibinin deneyecekleri), KNOWLEDGE tarihçesi arşive, ucuz model anlatımı AGENTS/WORKER/VISION'dan kalktı, kararnameler
+işaretlendi, `finalForm` O durağına bağlandı, README profesyonel yazıldı. ROADMAP'e A0'dan önce **S** (Light & Darkness stres
+sınavı + kolaylık turu). Doğrulama: `docs_map` yeşil. Sıradaki: S.
+
+## 2026-11-29 sabah · Büyük Meclis 2. aşama bitti: DIL_V1 + yapım kitabı ROADMAP (Claude, gözetimsiz, iki pencere)
+8 koltuk kör öneri, 4 çapraz sorgu, 3 masa (`wait`, ezme, tür/bellek), 5 durak grubu, karşı sınav, 8 oy: `docs/meclis/v2/KARAR.md`. Ürünler: `DIL_V1.md` (donmuş şartname, EBNF, kapalı kelime listesi), yeni `docs/ROADMAP.md` (A0 → A → B0/B → C → E → D → F…O; her adım dosya+test), `SINAVLAR.md` (6 program), `ESKI_DENETIM.md`, `SABAH.md`; 4 kararname.
+Bulundu: bugün kayıt bozan üç hata (K1 liste ↔ ilişki dizisi, K2 `s60-67`/`pos` yazmaçları, K3 `mill = 250` ↔ ticaret fiyatı) → yeni A0 durağı; "28 tablo" aslında 27; kapsam tek rakamı yanıltıcı (dört rakam: 1013/663/7/0).
+Doğrulama: `docs_map` testi yeşil (yalnız belge değişti); kod değişmedi.
+Sıradaki: A0.
+
+## 2026-11-29 gece · Büyük Meclis v1: yol haritası A–O (Claude)
+Dört koltuk (mimar, sahibi, risk, motor) Claude'la kör yazılıp çatıştırıldı (dış motor yoktu): `docs/arsiv/meclis-v1/KARAR.md`. Yeni `docs/ROADMAP.md`: v1'e kadar 15 durak (A saha gerçeği → B değerler → C modül/sistem → D `wait`/olay → E Native ezme → F `uw view` %95 → G Native UW projesi → H motorun %100'ü → I boş dünya → J varlıklar → K std → L araçlar → M sağlamlık → N pilot → O v1), her durakta adımlar, bitti ölçüsü, açılış ve kapanış taraması. Eski yol haritası `docs/arsiv/roadmap-2026-11-29.md`; kararname "Yol haritası biçimi".
+Ölçüler (komuttan): `uw coverage` 1013/1060 (%95,6); `uw view` 9035/85308 (%10,6); sınav 1/11 oyunda. Doğrulama: `docs_map` testi yeşil (yalnız belge değişti).
+Sıradaki: A durağı (5 oyun sonucu, deney turu sayfası, `uw log`, Qwen kalanları).
+
+## 2026-11-29 gece · Tek pencerede 12 genel yapı taşı ve 7 yeni sınav (Claude, /loop gözetimsiz)
+Dil: metin değişkeni, `import` + alt klasör, `menu`/`extend menu`, kit globalleri (`global.x`), kit slotları (`t.occupation`), kit betikleri (`script.x(…)`), konum adları (`let p = …position`, `p.x`), `rows[i].prop =`, diyalog satırı (`talk`/`reply`), yeni kayıt (`new troop x like y {…}`), sahne nesnesi olayları, kitin isteğe bağlı parametreleri. Hatalar: boş metin bütün hızlı metinleri kaydırıyordu (telefon), `or`/`else` yanlış derleniyordu (Qwen), "doğru = 1" ölçeği. Kayıt uyumu: hızlı metin/global/sona eklenen kayıt sırası kilitte.
+Ölçü: `uw coverage` 1013/1060 (%95,6), kit kelimesi 610 → 663; çalışma alanı **646 test geçti, 0 hata**. Sınavlar (hepsi gerçek kitle derlendi, `alex` kuruldu): notes, camp, mill, cinema, race, story, friend, guards, tree. Oyunda denenecekler CHECKUP'ta.
+Sıradaki: DEVIR.
+
+## 2026-11-28 akşam · Genel yapı taşları uçtan uca: liste, ekran+olay, görev olayları, std, tek nesne (Claude, /loop)
+Dil: liste (`list[N]`, `of <tür>`, kayıtlı slot bloğu), `screen` (presentation + kitin `ti_on_presentation_*` olayları + kayıt alanları), `on mission.<olay>` (bütün `ti_on_*`, `when` = tetik koşulu), UW ile yazılmış std (`ui.panel`), `fn f(): ui`, `(x, y)` konum, `player` tek nesne, getter sonuç türü (`<tür>_id`), canlı üst düzey `let`, Türkçe "did you mean" (`kit-meta/aciklama`). Kit kuralı düzeltmeleri: sonuç yazan function/method değerdir, başka şeyi alan fonksiyon/koşul argümandır; `uw` kendini güncelliyor (staging + takas).
+Ölçü: `uw coverage` erişilebilir işlem **927 → 1013/1060 (%95,6)**, `lowered 610/610`; çalışma alanı **616 test geçti, 0 hata**. Sınav programları (hepsi gerçek kitle derlendi, derleyicide sınava özel kelime yok): sayaç (oyunda geçti), sıralama, hesap makinesi + Excel (sahibi denedi: arka plan ve Esc eksikti → dile genel olarak eklendi), telefon, düşen bildirimi, envanter.
+Açık: metin değişkeni (Native s0..s67'yi neredeyse tamamen kullanıyor; kalıcı metin depolama kararı gerekiyor), oyunda deneme kuyruğu CHECKUP'ta. Sıradaki: DEVIR.
+
+## 2026-11-28 · Çekirdek Dil Meclisi + dilim 1: türlü değerler ve tür üzerinden `for` (Claude, tur 15)
+Meclis `docs/arsiv/meclis-cekirdek/KARAR.md`: P0 kapsatma ilkesi (sahibinin "her şeyi kapsatırız" sözü girdi), türlü değerler, tür adı = bütün nesneleri; `mission.agents` tarzı kelimeler reddedildi; dilim sırası S6.
+Kod: yereller tür taşıyor, özellik/alan türe göre çözülüyor; `for a in agent where …` (kitin `try_for_*` adından), `for t in troop` (atlas sayısı), `for i in 0..10` (eski bin kat sayma hatası düzeltildi), `fn f(a: agent)`. Dile eklenen özel kelime: yok.
+Doğrulama: çalışma alanı 589 test geçti 0 hata (+11, `tests/kinds.rs`); `uw build examples/alex --no-install` yeni sınav `features/headcount.uw` ile kitten 32 dosya. Oyun deneyi CHECKUP'ta.
+Ek: sahibi sayacı oyunda göremedi; kök neden PATH'teki eski `uw.exe` (12:51). `uw` artık açılışta kaynak yeniyse kendini `cargo install` ile kurup komutu yeniden çalıştırıyor (gerçek deneme: 13 sn, sonraki açılış 37 ms). Dilim sırası sahibinin sınavlarına (Excel, telefon) göre ROADMAP D5'te: bellek → ekran+olay → metin → motor olayları → tek nesne.
+Sıradaki: dilim 2, liste (DEVIR'de adım adım).
+
+## 2026-11-28 · D5 metin içi değer (Claude, kodu yalnız Claude yazıyor)
+`"Altın: {gold}"`: sayılar derleyicinin `reg52..reg59` yazmaçlarından (Native'de kullanılmıyor, kitte tarandı) tam birim, metin sabitleri satır içi, metin yazmaçları `{sN}` olarak; yazmaçlar derleme boyunca döner, 8'den çok sayı hatadır. HUD etiketi değer içerirse açılışta dolu, her karede `overlay_set_text` ile yenilenir. Dile eklenen kelime: yok (yalnız genel `{…}` olanağı açıldı).
+Doğrulama: çalışma alanı 575 test geçti 0 hata (+7); Alex kopyası canlı etiketle kitten 32 dosya çıktı (`"@Stamina: {reg52}"`). Oyunda deneme CHECKUP'ta.
+Ek (aynı gün): kitin 29 `str_store_*` işlemi kitin adıyla metin değeri (`text.store_date(24)`) ve genel eşleme `str_store_<şey>_name` → `<şey>.name` okuyucusu (`{troop.player.name}`); metni sayı gibi kullanmak artık derleme hatası (sessizce toplanıyordu). Ölçü: `uw coverage` core erişilebilir işlem **901 → 927/1060 (%87,5)**, `lowered 542/542`; çalışma alanı 578 test geçti 0 hata. Dile eklenen kelime: yok (kitin adları + genel getter/setter eşlemesi).
+Sıradaki: koleksiyon `for` döngüleri (`for a in mission.agents`).
+
+## 2026-11-25 gece · Perspektif hizalaması (Assembly→Python) + derleyici teftişi ve kapsam sıçraması (Antigravity)
+Eski yön belgeleri (`yon3/`, v1 kılavuzu) silinmeden `git mv` ile `docs/arsiv/` sicil defterine (`ARS-01..08`) taşındı; `AGENTS.md`, `ARCHITECTURE.md`, `DEVELOPMENT.md`, `UW_KILAVUZU.md` "Assembly→Python, sıfır mekanik, saf dil" anayasasına hizalandı; A+B+C tamamlama planı `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md` ve 24 dosyalık yerel `yardimciolabilir/` Ar-Ge kütüphanesi kuruldu.
+Derleyicide (`uw_core`/`uw_easy`) 4 gerçek darboğaz/hata giderildi: sabit nokta `*`/`/`/`*=`/`/=` 1000× ölçek hatası, `fn` çağrıları (`call_script` + `reg0` → `:local`, ≤15 parametre), `header.rs` `+=` liste okuması ve parametreli `get`/`cond`/sabit-nokta kit şekilleri.
+Doğrulama: çalışma alanı **568 test geçti, 0 hata**; `uw coverage` core erişilebilir işlem **386/1060 (%36,4) → 901/1060 (%85,0)** (`lowered 515/515`); `uw view` Native okunabilirlik **%4,7 → %21,8** (`18.576/85.308`); `uw build examples/alex --no-install` yeşil.
+Sıradaki: `DIL_TAMAMLAMA_TEFTISI.md` sırasıyla `{…}` metin birleştirme + koleksiyon `for` döngüleri (D5), `events.toml` ile 45 `ti_*` + 49 `game_*` kancası ve 28 tablo şema bildirimi.
+
+## 2026-11-22 öğleden sonra · D4b ilk oyun denemesi → düzeltme (Claude, tur 14 devamı)
+Sahibi denedi: Praven sokağında başlıyor, ama motor yaratmayı bitmemiş sayıyor (eşya/beceri yok, parti adı "(1)", C yaratma kipinde, onaylayınca yüz editörü + `start_phase_2`). Kitte bitiren işlem yok ([DENEY] `baslangic-akisi.md`).
+Düzeltme (yalnız Alex kodu + genel olanak): menü 0 → `menu.start_phase_2.jump()`, Praven atlaması `start_phase_2`'de; stat/beceri/eşya/para/parti adı Alex `game.start`'ında. Dile: kit sabiti kolay adla (`ca.strength`), `value` adlı kit parametresi.
+Doğrulama: 558 test; `uw build examples/alex` 32 dosya. İkinci oyun denemesi CHECKUP'ta.
+İkinci deneme: `start_phase_2`'ye atlamak da yaratmayı bitirmiyor → motorun karakter ekranı + yüz editörü atlanamaz ([DENEY]). Alex artık soruları `screen.return()` ile geçiyor, ad/yüzü `start_phase_2`'de veriyor; sahibi: "Alex basamak, hedef değil" → D5'e geçilir.
+Üçüncü deneme: Praven, kodun yüzü/kıyafeti doğru; motorun karakter ekranı bir kez geliyor (motor sınırı, sahibi istemiyor). Sahibinin D8 taslağı ROADMAP'e yazıldı.
+
+## 2026-11-22 öğle · D4b: başlangıç kitin kelimeleriyle (Claude, tur 14)
+Yeni dile dört genel olanak: kit varlığı adla (`<tür>.<kit adı>`, tür = atlas tablosunun tekili; varlık yalnız kendi türünün kelimelerini alır), kitin `method`/`function` işlemleri eylem olarak, metin gizli `s60..s67` yazmacından, `on menu.<ad>.enter` (kit menüsünün giriş bloğuna ek). CORE-v0 §4 "Kit things".
+Alex `main.uw`: ad, kitten yüz kodu, Praven yanına taşıma, `menu.start_game_0` açılınca `town_6_center`'a atlama, dönüşte haritaya. Derleyiciye Alex'e özgü kelime eklenmedi.
+Doğrulama: 556 test (yeni `tests/start_flow.rs` 7); `uw build examples/alex` 32 dosya; `uw coverage` core: 386/1060 işlem (%36,4), 471/471 kelime derleniyor. Oyunda denenmedi (CHECKUP). Eski dallar (T-059/61/62/126) bu turda ele alınmadı.
+
+## 2026-11-21 akşam · YÖN-3 dil katmanı kararı + çekirdek başlangıcı (Claude + DeepSeek)
+Dil meclisi (D1-D4): üç kat tek dil, %88,7 işlem kitten otomatik kolay ada; kör sınav 8 mekanik, özelliğe özel yama 0. Sahibinin esneklik ilkesi (§2b: genel fiiller, main.uw, tam özellikli UI). `uw_core` (dil tanımı + AST), `uw_start` (game_start yorumlayıcısı), `uw coverage` (genel %3,8), 27 tabloda override/like, hardwired listesi birleşti; testler 475 geçti 0 hata. DeepSeek bugün ~$1,5.
+Sıradaki: DEVIR en üstteki plan (T-132..T-137 → Alex oyun denemesi).
+
+## 2026-11-21 · YÖN-3 meclisi + dallar birleşti (Claude)
+T-116 (lord satırı) ve opencode oturumundan T-117 (etki raporu) + T-118 (override alanı) birleşti; doğrulama: testler 450 geçti 0 hata, `uw new --check` 12815/12815, `build-project --compare-native` 32/32; push edildi.
+4 koltuklu meclis (mimar, kanıtçı, avukat, ölçümcü) opencode taslağını denetledi: elle "yapı zinciri" reddedildi, yerine game_start kuru yorumlayıcı + snapshot; override bugün 2/27 tablo; gerçek kapsama tahmini gümüş %8-12. Karar `docs/arsiv/meclis-yon3/KARAR.md`.
+Sıradaki: Y3-P0 `uw coverage`, Y3-P1 genel katkı (27 tablo), Y3-P2 yorumlayıcı.
 
 ## 2026-11-22 öğleden sonra · D4s: kelimeler kitten (Claude, otonom çevrim 9)
 Yeni dil motor kelimelerini `kit-meta/easy/ops.json`'dan alıyor (`lower/kit.rs`, ~300 kelime); kit okuyucusu alt satırdaki imzaları da okuyor (parametresi boş işlem 98 → 69). Elle `agent.speed`/`agent.moving` ve `cooldown` kalktı; Alex `sprint.uw` hareketi `player.agent.speed > 0.5`, dinlenmeyi `mission.time + 2 seconds` ile kendi yazıyor.
