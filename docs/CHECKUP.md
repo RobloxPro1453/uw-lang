@@ -17,6 +17,15 @@
 > Free Company 3. tur, `log_probe` ve `--debug`) sözcüğü sözcüğüne `docs/arsiv/checkup-2026-12.md`'de; çıkan kalıcı
 > sonuçlar `docs/KNOWLEDGE.md`'de. Bu sayfada yalnız denenecekler ve açık kalanlar durur.
 
+## E11 — `override` menü denemesi (2026-12-06, oyunda henüz denenmedi)
+
+Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalıştır: `cargo run -q -p uw_cli --bin uw -- build examples/probes/override_menu_probe`, sonra Warband launcher'ında bu modu seçip **yeni oyun** aç. Dünya haritasında **Kamp** düğmesine bas.
+1. Başlık **"UW override: a quiet camp. What now?"** olmalı ve kamp resmi hâlâ görünmeli.
+2. Ekranda **"UW override: the camp menu opened (after Native)"** yazısı çıkmalı.
+3. **"Wait here for some time."** seçeneği olmamalı.
+4. **"Resume travelling."** yerine **"UW override: break camp and ride on."** yazmalı; ona basınca yolculuk sürmeli ve **"UW override: Native's resume ran (after Native)"** yazısı çıkmalı.
+- **Sonuç:**
+
 ## D — `wait` ilk deneme (2026-12-06, oyunda henüz denenmedi)
 
 Küçük bir deneme modu: `fn sahne() { display_message("1"); wait 3 seconds; display_message("2"); wait 1 day; display_message("3") }` ve bir tuşla `start sahne()`.

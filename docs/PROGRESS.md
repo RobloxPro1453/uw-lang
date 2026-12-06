@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-06 akşam · paralel alt ajan turu: explain anlam/tuzak, E11 override, E8 native.lock, belge temizliği
+`uw explain <ad>` kit anlam/tuzak notlarını gösteriyor (`anlam.rs`; hata çıktısına "note: kit trap"); E11: `override` menü, seçenek, diyalog satırı, kayıt (atlas doğrulamalı); E8: `native.lock` `uw build`'e bağlandı (`native_guard.rs`, `--relock`).
+Belge: README yeniden tasarım, ROADMAP/CHECKUP/PROGRESS arşivlendi, `crates/uw_start` arşive, DERSLER 51→26, KARARNAMELER ETKİN ÖZET.
+Doğrulama: `cargo test --workspace` 906 geçti 0 hata geçti. Kalan: E11k, E8k, L3k (ROADMAP); menü probu CHECKUP'ta, diyalog oyunda denenmedi.
+
 ## 2026-12-06 öğleden sonra · E durağı başladı: `override`, kanca cevabı, okuyucular, kilit, A2.2 kapandı (Claude + 3 alt ajan)
 Oyunla kanıtlı: yaratmasız başlangıç (menü 0 → harita + C kancası 1 + kendi `screen`), `on game.X`, kitte olmayan motor kancaları (C, ok atma), `override` sarma ve kanca cevabı (ücret). Oyun denemesi 3 derleyici hatası yakaladı (×1000 reg0, tür bölmesi, `when` atlaması) → düzeldi.
 Dil: `override script.x {…}` / `when false` / `native()` sarma / `-> number` kanca cevabı; 25 yeni kit okuyucusu (alt ajan: 7/32 → 32/32); `native_lock.rs` + `uw_runtime` parmak izi (alt ajan, derlemeye bağlı değil); krallık aralığı araştırması (alt ajan).

@@ -167,7 +167,7 @@ roadmap's check boxes, weighted by the size of each stop.
 | | |
 |---|---|
 | **Done** | Native memory safety; errors with `file:line:column` and suggestions; in-game condition tracing (`uw build --debug`); game log mapping (`uw log`); loops, tuples, aggregates; typed, default and named arguments, `inline fn`; conditional systems (`when c { … }`); library files (`lib/`); `class` with number, object, text, list and position fields; module names and `import std.math`; every engine hook; `override script.x`; a start with no character creation |
-| **Now** | Stop E: `override` for menus, options, dialog lines and records; the Native-change lock in the build |
+| **Now** | Stop E: done: `override` for menus, options, dialog lines and records, the Native-change lock (`native.lock`) in the build, kit meaning/trap notes in `uw explain`. Next: the remaining E parts (scripts `when`, trigger overrides, locking menus) |
 | **Next** | `wait` inside blocks and events, more of the standard library, new kingdoms and towns inside Native's ranges |
 | **Tests** | 879 passing (`cargo test --workspace`) |
 | **Test mod** | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
@@ -189,7 +189,7 @@ UWLANG is pre-release. Keep backups of saves you care about.
 | 2 Dec | Safe for saved games | Native memory safety (stop A0); standalone Windows release v0.1.0; 113 mechanics of a large story mod checked against the specification, with no missing language construct |
 | 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
 | 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names and `uw rename module`; `import std.math`; first slice of `wait` / `start` flows |
-| 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; groundwork for a lock on changed Native entries; project documents reorganised, finished work archived |
+| 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; a lock on changed Native scripts; project documents reorganised, finished work archived |
 
 Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md); the public commit history
 starts on 26 November. Details per change are in the [changelog](CHANGELOG.md) and the [progress log](docs/PROGRESS.md).

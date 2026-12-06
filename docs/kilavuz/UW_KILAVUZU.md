@@ -268,7 +268,18 @@ yorumundan ya da adından gelir: `(troop, party)`):
   eklenir. `native()` bir kez yazılır; birden çok sarma `import` sırasıyla iç içe geçer.
 - `override script.game_<kanca>(a, b) -> number { … return v }` → kancanın cevabını sen verirsin
   (`set_trigger_result`; Native'in kendi betikleri cevabı `reg0`'dan okuduğu için oraya da yazılır). Bugün yalnız
-  `set_trigger_result` ile cevap veren kancalarda; menü, diyalog satırı ve kayıt için `override` sırada (ROADMAP E11).
+  `set_trigger_result` ile cevap veren kancalarda.
+
+Menü, seçenek, diyalog satırı ve kayıt için de aynı kelime (adlar atlastan doğrulanır):
+- `override menu.<ad> ("yeni metin")? { … }` → Native menüsü açıldıktan sonra senin kodun çalışır, başlık değişebilir.
+- `override menu.<ad>.<seçenek> ("yeni metin")? (when k)? { … }` → tek seçeneği değiştirir; `when false` gizler.
+- `override dialog.<durum>[n] …` → durumun n. satırı (Native satırları 0'dan sayılır).
+- `override <tür>.<ad> { alan = değer }` → tek kaydın alanlarını değiştirir.
+- Henüz yok: betiklerde `when <koşul>`, kopya biçimi, `ad#n`, tetik ezme (ROADMAP E11k). Deneme modu: `examples/probes/override_menu_probe`.
+
+`native.lock` (`slots.lock`'un yanında; commit'le): ezdiğin/sardığın Native betiklerinin parmak izini tutar. Kit
+değişirse `uw build` hiçbir şey kurmadan durur; değişikliğe baktıktan sonra `uw build --relock <tablo>.<id>` (ya da
+`--relock all`). Şimdilik yalnız betikler kilitlenir.
 
 ```uw
 // Her asker haftada 1 dinar, kahramanlar 0 (oyunda denendi, examples/probes/override_probe)

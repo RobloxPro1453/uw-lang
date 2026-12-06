@@ -200,6 +200,18 @@ override script.game_get_troop_wage(troop, party) -> number {
 }
 ```
 
+**Menus, options, dialog lines and records** use the same word (names are checked against the game's tables):
+
+- `override menu.<name> ("new text")? { … }` runs your code after Native's menu opens and may change its title.
+- `override menu.<name>.<option> ("new text")? (when c)? { … }` changes one option; `when false` hides it.
+- `override dialog.<state>[n] …` changes dialog line `n` of a state (Native's lines count from 0).
+- `override <kind>.<name> { field = value }` changes fields of one record (item, troop, party, ...).
+- Not yet: `when <cond>` on scripts, copy form, `name#n`, trigger overrides (ROADMAP E11k). Probe: `examples/probes/override_menu_probe`.
+
+**`native.lock`** (next to `slots.lock`; commit it) records a fingerprint of every Native script you override or wrap.
+If the kit changes, `uw build` stops before installing anything; after you have looked at the change run
+`uw build --relock <table>.<id>` (or `--relock all`). Only scripts are locked so far.
+
 ## 4. Command-line tool
 
 | Command | Purpose |

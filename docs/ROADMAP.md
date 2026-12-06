@@ -587,14 +587,14 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
 - [ ] **E7** `uw_core/src/lib.rs:178` (ölü `overrides`, `disable(native…)` yorumu) silinir → `native_edits`; `uw_cli/src/core_build.rs:246` D4b hatası
   kalkar, `NativeEdit` → `Patch` (`replace_field/replace_body/prepend_ops/append_ops/change_option/insert_before_state` + `expect`).
   Test: `examples/*` kit derlemesi, dokunulmayan çıktılar `native.baseline.json` ile bayt-aynı; iki derleme bayt aynı (U14).
-- [ ] **E8** `uw_core/src/native_lock.rs` (`slots.rs` yanında): oku/yaz/yalnız büyüt, `unused = true`, `uw build --relock <yol>`; kayıp lock + önceki derleme = hata.
-  Test: `native_lock.rs` birim + `uw_cli/tests/native_lock.rs` (kit kaydı elle değişmiş kopya → E1 hatası, **E-3 sınavının otomatik yarısı**).
+- [x] **E8.2** (2026-12-06) `uw_cli/src/native_guard.rs`: override/sarılan kit betiklerinin parmak izi `native.lock`'a kilitlenir, kit değişirse derleme hiçbir şey kurmadan durur; `uw build --relock <tablo>.<id>` / `--relock all`. Test: `native_guard.rs` + `uw_cli/tests/native_lock.rs`.
+- [ ] **E8k Kalan:** menü/diyalog/kayıt girdilerinin kilitlenmesi (şimdi yalnız betikler); kayıp lock + önceki derleme = hata (oyunda/E-3 sınavıyla doğrulanacak).
 - [ ] **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
 - [ ] **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
   (`base: empty` kitle derleme); W2 uyarısı; Deney 5 (kanal) satırı CHECKUP'a. Test: her kanca için golden (`game_get_troop_wage` demet/kanal çeşitlerinden
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.
-- [ ] **E11** Tablo yayılımı (eski E3): menü/seçenek, diyalog, betik, basit tetik, görev şablonu tetiği, eşya alanı, asker, parti, fraksiyon, sahne nesnesi — aynı genel
-  kuralla, tabloya özel Rust yok. Test: tablo başına bir ezme + bir `when false` (uygunsa) kit derlemesi; kapsam tablosu `uw_cli/tests/override_tables.rs` 27 tabloyu sayar.
+- [x] **E11.1** (2026-12-06) `override menu.<ad> ("metin")? {…}`, `override menu.<ad>.<seçenek> ("metin")? (when k)? {…}` (`when false` gizler), `override dialog.<durum>[n] …` (Native satırları 0'dan), `override <tür>.<ad> { alanlar }`; adlar atlastan doğrulanır ("did you mean"). Oyunda: menü probu CHECKUP'ta; diyalog oyunda denenmedi. Test: `crates/uw_core/tests/overrides.rs`.
+- [ ] **E11k Kalan:** betiklerde `when <koşul>`, seçenek/diyalog kopya biçimi, `ad#n`, tetik ezme (basit tetik, görev şablonu tetiği), `uw_cli/tests/override_tables.rs` kapsam testi (27 tablo, tablo başına bir ezme + bir `when false`), diyalog oyun denemesi.
 - [ ] **E12** **Krallık araştırması (eski E4)** + `const` aralık kümeleri: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
   (`module_scripts.py`) kurulumunu `docs/bilgi/krallik-araligi.md` belgesine; aralığa üye ekleme yolu üç aday arasında `uw_kitrun` + oyun deneyiyle seçilir
   (a: `_end` kaydırma, b: sarma ile yeni gizli liste, c: yalnız sona ekleyip `kingdoms` kümesini ardışık yapma). Sonuç yazılıp kod: `before <kit_end>` yerleştirme + `x in kingdoms`
@@ -997,7 +997,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 **Adımlar** (kaba: 5–6 oturum).
 - L1 `crates/uw_lsp`: `initialize`, `publishDiagnostics` (`uw check --json` yolu), kaydedince. Test: `crates/uw_lsp/tests/diag.rs` (hatalı dosya → beklenen aralık).
 - L2 Tamamlama + hover: `town_6` → "Praven", diyalog satırı adı, `player.` yönleri, `kit-meta/aciklama` metni. Test: `tests/complete.rs` altın JSON.
-- L3 Tanıma git + "kit işleminin UW adı ne?" (`uw explain jump_to_scene` zaten var: `crates/uw_cli/src/explain.rs`; çekirdeğe bağla). Test: `uw_cli` altın.
+- L3 Tanıma git + "kit işleminin UW adı ne?" (`uw explain <ad>` kitin anlam ve tuzak notlarını gösterir: `crates/uw_cli/src/anlam.rs`, 2026-12-06; çekirdeğe bağla; kalan: **L3k** tuzak notu `build.rs`/`build_project.rs`/`log.rs` hata yollarına yayılır, `uw_diag` ile ortaklaşır). Test: `uw_cli` altın.
 - L4 `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
 - L5 `uw why` (L-K2) + `uw tried/tries` (L-K3). Test: `crates/uw_cli/tests/why.rs`, `tests/tries.rs` (CHECKUP kopyasında; asıl dosyaya yazma testi `tempdir`).
 - L6 `uw report` + `docs/LLM.md` üretici (`uw llm`). Test: `report_no_personal_paths.rs` (çıktıda `C:\Users` yok).
