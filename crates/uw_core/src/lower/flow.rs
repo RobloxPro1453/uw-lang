@@ -16,6 +16,9 @@
 //! and one `$uw_F_f__l_<name>` per local a later state reads. A step goes on at most one `wait` per call ("the rest
 //! goes on at the next step").
 //!
+//! A handle names one run: `((generation * 256) + copy) * 256 + flow number`, `none` = -1. `$uw_F_f__gen` counts the
+//! starts of `f`, so a handle of an earlier run finds another number there. The copy is 0 as long as `max` is 1.
+//!
 //! `wait f(x)` inside a flow has the steps of `f` written into it (a frame of the plan): they run with the names of
 //! the file `f` is in, and their locals are `:_uw_call<n>_<name>`, kept in `$uw_F_f__c<n>_<name>`.
 
@@ -35,6 +38,15 @@ const TURNS_END: &str = ":_uw_flow_turns";
 /// The most turns of a waiting loop one step runs without meeting a `wait`. The next step goes on from there, so such
 /// a loop neither freezes the game nor loses a turn.
 const TURNS_PER_STEP: i64 = 100;
+
+/// The handle of the run a start script started.
+const HANDLE: &str = ":_uw_flow_handle";
+/// One generation further in a handle (above the copy and the flow number, 8 bits each).
+const GENERATION: i64 = 256 * 256;
+/// The generations before the count starts again: the highest handle still fits the engine's 32-bit numbers.
+const GENERATIONS: i64 = (1 << 31) / GENERATION;
+/// The most flows of a mod: the flow number's 8 bits in a handle.
+pub(super) const FLOWS_MAX: i64 = 255;
 
 /// What a flow can return: it has to outlive the step it was made in.
 pub(super) const GIVES: &str = "a flow gives a number, a bool or an object: text, positions and tuples cannot cross a `wait` in v1\n\
@@ -146,6 +158,14 @@ impl Ctx<'_> {
     /// `start f(x)`: runs the flow up to its first `wait`; the value is its handle (`none` when it is already
     /// running).
     pub(super) fn start_flow(&mut self, call: &Call, span: Span) -> Result<Arg, Error> {
+        self.run_flow(call, span)?;
+        let handle = self.temp();
+        self.emit("assign", vec![handle.clone(), Arg::Reg(0)], span)?;
+        Ok(handle)
+    }
+
+    /// `start f(x)` on its own line: the handle stays in `reg0`, nobody reads it.
+    pub(super) fn run_flow(&mut self, call: &Call, span: Span) -> Result<(), Error> {
         let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
         let shown = parts.join(".");
         let Some((script, arity, _)) = self.user_fn(&parts) else {
@@ -166,10 +186,7 @@ impl Ctx<'_> {
         self.allow_flow_call = true;
         let result = self.emit_user_call(&parts, &script, arity, call);
         self.allow_flow_call = false;
-        result?;
-        let handle = self.temp();
-        self.emit("assign", vec![handle.clone(), Arg::Reg(0)], span)?;
-        Ok(handle)
+        result
     }
 
     /// `f.count` (0 or 1 with `max 1`) as a UW number.
@@ -188,7 +205,7 @@ impl Ctx<'_> {
         self.emit("assign", vec![self.flow_global(feature, name, "state"), Arg::Int(0)], span)
     }
 
-    /// `h.running` (true while the flow the handle names goes on) or `h.cancel()` on a handle: one test per flow
+    /// `h.running` (true while the run the handle names goes on) or `h.cancel()` on a handle: one test per flow
     /// of the mod, since a handle may name any of them. `none` (-1) names no flow.
     pub(super) fn flow_handle(&mut self, handle: Arg, cancel: bool, span: Span) -> Result<Option<Arg>, Error> {
         let flows: Vec<(String, String, i64)> =
@@ -197,10 +214,14 @@ impl Ctx<'_> {
         if let Some(dest) = &dest {
             self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
         }
+        let (number, generation) = (self.temp(), self.temp());
+        self.emit("store_mod", vec![number.clone(), handle.clone(), Arg::Int(GENERATION)], span)?;
+        self.emit("store_div", vec![generation.clone(), handle, Arg::Int(GENERATION)], span)?;
         for (feature, name, fid) in flows {
             let state = self.flow_global(&feature, &name, "state");
             self.emit("try_begin", Vec::new(), span)?;
-            self.emit("eq", vec![handle.clone(), Arg::Int(fid)], span)?;
+            self.emit("eq", vec![number.clone(), Arg::Int(fid)], span)?;
+            self.emit("eq", vec![generation.clone(), self.flow_global(&feature, &name, "gen")], span)?;
             match &dest {
                 Some(dest) => {
                     self.emit("neq", vec![state, Arg::Int(0)], span)?;
@@ -266,12 +287,18 @@ impl Ctx<'_> {
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("eq", vec![state.clone(), Arg::Int(0)], span)?;
         self.emit("assign", vec![state.clone(), Arg::Int(-entry)], span)?;
+        // worked out before the steps: they may cancel this run and start the next one
+        let (generation, handle) = (self.flow_global(&run.feature, &run.name, "gen"), Arg::Local(HANDLE.to_owned()));
+        self.emit("val_add", vec![generation.clone(), Arg::Int(1)], span)?;
+        self.emit("val_mod", vec![generation.clone(), Arg::Int(GENERATIONS)], span)?;
+        self.emit("store_mul", vec![handle.clone(), generation, Arg::Int(GENERATION)], span)?;
+        self.emit("val_add", vec![handle.clone(), Arg::Int(info.fid)], span)?;
         // in a block of its own: a step that fails must not fall into the `else_try` below
         self.emit("try_begin", Vec::new(), span)?;
         self.flow_code(&mut run, &plan, &plan.entry, entry)?;
         self.emit("try_end", Vec::new(), span)?;
         self.flow_over(&state, span)?;
-        self.emit("assign", vec![Arg::Reg(0), Arg::Int(info.fid)], span)?;
+        self.emit("assign", vec![Arg::Reg(0), handle], span)?;
         self.emit("else_try", Vec::new(), span)?;
         if self.debug {
             let line = format!("[uw] {}: already running (max 1), start ignored", name.text);
@@ -501,12 +528,15 @@ impl Ctx<'_> {
         }
         let bound = self.locals.pop().unwrap_or_default();
         if let Some(value) = plan.frames[frame].caller.as_ref().and_then(|caller| caller.value.clone()) {
-            // a path that ends without a `return` gives 0, false or `none`, never what the last call gave
-            let kind = self.fn_kinds.get(&plan.frames[frame].flow).cloned();
-            let native = format!(":{}{value}", frame_prefix(run.frame));
-            let nothing = if kind.is_some() { -1 } else { 0 };
-            self.emit("assign", vec![Arg::Local(native.clone()), Arg::Int(nothing)], call.span)?;
-            self.declare_local(&value, &native, kind);
+            let body = &plan.frames[frame].def.body;
+            if !all_paths_return(body) || bare_return(body).is_some() {
+                // a path that ends without a value gives 0, false or `none`, never what the last call gave
+                let kind = self.fn_kinds.get(&plan.frames[frame].flow).cloned();
+                let native = format!(":{}{value}", frame_prefix(run.frame));
+                let nothing = if kind.is_some() { -1 } else { 0 };
+                self.emit("assign", vec![Arg::Local(native.clone()), Arg::Int(nothing)], call.span)?;
+                self.declare_local(&value, &native, kind);
+            }
         }
         let own = bound.into_iter().map(|(name, local)| (name[prefix.len()..].to_owned(), local)).collect();
         run.outer.insert(run.frame, std::mem::replace(&mut self.locals, vec![own]));

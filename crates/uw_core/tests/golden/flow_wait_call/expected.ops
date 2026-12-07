@@ -25,6 +25,10 @@ OK
   try_begin
     eq $uw_flow_wait_call_blink__state, 0
     assign $uw_flow_wait_call_blink__state, -2
+    val_add $uw_flow_wait_call_blink__gen, 1
+    val_mod $uw_flow_wait_call_blink__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_call_blink__gen, 65536
+    val_add :_uw_flow_handle, 1
     try_begin
       try_begin
         eq :level, 0
@@ -43,7 +47,7 @@ OK
       lt $uw_flow_wait_call_blink__state, 0
       assign $uw_flow_wait_call_blink__state, 0
     try_end
-    assign reg0, 1
+    assign reg0, :_uw_flow_handle
   else_try
     assign reg0, -1
   try_end
@@ -126,6 +130,10 @@ OK
   try_begin
     eq $uw_flow_wait_call_show__state, 0
     assign $uw_flow_wait_call_show__state, -5
+    val_add $uw_flow_wait_call_show__gen, 1
+    val_mod $uw_flow_wait_call_show__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_call_show__gen, 65536
+    val_add :_uw_flow_handle, 2
     try_begin
       store_add :_uw1, :level, 1000
       assign :last, :_uw1
@@ -157,14 +165,13 @@ OK
       lt $uw_flow_wait_call_show__state, 0
       assign $uw_flow_wait_call_show__state, 0
     try_end
-    assign reg0, 2
+    assign reg0, :_uw_flow_handle
   else_try
     assign reg0, -1
   try_end
 
 == script uw_flow_wait_call_begin
   call_script script_uw_flow_wait_call_show, 5000
-  assign :_uw4, reg0
 
 == script uw_flow_step
   call_script script_uw_flow_wait_call_blink__step
@@ -201,6 +208,6 @@ OK
   kind Continuous phase 0 ops 3
 
 == script_origins
-  uw_flow_wait_call_blink features/flow_wait_call.uw:4 [store_script_param:4 store_script_param:4 try_begin:4 eq:4 assign:4 try_begin:4 try_begin:5 eq:5 else_try:5 assign:8 try_begin:9 eq:9 assign:9 store_add:9 assign:9 assign:9 try_end:9 try_end:5 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
-  uw_flow_wait_call_show features/flow_wait_call.uw:13 [store_script_param:13 try_begin:13 eq:13 assign:13 try_begin:13 store_add:14 assign:14 assign:15 assign:4 try_begin:5 eq:5 try_begin:5 try_begin:15 eq:15 assign:15 assign:15 call_script:15 try_end:15 try_end:5 else_try:5 assign:8 try_begin:9 eq:9 assign:9 store_add:9 assign:9 assign:9 assign:9 try_end:9 try_end:5 try_end:13 try_begin:13 lt:13 assign:13 try_end:13 assign:13 else_try:13 assign:13 try_end:13]
-  uw_flow_wait_call_begin features/flow_wait_call.uw:20 [call_script:21 assign:21]
+  uw_flow_wait_call_blink features/flow_wait_call.uw:4 [store_script_param:4 store_script_param:4 try_begin:4 eq:4 assign:4 val_add:4 val_mod:4 store_mul:4 val_add:4 try_begin:4 try_begin:5 eq:5 else_try:5 assign:8 try_begin:9 eq:9 assign:9 store_add:9 assign:9 assign:9 try_end:9 try_end:5 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
+  uw_flow_wait_call_show features/flow_wait_call.uw:13 [store_script_param:13 try_begin:13 eq:13 assign:13 val_add:13 val_mod:13 store_mul:13 val_add:13 try_begin:13 store_add:14 assign:14 assign:15 assign:4 try_begin:5 eq:5 try_begin:5 try_begin:15 eq:15 assign:15 assign:15 call_script:15 try_end:15 try_end:5 else_try:5 assign:8 try_begin:9 eq:9 assign:9 store_add:9 assign:9 assign:9 assign:9 try_end:9 try_end:5 try_end:13 try_begin:13 lt:13 assign:13 try_end:13 assign:13 else_try:13 assign:13 try_end:13]
+  uw_flow_wait_call_begin features/flow_wait_call.uw:20 [call_script:21]

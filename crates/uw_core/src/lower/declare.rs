@@ -442,6 +442,9 @@ impl Ctx<'_> {
             body: body.clone(),
         };
         self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid, def: Rc::new(def) });
+        if fid == flow::FLOWS_MAX + 1 {
+            return error(name.span, format!("a mod has at most {} functions that `wait`; '{}' is one more", flow::FLOWS_MAX, name.text));
+        }
         if inline {
             return error(name.span, format!("inline fn '{}' cannot `wait`: make it a plain `fn`", name.text));
         }

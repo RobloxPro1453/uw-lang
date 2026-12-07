@@ -70,6 +70,10 @@ OK
   try_begin
     eq $uw_flow_wait_blocks_patrol__state, 0
     assign $uw_flow_wait_blocks_patrol__state, -4
+    val_add $uw_flow_wait_blocks_patrol__gen, 1
+    val_mod $uw_flow_wait_blocks_patrol__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_blocks_patrol__gen, 65536
+    val_add :_uw_flow_handle, 1
     try_begin
       store_mul :_uw_flow1_n, 0, 1000
       store_div :_uw0, :rounds, 1000
@@ -86,14 +90,13 @@ OK
       lt $uw_flow_wait_blocks_patrol__state, 0
       assign $uw_flow_wait_blocks_patrol__state, 0
     try_end
-    assign reg0, 1
+    assign reg0, :_uw_flow_handle
   else_try
     assign reg0, -1
   try_end
 
 == script uw_flow_wait_blocks_begin
   call_script script_uw_flow_wait_blocks_patrol, 4000
-  assign :_uw1, reg0
 
 == script uw_flow_step
   call_script script_uw_flow_wait_blocks_patrol__step
@@ -129,5 +132,5 @@ OK
   kind Continuous phase 0 ops 2
 
 == script_origins
-  uw_flow_wait_blocks_patrol features/flow_wait_blocks.uw:3 [store_script_param:3 try_begin:3 eq:3 assign:3 try_begin:3 store_mul:4 store_div:4 store_mul:4 try_begin:4 eq:4 assign:4 assign:4 assign:4 call_script:4 try_end:4 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 assign:3 try_end:3]
-  uw_flow_wait_blocks_begin features/flow_wait_blocks.uw:14 [call_script:15 assign:15]
+  uw_flow_wait_blocks_patrol features/flow_wait_blocks.uw:3 [store_script_param:3 try_begin:3 eq:3 assign:3 val_add:3 val_mod:3 store_mul:3 val_add:3 try_begin:3 store_mul:4 store_div:4 store_mul:4 try_begin:4 eq:4 assign:4 assign:4 assign:4 call_script:4 try_end:4 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 assign:3 try_end:3]
+  uw_flow_wait_blocks_begin features/flow_wait_blocks.uw:14 [call_script:15]

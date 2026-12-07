@@ -50,6 +50,10 @@ OK
   try_begin
     eq $uw_flow_wait_start_farewell__state, 0
     assign $uw_flow_wait_start_farewell__state, -4
+    val_add $uw_flow_wait_start_farewell__gen, 1
+    val_mod $uw_flow_wait_start_farewell__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_start_farewell__gen, 65536
+    val_add :_uw_flow_handle, 1
     try_begin
       assign $uw_flow_wait_start_stage, 1000
       store_mul :_uw0, :gift, 2000
@@ -67,7 +71,7 @@ OK
       lt $uw_flow_wait_start_farewell__state, 0
       assign $uw_flow_wait_start_farewell__state, 0
     try_end
-    assign reg0, 1
+    assign reg0, :_uw_flow_handle
   else_try
     assign reg0, -1
   try_end
@@ -80,24 +84,30 @@ OK
 == script uw_flow_wait_start_stop
   try_begin
     assign :_uw4, 0
+    store_mod :_uw5, $uw_flow_wait_start_talk, 65536
+    store_div :_uw6, $uw_flow_wait_start_talk, 65536
     try_begin
-      eq $uw_flow_wait_start_talk, 1
+      eq :_uw5, 1
+      eq :_uw6, $uw_flow_wait_start_farewell__gen
       neq $uw_flow_wait_start_farewell__state, 0
       assign :_uw4, 1000
     try_end
     neq :_uw4, 0
+    store_mod :_uw7, $uw_flow_wait_start_talk, 65536
+    store_div :_uw8, $uw_flow_wait_start_talk, 65536
     try_begin
-      eq $uw_flow_wait_start_talk, 1
+      eq :_uw7, 1
+      eq :_uw8, $uw_flow_wait_start_farewell__gen
       assign $uw_flow_wait_start_farewell__state, 0
     try_end
   try_end
   assign $uw_flow_wait_start_farewell__state, 0
-  assign :_uw5, 0
+  assign :_uw9, 0
   try_begin
     neq $uw_flow_wait_start_farewell__state, 0
-    assign :_uw5, 1000
+    assign :_uw9, 1000
   try_end
-  assign $uw_flow_wait_start_stage, :_uw5
+  assign $uw_flow_wait_start_stage, :_uw9
 
 == script uw_flow_step
   call_script script_uw_flow_wait_start_farewell__step
@@ -133,6 +143,6 @@ OK
   kind Continuous phase 0 ops 2
 
 == script_origins
-  uw_flow_wait_start_farewell features/flow_wait_start.uw:4 [store_script_param:4 try_begin:4 eq:4 assign:4 try_begin:4 assign:5 store_mul:6 val_div:6 assign:6 try_begin:7 eq:7 assign:7 store_add:7 assign:7 assign:7 try_end:7 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
+  uw_flow_wait_start_farewell features/flow_wait_start.uw:4 [store_script_param:4 try_begin:4 eq:4 assign:4 val_add:4 val_mod:4 store_mul:4 val_add:4 try_begin:4 assign:5 store_mul:6 val_div:6 assign:6 try_begin:7 eq:7 assign:7 store_add:7 assign:7 assign:7 try_end:7 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
   uw_flow_wait_start_begin features/flow_wait_start.uw:14 [call_script:15 assign:15 assign:15]
-  uw_flow_wait_start_stop features/flow_wait_start.uw:18 [try_begin:19 assign:19 try_begin:19 eq:19 neq:19 assign:19 try_end:19 neq:19 try_begin:20 eq:20 assign:20 try_end:20 try_end:19 assign:22 assign:23 try_begin:23 neq:23 assign:23 try_end:23 assign:23]
+  uw_flow_wait_start_stop features/flow_wait_start.uw:18 [try_begin:19 assign:19 store_mod:19 store_div:19 try_begin:19 eq:19 eq:19 neq:19 assign:19 try_end:19 neq:19 store_mod:20 store_div:20 try_begin:20 eq:20 eq:20 assign:20 try_end:20 try_end:19 assign:22 assign:23 try_begin:23 neq:23 assign:23 try_end:23 assign:23]

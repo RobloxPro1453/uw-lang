@@ -134,24 +134,26 @@ impl Machine {
                         self.set(value, held, locals);
                     }
                 }
-                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div" | "val_max") => {
+                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div" | "val_mod" | "val_max") => {
                     let value = self.get(&op.args[1], locals);
                     let value = match name {
                         "assign" => value,
                         "val_add" => self.get(&op.args[0], locals) + value,
                         "val_sub" => self.get(&op.args[0], locals) - value,
                         "val_mul" => self.get(&op.args[0], locals) * value,
+                        "val_mod" => self.get(&op.args[0], locals) % value,
                         "val_max" => self.get(&op.args[0], locals).max(value),
                         _ => self.get(&op.args[0], locals) / value,
                     };
                     self.set(&op.args[0], value, locals);
                 }
-                name @ ("store_add" | "store_sub" | "store_mul" | "store_div") => {
+                name @ ("store_add" | "store_sub" | "store_mul" | "store_div" | "store_mod") => {
                     let (a, b) = (self.get(&op.args[1], locals), self.get(&op.args[2], locals));
                     let value = match name {
                         "store_add" => a + b,
                         "store_sub" => a - b,
                         "store_mul" => a * b,
+                        "store_mod" => a % b,
                         _ => a / b,
                     };
                     self.set(&op.args[0], value, locals);
@@ -608,4 +610,65 @@ fn values_a_flow_cannot_give() {
     assert!(message.contains("`g` gives no value"), "{message}");
     let message = lower_err(&[("a", "var n = 0\nfn g() -> number {\n  wait 1 second\n  return 2\n}\nfn f() {\n  n = 1 + wait g()\n}\n")]);
     assert!(message.contains("`let x = wait g(..)`, then use `x`"), "{message}");
+}
+
+const HANDLES: &str = "var old: flow\nvar new: flow\nvar ran = 0\nfn f() {\n  wait 1 second\n  ran += 1\n}\nfn g() {\n  wait 1 second\n}\nfn first() {\n  old = start f()\n}\nfn go() {\n  new = start f()\n}\nvar look = 0\nfn see() {\n  look = 0\n  if old.running {\n    look += 1\n  }\n  if new.running {\n    look += 2\n  }\n}\nfn stop_old() {\n  old.cancel()\n}\nfn stop_new() {\n  new.cancel()\n}\n";
+
+fn look(m: &mut Machine) -> i64 {
+    m.call("uw_m_see", &[]);
+    m.var("look")
+}
+
+#[test]
+fn an_old_handle_is_not_the_new_run() {
+    let mut m = Machine::new(HANDLES);
+    assert_eq!(look(&mut m), 0, "`none` is no run");
+    m.call("uw_m_first", &[]);
+    assert_eq!(look(&mut m), 1);
+    m.go();
+    assert_eq!((look(&mut m), m.globals["$uw_m_new"]), (1, -1), "already running: `none`");
+    m.frame(1000);
+    assert_eq!((look(&mut m), m.var("ran")), (0, 1));
+    m.go();
+    assert_eq!(look(&mut m), 2);
+    m.call("uw_m_stop_old", &[]);
+    assert_eq!(look(&mut m), 2, "cancelling the old run leaves the new one alone");
+    m.frame(1000);
+    assert_eq!((look(&mut m), m.var("ran")), (0, 2));
+    m.go();
+    m.call("uw_m_stop_new", &[]);
+    m.frame(1000);
+    assert_eq!((look(&mut m), m.var("ran")), (0, 2));
+}
+
+#[test]
+fn handles_stay_inside_32_bits() {
+    let mut m = Machine::new(HANDLES);
+    m.globals.insert("$uw_m_f__gen".into(), 32_766);
+    m.call("uw_m_first", &[]);
+    let last = m.globals["$uw_m_old"];
+    assert!(last > 0 && last <= i64::from(i32::MAX), "{last}");
+    assert_eq!(look(&mut m), 1);
+    m.frame(1000);
+    m.go();
+    assert_eq!(look(&mut m), 2, "the count starts again");
+    assert!(m.globals["$uw_m_new"] > 0 && m.globals["$uw_m_new"] < 65_536);
+}
+
+#[test]
+fn a_run_that_starts_the_next_one_keeps_its_own_handle() {
+    // the first steps of the first run cancel it and start another: `old` names the cancelled one
+    let source = "var old: flow\nvar new: flow\nvar seen = 0\nvar again = 1\nfn f() {\n  if again == 1 {\n    again = 0\n    f.cancel_all()\n    new = start f()\n  }\n  wait 1 second\n  seen += 1\n}\nfn go() {\n  old = start f()\n}\nvar look = 0\nfn see() {\n  look = 0\n  if old.running {\n    look += 1\n  }\n  if new.running {\n    look += 2\n  }\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(look(&mut m), 2);
+    assert_eq!(m.seen(2), [1, 1]);
+}
+
+#[test]
+fn a_handle_has_room_for_255_flows() {
+    let flows = |count: usize| (0..count).map(|n| format!("fn f{n}() {{\n  wait 1 second\n}}\n")).collect::<String>();
+    lower_ok(&[("a", &flows(255))]);
+    let message = lower_err(&[("a", &flows(256))]);
+    assert!(message.contains("at most 255 functions that `wait`; 'f255' is one more"), "{message}");
 }
