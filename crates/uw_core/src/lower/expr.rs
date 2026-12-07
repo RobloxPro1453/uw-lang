@@ -919,6 +919,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     pub(super) fn arith_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
+        if matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) {
+            return self.bit_op_expr(op, left, right, span);
+        }
         let left = self.lang_value(left)?;
         let right = self.lang_value(right)?;
         let name = match op {
@@ -930,9 +933,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             // 7500 % 2000 = 1500, i.e. 1.5, and whole numbers stay whole. The sign follows the left side
             // (truncating, like the engine's `store_mod` and Rust's `%`).
             BinOp::Rem => "store_mod",
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
-                return self.bit_op(op, left, right, span);
-            }
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => unreachable!(),
             BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
             | BinOp::Ge => return Err(self.error(span, "this operator has no value")),
         };
@@ -977,17 +978,32 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         Ok(dest)
     }
 
-    /// `&`, `|`, `^`, `<<`, `>>`: bit operations work on whole numbers (DIL_V1 §4.2: Raw). Both sides are cut to
-    /// whole numbers (toward zero, as `to_engine` does), combined with the kit's `store_and` / `store_or` /
-    /// `val_lshift` / `val_rshift`, and the result is a UW number again (×1000), so `(6 & 3) + 1` is 3. The kit
-    /// has no exclusive or: `a ^ b` is `(a | b) - (a & b)`. Two constants are folded here; a constant with a
-    /// fraction is an error.
-    pub(super) fn bit_op(&mut self, op: BinOp, left: Arg, right: Arg, span: Span) -> Result<Arg, Error> {
-        if is_text_arg(&left) || is_text_arg(&right) {
-            return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+    /// `&`, `|`, `^`, `<<`, `>>` on expressions: kit constants and other engine values stay raw (never
+    /// divided by 1000), while UW numbers are converted to whole numbers via [`Self::whole`].
+    pub(super) fn bit_op_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
+        let a = self.whole_expr(left, span)?;
+        let b = self.whole_expr(right, span)?;
+        self.bit_op_whole(op, a, b, span)
+    }
+
+    fn whole_expr(&mut self, value: &Expr, span: Span) -> Result<Arg, Error> {
+        match self.scaled_value(value)? {
+            Scaled::Engine(arg) => {
+                if is_text_arg(&arg) {
+                    return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+                }
+                Ok(arg)
+            }
+            Scaled::Lang(arg) => {
+                if is_text_arg(&arg) {
+                    return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+                }
+                self.whole(arg, span)
+            }
         }
-        let a = self.whole(left, span)?;
-        let b = self.whole(right, span)?;
+    }
+
+    fn bit_op_whole(&mut self, op: BinOp, a: Arg, b: Arg, span: Span) -> Result<Arg, Error> {
         let shift_ok = |n: i64| (0..63).contains(&n);
         if let (Arg::Int(a), Arg::Int(b)) = (&a, &b) {
             let (a, b) = (*a, *b);

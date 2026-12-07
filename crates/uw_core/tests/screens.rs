@@ -162,3 +162,228 @@ fn a_colour_reaches_the_kit_setter_as_written() {
     assert!(!load.iter().any(|op| op.name == "store_div"), "a colour is never divided: {load:?}");
     assert_eq!(colours[1].args[1], Arg::Int(0x0E1116), "a panel's colour too: {load:?}");
 }
+
+#[test]
+fn all_kit_overlay_widgets_methods_and_text_events_compile() {
+    let atlas = uw_atlas::Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json"))
+        .expect("atlas_kit fixture");
+    let data = uw_core::lower::CoreData::builtin().expect("builtin CoreData");
+    let src = "\
+var slider: ui
+var prog: ui
+var numbox: ui
+var chk0: ui
+var chk: ui
+var tbox: ui
+var stbox: ui
+var combo: ui
+var clabel: ui
+var lbox0: ui
+var lbox: ui
+var scroll: ui
+var btn: ui
+var gbtn: ui
+var igbtn: ui
+var ibtn: ui
+var pic: ui
+var ipic: ui
+var lbl: ui
+var saved_text: text
+var last_val = 0
+
+screen widget_gallery {
+    on load {
+        lbl = ui.text(\"Title\", text.flag.center_justify | text.flag.with_outline)
+        lbl.position = (0.5, 0.7)
+        lbl.size = (1, 1)
+        lbl.color = #E8D9A0
+        lbl.alpha = 255
+        lbl.hilight_color = #FFFFFF
+        lbl.hilight_alpha = 200
+        lbl.tooltip = \"Header\"
+        lbl.display = 1
+        lbl.additional_render_height = 2
+        let p = lbl.position
+        lbl.animate_to_color(200, #FFFFFF)
+        lbl.animate_to_alpha(200, 128)
+        lbl.animate_to_highlight_color(200, #FFCC00)
+        lbl.animate_to_highlight_alpha(200, 255)
+        lbl.animate_to_size(200, (1.1, 1.1))
+        lbl.animate_to_position(200, p)
+
+        slider = ui.slider(0, 100)
+        slider.boundaries(0, 200)
+        slider.val = 50
+        slider.position = (0.1, 0.6)
+
+        prog = ui.progress(0, 100)
+        prog.val = 40
+        prog.position = (0.1, 0.55)
+
+        numbox = ui.number_box(1, 50)
+        numbox.val = 10
+        numbox.position = (0.1, 0.5)
+
+        chk0 = ui.check_box()
+        chk = ui.check_box(mesh.checkbox_off, mesh.checkbox_on)
+        chk.val = 1
+        chk.position = (0.1, 0.45)
+
+        tbox = ui.text_box()
+        tbox.text = \"Hello\"
+        tbox.position = (0.1, 0.4)
+        tbox.obtain_focus()
+
+        stbox = ui.simple_text_box()
+        stbox.text = \"Merchant\"
+        stbox.position = (0.1, 0.35)
+
+        combo = ui.combo_button()
+        combo.add_item(\"Swadia\")
+        combo.add_item(\"Vaegirs\")
+        combo.val = 0
+        combo.position = (0.5, 0.55)
+
+        clabel = ui.combo_label()
+        clabel.add_item(\"Low\")
+        clabel.add_item(\"High\")
+        clabel.val = 1
+        clabel.position = (0.5, 0.5)
+
+        lbox0 = ui.listbox()
+        lbox = ui.listbox(\" \", 0)
+        lbox.add_item(\"Row 1\")
+        lbox.position = (0.5, 0.4)
+
+        btn = ui.button(\"Apply\", text.flag.center_justify)
+        gbtn = ui.game_button(\"Menu\", text.flag.center_justify)
+        igbtn = ui.in_game_button(\"Close\", text.flag.center_justify)
+        ibtn = ui.image_button(mesh.white_plane, mesh.white_plane)
+        pic = ui.mesh(mesh.white_plane)
+        pic.mesh_rotation = (0, 0, 45)
+        ipic = ui.mesh_with_item_id(item.practice_sword)
+
+        scroll = ui.text(\"\", text.flag.scrollable)
+        scroll.position = (0.5, 0.1)
+        scroll.size = (0.4, 0.2)
+        scroll.area_size = (0.4, 0.2)
+        game.container_overlay = scroll
+        let inner = ui.text(\"Inside scroll\")
+        inner.position = (0.02, 0.15)
+        inner.container_overlay = none
+        game.container_overlay = none
+    }
+
+    on event_state_change(o) {
+        if o == slider or o == chk or o == numbox or o == combo or o == clabel or o == lbox {
+            last_val = trigger.param_2
+        }
+        if o == tbox or o == stbox {
+            saved_text = trigger.text
+        }
+        if o == igbtn {
+            presentation.duration = 0
+        }
+    }
+}
+";
+    let file = uw_core::parse("g", "features/g.uw", src).expect("parses");
+    let lowered = uw_core::lower::lower(&[file], &atlas, &data)
+        .unwrap_or_else(|e| panic!("lower failed: {e:?}"));
+    let p = screen(&lowered, "uw_g_widget_gallery");
+    let load_names: Vec<&str> = p.on_load.iter().map(|op| op.name.as_str()).collect();
+    for expected in [
+        "create_text_overlay",
+        "create_slider_overlay",
+        "create_progress_overlay",
+        "create_number_box_overlay",
+        "create_check_box_overlay",
+        "create_text_box_overlay",
+        "create_simple_text_box_overlay",
+        "create_combo_button_overlay",
+        "create_combo_label_overlay",
+        "create_listbox_overlay",
+        "create_button_overlay",
+        "create_game_button_overlay",
+        "create_in_game_button_overlay",
+        "create_image_button_overlay",
+        "create_mesh_overlay",
+        "create_mesh_overlay_with_item_id",
+        "overlay_set_boundaries",
+        "overlay_set_val",
+        "overlay_add_item",
+        "overlay_obtain_focus",
+        "overlay_set_area_size",
+        "overlay_set_mesh_rotation",
+        "overlay_set_tooltip",
+        "overlay_set_display",
+        "overlay_get_position",
+        "overlay_set_container_overlay",
+        "set_container_overlay",
+        "overlay_animate_to_color",
+        "overlay_animate_to_alpha",
+        "overlay_animate_to_highlight_color",
+        "overlay_animate_to_highlight_alpha",
+        "overlay_animate_to_size",
+        "overlay_animate_to_position",
+    ] {
+        assert!(load_names.contains(&expected), "missing {expected} in {load_names:?}");
+    }
+    // Check that `text.flag.center_justify | text.flag.with_outline` never divides raw kit flag constants by 1000.
+    assert!(
+        p.on_load.iter().any(|op| op.name == "store_or"
+            && op.args.get(1) == Some(&Arg::Name("tf_center_justify".into()))
+            && op.args.get(2) == Some(&Arg::Name("tf_with_outline".into()))),
+        "kit flag constants in bitwise OR must stay raw: {:?}",
+        p.on_load
+    );
+    // Check that 3-arg create_check_box_overlay passes both meshes raw.
+    let chk_3 = p
+        .on_load
+        .iter()
+        .find(|op| op.name == "create_check_box_overlay" && op.args.len() == 3)
+        .expect("3-arg create_check_box_overlay");
+    assert_eq!(chk_3.args[1], Arg::Name("mesh_checkbox_off".into()));
+    assert_eq!(chk_3.args[2], Arg::Name("mesh_checkbox_on".into()));
+    // Check that `trigger.text` copies `s0` in `event_state_change`.
+    let event = &p.others.iter().find(|(t, _)| t == "ti_on_presentation_event_state_change").unwrap().1;
+    assert!(
+        event.iter().any(|op| op.name == "str_store_string_reg" && op.args.get(1) == Some(&Arg::Name("s0".into()))),
+        "trigger.text must read s0: {event:?}"
+    );
+}
+
+#[test]
+fn every_kit_overlay_op_in_ops_json_is_lowerable() {
+    use std::collections::BTreeSet;
+    use uw_core::lower::kit::{kit_ops, kit_properties};
+    let props = kit_properties(&kit_ops());
+    let reachable: BTreeSet<&str> = props
+        .iter()
+        .flat_map(|p| p.get.iter().chain(&p.set).chain(&p.run).chain(&p.cond))
+        .map(|s| s.op.as_str())
+        .collect();
+    let mut total = 0usize;
+    let mut covered = 0usize;
+    let mut missing = Vec::new();
+    for op in kit_ops() {
+        if !op.native.contains("overlay") {
+            continue;
+        }
+        total += 1;
+        // A 0-arg `create_*` function must be exposed as a callable `ui.<name>()` (with parentheses).
+        let callable_ok = if op.native.starts_with("create_") {
+            props.iter().any(|p| p.path.contains('(') && p.get.iter().any(|s| s.op == op.native))
+        } else {
+            reachable.contains(op.native.as_str())
+        };
+        if callable_ok {
+            covered += 1;
+        } else {
+            missing.push(format!("{} ({}, params={:?})", op.native, op.easy, op.params));
+        }
+    }
+    eprintln!("overlay op coverage: {covered}/{total}");
+    assert!(total >= 35, "expected ~40 overlay ops, saw {total}");
+    assert!(missing.is_empty(), "unreachable overlay ops ({}): {missing:#?}", missing.len());
+}

@@ -316,6 +316,24 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
                 None => out.push(entry),
             }
         }
+        // When `anlam` documents kit-proven extra trailing parameters omitted by `header_operations.py`
+        // (such as `flags` on `create_text_overlay` or `(mesh_off_id, mesh_on_id)` on `create_check_box_overlay`),
+        // expose that full call arity alongside the shorter `ops.json` arity.
+        if let Some(note) = note {
+            if op.kind != "property_get"
+                && !op.params.is_empty()
+                && note.params.len() > op.params.len()
+            {
+                let mut sorted: Vec<&MeaningParam> = note.params.iter().collect();
+                sorted.sort_by_key(|p| p.no);
+                let extended: Vec<&str> = sorted.iter().map(|p| p.ad.as_str()).collect();
+                if extended.first().copied() == op.params.first().map(String::as_str) {
+                    if let Some(entry) = shape(op, &extended, Some(note)) {
+                        add_or_merge(&mut out, entry);
+                    }
+                }
+            }
+        }
     }
     for entry in foreign {
         add_or_merge(&mut out, entry);
@@ -488,6 +506,9 @@ fn shape(op: &KitOp, params: &[&str], note: Option<&MeaningOp>) -> Option<Proper
         }
         ("property_get", [first]) if scalar_dest(first) => {
             prop.unit = scalar_unit(first);
+            if function {
+                prop.path = action_path(&op.easy, &[]);
+            }
             prop.get = vec![step(native, &["{dest}"])];
         }
         ("property_get", ["destination_fixed_point", object, rest @ ..])

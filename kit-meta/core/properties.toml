@@ -58,3 +58,10 @@ cond = [{ op = "game_key_is_down", args = ["gk_{control}"] }]
 [[property]]
 path = "control.pressed({control})"
 cond = [{ op = "game_key_clicked", args = ["gk_{control}"] }]
+
+# Text passed into an engine trigger in `s0` (such as `ti_on_presentation_event_state_change` for text boxes,
+# module_presentations.py:8620). Copies `s0` into one of the compiler's own string registers.
+[[property]]
+path = "trigger.text"
+unit = "text"
+get = [{ op = "str_store_string_reg", args = ["{dest}", "s0"] }]
