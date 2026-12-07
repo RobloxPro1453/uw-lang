@@ -101,3 +101,111 @@ fn every_kit_hook_in_hooks_toml_and_engine_hook_is_known() {
     let wage = uw_core::lower::kit::engine_hook("game_get_troop_wage").expect("in hooks.toml");
     assert_eq!(wage.channels, ["trigger_result"]);
 }
+
+#[test]
+fn all_49_kit_hooks_compile_as_listeners_and_typed_overrides() {
+    let hooks: Vec<_> = uw_core::lower::kit::engine_hooks()
+        .iter()
+        .filter(|h| h.source == uw_core::lower::kit::HookSource::Kit)
+        .collect();
+    assert_eq!(hooks.len(), 49);
+
+    let hooks_json: Vec<String> = hooks.iter().map(|h| format!("\"{}\"", h.script)).collect();
+    let entries_json: Vec<String> = hooks
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            format!(
+                r#"{{"index": {i}, "name": "{}", "id": "script_{}", "dup": null, "line": null, "value": "script_{}"}}"#,
+                h.script, h.script, h.script
+            )
+        })
+        .collect();
+    let ops = [
+        ("assign", true, false),
+        ("val_add", true, false),
+        ("store_div", true, false),
+        ("store_script_param", true, false),
+        ("try_begin", false, false),
+        ("try_end", false, false),
+        ("call_script", false, false),
+        ("set_trigger_result", false, false),
+        ("set_result_string", false, false),
+        ("str_store_string", false, false),
+        ("str_store_string_reg", false, false),
+        ("str_clear", false, false),
+    ];
+    let ops_json: Vec<String> = ops
+        .iter()
+        .enumerate()
+        .map(|(i, (name, lhs, cf))| {
+            format!(
+                r#"{{"name": "{name}", "code": {}, "line": null, "signature": "", "lhs": {lhs}, "can_fail": {cf}, "global_lhs": {lhs}}}"#,
+                i + 1
+            )
+        })
+        .collect();
+    let atlas_json = format!(
+        r#"{{
+  "schema": 1,
+  "ops": [{}],
+  "hooks": [{}],
+  "ranges": [],
+  "constants": [],
+  "globals": [],
+  "tables": {{
+    "scripts": {{
+      "module": "module_scripts", "var": "scripts", "id_file": null, "id_prefix": "script_", "ref_tag": "script",
+      "entries": [{}]
+    }}
+  }}
+}}"#,
+        ops_json.join(", "),
+        hooks_json.join(", "),
+        entries_json.join(", ")
+    );
+    let atlas = uw_atlas::Atlas::from_str(&atlas_json).expect("49-hook atlas");
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let mut src = String::from("var seen = 0\n");
+    for h in &hooks {
+        let bare = h.script.trim_start_matches("game_");
+        src.push_str(&format!("on game.{bare} {{\n  seen += 1\n}}\n"));
+        let ch: Vec<&str> = h.channels.iter().map(String::as_str).collect();
+        match ch.as_slice() {
+            [] => {
+                src.push_str(&format!("override script.{} {{\n  seen += 2\n}}\n", h.script));
+            }
+            ["trigger_result"] | ["reg0"] => {
+                src.push_str(&format!("override script.{} -> number {{\n  return 1\n}}\n", h.script));
+            }
+            ["s0"] | ["result_string"] => {
+                src.push_str(&format!("override script.{} -> text {{\n  return \"ok\"\n}}\n", h.script));
+            }
+            ["trigger_result", "s0"] => {
+                src.push_str(&format!("override script.{} -> (text, bool) {{\n  return (\"note\", true)\n}}\n", h.script));
+            }
+            ["trigger_result", "result_string"] => {
+                src.push_str(&format!("override script.{} -> (text, color) {{\n  return (\"extra\", #4444FF)\n}}\n", h.script));
+            }
+            ["reg0", "reg1"] => {
+                src.push_str(&format!("override script.{} -> (number, number) {{\n  return (0, 5)\n}}\n", h.script));
+            }
+            other => panic!("unexpected channels {:?} on {}", other, h.script),
+        }
+    }
+    let parsed = uw_core::parse("h", "features/h.uw", &src).expect("all 49 hooks parse");
+    let lowered = uw_core::lower::lower(&[parsed], &atlas, &data).expect("all 49 hooks lower");
+    assert_eq!(lowered.overrides.len(), 49, "every kit hook produced an override");
+    for h in &hooks {
+        assert!(
+            lowered.script_appends.iter().any(|(s, _)| s == &h.script),
+            "listener missing for {}",
+            h.script
+        );
+        assert!(
+            lowered.overrides.iter().any(|(t, s, _)| t == "scripts" && s == &h.script),
+            "override missing for {}",
+            h.script
+        );
+    }
+}

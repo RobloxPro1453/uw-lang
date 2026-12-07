@@ -757,3 +757,64 @@ override mission_template.town_default[1] when false
         lowered.native_edits
     );
 }
+
+#[test]
+fn multi_channel_hooks_support_tuple_returns_for_color_notes_and_registers() {
+    // game_get_item_extra_text -> (text, color): result_string + raw RGB set_trigger_result (NOT divided by 1000!)
+    let lowered = lower_ok(&[(
+        "m",
+        "override script.game_get_item_extra_text(item, idx, modifier) -> (text, color) {\n\
+           if idx == 0 {\n\
+             return (\"+5 morale\", #4444FF)\n\
+           } else {\n\
+             return (\"\", 0)\n\
+           }\n\
+         }\n",
+    )]);
+    let ops = replaced(&lowered, "game_get_item_extra_text");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 2..], ["set_result_string", "set_trigger_result"], "{n:?}");
+    let fn_ops = &lowered.scripts.iter().find(|(s, _)| s == "uw_m_override__game_get_item_extra_text").unwrap().1;
+    assert!(
+        fn_ops.iter().any(|op| op.args.contains(&Arg::Int(0x4444FF))),
+        "raw RGB 0x4444FF must not be scaled or divided: {fn_ops:?}"
+    );
+    assert!(
+        !ops.iter().any(|op| op.name == "store_div" || op.name == "val_div"),
+        "color channel must not be divided by 1000: {ops:?}"
+    );
+
+    // game_get_troop_note -> (text, bool): s0 + whole 0/1 trigger_result
+    let lowered = lower_ok(&[(
+        "m",
+        "override script.game_get_troop_note(t, idx) -> (text, bool) {\n\
+           if idx == 0 {\n\
+             return (\"Trusted ally\", t.is_hero)\n\
+           } else {\n\
+             return (\"\", false)\n\
+           }\n\
+         }\n",
+    )]);
+    let ops = replaced(&lowered, "game_get_troop_note");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 3..], ["str_store_string_reg", "store_div", "set_trigger_result"], "{n:?}");
+
+    // game_get_multiplayer_game_type_enum -> (number, number): whole reg0 + reg1 (with or without parens)
+    for src in [
+        "override script.game_get_multiplayer_game_type_enum() -> (number, number) {\n  return (0, 7)\n}\n",
+        "override script.game_get_multiplayer_game_type_enum -> (number, number) {\n  return (0, 7)\n}\n",
+    ] {
+        let lowered = lower_ok(&[("m", src)]);
+        let ops = replaced(&lowered, "game_get_multiplayer_game_type_enum");
+        assert!(ops.iter().any(|op| op.name == "store_div" && op.args.first() == Some(&Arg::Reg(0))), "{ops:?}");
+        assert!(ops.iter().any(|op| op.name == "store_div" && op.args.first() == Some(&Arg::Reg(1))), "{ops:?}");
+    }
+
+    // Empty body without `when false` emits a warning (K2/W1).
+    let lowered = lower_ok(&[("m", "override script.give_center_to_lord {\n}\n")]);
+    assert!(
+        lowered.warnings.iter().any(|w| w.message.contains("when false")),
+        "empty script override should warn to use `when false`: {:?}",
+        lowered.warnings
+    );
+}

@@ -846,20 +846,29 @@ pub struct Hook {
 
 impl Hook {
     /// The kind of parameter `no` (1-based) as the kit's comment names it (`param1: troop_id` → `troop`,
-    /// `param2: party-id` → `party`); `None` when the comment does not say.
+    /// `param2: party-id` → `party`, `INPUT: arg1 = troop_no` → `troop`, `arg1 = item_kind_id` → `item`);
+    /// `None` when the comment does not say.
     pub fn param_kind(&self, no: usize) -> Option<String> {
-        let key = format!("param{no}");
+        let param_key = format!("param{no}");
+        let arg_key = format!("arg{no}");
         for line in &self.comment {
             let lower = line.to_ascii_lowercase();
-            for piece in lower.split(',') {
-                let Some((name, what)) = piece.split_once(':') else { continue };
-                if name.trim() != key {
+            let body = lower.strip_prefix("input:").or_else(|| lower.strip_prefix("input")).unwrap_or(&lower);
+            for piece in body.split(',') {
+                let Some((name, what)) = piece.split_once(':').or_else(|| piece.split_once('=')) else { continue };
+                let key = name.trim();
+                if key != param_key && key != arg_key {
                     continue;
                 }
                 let word: String = what.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
                 let stem = word.strip_suffix("_id").or_else(|| word.strip_suffix("-id")).or_else(|| word.strip_suffix("_no"));
                 if let Some(stem) = stem {
-                    return Some(stem.to_owned());
+                    let normalized = match stem {
+                        "item_kind" => "item",
+                        "center" => "party",
+                        other => other,
+                    };
+                    return Some(normalized.to_owned());
                 }
             }
         }

@@ -455,6 +455,16 @@ impl Ctx<'_> {
                 return Err(self.error(name.span, "a `-> text` function must return a text on every path"));
             }
         }
+        if self.ret_tuple.as_ref().is_some_and(|ks| ks.iter().any(|k| k.as_deref() == Some(TEXT_KIND))) {
+            if let Some(at) = bare_return(body) {
+                self.ret_tuple = None;
+                return Err(self.error(at, "a tuple function with `text` must return its tuple on every path"));
+            }
+            if !block_always_returns_value(body) {
+                self.ret_tuple = None;
+                return Err(self.error(name.span, "a tuple function with `text` must return its tuple on every path"));
+            }
+        }
         for kind in param_kinds.iter().flatten() {
             if let Some(message) = self.param_type_problem(&kind.text) {
                 return Err(self.error(kind.span, &message));
@@ -1334,6 +1344,65 @@ impl Ctx<'_> {
                 names: vec![None; params.len()],
                 span,
             };
+            if let Some(tuple_kinds) = self.fn_tuples.get(&(self.feature.clone(), answer.text.clone())).cloned() {
+                // Multi-channel engine hooks (DIL_V1 K5: mixed channels = tuple):
+                // - ["trigger_result", "result_string"] (game_get_item_extra_text): (text, color|number) -> set_result_string + raw RGB set_trigger_result
+                // - ["trigger_result", "s0"] (note hooks): (text, bool|number) -> s0 + whole-number set_trigger_result (0/1)
+                // - ["reg0", "reg1"] (game_get_multiplayer_game_type_enum): (number, number) -> whole reg0 + reg1
+                let op = |name: &str, args: Vec<Arg>| Op { name: name.into(), args, neg: false, this_or_next: false };
+                let pool0 = Arg::Reg(self.data.registers.numeric.uw_pool[0] as u8);
+                let pool1 = Arg::Reg(self.data.registers.numeric.uw_pool[1] as u8);
+                let text_reg = Arg::Name(self.text_param_reg(0));
+                let is_text = |k: &Option<String>| k.as_deref() == Some(TEXT_KIND);
+                let channels_slice: Vec<&str> = channels.iter().map(String::as_str).collect();
+                match channels_slice.as_slice() {
+                    ["trigger_result", "result_string"] => {
+                        if tuple_kinds.len() != 2 || !is_text(&tuple_kinds[0]) || is_text(&tuple_kinds[1]) {
+                            return Err(self.error(
+                                span,
+                                &format!("'{script}' answers through {shown}: write `-> (text, color)` (or `-> text` for default color)"),
+                            ));
+                        }
+                        let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        ops.push(op("set_result_string", vec![text_reg]));
+                        // Color values (#RRGGBB and 0) are already raw RGB, never scaled by 1000.
+                        ops.push(op("set_trigger_result", vec![pool1]));
+                        return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+                    }
+                    ["trigger_result", "s0"] => {
+                        if tuple_kinds.len() != 2 || !is_text(&tuple_kinds[0]) || is_text(&tuple_kinds[1]) {
+                            return Err(self.error(
+                                span,
+                                &format!("'{script}' answers through {shown}: write `-> (text, bool)` (or `-> text`)"),
+                            ));
+                        }
+                        let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        ops.push(op("str_store_string_reg", vec![Arg::Name("s0".into()), text_reg]));
+                        let whole = Arg::Local(":_uw_hook_tr".into());
+                        ops.push(op("store_div", vec![whole.clone(), pool1, Arg::Int(1000)]));
+                        ops.push(op("set_trigger_result", vec![whole]));
+                        return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+                    }
+                    ["reg0", "reg1"] => {
+                        if tuple_kinds.len() != 2 || tuple_kinds.iter().any(is_text) {
+                            return Err(self.error(
+                                span,
+                                &format!("'{script}' answers through {shown}: write `-> (number, number)`"),
+                            ));
+                        }
+                        let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        ops.push(op("store_div", vec![Arg::Reg(0), pool0, Arg::Int(1000)]));
+                        ops.push(op("store_div", vec![Arg::Reg(1), pool1, Arg::Int(1000)]));
+                        return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+                    }
+                    _ => {
+                        return Err(self.error(
+                            span,
+                            &format!("'{script}' answers through {shown}: it does not take a tuple return"),
+                        ));
+                    }
+                }
+            }
             if let Some(reg) = self.text_fn_reg(std::slice::from_ref(&answer.text)) {
                 // `-> text`: the hook's text channel (hooks.toml, from the kit's `OUTPUT:` comment)
                 if !has("s0") && !has("result_string") {
@@ -1366,7 +1435,7 @@ impl Ctx<'_> {
                 let hint = if has("s0") || has("result_string") {
                     "its answer is a text: write `-> text`"
                 } else if has("reg0") && channels.len() > 1 {
-                    "it expects more than one output register: write a plain body `{ … }` instead of `-> number`"
+                    "it expects more than one output register: write `-> (number, number)` or a plain body `{ … }`"
                 } else {
                     "it takes no `-> kind`"
                 };
@@ -1402,6 +1471,16 @@ impl Ctx<'_> {
         }
         let body = effective_body.map(<[Stmt]>::to_vec).unwrap_or_default();
         if !wraps {
+            if body.is_empty() && effective_when.is_none() {
+                self.item_warnings.push(Error {
+                    file: self.feature.clone(),
+                    line: span.line,
+                    message: format!(
+                        "`override script.{script} {{ }}` has an empty body; write `override script.{script} when false` to turn it off explicitly"
+                    ),
+                    span: Some((span.start, span.end)),
+                });
+            }
             let ops = self.override_part(params, param_kinds, &body)?;
             return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
         }
