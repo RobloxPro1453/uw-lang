@@ -44,6 +44,7 @@ D kalanları (`wait olay`, `max N`, görev bitince iptal: önce "interval-0 basi
 
 ## Yöntem (bu oturumdan ölçü)
 - 3–4 paralel worktree alt ajanı (ayrık dosya alanları, brief'te "DOKUNMA" listesi, ilk iş `git merge --ff-only master`) + ana oturum yalnız birleştir/test/push: ~1 saatte 7 iş birleşti, ana bağlam %23. Maliyet: 5 saatlik pencerenin ~%80'i. Belge işleri Sonnet'e.
+- **Disk:** her worktree kendi `target`'ını biriktirir (2026-12-07: 22 klasör, ~124 GB; silindi). Bir alt ajanın dalı birleşince o worktree'nin `target`'ı hemen silinir; salt okur ajana worktree açılmaz. Ana klasörün `target`'ı (~21 GB) Gemini bitince `cargo clean` ile boşaltılabilir.
 - Alt ajanlar tam testi kendileri koşuyor; ana oturum birleşmeden sonra bir kez daha koşar.
 
 ## Kurallar (kısa)
