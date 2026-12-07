@@ -386,22 +386,36 @@ fn script_part<'a>(parts: &'a [(String, Vec<Op>)], script: &str) -> &'a [Op] {
     parts.iter().find(|(n, _)| n == script).map(|(_, ops)| ops.as_slice()).unwrap_or_else(|| panic!("no part for {script}: {parts:?}"))
 }
 
+fn script_at(name: &str) -> EditAt {
+    EditAt::Entry { table: "scripts".into(), name: name.into() }
+}
+
+fn conditional_at<'a>(edits: &[&'a NativeEdit], want: &[usize]) -> (&'a [Op], &'a [Op]) {
+    edits
+        .iter()
+        .find_map(|e| match &e.change {
+            EditChange::Conditional { path, cond, body } if path == want => Some((cond.as_slice(), body.as_slice())),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no Conditional at {want:?}: {edits:?}"))
+}
+
 #[test]
 fn when_runs_the_new_body_if_its_condition_holds_else_natives() {
     let lowered = lower_ok(&[("m", "var n = 0\noverride script.give_center_to_lord(center) when center == 5 {\n  n += 1\n}\n")]);
     assert!(lowered.overrides.is_empty(), "Native's body is kept: {:?}", lowered.overrides);
-    let before = script_part(&lowered.script_prepends, "give_center_to_lord");
-    let n = names(before);
-    assert_eq!(&n[..5], ["try_begin", "store_script_param", "val_mul", "eq", "try_begin"], "{n:?}");
-    let eq = before.iter().find(|op| op.name == "eq").unwrap();
+    let edits = edits_at(&lowered, &script_at("give_center_to_lord"));
+    let (cond, body) = conditional_at(&edits, &[1]);
+    assert_eq!(names(cond), ["store_script_param", "val_mul", "eq"]);
+    let eq = cond.iter().find(|op| op.name == "eq").unwrap();
     assert_eq!(eq.args, vec![Arg::Local(":center".into()), Arg::Int(5000)], "the number compared as a UW number");
-    assert_eq!(&n[n.len() - 2..], ["try_end", "else_try"], "{n:?}");
-    assert!(n.contains(&"val_add"), "{n:?}");
-    assert_eq!(names(script_part(&lowered.script_appends, "give_center_to_lord")), ["try_end"]);
+    assert!(names(body).contains(&"val_add"), "{:?}", names(body));
     // the hook answer takes it too: Native's own answer when the condition fails
     let lowered = lower_ok(&[("m", "override script.game_get_troop_wage(troop, party) -> number when troop == troop.player {\n  return 0\n}\n")]);
-    let n = names(script_part(&lowered.script_prepends, "game_get_troop_wage"));
-    assert!(n.contains(&"set_trigger_result") && n.ends_with(&["try_end", "else_try"]), "{n:?}");
+    let edits = edits_at(&lowered, &script_at("game_get_troop_wage"));
+    let (cond, body) = conditional_at(&edits, &[1]);
+    assert_eq!(names(cond), ["store_script_param", "store_script_param", "eq"]);
+    assert!(names(body).contains(&"set_trigger_result"), "{:?}", names(body));
 }
 
 #[test]
@@ -412,17 +426,21 @@ fn a_wrap_runs_around_both_branches_of_when() {
             _ => ("c", "var b = 0\noverride script.give_center_to_lord(center) when center == 5 {\n  b += 1\n}\n"),
         };
         let lowered = lower_ok(&[file(order[0]), file(order[1])]);
+        // conditional split is its own Conditional edit; wrap parts sit in script_prepends / script_appends
+        let edits = edits_at(&lowered, &script_at("give_center_to_lord"));
+        let (cond, body) = conditional_at(&edits, &[1]);
+        assert!(names(cond).contains(&"eq") && names(body).contains(&"val_add"), "{order:?}");
         let before = names(script_part(&lowered.script_prepends, "give_center_to_lord"));
         let after = names(script_part(&lowered.script_appends, "give_center_to_lord"));
-        // the split is nearest Native's body: it ends the prepend and starts the append
-        assert_eq!(before.last(), Some(&"else_try"), "{order:?} {before:?}");
-        assert_eq!(after.first(), Some(&"try_end"), "{order:?} {after:?}");
-        assert_eq!(after.iter().filter(|n| **n == "try_end").count(), 2, "{order:?} {after:?}");
+        assert_eq!((before.first(), before.last()), (Some(&"try_begin"), Some(&"try_end")), "{order:?} {before:?}");
+        assert_eq!((after.first(), after.last()), (Some(&"try_begin"), Some(&"try_end")), "{order:?} {after:?}");
     }
 }
 
 #[test]
 fn when_on_a_script_says_where_it_cannot_go() {
+    let err = lower_err(&[("m", "override script.give_center_to_lord when true\n")]);
+    assert!(err.contains("needs the body"), "{err}");
     let err = lower_err(&[("m", "override script.give_center_to_lord when true {\n  native()\n}\n")]);
     assert!(err.contains("no `native()`"), "{err}");
     let err = lower_err(&[("m", "var n = 0\noverride script.game_character_screen_requested when n == 1 {\n  n += 1\n}\n")]);
@@ -440,20 +458,38 @@ fn when_on_a_script_says_where_it_cannot_go() {
 fn when_chooses_a_menus_enter_block() {
     let lowered = lower_ok(&[("m", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n")]);
     let edits = edits_at(&lowered, &menu("camp"));
-    let before = names(ops_at(&edits, &[4], BlockEdit::Prepend));
-    assert_eq!(&before[..3], ["try_begin", "eq", "try_begin"], "{before:?}");
-    assert_eq!(&before[before.len() - 2..], ["try_end", "else_try"], "{before:?}");
-    assert_eq!(names(ops_at(&edits, &[4], BlockEdit::Append)), ["try_end"]);
+    let (cond, body) = conditional_at(&edits, &[4]);
+    assert_eq!(names(cond), ["eq"]);
+    assert!(names(body).contains(&"val_add"), "{:?}", names(body));
     assert!(!edits.iter().any(|e| matches!(e.change, EditChange::Ops { how: BlockEdit::Replace, .. })), "{edits:?}");
-    // a wrap of the same menu (in a file before it) is applied after the split, so it runs around both branches
+    // a wrap of the same menu (in a file before it) is separate from the Conditional edit; the build applies Conditional first
     let lowered = lower_ok(&[
         ("w", "var a = 0\noverride menu.camp {\n  a += 1\n  native()\n}\n"),
         ("c", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n"),
     ]);
-    let first = &lowered.native_edits[0];
-    assert!(matches!(&first.change, EditChange::Ops { how: BlockEdit::Prepend, ops, .. } if ops.last().is_some_and(|o| o.name == "else_try")), "{first:?}");
+    let edits = edits_at(&lowered, &menu("camp"));
+    assert_eq!(names(conditional_at(&edits, &[4]).0), ["eq"]);
+    assert_eq!(names(ops_at(&edits, &[4], BlockEdit::Prepend)).first(), Some(&"try_begin"));
     let err = lower_err(&[("m", "var n = 0\noverride menu.camp when n == 1\n")]);
     assert!(err.contains("needs the body"), "{err}");
     let err = lower_err(&[("m", "var n = 0\noverride menu.camp \"Hi\" when n == 1 {\n  n += 1\n}\n")]);
     assert!(err.contains("enter block only"), "{err}");
+}
+
+#[test]
+fn std_functions_called_from_native_edits_are_kept() {
+    for src in [
+        "import std.math\nvar n = 0\noverride menu.camp {\n  n = math.clamp(1, 0, 10)\n}\n",
+        "import std.math\nvar n = 0\noverride menu.camp.camp_action {\n  n = math.clamp(1, 0, 10)\n}\n",
+        "import std.math\nvar n = 0\noverride dialog.start[0] {\n  n = math.clamp(1, 0, 10)\n}\n",
+        "import std.math\nvar n = 0\noverride menu.camp when math.clamp(1, 0, 10) > 0 {\n  n = 1\n}\n",
+        "import std.math\nvar n = 0\noverride script.give_center_to_lord when math.clamp(1, 0, 10) > 0 {\n  n = 1\n}\n",
+    ] {
+        let lowered = lower_ok(&[("m", src)]);
+        assert!(
+            lowered.scripts.iter().any(|(name, _)| name == "uw_math_clamp"),
+            "std function dropped for:\n{src}\nkept: {:?}",
+            lowered.scripts.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>()
+        );
+    }
 }

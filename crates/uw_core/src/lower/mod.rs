@@ -542,6 +542,16 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
             calls(ops, &mut used);
         }
     }
+    for edit in &lowered.native_edits {
+        match &edit.change {
+            crate::EditChange::Ops { ops, .. } => calls(ops, &mut used),
+            crate::EditChange::Conditional { cond, body, .. } => {
+                calls(cond, &mut used);
+                calls(body, &mut used);
+            }
+            crate::EditChange::Text { .. } | crate::EditChange::Record { .. } => {}
+        }
+    }
     for menu in &lowered.menus {
         calls(&menu.enter, &mut used);
         for option in &menu.options {

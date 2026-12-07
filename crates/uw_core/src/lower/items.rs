@@ -1254,6 +1254,12 @@ impl Ctx<'_> {
         }
         let wraps = body.is_some_and(|b| b.iter().any(is_native_call));
         if let Some(cond) = when {
+            if body.is_none() && answer.is_none() {
+                return Err(self.error(
+                    cond.span(),
+                    &format!("`override script.{script} when c` needs the body that runs when `c` holds: `override script.{script} when c {{ … }}`"),
+                ));
+            }
             if wraps {
                 return Err(self.error(
                     cond.span(),
@@ -1333,7 +1339,7 @@ impl Ctx<'_> {
                         ops.push(op("set_trigger_result", vec![Arg::Int(0)]));
                     }
                 }
-                return self.place_override(script, ops, engine_only, params, param_kinds, when);
+                return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
             }
             if channels != ["trigger_result"] && channels != ["reg0"] {
                 let hint = if has("s0") || has("result_string") { "its answer is a text: write `-> text`" } else { "it takes no `-> kind`" };
@@ -1365,12 +1371,12 @@ impl Ctx<'_> {
                     ops.push(Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false });
                 }
             }
-            return self.place_override(script, ops, engine_only, params, param_kinds, when);
+            return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
         }
         let body = body.cloned().unwrap_or_default();
         if !wraps {
             let ops = self.override_part(params, param_kinds, &body)?;
-            return self.place_override(script, ops, engine_only, params, param_kinds, when);
+            return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
         }
         let at = body.iter().position(is_native_call).unwrap_or(0);
         if body.iter().filter(|s| is_native_call(s)).count() > 1 {
@@ -1430,10 +1436,10 @@ impl Ctx<'_> {
             .collect()
     }
 
-    /// Where a script override's new body goes: in place of Native's body, or (`when c`) in front of it as
-    /// `try_begin, <params>, c, try_begin, <new body>, try_end, else_try, <Native's body>, try_end`. The new body
-    /// sits in its own try, so a condition failing inside it never falls through to Native's body as well. The
-    /// split stays nearest to Native's body: a `native()` wrap of the same script runs around both branches.
+    /// Where a script override's new body goes: in place of Native's body, or (`when c`) as a first-class
+    /// conditional edit ([`crate::EditChange::Conditional`]) that the build applies around Native's body before
+    /// any `native()` wraps, variable initializers (`game_start`), or `on game.<hook>` listeners.
+    #[allow(clippy::too_many_arguments)]
     fn place_override(
         &mut self,
         script: String,
@@ -1442,6 +1448,7 @@ impl Ctx<'_> {
         params: &[Ident],
         param_kinds: &[Option<Ident>],
         when: Option<&Expr>,
+        span: Span,
     ) -> Result<(), Error> {
         let Some(cond) = when else {
             if engine_only {
@@ -1460,21 +1467,12 @@ impl Ctx<'_> {
         let head = self.end_block();
         self.locals.pop();
         result?;
-        let plain = |name: &str| Op { name: name.to_owned(), args: Vec::new(), neg: false, this_or_next: false };
-        let mut before = vec![plain("try_begin")];
-        before.extend(head);
-        before.push(plain("try_begin"));
-        before.extend(ops);
-        before.push(plain("try_end"));
-        before.push(plain("else_try"));
-        match self.native_prepends.iter_mut().find(|(n, _)| *n == script) {
-            Some((_, existing)) => existing.extend(before),
-            None => self.native_prepends.push((script.clone(), before)),
-        }
-        match self.hook_appends.iter_mut().find(|(n, _)| *n == script) {
-            Some((_, existing)) => existing.insert(0, plain("try_end")),
-            None => self.hook_appends.push((script, vec![plain("try_end")])),
-        }
+        let origin = format!("{}:{}", self.file, span.line);
+        self.native_edits.push(crate::NativeEdit {
+            at: crate::EditAt::Entry { table: "scripts".into(), name: script },
+            change: crate::EditChange::Conditional { path: vec![1], cond: head, body: ops },
+            origin,
+        });
         Ok(())
     }
 
@@ -1789,21 +1787,11 @@ impl Ctx<'_> {
         self.locals.pop();
         result?;
         let ops = self.override_part(&[], &[], body)?;
-        let plain = |name: &str| Op { name: name.to_owned(), args: Vec::new(), neg: false, this_or_next: false };
-        let mut before = vec![plain("try_begin")];
-        before.extend(head);
-        before.push(plain("try_begin"));
-        before.extend(ops);
-        before.push(plain("try_end"));
-        before.push(plain("else_try"));
-        let edit = |how, ops| crate::NativeEdit {
+        self.native_edits.push(crate::NativeEdit {
             at: at.clone(),
-            change: crate::EditChange::Ops { path: fields.body.clone(), how, ops },
-            origin: origin.clone(),
-        };
-        // first among the edits: the build applies them in order, each prepend going in front of the last
-        let first = [edit(crate::BlockEdit::Prepend, before), edit(crate::BlockEdit::Append, vec![plain("try_end")])];
-        self.native_edits.splice(0..0, first);
+            change: crate::EditChange::Conditional { path: fields.body.clone(), cond: head, body: ops },
+            origin,
+        });
         Ok(())
     }
 

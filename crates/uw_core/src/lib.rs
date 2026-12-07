@@ -166,12 +166,16 @@ pub enum EditAt {
     Line { state: String, n: usize },
 }
 
-/// What an [`NativeEdit`] does. `path` is the field index from the entry down (a menu's enter block is `[4]`, the
-/// consequence of its 3rd option `[5, 2, 3]`, a dialog line's condition `[2]`).
+/// What an [`NativeEdit`] does. `path` is the field index from the entry down (a script's body is `[1]`, a menu's
+/// enter block is `[4]`, the consequence of its 3rd option `[5, 2, 3]`, a dialog line's condition `[2]`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditChange {
     /// The operation block at `path` replaced, or `ops` put in front of / after it (`native()` wrap).
     Ops { path: Vec<usize>, how: BlockEdit, ops: Vec<Op> },
+    /// `override … when c { … }`: runs `body` when `cond` holds, else Native's own block at `path`
+    /// (`try_begin, <cond>, try_begin, <body>, try_end, else_try, <Native>, try_end`). Applied before wraps
+    /// (`Prepend`/`Append`) and listeners so wraps run around both branches; locked by `native.lock`.
+    Conditional { path: Vec<usize>, cond: Vec<Op>, body: Vec<Op> },
     /// The text field at `path` set.
     Text { path: Vec<usize>, text: String },
     /// A whole record replaced in place: `body` is the record layout as written (kit-meta/records), checked and

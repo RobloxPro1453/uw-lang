@@ -68,6 +68,9 @@ pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<LockedEntry> {
         let EditAt::Entry { table, name } = &edit.at else { continue };
         let locks = match &edit.change {
             EditChange::Record { .. } => true,
+            EditChange::Conditional { path, .. } => {
+                table == "scripts" || (table == "menus" && path.as_slice() == [MENU_ENTER_FIELD])
+            }
             EditChange::Ops { path, how: BlockEdit::Replace, .. } => table == "menus" && path.as_slice() == [MENU_ENTER_FIELD],
             _ => false,
         };
@@ -462,6 +465,17 @@ mod tests {
             ..Lowered::default()
         };
         assert!(locked_entries(&lowered, &atlas()).is_empty());
+
+        // conditional overrides on scripts and menu enter blocks ARE locked
+        let lowered = Lowered {
+            native_edits: vec![
+                edit("menus", "camp", EditChange::Conditional { path: vec![MENU_ENTER_FIELD], cond: Vec::new(), body: Vec::new() }),
+                edit("scripts", "game_start", EditChange::Conditional { path: vec![1], cond: Vec::new(), body: Vec::new() }),
+            ],
+            ..Lowered::default()
+        };
+        let paths: Vec<String> = locked_entries(&lowered, &atlas()).iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
+        assert_eq!(paths, ["menus.camp", "scripts.game_start"]);
     }
 
     #[test]
