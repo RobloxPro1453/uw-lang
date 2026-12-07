@@ -141,6 +141,23 @@ pub(super) fn bare_return(body: &Block) -> Option<Span> {
     })
 }
 
+/// True when every control-flow path through `body` returns a value (`return <expr>`).
+pub(super) fn block_always_returns_value(body: &Block) -> bool {
+    for stmt in body {
+        match stmt {
+            Stmt::Return { value: Some(_), .. } => return true,
+            Stmt::Return { value: None, .. } => return false,
+            Stmt::If { then, otherwise: Some(else_branch), .. } => {
+                if block_always_returns_value(then) && block_always_returns_value(else_branch) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 pub(super) fn block_has_return(body: &Block) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::Return { .. } => true,

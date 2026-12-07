@@ -445,6 +445,16 @@ impl Ctx<'_> {
                 return Err(self.error(at, "a `-> bool` function returns true or false on every path: write `return false`"));
             }
         }
+        if self.ret_text {
+            if let Some(at) = bare_return(body) {
+                self.ret_text = false;
+                return Err(self.error(at, "a `-> text` function returns a text on every path: write `return \"\"`"));
+            }
+            if !block_always_returns_value(body) {
+                self.ret_text = false;
+                return Err(self.error(name.span, "a `-> text` function must return a text on every path"));
+            }
+        }
         for kind in param_kinds.iter().flatten() {
             if let Some(message) = self.param_type_problem(&kind.text) {
                 return Err(self.error(kind.span, &message));

@@ -541,3 +541,27 @@ override script.give_center_to_lord when check_via_kit() {
     let err = lower_err(&[("m", transitive)]);
     assert!(err.contains("kit script") && err.contains("reg0"), "{err}");
 }
+
+#[test]
+fn text_answer_must_return_on_every_path() {
+    for bad in [
+        "override script.game_get_money_text(amount) -> text {\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  } else {\n    let x = 1\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return\n  }\n  return \"ok\"\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  for i in 0..2 {\n    return \"loop\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text when amount >= 100 {\n  if amount > 500 {\n    return \"huge\"\n  }\n}\n",
+        "fn label(n) -> text {\n  if n > 0 {\n    return \"yes\"\n  }\n}\n",
+    ] {
+        let err = lower_err(&[("m", bad)]);
+        assert!(err.contains("-> text") && err.contains("every path"), "{bad}: {err}");
+    }
+    for good in [
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  } else {\n    return \"small\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 100 {\n    return \"huge\"\n  } else if amount > 10 {\n    return \"big\"\n  } else {\n    return \"small\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  }\n  return \"small\"\n}\n",
+        "override script.game_get_money_text(amount) -> text when amount >= 100 {\n  if amount > 500 {\n    return \"huge\"\n  } else {\n    return \"rich\"\n  }\n}\n",
+    ] {
+        lower_ok(&[("m", good)]);
+    }
+}
