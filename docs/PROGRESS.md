@@ -4,6 +4,12 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-08 · Wave 0, 1A ve 2: `-> number`, `uw_sim`, ölçü düzeltmesi
+Wave 0: `make-progress.ps1` Türkçe Windows'ta `I` durağını da sayıyor (`-cmatch`); v1 %22.3, çekirdek %54.4.
+1A: `-> number` fonksiyonları ve kanca cevapları her yolda değer döndürüyor; inline biçim testi eklendi. 1B (CHECKUP borçları) yapılmadı.
+Wave 2: `crates/uw_sim` (75+ işlem) + `sim_core` (4 test, 60 LCG); 2B (20+ senaryo, ≥200 LCG) açık. Deney S0 bu makinede kit/Warband olmadığı için yapılamıyor; risk kayıtlı.
+Doğrulama: `cargo test --workspace` 1050 geçti, 0 hata. Kit/atlas testleri bu çalışma kopyasında koşmadı (gerçek kit ve atlas yok; ilgili testler skipped). Gemini artık yok; G3.5/G4/G5 ana sohbette.
+
 ## 2026-12-07 · küçük kalanlar tek pakette: 10 madde kapandı, ölçü düzeldi
 Kapanan: A2.3, B0.8, B1.3k, B2.2, B2.5k, B3.9, C3.3k, D2k, E3, E7 (ayrıntı ROADMAP'te maddelerin yanında). Gemini'ye ayrılan maddelere girilmedi.
 Ölçü: D6–D10 ve L1–L9 kutusuzdu, sayılmıyordu (L tek kutuyla "%100 iddia" görünüyordu); kutu kondu. Çekirdek testli %45,8 → %53,4, v1 %18,8 → %21,9 (eski sayımla %56,7 ve %23,3 olurdu).
