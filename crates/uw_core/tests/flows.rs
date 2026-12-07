@@ -49,6 +49,7 @@ fn start_emit_event_and_max_parse() {
 #[test]
 fn the_words_stay_free_as_names() {
     // `wait`, `start`, `event`, `emit` are words only where the grammar puts them
+    lower_ok(&[("a", "var wait = 1\nvar m = 0\nfn g() {\n  let wait = wait * (wait + 1)\n  m = wait\n}\n")]);
     lower_ok(&[("a", "var wait = 1\nvar start = 2\nvar event = 3\nfn f() {\n  wait = start + event\n}\n")]);
 }
 
@@ -108,9 +109,7 @@ fn wait_outside_a_function_or_in_part_hours_is_an_error() {
 #[test]
 fn not_yet_built_parts_say_so() {
     let message = lower_err(&[("a", "event done(q: number)\nfn f() {\n  wait done(q) when q == 3\n}\n")]);
-    assert!(message.contains("`wait event(..)` are not built yet"), "{message}");
-    let message = lower_err(&[("a", "fn f() {\n  wait 1 second\n}\nfn g() {\n  wait f()\n}\n")]);
-    assert!(message.contains("not built yet"), "{message}");
+    assert!(message.contains("waiting for an event is not built yet"), "{message}");
 }
 
 #[test]

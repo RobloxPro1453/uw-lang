@@ -195,25 +195,27 @@ impl Machine {
                 }
                 // no key is ever held here: a condition that fails wherever it is written
                 "key_is_down" => return false,
-                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div" | "val_max" | "val_min") => {
+                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div" | "val_mod" | "val_max" | "val_min") => {
                     let value = self.get(&op.args[1], locals);
                     let value = match name {
                         "assign" => value,
                         "val_add" => self.get(&op.args[0], locals) + value,
                         "val_sub" => self.get(&op.args[0], locals) - value,
                         "val_mul" => self.get(&op.args[0], locals) * value,
+                        "val_mod" => self.get(&op.args[0], locals) % value,
                         "val_max" => self.get(&op.args[0], locals).max(value),
                         "val_min" => self.get(&op.args[0], locals).min(value),
                         _ => self.get(&op.args[0], locals) / value,
                     };
                     self.set(&op.args[0], value, locals);
                 }
-                name @ ("store_add" | "store_sub" | "store_mul" | "store_div") => {
+                name @ ("store_add" | "store_sub" | "store_mul" | "store_div" | "store_mod") => {
                     let (a, b) = (self.get(&op.args[1], locals), self.get(&op.args[2], locals));
                     let value = match name {
                         "store_add" => a + b,
                         "store_sub" => a - b,
                         "store_mul" => a * b,
+                        "store_mod" => a % b,
                         _ => a / b,
                     };
                     self.set(&op.args[0], value, locals);

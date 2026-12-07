@@ -447,6 +447,11 @@ impl Ctx<'_> {
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_pos = self.pos_fns.contains(&(self.feature.clone(), name.text.clone()));
+        let flow = self.flows.contains_key(&(self.feature.clone(), name.text.clone()));
+        if flow {
+            // its start script gives the handle; a `return` is [`Ctx::flow_body`]'s
+            (self.ret_tuple, self.ret_text, self.ret_pos) = (None, false, false);
+        }
         if self.ret_text {
             if let Some(at) = bare_return(body) {
                 self.ret_text = false;
@@ -466,6 +471,7 @@ impl Ctx<'_> {
                 return Err(self.error(at, "a `-> bool` function returns true or false on every path: write `return false`"));
             }
         }
+        self.ret_bool &= !flow;
         for kind in param_kinds.iter().flatten() {
             if let Some(message) = self.param_type_problem(&kind.text) {
                 return Err(self.error(kind.span, &message));
@@ -482,8 +488,8 @@ impl Ctx<'_> {
             result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
         }
         if result.is_ok() {
-            result = if self.flows.contains_key(&(self.feature.clone(), name.text.clone())) {
-                self.flow_body(name, body)
+            result = if flow {
+                self.flow_body(name)
             } else {
                 self.stmts(body)
             };
@@ -1030,6 +1036,13 @@ impl Ctx<'_> {
             ));
         }
         let (clock, ticks, text) = self.duration_ticks(delay, "after")?;
+        // the steps of a flow are written again for every `wait f()`: its `after` is still one timer, set again
+        let place = (self.feature.clone(), span.start);
+        // (an `inline fn` has a timer per call, as ever)
+        let own = self.inline_stack.is_empty();
+        if let Some(global) = self.after_built.get(&place).filter(|_| own).cloned() {
+            return self.after_due(global, clock, ticks, span);
+        }
         let (global, what) = match name {
             Some(name) => {
                 let key = (self.feature.clone(), name.text.clone());
@@ -1050,11 +1063,10 @@ impl Ctx<'_> {
                 (global, format!("after {text}"))
             }
         };
-        let now = self.clock_now(clock, span)?;
-        let due = Arg::Global(global.clone());
-        self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
-        // 0 means "nothing pending", so a due time is never 0.
-        self.emit("val_max", vec![due, Arg::Int(1)], span)?;
+        if own {
+            self.after_built.insert(place, global.clone());
+        }
+        self.after_due(global.clone(), clock, ticks, span)?;
         let body = self.detached_block(body, None)?;
         self.timed.push(time::Timed {
             clock,
@@ -1066,6 +1078,15 @@ impl Ctx<'_> {
             what,
         });
         Ok(())
+    }
+
+    /// Sets the timer of an `after`.
+    fn after_due(&mut self, global: String, clock: Clock, ticks: i64, span: Span) -> Result<(), Error> {
+        let now = self.clock_now(clock, span)?;
+        let due = Arg::Global(global);
+        self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
+        // 0 means "nothing pending", so a due time is never 0.
+        self.emit("val_max", vec![due, Arg::Int(1)], span)
     }
 
     /// A duration as (clock, ticks, text): `6 hours` → (game, 6), `0.5 seconds` → (mission, 500 ms).

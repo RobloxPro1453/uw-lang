@@ -1,0 +1,208 @@
+//! One name per binding in a flow (ROADMAP D3k.1).
+//!
+//! A flow keeps its locals by name between two states, so `let n = 20` in a block must not share the place of an
+//! outer `n` that is read again after the block. Before the body is cut into states, every binding that shadows a
+//! visible one gets a name of its own here. A binding that shadows nothing keeps its name: its global in saved games
+//! stays the same.
+
+use super::*;
+use crate::ast::Wait;
+
+const SHADOW: &str = "_uw_shadow";
+
+/// `text` with the names as the modder wrote them (`_uw_shadow3_n` → `n`).
+pub(super) fn written(text: &str) -> String {
+    let mut pieces = text.split(SHADOW);
+    let mut out = pieces.next().unwrap_or_default().to_owned();
+    for piece in pieces {
+        let name = piece.trim_start_matches(|c: char| c.is_ascii_digit());
+        out.push_str(name.strip_prefix('_').unwrap_or(name));
+    }
+    out
+}
+
+/// `body` with a name of its own for every binding that shadows a parameter or an outer binding.
+pub(super) fn unshadowed(ctx: &Ctx, params: &[String], body: &Block) -> Block {
+    // the parameters are in the same scope as the body's own `let`s (`Ctx::fn_item`)
+    let own = params.iter().map(|name| (name.clone(), name.clone())).collect();
+    let mut names = Names { ctx, scopes: vec![own], count: 0 };
+    let mut body = body.clone();
+    names.stmts(&mut body);
+    body
+}
+
+struct Names<'c, 'a> {
+    ctx: &'c Ctx<'a>,
+    /// The bindings in scope, innermost last: the written name → its own one.
+    scopes: Vec<BTreeMap<String, String>>,
+    count: usize,
+}
+
+impl Names<'_, '_> {
+    fn find(&self, name: &str) -> Option<&String> {
+        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+    }
+
+    fn bind(&mut self, name: &mut Ident) {
+        if name.text == "_" {
+            return; // `let (_, b)`: no binding
+        }
+        let here = self.scopes.last().and_then(|scope| scope.get(&name.text)).cloned();
+        let own = match here {
+            Some(own) => own, // a second `let n` in one scope is the same `n`
+            None if self.find(&name.text).is_some() => {
+                self.count += 1;
+                format!("{SHADOW}{}_{}", self.count, name.text)
+            }
+            None => name.text.clone(),
+        };
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.text.clone(), own.clone());
+        }
+        name.text = own;
+    }
+
+    fn inner(&mut self, visit: impl FnOnce(&mut Self)) {
+        self.scopes.push(BTreeMap::new());
+        visit(self);
+        self.scopes.pop();
+    }
+
+    fn block(&mut self, body: &mut Block) {
+        self.inner(|names| names.stmts(body));
+    }
+
+    fn path(&self, path: &mut Path) {
+        if let [module, name, ..] = path.parts.as_slice() {
+            // `mill.count` is the other file's, also next to a local called `mill`
+            let key = (module.text.clone(), name.text.clone());
+            if self.ctx.globals.contains_key(&key) || self.ctx.fns.contains_key(&key) {
+                return;
+            }
+        }
+        if let Some(own) = path.parts.first().and_then(|first| self.find(&first.text)).cloned() {
+            path.parts[0].text = own;
+        }
+    }
+
+    fn call(&mut self, call: &mut Call) {
+        // `f(x)`: a function, never a local
+        if call.callee.parts.len() > 1 {
+            self.path(&mut call.callee);
+        }
+        self.args(call);
+    }
+
+    fn args(&mut self, call: &mut Call) {
+        call.args.iter_mut().for_each(|arg| self.expr(arg));
+    }
+
+    fn expr(&mut self, e: &mut Expr) {
+        match e {
+            Expr::Path(path) => self.path(path),
+            Expr::Call(call) | Expr::Start { call, .. } => self.call(call),
+            Expr::Wait { call, .. } => self.args(call),
+            Expr::Index { list, index, .. } => {
+                self.path(list);
+                self.expr(index);
+            }
+            Expr::Text { parts, .. } => {
+                for part in parts {
+                    if let TextPart::Expr(inner) = part {
+                        self.expr(inner);
+                    }
+                }
+            }
+            Expr::Tuple { items, .. } => items.iter_mut().for_each(|item| self.expr(item)),
+            Expr::Unary { expr, .. } => self.expr(expr),
+            Expr::Binary { left, right, .. } => {
+                self.expr(left);
+                self.expr(right);
+            }
+            Expr::Aggregate { value, var, iter, filter, .. } => {
+                self.expr(iter);
+                self.inner(|names| {
+                    names.bind(var);
+                    value.iter_mut().chain(filter).for_each(|inner| names.expr(inner));
+                });
+            }
+            Expr::Number { .. }
+            | Expr::Percent { .. }
+            | Expr::Rate { .. }
+            | Expr::Duration { .. }
+            | Expr::Color { .. }
+            | Expr::Bool { .. } => {}
+        }
+    }
+
+    fn stmts(&mut self, body: &mut Block) {
+        body.iter_mut().for_each(|stmt| self.stmt(stmt));
+    }
+
+    fn stmt(&mut self, stmt: &mut Stmt) {
+        match stmt {
+            // the value is read before the name is bound: `let n = n + 1` reads the outer `n`
+            Stmt::Let { name, value, .. } => {
+                self.expr(value);
+                self.bind(name);
+            }
+            Stmt::LetTuple { names, value, .. } => {
+                self.expr(value);
+                names.iter_mut().for_each(|name| self.bind(name));
+            }
+            Stmt::Assign { place, value, .. } => {
+                self.path(place);
+                self.expr(value);
+            }
+            Stmt::SetIndex { list, index, value, .. } => {
+                self.path(list);
+                self.expr(index);
+                self.expr(value);
+            }
+            Stmt::Call(call) | Stmt::Start { call, .. } => self.call(call),
+            Stmt::Emit { call, .. } => self.args(call),
+            Stmt::If { cond, then, otherwise, .. } => {
+                self.expr(cond);
+                self.block(then);
+                if let Some(otherwise) = otherwise {
+                    self.block(otherwise);
+                }
+            }
+            Stmt::For { var, iter, filter, body, .. } => {
+                self.expr(iter);
+                self.inner(|names| {
+                    names.bind(var);
+                    if let Some(filter) = filter {
+                        names.expr(filter);
+                    }
+                    names.block(body);
+                });
+            }
+            Stmt::While { cond, max, body, .. } => {
+                self.expr(cond);
+                if let Some(max) = max {
+                    self.expr(max);
+                }
+                self.block(body);
+            }
+            Stmt::Return { value: Some(value), .. } => self.expr(value),
+            Stmt::After { body, .. } => {
+                // runs later, on its own: it sees none of the names around it
+                let around = std::mem::take(&mut self.scopes);
+                self.block(body);
+                self.scopes = around;
+            }
+            Stmt::Wait { what, .. } => match what {
+                Wait::Time(_) => {} // a constant
+                Wait::Until(cond) => self.expr(cond),
+                Wait::On { call, when } => {
+                    self.args(call);
+                    if let Some(when) = when {
+                        self.expr(when);
+                    }
+                }
+            },
+            Stmt::Return { value: None, .. } | Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+        }
+    }
+}

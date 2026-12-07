@@ -14,6 +14,7 @@ mod declare;
 mod events;
 mod expr;
 mod flow;
+mod flow_names;
 mod flow_plan;
 mod inline;
 mod items;
@@ -33,6 +34,7 @@ mod util;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path as FsPath;
+use std::rc::Rc;
 
 use serde::Deserialize;
 use uw_atlas::Atlas;
@@ -490,7 +492,14 @@ pub fn lower_with(
         errors.extend(ctx.check_recursion());
     }
     if !errors.is_empty() {
-        return Err(errors);
+        // the steps of a flow are lowered again for every `wait f()`: their error is told once
+        let mut told: Vec<Error> = Vec::new();
+        for error in errors {
+            if !told.contains(&error) {
+                told.push(error);
+            }
+        }
+        return Err(told);
     }
     ctx.add_cf_scripts();
     let mut lowered = ctx.finish();
@@ -817,6 +826,8 @@ pub struct Ctx<'a> {
     /// Per feature: `every` blocks and unnamed `after`s numbered so far.
     every_count: BTreeMap<String, usize>,
     after_count: BTreeMap<String, usize>,
+    /// The timer of each `after` lowered so far, by its feature and place in the file.
+    after_built: BTreeMap<(String, usize), String>,
     /// Named `after`s per (feature, name) → line.
     after_names: BTreeMap<(String, String), u32>,
     /// `cancel NAME`s, checked once every file is lowered: (feature, name, file, line).
@@ -994,6 +1005,7 @@ impl<'a> Ctx<'a> {
             timed: Vec::new(),
             every_count: BTreeMap::new(),
             after_count: BTreeMap::new(),
+            after_built: BTreeMap::new(),
             after_names: BTreeMap::new(),
             cancels: Vec::new(),
             mission_clock: false,

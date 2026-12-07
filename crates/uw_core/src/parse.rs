@@ -1643,6 +1643,14 @@ write `a < b and b < c`",
                     let span = join(t.span, call.span);
                     Ok(Expr::Start { call, span })
                 }
+                // `wait f(x)`: likewise
+                "wait" if self.path_then_paren(self.pos + 1) => {
+                    self.bump();
+                    let callee = self.path()?;
+                    let call = self.call(callee)?;
+                    let span = join(t.span, call.span);
+                    Ok(Expr::Wait { call, span })
+                }
                 _ => match AggKind::from_word(&word) {
                     Some(kind) if self.starts_aggregate(kind) => self.aggregate(kind),
                     _ => Ok(Expr::Path(self.path()?)),

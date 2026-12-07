@@ -1,0 +1,213 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_wait_call_lamp, 0
+
+== script uw_flow_wait_call_blink__step
+  assign :_uw_flow_state, $uw_flow_wait_call_blink__state
+  try_begin
+    eq :_uw_flow_state, 1
+    assign :gap, $uw_flow_wait_call_blink__l_gap
+    assign :level, $uw_flow_wait_call_blink__l_level
+    ge $uw_clock_ms, $uw_flow_wait_call_blink__due
+    assign $uw_flow_wait_call_blink__state, -1
+    store_sub :_uw0, :level, :gap
+    assign $uw_flow_wait_call_lamp, :_uw0
+  try_end
+  try_begin
+    lt $uw_flow_wait_call_blink__state, 0
+    assign $uw_flow_wait_call_blink__state, 0
+  try_end
+
+== script uw_flow_wait_call_blink
+  store_script_param :level, 1
+  store_script_param :gap, 2
+  try_begin
+    eq $uw_flow_wait_call_blink__state, 0
+    assign $uw_flow_wait_call_blink__state, -2
+    val_add $uw_flow_wait_call_blink__gen, 1
+    val_mod $uw_flow_wait_call_blink__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_call_blink__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      try_begin
+        eq :level, 0
+      else_try
+        assign $uw_flow_wait_call_lamp, :level
+        try_begin
+          eq $uw_flow_wait_call_blink__state, -2
+          assign $uw_flow_wait_call_blink__state, 1
+          store_add $uw_flow_wait_call_blink__due, $uw_clock_ms, 1000
+          assign $uw_flow_wait_call_blink__l_gap, :gap
+          assign $uw_flow_wait_call_blink__l_level, :level
+        try_end
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_wait_call_blink__state, 0
+      assign $uw_flow_wait_call_blink__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_wait_call_show__step
+  assign :_uw_flow_state, $uw_flow_wait_call_show__state
+  try_begin
+    eq :_uw_flow_state, 1
+    assign :last, $uw_flow_wait_call_show__l_last
+    assign :_uw_call1_gap, $uw_flow_wait_call_show__c1_gap
+    assign :_uw_call1_level, $uw_flow_wait_call_show__c1_level
+    ge $uw_clock_ms, $uw_flow_wait_call_show__due
+    assign $uw_flow_wait_call_show__state, -1
+    store_sub :_uw2, :_uw_call1_level, :_uw_call1_gap
+    assign $uw_flow_wait_call_lamp, :_uw2
+    try_begin
+      eq $uw_flow_wait_call_show__state, -1
+      assign $uw_flow_wait_call_show__state, 2
+      assign $uw_flow_wait_call_show__l_last, :last
+      assign :_uw_flow_state, 2
+    try_end
+  try_end
+  try_begin
+    eq :_uw_flow_state, 2
+    assign :last, $uw_flow_wait_call_show__l_last
+    assign $uw_flow_wait_call_show__state, -2
+    assign :_uw_call2_level, :last
+    assign :_uw_call2_gap, 1000
+    try_begin
+      eq :_uw_call2_level, 0
+      try_begin
+        try_begin
+          eq $uw_flow_wait_call_show__state, -2
+          assign $uw_flow_wait_call_show__state, 4
+          assign $uw_flow_wait_call_show__l_last, :last
+          assign :_uw_flow_state, 4
+        try_end
+      try_end
+    else_try
+      assign $uw_flow_wait_call_lamp, :_uw_call2_level
+      try_begin
+        eq $uw_flow_wait_call_show__state, -2
+        assign $uw_flow_wait_call_show__state, 3
+        store_add $uw_flow_wait_call_show__due, $uw_clock_ms, 1000
+        assign $uw_flow_wait_call_show__l_last, :last
+        assign $uw_flow_wait_call_show__c2_gap, :_uw_call2_gap
+        assign $uw_flow_wait_call_show__c2_level, :_uw_call2_level
+      try_end
+    try_end
+  try_end
+  try_begin
+    eq :_uw_flow_state, 3
+    assign :last, $uw_flow_wait_call_show__l_last
+    assign :_uw_call2_gap, $uw_flow_wait_call_show__c2_gap
+    assign :_uw_call2_level, $uw_flow_wait_call_show__c2_level
+    ge $uw_clock_ms, $uw_flow_wait_call_show__due
+    assign $uw_flow_wait_call_show__state, -3
+    store_sub :_uw3, :_uw_call2_level, :_uw_call2_gap
+    assign $uw_flow_wait_call_lamp, :_uw3
+    try_begin
+      eq $uw_flow_wait_call_show__state, -3
+      assign $uw_flow_wait_call_show__state, 4
+      assign $uw_flow_wait_call_show__l_last, :last
+      assign :_uw_flow_state, 4
+    try_end
+  try_end
+  try_begin
+    eq :_uw_flow_state, 4
+    assign :last, $uw_flow_wait_call_show__l_last
+    assign $uw_flow_wait_call_show__state, -4
+    assign $uw_flow_wait_call_lamp, :last
+  try_end
+  try_begin
+    lt $uw_flow_wait_call_show__state, 0
+    assign $uw_flow_wait_call_show__state, 0
+  try_end
+
+== script uw_flow_wait_call_show
+  store_script_param :level, 1
+  try_begin
+    eq $uw_flow_wait_call_show__state, 0
+    assign $uw_flow_wait_call_show__state, -5
+    val_add $uw_flow_wait_call_show__gen, 1
+    val_mod $uw_flow_wait_call_show__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_call_show__gen, 65536
+    val_add :_uw_flow_handle, 2
+    try_begin
+      store_add :_uw1, :level, 1000
+      assign :last, :_uw1
+      assign :_uw_call1_level, :level
+      assign :_uw_call1_gap, 2000
+      try_begin
+        eq :_uw_call1_level, 0
+        try_begin
+          try_begin
+            eq $uw_flow_wait_call_show__state, -5
+            assign $uw_flow_wait_call_show__state, 2
+            assign $uw_flow_wait_call_show__l_last, :last
+            call_script script_uw_flow_wait_call_show__step
+          try_end
+        try_end
+      else_try
+        assign $uw_flow_wait_call_lamp, :_uw_call1_level
+        try_begin
+          eq $uw_flow_wait_call_show__state, -5
+          assign $uw_flow_wait_call_show__state, 1
+          store_add $uw_flow_wait_call_show__due, $uw_clock_ms, 1000
+          assign $uw_flow_wait_call_show__l_last, :last
+          assign $uw_flow_wait_call_show__c1_gap, :_uw_call1_gap
+          assign $uw_flow_wait_call_show__c1_level, :_uw_call1_level
+        try_end
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_wait_call_show__state, 0
+      assign $uw_flow_wait_call_show__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_wait_call_begin
+  call_script script_uw_flow_wait_call_show, 5000
+
+== script uw_flow_step
+  call_script script_uw_flow_wait_call_blink__step
+  call_script script_uw_flow_wait_call_show__step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== scheduled (flows):0 Mission flow steps (2 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
+
+== script_origins
+  uw_flow_wait_call_blink features/flow_wait_call.uw:4 [store_script_param:4 store_script_param:4 try_begin:4 eq:4 assign:4 val_add:4 val_mod:4 store_mul:4 val_add:4 try_begin:4 try_begin:5 eq:5 else_try:5 assign:8 try_begin:9 eq:9 assign:9 store_add:9 assign:9 assign:9 try_end:9 try_end:5 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
+  uw_flow_wait_call_show features/flow_wait_call.uw:13 [store_script_param:13 try_begin:13 eq:13 assign:13 val_add:13 val_mod:13 store_mul:13 val_add:13 try_begin:13 store_add:14 assign:14 assign:15 assign:4 try_begin:5 eq:5 try_begin:5 try_begin:15 eq:15 assign:15 assign:15 call_script:15 try_end:15 try_end:5 else_try:5 assign:8 try_begin:9 eq:9 assign:9 store_add:9 assign:9 assign:9 assign:9 try_end:9 try_end:5 try_end:13 try_begin:13 lt:13 assign:13 try_end:13 assign:13 else_try:13 assign:13 try_end:13]
+  uw_flow_wait_call_begin features/flow_wait_call.uw:20 [call_script:21]

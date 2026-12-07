@@ -307,9 +307,7 @@ impl Ctx<'_> {
                     }
                 }
                 Stmt::After { delay, name, body, span } => self.after_stmt(delay, name.as_ref(), body, *span)?,
-                Stmt::Start { call, span } => {
-                    self.start_flow(call, *span)?;
-                }
+                Stmt::Start { call, span } => self.run_flow(call, *span)?,
                 Stmt::Wait { span, .. } => {
                     // a flow's own-level `wait`s are cut out by [`Ctx::flow_body`]; any other one is here
                     return Err(self.error(

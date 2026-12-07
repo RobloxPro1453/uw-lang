@@ -169,7 +169,7 @@ impl<'a> Ctx<'a> {
         }
         let path = match e {
             Expr::Path(path) => path,
-            Expr::Call(call) => return self.call_kind(call),
+            Expr::Call(call) | Expr::Wait { call, .. } => return self.call_kind(call),
             Expr::Start { .. } => return Some("flow".to_owned()),
             Expr::Index { list, .. } => {
                 if let [name] = list.parts.as_slice() {
@@ -286,7 +286,8 @@ impl<'a> Ctx<'a> {
             if let Some(local) = self.locals.iter().rev().find_map(|scope| scope.get(name)) {
                 return match &local.kind {
                     Some(kind) => vec![kind.clone()],
-                    None => object.to_vec(),
+                    // the word it was written with names the kind (`let agent = …`), also where a flow renamed it
+                    None => vec![flow_names::written(name)],
                 };
             }
             if let Some(kind) = self.global_kinds.get(&(self.feature.clone(), name.clone())) {

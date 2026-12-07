@@ -15,8 +15,14 @@
 //! `k` = at its `k`-th state, `-k` = the steps of state `k` run right now), `$uw_F_f__due` (when a time wait is over)
 //! and one `$uw_F_f__l_<name>` per local a later state reads. A step goes on at most one `wait` per call ("the rest
 //! goes on at the next step").
+//!
+//! A handle names one run: `((generation * 256) + copy) * 256 + flow number`, `none` = -1. `$uw_F_f__gen` counts the
+//! starts of `f`, so a handle of an earlier run finds another number there. The copy is 0 as long as `max` is 1.
+//!
+//! `wait f(x)` inside a flow has the steps of `f` written into it (a frame of the plan): they run with the names of
+//! the file `f` is in, and their locals are `:_uw_call<n>_<name>`, kept in `$uw_F_f__c<n>_<name>`.
 
-use super::flow_plan::{Code, Item, Plan, Planner, Term};
+use super::flow_plan::{Code, Frame, Item, Name, Plan, Planner, Term};
 use super::tuple::TUPLE_KIND;
 use super::*;
 use crate::ast::Wait;
@@ -33,21 +39,66 @@ const TURNS_END: &str = ":_uw_flow_turns";
 /// a loop neither freezes the game nor loses a turn.
 const TURNS_PER_STEP: i64 = 100;
 
+/// The handle of the run a start script started.
+const HANDLE: &str = ":_uw_flow_handle";
+/// One generation further in a handle (above the copy and the flow number, 8 bits each).
+const GENERATION: i64 = 256 * 256;
+/// The generations before the count starts again: the highest handle still fits the engine's 32-bit numbers.
+const GENERATIONS: i64 = (1 << 31) / GENERATION;
+/// The most flows of a mod: the flow number's 8 bits in a handle.
+pub(super) const FLOWS_MAX: i64 = 255;
+
+/// What a flow can return: it has to outlive the step it was made in.
+pub(super) const GIVES: &str = "a flow gives a number, a bool or an object: text, positions and tuples cannot cross a `wait` in v1\n\
+     help: keep it in a `var` and read that after the wait";
+
 /// A flow function, known from the declarations.
 #[derive(Debug, Clone)]
 pub(super) struct FlowInfo {
     /// The handle's flow number (1, 2, …, in declaration order).
     pub fid: i64,
+    pub def: Rc<FlowDef>,
+}
+
+/// A flow as written, and the file it is in.
+#[derive(Debug)]
+pub(super) struct FlowDef {
+    /// Its name.
+    pub span: Span,
+    pub path: String,
+    pub source: String,
+    pub params: Vec<String>,
+    pub body: Block,
+}
+
+/// The file whose names are looked up, and the prefix of the locals (see [`Ctx::flow_enter`]).
+pub(super) struct FlowPlace {
+    feature: String,
+    file: String,
+    path: String,
+    source: String,
+    local_prefix: String,
 }
 
 /// True when `wait` appears anywhere in the block (an `after` block is its own body and does not count).
 pub(super) fn block_waits(body: &[Stmt]) -> Option<Span> {
     body.iter().find_map(|stmt| match stmt {
         Stmt::Wait { span, .. } => Some(*span),
+        _ if waited_value(stmt).is_some() => waited_value(stmt).map(|call| call.span),
         Stmt::If { then, otherwise, .. } => block_waits(then).or_else(|| otherwise.as_ref().and_then(|o| block_waits(o))),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_waits(body),
         _ => None,
     })
+}
+
+/// The call in `let x = wait f()`, `x = wait f()` and `return wait f()`: the lines that can stop for a value.
+pub(super) fn waited_value(stmt: &Stmt) -> Option<&Call> {
+    match stmt {
+        Stmt::Let { value: Expr::Wait { call, .. }, .. }
+        | Stmt::Assign { value: Expr::Wait { call, .. }, .. }
+        | Stmt::Return { value: Some(Expr::Wait { call, .. }), .. } => Some(call),
+        _ => None,
+    }
 }
 
 /// The flow being lowered.
@@ -57,7 +108,18 @@ struct FlowRun {
     /// Its step script.
     step: String,
     /// What each kept local of each state holds: its kind, and whether it is a bool.
-    kinds: BTreeMap<(i64, String), (Option<String>, bool)>,
+    kinds: BTreeMap<(i64, Name), (Option<String>, bool)>,
+    /// The frame whose steps are being written (its names are `Ctx::locals`).
+    frame: usize,
+    /// The names of the frames that wait for it.
+    outer: BTreeMap<usize, Scopes>,
+}
+
+type Scopes = Vec<BTreeMap<String, Local>>;
+
+/// In front of the engine's names of a waited flow's locals.
+fn frame_prefix(frame: usize) -> String {
+    if frame == 0 { String::new() } else { format!("_uw_call{frame}_") }
 }
 
 impl Ctx<'_> {
@@ -87,7 +149,8 @@ impl Ctx<'_> {
             span,
             &format!(
                 "`{name}` waits, so it cannot be called like a normal function\n\
-                 help: `start {shown}(..)` runs it alongside and returns a `flow`"
+                 help: `start {shown}(..)` runs it alongside and returns a `flow`; inside another flow, \
+                 `wait {shown}(..)` runs it to its end"
             ),
         ))
     }
@@ -95,6 +158,14 @@ impl Ctx<'_> {
     /// `start f(x)`: runs the flow up to its first `wait`; the value is its handle (`none` when it is already
     /// running).
     pub(super) fn start_flow(&mut self, call: &Call, span: Span) -> Result<Arg, Error> {
+        self.run_flow(call, span)?;
+        let handle = self.temp();
+        self.emit("assign", vec![handle.clone(), Arg::Reg(0)], span)?;
+        Ok(handle)
+    }
+
+    /// `start f(x)` on its own line: the handle stays in `reg0`, nobody reads it.
+    pub(super) fn run_flow(&mut self, call: &Call, span: Span) -> Result<(), Error> {
         let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
         let shown = parts.join(".");
         let Some((script, arity, _)) = self.user_fn(&parts) else {
@@ -115,10 +186,7 @@ impl Ctx<'_> {
         self.allow_flow_call = true;
         let result = self.emit_user_call(&parts, &script, arity, call);
         self.allow_flow_call = false;
-        result?;
-        let handle = self.temp();
-        self.emit("assign", vec![handle.clone(), Arg::Reg(0)], span)?;
-        Ok(handle)
+        result
     }
 
     /// `f.count` (0 or 1 with `max 1`) as a UW number.
@@ -137,7 +205,7 @@ impl Ctx<'_> {
         self.emit("assign", vec![self.flow_global(feature, name, "state"), Arg::Int(0)], span)
     }
 
-    /// `h.running` (true while the flow the handle names goes on) or `h.cancel()` on a handle: one test per flow
+    /// `h.running` (true while the run the handle names goes on) or `h.cancel()` on a handle: one test per flow
     /// of the mod, since a handle may name any of them. `none` (-1) names no flow.
     pub(super) fn flow_handle(&mut self, handle: Arg, cancel: bool, span: Span) -> Result<Option<Arg>, Error> {
         let flows: Vec<(String, String, i64)> =
@@ -146,10 +214,14 @@ impl Ctx<'_> {
         if let Some(dest) = &dest {
             self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
         }
+        let (number, generation) = (self.temp(), self.temp());
+        self.emit("store_mod", vec![number.clone(), handle.clone(), Arg::Int(GENERATION)], span)?;
+        self.emit("store_div", vec![generation.clone(), handle, Arg::Int(GENERATION)], span)?;
         for (feature, name, fid) in flows {
             let state = self.flow_global(&feature, &name, "state");
             self.emit("try_begin", Vec::new(), span)?;
-            self.emit("eq", vec![handle.clone(), Arg::Int(fid)], span)?;
+            self.emit("eq", vec![number.clone(), Arg::Int(fid)], span)?;
+            self.emit("eq", vec![generation.clone(), self.flow_global(&feature, &name, "gen")], span)?;
             match &dest {
                 Some(dest) => {
                     self.emit("neq", vec![state, Arg::Int(0)], span)?;
@@ -162,28 +234,71 @@ impl Ctx<'_> {
         Ok(dest)
     }
 
+    /// Looks names up in the file of `frame` from here on; gives where they were looked up before.
+    pub(super) fn flow_enter(&mut self, frame: &Frame, number: usize) -> FlowPlace {
+        self.flow_place(FlowPlace {
+            feature: frame.flow.0.clone(),
+            file: frame.flow.0.clone(),
+            path: frame.def.path.clone(),
+            source: frame.def.source.clone(),
+            local_prefix: frame_prefix(number),
+        })
+    }
+
+    pub(super) fn flow_place(&mut self, place: FlowPlace) -> FlowPlace {
+        FlowPlace {
+            feature: std::mem::replace(&mut self.feature, place.feature),
+            file: std::mem::replace(&mut self.file, place.file),
+            path: std::mem::replace(&mut self.path, place.path),
+            source: std::mem::replace(&mut self.source, place.source),
+            local_prefix: std::mem::replace(&mut self.local_prefix, place.local_prefix),
+        }
+    }
+
     /// The body of a flow's start script (the parameters are already taken) and its step script.
-    pub(super) fn flow_body(&mut self, name: &Ident, body: &Block) -> Result<(), Error> {
+    pub(super) fn flow_body(&mut self, name: &Ident) -> Result<(), Error> {
+        let info = self.flows[&(self.feature.clone(), name.text.clone())].clone();
+        let here = Frame { flow: (self.feature.clone(), name.text.clone()), def: info.def.clone(), caller: None };
+        let locals = self.locals.clone();
+        let result = self.flow_scripts(name, &info);
+        // an error may come out of the middle of a waited flow, in another file
+        self.flow_enter(&here, 0);
+        self.locals = locals;
+        result.map_err(|error| Error { message: flow_names::written(&error.message), ..error })
+    }
+
+    fn flow_scripts(&mut self, name: &Ident, info: &FlowInfo) -> Result<(), Error> {
         let feature = self.feature.clone();
-        let info = self.flows[&(feature.clone(), name.text.clone())].clone();
-        let params: Vec<String> = self.locals.last().map(|scope| scope.keys().cloned().collect()).unwrap_or_default();
-        let plan = Planner::new(self).plan(params, body)?;
+        let plan = Planner::new(self).plan((feature.clone(), name.text.clone()), info.def.clone())?;
         let state = self.flow_global(&feature, &name.text, "state");
         let span = name.span;
         let step = format!("uw_{}_{}__step", self.pre(&feature), name.text);
-        let mut run = FlowRun { feature, name: name.text.clone(), step: step.clone(), kinds: BTreeMap::new() };
+        let mut run = FlowRun {
+            feature,
+            name: name.text.clone(),
+            step: step.clone(),
+            kinds: BTreeMap::new(),
+            frame: 0,
+            outer: BTreeMap::new(),
+        };
 
         // the start script: runs only when no copy is running (max 1). Its steps have the number after the last state
         let entry = plan.states.len() as i64 + 1;
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("eq", vec![state.clone(), Arg::Int(0)], span)?;
         self.emit("assign", vec![state.clone(), Arg::Int(-entry)], span)?;
+        // worked out before the steps: they may cancel this run and start the next one
+        let (generation, handle) = (self.flow_global(&run.feature, &run.name, "gen"), Arg::Local(HANDLE.to_owned()));
+        self.emit("val_add", vec![generation.clone(), Arg::Int(1)], span)?;
+        self.emit("val_mod", vec![generation.clone(), Arg::Int(GENERATIONS)], span)?;
+        self.emit("store_mul", vec![handle.clone(), generation, Arg::Int(GENERATION)], span)?;
+        self.emit("val_add", vec![handle.clone(), Arg::Int(info.fid)], span)?;
         // in a block of its own: a step that fails must not fall into the `else_try` below
         self.emit("try_begin", Vec::new(), span)?;
         self.flow_code(&mut run, &plan, &plan.entry, entry)?;
         self.emit("try_end", Vec::new(), span)?;
         self.flow_over(&state, span)?;
-        self.emit("assign", vec![Arg::Reg(0), Arg::Int(info.fid)], span)?;
+        self.emit("assign", vec![Arg::Reg(0), handle], span)?;
         self.emit("else_try", Vec::new(), span)?;
         if self.debug {
             let line = format!("[uw] {}: already running (max 1), start ignored", name.text);
@@ -219,21 +334,31 @@ impl Ctx<'_> {
         for (index, place) in plan.states.iter().enumerate() {
             let k = index as i64 + 1;
             let at = place.span;
-            self.locals = vec![BTreeMap::new(); place.scopes.len()];
+            self.flow_enter(&plan.frames[place.frame], place.frame);
             self.emit("try_begin", Vec::new(), at)?;
             self.emit("eq", vec![local(STATE_NOW), Arg::Int(k)], at)?;
-            for name in &place.keeps {
-                let (kind, is_bool) = run.kinds.get(&(k, name.clone())).cloned().unwrap_or((None, false));
-                let native = format!(":{name}");
-                self.emit("assign", vec![Arg::Local(native.clone()), self.flow_kept(run, name)], at)?;
+            let chain = plan.chain(place.frame, &place.scopes);
+            let mut names: BTreeMap<usize, Scopes> =
+                chain.iter().map(|(frame, scopes)| (*frame, vec![BTreeMap::new(); scopes.len()])).collect();
+            for kept in &place.keeps {
+                let (frame, name) = kept;
+                let (kind, is_bool) = run.kinds.get(&(k, kept.clone())).cloned().unwrap_or((None, false));
+                let native = format!(":{}{name}", frame_prefix(*frame));
+                self.emit("assign", vec![Arg::Local(native.clone()), self.flow_kept(run, kept)], at)?;
                 if is_bool {
                     self.bool_vars.insert(native.clone());
                 } else {
                     self.bool_vars.remove(&native);
                 }
-                let level = place.scopes.iter().rposition(|scope| scope.contains(name)).unwrap_or(0);
-                self.locals[level].insert(name.clone(), Local { name: native, kind });
+                let scopes = chain.iter().find(|(number, _)| number == frame).map(|(_, scopes)| *scopes);
+                let level = scopes.and_then(|s| s.iter().rposition(|scope| scope.contains(name))).unwrap_or(0);
+                if let Some(scope) = names.get_mut(frame).and_then(|scopes| scopes.get_mut(level)) {
+                    scope.insert(name.clone(), Local { name: native, kind });
+                }
             }
+            self.locals = names.remove(&place.frame).unwrap_or_default();
+            run.frame = place.frame;
+            run.outer = names;
             if let Some(what) = &place.wait {
                 self.flow_resume(&run.feature, &run.name, what, at)?;
             }
@@ -241,6 +366,7 @@ impl Ctx<'_> {
             self.flow_code(run, plan, &place.code, k)?;
             self.emit("try_end", Vec::new(), at)?;
         }
+        self.flow_enter(&plan.frames[0], 0);
         if plan.turns {
             self.emit("try_end", Vec::new(), span)?;
         }
@@ -248,8 +374,9 @@ impl Ctx<'_> {
     }
 
     /// The global a local is kept in between two states.
-    fn flow_kept(&self, run: &FlowRun, name: &str) -> Arg {
-        self.flow_global(&run.feature, &run.name, &format!("l_{name}"))
+    fn flow_kept(&self, run: &FlowRun, (frame, name): &Name) -> Arg {
+        let part = if *frame == 0 { format!("l_{name}") } else { format!("c{frame}_{name}") };
+        self.flow_global(&run.feature, &run.name, &part)
     }
 
     /// After a step: a path that went to no other state (the end, a `return`) left the state at `-k`; the flow is over.
@@ -264,6 +391,9 @@ impl Ctx<'_> {
     fn flow_code(&mut self, run: &mut FlowRun, plan: &Plan, code: &Code, k: i64) -> Result<(), Error> {
         let locals = self.locals.clone();
         let bools = self.bool_vars.clone();
+        let (frame, outer) = (run.frame, run.outer.clone());
+        // where the steps of another file start in this script, and the line that waits for them
+        let mut foreign: Option<(usize, u32)> = None;
         let mut pending: Block = Vec::new();
         for item in &code.items {
             if let Item::Do(stmt) = item {
@@ -277,12 +407,20 @@ impl Ctx<'_> {
                 Item::Leave => {
                     self.locals.pop();
                 }
+                Item::Give { value, span } => self.flow_give(run, plan, value, *span)?,
+                Item::Call { frame, call } => {
+                    let root = &plan.frames[0].def.path;
+                    if foreign.is_none() && self.path == *root && plan.frames[*frame].def.path != *root {
+                        foreign = Some((self.block_lines.last().map_or(0, Vec::len), call.span.line));
+                    }
+                    self.flow_call(run, plan, call, *frame)?;
+                }
                 Item::Bounds { counter, end, lo, hi, span } => {
                     // whole numbers, like the bounds of every `for` (`Ctx::for_head`)
                     for (name, value) in [(counter, lo), (end, hi)] {
                         let value = self.expr(value)?;
                         let value = self.to_engine(value, *span)?;
-                        let native = format!(":{name}");
+                        let native = format!(":{}{name}", self.local_prefix);
                         self.emit("store_mul", vec![Arg::Local(native.clone()), value, Arg::Int(1000)], *span)?;
                         self.declare_local(name, &native, None);
                     }
@@ -317,8 +455,125 @@ impl Ctx<'_> {
                 self.emit("try_end", Vec::new(), *span)?;
             }
         }
+        if let (Some((from, line)), Some(lines)) = (foreign, self.block_lines.last_mut()) {
+            // a script has one source file (`ScriptOrigin`): steps of another one show the `wait` that brought them in
+            lines[from..].fill(line);
+            self.cur_line = line;
+        }
         self.locals = locals;
         self.bool_vars = bools;
+        self.flow_enter(&plan.frames[frame], frame);
+        (run.frame, run.outer) = (frame, outer);
+        Ok(())
+    }
+
+    /// `wait f(x)`: the arguments are worked out here and become the parameters of `frame`, whose steps follow.
+    fn flow_call(&mut self, run: &mut FlowRun, plan: &Plan, call: &Call, frame: usize) -> Result<(), Error> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+        let shown = parts.join(".");
+        let params = self.fn_params[&plan.frames[frame].flow].clone();
+        let args = self.ordered_args(&parts, params.names.len(), call)?;
+        let prefix = frame_prefix(frame);
+        let mut text_since: Option<usize> = None;
+        // bound under names of their own until all are there: an argument never reads a parameter, and a text or a
+        // position already bound keeps its register
+        self.locals.push(BTreeMap::new());
+        for (index, (param, arg)) in params.names.iter().zip(&args).enumerate() {
+            let at = arg.span();
+            let bound = format!("{prefix}{param}");
+            if let Some(list_kind) = params.lists[index].clone() {
+                let local = self.list_local();
+                let list = self.list_arg(arg, param, &list_kind)?;
+                for (part, value) in ["holder", "base", "len"].into_iter().zip(list) {
+                    self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], at)?;
+                }
+                self.declare_local(&bound, &local, Some(list_kind));
+                continue;
+            }
+            if params.positions[index] {
+                let reg = self.inline_pos_param(arg, param)?;
+                self.declare_local(&bound, &reg, Some(POSITION_KIND.to_owned()));
+                continue;
+            }
+            let value = self.expr(arg)?;
+            if params.texts[index] != is_text_arg(&value) {
+                let message = if params.texts[index] {
+                    format!("'{shown}' takes a text here: write it in quotes (`\"{{n}}\"` shows a number)")
+                } else {
+                    format!("'{shown}' takes no text for '{param}': write `{param}: text` in the `fn`")
+                };
+                return Err(self.error(at, &message));
+            }
+            if params.texts[index] {
+                self.let_text(&bound, value, at)?;
+                text_since.get_or_insert(self.text_clobbers);
+                continue;
+            }
+            let native = format!(":{bound}");
+            self.emit("assign", vec![Arg::Local(native.clone()), value], at)?;
+            if params.scalars[index].as_deref() == Some("bool") {
+                self.bool_vars.insert(native.clone());
+            }
+            let kind = params.kinds[index].clone().filter(|_| params.scalars[index].is_none());
+            self.declare_local(&bound, &native, kind);
+        }
+        if text_since.is_some_and(|calls| calls != self.text_clobbers) {
+            return Err(self.error(
+                call.span,
+                &format!(
+                    "an argument of '{shown}' calls a function after a text argument, and the call reuses the string \
+                     registers; work that argument out into a `let` before the call"
+                ),
+            ));
+        }
+        let bound = self.locals.pop().unwrap_or_default();
+        if let Some(value) = plan.frames[frame].caller.as_ref().and_then(|caller| caller.value.clone()) {
+            let body = &plan.frames[frame].def.body;
+            if !all_paths_return(body) || bare_return(body).is_some() {
+                // a path that ends without a value gives 0, false or `none`, never what the last call gave
+                let kind = self.fn_kinds.get(&plan.frames[frame].flow).cloned();
+                let native = format!(":{}{value}", frame_prefix(run.frame));
+                let nothing = if kind.is_some() { -1 } else { 0 };
+                self.emit("assign", vec![Arg::Local(native.clone()), Arg::Int(nothing)], call.span)?;
+                self.declare_local(&value, &native, kind);
+            }
+        }
+        let own = bound.into_iter().map(|(name, local)| (name[prefix.len()..].to_owned(), local)).collect();
+        run.outer.insert(run.frame, std::mem::replace(&mut self.locals, vec![own]));
+        run.frame = frame;
+        self.flow_enter(&plan.frames[frame], frame);
+        Ok(())
+    }
+
+    /// `return e`: the value goes to the line that waits for this frame. Nobody waits for the flow itself: `e` is
+    /// still worked out, as in any function.
+    fn flow_give(&mut self, run: &mut FlowRun, plan: &Plan, value: &Expr, span: Span) -> Result<(), Error> {
+        let frame = &plan.frames[run.frame];
+        let is_bool = self.bool_fns.contains(&frame.flow) && !matches!(value, Expr::Bool { .. });
+        let given = if is_bool {
+            self.cond_value(value)?
+        } else if self.is_position_expr(value) || matches!(value, Expr::Tuple { .. }) {
+            return Err(self.error(span, GIVES));
+        } else {
+            self.lang_value(value)?
+        };
+        if is_text_arg(&given) {
+            return Err(self.error(span, GIVES));
+        }
+        let waiting = frame.caller.as_ref().and_then(|caller| Some((caller.frame, caller.value.clone()?)));
+        let Some((caller, name)) = waiting else {
+            if matches!(given, Arg::Int(_)) {
+                return Ok(());
+            }
+            // the kit warns about a local nobody reads unless its name starts with `unused`
+            return self.emit("assign", vec![Arg::Local(":unused_uw_flow_value".to_owned()), given], span);
+        };
+        let native = format!(":{}{name}", frame_prefix(caller));
+        self.emit("assign", vec![Arg::Local(native.clone()), given], span)?;
+        let kind = self.fn_kinds.get(&frame.flow).cloned();
+        if let Some(scope) = run.outer.get_mut(&caller).and_then(|scopes| scopes.last_mut()) {
+            scope.insert(name, Local { name: native, kind });
+        }
         Ok(())
     }
 
@@ -340,17 +595,16 @@ impl Ctx<'_> {
                 self.emit("store_add", vec![due, now, Arg::Int(ticks)], at)?;
             }
             Some(Wait::Until(_)) | None => {}
-            Some(Wait::On { call, .. }) => {
-                return Err(self.error(
-                    call.span,
-                    "`wait f()` and `wait event(..)` are not built yet (D3k/D5 in the roadmap); \
-                     use `wait until …` with a variable the other part sets",
-                ));
-            }
+            Some(Wait::On { .. }) => unreachable!("the planner writes out `wait f()`"),
         }
-        for name in &target.keeps {
-            let Some(native) = self.local(name) else { continue };
-            let kind = self.local_kind(name);
+        for kept in &target.keeps {
+            let (frame, name) = kept;
+            let scopes = if *frame == run.frame { Some(&self.locals) } else { run.outer.get(frame) };
+            let Some(Local { name: native, kind }) =
+                scopes.and_then(|scopes| scopes.iter().rev().find_map(|scope| scope.get(name))).cloned()
+            else {
+                continue;
+            };
             let held = match kind.as_deref() {
                 Some(TEXT_KIND) => Some("text"),
                 Some(POSITION_KIND) => Some("a position"),
@@ -359,9 +613,21 @@ impl Ctx<'_> {
                 _ => None,
             };
             if let Some(held) = held {
-                let lives = if target.wait.is_some() { "lives past this `wait`" } else { "is read in or after this block, which waits" };
+                // a name of a frame that waits for this one crosses the whole `wait f()` written there
+                let mut waits = None;
+                let mut inner = run.frame;
+                while inner != *frame {
+                    let Some(caller) = &plan.frames[inner].caller else { break };
+                    (waits, inner) = (Some(caller.span), caller.frame);
+                }
+                let lives = if waits.is_some() || target.wait.is_some() {
+                    "lives past this `wait`"
+                } else {
+                    "is read in or after this block, which waits"
+                };
+                self.flow_enter(&plan.frames[*frame], *frame);
                 return Err(self.error(
-                    at,
+                    waits.unwrap_or(at),
                     &format!(
                         "`{name}` is {held} and {lives}; text, positions, tuples and lists cannot cross a \
                          `wait` in v1\nhelp: keep it in a `var` (saved) or build it again after the wait"
@@ -369,8 +635,8 @@ impl Ctx<'_> {
                 ));
             }
             let is_bool = self.bool_vars.contains(&native);
-            run.kinds.entry((k, name.clone())).or_insert((kind, is_bool));
-            self.emit("assign", vec![self.flow_kept(run, name), Arg::Local(native)], at)?;
+            run.kinds.entry((k, kept.clone())).or_insert((kind, is_bool));
+            self.emit("assign", vec![self.flow_kept(run, kept), Arg::Local(native)], at)?;
         }
         if target.wait.is_none() {
             if from > plan.states.len() as i64 {
@@ -395,7 +661,7 @@ impl Ctx<'_> {
                 self.emit("ge", vec![now, self.flow_global(feature, name, "due")], at)
             }
             Wait::Until(cond) => self.when_cond(cond, "wait until"),
-            Wait::On { call, .. } => Err(self.error(call.span, "`wait f()` / `wait event(..)` are not built yet (D3k/D5)")),
+            Wait::On { .. } => unreachable!("the planner writes out `wait f()`"),
         }
     }
 
