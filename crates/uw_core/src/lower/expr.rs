@@ -136,6 +136,17 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
             Expr::Start { call, span } => self.start_flow(call, *span),
+            // the planner takes the places where a flow can stop; any other one is here
+            Expr::Wait { call, span } => {
+                let shown = dotted(&call.callee);
+                Err(self.error(
+                    *span,
+                    &format!(
+                        "`wait {shown}(..)` cannot stand inside a longer line or outside a function's own steps\n\
+                         help: in a `fn`, give it a line of its own first: `let x = wait {shown}(..)`, then use `x`"
+                    ),
+                ))
+            }
             Expr::Index { list, index, span } => match self.text_index_value(list, index, *span)? {
                 Some(text) => Ok(text),
                 None => self.index_value(list, index, *span),

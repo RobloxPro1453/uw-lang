@@ -49,6 +49,7 @@ fn start_emit_event_and_max_parse() {
 #[test]
 fn the_words_stay_free_as_names() {
     // `wait`, `start`, `event`, `emit` are words only where the grammar puts them
+    lower_ok(&[("a", "var wait = 1\nvar m = 0\nfn g() {\n  let wait = wait * (wait + 1)\n  m = wait\n}\n")]);
     lower_ok(&[("a", "var wait = 1\nvar start = 2\nvar event = 3\nfn f() {\n  wait = start + event\n}\n")]);
 }
 

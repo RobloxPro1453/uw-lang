@@ -401,9 +401,7 @@ fn list_of_number_is_the_plain_list() {
 }
 
 #[test]
-fn a_flow_gives_no_value_and_its_jumps_end_their_block() {
-    let message = lower_err(&[("a", "var n = 0\nfn f() {\n  wait 1 second\n  for i in 0..3 {\n    if i == n {\n      return 5\n    }\n  }\n}\n")]);
-    assert!(message.contains("a flow cannot give a value yet"), "{message}");
+fn the_jumps_of_a_flow_end_their_block() {
     let message = lower_err(&[("a", "var n = 0\nfn f() {\n  wait 1 second\n  return\n  n = 1\n}\n")]);
     assert!(message.contains("`return` must end its block"), "{message}");
     let message = lower_err(&[("a", "var n = 0\nfn f() {\n  for i in 0..3 {\n    wait 1 second\n    break\n    n = 1\n  }\n}\n")]);
@@ -569,4 +567,45 @@ fn errors_point_into_the_right_file() {
     // a mistake in the waited flow is told once, where it is
     let errors = try_lower(&[("a", "fn f() {\n  wait b.g()\n  wait b.g()\n}\n"), ("b", "fn g() {\n  wait 1 second\n  nothing_here = 1\n}\n")]).unwrap_err();
     assert_eq!((errors.len(), errors[0].file.as_str(), errors[0].line), (1, "b", 3), "{errors:?}");
+}
+
+#[test]
+fn a_waited_flow_gives_a_value() {
+    let ask = "fn ask(n: number) -> number {\n  if n == 1 {\n    return 7\n  }\n  wait 1 second\n  for i in 1..9 {\n    if i * i == n {\n      return i\n    }\n  }\n  while n > 50 {\n    wait 1 second\n    return 5\n  }\n}\n";
+    let mut m = machine(&format!("{ask}var kept = 0\nfn f() {{\n  let x = wait ask(1)\n  note(x)\n  let x = wait ask(16)\n  note(x)\n  kept = wait ask(60)\n  note(kept)\n  kept += wait ask(4)\n  note(kept)\n  x = wait ask(3)\n  note(x)\n}}\n"));
+    assert_eq!(m.var("seen"), 7);
+    // 16 -> 4; 60 takes two seconds -> 5; 5 + 2; no `return` on the way -> 0
+    assert_eq!(m.seen(5), [74, 74, 745, 7457, 74570]);
+    assert!(!m.running());
+}
+
+#[test]
+fn bools_objects_and_passed_on_values() {
+    let flows = "fn big(n: number) -> bool {\n  wait 1 second\n  for i in 0..3 {\n    if i == 2 {\n      return n > i\n    }\n  }\n}\nfn pass(n: number) -> bool {\n  return wait big(n)\n}\nfn who(n: number) -> troop {\n  wait 1 second\n  if n == 1 {\n    return troop.player\n  }\n}\n";
+    let mut m = machine(&format!("{flows}fn f() {{\n  let yes = wait pass(3)\n  if yes {{\n    note(1)\n  }}\n  let no = wait pass(2)\n  if not no {{\n    note(2)\n  }}\n  let t = wait who(1)\n  if t == troop.player {{\n    note(3)\n  }}\n  t = wait who(2)\n  if t == none {{\n    note(4)\n  }}\n}}\n"));
+    assert_eq!(m.seen(4), [1, 12, 123, 1234]);
+    // started, nobody takes the value: the start still gives the handle
+    let mut m = Machine::new("var h: flow\nvar seen = 0\nfn big(n: number) -> bool {\n  wait 1 second\n  return n > 1\n}\nfn go() {\n  h = start big(4)\n  if h.running {\n    seen = 1\n  }\n}\n");
+    m.go();
+    assert_eq!(m.seen(1), [1]);
+    assert_eq!(m.globals["$uw_m_big__state"], 0);
+}
+
+#[test]
+fn values_a_flow_cannot_give() {
+    for source in [
+        "fn g() -> text {\n  wait 1 second\n  return \"a\"\n}\n",
+        "fn g() -> (number, number) {\n  wait 1 second\n  return (1, 2)\n}\n",
+        "fn g() {\n  wait 1 second\n  return (1, 2)\n}\n",
+        "fn g() {\n  wait 1 second\n  let line = \"a\"\n  return line\n}\n",
+    ] {
+        let message = lower_err(&[("a", source)]);
+        assert!(message.contains("a flow gives a number, a bool or an object"), "{source}\n{message}");
+    }
+    let message = lower_err(&[("a", "var n = 0\nfn g() {\n  wait 1 second\n  let line = \"a\"\n  for i in 0..2 {\n    if i == n {\n      return line\n    }\n  }\n}\n")]);
+    assert!(message.contains("a text is not a number"), "{message}");
+    let message = lower_err(&[("a", "var n = 0\nfn g() {\n  wait 1 second\n}\nfn f() {\n  n = wait g()\n}\n")]);
+    assert!(message.contains("`g` gives no value"), "{message}");
+    let message = lower_err(&[("a", "var n = 0\nfn g() -> number {\n  wait 1 second\n  return 2\n}\nfn f() {\n  n = 1 + wait g()\n}\n")]);
+    assert!(message.contains("`let x = wait g(..)`, then use `x`"), "{message}");
 }

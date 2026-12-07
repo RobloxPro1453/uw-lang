@@ -370,6 +370,8 @@ pub enum Expr {
     Aggregate { kind: AggKind, value: Option<Box<Expr>>, var: Ident, iter: Box<Expr>, filter: Option<Box<Expr>>, span: Span },
     /// `start f(x)` (DIL_V1 §11): runs the flow `f` alongside until its first `wait`; the value is its `flow` handle.
     Start { call: Call, span: Span },
+    /// `wait f(x)` as a value (`let x = wait f()`): what the flow `f` returned when it has run to its end.
+    Wait { call: Call, span: Span },
 }
 
 /// Which fold an [`Expr::Aggregate`] makes.
@@ -434,7 +436,8 @@ impl Expr {
             | Expr::Unary { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Aggregate { span, .. }
-            | Expr::Start { span, .. } => *span,
+            | Expr::Start { span, .. }
+            | Expr::Wait { span, .. } => *span,
             Expr::Path(path) => path.span,
             Expr::Call(call) => call.span,
         }

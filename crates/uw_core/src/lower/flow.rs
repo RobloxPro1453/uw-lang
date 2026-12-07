@@ -36,6 +36,10 @@ const TURNS_END: &str = ":_uw_flow_turns";
 /// a loop neither freezes the game nor loses a turn.
 const TURNS_PER_STEP: i64 = 100;
 
+/// What a flow can return: it has to outlive the step it was made in.
+pub(super) const GIVES: &str = "a flow gives a number, a bool or an object: text, positions and tuples cannot cross a `wait` in v1\n\
+     help: keep it in a `var` and read that after the wait";
+
 /// A flow function, known from the declarations.
 #[derive(Debug, Clone)]
 pub(super) struct FlowInfo {
@@ -47,6 +51,8 @@ pub(super) struct FlowInfo {
 /// A flow as written, and the file it is in.
 #[derive(Debug)]
 pub(super) struct FlowDef {
+    /// Its name.
+    pub span: Span,
     pub path: String,
     pub source: String,
     pub params: Vec<String>,
@@ -66,10 +72,21 @@ pub(super) struct FlowPlace {
 pub(super) fn block_waits(body: &[Stmt]) -> Option<Span> {
     body.iter().find_map(|stmt| match stmt {
         Stmt::Wait { span, .. } => Some(*span),
+        _ if waited_value(stmt).is_some() => waited_value(stmt).map(|call| call.span),
         Stmt::If { then, otherwise, .. } => block_waits(then).or_else(|| otherwise.as_ref().and_then(|o| block_waits(o))),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_waits(body),
         _ => None,
     })
+}
+
+/// The call in `let x = wait f()`, `x = wait f()` and `return wait f()`: the lines that can stop for a value.
+pub(super) fn waited_value(stmt: &Stmt) -> Option<&Call> {
+    match stmt {
+        Stmt::Let { value: Expr::Wait { call, .. }, .. }
+        | Stmt::Assign { value: Expr::Wait { call, .. }, .. }
+        | Stmt::Return { value: Some(Expr::Wait { call, .. }), .. } => Some(call),
+        _ => None,
+    }
 }
 
 /// The flow being lowered.
@@ -363,6 +380,7 @@ impl Ctx<'_> {
                 Item::Leave => {
                     self.locals.pop();
                 }
+                Item::Give { value, span } => self.flow_give(run, plan, value, *span)?,
                 Item::Call { frame, call } => {
                     let root = &plan.frames[0].def.path;
                     if foreign.is_none() && self.path == *root && plan.frames[*frame].def.path != *root {
@@ -482,10 +500,50 @@ impl Ctx<'_> {
             ));
         }
         let bound = self.locals.pop().unwrap_or_default();
+        if let Some(value) = plan.frames[frame].caller.as_ref().and_then(|caller| caller.value.clone()) {
+            // a path that ends without a `return` gives 0, false or `none`, never what the last call gave
+            let kind = self.fn_kinds.get(&plan.frames[frame].flow).cloned();
+            let native = format!(":{}{value}", frame_prefix(run.frame));
+            let nothing = if kind.is_some() { -1 } else { 0 };
+            self.emit("assign", vec![Arg::Local(native.clone()), Arg::Int(nothing)], call.span)?;
+            self.declare_local(&value, &native, kind);
+        }
         let own = bound.into_iter().map(|(name, local)| (name[prefix.len()..].to_owned(), local)).collect();
         run.outer.insert(run.frame, std::mem::replace(&mut self.locals, vec![own]));
         run.frame = frame;
         self.flow_enter(&plan.frames[frame], frame);
+        Ok(())
+    }
+
+    /// `return e`: the value goes to the line that waits for this frame. Nobody waits for the flow itself: `e` is
+    /// still worked out, as in any function.
+    fn flow_give(&mut self, run: &mut FlowRun, plan: &Plan, value: &Expr, span: Span) -> Result<(), Error> {
+        let frame = &plan.frames[run.frame];
+        let is_bool = self.bool_fns.contains(&frame.flow) && !matches!(value, Expr::Bool { .. });
+        let given = if is_bool {
+            self.cond_value(value)?
+        } else if self.is_position_expr(value) || matches!(value, Expr::Tuple { .. }) {
+            return Err(self.error(span, GIVES));
+        } else {
+            self.lang_value(value)?
+        };
+        if is_text_arg(&given) {
+            return Err(self.error(span, GIVES));
+        }
+        let waiting = frame.caller.as_ref().and_then(|caller| Some((caller.frame, caller.value.clone()?)));
+        let Some((caller, name)) = waiting else {
+            if matches!(given, Arg::Int(_)) {
+                return Ok(());
+            }
+            // the kit warns about a local nobody reads unless its name starts with `unused`
+            return self.emit("assign", vec![Arg::Local(":unused_uw_flow_value".to_owned()), given], span);
+        };
+        let native = format!(":{}{name}", frame_prefix(caller));
+        self.emit("assign", vec![Arg::Local(native.clone()), given], span)?;
+        let kind = self.fn_kinds.get(&frame.flow).cloned();
+        if let Some(scope) = run.outer.get_mut(&caller).and_then(|scopes| scopes.last_mut()) {
+            scope.insert(name, Local { name: native, kind });
+        }
         Ok(())
     }
 

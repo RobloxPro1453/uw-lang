@@ -101,6 +101,7 @@ impl Names<'_, '_> {
         match e {
             Expr::Path(path) => self.path(path),
             Expr::Call(call) | Expr::Start { call, .. } => self.call(call),
+            Expr::Wait { call, .. } => self.args(call),
             Expr::Index { list, index, .. } => {
                 self.path(list);
                 self.expr(index);

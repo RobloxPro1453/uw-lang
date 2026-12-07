@@ -12,7 +12,7 @@
 //! to be free. Each such call is a [`Frame`]: its names are its own (`(frame, name)` everywhere below) and are looked
 //! up in the file `f` is written in. `return` inside it goes on after the call.
 
-use super::flow::{block_waits, FlowDef};
+use super::flow::{block_waits, waited_value, FlowDef};
 use super::*;
 use crate::ast::Wait;
 
@@ -40,6 +40,8 @@ pub(super) struct Caller {
     pub span: Span,
     /// The caller's names at the call: they live on while it waits.
     pub scopes: Scopes,
+    /// The caller's hidden local that gets what the flow returns (`let x = wait f()`).
+    pub value: Option<String>,
 }
 
 /// A local of one frame.
@@ -90,6 +92,8 @@ pub(super) enum Item {
     Leave,
     /// `wait f(x)`: the parameters of `frame` get their values; what follows is in that frame.
     Call { frame: usize, call: Call },
+    /// `return e`: the value of the frame it is in.
+    Give { value: Expr, span: Span },
     /// The hidden counter of a loop and its bound.
     Bounds { counter: String, end: String, lo: Expr, hi: Expr, span: Span },
 }
@@ -120,12 +124,11 @@ struct Jumps {
 
 pub(super) type Scopes = Vec<Vec<String>>;
 
-const NO_VALUE: &str = "a flow cannot give a value yet (D3k in the roadmap): write `return` alone";
-
 /// True when `stmt` has to be taken apart: a `wait` or `return` is inside it, or (`in_loop`) a jump of the waiting
 /// loop around it.
 fn cuts(stmt: &Stmt, in_loop: bool) -> bool {
     match stmt {
+        _ if waited_value(stmt).is_some() => true,
         Stmt::Wait { .. } | Stmt::Return { .. } => true,
         Stmt::Break { .. } | Stmt::Continue { .. } => in_loop,
         Stmt::If { then, otherwise, .. } => then.iter().chain(otherwise.iter().flatten()).any(|s| cuts(s, in_loop)),
@@ -159,34 +162,55 @@ fn flag_set(flag: &str, span: Span) -> Expr {
     compare(BinOp::Eq, flag, Expr::Number { milli: 1000, span }, span)
 }
 
+fn set(name: &str, value: Expr, span: Span) -> Stmt {
+    Stmt::Assign { place: name_path(name, span), op: AssignOp::Set, value, span }
+}
+
+/// The hidden locals of a plain loop with a `return` in it.
+struct Leaving {
+    flag: String,
+    /// What it returns, in a flow that gives a value.
+    value: Option<String>,
+    /// The flow gives a bool: whatever is returned is a condition.
+    is_bool: bool,
+}
+
 /// A loop with a `return` but no `wait` in it stays a plain loop: the `return` sets `flag` and leaves the loop.
-fn loop_with_breaks(stmt: &Stmt, flag: &str) -> Stmt {
+fn loop_with_breaks(stmt: &Stmt, to: &Leaving) -> Stmt {
     let mut stmt = stmt.clone();
     if let Stmt::For { body, .. } | Stmt::While { body, .. } = &mut stmt {
-        *body = returns_to_breaks(body, flag);
+        *body = returns_to_breaks(body, to);
     }
     stmt
 }
 
-fn returns_to_breaks(body: &[Stmt], flag: &str) -> Block {
+fn returns_to_breaks(body: &[Stmt], to: &Leaving) -> Block {
     let mut out = Vec::new();
     for stmt in body {
         match stmt {
-            Stmt::Return { span, .. } => {
-                let value = Expr::Number { milli: 1000, span: *span };
-                out.push(Stmt::Assign { place: name_path(flag, *span), op: AssignOp::Set, value, span: *span });
-                out.push(Stmt::Break { span: *span });
+            Stmt::Return { span, value } => {
+                let span = *span;
+                if let (Some(name), Some(value)) = (&to.value, value) {
+                    out.push(if to.is_bool {
+                        let give = |value| vec![set(name, Expr::Bool { value, span }, span)];
+                        Stmt::If { cond: value.clone(), then: give(true), otherwise: Some(give(false)), span }
+                    } else {
+                        set(name, value.clone(), span)
+                    });
+                }
+                out.push(set(&to.flag, Expr::Number { milli: 1000, span }, span));
+                out.push(Stmt::Break { span });
             }
             Stmt::If { cond, then, otherwise, span } => out.push(Stmt::If {
                 cond: cond.clone(),
-                then: returns_to_breaks(then, flag),
-                otherwise: otherwise.as_ref().map(|o| returns_to_breaks(o, flag)),
+                then: returns_to_breaks(then, to),
+                otherwise: otherwise.as_ref().map(|o| returns_to_breaks(o, to)),
                 span: *span,
             }),
             Stmt::For { .. } | Stmt::While { .. } if cuts(stmt, false) => {
                 let span = stmt_span(stmt);
-                out.push(loop_with_breaks(stmt, flag));
-                out.push(Stmt::If { cond: flag_set(flag, span), then: vec![Stmt::Break { span }], otherwise: None, span });
+                out.push(loop_with_breaks(stmt, to));
+                out.push(Stmt::If { cond: flag_set(&to.flag, span), then: vec![Stmt::Break { span }], otherwise: None, span });
             }
             other => out.push(other.clone()),
         }
@@ -194,10 +218,10 @@ fn returns_to_breaks(body: &[Stmt], flag: &str) -> Block {
     out
 }
 
-/// The first `return` with a value, or one that does not end its block (the same rules as in any function).
+/// The first `return` that gives a text, or one that does not end its block (the same rule as in any function).
 fn bad_return(body: &[Stmt]) -> Option<(Span, &'static str)> {
     body.iter().enumerate().find_map(|(index, stmt)| match stmt {
-        Stmt::Return { value: Some(value), .. } => Some((value.span(), NO_VALUE)),
+        Stmt::Return { value: Some(value @ Expr::Text { .. }), .. } => Some((value.span(), super::flow::GIVES)),
         Stmt::Return { span, .. } if index + 1 != body.len() => {
             Some((*span, "`return` must end its block: nothing after it would run"))
         }
@@ -236,7 +260,11 @@ impl<'c, 'a> Planner<'c, 'a> {
 
     /// The body of a frame, ready to be cut.
     fn body(&mut self, frame: usize) -> Result<Block, Error> {
-        let def = self.frames[frame].def.clone();
+        let Frame { flow, def, .. } = &self.frames[frame];
+        let def = def.clone();
+        if self.ctx.text_fns.contains(flow) || self.ctx.pos_fns.contains(flow) || self.ctx.fn_tuples.contains_key(flow) {
+            return Err(self.ctx.error(def.span, super::flow::GIVES));
+        }
         if let Some((at, message)) = bad_return(&def.body) {
             return Err(self.ctx.error(at, message));
         }
@@ -283,6 +311,7 @@ impl<'c, 'a> Planner<'c, 'a> {
         items: &mut Vec<Item>,
         call: &Call,
         when: Option<&Expr>,
+        value: Option<String>,
         span: Span,
         rest: &[Stmt],
         next: &Next,
@@ -306,10 +335,14 @@ impl<'c, 'a> Planner<'c, 'a> {
             );
             return Err(self.ctx.error(span, &message));
         }
+        if value.is_some() && !self.ctx.fns[&flow].1 {
+            let message = format!("`{0}` gives no value: write `wait {0}(..)` alone, or `return` one in it", dotted(&call.callee));
+            return Err(self.ctx.error(span, &message));
+        }
         let def = self.ctx.flows[&flow].def.clone();
         let frame = self.frames.len();
         let params = def.params.clone();
-        self.frames.push(Frame { flow, def, caller: Some(Caller { frame: self.frame, span, scopes: scopes.clone() }) });
+        self.frames.push(Frame { flow, def, caller: Some(Caller { frame: self.frame, span, scopes: scopes.clone(), value }) });
         // a state or the end, never `Next::Inline`: what follows the call belongs to the caller's frame
         let after = self.meet(rest, next, jumps, &scopes, span)?;
         items.push(Item::Call { frame, call: call.clone() });
@@ -385,17 +418,40 @@ impl<'c, 'a> Planner<'c, 'a> {
             }
             return match stmt {
                 Stmt::Wait { what: Wait::On { call, when }, span } => {
-                    self.call(items, call, when.as_ref(), *span, rest, next, jumps, scopes)
+                    self.call(items, call, when.as_ref(), None, *span, rest, next, jumps, scopes)
+                }
+                _ if waited_value(stmt).is_some() => {
+                    // the value arrives in a hidden local; the line itself runs when the waited flow is over
+                    let hidden = self.hidden("value");
+                    let mut line = stmt.clone();
+                    let (Stmt::Let { value, .. } | Stmt::Assign { value, .. } | Stmt::Return { value: Some(value), .. }) = &mut line
+                    else {
+                        unreachable!("`waited_value` knows these three")
+                    };
+                    let span = value.span();
+                    let waited = std::mem::replace(value, Expr::Path(name_path(&hidden, span)));
+                    let Expr::Wait { call, .. } = waited else { unreachable!("`waited_value` saw it") };
+                    if let Some(scope) = scopes.last_mut() {
+                        scope.push(hidden.clone());
+                    }
+                    let mut after = vec![line];
+                    after.extend_from_slice(rest);
+                    self.call(items, &call, None, Some(hidden), span, &after, next, jumps, scopes)
                 }
                 Stmt::Wait { what, span } => {
                     let state = self.state(Some(what.clone()), *span, &scopes);
                     self.states[state].code = self.code(rest, next, jumps, scopes)?;
                     Ok(Term::To(state))
                 }
-                Stmt::Return { .. } => match self.ret {
-                    Next::To(state) => Ok(Term::To(state)),
-                    _ => Ok(Term::End),
-                },
+                Stmt::Return { value, span } => {
+                    if let Some(value) = value {
+                        items.push(Item::Give { value: value.clone(), span: *span });
+                    }
+                    match self.ret {
+                        Next::To(state) => Ok(Term::To(state)),
+                        _ => Ok(Term::End),
+                    }
+                }
                 Stmt::Break { span } | Stmt::Continue { span } => {
                     let brk = matches!(stmt, Stmt::Break { .. });
                     if !rest.is_empty() {
@@ -427,13 +483,17 @@ impl<'c, 'a> Planner<'c, 'a> {
                 _ => {
                     // a plain loop with a `return` in it
                     let span = stmt_span(stmt);
+                    let flow = &self.frames[self.frame].flow;
+                    let (gives, is_bool) = (self.ctx.fns[flow].1, self.ctx.bool_fns.contains(flow));
                     let flag = self.hidden("return");
-                    let leave = vec![Stmt::Return { value: None, span }];
-                    let mut body = vec![
-                        Stmt::Let { name: ident(&flag, span), value: Expr::Number { milli: 0, span }, span },
-                        loop_with_breaks(stmt, &flag),
-                        Stmt::If { cond: flag_set(&flag, span), then: leave, otherwise: None, span },
-                    ];
+                    let to = Leaving { flag, value: gives.then(|| self.hidden("gives")), is_bool };
+                    let zero = |name: &str| Stmt::Let { name: ident(name, span), value: Expr::Number { milli: 0, span }, span };
+                    let given = to.value.as_ref().map(|name| Expr::Path(name_path(name, span)));
+                    let leave = vec![Stmt::Return { value: given, span }];
+                    let mut body = vec![zero(&to.flag)];
+                    body.extend(to.value.as_deref().map(zero));
+                    body.push(loop_with_breaks(stmt, &to));
+                    body.push(Stmt::If { cond: flag_set(&to.flag, span), then: leave, otherwise: None, span });
                     body.extend_from_slice(rest);
                     self.fill(items, &body, next, jumps, scopes)
                 }
@@ -592,7 +652,7 @@ fn keep(plan: &mut Plan) {
     while changed {
         changed = false;
         for (index, state) in plan.states.iter().enumerate().rev() {
-            let mut names = code_reads(&state.code, state.frame, &live);
+            let mut names = code_reads(&state.code, state.frame, &plan.frames, &live);
             if let Some(wait) = &state.wait {
                 wait_names(wait, names.entry(state.frame).or_default());
             }
@@ -614,7 +674,7 @@ fn keep(plan: &mut Plan) {
 }
 
 /// What `code` reads, which starts in `frame`.
-fn code_reads(code: &Code, frame: usize, live: &[Live]) -> Live {
+fn code_reads(code: &Code, frame: usize, calls: &[Frame], live: &[Live]) -> Live {
     // the frame each item starts in, and at the end the one the path leaves from
     let mut frames = vec![frame];
     for item in &code.items {
@@ -628,8 +688,8 @@ fn code_reads(code: &Code, frame: usize, live: &[Live]) -> Live {
         Term::End => Live::new(),
         Term::To(state) => live[*state].clone(),
         Term::If { cond, then, otherwise, .. } => {
-            let mut names = code_reads(then, last, live);
-            for (frame, more) in code_reads(otherwise, last, live) {
+            let mut names = code_reads(then, last, calls, live);
+            for (frame, more) in code_reads(otherwise, last, calls, live) {
                 names.entry(frame).or_default().extend(more);
             }
             expr_names(cond, names.entry(last).or_default());
@@ -640,9 +700,19 @@ fn code_reads(code: &Code, frame: usize, live: &[Live]) -> Live {
         if let Item::Call { frame: inner, .. } = item {
             names.remove(inner); // every name of the waited flow starts here
         }
+        // the hidden local a value arrives in is written by the call, and again by the `return`
+        let gives = match item {
+            Item::Call { frame, .. } => Some(*frame),
+            Item::Give { .. } => Some(*frame),
+            _ => None,
+        };
+        if let Some(Caller { frame, value: Some(value), .. }) = gives.and_then(|gives| calls[gives].caller.as_ref()) {
+            names.entry(*frame).or_default().remove(value);
+        }
         let names = names.entry(*frame).or_default();
         match item {
             Item::Do(stmt) => stmt_reads(stmt, names),
+            Item::Give { value, .. } => expr_names(value, names),
             Item::Call { call, .. } => call.args.iter().for_each(|arg| expr_names(arg, names)),
             Item::Bounds { counter, end, lo, hi, .. } => {
                 names.remove(counter);
@@ -731,7 +801,7 @@ fn expr_names(e: &Expr, out: &mut BTreeSet<String>) {
         Expr::Path(path) => {
             out.insert(path.parts[0].text.clone());
         }
-        Expr::Call(call) | Expr::Start { call, .. } => {
+        Expr::Call(call) | Expr::Start { call, .. } | Expr::Wait { call, .. } => {
             // the arguments are visited by `visit_exprs` itself
             out.insert(call.callee.parts[0].text.clone());
         }

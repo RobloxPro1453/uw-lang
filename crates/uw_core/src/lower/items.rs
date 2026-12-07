@@ -439,6 +439,11 @@ impl Ctx<'_> {
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_pos = self.pos_fns.contains(&(self.feature.clone(), name.text.clone()));
+        let flow = self.flows.contains_key(&(self.feature.clone(), name.text.clone()));
+        if flow {
+            // its start script gives the handle; a `return` is [`Ctx::flow_body`]'s
+            (self.ret_tuple, self.ret_text, self.ret_pos) = (None, false, false);
+        }
         if self.ret_text {
             if let Some(at) = bare_return(body) {
                 self.ret_text = false;
@@ -458,6 +463,7 @@ impl Ctx<'_> {
                 return Err(self.error(at, "a `-> bool` function returns true or false on every path: write `return false`"));
             }
         }
+        self.ret_bool &= !flow;
         for kind in param_kinds.iter().flatten() {
             if let Some(message) = self.param_type_problem(&kind.text) {
                 return Err(self.error(kind.span, &message));
@@ -543,7 +549,7 @@ impl Ctx<'_> {
             result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
         }
         if result.is_ok() {
-            result = if self.flows.contains_key(&(self.feature.clone(), name.text.clone())) {
+            result = if flow {
                 self.flow_body(name)
             } else {
                 self.stmts(body)
