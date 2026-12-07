@@ -75,7 +75,19 @@ impl Ctx<'_> {
                         if let Some(kind) = ret_kind {
                             let key = (file.feature.clone(), name.text.clone());
                             match kind.text.as_str() {
-                                "number" => {}
+                                "number" if !*inline => {
+                                    self.number_fns.insert(key);
+                                }
+                                "number" => {
+                                    if !block_returns_value(body) {
+                                        errors.push(Error {
+                                            file: file.feature.clone(),
+                                            line: name.span.line,
+                                            message: "an `inline fn` with `-> number` must end with `return <expr>`".to_owned(),
+                                            span: Some((name.span.start, name.span.end)),
+                                        });
+                                    }
+                                }
                                 "bool" => {
                                     self.bool_fns.insert(key);
                                 }
@@ -156,7 +168,8 @@ impl Ctx<'_> {
                         if block_is_pure(body) {
                             self.pure_fns.insert(key.clone());
                         }
-                        let gives = block_returns_value(body) || ret_kind.as_ref().is_some_and(|k| k.text == "bool");
+                        let gives = block_returns_value(body)
+                            || ret_kind.as_ref().is_some_and(|k| matches!(k.text.as_str(), "bool" | "number"));
                         if self.fns.insert(key, (params.len(), gives)).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),

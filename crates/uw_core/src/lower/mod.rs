@@ -894,6 +894,10 @@ pub struct Ctx<'a> {
     text_reads: Vec<(String, usize, Span, String)>,
     /// `let` texts of the enclosing function that an `after`/`every` block cannot reach.
     texts_out_of_reach: BTreeSet<String>,
+    /// `-> number` functions: must return a number on every path so callers never read stale `reg0`.
+    number_fns: BTreeSet<(String, String)>,
+    /// The function being lowered returns a number.
+    ret_number: bool,
     /// `-> text` functions: their answer is in the return string register (B2.1).
     text_fns: BTreeSet<(String, String)>,
     /// The function being lowered returns a text.
@@ -1041,6 +1045,8 @@ impl<'a> Ctx<'a> {
             text_serial: 0,
             text_reads: Vec::new(),
             texts_out_of_reach: BTreeSet::new(),
+            number_fns: BTreeSet::new(),
+            ret_number: false,
             text_fns: BTreeSet::new(),
             ret_text: false,
             next_text_reg: 0,

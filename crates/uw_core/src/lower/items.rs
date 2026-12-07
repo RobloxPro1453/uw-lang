@@ -445,12 +445,13 @@ impl Ctx<'_> {
         let script = format!("uw_{}_{}", self.here(), name.text);
         self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
         self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
+        self.ret_number = self.number_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
         self.ret_pos = self.pos_fns.contains(&(self.feature.clone(), name.text.clone()));
         let flow = self.flows.contains_key(&(self.feature.clone(), name.text.clone()));
         if flow {
             // its start script gives the handle; a `return` is [`Ctx::flow_body`]'s
-            (self.ret_tuple, self.ret_text, self.ret_pos) = (None, false, false);
+            (self.ret_tuple, self.ret_number, self.ret_text, self.ret_pos) = (None, false, false, false);
         }
         if self.ret_bool {
             if let Some(at) = bare_return(body) {
@@ -459,6 +460,16 @@ impl Ctx<'_> {
             }
         }
         self.ret_bool &= !flow;
+        if self.ret_number {
+            if let Some(at) = bare_return(body) {
+                self.ret_number = false;
+                return Err(self.error(at, "a `-> number` function returns a number on every path: write `return 0`"));
+            }
+            if !block_always_returns_value(body) {
+                self.ret_number = false;
+                return Err(self.error(name.span, "a `-> number` function must return a number on every path"));
+            }
+        }
         if self.ret_text {
             if let Some(at) = bare_return(body) {
                 self.ret_text = false;
@@ -588,6 +599,7 @@ impl Ctx<'_> {
         // the parameters' bool marks end with the function (feature variables start with `$`)
         self.bool_vars.retain(|name| !name.starts_with(':'));
         self.ret_tuple = None;
+        self.ret_number = false;
         self.ret_text = false;
         self.ret_bool = false;
         self.ret_pos = false;

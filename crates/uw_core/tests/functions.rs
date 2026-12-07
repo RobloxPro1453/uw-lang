@@ -419,3 +419,25 @@ fn coderabbit_debt_review() {
     let ops = script(&lowered, "_f");
     assert!(ops.iter().any(|op| op.args.first() == Some(&Arg::Name("script_cf_uw_f_ok".into()))), "{ops:?}");
 }
+
+#[test]
+fn number_fn_must_return_on_every_path() {
+    // Missing return on fallthrough path -> stale reg0 bug prevented
+    let err = lower_err(&[("a", "fn bonus(x: number) -> number {\n  if x > 0 {\n    return 5\n  }\n}\n")]);
+    assert!(err.contains("-> number") && err.contains("every path"), "{err}");
+
+    // Empty body
+    let err = lower_err(&[("a", "fn bonus() -> number {\n}\n")]);
+    assert!(err.contains("-> number") && err.contains("every path"), "{err}");
+
+    // Bare return inside -> number
+    let err = lower_err(&[("a", "fn bonus(x: number) -> number {\n  if x > 0 {\n    return\n  }\n  return 1\n}\n")]);
+    assert!(err.contains("-> number") && err.contains("return 0"), "{err}");
+
+    // Inline fn -> number without return
+    let err = lower_err(&[("a", "inline fn bonus(x: number) -> number {\n  let y = x + 1\n}\n")]);
+    assert!(err.contains("inline fn") && err.contains("-> number"), "{err}");
+
+    // Full if/else coverage passes
+    lower_ok(&[("a", "fn bonus(x: number) -> number {\n  if x > 0 {\n    return 5\n  } else {\n    return 0\n  }\n}\n")]);
+}

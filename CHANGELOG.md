@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fix (`-> number` answers):** a `-> number` function or engine-hook `override` must return a number on every path (bare `return` and fallthrough paths are build errors), so callers and hooks never read a stale `reg0`.
+
 ## [0.2.0] - 2026-12-07
 
 - **A field on an object that is not there is safe:** with `last = none`, `last.hits` reads 0 and `last.hits = 3` does nothing (also `pos` and list fields); it used to be a script error in game. `uw build --debug` prints the line. Objects from `for a in agent` cost nothing more.

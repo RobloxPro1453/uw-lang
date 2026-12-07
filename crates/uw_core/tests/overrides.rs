@@ -851,3 +851,26 @@ fn multi_channel_hooks_support_tuple_returns_for_color_notes_and_registers() {
         lowered.warnings
     );
 }
+
+#[test]
+fn number_hook_override_must_return_on_every_path() {
+    // Partial return in `override script.game_* -> number` would hand back stale reg0
+    let err = lower_err(&[(
+        "m",
+        "override script.game_get_troop_wage(troop, party) -> number {\n  if troop == 0 {\n    return 5\n  }\n}\n",
+    )]);
+    assert!(err.contains("-> number") && err.contains("every path"), "{err}");
+
+    // Bare return in `-> number` override is rejected
+    let err = lower_err(&[(
+        "m",
+        "override script.game_get_troop_wage(troop, party) -> number {\n  if troop == 0 {\n    return\n  }\n  return 10\n}\n",
+    )]);
+    assert!(err.contains("-> number") && err.contains("return 0"), "{err}");
+
+    // Full if/else return passes
+    lower_ok(&[(
+        "m",
+        "override script.game_get_troop_wage(troop, party) -> number {\n  if troop == 0 {\n    return 5\n  } else {\n    return 10\n  }\n}\n",
+    )]);
+}
