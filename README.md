@@ -97,20 +97,22 @@ fn rest(c: Camp) {
 
 ## Getting started
 
-**From source** (Rust and Warband 1.174 needed), for everything shown on this page:
+**Windows.** Take `uw-v0.2.0-windows-x64.zip` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and
+extract it. Nothing else has to be installed, only Warband 1.174.
+
+```powershell
+.\uw.exe create my_mod
+.\uw.exe build my_mod
+```
+
+Your code is in `my_mod\main.uw`. `.\uw.exe build examples\alex` builds an example.
+
+**From source**, with Rust:
 
 ```sh
 git clone https://github.com/RobloxPro1453/uw-lang.git
 cd uw-lang
-cargo run -q -p uw_cli -- create my_mod
-cargo run -q -p uw_cli -- build my_mod
-```
-
-**Windows download**, no Rust needed: take the zip from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest),
-extract it and build an example. Version 0.1.0 is from 2 December and does not have `class`, `override` or `wait` yet.
-
-```powershell
-.\uw.exe build examples\company
+cargo run -q -p uw_cli -- build examples/alex
 ```
 
 The first build downloads the Module System from TaleWorlds and checks it. The mod is installed into Warband's
@@ -176,7 +178,7 @@ kingdoms and towns inside Native's ranges. A detailed trade-empire mod, written 
 | 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
 | 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names and `uw rename module`; `import std.math`; first slice of `wait` / `start` flows |
 | 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; a lock on changed Native scripts; project documents reorganised, finished work archived |
-| 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example |
+| 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example; release v0.2.0 |
 
 Every change is in the [changelog](CHANGELOG.md).
 
@@ -188,7 +190,7 @@ Every change is in the [changelog](CHANGELOG.md).
 |---|---|
 | [Language guide](docs/guide.md) | The language as the compiler accepts it today |
 | [Examples](examples/) | Mods to build, read and take apart |
-| [VS Code extension](editors/vscode) | Highlighting, errors, completion |
+| [VS Code extension](editors/vscode) | Highlighting, errors, completion (the `.vsix` is in Releases) |
 | [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | How the compiler works, how to change and test it |
 | [v1 specification](docs/meclis/v2/DIL_V1.md) · [Roadmap](docs/ROADMAP.md) | The frozen design and the open work (Turkish) |
 

@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Version label for dry-run artifacts (no GitHub Release is published on manual dispatch)'
         required: false
-        default: 'v0.1.0-dryrun'
+        default: 'v0.2.0'
 
 permissions:
   contents: write
@@ -36,7 +36,10 @@ jobs:
             $tag = '${{ inputs.tag }}'
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "release_name=UW $tag - Standalone Windows Release" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($tag -ne "v$version") { throw "The tag is $tag but Cargo.toml says $version" }
+          if (!(Test-Path ".github/release-notes/$tag.md")) { throw ".github/release-notes/$tag.md is missing" }
+          "release_name=UWLANG $version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -125,46 +128,43 @@ jobs:
           Copy-Item 'LICENSE' (Join-Path $pkgRoot 'LICENSE')
           Copy-Item 'NOTICE' (Join-Path $pkgRoot 'NOTICE')
           Copy-Item 'examples\README.md' (Join-Path $pkgRoot 'examples\README.md')
-          foreach ($ex in @('company', 'alex', 'steve', 'praven_start', 'menu_demo')) {
+          foreach ($ex in @('company', 'merchant', 'alex', 'steve', 'praven_start', 'menu_demo')) {
             Copy-Item -Recurse (Join-Path 'examples' $ex) (Join-Path $pkgRoot "examples\$ex")
           }
 
           @'
-          UW (universal_warband) — Quick Start (Windows, No Rust Required)
-          =================================================================
+          UWLANG: quick start
+          ===================
 
-          What is in this folder:
-            - uw.exe                  Standalone UW compiler for Mount & Blade: Warband 1.174
-            - python27\               Bundled portable Python 2.7.18 (for Module System 1.171)
-            - examples\               Example UW mods (company, alex, steve, praven_start, menu_demo)
+          You need Mount & Blade: Warband 1.174. Nothing else has to be installed.
 
-          How to compile and install a mod (1 command):
-            1. Open PowerShell or Command Prompt in this folder.
-            2. Run:
-                 .\uw.exe build examples\company
-               (Or enter a mod folder and run `uw build` directly:
-                 cd examples\company
-                 ..\..\uw.exe build)
+          Your first mod
+            1. Open PowerShell in this folder.
+            2. .\uw.exe create my_mod
+            3. .\uw.exe build my_mod
+            4. Start Warband and choose my_mod as the current module.
+            Your code is in my_mod\main.uw. Change it and build again.
 
-          What happens on first run:
-            - UW automatically downloads the official TaleWorlds Module System 1.171 ZIP from
-              download.taleworlds.com, verifies its SHA-256 checksum, extracts it to
-              %LOCALAPPDATA%\uw\Module_system 1.171\, and builds %LOCALAPPDATA%\uw\atlas.json.
-            - Subsequent builds skip the download and compile in ~20-35 seconds.
-            - UW auto-detects your Steam/GOG Warband Modules folder and installs the compiled mod
-              without modifying Modules\Native.
+          Or build an example
+            .\uw.exe build examples\alex        a start in a town, stamina, sprinting, a mill
+            .\uw.exe build examples\merchant    a small trade route (Turkish)
+            .\uw.exe build examples\company     the largest one: a mercenary company
 
-          Useful flags:
-            - Compile without copying into Warband Modules:
-                .\uw.exe build examples\company --no-install
-            - Run first-time setup only (download Module System 1.171 + generate atlas):
-                .\uw.exe setup
-            - Specify a custom Warband Modules folder:
-                .\uw.exe build examples\company --modules "D:\Games\MountBlade Warband\Modules"
-            - Check a mod for errors without running the kit:
-                .\uw.exe check examples\company
+          The first build
+            downloads the official Module System 1.171 from download.taleworlds.com, checks it
+            and keeps it in %LOCALAPPDATA%\uw. Later builds skip this.
 
-          Docs & source: https://github.com/RobloxPro1453/uw-lang
+          Useful
+            .\uw.exe check my_mod                          only look for errors
+            .\uw.exe build my_mod --debug                  in game, see why an option is hidden
+            .\uw.exe log my_mod                            after playing: the game's script errors by .uw line
+            .\uw.exe build my_mod --no-install             do not copy into Warband
+            .\uw.exe build my_mod --modules "D:\...\Modules"   when Warband is not found
+
+          Keep the .lock files in your mod folder: saved games depend on them.
+          Modules\Native is never changed.
+
+          Guide: https://github.com/RobloxPro1453/uw-lang/blob/main/docs/guide.md
           '@ | Set-Content -Path (Join-Path $pkgRoot 'QUICKSTART.txt') -Encoding utf8
 
           @'
@@ -211,6 +211,14 @@ jobs:
 
               .\uw.exe setup
               if ($LASTEXITCODE -ne 0) { throw 'uw setup failed' }
+
+              # Test 0: the first steps of QUICKSTART.txt
+              .\uw.exe create first_mod
+              if ($LASTEXITCODE -ne 0) { throw 'uw create failed' }
+              .\uw.exe build first_mod --no-install
+              if ($LASTEXITCODE -ne 0) { throw 'uw build first_mod failed' }
+              .\uw.exe build examples\merchant --no-install
+              if ($LASTEXITCODE -ne 0) { throw 'uw build examples\merchant failed' }
 
               # Test 1: build from package root with relative path
               .\uw.exe build examples\company --no-install
@@ -260,13 +268,13 @@ jobs:
           }
 
           @'
-          UW __TAG__ — Compiled Example Mods (Mount & Blade: Warband 1.174)
+          UWLANG __TAG__: compiled example mods (Mount & Blade: Warband 1.174)
           =================================================================
 
           This archive contains ready-to-play compiled .txt outputs for two UW example mods
           built directly from examples/company and examples/alex:
 
-            - company\   Free Company of Calradia (flagship mercenary-company mod)
+            - company\   Free Company of Calradia (the largest example: a mercenary company)
             - alex\      Custom town start + stamina HUD bar + Alt-to-sprint
 
           How to install (no compiler or Rust needed):
@@ -288,8 +296,13 @@ jobs:
           Compress-Archive -Path $pkgRoot -DestinationPath $winZip -Force
           Compress-Archive -Path $compiledRoot -DestinationPath $exZip -Force
 
+          python editors/vscode/pack.py
+          if ($LASTEXITCODE -ne 0) { throw 'packing the VS Code extension failed' }
+          $vsix = Join-Path $distDir 'uw-lang-vscode.vsix'
+          Copy-Item (Get-ChildItem 'editors/vscode/*.vsix' | Select-Object -First 1).FullName $vsix
+
           $hashes = @()
-          foreach ($f in @($winZip, $exZip)) {
+          foreach ($f in @($winZip, $exZip, $vsix)) {
             $h = (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLowerInvariant()
             $hashes += "$h  $(Split-Path -Leaf $f)"
           }
@@ -307,30 +320,12 @@ jobs:
         shell: pwsh
         run: |
           $tag = '${{ steps.meta.outputs.tag }}'
-          $body = @'
-          ### Zero-Rust Standalone Windows Release
-
-          You no longer need Rust, Cargo, or a manual Python 2.7 / Module System setup to compile UW mods on Windows.
-
-          #### Downloads
-          - **`uw-__TAG__-windows-x64.zip`** — Standalone `uw.exe` + bundled portable Python 2.7.18 + example mods (`company`, `alex`, `steve`, `praven_start`, `menu_demo`).
-            - On first run (`uw setup` or `uw build`), UW automatically downloads official TaleWorlds Module System 1.171 from `download.taleworlds.com`, verifies its SHA-256 checksum, generates `atlas.json`, and compiles your mod.
-            - Run `.\uw.exe build examples\company` from the extracted folder, **or** `cd examples\company` and run `..\..\uw.exe build` directly inside any mod folder.
-          - **`uw-__TAG__-examples-compiled.zip`** — Ready-to-play compiled `.txt` overlays for `examples/company` (*Free Company of Calradia*) and `examples/alex` (*Custom Start + Stamina/Sprint*). Copy `Modules\Native`, drop the `.txt` files on top, and play immediately.
-          - **`SHA256SUMS.txt`** — SHA-256 checksums for both archives.
-
-          #### Highlights
-          - **`uw setup`** command for automatic Module System 1.171 download, SHA-256 verification, safe ZIP extraction, and `atlas.json` generation.
-          - **Embedded schemas & standard library**: all 27 record schemas and `lib/core.uw` are compiled into `uw.exe`.
-          - **Flexible `uw build`**: works both with an explicit path (`uw build examples\company`) and bare inside a mod folder or its `features/` subfolder.
-          - **Broader Warband auto-detection**: checks `UW_MODULES`, Steam `libraryfolders.vdf`, Windows Registry, and GOG default paths.
-          - **Zero TaleWorlds redistribution**: TaleWorlds files are never stored in Git or release archives; they are fetched directly from TaleWorlds on your PC.
-          '@.Replace('__TAG__', $tag)
+          $body = Get-Content -Raw -Encoding utf8 ".github/release-notes/$tag.md"
           $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           $body | Set-Content -Path $notesFile -Encoding utf8
-          "body<<EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "body<<UW_NOTES_END" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           $body | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "UW_NOTES_END" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Publish GitHub Release
         id: publish
@@ -343,6 +338,7 @@ jobs:
           files: |
             ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-windows-x64.zip
             ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-examples-compiled.zip
+            ${{ runner.temp }}\dist\uw-lang-vscode.vsix
             ${{ runner.temp }}\dist\SHA256SUMS.txt
 
   announce:

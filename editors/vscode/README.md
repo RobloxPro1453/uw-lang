@@ -14,7 +14,7 @@
 
 ## Install / Kurulum
 
-Build a `.vsix` from the repository root, then install it:
+Download `uw-lang-vscode.vsix` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and choose *Install from VSIX…* in VS Code. Or build it from the repository root:
 
 ```
 python editors/vscode/pack.py

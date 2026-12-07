@@ -22,7 +22,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 ## Bilinenler
 - PR [RobloxPro1453/uw-lang#1](https://github.com/RobloxPro1453/uw-lang/pull/1) = alınan fork commit'leri. Sahibi: "şimdilik kalsın". Kapatma/birleştirme yalnız sözüyle.
 - Alınmayan eski dallar (tarihçe): `wip/c1-lib-imports`, `worktree-agent-a680be25b9148e14e`, `port/opencode-t117-t118`, `backup/pre-public-2026-11-26`, `cv/*`. Dal ve worktree temizliği yalnız sahibinin onayıyla.
-- Yeni deneme etiketi/paketi çıkarılmadı (eskisi `deneme-2026-12-06`).
+- Sürüm 0.2.0 hazır: `v0.2.0` etiketi gidince `release.yml` derler, dener, yayınlar ve Discord'da duyurur. Sonraki sürüm: `Cargo.toml` sürümü + `.github/release-notes/v<sürüm>.md` + etiket (üçü uyuşmazsa akış durur).
 - Sahibinin Qwen denemesi `modyapcaz`: yeri sahibinden öğrenilecek.
 
 ## Sıradaki (Claude)

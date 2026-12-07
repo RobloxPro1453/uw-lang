@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-07
+
 - **A field on an object that is not there is safe:** with `last = none`, `last.hits` reads 0 and `last.hits = 3` does nothing (also `pos` and list fields); it used to be a script error in game. `uw build --debug` prints the line. Objects from `for a in agent` cost nothing more.
 - **More mistakes caught by the build:** a written index past the end of a class's list field; `wait` in an answer to the engine (`override script.game_x -> number`); a warning when a flow that waits seconds is only started on the map, where seconds stand still.
 - **Words of earlier drafts** (`int`, `yesno`, `record`, `group`, `pub`, `flow fn`, `wrap`, `disable`) say what to write today. `migrate to N { … }` is read and says what it waits for.
@@ -37,19 +39,6 @@
 - **D2 (partial):** a `fn` with `wait` in it is a flow: `start f()` returns a `flow` handle (`var h: flow`, `none` by default), with `h.running`, `h.cancel()`, `f.cancel_all()`, `f.count`; calling a flow plainly, `start` on a non-flow and `max` outside 1..255 are errors.
 - **D3 (partial):** flows are cut at their own-level `wait`s into a start script and a step script; locals read after a `wait` are kept in saved globals, text/positions/lists crossing a `wait` are an error.
 - **D4 (partial):** one `script_uw_flow_step` steps every flow, called each mission frame and by an interval-0 simple trigger on the map.
-
-## [0.1.0] - 2026-12-02
-
-- **License:** switched from MIT / Apache-2.0 to **PolyForm Noncommercial License 1.0.0** (`LICENSE` + `NOTICE`): free for noncommercial modding, learning, and open-source development; commercial use and resale prohibited without permission.
-- **Fix (`uw_kitrun`):** `parse_bat_steps` now parses both bare `python process_*.py` (as shipped in official unmodified TaleWorlds Module System 1.171 `build_module.bat`) and `python.exe process_*.py`, while skipping `rem` / `::` comment lines.
-- **Standalone Windows release (no Rust required):** `.github/workflows/release.yml` builds a statically linked Windows `uw.exe` (`x86_64-pc-windows-msvc`, `+crt-static`), bundles trimmed portable Python 2.7.18 + PSF license and example mods into `uw-v0.1.0-windows-x64.zip`, and publishes ready-to-play compiled `.txt` overlays for `examples/company` and `examples/alex` in `uw-v0.1.0-examples-compiled.zip` plus `SHA256SUMS.txt`.
-- **Automatic Module System 1.171 setup (`uw setup`):** on first run (`uw setup` or `uw build`), UW downloads official TaleWorlds `mb_warband_module_system_1171.zip` directly from `download.taleworlds.com`, verifies its hardcoded SHA-256 checksum, safely extracts it (with zip-slip rejection) into `%LOCALAPPDATA%\uw\` (or `UW_HOME`), and generates `atlas.json` via embedded `atlas_dump.py` using bundled Python 2.7 (`-B -E -s`). Zero TaleWorlds files are stored in Git or release archives.
-- **Embedded schemas & stdlib:** all 27 `kit-meta/records/*.toml` schemas and `lib/core.uw` are compiled into `uw.exe` as standalone fallbacks, so `uw.exe` compiles mods from any folder without a repository checkout.
-- **Flexible `uw build` / `uw check`:** running bare `uw build` (or `uw check`) directly inside a mod folder or its `features/` subfolder resolves the mod root automatically without needing `cd ..`.
-- **Broader Warband auto-detection:** checks `UW_MODULES`, Steam default paths, Steam `libraryfolders.vdf` extra drives, Windows Registry (`SteamPath` / `Mount&Blade Warband`), and GOG Galaxy default paths.
-
-## Unreleased
-
 - Language (B2.3, C3.3): kept texts in numbers and richer class fields: `var log: list[32] of text` (`log[i] = "…"`, `log[i] += …`, `let t = log[i]`), `var party.nick: text max 256` (`p.nick = "…"`), each element a hidden troop that never moves when the list grows (old saves keep their texts; an agent cannot keep a text); a class may now hold `name: text` and `items: list[4] (of troop)` fields, and its `max` may grow inside the rows its columns reserved (a power of two), while growing past them is error E8.
 - Language (C3.3, part): a class can hold a position: `class Spot max 4 { home: pos }`, `Spot(home = a.position)`, `s.home = p`, `let p = s.home`, `s.home.y` (four columns: x, y, z and the turn around z; warning W1). A text field still waits for kept texts (B2.3) and says so.
 - Language (C1.2k): engine names follow the module path: `features/sistemler/stamina.uw` builds `uw_sistemler_stamina_drain`, `lib/sight.uw` builds `uw_lib_sight_…` (code still writes `stamina.drain()`); a project built before keeps its old names (`slots.lock` without `[modules]`), so saved games are safe.
@@ -66,7 +55,6 @@
 - Language (B3.3–B3.5, B2.4): typed parameters (`n: number`, `ok: bool`, `a: agent`), defaults (`mult: number = 1`), named arguments (`damage(10, mult = 2)`), `-> number` / `-> bool` (a `-> bool` function is a condition and gives false on a path with no `return`), `inline fn` (written into each call: no script, no 15-argument limit, joins the caller's condition), and list parameters passed by reference (`fn top(l: list of agent)`).
 - Fix (B1.3): `true` now equals a holding condition (`x = a > 1; x == true` holds; a kit condition used as a value gives the same), and `call.script(99999)` no longer stops the kit's build.
 - Compiler: the core lowering (`crates/uw_core/src/lower/mod.rs`, 5600 lines) is split into 16 files without changing its output (B0.3), guarded by a golden net of 52 cases (`crates/uw_core/tests/golden`, `UW_BLESS=1`) and kit-build digests of the five example projects (B0.1, B0.2).
-
 - Language (B3.1): `while cond max N { }` (without `max` a loop stops after 10 000 turns instead of freezing the game), `break` and `continue` in `for` and `while`, including loops over the engine's objects.
 - Language (B3.7): operators `%`, `&`, `|`, `^`, `<<`, `>>`; a chained comparison `a < b < c` is now an error that suggests `a < b and b < c`.
 - Language (B3.8): aggregates `count v in S where c`, `any`/`all`, and `sum`/`min`/`max e for v in S [where c]`.
@@ -79,24 +67,27 @@
 - Fix (`examples/company`, play test round 2 #1–#7): parchment is an overlay (no stuck blank screen), "Return" buttons, V = battle cry, training course on open ground and cancelled on scene change, no fireplace in the inn, map-menu screens always open the hub in map mode.
 - Design (Stop S1/S2): `docs/meclis/v2/STRES_LND.md` filled — 113 Light & Darkness mechanics (95 full, 6 partial, 2 engine limit, 3 unverified, 7 out of scope; zero language gaps) and 10-mechanic Native/UW/v1 comparison; new council agenda items G7–G9 in `S3_GUNDEM.md`.
 
+## [0.1.0] - 2026-12-02
+
+- **License:** switched from MIT / Apache-2.0 to **PolyForm Noncommercial License 1.0.0** (`LICENSE` + `NOTICE`): free for noncommercial modding, learning, and open-source development; commercial use and resale prohibited without permission.
+- **Fix (`uw_kitrun`):** `parse_bat_steps` now parses both bare `python process_*.py` (as shipped in official unmodified TaleWorlds Module System 1.171 `build_module.bat`) and `python.exe process_*.py`, while skipping `rem` / `::` comment lines.
+- **Standalone Windows release (no Rust required):** `.github/workflows/release.yml` builds a statically linked Windows `uw.exe` (`x86_64-pc-windows-msvc`, `+crt-static`), bundles trimmed portable Python 2.7.18 + PSF license and example mods into `uw-v0.1.0-windows-x64.zip`, and publishes ready-to-play compiled `.txt` overlays for `examples/company` and `examples/alex` in `uw-v0.1.0-examples-compiled.zip` plus `SHA256SUMS.txt`.
+- **Automatic Module System 1.171 setup (`uw setup`):** on first run (`uw setup` or `uw build`), UW downloads official TaleWorlds `mb_warband_module_system_1171.zip` directly from `download.taleworlds.com`, verifies its hardcoded SHA-256 checksum, safely extracts it (with zip-slip rejection) into `%LOCALAPPDATA%\uw\` (or `UW_HOME`), and generates `atlas.json` via embedded `atlas_dump.py` using bundled Python 2.7 (`-B -E -s`). Zero TaleWorlds files are stored in Git or release archives.
+- **Embedded schemas & stdlib:** all 27 `kit-meta/records/*.toml` schemas and `lib/core.uw` are compiled into `uw.exe` as standalone fallbacks, so `uw.exe` compiles mods from any folder without a repository checkout.
+- **Flexible `uw build` / `uw check`:** running bare `uw build` (or `uw check`) directly inside a mod folder or its `features/` subfolder resolves the mod root automatically without needing `cd ..`.
+- **Broader Warband auto-detection:** checks `UW_MODULES`, Steam default paths, Steam `libraryfolders.vdf` extra drives, Windows Registry (`SteamPath` / `Mount&Blade Warband`), and GOG Galaxy default paths.
 - Fix (CodeRabbit audit): 18 fixes across compiler, kitrun, CLI, flagship mod, Python tools, and workflows — separate `[list_end_<kind>]` slot lock bounds (preventing `<name>_end` field collisions while preserving legacy locks), reject locked lists overlapping Native kit slots on both unchanged and growing builds, guard dynamic `rows[i].prop = v` writes before resolving the object, include menus/options/dialogs/scene-prop triggers in `drop_unused_std` reachability, preserve live `let` position registers and exclude Native-reserved `pos63` (`pos56..pos62`), resolve project functions before kit scripts in expressions, keep fractional precision in numeric comparisons with kit globals (while rejecting text comparisons), keep raw object IDs returned by functions in kit calls, load player aspects from `kit-meta/core/aspects.toml`, record `uw.failed-stamp` on failed self-updates, preserve `Kept` variable order in `merge_variables`, fix `examples/company` battle mission reset, lord-only rank-3 greeting, and map-mode hub buttons, reject invalid citations in `py/anlam_check.py`, block cross-origin bearer-key redirect leaks (CWE-201) in `py/describe.py`, and harden autonomous loop/recovery rules.
 - Tooling: permanently integrate CodeRabbit CLI (`.coderabbit.yaml` V2 code-only filters + automated agent review and decision workflow in `AGENTS.md`, `docs/DEVELOPMENT.md`, `docs/WORKER.md`).
-
 - Fix (A0, saves): object fields could take slot numbers Native already uses. A town is a party, and the kit keeps a town's trade good prices in slots 250–283 and its productions in 500–533; a `var party.x` got 250 and read Native's prices (the flagship mod's rumours all said "sickness"; the alex mill). The kit's top slot per object is now read from its data: every `slot_*` family of the object (party, town, center, village, castle, cattle; troop, lady, lord) and every `…_begin` range up to its `_end` or its length (`num_trade_goods`, or the size of the table it names). Town, castle and village fields share the party numbering. A field locked below the kit's top is an error that says to delete its `slots.lock` line.
 - Fix (A0.3): feature lists lived in the slots of the kit's first troop, the player; they now live on a hidden troop of the mod's own (`trp_uwstore`). Old saves of a mod with lists lose the lists' values once.
-
 - Fix (found in the flagship mod's first play test): an early `return` inside an `if` or a `for` did not stop the function; the statements after it ran too (`company.pay` paid and then answered "not paid"; a dice bet with an empty purse was still played). `return` now sets a flag and every later statement, and every later turn of a loop, runs only while it is clear. A `return` that ends the function is unchanged.
 - Fix: a kit getter compared with a kit thing (`game.current_scene == scene.town_6_center`) compared the value in thousandths with the thing's id and never held; a comparison with an object now takes both sides as the engine holds them.
 - Fix: a text given to a function (`add_button(0, "Pay")`) arrived as a number and showed an unrelated game text; it is now a compile error that says how to write it.
-
 - Flagship mod `examples/company/` (Free Company of Calradia): 3,041 lines of UW in 11 files, builds with the kit into 14,103 generated Module System lines. Play test in `docs/CHECKUP.md`.
 - Fix: a dialog line from a state the mod itself opens (`reply lord_pretalk -> my_state …`, then `talk my_state -> …`) broke the kit build ("no dialog line starts at state"); such lines now go at the end of the table. A state nothing leads to is still an error.
-
 Note: v1 (DIL_V1) removes the short forms `menu`/`talk`/`extend`/`screen`; see DIL_V1 §19.
-
 - Fix (K-RENK): a colour set on a screen part (`t.color = #E8D9A0`, `bg.color = #0E1116`) came out divided by 1000, so every screen colour turned dark blue. A value now carries its own scale: the engine's own number (a colour, a record, a kit constant or global, an object) goes into a kit word as it is; only a UW number is turned into whole units.
 - Fix (K-SİMGE): `party.main_party.icon = map_icon.town` sent icon 0 because the word's reader (`party_get_icon`, whole units) set the unit for its writer too. A kit word's writer now keeps its own unit (`party_set_icon` takes the icon's id), so any party can wear any map icon, a town's included.
-
 - README rewritten with the new UWLANG logo and banner; `uw coverage` now reports four numbers out of the engine's 1,060 operations: 1,013 named, 663 compiled, 7 test-proven, 0 proven in game. `uw --help` uses a neutral rename example.
 - Fix (review by Qwen): `a or b` joined the two sides with `this_or_next|` even when the right side was an `and` or computed something first, so `alive or gold > 100` held whenever gold was over 100 and `a or (b and c)` read as `(a or b) and c`. Now the sides join only when the right side is a pure condition chain; otherwise the flag form keeps the meaning. Tests `crates/uw_core/tests/logic.rs`.
 - Fix (review by Qwen): in `if … else` and `while … otherwise`, a failing operation inside the `then` part (a `fn` call, a kit condition) ran the `else` part too; the `then` part now has its own `try`.
@@ -120,22 +111,15 @@ Note: v1 (DIL_V1) removes the short forms `menu`/`talk`/`extend`/`screen`; see D
 - Fix: texts on screens and in messages no longer shift to a neighbouring text after a rebuild. A saved game keeps the numbers of quick strings and global variables, and the kit numbered them by first use, so a new text early in the build moved every later one. `uw build` now keeps the last build's order in `variables.lock` and `quick_strings.lock` next to `slots.lock` (commit them) and only appends.
 - VS Code extension 0.2.0 for the core language: highlighting (colours, units, `{…}` in text), completion after a dot from the compiler's own words (`uw words --core`), hover with the kit's Turkish notes, errors on save (`uw check` now checks core projects), snippets.
 - `features/` subfolders with `.uw` files are now an error instead of being skipped silently.
-
 - Position parameters also take the kit's position values (`a.position`, `player.agent.position`), not only `(x, y)`.
 - Fix: a whole-game getter is an object only when its kit operation makes one (`create_*`); `game.distance_between_positions_in_meters` is a number again.
 - Stealth exam `features/stealth.uw`: crouching shortens how far enemies see you; a warning when one does.
-
 - An unknown word suggests up to three close kit words, each with the kit's own Turkish note from `kit-meta/aciklama` (`did you mean `agent.hit_points`? (Karakterin can puanını okur …)`).
-
 - Live names: a top-level `let gold = player.gold` is read from the engine at every use, never a stale copy.
-
 - Inventory exam `features/roster.uw` (R): the troops in your party and how many of each, with the kit's own party words; kit methods that write a result first are values, and getter calls named after a kind give that kind (`player.stack_get_troop_id(i)`).
-
 - Kit getters named after a kind give an object of it: `a.troop_id.name`, `let t = a.troop_id`.
-
 - The player is one object: `player.stamina`, `player.gold`, `player.add_item(…)` go to the side of the hero that has the word (body, troop or main party); ambiguous words name both explicit forms. `player.name` sets the troop's and the main party's name.
 - Fix: fields on kit things (`troop.player.mark`) were not found.
-
 - Standard library written in UW, shipped with the compiler: `ui.panel(x1, y1, x2, y2)` draws a rectangle from corner to corner; unused helpers are left out of the build.
 - Screens take the presentation record's own fields: `background_mesh = mesh.load_window`, `presentation_flags`.
 - Functions can return an object (`fn panel(…): ui`).
@@ -143,25 +127,19 @@ Note: v1 (DIL_V1) removes the short forms `menu`/`talk`/`extend`/`screen`; see D
 - Fix: kit functions and conditions about another thing take it as an argument (`ui.mesh(mesh.white_plane)`, `game.is_presentation_active(sheet)`) instead of being read as that thing's property.
 - Fix: the self-update builds the new `uw` in a staging folder and swaps it in, so the `uw` on PATH is never missing.
 - Exams: the calculator, spreadsheet and phone screens have a background panel, an X button and Esc handling.
-
 - Engine events: `on mission.<event>(a: agent) when … { }` for every one of the kit's `ti_on_*` mission events, named as the kit names them (`agent_hit`, `agent_killed_or_wounded`, …).
 - Exams: `features/killfeed.uw` (who fell), `features/phone.uw` (a phone screen in battle: live clock, friends standing, a button that heals).
-
 - Lists of objects: `var boxes: list[16] of ui`; an element read into a `let` or a `for` variable takes that kind's words.
 - Spreadsheet exam `examples/alex/features/sheet.uw`: a 4×4 grid of number cells with row, column and total sums, kept in the saved game.
-
 - Screens: `screen NAME { on load { … } on event_state_change(o) { … } }` builds a presentation from the kit's own parts (`ui.button`, `ui.text`, `ui.number_box`, …) and events; `NAME.start()` opens it. Objects made by kit calls keep their kind (`b.text`, `b.position = (x, y)`); `var b: ui` holds one.
 - Positions are written `(x, y)` or `(x, y, z)` wherever the kit takes one.
 - Easy names: `overlay_set_position` is `ui.position` (was `pos.overlay_set`), `overlay_animate_to_position` is `ui.animate_to_position`.
-
 - Lists: `var cells: list[64]`, `var troop.notes: list[8]`, `cells[i]`, `cells.length`, `for x in cells`; stored in saved slots kept in `slots.lock`, with out-of-range indexes guarded.
 - Kit functions that produce a result are values (`math.random_in_range(1, 100)`), not only statements.
-
 - Values have kinds: a loop variable or typed parameter (`fn heal(a: agent)`) takes every word of its kind (`a.hit_points`, `a.stamina`).
 - `for` over every object of a kind, filtered with `where`: `for a in agent where a.is_alive`, `for t in troop where t.is_hero`; number ranges `for i in 0..10`.
 - An installed `uw` keeps itself current: when the compiler source it was built from is newer, it reinstalls itself with cargo on start and runs the command with the new binary (`UW_NO_SELF_UPDATE=1` turns this off).
 - Fix: a `for` range counted in thousandths (10 became 10000 iterations); it now counts whole numbers.
-
 - Text with values: `"Gold: {gold}"` shows numbers (whole units) and text constants inside any text; HUD labels with values follow them every frame.
 - Text values from the kit: `{troop.player.name}`, `{party.main_party.name}` and every `str_store_*` operation by its kit name (`text.store_date(24)`); using a text as a number is a compile error.
 

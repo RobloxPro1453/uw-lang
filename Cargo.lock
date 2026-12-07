@@ -735,7 +735,7 @@ checksum = "1fc81956842c57dac11422a97c3b8195a1ff727f06e85c84ed2e8aa277c9a0fd"
 
 [[package]]
 name = "uw_atlas"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "uw_check"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -756,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "uw_cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossterm",
  "ratatui",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "uw_core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "uw_decomp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -797,11 +797,11 @@ dependencies = [
 
 [[package]]
 name = "uw_diag"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "uw_easy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -811,7 +811,7 @@ dependencies = [
 
 [[package]]
 name = "uw_emit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "uw_check",
  "uw_diag",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "uw_kitrun"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -829,14 +829,14 @@ dependencies = [
 
 [[package]]
 name = "uw_lower"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "uw_diag",
 ]
 
 [[package]]
 name = "uw_syntax"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "uw_diag",
 ]
