@@ -4,13 +4,13 @@ Eski DEVIR blokları (temizlik planı, E durağı açılışı, oyundan kanıtla
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in açık maddeleri.
 
 ## Durum
-- Tam test 951 geçti, 0 hata (2026-12-07).
+- Tam test 971 geçti, 0 hata (2026-12-07).
 - **İki ajan yan yana (sahibi, 2026-12-07):** Gemini ana klasörde `gemini/buyuk-tur` dalında G1–G5 yapıyor (G1 override'ın 8 bulgusu, G2 modcunun takıldıkları, G3 E durağı kalanları, G4 `uw lsp` + tree-sitter + Zed/VS Code, G5 yalnız B3.3k, C4.1–C4.3, C2.3, B2.3k, B2.4k, C5.1–C5.3); raporu `_yerel/GEMINI_RAPOR.md`. Claude `master`'da, ayrı worktree'de (`.claude/worktrees/claude-tur`). Ana klasörde dal değiştirme, G1–G4'e girme.
 - **Fork (github.com/cany38/uw-lang, dal `fix/coderabbit-2nd-wave`):** iki commit yazarının adıyla alındı (`cherry-pick -x`): 8 major + `project_events_t123` artık Python 2.7 istemiyor.
 - **D3k.1 bitti:** `wait` `if`/`for`/`while` içinde, akışta `break`/`continue`/`return` (`lower/flow_plan.rs`, `tests/flow_run.rs` üretilen işlemleri çalıştıran küçük makine). `list[N] of number` kabul ediliyor.
 
 ## Sahibinin denemesi bekleniyor (CHECKUP)
-- `wait_probe`: sahnede sayma çalıştı (2026-12-07); kalan: haritada gün + kaydet-yükle, K ile durdurma.
+- `wait_probe`: sahnede sayma çalıştı (2026-12-07); durdurma ve kaydet-yükle de çalıştı; `wait 1 day` erken bitti izlenimi: probe saati yazıyor, sonuç bekleniyor.
 - override menü denemesi (Kamp menüsü), override metin cevabı (envanterde "N UW denars"), `uw log` tuzak notu (gerçek günlükte opcode çözümü).
 
 ## Sahibinin deneyi (2026-12-06 gece)

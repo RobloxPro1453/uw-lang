@@ -158,6 +158,29 @@ on key.pressed(q) {
 - Başka bir özellik dosyasındaki fonksiyonu `stamina.yenile(20)` şeklinde dosya adıyla çağırabilirsiniz.
 - Bir fonksiyon en çok 15 parametre alabilir (Warband sanal makinesinin 16 operand sınırı).
 
+#### Kendi olayların (`event`, `emit`)
+
+```uw
+// features/gorevler.uw
+event gorev_bitti(no: number, veren: troop)
+
+fn bitir(no: number) {
+    emit gorev_bitti(no, troop.player)
+}
+```
+
+```uw
+// başka herhangi bir dosya
+on gorevler.gorev_bitti(no, veren) when no == 3 {
+    veren.add_gold(100)
+}
+```
+
+- `emit`, dinleyenlerin hepsini o anda, sonraki satırdan önce çalıştırır. Bir dinleyicideki `return` ötekileri durdurmaz; hiç dinleyen olmaması hata değildir.
+- Sayı, bool, nesne, liste ve konum taşınır; metni `var`'da tutun.
+- Bir olay kendi dinleyicisinden yeniden yayılamaz (derleme hatası): `after` ya da önce bekleyen bir akış kullanın.
+- Dinleyiciler dosya yolu sırasıyla çalışır; bu sıraya güvenmeyin.
+
 ### 3.4. Ekran Göstergeleri (`ui.bar`, `ui.text`)
 
 ```uw

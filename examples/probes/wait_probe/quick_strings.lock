@@ -1,4 +1,4 @@
-695
+697
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -694,3 +694,5 @@ qstr_{!}DEBUG____Total_pro {!}DEBUG_--_Total_production_for_{s4}:_{reg4}
 qstr_{!}DEBUG____Total_ru {!}DEBUG_--_Total_rural_production_for_{s4}_region:_{reg4}
 qstr_{!}DEBUG____Total_tr {!}DEBUG_--_Total_trade_for_{s4}:_{reg4}
 qstr_{!}DEBUG____Total_at {!}DEBUG_--_Total_attacks_for_{s4}:_{reg4}
+qstr_UW_wait:_one_day_sta UW_wait:_one_day_starts_at_hour_{reg53},_time_of_day_{reg54}
+qstr_UW_wait:_{reg55}_hou UW_wait:_{reg55}_hours_passed,_time_of_day_{reg56}

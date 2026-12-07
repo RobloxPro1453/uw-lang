@@ -33,14 +33,12 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 2. **`uw log` tuzak notu denemesi:** Bir oyun oturumundan sonra `uw log` çalıştır. SCRIPT ERROR satırlarının altında **"kit trap"** notu çıkıyor mu, işlem adı doğru mu bak (opcode çözümü gerçek günlükte henüz doğrulanmadı).
 - **Sonuç:**
 
-## D — `wait` denemesi (2026-12-07: 1. madde oyunda çalıştı, 2 ve 3 bekliyor)
+## D — `wait` denemesi (2026-12-07)
 
-Kurmak için proje klasöründe bir kez: `cargo run -q -p uw_cli --bin uw -- build examples/probes/wait_probe`. Launcher'da `wait_probe`'u seç, yeni oyun aç, bir köye ya da şehir sokağına gir.
-1. **K**'ye bas → hemen **"UW wait: 1 of 3"**, ikişer saniye arayla **"2 of 3"** ve **"3 of 3"**, sonra **"UW wait: done…"** yazmalı.
-- **Sonuç:** çalıştı (sahibi, 2026-12-07).
-2. Haritaya çık, kaydet, kaydı aç, bir gün geçir → **"UW wait: a day has passed"** yazmalı.
-- **Sonuç:**
-3. Sahnede **K**'ye bas, "1 of 3" çıkınca bir daha bas → **"UW wait: stopped"** yazmalı, sayma durmalı.
+Oyunda çalıştı (sahibi): sahnede 2 saniye arayla sayma; K ile durdurma; haritada `wait 1 day`, kaydet-yükle sonrası da. Durdurma yazısı bir sonraki sayının zamanında çıktı: deneme kodu bayrağa beklemeden sonra bakıyordu, `cancel()` ile anında oldu (mod kodu, dil hatası değil).
+
+**Açık: `wait 1 day` 6 saat erken bitti.** Ölçüm (sahibi, yeni oyun): başta günün saati 6, sonda "24 hours passed, time of day 0"; göz gözlemi de sabah → gece yarısı. `store_current_hours` 24, `store_time_of_day` 18 ilerlemiş. Hipotez (kanıtsız): yeni oyunun başında toplam saat sayacı 0 okunuyor, harita zamanı akınca günün saatine (6) atlıyor.
+1. Aynı oyunda devam et, bir sahnede **K**, iki satırdaki saatleri yaz. Baştaki ve sondaki "time of day" aynı olmalı (en çok 1 oynar).
 - **Sonuç:**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)

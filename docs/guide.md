@@ -164,6 +164,26 @@ fn report() {
 
 `continue` skips the rest of a turn. `a < b < c` is an error: write `a < b and b < c`.
 
+#### Your own events
+
+```uw
+// features/quests.uw
+event quest_done(q: number, giver: troop)
+
+fn finish(q: number) {
+    emit quest_done(q, troop.player)
+}
+```
+
+```uw
+// any other file
+on quests.quest_done(q, giver) when q == 3 {
+    giver.add_gold(100)
+}
+```
+
+`emit` runs every listener at once, before the next line. A `return` or a failed condition ends only its own listener, and nobody has to listen. Values can be numbers, bools, objects, lists and positions; keep a text in a `var`. An event cannot be raised from its own listener: use `after`, or a flow that waits first. Listeners run in the order of the file paths, then of the lines; do not build on that order.
+
 ### 3.4 HUD elements
 
 ```uw

@@ -1,27 +1,25 @@
 // `wait` probe (ROADMAP D, D3k): a flow that waits inside a loop, can be stopped, and goes on on the map.
-// In a scene press K: three lines, 2 seconds apart. Press K again meanwhile: the countdown stops.
+// In a scene press K: three lines, 2 seconds apart. Press K again meanwhile: the countdown stops at once.
+// The last part measures `wait 1 day`: it prints the game's own hour counter before and after.
 
 var counting: flow
-var stop = 0
 
 fn countdown() {
-  stop = 0
   for i in 1..4 {
     display.message("UW wait: {i} of 3")
     wait 2 seconds
-    if stop == 1 {
-      display.message("UW wait: stopped")
-      return
-    }
   }
-  display.message("UW wait: done; the next line comes after a day on the map")
+  let from = game.current_hours
+  display.message("UW wait: one day starts at hour {from}, time of day {game.time_of_day}")
   wait 1 day
-  display.message("UW wait: a day has passed")
+  let passed = game.current_hours - from
+  display.message("UW wait: {passed} hours passed, time of day {game.time_of_day}")
 }
 
 on key.pressed(k) {
   if counting.running {
-    stop = 1
+    counting.cancel()
+    display.message("UW wait: stopped")
   } else {
     counting = start countdown()
   }
