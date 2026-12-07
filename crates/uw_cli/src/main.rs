@@ -37,13 +37,13 @@ const USAGE: &str = "usage:
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
       download the official TaleWorlds Module System 1.171 and build atlas.json (automatic on first build)
   uw create <mod name>
-      make the folder <mod name> here: all of Native as UW text, with game names (names.uw);
-      then `cd <mod name>` and `uw build`
+      start a new UW mod folder here (`main.uw` + `features/`);
+      then `cd <mod name>` and `uw check` or `uw build`
   uw check [folder] [--json] [--atlas <atlas.json>]
-      parse and check a mod folder or a `uw create` project without building;
+      parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}
   uw build [folder] [--no-install] ...
-      no folder = this folder; a folder made by `uw create` builds the whole mod and installs it
+      no folder = this folder; builds a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`)
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
       --debug: in game every menu prints its id, so you see what to override
@@ -551,10 +551,42 @@ pub(crate) fn enter_home(dir: &Path) -> Result<PathBuf, String> {
     Ok(resolve_mod_dir_in(&cwd, dir))
 }
 
-/// `uw create <name>`: a new mod folder `<name>` here, holding all of Native as UW text + names.uw.
+/// What kind of project folder `dir` is — shared by `uw check` and `uw build` so they never disagree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProjectKind {
+    /// Core UW mod (`main.uw` + optional `features/` and `lib/`).
+    Core,
+    /// Whole-Native record export (`uw.lock`, made by `uw new <dir> --from native`).
+    WholeTable,
+    /// Legacy patch folder (`mod <name>` syntax, no `uw.lock`).
+    LegacyFolder,
+}
+
+/// Classifies `dir` identically for `uw check` and `uw build`. A folder that mixes `uw.lock` (whole-Native
+/// record export) with a core-language `main.uw` is rejected with an actionable message.
+pub(crate) fn detect_project(dir: &Path) -> Result<ProjectKind, String> {
+    let is_core = core_build::is_core_project(dir);
+    let has_lock = dir.join("uw.lock").is_file();
+    match (is_core, has_lock) {
+        (true, true) => Err(format!(
+            "{}: both `uw.lock` (a whole-Native record export from `uw new --from native`) and core-language `main.uw` are present; \
+             core UW code (`var`, `import`, `fn`, `on`) does not belong inside a `uw.lock` export — \
+             start a core mod in its own folder with `uw create <mod_name>`, or remove `main.uw` to edit exported Native records",
+            dir.display()
+        )),
+        (true, false) => Ok(ProjectKind::Core),
+        (false, true) => Ok(ProjectKind::WholeTable),
+        (false, false) => Ok(ProjectKind::LegacyFolder),
+    }
+}
+
+/// `uw create <name>`: start a new core UW mod (`<name>/main.uw` + `<name>/features/`).
 fn cmd_create(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "--from") {
+        return fail("for a whole-Native record export use `uw new <dir> --from native`; `uw create <mod name>` starts a core UW mod (`main.uw` + `features/`)");
+    }
     let [name] = args else {
-        return fail("usage: uw create <mod name>   (makes the folder <mod name> in this folder)");
+        return fail("usage: uw create <mod name>   (makes `<mod name>/main.uw` + `features/` in this folder)");
     };
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return fail(&format!("mod name '{name}' may only use letters, digits and _"));
@@ -563,15 +595,32 @@ fn cmd_create(args: &[String]) -> ExitCode {
         Ok(dir) => dir,
         Err(message) => return fail(&message),
     };
-    let code = new::cmd(&[dir.display().to_string(), "--from".into(), "native".into()]);
-    if code == ExitCode::SUCCESS {
-        println!("next:  cd {name}   then   uw build");
+    if dir.exists() {
+        return fail(&format!("'{}' already exists; pick another mod name or delete it first", dir.display()));
     }
-    code
+    let features = dir.join("features");
+    if let Err(e) = std::fs::create_dir_all(&features) {
+        return fail(&format!("{}: {e}", features.display()));
+    }
+    let main_uw = dir.join("main.uw");
+    let starter = format!(
+        "// {name} — UW mod entry point (`uw check`, `uw build`)\n\
+         // Put feature files under features/ and link them here with `import <name>`.\n\
+         \n\
+         on game.start {{\n\
+             display.message(\"{name} loaded\")\n\
+         }}\n"
+    );
+    if let Err(e) = std::fs::write(&main_uw, starter) {
+        return fail(&format!("{}: {e}", main_uw.display()));
+    }
+    println!("created {} (main.uw + features/)", dir.display());
+    println!("next:  cd {name}   then   uw check   or   uw build");
+    ExitCode::SUCCESS
 }
 
-/// `uw build [dir] [flags]`: no folder = this folder. A project folder (made by `uw create` /
-/// `uw new`, it has uw.lock) builds with `build-project`; any other folder is a `uw build` mod.
+/// `uw build [dir] [flags]`: no folder = this folder. Uses [`detect_project`] so `uw check` and
+/// `uw build` always choose the same project mode (or report the exact same error).
 fn cmd_build_any(args: &[String]) -> ExitCode {
     let mut rest: Vec<String> = args.to_vec();
     // The folder is the first word that is not a flag nor a flag's value.
@@ -598,12 +647,16 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
     let dir = dir.canonicalize().unwrap_or(dir);
     let dir_text = dir.display().to_string();
     let dir_text = dir_text.strip_prefix(r"\\?\").unwrap_or(&dir_text).to_string();
+    let dir = PathBuf::from(&dir_text);
+    let kind = match detect_project(&dir) {
+        Ok(kind) => kind,
+        Err(message) => return fail(&message),
+    };
     let mut forwarded = vec![dir_text];
     forwarded.extend(rest);
-    if dir.join("uw.lock").is_file() {
-        build_project::cmd(&forwarded)
-    } else {
-        cmd_build(&forwarded)
+    match kind {
+        ProjectKind::WholeTable => build_project::cmd(&forwarded),
+        ProjectKind::Core | ProjectKind::LegacyFolder => cmd_build(&forwarded),
     }
 }
 

@@ -66,11 +66,14 @@ fn native_lock_is_written_held_and_guards_kit_changes() {
         fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
     }
     let _ = fs::remove_file(copy.join("native.lock"));
-    // E8k: a whole-record override and a replaced menu enter block are locked too (in the copy only)
+    // E8k: a whole-record override, replaced menu enter block, menu option override, and dialog line override
+    // are all locked (in the copy only)
     let mut main = fs::read_to_string(copy.join("main.uw")).unwrap();
     main.push_str(
         "\noverride troop.swadian_recruit { level 22 }\n\
-         \noverride menu.camp {\n    display.message(\"UW override: camp opens\")\n}\n",
+         \noverride menu.camp {\n    display.message(\"UW override: camp opens\")\n}\n\
+         \noverride menu.camp.camp_action \"UW Camp Action\" {\n    display.message(\"UW camp action\")\n}\n\
+         \noverride dialog.start[1] \"UW greeting\" {\n    display.message(\"UW dialog\")\n}\n",
     );
     fs::write(copy.join("main.uw"), main).unwrap();
     let home = root.join("home");
@@ -116,5 +119,38 @@ fn native_lock_is_written_held_and_guards_kit_changes() {
     let (ok, out) = build(&copy, &home, &tools, &["--relock", "troops.swadian_recruit"]);
     assert!(ok, "{out}");
     assert_eq!(fs::read_to_string(copy.join("native.lock")).unwrap(), lock, "relock takes the record's fingerprint back");
+
+    // E8k remaining: menu option and dialog line are locked and guard kit changes with --relock
+    let opt_line = section("menus")
+        .into_iter()
+        .find(|l| l.starts_with("\"camp.camp_action\" = \""))
+        .unwrap_or_else(|| panic!("the overridden menu option is locked:\n{lock}"));
+    let dlg_line = section("dialogs")
+        .into_iter()
+        .find(|l| l.starts_with("\"start[1]\" = \""))
+        .unwrap_or_else(|| panic!("the overridden dialog line is locked:\n{lock}"));
+    let fake_opt = "\"camp.camp_action\" = \"2222222222222222222222222222222222222222\"";
+    let fake_dlg = "\"start[1]\" = \"3333333333333333333333333333333333333333\"";
+    fs::write(copy.join("native.lock"), lock.replace(&opt_line, fake_opt).replace(&dlg_line, fake_dlg)).unwrap();
+    let (ok, out) = build(&copy, &home, &tools, &[]);
+    assert!(!ok, "{out}");
+    assert!(out.contains("--relock menus.camp.camp_action"), "{out}");
+    assert!(out.contains("--relock dialogs.start[1]"), "{out}");
+    let (ok, out) = build(
+        &copy,
+        &home,
+        &tools,
+        &["--relock", "menus.camp.camp_action", "--relock", "dialogs.start[1]"],
+    );
+    assert!(ok, "{out}");
+    assert_eq!(fs::read_to_string(copy.join("native.lock")).unwrap(), lock, "relock restores option + dialog fingerprints");
+
+    // E8k remaining: deleting native.lock after a build stops the build with a restore hint
+    fs::remove_file(copy.join("native.lock")).unwrap();
+    let (ok, out) = build(&copy, &home, &tools, &[]);
+    assert!(!ok, "missing native.lock after previous build must fail:\n{out}");
+    assert!(out.contains("native.lock is missing"), "{out}");
+    assert!(!copy.join("native.lock").exists(), "failed build must not silently recreate native.lock");
+
     let _ = fs::remove_dir_all(&root);
 }

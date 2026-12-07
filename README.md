@@ -197,7 +197,16 @@ starts on 26 November. Details per change are in the [changelog](CHANGELOG.md) a
 ## Getting started
 
 **Windows release.** Download `uw-v0.1.0-windows-x64.zip` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest),
-extract it, and run:
+extract it, and start a new mod or build an example:
+
+```powershell
+.\uw.exe create my_mod
+cd my_mod
+..\uw.exe check
+..\uw.exe build
+```
+
+Or build the bundled showcase mod directly:
 
 ```powershell
 .\uw.exe build examples\company

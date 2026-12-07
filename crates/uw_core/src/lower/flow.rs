@@ -529,7 +529,7 @@ impl Ctx<'_> {
         let bound = self.locals.pop().unwrap_or_default();
         if let Some(value) = plan.frames[frame].caller.as_ref().and_then(|caller| caller.value.clone()) {
             let body = &plan.frames[frame].def.body;
-            if !all_paths_return(body) || bare_return(body).is_some() {
+            if !block_always_returns_value(body) || bare_return(body).is_some() {
                 // a path that ends without a value gives 0, false or `none`, never what the last call gave
                 let kind = self.fn_kinds.get(&plan.frames[frame].flow).cloned();
                 let native = format!(":{}{value}", frame_prefix(run.frame));

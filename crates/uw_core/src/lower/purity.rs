@@ -23,6 +23,9 @@ pub(super) struct WhenCheck {
     what: String,
     ops: Vec<Op>,
     lines: Vec<u32>,
+    /// True for `override script.x when c`: must not call kit scripts that can clobber input registers
+    /// (`reg0`, `s0`, `pos0`, …) before Native's body runs.
+    script_override: bool,
 }
 
 /// (kind, subject) of every kit operation, from the committed vocabulary.
@@ -44,6 +47,16 @@ impl Ctx<'_> {
     /// A `when` condition: lowered like any condition, and kept for the side-effect check that runs once every
     /// function is built (a condition may call a function written further down).
     pub(super) fn when_cond(&mut self, condition: &Expr, what: &str) -> Result<(), Error> {
+        self.when_cond_mode(condition, what, false)
+    }
+
+    /// A `when` condition on `override script.x when c`: checked for side effects and also for kit script calls
+    /// that could overwrite engine/caller input registers before Native's body runs.
+    pub(super) fn when_cond_script(&mut self, condition: &Expr, what: &str) -> Result<(), Error> {
+        self.when_cond_mode(condition, what, true)
+    }
+
+    fn when_cond_mode(&mut self, condition: &Expr, what: &str, script_override: bool) -> Result<(), Error> {
         let depth = self.blocks.len();
         let start = self.blocks.last().map_or(0, Vec::len);
         self.cond(condition)?;
@@ -54,6 +67,7 @@ impl Ctx<'_> {
                 what: what.to_owned(),
                 ops: block.get(start..).unwrap_or_default().to_vec(),
                 lines: lines.get(start..).unwrap_or_default().to_vec(),
+                script_override,
             });
         }
         Ok(())
@@ -155,11 +169,52 @@ impl Ctx<'_> {
         effects.get(plain).map(|why| format!("calls `{}`, which changes the game ({why})", self.fn_name(plain)))
     }
 
+    /// Every UW script that directly or transitively calls a kit script (not a UW function): a kit script can
+    /// overwrite arbitrary input registers (`reg0`, `s0`, `pos0`, …) before a conditional override's Native body runs.
+    fn kit_script_callers(&self) -> BTreeMap<String, String> {
+        let mut callers: BTreeMap<String, String> = BTreeMap::new();
+        loop {
+            let mut changed = false;
+            for (script, ops) in &self.scripts {
+                if callers.contains_key(script) {
+                    continue;
+                }
+                for op in ops.iter().filter(|op| op.name == "call_script") {
+                    if let Some(found) = self.kit_call_target(op, &callers) {
+                        callers.insert(script.clone(), found);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if !changed {
+                return callers;
+            }
+        }
+    }
+
+    /// Names the kit script called by `op` (directly or through a UW function in `callers`), or `None` when the
+    /// call stays inside UW functions.
+    fn kit_call_target(&self, op: &Op, callers: &BTreeMap<String, String>) -> Option<String> {
+        let Some(Arg::Name(target)) = op.args.first() else {
+            return Some("a dynamic script".to_owned());
+        };
+        let script = target.trim_start_matches("script_");
+        let plain = script.strip_prefix("cf_").filter(|s| s.starts_with("uw_")).unwrap_or(script);
+        if plain.starts_with("uw_") {
+            callers.get(plain).map(|inner| format!("`{}` (through `{}`)", inner, self.fn_name(plain)))
+        } else {
+            Some(script.to_owned())
+        }
+    }
+
     /// Side-effect check of every `when` condition (C2.2), after all functions are built.
     pub(super) fn check_when_conditions(&self) -> Vec<Error> {
         let effects = self.script_effects();
+        let kit_callers = self.kit_script_callers();
         let mut errors = Vec::new();
         for check in &self.when_checks {
+            let mut reported = false;
             for (index, op) in check.ops.iter().enumerate() {
                 let reason =
                     if op.name == "call_script" { self.call_effect(op, &effects) } else { self.op_effect(op) };
@@ -174,7 +229,29 @@ impl Ctx<'_> {
                         ),
                         ..Default::default()
                     });
+                    reported = true;
                     break;
+                }
+            }
+            if !reported && check.script_override {
+                for (index, op) in check.ops.iter().enumerate() {
+                    if op.name != "call_script" {
+                        continue;
+                    }
+                    if let Some(target) = self.kit_call_target(op, &kit_callers) {
+                        errors.push(Error {
+                            file: check.file.clone(),
+                            line: check.lines.get(index).copied().unwrap_or(0),
+                            message: format!(
+                                "the `when` condition of `{}` calls kit script {target}, which may overwrite \
+                                 input registers (`reg0`, `s0`, `pos0`, …) before Native's body runs\n  \
+                                 call only pure UW functions in a script override's `when`, or check inside the body",
+                                check.what
+                            ),
+                            ..Default::default()
+                        });
+                        break;
+                    }
                 }
             }
         }

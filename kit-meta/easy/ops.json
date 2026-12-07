@@ -298,9 +298,7 @@
    "code": 42,
    "kind": "condition",
    "subject": "game",
-   "params": [
-    "conversation_screen_active"
-   ],
+   "params": [],
    "rule": "R8",
    "doc": "(conversation_screen_active), #used in mission template triggers only",
    "line": 50
@@ -450,7 +448,6 @@
    "kind": "condition",
    "subject": "game",
    "params": [
-    "key_is_down",
     "game_key_id"
    ],
    "rule": "R3",
@@ -1113,7 +1110,6 @@
    "kind": "method",
    "subject": "multiplayer",
    "params": [
-    "multiplayer_send_int_to_server",
     "message_type"
    ],
    "rule": "R4",
@@ -1337,11 +1333,7 @@
    "code": 403,
    "kind": "property_set",
    "subject": "player",
-   "params": [
-    "player_get_team_no",
-    "destination",
-    "player_id"
-   ],
+   "params": [],
    "rule": "R2",
    "doc": "(player_get_team_no,  <destination>, <player_id>),",
    "line": 148
@@ -1478,10 +1470,7 @@
    "code": 413,
    "kind": "property_set",
    "subject": "multiplayer",
-   "params": [
-    "multiplayer_get_my_troop",
-    "destination"
-   ],
+   "params": [],
    "rule": "R2",
    "doc": "(multiplayer_get_my_troop, <destination>),",
    "line": 158
@@ -1645,9 +1634,7 @@
    "code": 426,
    "kind": "property_set",
    "subject": "game",
-   "params": [
-    "set_spawn_effector_scene_prop_kind <team_no> <scene_prop_kind_no"
-   ],
+   "params": [],
    "rule": "R7",
    "doc": "(set_spawn_effector_scene_prop_kind <team_no> <scene_prop_kind_no>)",
    "line": 171
@@ -1658,9 +1645,7 @@
    "code": 427,
    "kind": "property_set",
    "subject": "game",
-   "params": [
-    "set_spawn_effector_scene_prop_id <scene_prop_id"
-   ],
+   "params": [],
    "rule": "R7",
    "doc": "(set_spawn_effector_scene_prop_id <scene_prop_id>)",
    "line": 172
@@ -1880,11 +1865,7 @@
    "code": 451,
    "kind": "property_set",
    "subject": "team",
-   "params": [
-    "team_get_bot_kill_count",
-    "destination",
-    "team_id"
-   ],
+   "params": [],
    "rule": "R2",
    "doc": "(team_get_bot_kill_count, <destination>, <team_id>),",
    "line": 190
@@ -1909,11 +1890,7 @@
    "code": 453,
    "kind": "property_set",
    "subject": "team",
-   "params": [
-    "team_get_bot_death_count",
-    "destination",
-    "team_id"
-   ],
+   "params": [],
    "rule": "R2",
    "doc": "(team_get_bot_death_count, <destination>, <team_id>),",
    "line": 192
@@ -4385,7 +4362,6 @@
    "kind": "function",
    "subject": "ui",
    "params": [
-    "create_list_box_overlay",
     "destination"
    ],
    "rule": "N1",
@@ -4591,7 +4567,6 @@
    "kind": "function",
    "subject": "ui",
    "params": [
-    "right_mouse_menu_add_item",
     "string_id",
     "value"
    ],
@@ -6621,7 +6596,6 @@
    "kind": "property_set",
    "subject": "party",
    "params": [
-    "party_set_marshal",
     "party_id",
     "value"
    ],
@@ -7280,7 +7254,6 @@
    "kind": "method",
    "subject": "party",
    "params": [
-    "party_get_prisoner_stack_troop",
     "destination",
     "party_id",
     "stack_no"
@@ -7296,7 +7269,6 @@
    "kind": "method",
    "subject": "party",
    "params": [
-    "party_get_prisoner_stack_size",
     "destination",
     "party_id",
     "stack_no"
@@ -7750,7 +7722,6 @@
    "kind": "function",
    "subject": "party",
    "params": [
-    "inflict_casualties_to_party",
     "parent_party_id",
     "attack_rounds",
     "party_id_to_add_causalties_to"
@@ -8365,7 +8336,6 @@
    "kind": "property_set",
    "subject": "agent",
    "params": [
-    "agent_set_stand_action",
     "agent_id",
     "anim_id"
    ],
@@ -8380,7 +8350,6 @@
    "kind": "property_set",
    "subject": "agent",
    "params": [
-    "agent_set_walk_forward_action",
     "agent_id",
     "anim_id"
    ],
@@ -8523,7 +8492,6 @@
    "kind": "method",
    "subject": "agent",
    "params": [
-    "agent_stop_run_away",
     "agent_id"
    ],
    "rule": "R4",
@@ -8634,11 +8602,10 @@
    "kind": "property_get",
    "subject": "agent",
    "params": [
-    "agent_get_time_elapsed_since_dead",
     "destination",
     "agent_id"
    ],
-   "rule": "R13",
+   "rule": "R1",
    "doc": "(agent_get_time_elapsed_since_dead, <destination>, <agent_id>),",
    "line": 832
   },
@@ -9773,11 +9740,10 @@
    "kind": "property_get",
    "subject": "prop",
    "params": [
-    "prop_instance_get_scene_prop_type",
     "destination",
     "scene_prop_id"
    ],
-   "rule": "R13",
+   "rule": "R1",
    "doc": "(prop_instance_get_scene_prop_type, <destination>, <scene_prop_id>)",
    "line": 939
   },
@@ -10498,7 +10464,6 @@
    "kind": "function",
    "subject": "particle_system",
    "params": [
-    "particle_system_burst_without_sync",
     "par_sys_id",
     "position_no",
     "percentage_burst_strength"
@@ -10575,7 +10540,6 @@
    "kind": "method",
    "subject": "cursor",
    "params": [
-    "cur_item_set_tableu_material",
     "tableau_material_id",
     "instance_code"
    ],
@@ -10908,7 +10872,6 @@
    "kind": "method",
    "subject": "mission",
    "params": [
-    "mission_speed_move_to_value",
     "value_fixed_point",
     "duration-in-1/1000-seconds"
    ],
@@ -12360,7 +12323,6 @@
    "kind": "property_get",
    "subject": "game",
    "params": [
-    "store_mum_regular_prisoners",
     "destination",
     "party_id"
    ],
@@ -12478,7 +12440,6 @@
    "kind": "property_get",
    "subject": "faction",
    "params": [
-    "store_troop_faction",
     "destination",
     "troop_id"
    ],
@@ -12565,7 +12526,6 @@
    "kind": "property_set",
    "subject": "agent",
    "params": [
-    "set_conversation_speaker_troop",
     "agent_id"
    ],
    "rule": "R13",
@@ -14701,9 +14661,7 @@
    "code": 1073741824,
    "kind": "function",
    "subject": "flow",
-   "params": [
-    "this_or_next|<operation"
-   ],
+   "params": [],
    "rule": "M",
    "doc": "(this_or_next|<operation>),",
    "line": 441
@@ -14714,9 +14672,7 @@
    "code": 2147483648,
    "kind": "function",
    "subject": "flow",
-   "params": [
-    "neg|<operation"
-   ],
+   "params": [],
    "rule": "M",
    "doc": "(neg|<operation>),",
    "line": 440

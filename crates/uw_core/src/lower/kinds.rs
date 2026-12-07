@@ -269,7 +269,14 @@ impl<'a> Ctx<'a> {
             .iter()
             .take(3)
             .map(|(_, prop)| {
-                let native = prop.get.iter().chain(&prop.set).chain(&prop.run).chain(&prop.cond).next().map(|step| step.op.as_str());
+                let native = prop
+                    .get
+                    .iter()
+                    .chain(&prop.set)
+                    .chain(&prop.run)
+                    .chain(&prop.cond)
+                    .find(|step| step.op != "set_fixed_point_multiplier")
+                    .map(|step| step.op.as_str());
                 match native.and_then(kit::op_note) {
                     Some(note) => format!("\n  did you mean `{}`? ({note})", prop.path),
                     None => format!("\n  did you mean `{}`?", prop.path),

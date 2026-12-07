@@ -316,11 +316,29 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 return self.class_pos_value(&class, index, &object, span);
             }
         }
-        // A `-> pos` function's answer.
+        // A `-> pos` function's answer, or a kit call returning a position (`entry_point.position(0)`, `a.bone_position(0, 1)`).
         if let Expr::Call(call) = e {
-            let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+            let resolved = self.player_call(call)?.unwrap_or_else(|| call.clone());
+            let parts: Vec<String> = resolved.callee.parts.iter().map(|part| part.text.clone()).collect();
             if self.pos_fn(&parts) {
-                return self.pos_call_value(call);
+                return self.pos_call_value(&resolved);
+            }
+            if self.vector_call(&resolved).is_some() {
+                let (prop, args) = self.resolve_call(&resolved)?;
+                let prev_pins = self.pos_pins.len();
+                for (_, arg) in &args {
+                    if let SubArg::Arg(Arg::Name(reg)) = arg {
+                        if reg.starts_with("pos") {
+                            self.pos_pins.push(reg.clone());
+                        }
+                    }
+                }
+                let pos = self.pos_reg(resolved.span);
+                self.pos_pins.truncate(prev_pins);
+                let pos = pos?;
+                let subst = Subst { object: Some(&resolved.callee), value: Some(pos.clone()), args };
+                self.emit_steps(&prop.get, &subst, resolved.span)?;
+                return Ok(pos);
             }
         }
         // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
@@ -384,8 +402,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 }
             }
             Expr::Call(call) => {
-                let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-                self.pos_fn(&parts)
+                let resolved = self.player_call(call).ok().flatten().unwrap_or_else(|| call.clone());
+                let parts: Vec<String> = resolved.callee.parts.iter().map(|part| part.text.clone()).collect();
+                self.pos_fn(&parts) || self.vector_call(&resolved).is_some()
             }
             _ => false,
         }
@@ -482,6 +501,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     pub(super) fn vector_property(&self, parts: &[String]) -> Option<usize> {
         let hit = self.find_property(parts, None)?;
         self.data.properties[hit.prop].vector.then_some(hit.prop)
+    }
+
+    /// `call` invokes a kit getter returning a position (`entry_point.position(0)`): its property index.
+    pub(super) fn vector_call(&self, call: &Call) -> Option<usize> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        let hit = self.find_property(&parts, Some(call.args.len()))?;
+        let prop = &self.data.properties[hit.prop];
+        (prop.vector && !prop.get.is_empty()).then_some(hit.prop)
     }
 
     /// A value path. `raw` asks for the engine's own number (an object id for `{object}`): language numbers
@@ -773,6 +800,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let (prop, args) = self.resolve_call(call)?;
         let object = Some(&call.callee);
         if !prop.get.is_empty() {
+            if prop.vector {
+                return Err(self.pos_as_number(&prop.path, call.span));
+            }
             let dest = self.dest_for(&prop, call.span)?;
             let subst = Subst { object, value: Some(dest.clone()), args };
             self.emit_steps(&prop.get, &subst, call.span)?;
@@ -900,6 +930,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     pub(super) fn arith_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
+        if matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) {
+            return self.bit_op_expr(op, left, right, span);
+        }
         let left = self.lang_value(left)?;
         let right = self.lang_value(right)?;
         let name = match op {
@@ -911,9 +944,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             // 7500 % 2000 = 1500, i.e. 1.5, and whole numbers stay whole. The sign follows the left side
             // (truncating, like the engine's `store_mod` and Rust's `%`).
             BinOp::Rem => "store_mod",
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
-                return self.bit_op(op, left, right, span);
-            }
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => unreachable!(),
             BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
             | BinOp::Ge => return Err(self.error(span, "this operator has no value")),
         };
@@ -958,17 +989,32 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         Ok(dest)
     }
 
-    /// `&`, `|`, `^`, `<<`, `>>`: bit operations work on whole numbers (DIL_V1 §4.2: Raw). Both sides are cut to
-    /// whole numbers (toward zero, as `to_engine` does), combined with the kit's `store_and` / `store_or` /
-    /// `val_lshift` / `val_rshift`, and the result is a UW number again (×1000), so `(6 & 3) + 1` is 3. The kit
-    /// has no exclusive or: `a ^ b` is `(a | b) - (a & b)`. Two constants are folded here; a constant with a
-    /// fraction is an error.
-    pub(super) fn bit_op(&mut self, op: BinOp, left: Arg, right: Arg, span: Span) -> Result<Arg, Error> {
-        if is_text_arg(&left) || is_text_arg(&right) {
-            return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+    /// `&`, `|`, `^`, `<<`, `>>` on expressions: kit constants and other engine values stay raw (never
+    /// divided by 1000), while UW numbers are converted to whole numbers via [`Self::whole`].
+    pub(super) fn bit_op_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
+        let a = self.whole_expr(left, span)?;
+        let b = self.whole_expr(right, span)?;
+        self.bit_op_whole(op, a, b, span)
+    }
+
+    fn whole_expr(&mut self, value: &Expr, span: Span) -> Result<Arg, Error> {
+        match self.scaled_value(value)? {
+            Scaled::Engine(arg) => {
+                if is_text_arg(&arg) {
+                    return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+                }
+                Ok(arg)
+            }
+            Scaled::Lang(arg) => {
+                if is_text_arg(&arg) {
+                    return Err(self.error(span, "a text is not a number: bit operations take whole numbers"));
+                }
+                self.whole(arg, span)
+            }
         }
-        let a = self.whole(left, span)?;
-        let b = self.whole(right, span)?;
+    }
+
+    fn bit_op_whole(&mut self, op: BinOp, a: Arg, b: Arg, span: Span) -> Result<Arg, Error> {
         let shift_ok = |n: i64| (0..63).contains(&n);
         if let (Arg::Int(a), Arg::Int(b)) = (&a, &b) {
             let (a, b) = (*a, *b);

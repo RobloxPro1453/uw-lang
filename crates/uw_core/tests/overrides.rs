@@ -378,12 +378,12 @@ fn a_text_hook_can_be_turned_off() {
 #[test]
 fn a_text_answer_must_return_on_every_path() {
     let err = lower_err(&[("m", "override script.game_get_scene_name(scene) -> text {\n  let x = 1\n}\n")]);
-    assert!(err.contains("returns a text on every path"), "{err}");
+    assert!(err.contains("return a text on every path"), "{err}");
     let err = lower_err(&[("m", "fn f() -> text {\n  let x = 1\n}\n")]);
-    assert!(err.contains("returns a text on every path"), "{err}");
+    assert!(err.contains("return a text on every path"), "{err}");
     let partial = "override script.game_get_money_text(amount) -> text {\n  if amount > 0 {\n    return \"{amount} coins\"\n  }\n}\n";
     let err = lower_err(&[("m", partial)]);
-    assert!(err.contains("returns a text on every path"), "{err}");
+    assert!(err.contains("return a text on every path"), "{err}");
     let err = lower_err(&[("m", "fn f() -> text {\n  return\n}\n")]);
     assert!(err.contains("write `return"), "{err}");
     lower_ok(&[("m", "fn f(c) -> text {\n  if c {\n    return \"a\"\n  } else {\n    return \"b\"\n  }\n}\n")]);
@@ -391,10 +391,10 @@ fn a_text_answer_must_return_on_every_path() {
 }
 
 #[test]
-fn a_hook_that_answers_two_registers_takes_no_single_number() {
+fn a_multi_register_hook_rejects_single_number_answer() {
+    // module_scripts.py:11523: Output: reg0:first type, reg1:type count (two registers, not one number)
     let err = lower_err(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 3\n}\n")]);
-    assert!(err.contains("answers through reg0 + reg1"), "{err}");
-    assert!(err.contains("it takes no `-> kind`"), "{err}");
+    assert!(err.contains("reg0 + reg1"), "{err}");
 }
 
 // ROADMAP E11k: `override script.x when c { … }`, the new body when `c` holds, Native's own otherwise.
@@ -403,43 +403,36 @@ fn script_part<'a>(parts: &'a [(String, Vec<Op>)], script: &str) -> &'a [Op] {
     parts.iter().find(|(n, _)| n == script).map(|(_, ops)| ops.as_slice()).unwrap_or_else(|| panic!("no part for {script}: {parts:?}"))
 }
 
+fn script_at(name: &str) -> EditAt {
+    EditAt::Entry { table: "scripts".into(), name: name.into() }
+}
+
+fn conditional_at<'a>(edits: &[&'a NativeEdit], want: &[usize]) -> (&'a [Op], &'a [Op]) {
+    edits
+        .iter()
+        .find_map(|e| match &e.change {
+            EditChange::Conditional { path, cond, body, .. } if path == want => Some((cond.as_slice(), body.as_slice())),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no Conditional at {want:?}: {edits:?}"))
+}
+
 #[test]
 fn when_runs_the_new_body_if_its_condition_holds_else_natives() {
     let lowered = lower_ok(&[("m", "var n = 0\noverride script.give_center_to_lord(center) when center == 5 {\n  n += 1\n}\n")]);
     assert!(lowered.overrides.is_empty(), "Native's body is kept: {:?}", lowered.overrides);
-    let before = script_part(&lowered.script_prepends, "give_center_to_lord");
-    let n = names(before);
-    assert_eq!(&n[..7], ["try_begin", "store_script_param", "val_mul", "assign", "eq", "try_begin", "assign"], "{n:?}");
-    let keep = Arg::Local(":_uw_keep_reg0_give_center_to_lord".into());
-    assert_eq!(before[3].args, vec![keep.clone(), Arg::Reg(0)], "the condition's reg0 is kept");
-    assert_eq!(before[6].args, vec![Arg::Reg(0), keep.clone()], "the new body sees the caller's reg0");
-    let eq = before.iter().find(|op| op.name == "eq").unwrap();
+    let edits = edits_at(&lowered, &script_at("give_center_to_lord"));
+    let (cond, body) = conditional_at(&edits, &[1]);
+    assert_eq!(names(cond), ["store_script_param", "val_mul", "eq"]);
+    let eq = cond.iter().find(|op| op.name == "eq").unwrap();
     assert_eq!(eq.args, vec![Arg::Local(":center".into()), Arg::Int(5000)], "the number compared as a UW number");
-    assert_eq!(&n[n.len() - 3..], ["try_end", "else_try", "assign"], "{n:?}");
-    assert_eq!(before[n.len() - 1].args, vec![Arg::Reg(0), keep], "Native sees the caller's reg0");
-    assert!(n.contains(&"val_add"), "{n:?}");
-    assert_eq!(names(script_part(&lowered.script_appends, "give_center_to_lord")), ["try_end"]);
+    assert!(names(body).contains(&"val_add"), "{:?}", names(body));
     // the hook answer takes it too: Native's own answer when the condition fails
     let lowered = lower_ok(&[("m", "override script.game_get_troop_wage(troop, party) -> number when troop == troop.player {\n  return 0\n}\n")]);
-    let n = names(script_part(&lowered.script_prepends, "game_get_troop_wage"));
-    assert!(n.contains(&"set_trigger_result") && n.ends_with(&["try_end", "else_try", "assign"]), "{n:?}");
-}
-
-#[test]
-fn a_when_split_of_game_start_leaves_the_start_ops_outside_it() {
-    let lowered = lower_ok(&[(
-        "m",
-        "var a = 0\non game.start {\n  a += 1\n}\noverride script.game_start when a == 1 {\n  a += 2\n}\n",
-    )]);
-    let flat: Vec<&str> = lowered
-        .script_appends
-        .iter()
-        .filter(|(script, _)| script == "game_start")
-        .flat_map(|(_, ops)| names(ops))
-        .collect();
-    let close = flat.iter().position(|n| *n == "try_end").expect("the split's try_end");
-    let start_add = flat.iter().position(|n| *n == "val_add").expect("the start listener");
-    assert!(close < start_add, "the start ops must run outside the Native branch: {flat:?}");
+    let edits = edits_at(&lowered, &script_at("game_get_troop_wage"));
+    let (cond, body) = conditional_at(&edits, &[1]);
+    assert_eq!(names(cond), ["store_script_param", "store_script_param", "eq"]);
+    assert!(names(body).contains(&"set_trigger_result"), "{:?}", names(body));
 }
 
 #[test]
@@ -450,23 +443,21 @@ fn a_wrap_runs_around_both_branches_of_when() {
             _ => ("c", "var b = 0\noverride script.give_center_to_lord(center) when center == 5 {\n  b += 1\n}\n"),
         };
         let lowered = lower_ok(&[file(order[0]), file(order[1])]);
+        // conditional split is its own Conditional edit; wrap parts sit in script_prepends / script_appends
+        let edits = edits_at(&lowered, &script_at("give_center_to_lord"));
+        let (cond, body) = conditional_at(&edits, &[1]);
+        assert!(names(cond).contains(&"eq") && names(body).contains(&"val_add"), "{order:?}");
         let before = names(script_part(&lowered.script_prepends, "give_center_to_lord"));
-        let after: Vec<&str> = lowered
-            .script_appends
-            .iter()
-            .filter(|(script, _)| script == "give_center_to_lord")
-            .flat_map(|(_, ops)| names(ops))
-            .collect();
-        // the split is nearest Native's body: it ends the prepend and starts the append
-        assert_eq!(before[before.len() - 2], "else_try", "{order:?} {before:?}");
-        assert_eq!(before.last(), Some(&"assign"), "reg0 is given back to Native: {order:?} {before:?}");
-        assert_eq!(after.first(), Some(&"try_end"), "{order:?} {after:?}");
-        assert_eq!(after.iter().filter(|n| **n == "try_end").count(), 2, "{order:?} {after:?}");
+        let after = names(script_part(&lowered.script_appends, "give_center_to_lord"));
+        assert_eq!((before.first(), before.last()), (Some(&"try_begin"), Some(&"try_end")), "{order:?} {before:?}");
+        assert_eq!((after.first(), after.last()), (Some(&"try_begin"), Some(&"try_end")), "{order:?} {after:?}");
     }
 }
 
 #[test]
 fn when_on_a_script_says_where_it_cannot_go() {
+    let err = lower_err(&[("m", "override script.give_center_to_lord when true\n")]);
+    assert!(err.contains("needs the body"), "{err}");
     let err = lower_err(&[("m", "override script.give_center_to_lord when true {\n  native()\n}\n")]);
     assert!(err.contains("no `native()`"), "{err}");
     let err = lower_err(&[("m", "var n = 0\noverride script.game_character_screen_requested when n == 1 {\n  n += 1\n}\n")]);
@@ -497,23 +488,366 @@ fn a_when_override_condition_only_reads() {
 fn when_chooses_a_menus_enter_block() {
     let lowered = lower_ok(&[("m", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n")]);
     let edits = edits_at(&lowered, &menu("camp"));
-    let before = names(ops_at(&edits, &[4], BlockEdit::Prepend));
-    assert_eq!(&before[..3], ["try_begin", "assign", "eq"], "{before:?}");
-    assert_eq!(&before[before.len() - 3..], ["try_end", "else_try", "assign"], "{before:?}");
-    assert_eq!(names(ops_at(&edits, &[4], BlockEdit::Append)), ["try_end"]);
+    let (cond, body) = conditional_at(&edits, &[4]);
+    assert_eq!(names(cond), ["eq"]);
+    assert!(names(body).contains(&"val_add"), "{:?}", names(body));
     assert!(!edits.iter().any(|e| matches!(e.change, EditChange::Ops { how: BlockEdit::Replace, .. })), "{edits:?}");
-    assert!(edits.iter().all(|e| e.locks_native), "a split keeps Native's block: {edits:?}");
-    // a wrap of the same menu (in a file before it) is applied after the split, so it runs around both branches
+    // a wrap of the same menu (in a file before it) is separate from the Conditional edit; the build applies Conditional first
     let lowered = lower_ok(&[
         ("w", "var a = 0\noverride menu.camp {\n  a += 1\n  native()\n}\n"),
         ("c", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n"),
     ]);
-    let first = &lowered.native_edits[0];
-    assert!(matches!(&first.change, EditChange::Ops { how: BlockEdit::Prepend, ops, .. } if ops.get(ops.len() - 2).is_some_and(|o| o.name == "else_try")), "{first:?}");
-    assert!(first.locks_native, "{first:?}");
-    assert_eq!(lowered.native_edits.iter().filter(|e| e.locks_native).count(), 2, "only the split's two edits lock: {:?}", lowered.native_edits);
+    let edits = edits_at(&lowered, &menu("camp"));
+    assert_eq!(names(conditional_at(&edits, &[4]).0), ["eq"]);
+    assert_eq!(names(ops_at(&edits, &[4], BlockEdit::Prepend)).first(), Some(&"try_begin"));
     let err = lower_err(&[("m", "var n = 0\noverride menu.camp when n == 1\n")]);
     assert!(err.contains("needs the body"), "{err}");
     let err = lower_err(&[("m", "var n = 0\noverride menu.camp \"Hi\" when n == 1 {\n  n += 1\n}\n")]);
     assert!(err.contains("enter block only"), "{err}");
+}
+
+#[test]
+fn std_functions_called_from_native_edits_are_kept() {
+    for src in [
+        "import std.math\nvar n = 0\noverride menu.camp {\n  n = math.clamp(1, 0, 10)\n}\n",
+        "import std.math\nvar n = 0\noverride menu.camp.camp_action {\n  n = math.clamp(1, 0, 10)\n}\n",
+        "import std.math\nvar n = 0\noverride dialog.start[0] {\n  n = math.clamp(1, 0, 10)\n}\n",
+        "import std.math\nvar n = 0\noverride menu.camp when math.clamp(1, 0, 10) > 0 {\n  n = 1\n}\n",
+        "import std.math\nvar n = 0\noverride script.give_center_to_lord when math.clamp(1, 0, 10) > 0 {\n  n = 1\n}\n",
+    ] {
+        let lowered = lower_ok(&[("m", src)]);
+        assert!(
+            lowered.scripts.iter().any(|(name, _)| name == "uw_math_clamp"),
+            "std function dropped for:\n{src}\nkept: {:?}",
+            lowered.scripts.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn override_when_conditions_must_only_read() {
+    let impure = "var n = 0\nfn bump() -> bool {\n  n += 1\n  return true\n}\n";
+    for target in [
+        "override script.give_center_to_lord when bump() {\n  n = 2\n}\n",
+        "override menu.camp when bump() {\n  n = 2\n}\n",
+        "override menu.camp.camp_action when bump() {\n  n = 2\n}\n",
+        "override dialog.start[0] when bump() {\n  n = 2\n}\n",
+    ] {
+        let err = lower_err(&[("m", &format!("{impure}{target}"))]);
+        assert!(err.contains("must only read"), "{target}: {err}");
+    }
+    // pure `-> bool` function is allowed in all four override forms
+    let pure = "var n = 0\nfn ready() -> bool {\n  return n > 0\n}\n";
+    for target in [
+        "override script.give_center_to_lord when ready() {\n  n = 2\n}\n",
+        "override menu.camp when ready() {\n  n = 2\n}\n",
+        "override menu.camp.camp_action when ready() {\n  n = 2\n}\n",
+        "override dialog.start[0] when ready() {\n  n = 2\n}\n",
+    ] {
+        lower_ok(&[("m", &format!("{pure}{target}"))]);
+    }
+}
+
+#[test]
+fn script_when_rejects_kit_script_calls_directly_and_transitively() {
+    let direct = "\
+var n = 0
+override script.give_center_to_lord when script.game_get_troop_wage(troop.player, party.main_party) > 0 {
+  n = 1
+}
+";
+    let err = lower_err(&[("m", direct)]);
+    assert!(err.contains("kit script") && err.contains("reg0"), "{err}");
+
+    let transitive = "\
+var n = 0
+fn check_via_kit() -> bool {
+  return script.game_get_troop_wage(troop.player, party.main_party) > 0
+}
+override script.give_center_to_lord when check_via_kit() {
+  n = 1
+}
+";
+    let err = lower_err(&[("m", transitive)]);
+    assert!(err.contains("kit script") && err.contains("reg0"), "{err}");
+}
+
+#[test]
+fn text_answer_must_return_on_every_path() {
+    for bad in [
+        "override script.game_get_money_text(amount) -> text {\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  } else {\n    let x = 1\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return\n  }\n  return \"ok\"\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  for i in 0..2 {\n    return \"loop\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text when amount >= 100 {\n  if amount > 500 {\n    return \"huge\"\n  }\n}\n",
+        "fn label(n) -> text {\n  if n > 0 {\n    return \"yes\"\n  }\n}\n",
+    ] {
+        let err = lower_err(&[("m", bad)]);
+        assert!(err.contains("-> text") && err.contains("every path"), "{bad}: {err}");
+    }
+    for good in [
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  } else {\n    return \"small\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 100 {\n    return \"huge\"\n  } else if amount > 10 {\n    return \"big\"\n  } else {\n    return \"small\"\n  }\n}\n",
+        "override script.game_get_money_text(amount) -> text {\n  if amount > 10 {\n    return \"big\"\n  }\n  return \"small\"\n}\n",
+        "override script.game_get_money_text(amount) -> text when amount >= 100 {\n  if amount > 500 {\n    return \"huge\"\n  } else {\n    return \"rich\"\n  }\n}\n",
+    ] {
+        lower_ok(&[("m", good)]);
+    }
+}
+
+#[test]
+fn option_and_dialog_support_conditional_native_or_new() {
+    let src = "\
+var mode = 0
+override menu.camp.camp_action {
+    if mode == 1 {
+        mode = 2
+    } else {
+        native()
+    }
+}
+override dialog.start[0] {
+    if mode == 0 {
+        native()
+    } else {
+        mode = 3
+    }
+}
+";
+    let lowered = lower_ok(&[("m", src)]);
+    let conds: Vec<_> = lowered
+        .native_edits
+        .iter()
+        .filter(|e| matches!(e.change, uw_core::EditChange::Conditional { .. }))
+        .collect();
+    assert_eq!(conds.len(), 2, "both option and dialog emit EditChange::Conditional: {:?}", lowered.native_edits);
+    assert!(
+        matches!(
+            &conds[0].at,
+            uw_core::EditAt::Entry { table, name } if table == "menus" && name == "camp"
+        ),
+        "{:?}",
+        conds[0]
+    );
+    assert!(
+        matches!(
+            &conds[1].at,
+            uw_core::EditAt::Line { state, n } if state == "start" && *n == 0
+        ),
+        "{:?}",
+        conds[1]
+    );
+    // Impure condition in `if ... else { native() }` is rejected by when_cond.
+    let err = lower_err(&[(
+        "m",
+        "var x = 0\nfn bump() -> bool {\n  x += 1\n  return true\n}\n\
+         override menu.camp.camp_action {\n  if bump() {\n    x = 2\n  } else {\n    native()\n  }\n}\n",
+    )]);
+    assert!(err.contains("only read") || err.contains("changes"), "{err}");
+}
+
+#[test]
+fn duplicate_entry_override_uses_hash_occurrence_and_rejects_ambiguous_bare_name() {
+    let mut atlas = common::atlas();
+    let troops = atlas.tables.get_mut("troops").expect("troops table");
+    let sample = troops.entries[0].clone();
+    let mut dup1 = sample.clone();
+    dup1.name = Some("dup_spear".into());
+    dup1.id = Some("trp_dup_spear".into());
+    dup1.dup = Some(1);
+    let mut dup2 = sample;
+    dup2.name = Some("dup_spear".into());
+    dup2.id = Some("trp_dup_spear".into());
+    dup2.dup = Some(2);
+    troops.entries.push(dup1);
+    troops.entries.push(dup2);
+
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let bad = uw_core::parse("m", "features/m.uw", "override troop.dup_spear {\n  level 22\n}\n").unwrap();
+    let err = uw_core::lower::lower(&[bad], &atlas, &data).expect_err("ambiguous bare duplicate must fail");
+    assert!(
+        err[0].message.contains("dup_spear#1") && err[0].message.contains("dup_spear#2"),
+        "{err:?}"
+    );
+
+    let good = uw_core::parse("m", "features/m.uw", "override troop.dup_spear#2 {\n  level 22\n}\n").unwrap();
+    let lowered = uw_core::lower::lower(&[good], &atlas, &data).expect("explicit #2 must succeed");
+    assert!(
+        lowered.native_edits.iter().any(|e| matches!(
+            &e.at,
+            uw_core::EditAt::Entry { table, name } if table == "troops" && name == "dup_spear#2"
+        )),
+        "{:?}",
+        lowered.native_edits
+    );
+}
+
+#[test]
+fn triggers_simple_triggers_and_mission_template_triggers_can_be_overridden() {
+    let mut atlas = common::atlas();
+    atlas.tables.insert(
+        "triggers".into(),
+        uw_atlas::Table {
+            module: "module_triggers".into(),
+            var: "triggers".into(),
+            id_file: None,
+            id_prefix: None,
+            ref_tag: None,
+            entries: vec![uw_atlas::Entry {
+                index: 0,
+                name: None,
+                id: None,
+                dup: None,
+                line: Some(1),
+                value: serde_json::json!([1.0, 0.0, 0.0, [], []]),
+            }],
+        },
+    );
+    atlas.tables.insert(
+        "simple_triggers".into(),
+        uw_atlas::Table {
+            module: "module_simple_triggers".into(),
+            var: "simple_triggers".into(),
+            id_file: None,
+            id_prefix: None,
+            ref_tag: None,
+            entries: vec![
+                uw_atlas::Entry {
+                    index: 0,
+                    name: None,
+                    id: None,
+                    dup: None,
+                    line: Some(1),
+                    value: serde_json::json!([24.0, []]),
+                },
+                uw_atlas::Entry {
+                    index: 1,
+                    name: None,
+                    id: None,
+                    dup: None,
+                    line: Some(2),
+                    value: serde_json::json!([1.0, []]),
+                },
+            ],
+        },
+    );
+    atlas.tables.insert(
+        "mission_templates".into(),
+        uw_atlas::Table {
+            module: "module_mission_templates".into(),
+            var: "mission_templates".into(),
+            id_file: Some("ID_mission_templates".into()),
+            id_prefix: Some("mt_".into()),
+            ref_tag: Some("mt".into()),
+            entries: vec![uw_atlas::Entry {
+                index: 0,
+                name: Some("town_default".into()),
+                id: Some("mt_town_default".into()),
+                dup: None,
+                line: Some(1),
+                value: serde_json::json!(["town_default", 0, -1, "Default", [], [[0.0, 0.0, 0.0, [], []], [1.0, 0.0, 0.0, [], []]]]),
+            }],
+        },
+    );
+
+    let src = "\
+var flag = 0
+override simple_trigger[0] when flag == 1 {
+    flag = 2
+}
+override simple_trigger[1] when false
+override trigger[0] when false
+override mission_template.town_default[0] {
+    if flag == 1 {
+        flag = 3
+    } else {
+        native()
+    }
+}
+override mission_template.town_default[1] when false
+";
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let parsed = uw_core::parse("m", "features/m.uw", src).expect("parses");
+    let lowered = uw_core::lower::lower(&[parsed], &atlas, &data).expect("lowers");
+    assert_eq!(lowered.native_edits.len(), 5, "{:?}", lowered.native_edits);
+    assert!(
+        lowered.native_edits.iter().any(|e| matches!(
+            (&e.at, &e.change),
+            (uw_core::EditAt::Indexed { table, index: 0 }, uw_core::EditChange::Conditional { path, .. })
+                if table == "simple_triggers" && path == &[1]
+        )),
+        "{:?}",
+        lowered.native_edits
+    );
+    assert!(
+        lowered.native_edits.iter().any(|e| matches!(
+            (&e.at, &e.change),
+            (uw_core::EditAt::Entry { table, name }, uw_core::EditChange::Conditional { path, .. })
+                if table == "mission_templates" && name == "town_default" && path == &[5, 0, 4]
+        )),
+        "{:?}",
+        lowered.native_edits
+    );
+}
+
+#[test]
+fn multi_channel_hooks_support_tuple_returns_for_color_notes_and_registers() {
+    // game_get_item_extra_text -> (text, color): result_string + raw RGB set_trigger_result (NOT divided by 1000!)
+    let lowered = lower_ok(&[(
+        "m",
+        "override script.game_get_item_extra_text(item, idx, modifier) -> (text, color) {\n\
+           if idx == 0 {\n\
+             return (\"+5 morale\", #4444FF)\n\
+           } else {\n\
+             return (\"\", 0)\n\
+           }\n\
+         }\n",
+    )]);
+    let ops = replaced(&lowered, "game_get_item_extra_text");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 2..], ["set_result_string", "set_trigger_result"], "{n:?}");
+    let fn_ops = &lowered.scripts.iter().find(|(s, _)| s == "uw_m_override__game_get_item_extra_text").unwrap().1;
+    assert!(
+        fn_ops.iter().any(|op| op.args.contains(&Arg::Int(0x4444FF))),
+        "raw RGB 0x4444FF must not be scaled or divided: {fn_ops:?}"
+    );
+    assert!(
+        !ops.iter().any(|op| op.name == "store_div" || op.name == "val_div"),
+        "color channel must not be divided by 1000: {ops:?}"
+    );
+
+    // game_get_troop_note -> (text, bool): s0 + whole 0/1 trigger_result
+    let lowered = lower_ok(&[(
+        "m",
+        "override script.game_get_troop_note(t, idx) -> (text, bool) {\n\
+           if idx == 0 {\n\
+             return (\"Trusted ally\", t.is_hero)\n\
+           } else {\n\
+             return (\"\", false)\n\
+           }\n\
+         }\n",
+    )]);
+    let ops = replaced(&lowered, "game_get_troop_note");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 3..], ["str_store_string_reg", "store_div", "set_trigger_result"], "{n:?}");
+
+    // game_get_multiplayer_game_type_enum -> (number, number): whole reg0 + reg1 (with or without parens)
+    for src in [
+        "override script.game_get_multiplayer_game_type_enum() -> (number, number) {\n  return (0, 7)\n}\n",
+        "override script.game_get_multiplayer_game_type_enum -> (number, number) {\n  return (0, 7)\n}\n",
+    ] {
+        let lowered = lower_ok(&[("m", src)]);
+        let ops = replaced(&lowered, "game_get_multiplayer_game_type_enum");
+        assert!(ops.iter().any(|op| op.name == "store_div" && op.args.first() == Some(&Arg::Reg(0))), "{ops:?}");
+        assert!(ops.iter().any(|op| op.name == "store_div" && op.args.first() == Some(&Arg::Reg(1))), "{ops:?}");
+    }
+
+    // Empty body without `when false` emits a warning (K2/W1).
+    let lowered = lower_ok(&[("m", "override script.give_center_to_lord {\n}\n")]);
+    assert!(
+        lowered.warnings.iter().any(|w| w.message.contains("when false")),
+        "empty script override should warn to use `when false`: {:?}",
+        lowered.warnings
+    );
 }

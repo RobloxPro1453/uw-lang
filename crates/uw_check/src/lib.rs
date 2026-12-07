@@ -118,6 +118,9 @@ pub enum Action {
     LineOps { state: String, n: usize, how: String },
     /// The text field at `path` of that dialog line set.
     LineText { state: String, n: usize, text: String },
+    /// The operation block at `path` of the `index`-th entry of an unnamed table (`triggers`,
+    /// `simple_triggers`) replaced (`how` = `"replace"`), prepended (`"prepend"`) or appended (`"append"`).
+    IndexOps { index: usize, how: String },
     /// New dialog lines (`dialog <troop> <name> { … }`, T-102): whole records of the
     /// `module_dialogs.py` `dialogs` list, put in front of Native's lines for `state` so the mod's
     /// line is the first one scanned there.
@@ -1078,36 +1081,57 @@ impl Ctx<'_> {
         fields: &[FieldValue],
         span: Span,
     ) -> Option<String> {
+        let pairs: Vec<(String, String, Span, Span)> =
+            fields.iter().map(|f| (f.name.text.clone(), f.value.clone(), f.name.span, f.span)).collect();
+        self.record_apply_fields(kind, schema, copied, Some(id), &pairs, span)
+    }
+
+    fn record_apply_fields(
+        &mut self,
+        kind: &str,
+        schema: &Schema,
+        copied: &Entry,
+        new_id: Option<&str>,
+        fields: &[(String, String, Span, Span)],
+        span: Span,
+    ) -> Option<String> {
         // The copied record as record text (kit-meta/records layout), one `  <field> <value>` line
         // each: the same text `uw new --from native` writes, and it reads back exactly as the atlas
         // holds it (typed fields decode and encode through the schema).
         let text = records::print_with_blocks(self.atlas, schema, copied, &[], &mut |_| String::new());
         let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-        // The first line names the record that was copied (`troop swadian_crossbowman {`).
-        if let Some(first) = lines.first_mut() {
-            *first = format!("{} {id} {{", schema.kind);
-        }
-        // The record's own id field names it too (`  id swadian_crossbowman`): the copy is `id`.
-        let Some(named) = lines.iter_mut().find(|line| printed_field(line) == Some("id")) else {
-            self.error(diag(
-                E0218_TROOP_FIELD,
-                format!("a copied {kind} needs the `id` field of its schema to take the new id"),
-                span,
-                Some(format!("kit-meta/records/{}.toml names the record id with `id`", schema.table)),
-            ));
-            return None;
-        };
-        *named = format!("  id {id}");
-        let mut read: Option<Json> = None;
-        for field in fields {
-            let name = field.name.text.as_str();
-            if name == "id" {
+        if let Some(id) = new_id {
+            // The first line names the record that was copied (`troop swadian_crossbowman {`).
+            if let Some(first) = lines.first_mut() {
+                *first = format!("{} {id} {{", schema.kind);
+            }
+            // The record's own id field names it too (`  id swadian_crossbowman`): the copy is `id`.
+            let Some(named) = lines.iter_mut().find(|line| printed_field(line) == Some("id")) else {
                 self.error(diag(
-                    E0208_BAD_ID,
-                    format!("the id of the new {kind} comes from `{kind} {id} like …`, not from a field"),
-                    field.name.span,
-                    Some(format!("remove this line; the copy is `{id}`")),
+                    E0218_TROOP_FIELD,
+                    format!("a copied {kind} needs the `id` field of its schema to take the new id"),
+                    span,
+                    Some(format!("kit-meta/records/{}.toml names the record id with `id`", schema.table)),
                 ));
+                return None;
+            };
+            *named = format!("  id {id}");
+        }
+        let mut read: Option<Json> = None;
+        for (name, value, name_span, field_span) in fields {
+            let name = name.as_str();
+            if name == "id" {
+                let (msg, help) = match new_id {
+                    Some(id) => (
+                        format!("the id of the new {kind} comes from `{kind} {id} like …`, not from a field"),
+                        format!("remove this line; the copy is `{id}`"),
+                    ),
+                    None => (
+                        format!("the id of an overridden {kind} cannot be changed: references to it would break"),
+                        "remove this line; an `override` keeps the Native record's id".into(),
+                    ),
+                };
+                self.error(diag(E0208_BAD_ID, msg, *name_span, Some(help)));
                 return None;
             }
             if schema.fields.iter().any(|whole| whole.name == name) {
@@ -1115,31 +1139,31 @@ impl Ctx<'_> {
                     self.error(diag(
                         E0218_TROOP_FIELD,
                         format!("`{}` has no `{name}` field to change", copied.name.as_deref().unwrap_or("this record")),
-                        field.name.span,
+                        *name_span,
                         None,
                     ));
                     return None;
                 };
-                *line = format!("  {name} {}", field.value);
+                *line = format!("  {name} {value}");
             } else if let Some(whole) = schema.fields.iter().find(|whole| whole.parts.iter().any(|part| part.name == name)) {
                 // A part of a packed field: `agility 18` is a part of `attributes {…}`.
                 let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(whole.name.as_str())) else {
                     self.error(diag(
                         E0218_TROOP_FIELD,
                         format!("`{}` has no `{}` field to change", copied.name.as_deref().unwrap_or("this record"), whole.name),
-                        field.name.span,
+                        *name_span,
                         None,
                     ));
                     return None;
                 };
-                match set_part(line, name, &field.value) {
+                match set_part(line, name, value) {
                     Some(rewritten) => *line = rewritten,
                     None => {
                         self.error(diag(
                             E0218_TROOP_FIELD,
                             format!("`{}` of this {kind} is not written as a named field set", whole.name),
-                            field.name.span,
-                            Some(format!("write the whole field instead: `{} {}`", whole.name, field.value)),
+                            *name_span,
+                            Some(format!("write the whole field instead: `{} {value}`", whole.name)),
                         ));
                         return None;
                     }
@@ -1154,7 +1178,7 @@ impl Ctx<'_> {
                 self.error(diag(
                     E0218_TROOP_FIELD,
                     format!("'{name}' is not a field of a {kind}"),
-                    field.name.span,
+                    *name_span,
                     help.or_else(|| Some(format!("`uw new --from native` writes every {kind} field of the kit"))),
                 ));
                 return None;
@@ -1163,12 +1187,12 @@ impl Ctx<'_> {
             // reported on the line that wrote it.
             let text = record_text(&lines);
             match self.record_value(kind, schema, &text) {
-                Ok(value) if same_shape(&copied.value, &value) => read = Some(value),
+                Ok(value_json) if same_shape(&copied.value, &value_json) => read = Some(value_json),
                 Ok(_) => {
                     self.error(diag(
                         E0218_TROOP_FIELD,
-                        format!("`{name} {}` is not a value `{name}` takes", field.value),
-                        field.span,
+                        format!("`{name} {value}` is not a value `{name}` takes"),
+                        *field_span,
                         Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
                     ));
                     return None;
@@ -1176,8 +1200,8 @@ impl Ctx<'_> {
                 Err(problem) => {
                     self.error(diag(
                         E0218_TROOP_FIELD,
-                        format!("`{name} {}` is not a value a {kind} field takes: {problem}", field.value),
-                        field.span,
+                        format!("`{name} {value}` is not a value a {kind} field takes: {problem}"),
+                        *field_span,
                         Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
                     ));
                     return None;
@@ -2205,6 +2229,178 @@ fn atlas_with_new_records<'a>(atlas: &'a Atlas, sources: &[Source], schemas: &[S
         view.add_game_name(id, &reference);
     }
     Cow::Owned(view)
+}
+
+/// Applies an in-place core-language record override (`override <kind>.<name> { <body> }`) directly
+/// against the resolved atlas entry (`table_name`, `entry_ref`, where `entry_ref` is `name` or `name#n`),
+/// without going through legacy `uw_syntax` (so `#n` occurrences, `//` comments, tables without `ref_tag`
+/// like `info_pages`/`postfx_params`/`skins`, and tables whose first field is `field_1` like `sounds`/`strings`
+/// all work uniformly).
+pub fn patch_record_entry(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    table_name: &str,
+    entry_ref: &str,
+    kind: &str,
+    body: &str,
+    origin: &str,
+) -> Result<Patch, String> {
+    let Some(table) = atlas.tables.get(table_name) else {
+        return Err(format!("{origin}: the atlas has no table '{table_name}'"));
+    };
+    let Some(schema) = schemas.iter().find(|s| s.table == table_name) else {
+        return Err(format!("{origin}: no record schema loaded for table '{table_name}' (kit-meta/records/{table_name}.toml)"));
+    };
+    let (base, occ) = match entry_ref.split_once('#') {
+        Some((b, n)) => (
+            b,
+            Some(n.parse::<usize>().map_err(|_| format!("{origin}: bad occurrence in '{entry_ref}'"))?),
+        ),
+        None => (entry_ref, None),
+    };
+    fn entry_label(e: &Entry) -> Option<&str> {
+        e.name.as_deref().or_else(|| {
+            e.value
+                .as_array()
+                .or_else(|| e.value.get("list").and_then(Json::as_array))
+                .and_then(|a| a.first())
+                .and_then(Json::as_str)
+        })
+    }
+    let hits: Vec<&Entry> = table
+        .entries
+        .iter()
+        .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
+        .collect();
+    let copied = match occ {
+        Some(n) if n >= 1 => hits.get(n - 1).copied(),
+        Some(_) => None,
+        None if hits.len() == 1 => Some(hits[0]),
+        None => None,
+    }
+    .ok_or_else(|| format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}'"))?;
+
+    let fields = parse_record_fields(body).map_err(|e| format!("{origin}: {e}"))?;
+    let file = SourceFile::new(origin.to_owned(), body.to_owned());
+    let empty_fns = BTreeMap::new();
+    let empty_sources: [Source; 0] = [];
+    let empty_saves: [SaveDef; 0] = [];
+    let empty_areas: [AreaDef; 0] = [];
+    let mut ctx = Ctx {
+        atlas,
+        errors: Vec::new(),
+        file: 0,
+        source: &file,
+        temp: 0,
+        native: false,
+        fns: &empty_fns,
+        sources: &empty_sources,
+        stack: Vec::new(),
+        rename: 0,
+        temps: Vec::new(),
+        saves: &empty_saves,
+        areas: &empty_areas,
+    };
+    let span = Span { start: 0, end: body.len() };
+    let value = ctx.record_apply_fields(kind, schema, copied, None, &fields, span);
+    if !ctx.errors.is_empty() {
+        return Err(ctx.errors.iter().map(|e| e.diag.render(&file)).collect::<Vec<_>>().join("\n"));
+    }
+    let Some(value) = value else {
+        return Err(format!("{origin}: `override {kind}.{entry_ref}` made no record"));
+    };
+    Ok(Patch {
+        module: table.module.clone(),
+        var: table.var.clone(),
+        entry: entry_ref.to_owned(),
+        path: Vec::new(),
+        action: Action::ReplaceRecord { value },
+        ops: Vec::new(),
+        origin: origin.to_owned(),
+    })
+}
+
+/// Parses `<field> <value>` lines inside a core `override <kind>.<name> { … }` body.
+/// Handles `//` comments, quoted strings, and nested `{}`, `()`, `[]` values without colliding with legacy
+/// `uw_syntax` keywords (`faction`, `item`, `text`, `option`, `on`).
+fn parse_record_fields(body: &str) -> Result<Vec<(String, String, Span, Span)>, String> {
+    let mut out = Vec::new();
+    let bytes = body.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+    let mut start = 0;
+    let mut in_str = false;
+    let mut escape = false;
+    let mut depth = 0usize;
+    let mut segments: Vec<(usize, usize)> = Vec::new();
+    while i < len {
+        let b = bytes[i];
+        if in_str {
+            if escape {
+                escape = false;
+            } else if b == b'\\' {
+                escape = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+            if depth == 0 {
+                segments.push((start, i));
+                while i < len && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                if i < len {
+                    i += 1;
+                }
+                start = i;
+                continue;
+            }
+            while i < len && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'{' | b'(' | b'[' => depth += 1,
+            b'}' | b')' | b']' => depth = depth.saturating_sub(1),
+            b'\n' | b';' if depth == 0 => {
+                segments.push((start, i));
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if start < len {
+        segments.push((start, len));
+    }
+    for (seg_start, seg_end) in segments {
+        let raw = &body[seg_start..seg_end];
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lead = raw.len() - raw.trim_start().len();
+        let field_start = seg_start + lead;
+        let field_end = field_start + trimmed.len();
+        let name_len = trimmed.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
+        if name_len == 0 {
+            return Err(format!("expected a field name in record override, found `{trimmed}`"));
+        }
+        let name = trimmed[..name_len].to_owned();
+        let value = trimmed[name_len..].trim().to_owned();
+        if value.is_empty() {
+            return Err(format!("field `{name}` has no value"));
+        }
+        let name_span = Span { start: field_start, end: field_start + name_len };
+        let field_span = Span { start: field_start, end: field_end };
+        out.push((name, value, name_span, field_span));
+    }
+    Ok(out)
 }
 
 /// Checks every source; on success the patches in source order.

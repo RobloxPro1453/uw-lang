@@ -141,6 +141,23 @@ pub(super) fn bare_return(body: &Block) -> Option<Span> {
     })
 }
 
+/// True when every control-flow path through `body` returns a value (`return <expr>`).
+pub(super) fn block_always_returns_value(body: &Block) -> bool {
+    for stmt in body {
+        match stmt {
+            Stmt::Return { value: Some(_), .. } => return true,
+            Stmt::Return { value: None, .. } => return false,
+            Stmt::If { then, otherwise: Some(else_branch), .. } => {
+                if block_always_returns_value(then) && block_always_returns_value(else_branch) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 pub(super) fn block_has_return(body: &Block) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::Return { .. } => true,
@@ -168,20 +185,6 @@ pub(super) fn block_returns_value(body: &Block) -> bool {
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns_value(body),
         _ => false,
     })
-}
-
-/// True when `body` cannot reach its end: a `return <value>`, or an `if`/`else` whose two arms cannot. What
-/// follows a statement that cannot fall through is unreachable and does not change the answer.
-pub(super) fn all_paths_return(body: &Block) -> bool {
-    body.iter().any(stmt_returns)
-}
-
-fn stmt_returns(stmt: &Stmt) -> bool {
-    match stmt {
-        Stmt::Return { value: Some(_), .. } => true,
-        Stmt::If { then, otherwise: Some(otherwise), .. } => all_paths_return(then) && all_paths_return(otherwise),
-        _ => false,
-    }
 }
 
 /// A function body that changes nothing (for `--debug`, which runs a `when` once more to print it): only

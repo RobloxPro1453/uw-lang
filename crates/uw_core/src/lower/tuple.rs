@@ -11,9 +11,14 @@
 //! - A tuple holds plain values: no tuple inside a tuple, no tuple in a list, and it is never one number.
 
 use super::kit::{self, MultiOp};
-use super::{Ctx, Local, Scaled, Var, POSITION_KIND};
+use super::{Ctx, Local, Scaled, Var, POSITION_KIND, TEXT_KIND};
 use crate::ast::{AssignOp, Block, Call, Expr, Ident, Span, Stmt};
 use crate::{Arg, Error};
+
+/// Color kind inside a tuple (`-> (text, color)` for `game_get_item_extra_text`).
+pub(super) const COLOR_KIND: &str = "color";
+/// Bool kind inside a tuple (`-> (text, bool)` for note hooks with 0/1 visibility).
+pub(super) const BOOL_KIND: &str = "bool";
 
 /// The kind a tuple local carries (`let t = f()`): not a kind of object, only a marker; its values are the
 /// locals `t.0`, `t.1`, … (a name no source text can spell, so they never clash with the modder's).
@@ -46,17 +51,29 @@ impl Ctx<'_> {
             for kind in written {
                 if kind.text == "number" {
                     kinds.push(None);
+                } else if kind.text == "bool" {
+                    kinds.push(Some(BOOL_KIND.to_owned()));
+                } else if kind.text == "text" {
+                    kinds.push(Some(TEXT_KIND.to_owned()));
+                } else if kind.text == "color" {
+                    kinds.push(Some(COLOR_KIND.to_owned()));
                 } else if self.is_kind(&kind.text) {
                     kinds.push(Some(kind.text.clone()));
                 } else {
                     return Err((
                         kind.span,
                         format!(
-                            "'{}' is not a kind a tuple can hold\nwrite `number` or a kind of object (agent, troop, party, …)",
+                            "'{}' is not a kind a tuple can hold\nwrite `number`, `bool`, `text`, `color` or a kind of object (agent, troop, party, …)",
                             kind.text
                         ),
                     ));
                 }
+            }
+            if kinds.iter().filter(|k| k.as_deref() == Some(TEXT_KIND)).count() > 1 {
+                return Err((
+                    written.first().map(|k| k.span).unwrap_or_default(),
+                    format!("function '{name}' returns more than one `text` in a tuple; only one text element is supported"),
+                ));
             }
             Some(kinds)
         };
@@ -279,6 +296,13 @@ impl Ctx<'_> {
                     self.emit_user_call(&parts, &script, arity, call)?;
                     let mut out = Vec::with_capacity(kinds.len());
                     for (index, kind) in kinds.into_iter().enumerate() {
+                        if kind.as_deref() == Some(TEXT_KIND) {
+                            let dest = self.str_reg(call.span)?;
+                            let src = Arg::Name(self.text_param_reg(0));
+                            self.emit("str_store_string_reg", vec![dest.clone(), src], call.span)?;
+                            out.push((dest, kind));
+                            continue;
+                        }
                         let holder = self.temp();
                         let reg = self.data.registers.numeric.uw_pool[index] as u8;
                         self.emit("assign", vec![holder.clone(), Arg::Reg(reg)], call.span)?;
@@ -499,6 +523,13 @@ impl Ctx<'_> {
             self.declare_local(name, &reg, kind);
             return Ok(());
         }
+        if kind.as_deref() == Some(TEXT_KIND) {
+            let Arg::Name(reg) = holder else {
+                return Err(self.error(span, "a text is held in a string register"));
+            };
+            self.bind_text(name, &reg);
+            return Ok(());
+        }
         let local = self.new_native(name, self.locals.len().saturating_sub(1));
         self.emit("assign", vec![Arg::Local(local.clone()), holder], span)?;
         self.declare_local(name, &local, kind);
@@ -536,6 +567,48 @@ impl Ctx<'_> {
             }
         }
         if let Expr::Tuple { items, .. } = value {
+            // Mixed tuples with a `text` element (e.g. `-> (text, color)` or `-> (text, bool)` for engine hooks):
+            // lower each element according to its declared kind so text goes to the text return register and
+            // numbers/colors go to `uw_pool`.
+            if kinds.iter().any(|k| k.as_deref() == Some(TEXT_KIND)) {
+                let mut numeric_holders: Vec<(usize, Arg)> = Vec::new();
+                for (index, (item, kind)) in items.iter().zip(&kinds).enumerate() {
+                    if kind.as_deref() == Some(TEXT_KIND) {
+                        let dest = Arg::Name(self.text_param_reg(0));
+                        let val = self.expr(item)?;
+                        match val {
+                            Arg::Text(t) => {
+                                self.emit("str_store_string", vec![dest, Arg::Text(t)], item.span())?;
+                            }
+                            Arg::Name(reg) if super::is_str_reg(&reg) => {
+                                self.emit("str_store_string_reg", vec![dest, Arg::Name(reg)], item.span())?;
+                            }
+                            _ => {
+                                return Err(self.error(
+                                    item.span(),
+                                    "this tuple position expects a text: write `\"…\"` or a text variable",
+                                ));
+                            }
+                        }
+                        continue;
+                    }
+                    let val = if kind.as_deref() == Some(BOOL_KIND) && !matches!(item, Expr::Bool { .. }) {
+                        self.cond_value(item)?
+                    } else if kind.is_some() && !matches!(kind.as_deref(), Some(COLOR_KIND) | Some(BOOL_KIND)) {
+                        self.expr(item)?
+                    } else {
+                        self.lang_value(item)?
+                    };
+                    let holder = self.temp();
+                    self.emit("assign", vec![holder.clone(), val], item.span())?;
+                    numeric_holders.push((index, holder));
+                }
+                for (index, holder) in numeric_holders {
+                    let reg = self.data.registers.numeric.uw_pool[index] as u8;
+                    self.emit("assign", vec![Arg::Reg(reg), holder], span)?;
+                }
+                return Ok(());
+            }
             for (index, (item, kind)) in items.iter().zip(&kinds).enumerate() {
                 if let (Some(found), None) = (self.expr_kind(item), kind) {
                     return Err(self.error(
@@ -560,6 +633,11 @@ impl Ctx<'_> {
                     span,
                     "a function cannot give a position in a tuple yet\ngive its numbers instead: `return (p.x, p.y)`",
                 ));
+            }
+            if kind.as_deref() == Some(TEXT_KIND) {
+                let dest = Arg::Name(self.text_param_reg(0));
+                self.emit("str_store_string_reg", vec![dest, holder], span)?;
+                continue;
             }
             let reg = self.data.registers.numeric.uw_pool[index] as u8;
             self.emit("assign", vec![Arg::Reg(reg), holder], span)?;

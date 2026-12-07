@@ -719,12 +719,31 @@ pub fn signature_params(signature: &str, op: &str) -> Vec<String> {
         Some(end) => start + 1 + end,
         None => return Vec::new(),
     };
-    signature[start + 1..end]
-        .split(',')
-        .map(clean_param)
-        .filter(|param| !param.is_empty())
-        .skip_while(|param| param.eq_ignore_ascii_case(&op))
-        .collect()
+    let mut raw = signature[start + 1..end].split(',').map(str::trim).filter(|s| !s.is_empty());
+    let mut params = Vec::new();
+    if let Some(first) = raw.next() {
+        let is_op_token = !first.starts_with('<') && !first.starts_with('[');
+        if is_op_token {
+            // TaleWorlds copy-pasted the `_get_` comment onto a few `_set_` ops (e.g. player_set_team_no):
+            // do not invent parameters from a contradictory getter comment.
+            let first_lc = first.to_ascii_lowercase();
+            if op.contains("_set_") && first_lc.contains("_get_") {
+                return Vec::new();
+            }
+        } else {
+            let cleaned = clean_param(first);
+            if !cleaned.is_empty() && !cleaned.eq_ignore_ascii_case(&op) {
+                params.push(cleaned);
+            }
+        }
+        for item in raw {
+            let cleaned = clean_param(item);
+            if !cleaned.is_empty() {
+                params.push(cleaned);
+            }
+        }
+    }
+    params
 }
 
 fn clean_param(param: &str) -> String {

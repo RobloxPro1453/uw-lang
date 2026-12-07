@@ -235,6 +235,19 @@ impl<'a> Lexer<'a> {
         while self.peek().is_some_and(is_ident) {
             self.advance();
         }
+        // Duplicate kit entries are named `name#n` (1-based occurrence, e.g. `item.tutorial_spear#2`):
+        // attach `#<digits>` only when `#` touches the identifier and only digits follow, so `#3FA34D`
+        // stays a color token.
+        if let Some(after_hash) = self.rest().strip_prefix('#') {
+            let digits = after_hash.bytes().take_while(|b| b.is_ascii_digit()).count();
+            let next = after_hash[digits..].chars().next();
+            if digits > 0 && !next.is_some_and(is_ident) {
+                self.advance();
+                for _ in 0..digits {
+                    self.advance();
+                }
+            }
+        }
         self.text[start..self.pos].to_string()
     }
 

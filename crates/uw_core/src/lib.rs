@@ -154,10 +154,6 @@ pub struct NativeEdit {
     pub change: EditChange,
     /// `features/x.uw:12`.
     pub origin: String,
-    /// The edit depends on the Native entry's current content, so `native.lock` must cover it (a `when` split
-    /// keeps Native's block in its `else_try` branch). `EditChange::Record` and a menu's replaced enter block
-    /// are locked by their kind; this marks the conditional ones.
-    pub locks_native: bool,
 }
 
 /// The Native entry an [`NativeEdit`] changes.
@@ -168,14 +164,22 @@ pub enum EditAt {
     Entry { table: String, name: String },
     /// The `n`-th (from 0) Native line of dialog state `state`, in the kit's order (K8 `dialog.<state>[n]`).
     Line { state: String, n: usize },
+    /// The `index`-th (from 0) entry of an unnamed table (`triggers`, `simple_triggers`) in list order.
+    Indexed { table: String, index: usize },
 }
 
-/// What an [`NativeEdit`] does. `path` is the field index from the entry down (a menu's enter block is `[4]`, the
-/// consequence of its 3rd option `[5, 2, 3]`, a dialog line's condition `[2]`).
+/// What an [`NativeEdit`] does. `path` is the field index from the entry down (a script's body is `[1]`, a menu's
+/// enter block is `[4]`, the consequence of its 3rd option `[5, 2, 3]`, a dialog line's condition `[2]`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditChange {
     /// The operation block at `path` replaced, or `ops` put in front of / after it (`native()` wrap).
     Ops { path: Vec<usize>, how: BlockEdit, ops: Vec<Op> },
+    /// `override … when c { … }`: runs `body` when `cond` holds, else Native's own block at `path`
+    /// (`try_begin, <cond>, try_begin, <body>, try_end, else_try, <Native>, try_end`). Applied before wraps
+    /// (`Prepend`/`Append`) and listeners so wraps run around both branches; locked by `native.lock`. When
+    /// `keep_reg0` is true (the condition calls a UW function, which writes `reg0`), `reg0` is saved
+    /// before `try_begin` and restored before both `body` and Native's block.
+    Conditional { path: Vec<usize>, cond: Vec<Op>, body: Vec<Op>, keep_reg0: bool },
     /// The text field at `path` set.
     Text { path: Vec<usize>, text: String },
     /// A whole record replaced in place: `body` is the record layout as written (kit-meta/records), checked and

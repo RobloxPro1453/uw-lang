@@ -125,13 +125,8 @@ fn a_core_error_about_a_trapped_operation_carries_the_kit_trap() {
     let err = String::from_utf8(text.stderr).expect("utf-8 stderr");
     assert!(err.contains("= note: kit trap (tuzak-1 #2) about `set_relation`"), "{err}");
 
-    let json = Command::new(env!("CARGO_BIN_EXE_uw"))
-        .arg("check")
-        .arg(&dir)
-        .args(["--json", "--atlas", FIXTURE])
-        .output()
-        .expect("uw runs");
-    let out = String::from_utf8(json.stdout).expect("utf-8 stdout");
+    let (ok, out, _) = check(&dir);
+    assert!(!ok);
     let first: serde_json::Value = serde_json::from_str(out.lines().next().expect("an error")).expect("JSON");
     assert!(first["help"].as_str().unwrap_or("").contains("kit trap (tuzak-1 #2) about `set_relation`"), "{first}");
 

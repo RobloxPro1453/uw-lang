@@ -14,7 +14,16 @@ UW plays the role of a high-level language on top of it:
 
 ## 2. Project structure
 
-A UW project is a plain folder:
+Start a new UW mod with one command:
+
+```
+uw create my_mod
+cd my_mod
+uw check
+uw build
+```
+
+`uw create my_mod` creates a plain core-language folder (`main.uw` + `features/`):
 
 ```
 my_mod/
@@ -24,6 +33,8 @@ my_mod/
     stamina.uw       one feature per file, each with its own namespace
     sprint.uw
 ```
+
+(To export all Native table records as editable text instead, use `uw new <dir> --from native` — that creates a `uw.lock` whole-table project, separate from a core `main.uw` mod.)
 
 Build and install:
 
@@ -50,6 +61,84 @@ var agent.stamina = 100 in 0..MAX_STAMINA
 - `let x = 10` is a temporary that lives only in its `{ ... }` block.
 - Literals: decimals (`0.5`), percentages (`150%`), colors (`#3FA34D`), durations (`2 seconds`, `6 hours`, `3 days`) and rates (`15 per second`).
 - `+ - * /` and `+= -= *= /=` keep the engine's fixed-point scale automatically (`2 * 3` is `6`, `6 / 2` is `3`).
+
+### 3.1b Persistent lists (`list[N]`)
+
+Persistent lists live in the save game with a fixed capacity (`1..4096`) locked in `slots.lock`. Elements start at `0` (or `""` for text lists). Out-of-bounds variable indices read `0` / `""` and ignore writes; out-of-bounds constant indices are a compile error.
+
+```uw
+var prices: list[4]
+var squad: list[3] of troop
+var notes: list[3] of text
+var party.cargo: list[4]
+
+fn total_prices(xs: list) -> number {
+    let s = 0
+    for x in xs {
+        s += x
+    }
+    return s
+}
+
+fn demo_lists(p: party) -> number {
+    prices[0] = 120
+    prices[1] = 85
+    squad[0] = troop.player
+    notes[0] = "Grain shipment"
+    notes[0] += " (Praven)"
+    p.cargo[0] = 15
+    let leader = squad[0]
+    display.message("{notes[0]}: {leader.name}")
+    return total_prices(prices) + prices.length + p.cargo[0]
+}
+```
+
+- Feature lists (`var prices: list[4]`) are stored on the compiler's hidden troop `trp_uwstore` so they never collide with Native's slots.
+- Object lists (`var party.cargo: list[4]`, `var troop.crew: list[3] of agent`) give every object of that kind its own persistent list.
+- Function parameters accept any length of a feature list: `fn f(xs: list)` or `fn g(l: list of agent)`.
+- Save safety: a list's slot range is locked in `slots.lock`. Growing a list into another field's slot is refused; give a larger list a new name.
+
+### 3.1c Classes (`class`)
+
+A `class` defines a fixed-capacity pool of persistent objects (`max 1..4096`) stored in save-game columns in `slots.lock`. Fields can be numbers (with defaults), engine objects or other classes, `text`, `pos`, or fixed `list[N]`.
+
+```uw
+class Caravan max 8 {
+    owner: troop
+    origin: party
+    gold = 250
+    label: text
+    home: pos
+    stock: list[4]
+
+    fn profit(self, amount: number = 50) {
+        self.gold += amount
+    }
+
+    fn is_rich(self) -> bool {
+        return self.gold >= 500
+    }
+}
+
+fn manage_caravans() -> number {
+    let c = Caravan(owner = troop.player, origin = party.main_party, label = "Salt Run", home = (10, 20))
+    if c != none {
+        c.profit(amount = 100)
+        c.stock[0] = 12
+    }
+    for k in Caravan where k.is_rich() {
+        k.free()
+    }
+    return count k in Caravan
+}
+```
+
+- Calling `Caravan(...)` claims the first free row or returns `none` (`-1`) if all `max` rows are in use; always check `if c != none`.
+- Methods declare `self` as their first parameter and are called as `c.profit(...)`.
+- `for k in Caravan` (with optional `where`) and aggregates (`count k in Caravan`, `sum k.gold for k in Caravan`) visit only live rows.
+- `k.free()` releases the row so future calls to `Caravan(...)` can reuse it.
+- A class is a type everywhere: `var main_caravan: Caravan`, `fn inspect(c: Caravan)`, `var fleet: list[4] of Caravan`.
+- A `pos` field keeps `x`, `y`, `z` and rotation around `z` (compiler warning `W1`).
 
 ### 3.2 Time and continuous blocks
 
@@ -109,6 +198,8 @@ fn stop_alarm() {
 ```
 
 - Seconds and minutes run on the scene clock; hours, days and weeks on the campaign clock.
+- `wait f(x)` runs another flow to its end and then goes on; `let x = wait f()` takes its answer. Only a flow (a function with `wait` in it) can be waited for; call any other function plainly.
+- A handle (`let h = start f()`) names that one run: once it has ended, `h.running` is false and `h.cancel()` does nothing, even if `f` was started again.
 - `wait` works inside `if`, `for` and `while`, with `break`, `continue` and `return` around it. A `for` with a `wait` goes over a range or a list, not over the engine's objects (`for a in agent`): those may be gone after the wait.
 - Numbers, bools and objects live on after a `wait`. Texts, positions, tuples and lists do not: keep them in a `var` or make them again.
 
@@ -275,6 +366,7 @@ If the kit changes, `uw build` stops before installing anything; after you have 
 
 | Command | Purpose |
 |---|---|
+| `uw create <mod name>` | Start a new core UW mod (`<mod name>/main.uw` + `features/`). |
 | `uw build [dir]` | Check the project, compile it with the kit in an isolated staging copy, print the cost report and install into Warband `Modules/` (`--no-install` skips installing; `--debug` makes every `when` of a menu option, dialog line or `on` event print its parts in game with `yes`/`NO`, e.g. `[uw features/camp.uw:5] option rest: gold >= 500 -> NO (400)`). Errors show `file:line:column`, the source line, a caret and `help:` suggestions. |
 | `uw check [dir]` | Fast error check without building (`--json` is used by the editor extension). |
 | `uw log [dir]` | Read Warband's `rgl_log.txt` after playing and show each script error at its `.uw` file and line (uses the `sourcemap.json` written by the last build). |

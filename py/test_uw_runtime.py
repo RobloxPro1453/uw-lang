@@ -222,6 +222,24 @@ class Dialogs(unittest.TestCase):
         self.assertRaises(uw.UwRuntimeError, uw.line_text, self.dialogs, "start", 2, 3, "x")
         self.assertRaises(uw.UwRuntimeError, uw.line_ops, self.dialogs, "nowhere", 0, 2, [], "replace")
 
+    def test_index_ops_edits_unnamed_triggers_without_mutating(self):
+        triggers = [(24.0, [(1, "a")]), (1.0, [(2, "b")])]
+        before = repr(triggers)
+        out = uw.index_ops(triggers, 0, 1, [(9,)], "prepend")
+        out = uw.index_ops(out, 1, 1, [], "replace")
+        self.assertEqual(out[0], (24.0, [(9,), (1, "a")]))
+        self.assertEqual(out[1], (1.0, []))
+        self.assertEqual(repr(triggers), before)
+        self.assertRaises(uw.UwRuntimeError, uw.index_ops, triggers, 2, 1, [], "replace")
+        self.assertRaises(uw.UwRuntimeError, uw.index_ops, triggers, -1, 1, [], "replace")
+
+    def test_find_line_and_find_option_return_exact_entries_for_fingerprinting(self):
+        self.assertEqual(uw.find_line(self.dialogs, "start", 1), self.dialogs[1])
+        self.assertRaises(uw.UwRuntimeError, uw.find_line, self.dialogs, "start", 9)
+        menus = [("camp", 0, "Old", "none", [], [("wait", [], "Wait", []), ("leave", [], "Leave", [])])]
+        self.assertEqual(uw.find_option(menus, "camp", "leave", key=KEY), ("leave", [], "Leave", []))
+        self.assertRaises(uw.UwRuntimeError, uw.find_option, menus, "camp", "missing", key=KEY)
+
 
 # Operation numbers from the kit's header_operations.py (set_trigger_result 2075, set_result_string 60,
 # assign 2133, str_store_string 2320).

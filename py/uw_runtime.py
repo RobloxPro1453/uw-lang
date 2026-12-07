@@ -231,6 +231,11 @@ def _line_index(lst, state, n):
     return hits[n]
 
 
+def find_line(lst, state, n):
+    """The `n`-th (from 0) dialog line of state `state`, for fingerprinting (`native.lock`)."""
+    return lst[_line_index(lst, state, n)]
+
+
 def line_ops(lst, state, n, path, ops, how):
     """The operation block at `path` of a dialog line replaced (`how` "replace") or `ops` put in front of
     ("prepend") / after ("append") it. Call it before lines are inserted for the same state (the build does):
@@ -247,6 +252,16 @@ def line_text(lst, state, n, path, text):
     return _with(lst, i, _set_in(entry, _path(path), lambda _old: text))
 
 
+def index_ops(lst, index, path, ops, how):
+    """The operation block at `path` of the `index`-th entry of an unnamed table (`triggers`,
+    `simple_triggers`) replaced (`how` "replace") or `ops` put in front of ("prepend") / after
+    ("append") it."""
+    if not 0 <= index < len(lst):
+        raise UwRuntimeError("index %d out of range (table has %d entries)" % (index, len(lst)))
+    entry = copy.deepcopy(lst[index])
+    return _with(lst, index, _set_in(entry, _path(path), lambda old: _block(old, ops, how)))
+
+
 # Menu text and options.
 # Menu layout module_game_menus.py:20-32: field 2 text, field 5 option list; an option is
 # (id, condition block, text, consequence block[, door text]). Option ids are written without the
@@ -255,6 +270,13 @@ def line_text(lst, state, n, path, text):
 def set_text(lst, ref, path, text, key=None):
     """The text field at `path` set to `text`."""
     return replace_field(lst, ref, path, text, key)
+
+
+def find_option(lst, ref, option_id, key=None):
+    """One option tuple of menu `ref` by its bare `option_id`, for fingerprinting (`native.lock`)."""
+    menu = lst[find(lst, ref, key)]
+    options = menu[5]
+    return options[_option_index(options, option_id)]
 
 
 def _option_index(options, option_id):

@@ -977,7 +977,9 @@ impl<'a> Parser<'a> {
             index = Some((milli / 1000, t.span));
         }
         let kind = target.parts.first().map(|p| p.text.as_str()).unwrap_or_default();
-        if !matches!(kind, "script" | "menu" | "dialog") {
+        let is_code_override = matches!(kind, "script" | "menu" | "dialog" | "trigger" | "simple_trigger")
+            || (matches!(kind, "mission_template" | "presentation") && index.is_some());
+        if !is_code_override {
             // a record: `override troop.x { <record layout> }`, as `new` writes it
             if !self.at(&Tok::LBrace) {
                 let at = self.peek().span;
@@ -1005,32 +1007,50 @@ impl<'a> Parser<'a> {
         let mut params = Vec::new();
         let mut param_kinds = Vec::new();
         let mut ret_kind = None;
+        let mut ret_tuple = Vec::new();
         if self.at(&Tok::LParen) || (self.at(&Tok::Minus) && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt))) {
             let sig = if self.at(&Tok::LParen) {
                 self.fn_signature()?
             } else {
-                // `override script.x -> number { … }`: no parameters written
+                // `override script.x -> number { … }` or `override script.x -> (number, number) { … }`: no parameters written
                 let here = self.peek().span;
                 self.bump();
                 self.bump();
-                let kind = self.ident("the type the hook gives back (number, …)")?;
-                (Vec::new(), Vec::new(), Vec::new(), Some(kind), Vec::new(), here)
+                if self.at(&Tok::LParen) {
+                    self.bump();
+                    let mut kinds = Vec::new();
+                    loop {
+                        kinds.push(self.ident("a kind in the tuple (text, color, number, …)")?);
+                        if self.at(&Tok::Comma) {
+                            self.bump();
+                        } else {
+                            break;
+                        }
+                    }
+                    let close = self.expect(Tok::RParen, "')' after the tuple's kinds")?;
+                    (Vec::new(), Vec::new(), Vec::new(), None, kinds, close.span)
+                } else {
+                    let kind = self.ident("the type the hook gives back (number, text, …)")?;
+                    (Vec::new(), Vec::new(), Vec::new(), Some(kind), Vec::new(), here)
+                }
             };
-            if sig.2.iter().any(Option::is_some) || !sig.4.is_empty() {
+            if sig.2.iter().any(Option::is_some) {
                 let span = sig.5;
-                self.error(span, "an override takes the Native script's parameters as they come: no defaults, no tuple");
+                self.error(span, "an override takes the Native script's parameters as they come: no defaults");
                 return Err(());
             }
-            if let (Some(kind_written), false) = (&sig.3, kind == "script") {
+            if (sig.3.is_some() || !sig.4.is_empty()) && kind != "script" {
+                let bad_span = sig.3.as_ref().map(|k| k.span).or_else(|| sig.4.first().map(|k| k.span)).unwrap_or(sig.5);
                 self.error(
-                    kind_written.span,
-                    "`-> kind` answers an engine hook (`override script.game_x(p) -> number { … }`): a menu or a dialog line gives back nothing",
+                    bad_span,
+                    "`-> kind` answers an engine hook (`override script.game_x(p) -> number { … }`): a menu, dialog line or trigger gives back nothing",
                 );
                 return Err(());
             }
             params = sig.0;
             param_kinds = sig.1;
             ret_kind = sig.3;
+            ret_tuple = sig.4;
             end = sig.5;
         }
         let mut text = None;
@@ -1064,7 +1084,7 @@ impl<'a> Parser<'a> {
             self.error(span, "an override needs a body `{ … }` (or `when false` to turn the entry off)");
             return Err(());
         }
-        let Some(kind) = ret_kind else {
+        if ret_kind.is_none() && ret_tuple.is_empty() {
             return Ok(vec![Item::Override {
                 target,
                 index,
@@ -1106,8 +1126,8 @@ impl<'a> Parser<'a> {
             params,
             param_kinds,
             param_defaults,
-            ret_kind: Some(kind),
-            ret_tuple: Vec::new(),
+            ret_kind,
+            ret_tuple,
             max: None,
             body: body.unwrap_or_default(),
             span,

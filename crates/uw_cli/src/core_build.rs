@@ -847,17 +847,133 @@ pub fn to_patches_with(
     // `override menu.x …` / `menu.x.option` / `dialog.state[n]` / `<kind>.<name> { … }` (ROADMAP E11): what is
     // replaced first, then the wraps, so a wrap lands on the block that is kept. They come before the lines and
     // options the build adds, so a dialog line's place counts Native's lines only.
+    let table_mod_var = |table: &str| -> Option<(String, String)> {
+        if let Some(t) = atlas.tables.get(table) {
+            return Some((t.module.clone(), t.var.clone()));
+        }
+        match table {
+            "scripts" => Some(("module_scripts".into(), "scripts".into())),
+            "menus" => Some(("module_game_menus".into(), "game_menus".into())),
+            "mission_templates" => Some(("module_mission_templates".into(), "mission_templates".into())),
+            "presentations" => Some(("module_presentations".into(), "presentations".into())),
+            "triggers" => Some(("module_triggers".into(), "triggers".into())),
+            "simple_triggers" => Some(("module_simple_triggers".into(), "simple_triggers".into())),
+            _ => None,
+        }
+    };
     let replaces = |edit: &&uw_core::NativeEdit| !matches!(edit.change, EditChange::Ops { how: BlockEdit::Prepend | BlockEdit::Append, .. });
     let ordered = lowered.native_edits.iter().filter(replaces).chain(lowered.native_edits.iter().filter(|e| !replaces(e)));
     for edit in ordered {
+        if let EditChange::Conditional { path, cond, body, keep_reg0 } = &edit.change {
+            let plain = |n: &str| uw_core::Op { name: n.into(), args: Vec::new(), neg: false, this_or_next: false };
+            let mut before = Vec::with_capacity(cond.len() + body.len() + 7);
+            let keep = keep_reg0.then(|| {
+                let tag = match &edit.at {
+                    EditAt::Entry { name, .. } => name.replace('#', "_"),
+                    EditAt::Line { state, n } => format!("{state}_{n}"),
+                    EditAt::Indexed { table, index } => format!("{table}_{index}"),
+                };
+                Arg::Local(format!(":_uw_cond_reg0_{tag}"))
+            });
+            if let Some(keep) = &keep {
+                before.push(uw_core::Op {
+                    name: "assign".into(),
+                    args: vec![keep.clone(), Arg::Reg(0)],
+                    neg: false,
+                    this_or_next: false,
+                });
+            }
+            before.push(plain("try_begin"));
+            before.extend(cond.iter().cloned());
+            if let Some(keep) = &keep {
+                before.push(uw_core::Op {
+                    name: "assign".into(),
+                    args: vec![Arg::Reg(0), keep.clone()],
+                    neg: false,
+                    this_or_next: false,
+                });
+            }
+            before.push(plain("try_begin"));
+            before.extend(body.iter().cloned());
+            before.push(plain("try_end"));
+            before.push(plain("else_try"));
+            if let Some(keep) = &keep {
+                before.push(uw_core::Op {
+                    name: "assign".into(),
+                    args: vec![Arg::Reg(0), keep.clone()],
+                    neg: false,
+                    this_or_next: false,
+                });
+            }
+            let (mut pre, mut post) = match &edit.at {
+                EditAt::Entry { table, name } => {
+                    let Some((module, var)) = table_mod_var(table) else {
+                        return Err(format!("{}: `override` cannot make Conditional at {table}.{name}", edit.origin));
+                    };
+                    (
+                        patch(&module, &var, name, path.clone(), Action::Prepend, ops(atlas, &before)),
+                        patch(&module, &var, name, path.clone(), Action::Append, ops(atlas, &[plain("try_end")])),
+                    )
+                }
+                EditAt::Line { state, n } => (
+                    patch(
+                        "module_dialogs",
+                        "dialogs",
+                        state,
+                        path.clone(),
+                        Action::LineOps { state: state.clone(), n: *n, how: "prepend".into() },
+                        ops(atlas, &before),
+                    ),
+                    patch(
+                        "module_dialogs",
+                        "dialogs",
+                        state,
+                        path.clone(),
+                        Action::LineOps { state: state.clone(), n: *n, how: "append".into() },
+                        ops(atlas, &[plain("try_end")]),
+                    ),
+                ),
+                EditAt::Indexed { table, index } => {
+                    let Some((module, var)) = table_mod_var(table) else {
+                        return Err(format!("{}: `override` cannot make Conditional at {table}[{index}]", edit.origin));
+                    };
+                    (
+                        patch(
+                            &module,
+                            &var,
+                            "",
+                            path.clone(),
+                            Action::IndexOps { index: *index, how: "prepend".into() },
+                            ops(atlas, &before),
+                        ),
+                        patch(
+                            &module,
+                            &var,
+                            "",
+                            path.clone(),
+                            Action::IndexOps { index: *index, how: "append".into() },
+                            ops(atlas, &[plain("try_end")]),
+                        ),
+                    )
+                }
+            };
+            pre.origin = edit.origin.clone();
+            post.origin = edit.origin.clone();
+            patches.push(pre);
+            patches.push(post);
+            continue;
+        }
         let mut made = match (&edit.at, &edit.change) {
-            (EditAt::Entry { table, name }, EditChange::Ops { path, how, ops: body }) if table == "menus" => {
+            (EditAt::Entry { table, name }, EditChange::Ops { path, how, ops: body }) => {
+                let Some((module, var)) = table_mod_var(table) else {
+                    return Err(format!("{}: `override` cannot edit ops of unknown table '{table}'", edit.origin));
+                };
                 let action = match how {
                     BlockEdit::Replace => Action::ReplaceBody,
                     BlockEdit::Prepend => Action::Prepend,
                     BlockEdit::Append => Action::Append,
                 };
-                patch("module_game_menus", "game_menus", name, path.clone(), action, ops(atlas, body))
+                patch(&module, &var, name, path.clone(), action, ops(atlas, body))
             }
             (EditAt::Entry { table, name }, EditChange::Text { path, text }) if table == "menus" => {
                 patch("module_game_menus", "game_menus", name, path.clone(), Action::ReplaceText(text.clone()), Vec::new())
@@ -875,19 +991,20 @@ pub fn to_patches_with(
                 let action = Action::LineText { state: state.clone(), n: *n, text: text.clone() };
                 patch("module_dialogs", "dialogs", state, path.clone(), action, Vec::new())
             }
-            (EditAt::Entry { name, .. }, EditChange::Record { kind, body }) => {
-                // the record layer copies the Native record with the written fields changed, as for `new`
-                let text = format!("override {kind} {name} {{{body}}}\n");
-                let file = uw_diag::SourceFile::new(edit.origin.clone(), text.clone());
-                let tree = uw_syntax::parse(&text).map_err(|diag| diag.render(&file))?;
-                let sources = [uw_check::Source { file, tree }];
-                let checked = uw_check::check_with_schemas(atlas, &sources, name, schemas).map_err(|errors| {
-                    errors.iter().map(|e| e.diag.render(&sources[0].file)).collect::<Vec<_>>().join("\n")
-                })?;
-                let Some(found) = checked.patches.into_iter().find(|p| matches!(p.action, Action::ReplaceRecord { .. })) else {
-                    return Err(format!("{}: `override {kind}.{name}` made no record", edit.origin));
+            (EditAt::Indexed { table, index }, EditChange::Ops { path, how, ops: body }) => {
+                let Some((module, var)) = table_mod_var(table) else {
+                    return Err(format!("{}: `override` cannot edit ops of unknown table '{table}'", edit.origin));
                 };
-                found
+                let how = match how {
+                    BlockEdit::Replace => "replace",
+                    BlockEdit::Prepend => "prepend",
+                    BlockEdit::Append => "append",
+                };
+                let action = Action::IndexOps { index: *index, how: how.into() };
+                patch(&module, &var, "", path.clone(), action, ops(atlas, body))
+            }
+            (EditAt::Entry { table, name }, EditChange::Record { kind, body }) => {
+                uw_check::patch_record_entry(atlas, schemas, table, name, kind, body, &edit.origin)?
             }
             (at, change) => return Err(format!("{}: `override` cannot make {change:?} at {at:?} yet", edit.origin)),
         };
@@ -1188,6 +1305,9 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let entries = crate::native_guard::locked_entries(&lowered, &atlas);
     let relock = opts.relock.clone();
     let project = dir.clone();
+    let lowered_for_report = lowered.clone();
+    let atlas_for_report = atlas.clone();
+    let entries_for_report = entries.clone();
     build::build_checked_with(&dir, &checked, opts, &mut |work, staging, python| {
         let current = crate::native_guard::take_fingerprints(work, staging, python, &entries)?;
         let applied = crate::native_guard::apply(&project, work, &current, &relock)?;
@@ -1201,6 +1321,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 current.len(),
                 if current.len() == 1 { "y" } else { "ies" }
             );
+        }
+        let report = build::override_report(&lowered_for_report, &atlas_for_report, &entries_for_report, Some(&applied));
+        if !report.is_empty() {
+            print!("{report}");
+            let _ = fs::write(work.join("report.txt"), &report);
         }
         Ok(())
     })?;
@@ -1779,12 +1904,30 @@ fn f() {
     fn edit_atlas() -> Atlas {
         let text = r#"{
           "schema": 1, "kit_hash": "edit",
-          "ops": [{"name":"eq","code":31,"line":null,"signature":"","lhs":false,"can_fail":true,"global_lhs":false}],
-          "hooks": ["game_start"], "ranges": [], "constants": [],
+          "ops": [
+            {"name":"eq","code":31,"line":null,"signature":"","lhs":false,"can_fail":true,"global_lhs":false},
+            {"name":"try_begin","code":4,"line":null,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"else_try","code":5,"line":null,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"try_end","code":3,"line":null,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"call_script","code":1,"line":null,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"set_trigger_result","code":2075,"line":null,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"assign","code":2133,"line":null,"signature":"","lhs":true,"can_fail":false,"global_lhs":true},
+            {"name":"val_add","code":2105,"line":null,"signature":"","lhs":true,"can_fail":false,"global_lhs":true},
+            {"name":"val_mul","code":2107,"line":null,"signature":"","lhs":true,"can_fail":false,"global_lhs":true},
+            {"name":"store_div","code":2123,"line":null,"signature":"","lhs":true,"can_fail":false,"global_lhs":true},
+            {"name":"store_script_param","code":23,"line":null,"signature":"","lhs":true,"can_fail":false,"global_lhs":true}
+          ],
+          "hooks": ["game_start", "game_get_troop_wage"], "ranges": [], "constants": [],
           "tables": {
             "troops": {"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
-              "entries": [{"index":0,"name":"swadian_crossbowman","id":"trp_swadian_crossbowman","dup":null,"line":1,
+              "entries": [
+                {"index":0,"name":"player","id":"trp_player","dup":null,"line":1,"value":[]},
+                {"index":1,"name":"swadian_crossbowman","id":"trp_swadian_crossbowman","dup":null,"line":2,
                 "value":{"list":["swadian_crossbowman","Swadian Crossbowman","Swadian Crossbowmen",1041,0,0,15,{"list":[]},107374184469,153,0,"face_a","face_b"]}}]},
+            "scripts": {"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_","ref_tag":"script",
+              "entries": [
+                {"index":0,"name":"game_start","id":"script_game_start","dup":null,"line":1,"value":[]},
+                {"index":1,"name":"game_get_troop_wage","id":"script_game_get_troop_wage","dup":null,"line":2,"value":[]}]},
             "menus": {"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
               "entries": [{"index":0,"name":"camp","id":"menu_camp","dup":null,"line":1,
                 "value":["camp",4096,"You set up camp.","none",{"list":[]},{"list":[
@@ -1832,5 +1975,185 @@ fn f() {
         // level 22 is packed into the attributes field (level << 32 | agility 8 << 8 | strength 21), the rest kept
         assert!(troops.contains(&format!(", [], {}, 153,", (22u64 << 32) | (8 << 8) | 21)), "{troops}");
         assert!(troops.contains("# main:6"), "the patch names its source line: {troops}");
+    }
+
+    /// Simulates `uw_runtime.replace_body/prepend_ops/append_ops` on a single marker `["NATIVE"]`.
+    fn apply_block_patches(patches: &[Patch], module: &str, entry: &str, path: &[usize]) -> Vec<String> {
+        let mut ops = vec!["NATIVE".to_owned()];
+        for p in patches.iter().filter(|p| p.module == module && p.entry == entry && p.path == path) {
+            let names: Vec<String> = p.ops.iter().map(|op| op.name.clone()).collect();
+            match p.action {
+                Action::ReplaceBody => ops = names,
+                Action::Prepend => {
+                    let mut next = names;
+                    next.extend(ops);
+                    ops = next;
+                }
+                Action::Append => ops.extend(names),
+                _ => {}
+            }
+        }
+        ops
+    }
+
+    /// G1.1 (#1): `override script.game_start when c` must close its `try_end` right after Native's body so
+    /// variable initializers and `on game.start` listeners always run once after whichever branch executed.
+    #[test]
+    fn conditional_game_start_runs_initializers_and_listeners_after_both_branches() {
+        let atlas = edit_atlas();
+        let files_a = [
+            ("main.uw", "import a\nimport b\nvar x = 5\non game.start {\n  x += 1\n}\n"),
+            ("features/a.uw", "var w = 0\noverride script.game_start {\n  w += 1\n  native()\n  w += 2\n}\n"),
+            ("features/b.uw", "var c = 0\noverride script.game_start when c == 1 {\n  c = 2\n}\non game.start {\n  c += 3\n}\n"),
+        ];
+        let files_b = [
+            ("main.uw", "import b\nimport a\nvar x = 5\non game.start {\n  x += 1\n}\n"),
+            ("features/a.uw", "var w = 0\noverride script.game_start {\n  w += 1\n  native()\n  w += 2\n}\n"),
+            ("features/b.uw", "var c = 0\noverride script.game_start when c == 1 {\n  c = 2\n}\non game.start {\n  c += 3\n}\n"),
+        ];
+        for files in [files_a, files_b] {
+            let dir = project(&files);
+            let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+            let _ = fs::remove_dir_all(&dir);
+            let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+            let seq = apply_block_patches(&checked.patches, "module_scripts", "game_start", &[1]);
+            let native_at = seq.iter().position(|n| n == "NATIVE").expect("Native kept");
+            assert_eq!(seq.get(native_at.wrapping_sub(1)).map(String::as_str), Some("else_try"), "{seq:?}");
+            assert_eq!(
+                seq.get(native_at + 1).map(String::as_str),
+                Some("try_end"),
+                "conditional split must close immediately after NATIVE, before var inits and on game.start: {seq:?}"
+            );
+            // var inits (`assign` for x/w/c) and both `on game.start` listeners (`val_add`) run AFTER the closing try_end
+            let after_split = &seq[native_at + 2..];
+            assert!(after_split.iter().any(|n| n == "assign"), "var inits must run after split: {seq:?}");
+            assert!(
+                after_split.iter().filter(|n| n.as_str() == "val_add").count() >= 3,
+                "both `on game.start` listeners + wrap after must run after split: {seq:?}"
+            );
+            // balanced try_begin / try_end
+            let opens = seq.iter().filter(|n| n.as_str() == "try_begin").count();
+            let closes = seq.iter().filter(|n| n.as_str() == "try_end").count();
+            assert_eq!(opens, closes, "unbalanced try blocks: {seq:?}");
+        }
+    }
+
+    /// G1.1 (#6): `override menu.camp when c { ... }` must be locked in `native.lock`, unlike a plain `native()` wrap.
+    #[test]
+    fn conditional_menu_override_is_locked_unlike_a_wrap() {
+        let atlas = edit_atlas();
+        let dir_cond = project(&[("main.uw", "var n = 0\noverride menu.camp when n == 1 {\n  n += 1\n}\n")]);
+        let lowered_cond = lower_project(&dir_cond, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let _ = fs::remove_dir_all(&dir_cond);
+        let locked_cond: Vec<String> = crate::native_guard::locked_entries(&lowered_cond, &atlas)
+            .into_iter()
+            .map(|e| format!("{}.{}", e.table, e.id))
+            .collect();
+        assert!(locked_cond.contains(&"menus.camp".to_owned()), "conditional menu override must lock: {locked_cond:?}");
+
+        let dir_wrap = project(&[("main.uw", "var n = 0\noverride menu.camp {\n  n += 1\n  native()\n}\n")]);
+        let lowered_wrap = lower_project(&dir_wrap, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let _ = fs::remove_dir_all(&dir_wrap);
+        let locked_wrap: Vec<String> = crate::native_guard::locked_entries(&lowered_wrap, &atlas)
+            .into_iter()
+            .map(|e| format!("{}.{}", e.table, e.id))
+            .collect();
+        assert!(!locked_wrap.contains(&"menus.camp".to_owned()), "plain menu wrap must not lock: {locked_wrap:?}");
+    }
+
+    /// G1.1 combinations: `when` + `-> T` + `native()` wrap + multiple listeners, and menu `when` + wrap +
+    /// `on menu.camp.enter`, across different file import orders.
+    #[test]
+    fn conditional_combinations_preserve_ordering_in_every_file_order() {
+        let atlas = edit_atlas();
+        for imports in ["import a\nimport b\nimport c\n", "import c\nimport b\nimport a\n", "import b\nimport a\nimport c\n"] {
+            let dir = project(&[
+                ("main.uw", imports),
+                (
+                    "features/a.uw",
+                    "var w = 0\n\
+                     override script.game_get_troop_wage {\n  w += 1\n  native()\n  w += 2\n}\n\
+                     override menu.camp {\n  w += 3\n  native()\n  w += 4\n}\n",
+                ),
+                (
+                    "features/b.uw",
+                    "var m = 0\n\
+                     override script.game_get_troop_wage(troop, party) -> number when troop == troop.player {\n  return 0\n}\n\
+                     override menu.camp when m == 1 {\n  m = 2\n}\n",
+                ),
+                (
+                    "features/c.uw",
+                    "var l = 0\n\
+                     on game.get_troop_wage {\n  l += 1\n}\n\
+                     on game.get_troop_wage {\n  l += 2\n}\n\
+                     on menu.camp.enter {\n  l += 3\n}\n",
+                ),
+            ]);
+            let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+            let _ = fs::remove_dir_all(&dir);
+            let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+
+            // 1) script hook: wrap before -> conditional (`-> number` vs NATIVE) -> try_end -> wrap after & listeners
+            let wage = apply_block_patches(&checked.patches, "module_scripts", "game_get_troop_wage", &[1]);
+            let nat = wage.iter().position(|n| n == "NATIVE").expect("NATIVE");
+            assert_eq!(wage.get(nat - 1).map(String::as_str), Some("else_try"), "{imports}: {wage:?}");
+            assert_eq!(wage.get(nat + 1).map(String::as_str), Some("try_end"), "{imports}: {wage:?}");
+            assert!(wage[..nat].contains(&"set_trigger_result".to_owned()), "{imports}: {wage:?}");
+            assert!(wage[..nat].starts_with(&["try_begin".to_owned(), "val_add".to_owned(), "try_end".to_owned()]), "{imports}: {wage:?}");
+            assert_eq!(
+                wage[nat + 2..].iter().filter(|n| n.as_str() == "val_add").count(),
+                3,
+                "wrap after + 2 listeners must all run after split: {imports}: {wage:?}"
+            );
+            assert_eq!(
+                wage.iter().filter(|n| n.as_str() == "try_begin").count(),
+                wage.iter().filter(|n| n.as_str() == "try_end").count(),
+                "balanced try blocks: {wage:?}"
+            );
+
+            // 2) menu: wrap before -> conditional (m = 2 vs NATIVE) -> try_end -> wrap after -> on menu.camp.enter
+            let camp = apply_block_patches(&checked.patches, "module_game_menus", "camp", &[4]);
+            let nat = camp.iter().position(|n| n == "NATIVE").expect("NATIVE");
+            assert_eq!(camp.get(nat - 1).map(String::as_str), Some("else_try"), "{imports}: {camp:?}");
+            assert_eq!(camp.get(nat + 1).map(String::as_str), Some("try_end"), "{imports}: {camp:?}");
+            assert!(camp[..nat].starts_with(&["try_begin".to_owned(), "val_add".to_owned(), "try_end".to_owned()]), "{imports}: {camp:?}");
+            assert_eq!(
+                camp[nat + 2..].iter().filter(|n| n.as_str() == "val_add").count(),
+                2,
+                "wrap after + on menu.camp.enter must run after split: {imports}: {camp:?}"
+            );
+            assert_eq!(
+                camp.iter().filter(|n| n.as_str() == "try_begin").count(),
+                camp.iter().filter(|n| n.as_str() == "try_end").count(),
+                "balanced try blocks: {camp:?}"
+            );
+        }
+    }
+
+    /// G1.3 (#3): a pure UW function call in `override script.x when c` writes `reg0`; the emitted conditional
+    /// must save `reg0` before `try_begin` and restore it before both the override body and Native's body.
+    #[test]
+    fn conditional_script_when_with_uw_fn_saves_and_restores_reg0() {
+        let atlas = edit_atlas();
+        let dir = project(&[(
+            "main.uw",
+            "var n = 0\n\
+             fn is_special(t: troop) -> bool {\n  return t == troop.player\n}\n\
+             override script.game_get_troop_wage(troop, party) -> number when is_special(troop) {\n  return 0\n}\n",
+        )]);
+        let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let _ = fs::remove_dir_all(&dir);
+        let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+        let patches: Vec<&Patch> = checked
+            .patches
+            .iter()
+            .filter(|p| p.module == "module_scripts" && p.entry == "game_get_troop_wage")
+            .collect();
+        let text = uw_emit::section("module_scripts", &patches, false);
+        assert!(text.contains("(assign, \":_uw_cond_reg0_game_get_troop_wage\", reg0)"), "must save reg0 before cond:\n{text}");
+        let else_at = text.find("else_try").expect("else_try");
+        let restore = "(assign, reg0, \":_uw_cond_reg0_game_get_troop_wage\")";
+        assert!(text[..else_at].contains(restore), "must restore reg0 before new body:\n{text}");
+        assert!(text[else_at..].contains(restore), "must restore reg0 before Native body:\n{text}");
     }
 }

@@ -18,7 +18,16 @@ Mount & Blade: Warband'ın resmî **Module System 1.171** kiti, işlemci dili (*
 
 ## 2. Proje Yapısı (`main.uw` + `features/*.uw`)
 
-Bir UW projesi düz bir klasördür:
+Yeni bir UW çekirdek modu başlatmanın tek yolu:
+
+```powershell
+uw create benim_modum
+cd benim_modum
+uw check
+uw build
+```
+
+`uw create benim_modum` temiz bir çekirdek mod klasörü (`main.uw` + `features/`) açar:
 
 ```
 benim_modum/
@@ -28,6 +37,8 @@ benim_modum/
     ├── stamina.uw       # Her özellik kendi dosyasında, kendi ad alanında yaşar
     └── sprint.uw
 ```
+
+*(Tüm Native kayıt tablolarını metin olarak dışa aktarmak istersen bunun komutu `uw new <klasör> --from native`'dir; o komut `uw.lock` kullanan ayrı bir tam-tablo dışa aktarımı oluşturur, çekirdek `main.uw` kodları onun içine yazılmaz.)*
 
 Derleyip oyuna kurmak için:
 
@@ -76,6 +87,84 @@ var agent.stamina = 100 in 0..MAX_STAMINA
   `if kayit == "" { … }`. Warband iki metni birbiriyle karşılaştıramaz; yalnız `== ""` / `!= ""` yazılır.
 - Ondalık sayılar (`0.5`, `2.25`), yüzdeler (`150%`), renkler (`#3FA34D`), süreler (`2 seconds`, `6 hours`, `3 days`) ve hız oranları (`15 per second`) doğrudan yazılır.
 - `+`, `-`, `*`, `/` ile `+=`, `-=`, `*=`, `/=` işlemlerinde sabit nokta ölçeği (`×1000`) derleyici tarafından otomatik korunur (`2 * 3` her zaman `6`, `6 / 2` her zaman `3` verir).
+
+### 3.1b. Kalıcı Listeler (`list[N]`)
+
+Kalıcı listeler sabit boyutlu (`1..4096`) dizilerdir ve kayıtlı oyunda saklanır (`slots.lock` içinde kilitlenir). Elemanlar başlangıçta `0` (metin listesinde `""`) olur. Değişken dizin sınır dışına taşarsa okuma `0`/`""` döner, yazma sessizce atlanır; sabit sınır dışı dizin derleme hatasıdır.
+
+```uw
+var fiyatlar: list[4]
+var kadro: list[3] of troop
+var kayitlar: list[3] of text
+var party.yuk: list[4]
+
+fn toplam_fiyat(xs: list) -> number {
+    let s = 0
+    for x in xs {
+        s += x
+    }
+    return s
+}
+
+fn liste_ornegi(p: party) -> number {
+    fiyatlar[0] = 120
+    fiyatlar[1] = 85
+    kadro[0] = troop.player
+    kayitlar[0] = "Tahil seferi"
+    kayitlar[0] += " (Praven)"
+    p.yuk[0] = 15
+    let lider = kadro[0]
+    display.message("{kayitlar[0]}: {lider.name}")
+    return toplam_fiyat(fiyatlar) + fiyatlar.length + p.yuk[0]
+}
+```
+
+- Özellik listeleri (`var fiyatlar: list[4]`) derleyicinin gizli `trp_uwstore` birliğinde tutulur; Native'in slotlarıyla çakışmaz.
+- Nesne listeleri (`var party.yuk: list[4]`, `var troop.ekip: list[3] of agent`) o türdeki her nesneye kendi kalıcı listesini ekler.
+- Fonksiyon parametreleri her boyuttaki özellik listesini alır: `fn f(xs: list)` veya `fn g(l: list of agent)`.
+- Kayıt güvenliği: listenin slot aralığı `slots.lock`'ta kilitlenir; listenin başka bir alanın üstüne büyümesi reddedilir (daha büyük liste için yeni ad verin).
+
+### 3.1c. Sınıflar (`class`)
+
+`class`, kayıtlı oyunda yaşayan sabit kapasiteli (`max 1..4096`) nesne havuzu tanımlar; her alan `slots.lock`'ta kilitli bir sütun olarak tutulur. Alan türleri sayı (varsayılan değerli), oyun nesnesi veya başka sınıf, `text`, `pos` ya da sabit boyutlu `list[N]` olabilir.
+
+```uw
+class Kervan max 8 {
+    sahip: troop
+    cikis: party
+    altin = 250
+    etiket: text
+    konum: pos
+    stok: list[4]
+
+    fn kar_ekle(self, miktar: number = 50) {
+        self.altin += miktar
+    }
+
+    fn zengin_mi(self) -> bool {
+        return self.altin >= 500
+    }
+}
+
+fn kervan_yonet() -> number {
+    let k = Kervan(sahip = troop.player, cikis = party.main_party, etiket = "Tuz Kervani", konum = (10, 20))
+    if k != none {
+        k.kar_ekle(miktar = 100)
+        k.stok[0] = 12
+    }
+    for x in Kervan where x.zengin_mi() {
+        x.free()
+    }
+    return count x in Kervan
+}
+```
+
+- `Kervan(...)` ilk boş satırı ayırır; `max` satırın tamamı doluysa `none` (`-1`) döner. Kullanmadan önce `if k != none` ile denetleyin.
+- Metotlar ilk parametre olarak `self` alır ve `k.kar_ekle(...)` biçiminde çağrılır.
+- `for x in Kervan` (isteğe bağlı `where` ile) ve toplayıcılar (`count x in Kervan`, `sum x.altin for x in Kervan`) yalnız canlı satırları gezer.
+- `x.free()` satırı havuza geri bırakır.
+- Sınıf her yerde geçerli bir türdür: `var ana_kervan: Kervan`, `fn incele(k: Kervan)`, `var filo: list[4] of Kervan`.
+- `pos` alanı `x`, `y`, `z` ve `z` ekseni dönüşünü saklar (derleyici uyarısı `W1`).
 
 ### 3.2. Zaman ve Sürekli Bloklar (`while`, `every`, `after`)
 
@@ -129,6 +218,8 @@ fn alarm_ver() {
 ```
 
 - Saniye ve dakika sahne saatiyle, saat, gün ve hafta harita saatiyle işler.
+- `wait f(x)` başka bir akışı sonuna kadar yürütür, sonra devam eder; `let x = wait f()` onun cevabını alır. Yalnız akış (içinde `wait` olan fonksiyon) beklenir; ötekiler düz çağrılır.
+- Tutamaç (`let h = start f()`) o tek çalışmayı gösterir: o çalışma bitince `h.running` false olur, `h.cancel()` bir şey yapmaz; `f` yeniden başlatılmış olsa bile.
 - `wait`, `if`/`for`/`while` içinde de yazılır; `break`, `continue`, `return` çalışır. İçinde `wait` olan `for` bir aralıkta ya da listede döner; motorun nesnelerinde (`for a in agent`) dönmez, çünkü beklerken yok olabilirler.
 - Sayı, bool ve nesne `wait`'ten sonra yaşar. Metin, konum, demet ve liste yaşamaz: `var`'da tutun ya da yeniden kurun.
 - `dalgalar.cancel()` durdurur, `dalgalar.running` sürüp sürmediğini söyler.
@@ -364,6 +455,7 @@ UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve iş
 
 | Komut | Ne İşe Yarar? |
 |---|---|
+| `uw create <mod_adı>` | Yeni bir çekirdek UW modu başlatır (`<mod_adı>/main.uw` + `features/`). |
 | `uw build [klasör]` | Projeyi denetler, yalıtılmış staging kopyasında kitle derler, maliyet raporunu basar ve Warband `Modules/` altına kurar (`--no-install` kurulumu atlar). |
 | `uw check [klasör]` | Derlemeden hızlı hata kontrolü yapar (`--json` editör eklentisi içindir). |
 | `uw view` | Native'in 9.113 işlem bloğunun yüzde kaçının çekirdek dilde okunabildiğini ölçer ve en sık eksik kalan işlemleri sıralar. |

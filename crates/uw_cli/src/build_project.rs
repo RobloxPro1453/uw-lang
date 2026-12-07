@@ -218,16 +218,30 @@ pub struct Args {
     pub install: bool,
     /// Print every translation line a suffix rule changed, not just the summary.
     pub verbose: bool,
+    /// Optional explicit atlas path (`--atlas <path>`).
+    pub atlas: Option<PathBuf>,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
-    let mut parsed = Args { dir: None, native_check: false, compare_native: false, install: true, verbose: false };
-    for arg in args {
+    let mut parsed = Args {
+        dir: None,
+        native_check: false,
+        compare_native: false,
+        install: true,
+        verbose: false,
+        atlas: None,
+    };
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
         match arg.as_str() {
             "--native-check" => parsed.native_check = true,
             "--compare-native" => parsed.compare_native = true,
             "--no-install" => parsed.install = false,
             "--verbose" => parsed.verbose = true,
+            "--atlas" => match it.next() {
+                Some(path) => parsed.atlas = Some(PathBuf::from(path)),
+                None => return Err(format!("--atlas needs a path\n{USAGE}")),
+            },
             other if other.starts_with('-') => return Err(format!("unknown argument `{other}`\n{USAGE}")),
             other if parsed.dir.is_none() => parsed.dir = Some(PathBuf::from(other)),
             other => return Err(format!("unexpected argument `{other}`\n{USAGE}")),
@@ -818,7 +832,7 @@ pub fn load_records_with_owners_names_and_lords(
 /// `uw build-project <dir>`: the same build, from the project folder.
 fn build_project(dir: &Path, args: &Args) -> ExitCode {
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let (atlas, schemas) = match project_atlas(dir, None) {
+    let (atlas, schemas) = match project_atlas(dir, args.atlas.clone()) {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };

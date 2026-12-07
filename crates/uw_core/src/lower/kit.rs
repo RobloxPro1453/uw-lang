@@ -121,8 +121,8 @@ fn is_object_param(raw: &str) -> bool {
     let name = base_param(raw);
     BARE_OBJECTS.contains(&name)
         || ((name.ends_with("_id") || name.ends_with("_no"))
-            && !name.starts_with("position")
-            && !name.starts_with("string")
+            && !is_position_param(name)
+            && !is_text_param(name)
             && name != "slot_no")
 }
 
@@ -132,14 +132,23 @@ fn is_text_param(raw: &str) -> bool {
 
 fn is_position_param(raw: &str) -> bool {
     let name = base_param(raw);
-    name.starts_with("position") || name.starts_with("pos_") || name.ends_with("_position_no")
+    name == "pos"
+        || name.starts_with("position")
+        || name.starts_with("pos_")
+        || name.ends_with("_position_no")
 }
 
 fn is_fixed_param(raw: &str) -> bool {
     base_param(raw).ends_with("_fixed_point")
 }
 
-/// How a value goes into a kit parameter: `id` (a thing's reference, as it is), `text`, `fixed`, or `int` (whole units).
+fn is_color_param(raw: &str) -> bool {
+    let name = base_param(raw);
+    name == "color" || name.ends_with("_color")
+}
+
+/// How a value goes into a kit parameter: `id` (a thing's reference or raw RGB color, as it is), `text`,
+/// `fixed`, or `int` (whole units).
 pub fn param_unit(name: &str) -> &'static str {
     if is_position_param(name) {
         "position" // written `(x, y)` or `(x, y, z)`: the compiler fills one of its position registers
@@ -147,14 +156,14 @@ pub fn param_unit(name: &str) -> &'static str {
         "text"
     } else if is_fixed_param(name) {
         "fixed"
-    } else if is_object_param(name) {
+    } else if is_object_param(name) || is_color_param(name) {
         "id"
     } else {
         "int"
     }
 }
 
-/// The unit of a setter's value: a thing's id goes in as it is (no unit), a text, or whole units.
+/// The unit of a setter's value: a thing's id or color goes in as it is (no unit), a text, or whole units.
 fn value_unit(name: &str) -> Option<String> {
     match param_unit(name) {
         "id" | "fixed" => None,
@@ -163,13 +172,34 @@ fn value_unit(name: &str) -> Option<String> {
 }
 
 /// True when the parameter is the thing the operation works on: an object parameter of the subject's kind
-/// (`scene_id` of `scene.jump`), not just any id (`string_id` of `display.message`).
+/// (`scene_id` of `scene.jump`), an alias the easy vocabulary uses (`overlay_id` for `ui`, `center_*` for
+/// `party`, `prop_instance_*` / `scene_prop_instance*` for `prop`), or confirmed by `kit-meta/anlam` when the
+/// kit's own comment mistyped the parameter name (such as `team_get_slot` writing `<player_id>`).
 fn is_subject_param(raw: &str, subject: &str) -> bool {
     let name = base_param(raw);
     is_object_param(name)
         && (name == subject
             || name.strip_prefix(subject).is_some_and(|rest| rest.starts_with('_'))
-            || (subject == "party" && name.starts_with("center_")))
+            || (subject == "party" && name.starts_with("center_"))
+            || (subject == "ui" && (name == "overlay" || name.starts_with("overlay_")))
+            || (subject == "prop"
+                && (name == "prop_instance"
+                    || name.starts_with("prop_instance_")
+                    || name.starts_with("scene_prop_instance"))))
+}
+
+fn is_subject_param_for(raw: &str, op: &KitOp, meaning_tur: Option<&str>) -> bool {
+    if is_subject_param(raw, &op.subject) {
+        return true;
+    }
+    let name = base_param(raw);
+    if !is_object_param(name) {
+        return false;
+    }
+    if op.subject == "prop" && op.native.starts_with("prop_instance_") && name == "scene_prop_id" {
+        return true;
+    }
+    meaning_tur.is_some_and(|tur| tur == op.subject)
 }
 
 /// Normalizes parameter names into unique identifier placeholders (`duration-in-ms` → `duration_in_ms`,
@@ -244,8 +274,26 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
     let mut out: Vec<Property> = Vec::new();
     // added last, so an operation of the kind itself keeps its word (`troop.x` of a `troop_*` op wins)
     let mut foreign: Vec<Property> = Vec::new();
+    let meaning = meaning_map();
     for op in ops {
-        let all: Vec<&str> = op.params.iter().map(String::as_str).collect();
+        let note = meaning.get(&op.native);
+        // If a reader's header comment omitted its leading `<destination>` (e.g. `store_repeat_object`,
+        // `player_get_value_of_original_items`), recover the kit-verified parameter list from `anlam`.
+        let recovered: Vec<String>;
+        let all: Vec<&str> = match note {
+            Some(note)
+                if op.kind == "property_get"
+                    && note.params.len() > op.params.len()
+                    && note.params.iter().filter(|p| p.yazilir).count() == 1
+                    && note.params.iter().any(|p| p.no == 1 && p.yazilir) =>
+            {
+                let mut sorted: Vec<&MeaningParam> = note.params.iter().collect();
+                sorted.sort_by_key(|p| p.no);
+                recovered = sorted.into_iter().map(|p| p.ad.clone()).collect();
+                recovered.iter().map(String::as_str).collect()
+            }
+            _ => op.params.iter().map(String::as_str).collect(),
+        };
         // Trailing optional parameters (`[time_speed]`) may be left out (the engine's default) or written:
         // `game.rest(8)` and `game.rest(8, 5, 1)` are one word with three lengths, so nothing of the kit is out of reach.
         let mut required = all.len();
@@ -258,14 +306,32 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
         if let Some(entry) = name_getter(op) {
             add_or_merge(&mut out, entry);
         }
-        foreign.extend(foreign_object_getters(op));
+        foreign.extend(foreign_object_getters(op, note));
         for len in required..=all.len() {
-            let Some(entry) = shape(op, &all[..len]) else { continue };
+            let Some(entry) = shape(op, &all[..len], note) else { continue };
             let key = sig_key(&entry.path);
             match out.iter_mut().find(|prop| sig_key(&prop.path) == key) {
                 Some(prop) if prop.path == entry.path => merge(prop, entry),
                 Some(_) => {}
                 None => out.push(entry),
+            }
+        }
+        // When `anlam` documents kit-proven extra trailing parameters omitted by `header_operations.py`
+        // (such as `flags` on `create_text_overlay` or `(mesh_off_id, mesh_on_id)` on `create_check_box_overlay`),
+        // expose that full call arity alongside the shorter `ops.json` arity.
+        if let Some(note) = note {
+            if op.kind != "property_get"
+                && !op.params.is_empty()
+                && note.params.len() > op.params.len()
+            {
+                let mut sorted: Vec<&MeaningParam> = note.params.iter().collect();
+                sorted.sort_by_key(|p| p.no);
+                let extended: Vec<&str> = sorted.iter().map(|p| p.ad.as_str()).collect();
+                if extended.first().copied() == op.params.first().map(String::as_str) {
+                    if let Some(entry) = shape(op, &extended, Some(note)) {
+                        add_or_merge(&mut out, entry);
+                    }
+                }
             }
         }
     }
@@ -299,7 +365,7 @@ fn name_getter(op: &KitOp) -> Option<Property> {
 /// - when the subject is the whole game, a word of the object's own kind: `troop.character_level`
 ///   (`troop.player.character_level`, `player.character_level`), as `name_getter` does for `troop.name`.
 /// The same rule for every operation of this shape; nothing is listed by hand.
-fn foreign_object_getters(op: &KitOp) -> Vec<Property> {
+fn foreign_object_getters(op: &KitOp, _note: Option<&MeaningOp>) -> Vec<Property> {
     let mut out = Vec::new();
     if op.kind != "property_get" || op.easy.split('.').count() != 2 || op.easy.contains('(') {
         return out;
@@ -335,7 +401,7 @@ fn add_or_merge(out: &mut Vec<Property>, entry: Property) {
 }
 
 /// One kit operation as a property, if its parameters have a shape the language can use.
-fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
+fn shape(op: &KitOp, params: &[&str], note: Option<&MeaningOp>) -> Option<Property> {
     if op.easy.split('.').count() != 2 || op.easy.contains('(') {
         return None;
     }
@@ -344,6 +410,74 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         return None;
     }
     let mut prop = empty(&op.easy);
+    let written_count = note.map_or(0, |n| n.params.iter().filter(|p| p.yazilir).count());
+    let first_meaning = note.and_then(|n| n.params.iter().find(|p| p.no == 1));
+    let second_tur = note.and_then(|n| n.params.iter().find(|p| p.no == 2)).map(|p| p.tur.as_str());
+    let single_written_first = written_count == 1 && first_meaning.is_some_and(|p| p.yazilir);
+    let is_reader_name = op.kind == "property_get" || native.contains("_get_") || native.starts_with("get_");
+    let is_meaning_color = |tur: Option<&str>| matches!(tur, Some("other:color" | "other:renk"));
+
+    // Multi-output ops (e.g. `mouse_get_world_projection`) are lowered as tuples via `multi_output_ops`.
+    if written_count >= 2 && op.kind == "property_get" {
+        return None;
+    }
+
+    // Position getters of every arity (0-arg, 1-subject-arg, multi-arg on subject or namespace):
+    // recognized by `position_*`/`pos` first param OR `anlam` saying param 1 is a written `pos` (such as
+    // `overlay_get_position` whose header comment calls it `<destination>`). Mutators (`pos.move_x`,
+    // `pos.copy`, `pos.init`) are excluded by `is_reader_name` so they stay actions.
+    if is_reader_name
+        && !params.is_empty()
+        && (first_meaning.is_some_and(|p| p.yazilir && p.tur == "pos") || is_position_param(params[0]))
+    {
+        prop.vector = true;
+        match params {
+            [_] => {
+                prop.get = vec![step(native, &["{dest}"])];
+                return Some(prop);
+            }
+            [_, object] if is_subject_param_for(object, op, second_tur) => {
+                prop.get = vec![step(native, &["{dest}", "{object}"])];
+                return Some(prop);
+            }
+            [_, object, rest @ ..] if !rest.is_empty() && is_subject_param_for(object, op, second_tur) => {
+                let clean = clean_params(rest)?;
+                prop.path = action_path(&op.easy, &clean);
+                let mut args = vec!["{dest}".to_owned(), "{object}".to_owned()];
+                args.extend(clean.iter().map(|name| format!("{{{name}}}")));
+                prop.get = vec![Step { op: native.to_owned(), args }];
+                return Some(prop);
+            }
+            [_, rest @ ..] if !rest.is_empty() => {
+                let clean = clean_params(rest)?;
+                prop.path = action_path(&op.easy, &clean);
+                let mut args = vec!["{dest}".to_owned()];
+                args.extend(clean.iter().map(|name| format!("{{{name}}}")));
+                prop.get = vec![Step { op: native.to_owned(), args }];
+                return Some(prop);
+            }
+            _ => {}
+        }
+    }
+
+    // Text getters outside the `text` kind whose first parameter is a written string register
+    // (such as `game_key_get_mapped_key_name(<string_register>, <game_key>)`).
+    if is_reader_name
+        && op.kind != "text"
+        && single_written_first
+        && first_meaning.is_some_and(|p| p.tur == "string_reg")
+        && params.len() >= 2
+        && base_param(params[0]).starts_with("str")
+    {
+        let clean = clean_params(&params[1..])?;
+        prop.unit = Some("text".to_owned());
+        prop.path = action_path(&op.easy, &clean);
+        let mut args = vec!["{dest}".to_owned()];
+        args.extend(clean.iter().map(|name| format!("{{{name}}}")));
+        prop.get = vec![Step { op: native.to_owned(), args }];
+        return Some(prop);
+    }
+
     // A kit `function` that writes a result first (`store_random_in_range(<destination>, lo, hi)`) gives a value,
     // the same shape as a getter: `math.random_in_range(1, 100)`.
     let kind = match (op.kind.as_str(), params.first()) {
@@ -351,28 +485,39 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         (kind, _) => kind,
     };
     let function = matches!(op.kind.as_str(), "function" | "method");
+    // Some `property_get` ops name their destination parameter `<color>` or `<value>` instead of `<destination>`
+    // (`faction_get_color`, `scene_prop_get_team`); treat any single-written first param of `property_get` the same.
+    let scalar_dest = |first: &str| {
+        first == "destination" || (op.kind == "property_get" && single_written_first && !is_fixed_param(first))
+    };
+    let scalar_unit = |first: &str| {
+        if is_color_param(first) { None } else { Some("int".to_owned()) }
+    };
     match (kind, params) {
         // A function's other thing is an argument (`ui.mesh(mesh.x)` makes an overlay of that mesh), unless it is
         // the function's own subject.
-        ("property_get", ["destination", object])
-            if is_object_param(object) && (!function || is_subject_param(object, &op.subject)) =>
+        ("property_get", [first, object])
+            if scalar_dest(first)
+                && is_object_param(object)
+                && (!function || is_subject_param_for(object, op, second_tur)) =>
         {
-            prop.unit = Some("int".to_owned());
+            prop.unit = scalar_unit(first);
             prop.get = vec![step(native, &["{dest}", "{object}"])];
         }
-        ("property_get", ["destination"]) => {
-            prop.unit = Some("int".to_owned());
+        ("property_get", [first]) if scalar_dest(first) => {
+            prop.unit = scalar_unit(first);
+            if function {
+                prop.path = action_path(&op.easy, &[]);
+            }
             prop.get = vec![step(native, &["{dest}"])];
         }
-        ("property_get", ["position_no", object]) if is_object_param(object) => {
-            prop.vector = true;
-            prop.get = vec![step(native, &["{dest}", "{object}"])];
-        }
         ("property_get", ["destination_fixed_point", object, rest @ ..])
-            if is_subject_param(object, &op.subject) =>
+            if is_subject_param_for(object, op, second_tur) =>
         {
             let clean = clean_params(rest)?;
-            prop.path = action_path(&op.easy, &clean);
+            if !clean.is_empty() {
+                prop.path = action_path(&op.easy, &clean);
+            }
             let mut args = vec!["{dest}".to_owned(), "{object}".to_owned()];
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![
@@ -382,7 +527,9 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
         }
         ("property_get", ["destination_fixed_point", rest @ ..]) => {
             let clean = clean_params(rest)?;
-            prop.path = action_path(&op.easy, &clean);
+            if !clean.is_empty() {
+                prop.path = action_path(&op.easy, &clean);
+            }
             let mut args = vec!["{dest}".to_owned()];
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![
@@ -390,27 +537,32 @@ fn shape(op: &KitOp, params: &[&str]) -> Option<Property> {
                 Step { op: native.to_owned(), args },
             ];
         }
-        ("property_get", ["destination", object, rest @ ..])
-            if !rest.is_empty() && is_subject_param(object, &op.subject) =>
+        ("property_get", [first, object, rest @ ..])
+            if scalar_dest(first) && !rest.is_empty() && is_subject_param_for(object, op, second_tur) =>
         {
             let clean = clean_params(rest)?;
-            prop.unit = Some("int".to_owned());
+            prop.unit = scalar_unit(first);
             prop.path = action_path(&op.easy, &clean);
             let mut args = vec!["{dest}".to_owned(), "{object}".to_owned()];
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![Step { op: native.to_owned(), args }];
         }
-        ("property_get", ["destination", rest @ ..]) if !rest.is_empty() => {
+        ("property_get", [first, rest @ ..]) if scalar_dest(first) && !rest.is_empty() => {
             let clean = clean_params(rest)?;
-            prop.unit = Some("int".to_owned());
+            prop.unit = scalar_unit(first);
             prop.path = action_path(&op.easy, &clean);
             let mut args = vec!["{dest}".to_owned()];
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![Step { op: native.to_owned(), args }];
         }
         ("property_set", [object, value]) if is_object_param(object) => {
-            prop.unit = value_unit(value);
-            prop.set_unit = Some(param_unit(value).to_owned());
+            if is_meaning_color(second_tur) {
+                prop.unit = None;
+                prop.set_unit = Some("id".to_owned());
+            } else {
+                prop.unit = value_unit(value);
+                prop.set_unit = Some(param_unit(value).to_owned());
+            }
             prop.set = vec![step(native, &["{object}", "{value}"])];
         }
         ("property_set", [value]) => {
@@ -498,9 +650,8 @@ fn merge(prop: &mut Property, more: Property) {
     if prop.get.is_empty() && !more.get.is_empty() {
         prop.get = more.get;
         prop.vector = more.vector;
-        if prop.unit.is_none() {
-            prop.unit = more.unit.clone();
-        }
+        // the reader keeps its own unit (e.g. a raw color reader is never ×1000 even if its setter came first)
+        prop.unit = more.unit.clone();
     }
     if prop.set.is_empty() && !more.set.is_empty() {
         prop.set = more.set;
@@ -610,18 +761,27 @@ impl MultiOp {
     }
 }
 
-/// Every kit operation with more than one written parameter, named as `ops.json` names it.
-pub fn multi_output_ops() -> &'static [MultiOp] {
+fn meaning_map() -> &'static std::collections::HashMap<String, MeaningOp> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
-    static OPS: OnceLock<Vec<MultiOp>> = OnceLock::new();
-    OPS.get_or_init(|| {
+    static MAP: OnceLock<HashMap<String, MeaningOp>> = OnceLock::new();
+    MAP.get_or_init(|| {
         let mut meaning: HashMap<String, MeaningOp> = HashMap::new();
         for text in MEANING_JSON {
             if let Ok(part) = serde_json::from_str::<HashMap<String, MeaningOp>>(text) {
                 meaning.extend(part);
             }
         }
+        meaning
+    })
+}
+
+/// Every kit operation with more than one written parameter, named as `ops.json` names it.
+pub fn multi_output_ops() -> &'static [MultiOp] {
+    use std::sync::OnceLock;
+    static OPS: OnceLock<Vec<MultiOp>> = OnceLock::new();
+    OPS.get_or_init(|| {
+        let meaning = meaning_map();
         let mut out = Vec::new();
         for op in kit_ops() {
             let Some(note) = meaning.get(&op.native) else { continue };
@@ -686,20 +846,29 @@ pub struct Hook {
 
 impl Hook {
     /// The kind of parameter `no` (1-based) as the kit's comment names it (`param1: troop_id` → `troop`,
-    /// `param2: party-id` → `party`); `None` when the comment does not say.
+    /// `param2: party-id` → `party`, `INPUT: arg1 = troop_no` → `troop`, `arg1 = item_kind_id` → `item`);
+    /// `None` when the comment does not say.
     pub fn param_kind(&self, no: usize) -> Option<String> {
-        let key = format!("param{no}");
+        let param_key = format!("param{no}");
+        let arg_key = format!("arg{no}");
         for line in &self.comment {
             let lower = line.to_ascii_lowercase();
-            for piece in lower.split(',') {
-                let Some((name, what)) = piece.split_once(':') else { continue };
-                if name.trim() != key {
+            let body = lower.strip_prefix("input:").or_else(|| lower.strip_prefix("input")).unwrap_or(&lower);
+            for piece in body.split(',') {
+                let Some((name, what)) = piece.split_once(':').or_else(|| piece.split_once('=')) else { continue };
+                let key = name.trim();
+                if key != param_key && key != arg_key {
                     continue;
                 }
                 let word: String = what.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
                 let stem = word.strip_suffix("_id").or_else(|| word.strip_suffix("-id")).or_else(|| word.strip_suffix("_no"));
                 if let Some(stem) = stem {
-                    return Some(stem.to_owned());
+                    let normalized = match stem {
+                        "item_kind" => "item",
+                        "center" => "party",
+                        other => other,
+                    };
+                    return Some(normalized.to_owned());
                 }
             }
         }
