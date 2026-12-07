@@ -326,15 +326,14 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
             Action::LineOps { state, n, how } => {
                 let _ = writeln!(
                     out,
-                    "{var} = _uw.line_ops({var}, {state}, {n}, {path}, {how}, [",
+                    "{var} = _uw.line_ops({var}, {state}, {n}, {path}, [",
                     var = patch.var,
                     state = py_str(state),
-                    how = py_str(how)
                 );
                 for op in &patch.ops {
                     let _ = writeln!(out, "    {},  # {}", op_stmt(op), op.origin);
                 }
-                let _ = writeln!(out, "])");
+                let _ = writeln!(out, "], {how})", how = py_str(how));
             }
             Action::LineText { state, n, text } => {
                 let _ = writeln!(
@@ -344,6 +343,18 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
                     state = py_str(state),
                     text = py_str(text)
                 );
+            }
+            // An unnamed trigger entry changed by its 0-based list index (`override trigger[n]` / `simple_trigger[n]`).
+            Action::IndexOps { index, how } => {
+                let _ = writeln!(
+                    out,
+                    "{var} = _uw.index_ops({var}, {index}, {path}, [",
+                    var = patch.var,
+                );
+                for op in &patch.ops {
+                    let _ = writeln!(out, "    {},  # {}", op_stmt(op), op.origin);
+                }
+                let _ = writeln!(out, "], {how})", how = py_str(how));
             }
             Action::ReplaceRecord { value } => {
                 let _ = writeln!(

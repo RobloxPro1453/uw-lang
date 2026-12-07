@@ -847,18 +847,34 @@ pub fn to_patches_with(
     // `override menu.x …` / `menu.x.option` / `dialog.state[n]` / `<kind>.<name> { … }` (ROADMAP E11): what is
     // replaced first, then the wraps, so a wrap lands on the block that is kept. They come before the lines and
     // options the build adds, so a dialog line's place counts Native's lines only.
+    let table_mod_var = |table: &str| -> Option<(String, String)> {
+        if let Some(t) = atlas.tables.get(table) {
+            return Some((t.module.clone(), t.var.clone()));
+        }
+        match table {
+            "scripts" => Some(("module_scripts".into(), "scripts".into())),
+            "menus" => Some(("module_game_menus".into(), "game_menus".into())),
+            "mission_templates" => Some(("module_mission_templates".into(), "mission_templates".into())),
+            "presentations" => Some(("module_presentations".into(), "presentations".into())),
+            "triggers" => Some(("module_triggers".into(), "triggers".into())),
+            "simple_triggers" => Some(("module_simple_triggers".into(), "simple_triggers".into())),
+            _ => None,
+        }
+    };
     let replaces = |edit: &&uw_core::NativeEdit| !matches!(edit.change, EditChange::Ops { how: BlockEdit::Prepend | BlockEdit::Append, .. });
     let ordered = lowered.native_edits.iter().filter(replaces).chain(lowered.native_edits.iter().filter(|e| !replaces(e)));
     for edit in ordered {
-        if let (EditAt::Entry { table, name }, EditChange::Conditional { path, cond, body, keep_reg0 }) = (&edit.at, &edit.change) {
-            let (module, var) = match table.as_str() {
-                "scripts" => ("module_scripts", "scripts"),
-                "menus" => ("module_game_menus", "game_menus"),
-                _ => return Err(format!("{}: `override` cannot make Conditional at {table}.{name} yet", edit.origin)),
-            };
+        if let EditChange::Conditional { path, cond, body, keep_reg0 } = &edit.change {
             let plain = |n: &str| uw_core::Op { name: n.into(), args: Vec::new(), neg: false, this_or_next: false };
             let mut before = Vec::with_capacity(cond.len() + body.len() + 7);
-            let keep = keep_reg0.then(|| Arg::Local(format!(":_uw_cond_reg0_{name}")));
+            let keep = keep_reg0.then(|| {
+                let tag = match &edit.at {
+                    EditAt::Entry { name, .. } => name.replace('#', "_"),
+                    EditAt::Line { state, n } => format!("{state}_{n}"),
+                    EditAt::Indexed { table, index } => format!("{table}_{index}"),
+                };
+                Arg::Local(format!(":_uw_cond_reg0_{tag}"))
+            });
             if let Some(keep) = &keep {
                 before.push(uw_core::Op {
                     name: "assign".into(),
@@ -889,22 +905,75 @@ pub fn to_patches_with(
                     this_or_next: false,
                 });
             }
-            let mut pre = patch(module, var, name, path.clone(), Action::Prepend, ops(atlas, &before));
+            let (mut pre, mut post) = match &edit.at {
+                EditAt::Entry { table, name } => {
+                    let Some((module, var)) = table_mod_var(table) else {
+                        return Err(format!("{}: `override` cannot make Conditional at {table}.{name}", edit.origin));
+                    };
+                    (
+                        patch(&module, &var, name, path.clone(), Action::Prepend, ops(atlas, &before)),
+                        patch(&module, &var, name, path.clone(), Action::Append, ops(atlas, &[plain("try_end")])),
+                    )
+                }
+                EditAt::Line { state, n } => (
+                    patch(
+                        "module_dialogs",
+                        "dialogs",
+                        state,
+                        path.clone(),
+                        Action::LineOps { state: state.clone(), n: *n, how: "prepend".into() },
+                        ops(atlas, &before),
+                    ),
+                    patch(
+                        "module_dialogs",
+                        "dialogs",
+                        state,
+                        path.clone(),
+                        Action::LineOps { state: state.clone(), n: *n, how: "append".into() },
+                        ops(atlas, &[plain("try_end")]),
+                    ),
+                ),
+                EditAt::Indexed { table, index } => {
+                    let Some((module, var)) = table_mod_var(table) else {
+                        return Err(format!("{}: `override` cannot make Conditional at {table}[{index}]", edit.origin));
+                    };
+                    (
+                        patch(
+                            &module,
+                            &var,
+                            "",
+                            path.clone(),
+                            Action::IndexOps { index: *index, how: "prepend".into() },
+                            ops(atlas, &before),
+                        ),
+                        patch(
+                            &module,
+                            &var,
+                            "",
+                            path.clone(),
+                            Action::IndexOps { index: *index, how: "append".into() },
+                            ops(atlas, &[plain("try_end")]),
+                        ),
+                    )
+                }
+            };
             pre.origin = edit.origin.clone();
-            let mut post = patch(module, var, name, path.clone(), Action::Append, ops(atlas, &[plain("try_end")]));
             post.origin = edit.origin.clone();
             patches.push(pre);
             patches.push(post);
             continue;
         }
         let mut made = match (&edit.at, &edit.change) {
-            (EditAt::Entry { table, name }, EditChange::Ops { path, how, ops: body }) if table == "menus" => {
+            (EditAt::Entry { table, name }, EditChange::Ops { path, how, ops: body }) => {
+                let Some((module, var)) = table_mod_var(table) else {
+                    return Err(format!("{}: `override` cannot edit ops of unknown table '{table}'", edit.origin));
+                };
                 let action = match how {
                     BlockEdit::Replace => Action::ReplaceBody,
                     BlockEdit::Prepend => Action::Prepend,
                     BlockEdit::Append => Action::Append,
                 };
-                patch("module_game_menus", "game_menus", name, path.clone(), action, ops(atlas, body))
+                patch(&module, &var, name, path.clone(), action, ops(atlas, body))
             }
             (EditAt::Entry { table, name }, EditChange::Text { path, text }) if table == "menus" => {
                 patch("module_game_menus", "game_menus", name, path.clone(), Action::ReplaceText(text.clone()), Vec::new())
@@ -922,19 +991,20 @@ pub fn to_patches_with(
                 let action = Action::LineText { state: state.clone(), n: *n, text: text.clone() };
                 patch("module_dialogs", "dialogs", state, path.clone(), action, Vec::new())
             }
-            (EditAt::Entry { name, .. }, EditChange::Record { kind, body }) => {
-                // the record layer copies the Native record with the written fields changed, as for `new`
-                let text = format!("override {kind} {name} {{{body}}}\n");
-                let file = uw_diag::SourceFile::new(edit.origin.clone(), text.clone());
-                let tree = uw_syntax::parse(&text).map_err(|diag| diag.render(&file))?;
-                let sources = [uw_check::Source { file, tree }];
-                let checked = uw_check::check_with_schemas(atlas, &sources, name, schemas).map_err(|errors| {
-                    errors.iter().map(|e| e.diag.render(&sources[0].file)).collect::<Vec<_>>().join("\n")
-                })?;
-                let Some(found) = checked.patches.into_iter().find(|p| matches!(p.action, Action::ReplaceRecord { .. })) else {
-                    return Err(format!("{}: `override {kind}.{name}` made no record", edit.origin));
+            (EditAt::Indexed { table, index }, EditChange::Ops { path, how, ops: body }) => {
+                let Some((module, var)) = table_mod_var(table) else {
+                    return Err(format!("{}: `override` cannot edit ops of unknown table '{table}'", edit.origin));
                 };
-                found
+                let how = match how {
+                    BlockEdit::Replace => "replace",
+                    BlockEdit::Prepend => "prepend",
+                    BlockEdit::Append => "append",
+                };
+                let action = Action::IndexOps { index: *index, how: how.into() };
+                patch(&module, &var, "", path.clone(), action, ops(atlas, body))
+            }
+            (EditAt::Entry { table, name }, EditChange::Record { kind, body }) => {
+                uw_check::patch_record_entry(atlas, schemas, table, name, kind, body, &edit.origin)?
             }
             (at, change) => return Err(format!("{}: `override` cannot make {change:?} at {at:?} yet", edit.origin)),
         };

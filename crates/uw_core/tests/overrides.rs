@@ -562,3 +562,198 @@ fn text_answer_must_return_on_every_path() {
         lower_ok(&[("m", good)]);
     }
 }
+
+#[test]
+fn option_and_dialog_support_conditional_native_or_new() {
+    let src = "\
+var mode = 0
+override menu.camp.camp_action {
+    if mode == 1 {
+        mode = 2
+    } else {
+        native()
+    }
+}
+override dialog.start[0] {
+    if mode == 0 {
+        native()
+    } else {
+        mode = 3
+    }
+}
+";
+    let lowered = lower_ok(&[("m", src)]);
+    let conds: Vec<_> = lowered
+        .native_edits
+        .iter()
+        .filter(|e| matches!(e.change, uw_core::EditChange::Conditional { .. }))
+        .collect();
+    assert_eq!(conds.len(), 2, "both option and dialog emit EditChange::Conditional: {:?}", lowered.native_edits);
+    assert!(
+        matches!(
+            &conds[0].at,
+            uw_core::EditAt::Entry { table, name } if table == "menus" && name == "camp"
+        ),
+        "{:?}",
+        conds[0]
+    );
+    assert!(
+        matches!(
+            &conds[1].at,
+            uw_core::EditAt::Line { state, n } if state == "start" && *n == 0
+        ),
+        "{:?}",
+        conds[1]
+    );
+    // Impure condition in `if ... else { native() }` is rejected by when_cond.
+    let err = lower_err(&[(
+        "m",
+        "var x = 0\nfn bump() -> bool {\n  x += 1\n  return true\n}\n\
+         override menu.camp.camp_action {\n  if bump() {\n    x = 2\n  } else {\n    native()\n  }\n}\n",
+    )]);
+    assert!(err.contains("only read") || err.contains("changes"), "{err}");
+}
+
+#[test]
+fn duplicate_entry_override_uses_hash_occurrence_and_rejects_ambiguous_bare_name() {
+    let mut atlas = common::atlas();
+    let troops = atlas.tables.get_mut("troops").expect("troops table");
+    let sample = troops.entries[0].clone();
+    let mut dup1 = sample.clone();
+    dup1.name = Some("dup_spear".into());
+    dup1.id = Some("trp_dup_spear".into());
+    dup1.dup = Some(1);
+    let mut dup2 = sample;
+    dup2.name = Some("dup_spear".into());
+    dup2.id = Some("trp_dup_spear".into());
+    dup2.dup = Some(2);
+    troops.entries.push(dup1);
+    troops.entries.push(dup2);
+
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let bad = uw_core::parse("m", "features/m.uw", "override troop.dup_spear {\n  level 22\n}\n").unwrap();
+    let err = uw_core::lower::lower(&[bad], &atlas, &data).expect_err("ambiguous bare duplicate must fail");
+    assert!(
+        err[0].message.contains("dup_spear#1") && err[0].message.contains("dup_spear#2"),
+        "{err:?}"
+    );
+
+    let good = uw_core::parse("m", "features/m.uw", "override troop.dup_spear#2 {\n  level 22\n}\n").unwrap();
+    let lowered = uw_core::lower::lower(&[good], &atlas, &data).expect("explicit #2 must succeed");
+    assert!(
+        lowered.native_edits.iter().any(|e| matches!(
+            &e.at,
+            uw_core::EditAt::Entry { table, name } if table == "troops" && name == "dup_spear#2"
+        )),
+        "{:?}",
+        lowered.native_edits
+    );
+}
+
+#[test]
+fn triggers_simple_triggers_and_mission_template_triggers_can_be_overridden() {
+    let mut atlas = common::atlas();
+    atlas.tables.insert(
+        "triggers".into(),
+        uw_atlas::Table {
+            module: "module_triggers".into(),
+            var: "triggers".into(),
+            id_file: None,
+            id_prefix: None,
+            ref_tag: None,
+            entries: vec![uw_atlas::Entry {
+                index: 0,
+                name: None,
+                id: None,
+                dup: None,
+                line: Some(1),
+                value: serde_json::json!([1.0, 0.0, 0.0, [], []]),
+            }],
+        },
+    );
+    atlas.tables.insert(
+        "simple_triggers".into(),
+        uw_atlas::Table {
+            module: "module_simple_triggers".into(),
+            var: "simple_triggers".into(),
+            id_file: None,
+            id_prefix: None,
+            ref_tag: None,
+            entries: vec![
+                uw_atlas::Entry {
+                    index: 0,
+                    name: None,
+                    id: None,
+                    dup: None,
+                    line: Some(1),
+                    value: serde_json::json!([24.0, []]),
+                },
+                uw_atlas::Entry {
+                    index: 1,
+                    name: None,
+                    id: None,
+                    dup: None,
+                    line: Some(2),
+                    value: serde_json::json!([1.0, []]),
+                },
+            ],
+        },
+    );
+    atlas.tables.insert(
+        "mission_templates".into(),
+        uw_atlas::Table {
+            module: "module_mission_templates".into(),
+            var: "mission_templates".into(),
+            id_file: Some("ID_mission_templates".into()),
+            id_prefix: Some("mt_".into()),
+            ref_tag: Some("mt".into()),
+            entries: vec![uw_atlas::Entry {
+                index: 0,
+                name: Some("town_default".into()),
+                id: Some("mt_town_default".into()),
+                dup: None,
+                line: Some(1),
+                value: serde_json::json!(["town_default", 0, -1, "Default", [], [[0.0, 0.0, 0.0, [], []], [1.0, 0.0, 0.0, [], []]]]),
+            }],
+        },
+    );
+
+    let src = "\
+var flag = 0
+override simple_trigger[0] when flag == 1 {
+    flag = 2
+}
+override simple_trigger[1] when false
+override trigger[0] when false
+override mission_template.town_default[0] {
+    if flag == 1 {
+        flag = 3
+    } else {
+        native()
+    }
+}
+override mission_template.town_default[1] when false
+";
+    let data = uw_core::lower::CoreData::builtin().unwrap();
+    let parsed = uw_core::parse("m", "features/m.uw", src).expect("parses");
+    let lowered = uw_core::lower::lower(&[parsed], &atlas, &data).expect("lowers");
+    assert_eq!(lowered.native_edits.len(), 5, "{:?}", lowered.native_edits);
+    assert!(
+        lowered.native_edits.iter().any(|e| matches!(
+            (&e.at, &e.change),
+            (uw_core::EditAt::Indexed { table, index: 0 }, uw_core::EditChange::Conditional { path, .. })
+                if table == "simple_triggers" && path == &[1]
+        )),
+        "{:?}",
+        lowered.native_edits
+    );
+    assert!(
+        lowered.native_edits.iter().any(|e| matches!(
+            (&e.at, &e.change),
+            (uw_core::EditAt::Entry { table, name }, uw_core::EditChange::Conditional { path, .. })
+                if table == "mission_templates" && name == "town_default" && path == &[5, 0, 4]
+        )),
+        "{:?}",
+        lowered.native_edits
+    );
+}

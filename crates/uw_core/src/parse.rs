@@ -969,7 +969,9 @@ impl<'a> Parser<'a> {
             index = Some((milli / 1000, t.span));
         }
         let kind = target.parts.first().map(|p| p.text.as_str()).unwrap_or_default();
-        if !matches!(kind, "script" | "menu" | "dialog") {
+        let is_code_override = matches!(kind, "script" | "menu" | "dialog" | "trigger" | "simple_trigger")
+            || (matches!(kind, "mission_template" | "presentation") && index.is_some());
+        if !is_code_override {
             // a record: `override troop.x { <record layout> }`, as `new` writes it
             if !self.at(&Tok::LBrace) {
                 let at = self.peek().span;

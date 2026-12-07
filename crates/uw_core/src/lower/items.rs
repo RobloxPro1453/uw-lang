@@ -1259,12 +1259,23 @@ impl Ctx<'_> {
         let script = (*name).to_owned();
         let engine_only = super::kit::engine_hook(&script)
             .is_some_and(|h| h.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script));
-        if !engine_only && self.record_ref(&["script".to_owned(), script.clone()]).is_none() {
-            return Err(self.error(target.span, &format!("the kit has no script '{script}'")));
-        }
+        let script = if engine_only {
+            script
+        } else {
+            self.resolve_table_entry("scripts", "script", &script, target.span)?.0
+        };
+        let cond_native = body.and_then(|b| split_conditional_native(b));
         let wraps = body.is_some_and(|b| b.iter().any(is_native_call));
-        if let Some(cond) = when {
-            if body.is_none() && answer.is_none() {
+        if let (Some(_), Some(_)) = (when, &cond_native) {
+            return Err(self.error(
+                span,
+                "`when c { … }` already keeps Native's body for when `c` fails: do not also write `if … else { native() }`",
+            ));
+        }
+        let effective_when = when.cloned().or_else(|| cond_native.as_ref().map(|(c, _)| c.clone()));
+        let effective_body: Option<&[Stmt]> = cond_native.as_ref().map(|(_, b)| *b).or_else(|| body.map(Vec::as_slice));
+        if let Some(cond) = effective_when.as_ref() {
+            if effective_body.is_none() && answer.is_none() {
                 return Err(self.error(
                     cond.span(),
                     &format!("`override script.{script} when c` needs the body that runs when `c` holds: `override script.{script} when c {{ … }}`"),
@@ -1389,10 +1400,10 @@ impl Ctx<'_> {
             }
             return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
         }
-        let body = body.cloned().unwrap_or_default();
+        let body = effective_body.map(<[Stmt]>::to_vec).unwrap_or_default();
         if !wraps {
             let ops = self.override_part(params, param_kinds, &body)?;
-            return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
+            return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
         }
         let at = body.iter().position(is_native_call).unwrap_or(0);
         if body.iter().filter(|s| is_native_call(s)).count() > 1 {
@@ -1552,6 +1563,29 @@ fn is_native_call(stmt: &Stmt) -> bool {
     matches!(stmt, Stmt::Call(call) if call.args.is_empty() && call.callee.parts.len() == 1 && call.callee.parts[0].text == "native")
 }
 
+/// `if c { <new> } else { native() }` or `if c { native() } else { <new> }` as the sole statement of an
+/// override block: returns `(effective_cond, new_body)` where `new_body` runs when `effective_cond` holds
+/// and Native's own block runs otherwise.
+fn split_conditional_native(body: &[Stmt]) -> Option<(Expr, &[Stmt])> {
+    let [Stmt::If { cond, then, otherwise: Some(else_block), .. }] = body else {
+        return None;
+    };
+    if else_block.len() == 1 && is_native_call(&else_block[0]) && !then.iter().any(is_native_call) {
+        return Some((cond.clone(), then.as_slice()));
+    }
+    if then.len() == 1 && is_native_call(&then[0]) && !else_block.iter().any(is_native_call) {
+        let inverted = Expr::Unary { neg: false, not: true, expr: Box::new(cond.clone()), span: cond.span() };
+        return Some((inverted, else_block.as_slice()));
+    }
+    None
+}
+
+/// The bare entry name used for lookup in an atlas table: `entry.name` when set, else field 0 when it is a
+/// string (tables like `skins` have `entry.name = None` and field 0 `"man"`/`"woman"`).
+fn entry_name(entry: &uw_atlas::Entry) -> Option<&str> {
+    entry.name.as_deref().or_else(|| value_list(&entry.value)?.first()?.as_str())
+}
+
 /// The parts of a script `override` ([`Ctx::override_item`]).
 #[derive(Clone, Copy)]
 pub(super) struct ScriptOverride<'a> {
@@ -1575,10 +1609,10 @@ pub(super) struct OverrideParts<'a> {
 }
 
 /// Where the parts of one Native entry are: its condition block, its text and its operation block, as field paths
-/// from the entry down (module_game_menus.py:20-32, module_dialogs.py:9-17).
+/// from the entry down (module_game_menus.py:20-32, module_dialogs.py:9-17, module_triggers.py:12-18).
 struct EntryFields {
     condition: Option<Vec<usize>>,
-    text: Vec<usize>,
+    text: Option<Vec<usize>>,
     body: Vec<usize>,
 }
 
@@ -1624,7 +1658,7 @@ impl Ctx<'_> {
         let (at, fields, shown) = match parts.as_slice() {
             [kind, menu] if kind == "menu" => {
                 let (name, _) = self.native_menu(target, menu)?;
-                let fields = EntryFields { condition: None, text: vec![MENU_TEXT], body: vec![MENU_ENTER] };
+                let fields = EntryFields { condition: None, text: Some(vec![MENU_TEXT]), body: vec![MENU_ENTER] };
                 (crate::EditAt::Entry { table: "menus".into(), name }, fields, format!("menu.{menu}"))
             }
             [kind, menu, option] if kind == "menu" => {
@@ -1642,7 +1676,7 @@ impl Ctx<'_> {
                 };
                 let fields = EntryFields {
                     condition: Some(vec![MENU_OPTIONS, at, 1]),
-                    text: vec![MENU_OPTIONS, at, 2],
+                    text: Some(vec![MENU_OPTIONS, at, 2]),
                     body: vec![MENU_OPTIONS, at, 3],
                 };
                 (crate::EditAt::Entry { table: "menus".into(), name }, fields, format!("menu.{menu}.{option}"))
@@ -1655,29 +1689,101 @@ impl Ctx<'_> {
                     ));
                 };
                 let n = self.native_line(target, state, n)?;
-                let fields = EntryFields { condition: Some(vec![2]), text: vec![3], body: vec![5] };
+                let fields = EntryFields { condition: Some(vec![2]), text: Some(vec![3]), body: vec![5] };
                 (crate::EditAt::Line { state: state.clone(), n }, fields, format!("dialog.{state}[{n}]"))
+            }
+            [kind] if kind == "trigger" => {
+                let Some((n, index_span)) = what.index else {
+                    return Err(self.error(
+                        target.span,
+                        "a trigger is named by its place in `module_triggers.py`, from 0: `override trigger[0] …`",
+                    ));
+                };
+                let n = self.native_indexed(index_span, "triggers", "trigger", n)?;
+                let fields = EntryFields { condition: Some(vec![3]), text: None, body: vec![4] };
+                (crate::EditAt::Indexed { table: "triggers".into(), index: n }, fields, format!("trigger[{n}]"))
+            }
+            [kind] if kind == "simple_trigger" => {
+                let Some((n, index_span)) = what.index else {
+                    return Err(self.error(
+                        target.span,
+                        "a simple trigger is named by its place in `module_simple_triggers.py`, from 0: `override simple_trigger[0] …`",
+                    ));
+                };
+                let n = self.native_indexed(index_span, "simple_triggers", "simple_trigger", n)?;
+                let fields = EntryFields { condition: None, text: None, body: vec![1] };
+                (crate::EditAt::Indexed { table: "simple_triggers".into(), index: n }, fields, format!("simple_trigger[{n}]"))
+            }
+            [kind, mt] if kind == "mission_template" => {
+                let Some((n, index_span)) = what.index else {
+                    return Err(self.error(
+                        target.span,
+                        &format!("name a trigger of '{mt}' by place from 0 (`override mission_template.{mt}[0] …`) or change its fields in braces"),
+                    ));
+                };
+                let (name, entry) = self.resolve_table_entry("mission_templates", "mission_template", mt, target.span)?;
+                let count = value_list(&entry.value)
+                    .and_then(|record| record.get(5))
+                    .and_then(value_list)
+                    .map(Vec::len)
+                    .unwrap_or(0);
+                let n = usize::try_from(n).unwrap_or(usize::MAX);
+                if count == 0 || n >= count {
+                    return Err(self.error(
+                        index_span,
+                        &format!("mission_template '{mt}' has {count} trigger(s): write a place from 0 to {}", count.saturating_sub(1)),
+                    ));
+                }
+                let fields = EntryFields { condition: Some(vec![5, n, 3]), text: None, body: vec![5, n, 4] };
+                (crate::EditAt::Entry { table: "mission_templates".into(), name }, fields, format!("mission_template.{mt}[{n}]"))
+            }
+            [kind, prsnt] if kind == "presentation" => {
+                let Some((n, index_span)) = what.index else {
+                    return Err(self.error(
+                        target.span,
+                        &format!("name a trigger of '{prsnt}' by place from 0 (`override presentation.{prsnt}[0] …`) or change its fields in braces"),
+                    ));
+                };
+                let (name, entry) = self.resolve_table_entry("presentations", "presentation", prsnt, target.span)?;
+                let count = value_list(&entry.value)
+                    .and_then(|record| record.get(3))
+                    .and_then(value_list)
+                    .map(Vec::len)
+                    .unwrap_or(0);
+                let n = usize::try_from(n).unwrap_or(usize::MAX);
+                if count == 0 || n >= count {
+                    return Err(self.error(
+                        index_span,
+                        &format!("presentation '{prsnt}' has {count} trigger(s): write a place from 0 to {}", count.saturating_sub(1)),
+                    ));
+                }
+                let fields = EntryFields { condition: None, text: None, body: vec![3, n, 1] };
+                (crate::EditAt::Entry { table: "presentations".into(), name }, fields, format!("presentation.{prsnt}[{n}]"))
             }
             _ => {
                 return Err(self.error(
                     target.span,
                     &format!(
-                        "`override {}`: write `menu.<menu>`, `menu.<menu>.<option>`, `dialog.<state>[n]`, `script.<script>` or a record `<kind>.<name> {{ … }}`",
+                        "`override {}`: write `menu.<menu>`, `menu.<menu>.<option>`, `dialog.<state>[n]`, `trigger[n]`, `simple_trigger[n]`, `mission_template.<name>[n]`, `presentation.<name>[n]`, `script.<script>` or a record `<kind>.<name> {{ … }}`",
                         parts.join(".")
                     ),
                 ))
             }
         };
-        if let (Some((_, index_span)), crate::EditAt::Entry { .. }) = (what.index, &at) {
-            return Err(self.error(index_span, "`[n]` names a dialog line; a menu and its options go by name"));
+        if let (Some((_, index_span)), Some("menu")) = (what.index, parts.first().map(String::as_str)) {
+            return Err(self.error(index_span, "`[n]` names a dialog line or a trigger; a menu and its options go by name"));
+        }
+        if let (Some(text), None) = (what.text, &fields.text) {
+            return Err(self.error(text.span(), &format!("{shown} has no text field")));
         }
         // the owner key is the resolved entry (its table/menu/line and the block's place), not the written name
         let key = format!("{at:?}{:?}", fields.body);
         if fields.condition.is_none() {
             if let Some(when) = what.when {
-                return self.override_menu_when(&at, &fields, (&shown, &key), when, what, origin, span);
+                return self.override_block_when(&at, &fields, (&shown, &key), when, what, origin, span);
             }
         }
+        let cond_native = what.body.and_then(|b| split_conditional_native(b));
         let wraps = what.body.is_some_and(|b| b.iter().any(is_native_call));
         // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
         let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
@@ -1699,7 +1805,7 @@ impl Ctx<'_> {
         let mut result = Ok(());
         let set_condition = fields.condition.is_some() && (what.disable || what.when.is_some());
         if fields.condition.is_some() && what.disable {
-            // (eq, 1, 0): never true, so the option or line is never shown (K2)
+            // (eq, 1, 0): never true, so the option, line or trigger is never shown/fired (K2)
             result = self.emit("eq", vec![Arg::Int(1), Arg::Int(0)], span);
         } else if let Some(when) = what.when {
             let what_name = format!("override {shown}");
@@ -1713,8 +1819,8 @@ impl Ctx<'_> {
         self.locals.pop();
         let condition = self.end_block();
         let text = text?;
-        if let Some(text) = text {
-            edits.push(edit(crate::EditChange::Text { path: fields.text.clone(), text }));
+        if let (Some(text), Some(text_path)) = (text, &fields.text) {
+            edits.push(edit(crate::EditChange::Text { path: text_path.clone(), text }));
         }
         let mut text_fill = None;
         match &fields.condition {
@@ -1732,7 +1838,17 @@ impl Ctx<'_> {
         if what.disable && fields.condition.is_none() {
             edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Replace, ops: Vec::new() }));
         }
-        if let Some(body) = what.body {
+        if let Some((cond_expr, new_body)) = cond_native {
+            self.locals.push(BTreeMap::new());
+            self.begin_block();
+            let what_name = format!("override {shown}");
+            let cond_res = self.debug_when(&cond_expr, &shown, false).and_then(|()| self.when_cond(&cond_expr, &what_name));
+            let head = self.end_block();
+            self.locals.pop();
+            cond_res?;
+            let ops = self.override_part(&[], &[], new_body)?;
+            edits.push(edit(crate::EditChange::Conditional { path: fields.body.clone(), cond: head, body: ops, keep_reg0: false }));
+        } else if let Some(body) = what.body {
             if !wraps {
                 let ops = self.override_part(&[], &[], body)?;
                 edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Replace, ops }));
@@ -1765,12 +1881,11 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    /// `override menu.x when c { … }`: a menu has no condition of its own, so `c` chooses its enter block — the
-    /// new body when `c` holds, Native's own otherwise (`try_begin, c, try_begin, <new>, try_end, else_try,
-    /// <Native>, try_end`), as a script's `when` does. The split goes first among the menu's edits, so a
-    /// `native()` wrap of the same menu runs around both branches.
+    /// `override <entry> when c { … }` for an entry without its own condition block (a menu enter block,
+    /// simple_trigger or presentation trigger): `c` chooses the block — the new body when `c` holds, Native's
+    /// own otherwise (`try_begin, c, try_begin, <new>, try_end, else_try, <Native>, try_end`).
     #[allow(clippy::too_many_arguments)]
-    fn override_menu_when(
+    fn override_block_when(
         &mut self,
         at: &crate::EditAt,
         fields: &EntryFields,
@@ -1786,7 +1901,7 @@ impl Ctx<'_> {
         if let Some(text) = what.text {
             return Err(self.error(text.span(), "a menu's `when` chooses its enter block only; change its text in an override without `when`"));
         }
-        if body.iter().any(is_native_call) {
+        if body.iter().any(is_native_call) || split_conditional_native(body).is_some() {
             return Err(self.error(
                 when.span(),
                 "`when c { … }` already keeps Native's block for when `c` fails: it takes no `native()` (write the wrap as its own override)",
@@ -1815,28 +1930,90 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    /// A Native menu by its bare name: its atlas name (`name#n` when the kit repeats it) and its options.
-    fn native_menu(&self, target: &Path, menu: &str) -> Result<(String, Vec<serde_json::Value>), Error> {
-        let table = self.atlas.tables.get("menus");
+    /// Resolves a named entry in `table_name`, supporting `name#n` (1-based occurrence) when the kit repeats a
+    /// name and rejecting bare repeated names with the explicit `#1 .. #N` hint.
+    fn resolve_table_entry<'t>(
+        &'t self,
+        table_name: &str,
+        kind: &str,
+        written: &str,
+        span: Span,
+    ) -> Result<(String, &'t uw_atlas::Entry), Error> {
+        let (base, occ) = match written.split_once('#') {
+            Some((b, n)) => {
+                let parsed = n.parse::<usize>().ok().filter(|&n| n >= 1);
+                let Some(parsed) = parsed else {
+                    return Err(self.error(span, &format!("'{written}': occurrence after `#` must be a number from 1")));
+                };
+                (b, Some(parsed))
+            }
+            None => (written, None),
+        };
+        let table = self.atlas.tables.get(table_name);
         let entries: Vec<&uw_atlas::Entry> = table
             .into_iter()
             .flat_map(|t| &t.entries)
-            .filter(|e| e.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(menu)))
+            .filter(|e| entry_name(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
             .collect();
-        let entry = match entries.as_slice() {
-            [one] => *one,
-            [] => {
-                let near = nearest(menu, table.into_iter().flat_map(|t| &t.entries).filter_map(|e| e.name.as_deref()));
+        if entries.is_empty() {
+            let near = nearest(base, table.into_iter().flat_map(|t| &t.entries).filter_map(entry_name));
+            return Err(self.error(
+                span,
+                &format!("the kit has no {kind} '{written}'{}", did_you_mean(near, |n| format!("{kind}.{n}"))),
+            ));
+        }
+        let entry = match occ {
+            Some(n) => {
+                let Some(&entry) = entries.get(n - 1) else {
+                    return Err(self.error(
+                        span,
+                        &format!(
+                            "'{written}': the kit has {} {kind}(s) named '{base}'; write `{kind}.{base}#1` .. `{kind}.{base}#{}`",
+                            entries.len(),
+                            entries.len()
+                        ),
+                    ));
+                };
+                entry
+            }
+            None if entries.len() == 1 => entries[0],
+            None => {
                 return Err(self.error(
-                    target.span,
-                    &format!("the kit has no menu '{menu}'{}", did_you_mean(near, |n| format!("menu.{n}"))),
+                    span,
+                    &format!(
+                        "the kit has {} {kind}s named '{base}'; write `{kind}.{base}#1` .. `{kind}.{base}#{}`",
+                        entries.len(),
+                        entries.len()
+                    ),
                 ));
             }
-            many => {
-                return Err(self.error(target.span, &format!("the kit has {} menus named '{menu}'; UW cannot tell which one you mean", many.len())));
-            }
         };
-        let name = entry.name.clone().unwrap_or_default();
+        let canonical = entry_name(entry).unwrap_or(base);
+        let resolved = if entries.len() > 1 {
+            let n = occ.or(entry.dup.map(|d| d as usize)).unwrap_or(1);
+            format!("{canonical}#{n}")
+        } else {
+            canonical.to_owned()
+        };
+        Ok((resolved, entry))
+    }
+
+    /// Checks a 0-based index into an unnamed table (`triggers`, `simple_triggers`).
+    fn native_indexed(&self, span: Span, table_name: &str, kind: &str, n: i64) -> Result<usize, Error> {
+        let count = self.atlas.tables.get(table_name).map(|t| t.entries.len()).unwrap_or(0);
+        let n = usize::try_from(n).unwrap_or(usize::MAX);
+        if count == 0 || n >= count {
+            return Err(self.error(
+                span,
+                &format!("the kit has {count} {kind}(s): write a place from 0 to {}", count.saturating_sub(1)),
+            ));
+        }
+        Ok(n)
+    }
+
+    /// A Native menu by its bare name: its atlas name (`name#n` when the kit repeats it) and its options.
+    fn native_menu(&self, target: &Path, menu: &str) -> Result<(String, Vec<serde_json::Value>), Error> {
+        let (name, entry) = self.resolve_table_entry("menus", "menu", menu, target.span)?;
         let options = value_list(&entry.value)
             .and_then(|record| record.get(MENU_OPTIONS))
             .and_then(value_list)
@@ -1886,39 +2063,36 @@ impl Ctx<'_> {
     /// changed (the record layer checks the fields, as it does for `new`).
     fn override_record(&mut self, target: &Path, parts: &[String], index: Option<(i64, Span)>, body: &str, origin: String) -> Result<(), Error> {
         if let Some((_, index_span)) = index {
-            return Err(self.error(index_span, "`[n]` names a dialog line; a record goes by its name"));
+            return Err(self.error(index_span, "`[n]` names a dialog line or a trigger; a record goes by its name"));
         }
         let [kind, name] = parts else {
             return Err(self.error(target.span, "a record is named `<kind>.<name>`: `override troop.swadian_recruit { level 22 }`"));
         };
-        // `town`, `castle`, `village` are parties
-        let lookup = if matches!(kind.as_str(), "town" | "castle" | "village") { "party" } else { kind.as_str() };
-        let Some((table_name, table)) = self
-            .atlas
-            .tables
-            .iter()
-            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == lookup)
-        else {
+        // `town`, `castle`, `village` are parties; `track` is the schema kind of `music`.
+        let lookup = match kind.as_str() {
+            "town" | "castle" | "village" => "party",
+            "track" => "music",
+            other => other,
+        };
+        let Some((table_name, _)) = self.atlas.tables.iter().find(|(table_name, _)| {
+            !matches!(table_name.as_str(), "dialogs" | "triggers" | "simple_triggers")
+                && singular(table_name) == lookup
+        }) else {
             return Err(self.error(target.span, &format!("'{kind}' is not a kind of record the kit has")));
         };
-        let found = table.entries.iter().any(|e| e.name.as_deref() == Some(name.as_str()));
-        if !found {
-            let near = nearest(name, table.entries.iter().filter_map(|e| e.name.as_deref()));
-            return Err(self.error(
-                target.span,
-                &format!("the kit has no {kind} '{name}'{}", did_you_mean(near, |n| format!("{kind}.{n}"))),
-            ));
-        }
-        let shown = format!("{kind}.{name}");
-        if let Some((file, line)) = self.override_owners.get(&shown) {
+        let table_name = table_name.clone();
+        let (resolved, _) = self.resolve_table_entry(&table_name, kind, name, target.span)?;
+        let owner_key = format!("{table_name}.{resolved}");
+        let shown = format!("{kind}.{resolved}");
+        if let Some((file, line)) = self.override_owners.get(&owner_key) {
             return Err(self.error(
                 target.span,
                 &format!("{shown} is already overridden in {file} (line {line}): put both changes in one `override`"),
             ));
         }
-        self.override_owners.insert(shown, (self.feature.clone(), target.span.line));
+        self.override_owners.insert(owner_key, (self.feature.clone(), target.span.line));
         self.native_edits.push(crate::NativeEdit {
-            at: crate::EditAt::Entry { table: table_name.clone(), name: name.clone() },
+            at: crate::EditAt::Entry { table: table_name, name: resolved },
             change: crate::EditChange::Record { kind: kind.clone(), body: body.to_owned() },
             origin,
         });

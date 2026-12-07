@@ -164,6 +164,8 @@ pub enum EditAt {
     Entry { table: String, name: String },
     /// The `n`-th (from 0) Native line of dialog state `state`, in the kit's order (K8 `dialog.<state>[n]`).
     Line { state: String, n: usize },
+    /// The `index`-th (from 0) entry of an unnamed table (`triggers`, `simple_triggers`) in list order.
+    Indexed { table: String, index: usize },
 }
 
 /// What an [`NativeEdit`] does. `path` is the field index from the entry down (a script's body is `[1]`, a menu's

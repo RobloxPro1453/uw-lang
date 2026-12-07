@@ -247,6 +247,16 @@ def line_text(lst, state, n, path, text):
     return _with(lst, i, _set_in(entry, _path(path), lambda _old: text))
 
 
+def index_ops(lst, index, path, ops, how):
+    """The operation block at `path` of the `index`-th entry of an unnamed table (`triggers`,
+    `simple_triggers`) replaced (`how` "replace") or `ops` put in front of ("prepend") / after
+    ("append") it."""
+    if not 0 <= index < len(lst):
+        raise UwRuntimeError("index %d out of range (table has %d entries)" % (index, len(lst)))
+    entry = copy.deepcopy(lst[index])
+    return _with(lst, index, _set_in(entry, _path(path), lambda old: _block(old, ops, how)))
+
+
 # Menu text and options.
 # Menu layout module_game_menus.py:20-32: field 2 text, field 5 option list; an option is
 # (id, condition block, text, consequence block[, door text]). Option ids are written without the
