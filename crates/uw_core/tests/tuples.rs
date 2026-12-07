@@ -228,3 +228,10 @@ fn use() {
     let mine = pair.iter().position(|op| op.args.iter().any(|a| matches!(a, Arg::Text(t) if t.contains("mine")))).expect("the text");
     assert!(mine > call, "the call would write over the answer: {pair:?}");
 }
+
+#[test]
+fn a_tuple_with_a_text_is_unpacked_not_kept_whole() {
+    let pair = "fn pair() -> (text, number) {\n  return (\"mine\", 4)\n}\n";
+    let err = lower_err(&[("s", &format!("{pair}fn use() {{\n  let t = pair()\n}}\n"))]);
+    assert!(err.contains("`let (v0, v1) = …`"), "{err}");
+}

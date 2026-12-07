@@ -934,6 +934,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             return self.bit_op_expr(op, left, right, span);
         }
         let left = self.lang_value(left)?;
+        let left = self.kept_over(left, right, span)?;
         let right = self.lang_value(right)?;
         let name = match op {
             BinOp::Add => "store_add",
@@ -993,8 +994,24 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     /// divided by 1000), while UW numbers are converted to whole numbers via [`Self::whole`].
     pub(super) fn bit_op_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
         let a = self.whole_expr(left, span)?;
+        let a = self.kept_over(a, right, span)?;
         let b = self.whole_expr(right, span)?;
         self.bit_op_whole(op, a, b, span)
+    }
+
+    /// `x + f()` where `f` may change the variable `x`: the left side's value as it was before the call.
+    fn kept_over(&mut self, left: Arg, right: &Expr, span: Span) -> Result<Arg, Error> {
+        let mut runs_code = false;
+        visit_calls(right, &mut |call| {
+            let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+            runs_code |= self.user_fn(&parts).is_some() || parts.first().is_some_and(|first| first == "script");
+        });
+        if !runs_code || !matches!(left, Arg::Global(_)) {
+            return Ok(left);
+        }
+        let held = self.temp();
+        self.emit("assign", vec![held.clone(), left], span)?;
+        Ok(held)
     }
 
     fn whole_expr(&mut self, value: &Expr, span: Span) -> Result<Arg, Error> {

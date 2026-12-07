@@ -657,7 +657,8 @@ fn merge(prop: &mut Property, more: Property) {
         prop.set = more.set;
         // the writer keeps its own unit: a reader's `int` never divides the id a writer takes (K-SİMGE)
         prop.set_unit = more.set_unit.clone().or_else(|| more.unit.clone());
-        if prop.unit.is_none() {
+        // and a reader without one (a colour, a fixed-point value) keeps none
+        if prop.unit.is_none() && prop.get.is_empty() {
             prop.unit = more.unit;
         }
     }

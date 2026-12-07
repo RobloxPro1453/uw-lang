@@ -73,10 +73,16 @@ impl Names<'_, '_> {
     }
 
     fn path(&self, path: &mut Path) {
-        if let [module, name, ..] = path.parts.as_slice() {
-            // `mill.count` is the other file's, also next to a local called `mill`
+        self.head(path, false);
+    }
+
+    fn head(&self, path: &mut Path, called: bool) {
+        if let [module, name, rest @ ..] = path.parts.as_slice() {
+            // `mill.count` is the other file's, also next to a local called `mill`; a function only where it is
+            // called (`mill.grind()`) or is a flow (`mill.grind.running`): `mill.grind` alone reads the local's field
             let key = (module.text.clone(), name.text.clone());
-            if self.ctx.globals.contains_key(&key) || self.ctx.fns.contains_key(&key) {
+            let function = (called || !rest.is_empty()) && self.ctx.fns.contains_key(&key);
+            if self.ctx.globals.contains_key(&key) || function {
                 return;
             }
         }
@@ -88,7 +94,7 @@ impl Names<'_, '_> {
     fn call(&mut self, call: &mut Call) {
         // `f(x)`: a function, never a local
         if call.callee.parts.len() > 1 {
-            self.path(&mut call.callee);
+            self.head(&mut call.callee, true);
         }
         self.args(call);
     }

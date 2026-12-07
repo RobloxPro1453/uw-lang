@@ -173,6 +173,9 @@ struct Leaving {
     value: Option<String>,
     /// The flow gives a bool: whatever is returned is a condition.
     is_bool: bool,
+    /// A flow that gives a value also leaves this loop with a plain `return`: that one sets `flag` to 2, and the
+    /// caller gets nothing (0, `none`), not what `value` started with.
+    bare: bool,
 }
 
 /// A loop with a `return` but no `wait` in it stays a plain loop: the `return` sets `flag` and leaves the loop.
@@ -198,7 +201,8 @@ fn returns_to_breaks(body: &[Stmt], to: &Leaving) -> Block {
                         set(name, value.clone(), span)
                     });
                 }
-                out.push(set(&to.flag, Expr::Number { milli: 1000, span }, span));
+                let mark = if to.bare && value.is_none() { 2000 } else { 1000 };
+                out.push(set(&to.flag, Expr::Number { milli: mark, span }, span));
                 out.push(Stmt::Break { span });
             }
             Stmt::If { cond, then, otherwise, span } => out.push(Stmt::If {
@@ -210,7 +214,12 @@ fn returns_to_breaks(body: &[Stmt], to: &Leaving) -> Block {
             Stmt::For { .. } | Stmt::While { .. } if cuts(stmt, false) => {
                 let span = stmt_span(stmt);
                 out.push(loop_with_breaks(stmt, to));
-                out.push(Stmt::If { cond: flag_set(&to.flag, span), then: vec![Stmt::Break { span }], otherwise: None, span });
+                let left = if to.bare {
+                    compare(BinOp::Ne, &to.flag, Expr::Number { milli: 0, span }, span)
+                } else {
+                    flag_set(&to.flag, span)
+                };
+                out.push(Stmt::If { cond: left, then: vec![Stmt::Break { span }], otherwise: None, span });
             }
             other => out.push(other.clone()),
         }
@@ -486,13 +495,17 @@ impl<'c, 'a> Planner<'c, 'a> {
                     let flow = &self.frames[self.frame].flow;
                     let (gives, is_bool) = (self.ctx.fns[flow].1, self.ctx.bool_fns.contains(flow));
                     let flag = self.hidden("return");
-                    let to = Leaving { flag, value: gives.then(|| self.hidden("gives")), is_bool };
+                    let to = Leaving { flag, value: gives.then(|| self.hidden("gives")), is_bool, bare: gives && bare_return(&vec![stmt.clone()]).is_some() };
                     let zero = |name: &str| Stmt::Let { name: ident(name, span), value: Expr::Number { milli: 0, span }, span };
                     let given = to.value.as_ref().map(|name| Expr::Path(name_path(name, span)));
                     let leave = vec![Stmt::Return { value: given, span }];
                     let mut body = vec![zero(&to.flag)];
                     body.extend(to.value.as_deref().map(zero));
                     body.push(loop_with_breaks(stmt, &to));
+                    if to.bare {
+                        let cond = compare(BinOp::Eq, &to.flag, Expr::Number { milli: 2000, span }, span);
+                        body.push(Stmt::If { cond, then: vec![Stmt::Return { value: None, span }], otherwise: None, span });
+                    }
                     body.push(Stmt::If { cond: flag_set(&to.flag, span), then: leave, otherwise: None, span });
                     body.extend_from_slice(rest);
                     self.fill(items, &body, next, jumps, scopes)

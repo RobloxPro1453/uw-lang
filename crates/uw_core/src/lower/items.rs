@@ -1435,7 +1435,7 @@ impl Ctx<'_> {
                         return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
                     }
                     ["reg0", "reg1"] => {
-                        if tuple_kinds.len() != 2 || tuple_kinds.iter().any(is_text) {
+                        if tuple_kinds.len() != 2 || tuple_kinds.iter().any(Option::is_some) {
                             return Err(self.error(
                                 span,
                                 &format!("'{script}' answers through {shown}: write `-> (number, number)`"),

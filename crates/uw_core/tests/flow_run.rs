@@ -694,3 +694,18 @@ fn a_handle_has_room_for_255_flows() {
     let message = lower_err(&[("a", &flows(256))]);
     assert!(message.contains("at most 255 functions that `wait`; 'f255' is one more"), "{message}");
 }
+
+#[test]
+fn a_plain_return_in_a_loop_of_a_giving_flow_gives_nothing() {
+    let who = "fn who(n: number) -> troop {\n  wait 1 second\n  for i in 0..3 {\n    for k in 0..3 {\n      if n == 1 {\n        return troop.player\n      }\n      if n == 2 {\n        return\n      }\n    }\n  }\n}\n";
+    let mut m = machine(&format!("{who}fn f() {{\n  let a = wait who(1)\n  if a == troop.player {{\n    note(1)\n  }}\n  let b = wait who(2)\n  if b == none {{\n    note(2)\n  }}\n}}\n"));
+    assert_eq!(m.seen(2), [1, 12]);
+}
+
+#[test]
+fn the_left_side_is_read_before_a_call_that_changes_it() {
+    let source = "var seen = 0\nvar x = 0\nfn bump() -> number {\n  x = 4\n  return 1\n}\nfn go() {\n  x = 2\n  seen = x + bump()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.var("seen"), 3);
+}

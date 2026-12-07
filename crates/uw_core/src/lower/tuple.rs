@@ -490,6 +490,14 @@ impl Ctx<'_> {
     /// `let t = f()`: the tuple kept whole, its values in `t.0`, `t.1`, ….
     pub(super) fn let_tuple_local(&mut self, name: &Ident, value: &Expr, span: Span) -> Result<(), Error> {
         let parts = self.tuple_parts(value, span)?;
+        if parts.iter().any(|(_, kind)| kind.as_deref() == Some(TEXT_KIND)) {
+            // a text lives in a string register, which a tuple kept whole has no place for
+            let names: Vec<String> = (0..parts.len()).map(|i| format!("v{i}")).collect();
+            return Err(self.error(
+                span,
+                &format!("a tuple with a text in it cannot be kept whole\ngive each value a name: `let ({}) = …`", names.join(", ")),
+            ));
+        }
         // fresh holders per `let`, so an inner `let t = …` never overwrites an outer `t`'s values
         let Arg::Local(base) = self.temp() else { unreachable!("temp gives a local") };
         // a shorter redeclaration in the same scope must not keep the old `t.2`
