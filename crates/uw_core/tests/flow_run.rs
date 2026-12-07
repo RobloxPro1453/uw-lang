@@ -8,14 +8,15 @@ use std::collections::BTreeMap;
 use uw_core::{Arg, Lowered, Op};
 
 mod common;
-use common::{lower_err, lower_ok};
+use common::{lower_err, lower_ok, try_lower};
 
 type Locals = BTreeMap<String, i64>;
 
 struct Machine {
     scripts: BTreeMap<String, Vec<Op>>,
     globals: BTreeMap<String, i64>,
-    slots: BTreeMap<(String, i64), i64>,
+    /// By kind of holder, holder and slot.
+    slots: BTreeMap<(bool, i64, i64), i64>,
     regs: BTreeMap<i64, i64>,
     hours: i64,
     ops: usize,
@@ -23,7 +24,11 @@ struct Machine {
 
 impl Machine {
     fn new(source: &str) -> Machine {
-        let lowered: Lowered = lower_ok(&[("m", source)]);
+        Machine::of(&[("m", source)])
+    }
+
+    fn of(files: &[(&str, &str)]) -> Machine {
+        let lowered: Lowered = lower_ok(files);
         let mut machine = Machine {
             scripts: lowered.scripts.iter().cloned().collect(),
             globals: BTreeMap::new(),
@@ -44,6 +49,9 @@ impl Machine {
             Arg::Local(name) => *locals.get(name).unwrap_or_else(|| panic!("{name} is read before it is written")),
             Arg::Global(name) => self.globals.get(name).copied().unwrap_or(0),
             Arg::Reg(n) => self.regs.get(&(*n as i64)).copied().unwrap_or(0),
+            // a record's name is its number
+            Arg::Name(name) if name == "trp_player" => 0,
+            Arg::Name(name) if name == "trp_uwstore" => 1,
             other => panic!("no value: {other:?}"),
         }
     }
@@ -117,7 +125,7 @@ impl Machine {
                     let set = op.name.ends_with("_set_slot");
                     let (holder, slot, value) =
                         if set { (&op.args[0], &op.args[1], &op.args[2]) } else { (&op.args[1], &op.args[2], &op.args[0]) };
-                    let key = (format!("{holder:?}"), self.get(slot, locals));
+                    let key = (op.name.starts_with("troop"), self.get(holder, locals), self.get(slot, locals));
                     if set {
                         let value = self.get(value, locals);
                         self.slots.insert(key, value);
@@ -126,13 +134,14 @@ impl Machine {
                         self.set(value, held, locals);
                     }
                 }
-                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div") => {
+                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div" | "val_max") => {
                     let value = self.get(&op.args[1], locals);
                     let value = match name {
                         "assign" => value,
                         "val_add" => self.get(&op.args[0], locals) + value,
                         "val_sub" => self.get(&op.args[0], locals) - value,
                         "val_mul" => self.get(&op.args[0], locals) * value,
+                        "val_max" => self.get(&op.args[0], locals).max(value),
                         _ => self.get(&op.args[0], locals) / value,
                     };
                     self.set(&op.args[0], value, locals);
@@ -436,4 +445,128 @@ fn a_name_that_shadows_nothing_keeps_its_global() {
     let written = format!("{:?}", m.scripts);
     assert!(["l_n", "l_m", "l_k"].iter().all(|kept| written.contains(&format!("$uw_m_f__{kept}\""))), "{written}");
     assert!(!written.contains("shadow"), "{written}");
+}
+
+#[test]
+fn a_flow_waits_for_another_one_to_end() {
+    let mut m = machine("fn g(n: number) {\n  note(n)\n  wait 1 second\n  note(n + 1)\n}\nfn f() {\n  wait g(1)\n  note(5)\n  wait 1 second\n  note(6)\n}\n");
+    assert_eq!(m.var("seen"), 1);
+    assert_eq!(m.seen(3), [125, 1256, 1256]);
+    assert!(!m.running());
+}
+
+#[test]
+fn waited_twice_with_the_same_names_on_both_sides() {
+    let g = "fn g(n: number, by: number = 1) {\n  let k = n + by\n  for i in 0..2 {\n    wait 1 second\n    note(k + i)\n  }\n}\n";
+    let mut m = machine(&format!("{g}fn f() {{\n  let k = 9\n  let i = 8\n  let n = 1\n  wait g(n)\n  wait g(by = 3, n = n + 1)\n  note(k)\n  note(i)\n  note(n)\n}}\n"));
+    // 1+1, then 2+3
+    assert_eq!(m.seen(5), [2, 23, 235, 2356981, 2356981]);
+    assert!(!m.running());
+}
+
+#[test]
+fn waited_in_a_loop_and_three_deep() {
+    let deep = "fn h(x: number) {\n  wait 1 second\n  note(x)\n}\nfn g(x: number) {\n  let y = x + 1\n  wait h(x)\n  wait h(y)\n  x = 0\n}\n";
+    let mut m = machine(&format!("{deep}fn f() {{\n  for x in 1..9 {{\n    if x == 3 {{\n      continue\n    }}\n    if x == 5 {{\n      break\n    }}\n    wait g(x)\n    note(x)\n  }}\n  note(0)\n}}\n"));
+    // per turn x, x + 1 from `h`, then x: 1 2 1, 2 3 2, (3 skipped), 4 5 4, (5 leaves), 0
+    assert_eq!(m.seen(6), [1, 121, 1212, 121232, 1212324, 1212324540]);
+    assert!(!m.running());
+}
+
+#[test]
+fn return_ends_only_the_waited_flow() {
+    let g = "fn g(n: number) {\n  if n == 1 {\n    return\n  }\n  for i in 0..9 {\n    wait 1 second\n    note(n)\n    if i == 1 {\n      return\n    }\n  }\n  note(8)\n}\n";
+    let mut m = machine(&format!("{g}fn f() {{\n  wait g(1)\n  note(4)\n  wait g(2)\n  note(5)\n}}\n"));
+    assert_eq!(m.var("seen"), 4, "a waited flow that ends at once does not stop the caller");
+    assert_eq!(m.seen(3), [42, 4225, 4225]);
+    assert!(!m.running());
+}
+
+#[test]
+fn cancelling_the_caller_stops_the_waited_flow() {
+    let g = "fn g() {\n  for i in 1..9 {\n    note(i)\n    wait 1 second\n  }\n}\nfn f() {\n  wait g()\n  note(9)\n}\nfn stop() {\n  f.cancel_all()\n}\n";
+    let mut m = machine(g);
+    assert_eq!(m.seen(2), [12, 123]);
+    m.call("uw_m_stop", &[]);
+    assert_eq!(m.seen(3), [123, 123, 123]);
+    // also from inside the waited flow's own steps
+    let mut m = machine("fn g() {\n  wait 1 second\n  f.cancel_all()\n}\nfn f() {\n  wait g()\n  note(9)\n}\n");
+    assert_eq!(m.seen(2), [0, 0]);
+    assert!(!m.running());
+}
+
+#[test]
+fn a_waited_flow_needs_no_free_copy() {
+    let mut m = machine("fn g(n: number) {\n  wait 1 second\n  note(n)\n  wait 1 second\n  note(n)\n}\nfn f() {\n  start g(1)\n  wait g(2)\n  note(3)\n}\n");
+    let seen = m.seen(2);
+    assert_eq!(seen.last(), Some(&if seen[0] == 12 { 12123 } else { 21231 }));
+}
+
+#[test]
+fn a_waited_flow_of_another_file_sees_its_own_names() {
+    // both files have `n`, `STEP`, `helper` and a delay; the caller has a local called like a variable of `other`
+    let other = "const PAUSE = 2 seconds\nconst STEP = 5\nvar n = 1\nvar row: list[2] of number\nfn helper() -> number {\n  return 3\n}\nfn g(x: number) {\n  row[1] = x\n  for e in row {\n    n += e\n  }\n  wait PAUSE\n  n = n * 10 + helper()\n  wait until n > STEP\n  n += x\n}\n";
+    let main = "const PAUSE = 1 second\nconst STEP = 900\nvar seen = 0\nvar n = 50\nfn helper() -> number {\n  return 8\n}\nfn go() {\n  start f()\n}\nfn f() {\n  let row = 4\n  let x = 6\n  wait other.g(2)\n  wait PAUSE\n  seen = row * 100 + x * 10 + helper()\n}\n";
+    for files in [[("m", main), ("other", other)], [("other", other), ("m", main)]] {
+        let mut m = Machine::of(&files);
+        m.go();
+        let theirs = |m: &Machine| m.globals["$uw_other_n"] / 1000;
+        assert_eq!(theirs(&m), 3);
+        m.frame(1000);
+        assert_eq!(theirs(&m), 3, "their PAUSE is two seconds");
+        m.frame(1000);
+        assert_eq!(theirs(&m), 33);
+        m.frame(0);
+        assert_eq!((theirs(&m), m.var("n"), m.var("seen")), (35, 50, 0));
+        m.frame(1000);
+        assert_eq!(m.var("seen"), 468);
+    }
+}
+
+#[test]
+fn bools_texts_and_lists_go_into_a_waited_flow() {
+    let source = "var seen = 0\nvar row: list[2] of number\nfn go() {\n  row[0] = 4\n  row[1] = 5\n  start f()\n}\nfn g(l: list of number, on: bool, who: troop) {\n  seen = l[0] + l[1]\n  wait 1 second\n  if on {\n    seen += 1\n  }\n}\nfn f() {\n  wait g(row, true, troop.player)\n  wait g(row, false, troop.player)\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.var("seen"), 9);
+    m.globals.insert("$uw_m_seen".into(), 0);
+    assert_eq!(m.seen(2), [9, 9], "true adds 1, then the second call writes 9 again");
+    lower_ok(&[("a", "fn g(line: text, n: number) {\n  display.message(line)\n  wait 1 second\n}\nfn f() {\n  wait g(\"Hello\", 2)\n}\n")]);
+    let message = lower_err(&[("a", "fn g(n: number) {\n  wait 1 second\n}\nfn f() {\n  wait g(\"Hello\")\n}\n")]);
+    assert!(message.contains("takes no text for 'n'"), "{message}");
+    let message = lower_err(&[("a", "fn g(n: number) {\n  wait 1 second\n}\nfn f() {\n  wait g()\n}\n")]);
+    assert!(message.contains("'g' takes 1 argument(s): 'n' has no value"), "{message}");
+}
+
+#[test]
+fn an_after_in_a_waited_flow_is_one_timer() {
+    let source = "var n = 0\nfn g() {\n  after 5 seconds as later {\n    n += 1\n  }\n  wait 1 second\n}\nfn f() {\n  wait g()\n  wait g()\n}\n";
+    let lowered = lower_ok(&[("m", source)]);
+    assert_eq!(lowered.schedule.iter().filter(|s| s.what.contains("after")).count(), 1);
+}
+
+#[test]
+fn what_cannot_be_waited_for() {
+    let message = lower_err(&[("a", "fn f() {\n  wait 1 second\n  wait f()\n}\n")]);
+    assert!(message.contains("`wait f()` makes a loop of flows: f -> f"), "{message}");
+    let errors = try_lower(&[("a", "fn top() {\n  wait f()\n}\nfn f() {\n  wait g()\n}\nfn g() {\n  wait f()\n}\n")]).unwrap_err();
+    let shown: Vec<(u32, &str)> = errors.iter().map(|e| (e.line, e.message.lines().next().unwrap())).collect();
+    assert_eq!(shown, [(8, "`wait f()` makes a loop of flows: f -> g -> f"), (5, "`wait g()` makes a loop of flows: g -> f -> g")]);
+    let message = lower_err(&[("a", "var n = 0\nfn g() {\n  n = 1\n}\nfn f() {\n  wait g()\n}\n")]);
+    assert!(message.contains("`g` has no `wait`") && message.contains("call it as `g(..)`"), "{message}");
+}
+
+#[test]
+fn errors_point_into_the_right_file() {
+    // a text of the caller crosses the call: told at the caller's `wait`, also when `g` may end at once
+    let g = "var c = 0\nfn g() {\n  if c == 1 {\n    return\n  }\n\n\n\n  wait 1 second\n}\n";
+    let f = "fn f() {\n  let line = \"Hello\"\n  wait b.g()\n  display.message(line)\n}\nfn bad() {\n  return nothing_here\n}\n";
+    let errors = try_lower(&[("a", f), ("b", g)]).unwrap_err();
+    assert_eq!((errors[0].file.as_str(), errors[0].line), ("a", 3), "{errors:?}");
+    assert!(errors[0].message.contains("`line` is text and lives past this `wait`"), "{errors:?}");
+    // the next function of the file is still looked up in its own file
+    assert_eq!((errors.len(), errors[1].file.as_str(), errors[1].line), (2, "a", 7), "{errors:?}");
+    // a mistake in the waited flow is told once, where it is
+    let errors = try_lower(&[("a", "fn f() {\n  wait b.g()\n  wait b.g()\n}\n"), ("b", "fn g() {\n  wait 1 second\n  nothing_here = 1\n}\n")]).unwrap_err();
+    assert_eq!((errors.len(), errors[0].file.as_str(), errors[0].line), (1, "b", 3), "{errors:?}");
 }

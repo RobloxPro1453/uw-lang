@@ -544,7 +544,7 @@ impl Ctx<'_> {
         }
         if result.is_ok() {
             result = if self.flows.contains_key(&(self.feature.clone(), name.text.clone())) {
-                self.flow_body(name, body)
+                self.flow_body(name)
             } else {
                 self.stmts(body)
             };
@@ -1011,6 +1011,13 @@ impl Ctx<'_> {
             ));
         }
         let (clock, ticks, text) = self.duration_ticks(delay, "after")?;
+        // the steps of a flow are written again for every `wait f()`: its `after` is still one timer, set again
+        let place = (self.feature.clone(), span.start);
+        // (an `inline fn` has a timer per call, as ever)
+        let own = self.inline_stack.is_empty();
+        if let Some(global) = self.after_built.get(&place).filter(|_| own).cloned() {
+            return self.after_due(global, clock, ticks, span);
+        }
         let (global, what) = match name {
             Some(name) => {
                 let key = (self.feature.clone(), name.text.clone());
@@ -1031,11 +1038,10 @@ impl Ctx<'_> {
                 (global, format!("after {text}"))
             }
         };
-        let now = self.clock_now(clock, span)?;
-        let due = Arg::Global(global.clone());
-        self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
-        // 0 means "nothing pending", so a due time is never 0.
-        self.emit("val_max", vec![due, Arg::Int(1)], span)?;
+        if own {
+            self.after_built.insert(place, global.clone());
+        }
+        self.after_due(global.clone(), clock, ticks, span)?;
         let body = self.detached_block(body, None)?;
         self.timed.push(time::Timed {
             clock,
@@ -1047,6 +1053,15 @@ impl Ctx<'_> {
             what,
         });
         Ok(())
+    }
+
+    /// Sets the timer of an `after`.
+    fn after_due(&mut self, global: String, clock: Clock, ticks: i64, span: Span) -> Result<(), Error> {
+        let now = self.clock_now(clock, span)?;
+        let due = Arg::Global(global);
+        self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
+        // 0 means "nothing pending", so a due time is never 0.
+        self.emit("val_max", vec![due, Arg::Int(1)], span)
     }
 
     /// A duration as (clock, ticks, text): `6 hours` → (game, 6), `0.5 seconds` → (mission, 500 ms).

@@ -109,8 +109,8 @@ fn wait_outside_a_function_or_in_part_hours_is_an_error() {
 fn not_yet_built_parts_say_so() {
     let message = lower_err(&[("a", "event done(q: number)\n")]);
     assert!(message.contains("not built yet (D5"), "{message}");
-    let message = lower_err(&[("a", "fn f() {\n  wait 1 second\n}\nfn g() {\n  wait f()\n}\n")]);
-    assert!(message.contains("not built yet"), "{message}");
+    let message = lower_err(&[("a", "fn g() {\n  wait done(q) when q == 3\n}\n")]);
+    assert!(message.contains("waiting for an event is not built yet"), "{message}");
 }
 
 #[test]

@@ -1,0 +1,22 @@
+// `wait f(x)`: the steps of `blink` are written into `show` twice, each with names of its own.
+var lamp = 0
+
+fn blink(level: number, gap: number = 2) {
+    if level == 0 {
+        return
+    }
+    lamp = level
+    wait 1 second
+    lamp = level - gap
+}
+
+fn show(level: number) {
+    let last = level + 1
+    wait blink(level)
+    wait blink(gap = 1, level = last)
+    lamp = last
+}
+
+fn begin() {
+    start show(5)
+}

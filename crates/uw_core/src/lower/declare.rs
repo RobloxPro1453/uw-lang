@@ -23,7 +23,7 @@ impl Ctx<'_> {
                         }
                     }
                     Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span } => {
-                        if let Some(error) = self.declare_flow(file, *inline, name, ret_kind.as_ref(), ret_tuple, max.as_ref(), body) {
+                        if let Some(error) = self.declare_flow(file, *inline, name, params, ret_kind.as_ref(), ret_tuple, max.as_ref(), body) {
                             errors.push(error);
                         }
                         if *inline {
@@ -420,6 +420,7 @@ impl Ctx<'_> {
         file: &File,
         inline: bool,
         name: &Ident,
+        params: &[Ident],
         ret_kind: Option<&Ident>,
         ret_tuple: &[Ident],
         max: Option<&Expr>,
@@ -436,7 +437,13 @@ impl Ctx<'_> {
         };
         // known as a flow even when its signature has an error below, so its body gives no second error
         let fid = self.flows.len() as i64 + 1;
-        self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid });
+        let def = flow::FlowDef {
+            path: file.path.clone(),
+            source: file.source.clone(),
+            params: params.iter().map(|p| p.text.clone()).collect(),
+            body: body.clone(),
+        };
+        self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid, def: Rc::new(def) });
         if inline {
             return error(name.span, format!("inline fn '{}' cannot `wait`: make it a plain `fn`", name.text));
         }
