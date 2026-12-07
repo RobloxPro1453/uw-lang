@@ -493,3 +493,27 @@ fn std_functions_called_from_native_edits_are_kept() {
         );
     }
 }
+
+#[test]
+fn override_when_conditions_must_only_read() {
+    let impure = "var n = 0\nfn bump() -> bool {\n  n += 1\n  return true\n}\n";
+    for target in [
+        "override script.give_center_to_lord when bump() {\n  n = 2\n}\n",
+        "override menu.camp when bump() {\n  n = 2\n}\n",
+        "override menu.camp.camp_action when bump() {\n  n = 2\n}\n",
+        "override dialog.start[0] when bump() {\n  n = 2\n}\n",
+    ] {
+        let err = lower_err(&[("m", &format!("{impure}{target}"))]);
+        assert!(err.contains("must only read"), "{target}: {err}");
+    }
+    // pure `-> bool` function is allowed in all four override forms
+    let pure = "var n = 0\nfn ready() -> bool {\n  return n > 0\n}\n";
+    for target in [
+        "override script.give_center_to_lord when ready() {\n  n = 2\n}\n",
+        "override menu.camp when ready() {\n  n = 2\n}\n",
+        "override menu.camp.camp_action when ready() {\n  n = 2\n}\n",
+        "override dialog.start[0] when ready() {\n  n = 2\n}\n",
+    ] {
+        lower_ok(&[("m", &format!("{pure}{target}"))]);
+    }
+}

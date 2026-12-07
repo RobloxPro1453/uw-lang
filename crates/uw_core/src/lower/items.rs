@@ -1462,7 +1462,8 @@ impl Ctx<'_> {
         self.begin_block();
         let mut result = self.read_override_params(params, param_kinds);
         if result.is_ok() {
-            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.cond(cond));
+            let what = format!("override script.{script}");
+            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.when_cond(cond, &what));
         }
         let head = self.end_block();
         self.locals.pop();
@@ -1684,7 +1685,8 @@ impl Ctx<'_> {
             // (eq, 1, 0): never true, so the option or line is never shown (K2)
             result = self.emit("eq", vec![Arg::Int(1), Arg::Int(0)], span);
         } else if let Some(when) = what.when {
-            result = self.debug_when(when, &shown, false).and_then(|()| self.cond(when));
+            let what_name = format!("override {shown}");
+            result = self.debug_when(when, &shown, false).and_then(|()| self.when_cond(when, &what_name));
         }
         let text = match (result, what.text) {
             (Ok(()), Some(text)) => self.record_text(text).map(Some),
@@ -1782,7 +1784,8 @@ impl Ctx<'_> {
         self.override_owners.insert(key.to_owned(), (self.feature.clone(), span.line));
         self.locals.push(BTreeMap::new());
         self.begin_block();
-        let result = self.debug_when(when, shown, false).and_then(|()| self.cond(when));
+        let what_name = format!("override {shown}");
+        let result = self.debug_when(when, shown, false).and_then(|()| self.when_cond(when, &what_name));
         let head = self.end_block();
         self.locals.pop();
         result?;
