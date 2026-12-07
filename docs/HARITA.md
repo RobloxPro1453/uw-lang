@@ -89,6 +89,7 @@
 | `docs/arsiv/roadmap-2026-11.md` | Eski yönlerin yol haritası (YÖN 2/3, Faz 0-6) | `docs/ROADMAP.md` |
 | `docs/arsiv/roadmap-2026-11-29-meclis1.md` | Büyük Meclis 1. aşamanın A–O yol haritası (2. aşama bunu temel alıp yeniden kurdu) | `docs/ROADMAP.md` |
 | `docs/arsiv/roadmap-2026-11-29.md` | D0–D9 dil çekirdeği, eski 11 maddelik sınav listesi, öneriler (Büyük Meclis öncesi) | `docs/ROADMAP.md` |
+| `docs/arsiv/progress-2026-12.md` | PROGRESS'ten taşınan eski kayıtlar (2026-12 başı) | `docs/PROGRESS.md` |
 | `docs/arsiv/progress-2026-11.md` | Eski ilerleme kayıtları (2026-11-22 ve öncesi) | `docs/PROGRESS.md` |
 | `docs/arsiv/checkup-2026-11.md` | Budanmadan önceki CHECKUP (geçen/düzelen deneyler, K1–K2 anlatısı, Qwen maddeleri, eski ön yüz sınavları) | `docs/CHECKUP.md`, `docs/ROADMAP.md` A0/A |
 | `docs/arsiv/knowledge-2026-11.md` | KNOWLEDGE'ın 2026-11-15 tarihçesi (Faz 0 deneyleri, ilk meclis ölçümleri) | `docs/KNOWLEDGE.md` "Eski bulguların özü" |

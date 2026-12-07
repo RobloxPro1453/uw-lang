@@ -12,7 +12,7 @@
   <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0-3e7b4f?style=flat-square" alt="Download"></a>
   <a href="docs/guide.md"><img src="https://img.shields.io/badge/docs-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/discord-join-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
-  <img src="https://img.shields.io/badge/tests-971%20passing-3e7b4f?style=flat-square" alt="971 tests passing">
+  <img src="https://img.shields.io/badge/tests-1026%20passing-3e7b4f?style=flat-square" alt="1026 tests passing">
   <img src="https://img.shields.io/badge/status-pre--release-a23b2a?style=flat-square" alt="Pre-release">
 </p>
 
@@ -144,7 +144,7 @@ without losing saved names.
 
 <p align="center">
   <!-- progress is computed, never estimated: run ilerleme.cmd (assets/readme/make-progress.ps1) -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 17 percent of the whole v1 tested (19 claimed), about 41 percent of the usable core language tested (46 claimed)" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 19 percent of the whole v1 tested (27 claimed), about 46 percent of the usable core language tested (54 claimed)" width="100%">
 </p>
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
@@ -159,17 +159,17 @@ roadmap's check boxes, weighted by the size of each stop.
 | B0 | Compiler skeleton | 3 of 9 |
 | B | Complete value types, functions, loops | 8 of 22 |
 | C | Modules, conditional systems, own types | 8 of 24 |
-| **E** | **Overriding Native by name (current stop)** | 8 of 21: scripts and engine hooks proven in game; menus, dialog lines and records next |
-| D | Code over time (`wait`, `start`, events) | 4 of 8, parser and flow core |
+| **E** | **Overriding Native by name (current stop)** | 16 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
+| D | Code over time (`wait`, `start`, events) | 9 of 14: `wait` in blocks, flows that wait for flows, own events |
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
 | | |
 |---|---|
 | **Done** | Native memory safety; errors with `file:line:column` and suggestions; in-game condition tracing (`uw build --debug`); game log mapping (`uw log`); loops, tuples, aggregates; typed, default and named arguments, `inline fn`; conditional systems (`when c { … }`); library files (`lib/`); `class` with number, object, text, list and position fields; module names and `import std.math`; every engine hook; `override script.x`; a start with no character creation |
-| **Now** | Stop E: done: `override` for menus, options, dialog lines and records, the Native-change lock (`native.lock`) in the build, kit meaning/trap notes in `uw explain`. Next: the remaining E parts (trigger overrides, conditional options and dialog lines) |
-| **Next** | `wait` for an event or another flow, more of the standard library, new kingdoms and towns inside Native's ranges |
-| **Tests** | 971 passing (`cargo test --workspace`) |
+| **Now** | Stop E: `override` reaches every kit table, triggers and repeated names included; `native.lock` covers what the mod replaces; `uw view` prints the names to override. Left: play tests and new kingdoms inside Native's ranges |
+| **Next** | `wait` for an event, editor support (`uw lsp`), more of the standard library, new kingdoms and towns inside Native's ranges |
+| **Tests** | 1026 passing (`cargo test --workspace`) |
 | **Test mod** | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
 
 UWLANG is pre-release. Keep backups of saves you care about.
@@ -190,6 +190,7 @@ UWLANG is pre-release. Keep backups of saves you care about.
 | 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
 | 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names and `uw rename module`; `import std.math`; first slice of `wait` / `start` flows |
 | 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; a lock on changed Native scripts; project documents reorganised, finished work archived |
+| 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example |
 
 Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md); the public commit history
 starts on 26 November. Details per change are in the [changelog](CHANGELOG.md) and the [progress log](docs/PROGRESS.md).

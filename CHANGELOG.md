@@ -9,6 +9,7 @@
 - **`uw view dialog.<state>`, `menu.<name>`, `script.<name>`** print the names `override` takes.
 - **`uw create <name>` starts a mod in the UW language** (`main.uw` + `features/`). **Behaviour change:** the whole-Native export is now only `uw new <folder> --from native`. `uw check` and `uw build` always agree on what kind of project a folder is.
 - **304 of the kit's 306 readers have a word** (`item.weight`, `faction.color`, `entry_point.position(0)`), and all 45 overlay operations can be called (`ui.check_box()`, `ui.text_box()`, …; `trigger.text` reads a text box). **Fix:** bit operations on kit constants (`text.flag.center_justify | …`) gave 0. Probe mod: `examples/probes/ui_probe`.
+- **Fix:** `x + f()` reads `x` before `f` runs, also when `f` changes `x`.
 - **`uw build --debug`:** a class constructor with no free row, and a read or write on a freed instance, print a line in game.
 - **Example mod, Kalradya: Mürekkep Yolu** (`examples/merchant/`): a three-city trade route with real cargo, deadlines, reputation and a ledger.
 - **Fix (`wait 1 day`, `after 3 days`):** started right after a new game began, they ended up to 6 hours early (the engine's hour counter still reads 0 at 6 in the morning).

@@ -41,11 +41,32 @@ Oyunda çalıştı (sahibi): sahnede 2 saniye arayla sayma; K ile durdurma; hari
 1. `wait_probe`'u yeniden kur, yeni oyun aç, bir sahnede **K**, sonra kampta bekle. İki satırda da **time of day 6** yazmalı. ("hours passed" 30 yazabilir: o satır motorun ham sayacını gösterir.)
 - **Sonuç:**
 
+## Tüccar modu denemesi (2026-12-07, oyunda henüz denenmedi)
+
+1. `cargo run -q -p uw_cli --bin uw -- build examples/merchant` ile kur, yeni oyun aç, Praven'in şehir menüsünde **"Lonca defteri ve mühürlü seferler"** seçeneğine bas. Defter açılmalı ve **"Praven → Suno: yağ testisi (40 dinar)"** seçeneği görünmeli.
+- **Sonuç:**
+
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
+
+### Örnek: `ui_probe` ekranı açılıyor ama düzeni kötü (2026-12-07, sahibi denedi)
+
+Ekran açıldı; yazılar ve düğmeler iç içe giriyor, açılır liste çalışıyor ama gri durduğu için çalışmıyor gibi görünüyor. Yerleşim ve renkler `examples/probes/ui_probe/main.uw` içinde elden geçecek (gri görünümün nedeni henüz bilinmiyor).
+
 
 ### ~~Derleyici: `game.character_level(troop)` yazılamıyor~~ (2026-12-06; düzeldi: `game.character_level(troop.player)` ve `player.character_level` yazılıyor, test `crates/uw_core/tests/foreign_getters.rs`)
 
 - `game.character_level(troop)` yazılamıyor ("unknown property"): kitin `store_character_level` işlemi `game` öznesinde ve nesne parametresi alıyor; `game.attribute_level(troop, ca.x)` çalışıyor ama bu çalışmıyor. Genel kural düzeltilecek.
+
+### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-07, büyük birleştirme; oyunda denenecek bir şey yok)
+
+- `lower/events.rs`: ilk `wait`'inden önce kendini iptal edip (`f.cancel_all()`) kendini başlatan olayı yayan akış sonsuza dek kendini çağırır; döngü denetimi akışları atladığı için derleme hatası çıkmaz.
+- `lower/expr.rs`: `const RENK = #FF0000` bit işleminde (`RENK | x`) ham renk değil UW sayısı sayılır.
+- `lower/class.rs`: `--debug` serbest örnek uyarısı metin ve liste alanlarında yok; konum alanında dört kez basar.
+- `lower/items.rs`: `override script.Game_X` büyük harfle yazılırsa parametre türleri kitten gelmez.
+- `native_guard.rs`: `ad#x` gibi sayı olmayan ek (`uw view menu.camp#x`) hata yerine ilk kaydı gösterir.
+- `uw_check`: `override` ya da kopya kayıtta bir listenin eleman sayısı değiştirilemez (`same_shape`); hata verir, bozmaz.
+- CodeRabbit'in ikinci turu (düzeltme commit'leri) depo bağlamı bulunamadığı için yarım kaldı; `uw_decomp` ve `merchant` sonucu beklenmedi.
+- `uw build-project --atlas`: verilen atlasın kitle aynı olduğu denetlenmez.
 
 ### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-06, C1.4 / C3.3 düzeltme turu; oyunda denenecek bir şey yok)
 
