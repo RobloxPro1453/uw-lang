@@ -33,11 +33,11 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 2. **`uw log` tuzak notu denemesi:** Bir oyun oturumundan sonra `uw log` çalıştır. SCRIPT ERROR satırlarının altında **"kit trap"** notu çıkıyor mu, işlem adı doğru mu bak (opcode çözümü gerçek günlükte henüz doğrulanmadı).
 - **Sonuç:**
 
-## D — `wait` denemesi (2026-12-07, oyunda henüz denenmedi)
+## D — `wait` denemesi (2026-12-07: 1. madde oyunda çalıştı, 2 ve 3 bekliyor)
 
 Kurmak için proje klasöründe bir kez: `cargo run -q -p uw_cli --bin uw -- build examples/probes/wait_probe`. Launcher'da `wait_probe`'u seç, yeni oyun aç, bir köye ya da şehir sokağına gir.
 1. **K**'ye bas → hemen **"UW wait: 1 of 3"**, ikişer saniye arayla **"2 of 3"** ve **"3 of 3"**, sonra **"UW wait: done…"** yazmalı.
-- **Sonuç:**
+- **Sonuç:** çalıştı (sahibi, 2026-12-07).
 2. Haritaya çık, kaydet, kaydı aç, bir gün geçir → **"UW wait: a day has passed"** yazmalı.
 - **Sonuç:**
 3. Sahnede **K**'ye bas, "1 of 3" çıkınca bir daha bas → **"UW wait: stopped"** yazmalı, sayma durmalı.

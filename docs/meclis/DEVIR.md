@@ -10,7 +10,7 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 - **D3k.1 bitti:** `wait` `if`/`for`/`while` içinde, akışta `break`/`continue`/`return` (`lower/flow_plan.rs`, `tests/flow_run.rs` üretilen işlemleri çalıştıran küçük makine). `list[N] of number` kabul ediliyor.
 
 ## Sahibinin denemesi bekleniyor (CHECKUP)
-- `wait` denemesi (`examples/probes/wait_probe`, K tuşu).
+- `wait_probe`: sahnede sayma çalıştı (2026-12-07); kalan: haritada gün + kaydet-yükle, K ile durdurma.
 - override menü denemesi (Kamp menüsü), override metin cevabı (envanterde "N UW denars"), `uw log` tuzak notu (gerçek günlükte opcode çözümü).
 
 ## Sahibinin deneyi (2026-12-06 gece)
