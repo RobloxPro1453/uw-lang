@@ -8,6 +8,7 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 Kapanan: A2.3, B0.8, B1.3k, B2.2, B2.5k, B3.9, C3.3k, D2k, E3, E7 (ayrıntı ROADMAP'te maddelerin yanında). Gemini'ye ayrılan maddelere girilmedi.
 Ölçü: D6–D10 ve L1–L9 kutusuzdu, sayılmıyordu (L tek kutuyla "%100 iddia" görünüyordu); kutu kondu. Çekirdek testli %45,8 → %53,4, v1 %18,8 → %21,9 (eski sayımla %56,7 ve %23,3 olurdu).
 Doğrulama: `cargo test --workspace` 1034 geçti, 0 hata; `values_kit.rs` gerçek kitle derledi; oyunda denenmedi. Sıradaki: D kalanları (D3k–D5k), B0.7 `uw_sim`.
+Ardından: README yeniden tasarlandı (örnekleri `guide_examples.rs` derler); sürüm 0.2.0 yayınlandı, yayındaki paket indirilip denendi (1035 test, 0 hata).
 
 ## 2026-12-07 · büyük birleştirme: `wait f()`, Gemini'nin turu, C3.2k, tüccar modu
 Ayrık duran dört iş master'da: akış içinden akış bekleme ve değer alma; 27 tabloda `override`, iki cevaplı kancalar, seçenek/diyalog/tetik kilidi, `uw view`, 304/306 okuyucu, `ui_probe` (Gemini G1–G3); `--debug` sınıf uyarıları; `examples/merchant`.

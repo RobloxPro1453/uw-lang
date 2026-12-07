@@ -3,7 +3,7 @@
 Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`.
 
 ## Nerede ne var
-- **master = origin/main**: ayrık iş kalmadı. `cargo test --workspace` 1034 geçti, 0 hata. Dönüş noktası (birleşmeden önce): etiket `birlestirme-oncesi`.
+- **master = origin/main**: ayrık iş kalmadı. `cargo test --workspace` 1035 geçti, 0 hata. Dönüş noktası (birleşmeden önce): etiket `birlestirme-oncesi`.
 - master'ın çalışma kopyası: `.claude/worktrees/claude-tur`. Ana klasör `gemini/buyuk-tur` dalında ve master ile aynı yerde.
 - Son tur: 10 küçük madde kapandı (A2.3, B0.8, B1.3k, B2.2, B2.5k, B3.9, C3.3k, D2k, E3, E7). Çekirdek testli %53,4, v1 %21,9 (`ilerleme.cmd`).
 - Önceki turda birleşenler: `wait f()` (D3k.2–.4), Gemini G1–G3 (E8k, E9, E11k, iki cevaplı kancalar, kit okuyucuları, `ui_probe`), C3.2k, `examples/merchant`.
@@ -22,7 +22,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 ## Bilinenler
 - PR [RobloxPro1453/uw-lang#1](https://github.com/RobloxPro1453/uw-lang/pull/1) = alınan fork commit'leri. Sahibi: "şimdilik kalsın". Kapatma/birleştirme yalnız sözüyle.
 - Alınmayan eski dallar (tarihçe): `wip/c1-lib-imports`, `worktree-agent-a680be25b9148e14e`, `port/opencode-t117-t118`, `backup/pre-public-2026-11-26`, `cv/*`. Dal ve worktree temizliği yalnız sahibinin onayıyla.
-- Sürüm 0.2.0 hazır: `v0.2.0` etiketi gidince `release.yml` derler, dener, yayınlar ve Discord'da duyurur. Sonraki sürüm: `Cargo.toml` sürümü + `.github/release-notes/v<sürüm>.md` + etiket (üçü uyuşmazsa akış durur).
+- Sürüm 0.2.0 yayında (2026-12-07; indirilip denendi). `v*` etiketi gidince `release.yml` derler, dener, yayınlar ve Discord'da duyurur. Sonraki sürüm: `Cargo.toml` sürümü + `.github/release-notes/v<sürüm>.md` + etiket (üçü uyuşmazsa akış durur).
 - Sahibinin Qwen denemesi `modyapcaz`: yeri sahibinden öğrenilecek.
 
 ## Sıradaki (Claude)
