@@ -1,0 +1,7 @@
+// B2.2: one text kept in the saved game is the name of one hidden troop; a new text goes after the old ones
+var title: text
+var motto: text
+fn f() {
+    title = "Baron"
+    motto = title
+}

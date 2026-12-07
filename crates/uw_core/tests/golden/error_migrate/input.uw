@@ -1,0 +1,9 @@
+// B3.9: `migrate` is read, then refused until old saves are measured in game
+var gold = 0
+migrate to 2 {
+    gold = 5
+}
+migrate 3 {
+}
+migrate to 0 {
+}

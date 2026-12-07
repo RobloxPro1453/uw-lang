@@ -60,7 +60,20 @@ impl<'a> Ctx<'a> {
             }
         }
         if let Some(scope) = self.locals.last_mut() {
-            scope.insert(name.to_owned(), Local { name: native.to_owned(), kind });
+            scope.insert(name.to_owned(), Local { name: native.to_owned(), kind, certain: false });
+        }
+    }
+
+    /// The variable of a `for` just declared: an object the loop itself gives is never `none`; an element of a list
+    /// may be.
+    pub(super) fn mark_loop_object(&mut self, name: &str, iter: &Expr) {
+        let word = match iter {
+            Expr::Path(path) if path.parts.len() == 1 => &path.parts[0].text,
+            Expr::Call(call) if call.callee.parts.len() == 1 => &call.callee.parts[0].text,
+            _ => return,
+        };
+        if let Some(local) = self.locals.last_mut().and_then(|scope| scope.get_mut(name)) {
+            local.certain = local.kind.as_ref() == Some(word);
         }
     }
 

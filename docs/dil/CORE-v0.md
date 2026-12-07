@@ -32,38 +32,7 @@ Crate: `crates/uw_core` (AST in `src/ast.rs` is the contract between parser and 
 
 ## 3. Grammar (v0)
 
-```
-file       := item*
-item       := const | var | fn | on | while | every | ui
-const      := "const" NAME "=" expr
-var        := "var" target ("=" expr)? ("in" expr ".." expr)?
-target     := NAME                      // feature variable (saved with the game)
-            | KIND "." NAME             // field on every object of a kind: agent, troop, party, town,
-                                        // castle, village, faction, item, player
-fn         := "fn" NAME "(" (param ("," param)*)? ")" block
-param      := NAME (":" KIND)?                  // fn heal(a: agent): `a` takes the agent words
-on         := "on" path ("(" NAME ")")? ("when" expr)? block      // event; optional bound object
-while      := "while" "in" path block                              // continuous while a context is on
-            | "while" expr block ("otherwise" block)?              // continuous state (in missions)
-every      := "every" duration block                               // every 6 hours { … }
-ui         := "ui" "." NAME NAME "{" (NAME "=" expr)* "}"          // ui.bar stamina_bar { ... }
-block      := "{" stmt* "}"
-stmt       := "let" NAME "=" expr
-            | place ("=" | "+=" | "-=" | "*=" | "/=") expr
-            | call
-            | "if" expr block ("else" (block | if-stmt))?
-            | "for" NAME "in" (expr ".." expr | KIND ("(" args ")")? | "(" expr "," expr ")") ("where" expr)? block
-            | "return" expr?
-            | "after" duration ("as" NAME)? block                   // once, that long from now
-            | "cancel" NAME                                         // a pending `after … as NAME` won't run
-duration   := NUMBER UNIT | NAME (a const holding one)              // 6 hours, 0.5 seconds
-UNIT       := second(s) | minute(s) | hour(s) | day(s) | week(s)
-place      := path                       // player.agent.speed_modifier, x, a.stamina
-call       := path "(" (expr ("," expr)*)? ")"     // scene.town_6_center.jump(0), troop.player.add_gold(50)
-expr       := or-expr with precedence: or < and < not < comparison (== != < <= > >=) < + - < * / < unary -
-primary    := literal | path | call | "(" expr ")"
-path       := NAME ("." NAME)*
-```
+The whole grammar is in [Appendix A](#appendix-a-grammar-ebnf), kept equal to the parser by a test.
 
 ## 4. Meaning (v0)
 
@@ -320,3 +289,89 @@ name is a keyboard key when the kit has `key_<name>` (aliases of `key.held`: `al
 game control the player can rebind (`gk_<name>`: `kick`, `jump`, …). In expressions: `key.held(q)`,
 `key.pressed(q)`, `control.held(kick)`, `control.pressed(kick)`. The ops live in
 `kit-meta/core/properties.toml`, not in the compiler.
+
+## Appendix A. Grammar (EBNF)
+
+What the parser (`crates/uw_core/src/parse.rs`) accepts today; the v1 target is `docs/meclis/v2/DIL_V1.md` §3.
+`crates/uw_core/tests/ebnf_words.rs` checks that every word in quotes is in `kit-meta/core/words.toml`, that every
+word there is used here, and that every rule named here is written. `NAME`, `NUMBER`, `TEXT`, `COLOR` and `PERCENT`
+are tokens; `fields` is the record layout of the kit table, read by the record layer. Lines end statements; a line
+may go on after an operator or inside brackets.
+
+```ebnf
+file        = { import | item } ;
+import      = "import" path [ "as" NAME ] ;
+item        = const | var | fn | class | event | on | every | when_block | while_item
+            | screen | menu | extend | talk | new | override | ui | migrate ;
+
+(* declarations *)
+const       = ( "const" | "let" ) NAME "=" expr ;          (* a top-level let is worked out at every read *)
+var         = "var" [ NAME "." ] NAME [ ":" var_type ] [ "=" expr ] [ "in" expr ".." expr ] ;
+var_type    = type [ "[" expr "]" ] [ "of" type ] [ "max" expr ] ;
+fn          = [ "inline" ] "fn" NAME signature [ "max" expr ] block ;
+signature   = "(" [ param { "," param } ] ")" [ ( "->" | ":" ) result ] ;
+param       = ( "self" | NAME ) [ ":" param_type ] [ "=" expr ] ;
+param_type  = type [ "of" type ] ;
+result      = type | "(" type { "," type } ")" ;
+type        = "number" | "bool" | "text" | "pos" | "list" | "flow" | NAME ;    (* NAME: a kit kind or a class *)
+class       = "class" NAME "max" expr "{" { field | fn } "}" ;
+field       = NAME [ ":" var_type ] [ "=" expr ] ;
+event       = "event" NAME "(" [ bound { "," bound } ] ")" ;
+migrate     = "migrate" "to" NUMBER block ;                 (* read, then refused: ROADMAP B3.9 *)
+
+(* events and systems *)
+on          = "on" path [ "(" [ bound { "," bound } ] ")" ] [ "when" expr ] block ;
+bound       = NAME [ ":" type ] ;
+every       = "every" expr [ "when" expr ] block ;
+when_block  = "when" expr "{" { on | every | when_block } "}" ;
+while_item  = "while" ( "in" path block | expr block [ "otherwise" block ] ) ;    (* old: write when *)
+
+(* the kit's tables *)
+new         = "new" NAME NAME "like" path "{" fields "}" ;
+override    = "override" path ( "{" fields "}" | [ "[" NUMBER "]" ] [ signature ] [ TEXT ] [ "when" expr ] [ block ] ) ;
+screen      = "screen" NAME "{" { setting | on } "}" ;
+menu        = "menu" NAME "{" { setting | on | option } "}" ;
+extend      = "extend" path "{" { option } "}" ;
+option      = "option" NAME expr [ "when" expr ] block ;
+talk        = ( "talk" | "reply" ) NAME "->" NAME expr [ "when" expr ] [ block ] ;
+ui          = "ui" "." NAME NAME "{" { setting } "}" ;
+setting     = NAME "=" expr ;
+
+(* statements *)
+block       = "{" { stmt } "}" ;
+stmt        = let | assign | call | if | for | while | "break" | "continue" | return
+            | wait | start | emit | after | cancel ;
+let         = "let" ( NAME | "(" NAME { "," NAME } ")" ) "=" expr ;
+assign      = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr ;
+place       = path [ "[" expr "]" { "." NAME } ] ;
+if          = "if" expr block [ "else" ( if | block ) ] ;
+for         = "for" NAME "in" expr [ ".." expr ] [ "where" expr ] block ;
+while       = "while" expr [ "max" expr ] block ;
+return      = "return" [ expr ] ;
+wait        = "wait" ( "until" expr | call [ "when" expr ] | expr ) ;
+start       = "start" call ;
+emit        = "emit" call ;
+after       = "after" expr [ "as" NAME ] block ;
+cancel      = "cancel" NAME ;
+
+(* expressions, loosest first *)
+expr        = and_expr { "or" and_expr } ;
+and_expr    = not_expr { "and" not_expr } ;
+not_expr    = "not" not_expr | cmp_expr ;
+cmp_expr    = bit_expr [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) bit_expr ] ;   (* does not chain *)
+bit_expr    = add_expr { ( "&" | "|" | "^" | "<<" | ">>" ) add_expr } ;
+add_expr    = mul_expr { ( "+" | "-" ) mul_expr } ;
+mul_expr    = unary { ( "*" | "/" | "%" ) unary } ;
+unary       = "-" unary | primary | path "[" expr "]" ;
+primary     = NUMBER | PERCENT | TEXT | COLOR | duration | rate | "true" | "false" | "none"
+            | path | call | start | "wait" call | aggregate | "(" expr { "," expr } ")" ;
+call        = path "(" [ arg { "," arg } ] ")" ;
+arg         = [ NAME "=" ] expr ;
+path        = NAME { "." ( NAME | NUMBER ) } ;
+aggregate   = ( "count" | "any" | "all" ) NAME "in" expr [ "where" expr ]
+            | ( "sum" | "min" | "max" ) expr "for" NAME "in" expr [ "where" expr ] ;
+duration    = NUMBER unit ;
+rate        = NUMBER "per" ( "second" | "minute" | "hour" ) ;
+unit        = "frame" | "frames" | "second" | "seconds" | "minute" | "minutes"
+            | "hour" | "hours" | "day" | "days" | "week" | "weeks" ;
+```

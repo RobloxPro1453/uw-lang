@@ -5,13 +5,20 @@ OK
 
 == script uw_mill_has_mill
   store_script_param :v, 1
-  party_get_slot :_uw0, :v, 535
+  assign :_uw0, 0
+  try_begin
+    ge :v, 0
+    party_get_slot :_uw0, :v, 535
+  try_end
   assign reg0, :_uw0
 
 == script uw_mill_build_mill
   store_script_param :v, 1
   assign :_uw1, 1000
-  party_set_slot :v, 535, :_uw1
+  try_begin
+    ge :v, 0
+    party_set_slot :v, 535, :_uw1
+  try_end
   val_add $uw_mill_mills, 1000
   troop_remove_gold trp_player, 300
 
@@ -62,5 +69,5 @@ OK
       display_message s27
 
 == script_origins
-  uw_mill_has_mill features/mill.uw:8 [store_script_param:8 party_get_slot:9 assign:9]
-  uw_mill_build_mill features/mill.uw:12 [store_script_param:12 assign:13 party_set_slot:13 val_add:14 troop_remove_gold:15]
+  uw_mill_has_mill features/mill.uw:8 [store_script_param:8 assign:9 try_begin:9 ge:9 party_get_slot:9 try_end:9 assign:9]
+  uw_mill_build_mill features/mill.uw:12 [store_script_param:12 assign:13 try_begin:13 ge:13 party_set_slot:13 try_end:13 val_add:14 troop_remove_gold:15]

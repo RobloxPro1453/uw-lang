@@ -96,14 +96,14 @@ impl Ctx<'_> {
     /// The list a path names, with its slot kind and the object holding it: `cells` / `other.cells` (a feature
     /// list) or `t.notes` / `troop.player.notes` (an object list). `None` when the path is not a list.
     pub(super) fn list_target(&mut self, path: &Path) -> Result<Option<(ListRef, String, Arg)>, Error> {
-        let fixed = |list: List| ListRef { base: Arg::Int(list.base), len: Arg::Int(list.len) };
+        let fixed = |list: List| ListRef { base: Arg::Int(list.base), len: Arg::Int(list.len), size: Some(list.len) };
         let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
         // a list parameter: its holder, first slot and size arrived as three script parameters
         if let [name] = parts.as_slice() {
             if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
                 let native = self.local(name).expect("a local with a kind");
                 return Ok(Some((
-                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")) },
+                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")), size: None },
                     "troop".to_owned(),
                     Arg::Local(format!("{native}_holder")),
                 )));
@@ -151,10 +151,10 @@ impl Ctx<'_> {
             if milli % 1000 != 0 || *milli < 0 {
                 return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
             }
-            if let (Arg::Int(base), Arg::Int(len)) = (&list.base, &list.len) {
-                if milli / 1000 >= *len {
-                    return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, len - 1)));
-                }
+            if let Some(size) = list.size.filter(|size| milli / 1000 >= *size) {
+                return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, size - 1)));
+            }
+            if let (Arg::Int(base), Arg::Int(_)) = (&list.base, &list.len) {
                 return Ok((Arg::Int(base + milli / 1000), None));
             }
         }
@@ -218,6 +218,7 @@ impl Ctx<'_> {
         };
         let (slot, whole) = self.element_slot(&list, index, span)?;
         let dest = self.temp();
+        let guarded = self.open_object_guard(&holder, Some(&dest), span)?;
         match whole {
             None => self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), holder, slot], span)?,
             Some(whole) => {
@@ -228,6 +229,7 @@ impl Ctx<'_> {
                 self.emit("try_end", Vec::new(), span)?;
             }
         }
+        self.close_object_guard(guarded, &dotted(list_path), "read as 0", span)?;
         Ok(dest)
     }
 
@@ -238,6 +240,7 @@ impl Ctx<'_> {
         };
         let (slot, whole) = self.element_slot(&list, index, span)?;
         let value = self.expr(value)?;
+        let guarded = self.open_object_guard(&holder, None, span)?;
         if let Some(whole) = &whole {
             self.emit("try_begin", Vec::new(), span)?;
             self.emit("is_between", vec![whole.clone(), Arg::Int(0), list.len.clone()], span)?;
@@ -253,7 +256,7 @@ impl Ctx<'_> {
         if whole.is_some() {
             self.emit("try_end", Vec::new(), span)?;
         }
-        Ok(())
+        self.close_object_guard(guarded, &dotted(list_path), "not written", span)
     }
 
     /// A fresh local for a list parameter's descriptor (`:_uwlist3`, with `_holder`, `_base`, `_len`).

@@ -370,7 +370,7 @@ impl<'c, 'a> Planner<'c, 'a> {
     /// The parameters of a waited flow as locals: enough to see which one is a list ([`Planner::counted_iter`]).
     fn param_kinds(&self, frame: usize) -> BTreeMap<String, Local> {
         let Some(params) = self.ctx.fn_params.get(&self.frames[frame].flow) else { return BTreeMap::new() };
-        let local = |name: &String, kind: &Option<String>| Local { name: format!(":{name}"), kind: kind.clone() };
+        let local = |name: &String, kind: &Option<String>| Local { name: format!(":{name}"), kind: kind.clone(), certain: false };
         params.names.iter().zip(&params.kinds).map(|(name, kind)| (name.clone(), local(name, kind))).collect()
     }
 

@@ -632,6 +632,9 @@ struct List {
 struct ListRef {
     base: Arg,
     len: Arg,
+    /// The declared number of elements, when the compiler knows it (a written index is checked against it even where
+    /// `len` is worked out in game: a class's list field has no elements on `none`).
+    size: Option<i64>,
 }
 
 /// The kind each element of a feature list holds (`list[4] of ui`), per (feature, name).
@@ -695,6 +698,9 @@ impl Subst<'_> {
 struct Local {
     name: String,
     kind: Option<String>,
+    /// Never `none`: the variable of a `for` over the engine's objects or a kit table, until it is written. Fields of
+    /// such an object need no guard (B1.3).
+    certain: bool,
 }
 
 /// The lowering state: the vocabulary, the declarations of all files, and the block being written.

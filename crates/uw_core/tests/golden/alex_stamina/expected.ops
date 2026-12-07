@@ -21,12 +21,19 @@ OK
   try_end
   try_begin
     get_player_agent_no :_uw1
-    agent_get_slot :_uw2, :_uw1, 29
+    assign :_uw2, 0
+    try_begin
+      ge :_uw1, 0
+      agent_get_slot :_uw2, :_uw1, 29
+    try_end
     store_mul :_uw3, 15000, :uw_frame_ms
     val_div :_uw3, 1000
     val_add :_uw2, :_uw3
     val_clamp :_uw2, 0, 100001
-    agent_set_slot :_uw1, 29, :_uw2
+    try_begin
+      ge :_uw1, 0
+      agent_set_slot :_uw1, 29, :_uw2
+    try_end
   try_end
   try_begin
     key_clicked key_numpad_3
@@ -77,11 +84,11 @@ OK
   body:
     assign $uw_frame_last, -1
 
-== scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 35 ops per frame itself)
+== scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 43 ops per frame itself)
   kind Continuous phase 0 ops 5
 
 == scheduled stamina:5 Mission while in mission
-  kind Continuous phase 0 ops 9
+  kind Continuous phase 0 ops 16
 
 == scheduled cinema:19 Mission while …
   kind Continuous phase 0 ops 17
@@ -108,7 +115,11 @@ OK
     position_set_y pos1, 20
     overlay_set_position $uw_hud_stamina_bar_fill, pos1
     get_player_agent_no :_uw4
-    agent_get_slot :_uw5, :_uw4, 29
+    assign :_uw5, 0
+    try_begin
+      ge :_uw4, 0
+      agent_get_slot :_uw5, :_uw4, 29
+    try_end
     store_div :_uw6, :_uw5, 1000
     assign reg52, :_uw6
     create_text_overlay $uw_hud_stamina_bar_label, "@Stamina: {reg52}"
@@ -129,7 +140,11 @@ OK
     set_fixed_point_multiplier 1000
     try_begin
       get_player_agent_no :_uw7
-      agent_get_slot :_uw8, :_uw7, 29
+      assign :_uw8, 0
+      try_begin
+        ge :_uw7, 0
+        agent_get_slot :_uw8, :_uw7, 29
+      try_end
       store_mul :_uw9, :_uw8, 11000
       try_begin
         neg|eq 100000, 0
@@ -151,7 +166,11 @@ OK
     overlay_set_display $uw_hud_stamina_bar_fill, :_uw10
     overlay_set_display $uw_hud_stamina_bar_label, :_uw10
     get_player_agent_no :_uw11
-    agent_get_slot :_uw12, :_uw11, 29
+    assign :_uw12, 0
+    try_begin
+      ge :_uw11, 0
+      agent_get_slot :_uw12, :_uw11, 29
+    try_end
     store_div :_uw13, :_uw12, 1000
     assign reg53, :_uw13
     overlay_set_text $uw_hud_stamina_bar_label, "@Stamina: {reg53}"

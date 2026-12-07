@@ -270,7 +270,7 @@ impl Ctx<'_> {
         self.emit("val_add", vec![base.clone(), Arg::Int(field.base)], span)?;
         self.emit("try_end", Vec::new(), span)?;
         let holder = self.list_holder(span)?;
-        Ok(Some((ListRef { base, len }, "troop".to_owned(), holder)))
+        Ok(Some((ListRef { base, len, size: Some(n) }, "troop".to_owned(), holder)))
     }
 
     /// Reads a field of instance `object` (0 when the instance is `none` or out of range).

@@ -643,13 +643,7 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
         if let Some((kind, slot, _range)) = self.field_target(&parts) {
             let object = self.object_of(path)?;
-            let dest = self.temp();
-            self.emit(
-                &format!("{kind}_get_slot"),
-                vec![dest.clone(), object, Arg::Int(slot)],
-                span,
-            )?;
-            return Ok(Scaled::Lang(dest));
+            return self.field_get(&kind, slot, object, &parts.join("."), span).map(Scaled::Lang);
         }
         // A kit thing by name (`troop.player`): the engine's reference, as it is (an id, not a number).
         if let Some(reference) = self.record_ref(&parts) {

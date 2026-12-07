@@ -132,10 +132,25 @@ impl Ctx<'_> {
         let span = path.span;
         let object = self.object_of(path)?;
         let mut numbers = Vec::with_capacity(4);
-        for slot in slots {
-            let dest = self.temp();
+        for _ in slots {
+            numbers.push(self.temp());
+        }
+        let guarded = self.open_object_guard(&object, None, span)?;
+        for (slot, dest) in slots.into_iter().zip(&numbers) {
             self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object.clone(), Arg::Int(slot)], span)?;
-            numbers.push(dest);
+        }
+        if guarded {
+            // (0, 0, 0) on `none`
+            self.emit("else_try", Vec::new(), span)?;
+            for dest in &numbers {
+                self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
+            }
+            if self.debug {
+                let place = if self.path.is_empty() { self.file.clone() } else { self.path.clone() };
+                let text = format!("@[uw {place}:{}] {} on none: read as (0, 0, 0)", span.line, dotted(path));
+                self.emit("display_message", vec![Arg::Text(text)], span)?;
+            }
+            self.emit("try_end", Vec::new(), span)?;
         }
         self.pos_from_numbers(numbers, span)
     }
@@ -148,9 +163,7 @@ impl Ctx<'_> {
         let Some((kind, slots)) = self.pos_field(prefix) else { return Ok(None) };
         let field_path = Path { parts: path.parts[..path.parts.len() - 1].to_vec(), span: path.span };
         let object = self.object_of(&field_path)?;
-        let dest = self.temp();
-        self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Int(slots[index])], path.span)?;
-        Ok(Some(dest))
+        self.field_get(&kind, slots[index], object, &dotted(path), path.span).map(Some)
     }
 
     /// True when `parts` names a function that gives a `pos` (`fn spot() -> pos`).
@@ -344,10 +357,11 @@ impl Ctx<'_> {
                 self.pos_to_numbers(pos, &numbers, span)?;
                 let idents: Vec<Ident> = parts.iter().map(|text| Ident { text: text.clone(), span }).collect();
                 let object = self.object_of(&Path { parts: idents, span })?;
+                let guarded = self.open_object_guard(&object, None, span)?;
                 for (slot, number) in slots.into_iter().zip(numbers) {
                     self.emit(&format!("{kind}_set_slot"), vec![object.clone(), Arg::Int(slot), number], span)?;
                 }
-                Ok(())
+                self.close_object_guard(guarded, &parts.join("."), "not written", span)
             })());
         }
         Some((|| {

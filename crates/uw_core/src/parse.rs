@@ -91,6 +91,27 @@ fn describe(tok: &Tok) -> String {
 
 const ITEM_LIST: &str = "an item (import, const, var, fn, on, event, while, every, screen, menu, extend, talk, reply, new, ui)";
 
+/// What to write today for a word of an earlier draft (`[[old_word]]` in `kit-meta/core/words.toml`), at an item's
+/// start (`item`) or in a type (`type`).
+fn old_word(word: &str, at: &str) -> Option<&'static str> {
+    #[derive(serde::Deserialize)]
+    struct Old {
+        name: String,
+        at: String,
+        r#use: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Words {
+        old_word: Vec<Old>,
+    }
+    static WORDS: std::sync::OnceLock<Vec<Old>> = std::sync::OnceLock::new();
+    let words = WORDS.get_or_init(|| {
+        let text = include_str!("../../../kit-meta/core/words.toml");
+        toml::from_str::<Words>(text).expect("the committed words.toml is valid").old_word
+    });
+    words.iter().find(|old| old.name == word && old.at == at).map(|old| old.r#use.as_str())
+}
+
 struct Parser<'a> {
     file: &'a str,
     src: &'a str,
@@ -364,11 +385,49 @@ impl<'a> Parser<'a> {
                     return Err(());
                 }
                 "ui" if self.toks.get(self.pos + 1).is_some_and(|n| n.tok == Tok::Dot) => return self.ui_item(),
+                "migrate" => return self.migrate_item(),
                 _ => {}
+            }
+            if let Some(today) = old_word(word, "item") {
+                self.error(t.span, format!("`{word}` is an earlier spelling\nhelp: {today}"));
+                return Err(());
             }
         }
         self.expected(ITEM_LIST);
         Err(())
+    }
+
+    /// `migrate to N { … }` (DIL_V1 §15) is read whole, then refused: it runs on an old save, and how an old save loads
+    /// is not measured in game yet (ROADMAP B3.9, experiment S1).
+    fn migrate_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        if !self.at_word("to") {
+            self.expected("`to N` after `migrate`: `migrate to 2 { … }`");
+            return Err(());
+        }
+        self.bump();
+        let version = self.bump();
+        if !matches!(version.tok, Tok::Num(milli) if milli >= 1000 && milli % 1000 == 0) {
+            self.error(version.span, "the save version is a whole number from 1: `migrate to 2 { … }`");
+            return Err(());
+        }
+        self.block()?;
+        self.error(
+            join(start, version.span),
+            "`migrate` is not built yet: it waits for the old-save experiment (S1 in the roadmap)\n\
+             help: a new `var` reads 0 in an old save, so test for that where you use it",
+        );
+        Err(())
+    }
+
+    /// A type's name; the spelling of an earlier draft (`int`) says today's.
+    fn type_name(&mut self, what: &str) -> Result<Ident, ()> {
+        let name = self.ident(what)?;
+        if let Some(today) = old_word(&name.text, "type") {
+            self.error(name.span, format!("`{}` is an earlier spelling\nhelp: write `{today}`", name.text));
+            return Err(());
+        }
+        Ok(name)
     }
 
     /// `event NAME(a: kind, b)`: an event of the modder's own (DIL_V1 §10).
@@ -677,7 +736,7 @@ impl<'a> Parser<'a> {
                             end = self.expect(Tok::RBracket, "']'")?.span;
                             if self.at_word("of") {
                                 self.bump();
-                                let kind = self.ident("a kind after `of` (troop, agent, …)")?;
+                                let kind = self.type_name("a kind after `of` (troop, agent, …)")?;
                                 end = kind.span;
                                 // `list[4] of number` is the plain list (DIL_V1 §4.5)
                                 of = (kind.text != "number").then_some(kind);
@@ -808,7 +867,7 @@ impl<'a> Parser<'a> {
         if self.at(&Tok::Colon) {
             // `: list[10]`
             self.bump();
-            let type_name = self.ident("a type after ':' (list[N])")?;
+            let type_name = self.type_name("a type after ':' (list[N])")?;
             let mut size = None;
             let mut end = type_name.span;
             if self.at(&Tok::LBracket) {
@@ -819,7 +878,7 @@ impl<'a> Parser<'a> {
             let mut of = None;
             if self.at_word("of") {
                 self.bump();
-                let kind = self.ident("a kind after `of` (ui, agent, troop, …)")?;
+                let kind = self.type_name("a kind after `of` (ui, agent, troop, …)")?;
                 end = kind.span;
                 // `list[5] of number` is the plain list (DIL_V1 §4.5)
                 of = (type_name.text != "list" || kind.text != "number").then_some(kind);
@@ -889,11 +948,11 @@ impl<'a> Parser<'a> {
                 params.push(self.ident("a parameter name")?);
                 if self.at(&Tok::Colon) {
                     self.bump();
-                    let mut kind = self.ident("a type after ':' (number, bool, agent, troop, list of …)")?;
+                    let mut kind = self.type_name("a type after ':' (number, bool, agent, troop, list of …)")?;
                     // `l: list of troop`: the list is passed, not copied (DIL_V1 K14); kept as `list:troop`
                     if kind.text == "list" && self.at_word("of") {
                         self.bump();
-                        let of = self.ident("the kind of the list's elements after 'of'")?;
+                        let of = self.type_name("the kind of the list's elements after 'of'")?;
                         if of.text != "number" {
                             kind.text = format!("list:{}", of.text);
                         }
@@ -941,7 +1000,7 @@ impl<'a> Parser<'a> {
                 }
                 self.expect(Tok::RParen, "')' after the tuple's kinds")?;
             } else {
-                ret_kind = Some(self.ident("the type the function returns (number, bool, agent, …)")?);
+                ret_kind = Some(self.type_name("the type the function returns (number, bool, agent, …)")?);
             }
         }
         Ok((params, param_kinds, param_defaults, ret_kind, ret_tuple, close.span))

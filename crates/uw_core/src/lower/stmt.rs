@@ -104,11 +104,16 @@ impl Ctx<'_> {
         }
         if let Some(var) = self.var_target(&parts) {
             self.var_value_check(&parts, &var, op, value, span)?;
+            if let Var::Local(native) = &var {
+                for local in self.locals.iter_mut().flat_map(|scope| scope.values_mut()).filter(|l| &l.name == native) {
+                    local.certain = false;
+                }
+            }
             return self.assign_var(var, op, value, span);
         }
         if let Some((kind, slot, range)) = self.field_target(&parts) {
             let object = self.object_of(place)?;
-            return self.assign_field(&kind, slot, range, object, op, value, span);
+            return self.assign_field(&kind, slot, range, object, op, value, &parts.join("."), span);
         }
         if let Some(hit) = self.find_property(&parts, None) {
             let prop = self.data.properties[hit.prop].clone();
@@ -264,6 +269,7 @@ impl Ctx<'_> {
                     let (kind, counter) = self.for_head(&local, iter, *span, end.as_deref())?;
                     self.locals.push(BTreeMap::new());
                     self.declare_local(&var.text, &local, kind);
+                    self.mark_loop_object(&var.text, iter);
                     let mut result = Ok(());
                     if let (Some(names), None, true) = (&names, &counter, block_jumps(body, true)) {
                         // after a `break` in an earlier turn, the remaining turns do nothing
@@ -604,24 +610,76 @@ impl Ctx<'_> {
         object: Arg,
         op: AssignOp,
         value: &Expr,
+        shown: &str,
         span: Span,
     ) -> Result<(), Error> {
-        let get_op = format!("{kind}_get_slot");
         let set_op = format!("{kind}_set_slot");
-        let target = self.temp();
-        match op {
+        let target = match op {
             AssignOp::Set => {
+                let target = self.temp();
                 let value = self.expr(value)?;
                 self.emit("assign", vec![target.clone(), value], span)?;
+                target
             }
             _ => {
-                self.emit(&get_op, vec![target.clone(), object.clone(), Arg::Int(slot)], span)?;
+                // silent on `none`: the write below says it once
+                let target = self.temp();
+                let guarded = self.open_object_guard(&object, Some(&target), span)?;
+                self.emit(&format!("{kind}_get_slot"), vec![target.clone(), object.clone(), Arg::Int(slot)], span)?;
+                if guarded {
+                    self.emit("try_end", Vec::new(), span)?;
+                }
                 let value = self.expr(value)?;
                 self.emit_compound(&target, op, value, span)?;
+                target
             }
-        }
+        };
         self.clamp(&target, range, span)?;
-        self.emit(&set_op, vec![object, Arg::Int(slot), target], span)
+        let guarded = self.open_object_guard(&object, None, span)?;
+        self.emit(&set_op, vec![object, Arg::Int(slot), target], span)?;
+        self.close_object_guard(guarded, shown, "not written", span)
+    }
+
+    /// Reads a field of an engine object; 0 when the object is `none` (B1.3).
+    pub(super) fn field_get(&mut self, kind: &str, slot: i64, object: Arg, shown: &str, span: Span) -> Result<Arg, Error> {
+        let dest = self.temp();
+        let guarded = self.open_object_guard(&object, Some(&dest), span)?;
+        self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Int(slot)], span)?;
+        self.close_object_guard(guarded, shown, "read as 0", span)?;
+        Ok(dest)
+    }
+
+    /// Opens `try_begin, (ge, object, 0)` in front of a slot access unless the object is certain (a kit record, the
+    /// variable of a `for` over objects): the engine's slot operations on -1 are a script error. `dest` gets 0 first.
+    pub(super) fn open_object_guard(&mut self, object: &Arg, dest: Option<&Arg>, span: Span) -> Result<bool, Error> {
+        let certain = match object {
+            Arg::Local(native) => self.locals.iter().flat_map(|scope| scope.values()).any(|l| &l.name == native && l.certain),
+            Arg::Global(_) | Arg::Reg(_) => false,
+            Arg::Int(_) | Arg::Name(_) | Arg::Text(_) => true,
+        };
+        if certain {
+            return Ok(false);
+        }
+        if let Some(dest) = dest {
+            self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
+        }
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("ge", vec![object.clone(), Arg::Int(0)], span)?;
+        Ok(true)
+    }
+
+    /// Closes [`Ctx::open_object_guard`]; with `uw build --debug` the access through `none` says so in game.
+    pub(super) fn close_object_guard(&mut self, guarded: bool, shown: &str, what: &str, span: Span) -> Result<(), Error> {
+        if !guarded {
+            return Ok(());
+        }
+        if self.debug {
+            let place = if self.path.is_empty() { self.file.clone() } else { self.path.clone() };
+            self.emit("else_try", Vec::new(), span)?;
+            let text = format!("@[uw {place}:{}] {shown} on none: {what}", span.line);
+            self.emit("display_message", vec![Arg::Text(text)], span)?;
+        }
+        self.emit("try_end", Vec::new(), span)
     }
 
     /// Combines `value` into `target` while preserving UW's fixed-point thousandths scale.

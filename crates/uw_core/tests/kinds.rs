@@ -211,3 +211,22 @@ fn position_locals_keep_their_registers_and_release_them_when_scope_ends() {
     )]);
     assert!(err.contains("position registers are held"), "{err}");
 }
+
+/// B1.3: a field of an object that may be `none` is read as 0 and not written; the variable of a `for` over objects
+/// is never `none`, so its fields cost nothing more.
+#[test]
+fn a_field_on_none_is_guarded_and_a_loop_object_is_not() {
+    let src = "var agent.hits = 0\nvar n = 0\nfn f(a: agent) {\n  n = a.hits\n  a.hits += 1\n}\nfn g() {\n  for b in agent {\n    b.hits = 2\n  }\n}\nfn h() {\n  for c in agent {\n    c = none\n    c.hits = 2\n  }\n}\n";
+    let lowered = common::lower_ok(&[("k", src)]);
+    let names = |script: &str| -> Vec<String> {
+        let ops = &lowered.scripts.iter().find(|(name, _)| name == script).unwrap().1;
+        ops.iter().map(|op| op.name.clone()).collect()
+    };
+    let f = names("uw_k_f");
+    for (at, name) in f.iter().enumerate().filter(|(_, name)| name.starts_with("agent_")) {
+        assert_eq!(f[at - 2..at], ["try_begin", "ge"], "{name} is guarded: {f:?}");
+    }
+    assert_eq!(f.iter().filter(|name| name.starts_with("agent_")).count(), 3, "{f:?}");
+    assert!(!names("uw_k_g").contains(&"ge".to_owned()));
+    assert!(names("uw_k_h").contains(&"ge".to_owned()), "a written loop variable may be none");
+}

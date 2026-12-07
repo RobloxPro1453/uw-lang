@@ -353,7 +353,7 @@ impl Ctx<'_> {
                 let scopes = chain.iter().find(|(number, _)| number == frame).map(|(_, scopes)| *scopes);
                 let level = scopes.and_then(|s| s.iter().rposition(|scope| scope.contains(name))).unwrap_or(0);
                 if let Some(scope) = names.get_mut(frame).and_then(|scopes| scopes.get_mut(level)) {
-                    scope.insert(name.clone(), Local { name: native, kind });
+                    scope.insert(name.clone(), Local { name: native, kind, certain: false });
                 }
             }
             self.locals = names.remove(&place.frame).unwrap_or_default();
@@ -572,7 +572,7 @@ impl Ctx<'_> {
         self.emit("assign", vec![Arg::Local(native.clone()), given], span)?;
         let kind = self.fn_kinds.get(&frame.flow).cloned();
         if let Some(scope) = run.outer.get_mut(&caller).and_then(|scopes| scopes.last_mut()) {
-            scope.insert(name, Local { name: native, kind });
+            scope.insert(name, Local { name: native, kind, certain: false });
         }
         Ok(())
     }
@@ -600,7 +600,7 @@ impl Ctx<'_> {
         for kept in &target.keeps {
             let (frame, name) = kept;
             let scopes = if *frame == run.frame { Some(&self.locals) } else { run.outer.get(frame) };
-            let Some(Local { name: native, kind }) =
+            let Some(Local { name: native, kind, .. }) =
                 scopes.and_then(|scopes| scopes.iter().rev().find_map(|scope| scope.get(name))).cloned()
             else {
                 continue;

@@ -282,3 +282,14 @@ fn a_list_field_keeps_its_width_and_max_is_only_for_texts() {
     let errors = uw_core::parse("c", "features/c.uw", "var ready: bool max 8\n").expect_err("max on a bool");
     assert!(errors[0].message.contains("`max` here is for a text"), "{errors:?}");
 }
+
+/// C3.3: a written index past the end of a class's list field stops the build (an index known only in game stays guarded).
+#[test]
+fn a_written_index_outside_a_list_field_is_an_error() {
+    let class = "class Bag max 4 {\n  items: list[3]\n}\n";
+    for line in ["b.items[3] = 1", "let x = b.items[7]"] {
+        let errors = lower_err(&[("c", &format!("{class}fn f(b: Bag) {{\n  {line}\n}}\n"))]);
+        assert!(format!("{errors:?}").contains("is outside the list (0 to 2)"), "{line}: {errors:?}");
+    }
+    lower_ok(&[("c", &format!("{class}fn f(b: Bag, i: number) {{\n  b.items[2] = 1\n  b.items[i] = 2\n}}\n"))]);
+}
