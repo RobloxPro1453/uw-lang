@@ -31,67 +31,250 @@ pub const RELOCK_ALL: &str = "all";
 
 /// A menu record is (id, flags, text, mesh, enter operations, options) (module_game_menus.py:20-32).
 const MENU_ENTER_FIELD: usize = 4;
+const MENU_OPTIONS_FIELD: usize = 5;
 
-/// One Native entry the build changes the inside of: its atlas table and name (`name#n` when the kit repeats it), and
-/// where the kit keeps it (the patch module and the list variable in it, from the atlas).
+/// How the kit's Python locates one locked Native entry inside `native_<module>.<var>`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Selector {
+    /// Named entry: `_lst[_uw.find(_lst, ref)]`.
+    Entry(String),
+    /// One menu option: `_uw.find_option(_lst, menu, option)`.
+    MenuOption { menu: String, option: String },
+    /// The `n`-th Native line of dialog state `state`: `_uw.find_line(_lst, state, n)`.
+    DialogLine { state: String, n: usize },
+    /// Trigger `index` inside a named entry's trigger list (`mission_templates` field 5 or `presentations` field 3).
+    SubTrigger { name: String, field: usize, index: usize },
+    /// Entry `index` of an unnamed table (`triggers`, `simple_triggers`).
+    Indexed(usize),
+}
+
+/// One Native entry the build changes the inside of: its atlas table and lock key (`name#n`, `menu.option`,
+/// `state[n]`, `index`), where the kit keeps it (the patch module and list variable), and how Python locates it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LockedEntry {
     pub table: String,
     pub id: String,
     pub module: String,
     pub var: String,
+    pub selector: Selector,
+}
+
+fn value_list(value: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
+    value.as_array().or_else(|| value.get("list").and_then(serde_json::Value::as_array))
+}
+
+fn entry_label(entry: &uw_atlas::Entry) -> Option<&str> {
+    entry.name.as_deref().or_else(|| value_list(&entry.value)?.first()?.as_str())
+}
+
+fn resolve_atlas_entry<'a>(table: &'a uw_atlas::Table, id: &str) -> Option<(String, &'a uw_atlas::Entry)> {
+    let (bare, occ) = match id.split_once('#') {
+        Some((b, n)) => (b, n.parse::<usize>().ok()),
+        None => (id, None),
+    };
+    let hits: Vec<&uw_atlas::Entry> = table
+        .entries
+        .iter()
+        .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(bare)))
+        .collect();
+    let entry = match occ {
+        Some(n) if n >= 1 => *hits.get(n - 1)?,
+        Some(_) => return None,
+        None if !hits.is_empty() => hits[0],
+        None => return None,
+    };
+    let canonical = entry_label(entry)?;
+    let resolved = match entry.dup {
+        Some(n) if !id.contains('#') => format!("{canonical}#{n}"),
+        _ if id.contains('#') => format!("{canonical}#{}", occ.unwrap_or(1)),
+        _ => canonical.to_owned(),
+    };
+    Some((resolved, entry))
 }
 
 /// Every Native entry this build changes the inside of, sorted, once each. What the mod's result depends on is
-/// locked; what only adds to an entry is not (E8):
+/// locked; what only adds to an entry is not (E8 / E8k):
 ///
-/// - `scripts`: a kit script the mod overrides (its body replaced or emptied) or wraps (`native()`, listeners);
-/// - `menus`: a kit menu whose enter block the mod replaces (`override menu.x { … }` without `native()`, or `when
-///   false`): the kit's block is thrown away, so a kit change to it would be lost silently. A menu's text, its
-///   options, a `native()` wrap of its enter block and `on menu.x.enter` keep or add to what the kit has: not locked;
-/// - any record table (`troops`, `items`, `parties`, `factions`, …): a record the mod overrides whole
-///   (`override troop.x { … }`): the record is copied from the kit's and written back, so every field the mod did not
-///   write comes from the kit version it was written against.
+/// - `scripts`: a kit script the mod overrides (replaced, conditional, or emptied) or wraps (`native()`, listeners);
+/// - `menus`: a kit menu whose enter block is replaced/conditional (`menus.<menu>`), or a kit menu option whose
+///   condition, text, or consequence is overridden (`menus."<menu>.<option>"`). Top-level menu text, `native()`
+///   wraps, `on menu.x.enter`, and newly added options keep or add to Native: not locked;
+/// - `dialogs`: a kit dialog line whose condition, text, or consequence is replaced/conditional (`dialogs."<state>[n]"`).
+///   Pure `native()` wraps and newly added `talk`/`reply` lines are not locked;
+/// - `triggers`, `simple_triggers`, `mission_templates`, `presentations`: overridden triggers (replaced or
+///   conditional); newly added triggers are not locked;
+/// - any record table (`troops`, `items`, `parties`, `factions`, `skins`, …): a record overridden whole.
 ///
-/// Dialog line edits, new options, lines and records are not locked. An entry the mod makes itself is not Native and
-/// is left out; so is a table the atlas does not know.
+/// An entry the mod makes itself is not Native and is left out; so is a table the atlas does not know.
 pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<LockedEntry> {
-    let mut wanted: Vec<(&str, &str)> = Vec::new();
+    let mut out: Vec<LockedEntry> = Vec::new();
+    let push_named = |out: &mut Vec<LockedEntry>, table: &str, id: &str| {
+        let Some(info) = atlas.tables.get(table) else { return };
+        let Some((resolved, _)) = resolve_atlas_entry(info, id) else { return };
+        out.push(LockedEntry {
+            table: table.to_owned(),
+            id: resolved.clone(),
+            module: info.module.trim_end_matches(".py").to_owned(),
+            var: info.var.clone(),
+            selector: Selector::Entry(resolved),
+        });
+    };
     for (table, id, _) in &lowered.overrides {
         if table == "scripts" {
-            wanted.push(("scripts", id));
+            push_named(&mut out, "scripts", id);
         }
     }
-    wanted.extend(lowered.script_prepends.iter().map(|(id, _)| ("scripts", id.as_str())));
-    wanted.extend(lowered.script_appends.iter().map(|(id, _)| ("scripts", id.as_str())));
+    for (id, _) in lowered.script_prepends.iter().chain(&lowered.script_appends) {
+        push_named(&mut out, "scripts", id);
+    }
     for edit in &lowered.native_edits {
-        let EditAt::Entry { table, name } = &edit.at else { continue };
-        let locks = match &edit.change {
-            EditChange::Record { .. } => true,
-            EditChange::Conditional { path, .. } => {
-                table == "scripts" || (table == "menus" && path.as_slice() == [MENU_ENTER_FIELD])
+        match &edit.at {
+            EditAt::Entry { table, name } => {
+                let Some(info) = atlas.tables.get(table.as_str()) else { continue };
+                let Some((resolved, entry)) = resolve_atlas_entry(info, name) else { continue };
+                let module = info.module.trim_end_matches(".py").to_owned();
+                let var = info.var.clone();
+                match &edit.change {
+                    EditChange::Record { .. } => {
+                        out.push(LockedEntry {
+                            table: table.clone(),
+                            id: resolved.clone(),
+                            module,
+                            var,
+                            selector: Selector::Entry(resolved),
+                        });
+                    }
+                    EditChange::Conditional { path, .. }
+                    | EditChange::Ops { path, how: BlockEdit::Replace, .. } => {
+                        if table == "scripts" && matches!(edit.change, EditChange::Conditional { .. }) {
+                            out.push(LockedEntry {
+                                table: table.clone(),
+                                id: resolved.clone(),
+                                module,
+                                var,
+                                selector: Selector::Entry(resolved),
+                            });
+                        } else if table == "menus" && path.as_slice() == [MENU_ENTER_FIELD] {
+                            out.push(LockedEntry {
+                                table: table.clone(),
+                                id: resolved.clone(),
+                                module,
+                                var,
+                                selector: Selector::Entry(resolved),
+                            });
+                        } else if table == "menus" && path.len() == 3 && path[0] == MENU_OPTIONS_FIELD {
+                            if let Some(opt_id) = value_list(&entry.value)
+                                .and_then(|r| r.get(MENU_OPTIONS_FIELD))
+                                .and_then(value_list)
+                                .and_then(|opts| opts.get(path[1]))
+                                .and_then(value_list)
+                                .and_then(|o| o.first())
+                                .and_then(serde_json::Value::as_str)
+                            {
+                                out.push(LockedEntry {
+                                    table: table.clone(),
+                                    id: format!("{resolved}.{opt_id}"),
+                                    module,
+                                    var,
+                                    selector: Selector::MenuOption {
+                                        menu: resolved,
+                                        option: opt_id.to_owned(),
+                                    },
+                                });
+                            }
+                        } else if table == "mission_templates" && path.len() == 3 && path[0] == 5 {
+                            out.push(LockedEntry {
+                                table: table.clone(),
+                                id: format!("{resolved}[{}]", path[1]),
+                                module,
+                                var,
+                                selector: Selector::SubTrigger {
+                                    name: resolved,
+                                    field: 5,
+                                    index: path[1],
+                                },
+                            });
+                        } else if table == "presentations" && path.len() == 3 && path[0] == 3 {
+                            out.push(LockedEntry {
+                                table: table.clone(),
+                                id: format!("{resolved}[{}]", path[1]),
+                                module,
+                                var,
+                                selector: Selector::SubTrigger {
+                                    name: resolved,
+                                    field: 3,
+                                    index: path[1],
+                                },
+                            });
+                        }
+                    }
+                    EditChange::Text { path, .. }
+                        if table == "menus" && path.len() == 3 && path[0] == MENU_OPTIONS_FIELD =>
+                    {
+                        if let Some(opt_id) = value_list(&entry.value)
+                            .and_then(|r| r.get(MENU_OPTIONS_FIELD))
+                            .and_then(value_list)
+                            .and_then(|opts| opts.get(path[1]))
+                            .and_then(value_list)
+                            .and_then(|o| o.first())
+                            .and_then(serde_json::Value::as_str)
+                        {
+                            out.push(LockedEntry {
+                                table: table.clone(),
+                                id: format!("{resolved}.{opt_id}"),
+                                module,
+                                var,
+                                selector: Selector::MenuOption {
+                                    menu: resolved,
+                                    option: opt_id.to_owned(),
+                                },
+                            });
+                        }
+                    }
+                    _ => {}
+                }
             }
-            EditChange::Ops { path, how: BlockEdit::Replace, .. } => table == "menus" && path.as_slice() == [MENU_ENTER_FIELD],
-            _ => false,
-        };
-        if locks {
-            wanted.push((table, name));
+            EditAt::Line { state, n } => {
+                let locks = matches!(
+                    &edit.change,
+                    EditChange::Ops { how: BlockEdit::Replace, .. }
+                        | EditChange::Conditional { .. }
+                        | EditChange::Text { .. }
+                );
+                if !locks {
+                    continue;
+                }
+                let Some(info) = atlas.tables.get("dialogs") else { continue };
+                out.push(LockedEntry {
+                    table: "dialogs".into(),
+                    id: format!("{state}[{n}]"),
+                    module: info.module.trim_end_matches(".py").to_owned(),
+                    var: info.var.clone(),
+                    selector: Selector::DialogLine { state: state.clone(), n: *n },
+                });
+            }
+            EditAt::Indexed { table, index } => {
+                let locks = matches!(
+                    &edit.change,
+                    EditChange::Ops { how: BlockEdit::Replace, .. } | EditChange::Conditional { .. }
+                );
+                if !locks {
+                    continue;
+                }
+                let Some(info) = atlas.tables.get(table.as_str()) else { continue };
+                if *index >= info.entries.len() {
+                    continue;
+                }
+                out.push(LockedEntry {
+                    table: table.clone(),
+                    id: index.to_string(),
+                    module: info.module.trim_end_matches(".py").to_owned(),
+                    var: info.var.clone(),
+                    selector: Selector::Indexed(*index),
+                });
+            }
         }
     }
-    let mut out: Vec<LockedEntry> = wanted
-        .into_iter()
-        .filter_map(|(table, id)| {
-            let info = atlas.tables.get(table)?;
-            // the name as the kit's list is searched by (`uw_runtime.find`): `name#n` when the kit repeats it
-            let (bare, _) = id.split_once('#').unwrap_or((id, ""));
-            let entry = info.entries.iter().find(|e| e.name.as_deref() == Some(id) || e.name.as_deref() == Some(bare))?;
-            let id = match entry.dup {
-                Some(n) if !id.contains('#') => format!("{id}#{n}"),
-                _ => id.to_owned(),
-            };
-            Some(LockedEntry { table: table.to_owned(), id, module: info.module.clone(), var: info.var.clone() })
-        })
-        .collect();
     out.sort();
     out.dedup();
     out
@@ -112,9 +295,20 @@ pub fn fingerprint_script(entries: &[LockedEntry]) -> Result<String, String> {
             return Err(format!("native.lock: table `{}` has no kit module to fingerprint it from", entry.table));
         }
         let lit = |s: &str| serde_json::Value::from(s).to_string();
+        let target_expr = match &entry.selector {
+            Selector::Entry(r) => format!("_lst[_uw.find(_lst, {})]", lit(r)),
+            Selector::MenuOption { menu, option } => {
+                format!("_uw.find_option(_lst, {}, {})", lit(menu), lit(option))
+            }
+            Selector::DialogLine { state, n } => format!("_uw.find_line(_lst, {}, {n})", lit(state)),
+            Selector::SubTrigger { name, field, index } => {
+                format!("_lst[_uw.find(_lst, {})][{field}][{index}]", lit(name))
+            }
+            Selector::Indexed(index) => format!("_lst[{index}]"),
+        };
         out.push_str(&format!(
             "_lst = __import__({native}).{var}\n\
-             print('%s\\t%s\\t%s' % ({table}, {id}, _uw.fingerprint(_lst[_uw.find(_lst, {id})])))\n",
+             print('%s\\t%s\\t%s' % ({table}, {id}, _uw.fingerprint({target_expr})))\n",
             native = lit(&format!("native_{}", entry.module)),
             var = entry.var,
             table = lit(&entry.table),
@@ -394,7 +588,13 @@ mod tests {
     }
 
     fn locked(table: &str, id: &str, module: &str, var: &str) -> LockedEntry {
-        LockedEntry { table: table.into(), id: id.into(), module: module.into(), var: var.into() }
+        LockedEntry {
+            table: table.into(),
+            id: id.into(),
+            module: module.into(),
+            var: var.into(),
+            selector: Selector::Entry(id.into()),
+        }
     }
 
     #[test]
@@ -405,6 +605,24 @@ mod tests {
         let text = fingerprint_script(&[locked("troops", "swadian_recruit", "module_troops", "troops")]).unwrap();
         assert!(text.contains("__import__(\"native_module_troops\").troops"), "{text}");
         assert!(text.contains("print('%s\\t%s\\t%s' % (\"troops\", \"swadian_recruit\""), "{text}");
+        let opt_text = fingerprint_script(&[LockedEntry {
+            table: "menus".into(),
+            id: "camp.camp_action".into(),
+            module: "module_game_menus".into(),
+            var: "game_menus".into(),
+            selector: Selector::MenuOption { menu: "camp".into(), option: "camp_action".into() },
+        }])
+        .unwrap();
+        assert!(opt_text.contains("_uw.find_option(_lst, \"camp\", \"camp_action\")"), "{opt_text}");
+        let dlg_text = fingerprint_script(&[LockedEntry {
+            table: "dialogs".into(),
+            id: "start[1]".into(),
+            module: "module_dialogs".into(),
+            var: "dialogs".into(),
+            selector: Selector::DialogLine { state: "start".into(), n: 1 },
+        }])
+        .unwrap();
+        assert!(dlg_text.contains("_uw.find_line(_lst, \"start\", 1)"), "{dlg_text}");
         assert!(fingerprint_script(&[locked("x", "y", "", "x")]).is_err());
         assert!(fingerprint_script(&[locked("x", "y", "m", "x; import os")]).is_err());
         assert_eq!(parse_fingerprints(&format!("scripts\tgame_start\t{A}\r\n\n")).unwrap(), [fp("scripts", "game_start", A)]);
@@ -417,7 +635,11 @@ mod tests {
             "scripts":{"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_","ref_tag":"script",
               "entries":[{"index":0,"name":"game_start","id":"script_game_start","dup":null,"line":1,"value":null}]},
             "menus":{"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
-              "entries":[{"index":0,"name":"camp","id":"menu_camp","dup":null,"line":1,"value":null}]},
+              "entries":[{"index":0,"name":"camp","id":"menu_camp","dup":null,"line":1,"value":["camp",0,"T","none",{"list":[]},{"list":[["camp_action",{"list":[]},"Act",{"list":[]}],["camp_wait",{"list":[]},"Wait",{"list":[]}]]}]}]},
+            "dialogs":{"module":"module_dialogs","var":"dialogs","id_file":null,"id_prefix":null,"ref_tag":null,
+              "entries":[{"index":0,"name":null,"id":null,"dup":null,"line":1,"value":[0,"start",{"list":[]},"Hi","close_window",{"list":[]}]}]},
+            "simple_triggers":{"module":"module_simple_triggers","var":"simple_triggers","id_file":null,"id_prefix":null,"ref_tag":null,
+              "entries":[{"index":0,"name":null,"id":null,"dup":null,"line":1,"value":[24.0,{"list":[]}]}]},
             "troops":{"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
               "entries":[{"index":0,"name":"swadian_recruit","id":"trp_swadian_recruit","dup":null,"line":1,"value":null},
                          {"index":1,"name":"twin","id":"trp_twin","dup":2,"line":2,"value":null}]}}}"#,
@@ -440,42 +662,76 @@ mod tests {
             native_edits: vec![
                 edit("troops", "swadian_recruit", EditChange::Record { kind: "troop".into(), body: " level 22 ".into() }),
                 edit("troops", "twin", EditChange::Record { kind: "troop".into(), body: String::new() }),
-                // a replaced enter block is locked; a wrap, the text and an option are not
+                // replaced enter block AND replaced menu option are locked; wrap and top-level menu text are not
                 edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Replace)),
                 edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Prepend)),
                 edit("menus", "camp", EditChange::Text { path: vec![2], text: "T".into() }),
                 edit("menus", "camp", ops(vec![5, 1, 1], BlockEdit::Replace)),
+                // dialog line replacement and simple trigger replacement are locked; dialog wrap is not
+                uw_core::NativeEdit {
+                    at: EditAt::Line { state: "start".into(), n: 0 },
+                    change: ops(vec![5], BlockEdit::Replace),
+                    origin: "m:2".into(),
+                },
+                uw_core::NativeEdit {
+                    at: EditAt::Line { state: "start".into(), n: 1 },
+                    change: ops(vec![5], BlockEdit::Append),
+                    origin: "m:3".into(),
+                },
+                uw_core::NativeEdit {
+                    at: EditAt::Indexed { table: "simple_triggers".into(), index: 0 },
+                    change: EditChange::Conditional { path: vec![1], cond: Vec::new(), body: Vec::new(), keep_reg0: false },
+                    origin: "m:4".into(),
+                },
                 // a record the kit does not have is not Native
                 edit("troops", "nobody", EditChange::Record { kind: "troop".into(), body: String::new() }),
             ],
             ..Lowered::default()
         };
         let paths: Vec<String> = locked_entries(&lowered, &atlas()).iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
-        assert_eq!(paths, ["menus.camp", "scripts.game_start", "troops.swadian_recruit", "troops.twin#2"]);
+        assert_eq!(
+            paths,
+            [
+                "dialogs.start[0]",
+                "menus.camp",
+                "menus.camp.camp_wait",
+                "scripts.game_start",
+                "simple_triggers.0",
+                "troops.swadian_recruit",
+                "troops.twin#2",
+            ]
+        );
         let troop = locked_entries(&lowered, &atlas()).into_iter().find(|e| e.table == "troops").unwrap();
         assert_eq!((troop.module.as_str(), troop.var.as_str()), ("module_troops", "troops"));
 
-        // only additions and option / text edits: nothing locked
+        // only additions, wraps, and top-level menu text edits: nothing locked
         let lowered = Lowered {
             menu_appends: vec![("camp".into(), Vec::new())],
             native_edits: vec![
                 edit("menus", "camp", ops(vec![MENU_ENTER_FIELD], BlockEdit::Append)),
+                edit("menus", "camp", ops(vec![5, 0, 3], BlockEdit::Prepend)),
                 edit("menus", "camp", EditChange::Text { path: vec![2], text: "T".into() }),
             ],
             ..Lowered::default()
         };
         assert!(locked_entries(&lowered, &atlas()).is_empty());
 
-        // conditional overrides on scripts and menu enter blocks ARE locked
+        // conditional overrides on scripts, menu enter blocks, options, and dialogs ARE locked
         let lowered = Lowered {
             native_edits: vec![
                 edit("menus", "camp", EditChange::Conditional { path: vec![MENU_ENTER_FIELD], cond: Vec::new(), body: Vec::new(), keep_reg0: false }),
+                edit("menus", "camp", EditChange::Conditional { path: vec![5, 0, 3], cond: Vec::new(), body: Vec::new(), keep_reg0: false }),
+                uw_core::NativeEdit {
+                    at: EditAt::Line { state: "start".into(), n: 0 },
+                    change: EditChange::Conditional { path: vec![5], cond: Vec::new(), body: Vec::new(), keep_reg0: false },
+                    origin: "m:5".into(),
+                },
                 edit("scripts", "game_start", EditChange::Conditional { path: vec![1], cond: Vec::new(), body: Vec::new(), keep_reg0: false }),
             ],
             ..Lowered::default()
         };
         let paths: Vec<String> = locked_entries(&lowered, &atlas()).iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
-        assert_eq!(paths, ["menus.camp", "scripts.game_start"]);
+        assert_eq!(paths, ["dialogs.start[0]", "menus.camp", "menus.camp.camp_action", "scripts.game_start"]);
     }
 
     #[test]

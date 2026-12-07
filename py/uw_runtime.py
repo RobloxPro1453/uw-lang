@@ -231,6 +231,11 @@ def _line_index(lst, state, n):
     return hits[n]
 
 
+def find_line(lst, state, n):
+    """The `n`-th (from 0) dialog line of state `state`, for fingerprinting (`native.lock`)."""
+    return lst[_line_index(lst, state, n)]
+
+
 def line_ops(lst, state, n, path, ops, how):
     """The operation block at `path` of a dialog line replaced (`how` "replace") or `ops` put in front of
     ("prepend") / after ("append") it. Call it before lines are inserted for the same state (the build does):
@@ -265,6 +270,13 @@ def index_ops(lst, index, path, ops, how):
 def set_text(lst, ref, path, text, key=None):
     """The text field at `path` set to `text`."""
     return replace_field(lst, ref, path, text, key)
+
+
+def find_option(lst, ref, option_id, key=None):
+    """One option tuple of menu `ref` by its bare `option_id`, for fingerprinting (`native.lock`)."""
+    menu = lst[find(lst, ref, key)]
+    options = menu[5]
+    return options[_option_index(options, option_id)]
 
 
 def _option_index(options, option_id):
