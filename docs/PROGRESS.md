@@ -4,6 +4,10 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-07 · fork'un 8 düzeltmesi alındı; `wait` blokların içinde (D3k.1)
+cany38'in fork'undan iki commit (2. dalga CodeRabbit'in 8 major'ı, Python 2.7'siz test). Akış gövdesi artık durum grafiği: `if`/`for`/`while` içinde `wait`, `break`/`continue`/`return`; `list[N] of number`.
+Doğrulama: `cargo test --workspace` 949 geçti 0 hata; üretilen işlemler testte çalıştırıldı; `wait_probe` gerçek kitle derlendi, oyunda denenmedi. Sıradaki: Gemini'nin dalını denetleyip birleştirmek.
+
 ## 2026-12-06 akşam (2. dalga) · L3k tuzak notları her yolda, E10 metin kanalları, betikte when, E8k kilit tüm kayıtlarda
 `build`/`check`/`log`/VS Code hover'da kit tuzak notu; `override -> text`/`reg0`, `override script/menu when c`; `native.lock` bütün-kayıt override'ı ve açılış bloğu değişen menüleri kilitliyor. **Davranış:** override'ın türsüz sayı parametresi artık ×1000.
 Doğrulama: `cargo test --workspace` 923 geçti 0 hata geçti. Kalan: E11k (seçenek/diyalog koşulu, `ad#n`, tetik), oyun denemeleri (CHECKUP).

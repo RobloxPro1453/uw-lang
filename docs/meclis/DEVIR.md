@@ -1,20 +1,16 @@
-# Devir (`2026-12-06` akşam: yeni oturum buradan başlar)
+# Devir (`2026-12-07`: yeni oturum buradan başlar)
 
 Eski DEVIR blokları (temizlik planı, E durağı açılışı, oyundan kanıtlar, sahibinin yönü): `docs/arsiv/devir-2026-12-06.md`.
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in açık maddeleri.
 
 ## Durum
-- master = origin/main (`git log -1`). Tam test 923 geçti, 0 hata (2026-12-06 akşam, son tam koşu).
-- **Bu oturumda biten (paralel worktree alt ajanlarıyla, 2 dalga):**
-  - `uw explain` kitin anlam/tuzak notlarını gösteriyor (`crates/uw_cli/src/anlam.rs`); tuzak notu `uw build`/`check`/`log` hata çıktısında ve VS Code hover'ında (L3k).
-  - E11: `override menu.x`, `menu.x.<seçenek>`, `dialog.<durum>[n]`, `<tür>.<ad> {…}`; E11k.1 `override script.x when c {…}`.
-  - E10.3: `-> text` kanca cevabı (s0 / result_string kitin yorumundan), reg0 kancası `-> number`.
-  - E8 + E8k: `native.lock` derlemeye bağlı (`native_guard.rs`); betik + bütün-kayıt override + açılışı değiştirilen menüler kilitlenir; `uw build --relock <tablo>.<id>|all`.
-  - **Davranış değişikliği:** override'ın türsüz sayı parametresi artık ×1000 okunuyor (önce 100 → 100.000 karşılaştırılıyordu).
-  - Belge temizliği: README yeniden tasarım, ROADMAP/CHECKUP/PROGRESS arşivlendi, `crates/uw_start` → `docs/arsiv/crates/`, DERSLER 51→26, KARARNAMELER ETKİN ÖZET.
-  - VS Code eklentisi 0.3.0 (simge, snippet, yeni sözdizimi) sahibinin makinesine kuruldu (`%USERPROFILE%\.vscode\extensions\uw-lang.uw-lang-0.3.0`; eski sürüm `_eski_uw-lang-0.2.0_yedek`). `uw` ikilisi `cargo install --path crates/uw_cli` ile güncellendi.
+- Tam test 949 geçti, 0 hata (2026-12-07).
+- **İki ajan yan yana (sahibi, 2026-12-07):** Gemini ana klasörde `gemini/buyuk-tur` dalında G1–G5 yapıyor (G1 override'ın 8 bulgusu, G2 modcunun takıldıkları, G3 E durağı kalanları, G4 `uw lsp` + tree-sitter + Zed/VS Code, G5 yalnız B3.3k, C4.1–C4.3, C2.3, B2.3k, B2.4k, C5.1–C5.3); raporu `_yerel/GEMINI_RAPOR.md`. Claude `master`'da, ayrı worktree'de (`.claude/worktrees/claude-tur`). Ana klasörde dal değiştirme, G1–G4'e girme.
+- **Fork (github.com/cany38/uw-lang, dal `fix/coderabbit-2nd-wave`):** iki commit yazarının adıyla alındı (`cherry-pick -x`): 8 major + `project_events_t123` artık Python 2.7 istemiyor.
+- **D3k.1 bitti:** `wait` `if`/`for`/`while` içinde, akışta `break`/`continue`/`return` (`lower/flow_plan.rs`, `tests/flow_run.rs` üretilen işlemleri çalıştıran küçük makine). `list[N] of number` kabul ediliyor.
 
 ## Sahibinin denemesi bekleniyor (CHECKUP)
+- `wait` denemesi (`examples/probes/wait_probe`, K tuşu).
 - override menü denemesi (Kamp menüsü), override metin cevabı (envanterde "N UW denars"), `uw log` tuzak notu (gerçek günlükte opcode çözümü).
 
 ## Sahibinin deneyi (2026-12-06 gece)
@@ -24,16 +20,11 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 - GitHub release sayfası açılmadı (`gh` kurulu değil).
 
 ## Sıradaki
-1. **ÖNCE (karar tablosu "Duraklat": 8 major):** 2. dalga CodeRabbit (base `e6cd8c7`; tam metin kota harcamadan `coderabbit review findings`). Major'lar, hepsi `crates/uw_core/src/lower/items.rs` + 1 test:
-   - ~1474 `gamestart` split'i UW başlangıç işlemleri eklenmeden kapanmalı (başlatıcılar/`on game.start` yalnız Native dalında kalıyor olabilir — ciddi, önce doğrula).
-   - ~1458 override `when` koşulu `cond` yerine `when_cond` (yan etki denetimi); koşuldaki fn çağrısı `reg0`/girdi yazmaçlarını Native gövdesinden önce ezebilir → koru ya da reddet.
-   - ~1318 `-> text` cevabı her yolda `return` etmeli. ~1338 `game_get_multiplayer_game_type_enum` reg0+reg1 ister: tekli `-> number` reddedilsin.
-   - ~1805 koşullu menü değiştirmesi `native.lock`'a girmeli (sarma/metin hariç). ~1806 `drop_unused_std` `native_edits` içindeki `EditChange::Ops`'u da taramalı.
-   - `crates/uw_cli/tests/check.rs:118` iki çekirdek check komutu açık atlas fixture'ı almalı.
-   Minor'lar: build.rs/build_project.rs tek `TrapNotes` izleyici; gövdesiz `when true` override reddi; menü metni tüm enter işlemlerinden sonra; menü `when` tanı metni; `cf_` denetimi çözümlenmiş adla; CHECKUP `uw log` denemesi tekrarlanabilir hata; VS Code README/package.json `%USERPROFILE%` örneği; ARCHITECTURE/guide/kılavuz: `native()` sarılmış betikler kilitlenir.
-2. **Zed eklentisi + modüler editör çekirdeği** (sahibi 2026-12-06, 5s pencere yenilenince): tree-sitter CLI indirme İZNİ VERİLDİ. Sahibi: "v1'den sonra baştan yapmayalım, modüler olsun". Tasarım: zekâ tek yerde — `uw lsp` (Rust dil sunucusu: tanı, hover/explain+tuzak, tamamlama) + tek tree-sitter dilbilgisi (`editors/tree-sitter-uw/`); VS Code ve Zed (`editors/zed/`) ince istemci. VS Code'un `extension.js`'deki kendi mantığı LSP'ye taşınır.
-3. ROADMAP E kalanları: E11k (seçenek/diyalogda koşullu Native-ya-da-yeni, `ad#n`, tetik ezme, `override_tables.rs`), E10.3 kalanı (item_extra_text rengi), E8k kalanı (seçenek/diyalog kilidi, kayıp lock).
-4. Amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
+1. **Gemini'nin dalını denetle ve birleştir** (Gemini bitince). G1 iki kez çözüldü: master'da fork'un çözümü (`split_appends`, `locks_native`), Gemini'de `EditChange::Conditional`. `lower/items.rs`'te çakışacak: G3 onun üstüne kurulduğu için denetimden geçerse Gemini'ninki kalır; fork'tan Gemini'de eksik olan test ve düzeltmeler korunur.
+2. D kalanları (Claude): `wait f()`, `max N`, görev bitince iptal, D5 `event`/`emit` (ROADMAP D).
+3. `examples/merchant/` (ana klasörde, commit'siz; kaynağı belirsiz, dün akşam yazılmış): derle, denetle, sağlamsa ekle.
+4. Düzeltmelerden sonra yeni deneme etiketi + paket (eskisi `deneme-2026-12-06`).
+5. Amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
 
 ## Yöntem (bu oturumdan ölçü)
 - 3–4 paralel worktree alt ajanı (ayrık dosya alanları, brief'te "DOKUNMA" listesi, ilk iş `git merge --ff-only master`) + ana oturum yalnız birleştir/test/push: ~1 saatte 7 iş birleşti, ana bağlam %23. Maliyet: 5 saatlik pencerenin ~%80'i. Belge işleri Sonnet'e.
