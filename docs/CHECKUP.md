@@ -33,12 +33,14 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 2. **`uw log` tuzak notu denemesi:** Bir oyun oturumundan sonra `uw log` çalıştır. SCRIPT ERROR satırlarının altında **"kit trap"** notu çıkıyor mu, işlem adı doğru mu bak (opcode çözümü gerçek günlükte henüz doğrulanmadı).
 - **Sonuç:**
 
-## D — `wait` ilk deneme (2026-12-06, oyunda henüz denenmedi)
+## D — `wait` denemesi (2026-12-07, oyunda henüz denenmedi)
 
-Küçük bir deneme modu: `fn sahne() { display_message("1"); wait 3 seconds; display_message("2"); wait 1 day; display_message("3") }` ve bir tuşla `start sahne()`.
-1. Bir sahnede (köy, şehir sokağı) tuşa bas → hemen **"1"**, 3 saniye sonra **"2"** yazmalı. 3 saniye dolmadan tuşa tekrar basınca ikinci bir "1" çıkmamalı.
-2. Haritaya çık, bir gün bekle (boşluk tuşu) → **"3"** yazmalı.
-3. "2"den sonra haritada kaydet, oyunu kapat, kaydı aç, bir gün bekle → **"3"** yine yazmalı.
+Kurmak için proje klasöründe bir kez: `cargo run -q -p uw_cli --bin uw -- build examples/probes/wait_probe`. Launcher'da `wait_probe`'u seç, yeni oyun aç, bir köye ya da şehir sokağına gir.
+1. **K**'ye bas → hemen **"UW wait: 1 of 3"**, ikişer saniye arayla **"2 of 3"** ve **"3 of 3"**, sonra **"UW wait: done…"** yazmalı.
+- **Sonuç:**
+2. Haritaya çık, kaydet, kaydı aç, bir gün geçir → **"UW wait: a day has passed"** yazmalı.
+- **Sonuç:**
+3. Sahnede **K**'ye bas, "1 of 3" çıkınca bir daha bas → **"UW wait: stopped"** yazmalı, sayma durmalı.
 - **Sonuç:**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)

@@ -98,11 +98,9 @@ fn max_is_checked() {
 }
 
 #[test]
-fn wait_outside_a_function_or_nested_is_an_error() {
+fn wait_outside_a_function_or_in_part_hours_is_an_error() {
     let message = lower_err(&[("a", "var n = 0\nevery 1 hour {\n  wait 1 second\n  n = 1\n}\n")]);
     assert!(message.contains("`wait` belongs in a function's own steps"), "{message}");
-    let message = lower_err(&[("a", "var n = 0\nfn f() {\n  if n > 0 {\n    wait 1 second\n  }\n}\n")]);
-    assert!(message.contains("inside `if`/`for`/`while` is not built yet"), "{message}");
     let message = lower_err(&[("a", "fn f() {\n  wait 2.5 hours\n}\n")]);
     assert!(message.contains("whole hours"), "{message}");
 }

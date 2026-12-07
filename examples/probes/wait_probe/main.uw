@@ -1,0 +1,28 @@
+// `wait` probe (ROADMAP D, D3k): a flow that waits inside a loop, can be stopped, and goes on on the map.
+// In a scene press K: three lines, 2 seconds apart. Press K again meanwhile: the countdown stops.
+
+var counting: flow
+var stop = 0
+
+fn countdown() {
+  stop = 0
+  for i in 1..4 {
+    if stop == 1 {
+      display.message("UW wait: stopped")
+      return
+    }
+    display.message("UW wait: {i} of 3")
+    wait 2 seconds
+  }
+  display.message("UW wait: done; the next line comes after a day on the map")
+  wait 1 day
+  display.message("UW wait: a day has passed")
+}
+
+on key.pressed(k) {
+  if counting.running {
+    stop = 1
+  } else {
+    counting = start countdown()
+  }
+}

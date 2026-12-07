@@ -1,0 +1,16 @@
+var seen = 0
+
+fn patrol(rounds: number) {
+    for i in 0..rounds {
+        if seen == 3 {
+            return
+        }
+        seen = i
+        wait 2 seconds
+    }
+    seen = 9
+}
+
+fn begin() {
+    start patrol(4)
+}

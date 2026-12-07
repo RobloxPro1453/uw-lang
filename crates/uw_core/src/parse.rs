@@ -675,7 +675,8 @@ impl<'a> Parser<'a> {
                                 self.bump();
                                 let kind = self.ident("a kind after `of` (troop, agent, …)")?;
                                 end = kind.span;
-                                of = Some(kind);
+                                // `list[4] of number` is the plain list (DIL_V1 §4.5)
+                                of = (kind.text != "number").then_some(kind);
                             }
                         }
                         ty = Some(t);
@@ -816,7 +817,8 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let kind = self.ident("a kind after `of` (ui, agent, troop, …)")?;
                 end = kind.span;
-                of = Some(kind);
+                // `list[5] of number` is the plain list (DIL_V1 §4.5)
+                of = (type_name.text != "list" || kind.text != "number").then_some(kind);
             }
             // `var party.nick: text max 256` (B2.3)
             let mut max = None;
@@ -888,7 +890,9 @@ impl<'a> Parser<'a> {
                     if kind.text == "list" && self.at_word("of") {
                         self.bump();
                         let of = self.ident("the kind of the list's elements after 'of'")?;
-                        kind.text = format!("list:{}", of.text);
+                        if of.text != "number" {
+                            kind.text = format!("list:{}", of.text);
+                        }
                     }
                     param_kinds.push(Some(kind));
                 } else {

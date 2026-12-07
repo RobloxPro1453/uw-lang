@@ -76,6 +76,40 @@ after 3 days as truce_ends {
 
 Cooldowns need no keyword: compare against `mission.time` (scene clock, seconds) or `game.current_hours` (campaign clock), for example `player.agent.rested_at = mission.time + 2 seconds`.
 
+A function with `wait` in it is a **flow**: it runs alongside the rest of the mod and is started with `start`.
+
+```uw
+var waves: flow
+var alarm = 0
+
+fn attack(count: number) {
+    for i in 0..count {
+        if alarm == 2 {
+            return                      // ends the flow
+        }
+        display.message("Wave {i + 1}")
+        wait 20 seconds
+    }
+    wait until alarm == 0
+    display.message("It is quiet again.")
+}
+
+fn sound_alarm() {
+    alarm = 1
+    waves = start attack(3)             // `none` if it is already running
+}
+
+fn stop_alarm() {
+    if waves.running {
+        waves.cancel()
+    }
+}
+```
+
+- Seconds and minutes run on the scene clock; hours, days and weeks on the campaign clock.
+- `wait` works inside `if`, `for` and `while`, with `break`, `continue` and `return` around it. A `for` with a `wait` goes over a range or a list, not over the engine's objects (`for a in agent`): those may be gone after the wait.
+- Numbers, bools and objects live on after a `wait`. Texts, positions, tuples and lists do not: keep them in a `var` or make them again.
+
 ### 3.3 Events and functions
 
 ```uw

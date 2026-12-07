@@ -102,6 +102,35 @@ after 3 days as ateskes_bitisi {
 
 - Bekleme süresi (cooldown) için özel bir anahtar kelime gerekmez; `mission.time` (sahne saati, saniye) veya `game.current_hours` (kampanya saati) ile normal değişken kullanılır: `player.agent.dinlenme = mission.time + 2 seconds`.
 
+**Bekleyen fonksiyon (akış).** İçinde `wait` geçen fonksiyon modun geri kalanıyla yan yana yürür; `start` ile başlatılır.
+
+```uw
+var dalgalar: flow
+var alarm = 0
+
+fn saldiri(sayi: number) {
+    for i in 0..sayi {
+        if alarm == 2 {
+            return                      // akış burada biter
+        }
+        display.message("Dalga {i + 1}")
+        wait 20 seconds
+    }
+    wait until alarm == 0
+    display.message("Her yer sakin.")
+}
+
+fn alarm_ver() {
+    alarm = 1
+    dalgalar = start saldiri(3)         // zaten sürüyorsa `none`
+}
+```
+
+- Saniye ve dakika sahne saatiyle, saat, gün ve hafta harita saatiyle işler.
+- `wait`, `if`/`for`/`while` içinde de yazılır; `break`, `continue`, `return` çalışır. İçinde `wait` olan `for` bir aralıkta ya da listede döner; motorun nesnelerinde (`for a in agent`) dönmez, çünkü beklerken yok olabilirler.
+- Sayı, bool ve nesne `wait`'ten sonra yaşar. Metin, konum, demet ve liste yaşamaz: `var`'da tutun ya da yeniden kurun.
+- `dalgalar.cancel()` durdurur, `dalgalar.running` sürüp sürmediğini söyler.
+
 ### 3.3. Olaylar ve Fonksiyonlar (`on`, `fn`)
 
 ```uw
