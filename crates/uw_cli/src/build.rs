@@ -256,6 +256,135 @@ pub fn save_kept_order(dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// K13 build report: every Native target overridden, wrapped, or disabled by this build, its edit
+/// form (`replace`, `when false`, `conditional`, `wrap`, `text`, `record`), and its `native.lock`
+/// status (`locked`, `locked (new)`, `relocked`, `unlocked`). Deterministic (sorted by target).
+pub fn override_report(
+    lowered: &uw_core::Lowered,
+    atlas: &uw_atlas::Atlas,
+    locked: &[crate::native_guard::LockedEntry],
+    applied: Option<&crate::native_guard::Applied>,
+) -> String {
+    use std::collections::{BTreeMap, BTreeSet};
+    use uw_core::{Arg, BlockEdit, EditAt, EditChange};
+
+    // target display -> (lock_key, forms)
+    let mut rows: BTreeMap<String, (Option<String>, Vec<&'static str>)> = BTreeMap::new();
+    let add = |rows: &mut BTreeMap<String, (Option<String>, Vec<&'static str>)>,
+               target: String,
+               lock_key: Option<String>,
+               form: &'static str| {
+        let entry = rows.entry(target).or_insert_with(|| (lock_key.clone(), Vec::new()));
+        if entry.0.is_none() {
+            entry.0 = lock_key;
+        }
+        if !entry.1.contains(&form) {
+            entry.1.push(form);
+        }
+    };
+
+    for (table, id, ops) in &lowered.overrides {
+        if table == "scripts" {
+            let form = if ops.as_deref().is_none_or(<[_]>::is_empty) { "when false" } else { "replace" };
+            add(&mut rows, format!("script.{id}"), Some(format!("scripts.{id}")), form);
+        }
+    }
+    for (id, _) in lowered.script_prepends.iter().chain(&lowered.script_appends) {
+        add(&mut rows, format!("script.{id}"), Some(format!("scripts.{id}")), "wrap");
+    }
+    for (menu, _) in &lowered.menu_appends {
+        add(&mut rows, format!("menu.{menu}"), None, "wrap");
+    }
+
+    let menu_option_id = |menu_name: &str, opt_idx: usize| -> Option<String> {
+        let bare = menu_name.split('#').next().unwrap_or(menu_name);
+        let entry = atlas
+            .tables
+            .get("menus")?
+            .entries
+            .iter()
+            .find(|e| e.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(bare)))?;
+        let val = entry.value.as_array().or_else(|| entry.value.get("list").and_then(serde_json::Value::as_array))?;
+        let opts = val.get(5).and_then(|v| v.as_array().or_else(|| v.get("list").and_then(serde_json::Value::as_array)))?;
+        let opt = opts.get(opt_idx)?;
+        let items = opt.as_array().or_else(|| opt.get("list").and_then(serde_json::Value::as_array))?;
+        items.first()?.as_str().map(str::to_owned)
+    };
+
+    let is_disable_cond = |ops: &[uw_core::Op]| {
+        matches!(ops, [op] if op.name == "eq" && !op.neg && op.args == [Arg::Int(1), Arg::Int(0)])
+    };
+
+    for edit in &lowered.native_edits {
+        let form = match &edit.change {
+            EditChange::Record { .. } => "record",
+            EditChange::Conditional { .. } => "conditional",
+            EditChange::Text { .. } => "text",
+            EditChange::Ops { how: BlockEdit::Prepend | BlockEdit::Append, .. } => "wrap",
+            EditChange::Ops { how: BlockEdit::Replace, ops, .. } => {
+                if ops.is_empty() || is_disable_cond(ops) {
+                    "when false"
+                } else {
+                    "replace"
+                }
+            }
+        };
+        let (target, lock_key) = match &edit.at {
+            EditAt::Entry { table, name } => {
+                let kind = uw_core::lower::singular(table);
+                let path = match &edit.change {
+                    EditChange::Ops { path, .. }
+                    | EditChange::Conditional { path, .. }
+                    | EditChange::Text { path, .. } => path.as_slice(),
+                    EditChange::Record { .. } => &[],
+                };
+                if table == "menus" && path.len() == 3 && path[0] == 5 {
+                    let opt = menu_option_id(name, path[1]).unwrap_or_else(|| format!("[{}]", path[1]));
+                    (format!("menu.{name}.{opt}"), Some(format!("menus.{name}.{opt}")))
+                } else if table == "mission_templates" && path.len() == 3 && path[0] == 5 {
+                    (format!("mission_template.{name}[{}]", path[1]), Some(format!("mission_templates.{name}[{}]", path[1])))
+                } else if table == "presentations" && path.len() == 3 && path[0] == 3 {
+                    (format!("presentation.{name}[{}]", path[1]), Some(format!("presentations.{name}[{}]", path[1])))
+                } else {
+                    (format!("{kind}.{name}"), Some(format!("{table}.{name}")))
+                }
+            }
+            EditAt::Line { state, n } => (format!("dialog.{state}[{n}]"), Some(format!("dialogs.{state}[{n}]"))),
+            EditAt::Indexed { table, index } => {
+                let kind = uw_core::lower::singular(table);
+                (format!("{kind}[{index}]"), Some(format!("{table}.{index}")))
+            }
+        };
+        add(&mut rows, target, lock_key, form);
+    }
+
+    if rows.is_empty() {
+        return String::new();
+    }
+
+    let locked_set: BTreeSet<String> = locked.iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
+    let added_set: BTreeSet<&str> = applied.map(|a| a.added.iter().map(String::as_str).collect()).unwrap_or_default();
+    let relocked_set: BTreeSet<&str> =
+        applied.map(|a| a.relocked.iter().map(String::as_str).collect()).unwrap_or_default();
+
+    let mut out = format!(
+        "overrides ({} Native target{}):\n",
+        rows.len(),
+        if rows.len() == 1 { "" } else { "s" }
+    );
+    for (target, (lock_key, forms)) in rows {
+        let forms_str = forms.join(", ");
+        let status = match lock_key.as_deref() {
+            Some(k) if relocked_set.contains(k) => "relocked",
+            Some(k) if added_set.contains(k) => "locked (new)",
+            Some(k) if locked_set.contains(k) => "locked",
+            _ => "unlocked",
+        };
+        out.push_str(&format!("  {target:<36} {forms_str:<20} {status}\n"));
+    }
+    out
+}
+
 /// What the mod makes unreachable in Native. A replaced menu body that leaves the menu
 /// (`change_screen_*`, `jump_to_menu`) means the menu's own options never show, so all of that
 /// menu's Native edges are cut; whatever the new code itself mentions still counts as reached.
@@ -648,5 +777,72 @@ mod impact_tests {
         assert!(report.contains("menu_b") && !report.contains("menu_c"), "{report}");
         // A body that stays in the menu cuts nothing.
         assert_eq!(super::impact_report(&m, &menu_patch(vec![op("display_message", vec![Value::Text("@x".into())])])), "");
+    }
+
+    #[test]
+    fn override_report_lists_targets_forms_and_lock_status_deterministically() {
+        let atlas = uw_atlas::Atlas::from_str(
+            r#"{"schema":1,"kit_hash":"rep","ops":[],"hooks":[],"ranges":[],"constants":[],"tables":{
+            "scripts":{"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_","ref_tag":"script",
+              "entries":[{"index":0,"name":"game_get_troop_wage","id":"script_game_get_troop_wage","dup":null,"line":1,"value":null},
+                         {"index":1,"name":"give_center_to_lord","id":"script_give_center_to_lord","dup":null,"line":2,"value":null}]},
+            "menus":{"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+              "entries":[{"index":0,"name":"camp","id":"menu_camp","dup":null,"line":1,"value":["camp",0,"Camp","none",{"list":[]},{"list":[["camp_action",{"list":[]},"Act",{"list":[]}]]}]}]},
+            "dialogs":{"module":"module_dialogs","var":"dialogs","id_file":null,"id_prefix":null,"ref_tag":null,
+              "entries":[{"index":0,"name":null,"id":null,"dup":null,"line":1,"value":[0,"start",{"list":[]},"Hi","close_window",{"list":[]}]}]},
+            "simple_triggers":{"module":"module_simple_triggers","var":"simple_triggers","id_file":null,"id_prefix":null,"ref_tag":null,
+              "entries":[{"index":0,"name":null,"id":null,"dup":null,"line":1,"value":[24.0,{"list":[]}]}]},
+            "troops":{"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
+              "entries":[{"index":0,"name":"swadian_recruit","id":"trp_swadian_recruit","dup":null,"line":1,"value":null}]}}}"#,
+        )
+        .unwrap();
+        let lowered = uw_core::Lowered {
+            overrides: vec![
+                ("scripts".into(), "game_get_troop_wage".into(), Some(vec![uw_core::Op { name: "set_trigger_result".into(), args: vec![uw_core::Arg::Int(1)], neg: false, this_or_next: false }])),
+                ("scripts".into(), "give_center_to_lord".into(), Some(vec![])),
+            ],
+            menu_appends: vec![("camp".into(), vec![])],
+            native_edits: vec![
+                uw_core::NativeEdit {
+                    at: uw_core::EditAt::Entry { table: "menus".into(), name: "camp".into() },
+                    change: uw_core::EditChange::Conditional { path: vec![5, 0, 3], cond: vec![], body: vec![], keep_reg0: false },
+                    origin: "m:1".into(),
+                },
+                uw_core::NativeEdit {
+                    at: uw_core::EditAt::Line { state: "start".into(), n: 0 },
+                    change: uw_core::EditChange::Text { path: vec![3], text: "Hello".into() },
+                    origin: "m:2".into(),
+                },
+                uw_core::NativeEdit {
+                    at: uw_core::EditAt::Indexed { table: "simple_triggers".into(), index: 0 },
+                    change: uw_core::EditChange::Ops { path: vec![1], how: uw_core::BlockEdit::Replace, ops: vec![] },
+                    origin: "m:3".into(),
+                },
+                uw_core::NativeEdit {
+                    at: uw_core::EditAt::Entry { table: "troops".into(), name: "swadian_recruit".into() },
+                    change: uw_core::EditChange::Record { kind: "troop".into(), body: "level 5".into() },
+                    origin: "m:4".into(),
+                },
+            ],
+            ..uw_core::Lowered::default()
+        };
+        let locked = crate::native_guard::locked_entries(&lowered, &atlas);
+        let applied = crate::native_guard::Applied {
+            added: vec!["dialogs.start[0]".into()],
+            relocked: vec!["scripts.game_get_troop_wage".into()],
+            wrote: true,
+        };
+        let got = super::override_report(&lowered, &atlas, &locked, Some(&applied));
+        let expected = "\
+overrides (7 Native targets):
+  dialog.start[0]                      text                 locked (new)
+  menu.camp                            wrap                 unlocked
+  menu.camp.camp_action                conditional          locked
+  script.game_get_troop_wage           replace              relocked
+  script.give_center_to_lord           when false           locked
+  simple_trigger[0]                    when false           locked
+  troop.swadian_recruit                record               locked
+";
+        assert_eq!(got, expected);
     }
 }

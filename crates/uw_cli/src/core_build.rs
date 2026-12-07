@@ -1305,6 +1305,9 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let entries = crate::native_guard::locked_entries(&lowered, &atlas);
     let relock = opts.relock.clone();
     let project = dir.clone();
+    let lowered_for_report = lowered.clone();
+    let atlas_for_report = atlas.clone();
+    let entries_for_report = entries.clone();
     build::build_checked_with(&dir, &checked, opts, &mut |work, staging, python| {
         let current = crate::native_guard::take_fingerprints(work, staging, python, &entries)?;
         let applied = crate::native_guard::apply(&project, work, &current, &relock)?;
@@ -1318,6 +1321,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 current.len(),
                 if current.len() == 1 { "y" } else { "ies" }
             );
+        }
+        let report = build::override_report(&lowered_for_report, &atlas_for_report, &entries_for_report, Some(&applied));
+        if !report.is_empty() {
+            print!("{report}");
+            let _ = fs::write(work.join("report.txt"), &report);
         }
         Ok(())
     })?;
