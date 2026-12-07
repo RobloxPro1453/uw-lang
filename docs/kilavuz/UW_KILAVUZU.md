@@ -88,6 +88,84 @@ var agent.stamina = 100 in 0..MAX_STAMINA
 - Ondalık sayılar (`0.5`, `2.25`), yüzdeler (`150%`), renkler (`#3FA34D`), süreler (`2 seconds`, `6 hours`, `3 days`) ve hız oranları (`15 per second`) doğrudan yazılır.
 - `+`, `-`, `*`, `/` ile `+=`, `-=`, `*=`, `/=` işlemlerinde sabit nokta ölçeği (`×1000`) derleyici tarafından otomatik korunur (`2 * 3` her zaman `6`, `6 / 2` her zaman `3` verir).
 
+### 3.1b. Kalıcı Listeler (`list[N]`)
+
+Kalıcı listeler sabit boyutlu (`1..4096`) dizilerdir ve kayıtlı oyunda saklanır (`slots.lock` içinde kilitlenir). Elemanlar başlangıçta `0` (metin listesinde `""`) olur. Değişken dizin sınır dışına taşarsa okuma `0`/`""` döner, yazma sessizce atlanır; sabit sınır dışı dizin derleme hatasıdır.
+
+```uw
+var fiyatlar: list[4]
+var kadro: list[3] of troop
+var kayitlar: list[3] of text
+var party.yuk: list[4]
+
+fn toplam_fiyat(xs: list) -> number {
+    let s = 0
+    for x in xs {
+        s += x
+    }
+    return s
+}
+
+fn liste_ornegi(p: party) -> number {
+    fiyatlar[0] = 120
+    fiyatlar[1] = 85
+    kadro[0] = troop.player
+    kayitlar[0] = "Tahil seferi"
+    kayitlar[0] += " (Praven)"
+    p.yuk[0] = 15
+    let lider = kadro[0]
+    display.message("{kayitlar[0]}: {lider.name}")
+    return toplam_fiyat(fiyatlar) + fiyatlar.length + p.yuk[0]
+}
+```
+
+- Özellik listeleri (`var fiyatlar: list[4]`) derleyicinin gizli `trp_uwstore` birliğinde tutulur; Native'in slotlarıyla çakışmaz.
+- Nesne listeleri (`var party.yuk: list[4]`, `var troop.ekip: list[3] of agent`) o türdeki her nesneye kendi kalıcı listesini ekler.
+- Fonksiyon parametreleri her boyuttaki özellik listesini alır: `fn f(xs: list)` veya `fn g(l: list of agent)`.
+- Kayıt güvenliği: listenin slot aralığı `slots.lock`'ta kilitlenir; listenin başka bir alanın üstüne büyümesi reddedilir (daha büyük liste için yeni ad verin).
+
+### 3.1c. Sınıflar (`class`)
+
+`class`, kayıtlı oyunda yaşayan sabit kapasiteli (`max 1..4096`) nesne havuzu tanımlar; her alan `slots.lock`'ta kilitli bir sütun olarak tutulur. Alan türleri sayı (varsayılan değerli), oyun nesnesi veya başka sınıf, `text`, `pos` ya da sabit boyutlu `list[N]` olabilir.
+
+```uw
+class Kervan max 8 {
+    sahip: troop
+    cikis: party
+    altin = 250
+    etiket: text
+    konum: pos
+    stok: list[4]
+
+    fn kar_ekle(self, miktar: number = 50) {
+        self.altin += miktar
+    }
+
+    fn zengin_mi(self) -> bool {
+        return self.altin >= 500
+    }
+}
+
+fn kervan_yonet() -> number {
+    let k = Kervan(sahip = troop.player, cikis = party.main_party, etiket = "Tuz Kervani", konum = (10, 20))
+    if k != none {
+        k.kar_ekle(miktar = 100)
+        k.stok[0] = 12
+    }
+    for x in Kervan where x.zengin_mi() {
+        x.free()
+    }
+    return count x in Kervan
+}
+```
+
+- `Kervan(...)` ilk boş satırı ayırır; `max` satırın tamamı doluysa `none` (`-1`) döner. Kullanmadan önce `if k != none` ile denetleyin.
+- Metotlar ilk parametre olarak `self` alır ve `k.kar_ekle(...)` biçiminde çağrılır.
+- `for x in Kervan` (isteğe bağlı `where` ile) ve toplayıcılar (`count x in Kervan`, `sum x.altin for x in Kervan`) yalnız canlı satırları gezer.
+- `x.free()` satırı havuza geri bırakır.
+- Sınıf her yerde geçerli bir türdür: `var ana_kervan: Kervan`, `fn incele(k: Kervan)`, `var filo: list[4] of Kervan`.
+- `pos` alanı `x`, `y`, `z` ve `z` ekseni dönüşünü saklar (derleyici uyarısı `W1`).
+
 ### 3.2. Zaman ve Sürekli Bloklar (`while`, `every`, `after`)
 
 ```uw
