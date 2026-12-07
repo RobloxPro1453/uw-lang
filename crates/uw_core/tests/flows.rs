@@ -152,4 +152,28 @@ fn a_flow_that_waits_seconds_and_only_starts_on_the_map_warns() {
     assert_eq!(warned("every 2 hours {\n  go()\n}\nevery 2 seconds {\n  go()\n}\n"), 0, "both");
     assert_eq!(warned("every 2 hours {\n  go()\n  screen.mission()\n}\n"), 0, "the block opens the scene itself");
     assert_eq!(warned(""), 0, "never started");
+    let other = |flow: &str| {
+        let lowered = lower_ok(&[("a", &format!("{flow}every 2 hours {{
+  start job()
+}}
+"))]);
+        lowered.warnings.iter().filter(|w| w.message.contains("`job` waits on mission time")).count()
+    };
+    assert_eq!(other("const PAUSE = 5 seconds
+fn job() {
+  wait PAUSE
+}
+"), 1, "a constant duration");
+    assert_eq!(other("fn inner() {
+  wait 5 seconds
+}
+fn job() {
+  wait inner()
+}
+"), 1, "a waited flow's seconds");
+    assert_eq!(other("const PAUSE = 5 hours
+fn job() {
+  wait PAUSE
+}
+"), 0, "game time");
 }

@@ -25,7 +25,7 @@
 use super::flow_plan::{Code, Frame, Item, Name, Plan, Planner, Term};
 use super::tuple::TUPLE_KIND;
 use super::*;
-use crate::ast::{TimeUnit, Wait};
+use crate::ast::Wait;
 
 /// The script that calls every flow's step script.
 pub const FLOW_STEP: &str = "uw_flow_step";
@@ -99,16 +99,6 @@ pub(super) fn waited_value(stmt: &Stmt) -> Option<&Call> {
         | Stmt::Return { value: Some(Expr::Wait { call, .. }), .. } => Some(call),
         _ => None,
     }
-}
-
-/// The first `wait 5 seconds` (or minutes) of a flow: a wait on the mission clock.
-fn mission_wait(body: &[Stmt]) -> Option<Span> {
-    body.iter().find_map(|stmt| match stmt {
-        Stmt::Wait { what: Wait::Time(Expr::Duration { unit: TimeUnit::Second | TimeUnit::Minute, .. }), span } => Some(*span),
-        Stmt::If { then, otherwise, .. } => mission_wait(then).or_else(|| otherwise.as_ref().and_then(|o| mission_wait(o))),
-        Stmt::For { body, .. } | Stmt::While { body, .. } => mission_wait(body),
-        _ => None,
-    })
 }
 
 /// A flow that waits on the mission clock: its script, its shown name, its file and the `wait`.
@@ -230,9 +220,61 @@ impl Ctx<'_> {
     pub(super) fn mission_clock_flows(&self) -> Vec<MissionFlow> {
         let waits = |(key, info): (&(String, String), &FlowInfo)| {
             let script = format!("uw_{}_{}", self.pre(&key.0), key.1);
-            mission_wait(&info.def.body).map(|at| MissionFlow { script, name: key.1.clone(), file: key.0.clone(), at })
+            let at = self.mission_wait(&key.0, &info.def.body, &mut BTreeSet::from([key.clone()]))?;
+            Some(MissionFlow { script, name: key.1.clone(), file: key.0.clone(), at })
         };
         self.flows.iter().filter_map(waits).collect()
+    }
+
+    /// The first wait on the mission clock in a flow's body: `wait 5 seconds`, `wait delay` (a constant), or `wait f()`
+    /// when `f` has one (its steps become this flow's own).
+    fn mission_wait(&self, feature: &str, body: &[Stmt], seen: &mut BTreeSet<(String, String)>) -> Option<Span> {
+        for stmt in body {
+            let call = match stmt {
+                Stmt::Wait { what: Wait::Time(time), span } => {
+                    let time = match time {
+                        Expr::Path(path) if path.parts.len() == 1 => {
+                            self.consts.get(&(feature.to_owned(), path.parts[0].text.clone())).unwrap_or(time)
+                        }
+                        _ => time,
+                    };
+                    if matches!(time, Expr::Duration { unit, .. } if unit.clock() == Clock::Mission) {
+                        return Some(*span);
+                    }
+                    continue;
+                }
+                Stmt::Wait { what: Wait::On { call, .. }, .. } => call,
+                Stmt::If { then, otherwise, .. } => {
+                    let inner = self.mission_wait(feature, then, seen);
+                    let inner = inner.or_else(|| self.mission_wait(feature, otherwise.as_deref().unwrap_or_default(), seen));
+                    if inner.is_some() {
+                        return inner;
+                    }
+                    continue;
+                }
+                Stmt::For { body, .. } | Stmt::While { body, .. } => {
+                    let inner = self.mission_wait(feature, body, seen);
+                    if inner.is_some() {
+                        return inner;
+                    }
+                    continue;
+                }
+                _ => match waited_value(stmt) {
+                    Some(call) => call,
+                    None => continue,
+                },
+            };
+            let key = match call.callee.parts.as_slice() {
+                [name] => (feature.to_owned(), name.text.clone()),
+                [module, name] => (module.text.clone(), name.text.clone()),
+                _ => continue,
+            };
+            let Some(info) = self.flows.get(&key).filter(|_| seen.insert(key.clone())) else { continue };
+            if self.mission_wait(&key.0, &info.def.body, seen).is_some() {
+                return Some(call.span);
+            }
+        }
+        None
     }
 
     /// The flow a call names (`f`, `mill.f`), if it is one.

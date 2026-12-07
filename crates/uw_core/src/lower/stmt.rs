@@ -104,11 +104,6 @@ impl Ctx<'_> {
         }
         if let Some(var) = self.var_target(&parts) {
             self.var_value_check(&parts, &var, op, value, span)?;
-            if let Var::Local(native) = &var {
-                for local in self.locals.iter_mut().flat_map(|scope| scope.values_mut()).filter(|l| &l.name == native) {
-                    local.certain = false;
-                }
-            }
             return self.assign_var(var, op, value, span);
         }
         if let Some((kind, slot, range)) = self.field_target(&parts) {
@@ -269,7 +264,7 @@ impl Ctx<'_> {
                     let (kind, counter) = self.for_head(&local, iter, *span, end.as_deref())?;
                     self.locals.push(BTreeMap::new());
                     self.declare_local(&var.text, &local, kind);
-                    self.mark_loop_object(&var.text, iter);
+                    self.mark_loop_object(&var.text, iter, body);
                     let mut result = Ok(());
                     if let (Some(names), None, true) = (&names, &counter, block_jumps(body, true)) {
                         // after a `break` in an earlier turn, the remaining turns do nothing

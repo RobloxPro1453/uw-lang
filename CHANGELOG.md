@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A field on an object that is not there is safe:** with `last = none`, `last.hits` reads 0 and `last.hits = 3` does nothing (also `pos` and list fields); it used to be a script error in game. `uw build --debug` prints the line. Objects from `for a in agent` cost nothing more.
+- **More mistakes caught by the build:** a written index past the end of a class's list field; `wait` in an answer to the engine (`override script.game_x -> number`); a warning when a flow that waits seconds is only started on the map, where seconds stand still.
+- **Words of earlier drafts** (`int`, `yesno`, `record`, `group`, `pub`, `flow fn`, `wrap`, `disable`) say what to write today. `migrate to N { … }` is read and says what it waits for.
+- **The grammar of the language** is written down in full (`docs/dil/CORE-v0.md`, Appendix A) and a test keeps its words equal to the parser's.
 - **A flow can run another flow:** `wait f(x)` goes on when `f` has ended, `let x = wait f()` takes its answer. A `let` in a block no longer writes over an outer name it hides across a `wait`, and a handle names one run: an old handle never sees or cancels a later run of the same flow.
 - **`override` reaches all 27 kit tables:** triggers by number (`trigger[n]`, `simple_trigger[n]`, `mission_template.<name>[n]`, `presentation.<name>[n]`), names the kit repeats (`item.tutorial_sword#2`), and `if c { … } else { native() }` in options, dialog lines and triggers. **Fix:** every `override dialog.<state>[n]` body failed in the build (two arguments were swapped).
 - **Engine hooks with two answers:** `override script.game_get_item_extra_text(..) -> (text, color)`, `-> (text, bool)` for notes, `-> (number, number)` for `reg0` + `reg1`. An empty `override script.x { }` warns and points to `when false`.

@@ -51,7 +51,7 @@ impl Ctx<'_> {
         let (object_kind, _) = self.for_head(&local, iter, span, None)?;
         self.locals.push(BTreeMap::new());
         self.declare_local(&var.text, &local, object_kind);
-        self.mark_loop_object(&var.text, iter);
+        self.mark_loop_object(&var.text, iter, &[]);
         let result = self.aggregate_turn(kind, value, filter, &acc, seen.as_ref(), span);
         self.locals.pop();
         self.emit("try_end", Vec::new(), span)?;

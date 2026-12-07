@@ -1,11 +1,12 @@
-# Devir (`2026-12-07`: büyük birleştirme bitti)
+# Devir (`2026-12-07`: küçük kalanlar kapandı)
 
 Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`.
 
 ## Nerede ne var
-- **master = origin/main**: ayrık iş kalmadı. `cargo test --workspace` 1026 geçti, 0 hata. Dönüş noktası (birleşmeden önce): etiket `birlestirme-oncesi`.
+- **master = origin/main**: ayrık iş kalmadı. `cargo test --workspace` 1034 geçti, 0 hata. Dönüş noktası (birleşmeden önce): etiket `birlestirme-oncesi`.
 - master'ın çalışma kopyası: `.claude/worktrees/claude-tur`. Ana klasör `gemini/buyuk-tur` dalında ve master ile aynı yerde.
-- Birleşenler: `wait f()` (D3k.2–.4), Gemini G1–G3 (E8k, E9, E11k, iki cevaplı kancalar, kit okuyucuları, `ui_probe`), C3.2k, `examples/merchant`.
+- Son tur: 10 küçük madde kapandı (A2.3, B0.8, B1.3k, B2.2, B2.5k, B3.9, C3.3k, D2k, E3, E7). Çekirdek testli %53,4, v1 %21,9 (`ilerleme.cmd`).
+- Önceki turda birleşenler: `wait f()` (D3k.2–.4), Gemini G1–G3 (E8k, E9, E11k, iki cevaplı kancalar, kit okuyucuları, `ui_probe`), C3.2k, `examples/merchant`.
 
 ## Gemini yeniden çalışacak (sahibi, 2026-12-07)
 - Ana klasörde, `gemini/buyuk-tur` dalında sürer; başlamadan `git merge --ff-only master`. Raporu: `_yerel/GEMINI_RAPOR.md`.
@@ -25,6 +26,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - Sahibinin Qwen denemesi `modyapcaz`: yeri sahibinden öğrenilecek.
 
 ## Sıradaki (Claude)
+Küçük iş kalmadı sayılır: açık maddeler ya büyük (B0.4–B0.7, B1.1–B1.4, C5.4, C6, E4 `new … before`, E6, E12, E14), ya oyun denemesi bekliyor (A6, A8, B1.5, B2.8, B3.6, C6.1, E5, E11k), ya Gemini'de. E13 (`menu_demo`) E4'ün `before`unu bekler.
 D kalanları (`wait olay`, `max N`, görev bitince iptal: önce "interval-0 basit tetik sahnede çalışıyor mu" deneyi, dinleyici sırası) → amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
 
 ## Kurallar (kısa)

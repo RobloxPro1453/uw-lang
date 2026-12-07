@@ -12,7 +12,7 @@
   <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0-3e7b4f?style=flat-square" alt="Download"></a>
   <a href="docs/guide.md"><img src="https://img.shields.io/badge/docs-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/discord-join-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
-  <img src="https://img.shields.io/badge/tests-1026%20passing-3e7b4f?style=flat-square" alt="1026 tests passing">
+  <img src="https://img.shields.io/badge/tests-1034%20passing-3e7b4f?style=flat-square" alt="1034 tests passing">
   <img src="https://img.shields.io/badge/status-pre--release-a23b2a?style=flat-square" alt="Pre-release">
 </p>
 
@@ -144,7 +144,7 @@ without losing saved names.
 
 <p align="center">
   <!-- progress is computed, never estimated: run ilerleme.cmd (assets/readme/make-progress.ps1) -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 19 percent of the whole v1 tested (27 claimed), about 46 percent of the usable core language tested (54 claimed)" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 22 percent of the whole v1 tested (24 claimed), about 53 percent of the usable core language tested (57 claimed)" width="100%">
 </p>
 
 The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
@@ -155,12 +155,12 @@ roadmap's check boxes, weighted by the size of each stop.
 |---|---|---|
 | S | Stress test of the design, simplicity pass | 2 of 4 |
 | A0 | Native memory safety | 11 of 11 |
-| A | Everything works in game, or the reason is known | 8 of 30 |
-| B0 | Compiler skeleton | 3 of 9 |
-| B | Complete value types, functions, loops | 8 of 22 |
-| C | Modules, conditional systems, own types | 8 of 24 |
-| **E** | **Overriding Native by name (current stop)** | 16 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
-| D | Code over time (`wait`, `start`, events) | 9 of 14: `wait` in blocks, flows that wait for flows, own events |
+| A | Everything works in game, or the reason is known | 9 of 30 |
+| B0 | Compiler skeleton | 4 of 9: the grammar is written down and held to the parser |
+| B | Complete value types, functions, loops | 12 of 22 |
+| C | Modules, conditional systems, own types | 10 of 24 |
+| **E** | **Overriding Native by name (current stop)** | 18 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
+| D | Code over time (`wait`, `start`, events) | 10 of 19: `wait` in blocks, flows that wait for flows, own events |
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
@@ -169,7 +169,7 @@ roadmap's check boxes, weighted by the size of each stop.
 | **Done** | Native memory safety; errors with `file:line:column` and suggestions; in-game condition tracing (`uw build --debug`); game log mapping (`uw log`); loops, tuples, aggregates; typed, default and named arguments, `inline fn`; conditional systems (`when c { … }`); library files (`lib/`); `class` with number, object, text, list and position fields; module names and `import std.math`; every engine hook; `override script.x`; a start with no character creation |
 | **Now** | Stop E: `override` reaches every kit table, triggers and repeated names included; `native.lock` covers what the mod replaces; `uw view` prints the names to override. Left: play tests and new kingdoms inside Native's ranges |
 | **Next** | `wait` for an event, editor support (`uw lsp`), more of the standard library, new kingdoms and towns inside Native's ranges |
-| **Tests** | 1026 passing (`cargo test --workspace`) |
+| **Tests** | 1034 passing (`cargo test --workspace`) |
 | **Test mod** | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
 
 UWLANG is pre-release. Keep backups of saves you care about.

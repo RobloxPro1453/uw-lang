@@ -228,5 +228,18 @@ fn a_field_on_none_is_guarded_and_a_loop_object_is_not() {
     }
     assert_eq!(f.iter().filter(|name| name.starts_with("agent_")).count(), 3, "{f:?}");
     assert!(!names("uw_k_g").contains(&"ge".to_owned()));
-    assert!(names("uw_k_h").contains(&"ge".to_owned()), "a written loop variable may be none");
+    let h = names("uw_k_h");
+    let set = h.iter().position(|name| name == "agent_set_slot").unwrap();
+    assert_eq!(h[set - 2..set], ["try_begin", "ge"], "a loop variable written later in an inner loop may be none: {h:?}");
+    // a list called like the kind: its elements may be none
+    let src = "var agent.hits = 0
+var agent: list[2] of agent
+fn f() {
+  for b in agent {
+    b.hits = 2
+  }
+}
+";
+    let lowered = common::lower_ok(&[("k", src)]);
+    assert!(lowered.scripts.iter().any(|(name, ops)| name == "uw_k_f" && ops.iter().any(|op| op.name == "ge")));
 }

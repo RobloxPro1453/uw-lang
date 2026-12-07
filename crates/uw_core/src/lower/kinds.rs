@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// True when the block (or one inside it) gives the name a new value.
+fn writes(body: &[Stmt], name: &str) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::Assign { place, .. } => place.parts.len() == 1 && place.parts[0].text == name,
+        Stmt::If { then, otherwise, .. } => writes(then, name) || otherwise.as_ref().is_some_and(|o| writes(o, name)),
+        Stmt::For { body, .. } | Stmt::While { body, .. } => writes(body, name),
+        _ => false,
+    })
+}
+
 impl<'a> Ctx<'a> {
     /// The declared variable a path names (a `let`/parameter local, or a UW global).
     pub(super) fn var_target(&self, parts: &[String]) -> Option<Var> {
@@ -65,15 +75,21 @@ impl<'a> Ctx<'a> {
     }
 
     /// The variable of a `for` just declared: an object the loop itself gives is never `none`; an element of a list
-    /// may be.
-    pub(super) fn mark_loop_object(&mut self, name: &str, iter: &Expr) {
+    /// may be, and so may a variable the body writes (anywhere: an inner loop comes back to the lines before it).
+    pub(super) fn mark_loop_object(&mut self, name: &str, iter: &Expr, body: &[Stmt]) {
         let word = match iter {
             Expr::Path(path) if path.parts.len() == 1 => &path.parts[0].text,
             Expr::Call(call) if call.callee.parts.len() == 1 => &call.callee.parts[0].text,
             _ => return,
         };
+        // a list may be called `agent` too: its elements may be `none`
+        if self.global_lists.contains_key(&(self.feature.clone(), word.clone()))
+            || self.local_kind(word).is_some_and(|kind| is_list_kind(&kind))
+        {
+            return;
+        }
         if let Some(local) = self.locals.last_mut().and_then(|scope| scope.get_mut(name)) {
-            local.certain = local.kind.as_ref() == Some(word);
+            local.certain = local.kind.as_ref() == Some(word) && !writes(body, name);
         }
     }
 

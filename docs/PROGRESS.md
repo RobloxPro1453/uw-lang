@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-07 · küçük kalanlar tek pakette: 10 madde kapandı, ölçü düzeldi
+Kapanan: A2.3, B0.8, B1.3k, B2.2, B2.5k, B3.9, C3.3k, D2k, E3, E7 (ayrıntı ROADMAP'te maddelerin yanında). Gemini'ye ayrılan maddelere girilmedi.
+Ölçü: D6–D10 ve L1–L9 kutusuzdu, sayılmıyordu (L tek kutuyla "%100 iddia" görünüyordu); kutu kondu. Çekirdek testli %45,8 → %53,4, v1 %18,8 → %21,9 (eski sayımla %56,7 ve %23,3 olurdu).
+Doğrulama: `cargo test --workspace` 1034 geçti, 0 hata; `values_kit.rs` gerçek kitle derledi; oyunda denenmedi. Sıradaki: D kalanları (D3k–D5k), B0.7 `uw_sim`.
+
 ## 2026-12-07 · büyük birleştirme: `wait f()`, Gemini'nin turu, C3.2k, tüccar modu
 Ayrık duran dört iş master'da: akış içinden akış bekleme ve değer alma; 27 tabloda `override`, iki cevaplı kancalar, seçenek/diyalog/tetik kilidi, `uw view`, 304/306 okuyucu, `ui_probe` (Gemini G1–G3); `--debug` sınıf uyarıları; `examples/merchant`.
 İki kez çözülmüş G1'de Gemini'ninki kaldı. Denetimde bulunan: metinli demette (`return ("a", f("b"))`) sayının çağrısı metni eziyordu, düzeldi.
@@ -49,8 +54,3 @@ C2.4 `every frame`, B3.2 `while` uyarısı, C1 `lib/` + `uw fix imports` + döng
 Derleyici: B0.1/B0.2 altın ağ (52 vaka) + kit özdeşliği, B0.3 `lower/mod.rs` 5600 → 1403 satır (16 dosya, çıktı aynı). Bulunan: `true`(1) ile
 koşul değeri (1000) uyuşmuyordu; `call.script(sayı)` kiti çökertiyordu. Doğrulama: çalışma alanı 816 test geçti 0 hata; CodeRabbit 3 tur (kalan küçükler CHECKUP).
 Sıradaki: C3.3 (`text/pos` alanlar), C1.2 (`import … as`), B2.1 metin değerleri, D (`wait`).
-
-## 2026-12-05 · A1.3 `uw log` + A1.4 `log_probe` (Claude)
-`uw log` oyunun `rgl_log.txt` betik hatalarını `.uw` dosya:satırına çevirir (A1.2 biçimi); derleme her `fn` betiğinin işlem başına UW satırını `sourcemap.json`'a yazar. Biçim mod korpusundan (`At script: X. SCRIPT ERROR ON OPCODE N: …; LINE NO: M:`), `LINE NO` 0/1 tabanı belirsiz → opcode ile seçilir (KNOWLEDGE). `examples/log_probe` bilerek hatalı; CHECKUP'ta sahibine tek adım.
-Bulunan: `call.script(<sayı>)` kiti çökertiyor (CHECKUP); alanı olmayan projenin 2. derlemesi `slots.lock` yok diye reddediliyordu (düzeltildi).
-Doğrulama: çalışma alanı 758 test geçti, 0 hata; CodeRabbit 1 major + 3 minor, hepsi düzeltildi (`At script:` kaydı hatadan sonra gelir). Sıradaki: sahibinin gerçek `rgl_log.txt`'i → fixture; sonra S3 meclisi / B kalanları.

@@ -700,8 +700,8 @@ impl Subst<'_> {
 struct Local {
     name: String,
     kind: Option<String>,
-    /// Never `none`: the variable of a `for` over the engine's objects or a kit table, until it is written. Fields of
-    /// such an object need no guard (B1.3).
+    /// Never `none`: the variable of a `for` over the engine's objects or a kit table, when the loop
+    /// never writes it. Fields of such an object need no guard (B1.3).
     certain: bool,
 }
 
