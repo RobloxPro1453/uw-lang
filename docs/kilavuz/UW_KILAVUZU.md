@@ -18,7 +18,16 @@ Mount & Blade: Warband'ın resmî **Module System 1.171** kiti, işlemci dili (*
 
 ## 2. Proje Yapısı (`main.uw` + `features/*.uw`)
 
-Bir UW projesi düz bir klasördür:
+Yeni bir UW çekirdek modu başlatmanın tek yolu:
+
+```powershell
+uw create benim_modum
+cd benim_modum
+uw check
+uw build
+```
+
+`uw create benim_modum` temiz bir çekirdek mod klasörü (`main.uw` + `features/`) açar:
 
 ```
 benim_modum/
@@ -28,6 +37,8 @@ benim_modum/
     ├── stamina.uw       # Her özellik kendi dosyasında, kendi ad alanında yaşar
     └── sprint.uw
 ```
+
+*(Tüm Native kayıt tablolarını metin olarak dışa aktarmak istersen bunun komutu `uw new <klasör> --from native`'dir; o komut `uw.lock` kullanan ayrı bir tam-tablo dışa aktarımı oluşturur, çekirdek `main.uw` kodları onun içine yazılmaz.)*
 
 Derleyip oyuna kurmak için:
 
@@ -310,6 +321,7 @@ UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve iş
 
 | Komut | Ne İşe Yarar? |
 |---|---|
+| `uw create <mod_adı>` | Yeni bir çekirdek UW modu başlatır (`<mod_adı>/main.uw` + `features/`). |
 | `uw build [klasör]` | Projeyi denetler, yalıtılmış staging kopyasında kitle derler, maliyet raporunu basar ve Warband `Modules/` altına kurar (`--no-install` kurulumu atlar). |
 | `uw check [klasör]` | Derlemeden hızlı hata kontrolü yapar (`--json` editör eklentisi içindir). |
 | `uw view` | Native'in 9.113 işlem bloğunun yüzde kaçının çekirdek dilde okunabildiğini ölçer ve en sık eksik kalan işlemleri sıralar. |

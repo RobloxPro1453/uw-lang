@@ -139,7 +139,19 @@ pub fn load_with_owners_names_and_lords(
             // (`party` / `party_template`), so this is a whole-word match.
             let kind = record.trim_start().split_whitespace().next().unwrap_or("");
             let Some(schema) = by_kind.get(kind) else {
-                errors.push(format!("{}: line {start}: `{kind}` kayıt türü tanınmıyor", file.display()));
+                let is_core_kw = matches!(
+                    kind,
+                    "var" | "const" | "import" | "fn" | "inline" | "class" | "on" | "while" | "every" | "after"
+                        | "screen" | "extend" | "talk" | "reply" | "override" | "new" | "ui"
+                );
+                if is_core_kw {
+                    errors.push(format!(
+                        "{}: line {start}: `{kind}` kayıt türü tanınmıyor — bu klasör tam-Native kayıt dışa aktarımı (`uw.lock`); `{kind}` gibi çekirdek UW kodu için `uw create <mod_adı>` ile ayrı bir çekirdek mod (`main.uw` + `features/`) aç",
+                        file.display()
+                    ));
+                } else {
+                    errors.push(format!("{}: line {start}: `{kind}` kayıt türü tanınmıyor", file.display()));
+                }
                 continue;
             };
             let owner = if schema.table == "parties" { super::take_owner(&mut record) } else { None };

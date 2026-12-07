@@ -14,7 +14,16 @@ UW plays the role of a high-level language on top of it:
 
 ## 2. Project structure
 
-A UW project is a plain folder:
+Start a new UW mod with one command:
+
+```
+uw create my_mod
+cd my_mod
+uw check
+uw build
+```
+
+`uw create my_mod` creates a plain core-language folder (`main.uw` + `features/`):
 
 ```
 my_mod/
@@ -24,6 +33,8 @@ my_mod/
     stamina.uw       one feature per file, each with its own namespace
     sprint.uw
 ```
+
+(To export all Native table records as editable text instead, use `uw new <dir> --from native` — that creates a `uw.lock` whole-table project, separate from a core `main.uw` mod.)
 
 Build and install:
 
@@ -219,6 +230,7 @@ If the kit changes, `uw build` stops before installing anything; after you have 
 
 | Command | Purpose |
 |---|---|
+| `uw create <mod name>` | Start a new core UW mod (`<mod name>/main.uw` + `features/`). |
 | `uw build [dir]` | Check the project, compile it with the kit in an isolated staging copy, print the cost report and install into Warband `Modules/` (`--no-install` skips installing; `--debug` makes every `when` of a menu option, dialog line or `on` event print its parts in game with `yes`/`NO`, e.g. `[uw features/camp.uw:5] option rest: gold >= 500 -> NO (400)`). Errors show `file:line:column`, the source line, a caret and `help:` suggestions. |
 | `uw check [dir]` | Fast error check without building (`--json` is used by the editor extension). |
 | `uw log [dir]` | Read Warband's `rgl_log.txt` after playing and show each script error at its `.uw` file and line (uses the `sourcemap.json` written by the last build). |

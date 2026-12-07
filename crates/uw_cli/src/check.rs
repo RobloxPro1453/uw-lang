@@ -1,5 +1,6 @@
-//! `uw check [folder] [--json]`: parse and check a mod folder or a `uw create` project without
-//! running the kit. `--json` prints one object per error and a summary line last (T-100, T-101).
+//! `uw check [folder] [--json]`: parse and check a UW mod (`main.uw` + `features/`) or a
+//! `uw new --from native` project (`uw.lock`) without running the kit. `--json` prints one object
+//! per error and a summary line last (T-100, T-101).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -9,7 +10,7 @@ use crate::build_project::LoadFailure;
 
 const USAGE: &str = "usage:
   uw check [folder] [--json] [--atlas <atlas.json>]
-      parse and check a mod folder or a `uw create` project without building;
+      parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}";
 
 /// One error as `--json` prints it (1-based line and column, end exclusive).
@@ -50,12 +51,28 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Some(plain) => PathBuf::from(plain),
         None => dir,
     };
-    if crate::core_build::is_core_project(&dir) {
-        check_core(&dir, atlas, json)
-    } else if dir.join("uw.lock").is_file() {
-        check_project(&dir, atlas, json)
-    } else {
-        check_folder(&dir, atlas, json)
+    match crate::detect_project(&dir) {
+        Ok(crate::ProjectKind::Core) => check_core(&dir, atlas, json),
+        Ok(crate::ProjectKind::WholeTable) => check_project(&dir, atlas, json),
+        Ok(crate::ProjectKind::LegacyFolder) => check_folder(&dir, atlas, json),
+        Err(message) => {
+            if json {
+                emit(Found {
+                    file: dir.join("main.uw").display().to_string(),
+                    line: 1,
+                    column: 1,
+                    end_line: 1,
+                    end_column: 1000,
+                    code: "uw".to_owned(),
+                    message: message.clone(),
+                    help: "run `uw create <mod_name>` to start a core UW mod (`main.uw` + `features/`)".to_owned(),
+                });
+                summary(true, 1);
+                ExitCode::FAILURE
+            } else {
+                failed(&message, false)
+            }
+        }
     }
 }
 
