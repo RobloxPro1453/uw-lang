@@ -178,6 +178,7 @@ fn on_start(body: Block) -> Item {
         event: path(&["game", "start"], 1),
         bound: None,
         bound_kind: None,
+        more: Vec::new(),
         when: None,
         body,
         span: span(1),

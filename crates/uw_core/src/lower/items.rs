@@ -1,5 +1,6 @@
 //! Top-level items: `fn`, `on`, `every`, `after`, keys, screens, menus, talk, records and their initial values.
 
+use super::events::is_engine_event;
 use super::*;
 
 impl Ctx<'_> {
@@ -14,7 +15,17 @@ impl Ctx<'_> {
             Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
             // a class is its columns (declared with the variables) and its methods (plain functions)
             Item::Class { .. } => Ok(()),
-            Item::On { event, bound, bound_kind, when, body, span } => {
+            Item::On { event, bound, bound_kind, more, when, body, span } => {
+                if !is_engine_event(event) {
+                    let bound: Vec<_> = bound.iter().map(|b| (b.clone(), bound_kind.clone())).chain(more.iter().cloned()).collect();
+                    return self.listener_item(event, &bound, when.as_ref(), body, *span);
+                }
+                if let Some((extra, _)) = more.first() {
+                    return Err(self.error(
+                        extra.span,
+                        &format!("`on {}` binds one name; only an event of your own (`event …`) gives several", dotted(event)),
+                    ));
+                }
                 self.on_item(event, bound, bound_kind, when, body, *span)
             }
             Item::WhileIn { context, body, span } => {
@@ -78,10 +89,7 @@ impl Ctx<'_> {
                     self.override_entry(target, &what, *span)
                 }
             }
-            Item::Event { span, .. } => Err(self.error(
-                *span,
-                "`event` (an event of your own) is not built yet (D5 in the roadmap); a `var` that a flow reads with                  `wait until` does the same for now",
-            )),
+            Item::Event { .. } => Ok(()), // collected by `declare_events`; its script is made by `build_events`
         }
     }
 
@@ -467,6 +475,27 @@ impl Ctx<'_> {
         self.locals.push(BTreeMap::new());
         self.cur_fn_reg = None;
         self.cur_line = name.span.line;
+        let mut result = self.take_params(params, param_kinds);
+        if result.is_ok() && self.ret_bool {
+            // the answer is kept in a local (a call inside the body may change reg0) and starts false, so a path
+            // that ends without `return` gives false, never the previous call's answer
+            result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
+        }
+        if result.is_ok() {
+            result = if self.flows.contains_key(&(self.feature.clone(), name.text.clone())) {
+                self.flow_body(name, body)
+            } else {
+                self.stmts(body)
+            };
+        }
+        if result.is_ok() && self.ret_bool {
+            result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);
+        }
+        self.close_script(script, name.span.line, result)
+    }
+
+    /// Reads a script's parameters into locals of the written names: the opening of a `fn` and of a listener.
+    pub(super) fn take_params(&mut self, params: &[Ident], param_kinds: &[Option<Ident>]) -> Result<(), Error> {
         let mut result = Ok(());
         // the engine's parameter number: a list parameter takes three (holder, first slot, size)
         let mut slot_no = 0;
@@ -537,21 +566,11 @@ impl Ctx<'_> {
                 break;
             }
         }
-        if result.is_ok() && self.ret_bool {
-            // the answer is kept in a local (a call inside the body may change reg0) and starts false, so a path
-            // that ends without `return` gives false, never the previous call's answer
-            result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
-        }
-        if result.is_ok() {
-            result = if self.flows.contains_key(&(self.feature.clone(), name.text.clone())) {
-                self.flow_body(name, body)
-            } else {
-                self.stmts(body)
-            };
-        }
-        if result.is_ok() && self.ret_bool {
-            result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);
-        }
+        result
+    }
+
+    /// Ends the script whose block and scope are open: keeps its operations and where they come from.
+    pub(super) fn close_script(&mut self, script: String, line: u32, result: Result<(), Error>) -> Result<(), Error> {
         self.locals.pop();
         // the parameters' bool marks end with the function (feature variables start with `$`)
         self.bool_vars.retain(|name| !name.starts_with(':'));
@@ -567,7 +586,7 @@ impl Ctx<'_> {
         self.script_origins.push(crate::ScriptOrigin {
             script: script.clone(),
             file: self.path.clone(),
-            line: name.span.line,
+            line,
             ops: ops.iter().zip(lines.iter().chain(std::iter::repeat(&0))).map(|(op, line)| (op.name.clone(), *line)).collect(),
         });
         self.scripts.push((script, ops));

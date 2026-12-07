@@ -147,6 +147,10 @@ impl Ctx<'_> {
     fn call_effect(&self, op: &Op, effects: &BTreeMap<String, String>) -> Option<String> {
         let Some(Arg::Name(target)) = op.args.first() else { return None };
         let script = target.trim_start_matches("script_");
+        // whoever listens, now or later, may change anything: raising an event is never only reading
+        if let Some(event) = self.event_of_script(script) {
+            return Some(format!("emits the event `{event}`"));
+        }
         let plain = script.strip_prefix("cf_").filter(|s| s.starts_with("uw_")).unwrap_or(script);
         effects.get(plain).map(|why| format!("calls `{}`, which changes the game ({why})", self.fn_name(plain)))
     }
@@ -234,7 +238,7 @@ impl Ctx<'_> {
     }
 
     /// The UW name of a function script (`uw_<feature>_<name>` → `feature.name`), for messages.
-    fn fn_name(&self, script: &str) -> String {
+    pub(super) fn fn_name(&self, script: &str) -> String {
         let rest = script.strip_prefix("cf_").unwrap_or(script);
         self.fns
             .keys()

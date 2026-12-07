@@ -11,6 +11,7 @@ mod agg;
 mod class;
 mod cond;
 mod declare;
+mod events;
 mod expr;
 mod flow;
 mod flow_plan;
@@ -482,6 +483,8 @@ pub fn lower_with(
         }
     }
     if errors.is_empty() {
+        errors.extend(ctx.build_events());
+        errors.extend(ctx.check_event_cycles());
         // every function is built now: conditions and recursion can follow calls (C2.2, B3.3)
         errors.extend(ctx.check_when_conditions());
         errors.extend(ctx.check_recursion());
@@ -898,6 +901,8 @@ pub struct Ctx<'a> {
     allow_flow_call: bool,
     /// The map's call of `script_uw_flow_step` (an interval-0 simple trigger), when the mod has flows.
     flow_map_trigger: Option<Op>,
+    /// The modder's own events (`event quest_done(…)`) and their listeners, by (feature, name).
+    events: BTreeMap<(String, String), events::EventInfo>,
 }
 
 /// One `for`/`while` being lowered, for the `break`/`continue` inside it (DIL_V1 §6). A Native loop cannot be
@@ -1029,6 +1034,7 @@ impl<'a> Ctx<'a> {
             flow_steps: Vec::new(),
             allow_flow_call: false,
             flow_map_trigger: None,
+            events: BTreeMap::new(),
         }
     }
 

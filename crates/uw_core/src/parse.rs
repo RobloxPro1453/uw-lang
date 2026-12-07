@@ -89,7 +89,7 @@ fn describe(tok: &Tok) -> String {
     }
 }
 
-const ITEM_LIST: &str = "an item (import, const, var, fn, on, while, every, screen, menu, extend, talk, reply, new, ui)";
+const ITEM_LIST: &str = "an item (import, const, var, fn, on, event, while, every, screen, menu, extend, talk, reply, new, ui)";
 
 struct Parser<'a> {
     file: &'a str,
@@ -375,44 +375,44 @@ impl<'a> Parser<'a> {
     fn event_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let name = self.ident("the event's name")?;
-        self.expect(Tok::LParen, "'('")?;
-        let mut params = Vec::new();
-        let mut param_kinds = Vec::new();
-        self.skip_newlines();
-        if !self.at(&Tok::RParen) {
-            loop {
-                params.push(self.ident("a value name")?);
-                if self.at(&Tok::Colon) {
-                    self.bump();
-                    param_kinds.push(Some(self.ident("a type after ':' (number, agent, troop, …)")?));
-                } else {
-                    param_kinds.push(None);
-                }
-                self.skip_newlines();
-                if self.at(&Tok::Comma) {
-                    self.bump();
-                    self.skip_newlines();
-                } else {
-                    break;
-                }
-            }
+        let (params, param_kinds, defaults, ret_kind, ret_tuple, close) = self.fn_signature()?;
+        if let Some(default) = defaults.iter().flatten().next() {
+            self.error(default.span(), "an event's value has no default: every `emit` gives all of them");
+            return Err(());
         }
-        let close = self.expect(Tok::RParen, "')'")?;
-        Ok(Item::Event { name, params, param_kinds, span: join(start, close.span) })
+        if let Some(ret) = ret_kind.as_ref().or(ret_tuple.first()) {
+            self.error(ret.span, "an event gives nothing back (any number of listeners may hear it): leave out `->`");
+            return Err(());
+        }
+        Ok(Item::Event { name, params, param_kinds, span: join(start, close) })
     }
 
-    /// `on <event> (<bound>)? (when <cond>)? { … }`
+    /// `on <event> (<bound>, …)? (when <cond>)? { … }`
     fn on_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let event = self.path()?;
         let mut bound = None;
         let mut bound_kind = None;
+        let mut more = Vec::new();
         if self.at(&Tok::LParen) {
             self.bump();
-            bound = Some(self.ident("the bound object's name")?);
-            if self.at(&Tok::Colon) {
+            // `on tick()`: an event of the modder's own may give no value
+            while !self.at(&Tok::RParen) {
+                let name = self.ident("the bound object's name")?;
+                let mut kind = None;
+                if self.at(&Tok::Colon) {
+                    self.bump();
+                    kind = Some(self.ident("a kind after ':' (agent, item, …)")?);
+                }
+                if bound.is_none() {
+                    (bound, bound_kind) = (Some(name), kind);
+                } else {
+                    more.push((name, kind));
+                }
+                if !self.at(&Tok::Comma) {
+                    break;
+                }
                 self.bump();
-                bound_kind = Some(self.ident("a kind after ':' (agent, item, …)")?);
             }
             self.expect(Tok::RParen, "')'")?;
         }
@@ -423,7 +423,7 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(event.span);
-        Ok(Item::On { event, bound, bound_kind, when, body, span: join(start, end) })
+        Ok(Item::On { event, bound, bound_kind, more, when, body, span: join(start, end) })
     }
 
     /// `screen NAME { (on EVENT (NAME)? { … })* }`: a presentation; its events are the kit's
@@ -449,7 +449,11 @@ impl<'a> Parser<'a> {
                 self.expected("`on <event> { … }` or '}' (a screen holds its events)");
                 return Err(());
             }
-            let Item::On { event, bound, when, body, span, .. } = self.on_item()? else { return Err(()) };
+            let Item::On { event, bound, more, when, body, span, .. } = self.on_item()? else { return Err(()) };
+            if let Some((extra, _)) = more.first() {
+                self.error(extra.span, "a screen event binds one name: its other values are `trigger.param_2` …");
+                return Err(());
+            }
             if let Some(when) = when {
                 self.error(when.span(), "a screen event takes no `when`: test inside its block");
                 return Err(());
