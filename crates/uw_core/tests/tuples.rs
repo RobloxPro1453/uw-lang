@@ -207,3 +207,24 @@ fn positions_still_work_as_before() {
     // `(x, y)` where one value is wanted stays a position (grep `a position is written`)
     lower_ok(&[("s", "fn f() {\n  let p = (0.5, 0.5)\n}\n")]);
 }
+
+#[test]
+fn a_tuples_text_is_stored_after_the_calls_of_its_numbers() {
+    let src = "fn size(t: text) -> number {
+  display.message(t)
+  return 4
+}
+fn pair() -> (text, number) {
+  return (\"mine\", size(\"other\"))
+}
+fn use() {
+  let (t, n) = pair()
+  display.message(\"{t} {n}\")
+}
+";
+    let lowered = lower_ok(&[("s", src)]);
+    let pair = script(&lowered, "pair");
+    let call = pair.iter().position(|op| op.name == "call_script").expect("calls size");
+    let mine = pair.iter().position(|op| op.args.iter().any(|a| matches!(a, Arg::Text(t) if t.contains("mine")))).expect("the text");
+    assert!(mine > call, "the call would write over the answer: {pair:?}");
+}

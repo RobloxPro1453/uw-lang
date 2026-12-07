@@ -574,22 +574,6 @@ impl Ctx<'_> {
                 let mut numeric_holders: Vec<(usize, Arg)> = Vec::new();
                 for (index, (item, kind)) in items.iter().zip(&kinds).enumerate() {
                     if kind.as_deref() == Some(TEXT_KIND) {
-                        let dest = Arg::Name(self.text_param_reg(0));
-                        let val = self.expr(item)?;
-                        match val {
-                            Arg::Text(t) => {
-                                self.emit("str_store_string", vec![dest, Arg::Text(t)], item.span())?;
-                            }
-                            Arg::Name(reg) if super::is_str_reg(&reg) => {
-                                self.emit("str_store_string_reg", vec![dest, Arg::Name(reg)], item.span())?;
-                            }
-                            _ => {
-                                return Err(self.error(
-                                    item.span(),
-                                    "this tuple position expects a text: write `\"…\"` or a text variable",
-                                ));
-                            }
-                        }
                         continue;
                     }
                     let val = if kind.as_deref() == Some(BOOL_KIND) && !matches!(item, Expr::Bool { .. }) {
@@ -602,6 +586,25 @@ impl Ctx<'_> {
                     let holder = self.temp();
                     self.emit("assign", vec![holder.clone(), val], item.span())?;
                     numeric_holders.push((index, holder));
+                }
+                // the text last: a number's call may take a text of its own in the same register
+                for (item, _) in items.iter().zip(&kinds).filter(|(_, kind)| kind.as_deref() == Some(TEXT_KIND)) {
+                    let dest = Arg::Name(self.text_param_reg(0));
+                    let val = self.expr(item)?;
+                    match val {
+                        Arg::Text(t) => {
+                            self.emit("str_store_string", vec![dest, Arg::Text(t)], item.span())?;
+                        }
+                        Arg::Name(reg) if super::is_str_reg(&reg) => {
+                            self.emit("str_store_string_reg", vec![dest, Arg::Name(reg)], item.span())?;
+                        }
+                        _ => {
+                            return Err(self.error(
+                                item.span(),
+                                "this tuple position expects a text: write `\"…\"` or a text variable",
+                            ));
+                        }
+                    }
                 }
                 for (index, holder) in numeric_holders {
                     let reg = self.data.registers.numeric.uw_pool[index] as u8;
