@@ -14,8 +14,16 @@ pub fn core_op(atlas: &Atlas, raw: &RawOp) -> Option<Op> {
     let bit = |name: &str| atlas.op(name).map_or(0, |op| op.code);
     let (neg, ton) = (bit("neg"), bit("this_or_next"));
     let op = atlas.op_for_code(raw.code)?;
-    let args = raw
-        .args
+    Some(Op {
+        name: op.name.clone(),
+        args: core_args(raw),
+        neg: neg != 0 && raw.code & neg != 0,
+        this_or_next: ton != 0 && raw.code & ton != 0,
+    })
+}
+
+fn core_args(raw: &RawOp) -> Vec<Arg> {
+    raw.args
         .iter()
         .map(|arg| match arg {
             RawArg::Int(n) => Arg::Int(*n),
@@ -24,13 +32,7 @@ pub fn core_op(atlas: &Atlas, raw: &RawOp) -> Option<Op> {
             RawArg::Str(s) if s.starts_with('@') => Arg::Text(s.clone()),
             RawArg::Str(s) => Arg::Name(s.clone()),
         })
-        .collect();
-    Some(Op {
-        name: op.name.clone(),
-        args,
-        neg: neg != 0 && raw.code & neg != 0,
-        this_or_next: ton != 0 && raw.code & ton != 0,
-    })
+        .collect()
 }
 
 /// How many operations of each table the language writes, and which operations it leaves most often.
@@ -65,7 +67,18 @@ fn percent(part: usize, whole: usize) -> f64 {
 /// Formats one block of Native operations through [`Viewer`] with indentation.
 fn render_ops(atlas: &Atlas, viewer: &Viewer, raw_ops: &[RawOp], indent: &str) -> String {
     let mut out = String::new();
-    let core_ops: Vec<Op> = raw_ops.iter().filter_map(|raw| core_op(atlas, raw)).collect();
+    let core_ops: Vec<Op> = raw_ops
+        .iter()
+        .map(|raw| {
+            // a code the atlas does not know stays in its place, by its number
+            core_op(atlas, raw).unwrap_or_else(|| Op {
+                name: format!("unknown_op_{}", raw.code),
+                args: core_args(raw),
+                neg: false,
+                this_or_next: false,
+            })
+        })
+        .collect();
     for line in viewer.block(atlas, &core_ops) {
         let pad = "  ".repeat(line.depth);
         out.push_str(&format!("{indent}{pad}{}\n", line.text));
@@ -159,11 +172,7 @@ pub fn render_menu(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String,
     let Some(table) = atlas.tables.get("menus") else {
         return Err("the atlas has no `menus` table".into());
     };
-    let Some(entry) = table
-        .entries
-        .iter()
-        .find(|e| e.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name)))
-    else {
+    let Some((_, entry)) = crate::native_guard::resolve_atlas_entry(table, name) else {
         return Err(format!("the kit has no menu '{name}'"));
     };
     let Some(fields) = value_list(&entry.value) else {
@@ -205,11 +214,7 @@ pub fn render_script(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<Strin
     let Some(table) = atlas.tables.get("scripts") else {
         return Err("the atlas has no `scripts` table".into());
     };
-    let Some(entry) = table
-        .entries
-        .iter()
-        .find(|e| e.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name)))
-    else {
+    let Some((_, entry)) = crate::native_guard::resolve_atlas_entry(table, name) else {
         return Err(format!("the kit has no script '{name}'"));
     };
     let Some(fields) = value_list(&entry.value) else {

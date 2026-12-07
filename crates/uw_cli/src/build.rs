@@ -297,13 +297,7 @@ pub fn override_report(
     }
 
     let menu_option_id = |menu_name: &str, opt_idx: usize| -> Option<String> {
-        let bare = menu_name.split('#').next().unwrap_or(menu_name);
-        let entry = atlas
-            .tables
-            .get("menus")?
-            .entries
-            .iter()
-            .find(|e| e.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(bare)))?;
+        let (_, entry) = crate::native_guard::resolve_atlas_entry(atlas.tables.get("menus")?, menu_name)?;
         let val = entry.value.as_array().or_else(|| entry.value.get("list").and_then(serde_json::Value::as_array))?;
         let opts = val.get(5).and_then(|v| v.as_array().or_else(|| v.get("list").and_then(serde_json::Value::as_array)))?;
         let opt = opts.get(opt_idx)?;
@@ -332,6 +326,12 @@ pub fn override_report(
         let (target, lock_key) = match &edit.at {
             EditAt::Entry { table, name } => {
                 let kind = uw_core::lower::singular(table);
+                // the name `native.lock` keeps (`name#n` when the kit repeats it)
+                let key = atlas
+                    .tables
+                    .get(table.as_str())
+                    .and_then(|t| crate::native_guard::resolve_atlas_entry(t, name))
+                    .map_or_else(|| name.clone(), |(resolved, _)| resolved);
                 let path = match &edit.change {
                     EditChange::Ops { path, .. }
                     | EditChange::Conditional { path, .. }
@@ -340,13 +340,13 @@ pub fn override_report(
                 };
                 if table == "menus" && path.len() == 3 && path[0] == 5 {
                     let opt = menu_option_id(name, path[1]).unwrap_or_else(|| format!("[{}]", path[1]));
-                    (format!("menu.{name}.{opt}"), Some(format!("menus.{name}.{opt}")))
+                    (format!("menu.{name}.{opt}"), Some(format!("menus.{key}.{opt}")))
                 } else if table == "mission_templates" && path.len() == 3 && path[0] == 5 {
-                    (format!("mission_template.{name}[{}]", path[1]), Some(format!("mission_templates.{name}[{}]", path[1])))
+                    (format!("mission_template.{name}[{}]", path[1]), Some(format!("mission_templates.{key}[{}]", path[1])))
                 } else if table == "presentations" && path.len() == 3 && path[0] == 3 {
-                    (format!("presentation.{name}[{}]", path[1]), Some(format!("presentations.{name}[{}]", path[1])))
+                    (format!("presentation.{name}[{}]", path[1]), Some(format!("presentations.{key}[{}]", path[1])))
                 } else {
-                    (format!("{kind}.{name}"), Some(format!("{table}.{name}")))
+                    (format!("{kind}.{name}"), Some(format!("{table}.{key}")))
                 }
             }
             EditAt::Line { state, n } => (format!("dialog.{state}[{n}]"), Some(format!("dialogs.{state}[{n}]"))),

@@ -39,7 +39,8 @@ pub enum Selector {
     /// Named entry: `_lst[_uw.find(_lst, ref)]`.
     Entry(String),
     /// One menu option: `_uw.find_option(_lst, menu, option)`.
-    MenuOption { menu: String, option: String },
+    /// `index` is where the atlas has it and where the edit goes: the build stops if the kit has another there.
+    MenuOption { menu: String, option: String, index: usize },
     /// The `n`-th Native line of dialog state `state`: `_uw.find_line(_lst, state, n)`.
     DialogLine { state: String, n: usize },
     /// Trigger `index` inside a named entry's trigger list (`mission_templates` field 5 or `presentations` field 3).
@@ -67,7 +68,7 @@ fn entry_label(entry: &uw_atlas::Entry) -> Option<&str> {
     entry.name.as_deref().or_else(|| value_list(&entry.value)?.first()?.as_str())
 }
 
-fn resolve_atlas_entry<'a>(table: &'a uw_atlas::Table, id: &str) -> Option<(String, &'a uw_atlas::Entry)> {
+pub(crate) fn resolve_atlas_entry<'a>(table: &'a uw_atlas::Table, id: &str) -> Option<(String, &'a uw_atlas::Entry)> {
     let (bare, occ) = match id.split_once('#') {
         Some((b, n)) => (b, n.parse::<usize>().ok()),
         None => (id, None),
@@ -179,6 +180,7 @@ pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<LockedEntry> {
                                     selector: Selector::MenuOption {
                                         menu: resolved,
                                         option: opt_id.to_owned(),
+                                        index: path[1],
                                     },
                                 });
                             }
@@ -227,6 +229,7 @@ pub fn locked_entries(lowered: &Lowered, atlas: &Atlas) -> Vec<LockedEntry> {
                                 selector: Selector::MenuOption {
                                     menu: resolved,
                                     option: opt_id.to_owned(),
+                                    index: path[1],
                                 },
                             });
                         }
@@ -297,7 +300,17 @@ pub fn fingerprint_script(entries: &[LockedEntry]) -> Result<String, String> {
         let lit = |s: &str| serde_json::Value::from(s).to_string();
         let target_expr = match &entry.selector {
             Selector::Entry(r) => format!("_lst[_uw.find(_lst, {})]", lit(r)),
-            Selector::MenuOption { menu, option } => {
+            Selector::MenuOption { menu, option, index } => {
+                out.push_str(&format!(
+                    "_lst = __import__({native}).{var}\n\
+                     if [_o[0] for _o in _lst[_uw.find(_lst, {menu})][5]][{index}:{end}] != [{option}]:\n    \
+                     raise _uw.UwRuntimeError('menu option %s.%s is not at place {index} in the kit: the atlas is of another kit, make it again' % ({menu}, {option}))\n",
+                    native = lit(&format!("native_{}", entry.module)),
+                    var = entry.var,
+                    menu = lit(menu),
+                    option = lit(option),
+                    end = index + 1,
+                ));
                 format!("_uw.find_option(_lst, {}, {})", lit(menu), lit(option))
             }
             Selector::DialogLine { state, n } => format!("_uw.find_line(_lst, {}, {n})", lit(state)),
@@ -610,10 +623,12 @@ mod tests {
             id: "camp.camp_action".into(),
             module: "module_game_menus".into(),
             var: "game_menus".into(),
-            selector: Selector::MenuOption { menu: "camp".into(), option: "camp_action".into() },
+            selector: Selector::MenuOption { menu: "camp".into(), option: "camp_action".into(), index: 2 },
         }])
         .unwrap();
         assert!(opt_text.contains("_uw.find_option(_lst, \"camp\", \"camp_action\")"), "{opt_text}");
+        // the edit goes by place: another option there (an old atlas) stops the build
+        assert!(opt_text.contains("[5]][2:3] != [\"camp_action\"]:\n    raise _uw.UwRuntimeError("), "{opt_text}");
         let dlg_text = fingerprint_script(&[LockedEntry {
             table: "dialogs".into(),
             id: "start[1]".into(),

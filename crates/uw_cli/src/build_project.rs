@@ -239,13 +239,16 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--no-install" => parsed.install = false,
             "--verbose" => parsed.verbose = true,
             "--atlas" => match it.next() {
-                Some(path) => parsed.atlas = Some(PathBuf::from(path)),
-                None => return Err(format!("--atlas needs a path\n{USAGE}")),
+                Some(path) if !path.starts_with("--") => parsed.atlas = Some(PathBuf::from(path)),
+                _ => return Err(format!("--atlas needs a path\n{USAGE}")),
             },
             other if other.starts_with('-') => return Err(format!("unknown argument `{other}`\n{USAGE}")),
             other if parsed.dir.is_none() => parsed.dir = Some(PathBuf::from(other)),
             other => return Err(format!("unexpected argument `{other}`\n{USAGE}")),
         }
+    }
+    if parsed.native_check && parsed.atlas.is_some() {
+        return Err(format!("--native-check uses the kit's own atlas: it takes no --atlas\n{USAGE}"));
     }
     if parsed.native_check && parsed.dir.is_some() {
         return Err(format!("--native-check builds the atlas values themselves; no project folder is needed\n{USAGE}"));
