@@ -1108,6 +1108,12 @@ impl Ctx<'_> {
             Clock::Game => {
                 let now = self.temp();
                 self.emit("store_current_hours", vec![now.clone()], span)?;
+                // a new game starts at 6 in the morning, but the counter was read as 0 there and fitted the time of
+                // day again later (game test 2026-12-07: `wait 1 day` ended after 18 hours). It is never below the
+                // time of day otherwise.
+                let of_day = self.temp();
+                self.emit("store_time_of_day", vec![of_day.clone()], span)?;
+                self.emit("val_max", vec![now.clone(), of_day], span)?;
                 Ok(now)
             }
         }

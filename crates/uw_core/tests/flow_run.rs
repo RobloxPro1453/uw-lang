@@ -18,6 +18,8 @@ struct Machine {
     slots: BTreeMap<(String, i64), i64>,
     regs: BTreeMap<i64, i64>,
     hours: i64,
+    /// `store_time_of_day`, where it does not fit `hours` (the start of a new game).
+    of_day: Option<i64>,
     ops: usize,
 }
 
@@ -30,6 +32,7 @@ impl Machine {
             slots: BTreeMap::new(),
             regs: BTreeMap::new(),
             hours: 0,
+            of_day: None,
             ops: 0,
         };
         for (_, ops) in lowered.script_appends.iter().filter(|(script, _)| script == "game_start") {
@@ -113,6 +116,7 @@ impl Machine {
                     self.set(&op.args[0], value, locals);
                 }
                 "store_current_hours" => self.set(&op.args[0], self.hours, locals),
+                "store_time_of_day" => self.set(&op.args[0], self.of_day.unwrap_or(self.hours % 24), locals),
                 "troop_get_slot" | "troop_set_slot" | "party_get_slot" | "party_set_slot" => {
                     let set = op.name.ends_with("_set_slot");
                     let (holder, slot, value) =
@@ -126,12 +130,13 @@ impl Machine {
                         self.set(value, held, locals);
                     }
                 }
-                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div") => {
+                name @ ("assign" | "val_add" | "val_sub" | "val_mul" | "val_div" | "val_max") => {
                     let value = self.get(&op.args[1], locals);
                     let value = match name {
                         "assign" => value,
                         "val_add" => self.get(&op.args[0], locals) + value,
                         "val_sub" => self.get(&op.args[0], locals) - value,
+                        "val_max" => self.get(&op.args[0], locals).max(value),
                         "val_mul" => self.get(&op.args[0], locals) * value,
                         _ => self.get(&op.args[0], locals) / value,
                     };
@@ -367,6 +372,24 @@ fn bounds_are_read_once_and_whole() {
 fn days_in_a_loop_use_the_game_clock() {
     let mut m = machine("fn f() {\n  for i in 1..4 {\n    wait 2 days\n    note(i)\n  }\n}\n");
     for (hours, seen) in [(47, 0), (48, 1), (95, 1), (96, 12), (200, 123)] {
+        m.hours = hours;
+        m.frame(0);
+        assert_eq!(m.var("seen"), seen, "at hour {hours}");
+    }
+}
+
+#[test]
+fn a_day_is_a_whole_day_at_the_start_of_a_new_game() {
+    // the engine's counter says 0 at 6 in the morning; on the map it is 6, 7, …
+    let mut m = Machine::new(&format!("{NOTE}fn f() {{
+  wait 1 day
+  note(1)
+}}
+"));
+    m.of_day = Some(6);
+    m.go();
+    m.of_day = None;
+    for (hours, seen) in [(7, 0), (24, 0), (29, 0), (30, 1)] {
         m.hours = hours;
         m.frame(0);
         assert_eq!(m.var("seen"), seen, "at hour {hours}");

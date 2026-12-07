@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fix (`wait 1 day`, `after 3 days`):** started right after a new game began, they ended up to 6 hours early (the engine's hour counter still reads 0 at 6 in the morning).
 - **Your own events:** declare with `event quest_done(q: number)`, raise with `emit quest_done(3)`, listen from any file with `on quests.quest_done(q) when q == 3 { … }`. An event that would raise itself forever is a build error.
 - **`wait` inside `if`, `for` and `while`, and `return` in a flow:** `for i in 0..3 { spawn(i); wait 2 seconds }` works as written. `break`, `continue` and `return` work around a `wait`; a `for` with a `wait` goes over a range or a list. A loop that turns without meeting a `wait` goes on in the next frame after 100 turns, so it cannot freeze the game.
 - **Fix (names in blocks):** a `let`, `for` variable or `let (a, b)` inside a block no longer writes over an outer name it hides: `let n = 1; if c { let n = 2 }` leaves the outer `n` at 1.

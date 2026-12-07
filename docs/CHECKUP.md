@@ -37,8 +37,8 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 
 Oyunda çalıştı (sahibi): sahnede 2 saniye arayla sayma; K ile durdurma; haritada `wait 1 day`, kaydet-yükle sonrası da. Durdurma yazısı bir sonraki sayının zamanında çıktı: deneme kodu bayrağa beklemeden sonra bakıyordu, `cancel()` ile anında oldu (mod kodu, dil hatası değil).
 
-**Açık: `wait 1 day` 6 saat erken bitti.** Ölçüm (sahibi, yeni oyun): başta günün saati 6, sonda "24 hours passed, time of day 0"; göz gözlemi de sabah → gece yarısı. `store_current_hours` 24, `store_time_of_day` 18 ilerlemiş. Hipotez (kanıtsız): yeni oyunun başında toplam saat sayacı 0 okunuyor, harita zamanı akınca günün saatine (6) atlıyor.
-1. Aynı oyunda devam et, bir sahnede **K**, iki satırdaki saatleri yaz. Baştaki ve sondaki "time of day" aynı olmalı (en çok 1 oynar).
+**`wait 1 day` 6 saat erken bitti → düzeltildi, oyunda doğrulanacak.** Ölçüm (sahibi, yeni oyun): "starts at hour 0, time of day 6" → "24 hours passed, time of day 0". Derleyici artık sayaç ile günün saatinin büyüğünü alıyor (KNOWLEDGE "Saat sayacı").
+1. `wait_probe`'u yeniden kur, yeni oyun aç, bir sahnede **K**, sonra kampta bekle. İki satırda da **time of day 6** yazmalı. ("hours passed" 30 yazabilir: o satır motorun ham sayacını gösterir.)
 - **Sonuç:**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)

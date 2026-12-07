@@ -28,6 +28,8 @@ OK
       eq $uw_flow_wait_start_farewell__state, -2
       assign $uw_flow_wait_start_farewell__state, 3
       store_current_hours :_uw1
+      store_time_of_day :_uw2
+      val_max :_uw1, :_uw2
       store_add $uw_flow_wait_start_farewell__due, :_uw1, 48
       assign $uw_flow_wait_start_farewell__l_gift, :gift
     try_end
@@ -35,8 +37,10 @@ OK
   try_begin
     eq :_uw_flow_state, 3
     assign :gift, $uw_flow_wait_start_farewell__l_gift
-    store_current_hours :_uw2
-    ge :_uw2, $uw_flow_wait_start_farewell__due
+    store_current_hours :_uw3
+    store_time_of_day :_uw4
+    val_max :_uw3, :_uw4
+    ge :_uw3, $uw_flow_wait_start_farewell__due
     assign $uw_flow_wait_start_farewell__state, -3
     assign $uw_flow_wait_start_stage, :gift
   try_end
@@ -74,30 +78,30 @@ OK
 
 == script uw_flow_wait_start_begin
   call_script script_uw_flow_wait_start_farewell, 5000
-  assign :_uw3, reg0
-  assign $uw_flow_wait_start_talk, :_uw3
+  assign :_uw5, reg0
+  assign $uw_flow_wait_start_talk, :_uw5
 
 == script uw_flow_wait_start_stop
   try_begin
-    assign :_uw4, 0
+    assign :_uw6, 0
     try_begin
       eq $uw_flow_wait_start_talk, 1
       neq $uw_flow_wait_start_farewell__state, 0
-      assign :_uw4, 1000
+      assign :_uw6, 1000
     try_end
-    neq :_uw4, 0
+    neq :_uw6, 0
     try_begin
       eq $uw_flow_wait_start_talk, 1
       assign $uw_flow_wait_start_farewell__state, 0
     try_end
   try_end
   assign $uw_flow_wait_start_farewell__state, 0
-  assign :_uw5, 0
+  assign :_uw7, 0
   try_begin
     neq $uw_flow_wait_start_farewell__state, 0
-    assign :_uw5, 1000
+    assign :_uw7, 1000
   try_end
-  assign $uw_flow_wait_start_stage, :_uw5
+  assign $uw_flow_wait_start_stage, :_uw7
 
 == script uw_flow_step
   call_script script_uw_flow_wait_start_farewell__step
