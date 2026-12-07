@@ -305,11 +305,29 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 return self.class_pos_value(&class, index, &object, span);
             }
         }
-        // A `-> pos` function's answer.
+        // A `-> pos` function's answer, or a kit call returning a position (`entry_point.position(0)`, `a.bone_position(0, 1)`).
         if let Expr::Call(call) = e {
-            let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+            let resolved = self.player_call(call)?.unwrap_or_else(|| call.clone());
+            let parts: Vec<String> = resolved.callee.parts.iter().map(|part| part.text.clone()).collect();
             if self.pos_fn(&parts) {
-                return self.pos_call_value(call);
+                return self.pos_call_value(&resolved);
+            }
+            if self.vector_call(&resolved).is_some() {
+                let (prop, args) = self.resolve_call(&resolved)?;
+                let prev_pins = self.pos_pins.len();
+                for (_, arg) in &args {
+                    if let SubArg::Arg(Arg::Name(reg)) = arg {
+                        if reg.starts_with("pos") {
+                            self.pos_pins.push(reg.clone());
+                        }
+                    }
+                }
+                let pos = self.pos_reg(resolved.span);
+                self.pos_pins.truncate(prev_pins);
+                let pos = pos?;
+                let subst = Subst { object: Some(&resolved.callee), value: Some(pos.clone()), args };
+                self.emit_steps(&prop.get, &subst, resolved.span)?;
+                return Ok(pos);
             }
         }
         // A position value of the kit (`a.position`, `player.agent.look_position`) goes in as it is.
@@ -373,8 +391,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 }
             }
             Expr::Call(call) => {
-                let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-                self.pos_fn(&parts)
+                let resolved = self.player_call(call).ok().flatten().unwrap_or_else(|| call.clone());
+                let parts: Vec<String> = resolved.callee.parts.iter().map(|part| part.text.clone()).collect();
+                self.pos_fn(&parts) || self.vector_call(&resolved).is_some()
             }
             _ => false,
         }
@@ -471,6 +490,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     pub(super) fn vector_property(&self, parts: &[String]) -> Option<usize> {
         let hit = self.find_property(parts, None)?;
         self.data.properties[hit.prop].vector.then_some(hit.prop)
+    }
+
+    /// `call` invokes a kit getter returning a position (`entry_point.position(0)`): its property index.
+    pub(super) fn vector_call(&self, call: &Call) -> Option<usize> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        let hit = self.find_property(&parts, Some(call.args.len()))?;
+        let prop = &self.data.properties[hit.prop];
+        (prop.vector && !prop.get.is_empty()).then_some(hit.prop)
     }
 
     /// A value path. `raw` asks for the engine's own number (an object id for `{object}`): language numbers
@@ -762,6 +789,9 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         let (prop, args) = self.resolve_call(call)?;
         let object = Some(&call.callee);
         if !prop.get.is_empty() {
+            if prop.vector {
+                return Err(self.pos_as_number(&prop.path, call.span));
+            }
             let dest = self.dest_for(&prop, call.span)?;
             let subst = Subst { object, value: Some(dest.clone()), args };
             self.emit_steps(&prop.get, &subst, call.span)?;

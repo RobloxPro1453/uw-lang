@@ -109,7 +109,7 @@ impl Ctx<'_> {
                 self.scalar_value_check(name, scalar == "bool", value, &format!("parameter '{name}' of '{shown}'"))?;
             }
             let Some(want) = params.kinds.get(at).cloned().flatten() else { continue };
-            if !self.is_kind(&want) {
+            if want == "pos" || !self.is_kind(&want) {
                 continue; // `number`, `bool`, `text`, `pos`, a list: checked where the value is lowered
             }
             let Some(have) = self.expr_kind(value).filter(|have| *have != want) else { continue };

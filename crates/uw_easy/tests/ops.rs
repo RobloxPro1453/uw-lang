@@ -216,3 +216,24 @@ fn committed_vocabulary_is_current() {
     assert_eq!(committed, fresh, "kit-meta/easy/ops.json is stale; regenerate it with `uw easy`");
     assert_eq!(committed_manual, fresh_manual, "kit-meta/easy/manual.toml is stale; regenerate it with `uw easy`");
 }
+
+#[test]
+fn signature_params_skips_stale_op_aliases_and_contradictory_setter_comments() {
+    use uw_easy::ops::signature_params;
+    assert_eq!(
+        signature_params("(store_mum_regular_prisoners, <destination>, <party_id>),", "store_num_regular_prisoners"),
+        vec!["destination", "party_id"]
+    );
+    assert_eq!(
+        signature_params("(agent_get_time_elapsed_since_dead, <destination>, <agent_id>),", "agent_get_time_elapsed_since_removed"),
+        vec!["destination", "agent_id"]
+    );
+    assert_eq!(
+        signature_params("(create_list_box_overlay, <destination>),", "create_listbox_overlay"),
+        vec!["destination"]
+    );
+    assert_eq!(
+        signature_params("(player_get_team_no, <destination>, <player_id>),", "player_set_team_no"),
+        Vec::<String>::new()
+    );
+}
