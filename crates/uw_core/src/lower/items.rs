@@ -1352,7 +1352,13 @@ impl Ctx<'_> {
                 return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
             }
             if channels != ["trigger_result"] && channels != ["reg0"] {
-                let hint = if has("s0") || has("result_string") { "its answer is a text: write `-> text`" } else { "it takes no `-> kind`" };
+                let hint = if has("s0") || has("result_string") {
+                    "its answer is a text: write `-> text`"
+                } else if has("reg0") && channels.len() > 1 {
+                    "it expects more than one output register: write a plain body `{ … }` instead of `-> number`"
+                } else {
+                    "it takes no `-> kind`"
+                };
                 return Err(self.error(span, &format!("'{script}' answers through {shown}: {hint}")));
             }
             let call = Expr::Call(call);

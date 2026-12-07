@@ -371,13 +371,10 @@ fn a_text_answer_goes_to_s0_and_a_note_says_it_has_one() {
 }
 
 #[test]
-fn a_reg0_hook_gets_its_number_in_reg0_alone() {
-    let lowered = lower_ok(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 3\n}\n")]);
-    let ops = replaced(&lowered, "game_get_multiplayer_game_type_enum");
-    let n = names(ops);
-    assert!(!n.contains(&"set_trigger_result"), "{n:?}");
-    let last = ops.last().unwrap();
-    assert_eq!((last.name.as_str(), &last.args[0]), ("assign", &Arg::Reg(0)), "{n:?}");
+fn a_multi_register_hook_rejects_single_number_answer() {
+    // module_scripts.py:11523: Output: reg0:first type, reg1:type count (two registers, not one number)
+    let err = lower_err(&[("m", "override script.game_get_multiplayer_game_type_enum() -> number {\n  return 3\n}\n")]);
+    assert!(err.contains("reg0 + reg1"), "{err}");
 }
 
 // ROADMAP E11k: `override script.x when c { … }`, the new body when `c` holds, Native's own otherwise.
