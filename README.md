@@ -1,53 +1,31 @@
 <p align="center">
-  <img src="assets/uwlang-banner.png" alt="UWLANG, Universal Warband" width="100%">
-</p>
-
-<h3 align="center">A programming language for Mount &amp; Blade: Warband modding</h3>
-
-<p align="center">
-  Write readable code. Get the official Module System 1.171.
+  <img src="assets/readme/banner.jpg" alt="UWLANG: a programming language for Mount &amp; Blade: Warband mods" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows%20v0.1.0-3e7b4f?style=flat-square" alt="Download"></a>
-  <a href="docs/guide.md"><img src="https://img.shields.io/badge/docs-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
+  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows-3e7b4f?style=flat-square" alt="Download for Windows"></a>
+  <a href="docs/guide.md"><img src="https://img.shields.io/badge/read-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/discord-join-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
-  <img src="https://img.shields.io/badge/tests-1034%20passing-3e7b4f?style=flat-square" alt="1034 tests passing">
-  <img src="https://img.shields.io/badge/status-pre--release-a23b2a?style=flat-square" alt="Pre-release">
 </p>
 
-<p align="center">
-  <a href="#what-it-looks-like">What it looks like</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#where-we-are">Where we are</a> ·
-  <a href="#from-the-first-day-to-today">History</a> ·
-  <a href="#getting-started">Getting started</a> ·
-  <a href="#documentation">Documentation</a>
-</p>
+UWLANG (UW) is a programming language and compiler for Warband 1.174 mods. You write variables, functions, events and
+menus in `.uw` files; the compiler takes care of registers, slot numbers, fixed-point arithmetic and record numbering,
+and the official Module System 1.171 does the final build. The result is an ordinary Warband module.
 
-<br>
+The goal of v1: everything the Module System can do, without having to know the Module System.
 
-UWLANG is a compiler for Warband 1.174 mods. Source files end in `.uw` and read like an ordinary programming language.
-The compiler handles what the Module System leaves to the author: registers, slot numbers, fixed-point arithmetic,
-`try_begin` flags and record numbering. Its output is standard Module System source, built by the official kit.
-
-| | |
-|---|---|
-| **Goal of v1** | Everything the Module System can do, written in plain UW: every open-source Warband mod can be rewritten in UW alone |
-| **Scope** | Mods on top of Native and total conversions that define every table from scratch |
-| **Engine reach** | All 1,060 kit operations, every `game_*` hook and `ti_*` trigger, all 27 record tables |
-| **Showcase in progress** | A detailed trade-empire mod, written in UW, for the community |
+> **Pre-release.** Working mods can be built today, but the language is not finished. Keep backups of saves you care about.
 
 ## What it looks like
 
-A building that pays daily income, from the [`examples/alex`](examples/alex) test mod:
+A mill you can build in any village, paying every day (a shorter form of the one in [`examples/alex`](examples/alex)):
 
 ```uw
 var party.mill
 var mills = 0
 
-fn has_mill(v: party) {
-    return v.mill
+fn can_build(v: party) -> bool {
+    return v.mill == 0 and player.gold >= 300
 }
 
 fn build_mill(v: party) {
@@ -57,7 +35,7 @@ fn build_mill(v: party) {
 }
 
 extend menu.village {
-    option build_mill "Build a mill here (300 denars)" when player.gold >= 300 and has_mill(global.current_town) == 0 {
+    option build_mill "Build a mill here (300 denars)" when can_build(global.current_town) {
         build_mill(global.current_town)
     }
 }
@@ -70,20 +48,13 @@ every 1 day {
 }
 ```
 
-The language has no built-in notion of buildings or income. The mill is a field on a village, an option added to
-Native's village menu and a daily block, all written with general constructs.
+UW has no built-in buildings or income. The mill is a field on a village, an option in Native's village menu and a daily
+block: general pieces, put together by the modder.
 
-<p align="center">
-  <img src="assets/one-line.svg" alt="One line of UW becomes seven lines of Module System" width="100%">
-</p>
-
-### Changing Native by its name
-
-Any Native script can be replaced, turned off or wrapped, and any engine hook answered. Both examples below were
-tried in game ([`examples/probes`](examples/probes)):
+### Change Native by name
 
 ```uw
-// Soldiers cost 1 denar a week, heroes nothing: the engine asks this hook for every wage.
+// Soldiers cost 1 denar a week, heroes nothing.
 override script.game_get_troop_wage(troop, party) -> number {
     if troop.is_hero {
         return 0
@@ -91,54 +62,70 @@ override script.game_get_troop_wage(troop, party) -> number {
     return 1
 }
 
-// Native's encounter code still runs where native() stands.
+// Native's own code still runs where native() stands.
 override script.game_event_party_encounter(other) {
     display.message("an encounter starts")
     native()
 }
-
-// C on the map: block the engine's character screen and show our own.
-on game.character_screen_requested {
-    game.trigger_result = 1
-    sheet.start()
-}
 ```
 
-`on game.<hook>` reaches the kit's 49 hooks and six more that the 1.174 engine looks for by name although the kit
-never defines them; their names were found in the game's own log.
+Scripts, menus, dialog lines, triggers and records of all 27 tables can be changed this way. If the kit's version of
+something you replaced ever changes, the build stops and tells you.
 
-### More of the language
+### Code that takes time
 
 ```uw
-import std.math
+class Camp max 16 {
+    name: text
+    nights = 0
+}
 
-class Camp max 16 { nights = 0; name: text; home: pos }
-
-var party.nick: text max 256
-var log: list[32] of text
-
-fn rest_a_while(c: Camp) {
-    wait 2 seconds
-    c.nights = min(c.nights + 1, 7)
+fn rest(c: Camp) {
+    wait 8 hours
+    c.nights += 1
+    display.message("{c.name}: {c.nights} nights")
 }
 ```
 
-`import std.math` brings `min`, `max` and `clamp` from the standard library, itself written in UW. Engine names follow
-the file path (`features/systems/stamina.uw` builds `uw_systems_stamina_…`), and `uw rename module` moves a file
-without losing saved names.
+`start rest(camp)` runs it, and the game goes on while it waits.
 
-## How it works
+### What the compiler does for you
+
+<p align="center">
+  <img src="assets/one-line.svg" alt="One line of UW and the fourteen Module System operations it becomes" width="100%">
+</p>
+
+## Getting started
+
+**From source** (Rust and Warband 1.174 needed), for everything shown on this page:
+
+```sh
+git clone https://github.com/RobloxPro1453/uw-lang.git
+cd uw-lang
+cargo run -q -p uw_cli -- create my_mod
+cargo run -q -p uw_cli -- build my_mod
+```
+
+**Windows download**, no Rust needed: take the zip from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest),
+extract it and build an example. Version 0.1.0 is from 2 December and does not have `class`, `override` or `wait` yet.
+
+```powershell
+.\uw.exe build examples\company
+```
+
+The first build downloads the Module System from TaleWorlds and checks it. The mod is installed into Warband's
+`Modules` folder, beside Native, which is never modified.
 
 <p align="center">
   <img src="assets/readme/pipeline.svg" alt="How a mod is built: .uw files, uw build, Module System 1.171, Warband" width="100%">
 </p>
 
-| Principle | Meaning |
-|---|---|
-| A language, not a feature pack | The compiler contains no gameplay mechanics. Sprinting, stealth or trade are user code. |
-| Engine words come from the kit | Operations, hooks, tables and constants are read from the official Module System, never invented. |
-| No ceiling | When the easy layer is not enough, every engine operation and table is still reachable without leaving the language. |
-| Saved games stay safe | Slot numbers live in lock files that only grow; UW data never lands in Native's slot or register ranges. |
+## Principles
+
+- **A language, not a feature pack.** The compiler knows no gameplay. Sprinting, stealth and trade are code you write.
+- **Engine words come from the kit.** Operations, hooks, tables and constants are read from the Module System, never invented.
+- **No ceiling.** When the easy way is not enough, the engine's own operations are there, in the same language.
+- **Saved games matter.** Numbers a save depends on live in lock files that only grow.
 
 ## Where we are
 
@@ -147,9 +134,12 @@ without losing saved names.
   <img src="assets/readme/progress.svg" alt="Road to v1: about 22 percent of the whole v1 tested (24 claimed), about 53 percent of the usable core language tested (57 claimed)" width="100%">
 </p>
 
-The language design is frozen ([specification](docs/meclis/v2/DIL_V1.md)). The compiler in this repository already
-builds working mods; the roadmap moves it to the full v1 language stop by stop. The bar above is computed from the
-roadmap's check boxes, weighted by the size of each stop.
+The design of v1 is frozen and the compiler is catching up with it. Next: waiting for events, editor support, and new
+kingdoms and towns inside Native's ranges. A detailed trade-empire mod, written in UW, is planned as the showcase.
+
+<details>
+<summary><b>Stop by stop</b></summary>
+<br>
 
 | Stop | Subject | Steps done |
 |---|---|---|
@@ -164,17 +154,13 @@ roadmap's check boxes, weighted by the size of each stop.
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-| | |
-|---|---|
-| **Done** | Native memory safety; errors with `file:line:column` and suggestions; in-game condition tracing (`uw build --debug`); game log mapping (`uw log`); loops, tuples, aggregates; typed, default and named arguments, `inline fn`; conditional systems (`when c { … }`); library files (`lib/`); `class` with number, object, text, list and position fields; module names and `import std.math`; every engine hook; `override script.x`; a start with no character creation |
-| **Now** | Stop E: `override` reaches every kit table, triggers and repeated names included; `native.lock` covers what the mod replaces; `uw view` prints the names to override. Left: play tests and new kingdoms inside Native's ranges |
-| **Next** | `wait` for an event, editor support (`uw lsp`), more of the standard library, new kingdoms and towns inside Native's ranges |
-| **Tests** | 1034 passing (`cargo test --workspace`) |
-| **Test mod** | [Free Company of Calradia](examples/company/): 3,586 lines of UW in 11 files |
+1035 tests pass (`cargo test --workspace`). The largest test mod is [Free Company of Calradia](examples/company/).
 
-UWLANG is pre-release. Keep backups of saves you care about.
+</details>
 
-## From the first day to today
+<details>
+<summary><b>From the first day to today</b></summary>
+<br>
 
 | Date (2026) | Milestone | What it brought |
 |---|---|---|
@@ -192,59 +178,23 @@ UWLANG is pre-release. Keep backups of saves you care about.
 | 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; a lock on changed Native scripts; project documents reorganised, finished work archived |
 | 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example |
 
-Entries up to 25 November come from the [progress archive](docs/arsiv/progress-2026-11.md); the public commit history
-starts on 26 November. Details per change are in the [changelog](CHANGELOG.md) and the [progress log](docs/PROGRESS.md).
+Every change is in the [changelog](CHANGELOG.md).
 
-## Getting started
+</details>
 
-**Windows release.** Download `uw-v0.1.0-windows-x64.zip` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest),
-extract it, and start a new mod or build an example:
-
-```powershell
-.\uw.exe create my_mod
-cd my_mod
-..\uw.exe check
-..\uw.exe build
-```
-
-Or build the bundled showcase mod directly:
-
-```powershell
-.\uw.exe build examples\company
-```
-
-On first run `uw` downloads the official Module System 1.171 from TaleWorlds, verifies its checksum, compiles the mod and
-installs it into Warband's `Modules` folder.
-
-**From source.** Requires Rust and Warband 1.174.
-
-```sh
-git clone https://github.com/RobloxPro1453/uw-lang.git && cd uw-lang
-cargo run -q -p uw_cli -- build examples/alex --no-install
-```
-
-## Documentation
+## Read more
 
 | | |
 |---|---|
-| [Language guide](docs/guide.md) | The language as the current compiler accepts it |
-| [Specification v1](docs/meclis/v2/DIL_V1.md) | The frozen v1 design (Turkish) |
-| [Roadmap](docs/ROADMAP.md) | Open work from here to v1 (Turkish; finished items in `docs/arsiv/`) |
-| [Architecture](docs/ARCHITECTURE.md) | Crates, build pipeline, hooks and overrides, lock files |
-| [Development](docs/DEVELOPMENT.md) | Building, testing, adding a language feature, roadmap format |
-| [VS Code extension](editors/vscode) | Highlighting, diagnostics, completion |
+| [Language guide](docs/guide.md) | The language as the compiler accepts it today |
+| [Examples](examples/) | Mods to build, read and take apart |
+| [VS Code extension](editors/vscode) | Highlighting, errors, completion |
+| [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | How the compiler works, how to change and test it |
+| [v1 specification](docs/meclis/v2/DIL_V1.md) · [Roadmap](docs/ROADMAP.md) | The frozen design and the open work (Turkish) |
 
-## Contributing
-
-Issues and pull requests are welcome. Run `cargo build --workspace` and `cargo test --workspace` before submitting.
-The compiler gains only general language constructs; gameplay belongs in user code. Working documents are in Turkish
-and are listed in the [document map](docs/HARITA.md).
+Issues and pull requests are welcome. Run `cargo test --workspace` first, and keep gameplay out of the compiler.
 
 <br>
-
-<p align="center">
-  <img src="assets/uwlang-logo.png" alt="UWLANG" width="72">
-</p>
 
 <p align="center"><sub>
   <a href="LICENSE">PolyForm Noncommercial License 1.0.0</a>. Free for noncommercial use.<br>

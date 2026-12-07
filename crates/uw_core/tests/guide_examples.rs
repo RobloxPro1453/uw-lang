@@ -60,3 +60,18 @@ fn class_and_persistent_list_guide_examples_compile() {
         }
     }
 }
+
+/// Every `uw` example of the README compiles as it stands: it is the first code a visitor copies.
+#[test]
+fn readme_examples_compile() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let atlas = Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json")).expect("atlas_kit fixture");
+    let data = CoreData::builtin().expect("builtin CoreData");
+    let readme = std::fs::read_to_string(root.join("README.md")).expect("README.md").replace("\r\n", "\n");
+    let blocks: Vec<&str> = readme.split("```uw\n").skip(1).filter_map(|rest| rest.split("\n```").next()).collect();
+    assert!(blocks.len() >= 3, "the README shows the language: {} examples", blocks.len());
+    for src in blocks {
+        let file = uw_core::parse("readme", "features/readme.uw", src).unwrap_or_else(|e| panic!("parse: {e:?}\n---\n{src}"));
+        lower(&[file], &atlas, &data).unwrap_or_else(|e| panic!("lower: {e:?}\n---\n{src}"));
+    }
+}
