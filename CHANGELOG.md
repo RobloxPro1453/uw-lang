@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Offline Module System simulator (`crates/uw_sim`, ROADMAP B0.7):** zero-dependency VM executing 75+ Module System operations (arithmetic, `try_begin`/`else_try`/`try_for_*`, `neg|`/`this_or_next|`, `call_script`/`cf_*`, slots, strings with `{regN}`/`{sN}`, positions, fixed-point) with per-op unit tests (`crates/uw_sim/tests/ops.rs`) and end-to-end `.uw -> Lowered -> uw_sim` + LCG arithmetic property tests (`crates/uw_core/tests/sim_core.rs`).
 - **Fix (`-> number` answers):** a `-> number` function or engine-hook `override` must return a number on every path (bare `return` and fallthrough paths are build errors), so callers and hooks never read a stale `reg0`.
 
 ## [0.2.0] - 2026-12-07

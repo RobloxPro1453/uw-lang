@@ -11,6 +11,7 @@ members = [
     "crates/uw_kitrun",
     "crates/uw_decomp",
     "crates/uw_core",
+    "crates/uw_sim",
     "crates/uw_cli",
 ]
 

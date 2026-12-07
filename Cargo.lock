@@ -782,6 +782,7 @@ dependencies = [
  "serde_json",
  "toml",
  "uw_atlas",
+ "uw_sim",
 ]
 
 [[package]]
@@ -833,6 +834,10 @@ version = "0.2.0"
 dependencies = [
  "uw_diag",
 ]
+
+[[package]]
+name = "uw_sim"
+version = "0.2.0"
 
 [[package]]
 name = "uw_syntax"

@@ -1,0 +1,8 @@
+[package]
+name = "uw_sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Offline Module System operation simulator for UW compiler tests"
+
+[dependencies]
