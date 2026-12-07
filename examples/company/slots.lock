@@ -78,3 +78,16 @@ uwlist_world_wld_towns = 262
 uwlist_world_wld_towns_end = 294
 uwlist_world_wld_villages = 295
 uwlist_world_wld_villages_end = 359
+
+[modules]
+"features/battle.uw" = "battle"
+"features/camp.uw" = "camp"
+"features/contracts.uw" = "contracts"
+"features/core/company.uw" = "company"
+"features/economy.uw" = "economy"
+"features/hub.uw" = "hub"
+"features/hud.uw" = "hud"
+"features/story.uw" = "story"
+"features/training.uw" = "training"
+"features/world.uw" = "world"
+"main.uw" = "main"

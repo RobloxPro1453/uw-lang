@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A flow can run another flow:** `wait f(x)` goes on when `f` has ended, `let x = wait f()` takes its answer. A `let` in a block no longer writes over an outer name it hides across a `wait`, and a handle names one run: an old handle never sees or cancels a later run of the same flow.
+- **`override` reaches all 27 kit tables:** triggers by number (`trigger[n]`, `simple_trigger[n]`, `mission_template.<name>[n]`, `presentation.<name>[n]`), names the kit repeats (`item.tutorial_sword#2`), and `if c { … } else { native() }` in options, dialog lines and triggers. **Fix:** every `override dialog.<state>[n]` body failed in the build (two arguments were swapped).
+- **Engine hooks with two answers:** `override script.game_get_item_extra_text(..) -> (text, color)`, `-> (text, bool)` for notes, `-> (number, number)` for `reg0` + `reg1`. An empty `override script.x { }` warns and points to `when false`.
+- **`native.lock` also covers** replaced menu options, dialog lines and triggers. The build ends with a list of every Native entry the mod changes and whether it is locked (also in `report.txt`).
+- **`uw view dialog.<state>`, `menu.<name>`, `script.<name>`** print the names `override` takes.
+- **`uw create <name>` starts a mod in the UW language** (`main.uw` + `features/`). **Behaviour change:** the whole-Native export is now only `uw new <folder> --from native`. `uw check` and `uw build` always agree on what kind of project a folder is.
+- **304 of the kit's 306 readers have a word** (`item.weight`, `faction.color`, `entry_point.position(0)`), and all 45 overlay operations can be called (`ui.check_box()`, `ui.text_box()`, …; `trigger.text` reads a text box). **Fix:** bit operations on kit constants (`text.flag.center_justify | …`) gave 0. Probe mod: `examples/probes/ui_probe`.
+- **`uw build --debug`:** a class constructor with no free row, and a read or write on a freed instance, print a line in game.
+- **Example mod, Kalradya: Mürekkep Yolu** (`examples/merchant/`): a three-city trade route with real cargo, deadlines, reputation and a ledger.
 - **Fix (`wait 1 day`, `after 3 days`):** started right after a new game began, they ended up to 6 hours early (the engine's hour counter still reads 0 at 6 in the morning).
 - **Your own events:** declare with `event quest_done(q: number)`, raise with `emit quest_done(3)`, listen from any file with `on quests.quest_done(q) when q == 3 { … }`. An event that would raise itself forever is a build error.
 - **`wait` inside `if`, `for` and `while`, and `return` in a flow:** `for i in 0..3 { spawn(i); wait 2 seconds }` works as written. `break`, `continue` and `return` work around a `wait`; a `for` with a `wait` goes over a range or a list. A loop that turns without meeting a `wait` goes on in the next frame after 100 turns, so it cannot freeze the game.

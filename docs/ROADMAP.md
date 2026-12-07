@@ -494,7 +494,7 @@ M4 K6 (`class … max N`, `fn(self)`, kalıtım yok), K7 (alan `var troop.x`, y�
       Test: golden `error_while_item`, `time.rs` `every frame`.
 
 **C3 — `class`** · **C4 — Var olan tür: alan, yöntem, `player`**
-- [ ] **C3.2k Kalan (C3.2):** `--debug` günlük ve serbest örnek uyarısı kaldı.
+- [x] **C3.2k** (2026-12-07) `--debug`: dolu kurucu ve serbest örnek okuma/yazma oyunda satır basar. Test: `debug.rs`.
       Test: `uw_sim` iki kamp, dolu `max` → `none`, `free` sonrası yeniden kullanım; `lock_class_columns`.
 - [ ] **C3.3k Kalan (C3.3):** kit derlemesi testi; liste alanında yazılı indeksin derlemede sınır denetimi (bugün oyunda korumalı).
 - [ ] **C4.1 `var troop.x` ve ilk-parametre yöntemi.** Alan: `var troop.loyalty = 50` slotu `[base].troop` sonrası (A0.1 `slot_bases.toml`), `highest_slot` (M:1225) veriden; yöntem: ilk parametresi `troop` olan `fn` = `talker.is_lord()` (`check.rs` UFCS çözümü); kit işlemi ile aynı ad = hata (K7). Test: golden `ufcs_*`, `error_method_clash`, `native_ranges.rs` (A0.4).
@@ -590,14 +590,15 @@ U12 kapalı liste testi). Deney **s68+/pos64+** (U8) A0/B'de yapılmış olmalı
   Test: `examples/*` kit derlemesi, dokunulmayan çıktılar `native.baseline.json` ile bayt-aynı; iki derleme bayt aynı (U14).
 - [x] **E8.2** (2026-12-06) `uw_cli/src/native_guard.rs`: override/sarılan kit betiklerinin parmak izi `native.lock`'a kilitlenir, kit değişirse derleme hiçbir şey kurmadan durur; `uw build --relock <tablo>.<id>` / `--relock all`. Test: `native_guard.rs` + `uw_cli/tests/native_lock.rs`.
 - [x] **E8k** (2026-12-06) `native.lock` betik + bütün-kayıt override'ı (ref_tag'li her tablo; tekrar eden ad `ad#n`) + açılış bloğu değişen menüleri kilitler. Kilitlenmeyen: menü metni, seçenek düzenlemesi, `native()` sarması, diyalog satırları.
-- [ ] **E8k Kalan:** seçenek/diyalog kilidi; kayıp lock + önceki derleme = hata (oyunda/E-3 sınavıyla doğrulanacak).
-- [ ] **E9** `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
+- [x] **E8k.2** (2026-12-07) Seçenek, diyalog satırı ve tetik kilidi; kayıp lock + önceki derleme = hata (gerçek kitle: `native_lock_build.rs`). Oyunda denenmedi.
+- [x] **E9** (2026-12-07) `uw_cli/src/build.rs` (etki raporu `build.rs:243` genişler) K13 raporu + `uw view` diyalog anahtarları (`dialog.<durum>[n]` yanında). Test: rapor altın; `uw_cli/tests/view_dialog.rs`.
 - [ ] **E10** **`game_*` dönüşü (eski H2):** `hooks.toml`'daki 49 başlığın her biri için olay + `override script.game_X -> T`; K11 yer tutucu betikleri
   (`base: empty` kitle derleme); W2 uyarısı; Deney 5 (kanal) satırı CHECKUP'a. Test: her kanca için golden (`game_get_troop_wage` demet/kanal çeşitlerinden
   birer); `uw_sim`: iki `on` dinleyici + bir `override` birlikte; kit derlemesi `base: empty` ile 49 betik var.
 - [x] **E11.1** (2026-12-06) `override menu.<ad> ("metin")? {…}`, `override menu.<ad>.<seçenek> ("metin")? (when k)? {…}` (`when false` gizler), `override dialog.<durum>[n] …` (Native satırları 0'dan), `override <tür>.<ad> { alanlar }`; adlar atlastan doğrulanır ("did you mean"). Oyunda: menü probu CHECKUP'ta; diyalog oyunda denenmedi. Test: `crates/uw_core/tests/overrides.rs`.
 - [x] **E11k.1** (2026-12-06) `override script.x when c { … }` (koşul tutarsa yeni gövde, tutmazsa Native; `-> T` ile de), `override menu.x when c {…}`; `when`+`native()` birlikte hata, `cf_` betikleri hata.
-- [ ] **E11k Kalan:** seçenek/diyalogda koşula göre Native-ya-da-yeni biçimi, `ad#n` override, `ad#n`, tetik ezme (basit tetik, görev şablonu tetiği), `uw_cli/tests/override_tables.rs` kapsam testi (27 tablo, tablo başına bir ezme + bir `when false`), diyalog oyun denemesi.
+- [x] **E11k.2** (2026-12-07) Seçenek/diyalog/tetikte `if c { … } else { native() }`, `ad#n`, tetik ezme, 27/27 tablo kapsam testi (`override_tables.rs`, gerçek kit).
+- [ ] **E11k Kalan:** diyalog ve tetik ezmenin oyun denemesi.
 - [ ] **E12** **Krallık araştırması (eski E4)** + `const` aralık kümeleri: `kit-meta/records` ve `module_constants.py` taraması → `kingdoms_begin..end`, `centers_begin..end` ve `game_start`
   (`module_scripts.py`) kurulumunu `docs/bilgi/krallik-araligi.md` belgesine; aralığa üye ekleme yolu üç aday arasında `uw_kitrun` + oyun deneyiyle seçilir
   (a: `_end` kaydırma, b: sarma ile yeni gizli liste, c: yalnız sona ekleyip `kingdoms` kümesini ardışık yapma). Sonuç yazılıp kod: `before <kit_end>` yerleştirme + `x in kingdoms`
@@ -671,7 +672,10 @@ dinleyici/override yüzeyi) bitti; A0 K2 (`pos63`) kapısı bitti (konum yazmaç
 - [ ] **D1k Kalan:** E-M1-07 (`cancel NAME` / `after … as` eski biçim hatası) — `after` akış şekeri (D4k) gelip `examples/company` göç edince.
 - [ ] **D2k Kalan:** E-M1-02 (motora değer döndüren kancada `wait`), E-M1-04 + W-M1-01 (başlatma yeri bağlam analizi), E-M1-05 (`wait f()` döngüsü), E-M1-08; hata konumlarında sütun (`dosya:satır:sütun`).
 - [x] **D3k.1** `if`/`for`/`while` içinde `wait`; akışta `break`/`continue`/`return` (2026-12-07): `lower/flow_plan.rs` gövdeyi durum grafiğine böler, saklanan yereller canlılıkla bulunur; `tests/flow_run.rs` üretilen işlemleri çalıştırır. Oyunda çalıştı: sahnede döngü içinde `wait 2 seconds` (sahibi, 2026-12-07); durdurma ve kaydet-yükle de çalıştı; `wait 1 day` yeni oyunda 6 saat erken bitiyordu, düzeltildi, oyunda doğrulanacak (CHECKUP D).
-- [ ] **D3k Kalan:** motor nesnelerinde (`for a in agent`) `wait`, `wait f()` (satır içi açılım + dönüş değeri), `max N > 1` (`uwstore` örnek satırı), görev-bağlı bayrağı + `$uw_in_mission` ile görev bitince iptal, durum parmak izi, tutamaçta kuşak/örnek bitleri (`((kuşak*256)+k)*256+fid`; şimdi tutamaç = `fid`, bayat tutamaç yeni koşuyu "running" görür).
+- [x] **D3k.2** `wait f(x)`: beklenen akışın adımları çağıranın içine açılır (2026-12-07). Test: `flow_run.rs`, golden `flow_wait_call`.
+- [x] **D3k.3** `let x = wait f()`: akış değer verir (2026-12-07).
+- [x] **D3k.4** Tutamaçta kuşak (`kuşak*65536+fid`): bayat tutamaç yeni koşuyu görmez; `wait` boyunca gölgelenen adlar kendi yerinde (2026-12-07). Üçü de oyunda denenmedi.
+- [ ] **D3k Kalan:** motor nesnelerinde (`for a in agent`) `wait`, `max N > 1` (`uwstore` örnek satırı), görev-bağlı bayrağı + `$uw_in_mission` ile görev bitince iptal, durum parmak izi.
 - [ ] **D4k Kalan:** `after D {}` akış şekeri + ifade olarak `flow` değeri, kuşak sınaması (D6 ile), `$uw_in_mission`, raporda akış başına satır (saat, durum sayısı, maliyet).
 - [x] **D5.1** `event`/`emit`/`on` (2026-12-07): `lower/events.rs`, E-M1-08 çağrı grafiğinden. Oyunda denenmedi.
 - [ ] **D5k Kalan:** `wait olay(..) when`, `on x(..) max N`, dinleyici sırası: DIL_V1 import sırası der, `core_build.rs` dosyaları yola göre sıralıyor.

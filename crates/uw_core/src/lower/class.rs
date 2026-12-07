@@ -304,8 +304,9 @@ impl Ctx<'_> {
         self.emit("assign", vec![dest.clone(), Arg::Int(empty)], span)?;
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
-        self.emit("store_add", vec![slot.clone(), object, Arg::Int(base)], span)?;
-        self.emit("troop_get_slot", vec![dest.clone(), holder, slot], span)?;
+        self.emit("store_add", vec![slot.clone(), object.clone(), Arg::Int(base)], span)?;
+        self.emit("troop_get_slot", vec![dest.clone(), holder.clone(), slot], span)?;
+        self.debug_free(class, index, &object, &holder, "read", span)?;
         self.debug_none(class, index, "read as 0", span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(dest)
@@ -392,7 +393,8 @@ impl Ctx<'_> {
         let target = self.temp();
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
-        self.emit("store_add", vec![slot.clone(), object, Arg::Int(info.fields[index].base)], span)?;
+        self.emit("store_add", vec![slot.clone(), object.clone(), Arg::Int(info.fields[index].base)], span)?;
+        self.debug_free(class, index, &object, &holder, "written", span)?;
         if op != AssignOp::Set {
             self.emit("troop_get_slot", vec![target.clone(), holder.clone(), slot.clone()], span)?;
         }
@@ -412,6 +414,26 @@ impl Ctx<'_> {
         self.emit("else_try", Vec::new(), span)?;
         let text = format!("@[uw {place}:{}] {class}.{field} on none: {what}", span.line);
         self.emit("display_message", vec![Arg::Text(text)], span)
+    }
+
+    /// `uw build --debug` (C3.2): a field of a row that is free (`c.free()` was called, or never taken) says so in
+    /// game; the access still goes through (a free row keeps its values).
+    fn debug_free(&mut self, class: &str, index: usize, object: &Arg, holder: &Arg, what: &str, span: Span) -> Result<(), Error> {
+        if !self.debug {
+            return Ok(());
+        }
+        let alive = self.classes[class].alive;
+        let place = if self.path.is_empty() { self.file.clone() } else { self.path.clone() };
+        let field = self.classes[class].fields[index].name.clone();
+        let at = self.temp();
+        let taken = self.temp();
+        self.emit("store_add", vec![at.clone(), object.clone(), Arg::Int(alive)], span)?;
+        self.emit("troop_get_slot", vec![taken.clone(), holder.clone(), at], span)?;
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("eq", vec![taken, Arg::Int(0)], span)?;
+        let text = format!("@[uw {place}:{}] {class}.{field} {what} on a free instance (freed, or never taken)", span.line);
+        self.emit("display_message", vec![Arg::Text(text)], span)?;
+        self.emit("try_end", Vec::new(), span)
     }
 
     /// `Camp(place = …, nights = 2)`: the first free row, its fields set (written ones, else their start value,
@@ -495,6 +517,14 @@ impl Ctx<'_> {
             self.emit("try_end", Vec::new(), span)?;
         }
         self.emit("try_end", Vec::new(), span)?;
+        if self.debug {
+            let place = if self.path.is_empty() { self.file.clone() } else { self.path.clone() };
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("eq", vec![dest.clone(), Arg::Int(-1)], span)?;
+            let text = format!("@[uw {place}:{}] {class}(...): no free row (max {}), gives none", span.line, info.max);
+            self.emit("display_message", vec![Arg::Text(text)], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+        }
         Ok(dest)
     }
 

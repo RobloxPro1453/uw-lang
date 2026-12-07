@@ -110,8 +110,25 @@ fn debug_class_field_on_none() {
     let debug = lower(&[("camp", src)], true);
     let script = |l: &Lowered| l.scripts.iter().find(|(name, _)| name == "uw_camp_f").map(|(_, ops)| ops.clone()).expect("f is built");
     assert!(messages(&script(&plain)).is_empty());
-    let shown = messages(&script(&debug));
+    let shown: Vec<String> = messages(&script(&debug)).into_iter().filter(|m| m.contains("on none")).collect();
     assert_eq!(shown.len(), 2, "{shown:?}");
     assert!(shown[0].contains("Camp.nights on none: read as 0") && shown[0].contains(":6]"), "{shown:?}");
     assert!(shown[1].contains("Camp.nights on none: not written"), "{shown:?}");
+}
+
+const CLASS: &str = "class Camp max 2 {\n  nights = 0\n}\nvar v = 0\nfn f() {\n  let k = Camp()\n  k.nights = 3\n  v = k.nights\n}\n";
+
+fn all_messages(lowered: &Lowered) -> Vec<String> {
+    lowered.scripts.iter().flat_map(|(_, ops)| messages(ops)).collect()
+}
+
+/// C3.2: with `--debug` a constructor that finds no free row, and a field of a free instance, say so in game.
+#[test]
+fn debug_class_full_constructor_and_free_instance_say_so() {
+    let on = all_messages(&lower(&[("c", CLASS)], true));
+    assert!(on.iter().any(|m| m.contains("no free row (max 2), gives none")), "{on:?}");
+    assert!(on.iter().any(|m| m.contains("Camp.nights written on a free instance")), "{on:?}");
+    assert!(on.iter().any(|m| m.contains("Camp.nights read on a free instance")), "{on:?}");
+    let off = all_messages(&lower(&[("c", CLASS)], false));
+    assert!(off.is_empty(), "no debug, no messages: {off:?}");
 }
