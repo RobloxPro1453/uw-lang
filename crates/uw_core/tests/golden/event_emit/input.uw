@@ -1,0 +1,28 @@
+//== feature quests
+var points = 0
+
+event quest_done(q: number, giver: troop)
+
+on quest_done(q, giver) when q == 3 {
+    points += 1
+}
+
+fn finish(q: number) {
+    emit quest_done(q, troop.player)
+    wait 2 seconds
+    emit quest_done(q + 1, troop.player)
+}
+
+on key.pressed(q) {
+    start finish(3)
+}
+
+//== feature rewards
+var troop.favours
+
+on quests.quest_done(q, giver: troop) when giver == troop.player {
+    if q > 3 {
+        return
+    }
+    giver.favours += q
+}

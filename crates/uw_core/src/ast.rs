@@ -58,7 +58,17 @@ pub enum Item {
     Event { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, span: Span },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
     /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
-    On { event: Path, bound: Option<Ident>, bound_kind: Option<Ident>, when: Option<Expr>, body: Block, span: Span },
+    /// `more` are the names after the first: an event of the modder's own may give several values
+    /// (`on quest_done(q, giver)`).
+    On {
+        event: Path,
+        bound: Option<Ident>,
+        bound_kind: Option<Ident>,
+        more: Vec<(Ident, Option<Ident>)>,
+        when: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
     /// `while in <context> { … }`
     WhileIn { context: Path, body: Block, span: Span },
     /// `while <cond> { … } otherwise { … }`

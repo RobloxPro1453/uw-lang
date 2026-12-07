@@ -317,9 +317,7 @@ impl Ctx<'_> {
                          `start` that function here",
                     ));
                 }
-                Stmt::Emit { span, .. } => {
-                    return Err(self.error(*span, "`emit` (an event of your own) is not built yet (D5 in the roadmap)"));
-                }
+                Stmt::Emit { call, .. } => self.emit_stmt(call)?,
                 Stmt::Cancel { name, span } => {
                     let global = format!("$uw_{}_after_{}", self.here(), name.text);
                     self.emit("assign", vec![Arg::Global(global), Arg::Int(0)], *span)?;
@@ -538,6 +536,10 @@ impl Ctx<'_> {
         }
         if let Some((script, arity, _)) = self.user_fn(&parts) {
             return self.emit_user_call(&parts, &script, arity, call);
+        }
+        if self.event_key(&parts).is_some() {
+            let shown = parts.join(".");
+            return Err(self.error(call.span, &format!("`{shown}` is an event, not a function: write `emit {shown}(…)`")));
         }
         if let Some(script) = self.kit_script(&parts) {
             return self.emit_kit_script(&script, call);

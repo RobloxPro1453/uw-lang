@@ -138,6 +138,8 @@ fn top_names(file: &File) -> Vec<(&'static str, &str, u32)> {
     for item in &file.items {
         let (table, ident) = match item {
             Item::Fn { name, inline, .. } => (if *inline { "inline" } else { "script" }, name),
+            // an event is a script too (lower/events.rs)
+            Item::Event { name, .. } => ("script", name),
             Item::Var(decl) => (if decl.kind.is_some() { "field" } else { "global" }, &decl.name),
             Item::Const { name, .. } => ("const", name),
             Item::Menu { name, .. } => ("menu", name),

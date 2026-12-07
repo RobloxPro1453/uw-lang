@@ -1,0 +1,382 @@
+//! Events of the modder's own (DIL_V1 §10, ROADMAP D5): `event quest_done(q: number)`, raised with `emit
+//! quest_done(3)`, heard with `on quest_done(q) when q == 3 { … }`.
+//!
+//! An event `e` of module `M` becomes `script_uw_M_e`, which takes the event's values like a `fn` takes its
+//! parameters and calls its listeners one after the other, in the order of the files and then of the lines. `emit`
+//! is a call of that script. Every listener is a script of its own (`script_uwon_M_e_<n>`; the prefix keeps it apart
+//! from every written name) with its `when` and body inside one `try_begin … try_end`: a condition that fails in a
+//! script's outermost block fails the caller's block too, so without it one listener would stop the next one and the
+//! code that raised the event.
+//!
+//! The listeners run inside the `emit`, so an event raised again from its own listener would never end: the call
+//! graph is checked once everything is built (E-M1-08).
+
+use std::collections::VecDeque;
+
+use super::declare::engine_params;
+use super::*;
+
+/// A declared event and who hears it.
+#[derive(Debug, Clone)]
+pub(super) struct EventInfo {
+    params: Vec<Ident>,
+    kinds: Vec<Option<Ident>>,
+    /// Where it is declared: its file as shown and its line.
+    path: String,
+    line: u32,
+    /// The listener scripts in the order they run, each with the feature it is written in.
+    listeners: Vec<(String, String)>,
+}
+
+/// `on` names an event of the engine: these forms are the engine's even when a file of the mod is called `game`.
+pub(super) fn is_engine_event(event: &Path) -> bool {
+    let parts: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
+    matches!(
+        parts.as_slice(),
+        ["mission", _] | ["game", _] | ["key", "pressed" | "released"] | ["menu", _, "enter"] | ["scene_prop", _, _]
+    )
+}
+
+/// The first name written twice in a list of values.
+fn repeated(names: &[Ident]) -> Option<&Ident> {
+    names.iter().enumerate().find(|(index, name)| names[..*index].iter().any(|n| n.text == name.text)).map(|(_, name)| name)
+}
+
+impl Ctx<'_> {
+    /// Registers every `event`, after the functions (an event and a function of one file share the name's script).
+    pub(super) fn declare_events(&mut self, files: &[File], errors: &mut Vec<Error>) {
+        for file in files {
+            self.enter(file);
+            for item in &file.items {
+                let Item::Event { name, params, param_kinds, span } = item else { continue };
+                if let Err(error) = self.declare_event(name, params, param_kinds, *span) {
+                    errors.push(error);
+                }
+            }
+        }
+    }
+
+    fn declare_event(&mut self, name: &Ident, params: &[Ident], kinds: &[Option<Ident>], span: Span) -> Result<(), Error> {
+        let key = (self.feature.clone(), name.text.clone());
+        if let Some(old) = self.events.get(&key) {
+            let message = format!("event '{}' is declared twice (the first one is on line {})", name.text, old.line);
+            return Err(self.error(name.span, &message));
+        }
+        if self.fns.contains_key(&key) {
+            return Err(self.error(
+                name.span,
+                &format!("'{}' is already a function of this file: give the event another name", name.text),
+            ));
+        }
+        // known even when a value below has an error, so its `emit`s and listeners give no second one
+        self.events.insert(
+            key.clone(),
+            EventInfo {
+                params: params.to_vec(),
+                kinds: kinds.to_vec(),
+                path: self.path.clone(),
+                line: span.line,
+                listeners: Vec::new(),
+            },
+        );
+        // an `emit` is checked and lowered like a call of a function with these parameters
+        self.fn_params.insert(key, FnParams::new(params, kinds, &vec![None; params.len()]));
+        if let Some(twice) = repeated(params) {
+            return Err(self.error(twice.span, &format!("event '{}' has two values called '{}'", name.text, twice.text)));
+        }
+        for kind in kinds.iter().flatten() {
+            if kind.text == "text" {
+                return Err(self.error(
+                    kind.span,
+                    "an event cannot carry a text: texts travel in shared string registers, and the first listener \
+                     may overwrite them before the next one reads\n  \
+                     keep the text in a `var` (`var line: text`) that the listeners read, or pass a number and pick \
+                     the text in the listener",
+                ));
+            }
+            if let Some(message) = self.param_type_problem(&kind.text) {
+                return Err(self.error(kind.span, &message));
+            }
+        }
+        let count = engine_params(params, kinds);
+        if count > 15 {
+            return Err(self.error(
+                span,
+                &format!(
+                    "event '{}' has {count} values (a list counts 3, a pos 4); the engine allows at most 15",
+                    name.text
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The (feature, name) of the event `parts` names (`quest_done`, `mill.quest_done`), if it names one.
+    pub(super) fn event_key(&self, parts: &[String]) -> Option<(String, String)> {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return None,
+        };
+        self.events.contains_key(&key).then_some(key)
+    }
+
+    fn event_script(&self, key: &(String, String)) -> String {
+        format!("uw_{}_{}", self.pre(&key.0), key.1)
+    }
+
+    /// The event whose script this is, as `feature.name`.
+    pub(super) fn event_of_script(&self, script: &str) -> Option<String> {
+        self.events.keys().find(|key| self.event_script(key) == script).map(|(feature, name)| format!("{feature}.{name}"))
+    }
+
+    /// An event as the file being read writes it: its own by name, another file's with the file in front.
+    fn event_shown(&self, (feature, name): &(String, String), from: &str) -> String {
+        if feature == from { name.clone() } else { format!("{feature}.{name}") }
+    }
+
+    /// "there is no event …" with the closest one, for `emit` and `on`.
+    fn unknown_event(&self, path: &Path, word: &str) -> Error {
+        let wanted = dotted(path);
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let last = parts.last().cloned().unwrap_or_default();
+        if self.user_fn(&parts).is_some() {
+            return self.error(path.span, &format!("`{wanted}` is a function, not an event: `{word}` takes an event (`event {last}(…)`)"));
+        }
+        let near = self
+            .events
+            .keys()
+            .map(|key| (edit_distance(&last, &key.1), key))
+            .filter(|(distance, key)| *distance <= (key.1.len().max(last.len()) / 3).max(1))
+            .min_by_key(|(distance, _)| *distance)
+            .map(|(_, key)| self.event_shown(key, &self.feature));
+        let hint = match near {
+            Some(near) => format!("did you mean `{word} {near}`?"),
+            None if word == "on" => format!(
+                "declare your own with `event {last}(…)`; the engine's are `on game.…`, `on mission.…`, \
+                 `on key.pressed(…)`, `on key.released(…)`, `on menu.<name>.enter` and `on scene_prop.<name>.…`"
+            ),
+            None => format!("declare it at the top of a file with `event {last}(…)`"),
+        };
+        self.error(path.span, &format!("there is no event `{wanted}`\n  {hint}"))
+    }
+
+    /// `emit quest_done(3)`: every listener runs now, before the next statement.
+    pub(super) fn emit_stmt(&mut self, call: &Call) -> Result<(), Error> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        let Some(key) = self.event_key(&parts) else { return Err(self.unknown_event(&call.callee, "emit")) };
+        let params = &self.events[&key].params;
+        let arity = params.len();
+        if call.args.len() != arity {
+            let names: Vec<&str> = params.iter().map(|param| param.text.as_str()).collect();
+            let takes = if arity == 0 { "no values".to_owned() } else { format!("{arity} value(s) ({})", names.join(", ")) };
+            return Err(self.error(
+                call.span,
+                &format!("event '{}' takes {takes}, but this `emit` gives {}", parts.join("."), call.args.len()),
+            ));
+        }
+        let script = format!("script_{}", self.event_script(&key));
+        self.emit_user_call(&parts, &script, arity, call)
+    }
+
+    /// `on quest_done(q, giver) when … { … }`: one listener script. The names take the event's values in order, with
+    /// the types written in the `event`; a listener that needs none of them writes no parentheses.
+    pub(super) fn listener_item(
+        &mut self,
+        event: &Path,
+        bound: &[(Ident, Option<Ident>)],
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let parts: Vec<String> = event.parts.iter().map(|part| part.text.clone()).collect();
+        let Some(key) = self.event_key(&parts) else { return Err(self.unknown_event(event, "on")) };
+        let info = self.events[&key].clone();
+        let shown = parts.join(".");
+        let written: Vec<&str> = info.params.iter().map(|param| param.text.as_str()).collect();
+        if !bound.is_empty() && bound.len() != info.params.len() {
+            let write = if written.is_empty() { format!("on {shown}") } else { format!("on {shown}({})", written.join(", ")) };
+            return Err(self.error(
+                event.span,
+                &format!("event '{shown}' gives {} value(s), but {} name(s) are written here: write `{write}`", written.len(), bound.len()),
+            ));
+        }
+        for ((name, kind), declared) in bound.iter().zip(&info.kinds) {
+            let Some(kind) = kind else { continue };
+            let declared = declared.as_ref().map_or("number", |declared| declared.text.as_str());
+            if kind.text != declared {
+                return Err(self.error(
+                    kind.span,
+                    &format!(
+                        "'{}' is a {declared} here: the type of an event's value is the one in its `event` line ({}:{}); \
+                         leave it out or change it there",
+                        name.text, info.path, info.line
+                    ),
+                ));
+            }
+        }
+        let names: Vec<Ident> = bound.iter().map(|(name, _)| name.clone()).collect();
+        if let Some(twice) = repeated(&names) {
+            return Err(self.error(twice.span, &format!("'{}' is written twice in this listener", twice.text)));
+        }
+        let script = format!("uwon_{}_{}_{}", self.pre(&key.0), key.1, info.listeners.len() + 1);
+        let what = format!("on {shown}");
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        self.cur_fn_reg = None;
+        self.cur_line = span.line;
+        let result = (|| {
+            self.take_params(&names, &info.kinds)?;
+            self.emit("try_begin", Vec::new(), span)?;
+            if let Some(when) = when {
+                self.debug_when(when, &what, false)?;
+                self.when_cond(when, &what)?;
+            }
+            self.stmts(body)?;
+            self.emit("try_end", Vec::new(), Span::default())
+        })();
+        self.drop_unread_values();
+        self.close_script(script.clone(), span.line, result)?;
+        let feature = self.feature.clone();
+        if let Some(info) = self.events.get_mut(&key) {
+            info.listeners.push((script, feature));
+        }
+        Ok(())
+    }
+
+    /// A listener names all the event's values, also the ones it has no use for: the reads of those are left out (the
+    /// kit warns about a local nobody reads).
+    fn drop_unread_values(&mut self) {
+        let (Some(ops), Some(lines)) = (self.blocks.last_mut(), self.block_lines.last_mut()) else { return };
+        let unread: Vec<usize> = (0..ops.len())
+            .filter(|&at| {
+                ops[at].name == "store_script_param"
+                    && !ops.iter().enumerate().any(|(other, op)| other != at && op.args.contains(&ops[at].args[0]))
+            })
+            .collect();
+        for at in unread.into_iter().rev() {
+            ops.remove(at);
+            lines.remove(at);
+        }
+    }
+
+    /// The script of every event, once all its listeners are known: the values it was given go to each of them. An
+    /// event nobody hears is an empty script, so raising it is valid.
+    pub(super) fn build_events(&mut self) -> Vec<Error> {
+        let mut errors = Vec::new();
+        for (key, info) in self.events.clone() {
+            self.feature = key.0.clone();
+            self.file = key.0.clone();
+            self.path = info.path.clone();
+            let at = Span { line: info.line, ..Span::default() };
+            let count = if info.listeners.is_empty() { 0 } else { engine_params(&info.params, &info.kinds) };
+            let values: Vec<Arg> = (1..=count).map(|n| Arg::Local(format!(":_uw_value{n}"))).collect();
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            self.cur_fn_reg = None;
+            let result = (|| {
+                for (index, value) in values.iter().enumerate() {
+                    self.emit("store_script_param", vec![value.clone(), Arg::Int(index as i64 + 1)], at)?;
+                }
+                for (listener, _) in &info.listeners {
+                    let mut args = vec![Arg::Name(format!("script_{listener}"))];
+                    args.extend(values.iter().cloned());
+                    self.emit("call_script", args, at)?;
+                }
+                Ok(())
+            })();
+            if let Err(error) = self.close_script(self.event_script(&key), info.line, result) {
+                errors.push(error);
+            }
+        }
+        errors
+    }
+
+    /// E-M1-08: an event raised again while its own listeners run, directly or through functions and other events.
+    /// A flow started on the way ends the search: a copy that already runs is not started again (`max`), and what
+    /// follows its `wait` runs after the listeners are done.
+    pub(super) fn check_event_cycles(&self) -> Vec<Error> {
+        let flows: BTreeSet<String> = self.flows.keys().map(|(f, name)| format!("uw_{}_{name}", self.pre(f))).collect();
+        let bodies: BTreeMap<&str, &[Op]> = self.scripts.iter().map(|(name, ops)| (name.as_str(), ops.as_slice())).collect();
+        let callee = |op: &'_ Op| match op.args.first() {
+            Some(Arg::Name(target)) if op.name == "call_script" => {
+                let script = target.trim_start_matches("script_");
+                Some(script.strip_prefix("cf_").filter(|plain| bodies.contains_key(plain)).unwrap_or(script).to_owned())
+            }
+            _ => None,
+        };
+        let mut errors = Vec::new();
+        let mut told: BTreeSet<String> = BTreeSet::new();
+        for key in self.events.keys() {
+            let start = self.event_script(key);
+            if told.contains(&start) {
+                continue; // part of a circle already reported
+            }
+            // the shortest way back: script → the one that calls it
+            let mut from: BTreeMap<String, String> = BTreeMap::new();
+            let mut todo = VecDeque::from([start.clone()]);
+            while let Some(script) = todo.pop_front() {
+                for next in bodies.get(script.as_str()).copied().unwrap_or_default().iter().filter_map(callee) {
+                    if !flows.contains(&next) && !from.contains_key(&next) {
+                        from.insert(next.clone(), script.clone());
+                        todo.push_back(next);
+                    }
+                }
+            }
+            let Some(last) = from.get(&start).cloned() else { continue };
+            let mut way = vec![last.clone()];
+            while way.last() != Some(&start) {
+                way.push(from[way.last().expect("not empty")].clone());
+            }
+            way.reverse();
+            told.extend(way.iter().cloned());
+            let (file, line) = self.emit_place(&last, &start);
+            let shown = self.event_shown(key, &file);
+            let message = if way.len() == 2 {
+                format!("`emit {shown}` inside a listener of `{shown}` would call itself forever")
+            } else {
+                let steps: Vec<String> = way
+                    .iter()
+                    .chain([&start])
+                    .filter(|script| !script.starts_with("uwon_"))
+                    .map(|script| self.event_of_script(script).unwrap_or_else(|| self.fn_name(script)))
+                    .collect();
+                format!(
+                    "`emit {shown}` here runs inside a listener of `{shown}`, so it would call itself forever ({})",
+                    steps.join(" -> ")
+                )
+            };
+            errors.push(Error {
+                file,
+                line,
+                message: format!(
+                    "{message}\n  the listeners run at the `emit`: raise it later (`after 1 second {{ … }}`, or a flow that \
+                     waits first), or use another event for the second step"
+                ),
+                ..Default::default()
+            });
+        }
+        errors
+    }
+
+    /// The file and line where `script` (a function or a listener) calls `target`.
+    fn emit_place(&self, script: &str, target: &str) -> (String, u32) {
+        let file = self
+            .events
+            .values()
+            .flat_map(|info| &info.listeners)
+            .find(|(listener, _)| listener == script)
+            .map(|(_, feature)| feature.clone())
+            .or_else(|| self.fns.keys().find(|(f, name)| format!("uw_{}_{name}", self.pre(f)) == script).map(|(f, _)| f.clone()))
+            .unwrap_or_default();
+        let wanted = Arg::Name(format!("script_{target}"));
+        let line = self
+            .scripts
+            .iter()
+            .find(|(name, _)| name == script)
+            .and_then(|(_, ops)| ops.iter().position(|op| op.name == "call_script" && op.args.first() == Some(&wanted)))
+            .and_then(|index| self.script_origins.iter().find(|origin| origin.script == script)?.ops.get(index))
+            .map_or(0, |(_, line)| *line);
+        (file, line)
+    }
+}

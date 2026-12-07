@@ -125,21 +125,7 @@ impl Ctx<'_> {
                         }
                         self.fn_params.insert(
                             (file.feature.clone(), name.text.clone()),
-                            FnParams {
-                                names: params.iter().map(|p| p.text.clone()).collect(),
-                                defaults: param_defaults.clone(),
-                                lists: param_kinds
-                                    .iter()
-                                    .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
-                                    .collect(),
-                                positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
-                                texts: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "text")).collect(),
-                                kinds: param_kinds.iter().map(|k| k.as_ref().map(|k| k.text.clone())).collect(),
-                                scalars: param_kinds
-                                    .iter()
-                                    .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| matches!(k.as_str(), "number" | "bool")))
-                                    .collect(),
-                            },
+                            FnParams::new(params, param_kinds, param_defaults),
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {
                             Ok(Some(kinds)) => {
@@ -153,12 +139,7 @@ impl Ctx<'_> {
                                 span: (at.end > at.start).then_some((at.start, at.end)),
                             }),
                         }
-                        // a list parameter takes three engine parameters (holder, first slot, size), a pos four;
-                        // a text parameter none (it arrives in its string register, B2.1)
-                        let engine_params = params.len()
-                            - param_kinds.iter().flatten().filter(|k| k.text == "text").count()
-                            + 2 * param_kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count()
-                            + 3 * param_kinds.iter().flatten().filter(|k| k.text == "pos").count();
+                        let engine_params = engine_params(params, param_kinds);
                         if engine_params > 15 && !*inline {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -258,6 +239,7 @@ impl Ctx<'_> {
                 }
             }
         }
+        self.declare_events(files, errors);
         // Pre-collect scalar object field identities so list-bound checks recognize scalars declared
         // after a list without altering slot allocation order.
         for file in files {
@@ -462,5 +444,34 @@ impl Ctx<'_> {
             }
         }
         None
+    }
+}
+
+/// How many engine parameters a signature takes: a list takes three (holder, first slot, size), a pos four; a text
+/// none (it arrives in its string register, B2.1).
+pub(super) fn engine_params(params: &[Ident], kinds: &[Option<Ident>]) -> usize {
+    params.len() - kinds.iter().flatten().filter(|k| k.text == "text").count()
+        + 2 * kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count()
+        + 3 * kinds.iter().flatten().filter(|k| k.text == "pos").count()
+}
+
+impl FnParams {
+    /// What a call needs to know of a written signature (a `fn`'s or an `event`'s).
+    pub(super) fn new(params: &[Ident], param_kinds: &[Option<Ident>], param_defaults: &[Option<Expr>]) -> FnParams {
+        FnParams {
+            names: params.iter().map(|p| p.text.clone()).collect(),
+            defaults: param_defaults.to_vec(),
+            lists: param_kinds
+                .iter()
+                .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
+                .collect(),
+            positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
+            texts: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "text")).collect(),
+            kinds: param_kinds.iter().map(|k| k.as_ref().map(|k| k.text.clone())).collect(),
+            scalars: param_kinds
+                .iter()
+                .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| matches!(k.as_str(), "number" | "bool")))
+                .collect(),
+        }
     }
 }
