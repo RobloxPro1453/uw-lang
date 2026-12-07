@@ -400,3 +400,40 @@ fn a_flow_gives_no_value_and_its_jumps_end_their_block() {
     let message = lower_err(&[("a", "var n = 0\nfn f() {\n  for i in 0..3 {\n    wait 1 second\n    break\n    n = 1\n  }\n}\n")]);
     assert!(message.contains("`break` must end its block"), "{message}");
 }
+
+#[test]
+fn a_shadowing_name_keeps_its_own_value() {
+    // the inner `n` is kept over the wait, the outer one is read after the block
+    let mut m = machine("fn f() {\n  let n = 1\n  if seen == 0 {\n    let n = n + 1\n    wait 1 second\n    note(n)\n    let n = n + 1\n    wait 1 second\n    note(n)\n  }\n  note(n)\n}\n");
+    assert_eq!(m.seen(2), [2, 231]);
+    // a parameter, a loop variable and a `let` of the loop's own name
+    let source = "var seen = 0\nfn go() {\n  start f(7)\n}\nfn f(i: number) {\n  for i in 1..3 {\n    wait 1 second\n    seen = seen * 10 + i\n    let i = 5\n    wait 1 second\n    seen = seen * 10 + i\n  }\n  seen = seen * 10 + i\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(4), [1, 15, 152, 15257]);
+}
+
+#[test]
+fn shadowing_in_tuples_folds_and_plain_loops() {
+    let pair = "fn pair() -> (number, number) {\n  return (4, 5)\n}\n";
+    let flow = "fn f() {\n  let a = 1\n  let b = 2\n  if seen == 0 {\n    let (a, b) = pair()\n    wait 1 second\n    note(a)\n    note(b)\n  }\n  note(a)\n  note(b)\n}\n";
+    let mut m = machine(&format!("{pair}{flow}"));
+    assert_eq!(m.seen(1), [4512]);
+    // a fold's variable and a loop that does not wait
+    let mut m = machine("fn f() {\n  let n = 1\n  wait 1 second\n  note(sum n for n in 1..4)\n  for n in 7..9 {\n    note(n)\n  }\n  note(n)\n}\n");
+    assert_eq!(m.seen(1), [6781]);
+}
+
+#[test]
+fn a_shadowing_name_is_shown_as_written() {
+    let message = lower_err(&[("a", "var c = 0\nfn f() {\n  let n = 1\n  if c == 0 {\n    let n = \"Hello {n}\"\n    wait 1 second\n    display.message(n)\n  }\n  c = n\n}\n")]);
+    assert!(message.contains("`n` is text and lives past this `wait`"), "{message}");
+}
+
+#[test]
+fn a_name_that_shadows_nothing_keeps_its_global() {
+    let m = Machine::new("var c = 0\nfn f(n: number) {\n  let m = n\n  wait 1 second\n  let n = 2\n  wait 1 second\n  if c == 0 {\n    let k = m + n\n    wait 1 second\n    c = k\n  }\n}\n");
+    let written = format!("{:?}", m.scripts);
+    assert!(["l_n", "l_m", "l_k"].iter().all(|kept| written.contains(&format!("$uw_m_f__{kept}\""))), "{written}");
+    assert!(!written.contains("shadow"), "{written}");
+}

@@ -164,10 +164,15 @@ impl Ctx<'_> {
 
     /// The body of a flow's start script (the parameters are already taken) and its step script.
     pub(super) fn flow_body(&mut self, name: &Ident, body: &Block) -> Result<(), Error> {
+        self.flow_scripts(name, body).map_err(|error| Error { message: flow_names::written(&error.message), ..error })
+    }
+
+    fn flow_scripts(&mut self, name: &Ident, body: &Block) -> Result<(), Error> {
         let feature = self.feature.clone();
         let info = self.flows[&(feature.clone(), name.text.clone())].clone();
         let params: Vec<String> = self.locals.last().map(|scope| scope.keys().cloned().collect()).unwrap_or_default();
-        let plan = Planner::new(self).plan(params, body)?;
+        let body = flow_names::unshadowed(self, &params, body);
+        let plan = Planner::new(self).plan(params, &body)?;
         let state = self.flow_global(&feature, &name.text, "state");
         let span = name.span;
         let step = format!("uw_{}_{}__step", self.pre(&feature), name.text);
