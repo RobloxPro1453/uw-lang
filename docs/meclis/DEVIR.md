@@ -4,7 +4,7 @@ Eski DEVIR blokları (temizlik planı, E durağı açılışı, oyundan kanıtla
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in açık maddeleri.
 
 ## Durum
-- Tam test 971 geçti, 0 hata (2026-12-07).
+- Tam test 972 geçti, 0 hata (2026-12-07).
 - **İki ajan yan yana (sahibi, 2026-12-07):** Gemini ana klasörde `gemini/buyuk-tur` dalında G1–G5 yapıyor (G1 override'ın 8 bulgusu, G2 modcunun takıldıkları, G3 E durağı kalanları, G4 `uw lsp` + tree-sitter + Zed/VS Code, G5 yalnız B3.3k, C4.1–C4.3, C2.3, B2.3k, B2.4k, C5.1–C5.3); raporu `_yerel/GEMINI_RAPOR.md`. Claude `master`'da, ayrı worktree'de (`.claude/worktrees/claude-tur`). Ana klasörde dal değiştirme, G1–G4'e girme.
 - **Fork (github.com/cany38/uw-lang, dal `fix/coderabbit-2nd-wave`):** iki commit yazarının adıyla alındı (`cherry-pick -x`): 8 major + `project_events_t123` artık Python 2.7 istemiyor.
 - **D3k.1 bitti:** `wait` `if`/`for`/`while` içinde, akışta `break`/`continue`/`return` (`lower/flow_plan.rs`, `tests/flow_run.rs` üretilen işlemleri çalıştıran küçük makine). `list[N] of number` kabul ediliyor.
@@ -20,6 +20,9 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md` → gerekirse ROADMAP'in aç
 - GitHub release sayfası açılmadı (`gh` kurulu değil).
 
 ## Sıradaki
+0. **Birleşmeyi bekleyen (sahibi: kota az, şimdi birleştirme):** dal `worktree-agent-ac7ef0a62a3af72ca` (4 commit: gölgelenen adlar `wait` boyunca, `wait f(x)`, `let x = wait f()`, tutamaçta kuşak). Kodu okundu, engel yok; kendi dalında 971 test geçti. 5 dosyada çakışır, çözüm: `items.rs` master'ın `take_params`/`close_script` bölünmesi kalır, `fn_item` içinde `flow_body(name)` ve dalın `flow` bayrağı alınır; `flow_run.rs` iki tarafın işlemleri (`val_mod` + tek `val_max`, `store_time_of_day`); `flows.rs` `event` bildirimi artık geçerli, yalnız `wait olay` hatası sınanır; altın dosya UW_BLESS; `variables.lock` iki satır da kalır (önce `__l_from`). Kılavuz + CHANGELOG satırı eklenecek.
+   - O dala kadar master'da bilinen hata: akışta iç blokta aynı adla `let`, `wait`'ten sonra dıştakini ezer.
+   - CodeRabbit D5 (`event`) ve bu dal için koşmadı: Gemini birleşmesinden sonra tek seferde. Verim kaydı da o turda.
 1. **Gemini'nin dalını denetle ve birleştir** (Gemini bitince). G1 iki kez çözüldü: master'da fork'un çözümü (`split_appends`, `locks_native`), Gemini'de `EditChange::Conditional`. `lower/items.rs`'te çakışacak: G3 onun üstüne kurulduğu için denetimden geçerse Gemini'ninki kalır; fork'tan Gemini'de eksik olan test ve düzeltmeler korunur.
 2. D kalanları (Claude): `wait f()`, `max N`, görev bitince iptal, D5 `event`/`emit` (ROADMAP D).
 3. `examples/merchant/` (ana klasörde, commit'siz; kaynağı belirsiz, dün akşam yazılmış): derle, denetle, sağlamsa ekle.
