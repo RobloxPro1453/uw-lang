@@ -502,7 +502,9 @@ pub fn lower_with(
         return Err(told);
     }
     ctx.add_cf_scripts();
+    let flows = ctx.mission_clock_flows();
     let mut lowered = ctx.finish();
+    flow::warn_map_starts(&mut lowered, &flows);
     let used = drop_unused_std(&mut lowered, &std_scripts);
     let failed: Vec<Error> = std_errors.into_iter().filter(|(name, _)| used.contains(name)).map(|(_, error)| error).collect();
     if !failed.is_empty() {

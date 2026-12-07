@@ -1,0 +1,32 @@
+OK
+
+== script_append game_start
+  assign $uw_native_edit_wrap_mode, 0
+
+== script_append game_event_party_encounter
+  try_begin
+    assign $uw_native_edit_wrap_mode, 2000
+  try_end
+  try_begin
+    assign $uw_native_edit_wrap_mode, 3000
+  try_end
+
+== script uw_native_edit_wrap_override__game_get_troop_wage
+  store_script_param :t, 1
+  store_script_param :p, 2
+  assign reg0, 1000
+
+== override scripts game_get_troop_wage
+  store_script_param :t, 1
+  store_script_param :p, 2
+  call_script script_uw_native_edit_wrap_override__game_get_troop_wage, :t, :p
+  assign :_uw0, reg0
+  store_div :_uw1, :_uw0, 1000
+  set_trigger_result :_uw1
+  assign reg0, :_uw1
+
+== override scripts game_event_simulate_battle
+  (none)
+
+== script_origins
+  uw_native_edit_wrap_override__game_get_troop_wage features/native_edit_wrap.uw:4 [store_script_param:4 store_script_param:4 assign:5]

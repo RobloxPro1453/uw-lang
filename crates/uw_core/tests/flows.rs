@@ -128,3 +128,28 @@ fn a_flow_handle_starts_as_none() {
     let start = &lowered.script_appends.iter().find(|(name, _)| name == "game_start").expect("game_start").1;
     assert!(start.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global("$uw_a_h".into()), Arg::Int(-1)]));
 }
+
+/// E-M1-02: a hook's answer is wanted at once.
+#[test]
+fn wait_in_an_answer_to_the_engine_is_an_error() {
+    let message = lower_err(&[("a", "override script.game_get_troop_wage(t, p) -> number {\n  wait 1 hour\n  return 1\n}\n")]);
+    assert!(message.contains("gives its answer to the engine at once"), "{message}");
+}
+
+/// E-M1-04: seconds do not pass on the map.
+#[test]
+fn a_flow_that_waits_seconds_and_only_starts_on_the_map_warns() {
+    let flow = "var n = 0\nfn job() {\n  wait 5 seconds\n  n = 1\n}\nfn go() {\n  start job()\n}\n";
+    let warned = |rest: &str| {
+        let lowered = lower_ok(&[("a", &format!("{flow}{rest}"))]);
+        let found: Vec<_> = lowered.warnings.iter().filter(|w| w.message.contains("only started on the map")).collect();
+        assert!(found.iter().all(|w| w.line == 3 && w.span.is_some()), "{found:?}");
+        found.len()
+    };
+    assert_eq!(warned("every 2 hours {\n  go()\n}\n"), 1, "through a function");
+    assert_eq!(warned("every 2 hours {\n  start job()\n}\n"), 1);
+    assert_eq!(warned("every 2 seconds {\n  go()\n}\n"), 0, "in a mission");
+    assert_eq!(warned("every 2 hours {\n  go()\n}\nevery 2 seconds {\n  go()\n}\n"), 0, "both");
+    assert_eq!(warned("every 2 hours {\n  go()\n  screen.mission()\n}\n"), 0, "the block opens the scene itself");
+    assert_eq!(warned(""), 0, "never started");
+}

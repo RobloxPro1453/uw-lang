@@ -25,7 +25,7 @@
 use super::flow_plan::{Code, Frame, Item, Name, Plan, Planner, Term};
 use super::tuple::TUPLE_KIND;
 use super::*;
-use crate::ast::Wait;
+use crate::ast::{TimeUnit, Wait};
 
 /// The script that calls every flow's step script.
 pub const FLOW_STEP: &str = "uw_flow_step";
@@ -101,6 +101,109 @@ pub(super) fn waited_value(stmt: &Stmt) -> Option<&Call> {
     }
 }
 
+/// The first `wait 5 seconds` (or minutes) of a flow: a wait on the mission clock.
+fn mission_wait(body: &[Stmt]) -> Option<Span> {
+    body.iter().find_map(|stmt| match stmt {
+        Stmt::Wait { what: Wait::Time(Expr::Duration { unit: TimeUnit::Second | TimeUnit::Minute, .. }), span } => Some(*span),
+        Stmt::If { then, otherwise, .. } => mission_wait(then).or_else(|| otherwise.as_ref().and_then(|o| mission_wait(o))),
+        Stmt::For { body, .. } | Stmt::While { body, .. } => mission_wait(body),
+        _ => None,
+    })
+}
+
+/// A flow that waits on the mission clock: its script, its shown name, its file and the `wait`.
+pub(super) struct MissionFlow {
+    script: String,
+    name: String,
+    file: String,
+    at: Span,
+}
+
+/// E-M1-04: a flow that waits seconds but is started only on the map (a menu, an `every` on game time), where mission
+/// time stands still. A warning and not an error: a menu may start a flow and then open the scene it plays in, so a
+/// start whose code also opens a mission is left alone.
+pub(super) fn warn_map_starts(lowered: &mut Lowered, flows: &[MissionFlow]) {
+    if flows.is_empty() {
+        return;
+    }
+    let bodies: BTreeMap<&str, &[Op]> = lowered.scripts.iter().map(|(name, ops)| (name.as_str(), ops.as_slice())).collect();
+    // every script a block reaches, and whether one of them (or the block) opens a mission
+    let reach = |root: &[Op]| -> (BTreeSet<String>, bool) {
+        let (mut seen, mut opens, mut todo) = (BTreeSet::new(), false, vec![root]);
+        while let Some(ops) = todo.pop() {
+            for op in ops {
+                opens |= op.name == "change_screen_mission";
+                if let (true, Some(Arg::Name(target))) = (op.name == "call_script", op.args.first()) {
+                    let script = target.trim_start_matches("script_");
+                    if seen.insert(script.to_owned()) {
+                        todo.push(bodies.get(script).copied().unwrap_or_default());
+                    }
+                }
+            }
+        }
+        (seen, opens)
+    };
+    let options = lowered.menus.iter().flat_map(|menu| &menu.options).chain(lowered.menu_options.iter().map(|(_, option)| option));
+    let map: Vec<&[Op]> = (lowered.menus.iter().map(|menu| menu.enter.as_slice()))
+        .chain(options.map(|option| option.consequence.as_slice()))
+        .chain(lowered.menu_appends.iter().map(|(_, ops)| ops.as_slice()))
+        .chain(lowered.simple_triggers.iter().map(|trigger| trigger.body.as_slice()))
+        .collect();
+    let (mut on_map, mut fine) = (BTreeSet::new(), BTreeSet::new());
+    for root in map {
+        // the flows' own stepper runs on the map and in missions
+        let (seen, opens) = reach(root);
+        if opens || seen.contains(FLOW_STEP) { fine.extend(seen) } else { on_map.extend(seen) }
+    }
+    // called by something that may run in a mission (a script of the mod's own is looked at through its callers)
+    let elsewhere_calls = |script: &str| -> bool {
+        let wanted = Arg::Name(format!("script_{script}"));
+        let calls = |ops: &[Op]| ops.iter().any(|op| op.name == "call_script" && op.args.first() == Some(&wanted));
+        lowered.mission_triggers.iter().any(|t| calls(&t.body) || calls(&t.conditions))
+            || lowered.script_appends.iter().chain(&lowered.script_prepends).any(|(_, ops)| calls(ops))
+            || lowered.overrides.iter().any(|(_, _, ops)| ops.as_ref().is_some_and(|ops| calls(ops)))
+            || lowered.native_edits.iter().any(|edit| match &edit.change {
+                crate::EditChange::Ops { ops, .. } => calls(ops),
+                crate::EditChange::Conditional { body, .. } => calls(body),
+                _ => false,
+            })
+            || lowered.dialog_lines.iter().any(|line| calls(&line.consequence))
+            || lowered.scene_prop_triggers.iter().any(|(_, _, ops)| calls(ops))
+            || lowered.presentations.iter().any(|p| calls(&p.on_load) || calls(&p.on_run) || p.others.iter().any(|(_, ops)| calls(ops)))
+            || lowered.scripts.iter().any(|(name, ops)| !name.starts_with("uw") && calls(ops)) // a hook the engine calls
+    };
+    let mut warnings = Vec::new();
+    for flow in flows.iter().filter(|flow| on_map.contains(&flow.script) && !fine.contains(&flow.script)) {
+        // the flow itself and every function on the way to it
+        let mut todo = vec![flow.script.clone()];
+        let mut way = BTreeSet::new();
+        let mut elsewhere = false;
+        while let Some(script) = todo.pop() {
+            if !way.insert(script.clone()) {
+                continue;
+            }
+            elsewhere |= elsewhere_calls(&script);
+            let wanted = Arg::Name(format!("script_{script}"));
+            let from = lowered.scripts.iter().filter(|(_, ops)| ops.iter().any(|op| op.name == "call_script" && op.args.first() == Some(&wanted)));
+            todo.extend(from.map(|(name, _)| name.clone()));
+        }
+        if !elsewhere {
+            warnings.push(Error {
+                file: flow.file.clone(),
+                line: flow.at.line,
+                message: format!(
+                    "`{}` waits on mission time (seconds, minutes) but is only started on the map, where that time stands \
+                     still: it goes on when the player enters a scene\n\
+                     help: on the map wait in `hours`, `days` or `weeks`",
+                    flow.name
+                ),
+                span: Some((flow.at.start, flow.at.end)),
+            });
+        }
+    }
+    lowered.warnings.extend(warnings);
+}
+
 /// The flow being lowered.
 struct FlowRun {
     feature: String,
@@ -123,6 +226,15 @@ fn frame_prefix(frame: usize) -> String {
 }
 
 impl Ctx<'_> {
+    /// The flows with a wait on the mission clock, for [`warn_map_starts`].
+    pub(super) fn mission_clock_flows(&self) -> Vec<MissionFlow> {
+        let waits = |(key, info): (&(String, String), &FlowInfo)| {
+            let script = format!("uw_{}_{}", self.pre(&key.0), key.1);
+            mission_wait(&info.def.body).map(|at| MissionFlow { script, name: key.1.clone(), file: key.0.clone(), at })
+        };
+        self.flows.iter().filter_map(waits).collect()
+    }
+
     /// The flow a call names (`f`, `mill.f`), if it is one.
     pub(super) fn flow_of(&self, parts: &[String]) -> Option<(String, String, FlowInfo)> {
         let key = match parts {
@@ -144,6 +256,9 @@ impl Ctx<'_> {
             return Ok(());
         }
         let Some((_, name, _)) = self.flow_of(parts) else { return Ok(()) };
+        if name.starts_with("override__") {
+            return Ok(()); // the hook's own call of its answer: its `wait` is already an error (E-M1-02)
+        }
         let shown = parts.join(".");
         Err(self.error(
             span,

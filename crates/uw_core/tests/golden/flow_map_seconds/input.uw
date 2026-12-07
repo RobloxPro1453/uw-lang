@@ -1,0 +1,11 @@
+var n = 0
+fn job() {
+  wait 5 seconds
+  n = 1
+}
+fn go() {
+  start job()
+}
+every 2 hours {
+  go()
+}

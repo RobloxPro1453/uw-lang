@@ -1,0 +1,16 @@
+// E3: the forms of a Native edit on a script. A body that answers the engine owns its script; two `native()` wraps of
+// one script both run, in file order
+var mode = 0
+override script.game_get_troop_wage(t, p) -> number {
+    return 1
+}
+override script.game_event_party_encounter {
+    mode = 1
+    native()
+    mode = 2
+}
+override script.game_event_party_encounter {
+    native()
+    mode = 3
+}
+override script.game_event_simulate_battle when false

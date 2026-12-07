@@ -1,0 +1,3 @@
+ERRORS
+second:1: script 'game_event_party_encounter' is already overridden in first (line 2): one override owns a script; a `native()` wrap can be added to it
+second:3: script 'game_event_simulate_battle' is already overridden in first (line 4): one override owns a script; a `native()` wrap can be added to it

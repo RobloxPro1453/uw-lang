@@ -97,12 +97,12 @@ alex kayıtları kırılır → sahibine sade açıklama, yalnız bayrakla.
   `spawn_scene_prop` ile doğurmuyor (`module_mission_templates.py:8607-8669` yalnız bayrak). Ya ağaç gövdesi (`bo_tree_a01`)
   silah çarpışması almıyor (mikro: başka gövde), ya doğurulan nesnede init/can motorca kurulmuyor (motor sınırı ya da makro).
   Sınava tanı eklendi: "Tree ready/Tree hit" mesajları + Numpad 8 kitin kendi kuklası `dummy_a` (`module_scene_props.py:799`).
-- [x] **K-RENK** (2026-11-29 düzeldi, oyunda doğrulandı 2026-11-29 5. tur: ekran renkleri doğru: alex ekran arka planları `1972756`/`921878`; test `screens.rs` `a_colour_reaches_the_kit_setter_as_written`) `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936`
+- [x] **K-RENK** (2026-11-29 düzeldi, oyunda doğrulandı 2026-11-29 5. tur: ekran renkleri doğru: alex ekran arka planları `1972756`/`921878`; test `screens.rs` `a_colour_reaches_the_kit_setter_as_written`) `#RRGGBB` renk değeri bir kit setter'ından geçince 1000'e bölünüyor. Yer: `crates/uw_core/src/lower/mod.rs:936` Test: `tests/screens.rs`.
   (`Expr::Color` motor birimiyle `Arg::Int(rgb)` döner) + `place_set` (`:1060-1061` → `unit_value(Some("int"))`, `:3808-3816` böler).
   Genel kural: değer kendi ölçeğini taşır (`Scaled::Engine`/`Lang`, `value_path_lang` `:3115`); motor birimindeki değer (renk, kayıt
   kimliği, kit sabiti) birim dönüşümünden geçmez. Altın test: ekranda `x.color = #E8D9A0` → `15260064`. Etkisi: alex'in bütün ekran
   renkleri (CHECKUP 8, 9, 11).
-- [x] **K-SİMGE** (2026-11-29 düzeldi, oyunda doğrulandı 2026-11-29 5. tur: partiye şehir simgesi kondu; `Property.set_unit`, tarama: aynı kalıpta 5 kelime — `party.icon`, `team.faction`, `troop.faction`, `agent.attached_scene_prop`, `team.leader` — hepsi `kit_vocab.rs` testinde) okuyucu+yazıcı birleşen kit özelliğinde yazıcının kimlik birimi okuyucunun `int`'i ile eziliyor: `party.icon`
+- [x] **K-SİMGE** (2026-11-29 düzeldi, oyunda doğrulandı 2026-11-29 5. tur: partiye şehir simgesi kondu; `Property.set_unit`, tarama: aynı kalıpta 5 kelime — `party.icon`, `team.faction`, `troop.faction`, `agent.attached_scene_prop`, `team.leader` — hepsi `kit_vocab.rs` testinde) okuyucu+yazıcı birleşen kit özelliğinde yazıcının kimlik birimi okuyucunun `int`'i ile eziliyor: `party.icon` Test: `tests/kit_vocab.rs`.
   (`party_get_icon` `destination` → `int`; `party_set_icon` `map_icon_id` → kimlik) → `map_icon.town` 1000'e bölünüyor. Yer:
   `crates/uw_core/src/lower/kit.rs:444-457` (`merge`: `prop.unit` tek alan, ilk gelen kazanır) + `:371-374`. Genel kural: okuma ve
   yazma birimi ayrı tutulur ya da yazma birimi yazıcının parametresinden alınır (`destination` tip bilgisi taşımaz). Aynı kalıptaki
@@ -114,7 +114,7 @@ alex kayıtları kırılır → sahibine sade açıklama, yalnız bayrakla.
 - [x] **B0.1 Çekirdek altın test iskelesi.** `crates/uw_core/tests/golden.rs` (yeni) + `crates/uw_core/tests/golden/<vaka>/{input.uw, expected.ops, expected.lock}`; `UW_BLESS=1` ile yazılır; `Lowered` metin dökümü
       (`ops` + üretilen `.lock` üçlüsü). İlk ~40 vaka: `tests/*.rs` içindeki gömülü `.uw` dizgelerinden ve `examples/alex/features/*.uw` her dosyadan biri. Test: `cargo test -p uw_core --test golden`; "iki derleme bayt aynı" (U14) her vakada.
 - [x] **B0.2 Kit özdeşliği ağı.** `crates/uw_cli/tests/kit_identity.rs`: `alex`, `praven_start`, `steve`, `sahibindenemesi`, `menu_demo` kit derlemesinin (`module_*.py` + üç `.lock`) özeti `UW_BLESS` ile kayda alınır; bölme/yeniden yazma bunu kırarsa kırmızı.
-- [x] **B0.3 `lower/mod.rs` bölünmesi (davranış değişmez).** Mevcut `lower/{kit,time,ui}.rs` yanına `expr.rs`, `cond.rs`, `stmt.rs`, `items.rs`, `records.rs`, `menus.rs`, `talk.rs`; sınırlar mevcut gruplar (öğeler ~1447-2092,
+- [x] **B0.3 `lower/mod.rs` bölünmesi (davranış değişmez).** Mevcut `lower/{kit,time,ui}.rs` yanına `expr.rs`, `cond.rs`, `stmt.rs`, `items.rs`, `records.rs`, `menus.rs`, `talk.rs`; sınırlar mevcut gruplar (öğeler ~1447-2092, Test: B0.1 golden ağı.
       deyim ~2395-2680, ifade ~2990-3420, koşul ~3418-3625; ilk iş `grep` ile yenilenir). Tek `impl Lowerer` çoklu dosyada; yalnız `mod`/`use` satırı + taşıma, mantık dokunulmaz. Taşıma başına B0.1+B0.2 yeşil. Hedef: `mod.rs` ≤ 1200 satır.
 
 ## B — Değerler tamam: ölçekli sayı, bool, metin, liste, konum, demet, fonksiyon, döngü denetimi

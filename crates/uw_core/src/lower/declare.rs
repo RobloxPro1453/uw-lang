@@ -424,6 +424,16 @@ impl Ctx<'_> {
             body: body.clone(),
         };
         self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid, def: Rc::new(def) });
+        // E-M1-02: an answer to the engine is wanted now, not after a `wait`
+        if let (Some(hook), Some(at)) = (name.text.strip_prefix("override__"), waits) {
+            return error(
+                at,
+                format!(
+                    "`wait` is not possible here: `{hook}` gives its answer to the engine at once\n\
+                     help: keep the value in a `var` that a flow changes, and `return` that variable here"
+                ),
+            );
+        }
         if fid == flow::FLOWS_MAX + 1 {
             return error(name.span, format!("a mod has at most {} functions that `wait`; '{}' is one more", flow::FLOWS_MAX, name.text));
         }

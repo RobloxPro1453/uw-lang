@@ -239,7 +239,8 @@ pub struct Lowered {
     /// Every block the dispatchers run, for the cost report.
     pub schedule: Vec<Scheduled>,
     pub presentations: Vec<Presentation>,
-    /// Native entries replaced or disabled in place, as (table, id, new ops or None to empty it).
+    /// Native scripts whose whole body is replaced (`override script.x`), as (`scripts`, id, new ops or None to empty
+    /// it); every other Native entry is changed through `native_edits`.
     pub overrides: Vec<(String, String, Option<Vec<Op>>)>,
     /// Native menus, menu options, dialog lines and records changed by `override` (ROADMAP E11), in source order:
     /// each a field of one entry set, replaced or wrapped. The same few edits serve every table.

@@ -1,0 +1,103 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_map_seconds_n, 0
+
+== script uw_flow_map_seconds_job__step
+  assign :_uw_flow_state, $uw_flow_map_seconds_job__state
+  try_begin
+    eq :_uw_flow_state, 1
+    ge $uw_clock_ms, $uw_flow_map_seconds_job__due
+    assign $uw_flow_map_seconds_job__state, -1
+    assign $uw_flow_map_seconds_n, 1000
+  try_end
+  try_begin
+    lt $uw_flow_map_seconds_job__state, 0
+    assign $uw_flow_map_seconds_job__state, 0
+  try_end
+
+== script uw_flow_map_seconds_job
+  try_begin
+    eq $uw_flow_map_seconds_job__state, 0
+    assign $uw_flow_map_seconds_job__state, -2
+    val_add $uw_flow_map_seconds_job__gen, 1
+    val_mod $uw_flow_map_seconds_job__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_map_seconds_job__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      try_begin
+        eq $uw_flow_map_seconds_job__state, -2
+        assign $uw_flow_map_seconds_job__state, 1
+        store_add $uw_flow_map_seconds_job__due, $uw_clock_ms, 5000
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_map_seconds_job__state, 0
+      assign $uw_flow_map_seconds_job__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_map_seconds_go
+  call_script script_uw_flow_map_seconds_job
+
+== script uw_flow_step
+  call_script script_uw_flow_map_seconds_job__step
+
+== script uw_game_clock
+  store_current_hours :uw_now
+  try_begin
+    eq $uw_flow_map_seconds_every0, 0
+    store_add $uw_flow_map_seconds_every0, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_flow_map_seconds_every0
+    store_add $uw_flow_map_seconds_every0, :uw_now, 2
+    call_script script_uw_flow_map_seconds_go
+  try_end
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== simple_trigger 1 (every 1)
+  call_script script_uw_game_clock
+
+== scheduled flow_map_seconds:9 Game every 2 hours
+  kind Every { period: 2 } phase 0 ops 9
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 2
+
+== script_origins
+  uw_flow_map_seconds_job features/flow_map_seconds.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 try_begin:3 eq:3 assign:3 store_add:3 try_end:3 try_end:2 try_begin:2 lt:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_flow_map_seconds_go features/flow_map_seconds.uw:6 [call_script:7]
+
+== warnings
+  flow_map_seconds:3: `job` waits on mission time (seconds, minutes) but is only started on the map, where that time stands still: it goes on when the player enters a scene
+help: on the map wait in `hours`, `days` or `weeks`
