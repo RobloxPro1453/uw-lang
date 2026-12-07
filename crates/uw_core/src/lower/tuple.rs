@@ -499,7 +499,7 @@ impl Ctx<'_> {
             self.declare_local(name, &reg, kind);
             return Ok(());
         }
-        let local = format!(":{}{name}", self.local_prefix);
+        let local = self.new_native(name, self.locals.len().saturating_sub(1));
         self.emit("assign", vec![Arg::Local(local.clone()), holder], span)?;
         self.declare_local(name, &local, kind);
         Ok(())

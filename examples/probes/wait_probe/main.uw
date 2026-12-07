@@ -7,12 +7,12 @@ var stop = 0
 fn countdown() {
   stop = 0
   for i in 1..4 {
+    display.message("UW wait: {i} of 3")
+    wait 2 seconds
     if stop == 1 {
       display.message("UW wait: stopped")
       return
     }
-    display.message("UW wait: {i} of 3")
-    wait 2 seconds
   }
   display.message("UW wait: done; the next line comes after a day on the map")
   wait 1 day

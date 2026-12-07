@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **`wait` inside `if`, `for` and `while`, and `return` in a flow:** `for i in 0..3 { spawn(i); wait 2 seconds }` works as written. `break`, `continue` and `return` work around a `wait`; a `for` with a `wait` goes over a range or a list. A loop that turns without meeting a `wait` goes on in the next frame after 100 turns, so it cannot freeze the game.
+- **Fix (names in blocks):** a `let`, `for` variable or `let (a, b)` inside a block no longer writes over an outer name it hides: `let n = 1; if c { let n = 2 }` leaves the outer `n` at 1.
 - **`list[5] of number`** is accepted (the same as `list[5]`), also for class fields and parameters.
 - **Fix (`override` `when`):** the condition is checked for side effects like every other `when`, and `reg0` is saved around it so neither the new body nor Native's body sees the condition's value. A `when` split on `game_start` no longer pulls `on game.start` code into the Native branch.
 - **Fix (`-> text` answers):** a `-> text` function must return a text on every path; a path that fell through used to hand back whatever string register was left. `game_get_multiplayer_game_type_enum` answers in `reg0` + `reg1`, so a single `-> number` is now rejected.

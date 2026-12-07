@@ -121,8 +121,10 @@ fn saldiri(sayi: number) {
 }
 
 fn alarm_ver() {
-    alarm = 1
-    dalgalar = start saldiri(3)         // zaten sürüyorsa `none`
+    if not dalgalar.running {           // ikinci `start` `none` verirdi
+        alarm = 1
+        dalgalar = start saldiri(3)
+    }
 }
 ```
 

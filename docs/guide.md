@@ -95,8 +95,10 @@ fn attack(count: number) {
 }
 
 fn sound_alarm() {
-    alarm = 1
-    waves = start attack(3)             // `none` if it is already running
+    if not waves.running {              // a second `start` would give `none`
+        alarm = 1
+        waves = start attack(3)
+    }
 }
 
 fn stop_alarm() {

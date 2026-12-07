@@ -198,7 +198,7 @@ impl Ctx<'_> {
                         // `let t = "Hello {x}"`: a temporary text in a string register (B2.1)
                         self.let_text(&name.text, value, *span)?;
                     } else {
-                        let local = format!(":{}{}", self.local_prefix, name.text);
+                        let local = self.new_native(&name.text, self.locals.len().saturating_sub(1));
                         self.emit("assign", vec![Arg::Local(local.clone()), value], *span)?;
                         self.declare_local(&name.text, &local, kind);
                     }
@@ -252,7 +252,8 @@ impl Ctx<'_> {
                     self.emit("try_end", Vec::new(), *span)?;
                 }
                 Stmt::For { var, iter, filter, body, span } => {
-                    let local = format!(":{}{}", self.local_prefix, var.text);
+                    // its block opens after the loop head
+                    let local = self.new_native(&var.text, self.locals.len());
                     let jumps = block_jumps(body, false);
                     let names = jumps.then(|| self.loop_names());
                     if let (Some(names), true) = (&names, block_jumps(body, true)) {

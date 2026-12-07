@@ -36,6 +36,21 @@ impl<'a> Ctx<'a> {
         self.locals.iter().rev().find_map(|scope| scope.get(name)).and_then(|local| local.kind.clone())
     }
 
+    /// The Native local for a new `name` in the block at level `inner` of `self.locals`. A block's own name must not write over the one it
+    /// hides: Native has one set of locals per script, so a name that is taken outside gets a number.
+    pub(super) fn new_native(&self, name: &str, inner: usize) -> String {
+        let plain = format!(":{}{name}", self.local_prefix);
+        let taken = |native: &str| {
+            self.locals.iter().enumerate().any(|(level, scope)| {
+                scope.iter().any(|(other, local)| local.name == native && (level < inner || other != name))
+            })
+        };
+        if !taken(&plain) {
+            return plain;
+        }
+        (2..).map(|n| format!("{plain}__{n}")).find(|native| !taken(native)).unwrap_or(plain)
+    }
+
     pub(super) fn declare_local(&mut self, name: &str, native: &str, kind: Option<String>) {
         if self.cur_fn_reg.is_none() {
             match kind.as_deref() {
