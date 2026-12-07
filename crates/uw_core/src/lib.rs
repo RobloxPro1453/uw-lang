@@ -174,8 +174,10 @@ pub enum EditChange {
     Ops { path: Vec<usize>, how: BlockEdit, ops: Vec<Op> },
     /// `override … when c { … }`: runs `body` when `cond` holds, else Native's own block at `path`
     /// (`try_begin, <cond>, try_begin, <body>, try_end, else_try, <Native>, try_end`). Applied before wraps
-    /// (`Prepend`/`Append`) and listeners so wraps run around both branches; locked by `native.lock`.
-    Conditional { path: Vec<usize>, cond: Vec<Op>, body: Vec<Op> },
+    /// (`Prepend`/`Append`) and listeners so wraps run around both branches; locked by `native.lock`. When
+    /// `keep_reg0` is true (a script condition calls a pure UW function that writes `reg0`), `reg0` is saved
+    /// before `try_begin` and restored before both `body` and Native's block.
+    Conditional { path: Vec<usize>, cond: Vec<Op>, body: Vec<Op>, keep_reg0: bool },
     /// The text field at `path` set.
     Text { path: Vec<usize>, text: String },
     /// A whole record replaced in place: `body` is the record layout as written (kit-meta/records), checked and

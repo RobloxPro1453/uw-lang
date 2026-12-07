@@ -1463,15 +1463,16 @@ impl Ctx<'_> {
         let mut result = self.read_override_params(params, param_kinds);
         if result.is_ok() {
             let what = format!("override script.{script}");
-            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.when_cond(cond, &what));
+            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.when_cond_script(cond, &what));
         }
         let head = self.end_block();
         self.locals.pop();
         result?;
+        let keep_reg0 = head.iter().any(|op| op.name == "call_script" || op.args.first() == Some(&Arg::Reg(0)));
         let origin = format!("{}:{}", self.file, span.line);
         self.native_edits.push(crate::NativeEdit {
             at: crate::EditAt::Entry { table: "scripts".into(), name: script },
-            change: crate::EditChange::Conditional { path: vec![1], cond: head, body: ops },
+            change: crate::EditChange::Conditional { path: vec![1], cond: head, body: ops, keep_reg0 },
             origin,
         });
         Ok(())
@@ -1792,7 +1793,7 @@ impl Ctx<'_> {
         let ops = self.override_part(&[], &[], body)?;
         self.native_edits.push(crate::NativeEdit {
             at: at.clone(),
-            change: crate::EditChange::Conditional { path: fields.body.clone(), cond: head, body: ops },
+            change: crate::EditChange::Conditional { path: fields.body.clone(), cond: head, body: ops, keep_reg0: false },
             origin,
         });
         Ok(())

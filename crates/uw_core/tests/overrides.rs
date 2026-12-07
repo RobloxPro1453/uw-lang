@@ -394,7 +394,7 @@ fn conditional_at<'a>(edits: &[&'a NativeEdit], want: &[usize]) -> (&'a [Op], &'
     edits
         .iter()
         .find_map(|e| match &e.change {
-            EditChange::Conditional { path, cond, body } if path == want => Some((cond.as_slice(), body.as_slice())),
+            EditChange::Conditional { path, cond, body, .. } if path == want => Some((cond.as_slice(), body.as_slice())),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no Conditional at {want:?}: {edits:?}"))
@@ -516,4 +516,28 @@ fn override_when_conditions_must_only_read() {
     ] {
         lower_ok(&[("m", &format!("{pure}{target}"))]);
     }
+}
+
+#[test]
+fn script_when_rejects_kit_script_calls_directly_and_transitively() {
+    let direct = "\
+var n = 0
+override script.give_center_to_lord when script.game_get_troop_wage(troop.player, party.main_party) > 0 {
+  n = 1
+}
+";
+    let err = lower_err(&[("m", direct)]);
+    assert!(err.contains("kit script") && err.contains("reg0"), "{err}");
+
+    let transitive = "\
+var n = 0
+fn check_via_kit() -> bool {
+  return script.game_get_troop_wage(troop.player, party.main_party) > 0
+}
+override script.give_center_to_lord when check_via_kit() {
+  n = 1
+}
+";
+    let err = lower_err(&[("m", transitive)]);
+    assert!(err.contains("kit script") && err.contains("reg0"), "{err}");
 }

@@ -850,20 +850,45 @@ pub fn to_patches_with(
     let replaces = |edit: &&uw_core::NativeEdit| !matches!(edit.change, EditChange::Ops { how: BlockEdit::Prepend | BlockEdit::Append, .. });
     let ordered = lowered.native_edits.iter().filter(replaces).chain(lowered.native_edits.iter().filter(|e| !replaces(e)));
     for edit in ordered {
-        if let (EditAt::Entry { table, name }, EditChange::Conditional { path, cond, body }) = (&edit.at, &edit.change) {
+        if let (EditAt::Entry { table, name }, EditChange::Conditional { path, cond, body, keep_reg0 }) = (&edit.at, &edit.change) {
             let (module, var) = match table.as_str() {
                 "scripts" => ("module_scripts", "scripts"),
                 "menus" => ("module_game_menus", "game_menus"),
                 _ => return Err(format!("{}: `override` cannot make Conditional at {table}.{name} yet", edit.origin)),
             };
             let plain = |n: &str| uw_core::Op { name: n.into(), args: Vec::new(), neg: false, this_or_next: false };
-            let mut before = Vec::with_capacity(cond.len() + body.len() + 4);
+            let mut before = Vec::with_capacity(cond.len() + body.len() + 7);
+            let keep = keep_reg0.then(|| Arg::Local(format!(":_uw_cond_reg0_{name}")));
+            if let Some(keep) = &keep {
+                before.push(uw_core::Op {
+                    name: "assign".into(),
+                    args: vec![keep.clone(), Arg::Reg(0)],
+                    neg: false,
+                    this_or_next: false,
+                });
+            }
             before.push(plain("try_begin"));
             before.extend(cond.iter().cloned());
+            if let Some(keep) = &keep {
+                before.push(uw_core::Op {
+                    name: "assign".into(),
+                    args: vec![Arg::Reg(0), keep.clone()],
+                    neg: false,
+                    this_or_next: false,
+                });
+            }
             before.push(plain("try_begin"));
             before.extend(body.iter().cloned());
             before.push(plain("try_end"));
             before.push(plain("else_try"));
+            if let Some(keep) = &keep {
+                before.push(uw_core::Op {
+                    name: "assign".into(),
+                    args: vec![Arg::Reg(0), keep.clone()],
+                    neg: false,
+                    this_or_next: false,
+                });
+            }
             let mut pre = patch(module, var, name, path.clone(), Action::Prepend, ops(atlas, &before));
             pre.origin = edit.origin.clone();
             let mut post = patch(module, var, name, path.clone(), Action::Append, ops(atlas, &[plain("try_end")]));
@@ -2025,5 +2050,32 @@ fn f() {
                 "balanced try blocks: {camp:?}"
             );
         }
+    }
+
+    /// G1.3 (#3): a pure UW function call in `override script.x when c` writes `reg0`; the emitted conditional
+    /// must save `reg0` before `try_begin` and restore it before both the override body and Native's body.
+    #[test]
+    fn conditional_script_when_with_uw_fn_saves_and_restores_reg0() {
+        let atlas = edit_atlas();
+        let dir = project(&[(
+            "main.uw",
+            "var n = 0\n\
+             fn is_special(t: troop) -> bool {\n  return t == troop.player\n}\n\
+             override script.game_get_troop_wage(troop, party) -> number when is_special(troop) {\n  return 0\n}\n",
+        )]);
+        let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let _ = fs::remove_dir_all(&dir);
+        let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+        let patches: Vec<&Patch> = checked
+            .patches
+            .iter()
+            .filter(|p| p.module == "module_scripts" && p.entry == "game_get_troop_wage")
+            .collect();
+        let text = uw_emit::section("module_scripts", &patches, false);
+        assert!(text.contains("(assign, \":_uw_cond_reg0_game_get_troop_wage\", reg0)"), "must save reg0 before cond:\n{text}");
+        let else_at = text.find("else_try").expect("else_try");
+        let restore = "(assign, reg0, \":_uw_cond_reg0_game_get_troop_wage\")";
+        assert!(text[..else_at].contains(restore), "must restore reg0 before new body:\n{text}");
+        assert!(text[else_at..].contains(restore), "must restore reg0 before Native body:\n{text}");
     }
 }

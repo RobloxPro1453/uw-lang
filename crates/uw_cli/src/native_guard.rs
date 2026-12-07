@@ -469,8 +469,8 @@ mod tests {
         // conditional overrides on scripts and menu enter blocks ARE locked
         let lowered = Lowered {
             native_edits: vec![
-                edit("menus", "camp", EditChange::Conditional { path: vec![MENU_ENTER_FIELD], cond: Vec::new(), body: Vec::new() }),
-                edit("scripts", "game_start", EditChange::Conditional { path: vec![1], cond: Vec::new(), body: Vec::new() }),
+                edit("menus", "camp", EditChange::Conditional { path: vec![MENU_ENTER_FIELD], cond: Vec::new(), body: Vec::new(), keep_reg0: false }),
+                edit("scripts", "game_start", EditChange::Conditional { path: vec![1], cond: Vec::new(), body: Vec::new(), keep_reg0: false }),
             ],
             ..Lowered::default()
         };
