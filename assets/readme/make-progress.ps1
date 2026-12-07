@@ -21,7 +21,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
   $l = $lines[$i]
   if ($l -match '^## ') {
     $cur = $null; $grp = $null
-    if ($l -match '^## (?:\S+ )?([A-Z]\d?) — ') {
+    if ($l -cmatch '^## (?:\S+ )?([A-Z]\d?) — ') {
       $id = $Matches[1]
       if (-not $src.main) { if ($byId.ContainsKey($id)) { $cur = $byId[$id] }; continue }
       $found = $null
@@ -38,7 +38,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
   if (-not $cur) { continue }
   if ($l -match '^- \[( |x)\] ') {
     $chk = ($Matches[1] -eq 'x')
-    if ($l -match '^- \[( |x)\] \*\*([A-Z]\d?\.\d+)([a-z]?)') { $key = $Matches[2] } else { $key = "$($src.tag)-satir$($i + 1)" }
+    if ($l -cmatch '^- \[( |x)\] \*\*([A-Z]\d?\.\d+)([a-z]?)') { $key = $Matches[2] } else { $key = "$($src.tag)-satir$($i + 1)" }
     if (-not $cur.g.Contains($key)) { $cur.g[$key] = @{n=0; x=0; size=1.0; test=$false} }
     $grp = $cur.g[$key]
     $grp.n++; if ($chk) { $grp.x++ }

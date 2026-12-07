@@ -133,7 +133,7 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 
 <p align="center">
   <!-- progress is computed, never estimated: run ilerleme.cmd (assets/readme/make-progress.ps1) -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 22 percent of the whole v1 tested (24 claimed), about 53 percent of the usable core language tested (57 claimed)" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 22 percent of the whole v1 tested (24 claimed), about 54 percent of the usable core language tested (58 claimed)" width="100%">
 </p>
 
 The design of v1 is frozen and the compiler is catching up with it. Next: waiting for events, editor support, and new
@@ -156,7 +156,7 @@ kingdoms and towns inside Native's ranges. A detailed trade-empire mod, written 
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-1035 tests pass (`cargo test --workspace`). The largest test mod is [Free Company of Calradia](examples/company/).
+1050 tests pass (`cargo test --workspace`). The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>
 
