@@ -438,6 +438,10 @@ fn number_fn_must_return_on_every_path() {
     let err = lower_err(&[("a", "inline fn bonus(x: number) -> number {\n  let y = x + 1\n}\n")]);
     assert!(err.contains("inline fn") && err.contains("-> number"), "{err}");
 
+    // Inline lowering only supports a final return: an if/else body is not a value yet
+    let err = lower_err(&[("a", "inline fn bonus(x: number) -> number {\n  if x > 0 {\n    return 5\n  } else {\n    return 0\n  }\n}\n")]);
+    assert!(err.contains("inline fn") && err.contains("one `return` at the end"), "{err}");
+
     // Full if/else coverage passes
     lower_ok(&[("a", "fn bonus(x: number) -> number {\n  if x > 0 {\n    return 5\n  } else {\n    return 0\n  }\n}\n")]);
 }
