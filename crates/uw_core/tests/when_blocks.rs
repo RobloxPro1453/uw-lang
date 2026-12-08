@@ -25,6 +25,36 @@ fn tests_global(ops: &[Op], global: &str) -> bool {
     ops.iter().any(|op| matches!(op.name.as_str(), "gt" | "ge" | "eq" | "neq") && op.args.contains(&Arg::Global(global.into())))
 }
 
+fn ops_of<'a>(lowered: &'a uw_core::Lowered, name: &str) -> &'a [Op] {
+    &lowered.scripts.iter().find(|(script, _)| script == name).unwrap_or_else(|| panic!("no script {name}")).1
+}
+
+#[test]
+fn a_when_blocks_condition_is_written_into_the_listeners_own_script_before_its_body() {
+    let lowered = lower_ok(&[(
+        "w",
+        "var open = 0\nvar hits = 0\nevent done(q: number)\nwhen open == 1 {\n  on done(q) when q == 3 {\n    hits += 1\n  }\n}\n",
+    )]);
+    let ops = ops_of(&lowered, "uwon_w_done_1");
+    let names: Vec<&str> = ops.iter().map(|op| op.name.as_str()).collect();
+    let try_begin = names.iter().position(|name| *name == "try_begin").expect("a try_begin");
+    let block = ops.iter().position(|op| op.name == "eq" && op.args.contains(&Arg::Global("$uw_w_open".into()))).expect("the block's condition");
+    let own = ops.iter().position(|op| op.name == "eq" && op.args.contains(&Arg::Local(":q".into()))).expect("the listener's own condition");
+    let body = ops.iter().position(|op| op.name == "val_add" && op.args.contains(&Arg::Global("$uw_w_hits".into()))).expect("the listener's body");
+    assert!(try_begin < block, "the joined condition is tested inside the try: {names:?}");
+    assert!(block < own, "the block's condition comes before the listener's own: {names:?}");
+    assert!(own < body, "the body comes after both conditions: {names:?}");
+    // a listener with no own `when` takes the block's condition alone, still before its body
+    let lowered = lower_ok(&[(
+        "w",
+        "var open = 0\nvar hits = 0\nevent done(q: number)\nwhen open == 1 {\n  on done(q) {\n    hits += 1\n  }\n}\n",
+    )]);
+    let ops = ops_of(&lowered, "uwon_w_done_1");
+    let block = ops.iter().position(|op| op.name == "eq" && op.args.contains(&Arg::Global("$uw_w_open".into()))).expect("the block's condition");
+    let body = ops.iter().position(|op| op.name == "val_add" && op.args.contains(&Arg::Global("$uw_w_hits".into()))).expect("the listener's body");
+    assert!(block < body, "the condition guards the body: {ops:?}");
+}
+
 #[test]
 fn a_when_block_puts_its_condition_before_each_listeners_own() {
     let lowered = lower_ok(&[(

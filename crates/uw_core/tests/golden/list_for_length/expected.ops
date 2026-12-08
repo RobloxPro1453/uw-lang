@@ -2,8 +2,8 @@ OK
 
 == script uw_list_for_length_total
   assign :s, 0
-  try_for_range :x_n, 0, 4
-    store_add :_uw0, :x_n, 3
+  try_for_range :_uwfor0, 0, 4
+    store_add :_uw0, :_uwfor0, 3
     troop_get_slot :x, trp_uwstore, :_uw0
     val_add :s, :x
   try_end

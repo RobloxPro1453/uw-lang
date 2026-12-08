@@ -743,8 +743,9 @@ impl Ctx<'_> {
                 let hi = self.to_engine(hi, span)?;
                 let hi = self.loop_bound(hi, end, span)?;
                 // (try_for_range,<destination>,<lower bound>,<upper bound>), upper exclusive. The engine counts in
-                // whole numbers; the variable is a UW number (thousandths) like every other.
-                let counter = format!("{local}_n");
+                // whole numbers; the variable is a UW number (thousandths) like every other. The counter is a
+                // compiler temp (`:_uwforN`), so a mod local named `<variable>_n` can never share its Native local.
+                let Arg::Local(counter) = self.temp_for() else { unreachable!("temp_for gives a local") };
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), lo, hi], span)?;
                 self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter.clone()), Arg::Int(1000)], span)?;
                 return Ok((None, range_counter(&counter)));
@@ -753,7 +754,8 @@ impl Ctx<'_> {
         // `for x in cells`: every element of a list, in order.
         if let Expr::Path(path) = iter {
             if let Some((list, kind, holder)) = self.list_target(path)? {
-                let counter = format!("{local}_n");
+                // a compiler temp, like the range branch: the mod's `x_n` is never the loop's counter
+                let Arg::Local(counter) = self.temp_for() else { unreachable!("temp_for gives a local") };
                 let hi = self.loop_bound(list.len.clone(), end, span)?;
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
                 let slot = self.temp();

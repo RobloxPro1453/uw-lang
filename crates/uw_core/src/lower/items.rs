@@ -672,7 +672,10 @@ impl Ctx<'_> {
         body: &Block,
         span: Span,
     ) -> Result<(), Error> {
-        let script = format!("game_{hook}");
+        let written = format!("game_{hook}");
+        // the hook's canonical name: `on game.Get_Troop_Wage` is `game_get_troop_wage`, so the build names (and
+        // finds) the script the engine looks for
+        let script = super::kit::engine_hook(&written).map_or(written, |h| h.script.clone());
         let what = format!("on game.{hook}");
         let source = match super::kit::engine_hook(&script) {
             Some(found) if found.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script) => {
@@ -1329,9 +1332,13 @@ impl Ctx<'_> {
                 ),
             ));
         };
-        let script = (*name).to_owned();
-        let engine_only = super::kit::engine_hook(&script)
-            .is_some_and(|h| h.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script));
+        let written = (*name).to_owned();
+        // A hook's name is its canonical one: `script.Game_Get_Troop_Wage` is `game_get_troop_wage`, so its
+        // parameters, its channels and the script the build makes all take the canonical name.
+        let hook = super::kit::engine_hook(&written);
+        let script = hook.map_or(written, |h| h.script.clone());
+        let engine_only =
+            hook.is_some_and(|h| h.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script));
         let script = if engine_only {
             script
         } else {

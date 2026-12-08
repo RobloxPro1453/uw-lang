@@ -87,8 +87,8 @@ OK
     party_get_num_companion_stacks :_uw3, p_main_party
     val_mul :_uw3, 1000
     store_div :_uw4, :_uw3, 1000
-    try_for_range :i_n, 0, :_uw4
-      store_mul :i, :i_n, 1000
+    try_for_range :_uwfor0, 0, :_uw4
+      store_mul :i, :_uwfor0, 1000
       try_begin
         neg|ge :i, 15000
         store_div :_uw5, :i, 1000

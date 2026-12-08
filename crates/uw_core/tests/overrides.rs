@@ -853,6 +853,35 @@ fn multi_channel_hooks_support_tuple_returns_for_color_notes_and_registers() {
 }
 
 #[test]
+fn a_hook_name_matches_without_case_and_the_canonical_name_is_used() {
+    // `script.Game_Get_Troop_Wage` is the same hook: its kit comment (`param1: troop_id, param2: party-id`)
+    // types the parameters, and the build names the canonical `game_get_troop_wage`. `t` and `p` are no kinds,
+    // so only the hook's comment says they are objects.
+    let lowered = lower_ok(&[("m", "override script.Game_Get_Troop_Wage(t, p) -> number {\n  return 10\n}\n")]);
+    let ops = replaced(&lowered, "game_get_troop_wage");
+    let n = names(ops);
+    assert_eq!(&n[..2], ["store_script_param", "store_script_param"], "{n:?}");
+    // both parameters are objects (a troop, a party): neither is scaled like a plain number
+    for param in [":t", ":p"] {
+        assert!(
+            !ops.iter().any(|op| op.name == "val_mul" && op.args.first() == Some(&Arg::Local(param.into()))),
+            "{param} took the number path: {n:?}"
+        );
+    }
+    assert!(n.contains(&"set_trigger_result"), "{n:?}");
+
+    // the same holds for an engine-only hook and for `when false`: the script the build makes keeps the
+    // canonical name (`script.Game_Character_Screen_Requested` is `game_character_screen_requested`)
+    let lowered = lower_ok(&[("m", "override script.Game_Character_Screen_Requested when false\n")]);
+    assert!(
+        lowered.scripts.iter().any(|(s, ops)| s == "game_character_screen_requested" && ops.is_empty()),
+        "{:?}",
+        lowered.scripts
+    );
+    assert!(!lowered.scripts.iter().any(|(s, _)| s.contains("Character")), "{:?}", lowered.scripts);
+}
+
+#[test]
 fn number_hook_override_must_return_on_every_path() {
     // Partial return in `override script.game_* -> number` would hand back stale reg0
     let err = lower_err(&[(

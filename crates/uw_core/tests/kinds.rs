@@ -68,14 +68,25 @@ fn every_kit_thing_of_a_table_goes_over_the_tables_ids() {
 fn a_range_counts_in_whole_numbers_and_the_variable_is_a_uw_number() {
     let lowered = lower_ok(&[("sum", "fn total() {\n  let s = 0\n  for i in 0..10 {\n    s += i\n  }\n  return s\n}\n")]);
     let ops = script(&lowered, "total");
-    assert_eq!(op(ops, "try_for_range").args, vec![local(":i_n"), Arg::Int(0), Arg::Int(10)], "10 times, not 10000");
-    assert_eq!(op(ops, "store_mul").args, vec![local(":i"), local(":i_n"), Arg::Int(1000)]);
+    // the counter is a compiler temp (`:_uwforN`), never the mod's `i_n`
+    assert_eq!(op(ops, "try_for_range").args, vec![local(":_uwfor0"), Arg::Int(0), Arg::Int(10)], "10 times, not 10000");
+    assert_eq!(op(ops, "store_mul").args, vec![local(":i"), local(":_uwfor0"), Arg::Int(1000)]);
 }
 
 #[test]
 fn the_tuple_range_means_the_same() {
     let lowered = lower_ok(&[("sum", "fn total() {\n  let s = 0\n  for i in (2, 5) {\n    s += i\n  }\n  return s\n}\n")]);
-    assert_eq!(op(script(&lowered, "total"), "try_for_range").args, vec![local(":i_n"), Arg::Int(2), Arg::Int(5)]);
+    assert_eq!(op(script(&lowered, "total"), "try_for_range").args, vec![local(":_uwfor0"), Arg::Int(2), Arg::Int(5)]);
+}
+
+#[test]
+fn a_loop_counter_never_shares_the_mods_own_name() {
+    // a mod may write `i_n` itself: the loop's Native counter must stay its own local
+    let lowered = lower_ok(&[("sum", "fn total() {\n  let i_n = 7\n  let s = 0\n  for i in 0..10 {\n    s += i\n  }\n  return s + i_n\n}\n")]);
+    let ops = script(&lowered, "total");
+    let counter = op(ops, "try_for_range").args[0].clone();
+    assert_ne!(counter, local(":i_n"), "the loop counter is not the mod's `i_n`");
+    assert!(ops.iter().any(|op| op.name == "assign" && op.args.get(0) == Some(&local(":i_n"))), "the mod's own local is still there");
 }
 
 #[test]

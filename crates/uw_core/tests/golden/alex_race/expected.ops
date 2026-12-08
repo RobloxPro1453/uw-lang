@@ -9,8 +9,8 @@ OK
   store_script_param :t, 1
   assign :placed, 0
   assign :carry, :t
-  try_for_range :i_n, 0, 5
-    store_mul :i, :i_n, 1000
+  try_for_range :_uwfor0, 0, 5
+    store_mul :i, :_uwfor0, 1000
     try_begin
       eq :placed, 0
       assign :_uw6, 0
@@ -98,8 +98,8 @@ OK
     key_clicked key_numpad_4
     get_player_agent_no :_uw13
     agent_get_position pos53, :_uw13
-    try_for_range :k_n, 0, 3
-      store_mul :k, :k_n, 1000
+    try_for_range :_uwfor1, 0, 3
+      store_mul :k, :_uwfor1, 1000
       position_move_y pos53, 3000
       store_div :_uw14, :k, 1000
       store_add :_uw15, :_uw14, 464
@@ -244,8 +244,8 @@ OK
     position_set_x pos55, 400
     position_set_y pos55, 680
     overlay_set_position :title, pos55
-    try_for_range :i_n, 0, 5
-      store_mul :i, :i_n, 1000
+    try_for_range :_uwfor2, 0, 5
+      store_mul :i, :_uwfor2, 1000
       store_div :_uw47, :i, 1000
       store_add :_uw48, :_uw47, 478
       store_add :_uw49, :i, 1000

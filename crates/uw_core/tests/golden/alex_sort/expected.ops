@@ -1,8 +1,8 @@
 OK
 
 == script uw_sort_fill
-  try_for_range :i_n, 0, 10
-    store_mul :i, :i_n, 1000
+  try_for_range :_uwfor0, 0, 10
+    store_mul :i, :_uwfor0, 1000
     store_div :_uw0, :i, 1000
     store_add :_uw1, :_uw0, 464
     store_random_in_range :_uw2, 1, 100
@@ -15,12 +15,12 @@ OK
   try_end
 
 == script uw_sort_sort
-  try_for_range :i_n, 0, 10
-    store_mul :i, :i_n, 1000
+  try_for_range :_uwfor1, 0, 10
+    store_mul :i, :_uwfor1, 1000
     store_sub :_uw4, 9000, :i
     store_div :_uw5, :_uw4, 1000
-    try_for_range :j_n, 0, :_uw5
-      store_mul :j, :j_n, 1000
+    try_for_range :_uwfor2, 0, :_uw5
+      store_mul :j, :_uwfor2, 1000
       try_begin
         store_div :_uw6, :j, 1000
         store_add :_uw7, :_uw6, 464

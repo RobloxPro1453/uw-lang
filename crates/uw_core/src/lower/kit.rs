@@ -907,7 +907,8 @@ pub fn engine_hooks() -> &'static [Hook] {
     })
 }
 
-/// The engine hook with this script name (`game_get_troop_wage`).
+/// The engine hook with this script name (`game_get_troop_wage`), matched without case: a modder may write
+/// `script.Game_Get_Troop_Wage`.
 pub fn engine_hook(script: &str) -> Option<&'static Hook> {
-    engine_hooks().iter().find(|hook| hook.script == script)
+    engine_hooks().iter().find(|hook| hook.script.eq_ignore_ascii_case(script))
 }

@@ -722,6 +722,9 @@ pub struct Ctx<'a> {
     /// Where each user `fn` script comes from ([`crate::ScriptOrigin`]).
     script_origins: Vec<crate::ScriptOrigin>,
     next_temp: usize,
+    /// Loop counters handed out so far (`:_uwforN`): kept apart from `next_temp` so a loop never shifts the
+    /// numbering of the other temporaries (the golden files stay byte-identical).
+    next_for: usize,
     /// Vector values handed out so far (rotates over the compiler's position registers).
     next_pos: usize,
     /// Temporary position registers currently pinned by an in-flight expression/call so another
@@ -958,6 +961,7 @@ impl<'a> Ctx<'a> {
             cur_line: 0,
             script_origins: Vec::new(),
             next_temp: 0,
+            next_for: 0,
             next_pos: 0,
             pos_pins: Vec::new(),
             pos_globals: std::collections::BTreeSet::new(),
@@ -1069,6 +1073,14 @@ impl<'a> Ctx<'a> {
     pub fn temp(&mut self) -> Arg {
         let name = format!(":_uw{}", self.next_temp);
         self.next_temp += 1;
+        Arg::Local(name)
+    }
+
+    /// A fresh local for a loop's own counter. A mod may write `i_n` itself, so the counter cannot be
+    /// `<variable>_n`; it also stays out of the `:_uwN` run so the numbering of every other temp is unchanged.
+    pub fn temp_for(&mut self) -> Arg {
+        let name = format!(":_uwfor{}", self.next_for);
+        self.next_for += 1;
         Arg::Local(name)
     }
 

@@ -2,8 +2,8 @@ OK
 
 == script uw_loop_return_in_for_first_big
   assign :_uw_ret, 0
-  try_for_range :i_n, 0, 10
-    store_mul :i, :i_n, 1000
+  try_for_range :_uwfor0, 0, 10
+    store_mul :i, :_uwfor0, 1000
     eq :_uw_ret, 0
     try_begin
       gt :i, 3000

@@ -248,10 +248,10 @@ OK
     position_set_x pos55, 450
     position_set_y pos55, 620
     overlay_set_position $uw_calc_display, pos55
-    try_for_range :row_n, 0, 4
-      store_mul :row, :row_n, 1000
-      try_for_range :col_n, 0, 4
-        store_mul :col, :col_n, 1000
+    try_for_range :_uwfor0, 0, 4
+      store_mul :row, :_uwfor0, 1000
+      try_for_range :_uwfor1, 0, 4
+        store_mul :col, :_uwfor1, 1000
         store_mul :_uw23, :row, 4000
         val_div :_uw23, 1000
         store_add :_uw24, :_uw23, :col
@@ -273,8 +273,8 @@ OK
       eq :o, $uw_calc_close
       presentation_set_duration 0
     try_end
-    try_for_range :k_n, 0, 16
-      store_mul :k, :k_n, 1000
+    try_for_range :_uwfor2, 0, 16
+      store_mul :k, :_uwfor2, 1000
       try_begin
         store_div :_uw29, :k, 1000
         store_add :_uw30, :_uw29, 464

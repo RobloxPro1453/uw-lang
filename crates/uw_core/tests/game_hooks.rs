@@ -85,6 +85,20 @@ fn an_engine_only_hook_makes_its_script() {
 }
 
 #[test]
+fn a_hook_listener_name_matches_without_case_and_the_canonical_name_is_used() {
+    // `on game.Character_Screen_Requested` names the same hook: the script the build makes is the canonical
+    // `game_character_screen_requested`, the name the engine calls.
+    let lowered = lower_ok(&[("w", "var pressed = 0\non game.Character_Screen_Requested {\n  pressed += 1\n}\n")]);
+    let (_, ops) = lowered
+        .scripts
+        .iter()
+        .find(|(name, _)| name == "game_character_screen_requested")
+        .expect("the canonical engine-only script: {:?}");
+    assert!(names(ops).contains(&"val_add"), "{:?}", names(ops));
+    assert!(!lowered.scripts.iter().any(|(name, _)| name.contains("Character")), "no script of the written name");
+}
+
+#[test]
 fn an_unknown_hook_says_where_names_come_from() {
     let err = lower_err(&[("w", "on game.dragon_flies {\n}\n")]);
     assert!(err.contains("not an engine hook") && err.contains("hooks.toml"), "{err}");

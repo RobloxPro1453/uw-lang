@@ -315,6 +315,19 @@ fn when_filters_a_listener_and_not_the_next_one() {
 }
 
 #[test]
+fn a_when_block_and_the_listeners_own_when_each_hold_the_event_back() {
+    // the block's condition alone: `q == 3` holds, but `open` is still 0
+    let source = "var open = 0\nevent done(q: number)\nwhen open == 1 {\n  on done(q) when q == 3 {\n    note(q)\n  }\n}\nfn go() {\n  emit done(3)\n}\n";
+    assert_eq!(run(source), 0, "the `when` block stops the listener on its own");
+    // the listener's own condition alone: `open` is 1, but `q` is 2
+    let source = "var open = 0\nevent done(q: number)\nwhen open == 1 {\n  on done(q) when q == 3 {\n    note(q)\n  }\n}\nfn go() {\n  open = 1\n  emit done(2)\n}\n";
+    assert_eq!(run(source), 0, "the listener's own `when` stops it on its own");
+    // one after the other: `done(3)` arrives before `open` is 1, `done(2)` arrives with the wrong `q`
+    let source = "var open = 0\nevent done(q: number)\nwhen open == 1 {\n  on done(q) when q == 3 {\n    note(q)\n  }\n}\nfn go() {\n  emit done(3)\n  open = 1\n  emit done(2)\n  emit done(3)\n}\n";
+    assert_eq!(run(source), 3, "only the `emit` with both conditions holding is noted");
+}
+
+#[test]
 fn a_return_or_a_failed_condition_ends_only_its_own_listener() {
     let source = "event done(q: number)\non done(q) {\n  note(1)\n  if q == 5 {\n    return\n  }\n  note(2)\n}\n\
                   on done(q) {\n  note(3)\n  key.held(left_alt)\n  note(4)\n}\non done(q) when key.held(left_alt) {\n  note(5)\n}\n\
