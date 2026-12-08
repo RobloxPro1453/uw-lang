@@ -68,29 +68,58 @@ fn entry_label(entry: &uw_atlas::Entry) -> Option<&str> {
     entry.name.as_deref().or_else(|| value_list(&entry.value)?.first()?.as_str())
 }
 
-pub(crate) fn resolve_atlas_entry<'a>(table: &'a uw_atlas::Table, id: &str) -> Option<(String, &'a uw_atlas::Entry)> {
+/// One Native entry of `table` by the key a mod writes: its name, or `name#n` for the `n`-th record of a
+/// name the kit repeats (1-based, in kit order). `Ok(None)` is a key the kit has no entry for; `Err` is a
+/// `#` part that is not a whole number from 1. No kit name holds a `#`, so that part is always a mistake in
+/// the key: reading it as "no `#`" would quietly show the first record of that name instead.
+pub(crate) fn resolve_atlas_entry_checked<'a>(
+    table: &'a uw_atlas::Table,
+    id: &str,
+) -> Result<Option<(String, &'a uw_atlas::Entry)>, String> {
+    fn hits<'a>(table: &'a uw_atlas::Table, bare: &str) -> Vec<&'a uw_atlas::Entry> {
+        table
+            .entries
+            .iter()
+            .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(bare)))
+            .collect()
+    }
     let (bare, occ) = match id.split_once('#') {
-        Some((b, n)) => (b, n.parse::<usize>().ok()),
+        Some((bare, n)) => {
+            let Some(occ) = n.parse::<usize>().ok().filter(|n| *n >= 1) else {
+                let found = hits(table, bare).len();
+                let hint = match found {
+                    0 => format!("the kit has no entry named '{bare}'"),
+                    1 => format!("the kit has one entry named '{bare}': it takes no '#'"),
+                    count => format!("the kit has {count} entries named '{bare}': write {bare}#1 .. {bare}#{count}"),
+                };
+                return Err(format!("{id}: the part after '#' must be a whole number from 1 ({hint})"));
+            };
+            (bare, Some(occ))
+        }
         None => (id, None),
     };
-    let hits: Vec<&uw_atlas::Entry> = table
-        .entries
-        .iter()
-        .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(bare)))
-        .collect();
-    let entry = match occ {
-        Some(n) if n >= 1 => *hits.get(n - 1)?,
-        Some(_) => return None,
-        None if !hits.is_empty() => hits[0],
-        None => return None,
+    let found = hits(table, bare);
+    let Some(entry) = (match occ {
+        Some(n) => found.get(n - 1).copied(),
+        None => found.first().copied(),
+    }) else {
+        return Ok(None);
     };
-    let canonical = entry_label(entry)?;
-    let resolved = match entry.dup {
-        Some(n) if !id.contains('#') => format!("{canonical}#{n}"),
-        _ if id.contains('#') => format!("{canonical}#{}", occ.unwrap_or(1)),
+    let Some(canonical) = entry_label(entry) else { return Ok(None) };
+    let resolved = match (entry.dup, occ) {
+        (Some(n), None) => format!("{canonical}#{n}"),
+        (_, Some(n)) => format!("{canonical}#{n}"),
         _ => canonical.to_owned(),
     };
-    Some((resolved, entry))
+    Ok(Some((resolved, entry)))
+}
+
+/// [`resolve_atlas_entry_checked`] for a key that came out of the lowering (or a name the build prints):
+/// the lowering refuses a bad `#` part before it reaches the IR, so a bad key here is a uw bug. It reads as
+/// "no such entry" rather than a panic; the old fallback, the first record of that name, is what this whole
+/// check exists to stop.
+pub(crate) fn resolve_atlas_entry<'a>(table: &'a uw_atlas::Table, id: &str) -> Option<(String, &'a uw_atlas::Entry)> {
+    resolve_atlas_entry_checked(table, id).ok().flatten()
 }
 
 /// Every Native entry this build changes the inside of, sorted, once each. What the mod's result depends on is
@@ -672,6 +701,42 @@ mod tests {
 
     fn ops(path: Vec<usize>, how: BlockEdit) -> EditChange {
         EditChange::Ops { path, how, ops: Vec::new() }
+    }
+
+    #[test]
+    fn a_hash_part_that_is_not_a_count_is_an_error_not_the_first_record() {
+        // `twin` twice, like a kit that names two records the same; `solo` once.
+        let table: uw_atlas::Table = serde_json::from_str(
+            r#"{"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","entries":[
+                {"index":0,"name":"twin","id":null,"dup":1,"line":1,"value":null},
+                {"index":1,"name":"twin","id":"trp_twin","dup":2,"line":2,"value":null},
+                {"index":2,"name":"solo","id":"trp_solo","dup":null,"line":3,"value":null}]}"#,
+        )
+        .unwrap();
+        // `#1` and `#2` pick one; a plain repeated name picks the first, and its key gains its `#n`
+        assert_eq!(resolve_atlas_entry_checked(&table, "twin#1").unwrap().unwrap().0, "twin#1");
+        assert_eq!(resolve_atlas_entry_checked(&table, "twin#2").unwrap().unwrap().0, "twin#2");
+        assert_eq!(resolve_atlas_entry_checked(&table, "twin").unwrap().unwrap().0, "twin#1");
+        assert_eq!(resolve_atlas_entry_checked(&table, "solo").unwrap().unwrap().0, "solo");
+        // a bad `#` part is the key's mistake, never the first record of that name
+        for bad in ["twin#x", "twin#0", "twin#", "twin#-1", "twin#1.5"] {
+            let err = resolve_atlas_entry_checked(&table, bad).unwrap_err();
+            assert!(err.starts_with(bad), "{err}");
+            assert!(err.contains("a whole number from 1"), "{err}");
+            assert!(err.contains("twin#1 .. twin#2"), "the hint names the occurrences: {err}");
+        }
+        // an occurrence no record has stays "no such entry", not an error
+        assert!(resolve_atlas_entry_checked(&table, "twin#3").unwrap().is_none());
+        // a name the kit has once: the hint says a `#` does not apply; `#2` is simply not there
+        let err = resolve_atlas_entry_checked(&table, "solo#x").unwrap_err();
+        assert!(err.contains("a whole number from 1"), "{err}");
+        assert!(err.contains("one entry named 'solo'"), "{err}");
+        assert!(resolve_atlas_entry_checked(&table, "solo#2").unwrap().is_none());
+        // an unknown name: the hint says so
+        let err = resolve_atlas_entry_checked(&table, "nope#x").unwrap_err();
+        assert!(err.contains("no entry named 'nope'"), "{err}");
+        // the unchecked form is for keys the lowering already checked: it never falls back to a bad key
+        assert!(resolve_atlas_entry(&table, "twin#x").is_none());
     }
 
     #[test]

@@ -167,19 +167,29 @@ pub fn render_dialog(atlas: &Atlas, viewer: &Viewer, spec: &str) -> Result<Strin
     Ok(out)
 }
 
+/// The `resolve_atlas_entry_checked` error of a `uw view` target (`cmd` hands the bare name, `camp#x`), with
+/// the table prefix the user wrote: a bad `#` part must reach the user, never fall back to the first record.
+fn entry_error(kind: &str, err: String) -> String {
+    format!("{kind}.{err}")
+}
+
 /// Renders one Native menu (`menu.<name>`) with its enter block and option keys (`menu.<name>.<option>`).
+/// `name` may carry the `#n` of a repeated name; a `#` part that is not a whole number from 1 is an error
+/// here, never the first record of that name.
 pub fn render_menu(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
     let Some(table) = atlas.tables.get("menus") else {
         return Err("the atlas has no `menus` table".into());
     };
-    let Some((_, entry)) = crate::native_guard::resolve_atlas_entry(table, name) else {
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("menu", err))?;
+    let Some((resolved, entry)) = found else {
         return Err(format!("the kit has no menu '{name}'"));
     };
     let Some(fields) = value_list(&entry.value) else {
-        return Err(format!("menu '{name}' has no record data in the atlas"));
+        return Err(format!("menu '{resolved}' has no record data in the atlas"));
     };
     let text = fields.get(2).and_then(serde_json::Value::as_str).unwrap_or("");
-    let mut out = format!("menu.{name}\n  text: {text:?}\n");
+    let mut out = format!("menu.{resolved}\n  text: {text:?}\n");
     if let Some(enter_raw) = fields.get(4).and_then(uw_decomp::parse_ops) {
         if !enter_raw.is_empty() {
             out.push_str("  enter:\n");
@@ -191,7 +201,7 @@ pub fn render_menu(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String,
             let Some(parts) = value_list(opt) else { continue };
             let opt_id = parts.first().and_then(serde_json::Value::as_str).unwrap_or("?");
             let opt_text = parts.get(2).and_then(serde_json::Value::as_str).unwrap_or("");
-            out.push_str(&format!("  menu.{name}.{opt_id}  {opt_text:?}\n"));
+            out.push_str(&format!("  menu.{resolved}.{opt_id}  {opt_text:?}\n"));
             if let Some(cond_raw) = parts.get(1).and_then(uw_decomp::parse_ops) {
                 if !cond_raw.is_empty() {
                     out.push_str("    when:\n");
@@ -209,18 +219,20 @@ pub fn render_menu(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String,
     Ok(out)
 }
 
-/// Renders one Native script (`script.<name>`).
+/// Renders one Native script (`script.<name>`); a `#n` part is checked like [`render_menu`]'s.
 pub fn render_script(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
     let Some(table) = atlas.tables.get("scripts") else {
         return Err("the atlas has no `scripts` table".into());
     };
-    let Some((_, entry)) = crate::native_guard::resolve_atlas_entry(table, name) else {
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("script", err))?;
+    let Some((resolved, entry)) = found else {
         return Err(format!("the kit has no script '{name}'"));
     };
     let Some(fields) = value_list(&entry.value) else {
-        return Err(format!("script '{name}' has no record data in the atlas"));
+        return Err(format!("script '{resolved}' has no record data in the atlas"));
     };
-    let mut out = format!("script.{name}\n");
+    let mut out = format!("script.{resolved}\n");
     if let Some(raw) = fields.get(1).and_then(uw_decomp::parse_ops) {
         out.push_str(&render_ops(atlas, viewer, &raw, "  "));
     }

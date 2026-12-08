@@ -103,6 +103,14 @@ fn view_dialog_prints_k8_keys_and_validates_state_and_index() {
     assert!(ok, "{out}");
     assert!(out.contains("menu.camp.camp_action"), "{out}");
 
+    // 5b. A `#` part that is not a whole number from 1 is the user's mistake, never the first record.
+    for bad in ["menu.camp#x", "menu.camp#0", "menu.camp#"] {
+        let (ok, out) = run_view(&[bad, "--atlas", atlas]);
+        assert!(!ok, "{bad} must fail, got: {out}");
+        assert!(out.contains("a whole number from 1"), "{bad}: {out}");
+        assert!(!out.contains("menu.camp.camp_action"), "{bad} must not print the first record: {out}");
+    }
+
     // 6. `uw view --atlas <atlas>` (no positional target) still prints the operation coverage measure.
     let (ok, out) = run_view(&["--atlas", atlas]);
     assert!(ok, "{out}");

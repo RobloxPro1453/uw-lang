@@ -772,6 +772,41 @@ pub fn project_atlas(dir: &Path, atlas: Option<PathBuf>) -> Result<(uw_atlas::At
     Ok((atlas, schemas))
 }
 
+/// The atlas' `kit_hash` against the kit's own hash, for `uw build-project --atlas <path>`: an atlas of
+/// another Module System kit carries other record values and operation codes, so building against it would
+/// write the wrong tables without a word. `Ok(None)` is a clean match; `Err` is a mismatch that must stop the
+/// build; `Ok(Some(why))` is a check that could not run, with the reason (an atlas without a `kit_hash`, or a
+/// `kit_hash` that is not a hash at all), so the build goes on as before.
+pub fn check_atlas_kit(atlas: &uw_atlas::Atlas, atlas_path: &Path, kit: &Path) -> Result<Option<String>, String> {
+    let Some(expected) = atlas.kit_hash.as_deref() else {
+        return Ok(Some(format!(
+            "{} has no kit_hash: which kit it came from is not known",
+            atlas_path.display()
+        )));
+    };
+    // A kit hash is the hex of a sha256 (uw_kitrun::kit_hash). Anything else cannot be compared, and calling
+    // it "another kit" would be a guess: `uw setup` used to write its staging path here, so name the real
+    // problem and the way out instead.
+    let is_hash = expected.len() == 64 && expected.bytes().all(|b| b.is_ascii_hexdigit());
+    if !is_hash {
+        return Ok(Some(format!(
+            "{}: its kit_hash is '{expected}', which is not a kit hash: make the atlas again (`uw setup --force`)",
+            atlas_path.display()
+        )));
+    }
+    let found = uw_kitrun::kit_hash(kit).map_err(|e| format!("{}: {e}", kit.display()))?;
+    if found == expected {
+        return Ok(None);
+    }
+    Err(format!(
+        "{}: this atlas was made from another Module System kit (atlas {expected}, the kit at {} is {found}). \
+         An atlas of another kit has other record values and operation codes, so the build would write the \
+         wrong tables: make the atlas from this kit (`uw setup --force`), or build with the kit it came from",
+        atlas_path.display(),
+        kit.display()
+    ))
+}
+
 /// Why a project's records did not load: the word sources failed (one message), or the records had
 /// problems (one line each).
 pub enum LoadFailure {
@@ -839,6 +874,22 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(found) => found,
         Err(message) => return crate::fail(&message),
     };
+    // An atlas handed in with `--atlas` must be of the kit this build runs: another kit's atlas carries other
+    // record values and operation codes, so using it would write the wrong tables without a word. Check it
+    // here, before the records load, so a wrong atlas is named as such rather than as a flood of record
+    // problems; when this machine has no kit yet (`ensure_kit` downloads one on first use), check below.
+    let existing_kit = crate::setup::find_existing_kit(dir, None);
+    if let (Some(given), Some(kit)) = (args.atlas.as_deref(), existing_kit.as_deref()) {
+        match check_atlas_kit(&atlas, given, kit) {
+            Ok(None) => {}
+            Ok(Some(skipped)) => {
+                if args.verbose {
+                    println!("atlas     {skipped}");
+                }
+            }
+            Err(message) => return crate::fail(&message),
+        }
+    }
     let (mut records, owners, names, lords) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
         Ok(records) => records,
         Err(LoadFailure::Words(message)) => return crate::fail(&message),
@@ -911,6 +962,19 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(kit) => kit,
         Err(message) => return crate::fail(&message),
     };
+    // The check the earlier block skipped because this machine had no kit yet: now the kit exists, and it is
+    // the one the build will run. (Both blocks cannot fire: the first only runs with a kit already found.)
+    if let Some(given) = args.atlas.as_deref().filter(|_| existing_kit.is_none()) {
+        match check_atlas_kit(&atlas, given, &kit) {
+            Ok(None) => {}
+            Ok(Some(skipped)) => {
+                if args.verbose {
+                    println!("atlas     {skipped}");
+                }
+            }
+            Err(message) => return crate::fail(&message),
+        }
+    }
     let Some(python) = crate::setup::find_python27(None) else {
         return crate::fail("Python 2.7 not found");
     };
@@ -1058,6 +1122,49 @@ mod tests {
         let modules = modules(&atlas, &records);
         assert_eq!(modules.len(), 1, "{modules:?}");
         assert_eq!(modules[0].0, "module_factions.py");
+    }
+
+    #[test]
+    fn a_given_atlas_of_another_kit_is_refused_and_a_matching_one_is_kept() {
+        let root = std::env::temp_dir().join(format!("uw-build-project-kit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // Two "kits": a folder is a kit when it has `build_module.bat`, and the hash covers every other file.
+        let kit = root.join("kit");
+        std::fs::create_dir_all(&kit).unwrap();
+        std::fs::write(kit.join("build_module.bat"), "python process_init.py\n").unwrap();
+        std::fs::write(kit.join("module_scripts.py"), "scripts = []\n").unwrap();
+        let hash = uw_kitrun::kit_hash(&kit).unwrap();
+        let atlas_path = root.join("atlas.json");
+        let atlas_with = |hash: &str| {
+            uw_atlas::Atlas::from_str(&format!(
+                r#"{{"schema":1,"kit_hash":"{hash}","ops":[],"hooks":[],"ranges":[],"tables":{{}}}}"#
+            ))
+            .unwrap()
+        };
+        // the atlas of this kit builds
+        assert_eq!(check_atlas_kit(&atlas_with(&hash), &atlas_path, &kit), Ok(None));
+        // another kit's atlas stops the build, and the message names both hashes and how to fix it
+        let other = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let err = check_atlas_kit(&atlas_with(other), &atlas_path, &kit).unwrap_err();
+        assert!(err.contains("another Module System kit"), "{err}");
+        assert!(err.contains(other), "{err}");
+        assert!(err.contains(&hash), "the error names the kit's own hash too: {err}");
+        assert!(err.contains("uw setup --force"), "the error says how to fix it: {err}");
+        // a hash that moved with the kit's content is caught, not read as "another atlas": edit the kit
+        std::fs::write(kit.join("module_scripts.py"), "scripts = []\n# edited\n").unwrap();
+        let changed = uw_kitrun::kit_hash(&kit).unwrap();
+        assert_ne!(changed, hash);
+        assert!(check_atlas_kit(&atlas_with(&hash), &atlas_path, &kit).is_err());
+        // an atlas with no `kit_hash` cannot be compared either
+        let no_hash = uw_atlas::Atlas::from_str(r#"{"schema":1,"kit_hash":null,"ops":[],"hooks":[],"ranges":[],"tables":{}}"#).unwrap();
+        assert!(check_atlas_kit(&no_hash, &atlas_path, &kit).unwrap().is_some());
+        // `uw setup` used to put its staging path here; that is a broken atlas, not another kit, and the
+        // reason says so instead of pretending the atlas matches
+        let from_setup = atlas_with(r"C:/uw/atlas-staging/out/");
+        let why = check_atlas_kit(&from_setup, &atlas_path, &kit).unwrap().unwrap();
+        assert!(why.contains("is not a kit hash"), "{why}");
+        assert!(why.contains("uw setup --force"), "{why}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
