@@ -250,7 +250,9 @@ impl<'a> Printer<'a> {
     /// `attempt { } else attempt { } else { }`, one arm per top-level `else_try`. The last arm
     /// prints as a plain `else` when it starts with no `require`.
     fn attempt_into(&self, block: &[RawOp], indent: usize, out: &mut Vec<String>) {
-        let last = block.len() - 1;
+        // The only caller passes a `try_begin … try_end` slice (at least two operations), but an
+        // empty slice would underflow `last` below.
+        let Some(last) = block.len().checked_sub(1) else { return };
         let mut bounds = Vec::new();
         let mut start = 1;
         let mut depth = 0usize;
@@ -679,6 +681,18 @@ mod tests {
 
     const NEG_EQ: u64 = 2147483648 | 31;
     const THIS_OR_NEXT_EQ: u64 = 1073741824 | 31;
+
+    /// An empty slice would underflow `block.len() - 1`; `decompile` never passes one (only a
+    /// `try_begin … try_end` slice, at least two operations), but the printer must not panic.
+    #[test]
+    fn an_empty_attempt_block_prints_nothing_instead_of_panicking() {
+        let atlas = atlas();
+        let printer = Printer::new(&atlas);
+        let mut lines = Vec::new();
+        printer.attempt_into(&[], 0, &mut lines);
+        assert!(lines.is_empty(), "{lines:?}");
+        assert_eq!(decompile(&atlas, &[], Mode::Structured), "");
+    }
 
     #[test]
     fn decompile_raw_prints_flags_and_indents_blocks() {

@@ -85,7 +85,9 @@ pub fn taken_by_kit(atlas: &Atlas, name: &str) -> Option<&'static str> {
         Some("an operation")
     } else if atlas.constant(name).is_some() {
         Some("a constant")
-    } else if atlas.entry_by_id(name).is_some() || atlas.reference_for(name).is_none() && atlas.resolve_ref(name).is_some() {
+    } else if atlas.entry_by_id(name).is_some()
+        || (atlas.reference_for(name).is_none() && atlas.resolve_ref(name).is_some())
+    {
         Some("a kit reference")
     } else {
         None

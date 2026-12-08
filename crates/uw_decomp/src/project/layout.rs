@@ -113,11 +113,37 @@ fn file_id(schema: &Schema, entry: &Entry) -> String {
     })
 }
 
-/// `: = * ? " < > |` cannot appear in a Windows file name; the record text keeps the real id.
+/// Characters Windows forbids in a file name, plus both path separators (a record id is one name).
+const UNSAFE: &str = ":=*?\"<>|/\\";
+
+/// Windows reserves these names for devices, with or without an extension.
+const RESERVED_NAMES: &[&str] = &[
+    "con", "prn", "aux", "nul", "conin$", "conout$", "clock$", "com1", "com2", "com3", "com4",
+    "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6",
+    "lpt7", "lpt8", "lpt9",
+];
+
+/// One record id as one safe Windows file name body. The record text keeps the real id.
+///
+/// `: = * ? " < > |` and both separators become `_` (a `/` in an id would otherwise make the
+/// export write outside its folder); a control character becomes `_`; trailing dots and spaces are
+/// dropped (Windows drops them too, silently merging names); a device name (`CON`, `NUL`, `COM1`,
+/// with or without an extension) gets a leading `_` so the file is not the device. An id that
+/// sanitises to nothing becomes `_`.
 fn windows_safe(id: &str) -> String {
-    id.chars()
-        .map(|c| if ":=*?\"<>|".contains(c) { '_' } else { c })
-        .collect()
+    let mapped: String = id
+        .chars()
+        .map(|c| if UNSAFE.contains(c) || c.is_control() { '_' } else { c })
+        .collect();
+    let trimmed = mapped.trim_end_matches(['.', ' ']);
+    let name = if trimmed.is_empty() { "_" } else { trimmed };
+    // The part before the first dot is what Windows compares with a device name.
+    let stem = name.split('.').next().unwrap_or(name);
+    if RESERVED_NAMES.contains(&stem.to_ascii_lowercase().as_str()) {
+        format!("_{name}")
+    } else {
+        name.to_owned()
+    }
 }
 
 /// The starting dialog state (record field 2, `starting_dialog_state`) that groups dialog records
@@ -268,6 +294,47 @@ mod tests {
         let second = path_for(&atlas, &schema, &items[1]);
         assert_eq!(first, "items/practice_sword#1.uw");
         assert_ne!(first, second);
+    }
+
+    #[test]
+    fn a_hostile_record_id_stays_inside_the_output_folder() {
+        // Their own copy: the check must hold for the old, unsafe mapping too.
+        const DEVICES: &[&str] = &[
+            "con", "prn", "aux", "nul", "conin$", "conout$", "clock$", "com1", "com2", "com3",
+            "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4",
+            "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+        ];
+        let ids = [
+            "../escape",
+            "..\\escape",
+            "../../etc/passwd",
+            "con",
+            "NUL",
+            "com1",
+            "lpt9",
+            "aux.uw",
+            "trailing. ",
+            "a\tb",
+            "..",
+            " ",
+        ];
+        for id in ids {
+            let name = windows_safe(id);
+            assert!(!name.is_empty(), "{id:?} sanitised to nothing");
+            assert!(!name.contains(['/', '\\']), "{id:?} kept a separator: {name:?}");
+            assert_ne!(name, "..", "{id:?} kept a parent-folder name");
+            assert!(!name.contains('\0'), "{id:?} kept a NUL");
+            assert!(!name.ends_with(['.', ' ']), "{id:?} kept a trailing dot/space: {name:?}");
+            let stem = name.split('.').next().unwrap_or(&name).to_ascii_lowercase();
+            assert!(
+                !DEVICES.contains(&stem.as_str()),
+                "{id:?} kept a reserved device name: {name:?}"
+            );
+        }
+        // The real atlas spellings are unchanged.
+        assert_eq!(windows_safe("kidnapped:girl"), "kidnapped_girl");
+        assert_eq!(windows_safe("practice_sword#2"), "practice_sword#2");
+        assert_eq!(windows_safe("town_6"), "town_6");
     }
 
     #[test]

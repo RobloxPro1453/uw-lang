@@ -208,6 +208,43 @@ fn verify_reports_a_missing_record() {
 }
 
 #[test]
+fn no_exported_path_leaves_the_output_folder() {
+    // Record ids that could steer the export out of its folder: parent hops, an absolute path, a
+    // device name, a control character.
+    let atlas = Atlas::from_str(
+        r#"{"schema": 1, "kit_hash": "t044", "ops": [], "hooks": [], "ranges": [],
+            "tables": {"factions": {"module":"module_factions","var":"factions","id_file":"ID_factions",
+              "id_prefix":"fac_", "entries": [
+                {"index":0,"name":"a","id":"fac_../../escape","dup":null,"line":1,"value":[1]},
+                {"index":1,"name":"b","id":"fac_..\\Windows\\system32","dup":null,"line":2,"value":[2]},
+                {"index":2,"name":"c","id":"fac_/etc/passwd","dup":null,"line":3,"value":[3]},
+                {"index":3,"name":"con","id":"fac_con","dup":null,"line":4,"value":[4]},
+                {"index":4,"name":"nul","id":"fac_NUL","dup":null,"line":5,"value":[5]},
+                {"index":5,"name":"com1","id":"fac_com1","dup":null,"line":6,"value":[6]}
+              ]}}}"#,
+    )
+    .expect("tiny atlas");
+    let schema = Schema::from_toml(TINY_SCHEMA).expect("tiny schema");
+    let root = scratch("escape");
+    let out = root.join("hikayem");
+    export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+
+    let out = out.canonicalize().expect("the export folder exists");
+    let mut written = 0;
+    for file in uw_files(&out) {
+        let real = file.canonicalize().expect("the exported file exists");
+        assert!(real.starts_with(&out), "{} escaped {}", real.display(), out.display());
+        written += 1;
+    }
+    assert_eq!(written, 6, "every record got a file inside the folder");
+    // The device-named records did not land on the device: their names carry the guard prefix.
+    assert!(out.join("factions").join("_con.uw").is_file(), "the con record got a plain file");
+    assert!(out.join("factions").join("_NUL.uw").is_file(), "the NUL record got a plain file");
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_record_comment_carries_the_turkish_description() {
     // The kit's own menus schema, and one menu whose short Turkish description exists.
     let schema = Schema::from_path(format!("{}/../../kit-meta/records/menus.toml", env!("CARGO_MANIFEST_DIR")))
