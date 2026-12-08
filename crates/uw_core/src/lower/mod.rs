@@ -487,6 +487,7 @@ pub fn lower_with(
     if errors.is_empty() {
         errors.extend(ctx.build_events());
         errors.extend(ctx.check_event_cycles());
+        errors.extend(ctx.check_flow_event_cycles());
         // every function is built now: conditions and recursion can follow calls (C2.2, B3.3)
         errors.extend(ctx.check_when_conditions());
         errors.extend(ctx.check_recursion());

@@ -618,9 +618,15 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                     return Err(self.error(span, &format!("constant '{name}' uses itself")));
                 }
                 self.resolving.push(key);
-                let value = self.expr(&constant);
+                // A colour is the engine's own number (`#FF0000` is its raw rgb): it must not be read as
+                // thousandths, or a bit operation would take `rgb / 1000`. Every other constant keeps the
+                // language's scale (a number, a bool as 1000, a duration).
+                let value = match &constant {
+                    Expr::Color { rgb, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*rgb)))),
+                    other => self.expr(other).map(Scaled::Lang),
+                };
                 self.resolving.pop();
-                return value.map(Scaled::Lang);
+                return value;
             }
         }
         // `cells.length`: the number of elements (a list's size is fixed).

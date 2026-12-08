@@ -111,6 +111,25 @@ fn bit_operations_take_whole_numbers() {
 }
 
 #[test]
+fn a_colour_constant_reaches_a_bit_operation_raw() {
+    // `#FF0000` is the engine's own number: `RENK | x` must take its raw rgb, never `rgb / 1000`
+    let src = "const RENK = #FF0000\nvar c = 0\nfn f() -> number {\n  return RENK | c\n}\n";
+    let ops = lower_ok(&[("a", src)]).scripts.iter().find(|(name, _)| name.ends_with("_f")).expect("f is built").1.clone();
+    let or = ops.iter().find(|op| op.name == "store_or").unwrap_or_else(|| panic!("a => store_or: {ops:?}"));
+    assert_eq!(or.args[1], uw_core::Arg::Int(0xFF0000), "the raw rgb, not rgb / 1000: {ops:?}");
+}
+
+#[test]
+fn a_colour_constant_folds_as_its_raw_rgb() {
+    // folded at compile time, the same constant ors its raw rgb (`0xFF0000 | 255`) and only then becomes a UW
+    // number (thousandths)
+    let src = "const RENK = #FF0000\nfn f() -> number {\n  return RENK | 255\n}\n";
+    let ops = lower_ok(&[("a", src)]).scripts.iter().find(|(name, _)| name.ends_with("_f")).expect("f is built").1.clone();
+    assert!(ops.iter().all(|op| op.name == "assign"), "two constants fold: {ops:?}");
+    assert!(ops.iter().any(|op| op.args.contains(&uw_core::Arg::Int((0xFF0000 | 255) * 1000))), "{ops:?}");
+}
+
+#[test]
 fn remainder_by_zero_is_an_error() {
     let msg = fn_err("let x = 4\nreturn x % 0");
     assert!(msg.contains("division by zero"), "{msg}");

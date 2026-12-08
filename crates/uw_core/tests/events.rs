@@ -404,6 +404,86 @@ fn a_listener_may_start_the_flow_that_raises_its_event_again() {
 }
 
 #[test]
+fn an_emit_before_the_first_wait_without_a_cancel_stays_a_plain_max_one_start() {
+    // the flow raises the event in front of its first `wait` and a listener starts it again: the start script
+    // writes the run's state before its own steps, so the second start finds the copy running and is ignored
+    let source = format!("{NOTE}event done(q: number)\non done(q) {{\n  note(q)\n  start f()\n}}\nfn f() {{\n  emit done(2)\n  wait 1 second\n}}\nfn go() {{\n  emit done(1)\n}}\n");
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 12, "the flow's `emit` reaches the listener once more, then `start` is ignored");
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 12, "nothing goes round: the flow ends after its wait");
+}
+
+#[test]
+fn a_cancel_before_the_first_wait_makes_the_emit_loop_an_error() {
+    // E-M1-08 through a flow: the flow clears its own running mark (`f.cancel_all()`) before its first `wait`
+    // and raises the event that starts it again, so the second start is no longer ignored (`max 1`) and the
+    // same steps run inside themselves, for ever
+    let (file, line, message) = error_of(&[(
+        "m",
+        "var n = 0\nevent done(q: number)\non done(q) {\n  n = q\n  start f()\n}\nfn f() {\n  f.cancel_all()\n  emit done(2)\n  wait 1 second\n}\nfn go() {\n  start f()\n}\n",
+    )]);
+    assert_eq!((file.as_str(), line), ("m", 8), "the `f.cancel_all()` that frees the place");
+    assert!(message.contains("`f` calls itself forever"), "{message}");
+    assert!(message.contains("`f.cancel_all()` clears the mark"), "{message}");
+    // the cancel may sit in the listener instead: the way back is the same
+    let (file, line, message) = error_of(&[(
+        "m",
+        "var n = 0\nevent done(q: number)\non done(q) {\n  n = q\n  f.cancel_all()\n  start f()\n}\nfn f() {\n  emit done(2)\n  wait 1 second\n}\nfn go() {\n  start f()\n}\n",
+    )]);
+    assert_eq!((file.as_str(), line), ("m", 5), "the listener's `f.cancel_all()`");
+    assert!(message.contains("`f` calls itself forever"), "{message}");
+}
+
+#[test]
+fn a_cancel_and_a_start_before_the_first_wait_is_an_error() {
+    // the plain form, with no event: `f.cancel_all(); start f()` among the flow's first steps runs the same
+    // steps inside themselves, without ever reaching the `wait` that would end a turn
+    let (file, line, message) = error_of(&[(
+        "m",
+        "var seen = 0\nfn f() {\n  f.cancel_all()\n  start f()\n  wait 1 second\n  seen += 1\n}\nfn go() {\n  start f()\n}\n",
+    )]);
+    assert_eq!((file.as_str(), line), ("m", 3));
+    assert!(message.contains("`f` calls itself forever"), "{message}");
+    assert!(message.contains("`start f()` that follows it"), "{message}");
+    // the restart idiom puts both in a block that runs once, and after a `wait` the old run is not on the stack
+    lower_ok(&[(
+        "m",
+        "var again = 1\nfn f() {\n  if again == 1 {\n    again = 0\n    f.cancel_all()\n    start f()\n  }\n  wait 1 second\n}\nfn go() {\n  start f()\n}\n",
+    )]);
+    lower_ok(&[("m", "fn f() {\n  wait 1 second\n  f.cancel_all()\n  start f()\n}\nfn go() {\n  start f()\n}\n")]);
+}
+
+#[test]
+fn an_emit_after_the_cancel_of_the_first_entry_is_no_loop() {
+    // the guard is cleared only after the `emit`: the listener's `start` still finds the copy running, so the
+    // order of the two lines is what makes the circle — and the flow ends at its cancelled `wait`
+    let source = format!("{NOTE}event done(q: number)\non done(q) {{\n  note(q)\n  start f()\n}}\nfn f() {{\n  emit done(2)\n  f.cancel_all()\n  wait 1 second\n}}\nfn go() {{\n  emit done(1)\n}}\n");
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 12);
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 12, "the flow was cancelled before its wait, so nothing follows it");
+}
+
+#[test]
+fn a_restart_after_the_first_wait_or_behind_a_guard_is_no_error() {
+    // the documented restart idiom: cancel and start after a `wait`, where the old run is not on the stack
+    lower_ok(&[("m", "event done()\nfn f() {\n  wait 1 second\n  f.cancel_all()\n  start f()\n}\nfn go() {\n  start f()\n}\n")]);
+    // a guarded restart before the first `wait`: the second entry skips it (`again`), so it stays bounded
+    lower_ok(&[(
+        "m",
+        "var again = 1\nevent tick()\nfn f() {\n  if again == 1 {\n    again = 0\n    f.cancel_all()\n    start f()\n  }\n  wait 1 second\n}\nfn go() {\n  start f()\n}\n",
+    )]);
+    // a flow that clears another flow's run and then raises its event is no circle of its own
+    lower_ok(&[(
+        "m",
+        "event done()\nfn g() {\n  wait 1 second\n}\nfn f() {\n  g.cancel_all()\n  emit done()\n  wait 1 second\n}\nfn go() {\n  start f()\n}\n",
+    )]);
+}
+
+#[test]
 fn emit_works_wherever_statements_do() {
     let lowered = lower_ok(&[(
         "m",

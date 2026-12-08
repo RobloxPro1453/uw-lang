@@ -359,6 +359,174 @@ impl Ctx<'_> {
         errors
     }
 
+    /// E-M1-08 through a flow. The start script writes the run's mark before its own steps go, so a second
+    /// `start` finds the copy running and is ignored (`max 1`): that alone ends a flow which raises an event in
+    /// front of its first `wait` and hears a listener start it again. A `f.cancel_all()` on the way clears that
+    /// mark, though, and the `start f()` after it (in the flow's first steps, or in a listener the `emit` runs)
+    /// takes the free place and runs those steps once more: the flow calls itself, for ever.
+    ///
+    /// Only statements written straight in a body count. A cancel behind an `if` is the documented restart
+    /// (`if again == 1 { again = 0; f.cancel_all(); new = start f() }`), which ends after one turn; one after the
+    /// first `wait` runs once the old copy has left its start script.
+    pub(super) fn check_flow_event_cycles(&self) -> Vec<Error> {
+        let bodies: BTreeMap<&str, &[Op]> = self.scripts.iter().map(|(name, ops)| (name.as_str(), ops.as_slice())).collect();
+        let callee = |op: &'_ Op| match op.args.first() {
+            Some(Arg::Name(target)) if op.name == "call_script" => {
+                let script = target.trim_start_matches("script_");
+                Some(script.strip_prefix("cf_").filter(|plain| bodies.contains_key(plain)).unwrap_or(script).to_owned())
+            }
+            _ => None,
+        };
+        // Does `from` reach `target`? A listener starts the flow from a function of another file as easily.
+        let reaches = |from: &str, target: &str| {
+            let mut seen: BTreeSet<String> = BTreeSet::new();
+            let mut todo: Vec<String> = bodies.get(from).copied().unwrap_or_default().iter().filter_map(callee).collect();
+            while let Some(script) = todo.pop() {
+                if script == target {
+                    return true;
+                }
+                if !seen.insert(script.clone()) {
+                    continue;
+                }
+                if let Some(ops) = bodies.get(script.as_str()) {
+                    todo.extend(ops.iter().filter_map(callee));
+                }
+            }
+            false
+        };
+        let mut errors = Vec::new();
+        for (feature, name) in self.flows.keys() {
+            let me = (feature.clone(), name.clone());
+            let start = format!("uw_{}_{name}", self.pre(feature));
+            let state = Arg::Global(format!("$uw_{}_{name}__state", self.pre(feature)));
+            // The flow a written call names (`f`, `mill.f`), read in `file`: one part is this file's own flow,
+            // two name another one. `cancel_all` on it is the cancel of its run.
+            let named = |parts: &[Ident], file: &str| match parts {
+                [one] => Some((file.to_owned(), one.text.clone())),
+                [other, one] => Some((other.text.clone(), one.text.clone())),
+                _ => None,
+            };
+            let target_of = |call: &Call, file: &str| named(&call.callee.parts, file);
+            let cancels_me = |call: &Call, file: &str| {
+                call.args.is_empty()
+                    && call.callee.parts.split_last().is_some_and(|(last, _)| last.text == "cancel_all")
+                    && call
+                        .callee
+                        .parts
+                        .split_last()
+                        .and_then(|(_, object)| named(object, file))
+                        .is_some_and(|found| found == me)
+            };
+            // a listener's own statements run at depth 1 (`emit` wraps them in one `try_begin`); does it clear the
+            // run's mark straight away, and does it start the flow after doing so?
+            let listener_restarts = |script: &str| {
+                let mut cleared = false;
+                let mut depth = 0i64;
+                for op in bodies.get(script).copied().unwrap_or_default() {
+                    match op.name.as_str() {
+                        "try_begin" | "try_for_range" => {
+                            depth += 1;
+                            continue;
+                        }
+                        "try_end" => {
+                            depth -= 1;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    if depth != 1 {
+                        continue;
+                    }
+                    if op.name == "assign" && op.args.first() == Some(&state) && op.args.get(1) == Some(&Arg::Int(0)) {
+                        cleared = true;
+                        continue;
+                    }
+                    if cleared && callee(op).is_some_and(|next| next == start) {
+                        return true;
+                    }
+                }
+                false
+            };
+            // The flow's own first steps: the statements written straight in front of its first `wait`
+            // (`wait f()` included). An `if` or a loop is skipped: its guard is what makes a restart run once.
+            let mut cleared: Option<u32> = None;
+            let mut hit: Option<(String, u32)> = None;
+            for stmt in &self.flows[&me].def.body {
+                if flow::block_waits(std::slice::from_ref(stmt)).is_some() {
+                    break;
+                }
+                match stmt {
+                    Stmt::Call(call) => {
+                        if cancels_me(call, feature) {
+                            cleared = cleared.or(Some(call.span.line));
+                        }
+                    }
+                    Stmt::Start { call, .. } => {
+                        if let (Some(line), Some(found)) = (cleared, target_of(call, feature)) {
+                            if found == me {
+                                hit = Some((feature.clone(), line));
+                                break;
+                            }
+                        }
+                    }
+                    Stmt::Emit { call, .. } => {
+                        let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+                        let Some(key) = self.event_key(&parts) else { continue };
+                        let listeners = self.events[&key].listeners.clone();
+                        let restarts = listeners
+                            .iter()
+                            .any(|(listener, _)| listener == &start || reaches(listener, &start));
+                        if !restarts {
+                            continue;
+                        }
+                        // The mark may be cleared by the flow before the `emit`, or by the listener itself: in
+                        // both, the start that follows finds the place free.
+                        if let Some(line) = cleared {
+                            hit = Some((feature.clone(), line));
+                            break;
+                        }
+                        let self_clearing = listeners.iter().find(|(listener, _)| listener_restarts(listener));
+                        if let Some((listener, listener_file)) = self_clearing {
+                            let line = self
+                                .script_origins
+                                .iter()
+                                .find(|origin| origin.script == *listener)
+                                .and_then(|origin| {
+                                    origin
+                                        .ops
+                                        .iter()
+                                        .rev()
+                                        .find(|(op, _)| op == "assign")
+                                        .map(|(_, line)| *line)
+                                })
+                                .unwrap_or(call.span.line);
+                            hit = Some((listener_file.clone(), line));
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let Some((file, line)) = hit else { continue };
+            let shown = self.event_shown(&me, &file);
+            errors.push(Error {
+                file,
+                line,
+                message: format!(
+                    "`{shown}` calls itself forever: `{shown}.cancel_all()` clears the mark that keeps a second \
+                     copy out (`max 1`) before `{shown}` reaches its first `wait`, and the `start {shown}()` that \
+                     follows it (in the flow's first steps, or in a listener an `emit` runs) takes the free place, \
+                     so every start runs those steps once more\n  \
+                     help: keep the cancel and the restart behind a `var` flag that stops after one turn \
+                     (`if again == 1 {{ again = 0; {shown}.cancel_all(); start {shown}() }}`), or move them after \
+                     the flow's first `wait` (`wait 1 second` in front of them)"
+                ),
+                ..Default::default()
+            });
+        }
+        errors
+    }
+
     /// The file and line where `script` (a function or a listener) calls `target`.
     fn emit_place(&self, script: &str, target: &str) -> (String, u32) {
         let file = self
