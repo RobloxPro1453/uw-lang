@@ -4,7 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
-## 2026-12-08 · Wave 0, 1A ve 2: `-> number`, `uw_sim`, ölçü düzeltmesi
+## 2026-12-08 · Wave 1B ve 2B: borçlar kapandı, `uw rename` güvenli
+- 1B 11/11: olay/renk, `--debug`, `menu.camp#x`, atlas-kit kontrolü, atomik+kilitli `uw rename`, ayrıştırıcı kenarları, iç içe `when`, `uw_decomp` elle incelemesi (`9c57a26`, `fcd9d8c`, `4076b58`, `103cd1d`, `5eaa4b1`).
+- 2B: `uw_sim` senaryo/kenar testleri + sim_core 48 (LCG 200+224); toplam `cargo test --workspace` **1205 geçti, 0 hata** (kitsiz doğrulandı). CodeRabbit CLI yok, kapı elle incelemeyle karşılandı.
+- Yan bulgu: `uw setup` atlas'a staging yolu yazıyordu; gerçek kit hash'i yazıldı (`098088c`). `S0` oyun deneyi açık/risk kayıtlı; Wave 3 açık onay bekliyor.
+- Kayıt: `docs/meclis/DEVIR.md` baştan yazıldı. GitHub'a gönderim yayın onayı bekliyor.
 Wave 0: `make-progress.ps1` Türkçe Windows'ta `I` durağını da sayıyor (`-cmatch`); v1 %22.3, çekirdek %54.4.
 1A: `-> number` fonksiyonları ve kanca cevapları her yolda değer döndürüyor; inline biçim testi eklendi. 1B (CHECKUP borçları) yapılmadı.
 Wave 2: `crates/uw_sim` (75+ işlem) + `sim_core` (4 test, 60 LCG); 2B (20+ senaryo, ≥200 LCG) açık. Deney S0 bu makinede kit/Warband olmadığı için yapılamıyor; risk kayıtlı.
