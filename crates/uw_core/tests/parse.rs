@@ -254,6 +254,81 @@ fn several_errors_are_reported_from_one_file() {
 }
 
 #[test]
+fn a_value_word_before_a_clause_stays_a_name() {
+    // `every count when sneaking` is a period of `count` with a condition, not a fold `count X in …`
+    let file = parse("test", "t.uw", "const count = 3\nevery count when sneaking {\n}\n").expect("a period named count");
+    let [Item::Const { .. }, Item::Every { period, when, .. }] = file.items.as_slice() else {
+        panic!("a const and an every, got {:?}", file.items)
+    };
+    assert_eq!(path_text(as_path(period)), "count", "the period is the constant, got {period:?}");
+    assert!(when.is_some(), "its own `when` condition, got {when:?}");
+
+    // `while count max 10` inside a function is a loop on the variable `count`, capped at 10
+    let src = "fn f() {\n  let count = 0\n  while count max 10 {\n    count += 1\n  }\n}\n";
+    let file = parse("test", "t.uw", src).expect("a capped loop on a counter named count");
+    let [Item::Fn { body, .. }] = file.items.as_slice() else { panic!("one fn, got {:?}", file.items) };
+    let Stmt::While { cond, max, .. } = &body[1] else { panic!("a while, got {:?}", body[1]) };
+    assert_eq!(path_text(as_path(cond)), "count", "the condition is the variable, got {cond:?}");
+    assert!(matches!(max, Some(Expr::Number { milli: 10_000, .. })), "`max 10`, got {max:?}");
+}
+
+#[test]
+fn a_top_level_while_says_why_it_takes_no_max() {
+    let errs = errors_of("top.uw", "while count max 10 {\n}\n");
+    assert_eq!(errs.len(), 1, "one error, got {errs:?}");
+    assert!(errs[0].contains("takes no `max`"), "got {errs:?}");
+    assert!(errs[0].contains("`when <condition> { every frame { … } }`"), "it names the fix: {errs:?}");
+}
+
+#[test]
+fn a_percent_before_a_clause_word_stays_a_percent() {
+    // `sum 50% for i in …` and `every 50% when …`: `%` is a percent sign, not the remainder
+    let file = parse("test", "t.uw", "const x = sum 50% for i in 0..3\n").expect("a percent value in a fold");
+    let [Item::Const { value, .. }] = file.items.as_slice() else { panic!("one const, got {:?}", file.items) };
+    let Expr::Aggregate { value: Some(value), .. } = value else { panic!("a sum, got {value:?}") };
+    assert!(matches!(**value, Expr::Percent { value: 50, .. }), "50%, got {value:?}");
+
+    let file = parse("test", "t.uw", "every 50% when sneaking {\n}\n").expect("a percent period");
+    let [Item::Every { period, .. }] = file.items.as_slice() else { panic!("one every, got {:?}", file.items) };
+    assert!(matches!(period, Expr::Percent { value: 50, .. }), "50%, got {period:?}");
+
+    // the remainder keeps working
+    let file = parse("test", "t.uw", "const r = 10 % 3\n").expect("a remainder");
+    let [Item::Const { value, .. }] = file.items.as_slice() else { panic!("one const, got {:?}", file.items) };
+    assert!(matches!(value, Expr::Binary { op: BinOp::Rem, .. }), "10 % 3, got {value:?}");
+}
+
+#[test]
+fn a_range_bound_takes_the_shift_and_the_count_does_not() {
+    // `range = expr ".." expr`: `0..3 << 1` is `0..(3 << 1)`, the same as in `for i in 0..3 << 1`;
+    // `(count …) << 1` needs the parentheses.
+    let file = parse("test", "t.uw", "const c = count i in 0..3 << 1\n").expect("a shifted bound");
+    let [Item::Const { value, .. }] = file.items.as_slice() else { panic!("one const, got {:?}", file.items) };
+    let Expr::Aggregate { iter, .. } = value else { panic!("the shift is inside the range, got {value:?}") };
+    let Expr::Tuple { items, .. } = &**iter else { panic!("a range, got {iter:?}") };
+    assert!(matches!(items[0], Expr::Number { milli: 0, .. }), "the lower bound is 0, got {items:?}");
+    assert!(
+        matches!(&items[1], Expr::Binary { op: BinOp::Shl, right, .. } if matches!(**right, Expr::Number { milli: 1000, .. })),
+        "the upper bound is `3 << 1`, got {items:?}"
+    );
+}
+
+#[test]
+fn a_constant_shift_past_the_engine_is_refused() {
+    // the lowerer only folds when both sides are constants, so `0 << 70` used to slip through as 0
+    let errs = errors_of("shift.uw", "const c = 0 << 70\n");
+    assert_eq!(errs.len(), 1, "one error, got {errs:?}");
+    assert!(errs[0].contains("a shift moves 0 to 62 places, not 70"), "got {errs:?}");
+
+    let errs = errors_of("shift.uw", "const c = 1 << 62\n");
+    assert!(errs.iter().any(|e| e.contains("too large for the engine")), "the result must fit: {errs:?}");
+
+    // a shift on a name is the lowerer's to check (`let x = 1` then `x << 70`)
+    parse("test", "t.uw", "fn f() {\n  let x = 1\n  return x << 70\n}\n").expect("a shift on a name still parses");
+    parse("test", "t.uw", "const c = 3 << 40\n").expect("a shift that fits still parses");
+}
+
+#[test]
 fn fn_if_for_let_return_and_on_bound_parse() {
     let text = "\
 fn speed_of(agent) {

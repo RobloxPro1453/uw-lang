@@ -278,8 +278,9 @@ impl<'a> Lexer<'a> {
         }
         let after = after.trim_start_matches(is_space);
         let word: String = after.chars().take_while(|c| is_ident(*c)).collect();
-        // words that join or end an expression, never a value of their own
-        if ["and", "or", "max", "where", "in", "as", "else", "otherwise"].contains(&word.as_str()) {
+        // words that open or end a clause or an expression, never a value of their own: `sum 50% for i in …`,
+        // `every 50% when sneaking { … }`, `150% and …`, `while x max …`
+        if ["and", "or", "max", "where", "in", "as", "else", "otherwise", "for", "when"].contains(&word.as_str()) {
             return true;
         }
         !after.chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '(' || c == '"')

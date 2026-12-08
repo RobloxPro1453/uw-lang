@@ -35,6 +35,33 @@ fn binary(op: BinOp, left: Expr, right: Expr) -> Expr {
     Expr::Binary { op, left: Box::new(left), right: Box::new(right), span }
 }
 
+/// Words that close a value where an aggregate word may also be a plain name: `x = count otherwise …`,
+/// `return count in …`. None of them can be the name or the value a fold starts with.
+fn ends_value_word(word: &str) -> bool {
+    matches!(word, "and" | "or" | "in" | "where" | "for" | "per" | "as" | "else" | "otherwise")
+}
+
+/// Words that open a clause right after a value, so `count`/`any`/`all` before one of them name something
+/// instead of folding: `while count max 10 { … }` (the condition is the variable `count`, `max` its cap) and
+/// `every count when sneaking { … }` (the period is `count`, `when` its condition). `sum`/`min`/`max` still
+/// fold such a word when a `for` follows on the line, because `sum max for i in …` may name its value `max`.
+fn opens_clause(word: &str) -> bool {
+    matches!(word, "max" | "when")
+}
+
+/// A written whole number in thousandths (`7` → 7000), or `None` when the expression is not that: a name, a
+/// call, `-(…)`. `-7` is given as `-7000`, which is the whole number the engine means.
+fn whole_number(expr: &Expr) -> Option<i64> {
+    match expr {
+        Expr::Number { milli, .. } if milli % 1000 == 0 => Some(*milli),
+        Expr::Unary { neg: true, not: false, expr, .. } => match &**expr {
+            Expr::Number { milli, .. } if milli % 1000 == 0 => Some(-milli),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn describe(tok: &Tok) -> String {
     match tok {
         Tok::Word(w) => format!("'{w}'"),
@@ -1220,6 +1247,20 @@ impl<'a> Parser<'a> {
             return Ok(Item::WhileIn { context, body, span: join(start, end) });
         }
         let cond = self.expr()?;
+        // `max` belongs to the loop inside a body only (DIL_V1 §6 `while_stmt`); at item level `while` is the
+        // old per-frame loop, which has no cap. Say that instead of only asking for the `{`.
+        if self.at_word("max") {
+            let at = self.peek().span;
+            self.error(
+                at,
+                "a top-level `while` runs each frame and takes no `max`: write `when <condition> { every frame { … } }`, or use `while <condition> max <n> { … }` inside an `fn`",
+            );
+            // read the count and the block, so the rest of the file still parses
+            self.bump();
+            let _ = self.expr();
+            let _ = self.block();
+            return Err(());
+        }
         let body = self.block()?;
         // `otherwise` may sit on the line after the closing `}` of the `while` block.
         self.skip_newlines();
@@ -1607,10 +1648,30 @@ write `a < b and b < c`",
                 Tok::Shr => BinOp::Shr,
                 _ => return Ok(left),
             };
+            let op_span = self.peek().span;
             self.bump();
             self.skip_newlines();
             let right = self.add_expr()?;
+            if matches!(op, BinOp::Shl | BinOp::Shr) {
+                self.check_shift(whole_number(&left), whole_number(&right), op, op_span);
+            }
             left = binary(op, left, right);
+        }
+    }
+
+    /// The shift range is checked here, on the two written constants, so `0 << 70` is refused as well: the
+    /// lowerer only folds when both sides are constants, and `0 << 70` there is 0. The rules are the lowerer's:
+    /// a shift moves 0 to 62 places, and its result must fit the engine's 64-bit number (in thousandths).
+    fn check_shift(&mut self, left: Option<i64>, right: Option<i64>, op: BinOp, span: Span) {
+        let (Some(a), Some(n)) = (left, right) else { return };
+        let (a, n) = (a / 1000, n / 1000);
+        if !(0..63).contains(&n) {
+            self.error(span, &format!("a shift moves 0 to 62 places, not {n}"));
+            return;
+        }
+        let value = if op == BinOp::Shl { a << n } else { a >> n };
+        if value.checked_mul(1000).is_none() {
+            self.error(span, "this number is too large for the engine");
         }
     }
 
@@ -1743,21 +1804,27 @@ write `a < b and b < c`",
         }
     }
 
-    /// True when `count`/`any`/`all`/`sum`/`min`/`max` here opens an aggregate rather than naming something: the
-    /// words are only keywords in that place (DIL_V1 §2), so `let count = 0` and `count += 1` keep working.
-    /// `count|any|all` need a name next (`count a …`); `sum|min|max` a value next that is not an operator or a
-    /// call/field of the word itself (`max(a, b)`, `max.x`, `sum > 0`). `min (a.hp) for …` is read as a call
-    /// unless a `for` follows the parenthesis.
+    /// True when `count`/`any`/`all` with a name, or `sum`/`min`/`max` with a value, opens an aggregate rather
+    /// than naming something: the words are only keywords in that place (DIL_V1 §2), so `let count = 0` and
+    /// `count += 1` keep working. `count|any|all` need a name next (`count a …`); `sum|min|max` a value next
+    /// that is not an operator or a call/field of the word itself (`max(a, b)`, `max.x`, `sum > 0`). The value
+    /// may go on after a parenthesis (`sum (i+1) * 2 for i in …`), so a `for` later on the line decides.
     fn starts_aggregate(&self, kind: AggKind) -> bool {
         let Some(next) = self.toks.get(self.pos + 1) else { return false };
         let starts_value = match &next.tok {
-            Tok::Word(w) => !matches!(w.as_str(), "and" | "or" | "in" | "where" | "for" | "per" | "as" | "else" | "otherwise"),
+            // `let count = 0`: a name follows that is clearly not a value (`count and …`, `count in …`).
+            // A clause word (`while count max 10`, `every count when sneaking`) also means a plain name,
+            // unless a value-taking word can fold it (`sum max for i in …`).
+            Tok::Word(w) => {
+                !ends_value_word(w) && (!opens_clause(w) || (kind.takes_value() && self.for_later_on_line(self.pos + 1)))
+            }
             Tok::Num(_) | Tok::Percent(_) | Tok::Rate { .. } | Tok::Duration { .. } | Tok::Color(_) | Tok::Str { .. } => {
                 kind.takes_value()
             }
             // `sum -i for i in …` folds; `sum - 1` is a name minus one (no `for` on the line)
             Tok::Minus => kind.takes_value() && self.for_later_on_line(self.pos + 1),
-            Tok::LParen => kind.takes_value() && self.paren_then_for(self.pos + 1),
+            // `sum (i+1) * 2 for i in …` is a fold, `max(a, b)` a call: the `for` decides
+            Tok::LParen => kind.takes_value() && self.for_later_on_line(self.pos + 1),
             _ => false,
         };
         if !starts_value {
@@ -1776,25 +1843,6 @@ write `a < b and b < c`",
             match &t.tok {
                 Tok::Word(w) if w == "for" => return true,
                 Tok::Newline | Tok::LBrace | Tok::RBrace | Tok::Eof => return false,
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// True when the `(` at `open` closes and the next token is `for` (`max (a + b) for i in …`).
-    fn paren_then_for(&self, open: usize) -> bool {
-        let mut depth = 0usize;
-        for (i, t) in self.toks.iter().enumerate().skip(open) {
-            match t.tok {
-                Tok::LParen => depth += 1,
-                Tok::RParen => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return matches!(self.toks.get(i + 1).map(|t| &t.tok), Some(Tok::Word(w)) if w == "for");
-                    }
-                }
-                Tok::Eof => return false,
                 _ => {}
             }
         }
@@ -1834,11 +1882,15 @@ write `a < b and b < c`",
             return Err(());
         }
         self.bump();
-        let mut iter = self.add_expr()?;
+        // `range = expr ".." expr` (DIL_V1 §3): a bit operation belongs to the bound, so
+        // `count i in 0..3 << 1` counts over `0..(3 << 1)`, exactly as `for i in 0..3 << 1` does. It is
+        // not `(count i in 0..3) << 1`; write the parentheses when the count itself must be shifted.
+        // The level stops at comparisons, so `count i in 0..3 > 1` still compares the count.
+        let mut iter = self.bit_expr()?;
         if self.at(&Tok::DotDot) {
             // `lo..hi`: the same range as `for i in lo..hi`, upper bound excluded.
             self.bump();
-            let hi = self.add_expr()?;
+            let hi = self.bit_expr()?;
             let span = join(iter.span(), hi.span());
             iter = Expr::Tuple { items: vec![iter, hi], span };
         }
