@@ -3,7 +3,10 @@
 //! translations. The default keeps each text's own pattern: the old name is replaced inside it
 //! ("Praven Şehri" -> "Adam Siken Şehri"), so a translation keeps its suffix and its language.
 //! `--list` only lists; otherwise each group is asked first (`--yes` writes all). Native and the
-//! game folder are never written, and a file is replaced atomically (temp + rename).
+//! game folder are never written, and a file is replaced atomically (temp + rename). A write that
+//! fails puts the files written before it back, so a run never leaves a half-renamed project behind,
+//! and the whole read-plan-write stretch holds one inter-process lock per project
+//! ([`ProjectLock`]), so two runs of one project never interleave.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
@@ -196,16 +199,22 @@ fn run(dir: &Path, args: &Args) -> Result<(), String> {
         println!("nothing written");
         return Ok(());
     }
+    // The lock is held from the moment the files are read for writing until the last one is written: a
+    // second run of this project would otherwise read the same texts and its backup record would hide
+    // the first run's (two runs interleave their undo history).
+    let _lock = ProjectLock::hold(dir)?;
     // Every new text first, then the backup, then the writes: nothing is written unless all of it
-    // could be computed and every original is safely copied (rule 1: data loss is the worst error).
-    let mut planned: Vec<(PathBuf, String)> = Vec::new();
+    // could be computed and every original is safely copied; a write that fails puts the files
+    // written before it back (rule 1: data loss is the worst error).
+    let mut planned: Vec<Rewrite> = Vec::new();
     for (path, hits) in &written {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        planned.push((path.clone(), replace_spans(&text, hits, &old, &args.new_name)));
+        let before = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = replace_spans(&before, hits, &old, &args.new_name);
+        planned.push(Rewrite { path: path.clone(), text, before });
     }
     let backup = back_up(dir, &planned)?;
-    for (path, renamed) in &planned {
-        write_atomic(path, renamed, dir)?;
+    if let Err(e) = write_batch(dir, &planned) {
+        return Err(format!("{e}\n  the old files are in {}", relative(dir, &backup)));
     }
     for hit in written.values().flatten() {
         let changed = replace_in(&hit.text, &old, &args.new_name);
@@ -215,6 +224,86 @@ fn run(dir: &Path, args: &Args) -> Result<(), String> {
     println!("wrote {} line(s) in {} file(s)", lines, written.len());
     println!("backup   {}   (undo: uw rename --undo)", relative(dir, &backup));
     Ok(())
+}
+
+/// One file's whole planned content (`text`) and the exact bytes it had before (`before`).
+struct Rewrite {
+    path: PathBuf,
+    text: String,
+    before: String,
+}
+
+/// The per-project lock `uw rename` and `uw rename module` hold while they read and write: an
+/// operating-system file lock on `.uw-rename.lock` in the project folder. The system drops it when the
+/// process ends (a crash too), so a lock file left on disk never means a live owner: "is anyone holding
+/// this file?" is asked of the system, never of the file's age or contents, and no run ever deletes it.
+pub(crate) struct ProjectLock {
+    file: std::fs::File,
+}
+
+impl ProjectLock {
+    /// Takes the project's lock, or says who else holds it. A fresh lock file is made when none is
+    /// there, but a file already at the path is opened as it is, never deleted or replaced.
+    pub(crate) fn hold(dir: &Path) -> Result<ProjectLock, String> {
+        let path = dir.join(LOCK_FILE);
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => Ok(ProjectLock { file }),
+            Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+                "another `uw rename` is running on {} (it holds {}); nothing was written",
+                dir.display(),
+                LOCK_FILE
+            )),
+            Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),
+        }
+    }
+}
+
+impl Drop for ProjectLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+
+/// Writes every planned text, and puts back the files already written when one write fails: the project
+/// is left exactly as it was before the run (a file changed by someone else meanwhile is not put back,
+/// so their work is never overwritten).
+fn write_batch(dir: &Path, planned: &[Rewrite]) -> Result<(), String> {
+    for (index, rewrite) in planned.iter().enumerate() {
+        if let Err(e) = write_atomic(&rewrite.path, &rewrite.text, dir) {
+            let mut message = format!("{e}");
+            match restore(dir, planned, index) {
+                Ok(()) => message.push_str("\n  every file written before it was put back as it was"),
+                Err(kept) => message.push_str(&format!(
+                    "\n  {} could not be put back ({kept}); the backup above holds its old text",
+                    planned[..index].iter().map(|r| relative(dir, &r.path)).collect::<Vec<_>>().join(", ")
+                )),
+            }
+            return Err(message);
+        }
+    }
+    Ok(())
+}
+
+/// Puts back the files `planned[..written]` after a failed run, newest first. A file only goes back while
+/// it still holds exactly the text this run wrote: anything else is someone's later work and stays.
+fn restore(dir: &Path, planned: &[Rewrite], written: usize) -> Result<(), String> {
+    let mut failures = Vec::new();
+    for rewrite in planned[..written].iter().rev() {
+        let ours = std::fs::read_to_string(&rewrite.path).is_ok_and(|now| now == rewrite.text);
+        if !ours {
+            continue;
+        }
+        if let Err(e) = write_atomic(&rewrite.path, &rewrite.before, dir) {
+            failures.push(e);
+        }
+    }
+    if failures.is_empty() { Ok(()) } else { Err(failures.join("; ")) }
 }
 
 /// `--texts`: `all` or 1-based numbers over the numbered other texts, as 0-based indices.
@@ -265,12 +354,14 @@ fn mention(hit: &Hit) -> &str {
 
 /// The project folder that holds every rename backup (a dot folder: no command reads it as records).
 const BACKUP_DIR: &str = ".uw-backup";
+/// The project's rename lock ([`ProjectLock`]): a dot file, so no command reads it as a record.
+const LOCK_FILE: &str = ".uw-rename.lock";
 const MANIFEST: &str = "manifest.tsv";
 
 /// Copies every file about to change into `.uw-backup/rename-<time>/<same relative path>` and writes a
 /// manifest (`relative path<TAB>fingerprint of the new text`) so `--undo` knows which files are still
 /// exactly what the rename wrote. Returns the backup folder.
-fn back_up(dir: &Path, planned: &[(PathBuf, String)]) -> Result<PathBuf, String> {
+fn back_up(dir: &Path, planned: &[Rewrite]) -> Result<PathBuf, String> {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -282,14 +373,15 @@ fn back_up(dir: &Path, planned: &[(PathBuf, String)]) -> Result<PathBuf, String>
         folder = dir.join(BACKUP_DIR).join(format!("rename-{seconds}-{n}"));
     }
     let mut manifest = String::new();
-    for (path, renamed) in planned {
+    for rewrite in planned {
+        let path = &rewrite.path;
         let rel = path.strip_prefix(dir).map_err(|_| format!("{} is outside the project folder", path.display()))?;
         let target = folder.join(rel);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         std::fs::copy(path, &target).map_err(|e| format!("backup {}: {e}", path.display()))?;
-        manifest.push_str(&format!("{}\t{:016x}\n", relative(dir, path), fingerprint(renamed.as_bytes())));
+        manifest.push_str(&format!("{}\t{:016x}\n", relative(dir, path), fingerprint(rewrite.text.as_bytes())));
     }
     std::fs::write(folder.join(MANIFEST), manifest).map_err(|e| format!("{}: {e}", folder.display()))?;
     Ok(folder)
@@ -608,12 +700,41 @@ fn write_atomic(path: &Path, text: &str, root: &Path) -> Result<(), String> {
     if !path.starts_with(root) {
         return Err(format!("{} is outside the project folder; refusing to write it", path.display()));
     }
+    // `create_new`: a file already at the temporary name is never written through or replaced
     let temp = path.with_extension(format!("uw-rename-{}", std::process::id()));
-    std::fs::write(&temp, text).map_err(|e| format!("{}: {e}", temp.display()))?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|e| format!("{}: {e} (remove it if an earlier run left it)", temp.display()))?;
+    let written = file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("{}: {e}", temp.display()));
+    }
+    // Windows refuses to replace a read-only file. That bit is cleared only for the length of the
+    // replace, then put back, so a marker the user set is not silently lost.
+    let was_read_only = std::fs::metadata(path).is_ok_and(|meta| meta.permissions().readonly());
+    let set_read_only = |read_only: bool| {
+        let mut permissions = std::fs::metadata(path).ok()?.permissions();
+        permissions.set_readonly(read_only);
+        std::fs::set_permissions(path, permissions).ok()
+    };
+    if was_read_only {
+        set_read_only(false);
+    }
     std::fs::rename(&temp, path).map_err(|e| {
         let _ = std::fs::remove_file(&temp);
+        if was_read_only {
+            set_read_only(true);
+        }
         format!("{}: {e}", path.display())
-    })
+    })?;
+    if was_read_only {
+        set_read_only(true);
+    }
+    Ok(())
 }
 
 /// Every `.uw` file under `dir`, in path order.
@@ -695,11 +816,12 @@ mod tests {
         let b = dir.join("b.uw");
         std::fs::write(&a, "text \"to Praven\"\r\n").unwrap();
         std::fs::write(&b, "name \"Praven\"\n").unwrap();
-        let planned = vec![(a.clone(), "text \"to Adam\"\r\n".to_owned()), (b.clone(), "name \"Adam\"\n".to_owned())];
+        let planned = vec![
+            Rewrite { path: a.clone(), text: "text \"to Adam\"\r\n".to_owned(), before: "text \"to Praven\"\r\n".to_owned() },
+            Rewrite { path: b.clone(), text: "name \"Adam\"\n".to_owned(), before: "name \"Praven\"\n".to_owned() },
+        ];
         let backup = back_up(&dir, &planned).unwrap();
-        for (path, text) in &planned {
-            write_atomic(path, text, &dir).unwrap();
-        }
+        write_batch(&dir, &planned).unwrap();
         assert!(backup.join("menus").join("a.uw").is_file());
         undo(&dir).unwrap();
         assert_eq!(std::fs::read(&a).unwrap(), b"text \"to Praven\"\r\n");
@@ -715,13 +837,91 @@ mod tests {
         let dir = temp("kept");
         let a = dir.join("a.uw");
         std::fs::write(&a, "name \"Praven\"\n").unwrap();
-        let planned = vec![(a.clone(), "name \"Adam\"\n".to_owned())];
+        let planned = vec![Rewrite {
+            path: a.clone(),
+            text: "name \"Adam\"\n".to_owned(),
+            before: "name \"Praven\"\n".to_owned(),
+        }];
         back_up(&dir, &planned).unwrap();
-        write_atomic(&a, &planned[0].1, &dir).unwrap();
+        write_atomic(&a, &planned[0].text, &dir).unwrap();
         // The user keeps working on the file after the rename.
         std::fs::write(&a, "name \"Adam\"\nlevel 5\n").unwrap();
         undo(&dir).unwrap();
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "name \"Adam\"\nlevel 5\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_batch_puts_back_the_files_it_wrote() {
+        // `write_batch` writes several files; the second write fails (a folder sits where its temporary
+        // file goes, so `create_new` cannot make it). The first file must go back to its old bytes, and
+        // the third must not be written at all: no half-renamed project.
+        let dir = temp("batch");
+        let a = dir.join("a.uw");
+        let b = dir.join("b.uw");
+        let c = dir.join("c.uw");
+        let (before_a, before_b, before_c) = ("name \"Praven\"\n", "text \"Praven\"\n", "keep me\n");
+        std::fs::write(&a, before_a).unwrap();
+        std::fs::write(&b, before_b).unwrap();
+        std::fs::write(&c, before_c).unwrap();
+        std::fs::create_dir_all(b.with_extension(format!("uw-rename-{}", std::process::id()))).unwrap();
+        let rewrite = |path: PathBuf, text: &str, before: &str| Rewrite { path, text: text.to_owned(), before: before.to_owned() };
+        let planned = vec![
+            rewrite(a.clone(), "name \"Adam\"\n", before_a),
+            rewrite(b.clone(), "text \"Adam\"\n", before_b),
+            rewrite(c.clone(), "changed\n", before_c),
+        ];
+        let error = write_batch(&dir, &planned).unwrap_err();
+        assert!(error.contains("put back"), "{error}");
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), before_a, "the first file is back");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), before_b, "the failed file is untouched");
+        assert_eq!(std::fs::read_to_string(&c).unwrap(), before_c, "the third file was never written");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_batch_never_puts_back_over_work_done_after_it() {
+        // The user saves a file after the failed run wrote it: those bytes are not the run's, so the
+        // clean-up leaves them alone instead of putting the old text back over the user's work.
+        let dir = temp("later-work");
+        let a = dir.join("a.uw");
+        let b = dir.join("b.uw");
+        // Both hold what this run wrote (`text`), then the user edits `a` again.
+        std::fs::write(&a, "name \"Adam\"\nlevel 9\n").unwrap();
+        std::fs::write(&b, "text \"Adam\"\n").unwrap();
+        let planned = vec![
+            Rewrite { path: a.clone(), text: "name \"Adam\"\nlevel 5\n".to_owned(), before: "name \"Praven\"\n".to_owned() },
+            Rewrite { path: b.clone(), text: "text \"Adam\"\n".to_owned(), before: "text \"Praven\"\n".to_owned() },
+        ];
+        restore(&dir, &planned, 2).unwrap();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "name \"Adam\"\nlevel 9\n", "the user's later work stays");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "text \"Praven\"\n", "the run's own text goes back");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_lock_is_refused_while_another_process_holds_it() {
+        // One owner in this process, then a second `hold`: the second must fail and the first stays.
+        let dir = temp("lock");
+        let first = ProjectLock::hold(&dir).expect("nobody holds it yet");
+        let refused = match ProjectLock::hold(&dir) {
+            Ok(_) => panic!("a second owner must be refused"),
+            Err(message) => message,
+        };
+        assert!(refused.contains("another `uw rename` is running"), "{refused}");
+        drop(first);
+        ProjectLock::hold(&dir).expect("free once the owner let go");
+        // The file stays on disk after both runs: it is never deleted (a lock file is not evidence).
+        assert!(dir.join(LOCK_FILE).is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lock_file_nobody_holds_is_no_obstacle() {
+        let dir = temp("stale");
+        std::fs::write(dir.join(LOCK_FILE), "pid 1, from a crashed run\n").unwrap();
+        ProjectLock::hold(&dir).expect("the system says nobody holds it");
+        assert_eq!(std::fs::read_to_string(dir.join(LOCK_FILE)).unwrap(), "pid 1, from a crashed run\n", "never rewritten");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

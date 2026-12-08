@@ -517,6 +517,15 @@ fn carries_part(name: &str, part: &str) -> bool {
         .any(|prefix| name.strip_prefix(prefix).and_then(|rest| rest.strip_prefix(part)).is_some_and(|rest| rest.starts_with('_')))
 }
 
+/// The part a kept name belongs to, chosen among the parts the project accounts for (a file here now, a
+/// standard-library file). A file name may hold `_`, so `uwlist_a_b_items` fits both `a` (a list named
+/// `b_items`) and `a_b` (a list named `items`); the longest fitting part wins, so `features/a_b.uw`'s
+/// names are never read as `features/a.uw`'s. No fitting part means the name belongs to a file the lock
+/// remembers and the project lost (that is what asks the modder, never a silent guess).
+fn kept_owner<'a>(name: &str, parts: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    parts.into_iter().filter(|part| carries_part(name, part)).max_by_key(|part| part.len())
+}
+
 /// The files of a project in `slots.lock` text, each under its file name: what a lock from before `[modules]`
 /// gave them, so pasting it keeps every file's names.
 fn legacy_modules_block(every_path: &[String]) -> String {
@@ -541,15 +550,24 @@ fn legacy_renames(lock: &SlotLock, every_path: &[String], built_before: &[String
     let has_stem = |stem: &str| every_path.iter().any(|p| stem_of(p) == stem) || std_names.contains(&stem);
     let gone: Vec<&String> =
         built_before.iter().filter(|old| !every_path.contains(old) && !has_stem(stem_of(old))).collect();
+    // A part the project still answers for: a file here now, a standard-library file, or a file the last
+    // build was made from. Without the last one, `uwlist_a_b_items` would be given to `features/a.uw` and
+    // the loss of `features/a_b.uw` (renamed by hand) would go unsaid.
+    let parts: Vec<&str> = every_path
+        .iter()
+        .map(|p| stem_of(p))
+        .chain(built_before.iter().map(|p| stem_of(p)))
+        .chain(std_names.iter().copied())
+        .collect();
     let orphan = lock.fields().map(|(_, name, _)| name).find(|name| {
-        PART_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
-            && !every_path.iter().map(|p| stem_of(p)).chain(std_names.iter().copied()).any(|part| carries_part(name, part))
+        PART_PREFIXES.iter().any(|prefix| name.starts_with(prefix)) && kept_owner(name, parts.iter().copied()).is_none()
     });
     if gone.is_empty() && orphan.is_none() {
         return Vec::new();
     }
     let known = |path: &str| {
-        built_before.iter().any(|old| old == path) || lock.fields().any(|(_, name, _)| carries_part(name, stem_of(path)))
+        built_before.iter().any(|old| old == path)
+            || lock.fields().any(|(_, name, _)| kept_owner(name, parts.iter().copied()) == Some(stem_of(path)))
     };
     let (what, old) = match (gone.as_slice(), orphan) {
         ([old], _) => (format!("{old}, built before, is gone"), old.to_string()),
@@ -626,11 +644,22 @@ fn write_new_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Moves a file to `to` only when nothing is there, checked by the file system itself at the moment of the
-/// move (a file made at `to` after any earlier look is never replaced): a hard link at `to` (fails when `to`
-/// exists), else a `create_new` copy, then the old name is removed. If the old name cannot be removed, the new
-/// one is taken away again so the file stays where it was.
+/// Moves a file to `to` only when nothing is there, in one step the file system itself checks at the
+/// moment of the move (a file made at `to` after any earlier look is never replaced): the operating
+/// system's "move without replacing" call (`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` on
+/// Windows, `renameat2(RENAME_NOREPLACE)` on Linux). One step means no window in which the old name is
+/// gone while the new one is not yet complete. Where that call is not there (older kernels, another
+/// file system), a hard link at `to` (fails when `to` exists), else a `create_new` copy, then the old
+/// name is removed. If the old name cannot be removed, the new one is taken away again so the file
+/// stays where it was.
 fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    match os::move_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        // `to` is taken: report that, never fall through to a copy
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e),
+        // the call is not there on this system: the fallback below moves the file
+        Err(_) => {}
+    }
     if fs::hard_link(from, to).is_err() {
         if to.symlink_metadata().is_ok() {
             return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} exists", to.display())));
@@ -656,6 +685,62 @@ fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The one-step "move without replacing" of the operating system; [`std::io::ErrorKind::Unsupported`]
+/// when this system has no such call (the caller then uses the copy fallback).
+mod os {
+    use std::path::Path;
+
+    /// No `MOVEFILE_REPLACE_EXISTING`: a file at `new` makes the call fail instead of being replaced.
+    #[cfg(windows)]
+    pub(super) fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+        }
+        let wide = |path: &Path| path.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        // SAFETY: both pointers are NUL-terminated copies that live until the call returns.
+        match unsafe { MoveFileExW(wide(from).as_ptr(), wide(to).as_ptr(), 0) } {
+            0 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        #[link(name = "c")]
+        unsafe extern "C" {
+            fn renameat2(old_dir: i32, old: *const i8, new_dir: i32, new: *const i8, flags: u32) -> i32;
+        }
+        const AT_FDCWD: i32 = -100;
+        const RENAME_NOREPLACE: u32 = 1;
+        let path = |path: &Path| {
+            CString::new(path.as_os_str().as_bytes())
+                .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{}: a NUL byte", path.display())))
+        };
+        let (from, to) = (path(from)?, path(to)?);
+        // SAFETY: both C strings are NUL-terminated and live until the call returns.
+        match unsafe { renameat2(AT_FDCWD, from.as_ptr(), AT_FDCWD, to.as_ptr(), RENAME_NOREPLACE) } {
+            0 => Ok(()),
+            _ => {
+                let error = std::io::Error::last_os_error();
+                // ENOSYS/EINVAL: an older kernel or a file system without the flag; the caller copies instead
+                match error.raw_os_error() {
+                    Some(38 | 22) => Err(std::io::Error::from(std::io::ErrorKind::Unsupported)),
+                    _ => Err(error),
+                }
+            }
+        }
+    }
+
+    #[cfg(not(any(windows, target_os = "linux")))]
+    pub(super) fn move_no_replace(_from: &Path, _to: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+}
+
 /// `uw rename module <old.uw> <new.uw>` (C1.4): moves a project file to another place keeping its engine names.
 /// The file is moved when it is still at `old` (never over another file); when it was moved already, only
 /// `slots.lock` changes. Returns what was done, for printing.
@@ -667,6 +752,10 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
             return Err(format!("{path}: name a project file as shown in messages, like features/a/x.uw or lib/x.uw"));
         }
     }
+    // The lock covers reading `slots.lock` and the project up to the last write: a second run of this
+    // project would otherwise read the same lock and the second one's write would drop the first one's
+    // record (the file would move twice, and one move's names would be lost).
+    let _lock = crate::rename::ProjectLock::hold(dir)?;
     let lock_path = dir.join(LOCK_FILE);
     let text = fs::read_to_string(&lock_path)
         .map_err(|_| format!("{LOCK_FILE} is missing: the project was never built, so just move the file"))?;
@@ -1811,6 +1900,33 @@ fn f() {
         let refused = rename_module(&dir, "features/x.uw", "features/d.uw").unwrap_err();
         assert!(refused.contains("not a project .uw file"), "{refused}");
         assert_eq!(fs::read_to_string(dir.join(LOCK_FILE)).unwrap(), lock_text);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn move_no_replace_refuses_to_replace_whatever_holds_the_name() {
+        // The one-step move is the last line of defence: even a file made at `to` a moment ago is never
+        // replaced by it (the checks above can race; the file system's cannot).
+        let dir = project(&[("main.uw", "")]);
+        let (from, to) = (dir.join("a.txt"), dir.join("b.txt"));
+        fs::write(&from, "mine").unwrap();
+        // A plain file and an empty file: neither may be replaced.
+        for holder in ["made meanwhile", ""] {
+            fs::write(&to, holder).unwrap();
+            let error = move_no_replace(&from, &to).unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{holder:?}: {error}");
+            assert_eq!(fs::read_to_string(&from).unwrap(), "mine", "the source is never lost");
+            assert_eq!(fs::read_to_string(&to).unwrap(), holder, "the holder of the name is untouched");
+        }
+        // A folder at `to` is not replaced either, and the file stays where it was.
+        fs::remove_file(&to).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        assert!(move_no_replace(&from, &to).is_err());
+        assert!(from.is_file() && to.is_dir());
+        fs::remove_dir_all(&to).unwrap();
+        // Only a free name is taken, and then the move really happened (one file, not a copy).
+        move_no_replace(&from, &to).unwrap();
+        assert!(!from.exists() && fs::read_to_string(&to).unwrap() == "mine");
         let _ = fs::remove_dir_all(&dir);
     }
 
