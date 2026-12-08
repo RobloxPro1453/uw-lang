@@ -48,6 +48,7 @@ pub fn supported_ops() -> &'static [&'static str] {
         "set_trigger_result",
         "store_trigger_param",
         "store_trigger_param_1",
+        "set_result_string",
         // Conditions
         "eq",
         "neq",
@@ -116,10 +117,26 @@ enum BlockFrame {
     },
     Loop {
         var_arg: Arg,
-        items: Vec<i64>,
-        cursor: usize,
+        step: LoopStep,
         body_start: usize,
         end: usize,
+    },
+}
+
+/// How a running loop gets its next turn. `try_for_agents`/`try_for_parties` and
+/// `try_for_range_backwards` copy their list once; a `try_for_range` keeps its upper bound as an argument
+/// and reads it again every turn (see [`Vm::loop_next`]), so a `break` that lowers the bound ends the loop.
+#[derive(Debug, Clone)]
+enum LoopStep {
+    Range {
+        /// The value the next turn's variable gets.
+        next: i64,
+        /// The upper bound as an argument, read again on every turn.
+        upper: Arg,
+    },
+    Fixed {
+        items: Vec<i64>,
+        cursor: usize,
     },
 }
 
@@ -224,21 +241,14 @@ impl Vm {
                         Some(BlockFrame::Try { .. }) => {
                             pc += 1;
                         }
-                        Some(BlockFrame::Loop { var_arg, items, mut cursor, body_start, end }) => {
-                            cursor += 1;
-                            if cursor < items.len() {
-                                let val = items[cursor];
-                                self.write_val(&mut locals, &var_arg, val, "try_end")?;
-                                blocks.push(BlockFrame::Loop {
-                                    var_arg,
-                                    items,
-                                    cursor,
-                                    body_start,
-                                    end,
-                                });
-                                pc = body_start;
-                            } else {
-                                pc = end + 1;
+                        Some(BlockFrame::Loop { var_arg, step, body_start, end }) => {
+                            match self.loop_next(step, &locals) {
+                                Some((step, val)) => {
+                                    self.write_val(&mut locals, &var_arg, val, "try_end")?;
+                                    blocks.push(BlockFrame::Loop { var_arg, step, body_start, end });
+                                    pc = body_start;
+                                }
+                                None => pc = end + 1,
                             }
                         }
                         None => return Err(SimError::UnbalancedBlock { op: op.name.clone(), pc }),
@@ -249,21 +259,20 @@ impl Vm {
                 "try_for_range" => {
                     require_arity(op, 3)?;
                     let lo = self.read_val(&locals, &op.args[1]);
-                    let hi = self.read_val(&locals, &op.args[2]);
                     let end = jumps.block_end[&pc];
-                    let items: Vec<i64> = if lo < hi { (lo..hi).collect() } else { Vec::new() };
-                    if items.is_empty() {
-                        pc = end + 1;
-                    } else {
-                        self.write_val(&mut locals, &op.args[0], items[0], &op.name)?;
-                        blocks.push(BlockFrame::Loop {
-                            var_arg: op.args[0].clone(),
-                            items,
-                            cursor: 0,
-                            body_start: pc + 1,
-                            end,
-                        });
-                        pc += 1;
+                    let step = LoopStep::Range { next: lo, upper: op.args[2].clone() };
+                    match self.loop_next(step, &locals) {
+                        Some((step, val)) => {
+                            self.write_val(&mut locals, &op.args[0], val, &op.name)?;
+                            blocks.push(BlockFrame::Loop {
+                                var_arg: op.args[0].clone(),
+                                step,
+                                body_start: pc + 1,
+                                end,
+                            });
+                            pc += 1;
+                        }
+                        None => pc = end + 1,
                     }
                     continue;
                 }
@@ -281,8 +290,7 @@ impl Vm {
                         self.write_val(&mut locals, &op.args[0], items[0], &op.name)?;
                         blocks.push(BlockFrame::Loop {
                             var_arg: op.args[0].clone(),
-                            items,
-                            cursor: 0,
+                            step: LoopStep::Fixed { items, cursor: 0 },
                             body_start: pc + 1,
                             end,
                         });
@@ -301,8 +309,7 @@ impl Vm {
                         self.write_val(&mut locals, &op.args[0], items[0], &op.name)?;
                         blocks.push(BlockFrame::Loop {
                             var_arg: op.args[0].clone(),
-                            items,
-                            cursor: 0,
+                            step: LoopStep::Fixed { items, cursor: 0 },
                             body_start: pc + 1,
                             end,
                         });
@@ -321,8 +328,7 @@ impl Vm {
                         self.write_val(&mut locals, &op.args[0], items[0], &op.name)?;
                         blocks.push(BlockFrame::Loop {
                             var_arg: op.args[0].clone(),
-                            items,
-                            cursor: 0,
+                            step: LoopStep::Fixed { items, cursor: 0 },
                             body_start: pc + 1,
                             end,
                         });
@@ -364,22 +370,15 @@ impl Vm {
                                 pc = end + 1;
                             }
                         }
-                        Some(BlockFrame::Loop { var_arg, items, mut cursor, body_start, end }) => {
+                        Some(BlockFrame::Loop { var_arg, step, body_start, end }) => {
                             // Warband: failing a condition inside a loop skips to the next iteration.
-                            cursor += 1;
-                            if cursor < items.len() {
-                                let val = items[cursor];
-                                self.write_val(&mut locals, &var_arg, val, "loop_next")?;
-                                blocks.push(BlockFrame::Loop {
-                                    var_arg,
-                                    items,
-                                    cursor,
-                                    body_start,
-                                    end,
-                                });
-                                pc = body_start;
-                            } else {
-                                pc = end + 1;
+                            match self.loop_next(step, &locals) {
+                                Some((step, val)) => {
+                                    self.write_val(&mut locals, &var_arg, val, "loop_next")?;
+                                    blocks.push(BlockFrame::Loop { var_arg, step, body_start, end });
+                                    pc = body_start;
+                                }
+                                None => pc = end + 1,
                             }
                         }
                         None => return Ok(false),
@@ -390,6 +389,28 @@ impl Vm {
             }
         }
         Ok(true)
+    }
+
+    /// The next turn of a loop: the value its variable gets and the step that follows it, or `None` at its end.
+    /// A `try_for_range` reads its upper bound from the current locals again on every turn (the compiler's `break`
+    /// writes a smaller bound there, and a `while` drops it to 0 to stop); the other loops go over a list they
+    /// copied when they started.
+    fn loop_next(&mut self, step: LoopStep, locals: &BTreeMap<String, i64>) -> Option<(LoopStep, i64)> {
+        match step {
+            LoopStep::Range { next, upper } => {
+                let hi = self.read_val(locals, &upper);
+                (next < hi).then(|| (LoopStep::Range { next: next + 1, upper }, next))
+            }
+            LoopStep::Fixed { items, mut cursor } => {
+                cursor += 1;
+                if cursor < items.len() {
+                    let val = items[cursor];
+                    Some((LoopStep::Fixed { items, cursor }, val))
+                } else {
+                    None
+                }
+            }
+        }
     }
 
     /// Executes one non-block operation. Returns `Ok(Some(bool))` for can-fail / condition ops
@@ -659,6 +680,13 @@ impl Vm {
             "set_trigger_result" => {
                 require_arity(op, 1)?;
                 self.trigger_result = self.read_val(locals, &op.args[0]);
+                Ok(None)
+            }
+            // header_operations.py:63 (set_result_string, <string_register>): the text a `-> text` hook gives back.
+            "set_result_string" => {
+                require_arity(op, 1)?;
+                let sreg = self.read_str_reg(locals, &op.args[0], name)?;
+                self.result_string = self.strings[sreg].clone();
                 Ok(None)
             }
             // header_operations.py:1110 (store_trigger_param_1, <dest>)

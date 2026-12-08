@@ -128,6 +128,8 @@ pub struct Vm {
     pub fixed_point_multiplier: i64,
     pub trigger_result: i64,
     pub trigger_params: Vec<i64>,
+    /// The text a `-> text` engine hook gives its caller (`set_result_string`).
+    pub result_string: String,
     pub current_hours: i64,
     pub time_of_day: i64,
     pub mission_timer_a_msec: i64,
@@ -165,6 +167,7 @@ impl Vm {
             fixed_point_multiplier: 1,
             trigger_result: 0,
             trigger_params: Vec::new(),
+            result_string: String::new(),
             current_hours: 0,
             time_of_day: 6,
             mission_timer_a_msec: 0,
