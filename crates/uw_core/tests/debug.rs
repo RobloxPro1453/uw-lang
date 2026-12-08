@@ -122,6 +122,25 @@ fn all_messages(lowered: &Lowered) -> Vec<String> {
     lowered.scripts.iter().flat_map(|(_, ops)| messages(ops)).collect()
 }
 
+/// The script of the one function `name` builds.
+fn script(lowered: &Lowered, name: &str) -> Vec<Op> {
+    lowered.scripts.iter().find(|(script, _)| script == name).map(|(_, ops)| ops.clone()).unwrap_or_else(|| {
+        let names: Vec<&str> = lowered.scripts.iter().map(|(script, _)| script.as_str()).collect();
+        panic!("{name} is not built; the scripts are {names:?}")
+    })
+}
+
+/// Every message naming field `C.<field>` (the notes of one field, both the free-instance and the `none` line).
+fn notes_of(ops: &[Op], field: &str) -> Vec<String> {
+    let named = format!("C.{field} ");
+    messages(ops).into_iter().filter(|m| m.contains(&named)).collect()
+}
+
+/// The messages that say the instance a field was used through is free (freed, or never taken).
+fn free_notes(ops: &[Op], field: &str) -> Vec<String> {
+    notes_of(ops, field).into_iter().filter(|m| m.contains("on a free instance")).collect()
+}
+
 /// C3.2: with `--debug` a constructor that finds no free row, and a field of a free instance, say so in game.
 #[test]
 fn debug_class_full_constructor_and_free_instance_say_so() {
@@ -131,4 +150,73 @@ fn debug_class_full_constructor_and_free_instance_say_so() {
     assert!(on.iter().any(|m| m.contains("Camp.nights read on a free instance")), "{on:?}");
     let off = all_messages(&lower(&[("c", CLASS)], false));
     assert!(off.is_empty(), "no debug, no messages: {off:?}");
+}
+
+/// C3.3: a `text` field is one hidden troop per reserved row, so the guard is the row's: a read and a write of a
+/// free instance say so once each, and `none` reads empty and writes nothing.
+#[test]
+fn debug_text_field_notes_a_free_instance_once_per_access() {
+    let src = "class C max 2 {\n  title: text\n}\nfn f(c: C) {\n  let t = c.title\n  c.title = \"x\"\n  let u = c.title\n}\n";
+    let ops = script(&lower(&[("c", src)], true), "uw_c_f");
+    let free = free_notes(&ops, "title");
+    // a read, a write, a read: three accesses, three notes, each with its own line
+    assert_eq!(free.len(), 3, "{free:?}");
+    assert!(free[0].contains("C.title read on a free instance") && free[0].contains(":5]"), "{free:?}");
+    assert!(free[1].contains("C.title written on a free instance") && free[1].contains(":6]"), "{free:?}");
+    assert!(free[2].contains("C.title read on a free instance") && free[2].contains(":7]"), "{free:?}");
+    let none: Vec<String> = notes_of(&ops, "title").into_iter().filter(|m| m.contains(" on none: ")).collect();
+    assert_eq!(none.len(), 3, "{none:?}");
+    assert!(none[0].contains("C.title on none: read as an empty text"), "{none:?}");
+    assert!(none[1].contains("C.title on none: not written"), "{none:?}");
+}
+
+/// C3.3: a `list` field is reached through its row once, however many elements are read or written: one note per
+/// access, never one per element.
+#[test]
+fn debug_list_field_notes_the_row_once_not_each_element() {
+    let src = "class C max 2 {\n  items: list[3]\n}\nfn f(c: C) {\n  c.items[0] = 1\n  c.items[1] = 2\n  let a = c.items[0]\n}\n";
+    let ops = script(&lower(&[("c", src)], true), "uw_c_f");
+    let free = free_notes(&ops, "items");
+    // three accesses (`items[0] =`, `items[1] =`, `items[0]` read): one note each, not one per slot walked
+    assert_eq!(free.len(), 3, "{free:?}");
+    for (note, line) in free.iter().zip([5, 6, 7]) {
+        assert!(note.contains("C.items accessed on a free instance"), "{free:?}");
+        assert!(note.contains(&format!(":{line}]")), "{free:?}");
+    }
+    // a list says nothing "on none": its length stays 0 there, so the index guard already silences the access
+    assert!(notes_of(&ops, "items").iter().all(|m| !m.contains(" on none: ")), "{free:?}");
+}
+
+/// C3.3: a `pos` field is four columns but one value: a read and a write of a free instance say so once each, not
+/// once per column (the bug CHECKUP listed).
+#[test]
+fn debug_pos_field_notes_a_free_instance_once_not_per_column() {
+    let src = "class C max 2 {\n  home: pos\n}\nfn f(c: C) {\n  let p = c.home\n  c.home = (1, 2)\n}\n";
+    let ops = script(&lower(&[("c", src)], true), "uw_c_f");
+    let free = free_notes(&ops, "home");
+    assert_eq!(free.len(), 2, "one read, one write, one note each: {free:?}");
+    assert!(free[0].contains("C.home read on a free instance") && free[0].contains(":5]"), "{free:?}");
+    assert!(free[1].contains("C.home written on a free instance") && free[1].contains(":6]"), "{free:?}");
+    // the four columns are one value on `none` too
+    let none = notes_of(&ops, "home").into_iter().filter(|m| m.contains(" on none: ")).collect::<Vec<_>>();
+    assert_eq!(none.len(), 2, "{none:?}");
+    assert!(none[0].contains("C.home on none: read as (0, 0, 0)"), "{none:?}");
+    assert!(none[1].contains("C.home on none: not written"), "{none:?}");
+    // the columns are still guarded as before (four reads, one row guard around the write); only the note is single
+    let guards = ops.iter().filter(|op| op.name == "is_between" && op.args[2] == Arg::Int(2)).count();
+    assert_eq!(guards, 5, "four columns read, one row written: {ops:?}");
+}
+
+/// C3.3: the three field kinds together, and the same source without `--debug` says nothing at all.
+#[test]
+fn debug_text_list_and_pos_fields_silent_without_the_flag() {
+    let src = "class C max 2 {\n  title: text\n  items: list[2]\n  home: pos\n}\n\
+               fn f(c: C) {\n  let t = c.title\n  c.title = \"x\"\n  c.items[0] = 1\n  let p = c.home\n  c.home = (1, 2)\n}\n";
+    let plain = lower(&[("c", src)], false);
+    let ops = script(&plain, "uw_c_f");
+    assert!(messages(&ops).is_empty(), "{:?}", messages(&ops));
+    let debug = script(&lower(&[("c", src)], true), "uw_c_f");
+    assert_eq!(free_notes(&debug, "title").len(), 2, "{:?}", free_notes(&debug, "title"));
+    assert_eq!(free_notes(&debug, "items").len(), 1, "{:?}", free_notes(&debug, "items"));
+    assert_eq!(free_notes(&debug, "home").len(), 2, "{:?}", free_notes(&debug, "home"));
 }

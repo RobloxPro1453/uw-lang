@@ -259,6 +259,7 @@ impl Ctx<'_> {
         let field = &info.fields[index];
         let Some(n) = field.list else { return Ok(None) };
         let row = self.expr(&Expr::Path(object))?;
+        let holder = self.list_holder(span)?;
         let base = self.temp();
         let len = self.temp();
         self.emit("assign", vec![len.clone(), Arg::Int(0)], span)?;
@@ -266,10 +267,11 @@ impl Ctx<'_> {
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![row.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
         self.emit("assign", vec![len.clone(), Arg::Int(n)], span)?;
-        self.emit("store_mul", vec![base.clone(), row, Arg::Int(n)], span)?;
+        self.emit("store_mul", vec![base.clone(), row.clone(), Arg::Int(n)], span)?;
         self.emit("val_add", vec![base.clone(), Arg::Int(field.base)], span)?;
+        // the field a list is reached through says it once, however many elements are read or written
+        self.debug_free(&class, index, &row, &holder, "accessed", span)?;
         self.emit("try_end", Vec::new(), span)?;
-        let holder = self.list_holder(span)?;
         Ok(Some((ListRef { base, len, size: Some(n) }, "troop".to_owned(), holder)))
     }
 
@@ -280,6 +282,8 @@ impl Ctx<'_> {
             // an empty text on `none`
             let row = self.temp();
             self.emit("assign", vec![row.clone(), object], span)?;
+            // the run covers every reserved row: only the row guard tells a free instance from a live one
+            self.debug_field(class, index, &row, "read", "read as an empty text", span)?;
             return self.text_run_read(run, Ok(row), span);
         }
         if field.list.is_some() {
@@ -296,6 +300,13 @@ impl Ctx<'_> {
     /// Reads the column that starts at `base` for instance `object` (an object field gives `none` on `none`, so
     /// `n.next.next.x = 1` writes nowhere; a number gives 0).
     fn class_read(&mut self, class: &str, index: usize, base: i64, object: Arg, span: Span) -> Result<Arg, Error> {
+        self.class_read_note(class, index, base, object, Some("read as 0"), span)
+    }
+
+    /// [`Ctx::class_read`] with a say in whether `--debug` adds its lines here (`None`: not at all; `Some(w)`: the
+    /// free-instance note, and `w` for the `none` one). The four columns of a `pos` field are one value, so only the
+    /// first column speaks: the other three would repeat it.
+    fn class_read_note(&mut self, class: &str, index: usize, base: i64, object: Arg, note: Option<&str>, span: Span) -> Result<Arg, Error> {
         let info = self.classes[class].clone();
         let holder = self.list_holder(span)?;
         let slot = self.temp();
@@ -306,8 +317,10 @@ impl Ctx<'_> {
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
         self.emit("store_add", vec![slot.clone(), object.clone(), Arg::Int(base)], span)?;
         self.emit("troop_get_slot", vec![dest.clone(), holder.clone(), slot], span)?;
-        self.debug_free(class, index, &object, &holder, "read", span)?;
-        self.debug_none(class, index, "read as 0", span)?;
+        if let Some(none_what) = note {
+            self.debug_free(class, index, &object, &holder, "read", span)?;
+            self.debug_none(class, index, none_what, span)?;
+        }
         self.emit("try_end", Vec::new(), span)?;
         Ok(dest)
     }
@@ -323,8 +336,11 @@ impl Ctx<'_> {
         let bases = self.classes[class].fields[index].pos.expect("a pos field");
         let object = self.expr(&Expr::Path(object.clone()))?;
         let mut numbers = Vec::with_capacity(4);
-        for base in bases {
-            numbers.push(self.class_read(class, index, base, object.clone(), span)?);
+        // the four columns are one value: the first one carries the field's note, the rest stay quiet (`none` reads
+        // as (0, 0, 0), like an object's `pos` field)
+        for (column, base) in bases.into_iter().enumerate() {
+            let note = (column == 0).then_some("read as (0, 0, 0)");
+            numbers.push(self.class_read_note(class, index, base, object.clone(), note, span)?);
         }
         self.pos_from_numbers(numbers, span)
     }
@@ -361,6 +377,8 @@ impl Ctx<'_> {
         let slot = self.temp();
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(info.max)], span)?;
+        // one note for the field: the four columns are one value
+        self.debug_free(class, index, &object, &holder, "written", span)?;
         for (base, number) in bases.into_iter().zip(numbers) {
             self.emit("store_add", vec![slot.clone(), object.clone(), Arg::Int(base)], span)?;
             self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), number], span)?;
@@ -383,6 +401,7 @@ impl Ctx<'_> {
             let held = self.expr(&Expr::Path(object.clone()))?;
             let row = self.temp();
             self.emit("assign", vec![row.clone(), held], span)?;
+            self.debug_field(class, index, &row, "written", "not written", span)?;
             return self.with_text_element(run, Ok(row), span, |ctx, troop| ctx.assign_text(troop, op, value, span));
         }
         let info = self.classes[class].clone();
@@ -433,6 +452,23 @@ impl Ctx<'_> {
         self.emit("eq", vec![taken, Arg::Int(0)], span)?;
         let text = format!("@[uw {place}:{}] {class}.{field} {what} on a free instance (freed, or never taken)", span.line);
         self.emit("display_message", vec![Arg::Text(text)], span)?;
+        self.emit("try_end", Vec::new(), span)
+    }
+
+    /// `uw build --debug` (C3.3): one note for a field whose row is `object`, whether the row is free (still holding
+    /// its values) or `none`/past `max`. A text field reaches its hidden troop through the run, not through a column,
+    /// so this is the guard its row gets; its two branches also stand in for the `else_try` of the value's own
+    /// `try_begin` (the caller adds neither).
+    fn debug_field(&mut self, class: &str, index: usize, object: &Arg, what: &str, none_what: &str, span: Span) -> Result<(), Error> {
+        if !self.debug {
+            return Ok(());
+        }
+        let holder = self.list_holder(span)?;
+        let max = self.classes[class].max;
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("is_between", vec![object.clone(), Arg::Int(0), Arg::Int(max)], span)?;
+        self.debug_free(class, index, object, &holder, what, span)?;
+        self.debug_none(class, index, none_what, span)?;
         self.emit("try_end", Vec::new(), span)
     }
 
