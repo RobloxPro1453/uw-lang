@@ -18,7 +18,7 @@ llm-raporlari/, ornek mod mekanik arastirmasi (stres testi)/, /site/, _yerel-ars
 | yardimciolabilir | ignored (exclude) | 457M | 11 external Warband tools + `_raporlar` | 2026-11-24 | HARITA 78 | `_yerel/` |
 | site | ignored (exclude, `/site/`) | 235M | separate web-site project with its own AGENTS.md | 2026-11-26 | AGENTS.md (explicitly "work in site/ => use site/AGENTS.md"), 20 crates files mention "site/" (mostly unrelated word) | LEAVE (AGENTS.md names the path) or move + edit AGENTS.md; recommend leave |
 | tests | tracked (1 file: README.md) | 1K | empty workspace-test folder | 2026-11-15 | README.md, HARITA, 94 crates hits ("tests/" generic) | leave (or delete later by owner; nothing deleted) |
-| ilerleme.cmd | tracked | 1K | double-click progress script -> assets/readme/make-progress.ps1 | 2026-12-06 | HARITA, README | leave (path in README); could go to `tools/` later |
+| progress.cmd | tracked | 1K | double-click progress script -> assets/readme/make-progress.ps1 | 2026-12-06 | HARITA, README | leave (path in README); could go to `tools/` later |
 | assets | tracked (10) | 4.4M | README banner/logo/progress svg | 2026-12-05 | README x7 | leave |
 | lib | tracked (1: core.uw) | 4K | embedded core library; `build.rs` searches ancestors for `lib/` | 2026-11-26 | crates 52 hits, AGENTS.md | leave (compiler behaviour depends on it) |
 | editors | tracked (11) | 93K | VS Code extension | 2026-11-16 | AGENTS.md, README, crates 3 | leave |
@@ -29,7 +29,7 @@ llm-raporlari/, ornek mod mekanik arastirmasi (stres testi)/, /site/, _yerel-ars
 | .agent .claude .codex .evrim .github .coderabbit.yaml | tracked | | agent/CI config | | | leave |
 | docs (599 tracked, 17M), examples (64), py (20), crates (561) | tracked | | see below | | | |
 
-Root cleanliness result: after moving the 7 local folders + coderabbit-rapor.md under `_yerel/`, visible root = README, LICENSE, NOTICE, CHANGELOG, AGENTS, CLAUDE, Cargo.*, crates, docs, examples, py, lib, kit-meta, assets, editors, tests, site, ilerleme.cmd, target (+ hidden). 8 fewer entries.
+Root cleanliness result: after moving the 7 local folders + coderabbit-rapor.md under `_yerel/`, visible root = README, LICENSE, NOTICE, CHANGELOG, AGENTS, CLAUDE, Cargo.*, crates, docs, examples, py, lib, kit-meta, assets, editors, tests, site, progress.cmd, target (+ hidden). 8 fewer entries.
 
 ## 2. crates/ (lines of src/*.rs; tests count of files)
 

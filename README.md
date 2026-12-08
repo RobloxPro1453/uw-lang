@@ -132,7 +132,7 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 ## Where we are
 
 <p align="center">
-  <!-- progress is computed, never estimated: run ilerleme.cmd (assets/readme/make-progress.ps1) -->
+  <!-- progress is computed, never estimated: run progress.cmd (assets/readme/make-progress.ps1) -->
   <img src="assets/readme/progress.svg" alt="Road to v1: about 22 percent of the whole v1 tested (24 claimed), about 54 percent of the usable core language tested (58 claimed)" width="100%">
 </p>
 

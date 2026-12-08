@@ -4,7 +4,7 @@ Yüzdeyi **kimse tahmin etmez**: ne Claude, ne başka bir yapay zekâ. Tek kayna
 hesabı bir betik yapar, herkes aynı sayıyı görür.
 
 ## Bakmak için
-- Çift tıkla: kökteki `ilerleme.cmd` (durak tablosu + v1 ve çekirdek yüzdesi).
+- Çift tıkla: kökteki `progress.cmd` (durak tablosu + v1 ve çekirdek yüzdesi).
 - Terminalde: `pwsh assets/readme/make-progress.ps1` · README grafiğini de yenilemek için `-Svg` (ya da `ilerleme svg`).
 
 ## Kural (v2: başlık sayı = test edilmiş iş)

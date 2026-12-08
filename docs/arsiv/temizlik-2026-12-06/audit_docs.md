@@ -19,7 +19,7 @@
 | docs/CHECKUP.md | ŞİŞMİŞ | 1139 satır, 21 başlık. Üstündeki kural "Kapanan madde silinir" ama kapananlar duruyor (DENEY geçti kayıtları). Kapananlar -> docs/arsiv/checkup-2026-12.md. |
 | docs/PROGRESS.md | KURAL İHLALİ + STALE | 152 satır; kural "son 10 kayıt, ≤5 satır" ama tarihler sırasız (11-28, 11-21, 11-21, sonra 12-06...), "2026-01-15 14:30 · kısa başlık" ŞABLON satırı gerçek kayıt gibi duruyor (satır 20). Sıra düzelt, 11-2x kayıtları arşive. |
 | docs/ROADMAP.md | ÇOK UZUN (aşağıda 4) | 1374 satır |
-| docs/ILERLEME.md | CURRENT ama kendi başına gereksiz | 25 satır; ilerleme.cmd + assets/readme/make-progress.ps1 mevcut. ROADMAP başına 10 satırlık not olarak birleşebilir (opsiyonel). |
+| docs/ILERLEME.md | CURRENT ama kendi başına gereksiz | 25 satır; progress.cmd + assets/readme/make-progress.ps1 mevcut. ROADMAP başına 10 satırlık not olarak birleşebilir (opsiyonel). |
 | docs/WORKER.md | CURRENT/KISA | 34 satır; AGENTS "çalış" kuralı ile örtüşür (DUPLICATE kısmen). |
 | docs/TANITIM.md | CURRENT ama yanlış yerde | SEO/pazarlama; geliştirme belgesi değil -> docs/bilgi veya docs/yayin/ altı. |
 | docs/guide.md | CURRENT (İngilizce halka açık) | CORE-v0 + DIL_V1 işaret ediyor; 174 satır. |
@@ -42,7 +42,7 @@
 - HARITA, AGENTS: crates/ ve docs/ yolları (docs/, crates/, py/, examples/, kit-meta/ önekli) taramasında **kırık yol çıkmadı** HARITA/AGENTS/README/VISION/ARCHITECTURE/DEVELOPMENT/KNOWLEDGE/CHECKUP/bilgi'de. Çıkanların tümü docs/ROADMAP.md içinde ve çoğu GELECEK dosya (planlanan): crates/uw_sim, uw_lsp, uw_patch, crates/uw_core/src/{ty,comptime,native_edit}.rs, tests/{comptime,imports,assets,ebnf_words,std_dir,std_text,merge_variables,sim_*}.rs, crates/uw_cli/{build.rs,src/assets.rs,src/deps.rs}, docs/LLM.md, docs/dil/CORE-v1.md, docs/ogretici, docs/bilgi/{bos-taban.md,engine-facts}, examples/{b1_kart,b2_gunluk,b3_ad,b4_yaris,c1_gorme,c2_alex,c3_camp,c8_dip,parite_*}. Bunların hangisi "yapıldı ama başka adla" hangisi "hâlâ plan" ROADMAP satırında yazmalı; ölçülemedi.
 - README.md -> features/systems/stamina.uw: örnek yol, gerçek dosya değil (kasıtlı olabilir).
 - Test count: README 878, gerçek 903 (görev notu).
-- ILERLEME.md "ilerleme.cmd" ve make-progress.ps1 mevcut (kırık değil).
+- ILERLEME.md "progress.cmd" ve make-progress.ps1 mevcut (kırık değil).
 
 ## 3. docs/bilgi/ (54 dosya)
 | Alt klasör | Dosya | Son değişiklik | Karar |

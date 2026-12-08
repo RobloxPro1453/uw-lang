@@ -66,7 +66,7 @@ The repository includes `.coderabbit.yaml` (V2 schema), keeping living project d
 
 Moved here from the roadmap on 2026-12-06. The roadmap keeps only open work; closed items go to
 `docs/arsiv/roadmap-2026-12-*.md` under the same `## <stop> — ` heading, and `assets/readme/make-progress.ps1`
-(`ilerleme.cmd`) counts their boxes towards that stop. Each stop heading is followed by
+(`progress.cmd`) counts their boxes towards that stop. Each stop heading is followed by
 `<!-- ilerleme: ağırlık=<n> kapsam=çekirdek|v1 -->`; only `- [ ]` / `- [x]` lines count, grouped by the
 `**X.N**` id, and a group counts as tested when its text names `Test:`, `tests/` or `golden`.
 
