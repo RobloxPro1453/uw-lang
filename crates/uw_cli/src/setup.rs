@@ -353,7 +353,8 @@ pub fn generate_atlas(kit: &Path, python: &Path, out_atlas: &Path) -> Result<(),
         kept: uw_kitrun::Kept::default(),
     };
     println!("setup     generating Native atlas from Module System 1.171...");
-    let hash = uw_kitrun::stage(&stage).map_err(|e| e.to_string())?;
+    let kit_hash = uw_kitrun::kit_hash(kit).map_err(|e| e.to_string())?;
+    uw_kitrun::stage(&stage).map_err(|e| e.to_string())?;
     let script = staging.join("_uw_atlas_dump.py");
     fs::write(&script, ATLAS_DUMP_PY).map_err(|e| format!("{}: {e}", script.display()))?;
     let tmp_atlas = out_atlas.with_extension("json.tmp");
@@ -361,7 +362,7 @@ pub fn generate_atlas(kit: &Path, python: &Path, out_atlas: &Path) -> Result<(),
         .args(["-B", "-E", "-s"])
         .arg(&script)
         .arg(&tmp_atlas)
-        .arg(&hash)
+        .arg(&kit_hash)
         .current_dir(&staging)
         .output()
         .map_err(|e| format!("failed to run Python 2.7 at {}: {e}", python.display()))?;
