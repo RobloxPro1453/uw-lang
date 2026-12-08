@@ -543,6 +543,12 @@ pub fn parse_with_blocks(
     parse_record(Some(atlas), schema, text, Some(compile))
 }
 
+/// The highest `field_<n>` a record may carry: the schema's own fields plus some slack (the kit
+/// keeps a few trailing values that no schema names). Bounded so a typo cannot exhaust memory.
+fn max_field_index(schema: &Schema) -> usize {
+    schema.fields.len() + 64
+}
+
 fn parse_record<'t, 'c>(
     atlas: Option<&Atlas>,
     schema: &Schema,
@@ -602,7 +608,16 @@ fn parse_record<'t, 'c>(
         let index = match schema.fields.iter().position(|f| f.name == name) {
             Some(index) => index,
             None => match name.strip_prefix("field_").and_then(|n| n.parse::<usize>().ok()) {
-                Some(n) if n >= 1 => n - 1,
+                Some(n) if n >= 1 && n <= max_field_index(schema) => n - 1,
+                // A wild index would resize the value vector to it, so refuse it before the resize.
+                Some(n) if n >= 1 => {
+                    return Err(format!(
+                        "line {field_line}: field `{name}` is past the {limit} values a record of \
+                         `{}` may have",
+                        schema.kind,
+                        limit = max_field_index(schema)
+                    ))
+                }
                 _ => return Err(format!("line {field_line}: unknown field `{name}`")),
             },
         };
@@ -631,6 +646,16 @@ fn parse_record<'t, 'c>(
                 return Err(format!("line {close_line}: missing required field `{name}`"));
             }
         }
+    }
+    // An optional field may only be absent at the end: a hole before a present field would slide
+    // every later value one slot down and build a record with the wrong values.
+    let last = values.iter().rposition(Option::is_some).unwrap_or(0);
+    if let Some(hole) = values.iter().take(last).position(Option::is_none) {
+        let name = schema.fields.get(hole).map(|f| f.name.as_str()).unwrap_or("?");
+        return Err(format!(
+            "line {close_line}: optional field `{name}` is missing before a later field; only trailing \
+             optional fields may be left out"
+        ));
     }
     // Absent optional trailing fields are simply not part of the value.
     while matches!(values.last(), Some(None)) {
@@ -1997,6 +2022,41 @@ source = "module_factions.py:7"
         let err = parse(&schema, "faction x {\n  big 1\n  ratio 1.5\n  title \"t\"\n  members []\n  pair (1,)\n}\n")
             .expect_err("a required field cannot be missing");
         assert!(err.contains("line 7") && err.contains("signed"), "{err}");
+    }
+
+    /// A hole left before a later field would shift every later value one slot down and build a
+    /// valid-looking record with the wrong values, so the parser names the missing field instead.
+    #[test]
+    fn a_hole_before_a_later_field_is_an_error_naming_the_field() {
+        let schema = Schema::from_toml(
+            "table = \"factions\"\nkind = \"faction\"\nid_prefix = \"fac_\"\n\
+             [[fields]]\nname = \"first\"\nty = \"raw\"\nsource = \"module_factions.py:7\"\n\
+             [[fields]]\nname = \"middle\"\nty = \"raw\"\noptional = true\nsource = \"module_factions.py:8\"\n\
+             [[fields]]\nname = \"last\"\nty = \"raw\"\nsource = \"module_factions.py:9\"\n",
+        )
+        .expect("schema loads");
+        let err = parse(&schema, "faction x {\n  first 1\n  last 3\n}\n")
+            .expect_err("a missing middle field must not shift the later values");
+        assert!(err.contains("middle"), "{err}");
+        // The same text with every field present keeps its values.
+        let (id, value) =
+            parse(&schema, "faction x {\n  first 1\n  middle 2\n  last 3\n}\n").expect("all fields");
+        assert_eq!(id, "x");
+        assert_eq!(value, serde_json::json!([1, 2, 3]));
+    }
+
+    #[test]
+    fn a_field_index_past_the_schema_is_capped_and_a_huge_one_is_a_clean_error() {
+        let schema = schema();
+        // A record may carry values past the schema (`field_7`); the parser takes only a few.
+        let (_, value) = parse(&schema, "faction x {\n  signed 1\n  big 2\n  ratio 3\n  title \"t\"\n  members []\n  pair (1,)\n  field_7 7\n}\n")
+            .expect("a value just past the schema parses");
+        assert_eq!(value, serde_json::json!([1, 2, 3, "t", {"list": []}, [1], 7]));
+        // A wild index would make the value vector that long, so it is refused before the resize.
+        let err = parse(&schema, "faction x {\n  field_1000 1\n}\n").expect_err("a wild index is refused");
+        assert!(err.contains("field_1000") && err.contains("line 2"), "{err}");
+        let err = parse(&schema, "faction x {\n  field_999999999 1\n}\n").expect_err("a huge index is refused");
+        assert!(err.contains("field_999999999"), "{err}");
     }
 
     #[test]
