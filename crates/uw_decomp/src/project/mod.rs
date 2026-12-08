@@ -222,9 +222,9 @@ fn split_records(text: &str) -> Vec<(usize, String)> {
     records
 }
 
-/// Counts the braces of a line, ignoring the ones inside a quoted string.
+/// Counts the braces of a line, ignoring the ones inside a quoted string or a `//` comment.
 fn scan_braces(line: &str, depth: &mut i32, in_string: &mut bool) {
-    let mut chars = line.chars();
+    let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         if *in_string {
             match c {
@@ -238,6 +238,8 @@ fn scan_braces(line: &str, depth: &mut i32, in_string: &mut bool) {
         }
         match c {
             '"' => *in_string = true,
+            // A comment runs to the end of the line; a brace or a quote inside it is text.
+            '/' if chars.peek() == Some(&'/') => return,
             '{' => *depth += 1,
             '}' => *depth -= 1,
             _ => {}
@@ -1082,3 +1084,33 @@ ya da artık ayrıştırılamıyorsa `failed` sıfırdan büyük olur ve ilk hat
   Native'in kendisidir.
 - Klasör boş değilken `uw new` onu ezmez: yeni bir klasör adı verin.
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `//` comment may hold a brace or a quote: it must not change where the records split, or a
+    /// later record merges into this one (or the file never closes).
+    #[test]
+    fn a_comment_with_a_quote_or_a_brace_does_not_move_the_record_boundary() {
+        let text = "\
+// factions: 2 records\n\
+\n\
+faction first {\n\
+  title \"a\" // a quote \" here and an opening brace {\n\
+  flags 1\n\
+}\n\
+\n\
+faction second {\n\
+  title \"b\"\n\
+  flags 2\n\
+}\n";
+        let records = split_records(text);
+        assert_eq!(records.len(), 2, "{records:#?}");
+        assert_eq!(records[0].0, 3, "the first record starts on line 3");
+        assert!(records[0].1.contains("faction first"));
+        assert!(!records[0].1.contains("faction second"), "{}", records[0].1);
+        assert_eq!(records[1].0, 8, "the second record starts on line 8");
+        assert!(records[1].1.contains("faction second"));
+    }
+}
