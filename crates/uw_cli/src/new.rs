@@ -71,7 +71,10 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     atlas.set_game_names(&uw_decomp::names::pairs(&names));
     let atlas = atlas;
     // Operation blocks print as readable `ops { … }` (T-043), the same text `uw roundtrip` measures.
+    // A field that should be a block but cannot be read exports as raw text, so say how many there
+    // are instead of letting it pass for a readable body.
     let blocks = uw_decomp::extract::all(&atlas);
+    let unreadable = uw_decomp::extract::unreadable(&atlas);
     let paths = crate::roundtrip::block_paths(&blocks);
     let mut render = |schema: &Schema, entry: &Entry| {
         let paths = paths.get(&(schema.table.as_str(), entry.index)).map(Vec::as_slice).unwrap_or(&[]);
@@ -95,6 +98,12 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
                 names.len(),
                 dir.display()
             );
+            if unreadable > 0 {
+                println!(
+                    "{unreadable} operation blocks could not be read and are exported as raw text; \
+                     run `uw roundtrip` to see them"
+                );
+            }
             ExitCode::SUCCESS
         }
         Err(message) => crate::fail(&message),

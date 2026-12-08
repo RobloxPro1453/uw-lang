@@ -86,6 +86,42 @@ fn new_exports_a_folder_and_check_reads_it_back() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// One script body that is not an operation block: `uw new` must say so on its output.
+const BROKEN_BLOCKS: &str = r#"{
+  "schema": 1, "kit_hash": "t044-blocks", "ops": [], "hooks": [], "ranges": [],
+  "tables": {
+    "factions": {"module":"module_factions","var":"factions","id_file":"ID_factions","id_prefix":"fac_",
+      "entries": [
+        {"index":0,"name":"no_faction","id":"fac_no_faction","dup":null,"line":1,
+          "value":["no_faction","No Faction",0,10,[],[]]}
+      ]},
+    "scripts": {"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_",
+      "entries": [
+        {"index":0,"name":"broken","id":"script_broken","dup":null,"line":1,
+          "value":["broken",{"list":[[31,1.5]]}]}
+      ]}
+  }
+}"#;
+
+#[test]
+fn an_unreadable_block_body_is_counted_in_the_new_output() {
+    let root = scratch("blocks");
+    let atlas = root.join("atlas.json");
+    std::fs::write(&atlas, BROKEN_BLOCKS).expect("atlas");
+    let project = root.join("hikayem");
+    let atlas_arg = atlas.to_str().expect("utf-8 path");
+    let project_arg = project.to_str().expect("utf-8 path");
+
+    let (ok, text) = uw(&["new", project_arg, "--from", "native", "--atlas", atlas_arg]);
+    assert!(ok, "{text}");
+    assert!(
+        text.contains("1 operation blocks could not be read"),
+        "an unreadable body must not pass without a word: {text}"
+    );
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
 #[test]
 fn new_refuses_a_folder_that_is_not_empty() {
     let root = scratch("nonempty");

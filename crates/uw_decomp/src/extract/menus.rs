@@ -32,7 +32,8 @@ fn scan(atlas: &Atlas) -> (Vec<Block>, usize) {
         return (out, bad);
     };
     for entry in &table.entries {
-        let Some(fields) = entry.value.as_array() else {
+        // The atlas writes both shapes; `items` reads either, like the other extractors.
+        let Some(fields) = items(&entry.value) else {
             continue;
         };
         let who = entry.name.clone().unwrap_or_else(|| entry.index.to_string());
@@ -49,7 +50,7 @@ fn scan(atlas: &Atlas) -> (Vec<Block>, usize) {
             continue;
         };
         for (i, option) in options.iter().enumerate() {
-            let Some(parts) = option.as_array() else {
+            let Some(parts) = items(option) else {
                 continue;
             };
             let id = match parts.first() {
@@ -177,6 +178,41 @@ mod tests {
         assert_eq!(labels, vec!["menus/broken/option a/condition", "menus/broken/option a/consequence"]);
         // The float inside the enter block is the only field that should be a block but is not.
         assert_eq!(unreadable(&atlas), 1);
+    }
+
+    /// The `MINI` atlas with both values rewritten in the `{"list": …}` form the real atlas uses.
+    const MINI_LIST: &str = r#"{
+      "schema": 1, "kit_hash": "menus-list",
+      "ops": [
+        {"name":"change_screen_map","code":2052,"line":1,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+        {"name":"jump_to_menu","code":2060,"line":2,"signature":"","lhs":false,"can_fail":false,"global_lhs":false}
+      ],
+      "hooks": [], "ranges": [], "constants": [],
+      "tables": {
+        "menus": {"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+          "entries": [
+            {"index":0,"name":"start","id":"menu_start","dup":null,"line":10,
+             "value":{"list":["start",0,"Start","none",{"list":[[2052],[1106,"@hi"]]},{"list":[
+               ["go",{"list":[[31,1,0]]},"Go",{"list":[[2060,"mnu_town"]]}],
+               ["back",{"list":[]},"Back",{"list":[]}]
+             ]}]}},
+            {"index":3,"name":null,"id":null,"dup":null,"line":null,
+             "value":{"list":["last",0,"","none",[],{"list":[
+               ["leave",{"list":[[4]]},"Leave",{"list":[[2052]]}]
+             ]}]}}
+          ]}
+      }
+    }"#;
+
+    #[test]
+    fn a_list_shaped_menu_value_reads_the_same_blocks() {
+        // The other extractors read an atlas value through `items`, so both shapes work. A menu
+        // written `{"list": […]}` must not quietly give zero blocks and zero unreadable.
+        let tuple = Atlas::from_str(MINI).expect("tuple atlas");
+        let list = Atlas::from_str(MINI_LIST).expect("list atlas");
+        assert_eq!(blocks(&list), blocks(&tuple));
+        assert!(!blocks(&list).is_empty(), "a list-shaped menu still has blocks");
+        assert_eq!(unreadable(&list), unreadable(&tuple));
     }
 
     #[test]
