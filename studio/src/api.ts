@@ -145,6 +145,14 @@ export const api = {
   onLog(cb: (line: string) => void): Promise<UnlistenFn> {
     return listen<string>("uw-log", (e) => cb(e.payload));
   },
+  /** Decode any supported image (incl. .dds/.tga) to a PNG data URL. */
+  convertImageToPngDataUrl(path: string): Promise<string> {
+    return invoke("convert_image_to_png_data_url", { path });
+  },
+  /** Write an edited PNG data URL to disk: as PNG, or encoded to DDS (BC1). */
+  writeImageFile(path: string, pngDataUrl: string, format: "png" | "dds"): Promise<void> {
+    return invoke("write_image_file", { path, pngDataUrl, format });
+  },
   /** Image file as a data URL (Photo preview, no asset protocol needed). */
   readImageDataUrl(path: string): Promise<string> {
     return invoke("read_image_data_url", { path });
