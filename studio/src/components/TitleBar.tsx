@@ -32,6 +32,7 @@ function IconButton({
       type="button"
       title={title}
       aria-label={title}
+      onMouseDown={(e) => e.stopPropagation()}
       onClick={onClick}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
@@ -59,10 +60,23 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
   const [searchHover, setSearchHover] = useState(false);
 
   const win = () => (inTauri ? getCurrentWindow() : null);
+  const act = (p: Promise<void> | undefined) => {
+    void p?.catch((e) => console.error("pencere komutu başarısız:", e));
+  };
 
   return (
     <header
       data-tauri-drag-region="deep"
+      onMouseDown={(e) => {
+        // Elle sürükleme (data-attr yoluna ek olarak): düğmelerin dışı boş alan.
+        if (e.button !== 0) return;
+        if ((e.target as HTMLElement).closest("button")) return;
+        act(win()?.startDragging());
+      }}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        act(win()?.toggleMaximize());
+      }}
       style={{
         height: 35,
         flexShrink: 0,
@@ -171,13 +185,13 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
         </IconButton>
         <span aria-hidden style={{ width: 1, height: 16, background: "var(--border)", margin: "0 6px", flexShrink: 0 }} />
-        <IconButton title="Simge durumuna küçült" onClick={() => void win()?.minimize().catch(() => undefined)}>
+        <IconButton title="Simge durumuna küçült" onClick={() => act(win()?.minimize())}>
           <Minus size={16} />
         </IconButton>
-        <IconButton title="Büyüt / geri yükle" width={46} onClick={() => void win()?.toggleMaximize().catch(() => undefined)}>
+        <IconButton title="Büyüt / geri yükle" width={46} onClick={() => act(win()?.toggleMaximize())}>
           <Square size={13} />
         </IconButton>
-        <IconButton danger title="Kapat" width={46} onClick={() => void win()?.close().catch(() => undefined)}>
+        <IconButton danger title="Kapat" width={46} onClick={() => act(win()?.close())}>
           <X size={17} />
         </IconButton>
       </div>
