@@ -4,13 +4,18 @@
 // - Modül adı varsayılanı çalışma klasörünün (store.workspace) son parçasıdır;
 //   kullanıcı elle düzenlerse artık otomatik dolmaz (aynı kural argüman ve log
 //   yolu için de geçerli: `-mod <modül>` ve exe'nin yanındaki rgl_log.txt).
-// - Log: api.readLogTail(logPath, 300) — canlı modda 2 saniyede bir yoklanır,
+// - Büyük düğmeden önce bir kontrol listesi görünür (exe / Modules/<mod> /
+//   module.ini). Modül kurulu değil ama açık klasör bir UW projesi ise
+//   "Derleyip kur" adım adım anlatır ve `uw build`'i (store.runBuild) çalıştırır;
+//   build çıktıyı oyunun Modules klasörü altına kendi kurar.
+// - Log: api.readLogTail(logPath, 300) — 1,5 saniyede bir yoklanır, yalnız son
+//   çalıştırmanın satırları gösterilir (açılış işareti: "Starting new log file."),
 //   satırlar mono 12px, otomatik kaydırılır. error/assert/failed kırmızı,
 //   warning/script sarı vurgulanır; yoksa normal metin rengi.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { FolderOpen, Play, Radio, RefreshCw, Terminal } from "lucide-react";
+import { AlertTriangle, FolderOpen, Hammer, Play, Radio, RefreshCw, Terminal } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { useStudio } from "../../store";
 
@@ -19,7 +24,7 @@ const DEFAULT_EXE_PLACEHOLDER =
   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\MountBlade Warband\\mb_warband.exe";
 const LOG_MISSING = "log bulunamadı — oyun bir kez açılınca oluşur";
 const LOG_LINES = 300;
-const POLL_MS = 2000;
+const POLL_MS = 1500;
 
 const monoFont = "'Cascadia Code', Consolas, monospace";
 
@@ -120,6 +125,110 @@ function siblingLogPath(exe: string): string {
   return `${trimmed.slice(0, idx)}${trimmed[idx]}rgl_log.txt`;
 }
 
+/** Yolun geçtiği klasör (son ayraca kadarki kısım); klasör yoksa "". */
+function dirNameOf(path: string): string {
+  const trimmed = path.trim();
+  const idx = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
+  return idx < 0 ? "" : trimmed.slice(0, idx);
+}
+
+/** Dir + parçaları, dir'in kendi ayracını koruyarak birleştirir. */
+function joinPath(dir: string, ...parts: string[]): string {
+  if (!dir) return parts.join("\\");
+  const sep = dir.includes("\\") ? "\\" : "/";
+  const base = dir.replace(/[\\/]+$/, "");
+  return [base, ...parts].join(sep);
+}
+
+/**
+ * Son çalıştırmanın ilk satırı: oyunun gerçek açılış işareti
+ * "Starting new log file." (1.174 günlüğünde ilk satır) ya da eski
+ * "Opening log file" biçimi. İşaret kuyruktan düşmüşse sürüm satırı
+ * ("Version: 1.174") yedek sayılır; hiçbiri yoksa kuyruğun tamamı günceldir.
+ */
+function currentRunStart(lines: string[]): number {
+  let start = -1;
+  let versionStart = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const lower = lines[i].toLowerCase();
+    if (lower.includes("starting new log file") || lower.includes("opening log file")) {
+      start = i;
+    } else if (/^\s*version\s*:/.test(lower)) {
+      versionStart = i;
+    }
+  }
+  if (start >= 0) return start;
+  return versionStart >= 0 ? versionStart : 0;
+}
+
+interface LogDiagnosis {
+  title: string;
+  body: string;
+  evidence: string;
+}
+
+/**
+ * Bilinen ölümcül desenler için sade Türkçe açıklama; desen tutmazsa null
+ * (bilinmeyene kutu uydurulmuyor). Öncelik: açılamayan dosya, modül hatası,
+ * eksik dosya.
+ */
+function diagnoseLog(lines: string[]): LogDiagnosis | null {
+  const find = (pred: (lower: string) => boolean): string | null => {
+    for (const line of lines) {
+      if (pred(line.toLowerCase())) return line.trim();
+    }
+    return null;
+  };
+  const evidence = (line: string) =>
+    line.length > 180 ? `${line.slice(0, 180)}…` : line;
+
+  const unopenable = find(
+    (l) =>
+      l.includes("unable to open") ||
+      l.includes("cannot open") ||
+      l.includes("can't open") ||
+      l.includes("failed to open"),
+  );
+  if (unopenable) {
+    return {
+      title: "Bir oyun dosyası açılamadı",
+      body: "Oyunun beklediği bir dosya bulunamadı ya da okunamadı. Önce yukarıdaki kontrol listesinde modül klasörü ve module.ini'nin ✓ olduğunu kontrol edin; eksikse projeyi yeniden derleyip kurun.",
+      evidence: evidence(unopenable),
+    };
+  }
+  const moduleProblem = find(
+    (l) =>
+      l.includes("module") &&
+      (l.includes("not found") ||
+        l.includes("failed") ||
+        l.includes("cannot") ||
+        l.includes("can't") ||
+        l.includes("no such")),
+  );
+  if (moduleProblem) {
+    return {
+      title: "Seçilen modül bulunamadı ya da yüklenemedi",
+      body: "Modül adı kutusundaki adın, oyunun Modules klasöründeki klasör adıyla bire bir aynı olduğunu kontrol edin (örn. Native). Ad doğruysa modül klasöründe module.ini'nin bulunduğunu kontrol edin.",
+      evidence: evidence(moduleProblem),
+    };
+  }
+  const missing = find(
+    (l) =>
+      l.includes("file not found") ||
+      l.includes("missing file") ||
+      (l.includes("not found") &&
+        (l.includes(".txt") || l.includes(".ini") || l.includes(".csv") || l.includes(".xml"))),
+  );
+  if (missing) {
+    return {
+      title: "Bir oyun dosyası eksik görünüyor",
+      body: "Eksik dosya genelde yarım kalmış bir kurulumdan olur. Projeyi yeniden derleyip kurmayı deneyin; sorun sürerse aşağıdaki günlük satırına bakın.",
+      evidence: evidence(missing),
+    };
+  }
+  return null;
+}
+
 const labelStyle: CSSProperties = {
   display: "block",
   fontSize: 12,
@@ -188,7 +297,7 @@ function lineStyle(line: string): CSSProperties {
 }
 
 export default function PlayPanel(_props: IDockviewPanelProps) {
-  const { workspace, pushConsole } = useStudio();
+  const { workspace, pushConsole, runBuild } = useStudio();
 
   const [exePath, setExePath] = useState<string>(() => loadStoredExe());
   const [moduleName, setModuleName] = useState<string>(() => baseName(workspace));
@@ -208,10 +317,22 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchOk, setLaunchOk] = useState<string | null>(null);
 
-  const [live, setLive] = useState(false);
+  // Panel açıkken günlük kendiliğinden yenilenir (1,5 sn); istenirse durdurulur.
+  const [live, setLive] = useState(inTauri);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [logError, setLogError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [showPreviousRuns, setShowPreviousRuns] = useState(false);
+  const [logStale, setLogStale] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [preflightTick, setPreflightTick] = useState(0);
+  const [preflight, setPreflight] = useState<{
+    exe: boolean | null;
+    moduleDir: boolean | null;
+    moduleIni: boolean | null;
+    uwProject: boolean;
+    checking: boolean;
+  }>({ exe: null, moduleDir: null, moduleIni: null, uwProject: false, checking: false });
 
   const logBodyRef = useRef<HTMLDivElement | null>(null);
   const fetchSeqRef = useRef(0);
@@ -219,6 +340,9 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const mountedRef = useRef(false);
   const stickToBottomRef = useRef(true);
   const storageWarnedRef = useRef(false);
+  const logLinesRef = useRef<string[]>([]);
+  const launchedAtRef = useRef(0);
+  const launchSnapshotRef = useRef("");
 
   useEffect(() => {
     mountedRef.current = true;
@@ -230,7 +354,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
 
   useEffect(() => {
     logPathRef.current = logPath;
+    launchedAtRef.current = 0;
+    launchSnapshotRef.current = "";
+    setLogStale(false);
   }, [logPath]);
+
+  useEffect(() => {
+    logLinesRef.current = logLines;
+  }, [logLines]);
 
   // Exe yolunu kalıcılaştır; yazılamazsa bir kez uyar (sessiz kayıp yok).
   useEffect(() => {
@@ -264,6 +395,80 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     setLogPath(siblingLogPath(exePath));
   }, [exePath, logTouched]);
 
+  // Kontrol listesi: exe var mı, Modules/<mod> ve module.ini var mı, açık klasör
+  // bir UW projesi mi (.uw dosyası içeriyor mu). Exe varlığı dosya açma
+  // denemesiyle yoklanır (readLogTail 1 satır): oyun klasörünü api.listFiles ile
+  // taramak Modules altındaki binlerce dosyayı döndürür.
+  useEffect(() => {
+    if (!inTauri) {
+      setPreflight({ exe: null, moduleDir: null, moduleIni: null, uwProject: false, checking: false });
+      return;
+    }
+    let cancelled = false;
+    const run = async () => {
+      if (!cancelled) setPreflight((p) => ({ ...p, checking: true }));
+      const exeT = exePath.trim();
+      let exeOk: boolean | null = null;
+      let dirOk: boolean | null = null;
+      let iniOk: boolean | null = null;
+      let uwProject = false;
+      if (!exeT) {
+        exeOk = false;
+      } else {
+        try {
+          await api.readLogTail(exeT, 1);
+          exeOk = true;
+        } catch {
+          exeOk = false;
+        }
+      }
+      const mod = moduleName.trim();
+      const gameDir = dirNameOf(exeT);
+      if (!mod) {
+        dirOk = false;
+        iniOk = false;
+      } else if (!gameDir) {
+        dirOk = null;
+        iniOk = null;
+      } else {
+        const moduleDirPath = joinPath(gameDir, "Modules", mod);
+        try {
+          await api.readTextFile(joinPath(moduleDirPath, "module.ini"));
+          iniOk = true;
+          dirOk = true;
+        } catch {
+          iniOk = false;
+          try {
+            await api.listFiles(moduleDirPath);
+            dirOk = true;
+          } catch {
+            dirOk = false;
+          }
+        }
+      }
+      if (workspace) {
+        try {
+          const entries = await api.listFiles(workspace);
+          uwProject = entries.some(
+            (e) => e.kind === "file" && e.name.toLowerCase().endsWith(".uw"),
+          );
+        } catch {
+          uwProject = false;
+        }
+      }
+      if (!cancelled) {
+        setPreflight({ exe: exeOk, moduleDir: dirOk, moduleIni: iniOk, uwProject, checking: false });
+      }
+    };
+    const id = window.setTimeout(() => {
+      void run();
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
+  }, [exePath, moduleName, workspace, preflightTick]);
+
   // Kararlı fetchLog: güncel yolu ref'ten okur; her çağrı bir sıra numarası
   // alır, yalnız en yeni yanıt uygulanır (yol değişirken geç yanıt ezmez).
   const fetchLog = useCallback(async () => {
@@ -284,6 +489,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       const lines =
         normalized.length === 0 ? [] : normalized.replace(/\n$/, "").split("\n");
       setLogLines(lines);
+      logLinesRef.current = lines;
+      // Başlatma sonrası günlük hiç değişmediyse eski kayıt gösteriliyor demektir.
+      if (launchedAtRef.current > 0) {
+        if (lines.join("\n") !== launchSnapshotRef.current) {
+          launchedAtRef.current = 0;
+          setLogStale(false);
+        } else if (Date.now() - launchedAtRef.current > 3000) {
+          setLogStale(true);
+        }
+      }
       setLogError(null);
       setLastUpdated(new Date().toLocaleTimeString("tr-TR"));
     } catch (e) {
@@ -293,7 +508,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     }
   }, []);
 
-  // Canlı izleme: açılır açılmaz bir kez, sonra 2 saniyede bir. Temizlik
+  // Canlı izleme: açılır açılmaz bir kez, sonra 1,5 saniyede bir. Temizlik
   // hem aralığı durdurur hem bekleyen yanıtı geçersiz kılar (sızıntı yok);
   // yol/live değişiminde de aynı temizlik yeni aralıktan önce çalışır.
   useEffect(() => {
@@ -312,7 +527,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     const el = logBodyRef.current;
     if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [logLines]);
+  }, [logLines, showPreviousRuns]);
 
   const pickExe = async () => {
     if (!inTauri) {
@@ -373,14 +588,28 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     setLaunching(true);
     setLaunchError(null);
     setLaunchOk(null);
+    // Başlatma öncesi günlük anlık görüntüsü: sonrasında değişmezse kullanıcıya
+    // "eski kayıt" uyarısı gösterilir (yeni çalıştırma başlamamış demektir).
+    launchSnapshotRef.current = logLinesRef.current.join("\n");
+    launchedAtRef.current = Date.now();
+    setLogStale(false);
+    setShowPreviousRuns(false);
     try {
-      await api.launchExe(exe, argsArray);
-      const ok = `Oyun başlatıldı: ${exe}${argsArray.length ? ` ${argsArray.map(quoteArg).join(" ")}` : ""}`;
-      setLaunchOk(ok);
-      pushConsole(`▶ ${ok}`);
+      // Oyun göreli veri yollarını (Modules vb.) exe klasöründen bekler: cwd şart.
+      const cwd = dirNameOf(exe);
+      await api.launchExe(exe, argsArray, cwd || undefined);
+      const time = new Date().toLocaleTimeString("tr-TR", { hour12: false });
+      setLaunchOk(`Başlatıldı — oyun çalışıyor olmalı (saat ${time})`);
+      pushConsole(
+        `▶ Başlatıldı: ${exe}${argsArray.length ? ` ${argsArray.map(quoteArg).join(" ")}` : ""} (saat ${time})`,
+      );
       // Log zaten açık pencereye akar; canlı izlemeyi kendiliğinden aç.
       setLive(true);
+      window.setTimeout(() => {
+        if (mountedRef.current) void fetchLog();
+      }, 1200);
     } catch (e) {
+      launchedAtRef.current = 0;
       const msg = `Oyun başlatılamadı: ${String(e)}`;
       setLaunchError(msg);
       pushConsole(`✖ ${msg}`);
@@ -388,6 +617,65 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       if (mountedRef.current) setLaunching(false);
     }
   };
+
+  const buildAndRecheck = async () => {
+    if (building || !inTauri) return;
+    setBuilding(true);
+    try {
+      await runBuild();
+      pushConsole(
+        "Derleme istendi — bitince kontrol listesini yeniliyorum; hata varsa Konsol panelindeki çıktıyı kontrol edin.",
+      );
+      setPreflightTick((t) => t + 1);
+    } finally {
+      if (mountedRef.current) setBuilding(false);
+    }
+  };
+
+  const runStart = currentRunStart(logLines);
+  const visibleLines = showPreviousRuns ? logLines : logLines.slice(runStart);
+  const diagnosis = diagnoseLog(visibleLines);
+  const lastMeaningfulLine =
+    [...visibleLines].reverse().find((l) => l.trim().length > 0) ?? "";
+  const endedWithClosing = /closing log file/i.test(lastMeaningfulLine);
+  const modTrimmed = moduleName.trim();
+
+  const preflightRows: { ok: boolean | null; label: string; hint: string }[] = [
+    {
+      ok: preflight.exe,
+      label: `Oyun dosyası: ${preflight.exe ? "bulundu" : preflight.exe === false ? "eksik" : "…"}`,
+      hint:
+        preflight.exe === true
+          ? "Oyun dosyası yerinde görünüyor."
+          : preflight.exe === false
+            ? exePath.trim()
+              ? "Bu yolda exe bulunamadı — yolu kontrol edin; oyun bu yolla başlatılamaz."
+              : "Önce yukarıya oyun exe yolunu yazın veya Seç… ile seçin."
+            : "Kontrol ediliyor…",
+    },
+    {
+      ok: preflight.moduleDir,
+      label: `Modül klasörü (Modules/${modTrimmed || "<mod>"}): ${preflight.moduleDir ? "var" : preflight.moduleDir === false ? "yok" : "…"}`,
+      hint:
+        preflight.moduleDir === true
+          ? "Modül klasörü oyunun Modules klasöründe hazır görünüyor."
+          : preflight.moduleDir === false
+            ? modTrimmed
+              ? "Modül klasörü yoksa oyun bu modla açılamaz — projeyi derleyip oyunun Modules klasörünün altına kurmanız gerekir."
+              : "Önce Modül adı kutusuna Modules altındaki klasörün adını yazın."
+            : "Kontrol ediliyor…",
+    },
+    {
+      ok: preflight.moduleIni,
+      label: `module.ini: ${preflight.moduleIni ? "var" : preflight.moduleIni === false ? "yok" : "…"}`,
+      hint:
+        preflight.moduleIni === true
+          ? "module.ini yerinde görünüyor."
+          : preflight.moduleIni === false
+            ? "module.ini yoksa oyun modülü tanıyamaz — derlenmiş mod klasöründe module.ini bulunmalıdır."
+            : "Kontrol ediliyor…",
+    },
+  ];
 
   const launchDisabled = exePath.trim().length === 0 || launching;
 
@@ -524,6 +812,102 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             </div>
           </div>
 
+          {/* Başlatmadan önce kontrol listesi */}
+          <div
+            style={{
+              border: "1px solid var(--border)",
+              borderRadius: 2,
+              background: "var(--surface)",
+              padding: "8px 10px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
+                Başlatmadan önce kontrol
+              </span>
+              <button
+                type="button"
+                className="uw-play-btn"
+                title="Kontrol listesini yenile"
+                disabled={preflight.checking || !inTauri}
+                onClick={() => setPreflightTick((t) => t + 1)}
+                style={{ ...secondaryBtnStyle, marginLeft: "auto", height: 22, padding: "0 7px" }}
+              >
+                <RefreshCw size={11} />
+                {preflight.checking ? "Kontrol ediliyor…" : "Yeniden kontrol et"}
+              </button>
+            </div>
+            {preflightRows.map((row) => (
+              <div key={row.label} style={{ padding: "2px 0" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5 }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      color:
+                        row.ok === true
+                          ? "var(--success)"
+                          : row.ok === false
+                            ? "var(--error)"
+                            : "var(--faint)",
+                      fontWeight: 700,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {row.ok === true ? "✓" : row.ok === false ? "✗" : "…"}
+                  </span>
+                  <span style={{ color: row.ok === false ? "var(--error)" : "var(--text)" }}>
+                    {row.label}
+                  </span>
+                </div>
+                <div style={{ marginLeft: 21, fontSize: 11.5, color: "var(--muted)" }}>
+                  {row.hint}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Modül kurulu değil ama açık klasör bir UW projesi: gerçek derleme yolu */}
+          {preflight.moduleDir === false && preflight.uwProject && workspace && (
+            <div
+              style={{
+                border: "1px solid var(--border-strong)",
+                borderLeft: "3px solid var(--warning)",
+                borderRadius: 2,
+                background: "var(--surface)",
+                padding: "9px 11px",
+                fontSize: 12,
+              }}
+            >
+              <div style={{ fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}>
+                Hazır mod kurulu değil — ama açık klasör bir UW projesi
+              </div>
+              <div style={{ color: "var(--muted)", lineHeight: 1.5 }}>
+                1. “Derleyip kur”a basın: proje derlenir (uw build) ve çıktı, oyunun
+                Modules klasörünün altına{" "}
+                <span className="mono">
+                  Modules/{modTrimmed || baseName(workspace) || "<mod>"}
+                </span>{" "}
+                olarak kurulur; çıktıyı Konsol panelinde izleyin.
+                <br />
+                2. Modül adı, kurulan klasör adıyla aynı olmalı (genelde açık klasörün
+                adıdır).
+                <br />
+                3. Yukarıdaki listede modül klasörü ve module.ini ✓ olunca “Oyunu
+                başlat”a basın.
+              </div>
+              <button
+                type="button"
+                className="uw-play-btn"
+                disabled={building || !inTauri}
+                onClick={() => void buildAndRecheck()}
+                style={{ ...secondaryBtnStyle, marginTop: 8 }}
+              >
+                <Hammer size={13} />
+                {building ? "Derleniyor…" : "Derleyip kur"}
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             className="uw-play-launch"
@@ -551,11 +935,34 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           </button>
 
           {launchError ? (
-            <div style={{ color: "var(--error)", fontSize: 12, wordBreak: "break-word" }}>
+            <div
+              role="alert"
+              style={{
+                color: "var(--error)",
+                fontSize: 12,
+                wordBreak: "break-word",
+                border: "1px solid var(--border-strong)",
+                borderLeft: "3px solid var(--error)",
+                borderRadius: 2,
+                background: "var(--surface)",
+                padding: "8px 10px",
+              }}
+            >
               {launchError}
             </div>
           ) : launchOk ? (
-            <div style={{ color: "var(--success)", fontSize: 12, wordBreak: "break-word" }}>
+            <div
+              style={{
+                color: "var(--success)",
+                fontSize: 12,
+                wordBreak: "break-word",
+                border: "1px solid var(--border-strong)",
+                borderLeft: "3px solid var(--success)",
+                borderRadius: 2,
+                background: "var(--surface)",
+                padding: "8px 10px",
+              }}
+            >
               {launchOk}
             </div>
           ) : null}
@@ -610,7 +1017,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           className="uw-play-btn uw-play-live"
           data-on={live ? "true" : "false"}
           aria-pressed={live}
-          title={live ? "Canlı izlemeyi durdur" : "Logu her 2 saniyede bir yenile"}
+          title={live ? "Canlı izlemeyi durdur" : "Logu her 1,5 saniyede bir yenile"}
           style={secondaryBtnStyle}
           onClick={() => setLive((v) => !v)}
         >
@@ -666,6 +1073,122 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         </button>
       </div>
 
+      {/* Önceki çalıştırmalar anahtarı */}
+      {runStart > 0 && (
+        <div
+          style={{
+            flexShrink: 0,
+            padding: "6px 16px 0",
+          }}
+        >
+          <button
+            type="button"
+            className="uw-play-btn"
+            aria-pressed={showPreviousRuns}
+            onClick={() => setShowPreviousRuns((v) => !v)}
+            style={{ ...secondaryBtnStyle, height: 24 }}
+          >
+            {showPreviousRuns
+              ? "Önceki çalıştırmaları gizle"
+              : `Önceki çalıştırmaları da göster (${runStart} satır gizleniyor)`}
+          </button>
+        </div>
+      )}
+
+      {/* İnsan dilinde hata açıklaması / bayat günlük uyarısı */}
+      {diagnosis ? (
+        <div
+          role="alert"
+          style={{
+            flexShrink: 0,
+            margin: "8px 16px 0",
+            border: "1px solid var(--border-strong)",
+            borderLeft: "3px solid var(--error)",
+            borderRadius: 2,
+            background: "var(--surface)",
+            padding: "9px 11px",
+            fontSize: 12,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              fontWeight: 600,
+              color: "var(--error)",
+              marginBottom: 4,
+            }}
+          >
+            <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+            {diagnosis.title}
+          </div>
+          <div style={{ color: "var(--text)", lineHeight: 1.5 }}>{diagnosis.body}</div>
+          <div
+            className="mono"
+            title={diagnosis.evidence}
+            style={{
+              marginTop: 5,
+              fontFamily: monoFont,
+              fontSize: 11.5,
+              color: "var(--muted)",
+              wordBreak: "break-word",
+            }}
+          >
+            {diagnosis.evidence}
+          </div>
+        </div>
+      ) : logStale ? (
+        <div
+          role="alert"
+          style={{
+            flexShrink: 0,
+            margin: "8px 16px 0",
+            border: "1px solid var(--border-strong)",
+            borderLeft: "3px solid var(--warning)",
+            borderRadius: 2,
+            background: "var(--surface)",
+            padding: "9px 11px",
+            fontSize: 12,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              fontWeight: 600,
+              color: "var(--warning)",
+              marginBottom: 4,
+            }}
+          >
+            <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+            Oyun başlatıldı ama günlük henüz değişmedi
+          </div>
+          <div style={{ color: "var(--text)", lineHeight: 1.5 }}>
+            Aşağıdaki kayıt, başlatmadan önceki çalıştırmanın kaydı görünüyor. Biraz
+            bekleyin; yine değişmezse oyun penceresinin açılıp açılmadığını ve exe
+            yolunun doğru olduğunu kontrol edin. Steam sürümünde oyun, Steam
+            istemcisi çalışmıyorsa sessizce hemen kapanabilir — Steam'in açık
+            olduğunu da kontrol edin. Yeni kayıt başlayınca bu yazı kaybolur.
+          </div>
+        </div>
+      ) : endedWithClosing && visibleLines.length > 0 ? (
+        <div
+          style={{
+            flexShrink: 0,
+            padding: "7px 16px 0",
+            fontSize: 11.5,
+            color: "var(--muted)",
+            lineHeight: 1.5,
+          }}
+        >
+          Günlük bir kapanışla bitiyor — oyun şu an çalışmıyor demektir (ya kapandı ya
+          da bu kayıt önceki çalıştırmaya ait). Yeni bir başlatma sonrası burada yeni
+          kayıt görünmelidir.
+        </div>
+      ) : null}
+
       {/* Log gövdesi */}
       <div
         ref={logBodyRef}
@@ -683,7 +1206,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           userSelect: "text",
         }}
       >
-        {logLines.length === 0 ? (
+        {visibleLines.length === 0 ? (
           <div style={{ color: logError ? "var(--warning)" : "var(--muted)", fontSize: 12, paddingTop: 8 }}>
             {logError ??
               "Henüz log okunmadı — Yenile'ye basın veya canlı izlemeyi açın."}
@@ -695,7 +1218,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                 {logError}
               </div>
             )}
-            {logLines.map((line, i) => (
+            {visibleLines.map((line, i) => (
               <div key={i} style={lineStyle(line)}>
                 {line || " "}
               </div>

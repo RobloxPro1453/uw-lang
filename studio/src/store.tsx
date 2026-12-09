@@ -334,6 +334,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const summary = await api.loadMod(path);
         if (folderSeqRef.current !== seq) return; // a newer folder won
+        // An empty shell (uw/rawops.json exists but holds no blocks or
+        // records — e.g. a UW project that once hosted a decompile) must
+        // not be treated as the record source: Forge/Translate would
+        // dead-end on zero tables instead of reading the .uw sources.
+        if (summary.blockCount === 0 && summary.recordCount === 0) {
+          pushConsole(`Klasör açıldı (decompile çıktısı boş): ${path}`);
+          return;
+        }
         setMod(summary);
         pushConsole(
           `Decompile çıktısı yüklendi: ${summary.blockCount} blok, ${summary.recordCount} kayıt`,

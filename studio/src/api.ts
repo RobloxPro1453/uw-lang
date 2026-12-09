@@ -69,6 +69,28 @@ export interface Diagnostic {
   help?: string;
 }
 
+export interface FlowClusterMeta {
+  id: string;
+  label: string;
+  node_count: number;
+  kinds: string[];
+  min_level: number;
+  max_level: number;
+}
+
+export interface FlowSummary {
+  node_count: number;
+  edge_count: number;
+  max_level: number;
+  entry_points: string[];
+  orphans: string[];
+  unreachable: string[];
+  component_count: number;
+  cluster_count: number;
+  by_kind: Record<string, number>;
+  clusters: FlowClusterMeta[];
+}
+
 /** Flow graph in the `uw-flow/1` shape serialized by the Rust `data::Flow`
  *  (nodes/edges with options, on_enter hooks, statements). Treat loosely. */
 export type FlowData = {
@@ -88,9 +110,15 @@ export type FlowData = {
     }>;
     on_enter_goes_to?: Array<{ op: string; to: string }>;
     on_enter_does?: Array<{ op: string; args?: string[] }>;
+    level?: number;
+    cluster?: string;
+    is_entry?: boolean;
+    is_orphan?: boolean;
     [k: string]: unknown;
   }>;
   edges: Array<[number, number, unknown?] | { [k: string]: unknown }>;
+  summary?: FlowSummary;
+  clusters?: FlowClusterMeta[];
   [k: string]: unknown;
 };
 
@@ -127,6 +155,10 @@ export const api = {
   },
   writeTextFile(path: string, content: string): Promise<void> {
     return invoke("write_text_file", { path, content });
+  },
+  /** Creates a directory (including parents); rejects empty paths and the kit folder. */
+  createDir(path: string): Promise<void> {
+    return invoke("create_dir", { path });
   },
   /** `uw check --json <root>`; resolves with parsed diagnostics. */
   runCheck(root: string): Promise<Diagnostic[]> {

@@ -44,6 +44,7 @@ pub fn run() {
             list_files,
             read_text_file,
             write_text_file,
+            create_dir,
             run_check,
             run_job,
             locate_uw,

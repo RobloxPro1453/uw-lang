@@ -1,54 +1,156 @@
-// Çeviri — strings/kayıt metin tarayıcısı (salt-okur v1). Tablo seçimi,
-// id/metin araması, durum (boş/dolu) çipleri ve satır detayı; panoya kopyalama
-// var, düzenleme sonraki adımda (kayıtlar UW IR'ından yazılacak).
+// Çeviri — kayıt metinleri, 3 adımlı sade akışla (salt-okur v1):
+// 1) soldan tablo seç, 2) ortada kaydı bul, 3) sağda metinleri gör/kopyala.
+// Satırlarda ham token listesi yerine insan metni önizlemesi gösterilir;
+// ham veri yalnız katlanmış "Ham veriyi göster" bölümünde. Düzenleme/kaydetme
+// henüz yok (sürüm etiketi bunu açıkça söyler); kayıtlar UW IR'ından yazılacak.
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Check, Copy, Languages, Loader2, Search } from "lucide-react";
+import { Check, Copy, Languages, Loader2, Search, X } from "lucide-react";
 import { api, inTauri, type RecordRow } from "../../api";
 import { useStudio } from "../../store";
 
 const ROW_CAP = 300;
-const OBJECT_PREVIEW_MAX = 160;
 
-function cellToText(cell: unknown): string {
-  if (typeof cell === "string") return cell;
-  if (cell === null || cell === undefined) return "";
-  if (typeof cell === "number" || typeof cell === "boolean" || typeof cell === "bigint") {
-    return String(cell);
-  }
-  try {
-    return JSON.stringify(cell) ?? "";
-  } catch {
-    return String(cell);
-  }
+// ---------------------------------------------------------------------------
+// İnsan metni çıkarımı. Kayıt değeri genelde token dizisidir
+// (örn. ["name", "\"Aslan Yürek\"", "level", "25"] ya da menü/diyalog
+// tokenları: ["option", "look_like_town", "\"Test: ...\"", "party.x.icon", "="]).
+// Çevrilecek metin = tırnaklı dizeler + cümle gibi (boşluklu) dizeler +
+// bilinen ad alanlarındaki tek sözcükler. Tanımlayıcı/yol/sembol tokenlar elenir.
+// ---------------------------------------------------------------------------
+
+interface HumanField {
+  text: string;
+  label: string;
 }
 
-/** Value'yu düz metne çevirir: string kendisi, dizi hücrelerin " · " birleşimi
- *  (boş hücreler atılır; iç içe dizi/obje hücreler sıkışık JSON olur),
- *  obje sıkışık JSON, sayı/boole String, null/undefined "". */
-function valueToText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) {
-    return value.map(cellToText).filter((t) => t.trim().length > 0).join(" · ");
-  }
-  if (value === null || value === undefined) return "";
-  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
-    return String(value);
-  }
-  try {
-    return JSON.stringify(value) ?? "";
-  } catch {
-    return String(value);
-  }
+const NAME_KEYS = new Set([
+  "name", "title", "label", "text", "message", "value", "string",
+  "description", "desc", "tooltip", "dialog", "dialogue",
+]);
+
+function hintToLabel(hint: string | null): string | null {
+  if (!hint) return null;
+  if (hint === "name" || hint === "title" || hint === "label") return "Ad";
+  if (hint === "description" || hint === "desc" || hint === "tooltip") return "Açıklama";
+  if (hint === "text" || hint === "message" || hint === "value" || hint === "string" || hint === "dialog" || hint === "dialogue") return "Metin";
+  return null;
 }
 
-function isEmptyValue(value: unknown): boolean {
-  if (value === null || value === undefined) return true;
-  if (typeof value === "string") return value.trim() === "";
-  if (Array.isArray(value)) return value.every((cell) => isEmptyValue(cell));
-  if (typeof value === "object") return Object.keys(value).length === 0;
-  return false;
+function cleanToken(raw: string): { text: string; quoted: boolean } {
+  const t = raw.trim();
+  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+    const inner = t.slice(1, -1).replace(/\\(.)/g, (_m, c: string) => {
+      if (c === "n") return "\n";
+      if (c === "t") return "\t";
+      return c;
+    });
+    return { text: inner.trim(), quoted: true };
+  }
+  return { text: t, quoted: false };
+}
+
+/** Tek sözcüklü ama tanımlayıcı gibi duran token (snake_case, yol, noktalı yol, sembol). */
+function looksLikeIdentifier(text: string): boolean {
+  return /[_./\\=()]/.test(text) || /^[A-Z][A-Z0-9_]*$/.test(text);
+}
+
+interface Candidate {
+  text: string;
+  hint: string | null;
+}
+
+function extractHumanFields(value: unknown): HumanField[] {
+  const found: Candidate[] = [];
+  let budget = 300;
+
+  const consider = (raw: string, hint: string | null, force = false) => {
+    if (found.length >= 100) return;
+    const { text, quoted } = cleanToken(raw);
+    if (text.length <= 3) return;
+    if (!/\p{L}/u.test(text)) return;
+    if (/\s/.test(text)) {
+      found.push({ text, hint });
+      return;
+    }
+    if (force) {
+      found.push({ text, hint });
+      return;
+    }
+    if (looksLikeIdentifier(text)) return;
+    if (quoted || (hint !== null && NAME_KEYS.has(hint))) {
+      found.push({ text, hint });
+    }
+  };
+
+  const walk = (v: unknown, hint: string | null, depth: number, isRootString: boolean) => {
+    if (budget-- <= 0 || found.length >= 100 || depth > 6) return;
+    if (typeof v === "string") {
+      consider(v, hint, isRootString);
+      return;
+    }
+    if (Array.isArray(v)) {
+      let pending: string | null = null;
+      for (const el of v) {
+        if (budget-- <= 0 || found.length >= 100) return;
+        if (typeof el === "string" && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(el.trim())) {
+          // Alan adı / anahtar sözcük (name, option, level…) sonraki metne etiket olur.
+          pending = el.trim().toLowerCase();
+          continue;
+        }
+        const h = pending;
+        pending = null;
+        if (typeof el === "string") consider(el, h);
+        else walk(el, h, depth + 1, false);
+      }
+      return;
+    }
+    if (v !== null && typeof v === "object") {
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        if (budget-- <= 0 || found.length >= 100) return;
+        const key = k.toLowerCase();
+        if (typeof val === "string") consider(val, key);
+        else walk(val, key, depth + 1, false);
+      }
+    }
+  };
+
+  walk(value, null, 0, typeof value === "string");
+
+  // Aynı metin tekrarı (diyalogda iki kez geçen satır vb.) tek alan olarak gösterilir.
+  const seen = new Set<string>();
+  const fields: HumanField[] = [];
+  let metinNo = 0;
+  for (const c of found) {
+    if (seen.has(c.text)) continue;
+    seen.add(c.text);
+    const idx = fields.length;
+    const hintLabel = hintToLabel(c.hint);
+    let label: string;
+    if (hintLabel === "Ad" || hintLabel === "Açıklama") {
+      label = hintLabel;
+    } else if (idx === 0 && c.text.length <= 60) {
+      label = "Ad";
+    } else if (c.text.length > 80) {
+      label = "Açıklama / Metin";
+    } else {
+      metinNo += 1;
+      label = `Metin ${metinNo}`;
+    }
+    fields.push({ text: c.text, label });
+  }
+  return fields;
+}
+
+function previewOf(fields: HumanField[]): string {
+  if (fields.length === 0) return "";
+  const joined = fields.slice(0, 2).map((f) => f.text.replace(/\s+/g, " ")).join(" · ");
+  return fields.length > 2 ? `${joined} …` : joined;
+}
+
+function isEmptyRecord(value: unknown): boolean {
+  return extractHumanFields(value).length === 0;
 }
 
 function prettyValue(value: unknown): string {
@@ -73,9 +175,10 @@ function StatusChip({ empty }: { empty: boolean }) {
         color: empty ? "var(--warning)" : "var(--muted)",
         fontWeight: 600,
         whiteSpace: "nowrap",
+        flexShrink: 0,
       }}
     >
-      {empty ? "boş" : "dolu"}
+      {empty ? "boş" : "metin var"}
     </span>
   );
 }
@@ -125,6 +228,42 @@ const copyBtnStyle: React.CSSProperties = {
   fontSize: 12,
   flexShrink: 0,
 };
+
+function StepTitle({ n, text }: { n: number; text: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        fontSize: 12,
+        fontWeight: 600,
+        color: "var(--text-strong)",
+        padding: "8px 10px 6px",
+        flexShrink: 0,
+      }}
+    >
+      <span
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: 18,
+          height: 18,
+          borderRadius: "50%",
+          background: "var(--accent)",
+          color: "#fff",
+          fontSize: 11,
+          fontWeight: 700,
+          flexShrink: 0,
+        }}
+      >
+        {n}
+      </span>
+      {text}
+    </div>
+  );
+}
 
 function TranslateEmptyState(props: {
   title: string;
@@ -240,6 +379,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const deferredQuery = useDeferredValue(query);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [copiedKind, setCopiedKind] = useState<"id" | "text" | null>(null);
+  const [copiedField, setCopiedField] = useState<number | null>(null);
+  const [showIntro, setShowIntro] = useState(true);
   const copiedTimer = useRef<number | undefined>(undefined);
   const recordsSeqRef = useRef(0);
   const projSeqRef = useRef(0);
@@ -260,6 +401,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     setQuery("");
     setSelectedKey(null);
     setCopiedKind(null);
+    setCopiedField(null);
   }, [sourceKey]);
 
   const tableEntries = useMemo<Array<[string, number]>>(() => {
@@ -286,6 +428,22 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         : tableNames.includes("strings")
           ? "strings"
           : (tableNames[0] ?? null);
+
+  // UW kaynağında her tablonun boş-metin sayısı kayıtlar zaten elde olduğundan
+  // hesaplanabilir (sol ray noktası için). Mod kaynağında yalnız seçili tablo
+  // bilinir; diğerleri bilinmiyor işaretlenir, uydurulmaz.
+  const uwTableEmpty = useMemo(() => {
+    const m = new Map<string, number>();
+    if (mod || !projData) return m;
+    for (const [name, rows] of Object.entries(projData)) {
+      let empty = 0;
+      for (const r of rows) {
+        if (isEmptyRecord(r.value)) empty += 1;
+      }
+      m.set(name, empty);
+    }
+    return m;
+  }, [mod, projData]);
 
   // Workspace kökünde .txt / .uw var mı? (boş-durum düğmeleri için tek yoklama)
   useEffect(() => {
@@ -417,18 +575,18 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     setSelectedKey(null);
   }, [mod, effectiveTable, projData]);
 
-  // Arama/önizleme metinleri kayıt yüklenince bir kez hesaplanır; tuş başına
-  // JSON.stringify turu yok.
+  // İnsan metinleri/arama indeksi kayıt yüklenince bir kez hesaplanır.
   const indexed = useMemo(() => {
     return records.map((row, idx) => {
-      const text = valueToText(row.value);
+      const fields = extractHumanFields(row.value);
       return {
         row,
         idx,
         key: `${idx}:${row.id}`,
-        text,
-        empty: isEmptyValue(row.value),
-        hay: `${row.id.toLowerCase()}\n${text.slice(0, 2000).toLowerCase()}`,
+        fields,
+        preview: previewOf(fields),
+        empty: fields.length === 0,
+        hay: `${row.id.toLowerCase()}\n${fields.map((f) => f.text).join("\n").slice(0, 2000).toLowerCase()}`,
       };
     });
   }, [records]);
@@ -443,15 +601,15 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
   const selectedEntry = selectedKey !== null ? (indexedByKey.get(selectedKey) ?? null) : null;
   const selectedRow = selectedEntry?.row ?? null;
+  const selectedFields = selectedEntry?.fields ?? [];
+  const selectedAllText = selectedFields.map((f) => f.text).join("\n\n");
 
   const stats = useMemo(() => {
     let empty = 0;
-    const ids = new Set<string>();
     for (const e of indexed) {
-      ids.add(e.row.id);
       if (e.empty) empty += 1;
     }
-    return { total: indexed.length, empty, unique: ids.size };
+    return { total: indexed.length, empty };
   }, [indexed]);
 
   const filteredIndexed = useMemo(() => {
@@ -462,22 +620,48 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
   const filtered = filteredIndexed;
   const visibleIndexed = filteredIndexed.slice(0, ROW_CAP);
+  const displayLoading = mod ? loading : projLoading;
+
+  const scheduleCopiedReset = useCallback(() => {
+    window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => {
+      setCopiedKind(null);
+      setCopiedField(null);
+    }, 1500);
+  }, []);
 
   const copyToClipboard = useCallback(
     async (kind: "id" | "text", text: string, id: string) => {
       const ok = await copyTextToClipboard(text);
       if (ok) {
         setCopiedKind(kind);
+        setCopiedField(null);
         store.pushConsole(`Panoya kopyalandı: ${id}`);
-        window.clearTimeout(copiedTimer.current);
-        copiedTimer.current = window.setTimeout(() => setCopiedKind(null), 1500);
+        scheduleCopiedReset();
       } else {
         store.pushConsole(
           `Panoya kopyalanamadı: ${id} — metni detaydan elle seçip kopyalayın.`,
         );
       }
     },
-    [store],
+    [store, scheduleCopiedReset],
+  );
+
+  const copyField = useCallback(
+    async (fieldIdx: number, text: string, id: string) => {
+      const ok = await copyTextToClipboard(text);
+      if (ok) {
+        setCopiedField(fieldIdx);
+        setCopiedKind(null);
+        store.pushConsole(`Panoya kopyalandı: ${id}`);
+        scheduleCopiedReset();
+      } else {
+        store.pushConsole(
+          `Panoya kopyalanamadı: ${id} — metni detaydan elle seçip kopyalayın.`,
+        );
+      }
+    },
+    [store, scheduleCopiedReset],
   );
 
   const changeTable = useCallback((table: string) => {
@@ -485,6 +669,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     setQuery("");
     setSelectedKey(null);
     setCopiedKind(null);
+    setCopiedField(null);
   }, []);
 
   const emptyStateProps = {
@@ -558,9 +743,33 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     );
   }
 
-  const selectedEmpty = selectedEntry ? selectedEntry.empty : false;
-  const selectedText = selectedEntry ? selectedEntry.text : "";
-  const displayLoading = mod ? loading : projLoading;
+  const sourceFolder = mod?.folder ?? workspace ?? "";
+  const moduleName =
+    sourceFolder.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean).pop() ?? "Projem";
+  const sourceSentence = isUwSource
+    ? "Kaynak: UW projesi (.uw dosyaları) — salt okunur"
+    : "Kaynak: açılan mod klasörü (decompile çıktısı) — salt okunur";
+  const sourceHelp = isUwSource
+    ? "Metinler, açık olan UW projesinin .uw dosyalarından okunur. Bu sürümde çeviri yazılamaz ve kaydedilmez; metinleri yalnız görüntüleyip kopyalayabilirsiniz."
+    : "Metinler, açılan mod klasöründeki decompile çıktısından okunur. Bu sürümde çeviri yazılamaz ve kaydedilmez; metinleri yalnız görüntüleyip kopyalayabilirsiniz.";
+
+  /** Sol ray noktası: bilinen boş-metin durumu renkli, bilinmeyen soluk. */
+  const tableDot = (name: string): { color: string; title: string } => {
+    const known = uwTableEmpty.get(name);
+    if (known !== undefined) {
+      return known > 0
+        ? { color: "var(--warning)", title: `Boş metin var: ${known.toLocaleString("tr-TR")} kayıt` }
+        : { color: "var(--success)", title: "Tüm kayıtlarda metin var" };
+    }
+    if (mod && name === effectiveTable && !displayLoading && records.length > 0) {
+      return stats.empty > 0
+        ? { color: "var(--warning)", title: `Boş metin var: ${stats.empty.toLocaleString("tr-TR")} kayıt` }
+        : { color: "var(--success)", title: "Tüm kayıtlarda metin var" };
+    }
+    return { color: "var(--faint)", title: "Boş-metin durumu bu tablo seçilince görünür" };
+  };
+
+  const textareaRows = (text: string) => (text.length > 160 ? 5 : text.length > 70 || text.includes("\n") ? 3 : 2);
 
   return (
     <div
@@ -578,9 +787,10 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         @keyframes uw-tr-spin{to{transform:rotate(360deg)}}
         .uw-tr-spin{animation:uw-tr-spin 1s linear infinite}
         .uw-tr-row:not(.uw-tr-selected):hover{background:var(--surface-hover)}
+        .uw-tr-tablebtn:not(.uw-tr-tablesel):hover{background:var(--surface-hover)}
       `}</style>
 
-      {/* Başlık + salt-okur rozeti */}
+      {/* Breadcrumb + kaynak açıklaması */}
       <div
         style={{
           flexShrink: 0,
@@ -594,337 +804,592 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         }}
       >
         <Languages size={15} style={{ color: "var(--muted)", flexShrink: 0 }} />
-        <span style={{ fontWeight: 600, color: "var(--text-strong)", fontSize: 13 }}>Çeviri</span>
-        <span
-          title={
-            isUwSource
-              ? "Kaynak: UW projesi (.uw) — strings doğrudan .uw kaynaklarından. Salt-okur v1."
-              : "Salt-okur v1: çeviri düzenleme sonraki adımda (kayıtlar UW IR'ından yazılacak)."
-          }
+        <nav
+          aria-label="Konum"
           style={{
-            fontSize: 11,
-            lineHeight: "18px",
-            padding: "0 7px",
-            borderRadius: 2,
-            border: "1px solid var(--border-strong)",
-            background: "var(--btn-secondary)",
-            color: "var(--warning)",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 13,
             minWidth: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            maxWidth: "100%",
+            flexWrap: "wrap",
           }}
         >
-          {isUwSource
-            ? "Kaynak: UW projesi (.uw) — salt-okur v1."
-            : "Salt-okur v1: çeviri düzenleme sonraki adımda (kayıtlar UW IR'ından yazılacak)."}
-        </span>
-      </div>
-
-      {/* Tablo seçimi + arama */}
-      <div
-        style={{
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "8px 10px 6px",
-          flexWrap: "wrap",
-        }}
-      >
-        <label htmlFor="uw-tr-table" style={{ fontSize: 12, color: "var(--muted)", flexShrink: 0 }}>
-          Tablo
-        </label>
-        <select
-          id="uw-tr-table"
-          aria-label="Çeviri tablosu"
-          value={effectiveTable ?? ""}
-          onChange={(e) => changeTable(e.target.value)}
-          style={{
-            height: 28,
-            minWidth: 170,
-            maxWidth: 260,
-            padding: "0 6px",
-            borderRadius: 2,
-            border: "1px solid var(--input-border)",
-            background: "var(--input-bg)",
-            color: "var(--text)",
-            fontSize: 12,
-            outline: "none",
-          }}
-        >
-          {tableEntries.map(([t, n]) => (
-            <option key={t} value={t}>
-              {t} ({n.toLocaleString("tr-TR")} kayıt)
-            </option>
-          ))}
-        </select>
-
-        <div style={{ position: "relative", flex: "1 1 200px", maxWidth: 460, minWidth: 160 }}>
-          <Search
-            size={14}
-            style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "var(--faint)", pointerEvents: "none" }}
-          />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="id veya metin ara…"
-            aria-label="id veya metin ara"
-            spellCheck={false}
-            style={{
-              width: "100%",
-              height: 28,
-              padding: "0 10px 0 28px",
-              borderRadius: 2,
-              border: "1px solid var(--input-border)",
-              background: "var(--input-bg)",
-              color: "var(--text)",
-              fontSize: 12,
-              outline: "none",
-            }}
-          />
-        </div>
-      </div>
-
-      {/* İstatistik çipleri */}
-      <div style={{ flexShrink: 0, display: "flex", gap: 6, flexWrap: "wrap", padding: "0 10px 8px" }}>
-        {[
-          { label: "Toplam kayıt", value: stats.total },
-          { label: "Boş metin", value: stats.empty },
-          { label: "Benzersiz id", value: stats.unique },
-        ].map((chip) => (
           <span
-            key={chip.label}
+            title={sourceFolder || undefined}
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 11,
-              lineHeight: "18px",
-              padding: "0 7px",
-              borderRadius: 2,
-              border: "1px solid var(--border)",
-              background: "var(--surface)",
-              color: "var(--muted)",
+              fontWeight: 600,
+              color: "var(--text-strong)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
               whiteSpace: "nowrap",
+              maxWidth: 220,
             }}
           >
-            {chip.label}
-            <span style={{ color: "var(--text-strong)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-              {displayLoading ? "…" : chip.value.toLocaleString("tr-TR")}
-            </span>
+            {moduleName}
           </span>
-        ))}
+          <span style={{ color: "var(--faint)" }}>›</span>
+          <span style={{ color: "var(--text)" }}>{effectiveTable ?? "Tablo seçilmedi"}</span>
+          <span style={{ color: "var(--faint)" }}>›</span>
+          <span
+            className="mono"
+            title={selectedRow?.id ?? undefined}
+            style={{
+              color: selectedRow ? "var(--text)" : "var(--faint)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              maxWidth: 260,
+            }}
+          >
+            {selectedRow ? selectedRow.id : "Kayıt seçilmedi"}
+          </span>
+        </nav>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{sourceSentence}</span>
+        <button
+          type="button"
+          aria-label="Kaynak hakkında bilgi"
+          title={sourceHelp}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 18,
+            height: 18,
+            borderRadius: "50%",
+            border: "1px solid var(--border-strong)",
+            background: "var(--btn-secondary)",
+            color: "var(--muted)",
+            fontSize: 11,
+            fontWeight: 700,
+            flexShrink: 0,
+            padding: 0,
+          }}
+        >
+          ?
+        </button>
       </div>
 
-      {/* Izgara */}
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", borderTop: "1px solid var(--border)" }}>
-        {displayLoading && records.length === 0 ? (
-          <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
-            <Loader2 className="uw-tr-spin" size={16} />
-            Kayıtlar yükleniyor…
-          </div>
-        ) : loadError !== null ? (
-          <div style={{ padding: 16 }}>
-            <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
-              Kayıtlar yüklenemedi: {loadError}
-            </div>
-            <button type="button" onClick={() => setReloadNonce((n) => n + 1)} style={copyBtnStyle}>
-              Tekrar dene
-            </button>
-          </div>
-        ) : records.length === 0 ? (
-          <div style={{ padding: 16, fontSize: 13, color: "var(--muted)" }}>Bu tabloda kayıt yok.</div>
-        ) : filtered.length === 0 ? (
-          <div style={{ padding: 16, fontSize: 13, color: "var(--muted)" }}>Aramayla eşleşen kayıt yok.</div>
-        ) : (
-          <>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <colgroup>
-                <col style={{ width: 280 }} />
-                <col />
-                <col style={{ width: 84 }} />
-              </colgroup>
-              <thead>
-                <tr>
-                  {["id", "metin", "durum"].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        position: "sticky",
-                        top: 0,
-                        zIndex: 1,
-                        textAlign: "left",
-                        fontSize: 11,
-                        fontWeight: 600,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.04em",
-                        color: "var(--faint)",
-                        background: "var(--chrome)",
-                        borderBottom: "1px solid var(--border)",
-                        padding: "5px 10px",
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visibleIndexed.map((entry) => {
-                  const row = entry.row;
-                  const empty = entry.empty;
-                  const isSel = selectedKey === entry.key;
-                  const preview =
-                    row.value !== null && typeof row.value === "object" && !Array.isArray(row.value) && entry.text.length > OBJECT_PREVIEW_MAX
-                      ? `${entry.text.slice(0, OBJECT_PREVIEW_MAX)}…`
-                      : entry.text;
-                  return (
-                    <tr
-                      key={entry.key}
-                      onClick={() => {
-                        setSelectedKey(entry.key);
-                        setCopiedKind(null);
-                      }}
-                      className={`uw-tr-row${isSel ? " uw-tr-selected" : ""}`}
-                      style={{
-                        cursor: "pointer",
-                        borderBottom: "1px solid var(--border)",
-                        background: isSel ? "var(--list-selected)" : undefined,
-                      }}
-                    >
-                      <td
-                        className="mono"
-                        title={row.id}
-                        style={{
-                          fontSize: 12,
-                          color: "var(--link)",
-                          padding: "4px 10px",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          maxWidth: 280,
-                        }}
-                      >
-                        {row.id}
-                      </td>
-                      <td
-                        title={entry.text}
-                        style={{
-                          fontSize: 13,
-                          color: empty ? "var(--faint)" : "var(--text)",
-                          padding: "4px 10px",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          maxWidth: 0,
-                        }}
-                      >
-                        {preview || "—"}
-                      </td>
-                      <td style={{ padding: "4px 10px", whiteSpace: "nowrap" }}>
-                        <StatusChip empty={empty} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {filtered.length > ROW_CAP && (
-              <div style={{ padding: "7px 10px", fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
-                … ve {(filtered.length - ROW_CAP).toLocaleString("tr-TR")} kayıt daha — aramayı daraltın
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Satır detayı */}
-      {selectedRow && (
+      {/* 3 adımlı giriş kartı (kapatılabilir; hatırlanmaz) */}
+      {showIntro && (
         <div
           style={{
             flexShrink: 0,
-            height: 170,
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 10,
+            margin: "10px 10px 0",
+            padding: "9px 12px",
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            borderRadius: 6,
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 1.55, color: "var(--text)" }}>
+            <strong style={{ color: "var(--text-strong)" }}>Çeviri nasıl yapılır?</strong>{" "}
+            <strong style={{ color: "var(--accent)" }}>1.</strong> Soldan tablo seç.{" "}
+            <strong style={{ color: "var(--accent)" }}>2.</strong> Ortada kaydı bul.{" "}
+            <strong style={{ color: "var(--accent)" }}>3.</strong> Sağda metni gör/kopyala.
+          </div>
+          <button
+            type="button"
+            aria-label="Giriş kartını gizle"
+            title="Gizle"
+            onClick={() => setShowIntro(false)}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 22,
+              height: 22,
+              borderRadius: 2,
+              border: "none",
+              background: "transparent",
+              color: "var(--muted)",
+              flexShrink: 0,
+              padding: 0,
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Üç sütun: tablo listesi / kayıt listesi / detay */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          overflowX: "auto",
+        }}
+      >
+        {/* 1 · Tablo seç */}
+        <div
+          style={{
+            width: 205,
+            flexShrink: 0,
             display: "flex",
             flexDirection: "column",
-            borderTop: "1px solid var(--border)",
+            minHeight: 0,
+            borderRight: "1px solid var(--border)",
+          }}
+        >
+          <StepTitle n={1} text="Tablo seç" />
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
+            {tableEntries.map(([name, count]) => {
+              const dot = tableDot(name);
+              const isSel = name === effectiveTable;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => changeTable(name)}
+                  aria-pressed={isSel}
+                  className={`uw-tr-tablebtn${isSel ? " uw-tr-tablesel" : ""}`}
+                  title={`${name} — ${count.toLocaleString("tr-TR")} kayıt`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 7,
+                    width: "100%",
+                    padding: "5px 8px",
+                    borderRadius: 6,
+                    border: "none",
+                    background: isSel ? "var(--list-selected)" : "transparent",
+                    color: isSel ? "var(--text-strong)" : "var(--text)",
+                    fontSize: 12.5,
+                    textAlign: "left",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span
+                    title={dot.title}
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      background: dot.color,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                      fontWeight: isSel ? 600 : 400,
+                    }}
+                  >
+                    {name}
+                  </span>
+                  <span style={{ color: "var(--muted)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
+                    {count.toLocaleString("tr-TR")}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ flexShrink: 0, padding: "6px 10px", fontSize: 11, color: "var(--faint)", lineHeight: 1.45, borderTop: "1px solid var(--border)" }}>
+            <span style={{ color: "var(--warning)" }}>●</span> boş metin var ·{" "}
+            <span style={{ color: "var(--success)" }}>●</span> hepsinde metin var
+          </div>
+        </div>
+
+        {/* 2 · Kaydı bul */}
+        <div
+          style={{
+            flex: "1 1 300px",
+            minWidth: 230,
+            display: "flex",
+            flexDirection: "column",
+            minHeight: 0,
+          }}
+        >
+          <div style={{ flexShrink: 0 }}>
+            <StepTitle n={2} text="Kaydı bul" />
+            <div style={{ padding: "0 10px 6px" }}>
+              <div style={{ position: "relative" }}>
+                <Search
+                  size={14}
+                  style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", color: "var(--faint)", pointerEvents: "none" }}
+                />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Kimlik (id) veya metin ara…"
+                  aria-label="Kimlik veya metin ara"
+                  spellCheck={false}
+                  style={{
+                    width: "100%",
+                    height: 28,
+                    padding: "0 10px 0 28px",
+                    borderRadius: 2,
+                    border: "1px solid var(--input-border)",
+                    background: "var(--input-bg)",
+                    color: "var(--text)",
+                    fontSize: 12,
+                    outline: "none",
+                  }}
+                />
+              </div>
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                padding: "0 10px 8px",
+                fontSize: 12,
+                color: "var(--muted)",
+              }}
+            >
+              <span>
+                Toplam kayıt{" "}
+                <strong style={{ color: "var(--text-strong)" }}>
+                  {displayLoading ? "…" : stats.total.toLocaleString("tr-TR")}
+                </strong>
+                {" · "}Boş metin{" "}
+                <strong style={{ color: stats.empty > 0 ? "var(--warning)" : "var(--text-strong)" }}>
+                  {displayLoading ? "…" : stats.empty.toLocaleString("tr-TR")}
+                </strong>
+              </span>
+              {!showIntro && (
+                <button
+                  type="button"
+                  onClick={() => setShowIntro(true)}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--link)",
+                    fontSize: 12,
+                    padding: 0,
+                    cursor: "pointer",
+                  }}
+                >
+                  Nasıl yapılır?
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", borderTop: "1px solid var(--border)" }}>
+            {displayLoading && records.length === 0 ? (
+              <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
+                <Loader2 className="uw-tr-spin" size={16} />
+                Kayıtlar yükleniyor…
+              </div>
+            ) : loadError !== null ? (
+              <div style={{ padding: 16 }}>
+                <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
+                  Kayıtlar yüklenemedi: {loadError}
+                </div>
+                <button type="button" onClick={() => setReloadNonce((n) => n + 1)} style={copyBtnStyle}>
+                  Tekrar dene
+                </button>
+              </div>
+            ) : records.length === 0 ? (
+              <div style={{ padding: 16, fontSize: 13, color: "var(--muted)", lineHeight: 1.55 }}>
+                Bu tabloda gösterilecek kayıt yok. Soldan başka bir tablo seçmeyi deneyin.
+              </div>
+            ) : filtered.length === 0 ? (
+              <div style={{ padding: 16, fontSize: 13, color: "var(--muted)", lineHeight: 1.55 }}>
+                Aramanızla eşleşen kayıt bulunamadı. Farklı bir kelime deneyin ya da aramayı temizleyin.{" "}
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--link)",
+                    fontSize: 13,
+                    padding: 0,
+                    cursor: "pointer",
+                  }}
+                >
+                  Aramayı temizle
+                </button>
+              </div>
+            ) : (
+              <>
+                {visibleIndexed.map((entry) => {
+                  const row = entry.row;
+                  const isSel = selectedKey === entry.key;
+                  return (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedKey(entry.key);
+                        setCopiedKind(null);
+                        setCopiedField(null);
+                      }}
+                      aria-pressed={isSel}
+                      className={`uw-tr-row${isSel ? " uw-tr-selected" : ""}`}
+                      style={{
+                        display: "block",
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "7px 10px",
+                        border: "none",
+                        borderBottom: "1px solid var(--border)",
+                        background: isSel ? "var(--list-selected)" : "transparent",
+                        color: "var(--text)",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span
+                          className="mono"
+                          title={row.id}
+                          style={{
+                            fontSize: 11.5,
+                            color: "var(--link)",
+                            minWidth: 0,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            flex: 1,
+                          }}
+                        >
+                          {row.id}
+                        </span>
+                        <StatusChip empty={entry.empty} />
+                      </span>
+                      <span
+                        title={entry.fields.map((f) => f.text).join("\n") || undefined}
+                        style={{
+                          display: "block",
+                          marginTop: 3,
+                          fontSize: 12.5,
+                          lineHeight: 1.4,
+                          color: entry.empty ? "var(--faint)" : "var(--text)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {entry.preview || "Bu kayıtta çevrilecek metin yok"}
+                      </span>
+                    </button>
+                  );
+                })}
+                {filtered.length > ROW_CAP && (
+                  <div style={{ padding: "7px 10px", fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
+                    İlk {ROW_CAP.toLocaleString("tr-TR")} kayıt gösteriliyor — listedeki {(filtered.length - ROW_CAP).toLocaleString("tr-TR")} kayıt için aramayı daraltın.
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* 3 · Metni gör */}
+        <div
+          style={{
+            flex: "0 1 470px",
+            minWidth: 270,
+            display: "flex",
+            flexDirection: "column",
+            minHeight: 0,
+            borderLeft: "1px solid var(--border)",
             background: "var(--surface)",
           }}
         >
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "7px 10px",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
-            <span
-              className="mono"
-              title={selectedRow.id}
-              style={{
-                fontSize: 15,
-                fontWeight: 600,
-                color: "var(--text-strong)",
-                minWidth: 0,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {selectedRow.id}
-            </span>
-            <span className="mono" style={{ fontSize: 11, color: "var(--faint)", flexShrink: 0 }}>
-              {effectiveTable}
-            </span>
-            <StatusChip empty={selectedEmpty} />
-            <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              title="Kimliği kopyala"
-              onClick={() => void copyToClipboard("id", selectedRow.id, selectedRow.id)}
-              style={copyBtnStyle}
-            >
-              {copiedKind === "id" ? <Check size={13} /> : <Copy size={13} />}
-              Kimliği kopyala
-            </button>
-            <button
-              type="button"
-              title="Metni kopyala"
-              disabled={selectedText.length === 0}
-              onClick={() => void copyToClipboard("text", selectedText, selectedRow.id)}
-              style={{
-                ...copyBtnStyle,
-                color: selectedText.length === 0 ? "var(--faint)" : "var(--text)",
-                cursor: selectedText.length === 0 ? "default" : "pointer",
-              }}
-            >
-              {copiedKind === "text" ? <Check size={13} /> : <Copy size={13} />}
-              Metni kopyala
-            </button>
-          </div>
-          <pre
-            className="mono"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              margin: 0,
-              padding: "8px 12px",
-              overflow: "auto",
-              fontSize: 12,
-              lineHeight: 1.5,
-              color: "var(--text)",
-              whiteSpace: "pre",
-              userSelect: "text",
-            }}
-          >
-            {prettyValue(selectedRow.value)}
-          </pre>
+          <StepTitle n={3} text="Metni gör" />
+          {!selectedRow ? (
+            <div style={{ padding: "10px 14px", fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+              Ortadan bir kayda tıklayın; buradaki metinleri görebilir ve kopyalayabilirsiniz.
+            </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  padding: "2px 10px 8px",
+                  borderBottom: "1px solid var(--border)",
+                }}
+              >
+                <span
+                  className="mono"
+                  title={selectedRow.id}
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 600,
+                    color: "var(--text-strong)",
+                    overflowWrap: "anywhere",
+                    minWidth: 0,
+                    flex: "1 1 140px",
+                  }}
+                >
+                  {selectedRow.id}
+                </span>
+                <StatusChip empty={selectedEntry?.empty ?? true} />
+                <button
+                  type="button"
+                  title="Kimliği kopyala"
+                  onClick={() => void copyToClipboard("id", selectedRow.id, selectedRow.id)}
+                  style={copyBtnStyle}
+                >
+                  {copiedKind === "id" ? <Check size={13} /> : <Copy size={13} />}
+                  Kimliği kopyala
+                </button>
+                <button
+                  type="button"
+                  title="Tüm metinleri kopyala"
+                  disabled={selectedAllText.length === 0}
+                  onClick={() => void copyToClipboard("text", selectedAllText, selectedRow.id)}
+                  style={{
+                    ...copyBtnStyle,
+                    color: selectedAllText.length === 0 ? "var(--faint)" : "var(--text)",
+                    cursor: selectedAllText.length === 0 ? "default" : "pointer",
+                  }}
+                >
+                  {copiedKind === "text" ? <Check size={13} /> : <Copy size={13} />}
+                  Metni kopyala
+                </button>
+              </div>
+
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "10px 12px 12px" }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    color: "var(--warning)",
+                    background: "var(--btn-secondary)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 6,
+                    padding: "7px 10px",
+                    marginBottom: 12,
+                  }}
+                >
+                  Bu sürümde salt görüntüleme — çeviri yazma yakında.
+                </div>
+
+                {selectedFields.length === 0 ? (
+                  <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
+                    Bu kayıtta çevrilecek metin bulamadık. Kaydın ham hâlini aşağıdan görebilirsiniz.
+                  </div>
+                ) : (
+                  selectedFields.map((field, i) => (
+                    <div
+                      key={`${selectedRow.id}:${i}`}
+                      style={{
+                        border: "1px solid var(--border)",
+                        borderRadius: 6,
+                        padding: "9px 10px",
+                        marginBottom: 10,
+                        background: "var(--bg)",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
+                          {field.label}
+                        </span>
+                        <button
+                          type="button"
+                          title="Bu metni kopyala"
+                          onClick={() => void copyField(i, field.text, selectedRow.id)}
+                          style={{ ...copyBtnStyle, height: 23, fontSize: 11.5 }}
+                        >
+                          {copiedField === i ? <Check size={12} /> : <Copy size={12} />}
+                          Kopyala
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 11, color: "var(--faint)", marginBottom: 3 }}>Orijinal metin</div>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          lineHeight: 1.55,
+                          color: "var(--text)",
+                          background: "var(--input-bg)",
+                          border: "1px solid var(--input-border)",
+                          borderRadius: 2,
+                          padding: "7px 9px",
+                          whiteSpace: "pre-wrap",
+                          overflowWrap: "anywhere",
+                          userSelect: "text",
+                          marginBottom: 9,
+                        }}
+                      >
+                        {field.text}
+                      </div>
+                      <label
+                        htmlFor={`uw-tr-translation-${i}`}
+                        style={{ display: "block", fontSize: 11, color: "var(--faint)", marginBottom: 3 }}
+                      >
+                        Çeviriniz (bu sürümde yazılamıyor)
+                      </label>
+                      <textarea
+                        id={`uw-tr-translation-${i}`}
+                        readOnly
+                        rows={textareaRows(field.text)}
+                        placeholder="Bu sürümde salt görüntüleme — çeviri yazma yakında."
+                        aria-label={`${field.label} çevirisi (bu sürümde yazılamıyor)`}
+                        spellCheck={false}
+                        style={{
+                          width: "100%",
+                          padding: "7px 9px",
+                          borderRadius: 2,
+                          border: "1px solid var(--input-border)",
+                          background: "var(--input-bg)",
+                          color: "var(--text)",
+                          fontSize: 13,
+                          lineHeight: 1.5,
+                          resize: "vertical",
+                          outline: "none",
+                          userSelect: "text",
+                        }}
+                      />
+                    </div>
+                  ))
+                )}
+
+                <details>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontSize: 12.5,
+                      color: "var(--muted)",
+                      padding: "2px 0",
+                      userSelect: "none",
+                    }}
+                  >
+                    Ham veriyi göster
+                  </summary>
+                  <pre
+                    className="mono"
+                    style={{
+                      margin: "8px 0 0",
+                      maxHeight: 320,
+                      overflow: "auto",
+                      padding: "8px 10px",
+                      background: "var(--input-bg)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 2,
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      color: "var(--text)",
+                      whiteSpace: "pre",
+                      userSelect: "text",
+                    }}
+                  >
+                    {prettyValue(selectedRow.value)}
+                  </pre>
+                </details>
+              </div>
+            </>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

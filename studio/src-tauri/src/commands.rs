@@ -166,6 +166,8 @@ pub(crate) fn flow_to_json(flow: &uw_studio::data::Flow) -> serde_json::Value {
             .map(|(from, to, edge)| serde_json::json!([from, to, edge]))
             .collect::<Vec<_>>(),
         "impact": flow.impact,
+        "summary": flow.summary(),
+        "clusters": flow.clusters(),
     })
 }
 
@@ -303,6 +305,24 @@ pub(crate) fn write_text_file(path: String, content: String) -> Result<(), Strin
         }
     }
     std::fs::write(p, content).map_err(|e| format!("{path}: {e}"))
+}
+
+pub(crate) fn create_dir_inner(path: &str) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("klasör yolu boş olamaz".to_string());
+    }
+    ensure_write_allowed(trimmed)?;
+    let p = Path::new(trimmed);
+    if p.is_file() {
+        return Err(format!("bu yol bir dosya, klasör değil: {trimmed}"));
+    }
+    std::fs::create_dir_all(p).map_err(|e| format!("{trimmed}: {e}"))
+}
+
+#[tauri::command]
+pub(crate) fn create_dir(path: String) -> Result<(), String> {
+    create_dir_inner(&path)
 }
 
 // ---------------------------------------------------------------------------
@@ -1340,6 +1360,12 @@ pub(crate) fn photocraft_install_bases() -> Vec<PathBuf> {
             bases.push(root.join("PhotoCraft"));
         }
     }
+    if let Ok(v) = std::env::var("USERPROFILE") {
+        if !v.trim().is_empty() {
+            // `cargo install photocraft` drops the binary here.
+            bases.push(PathBuf::from(v.trim()).join(".cargo").join("bin"));
+        }
+    }
     for var in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Ok(v) = std::env::var(var) {
             if !v.trim().is_empty() {
@@ -1382,5 +1408,35 @@ pub(crate) fn photocraft_path_inner() -> Option<PathBuf> {
 #[tauri::command]
 pub(crate) fn photocraft_path() -> Option<String> {
     photocraft_path_inner().map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod create_dir_tests {
+    use super::create_dir_inner;
+
+    #[test]
+    fn create_dir_creates_parents_and_rejects_empty_and_file_paths() {
+        assert!(create_dir_inner("").is_err());
+        assert!(create_dir_inner("   ").is_err());
+        assert!(create_dir_inner(r"C:\x\Module_system 1.171\y").is_err());
+
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_create_dir_{}_{}",
+            std::process::id(),
+            "parents"
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let nested = base.join("a").join("b").join("c");
+        create_dir_inner(&nested.to_string_lossy()).expect("nested dir creation");
+        assert!(nested.is_dir());
+        // Idempotent on an existing directory.
+        create_dir_inner(&nested.to_string_lossy()).expect("existing dir is ok");
+
+        let file = base.join("file.txt");
+        std::fs::write(&file, "x").expect("write temp file");
+        assert!(create_dir_inner(&file.to_string_lossy()).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
 

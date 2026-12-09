@@ -8,9 +8,13 @@
 // PHOTOCRAFT PARITY CHECKLIST (upstream: github.com/storytold/photocraft,
 // MIT OR Apache-2.0; README "Features / Everything in the box", 2026-12 ile).
 // Sahibi talebi (2026-12-10): Photocraft eksiksiz, uygulama-içinde-uygulama,
-// tasarım dili korunarak. Not: Photocraft çatallı egui/wgpu native tam
-// uygulamadır — Tauri webview'a panel olarak GÖMÜLEMEZ. Gerçek gömme kararı
-// bekliyor (bkz. dosya sonu notu); fabric editör hızlı-düzenleme cephesidir.
+// tasarım dili korunarak. Panel varsayılan olarak PHOTOCRAFT ana ekranını
+// açar: tespit edilen exe (api.photocraftPath) tam sürümüyle, güncellemeleri
+// otomatik gelecek şekilde ayrı pencerede açılır. Fabric editör buna
+// yapışık "Hızlı düzeltme (yerleşik)" sekmesidir — canvas DOM'da saklanır,
+// gizlenir ama silinmez. Not: Photocraft egui/wgpu native tam uygulamadır;
+// Tauri webview'a HWND ile gömme kırılgandır, bu katmanda denenmez (ana
+// ajana native-lane notu bırakılır); fabric hızlı-düzenleme cephesidir.
 // ---------------------------------------------------------------------------
 // VAR (fabric.js eşdeğeri):
 //  [x] Katmanlar: liste, seç, sil, çoğalt, gizle/göster, kilitle, öne/arkaya
@@ -63,6 +67,8 @@ import {
   ArrowDown,
   ArrowUp,
   Brush,
+  Camera,
+  Check,
   Circle,
   Code,
   Copy,
@@ -74,6 +80,7 @@ import {
   FlipHorizontal2,
   FlipVertical2,
   FolderOpen,
+  History as HistoryIcon,
   Image as ImageIcon,
   ImagePlus,
   Lock,
@@ -89,6 +96,7 @@ import {
   Type,
   Undo2,
   X,
+  Zap,
 } from "lucide-react";
 import {
   Canvas,
@@ -185,6 +193,22 @@ async function loadImageDataUrl(path: string): Promise<string> {
   if (WEB_EXTS.has(ext)) return api.readImageDataUrl(path);
   // dds/tga ve diğerleri: backend'de PNG'ye çevirmeyi dene.
   return api.convertImageToPngDataUrl(path);
+}
+
+const PHOTO_RECENT_KEY = "uw-photo-recent-images";
+
+/** Son açılan görseller (yalnız bu panelin yerel kaydı; en fazla 8). */
+function loadRecentImages(): string[] {
+  try {
+    const raw = localStorage.getItem(PHOTO_RECENT_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr)
+      ? arr.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 function kindOf(obj: FabricObject): LayerKind {
@@ -461,6 +485,18 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   const [saving, setSaving] = useState<"png" | "dds" | null>(null);
   const [cropBox, setCropBox] = useState<CropBox | null>(null);
   const [photocraftExe, setPhotocraftExe] = useState<string | null>(null);
+  // Photocraft-first ana ekran durumu: sekme, küçük önizleme, son açılanlar,
+  // başlatma bildirimi. Canvas gizliyken de DOM'da kalır (aşağıda sekme notu).
+  const [photocraftChecked, setPhotocraftChecked] = useState(false);
+  const [panelMode, setPanelMode] = useState<"photocraft" | "quick">("photocraft");
+  const panelModeRef = useRef<"photocraft" | "quick">("photocraft");
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [thumbError, setThumbError] = useState<string | null>(null);
+  const [recentImages, setRecentImages] = useState<string[]>(() => loadRecentImages());
+  const [launchStatus, setLaunchStatus] = useState<string | null>(null);
+  const [launchBusy, setLaunchBusy] = useState(false);
+  const [editorReloadNonce, setEditorReloadNonce] = useState(0);
+  const loadedHiddenRef = useRef(false);
 
   // Fırça/şekil/metin renk ref'lerini state ile senkronla (kurulum kapanımı için).
   useEffect(() => {
@@ -477,20 +513,91 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
   // Photocraft kurulu mu? Backend (lane 6) yolu bildirir; yoksa dış editöre düşülür.
   useEffect(() => {
-    if (!inTauri) return undefined;
+    if (!inTauri) {
+      setPhotocraftChecked(true);
+      return undefined;
+    }
     let alive = true;
     api
       .photocraftPath()
       .then((p) => {
-        if (alive) setPhotocraftExe(p);
+        if (alive) {
+          setPhotocraftExe(p);
+          setPhotocraftChecked(true);
+        }
       })
       .catch(() => {
-        if (alive) setPhotocraftExe(null);
+        if (alive) {
+          setPhotocraftExe(null);
+          setPhotocraftChecked(true);
+        }
       });
     return () => {
       alive = false;
     };
   }, []);
+
+  // Ana ekran küçük önizlemesi: backend PNG çevirimi (dds/tga dahil), olmazsa mevcut yükleyici.
+  useEffect(() => {
+    if (!path) {
+      setThumbUrl(null);
+      setThumbError(null);
+      return undefined;
+    }
+    if (!inTauri) return undefined;
+    let alive = true;
+    setThumbError(null);
+    void (async () => {
+      try {
+        let url: string;
+        try {
+          url = await api.convertImageToPngDataUrl(path);
+        } catch {
+          url = await loadImageDataUrl(path);
+        }
+        if (alive) setThumbUrl(url);
+      } catch (e) {
+        if (alive) {
+          setThumbUrl(null);
+          setThumbError(e instanceof Error ? e.message : String(e));
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [path]);
+
+  // Son açılanlar: her yeni yol listenin başına (tekilleştirilmiş, en fazla 8).
+  useEffect(() => {
+    if (!path) return;
+    setLaunchStatus(null);
+    setRecentImages((prev) => {
+      const next = [path, ...prev.filter((p) => p !== path)].slice(0, 8);
+      try {
+        localStorage.setItem(PHOTO_RECENT_KEY, JSON.stringify(next));
+      } catch {
+        /* yoksay */
+      }
+      return next;
+    });
+  }, [path]);
+
+  /** Sekme değişimi. Gizliyken yüklenen tuval ilk görünür oluşta doğru boyutta yeniden yüklenir. */
+  const switchMode = (m: "photocraft" | "quick") => {
+    if (
+      m === "quick" &&
+      panelModeRef.current !== "quick" &&
+      loadedHiddenRef.current &&
+      canvasRef.current &&
+      historyRef.current.index <= 0
+    ) {
+      loadedHiddenRef.current = false;
+      setEditorReloadNonce((n) => n + 1);
+    }
+    panelModeRef.current = m;
+    setPanelMode(m);
+  };
 
   const setTool = (t: Tool) => {
     if (t !== "eyedropper") prevToolRef.current = t;
@@ -1007,6 +1114,9 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         if (cancelled) return;
         const img = await FabricImage.fromURL(dataUrl);
         if (cancelled || !canvasRef.current) return;
+        // Photocraft sekmesindeyken tuval gizliyse boyutlar 0 gelir; ilk
+        // "Hızlı düzeltme"ye geçişte switchMode bunu yeniden yükler.
+        loadedHiddenRef.current = !containerRef.current || containerRef.current.clientWidth < 10;
         const c = canvasRef.current;
         const natW = Math.max(1, Math.round(img.width ?? 0) || 1000);
         const natH = Math.max(1, Math.round(img.height ?? 0) || 1000);
@@ -1070,7 +1180,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, editorReloadNonce]);
 
   // ---------------------------------------------------------- klavye
 
@@ -1087,6 +1197,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         return;
       }
       if (!canvasRef.current) return;
+      // Gizli tuval Photocraft sekmesindeyken kısayollarla değişmesin.
+      if (panelModeRef.current !== "quick") return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) actionsRef.current.redo();
@@ -1129,15 +1241,44 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       store.pushConsole("Tarayıcı modunda dosya açılamaz — masaüstü uygulamasında deneyin.");
       return;
     }
+    const fileName = splitPath(path).name;
+    setLaunchBusy(true);
     try {
       if (photocraftExe) {
+        // Ön plana getirme komutu yok (backend yalnız başlatır); sahte buton konmaz.
         await api.launchExe(photocraftExe, [path]);
-        store.pushConsole(`Photocraft'ta açılıyor: ${splitPath(path).name}`);
+        setLaunchStatus(
+          `Photocraft açıldı: ${fileName} — düzenlemeler Photocraft'ın kendi penceresinde kaydedilir`,
+        );
+        store.pushConsole(`Photocraft'ta açılıyor: ${fileName}`);
         return;
       }
       await opener.open(path);
+      setLaunchStatus(`Varsayılan editörde açıldı: ${fileName}`);
     } catch (e) {
       store.pushConsole(`Dış editör açılamadı: ${String(e)}`);
+      setLaunchStatus(`Açılamadı: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setLaunchBusy(false);
+    }
+  };
+
+  /** Photocraft bulunamadığında dürüst yedek: sistemin varsayılan editörü. */
+  const openDefaultEditor = async () => {
+    if (!path) return;
+    if (!inTauri) {
+      store.pushConsole("Tarayıcı modunda dosya açılamaz — masaüstü uygulamasında deneyin.");
+      return;
+    }
+    setLaunchBusy(true);
+    try {
+      await opener.open(path);
+      setLaunchStatus(`Varsayılan editörde açıldı: ${splitPath(path).name}`);
+    } catch (e) {
+      store.pushConsole(`Dış editör açılamadı: ${String(e)}`);
+      setLaunchStatus(`Açılamadı: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setLaunchBusy(false);
     }
   };
 
@@ -1549,6 +1690,517 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
   // ---------------------------------------------------------- görünüm
 
+  const tabBtnStyle = (active: boolean): React.CSSProperties => ({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "6px 12px",
+    fontSize: 12.5,
+    fontWeight: active ? 600 : 500,
+    color: active ? "var(--text-strong)" : "var(--muted)",
+    background: active ? "var(--selection)" : "transparent",
+    border: "1px solid transparent",
+    borderRadius: 4,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  });
+
+  const panelTabs = (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        flexWrap: "wrap",
+        padding: "6px 12px",
+        borderBottom: "1px solid var(--border)",
+        background: "var(--chrome)",
+        flexShrink: 0,
+      }}
+    >
+      <button
+        type="button"
+        className="uw-photo-tool"
+        style={tabBtnStyle(panelMode === "photocraft")}
+        title="Asıl fotoğraf editörün — Photocraft tam sürümüyle ayrı pencerede açılır"
+        onClick={() => switchMode("photocraft")}
+      >
+        <Camera size={14} />
+        Photocraft
+        <span
+          className="mono"
+          style={{
+            fontSize: 10,
+            color: photocraftExe ? "var(--muted)" : "var(--warning)",
+            background: "var(--btn-secondary)",
+            border: "1px solid var(--widget-border)",
+            borderRadius: 999,
+            padding: "1px 7px",
+          }}
+        >
+          {photocraftExe ? "kurulu" : photocraftChecked ? "bulunamadı" : "aranıyor…"}
+        </span>
+      </button>
+      <button
+        type="button"
+        className="uw-photo-tool"
+        style={tabBtnStyle(panelMode === "quick")}
+        title="Yerleşik mini editör — hızlı düzeltmeler için"
+        onClick={() => switchMode("quick")}
+      >
+        <Zap size={14} />
+        Hızlı düzeltme (yerleşik)
+      </button>
+      <span style={{ marginLeft: "auto" }} />
+      {path && (
+        <span
+          className="mono"
+          title={path}
+          style={{
+            fontSize: 11,
+            color: "var(--faint)",
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            maxWidth: 320,
+          }}
+        >
+          {splitPath(path).name}
+        </span>
+      )}
+      <button
+        type="button"
+        className="uw-photo-btn-secondary"
+        style={btnSecondary}
+        title="Başka görsel seç"
+        onClick={() => void pick()}
+      >
+        <FolderOpen size={14} />
+        Dosya seç
+      </button>
+      <button
+        type="button"
+        className="uw-photo-btn-secondary"
+        style={btnSecondary}
+        title="Kod çalışma alanına dön (Esc)"
+        onClick={() => store.setWorkMode("code")}
+      >
+        <Code size={14} />
+        Koda dön
+      </button>
+    </div>
+  );
+
+  const recentList = recentImages.length > 0 && (
+    <div
+      style={{
+        marginTop: 22,
+        width: "100%",
+        maxWidth: 640,
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+        borderRadius: 6,
+        padding: "12px 12px 8px",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          fontSize: 11,
+          fontWeight: 600,
+          textTransform: "uppercase",
+          letterSpacing: "0.06em",
+          color: "var(--faint)",
+          padding: "0 2px 8px",
+        }}
+      >
+        <HistoryIcon size={13} />
+        Son açılan görseller
+      </div>
+      {recentImages.map((p) => {
+        const active = p === path;
+        const sp = splitPath(p);
+        return (
+          <button
+            key={p}
+            type="button"
+            className="uw-photo-layer"
+            title={p}
+            onClick={() => {
+              setPath(p);
+              store.openPhoto(p);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              width: "100%",
+              textAlign: "left",
+              padding: "6px 8px",
+              border: "none",
+              borderRadius: 4,
+              cursor: "pointer",
+              background: active ? "var(--list-selected)" : "transparent",
+              color: active ? "var(--text)" : "var(--muted)",
+              fontSize: 12.5,
+            }}
+          >
+            <ImageIcon size={14} style={{ flexShrink: 0 }} />
+            <span style={{ flexShrink: 0, fontWeight: active ? 600 : 400 }}>{sp.name}</span>
+            <span
+              className="mono"
+              style={{
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                fontSize: 11,
+                color: "var(--faint)",
+              }}
+            >
+              {sp.dir}
+            </span>
+            {active && <Check size={13} style={{ marginLeft: "auto", flexShrink: 0 }} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const photocraftStatusLine = !inTauri ? (
+    <span>Tarayıcı modunda Photocraft tespiti yapılamaz — masaüstü uygulamasında deneyin.</span>
+  ) : !photocraftChecked ? (
+    <span>Photocraft aranıyor…</span>
+  ) : photocraftExe ? (
+    <span>
+      <strong style={{ color: "var(--text-strong)" }}>Photocraft bulundu.</strong>{" "}
+      <span className="mono" style={{ fontSize: 11.5, overflowWrap: "anywhere" }}>
+        {photocraftExe}
+      </span>
+    </span>
+  ) : (
+    <span>
+      <strong style={{ color: "var(--warning)" }}>Photocraft bulunamadı.</strong> Uygulama şu
+      yerlere bakar: <span className="mono" style={{ fontSize: 11 }}>PHOTOCRAFT_EXE</span> ortam
+      değişkeni, PATH (<span className="mono" style={{ fontSize: 11 }}>where photocraft</span>),{" "}
+      <span className="mono" style={{ fontSize: 11 }}>
+        %LOCALAPPDATA%\Programs\PhotoCraft
+      </span>
+      , <span className="mono" style={{ fontSize: 11 }}>%LOCALAPPDATA%\Programs\photocraft</span>,{" "}
+      <span className="mono" style={{ fontSize: 11 }}>
+        %LOCALAPPDATA%\Programs\storytold\photocraft
+      </span>
+      , <span className="mono" style={{ fontSize: 11 }}>%LOCALAPPDATA%\PhotoCraft</span> ve Program
+      Files altındaki PhotoCraft / photocraft / storytold klasörleri. Photocraft'ı kurarsanız ya
+      da exe yolunu <span className="mono" style={{ fontSize: 11 }}>PHOTOCRAFT_EXE</span> olarak
+      tanımlarsanız burada otomatik görünür.
+    </span>
+  );
+
+  const photocraftHome = (
+    <div
+      style={{
+        flex: 1,
+        minHeight: 0,
+        overflowY: "auto",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        padding: "28px 24px 32px",
+        background: "var(--bg)",
+      }}
+    >
+      <Camera size={40} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
+      <div
+        style={{
+          marginTop: 10,
+          fontSize: 20,
+          fontWeight: 700,
+          color: "var(--text-strong)",
+          textAlign: "center",
+        }}
+      >
+        Photocraft — asıl fotoğraf editörün
+      </div>
+      <div
+        style={{
+          marginTop: 6,
+          fontSize: 13,
+          lineHeight: 1.6,
+          color: "var(--muted)",
+          textAlign: "center",
+          maxWidth: 560,
+        }}
+      >
+        Tam sürümüyle, kendi penceresinde açılır; buradan açtığın görsel doğrudan Photocraft'a
+        gider.
+      </div>
+
+      <div
+        style={{
+          marginTop: 16,
+          width: "100%",
+          maxWidth: 640,
+          background: "var(--surface)",
+          border: "1px solid var(--border)",
+          borderRadius: 6,
+          padding: "12px 14px",
+          fontSize: 12.5,
+          lineHeight: 1.65,
+          color: "var(--muted)",
+        }}
+      >
+        {photocraftStatusLine}
+      </div>
+
+      {path ? (
+        <>
+          <div
+            style={{
+              marginTop: 20,
+              width: "100%",
+              maxWidth: 640,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            {thumbUrl ? (
+              <img
+                src={thumbUrl}
+                alt={splitPath(path).name}
+                style={{
+                  maxWidth: "100%",
+                  maxHeight: 280,
+                  objectFit: "contain",
+                  border: "1px solid var(--border-strong)",
+                  borderRadius: 6,
+                  boxShadow: "0 6px 24px var(--shadow)",
+                  backgroundColor: "var(--surface)",
+                }}
+              />
+            ) : thumbError ? (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 12.5,
+                  color: "var(--warning)",
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 6,
+                  padding: "12px 16px",
+                  maxWidth: "100%",
+                }}
+              >
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <span style={{ overflowWrap: "anywhere" }}>Önizleme yüklenemedi: {thumbError}</span>
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, color: "var(--faint)" }}>Önizleme yükleniyor…</div>
+            )}
+
+            <div style={{ textAlign: "center", minWidth: 0, maxWidth: "100%" }}>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: "var(--text-strong)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+                title={path}
+              >
+                {splitPath(path).name}
+              </div>
+              <div
+                className="mono"
+                title={path}
+                style={{
+                  fontSize: 11,
+                  color: "var(--faint)",
+                  marginTop: 2,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  maxWidth: 560,
+                }}
+              >
+                {splitPath(path).dir}
+              </div>
+            </div>
+
+            {photocraftExe ? (
+              <button
+                type="button"
+                className="uw-photo-btn-primary"
+                style={{
+                  ...btnPrimary,
+                  padding: "11px 26px",
+                  fontSize: 14.5,
+                  opacity: launchBusy ? 0.6 : 1,
+                }}
+                disabled={launchBusy}
+                title={photocraftExe}
+                onClick={() => void openExternal()}
+              >
+                <ExternalLink size={16} />
+                {launchBusy ? "Photocraft açılıyor…" : "Photocraft'ta aç"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="uw-photo-btn-primary"
+                style={{
+                  ...btnPrimary,
+                  padding: "11px 26px",
+                  fontSize: 14.5,
+                  opacity: launchBusy ? 0.6 : 1,
+                }}
+                disabled={launchBusy || !photocraftChecked}
+                title="Photocraft bulunamadı — sistemin varsayılan editörü açılır"
+                onClick={() => void openDefaultEditor()}
+              >
+                <ExternalLink size={16} />
+                {launchBusy ? "Açılıyor…" : "Varsayılan editörde aç"}
+              </button>
+            )}
+
+            {launchStatus && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 7,
+                  fontSize: 12.5,
+                  color: "var(--text)",
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 6,
+                  padding: "8px 14px",
+                  maxWidth: "100%",
+                }}
+                role="status"
+              >
+                <Check size={14} style={{ color: "var(--accent)", flexShrink: 0 }} />
+                <span style={{ overflowWrap: "anywhere" }}>{launchStatus}</span>
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+              <button
+                type="button"
+                className="uw-photo-btn-secondary"
+                style={btnSecondary}
+                title="Yerleşik mini editörde aç"
+                onClick={() => switchMode("quick")}
+              >
+                <Zap size={14} />
+                Hızlı düzeltmeyle aç
+              </button>
+              <button
+                type="button"
+                className="uw-photo-btn-secondary"
+                style={btnSecondary}
+                onClick={() => void pick()}
+              >
+                <FolderOpen size={14} />
+                Başka dosya seç
+              </button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div
+          style={{
+            marginTop: 22,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 12,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
+            Açmak için bir görsel seçin; Photocraft'ta ya da yerleşik hızlı editörde düzenleyin.
+          </p>
+          <button
+            type="button"
+            className="uw-photo-btn-primary"
+            style={{ ...btnPrimary, padding: "10px 22px", fontSize: 14 }}
+            onClick={() => void pick()}
+          >
+            <FolderOpen size={15} />
+            Dosya seç
+          </button>
+        </div>
+      )}
+
+      {recentList}
+
+      <p
+        style={{
+          margin: "22px 0 0",
+          maxWidth: 560,
+          fontSize: 12,
+          lineHeight: 1.65,
+          color: "var(--faint)",
+          textAlign: "center",
+        }}
+      >
+        Photocraft ayrı bir uygulamadır; tam sürümüyle burada açılır, güncellemeleri otomatik
+        gelir. Yerleşik mini editör hızlı düzeltmeler içindir.
+      </p>
+    </div>
+  );
+
+  const quickEmpty = (
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        padding: 32,
+        textAlign: "center",
+      }}
+    >
+      <Zap size={40} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
+      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
+        Hızlı düzeltme (yerleşik)
+      </div>
+      <p
+        style={{
+          margin: 0,
+          maxWidth: 460,
+          fontSize: 12.5,
+          lineHeight: 1.65,
+          color: "var(--muted)",
+        }}
+      >
+        JPG/PNG/DDS görseli açın; katmanlar, fırça, şekil ve metin araçlarıyla düzenleyip PNG ya da
+        DDS (BC1 + mipmap) olarak kaydedin. Tam düzenleme için Photocraft sekmesi asıl
+        editöründür.
+      </p>
+      <button
+        type="button"
+        className="uw-photo-btn-primary"
+        style={{ ...btnPrimary, padding: "7px 16px", fontSize: 13 }}
+        onClick={() => void pick()}
+      >
+        <FolderOpen size={14} />
+        Dosya seç
+      </button>
+    </div>
+  );
+
   const styleTag = (
     <style>{`
       .uw-photo-btn-primary:hover { background: var(--accent-hover); }
@@ -1572,57 +2224,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   };
 
   if (!path) {
+    // Dosyasız açılış da Photocraft ana ekranından başlar; hızlı editör sekmesi dosya ister.
     return (
       <div style={rootStyle}>
         {styleTag}
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 12,
-            padding: 32,
-            textAlign: "center",
-          }}
-        >
-          <ImageIcon size={44} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
-          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
-            Banner/fotoğraf tezgâhı
-          </div>
-          <p
-            style={{
-              margin: 0,
-              maxWidth: 460,
-              fontSize: 12.5,
-              lineHeight: 1.65,
-              color: "var(--muted)",
-            }}
-          >
-            Görseli açın; katmanlar, fırça, şekil ve metin araçlarıyla düzenleyip PNG ya da DDS
-            (BC1 + mipmap) olarak kaydedin.
-          </p>
-          <button
-            type="button"
-            className="uw-photo-btn-primary"
-            style={{ ...btnPrimary, padding: "7px 16px", fontSize: 13 }}
-            onClick={() => void pick()}
-          >
-            <FolderOpen size={14} />
-            Dosya seç
-          </button>
-          <button
-            type="button"
-            className="uw-photo-btn-secondary"
-            style={btnSecondary}
-            title="Kod çalışma alanına dön (Esc)"
-            onClick={() => store.setWorkMode("code")}
-          >
-            <Code size={14} />
-            Koda dön
-          </button>
-        </div>
+        {panelTabs}
+        {panelMode === "quick" ? quickEmpty : photocraftHome}
       </div>
     );
   }
@@ -1654,7 +2261,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   return (
     <div style={rootStyle}>
       {styleTag}
-
+      {panelTabs}
+      {panelMode === "photocraft" && photocraftHome}
+      {/* Yerleşik editör DOM'da kalır (canvas/history korunur); Photocraft sekmesinde gizlenir. */}
+      <div style={{ display: panelMode === "quick" ? "contents" : "none" }}>
       {/* Üst bar */}
       <div
         style={{
@@ -2400,6 +3010,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             </span>
           </div>
         </aside>
+      </div>
       </div>
     </div>
   );

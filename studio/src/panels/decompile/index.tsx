@@ -1,11 +1,14 @@
-// Decompile — gezgini: solda tablo blok/kayıt listesi (filtreli, 250'şer
-// satır tavanı), ortada CodeView ile blok/kayıt metni, sağda "Kim kullanıyor"
-// (xrefs). Seçim store.selectedBlock ve dockview params.select ile senkron.
+// Decompile — modcunun çalışma masası: solda tablo blok/kayıt listesi
+// (filtreli, 250'şer satır tavanı), ortada önce "Bu ne?" açıklaması + CodeView
+// ile blok/kayıt metni (hiçbir şey seçili değilse "Moda genel bakış"),
+// sağda "Kim kullanıyor" (xrefs). Seçim store.selectedBlock ve dockview
+// params.select ile senkron (Flow'un openDecompileBlock derin bağlantısı).
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
   Check,
+  ChevronLeft,
   ChevronRight,
   Copy,
   Database,
@@ -13,6 +16,7 @@ import {
   FileText,
   FolderOpen,
   Layers,
+  LayoutGrid,
   Loader2,
   Search,
   X,
@@ -70,6 +74,258 @@ function sortTables(names: string[]): string[] {
   return [...names].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
+// ---------------------------------------------------------------------------
+// Sade Türkçe katmanı: ham tablo/ad yerine modcunun anlayacağı cümleler.
+// Bilinmeyen tabloda dürüst genel cümle kullanılır (uydurma yok).
+// ---------------------------------------------------------------------------
+
+interface TableInfo {
+  title: string;
+  short: string;
+  oneLiner: string;
+  blockIntro: string;
+  recordIntro: string;
+}
+
+const TABLE_INFO: Record<string, TableInfo> = {
+  menus: {
+    title: "Menüler",
+    short: "menüsü",
+    oneLiner: "Oyuncunun tıkladığı ekranlar — oyunun akışı buradan yürür.",
+    blockIntro: "Bu bir menü ekranı. Oyuncu bu ekranda seçenekler görür; bir seçeneğe tıklayınca oyun başka ekrana geçebilir ya da bir kural çalıştırabilir.",
+    recordIntro: "Bu kayıt, Menüler tablosundaki kayıtlardan biridir.",
+  },
+  scripts: {
+    title: "Betikler (scripts)",
+    short: "betiği",
+    oneLiner: "Arka planda çalışan hazır oyun kuralları.",
+    blockIntro: "Bu bir betik bloğu: hazır bir oyun kuralıdır. Oyuncu onu doğrudan görmez; başka yerlerden çağrıldığında çalışır.",
+    recordIntro: "Bu kayıt, Betikler tablosundaki kayıtlardan biridir.",
+  },
+  dialogs: {
+    title: "Konuşmalar (dialogs)",
+    short: "konuşması",
+    oneLiner: "Karakterlerle diyaloglar — kim ne der, sonra ne olur.",
+    blockIntro: "Bu bir konuşma parçasıdır: bir karakterin sözü ve ardından oyunun yapacağı iş buradadır.",
+    recordIntro: "Bu kayıt, Konuşmalar tablosundaki kayıtlardan biridir.",
+  },
+  triggers: {
+    title: "Tetikleyiciler",
+    short: "tetikleyicisi",
+    oneLiner: "Koşul oluşunca kendiliğinden çalışan bloklar.",
+    blockIntro: "Bu bir tetikleyicidir: belirli koşullar oluşunca oyun bunu kendiliğinden çalıştırır, kimse çağırmak zorunda değildir.",
+    recordIntro: "Bu kayıt, Tetikleyiciler tablosundaki kayıtlardan biridir.",
+  },
+  mission_templates: {
+    title: "Görev şablonları (sahneler)",
+    short: "sahne şablonu",
+    oneLiner: "Savaş ve sahne kurulumları — harita, askerler, koşullar.",
+    blockIntro: "Bu bir sahne/görev şablonudur: bir savaş ya da özel sahne başladığında haritanın ve kuralların nasıl kurulacağı buradadır.",
+    recordIntro: "Bu kayıt, Görev şablonları tablosundaki kayıtlardan biridir.",
+  },
+  presentations: {
+    title: "Sunumlar",
+    short: "sunumu",
+    oneLiner: "Ekranda görünen özel pencereler — düğmeler ve yazılar.",
+    blockIntro: "Bu bir sunum ekranıdır: oyuncunun gördüğü özel bir penceredir; üzerindeki yazılar ve düğmeler buradadır.",
+    recordIntro: "Bu kayıt, Sunumlar tablosundaki kayıtlardan biridir.",
+  },
+  quests: {
+    title: "Görev tanımları",
+    short: "görev tanımı",
+    oneLiner: "Görevlerin metin ve koşul kalıpları.",
+    blockIntro: "Bu bir görev tanımıdır: bir görevin oyuncuya nasıl görüneceği ve ne zaman başlayacağı buradaki kalıpla tanımlanır.",
+    recordIntro: "Bu kayıt, Görev tanımları tablosundaki kayıtlardan biridir.",
+  },
+  items: {
+    title: "Eşyalar",
+    short: "eşyası",
+    oneLiner: "Silahlar, zırhlar ve eşyalar.",
+    blockIntro: "Bu bir kod bloğudur (Eşyalar tablosu).",
+    recordIntro: "Bu bir eşya kaydıdır: bir silahın, zırhın ya da eşyanın oyundaki tanımı buradadır.",
+  },
+  troops: {
+    title: "Askerler",
+    short: "askeri",
+    oneLiner: "Oyundaki asker ve karakter tanımları.",
+    blockIntro: "Bu bir kod bloğudur (Askerler tablosu).",
+    recordIntro: "Bu bir asker kaydıdır: oyundaki bir karakterin kimliği, krallığı ve özellikleri buradadır.",
+  },
+  heroes: {
+    title: "Kahramanlar",
+    short: "kahramanı",
+    oneLiner: "Lordlar ve önemli kişiler.",
+    blockIntro: "Bu bir kod bloğudur (Kahramanlar tablosu).",
+    recordIntro: "Bu bir kahraman kaydıdır: bir lordun ya da önemli kişinin oyundaki tanımı buradadır.",
+  },
+  characters: {
+    title: "Karakterler",
+    short: "karakteri",
+    oneLiner: "Oyundaki karakter tanımları.",
+    blockIntro: "Bu bir kod bloğudur (Karakterler tablosu).",
+    recordIntro: "Bu bir karakter kaydıdır: oyundaki bir kişinin tanımı buradadır.",
+  },
+  factions: {
+    title: "Krallıklar",
+    short: "krallığı",
+    oneLiner: "Krallıklar ve ilişkileri.",
+    blockIntro: "Bu bir kod bloğudur (Krallıklar tablosu).",
+    recordIntro: "Bu bir krallık kaydıdır: bir krallığın oyundaki tanımı ve ilişkileri buradadır.",
+  },
+  skills: {
+    title: "Yetenekler",
+    short: "yeteneği",
+    oneLiner: "Karakter yetenekleri.",
+    blockIntro: "Bu bir kod bloğudur (Yetenekler tablosu).",
+    recordIntro: "Bu bir yetenek kaydıdır: oyundaki bir yeteneğin tanımı buradadır.",
+  },
+  towns: {
+    title: "Şehirler",
+    short: "şehri",
+    oneLiner: "Şehirler, kaleler ve köyler.",
+    blockIntro: "Bu bir kod bloğudur (Şehirler tablosu).",
+    recordIntro: "Bu bir merkez (şehir/kale/köy) kaydıdır: oyundaki bir yerleşimin tanımı buradadır.",
+  },
+  parties: {
+    title: "Gruplar (partiler)",
+    short: "grubu",
+    oneLiner: "Haritada gezen gruplar (kervanlar, ordular…).",
+    blockIntro: "Bu bir kod bloğudur (Gruplar tablosu).",
+    recordIntro: "Bu bir grup kaydıdır: haritada gezen bir grubun oyundaki tanımı buradadır.",
+  },
+  party_templates: {
+    title: "Grup şablonları",
+    short: "grup şablonu",
+    oneLiner: "Grupların hazır kalıpları.",
+    blockIntro: "Bu bir kod bloğudur (Grup şablonları tablosu).",
+    recordIntro: "Bu bir grup şablonu kaydıdır: hazır bir grubun kalıbı buradadır.",
+  },
+  map_icons: {
+    title: "Harita simgeleri",
+    short: "harita simgesi",
+    oneLiner: "Haritada görünen simgeler.",
+    blockIntro: "Bu bir kod bloğudur (Harita simgeleri tablosu).",
+    recordIntro: "Bu bir harita simgesi kaydıdır: haritada görünen bir simgenin tanımı buradadır.",
+  },
+  info_pages: {
+    title: "Bilgi sayfaları",
+    short: "bilgi sayfası",
+    oneLiner: "Oyuncuya gösterilen açıklayıcı sayfalar.",
+    blockIntro: "Bu bir bilgi sayfasıdır: oyuncuya açıklayıcı bir metin gösterir.",
+    recordIntro: "Bu bir bilgi sayfası kaydıdır: oyuncuya gösterilen açıklayıcı metnin tanımı buradadır.",
+  },
+  quick_strings: {
+    title: "Hızlı metinler",
+    short: "hızlı metni",
+    oneLiner: "Kısa hazır metinler.",
+    blockIntro: "Bu bir kod bloğudur (Hızlı metinler tablosu).",
+    recordIntro: "Bu bir hızlı metin kaydıdır: oyunda yer yer kullanılan kısa bir hazır metindir.",
+  },
+  variables: {
+    title: "Değişkenler",
+    short: "değişkeni",
+    oneLiner: "Modun kendi değişkenleri.",
+    blockIntro: "Bu bir kod bloğudur (Değişkenler tablosu).",
+    recordIntro: "Bu bir değişken kaydıdır: modun çalışma sırasında bilgi sakladığı yerlerden biridir.",
+  },
+  tableaus: {
+    title: "Özel ekranlar (tableau)",
+    short: "özel ekranı",
+    oneLiner: "Oyuncunun gördüğü özel ekranlar.",
+    blockIntro: "Bu, oyuncunun gördüğü özel bir ekrandır (tableau).",
+    recordIntro: "Bu kayıt, Özel ekranlar tablosundaki kayıtlardan biridir.",
+  },
+  music: {
+    title: "Müzik",
+    short: "müziği",
+    oneLiner: "Oyundaki müzikler.",
+    blockIntro: "Bu bir kod bloğudur (Müzik tablosu).",
+    recordIntro: "Bu bir müzik kaydıdır: oyundaki bir parçanın tanımı buradadır.",
+  },
+  sounds: {
+    title: "Sesler",
+    short: "sesi",
+    oneLiner: "Oyundaki sesler.",
+    blockIntro: "Bu bir kod bloğudur (Sesler tablosu).",
+    recordIntro: "Bu bir ses kaydıdır: oyundaki bir sesin tanımı buradadır.",
+  },
+};
+
+function infoFor(table: string): TableInfo {
+  const key = (table ?? "").toLowerCase();
+  const known = TABLE_INFO[key] ?? (key === "quest" ? TABLE_INFO.quests : undefined);
+  if (known) return known;
+  const title = table.trim() ? humanizeWords(table) : "Bilinmeyen tablo";
+  return {
+    title,
+    short: title.toLocaleLowerCase("tr-TR"),
+    oneLiner: "Bu tablodaki bloklar ve kayıtlar.",
+    blockIntro: `Bu bir kod bloğudur (${title} tablosundaki bloklardan biri).`,
+    recordIntro: `Bu kayıt, ${title} tablosundaki kayıtlardan biridir.`,
+  };
+}
+
+/** `choose_skill` -> "Choose skill"; `trpPlayer` -> "Trp player". */
+function humanizeWords(id: string): string {
+  const spaced = id
+    .replace(/([a-zçğıöşü\d])([A-ZÇĞİÖŞÜ])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!spaced) return id;
+  const first = spaced.charAt(0).toLocaleUpperCase("tr-TR");
+  return first + spaced.slice(1);
+}
+
+function stepPhrase(seg: string): string {
+  const low = seg.toLowerCase();
+  if (low === "enter") return "açılış adımı (enter)";
+  if (low === "begin") return "başlangıç adımı (begin)";
+  if (low === "consequence") return "sonuç adımı (consequence)";
+  if (low === "condition") return "koşul adımı (condition)";
+  if (low.startsWith("option ")) return `“${humanizeWords(seg.slice(7))}” seçeneği`;
+  return humanizeWords(seg);
+}
+
+/** `menus/choose_skill/enter` -> "Choose skill menüsü — açılış adımı (enter)". */
+function readableBlockPath(label: string, tableHint?: string): string {
+  const parts = label.split("/").filter((p) => p.length > 0);
+  if (parts.length === 0) return label;
+  const info = infoFor(tableHint && tableHint.length > 0 ? tableHint : parts[0]);
+  if (parts.length === 1) return `${humanizeWords(parts[0])} ${info.short}`;
+  const base = `${humanizeWords(parts[1])} ${info.short}`;
+  const rest = parts.slice(2);
+  return rest.length > 0 ? `${base} — ${rest.map(stepPhrase).join(" › ")}` : base;
+}
+
+function blockIntro(table: string, label: string): string {
+  const info = infoFor(table);
+  const parts = label.split("/").filter((p) => p.length > 0);
+  const last = parts.length > 0 ? parts[parts.length - 1].toLowerCase() : "";
+  const key = table.toLowerCase();
+  if (key === "menus") {
+    if (last === "enter") {
+      return "Bu, bir menü ekranının açılışında çalışan parçadır: oyuncu ekranı görür görmez buradaki kurallar işletilir. Oyuncunun tıkladığı seçenekler bu ekranın öbür parçalarındadır — soldan aynı menünün öbür satırlarına bakın.";
+    }
+    if (last === "consequence" && parts.some((p) => p.toLowerCase().startsWith("option"))) {
+      return "Bu, bir menü seçeneğinin sonucudur: oyuncu o seçeneğe tıklayınca oyunun çalıştıracağı kurallar buradadır.";
+    }
+    if (last === "condition") {
+      return "Bu, bir menü seçeneğinin ne zaman görüneceğini belirleyen koşul parçasıdır.";
+    }
+  }
+  return info.blockIntro;
+}
+
+function xrefKindTr(kind: string): string {
+  const k = (kind ?? "").toLowerCase();
+  if (k === "call") return "çağrı";
+  if (k === "mention") return "anılma";
+  if (k === "reference" || k === "ref") return "başvuru";
+  if (k === "use") return "kullanım";
+  return kind;
+}
+
 const headingStyle: React.CSSProperties = {
   fontSize: 11,
   fontWeight: 600,
@@ -85,6 +341,9 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
   const paramSelect = typeof rawSelect === "string" && rawSelect.length > 0 ? rawSelect : null;
 
   const [query, setQuery] = useState("");
+  // Sol ağaç grupları kontrollü: genel bakış kartından bir gruba atlanınca
+  // grup açılır ve listede ona kaydırılır. Kayıtsız (undefined) = açık.
+  const [openTables, setOpenTables] = useState<Record<string, boolean>>({});
   const [selection, setSelection] = useState<Selection>(null);
   const [showReport, setShowReport] = useState(false);
   const [content, setContent] = useState<string | null>(null);
@@ -115,6 +374,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
       const found = blockByLabel.get(label);
       const table = found?.table ?? fallbackTable ?? "";
       const id = found?.id ?? fallbackId ?? label;
+      if (table) setOpenTables((prev) => (prev[table] === false ? { ...prev, [table]: true } : prev));
       setShowReport(false);
       setSelection((prev) =>
         prev?.type === "block" && prev.label === label ? prev : { type: "block", label, table, id },
@@ -184,6 +444,25 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     },
     [store],
   );
+
+  // Genel bakışa dönüş: bekleyen blok seçimini de geçersiz kıl (eski
+  // store/param seçimi bloğu geri getirmesin).
+  const backToOverview = useCallback(() => {
+    pendingLabelRef.current = null;
+    setShowReport(false);
+    setSelection(null);
+    store.setSelectedBlock(null);
+  }, [store]);
+
+  // Genel bakış kartı: soldaki grup listesine atla (seçim değişmez).
+  const jumpToTable = useCallback((table: string) => {
+    setQuery("");
+    setOpenTables((prev) => ({ ...prev, [table]: true }));
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`uw-dec-group-${table.replace(/[^a-zA-Z0-9_-]/g, "-")}`);
+      el?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  }, []);
 
   const selectRecord = useCallback((table: string, id: string) => {
     // Kayıt seçimi, bekleyen blok seçimini geçersiz kılar (mod yenilenince
@@ -317,10 +596,19 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     for (const table of tableNames) {
       const info = mod.tables[table];
       if (!info || (info.blocks.length === 0 && info.records.length === 0)) continue;
+      // İnsan adı da arasın: "menü" yazan, Menüler tablosunun tamamını bulsun.
+      const inf = infoFor(table);
+      const tableMatches = fq.length > 0 && `${table} ${inf.title} ${inf.oneLiner}`.toLowerCase().includes(fq);
       const matchedBlocks = fq
-        ? info.blocks.filter((b) => b.label.toLowerCase().includes(fq) || b.id.toLowerCase().includes(fq))
+        ? tableMatches
+          ? info.blocks
+          : info.blocks.filter((b) => b.label.toLowerCase().includes(fq) || b.id.toLowerCase().includes(fq))
         : info.blocks;
-      const matchedRecords = fq ? info.records.filter((r) => r.id.toLowerCase().includes(fq)) : info.records;
+      const matchedRecords = fq
+        ? tableMatches
+          ? info.records
+          : info.records.filter((r) => r.id.toLowerCase().includes(fq))
+        : info.records;
       if (fq && matchedBlocks.length === 0 && matchedRecords.length === 0) continue;
       views.push({
         table,
@@ -332,6 +620,30 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     }
     return { views, q: fq, hasAny: views.length > 0 };
   }, [mod, tableNames, deferredQuery]);
+
+  // Aynı grup listesinde önceki/sonraki (mod sıralaması).
+  const neighbors = useMemo((): { prev: Selection; next: Selection } => {
+    if (!mod || !selection || showReport) return { prev: null, next: null };
+    if (selection.type === "block") {
+      const table = selection.table && mod.tables[selection.table] ? selection.table : (blockByLabel.get(selection.label)?.table ?? "");
+      const list = table ? (mod.tables[table]?.blocks ?? []) : [];
+      const idx = list.findIndex((b) => b.label === selection.label);
+      if (idx === -1) return { prev: null, next: null };
+      const toSel = (b: ModBlockRef): Selection => ({ type: "block", label: b.label, table, id: b.id });
+      return {
+        prev: idx > 0 ? toSel(list[idx - 1]) : null,
+        next: idx < list.length - 1 ? toSel(list[idx + 1]) : null,
+      };
+    }
+    const list = mod.tables[selection.table]?.records ?? [];
+    const idx = list.findIndex((r) => r.id === selection.id);
+    if (idx === -1) return { prev: null, next: null };
+    const toSel = (r: ModRecordRef): Selection => ({ type: "record", id: r.id, table: selection.table });
+    return {
+      prev: idx > 0 ? toSel(list[idx - 1]) : null,
+      next: idx < list.length - 1 ? toSel(list[idx + 1]) : null,
+    };
+  }, [mod, selection, showReport, blockByLabel]);
 
   if (!mod) {
     return (
@@ -360,9 +672,14 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           <FileCode2 size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
           {store.workspace ? (
             <>
-              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 6 }}>
-                Bu klasörde decompile çıktısı yok — burası bir UW projesi olabilir. Decompile
-                çıktısı burada gezilir.
+              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
+                Bu klasörde hazır decompile çıktısı yok
+              </div>
+              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 6 }}>
+                Burası bir UW projesi olabilir. Bir eski modu geliştirmek için önce onu buraya
+                okunaklı metne çevirin: aşağıdaki <strong style={{ color: "var(--text)" }}>Decompile çalıştır</strong> düğmesi
+                çıktıyı üretir; sonra blokları ve kayıtları burada gezersiniz. Elinizde hazır
+                çıktı varsa öbür düğmeyle mod klasörünü doğrudan açın.
               </div>
               <div className="mono" title={store.workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>
                 {store.workspace}
@@ -419,8 +736,13 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             </>
           ) : (
             <>
-              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
-                Önce bir mod klasörü açın — decompile çıktısı burada gezilir.
+              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
+                Henüz bir mod açılmadı
+              </div>
+              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 16 }}>
+                Önce geliştireceğiniz modun klasörünü açın. Açılan modun blokları ve kayıtları
+                burada listelenir; birini seçince üstte sade bir açıklama, altta kodu ve sağda
+                “kim kullanıyor” listesi görünür.
               </div>
               <button
                 type="button"
@@ -457,6 +779,34 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
       : selection.type === "block"
         ? selection.label
         : `records/${selection.table}/${selection.id}`;
+
+  // Genel bakış verisi (hook değil; erken dönüş sonrası düz hesap).
+  const overviewTables = tableNames
+    .map((table) => ({ table, info: infoFor(table), blocks: mod.tables[table]?.blocks.length ?? 0, records: mod.tables[table]?.records.length ?? 0 }))
+    .filter((t) => t.blocks + t.records > 0);
+  const modName = mod.folder.split(/[\\/]/).filter(Boolean).pop() ?? mod.folder;
+  const matchedTotal = filtered.views.reduce((n, v) => n + v.matchedBlocks.length + v.matchedRecords.length, 0);
+  const selIntro = !selection || showReport
+    ? null
+    : selection.type === "block"
+      ? blockIntro(selection.table, selection.label)
+      : infoFor(selection.table).recordIntro;
+  const navBtn = (n: Selection): React.CSSProperties => ({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 3,
+    height: 24,
+    padding: "0 8px",
+    borderRadius: 2,
+    border: "1px solid var(--widget-border)",
+    background: "var(--btn-secondary)",
+    color: "var(--text)",
+    fontSize: 12,
+    cursor: n ? "pointer" : "default",
+    opacity: n ? 1 : 0.55,
+    flexShrink: 0,
+    maxWidth: 240,
+  });
 
   return (
     <div
@@ -505,12 +855,38 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         >
           <FileCode2 size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
           <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>Decompile</span>
-          <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>
+          <span className="mono" style={{ fontSize: 11, color: "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {mod.blockCount} blok · {mod.recordCount} kayıt
           </span>
+          <button
+            type="button"
+            title="Moda genel bakışa dön"
+            onClick={backToOverview}
+            style={{
+              marginLeft: "auto",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              height: 22,
+              padding: "0 7px",
+              borderRadius: 2,
+              border: "1px solid var(--widget-border)",
+              background: "var(--btn-secondary)",
+              color: "var(--text)",
+              fontSize: 11,
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <LayoutGrid size={11} />
+            Genel bakış
+          </button>
         </div>
 
         <div style={{ flexShrink: 0, padding: "8px 10px 6px" }}>
+          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 5, lineHeight: 1.45 }}>
+            Aradığınızı biliyor musunuz? Adını yazın — <span className="mono">town</span>, <span className="mono">trp_</span> gibi.
+          </div>
           <div style={{ position: "relative" }}>
             <Search
               size={14}
@@ -519,7 +895,18 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Blok veya kayıt ara…"
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                const first = filtered.views[0];
+                const fb = first?.matchedBlocks[0];
+                if (fb) selectBlock(fb.label, first!.table, fb.id);
+                else {
+                  const fr = first?.matchedRecords[0];
+                  if (fr && first) selectRecord(first.table, fr.id);
+                }
+              }}
+              aria-label="Blok veya kayıt ara"
+              placeholder="Blok veya kayıt ara… (örn. town)"
               spellCheck={false}
               style={{
                 width: "100%",
@@ -558,6 +945,11 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               </button>
             )}
           </div>
+          {q && (
+            <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 5 }}>
+              {filtered.hasAny ? `${matchedTotal} eşleşme — açmak için Enter` : "Sonuç yok — başka bir parça deneyin."}
+            </div>
+          )}
         </div>
 
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }}>
@@ -569,11 +961,31 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             const shownRecords = matchedRecords.slice(0, ROW_CAP);
             const countText = q
               ? `${matchedBlocks.length + matchedRecords.length}/${total} eşleşme`
-              : `${view.totalBlocks} blok · ${view.totalRecords} kayıt`;
+              : [
+                  view.totalBlocks > 0 ? `${view.totalBlocks} blok` : null,
+                  view.totalRecords > 0 ? `${view.totalRecords} kayıt` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
 
+            const inf = infoFor(table);
             return (
-              <details key={`${table}:${q ? "q" : ""}`} open className="uw-dec-details" style={{ marginTop: 2 }}>
+              <details
+                key={`${table}:${q ? "q" : ""}`}
+                id={`uw-dec-group-${table.replace(/[^a-zA-Z0-9_-]/g, "-")}`}
+                open={q ? true : openTables[table] !== false}
+                onToggle={(e) => {
+                  // React 19: onToggle's currentTarget can be null (the
+                  // toggle event is not dispatched through the synthetic
+                  // system) — read the native target instead, guarded.
+                  const el = e.target as HTMLDetailsElement | null;
+                  if (el) setOpenTables((prev) => ({ ...prev, [table]: el.open }));
+                }}
+                className="uw-dec-details"
+                style={{ marginTop: 2 }}
+              >
                 <summary
+                  title={`${inf.oneLiner} (${table})`}
                   className="uw-dec-summary"
                   style={{
                     display: "flex",
@@ -588,9 +1000,14 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   <span className="uw-dec-chev" style={{ color: "var(--faint)" }}>
                     <ChevronRight size={13} />
                   </span>
-                  <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
-                    {table}
+                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {inf.title}
                   </span>
+                  {inf.title !== table && (
+                    <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                      {table}
+                    </span>
+                  )}
                   <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}>
                     {countText}
                   </span>
@@ -686,8 +1103,10 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           })}
 
           {q && !filtered.hasAny && (
-            <div style={{ padding: "14px 12px", fontSize: 12, color: "var(--muted)", textAlign: "center" }}>
-              Sonuç bulunamadı.
+            <div style={{ padding: "14px 12px", fontSize: 12, color: "var(--muted)", textAlign: "center", lineHeight: 1.55 }}>
+              Bu adla blok ya da kayıt bulunamadı.
+              <br />
+              Adın bir parçasını deneyin (örn. <span className="mono">town</span>) ya da filtreyi temizleyin.
             </div>
           )}
         </div>
@@ -750,7 +1169,31 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               {breadcrumb}
             </span>
           ) : (
-            <span style={{ flex: 1, fontSize: 12, color: "var(--muted)" }}>Bir blok veya kayıt seçin</span>
+            <span style={{ flex: 1, fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>Moda genel bakış</span>
+          )}
+          {(selection || showReport) && (
+            <button
+              type="button"
+              title="Modun genel bakışına dön"
+              onClick={backToOverview}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                height: 24,
+                padding: "0 8px",
+                borderRadius: 2,
+                border: "1px solid var(--widget-border)",
+                background: "var(--btn-secondary)",
+                color: "var(--text)",
+                fontSize: 12,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <LayoutGrid size={12} />
+              Genel bakış
+            </button>
           )}
           {!showReport && selection && (
             <span
@@ -792,6 +1235,97 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             {copied ? "Kopyalandı" : "Kopyala"}
           </button>
         </div>
+
+        {/* Koddan önce insan açıklaması: bu ne, kim kullanıyor, komşular. */}
+        {selection && !showReport && selIntro && (
+          <div
+            style={{
+              flexShrink: 0,
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "10px 28px",
+              padding: "10px 14px",
+              borderBottom: "1px solid var(--border)",
+              background: "var(--surface)",
+            }}
+          >
+            <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+              <div style={headingStyle}>Bu ne?</div>
+              <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.55, marginTop: 3 }}>{selIntro}</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 8 }}>
+                <button
+                  type="button"
+                  disabled={!neighbors.prev}
+                  title={neighbors.prev ? (neighbors.prev.type === "block" ? neighbors.prev.label : neighbors.prev.id) : "Aynı grubun ilk öğesindesiniz"}
+                  onClick={() => {
+                    const p = neighbors.prev;
+                    if (!p) return;
+                    if (p.type === "block") selectBlock(p.label, p.table, p.id);
+                    else selectRecord(p.table, p.id);
+                  }}
+                  style={navBtn(neighbors.prev)}
+                >
+                  <ChevronLeft size={12} />
+                  Önceki{selection.type === "block" ? " blok" : " kayıt"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!neighbors.next}
+                  title={neighbors.next ? (neighbors.next.type === "block" ? neighbors.next.label : neighbors.next.id) : "Aynı grubun son öğesindesiniz"}
+                  onClick={() => {
+                    const n = neighbors.next;
+                    if (!n) return;
+                    if (n.type === "block") selectBlock(n.label, n.table, n.id);
+                    else selectRecord(n.table, n.id);
+                  }}
+                  style={navBtn(neighbors.next)}
+                >
+                  Sonraki{selection.type === "block" ? " blok" : " kayıt"}
+                  <ChevronRight size={12} />
+                </button>
+              </div>
+            </div>
+            <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+              <div style={headingStyle}>Kim kullanıyor?</div>
+              <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.55, marginTop: 3 }}>
+                {hitsLoading
+                  ? "Kullanan yerler aranıyor…"
+                  : hitsError !== null
+                    ? "Başvuru listesi alınamadı — sağdaki paneldeki hataya bakın."
+                    : hits.length === 0
+                      ? "Başvurusu bulunamadı: bu öğe başka bloklarda anılmıyor görünüyor."
+                      : `${hits.length} yerde kullanılıyor. Birkaçı: sağdaki listede tamamı var.`}
+              </div>
+              {!hitsLoading && hitsError === null && hits.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 7 }}>
+                  {hits.slice(0, 3).map((hit, i) => (
+                    <button
+                      key={`intro-${hit.blockLabel}-${hit.opName}-${i}`}
+                      type="button"
+                      title={`${hit.opName} — ${hit.blockLabel}`}
+                      onClick={() => applyBlockLabel(hit.blockLabel, hit.table || undefined)}
+                      style={{
+                        padding: "3px 8px",
+                        borderRadius: 10,
+                        border: "1px solid var(--widget-border)",
+                        background: "var(--bg)",
+                        color: "var(--text)",
+                        fontSize: 12,
+                        maxWidth: "100%",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        cursor: "pointer",
+                      }}
+                    >
+                      {readableBlockPath(hit.blockLabel, hit.table)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* CodeView kökü absolute inset:0 — konumlanmış sarmalayıcı şart. */}
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>
@@ -874,50 +1408,158 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                 Tekrar dene
               </button>
             </div>
+          ) : selection || showReport ? (
+            <div style={{ padding: 16, fontSize: 13, color: "var(--muted)" }}>İçerik henüz gelmedi.</div>
           ) : (
-            <div
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 10,
-                color: "var(--muted)",
-                fontSize: 13,
-                padding: 24,
-                textAlign: "center",
-              }}
-            >
-              <FileCode2 size={28} style={{ color: "var(--faint)" }} />
-              {mod.blockCount + mod.recordCount === 0 ? (
-                <>
-                  <div>Bu modda hiç blok/kayıt yok — decompile çıktısı boş görünüyor.</div>
-                  <button
-                    type="button"
-                    disabled={store.jobLabel !== null}
-                    onClick={() => void store.runDecompile()}
-                    title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
-                    style={{
-                      height: 28,
-                      padding: "0 14px",
-                      borderRadius: 2,
-                      border: "none",
-                      background: "var(--accent)",
-                      color: "#fff",
-                      fontWeight: 600,
-                      fontSize: 12,
-                      cursor: store.jobLabel !== null ? "default" : "pointer",
-                      opacity: store.jobLabel !== null ? 0.55 : 1,
-                    }}
-                  >
-                    <Layers size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                    {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
-                  </button>
-                </>
-              ) : (
-                "Soldan bir blok veya kayıt seçin."
-              )}
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+              <div style={{ maxWidth: 980, padding: "22px 24px 30px" }}>
+                <div style={{ fontSize: 19, fontWeight: 600, color: "var(--text-strong)", lineHeight: 1.3 }}>Moda genel bakış</div>
+                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 5, lineHeight: 1.55 }}>
+                  <span style={{ color: "var(--text)", fontWeight: 600 }}>{modName}</span> — bu modda{" "}
+                  <strong style={{ color: "var(--text)" }}>{mod.blockCount} kod bloğu</strong> ve{" "}
+                  <strong style={{ color: "var(--text)" }}>{mod.recordCount} kayıt</strong> var, {overviewTables.length} tabloda
+                  toplu. Bir tablonun kartına tıklayınca soldaki listede o gruba atlanır; bir blok ya da kaydı seçince
+                  üstte sade bir açıklama görürsünüz.
+                </div>
+                <div className="mono" title={mod.folder} style={{ fontSize: 11, color: "var(--faint)", marginTop: 6, wordBreak: "break-all" }}>
+                  {mod.folder}
+                  {` · ${mod.blockCount} blok · ${mod.recordCount} kayıt · ${overviewTables.length} tablo`}
+                  {mod.variables.length > 0 ? ` · ${mod.variables.length} değişken adı` : ""}
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 10,
+                    marginTop: 16,
+                    padding: "10px 14px",
+                    border: "1px solid var(--border)",
+                    borderRadius: 6,
+                    background: "var(--surface)",
+                  }}
+                >
+                  <div style={{ flex: "1 1 280px", minWidth: 0, fontSize: 12.5, color: "var(--text)", lineHeight: 1.55 }}>
+                    {mod.report !== null ? (
+                      <span>Decompile raporu (REPORT.txt) hazır: hangi öğenin çevrilemediği gibi ayrıntılar orada yazar.</span>
+                    ) : (
+                      <span style={{ color: "var(--muted)" }}>Bu decompile çıktısında rapor (REPORT.txt) yok.</span>
+                    )}
+                  </div>
+                  {mod.report !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setShowReport(true)}
+                      style={{
+                        height: 26,
+                        padding: "0 12px",
+                        borderRadius: 2,
+                        border: "1px solid var(--widget-border)",
+                        background: "var(--btn-secondary)",
+                        color: "var(--text)",
+                        fontSize: 12,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <FileText size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
+                      Raporu aç
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ marginTop: 18, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)" }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>Nereden başlamalı?</div>
+                  <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.7 }}>
+                    <div><strong>1.</strong> Menülerden oyunun akışını görün: soldan <strong>Menüler</strong> grubunu açın, bir ekranın seçeneklerine bakın.</div>
+                    <div><strong>2.</strong> Bir bloğu seçip üstteki <strong>“Bu ne?”</strong> açıklamasını okuyun, sonra koduna bakın; sağdaki “kim kullanıyor” listesi bağlantıları gösterir.</div>
+                    <div><strong>3.</strong> Kayıtlara bakın: <strong>Askerler / Eşyalar / Krallıklar</strong> gibi tablolar oyunun verileridir; bir kaydı değiştirmeden önce onu kim kullanıyor, ona bakın.</div>
+                    <div><strong>4.</strong> Aradığınızı biliyorsanız soldaki arama kutusuna adın bir parçasını yazın (örn. <span className="mono">town</span>), Enter ilk sonucu açar.</div>
+                  </div>
+                </div>
+
+                {mod.blockCount + mod.recordCount === 0 ? (
+                  <div style={{ marginTop: 18, fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                    Bu modda hiç blok ya da kayıt yok — decompile çıktısı boş görünüyor. Çıktuyu yeniden üretmek için:
+                    <div style={{ marginTop: 10 }}>
+                      <button
+                        type="button"
+                        disabled={store.jobLabel !== null}
+                        onClick={() => void store.runDecompile()}
+                        title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
+                        style={{
+                          height: 28,
+                          padding: "0 14px",
+                          borderRadius: 2,
+                          border: "none",
+                          background: "var(--accent)",
+                          color: "#fff",
+                          fontWeight: 600,
+                          fontSize: 12,
+                          cursor: store.jobLabel !== null ? "default" : "pointer",
+                          opacity: store.jobLabel !== null ? 0.55 : 1,
+                        }}
+                      >
+                        <Layers size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                        {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ ...headingStyle, marginTop: 20, marginBottom: 8 }}>
+                      Tablolar — karta tıklayınca soldaki listede o gruba gidilir
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 10 }}>
+                      {overviewTables.map((t) => (
+                        <button
+                          key={t.table}
+                          type="button"
+                          title={`${t.info.oneLiner} (${t.table})`}
+                          onClick={() => jumpToTable(t.table)}
+                          style={{
+                            textAlign: "left",
+                            padding: "12px 14px",
+                            borderRadius: 6,
+                            border: "1px solid var(--border)",
+                            background: "var(--surface)",
+                            color: "var(--text)",
+                            cursor: "pointer",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 5,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                            {t.blocks > 0 ? (
+                              <FileCode2 size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                            ) : (
+                              <Database size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                            )}
+                            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {t.info.title}
+                            </span>
+                            <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                              {t.table}
+                            </span>
+                          </span>
+                          <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{t.info.oneLiner}</span>
+                          <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
+                            {[
+                              t.blocks > 0 ? `${t.blocks} blok` : null,
+                              t.records > 0 ? `${t.records} kayıt` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -937,18 +1579,23 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
       >
         <div
           style={{
-            height: 36,
+            minHeight: 36,
             flexShrink: 0,
             display: "flex",
             alignItems: "center",
-            padding: "0 10px",
+            padding: "6px 10px",
             borderBottom: "1px solid var(--border)",
             fontWeight: 600,
             color: "var(--text-strong)",
             fontSize: 13,
+            lineHeight: 1.4,
           }}
         >
-          Kim kullanıyor
+          {xrefTarget
+            ? selection && selection.type === "record"
+              ? `Bu kaydı kullanan yerler${hitsLoading || hitsError !== null ? "" : ` (${hits.length})`}`
+              : `Bu bloğu kullanan yerler${hitsLoading || hitsError !== null ? "" : ` (${hits.length})`}`
+            : "Kim kullanıyor"}
         </div>
         {xrefTarget && (
           <div
@@ -970,8 +1617,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         )}
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "6px 0" }}>
           {!xrefTarget ? (
-            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>
-              Bir blok veya kayıt seçin — başvuruları burada listelenir.
+            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+              Bir blok veya kayıt seçin — onu kullanan yerler burada listelenir. Buradan bir satıra tıklamak o bloğu ortada açar.
             </div>
           ) : hitsLoading ? (
             <div style={{ padding: "10px 12px", display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 12 }}>
@@ -981,7 +1628,9 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           ) : hitsError !== null ? (
             <div style={{ padding: "10px 12px", color: "var(--error)", fontSize: 12, lineHeight: 1.5 }}>{hitsError}</div>
           ) : hits.length === 0 ? (
-            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)" }}>Başvuru bulunamadı</div>
+            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+              Başvurusu bulunamadı — bu öğe başka bloklarda anılmıyor görünüyor.
+            </div>
           ) : (
             <>
               {hits.slice(0, 250).map((hit, i) => (
@@ -1007,6 +1656,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               >
                 <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                   <span
+                    title={`${infoFor(hit.table).title} — ${xrefKindTr(hit.kind)}`}
                     style={{
                       fontSize: 10,
                       lineHeight: "16px",
@@ -1019,14 +1669,15 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                       fontWeight: 600,
                     }}
                   >
-                    {hit.kind}
+                    {infoFor(hit.table).short} · {xrefKindTr(hit.kind)}
                   </span>
-                  <span className="mono" style={{ fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {hit.opName}
+                  <span style={{ fontSize: 12, color: "var(--text)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {readableBlockPath(hit.blockLabel, hit.table)}
                   </span>
                 </span>
                 <span
                   className="mono"
+                  title={`${hit.opName} — ${hit.blockLabel}`}
                   style={{
                     fontSize: 11,
                     color: "var(--muted)",
@@ -1037,7 +1688,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {hit.blockLabel}
+                  {hit.opName} · {hit.blockLabel}
                 </span>
               </button>
               ))}

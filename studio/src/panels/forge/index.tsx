@@ -1,67 +1,93 @@
-// Forge — kayıt ızgarası (salt-okur v1).
-// Morgh's üslubu tablo görünümü: solda tablo seçici + arama, ortada ham
-// kayıt değerleri, altta seçili kaydın JSON detayı. Düzenleme bu panelde
-// yok; skaler alanlar (X3c) gelince buraya eklenecek. Kayıtlar şimdilik
-// decompile çıktısından (listRecords) besleniyor; hedef UW IR'ı.
+// Forge (Demirhane) — kayıt/tablo gezgini (salt-okur v1).
+// Üç bölgeli düzen: solda tablo listesi (insani ad + sade açıklama + adet),
+// ortada kayıt listesi (id + insan özeti, arama ile), sağda büyük detay
+// alanı (tam yükseklik, ham JSON değil okunaklı alanlar; ham veri en altta
+// katlanır bir "Ham veriyi göster" bölümünde). Veriler decompile çıktısından
+// (listRecords) ya da UW projesinden (.uw kaynakları) beslenir.
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Anvil, Copy, Loader2, Search, X } from "lucide-react";
+import { AlertTriangle, Anvil, Copy, Eye, Loader2, Search, X } from "lucide-react";
 import { api, inTauri, type RecordRow } from "../../api";
 import { useStudio } from "../../store";
 
 const ROW_CAP = 250;
-const COL_CAP = 10;
-const OBJECT_COL_CAP = 6;
 
-const btnSecondary: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  padding: "5px 12px",
-  fontSize: 12,
-  fontWeight: 500,
-  color: "var(--text)",
-  background: "var(--btn-secondary)",
-  border: "1px solid var(--widget-border)",
-  borderRadius: 4,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-};
+/* ------------------------------------------------------------------ */
+/* Tablo sözlüğü: kit tablo adı -> insani ad + tek satır sade açıklama */
 
-const inputStyle: React.CSSProperties = {
-  background: "var(--input-bg)",
-  border: "1px solid var(--input-border)",
-  borderRadius: 4,
-  color: "var(--text)",
-  outline: "none",
-  padding: "5px 8px",
-  fontSize: 12.5,
-};
-
-function cellText(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  if (typeof v === "object") {
-    let s: string | undefined;
-    try {
-      s = JSON.stringify(v);
-    } catch {
-      s = undefined;
-    }
-    if (s === undefined) return String(v);
-    return s.length > 40 ? `${s.slice(0, 40)}…` : s;
-  }
-  return String(v);
+interface TableInfo {
+  title: string;
+  desc: string;
 }
 
-function cellTitle(v: unknown): string {
-  if (v === undefined) return "";
-  try {
-    return JSON.stringify(v) ?? String(v);
-  } catch {
-    return String(v);
-  }
+const TABLE_INFO: Record<string, TableInfo> = {
+  troops: { title: "Askerler", desc: "Oyundaki tüm birimler — askerler, lordlar, köylüler" },
+  items: { title: "Eşyalar", desc: "Silahlar, zırhlar, yiyecekler ve görev eşyaları" },
+  skills: { title: "Yetenekler", desc: "Karakter becerileri — demircilik, atletizm gibi" },
+  factions: { title: "Krallıklar ve Gruplar", desc: "Swadia, Nords gibi krallıklar ve diğer gruplar" },
+  menus: { title: "Menüler", desc: "Kasabada, kampta tıkladığınız seçenek listeleri" },
+  dialogs: { title: "Diyaloglar", desc: "Kişilerle konuşmalardaki soru ve cevaplar" },
+  scripts: { title: "Betikler", desc: "Oyunun arka planda çalıştırdığı hazır işlemler" },
+  triggers: { title: "Tetikleyiciler", desc: "Bir olay olunca kendiliğinden çalışan kurallar" },
+  mission_templates: { title: "Görev Şablonları", desc: "Savaş sahnelerinin kurulumu — meydan savaşı, kuşatma gibi" },
+  presentations: { title: "Sunumlar", desc: "Ekranda açılan özel pencereler ve düğmeler" },
+  quests: { title: "Görevler", desc: "Oyun görevlerinin tanımları" },
+  quest: { title: "Görevler", desc: "Oyun görevlerinin tanımları" },
+  heroes: { title: "Kahramanlar", desc: "İsmi olan özel kişiler — lordlar gibi" },
+  characters: { title: "Karakterler", desc: "Oyundaki tüm kişiler — lordlar, tüccarlar, köylüler" },
+  towns: { title: "Şehirler ve Köyler", desc: "Haritadaki yerleşim yerleri" },
+  parties: { title: "Gezgin Gruplar", desc: "Haritada dolaşan asker grupları" },
+  party_templates: { title: "Grup Şablonları", desc: "Yeni grupların hangi askerlerle başlayacağı" },
+  map_icons: { title: "Harita Simgeleri", desc: "Haritada görünen işaretler" },
+  info_pages: { title: "Bilgi Sayfaları", desc: "Oyundaki yardım ve bilgi pencereleri" },
+  quick_strings: { title: "Hazır Metinler", desc: "Oyunun sık kullandığı kısa metin parçaları" },
+  strings: { title: "Metinler", desc: "Çevrilebilir oyun metinleri" },
+  variables: { title: "Değişkenler", desc: "Oyunun geçici olarak aklında tuttuğu değerler" },
+  tableaus: { title: "Tableau Düzenleri", desc: "Ekrana çizilen özel görsel düzenler" },
+  music: { title: "Müzikler", desc: "Oyunda çalan müzik parçaları" },
+  sounds: { title: "Sesler", desc: "Oyundaki ses efektleri" },
+  scenes: { title: "Sahneler", desc: "Harita bölgeleri ve iç mekânlar" },
+  items_mod: { title: "Eşyalar", desc: "Silahlar, zırhlar, yiyecekler ve görev eşyaları" },
+};
+
+const TABLE_ORDER = [
+  "menus", "scripts", "dialogs", "triggers", "mission_templates", "presentations",
+  "quests", "quest", "items", "troops", "heroes", "characters", "factions",
+  "towns", "parties", "party_templates", "map_icons", "info_pages",
+  "quick_strings", "strings", "variables", "tableaus", "music", "sounds", "scenes",
+];
+
+function sortTableNames(names: string[]): string[] {
+  const rank = (name: string) => {
+    const i = TABLE_ORDER.indexOf(name.toLowerCase());
+    return i === -1 ? TABLE_ORDER.length : i;
+  };
+  return [...names].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
+
+/** camelCase / snake_case anahtarı boşluklu, ilk harfi büyük etikete çevirir. */
+function humanizeKey(key: string): string {
+  const spaced = key
+    .replace(/([a-zçğıöşü0-9])([A-ZÇĞİÖŞÜ])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!spaced) return key;
+  return spaced.charAt(0).toLocaleUpperCase("tr-TR") + spaced.slice(1);
+}
+
+function tableInfo(rawName: string): TableInfo {
+  const known = TABLE_INFO[rawName.toLowerCase()];
+  if (known) return known;
+  return {
+    title: humanizeKey(rawName),
+    desc: "Bu tablodaki kayıtlar",
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Değer yardımcıları                                                  */
 
 function prettyJson(v: unknown): string {
   try {
@@ -69,6 +95,142 @@ function prettyJson(v: unknown): string {
   } catch {
     return String(v);
   }
+}
+
+function collapseWs(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function truncate(s: string, max: number): string {
+  const t = collapseWs(s);
+  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+}
+
+/** Değerdeki metin yapraklarını sırayla toplar (arama + özet için, kırpılmış). */
+function collectStrings(value: unknown, out: string[], limit: number): void {
+  if (out.length >= limit) return;
+  if (typeof value === "string") {
+    if (value.trim()) out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const el of value) {
+      collectStrings(el, out, limit);
+      if (out.length >= limit) return;
+    }
+    return;
+  }
+  if (value !== null && typeof value === "object") {
+    for (const el of Object.values(value as Record<string, unknown>)) {
+      collectStrings(el, out, limit);
+      if (out.length >= limit) return;
+    }
+  }
+}
+
+function collectNumbers(value: unknown, out: number[], limit: number): void {
+  if (out.length >= limit) return;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const el of value) {
+      collectNumbers(el, out, limit);
+      if (out.length >= limit) return;
+    }
+  } else if (value !== null && typeof value === "object") {
+    for (const el of Object.values(value as Record<string, unknown>)) {
+      collectNumbers(el, out, limit);
+      if (out.length >= limit) return;
+    }
+  }
+}
+
+const NAME_KEYS = ["name", "text", "label", "title", "caption", "display_name", "displayname", "string", "str"];
+
+/** Bir kayda insan özeti üretir: başlık (isim benzeri ilk metin ya da id) +
+ *  ayırıcı detay (diğer kısa metinler / sayılar). Ham token dökümü yapmaz. */
+function summarizeRecord(row: RecordRow): { headline: string; detail: string } {
+  const v = row.value;
+  if (typeof v === "string") {
+    return { headline: row.id, detail: truncate(v, 110) };
+  }
+  if (v === null || v === undefined) {
+    return { headline: row.id, detail: "İçeriği boş görünüyor" };
+  }
+
+  // Obje ise önce isim benzeri anahtarlara bak.
+  let namedString: string | null = null;
+  if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+    const obj = v as Record<string, unknown>;
+    for (const key of Object.keys(obj)) {
+      if (NAME_KEYS.includes(key.toLowerCase()) && typeof obj[key] === "string") {
+        const s = (obj[key] as string).trim();
+        if (s && s !== row.id) {
+          namedString = s;
+          break;
+        }
+      }
+    }
+  }
+
+  const strings: string[] = [];
+  collectStrings(v, strings, 8);
+  const usable = strings.filter((s) => s.trim() !== row.id);
+
+  let headline = row.id;
+  if (namedString) headline = collapseWs(namedString);
+  else if (usable.length > 0) {
+    // Kısa ve harf içeren ilk metni başlık yap; uzun cümleleri başlık yapma.
+    const first = usable.find((s) => {
+      const t = collapseWs(s);
+      return t.length >= 2 && t.length <= 90 && /\p{L}/u.test(t);
+    });
+    if (first) headline = collapseWs(first);
+  }
+
+  const rest: string[] = [];
+  for (const s of usable) {
+    const t = collapseWs(s);
+    if (t === headline || !t) continue;
+    rest.push(truncate(t, 60));
+    if (rest.length >= 2) break;
+  }
+  if (rest.length === 0) {
+    const nums: number[] = [];
+    collectNumbers(v, nums, 3);
+    if (nums.length > 0) rest.push(nums.join(" · "));
+  }
+  if (rest.length === 0 && usable.length > 0 && headline === row.id) {
+    rest.push(truncate(usable[0], 80));
+  }
+
+  return { headline, detail: rest.join(" · ") };
+}
+
+/** Arama metni: id + insan metinleri (sayılar dahil, kırpılmış). */
+function rowSearchText(row: RecordRow): string {
+  const parts = [row.id.toLowerCase()];
+  const strings: string[] = [];
+  collectStrings(row.value, strings, 12);
+  for (const s of strings) parts.push(collapseWs(s).slice(0, 300).toLowerCase());
+  const nums: number[] = [];
+  collectNumbers(row.value, nums, 12);
+  if (nums.length) parts.push(nums.join(" "));
+  const { headline, detail } = summarizeRecord(row);
+  parts.push(headline.toLowerCase(), detail.toLowerCase());
+  return parts.join("\n");
+}
+
+function describeValueKind(v: unknown): string {
+  if (v === null || v === undefined) return "Boş kayıt";
+  if (typeof v === "string") return "Metin kaydı";
+  if (typeof v === "number") return "Sayı kaydı";
+  if (typeof v === "boolean") return "Evet / hayır kaydı";
+  if (Array.isArray(v)) return `${v.length} öğeli liste`;
+  if (typeof v === "object") return `${Object.keys(v as Record<string, unknown>).length} alanlı kayıt`;
+  return "Kayıt";
 }
 
 /** Clipboard with a fallback: navigator.clipboard is absent/denied in some
@@ -100,98 +262,187 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-/** Küçük-arama metni: id + değerin ilk parçaları (büyük değerlerde perf için kırpılır). */
-function rowSearchText(row: RecordRow): string {
-  const parts = [row.id.toLowerCase()];
-  const v = row.value;
-  if (typeof v === "string") {
-    parts.push(v.slice(0, 300).toLowerCase());
-  } else if (Array.isArray(v)) {
-    parts.push(v.slice(0, 20).map((c) => cellText(c)).join(" ").slice(0, 400).toLowerCase());
-  } else if (v !== null && typeof v === "object") {
-    parts.push(cellText(v).toLowerCase());
-  } else if (v !== null && v !== undefined) {
-    parts.push(String(v).toLowerCase());
-  }
-  return parts.join("\n");
-}
+/* ------------------------------------------------------------------ */
+/* Stil sabitleri                                                      */
 
-const COLUMN_SAMPLE_CAP = 600;
+const btnSecondary: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "5px 12px",
+  fontSize: 12,
+  fontWeight: 500,
+  color: "var(--text)",
+  background: "var(--btn-secondary)",
+  border: "1px solid var(--widget-border)",
+  borderRadius: 4,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
 
-type ColumnPlan =
-  | { kind: "array"; count: number; extra: number }
-  | { kind: "object"; keys: string[]; extra: number }
-  | { kind: "scalar" }
-  | { kind: "empty" };
-
-function computeColumns(rows: RecordRow[]): ColumnPlan {
-  if (rows.length === 0) return { kind: "empty" };
-  // Sütun planı yalnız görünür dilime (ROW_CAP) lazım; tüm tabloda taramak
-  // (maxLen / anahtar birliği) büyük tablolarda her yüklemede O(n) gereksiz iş.
-  const sample = rows.length > COLUMN_SAMPLE_CAP ? rows.slice(0, COLUMN_SAMPLE_CAP) : rows;
-  const first =
-    sample.find((r) => r.value !== null && r.value !== undefined) ?? sample[0];
-  const v = first.value;
-  if (Array.isArray(v)) {
-    let maxLen = 0;
-    for (const r of sample) {
-      if (Array.isArray(r.value)) maxLen = Math.max(maxLen, r.value.length);
-    }
-    return {
-      kind: "array",
-      count: Math.min(maxLen, COL_CAP),
-      extra: maxLen - COL_CAP,
-    };
-  }
-  if (v !== null && typeof v === "object") {
-    const seen: string[] = [];
-    for (const r of sample) {
-      if (r.value !== null && typeof r.value === "object" && !Array.isArray(r.value)) {
-        for (const k of Object.keys(r.value as Record<string, unknown>)) {
-          if (!seen.includes(k)) seen.push(k);
-        }
-      }
-    }
-    return {
-      kind: "object",
-      keys: seen.slice(0, OBJECT_COL_CAP),
-      extra: Math.max(0, seen.length - OBJECT_COL_CAP),
-    };
-  }
-  return { kind: "scalar" };
-}
-
-function cellAt(row: RecordRow, plan: ColumnPlan, index: number): unknown {
-  if (plan.kind === "array") {
-    return Array.isArray(row.value) ? row.value[index] : undefined;
-  }
-  if (plan.kind === "object") {
-    const key = plan.keys[index];
-    if (key === undefined) return undefined;
-    if (row.value !== null && typeof row.value === "object" && !Array.isArray(row.value)) {
-      return (row.value as Record<string, unknown>)[key];
-    }
-    return undefined;
-  }
-  if (plan.kind === "scalar") return row.value;
-  return undefined;
-}
-
-function valueColumnCount(plan: ColumnPlan): number {
-  if (plan.kind === "array") return plan.count;
-  if (plan.kind === "object") return plan.keys.length;
-  if (plan.kind === "scalar") return 1;
-  return 0;
-}
-
-function valueColumnLabel(plan: ColumnPlan, index: number): string {
-  if (plan.kind === "array") return `v${index}`;
-  if (plan.kind === "object") return plan.keys[index] ?? "";
-  return "değer";
-}
+const inputStyle: React.CSSProperties = {
+  background: "var(--input-bg)",
+  border: "1px solid var(--input-border)",
+  borderRadius: 4,
+  color: "var(--text)",
+  outline: "none",
+  padding: "5px 8px",
+  fontSize: 12.5,
+};
 
 const NATIVE_HINT =
   "İpucu: Native tabloları için oyunun Native/ModuleSystem klasörünü (kökte .txt dosyaları olan) açın; kayıtlar decompile çıktısıyla görünür. UW projesi açarsanız kayıtlar .uw kaynaklarından okunur.";
+
+/* ------------------------------------------------------------------ */
+/* Detay görünümü: değeri genel gezinerek okunaklı gösterir            */
+
+const ARRAY_RENDER_CAP = 200;
+
+function ValueView({ value, depth }: { value: unknown; depth: number }) {
+  if (value === null || value === undefined) {
+    return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>— (boş)</span>;
+  }
+  if (typeof value === "boolean") {
+    return (
+      <span style={{ fontSize: 12.5, color: "var(--text)" }}>
+        {value ? "Evet" : "Hayır"}{" "}
+        <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
+          ({value ? "true" : "false"})
+        </span>
+      </span>
+    );
+  }
+  if (typeof value === "number" || typeof value === "bigint") {
+    return (
+      <span className="mono" style={{ fontSize: 12.5, color: "var(--text)" }}>
+        {String(value)}
+      </span>
+    );
+  }
+  if (typeof value === "string") {
+    const text = value;
+    const isSentence = text.length > 80 || (text.length > 40 && text.includes(" "));
+    if (isSentence) {
+      return (
+        <div
+          style={{
+            fontSize: 13,
+            lineHeight: 1.65,
+            color: "var(--text)",
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            borderRadius: 6,
+            padding: "10px 12px",
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {text}
+        </div>
+      );
+    }
+    return (
+      <span style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+        {text === "" ? <span style={{ color: "var(--faint)" }}>(boş metin)</span> : text}
+      </span>
+    );
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Boş liste</span>;
+    }
+    const shown = value.slice(0, ARRAY_RENDER_CAP);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {shown.map((el, i) => (
+          <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+            <span
+              className="mono"
+              style={{
+                flexShrink: 0,
+                width: 34,
+                textAlign: "right",
+                fontSize: 11.5,
+                color: "var(--faint)",
+                paddingTop: 2,
+              }}
+            >
+              {i + 1}.
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              {typeof el === "object" && el !== null ? (
+                <div
+                  style={{
+                    borderLeft: "2px solid var(--border)",
+                    paddingLeft: 12,
+                    marginLeft: -2,
+                  }}
+                >
+                  <ValueView value={el} depth={depth + 1} />
+                </div>
+              ) : (
+                <ValueView value={el} depth={depth + 1} />
+              )}
+            </div>
+          </div>
+        ))}
+        {value.length > ARRAY_RENDER_CAP && (
+          <div style={{ fontSize: 11.5, color: "var(--faint)", paddingLeft: 44 }}>
+            … ve {value.length - ARRAY_RENDER_CAP} öğe daha (aşağıdaki ham veride tamamı var)
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) {
+      return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Alan yok</span>;
+    }
+    return (
+      <div>
+        {entries.map(([key, val]) => (
+          <div
+            key={key}
+            style={{
+              display: "flex",
+              gap: 14,
+              alignItems: "flex-start",
+              padding: "7px 0",
+              borderBottom: "1px solid var(--border)",
+            }}
+          >
+            <div style={{ flex: "0 0 190px", minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                {humanizeKey(key)}
+              </div>
+              <div
+                className="mono"
+                title={key}
+                style={{
+                  fontSize: 10.5,
+                  color: "var(--faint)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {key}
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0, paddingTop: 1 }}>
+              <ValueView value={val} depth={depth + 1} />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return <span style={{ fontSize: 12.5, color: "var(--text)" }}>{String(value)}</span>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Boş durum ekranı (proje yok / kayıt yok)                            */
 
 function ForgeEmptyState(props: {
   title: string;
@@ -299,6 +550,9 @@ function ForgeEmptyState(props: {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Ana panel                                                           */
+
 export default function ForgePanel(_props: IDockviewPanelProps) {
   const store = useStudio();
   const [table, setTable] = useState<string | null>(null);
@@ -317,23 +571,27 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const [hasUw, setHasUw] = useState<boolean | null>(null);
   const recordsSeqRef = useRef(0);
   const projSeqRef = useRef(0);
+  const rowRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const workspace = store.workspace;
   const sourceKey = store.mod ? `mod:${store.mod.folder}` : workspace ? `uw:${workspace}` : "none";
   const isUwSource = !store.mod && workspace !== null;
 
   const tablesWithRecords = useMemo<Array<[string, number]>>(() => {
+    let list: Array<[string, number]>;
     if (store.mod) {
-      return Object.entries(store.mod.tables)
+      list = Object.entries(store.mod.tables)
         .filter(([, t]) => t && t.records.length > 0)
         .map(([name, t]) => [name, t.records.length] as [string, number]);
-    }
-    if (projData) {
-      return Object.entries(projData)
+    } else if (projData) {
+      list = Object.entries(projData)
         .filter(([, rs]) => rs.length > 0)
         .map(([name, rs]) => [name, rs.length] as [string, number]);
+    } else {
+      return [];
     }
-    return [];
+    const order = new Map(sortTableNames(list.map(([n]) => n)).map((n, i) => [n, i]));
+    return list.sort((a, b) => (order.get(a[0]) ?? 999) - (order.get(b[0]) ?? 999));
   }, [store.mod, projData]);
 
   const defaultTable = useMemo<string | null>(() => {
@@ -505,10 +763,26 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   }, [rows, searchIndex, deferredSearch]);
 
   const visible = filtered.slice(0, ROW_CAP);
-  const plan = useMemo(() => computeColumns(rows), [rows]);
-  const colCount = valueColumnCount(plan);
-  const planExtra =
-    plan.kind === "array" || plan.kind === "object" ? plan.extra : 0;
+
+  // Seçim yoksa ilk görünür kaydı otomatik seç (detay hemen dolu gelsin).
+  useEffect(() => {
+    if (selectedId === null && visible.length > 0) {
+      setSelectedId(visible[0].id);
+    }
+  }, [selectedId, visible]);
+
+  // Seçili satırı görünür alana kaydır.
+  useEffect(() => {
+    if (!selectedId) return;
+    const el = rowRefs.current.get(selectedId);
+    if (el) {
+      try {
+        el.scrollIntoView({ block: "nearest" });
+      } catch {
+        /* yok say */
+      }
+    }
+  }, [selectedId]);
 
   const rowsById = useMemo(() => {
     const m = new Map<string, RecordRow>();
@@ -519,6 +793,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   }, [rows]);
 
   const selected = selectedId !== null ? (rowsById.get(selectedId) ?? null) : null;
+  const selectedSummary = selected ? summarizeRecord(selected) : null;
 
   const copySelected = async () => {
     if (!selected) return;
@@ -530,6 +805,34 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       store.pushConsole(
         `Panoya kopyalanamadı: ${id} — kimliği detay başlığından elle seçip kopyalayın.`,
       );
+    }
+  };
+
+  const moveSelection = (delta: number) => {
+    if (visible.length === 0) return;
+    const idx = visible.findIndex((r) => r.id === selectedId);
+    const nextIdx =
+      idx === -1
+        ? delta > 0
+          ? 0
+          : visible.length - 1
+        : Math.min(visible.length - 1, Math.max(0, idx + delta));
+    setSelectedId(visible[nextIdx].id);
+  };
+
+  const onListKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      moveSelection(1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      moveSelection(-1);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      if (visible.length > 0) setSelectedId(visible[0].id);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      if (visible.length > 0) setSelectedId(visible[visible.length - 1].id);
     }
   };
 
@@ -547,10 +850,13 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
 
   const styleTag = (
     <style>{`
-      .uw-forge-row:hover { background: var(--surface-hover); }
-      .uw-forge-row[data-selected="true"] { background: var(--list-selected); }
+      .uw-forge-table-item:hover { background: var(--surface-hover); }
+      .uw-forge-table-item[data-selected="true"] { background: var(--list-selected); }
+      .uw-forge-record-row:hover { background: var(--surface-hover); }
+      .uw-forge-record-row[data-selected="true"] { background: var(--list-selected); }
       .uw-forge-btn-secondary:hover { background: var(--btn-secondary-hover); }
       .uw-forge-btn-primary:hover { background: var(--accent-hover); }
+      .uw-forge-list:focus { outline: none; }
       @keyframes uw-forge-spin { to { transform: rotate(360deg); } }
       .uw-forge-spin { animation: uw-forge-spin 0.9s linear infinite; }
     `}</style>
@@ -569,8 +875,8 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       <div style={rootStyle}>
         {styleTag}
         <ForgeEmptyState
-          title="Tarayıcı modu"
-          message="Kayıt ızgarası masaüstü sürümünde çalışır — tarayıcı önizlemesinde kayıtlar yüklenemez."
+          title="Demirhane"
+          message="Kayıtlar masaüstü sürümünde çalışır — tarayıcı önizlemesinde kayıtlar yüklenemez."
           showRetry={false}
           {...emptyStateProps}
           showDecompile={false}
@@ -584,7 +890,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       <div style={rootStyle}>
         {styleTag}
         <ForgeEmptyState
-          title="Kayıt ızgarası"
+          title="Demirhane"
           message="Önce bir proje/mod klasörü açın. UW projesi (.uw) açarsanız kayıtlar doğrudan kaynaklardan okunur; .txt modunda Decompile et düğmesi decompile çıktısını hazırlar."
           showRetry={false}
           {...emptyStateProps}
@@ -627,7 +933,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       <div style={rootStyle}>
         {styleTag}
         <ForgeEmptyState
-          title="Kayıt ızgarası"
+          title="Demirhane"
           message={message}
           showRetry={isUwSource}
           {...emptyStateProps}
@@ -636,90 +942,244 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
     );
   }
 
+  const currentInfo = effectiveTable ? tableInfo(effectiveTable) : null;
+  const totalRecords = tablesWithRecords.reduce((sum, [, n]) => sum + n, 0);
+
   return (
     <div style={rootStyle}>
       {styleTag}
 
-      {/* Araç çubuğu */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          flexWrap: "wrap",
-          padding: "8px 12px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--chrome)",
-          flexShrink: 0,
-        }}
-      >
-        <select
-          value={effectiveTable ?? ""}
-          onChange={(e) => {
-            setTable(e.target.value);
-            setSelectedId(null);
-          }}
-          disabled={tablesWithRecords.length === 0}
-          style={{ ...inputStyle, minWidth: 170 }}
-          title="Tablo seç"
-        >
-          {tablesWithRecords.map(([name, n]) => (
-            <option key={name} value={name}>
-              {`${name} (${n})`}
-            </option>
-          ))}
-        </select>
-
-        <div style={{ position: "relative" }}>
-          <Search
-            size={13}
-            style={{
-              position: "absolute",
-              left: 8,
-              top: "50%",
-              transform: "translateY(-50%)",
-              color: "var(--faint)",
-              pointerEvents: "none",
-            }}
-          />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Kayıt ara (id veya değer)"
-            style={{ ...inputStyle, paddingLeft: 27, width: 210 }}
-          />
-        </div>
-
-        <span
+      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
+        {/* ── SOL: tablo listesi ─────────────────────────────── */}
+        <aside
+          aria-label="Tablolar"
           style={{
-            marginLeft: "auto",
-            fontSize: 11,
-            lineHeight: 1.45,
-            color: "var(--muted)",
-            border: "1px solid var(--border)",
-            background: "var(--surface)",
-            borderRadius: 999,
-            padding: "4px 10px",
-            maxWidth: 480,
+            flex: "0 1 252px",
+            minWidth: 196,
+            display: "flex",
+            flexDirection: "column",
+            borderRight: "1px solid var(--border)",
+            background: "var(--chrome)",
+            overflow: "hidden",
           }}
         >
-          {isUwSource
-            ? "Kaynak: UW projesi (.uw) — kayıtlar doğrudan .uw kaynaklarından okundu. Salt-okur v1."
-            : "Salt-okur v1 — düzenleme, skaler alanlar (X3c) ile gelecek; kayıtlar UW IR'ından beslenecek."}
-        </span>
-      </div>
+          <div style={{ padding: "10px 12px 8px", flexShrink: 0 }}>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                textTransform: "uppercase",
+                letterSpacing: "0.04em",
+                color: "var(--faint)",
+              }}
+            >
+              Tablolar
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
+              {tablesWithRecords.length} tablo · {totalRecords} kayıt
+            </div>
+            <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 2 }}>
+              {isUwSource ? "Kaynak: UW projesi (.uw)" : "Kaynak: decompile çıktısı"}
+            </div>
+          </div>
+          <div style={{ flex: 1, overflowY: "auto", minHeight: 0, paddingBottom: 8 }}>
+            {tablesWithRecords.map(([name, n]) => {
+              const info = tableInfo(name);
+              const isSel = name === effectiveTable;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  className="uw-forge-table-item"
+                  data-selected={isSel ? "true" : "false"}
+                  onClick={() => {
+                    setTable(name);
+                    setSelectedId(null);
+                  }}
+                  title={`${info.title} — ${name}`}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    background: "transparent",
+                    border: "none",
+                    borderBottom: "1px solid var(--border)",
+                    padding: "9px 12px",
+                    cursor: "pointer",
+                    color: "var(--text)",
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "flex",
+                      alignItems: "baseline",
+                      gap: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: "var(--text-strong)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {info.title}
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        marginLeft: "auto",
+                        flexShrink: 0,
+                        fontSize: 11,
+                        color: "var(--muted)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--border)",
+                        borderRadius: 999,
+                        padding: "0 7px",
+                        lineHeight: "17px",
+                      }}
+                    >
+                      {n}
+                    </span>
+                  </span>
+                  <span
+                    style={{
+                      display: "block",
+                      fontSize: 11.5,
+                      lineHeight: 1.45,
+                      color: "var(--muted)",
+                      marginTop: 2,
+                    }}
+                  >
+                    {info.desc}
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      display: "block",
+                      fontSize: 10.5,
+                      color: "var(--faint)",
+                      marginTop: 2,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
 
-      {/* Gövde */}
-      <>
-          <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
+        {/* ── ORTA: kayıt listesi ─────────────────────────────── */}
+        <section
+          aria-label="Kayıtlar"
+          style={{
+            flex: "0 1 316px",
+            minWidth: 220,
+            display: "flex",
+            flexDirection: "column",
+            borderRight: "1px solid var(--border)",
+            background: "var(--bg)",
+            overflow: "hidden",
+          }}
+        >
+          <div style={{ padding: "10px 12px 8px", flexShrink: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)" }}>
+              {currentInfo?.title ?? "Kayıtlar"}
+              {effectiveTable && (
+                <span
+                  className="mono"
+                  style={{ fontSize: 11, fontWeight: 400, color: "var(--faint)", marginLeft: 8 }}
+                >
+                  {effectiveTable}
+                </span>
+              )}
+            </div>
+            {currentInfo && (
+              <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2, lineHeight: 1.45 }}>
+                {currentInfo.desc}
+              </div>
+            )}
+            <div style={{ position: "relative", marginTop: 8 }}>
+              <Search
+                size={13}
+                style={{
+                  position: "absolute",
+                  left: 8,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--faint)",
+                  pointerEvents: "none",
+                }}
+              />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Kayıt ara — isim veya kimlik yazın"
+                aria-label="Kayıt ara"
+                style={{ ...inputStyle, paddingLeft: 27, paddingRight: search ? 28 : 8, width: "100%", boxSizing: "border-box" }}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Aramayı temizle"
+                  title="Aramayı temizle"
+                  style={{
+                    position: "absolute",
+                    right: 4,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: 20,
+                    height: 20,
+                    padding: 0,
+                    border: "none",
+                    borderRadius: 4,
+                    background: "transparent",
+                    color: "var(--muted)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>
+              {displayLoading
+                ? "Kayıtlar yükleniyor…"
+                : `${filtered.length} kayıt gösteriliyor`}
+              {filtered.length > ROW_CAP && !displayLoading && (
+                <span style={{ color: "var(--faint)" }}>
+                  {" "}· ilk {ROW_CAP} kayıt listeleniyor, bulmak için yukarıdan arayın
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="uw-forge-list"
+            tabIndex={0}
+            aria-label="Kayıt listesi — yukarı ve aşağı ok tuşlarıyla gezebilirsiniz"
+            title="Yukarı / aşağı ok tuşlarıyla kayıtlar arasında gezebilirsiniz"
+            onKeyDown={onListKeyDown}
+            style={{ flex: 1, overflowY: "auto", minHeight: 0, outline: "none" }}
+          >
             {displayLoading ? (
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
                   gap: 10,
-                  padding: 40,
+                  padding: "28px 16px",
                   color: "var(--muted)",
                   fontSize: 12.5,
                 }}
@@ -732,23 +1192,23 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  alignItems: "center",
+                  alignItems: "flex-start",
                   gap: 10,
-                  padding: 40,
-                  textAlign: "center",
+                  padding: "24px 16px",
                 }}
               >
-                <AlertTriangle size={28} style={{ color: "var(--error)" }} />
-                <div
-                  style={{
-                    color: "var(--muted)",
-                    fontSize: 12.5,
-                    maxWidth: 480,
-                    lineHeight: 1.6,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  {displayError}
+                <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                  <AlertTriangle size={20} style={{ color: "var(--error)", flexShrink: 0, marginTop: 1 }} />
+                  <div
+                    style={{
+                      color: "var(--muted)",
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    {displayError}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -759,282 +1219,289 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   Yeniden dene
                 </button>
               </div>
-            ) : (
-              <>
-                <table
-                  style={{
-                    width: "100%",
-                    borderCollapse: "collapse",
-                    fontFamily: '"Cascadia Code", Consolas, monospace',
-                    fontSize: 12,
-                  }}
-                >
-                  <thead>
-                    <tr>
-                      <th
-                        style={{
-                          position: "sticky",
-                          top: 0,
-                          zIndex: 1,
-                          background: "var(--chrome)",
-                          color: "var(--muted)",
-                          textAlign: "right",
-                          padding: "6px 10px",
-                          borderBottom: "1px solid var(--border-strong)",
-                          fontWeight: 600,
-                          whiteSpace: "nowrap",
-                          width: 52,
-                        }}
-                      >
-                        #
-                      </th>
-                      <th
-                        style={{
-                          position: "sticky",
-                          top: 0,
-                          zIndex: 1,
-                          background: "var(--chrome)",
-                          color: "var(--muted)",
-                          textAlign: "left",
-                          padding: "6px 10px",
-                          borderBottom: "1px solid var(--border-strong)",
-                          fontWeight: 600,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        id
-                      </th>
-                      {Array.from({ length: colCount }, (_, i) => (
-                        <th
-                          key={i}
-                          style={{
-                            position: "sticky",
-                            top: 0,
-                            zIndex: 1,
-                            background: "var(--chrome)",
-                            color: "var(--muted)",
-                            textAlign: "left",
-                            padding: "6px 10px",
-                            borderBottom: "1px solid var(--border-strong)",
-                            fontWeight: 600,
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {valueColumnLabel(plan, i)}
-                        </th>
-                      ))}
-                      {planExtra > 0 && (
-                        <th
-                          style={{
-                            position: "sticky",
-                            top: 0,
-                            zIndex: 1,
-                            background: "var(--chrome)",
-                            color: "var(--faint)",
-                            textAlign: "left",
-                            padding: "6px 10px",
-                            borderBottom: "1px solid var(--border-strong)",
-                            fontWeight: 400,
-                            fontSize: 11,
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {`+${planExtra} sütun daha`}
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((row, idx) => {
-                      const isSelected = row.id === selectedId;
-                      return (
-                        <tr
-                          key={`${row.id}-${idx}`}
-                          className="uw-forge-row"
-                          data-selected={isSelected ? "true" : "false"}
-                          onClick={() => setSelectedId(row.id)}
-                          style={{
-                            cursor: "pointer",
-                            borderBottom: "1px solid var(--border)",
-                          }}
-                        >
-                          <td
-                            style={{
-                              padding: "5px 10px",
-                              textAlign: "right",
-                              color: "var(--faint)",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {idx + 1}
-                          </td>
-                          <td
-                            title={row.id}
-                            style={{
-                              padding: "5px 10px",
-                              color: "var(--text-strong)",
-                              fontWeight: 500,
-                              maxWidth: 280,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {row.id}
-                          </td>
-                          {Array.from({ length: colCount }, (_, ci) => {
-                            const cell = cellAt(row, plan, ci);
-                            return (
-                              <td
-                                key={ci}
-                                title={cellTitle(cell)}
-                                style={{
-                                  padding: "5px 10px",
-                                  color: "var(--text)",
-                                  maxWidth: 220,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {cellText(cell)}
-                              </td>
-                            );
-                          })}
-                          {planExtra > 0 && <td style={{ padding: "5px 10px" }} />}
-                        </tr>
-                      );
-                    })}
-                    {visible.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={2 + colCount + (planExtra > 0 ? 1 : 0)}
-                          style={{
-                            padding: "32px 16px",
-                            textAlign: "center",
-                            color: "var(--muted)",
-                            fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif',
-                            fontSize: 12.5,
-                          }}
-                        >
-                          {search.trim()
-                            ? `“${search.trim()}” ile eşleşen kayıt yok.`
-                            : "Kayıt bulunamadı."}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    flexWrap: "wrap",
-                    padding: "8px 12px",
-                    color: "var(--muted)",
-                    fontSize: 11.5,
-                    borderTop: "1px solid var(--border)",
-                    background: "var(--chrome)",
-                  }}
-                >
-                  <span>
-                    {filtered.length} / {rows.length} kayıt
-                    {effectiveTable ? ` · ${effectiveTable}` : ""}
-                  </span>
-                  {filtered.length > ROW_CAP && (
-                    <span style={{ marginLeft: "auto", color: "var(--faint)" }}>
-                      {`… ve ${filtered.length - ROW_CAP} kayıt daha — aramayı daraltın`}
-                    </span>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Detay şeridi */}
-          {selected && (
-            <div
-              style={{
-                height: 180,
-                flexShrink: 0,
-                display: "flex",
-                flexDirection: "column",
-                borderTop: "1px solid var(--border-strong)",
-                background: "var(--surface)",
-              }}
-            >
+            ) : visible.length === 0 ? (
               <div
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "7px 12px",
+                  padding: "28px 16px",
+                  color: "var(--muted)",
+                  fontSize: 12.5,
+                  lineHeight: 1.6,
+                }}
+              >
+                {search.trim()
+                  ? `“${search.trim()}” ile eşleşen kayıt yok. Yazımı kontrol edip yeniden deneyin.`
+                  : "Bu tabloda kayıt bulunamadı."}
+              </div>
+            ) : (
+              visible.map((row) => {
+                const summary = summarizeRecord(row);
+                const isSel = row.id === selectedId;
+                const showIdLine = summary.headline !== row.id;
+                return (
+                  <button
+                    key={row.id}
+                    ref={(el) => {
+                      rowRefs.current.set(row.id, el);
+                    }}
+                    type="button"
+                    className="uw-forge-record-row"
+                    data-selected={isSel ? "true" : "false"}
+                    onClick={() => setSelectedId(row.id)}
+                    title={row.id}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      background: "transparent",
+                      border: "none",
+                      borderBottom: "1px solid var(--border)",
+                      padding: "8px 12px",
+                      cursor: "pointer",
+                      color: "var(--text)",
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: "block",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: "var(--text-strong)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {summary.headline}
+                    </span>
+                    {showIdLine && (
+                      <span
+                        className="mono"
+                        style={{
+                          display: "block",
+                          fontSize: 10.5,
+                          color: "var(--faint)",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          marginTop: 1,
+                        }}
+                      >
+                        {row.id}
+                      </span>
+                    )}
+                    {summary.detail && (
+                      <span
+                        style={{
+                          display: "block",
+                          fontSize: 11.5,
+                          color: "var(--muted)",
+                          marginTop: 2,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {summary.detail}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        {/* ── SAĞ: büyük detay alanı ──────────────────────────── */}
+        <main
+          aria-label="Kayıt detayı"
+          style={{
+            flex: "1 1 45%",
+            minWidth: 280,
+            display: "flex",
+            flexDirection: "column",
+            background: "var(--surface)",
+            overflow: "hidden",
+          }}
+        >
+          {selected ? (
+            <>
+              <div
+                style={{
+                  padding: "12px 16px 10px",
                   borderBottom: "1px solid var(--border)",
                   flexShrink: 0,
                 }}
               >
-                <span
-                  className="mono"
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      className="mono"
+                      title={selected.id}
+                      style={{
+                        fontSize: 17,
+                        fontWeight: 600,
+                        color: "var(--text-strong)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {selectedSummary && selectedSummary.headline !== selected.id
+                        ? selectedSummary.headline
+                        : selected.id}
+                    </div>
+                    {selectedSummary && selectedSummary.headline !== selected.id && (
+                      <div
+                        className="mono"
+                        title={selected.id}
+                        style={{
+                          fontSize: 12,
+                          color: "var(--muted)",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          marginTop: 2,
+                        }}
+                      >
+                        {selected.id}
+                      </div>
+                    )}
+                    <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
+                      {currentInfo ? `${currentInfo.title} · ` : ""}
+                      <span className="mono">{effectiveTable ?? ""}</span>
+                      {" · "}
+                      {describeValueKind(selected.value)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="uw-forge-btn-secondary"
+                    style={{ ...btnSecondary, flexShrink: 0 }}
+                    onClick={() => void copySelected()}
+                    title="Kaydın kimliğini (id) panoya kopyalar"
+                  >
+                    <Copy size={13} />
+                    Panoya kopyala
+                  </button>
+                </div>
+                <div
                   style={{
-                    fontSize: 15,
-                    fontWeight: 600,
-                    color: "var(--text-strong)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    maxWidth: 420,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 7,
+                    flexWrap: "wrap",
+                    marginTop: 9,
+                    fontSize: 11.5,
+                    lineHeight: 1.5,
+                    color: "var(--muted)",
                   }}
                 >
-                  {selected.id}
-                </span>
-                <span
-                  className="mono"
-                  style={{ fontSize: 11, color: "var(--muted)" }}
-                >
-                  {effectiveTable ?? ""}
-                </span>
-                <span style={{ marginLeft: "auto" }} />
-                <button
-                  type="button"
-                  className="uw-forge-btn-secondary"
-                  style={btnSecondary}
-                  onClick={() => void copySelected()}
-                  title="Kaydı değil, yalnızca id metnini panoya kopyalar"
-                >
-                  <Copy size={13} />
-                  Panoya kopyala
-                </button>
-                <button
-                  type="button"
-                  className="uw-forge-btn-secondary"
-                  style={{ ...btnSecondary, padding: "5px 8px" }}
-                  onClick={() => setSelectedId(null)}
-                  title="Kapat"
-                  aria-label="Detayı kapat"
-                >
-                  <X size={13} />
-                </button>
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      border: "1px solid var(--border)",
+                      background: "var(--bg)",
+                      borderRadius: 999,
+                      padding: "2px 9px",
+                      fontWeight: 600,
+                      color: "var(--text)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <Eye size={12} />
+                    Salt görüntüleme
+                  </span>
+                  <span>Bu sürümde kayıtlar görüntülenir; düzenleme bir sonraki adımda gelecek.</span>
+                </div>
               </div>
-              <pre
-                className="mono"
+
+              <div style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: "12px 16px 16px" }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    color: "var(--faint)",
+                    marginBottom: 6,
+                  }}
+                >
+                  Kayıt içeriği
+                </div>
+                <ValueView value={selected.value} depth={0} />
+
+                <details style={{ marginTop: 18 }}>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: "var(--muted)",
+                      padding: "6px 0",
+                    }}
+                  >
+                    Ham veriyi göster
+                    <span style={{ fontWeight: 400, color: "var(--faint)", marginLeft: 6 }}>
+                      (teknik görünüm)
+                    </span>
+                  </summary>
+                  <pre
+                    className="mono"
+                    style={{
+                      margin: "6px 0 0",
+                      padding: "10px 12px",
+                      fontSize: 12,
+                      lineHeight: 1.55,
+                      color: "var(--text)",
+                      background: "var(--bg)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 6,
+                      overflowX: "auto",
+                    }}
+                  >
+                    {prettyJson(selected.value)}
+                  </pre>
+                </details>
+              </div>
+            </>
+          ) : (
+            <div
+              style={{
+                flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 10,
+                padding: 32,
+                textAlign: "center",
+              }}
+            >
+              <Anvil size={40} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
+              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)" }}>
+                {displayLoading ? "Kayıtlar yükleniyor…" : "Bir kayıt seçin"}
+              </div>
+              <p
                 style={{
-                  flex: 1,
-                  overflow: "auto",
                   margin: 0,
-                  padding: "10px 12px",
-                  fontSize: 12,
-                  lineHeight: 1.55,
-                  color: "var(--text)",
-                  minHeight: 0,
+                  maxWidth: 420,
+                  fontSize: 12.5,
+                  lineHeight: 1.6,
+                  color: "var(--muted)",
                 }}
               >
-                {prettyJson(selected.value)}
-              </pre>
+                {displayLoading
+                  ? "Birazdan kayıtlar ortadaki listede görünecek; bir kayda tıklayınca içeriği burada büyük ve okunaklı açılacak."
+                  : displayError
+                    ? "Soldaki listede bir sorun çıktı. Ortadaki Yeniden dene düğmesiyle tekrar deneyebilirsiniz."
+                    : "Ortadaki listeden bir kayda tıklayın — içeriği burada büyük ve okunaklı açılacak. Yukarı / aşağı ok tuşlarıyla da gezebilirsiniz."}
+              </p>
             </div>
           )}
-      </>
+        </main>
+      </div>
     </div>
   );
 }

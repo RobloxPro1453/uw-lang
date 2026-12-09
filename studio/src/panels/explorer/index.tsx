@@ -1,17 +1,21 @@
 // Explorer: flat file tree for the workspace folder. Directories collapse,
 // files route to editor / photo / model3d panels by extension.
 
-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import {
   Box,
+  Check,
   ChevronDown,
   ChevronRight,
   File,
   FileCode2,
   FileJson2,
+  FilePlus2,
   Folder,
   FolderOpen,
+  FolderPlus,
   Image as ImageIcon,
+  RefreshCw,
   Search,
   X,
 } from "lucide-react";
@@ -37,9 +41,54 @@ const BACKEND_ENTRY_CAP = 4000;
 /** Render cap so a huge folder does not mount thousands of rows at once. */
 const RENDER_CAP = 1200;
 
+/** TitleBar's Dosya menu dispatches this after creating an entry; the
+ *  tree reloads so menu-created folders/files appear without a restart. */
+const EXPLORER_REFRESH_EVENT = "uw-explorer-refresh";
+
 function cleanRel(rel: string): string {
   return rel.replace(/\\/g, "/").replace(/\/+$/, "");
 }
+
+/** Single-segment name only: creations land directly under the open
+ *  folder root (mirrors the TitleBar create dialog's rule). */
+function validateCreateName(raw: string): { ok: true; name: string } | { ok: false; error: string } {
+  const name = raw.trim();
+  if (name === "") return { ok: false, error: "Bir ad yazın." };
+  if (name === "." || name === "..") return { ok: false, error: "“.” ve “..” ad olarak kullanılamaz." };
+  if (/[/\\:*?"<>|]/.test(name)) {
+    return { ok: false, error: "Ad; / \\ : * ? \" < > | karakterlerini içeremez." };
+  }
+  if (name.endsWith(".")) return { ok: false, error: "Ad nokta ile bitemez." };
+  return { ok: true, name };
+}
+
+/** Backend create-dir command is wired by another lane (api.createDir);
+ *  called defensively so this build stays green until that lands. */
+async function createDirApi(path: string): Promise<void> {
+  const fn = (api as unknown as { createDir?: (p: string) => Promise<void> }).createDir;
+  if (typeof fn !== "function") {
+    throw new Error("Klasör oluşturma bu sürümde henüz bağlı değil.");
+  }
+  await fn.call(api, path);
+}
+
+function normalizePath(p: string): string {
+  return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+const headerBtnStyle: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 5,
+  padding: "3px 8px",
+  border: "1px solid var(--border)",
+  borderRadius: 4,
+  background: "var(--btn-secondary)",
+  color: "var(--text)",
+  fontSize: 11.5,
+  cursor: "pointer",
+  flexShrink: 0,
+};
 
 function extOf(entry: FileEntry): string {
   // Prefer the name's own last extension (handles ".BRF", ".Tar.GZ") and
@@ -139,18 +188,19 @@ function Row({
 }
 
 export default function Explorer() {
-  const { workspace, openFolderDialog, openPanel, openEditor, openPhoto } = useStudio();
+  const { workspace, openFolderDialog, openPanel, openEditor, openPhoto, pushConsole } = useStudio();
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [showAllRows, setShowAllRows] = useState(false);
+  const [createKind, setCreateKind] = useState<"dir" | "file" | null>(null);
+  const [createName, setCreateName] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
-    setQuery("");
-    setCollapsedDirs(new Set());
-    setShowAllRows(false);
+  const load = useCallback(async () => {
     if (!workspace) {
       setEntries([]);
       setError(null);
@@ -163,24 +213,95 @@ export default function Explorer() {
       setLoading(false);
       return;
     }
-    let cancelled = false;
     setLoading(true);
     setError(null);
-    api
-      .listFiles(workspace)
-      .then((list) => {
-        if (!cancelled) setEntries(list);
-      })
-      .catch((e) => {
-        if (!cancelled) setError(String(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const list = await api.listFiles(workspace);
+      setEntries(list);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
   }, [workspace]);
+
+  useEffect(() => {
+    setQuery("");
+    setCollapsedDirs(new Set());
+    setShowAllRows(false);
+    setCreateKind(null);
+    setCreateName("");
+    setCreateError(null);
+    void load();
+  }, [workspace, load]);
+
+  // TitleBar Dosya menüsünden oluşturulan öğeler de ağaçta görünsün.
+  useEffect(() => {
+    const onRefresh = () => void load();
+    window.addEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
+  }, [load]);
+
+  const startCreate = (kind: "dir" | "file") => {
+    setCreateKind(kind);
+    setCreateName(kind === "file" ? "yeni.uw" : "");
+    setCreateError(null);
+  };
+
+  const cancelCreate = () => {
+    setCreateKind(null);
+    setCreateName("");
+    setCreateError(null);
+  };
+
+  const submitCreate = async () => {
+    if (creating || !createKind) return;
+    if (!workspace) {
+      setCreateError("Önce bir klasör açın.");
+      return;
+    }
+    if (!inTauri) {
+      setCreateError("Oluşturma masaüstü uygulamasında çalışır; tarayıcı önizlemesinde kullanılamaz.");
+      pushConsole("✖ Oluşturulamadı: tarayıcı önizlemesinde dosya oluşturulamaz.");
+      return;
+    }
+    const check = validateCreateName(createName);
+    if (!check.ok) {
+      setCreateError(check.error);
+      return;
+    }
+    const name = check.name;
+    const path = `${workspace.replace(/[\\/]+$/, "")}/${name}`;
+    // Never clobber: refuse when the already-listed tree has this path.
+    if (entries.some((e) => normalizePath(e.path) === normalizePath(path))) {
+      const msg = `“${name}” zaten var — başka bir ad deneyin.`;
+      setCreateError(msg);
+      pushConsole(`✖ Oluşturulamadı: ${msg}`);
+      return;
+    }
+    const kind = createKind;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      if (kind === "dir") {
+        await createDirApi(path);
+        pushConsole(`✔ Klasör oluşturuldu: ${name}`);
+      } else {
+        await api.writeTextFile(path, "");
+        pushConsole(`✔ Dosya oluşturuldu: ${name}`);
+      }
+      setCreateKind(null);
+      setCreateName("");
+      await load();
+      if (kind === "file") openEditor(path);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setCreateError(msg);
+      pushConsole(`✖ Oluşturulamadı: ${msg}`);
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const searching = query.trim().length > 0;
 
@@ -261,6 +382,160 @@ export default function Explorer() {
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      {/* create / refresh affordances */}
+      <div
+        style={{
+          padding: "0 12px 8px",
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          flexWrap: "wrap",
+        }}
+      >
+        <button
+          type="button"
+          title="Açık klasörün kökünde yeni klasör oluştur"
+          aria-label="Yeni klasör oluştur"
+          disabled={creating}
+          onClick={() => startCreate("dir")}
+          style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
+        >
+          <FolderPlus size={13} style={{ flexShrink: 0 }} />
+          Yeni klasör
+        </button>
+        <button
+          type="button"
+          title="Açık klasörün kökünde boş yeni dosya oluştur (varsayılan: yeni.uw)"
+          aria-label="Yeni dosya oluştur"
+          disabled={creating}
+          onClick={() => startCreate("file")}
+          style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
+        >
+          <FilePlus2 size={13} style={{ flexShrink: 0 }} />
+          Yeni dosya
+        </button>
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          title="Dosya listesini yenile"
+          aria-label="Dosya listesini yenile"
+          disabled={loading}
+          onClick={() => void load()}
+          style={{ ...headerBtnStyle, opacity: loading ? 0.55 : 1, cursor: loading ? "wait" : "pointer" }}
+        >
+          <RefreshCw size={13} style={{ flexShrink: 0 }} />
+          Yenile
+        </button>
+      </div>
+
+      {/* inline create row: Enter creates, Esc cancels */}
+      {createKind && (
+        <div style={{ padding: "0 12px 8px", flexShrink: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              height: 28,
+              padding: "0 6px 0 8px",
+              background: "var(--input-bg)",
+              border: "1px solid var(--input-border)",
+              borderRadius: 4,
+            }}
+          >
+            {createKind === "dir" ? (
+              <FolderPlus size={14} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
+            ) : (
+              <FilePlus2 size={14} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
+            )}
+            <input
+              autoFocus
+              value={createName}
+              aria-label={createKind === "dir" ? "Klasör adı" : "Dosya adı"}
+              placeholder={createKind === "dir" ? "Klasör adı" : "yeni.uw"}
+              disabled={creating}
+              onChange={(e) => {
+                setCreateName(e.target.value);
+                setCreateError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void submitCreate();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelCreate();
+                }
+              }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                background: "transparent",
+                border: "none",
+                outline: "none",
+                color: "var(--text)",
+                fontSize: 12.5,
+                userSelect: "text",
+              }}
+            />
+            <button
+              type="button"
+              aria-label="Oluştur"
+              title="Oluştur (Enter)"
+              disabled={creating || createName.trim() === ""}
+              onClick={() => void submitCreate()}
+              style={{
+                display: "grid",
+                placeItems: "center",
+                width: 22,
+                height: 22,
+                padding: 0,
+                border: "none",
+                borderRadius: 3,
+                background: "transparent",
+                color: "var(--accent)",
+                cursor: creating || createName.trim() === "" ? "not-allowed" : "pointer",
+                opacity: creating || createName.trim() === "" ? 0.45 : 1,
+                flexShrink: 0,
+              }}
+            >
+              <Check size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="Vazgeç"
+              title="Vazgeç (Esc)"
+              disabled={creating}
+              onClick={cancelCreate}
+              style={{
+                display: "grid",
+                placeItems: "center",
+                width: 22,
+                height: 22,
+                padding: 0,
+                border: "none",
+                borderRadius: 3,
+                background: "transparent",
+                color: "var(--muted)",
+                cursor: creating ? "wait" : "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          {createError && (
+            <div
+              role="alert"
+              style={{ marginTop: 5, fontSize: 11.5, lineHeight: 1.5, color: "var(--error)", wordBreak: "break-word" }}
+            >
+              {createError}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* filter */}
       <div style={{ padding: "0 12px 8px", flexShrink: 0 }}>
         <div
