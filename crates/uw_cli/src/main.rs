@@ -6,6 +6,7 @@ mod core_build;
 mod check;
 mod corpus;
 mod coverage;
+mod decompile;
 mod view;
 mod easy;
 mod effects;
@@ -74,6 +75,9 @@ const USAGE: &str = "usage:
       one per line: --json gives {\"label\",\"kind\",\"detail\"} (kind: name|word|field|keyword)
   uw easy [--atlas <atlas.json>] [--header <header_operations.py>] [--out <dir>]
       generate the easy vocabulary for every kit operation (writes kit-meta/easy)
+  uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]
+      read a compiled mod folder's .txt files (scripts.txt, troops.txt, ...) and write UW text
+      into <folder>/uw (one <table>.uw per table, rawops.json, REPORT.txt); no kit Python needed
   uw roundtrip [--atlas <atlas.json>] [--out <dir>] [--failures N] [--schemas <dir>] [--names]
       decompile every Native operation block to UW, compile it back and compare;
       prints the share that comes back identical, writes the text to target/uw-native;
@@ -136,6 +140,7 @@ fn main() -> ExitCode {
         Some("build") => cmd_build_any(&args[1..]),
         Some("graph") => cmd_graph(&args[1..]),
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
+        Some("decompile") => decompile::cmd(&args[1..]),
         Some("new") => new::cmd(&args[1..]),
         Some("build-project") => build_project::cmd(&args[1..]),
         Some("rename") if args.get(1).map(String::as_str) == Some("module") => rename_module(&args[2..]),

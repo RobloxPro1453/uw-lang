@@ -1,5 +1,14 @@
 # `.txt` → UW Yol Haritası (Decompile–Recompile)
 
+> **Durum (2026-12-09): X1–X4 prototipi çalışıyor.** `uw decompile [folder] [--out <dir>]` komutu
+> eklendi (`crates/uw_cli/src/decompile.rs`, motoru `crates/uw_decomp/src/txt/`): Native kopyasında
+> 9113 bloğun tamamı yapılandırılmış (eski sözdizimi, geri derlenebilir), 20 tabloda 8981 kayıt;
+> Light & Darkness kopyasında 685 script dahil tamamı yapılandırılmış, bilinmeyen kod yok, hata yok.
+> Çıktı: `<folder>/uw/` altında `<table>.uw` + `records/<table>.uw` + `rawops.json` (GUI-ready
+> döküm) + `REPORT.txt`. Kalan boşluklar: op tablolarının (scripts/menus/dialogs/...) kayıt
+> gövdelerindeki skaler alanlar (X3c devamı), ses/müzik etiket adlarının kısmi geri kazanımı,
+> X5 bayt eşitliği kapısı (decompile çıktısından proje kurup `.txt` karşılaştırma).
+>
 > Durum: canlı plan (2026-12-09, sahibi istedi). Biçim `docs/ROADMAP.md` ile aynıdır (amaç, giriş
 > koşulu, adımlar, sınav, kayıt uyumu, riskler, bitti ölçüsü, bilerek yapılmayan, iş tahmini);
 > durak harfi **X**'tir. Bu harita ROADMAP'in G durağının `.txt` girişli karşılığıdır; G5'teki bayt

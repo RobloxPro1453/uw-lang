@@ -12,3 +12,4 @@
 {"tur": 8, "bas": "2026-12-07T13:52:55+03:00", "son": "2026-12-09T22:25:55+03:00", "kota5s": 7.0, "yontem": ["tek-akis"], "cikti": {"kapanan": 0, "deney": 2, "hata": 0, "test": 0, "belge": 0, "commit": 1}, "sahibi_bekleme": 0, "tahmini": true, "not": "txt decompile-recompile arastirmasi: tag56 decode probu + native export build probu (33/34 txt bayt-ayni)"}
 {"analiz": "2026-12-09T22:26:00+03:00"}
 {"analiz": "2026-12-09T22:29:56+03:00"}
+{"tur": 9, "bas": "2026-12-09T22:25:55+03:00", "son": "2026-12-09T22:58:22+03:00", "kota5s": 30.0, "yontem": ["alt-ajan-serit"], "cikti": {"kapanan": 0, "deney": 3, "hata": 0, "test": 0, "belge": 0, "commit": 1}, "sahibi_bekleme": 0, "tahmini": true, "not": "uw decompile X1-X4: 10 alt ajan paralel, Native+LND canli test; kit_identity onceden kirmizi"}

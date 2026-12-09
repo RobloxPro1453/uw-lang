@@ -10,6 +10,7 @@ pub mod extract;
 pub mod project;
 pub mod records;
 pub mod roundtrip;
+pub mod txt;
 
 use serde_json::Value as Json;
 use uw_atlas::Atlas;

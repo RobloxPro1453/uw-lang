@@ -1,0 +1,913 @@
+//! `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]`: a compiled `.txt` mod folder -> UW text project.
+//! Reads the folder's `module_*.txt` files (no kit Python), writes `<folder>/uw/` with one
+//! `<table>.uw` per operation table, `records/<table>.uw` for schema tables, the GUI-ready
+//! `rawops.json` dump and `REPORT.txt`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_json::{Map as JsonMap, Value as Json};
+use uw_decomp::decompile::{Mode, decompile};
+use uw_decomp::records::print_with_blocks;
+use uw_decomp::roundtrip::first_difference;
+use uw_decomp::txt::{ParsedOps, TxtBlock, TxtMod};
+use uw_decomp::{RawArg, RawOp};
+
+/// Every `.txt` file a compiled Warband module folder is expected to ship (kit `process_*.py`
+/// outputs, plus `variables.txt` / `quick_strings.txt` read by [`TxtMod::load`]).
+const EXPECTED_FILES: &[&str] = &[
+    "variables.txt",
+    "quick_strings.txt",
+    "strings.txt",
+    "skills.txt",
+    "factions.txt",
+    "info_pages.txt",
+    "map_icons.txt",
+    "quests.txt",
+    "music.txt",
+    "skins.txt",
+    "postfx.txt",
+    "sounds.txt",
+    "troops.txt",
+    "parties.txt",
+    "party_templates.txt",
+    "scenes.txt",
+    "scene_props.txt",
+    "meshes.txt",
+    "particle_systems.txt",
+    "actions.txt",
+    "tableau_materials.txt",
+    "scripts.txt",
+    "menus.txt",
+    "conversation.txt",
+    "simple_triggers.txt",
+    "triggers.txt",
+    "mission_templates.txt",
+    "presentations.txt",
+];
+
+/// Ids as the kit writes them in table files vs as operands reference them: script headers are
+/// bare (`game_start` vs `script_game_start`), menu files say `menu_x` where operands say
+/// `mnu_x`, mission templates say `mst_x` where operands say `mt_x`. The decode lists must be
+/// in operand form; record printers use the parsers' own record ids (unaffected).
+fn operand_form(table: &str, ids: Vec<String>) -> Vec<String> {
+    match table {
+        "scripts" => ids
+            .into_iter()
+            .map(|id| {
+                if id.starts_with("script_") {
+                    id
+                } else {
+                    format!("script_{id}")
+                }
+            })
+            .collect(),
+        "menus" => ids
+            .into_iter()
+            .map(|id| match id.strip_prefix("menu_") {
+                Some(rest) => format!("mnu_{rest}"),
+                None => id,
+            })
+            .collect(),
+        "mission_templates" => ids
+            .into_iter()
+            .map(|id| match id.strip_prefix("mst_") {
+                Some(rest) => format!("mt_{rest}"),
+                None => id,
+            })
+            .collect(),
+        _ => ids,
+    }
+}
+
+/// Parsed `uw decompile` arguments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Args {
+    folder: PathBuf,
+    out: Option<PathBuf>,
+    atlas: Option<PathBuf>,
+}
+
+/// `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]`; the folder defaults to `.`.
+fn parse_args(args: &[String]) -> Result<Args, String> {
+    let mut folder: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut atlas: Option<PathBuf> = None;
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--out" => match it.next() {
+                Some(path) => out = Some(PathBuf::from(path)),
+                None => return Err("--out needs a directory".to_string()),
+            },
+            "--atlas" => match it.next() {
+                Some(path) => atlas = Some(PathBuf::from(path)),
+                None => return Err("--atlas needs a path".to_string()),
+            },
+            _ if arg.starts_with('-') => return Err(format!("unknown argument `{arg}`")),
+            _ if folder.is_some() => return Err(format!("unexpected argument `{arg}`")),
+            _ => folder = Some(PathBuf::from(arg)),
+        }
+    }
+    Ok(Args {
+        folder: folder.unwrap_or_else(|| PathBuf::from(".")),
+        out,
+        atlas,
+    })
+}
+
+/// Whether two paths name the same place: canonical when both exist, otherwise a lexical
+/// absolute-path comparison (`./mod`, `mod/` and `mod` are the same folder).
+fn same_path(a: &Path, b: &Path) -> bool {
+    if let (Ok(ca), Ok(cb)) = (a.canonicalize(), b.canonicalize()) {
+        return ca == cb;
+    }
+    normalized_absolute(a) == normalized_absolute(b)
+}
+
+/// `path` made absolute against the current folder and lexically normalised (`.` dropped,
+/// `..` folded without touching the disk).
+fn normalized_absolute(path: &Path) -> PathBuf {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(path)
+    };
+    let mut out = PathBuf::new();
+    for component in abs.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// How one block's text came out: structured (`if`/`for`/`=`) when that compiles back to the
+/// identical operations, raw-only when only the raw spelling does, failed when neither does
+/// (the raw text is still written, like `roundtrip::run`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Choice {
+    Structured,
+    Raw,
+    Failed,
+}
+
+/// One operation block as UW text: structured when `roundtrip::compile` brings it back
+/// identical to `ops`, raw otherwise (the same choice `roundtrip::block_text` makes, but on
+/// raw operations directly).
+fn choose_block_text(atlas: &uw_atlas::Atlas, ops: &[RawOp]) -> (String, Choice) {
+    let structured = decompile(atlas, ops, Mode::Structured);
+    match crate::roundtrip::compile(atlas, &structured) {
+        Ok(got) if first_difference(ops, &got).is_none() => (structured, Choice::Structured),
+        _ => {
+            let raw = decompile(atlas, ops, Mode::Raw);
+            match crate::roundtrip::compile(atlas, &raw) {
+                Ok(got) if first_difference(ops, &got).is_none() => (raw, Choice::Raw),
+                _ => (raw, Choice::Failed),
+            }
+        }
+    }
+}
+
+/// Per-table operation counts for `REPORT.txt` and the stdout summary.
+#[derive(Debug, Default)]
+struct TableStats {
+    blocks: usize,
+    ops: usize,
+    structured: usize,
+    raw: usize,
+    failed: usize,
+}
+
+/// True when `value` reads as a non-empty operation block: [`uw_decomp::parse_ops`] accepts it
+/// and every operation code is one the atlas knows (its flag bits ignored by
+/// [`uw_atlas::Atlas::op_for_code`]). The code check keeps plain number lists (flags, skill
+/// values) from being mistaken for blocks.
+fn is_op_block(atlas: &uw_atlas::Atlas, value: &Json) -> bool {
+    match uw_decomp::parse_ops(value) {
+        Some(ops) => !ops.is_empty() && ops.iter().all(|op| atlas.op_for_code(op.code).is_some()),
+        None => false,
+    }
+}
+
+/// Walks `value` at `path`, recording the path itself when it is an operation block and
+/// otherwise descending into list/tuple elements (`{"list": …}` wrappers are not counted, the
+/// same walk `records::print_with_blocks` expects).
+fn walk_value(
+    atlas: &uw_atlas::Atlas,
+    value: &Json,
+    path: &mut Vec<usize>,
+    out: &mut Vec<Vec<usize>>,
+) {
+    if is_op_block(atlas, value) {
+        out.push(path.clone());
+        return;
+    }
+    if let Some(items) = uw_decomp::items(value) {
+        for (index, item) in items.iter().enumerate() {
+            path.push(index);
+            walk_value(atlas, item, path, out);
+            path.pop();
+        }
+    }
+}
+
+/// Every operation-block path inside one record value, for
+/// [`print_with_blocks`](uw_decomp::records::print_with_blocks). A scalar record value is
+/// field 0, exactly as the record printer treats it.
+fn find_block_paths(atlas: &uw_atlas::Atlas, value: &Json) -> Vec<Vec<usize>> {
+    let mut out = Vec::new();
+    let mut path = Vec::new();
+    match uw_decomp::items(value) {
+        Some(items) => {
+            for (index, item) in items.iter().enumerate() {
+                path.push(index);
+                walk_value(atlas, item, &mut path, &mut out);
+                path.pop();
+            }
+        }
+        None => {
+            path.push(0);
+            walk_value(atlas, value, &mut path, &mut out);
+        }
+    }
+    out
+}
+
+/// Writes `text` to `path`, recording (not aborting on) a failure so the rest of the output
+/// and the report still happen.
+fn write_text(path: &Path, text: &str, errors: &mut Vec<String>) {
+    if let Err(e) = std::fs::write(path, text) {
+        errors.push(format!("{}: {e}", path.display()));
+    }
+}
+
+/// The `rawops.json` document: folder, variables, quick strings, per-table id lists, every
+/// operation block as `{code, name, args}` and every record as `{id, value}`.
+fn build_rawops(
+    atlas: &uw_atlas::Atlas,
+    m: &TxtMod,
+    blocks: &[TxtBlock],
+    parsed_tables: &BTreeSet<String>,
+    records: &BTreeMap<String, Vec<(String, Json)>>,
+) -> Json {
+    let mut grouped: BTreeMap<String, Vec<&TxtBlock>> = BTreeMap::new();
+    for table in parsed_tables {
+        grouped.entry(table.clone()).or_default();
+    }
+    for block in blocks {
+        grouped.entry(block.table.clone()).or_default().push(block);
+    }
+    let mut tables = JsonMap::new();
+    for (table, table_blocks) in grouped {
+        let mut block_arr = Vec::new();
+        for block in table_blocks {
+            let ops: Vec<Json> = block
+                .ops
+                .iter()
+                .map(|op| {
+                    let name = atlas
+                        .op_for_code(op.code)
+                        .map(|named| named.name.clone())
+                        .unwrap_or_else(|| format!("unknown_op_{}", op.code));
+                    let args: Vec<Json> = op
+                        .args
+                        .iter()
+                        .map(|arg| match arg {
+                            RawArg::Int(n) => Json::from(*n),
+                            RawArg::Str(s) => Json::String(s.clone()),
+                        })
+                        .collect();
+                    let mut obj = JsonMap::new();
+                    obj.insert("code".to_string(), Json::from(op.code));
+                    obj.insert("name".to_string(), Json::String(name));
+                    obj.insert("args".to_string(), Json::Array(args));
+                    Json::Object(obj)
+                })
+                .collect();
+            let mut obj = JsonMap::new();
+            obj.insert("id".to_string(), Json::String(block.id.clone()));
+            obj.insert("label".to_string(), Json::String(block.label.clone()));
+            obj.insert("ops".to_string(), Json::Array(ops));
+            block_arr.push(Json::Object(obj));
+        }
+        let mut table_obj = JsonMap::new();
+        table_obj.insert("blocks".to_string(), Json::Array(block_arr));
+        tables.insert(table, Json::Object(table_obj));
+    }
+    let mut ids = JsonMap::new();
+    for (table, table_ids) in &m.ids {
+        ids.insert(
+            table.clone(),
+            Json::Array(
+                table_ids
+                    .iter()
+                    .map(|id| Json::String(id.clone()))
+                    .collect(),
+            ),
+        );
+    }
+    let mut records_obj = JsonMap::new();
+    for (table, table_records) in records {
+        let arr: Vec<Json> = table_records
+            .iter()
+            .map(|(id, value)| {
+                let mut obj = JsonMap::new();
+                obj.insert("id".to_string(), Json::String(id.clone()));
+                obj.insert("value".to_string(), value.clone());
+                Json::Object(obj)
+            })
+            .collect();
+        records_obj.insert(table.clone(), Json::Array(arr));
+    }
+    let mut root = JsonMap::new();
+    root.insert(
+        "folder".to_string(),
+        Json::String(m.folder.display().to_string()),
+    );
+    root.insert(
+        "variables".to_string(),
+        Json::Array(
+            m.variables
+                .iter()
+                .map(|v| Json::String(v.clone()))
+                .collect(),
+        ),
+    );
+    root.insert(
+        "quick_strings".to_string(),
+        Json::Array(
+            m.quick_strings
+                .iter()
+                .map(|s| Json::String(s.clone()))
+                .collect(),
+        ),
+    );
+    root.insert("ids".to_string(), Json::Object(ids));
+    root.insert("tables".to_string(), Json::Object(tables));
+    root.insert("records".to_string(), Json::Object(records_obj));
+    Json::Object(root)
+}
+
+pub fn cmd(args: &[String]) -> ExitCode {
+    let opts = match parse_args(args) {
+        Ok(opts) => opts,
+        Err(message) => return crate::fail(&message),
+    };
+    let folder = opts.folder.clone();
+    if !folder.is_dir() {
+        return crate::fail(&format!(
+            "{}: not a folder (uw decompile reads a compiled mod folder's module_*.txt files)",
+            folder.display()
+        ));
+    }
+    let out = opts.out.clone().unwrap_or_else(|| folder.join("uw"));
+    if same_path(&out, &folder) {
+        return crate::fail(&format!(
+            "output folder {} is the mod folder itself; pick another --out (the default is <folder>/uw)",
+            out.display()
+        ));
+    }
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        return crate::fail(&format!("{}: {e}", out.display()));
+    }
+
+    // Decompile printing needs the kit's operation names, so a missing atlas is fatal here
+    // (the same lookup `roundtrip::cmd` uses).
+    let atlas_path = match crate::atlas_path(opts.atlas.clone()) {
+        Ok(path) => path,
+        Err(message) => {
+            return crate::fail(&format!(
+                "uw decompile needs the atlas to print operation names: {message}"
+            ));
+        }
+    };
+    let atlas = match uw_atlas::Atlas::from_path(&atlas_path) {
+        Ok(atlas) => atlas,
+        Err(e) => return crate::fail(&format!("{}: {e}", atlas_path.display())),
+    };
+
+    let mut errors: Vec<String> = Vec::new();
+    let mut m = match TxtMod::load(&folder) {
+        Ok(m) => m,
+        Err(e) => return crate::fail(&e),
+    };
+
+    // Read each present `.txt` file once; the texts serve both the id scans and the parsers.
+    let mut texts: BTreeMap<&str, String> = BTreeMap::new();
+    let mut missing: Vec<String> = Vec::new();
+    for name in EXPECTED_FILES {
+        match uw_decomp::txt::read_txt(&folder.join(name)) {
+            Ok(text) => {
+                texts.insert(name, text);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(name.to_string()),
+            Err(e) => errors.push(format!("{name}: {e}")),
+        }
+    }
+
+    // Id scans first: tagged operands in operation blocks resolve through these lists
+    // (`decode::TAG_TABLES` keys), so they must be in place before any block is parsed.
+    let id_scans: &[(&str, &str, fn(&str) -> Vec<String>)] = &[
+        (
+            "strings.txt",
+            "strings",
+            uw_decomp::txt::records_a::ids_strings,
+        ),
+        (
+            "skills.txt",
+            "skills",
+            uw_decomp::txt::records_a::ids_skills,
+        ),
+        (
+            "factions.txt",
+            "factions",
+            uw_decomp::txt::records_a::ids_factions,
+        ),
+        (
+            "info_pages.txt",
+            "info_pages",
+            uw_decomp::txt::records_a::ids_info_pages,
+        ),
+        (
+            "map_icons.txt",
+            "map_icons",
+            uw_decomp::txt::records_a::ids_map_icons,
+        ),
+        (
+            "quests.txt",
+            "quests",
+            uw_decomp::txt::records_a::ids_quests,
+        ),
+        ("music.txt", "music", uw_decomp::txt::records_a::ids_music),
+        ("skins.txt", "skins", uw_decomp::txt::records_a::ids_skins),
+        (
+            "postfx.txt",
+            "postfx_params",
+            uw_decomp::txt::records_a::ids_postfx_params,
+        ),
+        (
+            "sounds.txt",
+            "sounds",
+            uw_decomp::txt::records_a::ids_sounds,
+        ),
+        (
+            "troops.txt",
+            "troops",
+            uw_decomp::txt::records_b::ids_troops,
+        ),
+        // items live in item_kinds<N>.txt files (discovered below, not one fixed name)
+        (
+            "parties.txt",
+            "parties",
+            uw_decomp::txt::records_b::ids_parties,
+        ),
+        (
+            "party_templates.txt",
+            "party_templates",
+            uw_decomp::txt::records_b::ids_party_templates,
+        ),
+        (
+            "scenes.txt",
+            "scenes",
+            uw_decomp::txt::records_c::ids_scenes,
+        ),
+        (
+            "scene_props.txt",
+            "scene_props",
+            uw_decomp::txt::records_c::ids_scene_props,
+        ),
+        (
+            "meshes.txt",
+            "meshes",
+            uw_decomp::txt::records_c::ids_meshes,
+        ),
+        (
+            "particle_systems.txt",
+            "particle_systems",
+            uw_decomp::txt::records_c::ids_particle_systems,
+        ),
+        (
+            "actions.txt",
+            "animations",
+            uw_decomp::txt::records_c::ids_animations,
+        ),
+        (
+            "tableau_materials.txt",
+            "tableau_materials",
+            uw_decomp::txt::records_c::ids_tableau_materials,
+        ),
+        (
+            "scripts.txt",
+            "scripts",
+            uw_decomp::txt::scripts::script_ids,
+        ),
+        ("menus.txt", "menus", uw_decomp::txt::menus::menu_ids),
+        (
+            "mission_templates.txt",
+            "mission_templates",
+            uw_decomp::txt::triggers::mission_template_ids,
+        ),
+        (
+            "presentations.txt",
+            "presentations",
+            uw_decomp::txt::presentations::presentation_ids,
+        ),
+    ];
+    for &(file, table, scan) in id_scans {
+        if let Some(text) = texts.get(file) {
+            m.set_ids(table, operand_form(table, scan(text)));
+        }
+    }
+    // Items: item_kinds<N>.txt files in numeric order (each has its own header + count).
+    {
+        let mut item_files: Vec<(u64, PathBuf)> = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&folder) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if let Some(rest) = name
+                    .strip_prefix("item_kinds")
+                    .and_then(|r| r.strip_suffix(".txt"))
+                {
+                    if let Ok(n) = rest.parse::<u64>() {
+                        item_files.push((n, entry.path()));
+                    }
+                }
+            }
+        }
+        item_files.sort();
+        if !item_files.is_empty() {
+            let mut ids = Vec::new();
+            for (_, path) in &item_files {
+                match uw_decomp::txt::read_txt(path) {
+                    Ok(text) => ids.extend(uw_decomp::txt::records_b::ids_items(&text)),
+                    Err(e) => errors.push(format!("{}: {e}", path.display())),
+                }
+            }
+            m.set_ids("items", operand_form("items", ids));
+        }
+    }
+
+    // Operation tables.
+    let op_parsers: &[(&str, &str, fn(&str, &TxtMod) -> Result<ParsedOps, String>)] = &[
+        (
+            "scripts.txt",
+            "scripts",
+            uw_decomp::txt::scripts::parse_scripts,
+        ),
+        ("menus.txt", "menus", uw_decomp::txt::menus::parse_menus),
+        (
+            "conversation.txt",
+            "dialogs",
+            uw_decomp::txt::menus::parse_dialogs,
+        ),
+        (
+            "simple_triggers.txt",
+            "simple_triggers",
+            uw_decomp::txt::triggers::parse_simple_triggers,
+        ),
+        (
+            "triggers.txt",
+            "triggers",
+            uw_decomp::txt::triggers::parse_triggers,
+        ),
+        (
+            "mission_templates.txt",
+            "mission_templates",
+            uw_decomp::txt::triggers::parse_mission_templates,
+        ),
+        (
+            "presentations.txt",
+            "presentations",
+            uw_decomp::txt::presentations::parse_presentations,
+        ),
+    ];
+    let mut all_blocks: Vec<TxtBlock> = Vec::new();
+    let mut parsed_tables: BTreeSet<String> = BTreeSet::new();
+    let mut stats: BTreeMap<String, TableStats> = BTreeMap::new();
+    for &(file, table, parse) in op_parsers {
+        let Some(text) = texts.get(file) else {
+            continue;
+        };
+        match parse(text, &m) {
+            Ok(parsed) => {
+                // A parser that leaves its table unnamed adopts the file's table.
+                let effective = if parsed.table.is_empty() {
+                    table.to_string()
+                } else {
+                    parsed.table.clone()
+                };
+                parsed_tables.insert(effective.clone());
+                stats.entry(effective.clone()).or_default();
+                for mut block in parsed.blocks {
+                    if block.table.is_empty() {
+                        block.table = effective.clone();
+                    }
+                    all_blocks.push(block);
+                }
+            }
+            Err(e) => {
+                errors.push(format!("{file}: {e}"));
+                stats.entry(table.to_string()).or_default();
+            }
+        }
+    }
+
+    // Record tables (atlas-shaped JSON values).
+    let mut records: BTreeMap<String, Vec<(String, Json)>> = BTreeMap::new();
+    let record_groups: &[(
+        &str,
+        fn(&mut TxtMod) -> Result<BTreeMap<String, Vec<(String, Json)>>, String>,
+    )] = &[
+        ("records_a", uw_decomp::txt::records_a::parse_all),
+        ("records_b", uw_decomp::txt::records_b::parse_all),
+        ("records_c", uw_decomp::txt::records_c::parse_all),
+    ];
+    for &(name, parse_all) in record_groups {
+        match parse_all(&mut m) {
+            Ok(map) => {
+                for (table, table_records) in map {
+                    records.entry(table).or_default().extend(table_records);
+                }
+            }
+            Err(e) => errors.push(format!("{name}: {e}")),
+        }
+    }
+
+    // Record schemas (`kit-meta/records` of the folder or this folder, as in `roundtrip`).
+    let schemas = match crate::roundtrip::find_schemas_from(&folder) {
+        Some(dir) => match crate::roundtrip::load_schemas(&dir) {
+            Ok(schemas) => schemas,
+            Err(e) => {
+                errors.push(format!("record schemas {}: {e}", dir.display()));
+                Vec::new()
+            }
+        },
+        None => Vec::new(),
+    };
+
+    // Operation-block UW text, structured where it round-trips, raw otherwise.
+    let flag_mask =
+        atlas.op("neg").map_or(0, |op| op.code) | atlas.op("this_or_next").map_or(0, |op| op.code);
+    let mut unknown: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut placeholders: usize = 0;
+    let mut table_texts: BTreeMap<String, String> = BTreeMap::new();
+    for table in &parsed_tables {
+        table_texts.entry(table.clone()).or_default();
+        stats.entry(table.clone()).or_default();
+    }
+    for block in &all_blocks {
+        let (text, choice) = choose_block_text(&atlas, &block.ops);
+        let st = stats.entry(block.table.clone()).or_default();
+        st.blocks += 1;
+        st.ops += block.ops.len();
+        match choice {
+            Choice::Structured => st.structured += 1,
+            Choice::Raw => st.raw += 1,
+            Choice::Failed => st.failed += 1,
+        }
+        let out_text = table_texts.entry(block.table.clone()).or_default();
+        let _ = writeln!(out_text, "// {}", block.label);
+        if !text.trim().is_empty() {
+            out_text.push_str(text.trim_end());
+            out_text.push('\n');
+        }
+        out_text.push('\n');
+        for op in &block.ops {
+            let base = op.code & !flag_mask;
+            if atlas.op_for_code(base).is_none() {
+                *unknown.entry(base).or_insert(0) += 1;
+            }
+            for arg in &op.args {
+                if let RawArg::Str(s) = arg {
+                    if s.contains('#') {
+                        placeholders += 1;
+                    }
+                }
+            }
+        }
+    }
+    for (table, text) in &table_texts {
+        write_text(&out.join(format!("{table}.uw")), text, &mut errors);
+    }
+
+    // Record UW text for every table that has a schema; operation blocks inside a record
+    // print through the same structured-or-raw choice as the operation tables.
+    let mut record_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut records_texts: BTreeMap<String, String> = BTreeMap::new();
+    for (table, table_records) in &records {
+        record_counts.insert(table.clone(), table_records.len());
+        let Some(schema) = schemas.iter().find(|schema| schema.table == *table) else {
+            continue;
+        };
+        if table_records.is_empty() {
+            continue;
+        }
+        let mut parts: Vec<String> = Vec::new();
+        for (index, (id, value)) in table_records.iter().enumerate() {
+            let entry = uw_atlas::Entry {
+                index,
+                id: Some(id.clone()),
+                name: None,
+                dup: None,
+                line: None,
+                value: value.clone(),
+            };
+            let paths = find_block_paths(&atlas, value);
+            let text = print_with_blocks(&atlas, schema, &entry, &paths, &mut |block_json| {
+                match uw_decomp::parse_ops(block_json) {
+                    Some(ops) => choose_block_text(&atlas, &ops).0,
+                    None => String::new(),
+                }
+            });
+            parts.push(text);
+        }
+        records_texts.insert(table.clone(), parts.join("\n"));
+    }
+    if !records_texts.is_empty() {
+        let records_dir = out.join("records");
+        match std::fs::create_dir_all(&records_dir) {
+            Ok(()) => {
+                for (table, text) in &records_texts {
+                    write_text(&records_dir.join(format!("{table}.uw")), text, &mut errors);
+                }
+            }
+            Err(e) => errors.push(format!("{}: {e}", records_dir.display())),
+        }
+    }
+
+    // The GUI-ready dump.
+    let dump = build_rawops(&atlas, &m, &all_blocks, &parsed_tables, &records);
+    match serde_json::to_string_pretty(&dump) {
+        Ok(text) => write_text(&out.join("rawops.json"), &format!("{text}\n"), &mut errors),
+        Err(e) => errors.push(format!("rawops.json: {e}")),
+    }
+
+    // The report: what was read, how it printed, and everything that was missing or wrong.
+    let mut report = String::new();
+    let _ = writeln!(report, "uw decompile report");
+    let _ = writeln!(report, "folder: {}", folder.display());
+    let _ = writeln!(report, "out: {}", out.display());
+    let _ = writeln!(report, "atlas: {}", atlas_path.display());
+    let _ = writeln!(report, "\noperation tables:");
+    let mut total = TableStats::default();
+    for (table, st) in &stats {
+        total.blocks += st.blocks;
+        total.ops += st.ops;
+        total.structured += st.structured;
+        total.raw += st.raw;
+        total.failed += st.failed;
+        let _ = writeln!(
+            report,
+            "{table:<20} {:>6} blocks {:>7} ops structured {:>6} raw {:>6} failed {:>6}",
+            st.blocks, st.ops, st.structured, st.raw, st.failed
+        );
+    }
+    let _ = writeln!(
+        report,
+        "{:<20} {:>6} blocks {:>7} ops structured {:>6} raw {:>6} failed {:>6}",
+        "TOTAL", total.blocks, total.ops, total.structured, total.raw, total.failed
+    );
+    let _ = writeln!(report, "\nrecords:");
+    let mut total_records: usize = 0;
+    for (table, count) in &record_counts {
+        total_records += count;
+        let suffix = if schemas.iter().any(|schema| schema.table == *table) {
+            ""
+        } else {
+            " (no schema; rawops.json only)"
+        };
+        let _ = writeln!(report, "{table:<20} {:>6} records{suffix}", count);
+    }
+    let _ = writeln!(report, "{:<20} {:>6} records", "TOTAL", total_records);
+    let _ = writeln!(
+        report,
+        "\nunknown operation codes (neg/this_or_next flags cleared, top 20):"
+    );
+    if unknown.is_empty() {
+        let _ = writeln!(report, "  (none)");
+    } else {
+        let mut ranked: Vec<(u64, usize)> = unknown.iter().map(|(&code, &n)| (code, n)).collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        for (code, n) in ranked.iter().take(20) {
+            let _ = writeln!(report, "  {code} x{n}");
+        }
+    }
+    let _ = writeln!(
+        report,
+        "\nplaceholder operands containing '#': {placeholders}"
+    );
+    let _ = writeln!(report, "\nmissing files:");
+    if missing.is_empty() {
+        let _ = writeln!(report, "  (none)");
+    } else {
+        for file in &missing {
+            let _ = writeln!(report, "  {file}");
+        }
+    }
+    let _ = writeln!(report, "\nerrors:");
+    if errors.is_empty() {
+        let _ = writeln!(report, "  (none)");
+    } else {
+        for error in &errors {
+            let _ = writeln!(report, "  {error}");
+        }
+    }
+    write_text(&out.join("REPORT.txt"), &report, &mut errors);
+
+    // Short stdout summary, like `roundtrip`.
+    for (table, st) in &stats {
+        println!(
+            "{table:<20} {:>6} blocks, {:>7} ops, structured {:>6}, raw {:>6}, failed {:>6}",
+            st.blocks, st.ops, st.structured, st.raw, st.failed
+        );
+    }
+    let tables_with_records = record_counts.values().filter(|&&n| n > 0).count();
+    println!("records: {total_records} in {tables_with_records} tables");
+    println!("uw text: {}", out.display());
+    println!("rawops: {}", out.join("rawops.json").display());
+    println!("report: {}", out.join("REPORT.txt").display());
+
+    if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        eprintln!(
+            "{} error(s); see {}",
+            errors.len(),
+            out.join("REPORT.txt").display()
+        );
+        ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn parse_args_defaults() {
+        let args = parse_args(&[]).expect("no arguments parses");
+        assert_eq!(args.folder, PathBuf::from("."));
+        assert_eq!(args.out, None);
+        assert_eq!(args.atlas, None);
+    }
+
+    #[test]
+    fn parse_args_folder_only() {
+        let args = parse_args(&words(&["mymod"])).expect("a folder parses");
+        assert_eq!(args.folder, PathBuf::from("mymod"));
+        assert_eq!(args.out, None);
+        assert_eq!(args.atlas, None);
+    }
+
+    #[test]
+    fn parse_args_out_and_atlas() {
+        let args = parse_args(&words(&["--out", "x"])).expect("--out parses");
+        assert_eq!(args.folder, PathBuf::from("."));
+        assert_eq!(args.out, Some(PathBuf::from("x")));
+
+        let args = parse_args(&words(&["mymod", "--out", "x", "--atlas", "a.json"]))
+            .expect("folder with both flags parses");
+        assert_eq!(args.folder, PathBuf::from("mymod"));
+        assert_eq!(args.out, Some(PathBuf::from("x")));
+        assert_eq!(args.atlas, Some(PathBuf::from("a.json")));
+    }
+
+    #[test]
+    fn parse_args_rejects_unknown_and_missing_values() {
+        assert!(
+            parse_args(&words(&["--bogus"])).is_err(),
+            "an unknown flag is rejected"
+        );
+        assert!(
+            parse_args(&words(&["--out"])).is_err(),
+            "--out needs a directory"
+        );
+        assert!(
+            parse_args(&words(&["--atlas"])).is_err(),
+            "--atlas needs a path"
+        );
+        assert!(
+            parse_args(&words(&["one", "two"])).is_err(),
+            "a second folder is rejected"
+        );
+    }
+
+    #[test]
+    fn same_path_ignores_dot_and_trailing_slash() {
+        assert!(same_path(Path::new("."), Path::new(".")));
+        assert!(same_path(Path::new("./mod"), Path::new("mod")));
+        assert!(same_path(Path::new("mod/"), Path::new("mod")));
+        assert!(!same_path(Path::new("mod"), Path::new("mod/uw")));
+    }
+}

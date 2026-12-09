@@ -7,6 +7,14 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 ## 2026-12-09 · TXT yol haritası (X0–X9) yazıldı; decompile zemini ölçüldü
 Araştırma: derlenmiş `.txt` → UW yolu. `.py` kökenli zincir canlı: `uw roundtrip` 9113 blok %100, Native dökümü derlemesi 33/34 `.txt` bayt aynı; çekirdek `view` %10,8; `.txt` okuyucu yok — etiket<<56 + sıra=kimlik çözümü probda doğrulandı.
 Harita: `docs/bilgi/txt-yol-haritasi.md` (§1 dil değişimi analizi: arşiv = `.txt` + RawOp dökümü + lock, UW metni türev; X0 envanter → X8 çekirdek senkron). Sıradaki: sahibi onaylayınca X0.
+## 2026-12-09 · `uw decompile` çalışıyor: `.txt` → UW (X1–X4)
+10 alt ajan dosya bazında bölünerek paralel yazdı, tek birleştirme ve düzeltmeler ana oturumda.
+Native kopyası: 9113 blok %100 yapılandırılmış, 8981 kayıt; Light & Darkness (kaynaksız, 42 `.txt`):
+685 script dahil tamamı yapılandırılmış, bilinmeyen işlem kodu yok. Çıktı `<klasör>/uw/`:
+`<table>.uw` + `records/` + `rawops.json` (GUI-ready) + `REPORT.txt`.
+Kalan: X5 bayt eşitliği kapısı, op tablolarının kayıt gövdelerindeki skaler alanlar.
+`kit_identity` testi bu işten önce de kırmızıydı (temiz `main`'de doğrulandı; fixture mühürü Wave'den bayat).
+
 ## 2026-12-08 · Wave 1B ve 2B: borçlar kapandı, `uw rename` güvenli
 - 1B 11/11: olay/renk, `--debug`, `menu.camp#x`, atlas-kit kontrolü, atomik+kilitli `uw rename`, ayrıştırıcı kenarları, iç içe `when`, `uw_decomp` elle incelemesi (`9c57a26`, `fcd9d8c`, `4076b58`, `103cd1d`, `5eaa4b1`).
 - 2B: `uw_sim` senaryo/kenar testleri + sim_core 48 (LCG 200+224); toplam `cargo test --workspace` **1205 geçti, 0 hata** (kitsiz doğrulandı). CodeRabbit CLI yok, kapı elle incelemeyle karşılandı.
@@ -51,9 +59,4 @@ Yeni derleyici yalnız `on game.start`'ı tanıyordu; artık 49 kit kancasının
 Bulunan hata: `on game.start when …` / `on menu.X.enter when …` tutmayınca sonraki dinleyiciler sessizce atlanıyordu → her dinleyici kendi `try` bloğunda.
 Doğrulama: `cargo test --workspace` 886 geçti 0 hata (+7 `game_hooks.rs`); `examples/probes/hook_probe` kitle derlendi, `scripts.txt`'de `game_character_screen_requested` var. Oyun denemesi CHECKUP'ta (C tuşu).
 Sıradaki: oyun sonucu gelince C kancasıyla karakter yaratmasız başlangıç deneyi (A2.2); E10 kalanı `override script.game_X -> T`.
-
-## 2026-12-06 gece · alt ajan turu: B2.3, C3.3, C1.2k–C1.5, D1–D4 kısmi, A2.1 (Claude + 5 alt ajan)
-Metin listeleri ve nesne başına metin (B2.3), `class` text/list/pos alanları + büyüme E8 (C3.3), modül yolu adları + `[modules]` kilidi + `uw rename module` + `std/` (C1), `wait`/`start`/flow temeli (D1–D4 kısmi), A2.1 araştırması (yaratma bitti koşulu kitte/modlarda yok, 6 oyun deneyi).
-Doğrulama: `cargo test --workspace --no-fail-fast` 878 geçti; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları. CodeRabbit: 4 dal + birleşik inceleme; kalan ertelenenler CHECKUP'ta.
-Sıradaki: C3.2k (`f4fc119` eski tabanda, class.rs çakışması: yeniden yap), B2.3k/C3.3k, D1k–D4k + D5–D10, A2 oyun deneyleri.
 
