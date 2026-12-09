@@ -57,6 +57,7 @@
 | `docs/bilgi/ornek-modlar.md` | `ornek-modlar/` klasöründeki 6 mod ve lisansları |
 | `docs/bilgi/VIZYON_YOL_HARITASI_V2.md` | v1.0 dil bittikten sonraki uzun vadeli ürün ve ekosistem kurgusu (`TurboUW`, `UW Pack / Mod Merger`, `UW Suite`, `UW Sim`, `Worldgen`, `WSE2`) |
 | `docs/bilgi/UW_STUDIO_TEMEL.md` | **UW Studio temeli (2026-12-09):** egui→Tauri kararı ve gerekçesi (8 araştırma), yığın (Monaco/xyflow/dockview), klasör düzeni, panel↔faz haritası, ertelenenler | Tauri kabuğu değişince |
+| `docs/bilgi/MODCU_EKIBI_IHTIYACLARI.md` | **Modcu ekibinin Studio ihtiyaçları:** mevcut panellerin dürüst durumu, 13 yeni menü önerisi (Oyna/Çeviri/Atlas/Ekip/Varlıklar/Forge+/Yayın/Denge/Wiki/Save Guard/Harita/Sim/Sahne), dış araç karşılıkları, öncelik sırası | Yeni panel eklenince §3 işaretlenir |
 | `docs/bilgi/anlam/` | Native kavramlarının anlamı (oyuncu, harita, zaman, bölgeler, diyalog, menü, asker, şehir) |
 | `docs/bilgi/altyapi/` | **Maden dalga 1 özeti:** 17 modun elle kurduğu altyapı, `OZET.md` (ham taramalar arşivde) |
 | `docs/bilgi/maden/` | **Maden dalga 2:** 12 konuda 17 mod karşılaştırması; her dosyanın sonunda "For UW" |
