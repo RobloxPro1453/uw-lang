@@ -22,7 +22,12 @@ export type PanelKind =
   | "problems"
   | "forge"
   | "photo"
-  | "model3d";
+  | "model3d"
+  | "play"
+  | "translate"
+  | "atlas"
+  | "team"
+  | "assets";
 
 export interface OpenPanelOpts {
   id?: string;

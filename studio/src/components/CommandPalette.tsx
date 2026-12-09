@@ -5,16 +5,20 @@ import { useEffect, useRef } from "react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "cmdk";
 import {
   Anvil,
+  BookOpen,
   Box,
   Bug,
   FolderOpen,
   Hammer,
   Image as ImageIcon,
+  Languages,
   Layers,
   Play,
+  Shapes,
   Sparkles,
   Sun,
   Terminal,
+  Users,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -103,6 +107,11 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               <CmdItem value="Forge (kayıt ızgarası) aç" icon={Anvil} label="Forge (kayıt ızgarası) aç" onSelect={run(() => openPanel("forge", { title: "Forge" }))} />
               <CmdItem value="Fotoğraf tezgâhı aç" icon={ImageIcon} label="Fotoğraf tezgâhı aç" onSelect={run(() => openPanel("photo", { title: "Fotoğraf" }))} />
               <CmdItem value="3B model paneli aç" icon={Box} label="3B model paneli aç" onSelect={run(() => openPanel("model3d", { title: "3B Model" }))} />
+              <CmdItem value="Oyna paneli aç" icon={Play} label="Oyna paneli aç" hint="oyun + log" onSelect={run(() => openPanel("play", { title: "Oyna" }))} />
+              <CmdItem value="Çeviri paneli aç" icon={Languages} label="Çeviri paneli aç" onSelect={run(() => openPanel("translate", { title: "Çeviri" }))} />
+              <CmdItem value="Atlas paneli aç" icon={BookOpen} label="Atlas paneli aç" hint="sözlük" onSelect={run(() => openPanel("atlas", { title: "Atlas" }))} />
+              <CmdItem value="Ekip paneli aç" icon={Users} label="Ekip paneli aç" onSelect={run(() => openPanel("team", { title: "Ekip" }))} />
+              <CmdItem value="Varlıklar paneli aç" icon={Shapes} label="Varlıklar paneli aç" onSelect={run(() => openPanel("assets", { title: "Varlıklar" }))} />
               <CmdItem value="Sorunlar paneli" icon={Bug} label="Sorunlar paneli" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
               <CmdItem value="Konsol paneli" icon={Terminal} label="Konsol paneli" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
               <CmdItem value="Hoş geldin paneli" icon={Sparkles} label="Hoş geldin paneli" onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))} />

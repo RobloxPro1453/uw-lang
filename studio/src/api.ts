@@ -165,6 +165,10 @@ export const api = {
   runCapture(args: string[], cwd?: string): Promise<CaptureResult> {
     return invoke("run_capture", { args, cwd: cwd ?? null });
   },
+  /** `uw words --json` from a directory that has the atlas (Atlas panel). */
+  atlasWords(): Promise<string> {
+    return invoke("atlas_words_json");
+  },
   /** Run an arbitrary program (git) and capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
     return invoke("run_capture_prog", { program, args, cwd: cwd ?? null });

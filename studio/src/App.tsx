@@ -20,6 +20,11 @@ import ProblemsPanel from "./panels/Problems";
 import ForgePanel from "./panels/Forge";
 import PhotoPanel from "./panels/Photo";
 import Model3dPanel from "./panels/Model3d";
+import PlayPanel from "./panels/Play";
+import TranslatePanel from "./panels/Translate";
+import AtlasPanel from "./panels/Atlas";
+import TeamPanel from "./panels/Team";
+import AssetsPanel from "./panels/Assets";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function wrapped(label: string, Panel: ComponentType<any>) {
@@ -43,6 +48,11 @@ const components = {
   forge: wrapped("Forge", ForgePanel),
   photo: wrapped("Fotoğraf", PhotoPanel),
   model3d: wrapped("3B Model", Model3dPanel),
+  play: wrapped("Oyna", PlayPanel),
+  translate: wrapped("Çeviri", TranslatePanel),
+  atlas: wrapped("Atlas", AtlasPanel),
+  team: wrapped("Ekip", TeamPanel),
+  assets: wrapped("Varlıklar", AssetsPanel),
 };
 
 const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;

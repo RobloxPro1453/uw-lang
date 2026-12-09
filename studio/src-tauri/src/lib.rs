@@ -791,6 +791,55 @@ async fn run_capture_prog(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/// `uw words --json` run from a directory that actually has the atlas
+/// (`target/uw-staging/atlas.json` in it or a parent). The workspace folder
+/// usually has none, so we search upward from the uw binary location first.
+#[tauri::command]
+async fn atlas_words_json() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let exe = locate_uw_inner()?;
+        let mut roots: Vec<PathBuf> = Vec::new();
+        if let Ok(current) = std::env::current_exe() {
+            // exe in <repo>/target/<profile>/uw.exe -> repo root is two up.
+            if let Some(target_dir) = current.parent() {
+                if let Some(profile) = target_dir.parent() {
+                    if let Some(repo) = profile.parent() {
+                        roots.push(repo.to_path_buf());
+                    }
+                    roots.push(profile.to_path_buf());
+                }
+                roots.push(target_dir.to_path_buf());
+            }
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            roots.push(cwd);
+        }
+        let cwd = roots
+            .iter()
+            .find(|r| r.join("target").join("uw-staging").join("atlas.json").is_file())
+            .cloned()
+            .unwrap_or_else(|| roots.first().cloned().unwrap_or_else(|| PathBuf::from(".")));
+        let mut cmd = Command::new(&exe);
+        cmd.args(["words", "--json"])
+            .current_dir(&cwd)
+            .stdin(Stdio::null());
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("uw words çalıştırılamadı: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "uw words --json çıkış {}: {}",
+                out.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 // ---------------------------------------------------------------------------
 // App entry point
 // ---------------------------------------------------------------------------
@@ -820,7 +869,8 @@ pub fn run() {
             launch_exe,
             read_log_tail,
             run_capture,
-            run_capture_prog
+            run_capture_prog,
+            atlas_words_json
         ])
         .run(tauri::generate_context!())
         .expect("error while running UW Studio");

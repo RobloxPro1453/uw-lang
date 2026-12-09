@@ -5,12 +5,17 @@
 import { useEffect, useState } from "react";
 import {
   Anvil,
+  BookOpen,
   Box,
   Bug,
   FolderTree,
   Image as ImageIcon,
+  Languages,
   Layers,
+  Play,
+  Shapes,
   Terminal,
+  Users,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -138,7 +143,22 @@ export default function ActivityBar({
     };
   }, [dock]);
 
-  const open = (kind: "flow" | "decompile" | "forge" | "photo" | "model3d" | "problems" | "console", title: string) => {
+  const open = (
+    kind:
+      | "flow"
+      | "decompile"
+      | "forge"
+      | "photo"
+      | "model3d"
+      | "problems"
+      | "console"
+      | "play"
+      | "translate"
+      | "atlas"
+      | "team"
+      | "assets",
+    title: string,
+  ) => {
     setDockActive(kind);
     openPanel(kind, { title });
   };
@@ -197,6 +217,36 @@ export default function ActivityBar({
         icon={Box}
         active={dockActive === "model3d"}
         onClick={() => open("model3d", "3B Model")}
+      />
+      <ActivityButton
+        title="Oyna — oyunu başlat + log"
+        icon={Play}
+        active={dockActive === "play"}
+        onClick={() => open("play", "Oyna")}
+      />
+      <ActivityButton
+        title="Çeviri — strings tablosu"
+        icon={Languages}
+        active={dockActive === "translate"}
+        onClick={() => open("translate", "Çeviri")}
+      />
+      <ActivityButton
+        title="Atlas — sözlük"
+        icon={BookOpen}
+        active={dockActive === "atlas"}
+        onClick={() => open("atlas", "Atlas")}
+      />
+      <ActivityButton
+        title="Ekip — değişiklikler + notlar"
+        icon={Users}
+        active={dockActive === "team"}
+        onClick={() => open("team", "Ekip")}
+      />
+      <ActivityButton
+        title="Varlıklar — BRF/doku/ses"
+        icon={Shapes}
+        active={dockActive === "assets"}
+        onClick={() => open("assets", "Varlıklar")}
       />
 
       <div style={{ flex: 1 }} />
