@@ -2,6 +2,19 @@
 
 `docs/PROGRESS.md`'den taşındı; en üstte en yeni.
 
+## 2026-12-06 · C3.3 kısmi: class içinde `pos` alanı (Claude, otonom tek çevrim)
+`class Spot max 4 { home: pos }`: 4 sütun, kurucu/atama/okuma/eksen, `none` korumalı; metin alanı B2.3'ü bekliyor (hata söylüyor).
+Doğrulama: `cargo test --workspace` yeşil; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları (DEVIR). Golden `class_pos`.
+Sıradaki: CodeRabbit borcu sonucu, C3.3 liste alanı, B2.3 kalıcı metin (sonra metin alanı), C1.2k, D.
+
+## 2026-12-05 akşam · /goal turu: fonksiyonlar, `when`, `class`, `lib/`, bölme (Claude, 4 oturum)
+Dil: B3.3–B3.5 (türlü/varsayılan/adlı argüman, `-> bool`, `inline fn`), B2.4 liste parametresi, B1.3 `true`=1000, C2.1 `when` blokları,
+C2.4 `every frame`, B3.2 `while` uyarısı, C1 `lib/` + `uw fix imports` + döngüsel import hatası, C3.1–C3.2 `class` (`lower/class.rs`).
+Derleyici: B0.1/B0.2 altın ağ (52 vaka) + kit özdeşliği, B0.3 `lower/mod.rs` 5600 → 1403 satır (16 dosya, çıktı aynı). Bulunan: `true`(1) ile
+koşul değeri (1000) uyuşmuyordu; `call.script(sayı)` kiti çökertiyordu. Doğrulama: çalışma alanı 816 test geçti 0 hata; CodeRabbit 3 tur (kalan küçükler CHECKUP).
+Sıradaki: C3.3 (`text/pos` alanlar), C1.2 (`import … as`), B2.1 metin değerleri, D (`wait`).
+
+
 ## 2026-12-05 · A1.3 `uw log` + A1.4 `log_probe` (Claude)
 `uw log` oyunun `rgl_log.txt` betik hatalarını `.uw` dosya:satırına çevirir (A1.2 biçimi); derleme her `fn` betiğinin işlem başına UW satırını `sourcemap.json`'a yazar. Biçim mod korpusundan (`At script: X. SCRIPT ERROR ON OPCODE N: …; LINE NO: M:`), `LINE NO` 0/1 tabanı belirsiz → opcode ile seçilir (KNOWLEDGE). `examples/log_probe` bilerek hatalı; CHECKUP'ta sahibine tek adım.
 Bulunan: `call.script(<sayı>)` kiti çökertiyor (CHECKUP); alanı olmayan projenin 2. derlemesi `slots.lock` yok diye reddediliyordu (düzeltildi).
@@ -11,6 +24,12 @@ Doğrulama: çalışma alanı 758 test geçti, 0 hata; CodeRabbit 1 major + 3 mi
 `while … max N`, `break`/`continue`, `% & | ^ << >>`, `count/any/all/sum/min/max`, `return (a, b)` / `let (a, b)` / `t.0` master'da. Birleştirme 2 anlam hatası çıkardı (aggregate yeni `for_head` imzası; `while` içindeki demet dönüşü görünmüyordu), testle düzeltildi.
 CodeRabbit (birleşik, `af88dda..`): 1 critical (yanlış alarm, derleniyor) + 10 major; gerçek olanlar düzeltildi (`sum - 1` çıkarma kalır; iç demet dış demeti ezmez/ödünç almaz), kalanlar CHECKUP'ta. Doğrulama: çalışma alanı 751 test geçti 0 hata; kılavuz örneği derleniyor.
 Sahibi: tek fren 5 saatlik limit (`cv guard` haftalık freni durdurmaz). Sıradaki: A1.3/A1.4 `uw log`, S3 meclisi, B'nin kalanları.
+
+## 2026-12-05 · A1.3 `uw log` + A1.4 `log_probe` (Claude)
+`uw log` oyunun `rgl_log.txt` betik hatalarını `.uw` dosya:satırına çevirir (A1.2 biçimi); derleme her `fn` betiğinin işlem başına UW satırını `sourcemap.json`'a yazar. Biçim mod korpusundan (`At script: X. SCRIPT ERROR ON OPCODE N: …; LINE NO: M:`), `LINE NO` 0/1 tabanı belirsiz → opcode ile seçilir (KNOWLEDGE). `examples/log_probe` bilerek hatalı; CHECKUP'ta sahibine tek adım.
+Bulunan: `call.script(<sayı>)` kiti çökertiyor (CHECKUP); alanı olmayan projenin 2. derlemesi `slots.lock` yok diye reddediliyordu (düzeltildi).
+Doğrulama: çalışma alanı 758 test geçti, 0 hata; CodeRabbit 1 major + 3 minor, hepsi düzeltildi (`At script:` kaydı hatadan sonra gelir). Sıradaki: sahibinin gerçek `rgl_log.txt`'i → fixture; sonra S3 meclisi / B kalanları.
+
 ## 2026-12-05 · A1.1 `--debug` + A1.2 hata biçimi (Claude)
 A1.2: çekirdek hataları `dosya:satır:sütun`, kaynak satırı, `^^^` ve ayrı `help:` önerileriyle (`core_build::Problem`, `uw_diag`); `uw check --json` gerçek sütun verir. A1.1: `uw build --debug` her `when`'i `and`/`or` parçalarına ayırıp oyunda `yes`/`NO` (+ sol değer) basar; olaylar 2 sn kısıtlı, yan etkili `fn` parçalanmaz.
 CodeRabbit: A1.2'de 1 major (hata başına dosya kopyası → `Arc<str>`) + 1 minor (çok satırlı bitiş sütunu) düzeltildi. Doğrulama: çalışma alanı 696 test geçti 0 hata; company kopyası `--debug` ile kitten 32 dosya çıktı (130 hata ayıklama satırı).

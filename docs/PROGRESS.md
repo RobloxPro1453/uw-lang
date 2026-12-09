@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-09 · TXT yol haritası (X0–X9) yazıldı; decompile zemini ölçüldü
+Araştırma: derlenmiş `.txt` → UW yolu. `.py` kökenli zincir canlı: `uw roundtrip` 9113 blok %100, Native dökümü derlemesi 33/34 `.txt` bayt aynı; çekirdek `view` %10,8; `.txt` okuyucu yok — etiket<<56 + sıra=kimlik çözümü probda doğrulandı.
+Harita: `docs/bilgi/txt-yol-haritasi.md` (§1 dil değişimi analizi: arşiv = `.txt` + RawOp dökümü + lock, UW metni türev; X0 envanter → X8 çekirdek senkron). Sıradaki: sahibi onaylayınca X0.
 ## 2026-12-08 · Wave 1B ve 2B: borçlar kapandı, `uw rename` güvenli
 - 1B 11/11: olay/renk, `--debug`, `menu.camp#x`, atlas-kit kontrolü, atomik+kilitli `uw rename`, ayrıştırıcı kenarları, iç içe `when`, `uw_decomp` elle incelemesi (`9c57a26`, `fcd9d8c`, `4076b58`, `103cd1d`, `5eaa4b1`).
 - 2B: `uw_sim` senaryo/kenar testleri + sim_core 48 (LCG 200+224); toplam `cargo test --workspace` **1205 geçti, 0 hata** (kitsiz doğrulandı). CodeRabbit CLI yok, kapı elle incelemeyle karşılandı.
@@ -54,14 +57,3 @@ Metin listeleri ve nesne başına metin (B2.3), `class` text/list/pos alanları 
 Doğrulama: `cargo test --workspace --no-fail-fast` 878 geçti; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları. CodeRabbit: 4 dal + birleşik inceleme; kalan ertelenenler CHECKUP'ta.
 Sıradaki: C3.2k (`f4fc119` eski tabanda, class.rs çakışması: yeniden yap), B2.3k/C3.3k, D1k–D4k + D5–D10, A2 oyun deneyleri.
 
-## 2026-12-06 · C3.3 kısmi: class içinde `pos` alanı (Claude, otonom tek çevrim)
-`class Spot max 4 { home: pos }`: 4 sütun, kurucu/atama/okuma/eksen, `none` korumalı; metin alanı B2.3'ü bekliyor (hata söylüyor).
-Doğrulama: `cargo test --workspace` yeşil; tek kırmızı `kit_identity` = sahibinin commit'siz alex/steve dosyaları (DEVIR). Golden `class_pos`.
-Sıradaki: CodeRabbit borcu sonucu, C3.3 liste alanı, B2.3 kalıcı metin (sonra metin alanı), C1.2k, D.
-
-## 2026-12-05 akşam · /goal turu: fonksiyonlar, `when`, `class`, `lib/`, bölme (Claude, 4 oturum)
-Dil: B3.3–B3.5 (türlü/varsayılan/adlı argüman, `-> bool`, `inline fn`), B2.4 liste parametresi, B1.3 `true`=1000, C2.1 `when` blokları,
-C2.4 `every frame`, B3.2 `while` uyarısı, C1 `lib/` + `uw fix imports` + döngüsel import hatası, C3.1–C3.2 `class` (`lower/class.rs`).
-Derleyici: B0.1/B0.2 altın ağ (52 vaka) + kit özdeşliği, B0.3 `lower/mod.rs` 5600 → 1403 satır (16 dosya, çıktı aynı). Bulunan: `true`(1) ile
-koşul değeri (1000) uyuşmuyordu; `call.script(sayı)` kiti çökertiyordu. Doğrulama: çalışma alanı 816 test geçti 0 hata; CodeRabbit 3 tur (kalan küçükler CHECKUP).
-Sıradaki: C3.3 (`text/pos` alanlar), C1.2 (`import … as`), B2.1 metin değerleri, D (`wait`).

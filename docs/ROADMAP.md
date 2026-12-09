@@ -777,6 +777,7 @@ E14'te silme `grep = 0` şartına bağlıydı ve kalan kullanıcı decomp/`round
 - Klasör düzeni konu başına, okunur ad kimlikten ayrı (`town_6` → `praven` yalnız ad ipucu; kimlik değişmez, `slots.lock` U13): `native/menus/…`, `native/scripts/<küme>/…`, `native/dialogs/<durum>.uw`, `native/troops.uw`… Bağ denetimi (silinen dosyaya bağlılar) `uw graph`/`impact.rs` kapsama bağlı.
 - Karışık kip (eski G4): bir dosya dökülmüş, kalanı "Native + fark" — iki kipte de aynı `override`/`new` sözdizimi (M3 K1); dökülmüş kayıt Native kaydının yerine geçer, parmak izi `native.lock` dökülmeyen kayıtlar için sürer (K7).
 - Derleme eşitliği ölçüsü bayt değil **kayıt/işlem anlamı**, mümkünse bayt: dökülmüş projeden derlenen `module_*.txt` ↔ Native'in `.txt`'i; kıyas `kit-meta/native.baseline.json` + 32/32 (E2/2 §2.14-4).
+- **`.txt` girişli çevirim (kaynaksız modlar), X durağı:** aynı G5 ölçüsüyle derlenmiş `.txt`'ten UW'ye çevirme haritası `docs/bilgi/txt-yol-haritasi.md`'dedir (X0 envanter → X8 çekirdek çıktıya senkron geçiş). G'nin `.py`/atlas girişinin tamamlayıcısıdır; aynı `RawOp`/kayıt ara ürününe iner.
 
 **Adımlar.**
 - **G1** Klasör düzeni ve ad kuralı: `uw_decomp/src/project/layout.rs` (var) çekirdek biçime göre güncellenir; `kit-meta/aciklama` okunur adlar. Test: `uw_decomp/tests/layout_*.rs` (27 tablonun dosya yolu belirlenimli; iki dökümde bayt aynı).

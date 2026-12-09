@@ -18,6 +18,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - B1.1–B1.4, C5.4, C6, E4 `new … before`, E6, E12, E14; Wave 3–9 büyük ölçüde açık.
 - Oyun denemesi bekleyenler: A6, A8, B1.5, B2.8, B3.6, C6.1, E5, E11k; `ui_probe`; E13 (`menu_demo`) E4 `before` bekler.
 - D kalanları → amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
+- **TXT yol haritası (sahibi, 2026-12-09):** `docs/bilgi/txt-yol-haritasi.md` yazıldı (X0–X9). Sahibi onaylayınca X0'dan başlanır: örnek seti + karşılaştırıcı + `strings.txt` farkı kök nedeni. Ölçülü zemin: `.py` yolu 33/34 bayt aynı; `.txt` okuyucu yok; çekirdek `view` %10,8. Dil değişimi analizi haritanın §1'inde (arşiv = `.txt` + `RawOp` dökümü + lock; UW metni türev).
 - Gemini şeridi ana sohbette: G3.5 her an, G4 B0.5 sonrası, G5 Wave 3 sonrası.
 - PR [RobloxPro1453/uw-lang#1](https://github.com/RobloxPro1453/uw-lang/pull/1) olduğu gibi; kapatma/birleştirme yalnız sahibiyle.
 - `modyapcaz` Qwen denemesi: yeri sahibinden öğrenilecek.
