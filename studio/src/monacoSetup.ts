@@ -67,14 +67,16 @@ function registerUwLanguage(): void {
     extensions: [".uw"],
   });
 
+  // NOTE: this Monaco version's Monarch compiler rejects auxiliary word-list
+  // entries inside `tokenizer` (it treats them as rule states and throws).
+  // Bake the lists into regexes instead — deterministic and version-proof.
+  const controlRe = new RegExp(`\\b(${CONTROL_KEYWORDS.join("|")})\\b`);
+  const keywordRe = new RegExp(`\\b(${KEYWORDS.join("|")})\\b`);
+
   monaco.languages.setMonarchTokensProvider(UW_LANG, {
     defaultToken: "",
     tokenPostfix: "",
     tokenizer: {
-      // Monarch auxiliary word lists (referenced as @keywords/@controlKeywords
-      // in `cases` below); the .d.ts index signature wants rule arrays.
-      keywords: KEYWORDS as unknown as monaco.languages.IMonarchLanguageRule[],
-      controlKeywords: CONTROL_KEYWORDS as unknown as monaco.languages.IMonarchLanguageRule[],
       root: [
         // Comments first so comment markers inside strings/code win correctly.
         [/\/\/.*$/, "comment"],
@@ -89,23 +91,18 @@ function registerUwLanguage(): void {
         [/\d[\d_]*(\.\d+)?([eE][+-]?\d+)?/, "number"],
         [/\.\d+/, "number"],
 
+        // Keywords before the function-call rule so `if (` stays a keyword.
+        [controlRe, "keyword.control"],
+        [keywordRe, "keyword"],
+
         // Capitalized identifiers are types in UW code.
         [/[A-Z][A-Za-z0-9_]*/, "type"],
 
         // Function-call names: identifier directly followed by '('.
         [/[A-Za-z_][A-Za-z0-9_]*(?=\()/, "function"],
 
-        // Remaining identifiers: keyword / control keyword / plain.
-        [
-          /[A-Za-z_][A-Za-z0-9_]*/,
-          {
-            cases: {
-              "@controlKeywords": "keyword.control",
-              "@keywords": "keyword",
-              "@default": "identifier",
-            },
-          },
-        ],
+        // Remaining identifiers are plain.
+        [/[A-Za-z_][A-Za-z0-9_]*/, "identifier"],
 
         // Operators and delimiters.
         [/[=+\-*\/%<>!&|?:]+/, "operator"],
@@ -239,6 +236,11 @@ export function ensureMonaco(): void {
     getWorker: () => new editorWorker(),
   };
 
-  registerUwLanguage();
+  try {
+    registerUwLanguage();
+  } catch (e) {
+    // Editor must still open (plain text) if Monarch registration ever fails.
+    console.error("uw dili kaydedilemedi, düz metin modunda devam:", e);
+  }
   defineThemes();
 }

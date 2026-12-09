@@ -145,7 +145,37 @@ export const api = {
   onLog(cb: (line: string) => void): Promise<UnlistenFn> {
     return listen<string>("uw-log", (e) => cb(e.payload));
   },
+  /** Image file as a data URL (Photo preview, no asset protocol needed). */
+  readImageDataUrl(path: string): Promise<string> {
+    return invoke("read_image_data_url", { path });
+  },
+  /** Folder from the command line (`--folder <dir>`), if any. */
+  initialFolder(): Promise<string | null> {
+    return invoke("initial_folder");
+  },
+  /** Launch an external executable detached (the game, Play panel). */
+  launchExe(path: string, args: string[] = [], cwd?: string): Promise<void> {
+    return invoke("launch_exe", { path, args, cwd: cwd ?? null });
+  },
+  /** Last N lines of a log file (rgl_log tail). */
+  readLogTail(path: string, lines = 300): Promise<string> {
+    return invoke("read_log_tail", { path, lines });
+  },
+  /** Run `uw` and capture full output (Atlas panel: `words --json`). */
+  runCapture(args: string[], cwd?: string): Promise<CaptureResult> {
+    return invoke("run_capture", { args, cwd: cwd ?? null });
+  },
+  /** Run an arbitrary program (git) and capture output (Team panel). */
+  runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
+    return invoke("run_capture_prog", { program, args, cwd: cwd ?? null });
+  },
 };
+
+export interface CaptureResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
 
 export const dialogs = {
   pickFolder(title?: string): Promise<string | null> {

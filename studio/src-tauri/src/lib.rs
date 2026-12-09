@@ -630,6 +630,167 @@ fn run_job_inner(
     Ok(status.code().unwrap_or(-1))
 }
 
+fn base64_encode(data: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(TABLE[(n >> 18) as usize & 63] as char);
+        out.push(TABLE[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { TABLE[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// Read an image file as a `data:` URL for direct <img> use (avoids needing
+/// the Tauri asset protocol for arbitrary user paths).
+#[tauri::command]
+fn read_image_data_url(path: String) -> Result<String, String> {
+    let mime = match Path::new(&path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        other => return Err(format!("desteklenmeyen görsel biçimi: .{other}")),
+    };
+    let meta = std::fs::metadata(&path).map_err(|e| format!("dosya okunamadı ({path}): {e}"))?;
+    if meta.len() > 25 * 1024 * 1024 {
+        return Err("görsel 25 MB üzerinde — önizleme için çok büyük".to_string());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("dosya okunamadı ({path}): {e}"))?;
+    Ok(format!("data:{mime};base64,{}", base64_encode(&bytes)))
+}
+
+// ---------------------------------------------------------------------------
+// Session helpers: CLI folder arg, game launch, log tail, capture runs
+// ---------------------------------------------------------------------------
+
+/// Folder passed on the command line (`--folder <dir>` or a positional
+/// directory), so the app can be launched straight onto a mod folder.
+#[tauri::command]
+fn initial_folder() -> Option<String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if a == "--folder" {
+            if let Some(next) = args.get(i + 1) {
+                return Some(next.clone());
+            }
+            return None;
+        }
+        if let Some(rest) = a.strip_prefix("--folder=") {
+            return Some(rest.to_string());
+        }
+        if !a.starts_with("--") && Path::new(a).is_dir() {
+            return Some(a.clone());
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Launch an external executable (the game) detached; used by the Play panel.
+#[tauri::command]
+fn launch_exe(path: String, args: Vec<String>, cwd: Option<String>) -> Result<(), String> {
+    let mut cmd = Command::new(&path);
+    cmd.args(&args).stdin(Stdio::null());
+    if let Some(dir) = cwd {
+        if !dir.is_empty() {
+            cmd.current_dir(dir);
+        }
+    }
+    hide_window(&mut cmd);
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("başlatılamadı ({path}): {e}"))
+}
+
+/// Last N lines of a text log file (rgl_log tail for the Play panel).
+#[tauri::command]
+fn read_log_tail(path: String, lines: usize) -> Result<String, String> {
+    let text = std::fs::read(&path)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map_err(|e| format!("log okunamadı ({path}): {e}"))?;
+    let all: Vec<&str> = text.lines().collect();
+    let start = all.len().saturating_sub(lines.max(1));
+    Ok(all[start..].join("\n"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureResult {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+/// Run the `uw` CLI and capture its full output (for panels that need
+/// structured output: Atlas `words --json`, Team `git` via run_capture_git).
+#[tauri::command]
+async fn run_capture(args: Vec<String>, cwd: Option<String>) -> Result<CaptureResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = locate_uw_inner()?;
+        let mut cmd = Command::new(&exe);
+        cmd.args(&args).stdin(Stdio::null());
+        if let Some(dir) = cwd {
+            if !dir.is_empty() {
+                cmd.current_dir(dir);
+            }
+        }
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("komut çalıştırılamadı: {e}"))?;
+        Ok(CaptureResult {
+            code: out.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/// Run an arbitrary program (git) in a directory and capture output.
+/// Used by the Team panel (`git status` / `git diff`).
+#[tauri::command]
+async fn run_capture_prog(
+    program: String,
+    args: Vec<String>,
+    cwd: Option<String>,
+) -> Result<CaptureResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new(&program);
+        cmd.args(&args).stdin(Stdio::null());
+        if let Some(dir) = cwd {
+            if !dir.is_empty() {
+                cmd.current_dir(dir);
+            }
+        }
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("{program} çalıştırılamadı: {e}"))?;
+        Ok(CaptureResult {
+            code: out.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 // ---------------------------------------------------------------------------
 // App entry point
 // ---------------------------------------------------------------------------
@@ -653,7 +814,13 @@ pub fn run() {
             write_text_file,
             run_check,
             run_job,
-            locate_uw
+            locate_uw,
+            initial_folder,
+            read_image_data_url,
+            launch_exe,
+            read_log_tail,
+            run_capture,
+            run_capture_prog
         ])
         .run(tauri::generate_context!())
         .expect("error while running UW Studio");

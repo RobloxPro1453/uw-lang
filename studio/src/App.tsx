@@ -1,7 +1,7 @@
 // UW Studio shell: TitleBar / ActivityBar + SideBar / Dockview / StatusBar.
 // Panels talk to the shell only through the store + dockview api (store.tsx).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { DockviewReact, type DockviewApi } from "dockview-react";
 import { useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
@@ -9,6 +9,8 @@ import ActivityBar from "./components/ActivityBar";
 import SideBar from "./components/SideBar";
 import StatusBar from "./components/StatusBar";
 import CommandPalette from "./components/CommandPalette";
+import PanelErrorBoundary from "./components/ErrorBoundary";
+import { api as tauriApi, inTauri } from "./api";
 import WelcomePanel from "./panels/Welcome";
 import EditorPanel from "./panels/Editor";
 import FlowPanel from "./panels/Flow";
@@ -19,27 +21,86 @@ import ForgePanel from "./panels/Forge";
 import PhotoPanel from "./panels/Photo";
 import Model3dPanel from "./panels/Model3d";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function wrapped(label: string, Panel: ComponentType<any>) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return function WrappedPanel(props: any) {
+    return (
+      <PanelErrorBoundary panelLabel={label}>
+        <Panel {...props} />
+      </PanelErrorBoundary>
+    );
+  };
+}
+
 const components = {
-  welcome: WelcomePanel,
-  editor: EditorPanel,
-  flow: FlowPanel,
-  decompile: DecompilePanel,
-  console: ConsolePanel,
-  problems: ProblemsPanel,
-  forge: ForgePanel,
-  photo: PhotoPanel,
-  model3d: Model3dPanel,
+  welcome: wrapped("Hoş geldin", WelcomePanel),
+  editor: wrapped("Editör", EditorPanel),
+  flow: wrapped("Flow", FlowPanel),
+  decompile: wrapped("Decompile", DecompilePanel),
+  console: wrapped("Konsol", ConsolePanel),
+  problems: wrapped("Sorunlar", ProblemsPanel),
+  forge: wrapped("Forge", ForgePanel),
+  photo: wrapped("Fotoğraf", PhotoPanel),
+  model3d: wrapped("3B Model", Model3dPanel),
 };
 
+const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;
+
 export default function App() {
-  const { workspace, setDock } = useStudio();
+  const { workspace, setDock, openFolder, pushConsole, workMode, photoPath, setWorkMode } =
+    useStudio();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Photo bench unmounts nothing: when returning to code, re-measure the dock.
+  useEffect(() => {
+    if (workMode !== "code") return;
+    const t = requestAnimationFrame(() => {
+      try {
+        const el = document.querySelector(".dockview-theme-dark");
+        // dockview measures its container; a relayout pass restores sizes.
+        window.dispatchEvent(new Event("resize"));
+        void el;
+      } catch {
+        /* best effort */
+      }
+    });
+    return () => cancelAnimationFrame(t);
+  }, [workMode]);
 
   // Opening a folder should reveal the file tree (manual close afterwards sticks).
   useEffect(() => {
     if (workspace) setSidebarOpen(true);
   }, [workspace]);
+
+  // CLI folder arg (`uw-studio.exe --folder <mod>`): open it on start.
+  useEffect(() => {
+    if (!inTauri) return;
+    tauriApi
+      .initialFolder()
+      .then((f) => {
+        if (f) void openFolder(f);
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Surface uncaught JS errors in the Console panel instead of a gray window.
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => {
+      pushConsole(`✖ JS hatası: ${e.message} (${e.filename}:${e.lineno})`);
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      pushConsole(`✖ Yakalanmamış hata: ${String(e.reason)}`);
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, [pushConsole]);
 
   // Ctrl+K / Ctrl+Shift+P toggles the command palette; Escape closes it.
   useEffect(() => {
@@ -54,6 +115,7 @@ export default function App() {
         setPaletteOpen((v) => !v);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
+        setWorkMode("code"); // photo bench'ten Esc ile koda dön
       }
     };
     window.addEventListener("keydown", onKey);
@@ -147,7 +209,7 @@ export default function App() {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
         />
-        {sidebarOpen && <SideBar />}
+        {sidebarOpen && workMode === "code" && <SideBar />}
         <main
           style={{
             flex: 1,
@@ -157,7 +219,16 @@ export default function App() {
             background: "var(--bg)",
           }}
         >
-          <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+          {/* Dockview gizlenerek asılı kalır: photo moduna girip çıkmak
+              kod düzenini (sekmeler, Monaco modelleri) sıfırlamaz. */}
+          <div
+            style={{
+              position: "relative",
+              flex: 1,
+              minHeight: 0,
+              display: workMode === "photo" ? "none" : "block",
+            }}
+          >
             <div style={{ position: "absolute", inset: 0 }}>
               <DockviewReact
                 components={components}
@@ -166,6 +237,13 @@ export default function App() {
               />
             </div>
           </div>
+          {workMode === "photo" && (
+            <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+              <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı">
+                <PhotoStandalone params={{ path: photoPath ?? undefined }} />
+              </PanelErrorBoundary>
+            </div>
+          )}
         </main>
       </div>
       <StatusBar />

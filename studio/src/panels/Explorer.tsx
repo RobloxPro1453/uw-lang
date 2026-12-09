@@ -81,7 +81,7 @@ function Row({
 }
 
 export default function Explorer() {
-  const { workspace, openFolderDialog, openPanel, openEditor } = useStudio();
+  const { workspace, openFolderDialog, openPanel, openEditor, openPhoto } = useStudio();
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,7 +154,7 @@ export default function Explorer() {
     if (MODEL_EXTS.has(ext)) {
       openPanel("model3d", { id: `model:${entry.path}`, title: entry.name, params: { path: entry.path } });
     } else if (IMAGE_EXTS.has(ext)) {
-      openPanel("photo", { id: `photo:${entry.path}`, title: entry.name, params: { path: entry.path } });
+      openPhoto(entry.path); // tam ekran tezgâh modu (koda Esc ile dönülür)
     } else {
       openEditor(entry.path);
     }

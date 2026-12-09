@@ -30,7 +30,16 @@ export interface OpenPanelOpts {
   params?: Record<string, unknown>;
 }
 
+export type WorkMode = "code" | "photo";
+
 export interface StudioStore {
+  /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
+  workMode: WorkMode;
+  setWorkMode(m: WorkMode): void;
+  /** Last photo opened in the bench (kept across mode switches). */
+  photoPath: string | null;
+  /** Enter the photo bench (optionally on a file). Code layout stays untouched. */
+  openPhoto(path?: string): void;
   workspace: string | null;
   mod: ModSummary | null;
   diagnostics: Diagnostic[];
@@ -69,6 +78,8 @@ export function useStudio(): StudioStore {
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [workMode, setWorkMode] = useState<WorkMode>("code");
+  const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [mod, setMod] = useState<ModSummary | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
@@ -101,8 +112,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unlisten?.();
   }, [pushConsole]);
 
+  const openPhoto = useCallback((path?: string) => {
+    if (path) setPhotoPath(path);
+    setWorkMode("photo");
+  }, []);
+
   const openPanel = useCallback(
     (kind: PanelKind, opts?: OpenPanelOpts) => {
+      if (kind !== "photo") setWorkMode("code");
+      else {
+        const p = opts?.params?.path;
+        if (typeof p === "string") setPhotoPath(p);
+        setWorkMode("photo");
+        return;
+      }
       if (!dock) return;
       const id = opts?.id ?? kind;
       const existing = dock.getPanel(id);
@@ -239,6 +262,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<StudioStore>(
     () => ({
+      workMode,
+      setWorkMode,
+      photoPath,
+      openPhoto,
       workspace,
       mod,
       diagnostics,
@@ -266,6 +293,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       runDecompile,
     }),
     [
+      workMode,
+      photoPath,
+      openPhoto,
       workspace,
       mod,
       diagnostics,

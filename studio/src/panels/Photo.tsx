@@ -9,12 +9,13 @@ import type { IDockviewPanelProps } from "dockview-react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   AlertTriangle,
+  Code,
   ExternalLink,
   FolderOpen,
   Image as ImageIcon,
   LayoutGrid,
 } from "lucide-react";
-import { dialogs, inTauri, opener } from "../api";
+import { api, dialogs, inTauri, opener } from "../api";
 import { useStudio } from "../store";
 
 const WEB_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
@@ -66,6 +67,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
   const [path, setPath] = useState<string | undefined>(paramPath);
   const [imgError, setImgError] = useState(false);
+  const [imgSrc, setImgSrc] = useState<string | null>(null);
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
   const [saturation, setSaturation] = useState(100);
@@ -78,6 +80,31 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
   useEffect(() => {
     setImgError(false);
+    setImgSrc(null);
+  }, [path]);
+
+  // Önizleme kaynağı: önce data URL yükle, o gelene dek <img> hiç kurma
+  // (erken kurulan asset-protocol <img> hata verip kartı kalıcı yapıyordu).
+  useEffect(() => {
+    if (!path) return;
+    const ext = path.split(".").pop()?.toLowerCase() ?? "";
+    if (!WEB_EXTS.has(ext)) return;
+    if (!inTauri) {
+      setImgSrc(convertFileSrc(path));
+      return;
+    }
+    let cancelled = false;
+    api
+      .readImageDataUrl(path)
+      .then((url) => {
+        if (!cancelled) setImgSrc(url);
+      })
+      .catch(() => {
+        if (!cancelled) setImgSrc(convertFileSrc(path));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [path]);
 
   const pick = async () => {
@@ -91,6 +118,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       if (picked) {
         setPath(picked);
         setImgError(false);
+        store.openPhoto(picked); // son açılan görseli hatırla
       }
     } catch (e) {
       store.pushConsole(`Dosya seçilemedi: ${String(e)}`);
@@ -171,6 +199,16 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           >
             <FolderOpen size={14} />
             Dosya seç
+          </button>
+          <button
+            type="button"
+            className="uw-photo-btn-secondary"
+            style={btnSecondary}
+            title="Kod çalışma alanına dön (Esc)"
+            onClick={() => store.setWorkMode("code")}
+          >
+            <Code size={14} />
+            Koda dön
           </button>
         </div>
       </div>
@@ -309,6 +347,16 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         <span style={{ marginLeft: "auto" }} />
         <button
           type="button"
+          className="uw-photo-btn-secondary"
+          style={btnSecondary}
+          title="Kod çalışma alanına dön (Esc)"
+          onClick={() => store.setWorkMode("code")}
+        >
+          <Code size={14} />
+          Koda dön
+        </button>
+        <button
+          type="button"
           className="uw-photo-btn-primary"
           style={btnPrimary}
           onClick={() => void openExternal()}
@@ -343,7 +391,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           backgroundSize: "18px 18px",
         }}
       >
-        {isWebViewable && !imgError ? (
+        {isWebViewable && imgSrc && !imgError ? (
           <div
             style={{
               position: "relative",
@@ -355,7 +403,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             }}
           >
             <img
-              src={convertFileSrc(path)}
+              src={imgSrc}
               alt={name}
               onError={() => setImgError(true)}
               style={{
@@ -382,6 +430,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               />
             )}
           </div>
+        ) : isWebViewable && !imgSrc && !imgError ? (
+          <div style={{ color: "var(--muted)", fontSize: 12.5 }}>Önizleme yükleniyor…</div>
         ) : isWebViewable && imgError ? (
           fallbackCard(
             "Önizleme açılamadı",
@@ -393,8 +443,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 {path}
               </span>
               <div style={{ marginTop: 8 }}>
-                Dosya tarayıcıda gösterilemiyor olabilir (asset protokolü kapalı
-                olabilir). Dış editörde açıp oradan düzenleyebilirsiniz.
+                Dosya tarayıcıda gösterilemiyor olabilir. Dış editörde açıp
+                oradan düzenleyebilirsiniz.
               </div>
             </>,
           )

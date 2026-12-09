@@ -110,11 +110,14 @@ export function CodeView({
     if (!host) return;
     ensureMonaco();
 
-    const model = monaco.editor.createModel(
-      initialContentRef.current,
-      initialLanguageRef.current,
-    );
-    const editor = monaco.editor.create(host, {
+    let model: TextModel;
+    let editor: StandaloneEditor;
+    try {
+      model = monaco.editor.createModel(
+        initialContentRef.current,
+        initialLanguageRef.current,
+      );
+      editor = monaco.editor.create(host, {
       model,
       theme: documentThemeName(),
       readOnly: initialReadOnlyRef.current,
@@ -129,7 +132,14 @@ export function CodeView({
       renderLineHighlight: initialReadOnlyRef.current ? "none" : "all",
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
-    });
+      });
+    } catch (e) {
+      host.textContent = `Editör açılamadı: ${String(e)}`;
+      host.style.color = "var(--muted)";
+      host.style.fontSize = "12px";
+      host.style.padding = "16px";
+      return;
+    }
     editorRef.current = editor;
     modelRef.current = model;
 
@@ -231,6 +241,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [truncatedReadOnly, setTruncatedReadOnly] = useState(false);
 
   const handleSave = useCallback(async () => {
     const model = modelRef.current;
@@ -264,7 +276,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     if (!host) return;
     ensureMonaco();
 
-    const editor = monaco.editor.create(host, {
+    let editor: StandaloneEditor;
+    try {
+      editor = monaco.editor.create(host, {
       value: initialContentRef.current,
       language: UW_LANG,
       theme: initialThemeRef.current === "light" ? "uw-light" : "uw-dark",
@@ -280,9 +294,25 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       renderLineHighlight: "all",
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
-    });
+      });
+    } catch (e) {
+      setError(`Editör açılamadı: ${String(e)}`);
+      return;
+    }
     editorRef.current = editor;
     modelRef.current = editor.getModel();
+
+    // Re-layout when the panel becomes focused/sized (hidden-at-birth panels
+    // measure 0x0 and can otherwise stay blank).
+    let focusSub: { dispose(): void } | undefined;
+    try {
+      const panelApi = props.api as unknown as
+        | { onDidFocusChange?: (cb: () => void) => { dispose(): void } }
+        | undefined;
+      focusSub = panelApi?.onDidFocusChange?.(() => editor.layout());
+    } catch {
+      /* best effort */
+    }
 
     const contentSub = editor.onDidChangeModelContent(() => {
       if (suppressDirtyRef.current) return;
@@ -296,8 +326,10 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     );
 
     setEditorReady(true);
+    requestAnimationFrame(() => editor.layout());
     return () => {
       setEditorReady(false);
+      focusSub?.dispose();
       contentSub.dispose();
       const model = editor.getModel();
       editorRef.current = null;
@@ -318,14 +350,30 @@ export default function EditorPanel(props: IDockviewPanelProps) {
 
     const apply = (text: string) => {
       if (cancelled) return;
-      if (model.getValue() !== text) {
+      // Binary guard: never pour raw bytes into the text editor.
+      if (text.includes("\u0000")) {
+        setError("Bu dosya ikili (binary) görünüyor — metin editöründe açılamaz.");
+        setLoading(false);
+        return;
+      }
+      // Large-file guard: Monaco tokenizes the whole text; cap the preview.
+      const MAX_CHARS = 2_000_000;
+      const truncated = text.length > MAX_CHARS;
+      const value = truncated ? text.slice(0, MAX_CHARS) : text;
+      if (model.getValue() !== value) {
         suppressDirtyRef.current = true;
         try {
-          model.setValue(text);
+          model.setValue(value);
         } finally {
           suppressDirtyRef.current = false;
         }
       }
+      setTruncatedReadOnly(truncated);
+      setNotice(
+        truncated
+          ? `Büyük dosya (${(text.length / 1_000_000).toFixed(1)} MB): yalnızca ilk 2 MB salt-okur gösteriliyor.`
+          : null,
+      );
       setDirty(false);
       setLoading(false);
       setError(null);
@@ -370,10 +418,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     });
   }, [theme, editorReady]);
 
-  // readOnly param changes.
+  // readOnly param changes (incl. the large-file truncation lock).
+  const effectiveReadOnly = readOnly || truncatedReadOnly;
   useEffect(() => {
-    editorRef.current?.updateOptions({ readOnly, domReadOnly: readOnly });
-  }, [readOnly, editorReady]);
+    editorRef.current?.updateOptions({
+      readOnly: effectiveReadOnly,
+      domReadOnly: effectiveReadOnly,
+    });
+  }, [effectiveReadOnly, editorReady]);
 
   // Diagnostics -> markers for this file.
   useEffect(() => {
@@ -423,7 +475,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const { name: fileName, dir: dirPath } = path
     ? splitPath(path)
     : { name: "Başlıksız", dir: "" };
-  const saveDisabled = !path || readOnly || !dirty || saving;
+  const saveDisabled = !path || readOnly || truncatedReadOnly || !dirty || saving;
 
   return (
     <div
@@ -487,6 +539,20 @@ export default function EditorPanel(props: IDockviewPanelProps) {
               flexShrink: 0,
             }}
           />
+        ) : null}
+        {notice ? (
+          <span
+            style={{
+              color: "var(--warning)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              minWidth: 0,
+            }}
+            title={notice}
+          >
+            {notice}
+          </span>
         ) : null}
         <span style={{ flex: 1 }} />
         <button

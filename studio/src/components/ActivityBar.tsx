@@ -109,7 +109,7 @@ export default function ActivityBar({
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
 }) {
-  const { dock, openPanel, diagnostics } = useStudio();
+  const { dock, openPanel, diagnostics, workMode, openPhoto } = useStudio();
   const [dockActive, setDockActive] = useState<string | null>(null);
 
   useEffect(() => {
@@ -187,10 +187,10 @@ export default function ActivityBar({
         onClick={() => open("forge", "Forge")}
       />
       <ActivityButton
-        title="Fotoğraf tezgâhı"
+        title="Fotoğraf tezgâhı (tam ekran)"
         icon={ImageIcon}
-        active={dockActive === "photo"}
-        onClick={() => open("photo", "Fotoğraf")}
+        active={workMode === "photo"}
+        onClick={() => openPhoto()}
       />
       <ActivityButton
         title="3B model"
