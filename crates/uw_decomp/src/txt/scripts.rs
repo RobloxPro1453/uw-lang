@@ -4,7 +4,9 @@
 //! `<name> <timing>` header (`-1`, or a `%f` float for timed scripts), one
 //! count-prefixed ops line (see [`super::ops::read_block`]), and a blank line.
 
-use super::ops::read_block;
+use serde_json::Value;
+
+use super::ops::{block_json, read_block};
 use super::{ParsedOps, TxtBlock, TxtMod};
 
 /// Script ids in file order (header lines `name <timing>` before each block).
@@ -169,6 +171,67 @@ pub fn parse_scripts(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
     })
 }
 
+/// Script records as atlas-shaped values (`module_scripts.py` tuples): `[name, block]`, or
+/// `[name, timing, block]` for a timed script (kit `process_scripts.py`: a list second element
+/// writes `-1`, a float writes `%f` and the block is the third element). Record ids carry the
+/// `script_` operand prefix; timings come from the header lines, in the same order
+/// [`parse_scripts`] validates. Native ships only `-1` timings; a timed script's float is kept.
+pub fn parse_script_records(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
+    let parsed = parse_scripts(text, m)?;
+    let timings = script_timings(text);
+    if timings.len() != parsed.blocks.len() {
+        return Err(format!(
+            "scripts.txt: {} script header timing(s) for {} script(s)",
+            timings.len(),
+            parsed.blocks.len()
+        ));
+    }
+    let mut out = Vec::with_capacity(parsed.blocks.len());
+    for (block, timing) in parsed.blocks.iter().zip(&timings) {
+        let name = block.id.clone();
+        let mut value = vec![Value::String(name.clone())];
+        if timing != "-1" {
+            let t: f64 = timing.parse().map_err(|_| {
+                format!("scripts.txt: script '{name}' has malformed timing '{timing}'")
+            })?;
+            value.push(Value::from(t));
+        }
+        value.push(block_json(&block.ops));
+        out.push((format!("script_{name}"), Value::Array(value)));
+    }
+    Ok(out)
+}
+
+/// The timing token of every script header (`<name> <timing>`), in file order.
+fn script_timings(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut i = skip_blank(&lines, 0);
+    if i < lines.len() && lines[i].trim_start().starts_with("scriptsfile") {
+        i = skip_blank(&lines, i + 1);
+        if i < lines.len() {
+            let t = lines[i].trim();
+            if t.split_whitespace().count() == 1 && t.parse::<i64>().is_ok() {
+                i += 1;
+            }
+        }
+    }
+    let mut timings = Vec::new();
+    loop {
+        i = skip_blank(&lines, i);
+        if i >= lines.len() {
+            break;
+        }
+        if let Some(timing) = lines[i].split_whitespace().nth(1) {
+            timings.push(timing.to_owned());
+        }
+        i += 1;
+        if i < lines.len() {
+            i += 1; // the ops line
+        }
+    }
+    timings
+}
+
 fn skip_blank(lines: &[&str], mut i: usize) -> usize {
     while i < lines.len() && lines[i].trim().is_empty() {
         i += 1;
@@ -244,6 +307,22 @@ mod tests {
                 args: vec![RawArg::Str(":l0".to_owned())],
             }]
         );
+    }
+
+    #[test]
+    fn records_are_atlas_shaped_with_timing() {
+        use serde_json::json;
+        let (text, m) = sample();
+        let got = parse_script_records(&text, &m).expect("records parse");
+        // Untimed: [name, block]; bare `3`-style zero-arg statements stay bare codes.
+        assert_eq!(got[0].0, "script_game_start");
+        assert_eq!(
+            got[0].1,
+            json!(["game_start", {"list": [[2133, "$g_player_luck", 200], [1, "script_cf_timely"]]}])
+        );
+        // Timed (0.250000 in the header): [name, timing, block].
+        assert_eq!(got[1].0, "script_cf_timely");
+        assert_eq!(got[1].1, json!(["cf_timely", 0.25, {"list": [[23, ":l0"]]}]));
     }
 
     #[test]

@@ -45,7 +45,12 @@ pub fn decode_operand(value: i64, m: &TxtMod) -> RawArg {
             || tag == 17
             || tag == 22
             || TAG_TABLES.iter().any(|(t, _, _)| *t == tag);
-        if known {
+        // Register operands (tag 1) stay the tagged integer, exactly as the atlas holds
+        // them (`reg0 = 72057594037927936` in header_common.py): the block printer turns the
+        // integer back into the `reg0` constant name, and the project compiler resolves that
+        // name to the integer again. A `reg0` string would reach the kit as a bare Python
+        // identifier and fail there instead of writing the tagged value.
+        if known && tag != 1 {
             return RawArg::Str(m.resolve(tag, index));
         }
     }
@@ -96,9 +101,9 @@ mod tests {
     #[test]
     fn tag_splits_for_special_kinds() {
         let m = fixture();
-        // tag 1: register
-        assert_eq!(decode_operand(tagged(1, 0), &m), RawArg::Str("reg0".into()));
-        assert_eq!(decode_operand(tagged(1, 7), &m), RawArg::Str("reg7".into()));
+        // tag 1: register — stays the tagged integer (the atlas form; see decode_operand).
+        assert_eq!(decode_operand(tagged(1, 0), &m), RawArg::Int(tagged(1, 0)));
+        assert_eq!(decode_operand(tagged(1, 7), &m), RawArg::Int(tagged(1, 7)));
         // tag 2: global variable, by variables.txt order
         assert_eq!(
             decode_operand(tagged(2, 0), &m),

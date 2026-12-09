@@ -16,7 +16,9 @@
 //!   and consequence blocks). Only the trigger blocks are returned; the other fields are
 //!   skipped exactly by count.
 
-use super::ops::read_block;
+use serde_json::Value;
+
+use super::ops::{block_json, num_json, read_block};
 use super::{ParsedOps, TxtBlock, TxtMod};
 use crate::RawOp;
 
@@ -97,8 +99,13 @@ impl<'a> Cur<'a> {
 
     /// One `%f` token (a timing/interval); its value is not needed for the blocks.
     fn next_float(&mut self, ctx: &str) -> Result<(), String> {
+        self.next_f64(ctx).map(|_| ())
+    }
+
+    /// One `%f` token and its value (record fields keep the timings).
+    fn next_f64(&mut self, ctx: &str) -> Result<f64, String> {
         let tok = self.next_tok(ctx)?;
-        tok.parse::<f64>().map(|_| ()).map_err(|_| {
+        tok.parse::<f64>().map_err(|_| {
             self.err(
                 ctx,
                 format!("expected a number, got {tok:?} at token {}", self.pos - 1),
@@ -175,8 +182,70 @@ impl<'a> Cur<'a> {
 /// yields the ids read up to the failure (this scan has no error channel).
 pub fn mission_template_ids(text: &str) -> Vec<String> {
     let mut ids = Vec::new();
-    let _ = walk_mission_templates(text, None, &mut ids);
+    let _ = walk_mission_templates(text, None, &mut ids, None);
     ids
+}
+
+/// Simple-trigger records as atlas values `[interval, block]` (`module_simple_triggers.py`);
+/// the id is the record index as a string.
+pub fn parse_simple_trigger_records(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
+    let mut cur = Cur::new(text, SIMPLE_FILE);
+    let count = cur.header("simple_triggers_file")?;
+    let mut out = Vec::with_capacity(count.min(8192));
+    for i in 0..count {
+        let ctx = format!("simple_triggers record {i}");
+        let interval = cur.next_f64(&ctx)?;
+        let ops = cur.block(&format!("{ctx} ops block"), m)?;
+        out.push((
+            i.to_string(),
+            Value::Array(vec![num_json(interval), block_json(&ops)]),
+        ));
+    }
+    cur.expect_eof("end of file")?;
+    Ok(out)
+}
+
+/// Trigger records as atlas values `[check, delay, rearm, condition, consequence]`
+/// (`module_triggers.py`); the id is the record index as a string.
+pub fn parse_trigger_records(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
+    let mut cur = Cur::new(text, TRIGGERS_FILE);
+    let count = cur.header("triggersfile")?;
+    let mut out = Vec::with_capacity(count.min(8192));
+    for i in 0..count {
+        let ctx = format!("triggers record {i}");
+        let check = cur.next_f64(&ctx)?;
+        let delay = cur.next_f64(&ctx)?;
+        let rearm = cur.next_f64(&ctx)?;
+        let condition = cur.block(&format!("{ctx} condition block"), m)?;
+        let consequence = cur.block(&format!("{ctx} consequence block"), m)?;
+        out.push((
+            i.to_string(),
+            Value::Array(vec![
+                num_json(check),
+                num_json(delay),
+                num_json(rearm),
+                block_json(&condition),
+                block_json(&consequence),
+            ]),
+        ));
+    }
+    cur.expect_eof("end of file")?;
+    Ok(out)
+}
+
+/// Mission-template records as atlas values:
+/// `[name, flags, type, description, {list: spawn groups}, {list: triggers}]`
+/// (`module_mission_templates.py`); a spawn group is `[5 integers, {list: item overrides}]`
+/// and a trigger is `[check, delay, rearm, condition, consequence]`. Underscore-encoded
+/// description spaces are restored (the kit writer's `replace_spaces`).
+pub fn parse_mission_template_records(
+    text: &str,
+    m: &TxtMod,
+) -> Result<Vec<(String, Value)>, String> {
+    let mut ids = Vec::new();
+    let mut records = Vec::new();
+    walk_mission_templates(text, Some(m), &mut ids, Some(&mut records))?;
+    Ok(records)
 }
 
 pub fn parse_simple_triggers(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
@@ -235,7 +304,7 @@ pub fn parse_triggers(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
 
 pub fn parse_mission_templates(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
     let mut ids = Vec::new();
-    walk_mission_templates(text, Some(m), &mut ids)
+    walk_mission_templates(text, Some(m), &mut ids, None)
 }
 
 /// Shared walk of `mission_templates.txt`: with `m` it collects the trigger blocks, without
@@ -245,6 +314,7 @@ fn walk_mission_templates(
     text: &str,
     m: Option<&TxtMod>,
     ids: &mut Vec<String>,
+    mut records: Option<&mut Vec<(String, Value)>>,
 ) -> Result<ParsedOps, String> {
     let mut cur = Cur::new(text, MISSION_FILE);
     let count = cur.header("missionsfile")?;
@@ -255,9 +325,9 @@ fn walk_mission_templates(
         ids.push(id.clone());
         let ctx = format!("mission_templates record {i} ({id})");
         let name = cur.next_tok(&ctx)?.to_string();
-        cur.next_int(&format!("{ctx} flags"))?;
+        let flags = cur.next_int(&format!("{ctx} flags"))?;
         let type_line = cur.peek_line().unwrap_or(usize::MAX);
-        cur.next_int(&format!("{ctx} type"))?;
+        let mtype = cur.next_int(&format!("{ctx} type"))?;
         // Description: one token on the line after the header tokens; an empty description
         // writes no token at all, so the next token (the integer group count) decides: a
         // non-integer token still on the header line or the line right after it is the
@@ -265,30 +335,47 @@ fn walk_mission_templates(
         // is itself a bare integer cannot be told apart from the group count in this format.)
         let desc_here = matches!(cur.peek_line(), Some(l) if l <= type_line.saturating_add(1))
             && !matches!(cur.peek(), Some(t) if t.parse::<i64>().is_ok());
-        if desc_here {
-            cur.next_tok(&format!("{ctx} description"))?;
-        }
+        let description = if desc_here {
+            cur.next_tok(&format!("{ctx} description"))?.replace('_', " ")
+        } else {
+            String::new()
+        };
         let groups = cur.next_count(&format!("{ctx} spawn-group count"))?;
+        let mut group_values: Vec<Value> = Vec::new();
         for g in 0..groups {
             let gctx = format!("{ctx} spawn group {g}");
+            let mut group: Vec<Value> = Vec::with_capacity(6);
             for _ in 0..5 {
-                cur.next_int(&gctx)?;
+                group.push(Value::from(cur.next_int(&gctx)?));
             }
             let overrides = cur.next_count(&format!("{gctx} item-override count"))?;
+            let mut items = Vec::with_capacity(overrides.min(8192));
             for _ in 0..overrides {
-                cur.next_int(&format!("{gctx} item override"))?;
+                items.push(Value::from(cur.next_int(&format!("{gctx} item override"))?));
             }
+            group.push(Value::Object(
+                [("list".to_owned(), Value::Array(items))].into_iter().collect(),
+            ));
+            group_values.push(Value::Array(group));
         }
         let triggers = cur.next_count(&format!("{ctx} trigger count"))?;
+        let mut trigger_values: Vec<Value> = Vec::new();
         for t in 0..triggers {
             let tctx = format!("{ctx} trigger {t}");
-            cur.next_float(&tctx)?;
-            cur.next_float(&tctx)?;
-            cur.next_float(&tctx)?;
+            let check = cur.next_f64(&tctx)?;
+            let delay = cur.next_f64(&tctx)?;
+            let rearm = cur.next_f64(&tctx)?;
             match m {
                 Some(m) => {
                     let condition = cur.block(&format!("{tctx} condition block"), m)?;
                     let consequence = cur.block(&format!("{tctx} consequence block"), m)?;
+                    trigger_values.push(Value::Array(vec![
+                        num_json(check),
+                        num_json(delay),
+                        num_json(rearm),
+                        block_json(&condition),
+                        block_json(&consequence),
+                    ]));
                     blocks.push(TxtBlock {
                         table: "mission_templates".to_string(),
                         id: id.clone(),
@@ -307,6 +394,27 @@ fn walk_mission_templates(
                     cur.skip_block(&format!("{tctx} consequence block"))?;
                 }
             }
+        }
+        if let Some(records) = records.as_deref_mut() {
+            records.push((
+                id.clone(),
+                Value::Array(vec![
+                    Value::String(name.clone()),
+                    Value::from(flags),
+                    Value::from(mtype),
+                    Value::String(description.clone()),
+                    Value::Object(
+                        [("list".to_owned(), Value::Array(group_values.clone()))]
+                            .into_iter()
+                            .collect(),
+                    ),
+                    Value::Object(
+                        [("list".to_owned(), Value::Array(trigger_values.clone()))]
+                            .into_iter()
+                            .collect(),
+                    ),
+                ]),
+            ));
         }
     }
     cur.expect_eof("end of file")?;
@@ -385,6 +493,35 @@ mod tests {
         assert_eq!(
             mission_template_ids(MISSION),
             vec!["mst_test_battle".to_string(), "mst_bare".to_string()]
+        );
+    }
+
+    #[test]
+    fn records_keep_timings_and_scalars() {
+        use serde_json::json;
+        let got = parse_simple_trigger_records(SIMPLE, &TxtMod::default()).expect("parses");
+        assert_eq!(got[0].0, "0");
+        assert_eq!(got[0].1, json!([24.0, {"list": [[31, 5]]}]));
+        assert_eq!(got[1].1, json!([0.5, {"list": []}]));
+
+        let got = parse_trigger_records(TRIGGERS, &TxtMod::default()).expect("parses");
+        assert_eq!(
+            got[0].1,
+            json!([0.1, 0.0, 100.0, {"list": [132]}, {"list": [[1106, 123]]}])
+        );
+
+        let got = parse_mission_template_records(MISSION, &TxtMod::default()).expect("parses");
+        assert_eq!(got[0].0, "mst_test_battle");
+        assert_eq!(
+            got[0].1,
+            json!(["test_battle", 4, 2, "Test desc",
+                   {"list": [[2, 4100, 256, 0, 3, {"list": [55, 66]}]]},
+                   {"list": [[1.0, 0.0, 0.0, {"list": [[31, 7]]}, {"list": [1106]}]]}])
+        );
+        // Empty description stays empty; no groups/triggers stay empty lists.
+        assert_eq!(
+            got[1].1,
+            json!(["bare", 0, -1, "", {"list": []}, {"list": []}])
         );
     }
 

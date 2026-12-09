@@ -52,6 +52,9 @@ pub struct TxtMod {
     pub variables: Vec<String>,
     /// `quick_strings.txt` texts in order (the part after `qstr_<name> `); index = tag 22 operand.
     pub quick_strings: Vec<String>,
+    /// `dialog_states.txt` names in order (one per line, no header); a dialog line's input and
+    /// output state tokens are indices into this list (`process_dialogs.py` `save_dialog_states`).
+    pub dialog_states: Vec<String>,
     /// Table name -> ordered record ids from that table's own `.txt` file.
     pub ids: BTreeMap<String, Vec<String>>,
 }
@@ -64,12 +67,18 @@ impl TxtMod {
             folder: folder.to_path_buf(),
             variables: read_lines(&folder.join("variables.txt")),
             quick_strings: read_quick_strings(&folder.join("quick_strings.txt")),
+            dialog_states: read_lines(&folder.join("dialog_states.txt")),
             ids: BTreeMap::new(),
         })
     }
 
     pub fn set_ids(&mut self, table: &str, ids: Vec<String>) {
         self.ids.insert(table.to_owned(), ids);
+    }
+
+    /// The dialog state name at `index` in `dialog_states.txt` order, when the folder has one.
+    pub fn dialog_state(&self, index: i64) -> Option<&str> {
+        usize::try_from(index).ok().and_then(|i| self.dialog_states.get(i)).map(String::as_str)
     }
 
     /// The record id at `index` in `table`'s own file order.

@@ -53,7 +53,9 @@
 
 use std::collections::BTreeMap;
 
-use super::ops::read_block;
+use serde_json::Value;
+
+use super::ops::{block_json, read_block};
 use super::{ParsedOps, TxtBlock, TxtMod};
 use crate::RawOp;
 
@@ -183,6 +185,23 @@ fn check_header_int(tok: &Tok, ctx: &str, what: &str) -> Result<(), String> {
     })
 }
 
+/// One dialog state index token resolved to its name: `dialog_states.txt` by index when the
+/// folder lists states, otherwise the `dlga_<in>:<out>` token part (`fallback`).
+fn dialog_state_name(m: &TxtMod, tok: &Tok, ctx: &str, fallback: &str) -> Result<String, String> {
+    let index: i64 = tok.text.parse().map_err(|_| {
+        format!("{ctx} line {}: expected a dialog state index, got `{}`", tok.line, tok.text)
+    })?;
+    Ok(m.dialog_state(index).unwrap_or(fallback).to_owned())
+}
+
+/// The output-state part of a `dlga_<in>:<out>` token without a `.<n>` duplicate suffix.
+fn output_state_part(output: &str) -> &str {
+    match output.rsplit_once('.') {
+        Some((head, tail)) if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => head,
+        _ => output,
+    }
+}
+
 fn menu_name(id_token: &str) -> &str {
     id_token.strip_prefix("menu_").unwrap_or(id_token)
 }
@@ -193,7 +212,7 @@ fn option_name(id_token: &str) -> &str {
 
 /// Menu ids in file order (full `menu_<name>` file tokens).
 pub fn menu_ids(text: &str) -> Vec<String> {
-    match scan_menus(text, &TxtMod::default()) {
+    match scan_menus(text, &TxtMod::default(), None) {
         Ok((ids, _)) => ids,
         Err(_) => {
             // Best-effort fallback (no Result in this signature): menu headers start a line.
@@ -209,16 +228,30 @@ pub fn menu_ids(text: &str) -> Vec<String> {
 
 /// Parses every menu (enter block + option condition/consequence blocks).
 pub fn parse_menus(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
-    let (_, blocks) = scan_menus(text, m)?;
+    let (_, blocks) = scan_menus(text, m, None)?;
     Ok(ParsedOps {
         table: MENUS_TABLE.to_owned(),
         blocks,
     })
 }
 
+/// Menu records as atlas values `[name, flags, text, mesh, enter block, {list: options}]`
+/// (`module_game_menus.py`); an option is `[name, condition, text, consequence]` plus the
+/// jump (door) text as a fifth element when the file token is not `.`. Underscore-encoded
+/// texts have their spaces restored. The id is the `menu_<name>` file token.
+pub fn parse_menu_records(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
+    let mut records = Vec::new();
+    scan_menus(text, m, Some(&mut records))?;
+    Ok(records)
+}
+
 /// The shared menu walk behind [`menu_ids`] and [`parse_menus`]: ids + blocks, or the
 /// first structural error, naming the menu (and its file line) it belongs to.
-fn scan_menus(text: &str, m: &TxtMod) -> Result<(Vec<String>, Vec<TxtBlock>), String> {
+fn scan_menus(
+    text: &str,
+    m: &TxtMod,
+    mut records: Option<&mut Vec<(String, Value)>>,
+) -> Result<(Vec<String>, Vec<TxtBlock>), String> {
     let mut cur = Cursor::new(tokenize(text));
     let header: Vec<String> = (0..3)
         .map(|_| cur.next_field("menus.txt header").map(|t| t.text))
@@ -249,11 +282,20 @@ fn scan_menus(text: &str, m: &TxtMod) -> Result<(Vec<String>, Vec<TxtBlock>), St
 
         let flags = cur.next_field(&format!("{ctx} flags"))?;
         check_header_int(&flags, &ctx, "menu flags")?;
+        // The flags bitfield can exceed i64 (see module docs); the atlas holds it as one
+        // unsigned integer, so a value outside u64 is an error, never a wrap.
+        let flags_value: u64 = flags.text.parse().map_err(|_| {
+            format!(
+                "{ctx} line {}: menu flags `{}` do not fit an unsigned 64-bit integer",
+                flags.line, flags.text
+            )
+        })?;
         // Text and mesh are positional: an empty token here is a real empty field.
-        cur.next_raw(&format!("{ctx} text"))?;
-        cur.next_raw(&format!("{ctx} mesh"))?;
+        let menu_text = cur.next_raw(&format!("{ctx} text"))?.text.replace('_', " ");
+        let menu_mesh = cur.next_raw(&format!("{ctx} mesh"))?.text;
 
         let enter = cur.read_ops(m, &format!("{ctx} enter block"))?;
+        let enter_ops = enter.clone();
         blocks.push(TxtBlock {
             table: MENUS_TABLE.to_owned(),
             id: id.clone(),
@@ -263,6 +305,7 @@ fn scan_menus(text: &str, m: &TxtMod) -> Result<(Vec<String>, Vec<TxtBlock>), St
 
         let opt_count_tok = cur.next_field(&format!("{ctx} option count"))?;
         let opt_count = parse_count(&opt_count_tok, &ctx)?;
+        let mut option_values: Vec<Value> = Vec::with_capacity(opt_count.min(8192));
         for opt_idx in 0..opt_count {
             let octx = format!("{ctx} option #{opt_idx}");
             let opt_tok = cur.next_field(&octx)?;
@@ -287,13 +330,27 @@ fn scan_menus(text: &str, m: &TxtMod) -> Result<(Vec<String>, Vec<TxtBlock>), St
                 Some(tok) => tok.text.parse::<i64>().is_ok(),
                 None => true,
             };
-            if !text_is_empty {
-                cur.next_field(&format!("{octx} text"))?;
-            }
+            let option_text = if !text_is_empty {
+                cur.next_field(&format!("{octx} text"))?.text.replace('_', " ")
+            } else {
+                String::new()
+            };
             let consequence =
                 cur.read_ops(m, &format!("{octx} ({}) consequence block", opt_tok.text))?;
             // Jump target: `.` when the option has no fifth field; the token is always written.
-            cur.next_field(&format!("{octx} jump target"))?;
+            let jump = cur.next_field(&format!("{octx} jump target"))?.text;
+            {
+                let mut option = vec![
+                    Value::String(opt.clone()),
+                    block_json(&condition),
+                    Value::String(option_text),
+                    block_json(&consequence),
+                ];
+                if jump != "." {
+                    option.push(Value::String(jump.replace('_', " ")));
+                }
+                option_values.push(Value::Array(option));
+            }
             blocks.push(TxtBlock {
                 table: MENUS_TABLE.to_owned(),
                 id: id.clone(),
@@ -306,6 +363,24 @@ fn scan_menus(text: &str, m: &TxtMod) -> Result<(Vec<String>, Vec<TxtBlock>), St
                 label: format!("{MENUS_TABLE}/{name}/{opt}/consequence"),
                 ops: consequence,
             });
+        }
+        if let Some(records) = records.as_deref_mut() {
+            let enter_json = block_json(&enter_ops);
+            records.push((
+                id.clone(),
+                Value::Array(vec![
+                    Value::String(name.clone()),
+                    Value::from(flags_value),
+                    Value::String(menu_text.clone()),
+                    Value::String(menu_mesh.clone()),
+                    enter_json,
+                    Value::Object(
+                        [("list".to_owned(), Value::Array(option_values.clone()))]
+                            .into_iter()
+                            .collect(),
+                    ),
+                ]),
+            ));
         }
     }
     cur.skip_empty();
@@ -322,6 +397,26 @@ fn scan_menus(text: &str, m: &TxtMod) -> Result<(Vec<String>, Vec<TxtBlock>), St
 /// Only non-empty blocks are emitted; a line's index within its input state is counted
 /// whether or not either of its blocks is emitted.
 pub fn parse_dialogs(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
+    scan_dialogs(text, m, None)
+}
+
+/// Dialog records as atlas values `{list: [speaker, input state, condition, text,
+/// output state, consequence]}` plus a seventh voice-over element when the line carries a
+/// real voice-over token (`module_dialogs.py`; the schema marks it optional). State tokens
+/// in the file are indices into `dialog_states.txt`; when the folder has no such list the
+/// names come from the `dlga_<in>:<out>` id token (its output duplicate suffix dropped).
+/// The record id is the full `dlga_…` file token.
+pub fn parse_dialog_records(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
+    let mut records = Vec::new();
+    scan_dialogs(text, m, Some(&mut records))?;
+    Ok(records)
+}
+
+fn scan_dialogs(
+    text: &str,
+    m: &TxtMod,
+    mut records: Option<&mut Vec<(String, Value)>>,
+) -> Result<ParsedOps, String> {
     let lines: Vec<&str> = text.lines().collect();
     let header = lines.first().map(|l| l.trim()).unwrap_or("");
     if header != "dialogsfile version 2" {
@@ -375,7 +470,7 @@ pub fn parse_dialogs(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
         let id_tok = cur.next_field(&ctx)?;
         let dialog_id = id_tok.text.clone();
         let id_core = dialog_id.strip_prefix("dlga_").unwrap_or(&dialog_id);
-        let Some((state, _output)) = id_core.split_once(':') else {
+        let Some((state, output_part)) = id_core.split_once(':') else {
             return Err(format!(
                 "{ctx}: dialog id `{dialog_id}` has no `<state>:<output>` form"
             ));
@@ -385,8 +480,15 @@ pub fn parse_dialogs(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
 
         let speaker = cur.next_field(&format!("{dctx} speaker"))?;
         check_header_int(&speaker, &dctx, "speaker")?;
+        let speaker_value: u64 = speaker.text.parse().map_err(|_| {
+            format!(
+                "{dctx} line {}: speaker `{}` does not fit an unsigned 64-bit integer",
+                speaker.line, speaker.text
+            )
+        })?;
         let input_state = cur.next_field(&format!("{dctx} input state"))?;
         check_header_int(&input_state, &dctx, "input state index")?;
+        let input_name = dialog_state_name(m, &input_state, &dctx, &state)?;
         let condition = cur.read_ops(m, &format!("{dctx} condition block"))?;
 
         // Text is positional: an empty token is an empty text, which the kit writer then
@@ -395,14 +497,21 @@ pub fn parse_dialogs(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
         if text_tok.text.is_empty() && cur.toks.get(cur.pos).is_some_and(|t| t.text == "NO_TEXT") {
             cur.pos += 1;
         }
+        let dialog_text = text_tok.text.replace('_', " ");
 
         let output_state = cur.next_field(&format!("{dctx} output state"))?;
         check_header_int(&output_state, &dctx, "output state index")?;
+        let output_name =
+            dialog_state_name(m, &output_state, &dctx, output_state_part(output_part))?;
         let consequence = cur.read_ops(m, &format!("{dctx} consequence block"))?;
         // Voice-over token (`NO_VOICEOVER` sentinel when absent in the source); tolerate a
         // hand-written line that ends right after the consequence block.
+        let mut voice_over: Option<String> = None;
         if cur.pos < cur.toks.len() {
-            cur.next_raw(&format!("{dctx} voice-over"))?;
+            let voice = cur.next_raw(&format!("{dctx} voice-over"))?.text;
+            if !voice.is_empty() && voice != "NO_VOICEOVER" {
+                voice_over = Some(voice);
+            }
         }
         cur.skip_empty();
         if let Some(extra) = cur.toks.get(cur.pos) {
@@ -415,6 +524,23 @@ pub fn parse_dialogs(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
         let n = per_state.entry(state.clone()).or_insert(0);
         let label_base = format!("{DIALOGS_TABLE}/{state}[{n}]");
         *n += 1;
+        if let Some(records) = records.as_deref_mut() {
+            let mut fields = vec![
+                Value::from(speaker_value),
+                Value::String(input_name.clone()),
+                block_json(&condition),
+                Value::String(dialog_text.clone()),
+                Value::String(output_name.clone()),
+                block_json(&consequence),
+            ];
+            if let Some(voice) = &voice_over {
+                fields.push(Value::String(voice.clone()));
+            }
+            records.push((
+                dialog_id.clone(),
+                Value::Object([("list".to_owned(), Value::Array(fields))].into_iter().collect()),
+            ));
+        }
         if !condition.is_empty() {
             blocks.push(TxtBlock {
                 table: DIALOGS_TABLE.to_owned(),
@@ -606,6 +732,48 @@ mod tests {
             err.contains("expected 2 dialog lines"),
             "error explains the count: {err}"
         );
+    }
+
+    #[test]
+    fn menu_records_keep_scalars_and_jump_text() {
+        use serde_json::json;
+        let got = parse_menu_records(&mini_menus(), &test_mod()).expect("menu records parse");
+        assert_eq!(got[0].0, "menu_camp");
+        assert_eq!(
+            got[0].1,
+            json!(["camp", 0, "Welcome in", "none", {"list": []},
+                   {"list": [["go", {"list": [[31, "$g_x", 0]]}, "Go now",
+                              {"list": [[2060, "menu_town"]]}],
+                             ["back", {"list": []}, "", {"list": []}]]}])
+        );
+        // Empty menu text token, non-empty mesh, no options.
+        assert_eq!(
+            got[1].1,
+            json!(["town", 512, "", "none", {"list": [4]}, {"list": []}])
+        );
+    }
+
+    #[test]
+    fn dialog_records_keep_scalars_states_and_voice() {
+        use serde_json::json;
+        let got = parse_dialog_records(&mini_dialogs(), &TxtMod::default()).expect("dialog records parse");
+        assert_eq!(got[0].0, "dlga_start:close_window");
+        assert_eq!(
+            got[0].1,
+            json!({"list": [4095, "start", {"list": []}, "Hello there", "close_window",
+                             {"list": [4]}]})
+        );
+        // Empty text (empty token + NO_TEXT) stays empty; NO_VOICEOVER omits field 7.
+        assert_eq!(got[1].1["list"][3], json!(""));
+        assert_eq!(got[1].1["list"].as_array().unwrap().len(), 6);
+        // A real voice-over token is field 7, verbatim.
+        assert_eq!(got[2].1["list"][6], json!("VOICE1"));
+        // State indices resolve through dialog_states.txt when the folder lists them.
+        let mut m = TxtMod::default();
+        m.dialog_states = vec!["start".to_owned(), "other".to_owned()];
+        let got = parse_dialog_records(&mini_dialogs(), &m).expect("dialog records parse with states");
+        assert_eq!(got[2].1["list"][1], json!("town"), "input index 9 (unlisted) falls back to the token");
+        assert_eq!(got[0].1["list"][1], json!("start"), "input index 0 uses the state list");
     }
 
     #[test]

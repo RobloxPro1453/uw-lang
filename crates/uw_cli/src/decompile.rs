@@ -246,6 +246,23 @@ fn write_text(path: &Path, text: &str, errors: &mut Vec<String>, written: &mut V
     }
 }
 
+/// True when `s` is an unresolved operand placeholder (`$g#9`, `trp#9`, `@#4`, `tag26#3`):
+/// one whitespace-free token ending in `#<digits>`. Quick-string texts that merely contain a
+/// `#` (`@Candidate #1: …`, `@{!}Event #{reg5}…`) are real text, not placeholders.
+fn is_placeholder(s: &str) -> bool {
+    if s.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let Some(pos) = s.rfind('#') else { return false };
+    let (head, tail) = s.split_at(pos);
+    !head.is_empty()
+        && tail.len() > 1
+        && tail[1..].bytes().all(|b| b.is_ascii_digit())
+        && head
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '@' | ':' | '.'))
+}
+
 /// Name of the per-run manifest inside the output folder.
 const MANIFEST: &str = ".uw-decompile-manifest.txt";
 
@@ -678,6 +695,53 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
     }
 
+    // Operation-table records (X3c): the scalar fields around the blocks, as atlas-shaped
+    // values, so `records/<table>.uw` holds full record bodies for these tables too.
+    let op_record_parsers: &[(&str, &str, fn(&str, &TxtMod) -> Result<Vec<(String, Json)>, String>)] = &[
+        (
+            "scripts.txt",
+            "scripts",
+            uw_decomp::txt::scripts::parse_script_records,
+        ),
+        ("menus.txt", "menus", uw_decomp::txt::menus::parse_menu_records),
+        (
+            "conversation.txt",
+            "dialogs",
+            uw_decomp::txt::menus::parse_dialog_records,
+        ),
+        (
+            "simple_triggers.txt",
+            "simple_triggers",
+            uw_decomp::txt::triggers::parse_simple_trigger_records,
+        ),
+        (
+            "triggers.txt",
+            "triggers",
+            uw_decomp::txt::triggers::parse_trigger_records,
+        ),
+        (
+            "mission_templates.txt",
+            "mission_templates",
+            uw_decomp::txt::triggers::parse_mission_template_records,
+        ),
+        (
+            "presentations.txt",
+            "presentations",
+            uw_decomp::txt::presentations::parse_presentation_records,
+        ),
+    ];
+    for &(file, table, parse) in op_record_parsers {
+        let Some(text) = texts.get(file) else {
+            continue;
+        };
+        match parse(text, &m) {
+            Ok(table_records) => {
+                records.entry(table.to_string()).or_default().extend(table_records);
+            }
+            Err(e) => errors.push(format!("{file}: {e}")),
+        }
+    }
+
     // Record schemas (`kit-meta/records` of the folder or this folder, as in `roundtrip`).
     let schemas = match crate::roundtrip::find_schemas_from(&folder) {
         Some(dir) => match crate::roundtrip::load_schemas(&dir) {
@@ -724,7 +788,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
             }
             for arg in &op.args {
                 if let RawArg::Str(s) = arg {
-                    if s.contains('#') {
+                    if is_placeholder(s) {
                         placeholders += 1;
                     }
                 }
@@ -736,7 +800,19 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
 
     // Record UW text for every table that has a schema; operation blocks inside a record
-    // print through the same structured-or-raw choice as the operation tables.
+    // print through the same structured-or-raw choice as the operation tables. Where the
+    // record's id is a Native (atlas) entry, its block paths come from the atlas extractors
+    // (the same paths `uw new` uses): a purely syntactic search would mistake plain data
+    // such as a party's `[1, 1]` initial coordinates or a stack tuple `[37, 3, 6]` for an
+    // operation block and print it as `ops { … }`, corrupting the rebuilt tables. Records
+    // the atlas does not know (a mod's own entries) keep the syntactic search.
+    let extract_paths: BTreeMap<(String, usize), Vec<Vec<usize>>> = {
+        let mut map: BTreeMap<(String, usize), Vec<Vec<usize>>> = BTreeMap::new();
+        for block in uw_decomp::extract::all(&atlas) {
+            map.entry((block.table, block.index)).or_default().push(block.path);
+        }
+        map
+    };
     let mut record_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut records_texts: BTreeMap<String, String> = BTreeMap::new();
     for (table, table_records) in &records {
@@ -757,7 +833,15 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 line: None,
                 value: value.clone(),
             };
-            let paths = find_block_paths(&atlas, value);
+            let paths = match atlas.entry_by_id(id) {
+                Some((found_table, found)) if found_table == table.as_str() => {
+                    extract_paths
+                        .get(&(table.clone(), found.index))
+                        .cloned()
+                        .unwrap_or_default()
+                }
+                _ => find_block_paths(&atlas, value),
+            };
             let text = print_with_blocks(&atlas, schema, &entry, &paths, &mut |block_json| {
                 match uw_decomp::parse_ops(block_json) {
                     Some(ops) => choose_block_text(&atlas, &ops).0,
@@ -839,7 +923,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let _ = writeln!(
         report,
-        "\nplaceholder operands containing '#': {placeholders}"
+        "\nplaceholder operands (unresolved `#<index>` names): {placeholders}"
     );
     let _ = writeln!(report, "\nmissing files:");
     if missing.is_empty() {
@@ -943,6 +1027,24 @@ mod tests {
             parse_args(&words(&["one", "two"])).is_err(),
             "a second folder is rejected"
         );
+    }
+
+    #[test]
+    fn placeholder_shape_is_a_single_token_ending_in_hash_digits() {
+        for placeholder in ["$g#9", "trp#9", "@#4", "tag26#3", "script#2", ":l#0"] {
+            assert!(is_placeholder(placeholder), "{placeholder}");
+        }
+        // Real quick-string text that merely contains '#'.
+        for text in [
+            "@Candidate #1: {s1}",
+            "@{!}Event #{reg5}, type {reg6}",
+            "no hash at all",
+            "#",
+            "ends#",
+            "a#b",
+        ] {
+            assert!(!is_placeholder(text), "{text}");
+        }
     }
 
     #[test]

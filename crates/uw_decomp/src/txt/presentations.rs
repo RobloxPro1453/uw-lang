@@ -20,7 +20,9 @@
 //! what `TxtMod::resolve` hands back for a `prsnt` operand; the atlas `name` is
 //! the same token without the prefix.
 
-use super::ops::read_block;
+use serde_json::Value;
+
+use super::ops::{block_json, num_json, read_block};
 use super::{ParsedOps, TxtBlock, TxtMod};
 
 const TABLE: &str = "presentations";
@@ -204,6 +206,113 @@ pub fn parse_presentations(text: &str, m: &TxtMod) -> Result<ParsedOps, String> 
     })
 }
 
+/// Presentation records as atlas values `[name, flags, background mesh index,
+/// {list: [[event, block], …]}]` (`module_presentations.py`); the name drops the `prsnt_`
+/// prefix and the id keeps it, matching the atlas entry id. The mesh stays the integer index
+/// the kit writes (the schema prints it as a `meshes` reference).
+pub fn parse_presentation_records(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
+    let toks: Vec<&str> = text.split_whitespace().collect();
+    let (mut pos, count) = header_and_count(&toks)?;
+    let mut out = Vec::new();
+    let mut index: i64 = 0;
+    loop {
+        match count {
+            Some(c) => {
+                if index >= c {
+                    break;
+                }
+            }
+            None => {
+                if pos >= toks.len() {
+                    break;
+                }
+            }
+        }
+        let id_tok = toks.get(pos).copied().ok_or_else(|| {
+            format!("presentations.txt: presentation #{index}: missing presentation id")
+        })?;
+        if !is_id(id_tok) {
+            return Err(format!(
+                "presentations.txt: presentation #{index}: expected a `{PREFIX}...` id, got `{id_tok}`"
+            ));
+        }
+        let id = id_tok.to_owned();
+        pos += 1;
+        let mut scalars = [0i64; 2]; // flags, background mesh index
+        for (slot, field) in scalars.iter_mut().zip(["flags", "mesh"]) {
+            let tok = toks
+                .get(pos)
+                .copied()
+                .ok_or_else(|| format!("presentations.txt: presentation {id}: missing {field}"))?;
+            *slot = tok.parse::<i64>().map_err(|_| {
+                format!("presentations.txt: presentation {id}: invalid {field} `{tok}`")
+            })?;
+            pos += 1;
+        }
+        let tc_tok = toks.get(pos).copied().ok_or_else(|| {
+            format!("presentations.txt: presentation {id}: missing trigger count")
+        })?;
+        let trigger_count: i64 = tc_tok.parse().map_err(|_| {
+            format!("presentations.txt: presentation {id}: invalid trigger count `{tc_tok}`")
+        })?;
+        if trigger_count < 0 {
+            return Err(format!(
+                "presentations.txt: presentation {id}: negative trigger count {trigger_count}"
+            ));
+        }
+        pos += 1;
+        let mut triggers = Vec::with_capacity(trigger_count.min(8192) as usize);
+        for trigger in 0..trigger_count {
+            let ctx = format!("presentations.txt: presentation {id} trigger[{trigger}]");
+            let event_tok = toks
+                .get(pos)
+                .copied()
+                .ok_or_else(|| format!("{ctx}: missing event kind"))?;
+            let event: f64 = event_tok
+                .parse()
+                .map_err(|_| format!("{ctx}: invalid event kind `{event_tok}`"))?;
+            if !event.is_finite() || event.fract() != 0.0 {
+                return Err(format!("{ctx}: invalid event kind `{event_tok}`"));
+            }
+            pos += 1;
+            let start = pos;
+            let end = block_end(&toks, pos, &ctx)?;
+            let nums: Vec<i64> = toks[start..end]
+                .iter()
+                .map(|t| t.parse::<i64>())
+                .collect::<Result<_, _>>()
+                .map_err(|_| format!("{ctx}: invalid integer in operation block"))?;
+            let mut zp = 0usize;
+            let ops = read_block(&nums, &mut zp, m).map_err(|e| format!("{ctx}: {e}"))?;
+            if zp != nums.len() {
+                return Err(format!("{ctx}: operation block length mismatch"));
+            }
+            pos = end;
+            triggers.push(Value::Array(vec![num_json(event), block_json(&ops)]));
+        }
+        let name = id.strip_prefix(PREFIX).unwrap_or(&id).to_owned();
+        out.push((
+            id,
+            Value::Array(vec![
+                Value::String(name),
+                Value::from(scalars[0]),
+                Value::from(scalars[1]),
+                Value::Object([("list".to_owned(), Value::Array(triggers))].into_iter().collect()),
+            ]),
+        ));
+        index += 1;
+    }
+    if let Some(c) = count {
+        if pos < toks.len() {
+            return Err(format!(
+                "presentations.txt: trailing tokens after {c} presentations (next: `{}`)",
+                toks[pos]
+            ));
+        }
+    }
+    Ok(out)
+}
+
 fn is_id(tok: &str) -> bool {
     tok.starts_with(PREFIX) && tok.len() > PREFIX.len()
 }
@@ -383,6 +492,20 @@ prsnt_two 3 7 2
                 code: 4,
                 args: vec![]
             }]
+        );
+    }
+
+    #[test]
+    fn records_keep_flags_mesh_and_events() {
+        use serde_json::json;
+        let got = parse_presentation_records(MINI, &TxtMod::default()).expect("records parse");
+        assert_eq!(got[0].0, "prsnt_empty");
+        assert_eq!(got[0].1, json!(["empty", 0, 5, {"list": []}]));
+        assert_eq!(got[1].0, "prsnt_two");
+        assert_eq!(
+            got[1].1,
+            json!(["two", 3, 7, {"list": [[-60.0, {"list": [4, [31, 1, 2]]}],
+                                        [-62.0, {"list": [4]}]]}])
         );
     }
 

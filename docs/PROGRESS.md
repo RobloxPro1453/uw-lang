@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-10 · Decompile X5 kapısı geçti + X3c tamamlandı (ayrı oturum ajanı)
+Native bayt eşitliği: 31/34 EQUAL (yeniden yazılan 32 dosyadan 31'i bayt aynı; item_kinds1 1 bayt — atlas mesh adındaki sondaki boşluk .txt'de temsil edilemez; map/game_variables derleyici üretmez). X3c: 7 op tablosunun skaler kayıt gövdeleri basıldı, kayıtlar 8.981/20 → 12.815/27 tablo (sayılar atlasla birebir). Kapının yakaladığı 3 kök hata düzeltildi (reg operandı, parti koordinat blok sanılması, animasyon kuyruk alanları). Doğrulama: uw_decomp 255 test yeşil. Ayrıntı: `docs/bilgi/decompile-x5-rapor.md`.
+
 ## 2026-12-10 · UW Studio Tauri'ye geçti (egui kabuğu arşivlendi)
 8 araştırma ajanı + 5 kod ajanı: taban Tauri v2 + React (Monaco editör, xyflow Flow, dockview paneller); `crates/uw_studio` saf lib oldu, arka uç `studio/src-tauri`, sözleşme `studio/src/api.ts`.
 Doğrulama: frontend `tsc`+vite yeşil, `tauri build` yeşil, exe ekran görüntüsüyle bakıldı (mühür ikon, Welcome kartları, Konsol/Sorunlar); lib testleri 51 yeşil.
@@ -53,9 +56,4 @@ Doğrulama: `cargo test --workspace` 949 geçti 0 hata; üretilen işlemler test
 ## 2026-12-06 akşam (2. dalga) · L3k tuzak notları her yolda, E10 metin kanalları, betikte when, E8k kilit tüm kayıtlarda
 `build`/`check`/`log`/VS Code hover'da kit tuzak notu; `override -> text`/`reg0`, `override script/menu when c`; `native.lock` bütün-kayıt override'ı ve açılış bloğu değişen menüleri kilitliyor. **Davranış:** override'ın türsüz sayı parametresi artık ×1000.
 Doğrulama: `cargo test --workspace` 923 geçti 0 hata geçti. Kalan: E11k (seçenek/diyalog koşulu, `ad#n`, tetik), oyun denemeleri (CHECKUP).
-
-## 2026-12-06 akşam · paralel alt ajan turu: explain anlam/tuzak, E11 override, E8 native.lock, belge temizliği
-`uw explain <ad>` kit anlam/tuzak notlarını gösteriyor (`anlam.rs`; hata çıktısına "note: kit trap"); E11: `override` menü, seçenek, diyalog satırı, kayıt (atlas doğrulamalı); E8: `native.lock` `uw build`'e bağlandı (`native_guard.rs`, `--relock`).
-Belge: README yeniden tasarım, ROADMAP/CHECKUP/PROGRESS arşivlendi, `crates/uw_start` arşive, DERSLER 51→26, KARARNAMELER ETKİN ÖZET.
-Doğrulama: `cargo test --workspace` 906 geçti 0 hata geçti. Kalan: E11k, E8k, L3k (ROADMAP); menü probu CHECKUP'ta, diyalog oyunda denenmedi.
 

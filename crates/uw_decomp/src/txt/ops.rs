@@ -1,9 +1,40 @@
 //! The kit's statement-block shape (`process_operations.py` `save_statement_block`):
 //! a count, then that many statements of `code argc operand*`.
 
+use serde_json::{Number, Value};
+
 use super::TxtMod;
 use super::decode::decode_operand;
-use crate::RawOp;
+use crate::{RawArg, RawOp};
+
+/// One decoded operation block as the atlas JSON holds it (`{"list": […]}`): a zero-argument
+/// statement is the bare code, any other statement is `[code, operands…]` (the shape
+/// [`crate::parse_ops`] reads back). The inverse of reading a `.txt` block with [`read_block`].
+pub fn block_json(ops: &[RawOp]) -> Value {
+    let stmts = ops
+        .iter()
+        .map(|op| {
+            if op.args.is_empty() {
+                Value::from(op.code)
+            } else {
+                let mut stmt = Vec::with_capacity(1 + op.args.len());
+                stmt.push(Value::from(op.code));
+                stmt.extend(op.args.iter().map(|arg| match arg {
+                    RawArg::Int(n) => Value::from(*n),
+                    RawArg::Str(s) => Value::String(s.clone()),
+                }));
+                Value::Array(stmt)
+            }
+        })
+        .collect();
+    Value::Object([( "list".to_owned(), Value::Array(stmts))].into_iter().collect())
+}
+
+/// A `.txt` float token's value as JSON (`%f` timings; non-finite tokens cannot occur in a
+/// compiled folder and would become `null`, which the record printer then shows plainly).
+pub fn num_json(x: f64) -> Value {
+    Number::from_f64(x).map(Value::Number).unwrap_or(Value::Null)
+}
 
 /// Reads one count-prefixed statement block from the front of `toks`, advancing `pos`
 /// past it. Operands are decoded through `m`.

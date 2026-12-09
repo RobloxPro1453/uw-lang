@@ -559,11 +559,24 @@ pub fn parse_particle_systems(text: &str) -> Result<Vec<(String, Value)>, String
                 num(cur.float()?),
             ]));
         }
-        // Emit randomness, particle rotation speed, particle rotation damping. The writer always
-        // writes the last two (0.0 when the source record omits them), so they are kept as-is.
+        // Emit randomness, particle rotation speed, particle rotation damping. The writer
+        // writes the last two with `%f` when the source record has them and the literal
+        // token `0.0` when it does not (`process_particle_sys.py`), so the token text says
+        // whether they exist: pad tokens mean the record ends at emit randomness, and
+        // emitting explicit 0.0 fields would rewrite the pads as `%f` zeros.
         value.push(num(cur.float()?));
-        value.push(num(cur.float()?));
-        value.push(num(cur.float()?));
+        let speed_tok = cur.next_tok()?.to_owned();
+        let damping_tok = cur.next_tok()?.to_owned();
+        if speed_tok != "0.0" || damping_tok != "0.0" {
+            let speed: f64 = speed_tok
+                .parse()
+                .map_err(|_| cur.err(format!("expected number, got '{speed_tok}'")))?;
+            let damping: f64 = damping_tok
+                .parse()
+                .map_err(|_| cur.err(format!("expected number, got '{damping_tok}'")))?;
+            value.push(num(speed));
+            value.push(num(damping));
+        }
         out.push((id, Value::Array(value)));
     }
     cur.finish()?;
@@ -593,9 +606,30 @@ pub fn parse_animations(text: &str) -> Result<Vec<(String, Value)>, String> {
             let a = cur.int()?;
             let b = cur.int()?;
             let c = cur.int()?;
-            let d = cur.int()?;
-            let xyz = [cur.float()?, cur.float()?, cur.float()?];
-            let blend = cur.float()?;
+            // The writer appends each tail field only when the source sequence has it
+            // (`process_animations.py` `write_actions`): a missing `d` writes `0`, missing
+            // xyz/blend write the literal tokens `0.0`, present ones write `%d`/`%f`. The
+            // token TEXT therefore says which fields the source had — a present-but-zero
+            // xyz writes `0.000000`, an absent one `0.0` — so keep exactly the fields whose
+            // tokens are not the pads (a nonzero `d` token is present even when xyz/blend
+            // are pads). Emitting a zero tail the source did not have would rewrite those
+            // pads as `%f` zeros and change the bytes.
+            let d_tok = cur.next_tok()?.to_owned();
+            let d: i64 = d_tok
+                .parse()
+                .map_err(|_| cur.err(format!("expected integer, got '{d_tok}'")))?;
+            let mut xyz_toks = [String::new(), String::new(), String::new()];
+            let mut xyz = [0.0f64; 3];
+            for slot in 0..3 {
+                xyz_toks[slot] = cur.next_tok()?.to_owned();
+                xyz[slot] = xyz_toks[slot]
+                    .parse()
+                    .map_err(|_| cur.err(format!("expected number, got '{}'", xyz_toks[slot])))?;
+            }
+            let blend_tok = cur.next_tok()?.to_owned();
+            let blend: f64 = blend_tok
+                .parse()
+                .map_err(|_| cur.err(format!("expected number, got '{blend_tok}'")))?;
             let mut seq = vec![
                 num(dur),
                 Value::String(anim_name),
@@ -603,12 +637,16 @@ pub fn parse_animations(text: &str) -> Result<Vec<(String, Value)>, String> {
                 Value::from(b),
                 Value::from(c),
             ];
-            // The writer pads absent tail fields with 0 / [0, 0, 0] / 0.0; an all-default tail
-            // is the missing-fields case, so the sequence ends at five elements there.
-            if !(d == 0 && xyz == [0.0; 3] && blend == 0.0) {
+            let xyz_present = xyz_toks.iter().any(|t| t != "0.0");
+            let blend_present = blend_tok != "0.0";
+            if xyz_present || blend_present || d_tok != "0" {
                 seq.push(Value::from(d));
-                seq.push(Value::Array(xyz.iter().map(|&x| num(x)).collect()));
-                seq.push(num(blend));
+                if xyz_present || blend_present {
+                    seq.push(Value::Array(xyz.iter().map(|&x| num(x)).collect()));
+                    if blend_present {
+                        seq.push(num(blend));
+                    }
+                }
             }
             value.push(Value::Object(
                 [("list".to_owned(), Value::Array(seq))]
@@ -723,7 +761,7 @@ mod tests {
     fn particle_systems_basic() {
         let keys = "1.0 0.5 1.0 0.5\n".repeat(5);
         let text = format!(
-            "particle_systemsfile version 1\n1\npsys_puff 3 mesh_puff 7 0.5 0.25 1.0 2.0 3.0 {keys}4.0 5.0 6.0 7.0 8.0 9.0 0.75 0.0 0.0\n"
+            "particle_systemsfile version 1\n1\npsys_puff 3 mesh_puff 7 0.5 0.25 1.0 2.0 3.0 {keys}4.0 5.0 6.0 7.0 8.0 9.0 0.75 0.500000 0.250000\n"
         );
         assert_eq!(ids_particle_systems(&text), ["psys_puff"]);
         let got = parse_particle_systems(&text).unwrap();
@@ -733,7 +771,13 @@ mod tests {
         assert_eq!(v[9], json!([1.0, 0.5]));
         assert_eq!(v[19], json!([4.0, 5.0, 6.0]));
         assert_eq!(v[21], json!(0.75));
+        assert_eq!(v[22], json!(0.5));
+        assert_eq!(v[23], json!(0.25));
         assert_eq!(v.as_array().unwrap().len(), 24);
+        // Pad tokens (`0.0`, the writer's absent-field spelling): the record ends at 22.
+        let padded = text.replace("0.500000 0.250000", "0.0 0.0");
+        let got = parse_particle_systems(&padded).unwrap();
+        assert_eq!(got[0].1.as_array().unwrap().len(), 22);
     }
 
     #[test]
