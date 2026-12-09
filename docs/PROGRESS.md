@@ -7,6 +7,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 ## 2026-12-09 · TXT yol haritası (X0–X9) yazıldı; decompile zemini ölçüldü
 Araştırma: derlenmiş `.txt` → UW yolu. `.py` kökenli zincir canlı: `uw roundtrip` 9113 blok %100, Native dökümü derlemesi 33/34 `.txt` bayt aynı; çekirdek `view` %10,8; `.txt` okuyucu yok — etiket<<56 + sıra=kimlik çözümü probda doğrulandı.
 Harita: `docs/bilgi/txt-yol-haritasi.md` (§1 dil değişimi analizi: arşiv = `.txt` + RawOp dökümü + lock, UW metni türev; X0 envanter → X8 çekirdek senkron). Sıradaki: sahibi onaylayınca X0.
+## 2026-12-09 · UW Studio: decompile tarayıcısı (egui, tek exe)
+Arşivdeki graph_viewer `crates/uw_studio` olarak terfi etti (10 alt ajan, dosya bazında bölünmüş); iki kip: Flow tuvali + Decompile tarayıcısı (ağaç|UW metni|xref, `rawops.json` `uw-rawops/1`).
+Doğrulama: 65 birim + smoke testi yeşil; LND üzerinde ekran görüntüsü ve çift tıkla Flow→Decompile senkronu çalışıyor; release tek exe 8,6 MB. Dil değişimine dayanıklılık: kimlik = istikrarlı blok etiketi (metin konumu değil), katmanlar engine/storage/ui.
+Kalan: X5 bayt eşitliği kapısı, kayıt grid'i, op tablosu kayıt gövdelerindeki skaler alanlar.
+
 ## 2026-12-09 · `uw decompile` çalışıyor: `.txt` → UW (X1–X4)
 10 alt ajan dosya bazında bölünerek paralel yazdı, tek birleştirme ve düzeltmeler ana oturumda.
 Native kopyası: 9113 blok %100 yapılandırılmış, 8981 kayıt; Light & Darkness (kaynaksız, 42 `.txt`):
@@ -53,10 +58,4 @@ Doğrulama: `cargo test --workspace` 906 geçti 0 hata geçti. Kalan: E11k, E8k,
 Oyunla kanıtlı: yaratmasız başlangıç (menü 0 → harita + C kancası 1 + kendi `screen`), `on game.X`, kitte olmayan motor kancaları (C, ok atma), `override` sarma ve kanca cevabı (ücret). Oyun denemesi 3 derleyici hatası yakaladı (×1000 reg0, tür bölmesi, `when` atlaması) → düzeldi.
 Dil: `override script.x {…}` / `when false` / `native()` sarma / `-> number` kanca cevabı; 25 yeni kit okuyucusu (alt ajan: 7/32 → 32/32); `native_lock.rs` + `uw_runtime` parmak izi (alt ajan, derlemeye bağlı değil); krallık aralığı araştırması (alt ajan).
 Doğrulama: `cargo test --workspace` 903 geçti 0 hata; CodeRabbit 1 major + 1 minor düzeldi. Sıradaki: E11 (menü/diyalog/kayıt override), E8 bağlama, ücret 3. deneme sonucu.
-
-## 2026-12-06 · `on game.<hook>` bütün motor kancaları + dinleyici koşulu hatası (Claude, otonom çevrim)
-Yeni derleyici yalnız `on game.start`'ı tanıyordu; artık 49 kit kancasının hepsi (`hooks.toml`) ve motorun kitte olmayan 6 kancası (`kit-meta/engine_hooks.toml`, adlar `rgl_log.txt`'den, ör. `game.character_screen_requested`) yazılabiliyor. Dile eklenen kelime yok: kanca adları veriden.
-Bulunan hata: `on game.start when …` / `on menu.X.enter when …` tutmayınca sonraki dinleyiciler sessizce atlanıyordu → her dinleyici kendi `try` bloğunda.
-Doğrulama: `cargo test --workspace` 886 geçti 0 hata (+7 `game_hooks.rs`); `examples/probes/hook_probe` kitle derlendi, `scripts.txt`'de `game_character_screen_requested` var. Oyun denemesi CHECKUP'ta (C tuşu).
-Sıradaki: oyun sonucu gelince C kancasıyla karakter yaratmasız başlangıç deneyi (A2.2); E10 kalanı `override script.game_X -> T`.
 

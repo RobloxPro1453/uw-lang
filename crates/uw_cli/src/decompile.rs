@@ -54,16 +54,7 @@ const EXPECTED_FILES: &[&str] = &[
 /// in operand form; record printers use the parsers' own record ids (unaffected).
 fn operand_form(table: &str, ids: Vec<String>) -> Vec<String> {
     match table {
-        "scripts" => ids
-            .into_iter()
-            .map(|id| {
-                if id.starts_with("script_") {
-                    id
-                } else {
-                    format!("script_{id}")
-                }
-            })
-            .collect(),
+        "scripts" => ids.into_iter().map(|id| format!("script_{id}")).collect(),
         "menus" => ids
             .into_iter()
             .map(|id| match id.strip_prefix("menu_") {
@@ -362,6 +353,8 @@ fn build_rawops(
         records_obj.insert(table.clone(), Json::Array(arr));
     }
     let mut root = JsonMap::new();
+    // Format version: consumers (UW Studio) reject newer majors instead of misreading silently.
+    root.insert("format".to_string(), Json::String("uw-rawops/1".to_string()));
     root.insert(
         "folder".to_string(),
         Json::String(m.folder.display().to_string()),
@@ -581,13 +574,21 @@ pub fn cmd(args: &[String]) -> ExitCode {
         item_files.sort();
         if !item_files.is_empty() {
             let mut ids = Vec::new();
+            let mut complete = true;
             for (_, path) in &item_files {
                 match uw_decomp::txt::read_txt(path) {
                     Ok(text) => ids.extend(uw_decomp::txt::records_b::ids_items(&text)),
-                    Err(e) => errors.push(format!("{}: {e}", path.display())),
+                    Err(e) => {
+                        complete = false;
+                        errors.push(format!("{}: {e}", path.display()));
+                    }
                 }
             }
-            m.set_ids("items", operand_form("items", ids));
+            // A missing shard would compact every later index onto the wrong item; withhold
+            // the whole lookup instead (operands stay placeholders, which the report counts).
+            if complete {
+                m.set_ids("items", operand_form("items", ids));
+            }
         }
     }
 

@@ -13,3 +13,4 @@
 {"analiz": "2026-12-09T22:26:00+03:00"}
 {"analiz": "2026-12-09T22:29:56+03:00"}
 {"tur": 9, "bas": "2026-12-09T22:25:55+03:00", "son": "2026-12-09T22:58:22+03:00", "kota5s": 30.0, "yontem": ["alt-ajan-serit"], "cikti": {"kapanan": 0, "deney": 3, "hata": 0, "test": 0, "belge": 0, "commit": 1}, "sahibi_bekleme": 0, "tahmini": true, "not": "uw decompile X1-X4: 10 alt ajan paralel, Native+LND canli test; kit_identity onceden kirmizi"}
+{"tur": 10, "bas": "2026-12-09T22:58:22+03:00", "son": "2026-12-09T23:39:37+03:00", "kota5s": 35.0, "yontem": ["alt-ajan-serit"], "cikti": {"kapanan": 0, "deney": 3, "hata": 0, "test": 0, "belge": 0, "commit": 2}, "sahibi_bekleme": 0, "tahmini": true, "not": "UW Studio decompile browser: 10 alt ajan, LND screenshot+self-test dogrulandi; tek exe 8.6MB"}

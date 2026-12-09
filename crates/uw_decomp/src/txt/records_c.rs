@@ -184,7 +184,7 @@ fn read_block(cur: &mut Cursor, m: &TxtMod) -> Result<Vec<Value>, String> {
             out.push(Value::from(code));
             continue;
         }
-        let mut stmt = Vec::with_capacity(argc + 1);
+        let mut stmt = Vec::with_capacity((argc + 1).min(8192));
         stmt.push(Value::from(code));
         for _ in 0..argc {
             let v = cur.int()?;

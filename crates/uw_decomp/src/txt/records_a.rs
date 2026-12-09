@@ -329,7 +329,7 @@ pub fn parse_strings(text: &str) -> Result<Vec<(String, Value)>, String> {
             data[count].trim()
         ));
     }
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for line in data.iter() {
         let line = line.trim();
         let (idtok, rest) = match line.find(|c: char| c.is_whitespace()) {
@@ -353,7 +353,7 @@ pub fn ids_skills(text: &str) -> Vec<String> {
 pub fn parse_skills(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "skills");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
@@ -403,7 +403,7 @@ pub fn parse_factions(text: &str) -> Result<Vec<(String, Value)>, String> {
         row: Vec<f64>,
         ranks: Vec<Value>,
     }
-    let mut raws: Vec<Raw> = Vec::with_capacity(count);
+    let mut raws: Vec<Raw> = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
@@ -411,12 +411,12 @@ pub fn parse_factions(text: &str) -> Result<Vec<(String, Value)>, String> {
         let name = cur.next(&rec)?;
         let flags = cur.tok_int(&rec)?;
         let color = cur.tok_int(&rec)?;
-        let mut row = Vec::with_capacity(count);
+        let mut row = Vec::with_capacity((count).min(8192));
         for _ in 0..count {
             row.push(cur.tok_float(&rec)?);
         }
         let nranks = cur.tok_count(&rec)?;
-        let mut ranks = Vec::with_capacity(nranks);
+        let mut ranks = Vec::with_capacity((nranks).min(8192));
         for _ in 0..nranks {
             ranks.push(us(cur.next(&rec)?));
         }
@@ -431,7 +431,7 @@ pub fn parse_factions(text: &str) -> Result<Vec<(String, Value)>, String> {
         });
     }
     cur.finish("record after the last faction")?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for (i, raw) in raws.iter().enumerate() {
         let mut relations = Vec::new();
         for (j, other) in raws.iter().enumerate() {
@@ -468,7 +468,7 @@ pub fn ids_info_pages(text: &str) -> Vec<String> {
 pub fn parse_info_pages(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "info_pages");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
@@ -502,7 +502,7 @@ pub fn ids_map_icons(text: &str) -> Vec<String> {
 pub fn parse_map_icons(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "map_icons");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
@@ -518,11 +518,11 @@ pub fn parse_map_icons(text: &str) -> Result<Vec<(String, Value)>, String> {
             cur.tok_float(&rec)?,
         ];
         let ntriggers = cur.tok_count(&rec)?;
-        let mut triggers = Vec::with_capacity(ntriggers);
+        let mut triggers = Vec::with_capacity((ntriggers).min(8192));
         for _ in 0..ntriggers {
             let interval = cur.tok_float(&rec)?;
             let nops = cur.tok_count(&rec)?;
-            let mut ops = Vec::with_capacity(nops);
+            let mut ops = Vec::with_capacity((nops).min(8192));
             for _ in 0..nops {
                 let code = cur.int_value(&rec)?;
                 let argc = cur.tok_count(&rec)?;
@@ -569,7 +569,7 @@ pub fn ids_quests(text: &str) -> Vec<String> {
 pub fn parse_quests(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "quests");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
@@ -608,7 +608,7 @@ pub fn ids_music(text: &str) -> Vec<String> {
 pub fn parse_music(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "music");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let file = cur.next(&rec)?;
@@ -620,10 +620,20 @@ pub fn parse_music(text: &str) -> Result<Vec<(String, Value)>, String> {
             cont |= 63;
         }
         let stem = file.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(file);
-        out.push((
-            format!("track_{stem}"),
-            arr(vec![txt(stem), txt(file), intv(flags), intv(cont)]),
-        ));
+        // Two rows can share one audio file with different flags; the original track names
+        // are not in the file, but operand indices are distinct — keep the generated ids
+        // distinct too (`track_<stem>`, then `track_<stem>_2`, `_3`, ... in file order).
+        let id = {
+            let base = format!("track_{stem}");
+            let mut candidate = base.clone();
+            let mut n = 2;
+            while out.iter().any(|(existing, _)| existing == &candidate) {
+                candidate = format!("{base}_{n}");
+                n += 1;
+            }
+            candidate
+        };
+        out.push((id, arr(vec![txt(stem), txt(file), intv(flags), intv(cont)])));
     }
     cur.finish("record after the last track")?;
     Ok(out)
@@ -638,7 +648,7 @@ pub fn ids_skins(text: &str) -> Vec<String> {
 /// A count-prefixed list of bare name tokens, as a `{"list": …}` value.
 fn string_list(cur: &mut Cursor, rec: &str) -> Result<Value, String> {
     let n = cur.tok_count(rec)?;
-    let mut items = Vec::with_capacity(n);
+    let mut items = Vec::with_capacity((n).min(8192));
     for _ in 0..n {
         items.push(txt(cur.next(rec)?));
     }
@@ -657,7 +667,7 @@ fn string_list(cur: &mut Cursor, rec: &str) -> Result<Value, String> {
 pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "skins");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let name = cur.next(&rec)?;
@@ -669,7 +679,7 @@ pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
         let head = cur.next(&rec)?;
 
         let nkeys = cur.tok_count(&rec)?;
-        let mut face_keys = Vec::with_capacity(nkeys);
+        let mut face_keys = Vec::with_capacity((nkeys).min(8192));
         for _ in 0..nkeys {
             cur.next(&rec)?; // skinkey_<identifier>, a copy of the display name below
             let a = cur.tok_int(&rec)?;
@@ -692,17 +702,17 @@ pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
         let beard_textures = string_list(&mut cur, &rec)?;
 
         let nfaces = cur.tok_count(&rec)?;
-        let mut face_textures = Vec::with_capacity(nfaces);
+        let mut face_textures = Vec::with_capacity((nfaces).min(8192));
         for _ in 0..nfaces {
             let tex_name = cur.next(&rec)?;
             let color = cur.int_value(&rec)?;
             let nmats = cur.tok_count(&rec)?;
             let ncolors = cur.tok_count(&rec)?;
-            let mut mats = Vec::with_capacity(nmats);
+            let mut mats = Vec::with_capacity((nmats).min(8192));
             for _ in 0..nmats {
                 mats.push(txt(cur.next(&rec)?));
             }
-            let mut colors = Vec::with_capacity(ncolors);
+            let mut colors = Vec::with_capacity((ncolors).min(8192));
             for _ in 0..ncolors {
                 colors.push(cur.int_value(&rec)?);
             }
@@ -710,7 +720,7 @@ pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
         }
 
         let nvoices = cur.tok_count(&rec)?;
-        let mut voices = Vec::with_capacity(nvoices);
+        let mut voices = Vec::with_capacity((nvoices).min(8192));
         for _ in 0..nvoices {
             let kind = cur.tok_int(&rec)?;
             let snd = cur.next(&rec)?;
@@ -723,7 +733,7 @@ pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
         let blood2 = cur.tok_int(&rec)?;
 
         let nconstraints = cur.tok_count(&rec)?;
-        let mut constraints = Vec::with_capacity(nconstraints);
+        let mut constraints = Vec::with_capacity((nconstraints).min(8192));
         for _ in 0..nconstraints {
             let base = cur.tok_float(&rec)?;
             let which = cur.tok_int(&rec)?;
@@ -776,7 +786,7 @@ pub fn ids_postfx_params(text: &str) -> Vec<String> {
 pub fn parse_postfx_params(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "postfx_params");
     let count = cur.file_count(None)?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
@@ -785,7 +795,7 @@ pub fn parse_postfx_params(text: &str) -> Result<Vec<(String, Value)>, String> {
         let tonemap = cur.tok_int(&rec)?;
         let mut value = vec![txt(bare_id(idtok, "pfx_")), intv(flags), intv(tonemap)];
         for _ in 0..3 {
-            let mut group = Vec::with_capacity(4);
+            let mut group = Vec::with_capacity((4).min(8192));
             for _ in 0..4 {
                 group.push(floatv(cur.tok_float(&rec)?));
             }
@@ -810,7 +820,7 @@ pub fn ids_sounds(text: &str) -> Vec<String> {
 pub fn parse_sounds(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "sounds");
     let nsamples = cur.file_count(Some("3"))?;
-    let mut samples: Vec<String> = Vec::with_capacity(nsamples);
+    let mut samples: Vec<String> = Vec::with_capacity((nsamples).min(8192));
     for i in 0..nsamples {
         let rec = format!("sample {}", i + 1);
         let file = cur.next(&rec)?;
@@ -818,14 +828,14 @@ pub fn parse_sounds(text: &str) -> Result<Vec<(String, Value)>, String> {
         samples.push(file.to_owned());
     }
     let count = cur.tok_count("after the sample table")?;
-    let mut out = Vec::with_capacity(count);
+    let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
         let idtok = cur.next(&rec)?;
         let rec = format!("record {} ({idtok})", i + 1);
         let flags = cur.tok_int(&rec)?;
         let nsamps = cur.tok_count(&rec)?;
-        let mut files = Vec::with_capacity(nsamps);
+        let mut files = Vec::with_capacity((nsamps).min(8192));
         for _ in 0..nsamps {
             let index_tok = cur.next(&rec)?;
             let index: usize = index_tok.parse().map_err(|_| {

@@ -18,7 +18,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - B1.1–B1.4, C5.4, C6, E4 `new … before`, E6, E12, E14; Wave 3–9 büyük ölçüde açık.
 - Oyun denemesi bekleyenler: A6, A8, B1.5, B2.8, B3.6, C6.1, E5, E11k; `ui_probe`; E13 (`menu_demo`) E4 `before` bekler.
 - D kalanları → amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
-- **TXT çevirici çalışıyor (2026-12-09):** `uw decompile [folder]` — Native + LND canlı denendi (blokların tamamı yapılandırılmış, hata yok; ayrıntı `docs/bilgi/txt-yol-haritasi.md` üst notu). Sıradaki iş X5: decompile çıktısından proje kurup `.txt` bayt karşılaştırması + op tablosu kayıt gövdelerindeki skaler alanlar (menus/scripts/dialogs kayıtları henüz basılmıyor, yalnız blokları).
+- **TXT çevirici + UW Studio (2026-12-09):** `uw decompile [folder]` (Native+LND canlı, blokların tamamı yapılandırılmış) ve `crates/uw_studio` Decompile tarayıcısı (ağaç|metin|xref, Flow↔Decompile çift tık senkronu, tek exe 8,6 MB; ayrıntı `docs/bilgi/txt-yol-haritasi.md` üst notu). Sıradaki: X5 bayt eşitliği kapısı, op tablosu kayıt gövdelerindeki skaler alanlar, kayıt grid'i. Ertelenen CodeRabbit bulguları (decompile tarafında, yeniden incelemesiz): sayısal menü metni ayrımı, sembolik bağla yayınlama, aşamalı yayın (son sağlam exportu koruma).
 - Bilinen hazır hata: `kit_identity` testi bu makinede de kırmızı (temiz `main`'de de; Wave sonrası fixture'lar yeniden mühürlenmemiş — `UW_BLESS=1` + farkı oku).
 - Gemini şeridi ana sohbette: G3.5 her an, G4 B0.5 sonrası, G5 Wave 3 sonrası.
 - PR [RobloxPro1453/uw-lang#1](https://github.com/RobloxPro1453/uw-lang/pull/1) olduğu gibi; kapatma/birleştirme yalnız sahibiyle.

@@ -34,7 +34,7 @@
 | `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
 | `docs/guide.md` | Halka açık İngilizce dil rehberi (bugünkü derleyici) | Dil değişince; v1 yazımına durak durak geçer |
-| `docs/ARCHITECTURE.md` | Sistemin parçaları (12 crate, Assembly → Python ilkesi, staging, `slots.lock`, dağıtıcılar) | Mimari değişince |
+| `docs/ARCHITECTURE.md` | Sistemin parçaları (13 crate, Assembly → Python ilkesi, staging, `slots.lock`, dağıtıcılar) | Mimari değişince |
 | `.evrim/otonom/KARARNAMELER.md` | Kalıcı yöntem/mimari kuralları | Yeni kural eklenir; geçersizleşen "(yerini aldı: …)" işareti alır |
 
 ## Başvuru (gerekince okunur)
@@ -69,6 +69,7 @@
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `crates/uw_core/std/` | UW ile yazılmış standart kütüphane (C1.5): `math.uw`, `ui.uw`; `uw` içine gömülü, `import std.math` ile adlanır, çağrılmayan işlev derlemeye girmez; projede `std/` klasörü hatadır |
+| `crates/uw_studio/` | **UW Studio** masaüstü uygulaması (`uw-studio` ikilisi, egui; giriş `crates/uw_studio/src/main.rs`): iki kip — Flow tuvali (`uw-flow/1` görüntüleyici) ve Decompile tarayıcısı (`--folder` ile `uw decompile` çıktısı `<mod>/uw/`; `rawops.json` biçimi `uw-rawops/1` + `.uw` metinleri; ağaç/metin/xref panelleri). Katmanlar: `engine.rs` saf model+xref, `storage.rs` disk, `ui_decompile.rs` + `view/` egui sunumu |
 | `kit-meta/anlam/` | DeepSeek 2026-11-30 yapılandırılmış anlam verisi: işlemler (tür, birim, bağlam), `game_*`/`ti_*` kancaları, slotlar, globaller, 46 betik, S1 kit kopya kâğıdı, S2 Module System tarafı, motor tuzakları; girdiler `girdi/` (`py/anlam_prep.py`), denetim `py/anlam_check.py`; doğrulanmamış okuma, kullanmadan örnekle |
 | `_yerel/stres-testi/` | Yerel, depoya girmez. `light-and-darkness-report/` = S1'in mekanik envanteri (`STRES_LND.md` kaynağı); `ligh and darkness bastan sona tum hikaye/` = **P kör sınavının tek girdisi** (Chapter I anlatı atlası; v1 mühürlenince yapay zekâ bunu okuyup modu birebir yapmaya çalışır) |
 | `_yerel/arsiv/` | Yerel, depoya girmez: eski proje kopyaları (`geminiversion/`, `opencode-session/`), eski `hikayem/` dökümü, üretilmiş `flow*.json`; `README.md` neden taşındığını yazar; okunmaz |
@@ -97,7 +98,7 @@
 | `docs/arsiv/dallar-cv-2026-11.md` | 137 eski ucuz model dalı (`cv/T-*`, silinmedi): tarih, son commit, görev durumu, neden durdukları | Kodu Claude `master`'da yazar; tarifler `docs/arsiv/tasks/` |
 | `docs/arsiv/tasks/` | Ucuz model tarifleri `T-001…T-225` ve raporları (2026-11-28'den beri ucuz model yok) | Tarihçe; kod Claude'da |
 | `docs/arsiv/meclis-v2-calisma/`, `docs/arsiv/meclis-v2/` | Büyük Meclis 2 çalışma kâğıtları, `TASARIM`, `SABAH`, `ESKI_DENETIM` (meclis 2026-11-29 bitti) | Kararlar `docs/meclis/v2/KARAR.md`, dil `DIL_V1.md` |
-| `docs/arsiv/graph_viewer/` | Menü akışı görüntüleyicisi briefi (ayrı proje; `uw graph --json` kalır) | `uw graph` |
+| `docs/arsiv/graph_viewer/` | Menü akışı görüntüleyicisi briefi ve arşiv malzemesi (program `crates/uw_studio/`'ya terfi etti; `uw graph --json` kalır) | `uw graph` |
 | `docs/arsiv/bilgi-denetim/`, `docs/arsiv/bilgi-stres/`, `docs/arsiv/bilgi-altyapi/`, `docs/arsiv/proje-kipi-deneyi.md` | Tek seferlik denetim raporları, eski ön yüzle stres ölçümü, 17 modun ham altyapı taramaları, bitmiş proje kipi deneyi (2026-12-06 temizliği) | `docs/bilgi/altyapi/OZET.md`, `docs/bilgi/maden/` |
 | `docs/arsiv/meclis-v1/` | Büyük Meclis 1. aşama kararı (dört koltuk, A–O) | `docs/meclis/v2/KARAR.md` |
 | `docs/arsiv/meclis-cekirdek/` | Çekirdek Dil Meclisi (kapsatma ilkesi P0, türlü değerler, dilimler) | `docs/meclis/v2/DIL_V1.md` (P0 §0'da) |

@@ -139,10 +139,12 @@ fn read_file(path: &std::path::Path, table: &str) -> Result<String, String> {
 fn fill_trigger_ids(m: &mut TxtMod) {
     if !m.ids.contains_key("scripts") {
         if let Ok(text) = std::fs::read_to_string(m.folder.join("scripts.txt")) {
-            // Script headers are bare names; operands reference `script_<name>`.
+            // Script headers are bare names; operands reference `script_<name>`. Always prefix:
+            // a script literally named `script_x` in the header is referenced as
+            // `script_script_x`, and this fallback only runs when the caller supplied nothing.
             let ids: Vec<String> = super::scripts::script_ids(&text)
                 .into_iter()
-                .map(|id| if id.starts_with("script_") { id } else { format!("script_{id}") })
+                .map(|id| format!("script_{id}"))
                 .collect();
             if !ids.is_empty() {
                 m.set_ids("scripts", ids);
@@ -547,15 +549,16 @@ fn parse_items_with(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, Stri
         let nmesh: usize = toks[3]
             .parse()
             .map_err(|_| format!("{c}: mesh count '{}' is not a number", toks[3]))?;
-        let rest_at = 4 + 2 * nmesh;
-        if toks.len() != rest_at + 17 {
+        // Validate the declared mesh count against the available token pairs BEFORE any
+        // offset arithmetic: `4 + 2 * nmesh` itself can overflow on a corrupt header.
+        if toks.len() < 4 + 17 || (toks.len() - 21) % 2 != 0 || (toks.len() - 21) / 2 != nmesh {
             return Err(format!(
-                "{}: expected {} tokens for {nmesh} mesh(es) plus 17 stat fields, found {}",
+                "{}: expected header (id name name mesh-count ... {nmesh} mesh pair(s) ... 17 stat fields), found {} token(s)",
                 c,
-                rest_at + 17,
                 toks.len()
             ));
         }
+        let rest_at = 4 + 2 * nmesh;
         let mut meshes: Vec<Value> = Vec::new();
         for i in 0..nmesh {
             let bits = tok_u128(toks[5 + 2 * i], &c)?;
@@ -758,7 +761,9 @@ fn parse_parties_inner(text: &str) -> Result<Vec<(String, Value)>, String> {
         let id = toks[3];
         let c = ctx("parties", rec, Some(id), lineno);
         let nmembers = tok_i128(toks[21], &c)?;
-        if nmembers < 0 || toks.len() != 22 + 4 * nmembers as usize {
+        // Compare without narrowing/overflowing: the suffix must be whole groups of 4 whose
+        // count equals the declared member count (toks.len() >= 22 was checked above).
+        if nmembers < 0 || (toks.len() - 22) % 4 != 0 || ((toks.len() - 22) / 4) as i128 != nmembers {
             return Err(format!(
                 "{}: member count {nmembers} does not match {} tokens",
                 c,
