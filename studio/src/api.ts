@@ -1,0 +1,181 @@
+// Frontend <-> Tauri backend contract. The Rust side (studio/src-tauri) must
+// implement exactly these command names and payload shapes; the frontend
+// never reaches across the boundary any other way.
+//
+// Job output streaming: long `uw` jobs emit one Tauri event per output line:
+//   listen("uw-log", (e) => ...)  // e.payload: string
+// and the `run_job` command resolves with the process exit code.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { openPath } from "@tauri-apps/plugin-opener";
+
+export interface ModBlockRef {
+  id: string;
+  label: string;
+}
+
+export interface ModRecordRef {
+  id: string;
+}
+
+export interface ModTableInfo {
+  blocks: ModBlockRef[];
+  records: ModRecordRef[];
+}
+
+export interface ModSummary {
+  folder: string;
+  uwDir: string;
+  tables: Record<string, ModTableInfo>;
+  variables: string[];
+  report: string | null;
+  blockCount: number;
+  recordCount: number;
+}
+
+export interface XrefHit {
+  kind: string; // "call" | "mention" | ...
+  opName: string;
+  blockLabel: string;
+  table: string;
+}
+
+export interface RecordRow {
+  id: string;
+  value: unknown;
+}
+
+export interface FileEntry {
+  /** Absolute path. */
+  path: string;
+  /** Path relative to the listed root (dirs end with "/"). */
+  rel: string;
+  name: string;
+  kind: "file" | "dir";
+  ext: string;
+}
+
+export interface Diagnostic {
+  file: string;
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+  severity: string; // "error" | "warning" | ...
+  code: string;
+  message: string;
+  help?: string;
+}
+
+/** Flow graph in the `uw-flow/1` shape serialized by the Rust `data::Flow`
+ *  (nodes/edges with options, on_enter hooks, statements). Treat loosely. */
+export type FlowData = {
+  nodes: Array<{
+    id: string;
+    kind: string;
+    index: number;
+    text: string;
+    stub?: boolean;
+    summary_tr?: string;
+    options?: Array<{
+      id: string;
+      text: string;
+      index: number;
+      conditional?: boolean;
+      goes_to?: Array<{ op: string; to: string }>;
+    }>;
+    on_enter_goes_to?: Array<{ op: string; to: string }>;
+    on_enter_does?: Array<{ op: string; args?: string[] }>;
+    [k: string]: unknown;
+  }>;
+  edges: Array<[number, number, unknown?] | { [k: string]: unknown }>;
+  [k: string]: unknown;
+};
+
+export const api = {
+  /** Loads (and caches in the backend) `<folder>/uw/` decompile output. */
+  loadMod(folder: string): Promise<ModSummary> {
+    return invoke("load_mod", { folder });
+  },
+  getBlockText(label: string): Promise<string> {
+    return invoke("get_block_text", { label });
+  },
+  getRecordText(id: string): Promise<string> {
+    return invoke("get_record_text", { id });
+  },
+  xrefsFor(target: string): Promise<XrefHit[]> {
+    return invoke("xrefs_for", { target });
+  },
+  listRecords(table: string): Promise<RecordRow[]> {
+    return invoke("list_records", { table });
+  },
+  /** Flow graph projected from the cached mod (call after loadMod). */
+  flowFromMod(): Promise<FlowData> {
+    return invoke("flow_from_mod");
+  },
+  /** Built-in demo flow (no folder needed). */
+  flowDemo(): Promise<FlowData> {
+    return invoke("flow_demo");
+  },
+  listFiles(root: string): Promise<FileEntry[]> {
+    return invoke("list_files", { root });
+  },
+  readTextFile(path: string): Promise<string> {
+    return invoke("read_text_file", { path });
+  },
+  writeTextFile(path: string, content: string): Promise<void> {
+    return invoke("write_text_file", { path, content });
+  },
+  /** `uw check --json <root>`; resolves with parsed diagnostics. */
+  runCheck(root: string): Promise<Diagnostic[]> {
+    return invoke("run_check", { root });
+  },
+  /** Runs the `uw` CLI with args; output lines stream via "uw-log" events.
+   *  Resolves with the exit code. */
+  runJob(args: string[], cwd?: string): Promise<number> {
+    return invoke("run_job", { args, cwd: cwd ?? null });
+  },
+  /** Absolute path of the resolved `uw` binary (dev fallback included). */
+  locateUw(): Promise<string> {
+    return invoke("locate_uw");
+  },
+  /** One output line of a running job. */
+  onLog(cb: (line: string) => void): Promise<UnlistenFn> {
+    return listen<string>("uw-log", (e) => cb(e.payload));
+  },
+};
+
+export const dialogs = {
+  pickFolder(title?: string): Promise<string | null> {
+    return openDialog({
+      directory: true,
+      multiple: false,
+      title: title ?? "Mod klasörü seç",
+    }) as Promise<string | null>;
+  },
+  pickFile(title?: string, filters?: { name: string; extensions: string[] }[]): Promise<string | null> {
+    return openDialog({
+      directory: false,
+      multiple: false,
+      title: title ?? "Dosya seç",
+      filters,
+    }) as Promise<string | null>;
+  },
+  saveFile(title?: string, defaultPath?: string): Promise<string | null> {
+    return saveDialog({ title, defaultPath }) as Promise<string | null>;
+  },
+};
+
+export const opener = {
+  /** Open a path with the OS default application (PhotoCraft, Blender, …). */
+  open(path: string): Promise<void> {
+    return openPath(path);
+  },
+};
+
+/** True when running inside the Tauri webview (false under `vite dev` in a
+ *  plain browser, where invoke() would fail). Panels should degrade to a
+ *  visible notice instead of crashing. */
+export const inTauri = "__TAURI_INTERNALS__" in window;

@@ -1,0 +1,220 @@
+// 48px icon rail (VS Code activity bar). Top group opens work panels, the
+// bottom group holds Problems + Console. Active panel highlighting follows
+// dockview when possible and local clicks otherwise.
+
+import { useEffect, useState } from "react";
+import {
+  Anvil,
+  Box,
+  Bug,
+  FolderTree,
+  Image as ImageIcon,
+  Layers,
+  Terminal,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
+import { useStudio } from "../store";
+
+function ActivityButton({
+  title,
+  icon: Icon,
+  active,
+  badge,
+  badgeDanger,
+  onClick,
+}: {
+  title: string;
+  icon: LucideIcon;
+  active: boolean;
+  badge?: string;
+  badgeDanger?: boolean;
+  onClick: () => void;
+}) {
+  const [hover, setHover] = useState(false);
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        position: "relative",
+        width: 48,
+        height: 48,
+        flexShrink: 0,
+        display: "grid",
+        placeItems: "center",
+        padding: 0,
+        border: "none",
+        background: "transparent",
+        color: active || hover ? "var(--text-strong)" : "var(--faint)",
+        cursor: "pointer",
+      }}
+    >
+      {active && (
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 8,
+            bottom: 8,
+            width: 2,
+            borderRadius: 1,
+            background: "var(--accent)",
+          }}
+        />
+      )}
+      <Icon size={22} strokeWidth={1.6} />
+      {badge && (
+        <span
+          style={{
+            position: "absolute",
+            top: 6,
+            right: 5,
+            minWidth: 14,
+            height: 14,
+            padding: "0 4px",
+            borderRadius: 7,
+            background: badgeDanger ? "var(--error)" : "var(--warning)",
+            color: badgeDanger ? "#fff" : "#1c1c1c",
+            fontSize: 9,
+            fontWeight: 700,
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
+          {badge}
+        </span>
+      )}
+    </button>
+  );
+}
+
+interface DockLike {
+  activePanel?: { id: string } | null;
+  onDidActivePanelChange?: (
+    cb: (panel: { id: string } | null | undefined) => void,
+  ) => { dispose(): void } | undefined;
+}
+
+export default function ActivityBar({
+  sidebarOpen,
+  onToggleSidebar,
+}: {
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+}) {
+  const { dock, openPanel, diagnostics } = useStudio();
+  const [dockActive, setDockActive] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dock) return;
+    const api = dock as unknown as DockLike;
+    const apply = (p: { id: string } | null | undefined) => {
+      if (p) setDockActive(p.id.split(":")[0] ?? null);
+    };
+    try {
+      apply(api.activePanel ?? null);
+    } catch {
+      /* best-effort */
+    }
+    let disposable: { dispose(): void } | undefined;
+    try {
+      disposable = api.onDidActivePanelChange?.(apply);
+    } catch {
+      disposable = undefined;
+    }
+    return () => {
+      try {
+        disposable?.dispose();
+      } catch {
+        /* best-effort */
+      }
+    };
+  }, [dock]);
+
+  const open = (kind: "flow" | "decompile" | "forge" | "photo" | "model3d" | "problems" | "console", title: string) => {
+    setDockActive(kind);
+    openPanel(kind, { title });
+  };
+
+  const errors = diagnostics.filter((d) => d.severity.toLowerCase() === "error").length;
+  const warnings = diagnostics.filter((d) => d.severity.toLowerCase() === "warning").length;
+  const problemBadge =
+    errors + warnings > 0 ? String(errors + warnings) : undefined;
+
+  return (
+    <nav
+      aria-label="Etkinlik çubuğu"
+      style={{
+        width: 48,
+        flexShrink: 0,
+        background: "var(--chrome)",
+        borderRight: "1px solid var(--border)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        padding: "4px 0 6px",
+      }}
+    >
+      <ActivityButton
+        title="Gezgin"
+        icon={FolderTree}
+        active={sidebarOpen}
+        onClick={onToggleSidebar}
+      />
+      <ActivityButton
+        title="Flow şeması"
+        icon={Workflow}
+        active={dockActive === "flow"}
+        onClick={() => open("flow", "Flow")}
+      />
+      <ActivityButton
+        title="Decompile blokları"
+        icon={Layers}
+        active={dockActive === "decompile"}
+        onClick={() => open("decompile", "Decompile")}
+      />
+      <ActivityButton
+        title="Forge — kayıt ızgarası"
+        icon={Anvil}
+        active={dockActive === "forge"}
+        onClick={() => open("forge", "Forge")}
+      />
+      <ActivityButton
+        title="Fotoğraf tezgâhı"
+        icon={ImageIcon}
+        active={dockActive === "photo"}
+        onClick={() => open("photo", "Fotoğraf")}
+      />
+      <ActivityButton
+        title="3B model"
+        icon={Box}
+        active={dockActive === "model3d"}
+        onClick={() => open("model3d", "3B Model")}
+      />
+
+      <div style={{ flex: 1 }} />
+      <span aria-hidden style={{ width: 24, height: 1, background: "var(--border)", margin: "4px 0" }} />
+      <ActivityButton
+        title="Sorunlar"
+        icon={Bug}
+        active={dockActive === "problems"}
+        badge={problemBadge}
+        badgeDanger={errors > 0}
+        onClick={() => open("problems", "Sorunlar")}
+      />
+      <ActivityButton
+        title="Konsol"
+        icon={Terminal}
+        active={dockActive === "console"}
+        onClick={() => open("console", "Konsol")}
+      />
+    </nav>
+  );
+}

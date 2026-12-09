@@ -1,20 +1,20 @@
 //! Loading and validating `uw-flow/1` files. No drawing code here.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 pub const SCHEMA_TEXT: &str = include_str!("../data/uw-flow-1.schema.json");
 pub const DEMO_TEXT: &str = include_str!("../data/demo.json");
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Goes {
     pub op: String,
     pub to: String,
 }
 
 /// One statement of game code (optional fields, added to uw-flow/1 on 2026-11-15).
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Stmt {
     pub op: String,
     #[serde(default)]
@@ -27,7 +27,7 @@ pub struct Stmt {
     pub text_tr: String,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Opt {
     pub index: i64,
     pub id: String,
@@ -43,7 +43,7 @@ pub struct Opt {
 }
 
 /// Unknown fields are ignored by serde on purpose (format only ever grows).
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Node {
     pub id: String,
     pub kind: String,
@@ -68,7 +68,7 @@ pub struct Node {
     pub changed: Option<String>,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Edge {
     pub from: String,
     pub to: String,
@@ -79,13 +79,13 @@ pub struct Edge {
     pub changed: Option<String>,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Root {
     pub id: String,
     pub why: String,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
 struct RawFlow {
     roots: Vec<Root>,
     nodes: Vec<Node>,

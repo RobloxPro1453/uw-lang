@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-10 · UW Studio Tauri'ye geçti (egui kabuğu arşivlendi)
+8 araştırma ajanı + 5 kod ajanı: taban Tauri v2 + React (Monaco editör, xyflow Flow, dockview paneller); `crates/uw_studio` saf lib oldu, arka uç `studio/src-tauri`, sözleşme `studio/src/api.ts`.
+Doğrulama: frontend `tsc`+vite yeşil, `tauri build` yeşil, exe ekran görüntüsüyle bakıldı (mühür ikon, Welcome kartları, Konsol/Sorunlar); lib testleri 51 yeşil.
+Kalan: Forge düzenleme (X3c), Photo DDS tezgâhı (`image_dds`), BRF paneli (Rust ayrıştırıcı), `uw build --json`. Ayrıntı: `docs/bilgi/UW_STUDIO_TEMEL.md`.
+
 ## 2026-12-09 · TXT yol haritası (X0–X9) yazıldı; decompile zemini ölçüldü
 Araştırma: derlenmiş `.txt` → UW yolu. `.py` kökenli zincir canlı: `uw roundtrip` 9113 blok %100, Native dökümü derlemesi 33/34 `.txt` bayt aynı; çekirdek `view` %10,8; `.txt` okuyucu yok — etiket<<56 + sıra=kimlik çözümü probda doğrulandı.
 Harita: `docs/bilgi/txt-yol-haritasi.md` (§1 dil değişimi analizi: arşiv = `.txt` + RawOp dökümü + lock, UW metni türev; X0 envanter → X8 çekirdek senkron). Sıradaki: sahibi onaylayınca X0.
@@ -53,9 +58,4 @@ Doğrulama: `cargo test --workspace` 923 geçti 0 hata geçti. Kalan: E11k (seç
 `uw explain <ad>` kit anlam/tuzak notlarını gösteriyor (`anlam.rs`; hata çıktısına "note: kit trap"); E11: `override` menü, seçenek, diyalog satırı, kayıt (atlas doğrulamalı); E8: `native.lock` `uw build`'e bağlandı (`native_guard.rs`, `--relock`).
 Belge: README yeniden tasarım, ROADMAP/CHECKUP/PROGRESS arşivlendi, `crates/uw_start` arşive, DERSLER 51→26, KARARNAMELER ETKİN ÖZET.
 Doğrulama: `cargo test --workspace` 906 geçti 0 hata geçti. Kalan: E11k, E8k, L3k (ROADMAP); menü probu CHECKUP'ta, diyalog oyunda denenmedi.
-
-## 2026-12-06 öğleden sonra · E durağı başladı: `override`, kanca cevabı, okuyucular, kilit, A2.2 kapandı (Claude + 3 alt ajan)
-Oyunla kanıtlı: yaratmasız başlangıç (menü 0 → harita + C kancası 1 + kendi `screen`), `on game.X`, kitte olmayan motor kancaları (C, ok atma), `override` sarma ve kanca cevabı (ücret). Oyun denemesi 3 derleyici hatası yakaladı (×1000 reg0, tür bölmesi, `when` atlaması) → düzeldi.
-Dil: `override script.x {…}` / `when false` / `native()` sarma / `-> number` kanca cevabı; 25 yeni kit okuyucusu (alt ajan: 7/32 → 32/32); `native_lock.rs` + `uw_runtime` parmak izi (alt ajan, derlemeye bağlı değil); krallık aralığı araştırması (alt ajan).
-Doğrulama: `cargo test --workspace` 903 geçti 0 hata; CodeRabbit 1 major + 1 minor düzeldi. Sıradaki: E11 (menü/diyalog/kayıt override), E8 bağlama, ücret 3. deneme sonucu.
 

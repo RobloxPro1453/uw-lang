@@ -3,17 +3,9 @@ name = "uw_studio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "UW Studio: desktop companion for UW projects and decompiled (.txt) mods — flow canvas, decompile browser with xref, record tables"
-
-[[bin]]
-name = "uw-studio"
-path = "src/main.rs"
+description = "UW Studio core library: decompile-folder model (rawops/xref) and flow-graph projection shared by the Tauri desktop app"
 
 [dependencies]
-dirs = "7.0.0"
-eframe = "0.29"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
 jsonschema = { version = "0.61.2", default-features = false }
-rfd = "0.18.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

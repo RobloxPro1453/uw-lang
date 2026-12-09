@@ -56,6 +56,7 @@
 | `docs/bilgi/sira-baglari.md` | Native kayıtlarının sıra bağları (hangi tablo sıraya bağlı) |
 | `docs/bilgi/ornek-modlar.md` | `ornek-modlar/` klasöründeki 6 mod ve lisansları |
 | `docs/bilgi/VIZYON_YOL_HARITASI_V2.md` | v1.0 dil bittikten sonraki uzun vadeli ürün ve ekosistem kurgusu (`TurboUW`, `UW Pack / Mod Merger`, `UW Suite`, `UW Sim`, `Worldgen`, `WSE2`) |
+| `docs/bilgi/UW_STUDIO_TEMEL.md` | **UW Studio temeli (2026-12-09):** egui→Tauri kararı ve gerekçesi (8 araştırma), yığın (Monaco/xyflow/dockview), klasör düzeni, panel↔faz haritası, ertelenenler | Tauri kabuğu değişince |
 | `docs/bilgi/anlam/` | Native kavramlarının anlamı (oyuncu, harita, zaman, bölgeler, diyalog, menü, asker, şehir) |
 | `docs/bilgi/altyapi/` | **Maden dalga 1 özeti:** 17 modun elle kurduğu altyapı, `OZET.md` (ham taramalar arşivde) |
 | `docs/bilgi/maden/` | **Maden dalga 2:** 12 konuda 17 mod karşılaştırması; her dosyanın sonunda "For UW" |
@@ -69,7 +70,8 @@
 | `.evrim/` | claudevolution: makbuzlar, şeritler, tur ölçümleri, otonom hafıza (DERSLER, GUNLUK, SORULAR, NOTLAR …) |
 | `kit-meta/` | Kitten üretilen ya da elle tutulan veri (easy, corpus, records, core) |
 | `crates/uw_core/std/` | UW ile yazılmış standart kütüphane (C1.5): `math.uw`, `ui.uw`; `uw` içine gömülü, `import std.math` ile adlanır, çağrılmayan işlev derlemeye girmez; projede `std/` klasörü hatadır |
-| `crates/uw_studio/` | **UW Studio** masaüstü uygulaması (`uw-studio` ikilisi, egui; giriş `crates/uw_studio/src/main.rs`): iki kip — Flow tuvali (`uw-flow/1` görüntüleyici) ve Decompile tarayıcısı (`--folder` ile `uw decompile` çıktısı `<mod>/uw/`; `rawops.json` biçimi `uw-rawops/1` + `.uw` metinleri; ağaç/metin/xref panelleri). Katmanlar: `engine.rs` saf model+xref, `storage.rs` disk, `ui_decompile.rs` + `view/` egui sunumu |
+| `crates/uw_studio/` | UW Studio **çekirdek lib'i** (penceresiz): `engine.rs` saf `rawops.json` modeli+xref, `storage.rs` decompile klasörü yükleyici, `data.rs` `uw-flow/1` modeli + `flow_from_rawops`. Masaüstü uygulama `studio/` (Tauri) altındadır; eski egui kabuğu `docs/arsiv/uw_studio_egui_kabugu/` |
+| `studio/` | **UW Studio uygulaması** (Tauri v2 + React): ön yüz `studio/src/` (App kabuğu, `panels/` — editor/flow/decompile/forge/photo/model3d/console/problems/welcome, `store.tsx`, `api.ts` sözleşmesi), arka uç `studio/src-tauri/`. Temel: `docs/bilgi/UW_STUDIO_TEMEL.md` |
 | `kit-meta/anlam/` | DeepSeek 2026-11-30 yapılandırılmış anlam verisi: işlemler (tür, birim, bağlam), `game_*`/`ti_*` kancaları, slotlar, globaller, 46 betik, S1 kit kopya kâğıdı, S2 Module System tarafı, motor tuzakları; girdiler `girdi/` (`py/anlam_prep.py`), denetim `py/anlam_check.py`; doğrulanmamış okuma, kullanmadan örnekle |
 | `_yerel/stres-testi/` | Yerel, depoya girmez. `light-and-darkness-report/` = S1'in mekanik envanteri (`STRES_LND.md` kaynağı); `ligh and darkness bastan sona tum hikaye/` = **P kör sınavının tek girdisi** (Chapter I anlatı atlası; v1 mühürlenince yapay zekâ bunu okuyup modu birebir yapmaya çalışır) |
 | `_yerel/arsiv/` | Yerel, depoya girmez: eski proje kopyaları (`geminiversion/`, `opencode-session/`), eski `hikayem/` dökümü, üretilmiş `flow*.json`; `README.md` neden taşındığını yazar; okunmaz |
