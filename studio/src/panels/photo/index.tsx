@@ -3,6 +3,58 @@
 // şekil/metin/görsel), katman listesi, özellikler (opaklık + görsel
 // filtreleri) ve PNG/DDS kaydetme. Kaydetme backend'de `write_image_file`
 // ile yapılır (PNG data URL -> PNG ya da BC1 DDS transcode).
+//
+// ---------------------------------------------------------------------------
+// PHOTOCRAFT PARITY CHECKLIST (upstream: github.com/storytold/photocraft,
+// MIT OR Apache-2.0; README "Features / Everything in the box", 2026-12 ile).
+// Sahibi talebi (2026-12-10): Photocraft eksiksiz, uygulama-içinde-uygulama,
+// tasarım dili korunarak. Not: Photocraft çatallı egui/wgpu native tam
+// uygulamadır — Tauri webview'a panel olarak GÖMÜLEMEZ. Gerçek gömme kararı
+// bekliyor (bkz. dosya sonu notu); fabric editör hızlı-düzenleme cephesidir.
+// ---------------------------------------------------------------------------
+// VAR (fabric.js eşdeğeri):
+//  [x] Katmanlar: liste, seç, sil, çoğalt, gizle/göster, kilitle, öne/arkaya
+//  [x] Fırça (boyut+renk), Dikdörtgen, Elips, Metin (renk+boyut), Görsel katmanı
+//  [x] Serbest taşı/scale/rotate tutamaçları (select aracı, fabric kontrolleri)
+//  [x] Opaklık; görsel filtreleri: parlaklık/kontrast/doygunluk/bulanıklık/
+//      gri tonlama/sepya (Photocraft: 16 adjustment layer — bkz. EKSİK)
+//  [x] Arka plan rengi / şeffaf; Undo/Redo (Ctrl+Z/Y); PNG kaydet
+//  [x] DDS açma (backend PNG çevirimi) + DDS kaydetme (BC1+mipmap) — UW'ye özgü,
+//      üst akışta YOK (bizim farkımız, banner hattı)
+//  [x] Dış editörde aç; Photocraft bulunursa Photocraft'ta aç
+//      (api.photocraftPath + api.launchExe, bulunamazsa opener.open fallback)
+// BU TURDA EKLENDİ (hızlı kazanımlar):
+//  [x] Crop-to-selection ("Seçimi kırp": sürükle dikdörtgen -> tuvali kırp)
+//  [x] Aktif nesne döndür ±90°, yatay/dikey çevir; tuvalin tamamını 90° döndür
+//  [x] Gerçek piksel silgi (destination-out fırça darbesi; alt katmanları siler)
+//  [x] Damla (eyedropper): tuvalden piksel -> fırça/dolgu/metin rengi
+// EKSİK (üst akışta var, bizde yok — öncelik sırasıyla):
+//  [ ] Seçim araçları: marquee/lasso/magic wand/quick+object select/select
+//      subject/select&mask (bizde yalnız crop dikdörtgeni var)
+//  [ ] 71 aracın kalanı: clone/healing/patch, gradient, paint bucket,
+//      dodge/burn/sponge, smudge, pen/curvature, polygon/star/line/custom
+//      shape, triangle, slice/frame, hand/zoom, ruler/note/count...
+//  [ ] Adjustment layers (16): curves, levels+histogram, vibrance, hue/sat,
+//      channel mixer, gradient map, selective color, photo filter, lookup...
+//      (bizde yıkıcı görsel filtreleri var, canlı katman değil)
+//  [ ] Katman maskeleri, clipping mask, katman grupları, blend mode'lar (27+6)
+//  [ ] Layer styles: drop/inner shadow, glow, bevel/emboss, satin, stroke,
+//      color/gradient/pattern overlay (bizde hiçbiri yok)
+//  [ ] Fırça motoru derinliği: pressure/scatter/texture/dual brush/dynamics
+//  [ ] Tipografi: font, weight, leading, tracking, hizalama, paragraf metin
+//      (bizde yalnız boyut+renk); tüm şekil/pen vektör araçları + yollar paneli
+//  [ ] Filtre galerisi: blur çeşitleri, sharpen, noise, distort, stylize,
+//      render (bizde 6 basit filtre); smart object/smart filter
+//  [ ] Image/Canvas Size diyaloğu, Fill/Stroke, guides/rulers/grid/snapping
+//  [ ] Export As diyaloğu (format/kalite/ölçek/önizleme/boyut tahmini)
+//  [ ] Formatlar: PSD/PSB, TIFF, ORA, XCF, KRA, PDN, SVG katman, WebP/JPEG...
+//      (bizde: PNG/JPG/WebP/GIF/BMP/TGA okuma + PNG/DDS yazma)
+//  [ ] Bit derinliği/renk modeli (16/32-bit, CMYK/Lab, ICC) — bizde 8-bit RGB
+//  [ ] History paneli adımları, history brush, actions/command palette
+// GÖMME KARARI (sahibine açık): (a) dış süreç başlatma [yapıldı], (b) upstream
+// Web/WASM derlemesini panel içi iframe'da koşma (MIT/Apache lisanslı, ama
+// bundle boyutu/performans bilinmiyor), (c) fabric cephesiyle yetinme.
+// Karar verilene dek parite işi yukarıdaki EKSİK listesini fabric'e taşırmak.
 
 import React, { useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -14,10 +66,13 @@ import {
   Circle,
   Code,
   Copy,
+  Crop,
   Eraser,
   ExternalLink,
   Eye,
   EyeOff,
+  FlipHorizontal2,
+  FlipVertical2,
   FolderOpen,
   Image as ImageIcon,
   ImagePlus,
@@ -25,11 +80,15 @@ import {
   LockOpen,
   MousePointer2,
   PenLine,
+  Pipette,
   Redo2,
+  RotateCcw,
+  RotateCw,
   Square,
   Trash2,
   Type,
   Undo2,
+  X,
 } from "lucide-react";
 import {
   Canvas,
@@ -41,8 +100,8 @@ import {
   filters,
   type FabricObject,
 } from "fabric";
-import { api, dialogs, inTauri, opener } from "../api";
-import { useStudio } from "../store";
+import { api, dialogs, inTauri, opener } from "../../api";
+import { useStudio } from "../../store";
 
 const WEB_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
 const DEFAULT_FILL = "#0078d4";
@@ -50,7 +109,31 @@ const DEFAULT_TEXT_FILL = "#0078d4";
 const MAX_DISPLAY_W = 1100;
 const HISTORY_LIMIT = 30;
 
-type Tool = "select" | "brush" | "rect" | "ellipse" | "text";
+type Tool = "select" | "brush" | "eraser" | "rect" | "ellipse" | "text" | "crop" | "eyedropper";
+
+interface CropBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Gerçek piksel silgi: PencilBrush darbesini destination-out kompozit ile
+ * üretir; darbe, kendinden ÖNCE çizilen her şeyi (temel görsel dahil) canvas
+ * üzerinde şeffaf yapar. `globalCompositeOperation` fabric'in state
+ * özelliklerindendir, bu yüzden geçmiş (toObject) ve PNG/DDS dışa aktarımında
+ * korunur. objectCaching kapatılır: önbellekli nesne destination-out'u
+ * yanlış uygulayabilir.
+ */
+class EraserBrush extends PencilBrush {
+  override createPath(pathData: Parameters<PencilBrush["createPath"]>[0]) {
+    const path = super.createPath(pathData);
+    path.globalCompositeOperation = "destination-out";
+    path.objectCaching = false;
+    return path;
+  }
+}
 type LayerKind = "image" | "text" | "rect" | "ellipse" | "path" | "shape";
 
 interface LayerInfo {
@@ -320,15 +403,26 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   const hasPath = !!path;
 
   // Panel zaten açıkken dışarıdan yeni path gelirse (setParameters) senkronla.
+  // Koşulsuz yaz: params temizlenirse (path undefined) eski görsel takılı kalmasın.
   useEffect(() => {
-    if (paramPath) setPath(paramPath);
+    setPath(paramPath);
   }, [paramPath]);
 
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<Canvas | null>(null);
   const brushRef = useRef<PencilBrush | null>(null);
+  const eraserBrushRef = useRef<EraserBrush | null>(null);
   const toolRef = useRef<Tool>("select");
+  const prevToolRef = useRef<Tool>("brush");
+  const brushSizeRef = useRef(5);
+  const brushColorRef = useRef("#000000");
+  // Şekil/metin oluşturma tek-seferlik canvas kurulumu içinde çalışır; o anki
+  // seçili renk/boyut state kapanımında bayat kalır. Bu ref'ler günceli tutar.
+  const shapeFillRef = useRef(DEFAULT_FILL);
+  const textColorRef = useRef(DEFAULT_TEXT_FILL);
+  const textSizeRef = useRef(32);
+  const cropDragRef = useRef<{ startX: number; startY: number } | null>(null);
   const shapeDragRef = useRef<{
     obj: FabricObject;
     startX: number;
@@ -365,10 +459,104 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   const [bgColor, setBgColor] = useState("#ffffff");
   const [bgTransparent, setBgTransparent] = useState(true);
   const [saving, setSaving] = useState<"png" | "dds" | null>(null);
+  const [cropBox, setCropBox] = useState<CropBox | null>(null);
+  const [photocraftExe, setPhotocraftExe] = useState<string | null>(null);
+
+  // Fırça/şekil/metin renk ref'lerini state ile senkronla (kurulum kapanımı için).
+  useEffect(() => {
+    brushSizeRef.current = brushSize;
+    brushColorRef.current = brushColor;
+  }, [brushSize, brushColor]);
+  useEffect(() => {
+    shapeFillRef.current = shapeFill;
+  }, [shapeFill]);
+  useEffect(() => {
+    textColorRef.current = textColor;
+    textSizeRef.current = textSize;
+  }, [textColor, textSize]);
+
+  // Photocraft kurulu mu? Backend (lane 6) yolu bildirir; yoksa dış editöre düşülür.
+  useEffect(() => {
+    if (!inTauri) return undefined;
+    let alive = true;
+    api
+      .photocraftPath()
+      .then((p) => {
+        if (alive) setPhotocraftExe(p);
+      })
+      .catch(() => {
+        if (alive) setPhotocraftExe(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const setTool = (t: Tool) => {
+    if (t !== "eyedropper") prevToolRef.current = t;
+    if (t !== "crop") {
+      cropDragRef.current = null;
+      setCropBox(null);
+    }
     toolRef.current = t;
     setToolState(t);
+  };
+
+  /** Aracı canvas'a uygula (araç değişimi + geçmiş geri yüklemede ortak). */
+  const applyToolToCanvas = (cnv: Canvas, t: Tool) => {
+    try {
+      const drawing = t === "brush" || t === "eraser";
+      cnv.isDrawingMode = drawing;
+      cnv.selection = t === "select";
+      if (drawing && brushRef.current) {
+        brushRef.current.width = brushSizeRef.current;
+        brushRef.current.color = brushColorRef.current;
+      }
+      if (t === "eraser" && eraserBrushRef.current) {
+        eraserBrushRef.current.width = brushSizeRef.current;
+        cnv.freeDrawingBrush = eraserBrushRef.current;
+      } else if (brushRef.current) {
+        cnv.freeDrawingBrush = brushRef.current;
+      }
+      const sel = t === "select";
+      cnv.forEachObject((o) => {
+        o.selectable = sel;
+        o.evented = sel;
+      });
+      cnv.requestRenderAll();
+    } catch {
+      /* yoksay */
+    }
+  };
+
+  /** Damla: tuval pikseli (alt canvas backing store) -> fırça/dolgu/metin rengi. */
+  const pickColorAtPoint = (cnv: Canvas, p: { x: number; y: number }) => {
+    try {
+      const lower = cnv.lowerCanvasEl as HTMLCanvasElement | undefined;
+      const ctx = lower?.getContext("2d");
+      if (!lower || !ctx) return;
+      const ratio = lower.width / Math.max(1, cnv.getWidth());
+      const x = Math.min(lower.width - 1, Math.max(0, Math.round(p.x * ratio)));
+      const y = Math.min(lower.height - 1, Math.max(0, Math.round(p.y * ratio)));
+      const d = ctx.getImageData(x, y, 1, 1).data;
+      if (d[3] < 8) {
+        store.pushConsole("Damla: o piksel şeffaf — renk alınamadı.");
+        return;
+      }
+      const hex =
+        "#" +
+        [d[0], d[1], d[2]]
+          .map((v) => v.toString(16).padStart(2, "0"))
+          .join("");
+      setBrushColor(hex);
+      setShapeFill(hex);
+      setTextColor(hex);
+      store.pushConsole(`Renk alındı: ${hex}`);
+      const back = prevToolRef.current === "eyedropper" ? "brush" : prevToolRef.current;
+      setTool(back);
+    } catch (err) {
+      store.pushConsole(`Renk alınamadı: ${String(err)}`);
+    }
   };
 
   // ---------------------------------------------------------- katman / özellik senkronu
@@ -457,7 +645,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     const cnv = canvasRef.current;
     if (!cnv) return null;
     try {
-      return JSON.stringify(cnv.toObject(["name", "icon", "filters"]));
+      return JSON.stringify(cnv.toObject(["name", "icon", "filters", "globalCompositeOperation"]));
     } catch {
       return null;
     }
@@ -503,18 +691,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       h.index = idx;
       await cnv.loadFromJSON(h.stack[idx]);
       // loadFromJSON seçimleri/kilitleri varsayılanlara döndürebilir; aracı yeniden uygula.
-      try {
-        cnv.isDrawingMode = toolRef.current === "brush";
-        cnv.selection = toolRef.current === "select";
-        if (brushRef.current) cnv.freeDrawingBrush = brushRef.current;
-        const sel = toolRef.current === "select";
-        cnv.forEachObject((o) => {
-          o.selectable = sel;
-          o.evented = sel;
-        });
-      } catch {
-        /* yoksay */
-      }
+      applyToolToCanvas(cnv, toolRef.current);
       cnv.discardActiveObject();
       cnv.requestRenderAll();
     } catch (e) {
@@ -565,23 +742,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     toolRef.current = tool;
     const cnv = canvasRef.current;
     if (!cnv) return;
-    try {
-      cnv.isDrawingMode = tool === "brush";
-      cnv.selection = tool === "select";
-      if (brushRef.current) {
-        brushRef.current.width = brushSize;
-        brushRef.current.color = brushColor;
-        cnv.freeDrawingBrush = brushRef.current;
-      }
-      const sel = tool === "select";
-      cnv.forEachObject((o) => {
-        o.selectable = sel;
-        o.evented = sel;
-      });
-      cnv.requestRenderAll();
-    } catch {
-      /* yoksay */
-    }
+    brushSizeRef.current = brushSize;
+    brushColorRef.current = brushColor;
+    applyToolToCanvas(cnv, tool);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, brushSize, brushColor, hasPath]);
 
   // ---------------------------------------------------------- canvas kurulumu (tek seferlik)
@@ -602,6 +766,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       brush.color = "#000000";
       cnv.freeDrawingBrush = brush;
       brushRef.current = brush;
+      const eraserBrush = new EraserBrush(cnv);
+      eraserBrush.width = 5;
+      eraserBrush.color = "#000000";
+      eraserBrushRef.current = eraserBrush;
       canvasRef.current = cnv;
 
       cnv.on("object:added", (opt: unknown) => {
@@ -642,7 +810,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       });
       cnv.on("selection:cleared", () => syncPropsFromObject(null));
 
-      // Şekil sürükle-oluştur + metin tıklama
+      // Şekil sürükle-oluştur + metin tıklama + crop/damla
       cnv.on("mouse:down", (opt: unknown) => {
         if (restoringRef.current) return;
         const c = canvasRef.current;
@@ -650,11 +818,20 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         const e = (opt as { e?: MouseEvent }).e;
         if (!e) return;
         const t = toolRef.current;
-        if (t !== "rect" && t !== "ellipse" && t !== "text") return;
+        if (t !== "rect" && t !== "ellipse" && t !== "text" && t !== "crop" && t !== "eyedropper") return;
         let p: { x: number; y: number };
         try {
           p = c.getPointer(e);
         } catch {
+          return;
+        }
+        if (t === "eyedropper") {
+          pickColorAtPoint(c, p);
+          return;
+        }
+        if (t === "crop") {
+          cropDragRef.current = { startX: p.x, startY: p.y };
+          setCropBox({ left: p.x, top: p.y, width: 0, height: 0 });
           return;
         }
         try {
@@ -667,7 +844,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 top: p.y,
                 width: 1,
                 height: 1,
-                fill: DEFAULT_FILL,
+                fill: shapeFillRef.current,
                 selectable: false,
                 evented: false,
               });
@@ -678,7 +855,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 radius: 1,
                 scaleX: 0.5,
                 scaleY: 0.5,
-                fill: DEFAULT_FILL,
+                fill: shapeFillRef.current,
                 selectable: false,
                 evented: false,
               });
@@ -691,8 +868,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             const txt = new IText("Metin", {
               left: p.x,
               top: p.y,
-              fontSize: 32,
-              fill: DEFAULT_TEXT_FILL,
+              fontSize: textSizeRef.current,
+              fill: textColorRef.current,
             });
             setCustomProps(txt, `Metin ${counterRef.current}`);
             c.add(txt);
@@ -709,6 +886,24 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         }
       });
       cnv.on("mouse:move", (opt: unknown) => {
+        const cropDrag = cropDragRef.current;
+        if (cropDrag && cnv) {
+          const ce = (opt as { e?: MouseEvent }).e;
+          if (ce) {
+            try {
+              const cp = cnv.getPointer(ce);
+              setCropBox({
+                left: Math.min(cropDrag.startX, cp.x),
+                top: Math.min(cropDrag.startY, cp.y),
+                width: Math.abs(cp.x - cropDrag.startX),
+                height: Math.abs(cp.y - cropDrag.startY),
+              });
+            } catch {
+              /* yoksay */
+            }
+          }
+          return;
+        }
         const drag = shapeDragRef.current;
         if (!drag || !cnv) return;
         const e = (opt as { e?: MouseEvent }).e;
@@ -741,6 +936,11 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         }
       });
       cnv.on("mouse:up", (opt: unknown) => {
+        if (cropDragRef.current) {
+          cropDragRef.current = null;
+          setCropBox((prev) => (prev && prev.width >= 4 && prev.height >= 4 ? prev : null));
+          return;
+        }
         const drag = shapeDragRef.current;
         if (!drag || !cnv) return;
         shapeDragRef.current = null;
@@ -783,6 +983,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       }
       if (canvasRef.current === created) canvasRef.current = null;
       brushRef.current = null;
+      eraserBrushRef.current = null;
     };
     // Kurulum tek seferliktir; yardımcılar ref'ler üzerinden çalışır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -837,10 +1038,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           left: 0,
           top: 0,
           scaleX: dispW / natW,
-          scaleY: dispW / natW,
+          scaleY: dispH / natH,
           selectable: toolRef.current === "select",
           evented: toolRef.current === "select",
         });
+        setCropBox(null);
+        cropDragRef.current = null;
         c.add(img);
         try {
           if (toolRef.current === "select") c.setActiveObject(img);
@@ -927,10 +1130,130 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       return;
     }
     try {
+      if (photocraftExe) {
+        await api.launchExe(photocraftExe, [path]);
+        store.pushConsole(`Photocraft'ta açılıyor: ${splitPath(path).name}`);
+        return;
+      }
       await opener.open(path);
     } catch (e) {
       store.pushConsole(`Dış editör açılamadı: ${String(e)}`);
     }
+  };
+
+  const externalLabel = photocraftExe ? "Photocraft'ta aç" : "Dış editörde aç";
+
+  // ---------------------------------------------------------- kırp / döndür / çevir
+
+  const cropToSelection = () => {
+    const cnv = canvasRef.current;
+    if (!cnv || !cropBox || cropBox.width < 4 || cropBox.height < 4) return;
+    try {
+      const box = {
+        left: Math.max(0, Math.round(cropBox.left)),
+        top: Math.max(0, Math.round(cropBox.top)),
+        width: Math.max(1, Math.round(cropBox.width)),
+        height: Math.max(1, Math.round(cropBox.height)),
+      };
+      const oldW = cnv.getWidth();
+      const oldH = cnv.getHeight();
+      cnv.discardActiveObject();
+      // Nesneleri kaydır + tuvali küçült: canvas sınırları dışa aktarımı da kırpar
+      // (clipPath kullanmıyoruz; geçmiş geri yüklemesinde bayat clip kalmaz).
+      cnv.forEachObject((o) => {
+        o.set({ left: (o.left ?? 0) - box.left, top: (o.top ?? 0) - box.top });
+        o.setCoords();
+      });
+      cnv.setDimensions({ width: box.width, height: box.height });
+      const nat = naturalRef.current;
+      if (nat && oldW > 0 && oldH > 0) {
+        naturalRef.current = {
+          w: Math.max(1, Math.round((nat.w * box.width) / oldW)),
+          h: Math.max(1, Math.round((nat.h * box.height) / oldH)),
+        };
+      }
+      cnv.requestRenderAll();
+      store.pushConsole(`Kırpıldı: ${box.width}×${box.height}`);
+    } catch (e) {
+      store.pushConsole(`Kırpma uygulanamadı: ${String(e)}`);
+    }
+    setCropBox(null);
+    cropDragRef.current = null;
+    setTool("select");
+    refreshLayers(cnv);
+    syncPropsFromObject(null);
+    scheduleSnapshot();
+  };
+
+  const rotateActiveBy = (delta: number) => {
+    const cnv = canvasRef.current;
+    const o = activeObj ?? cnv?.getActiveObject();
+    if (!cnv || !o) return;
+    try {
+      o.set("angle", (((o.angle ?? 0) + delta) % 360 + 360) % 360);
+      o.setCoords();
+      cnv.requestRenderAll();
+    } catch (e) {
+      store.pushConsole(`Döndürme uygulanamadı: ${String(e)}`);
+    }
+    syncPropsFromObject(o);
+    scheduleSnapshot();
+  };
+
+  const flipActive = (axis: "x" | "y") => {
+    const cnv = canvasRef.current;
+    const o = activeObj ?? cnv?.getActiveObject();
+    if (!cnv || !o) return;
+    try {
+      if (axis === "x") o.set("flipX", !o.flipX);
+      else o.set("flipY", !o.flipY);
+      o.setCoords();
+      cnv.requestRenderAll();
+    } catch (e) {
+      store.pushConsole(`Çevirme uygulanamadı: ${String(e)}`);
+    }
+    scheduleSnapshot();
+  };
+
+  /** Tuvalin tamamını 90° saat yönünde döndür (nesneler + boyutlar birlikte). */
+  const rotateCanvas90 = () => {
+    const cnv = canvasRef.current;
+    if (!cnv) return;
+    try {
+      const oldW = cnv.getWidth();
+      const oldH = cnv.getHeight();
+      if (oldW <= 0 || oldH <= 0) return;
+      cnv.discardActiveObject();
+      type BBox = { left: number; top: number; width: number; height: number };
+      const bbox = (o: FabricObject): BBox =>
+        (o as unknown as { getBoundingRect: () => BBox }).getBoundingRect();
+      cnv.forEachObject((o) => {
+        const b = bbox(o);
+        const cx = b.left + b.width / 2;
+        const cy = b.top + b.height / 2;
+        o.set("angle", (((o.angle ?? 0) + 90) % 360 + 360) % 360);
+        o.setCoords();
+        const nb = bbox(o);
+        const ncx = nb.left + nb.width / 2;
+        const ncy = nb.top + nb.height / 2;
+        // 90° CW: merkez (cx,cy) -> (oldH - cy, cx)
+        o.set({
+          left: (o.left ?? 0) + (oldH - cy - ncx),
+          top: (o.top ?? 0) + (cx - ncy),
+        });
+        o.setCoords();
+      });
+      cnv.setDimensions({ width: oldH, height: oldW });
+      const nat = naturalRef.current;
+      if (nat) naturalRef.current = { w: nat.h, h: nat.w };
+      cnv.requestRenderAll();
+      store.pushConsole("Tuval 90° döndürüldü.");
+    } catch (e) {
+      store.pushConsole(`Tuval döndürülemedi: ${String(e)}`);
+    }
+    syncPropsFromObject(null);
+    refreshLayers(cnv);
+    scheduleSnapshot();
   };
 
   const addImageLayer = async () => {
@@ -1096,6 +1419,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         "name",
         "icon",
         "filters",
+        "globalCompositeOperation",
       ]);
       counterRef.current += 1;
       const nm = customName(o) ?? kindLabel(kindOf(o));
@@ -1305,14 +1629,16 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
   const { name, ext } = splitPath(path);
 
-  const tools: Array<{ id: Tool | "image" | "erase"; label: string; icon: React.ReactNode; action?: () => void }> = [
+  const tools: Array<{ id: Tool | "image"; label: string; icon: React.ReactNode; action?: () => void }> = [
     { id: "select", label: "Seç", icon: <MousePointer2 size={16} /> },
     { id: "brush", label: "Fırça", icon: <Brush size={16} /> },
+    { id: "eraser", label: "Silgi (piksel)", icon: <Eraser size={16} /> },
     { id: "rect", label: "Dikdörtgen", icon: <Square size={16} /> },
     { id: "ellipse", label: "Elips", icon: <Circle size={16} /> },
     { id: "text", label: "Metin", icon: <Type size={16} /> },
+    { id: "crop", label: "Kırpma alanı seç", icon: <Crop size={16} /> },
+    { id: "eyedropper", label: "Damla (renk al)", icon: <Pipette size={16} /> },
     { id: "image", label: "Görsel ekle", icon: <ImagePlus size={16} />, action: () => void addImageLayer() },
-    { id: "erase", label: "Sil (seçili katman)", icon: <Eraser size={16} />, action: () => deleteActiveObject() },
   ];
 
   const activeKind = activeObj ? kindOf(activeObj) : null;
@@ -1410,10 +1736,11 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           type="button"
           className="uw-photo-btn-secondary"
           style={btnSecondary}
+          title={photocraftExe ? `Photocraft\n${photocraftExe}` : "Photocraft bulunamadı — sistemin varsayılan editörü açılır"}
           onClick={() => void openExternal()}
         >
           <ExternalLink size={14} />
-          Dış editörde aç
+          {externalLabel}
         </button>
         <button
           type="button"
@@ -1435,8 +1762,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         </button>
       </div>
 
-      {/* Fırça satırı */}
-      {tool === "brush" && (
+      {/* Kırpma satırı */}
+      {tool === "crop" && (
         <div
           style={{
             display: "flex",
@@ -1448,7 +1775,61 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             flexShrink: 0,
           }}
         >
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>Fırça boyutu</span>
+          <Crop size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
+          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            Tuvalde sürükleyerek kırpma alanı seçin.
+          </span>
+          {cropBox && cropBox.width >= 4 && cropBox.height >= 4 && (
+            <span className="mono" style={{ fontSize: 11, color: "var(--text)" }}>
+              {Math.round(cropBox.width)}×{Math.round(cropBox.height)}
+            </span>
+          )}
+          <span style={{ marginLeft: "auto" }} />
+          <button
+            type="button"
+            className="uw-photo-btn-secondary"
+            style={{ ...btnSecondary, opacity: cropBox ? 1 : 0.4 }}
+            disabled={!cropBox || cropBox.width < 4 || cropBox.height < 4}
+            onClick={() => {
+              setCropBox(null);
+              cropDragRef.current = null;
+            }}
+          >
+            <X size={14} />
+            Seçimi temizle
+          </button>
+          <button
+            type="button"
+            className="uw-photo-btn-primary"
+            style={{
+              ...btnPrimary,
+              opacity: cropBox && cropBox.width >= 4 && cropBox.height >= 4 ? 1 : 0.4,
+            }}
+            disabled={!cropBox || cropBox.width < 4 || cropBox.height < 4}
+            onClick={cropToSelection}
+          >
+            <Crop size={14} />
+            Seçimi kırp
+          </button>
+        </div>
+      )}
+
+      {/* Fırça / silgi satırı */}
+      {(tool === "brush" || tool === "eraser") && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "6px 12px",
+            borderBottom: "1px solid var(--border)",
+            background: "var(--chrome)",
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+            {tool === "eraser" ? "Silgi boyutu" : "Fırça boyutu"}
+          </span>
           <input
             type="range"
             min={1}
@@ -1460,15 +1841,19 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           <span className="mono" style={{ fontSize: 11, color: "var(--text)", minWidth: 24 }}>
             {brushSize}px
           </span>
-          <input
-            type="color"
-            className="uw-photo-color"
-            value={brushColor}
-            title="Fırça rengi"
-            onChange={(e) => setBrushColor(e.target.value)}
-          />
+          {tool === "brush" && (
+            <input
+              type="color"
+              className="uw-photo-color"
+              value={brushColor}
+              title="Fırça rengi"
+              onChange={(e) => setBrushColor(e.target.value)}
+            />
+          )}
           <span style={{ fontSize: 11.5, color: "var(--faint)" }}>
-            Serbest çizim için tuvali sürükleyin.
+            {tool === "eraser"
+              ? "Silgi, altındaki pikselleri şeffaf yapar (darbe olarak katman listesine eklenir)."
+              : "Serbest çizim için tuvali sürükleyin."}
           </span>
         </div>
       )}
@@ -1499,9 +1884,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 aria-label={t.label}
                 onClick={() => {
                   if (t.action) t.action();
-                  else if (t.id === "select" || t.id === "brush" || t.id === "rect" || t.id === "ellipse" || t.id === "text") {
-                    setTool(t.id);
-                  }
+                  else if (t.id !== "image") setTool(t.id);
                 }}
                 style={{
                   ...iconBtn,
@@ -1553,9 +1936,26 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               border: "1px solid var(--border-strong)",
               boxShadow: "0 6px 24px var(--shadow)",
               flexShrink: 0,
+              position: "relative",
             }}
           >
             <canvas ref={canvasElRef} />
+            {tool === "crop" && cropBox && cropBox.width >= 1 && cropBox.height >= 1 && (
+              <div
+                aria-hidden
+                style={{
+                  position: "absolute",
+                  left: cropBox.left,
+                  top: cropBox.top,
+                  width: cropBox.width,
+                  height: cropBox.height,
+                  border: "1.5px dashed var(--accent)",
+                  background: "color-mix(in srgb, var(--accent) 14%, transparent)",
+                  boxSizing: "border-box",
+                  pointerEvents: "none",
+                }}
+              />
+            )}
           </div>
 
           {loading && (
@@ -1631,7 +2031,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                     onClick={() => void openExternal()}
                   >
                     <ExternalLink size={14} />
-                    Dış editörde aç
+                    {externalLabel}
                   </button>
                   <button
                     type="button"
@@ -1757,6 +2157,47 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                   opacity: activeObj ? 1 : 0.4,
                 }}
                 title={b.label}
+                disabled={!activeObj}
+                onClick={b.fn}
+              >
+                {b.icon}
+                <span style={{ fontSize: 11.5 }}>{b.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              gap: 4,
+              padding: "4px 8px 4px",
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            {[
+              { label: "-90°", icon: <RotateCcw size={15} />, fn: () => rotateActiveBy(-90) },
+              { label: "+90°", icon: <RotateCw size={15} />, fn: () => rotateActiveBy(90) },
+              { label: "Yatay", icon: <FlipHorizontal2 size={15} />, fn: () => flipActive("x") },
+              { label: "Dikey", icon: <FlipVertical2 size={15} />, fn: () => flipActive("y") },
+            ].map((b) => (
+              <button
+                key={b.label}
+                type="button"
+                className="uw-photo-btn-secondary"
+                style={{
+                  ...btnSecondary,
+                  flex: 1,
+                  justifyContent: "center",
+                  padding: "6px 4px",
+                  opacity: activeObj ? 1 : 0.4,
+                }}
+                title={
+                  b.label === "Yatay"
+                    ? "Yatay çevir"
+                    : b.label === "Dikey"
+                      ? "Dikey çevir"
+                      : `Seçili katmanı döndür (${b.label})`
+                }
                 disabled={!activeObj}
                 onClick={b.fn}
               >
@@ -1898,6 +2339,22 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               )}
             </div>
           )}
+
+          <div style={{ borderTop: "1px solid var(--border)", marginTop: 4 }}>
+            <div style={sectionHead}>Tuval</div>
+            <div style={{ padding: "2px 12px 6px" }}>
+              <button
+                type="button"
+                className="uw-photo-btn-secondary"
+                style={{ ...btnSecondary, width: "100%", justifyContent: "center" }}
+                title="Tuvalin tamamını (tüm katmanlarla) 90° saat yönünde döndürür"
+                onClick={rotateCanvas90}
+              >
+                <RotateCw size={14} />
+                Tuvali 90° döndür
+              </button>
+            </div>
+          </div>
 
           <div style={{ borderTop: "1px solid var(--border)", marginTop: 4 }}>
             <div style={sectionHead}>Arka plan</div>

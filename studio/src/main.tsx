@@ -6,7 +6,10 @@ import "./index.css";
 import App from "./App";
 import { StoreProvider } from "./store";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+const rootEl = document.getElementById("root");
+if (!rootEl) throw new Error("UW Studio: #root kökü bulunamadı (index.html kontrol edin).");
+
+ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     <StoreProvider>
       <App />

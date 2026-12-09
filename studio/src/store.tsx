@@ -76,6 +76,32 @@ export interface StudioStore {
 
 const Ctx = createContext<StudioStore | null>(null);
 
+/** Bottom-dock panels (Konsol/Sorunlar). Every other kind is a center panel:
+ *  dockview's plain addPanel lands in the *active* group, so when the bottom
+ *  group has focus a new editor used to open inside the slim bottom strip
+ *  instead of the center. openPanel therefore always names a reference
+ *  panel in the target area ("within" = a tab in that panel's group). */
+const BOTTOM_KINDS = new Set<string>(["console", "problems"]);
+
+/** Center reference preference, most stable anchor first. */
+const CENTER_PREFERENCE = [
+  "welcome",
+  "editor",
+  "decompile",
+  "flow",
+  "forge",
+  "play",
+  "translate",
+  "atlas",
+  "team",
+  "assets",
+  "model3d",
+];
+
+function basePanelId(id: string): string {
+  return id.split(":")[0] ?? id;
+}
+
 export function useStudio(): StudioStore {
   const s = useContext(Ctx);
   if (!s) throw new Error("useStudio outside StoreProvider");
@@ -94,6 +120,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [selectedBlock, setSelectedBlock] = useState<string | null>(null);
   const [dock, setDock] = useState<DockviewApi | null>(null);
   const jobRef = useRef(false);
+  // Sequence tokens: only the latest openFolder / runCheck may write its
+  // result. Without these, a slow load for folder A (or an older check)
+  // finishing after folder B was opened would overwrite B's mod/diagnostics.
+  const folderSeqRef = useRef(0);
+  const checkSeqRef = useRef(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -110,11 +141,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!inTauri) return;
     let unlisten: (() => void) | undefined;
+    // StrictMode: cleanup can run before onLog's promise resolves. Without
+    // the flag the late listener would leak and double every log line.
+    let cancelled = false;
     api
       .onLog(pushConsole)
-      .then((u) => (unlisten = u))
+      .then((u) => {
+        if (cancelled) u();
+        else unlisten = u;
+      })
       .catch(() => undefined);
-    return () => unlisten?.();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, [pushConsole]);
 
   const openPhoto = useCallback((path?: string) => {
@@ -133,24 +173,100 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (!dock) return;
       const id = opts?.id ?? kind;
-      const existing = dock.getPanel(id);
-      if (existing) {
-        existing.focus();
-        if (opts?.params) {
-          try {
-            existing.api.updateParameters(opts.params);
-          } catch {
-            /* dockview <4 setParameters best-effort */
-          }
+      const applyParams = (panel: NonNullable<ReturnType<DockviewApi["getPanel"]>>) => {
+        if (!opts?.params) return;
+        try {
+          panel.api.updateParameters(opts.params);
+        } catch {
+          /* dockview <4 setParameters best-effort */
         }
+      };
+      let existing: ReturnType<DockviewApi["getPanel"]>;
+      try {
+        existing = dock.getPanel(id);
+      } catch {
+        existing = undefined; // stale dock handle (unmounted DockviewReact)
         return;
       }
-      dock.addPanel({
-        id,
-        component: kind,
-        title: opts?.title ?? kind,
-        params: opts?.params ?? {},
-      });
+      if (existing) {
+        existing.focus();
+        applyParams(existing);
+        return;
+      }
+
+      // Target the right dock area explicitly — a plain addPanel would open
+      // a tab in whichever group is active (the bottom strip when Konsol /
+      // Sorunlar has focus). "within" a center reference panel puts the new
+      // tab in the center group; "right" would instead split off a new
+      // column on every open, so it is deliberately not used here.
+      const isBottom = BOTTOM_KINDS.has(kind);
+      let panels: NonNullable<ReturnType<DockviewApi["getPanel"]>>[] = [];
+      try {
+        panels = (dock.panels ?? []).filter(Boolean);
+      } catch {
+        panels = [];
+      }
+      const bottomGroupIds = new Set<string>();
+      for (const p of panels) {
+        if (BOTTOM_KINDS.has(basePanelId(p.id))) {
+          const gid = p.api?.group?.id;
+          if (gid) bottomGroupIds.add(gid);
+        }
+      }
+      const inBottomGroup = (p: (typeof panels)[number]) => {
+        if (BOTTOM_KINDS.has(basePanelId(p.id))) return true;
+        const gid = p.api?.group?.id;
+        return gid != null && bottomGroupIds.has(gid);
+      };
+      const centerRef =
+        CENTER_PREFERENCE.map((pref) => panels.find((p) => basePanelId(p.id) === pref && !inBottomGroup(p))).find(Boolean) ??
+        panels.find((p) => !inBottomGroup(p));
+      const bottomRef = panels.find((p) => BOTTOM_KINDS.has(basePanelId(p.id)));
+
+      const position = isBottom
+        ? bottomRef
+          ? { direction: "within" as const, referencePanel: bottomRef }
+          : centerRef
+            ? { direction: "below" as const, referencePanel: centerRef }
+            : undefined
+        : centerRef
+          ? { direction: "within" as const, referencePanel: centerRef }
+          : undefined;
+
+      try {
+        dock.addPanel({
+          id,
+          component: kind,
+          title: opts?.title ?? kind,
+          params: opts?.params ?? {},
+          ...(position ? { position } : {}),
+        });
+      } catch {
+        // Reference went stale between lookup and add (double-mount / rapid
+        // open+close): focus the panel if it now exists, else plain add.
+        const raced = (() => {
+          try {
+            return dock.getPanel(id);
+          } catch {
+            return undefined;
+          }
+        })();
+        if (raced) {
+          raced.focus();
+          applyParams(raced);
+          return;
+        }
+        try {
+          dock.addPanel({
+            id,
+            component: kind,
+            title: opts?.title ?? kind,
+            params: opts?.params ?? {},
+          });
+        } catch {
+          /* dock gone — a later openPanel call can retry */
+        }
+      }
     },
     [dock],
   );
@@ -176,14 +292,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const runJobWrapped = useCallback(
-    async (label: string, args: string[], cwd?: string) => {
+    async (label: string, args: string[], cwd?: string): Promise<boolean> => {
       if (!inTauri) {
         pushConsole(`(${label}) Tarayıcı modunda komutlar çalışmaz — masaüstü uygulamasında açın.`);
-        return;
+        return false;
       }
       if (jobRef.current) {
         pushConsole("Zaten bir iş çalışıyor; bitmesini bekleyin.");
-        return;
+        return false;
       }
       jobRef.current = true;
       setJobLabel(label);
@@ -191,8 +307,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const code = await api.runJob(args, cwd);
         pushConsole(code === 0 ? `✔ ${label} bitti` : `✖ ${label} bitti (çıkış ${code})`);
+        return code === 0;
       } catch (e) {
         pushConsole(`✖ ${label} başlatılamadı: ${String(e)}`);
+        return false;
       } finally {
         jobRef.current = false;
         setJobLabel(null);
@@ -203,13 +321,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const openFolder = useCallback(
     async (path: string) => {
+      const seq = ++folderSeqRef.current;
       setWorkspace(path);
       setMod(null);
+      // Diagnostics/selection belong to the previous folder; showing them
+      // under the new one (status bar counts, Decompile selection) is stale.
+      setDiagnostics([]);
+      setSelectedBlock(null);
       if (!inTauri) return;
       // A compiled mod has <folder>/uw/rawops.json next to its .txt files.
       // load_mod fails cleanly for plain UW projects; then just show files.
       try {
         const summary = await api.loadMod(path);
+        if (folderSeqRef.current !== seq) return; // a newer folder won
         setMod(summary);
         pushConsole(
           `Decompile çıktısı yüklendi: ${summary.blockCount} blok, ${summary.recordCount} kayıt`,
@@ -217,6 +341,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         openPanel("decompile", { params: {} });
         openPanel("flow", { params: {} });
       } catch {
+        if (folderSeqRef.current !== seq) return;
         pushConsole(`Klasör açıldı (decompile çıktısı yok): ${path}`);
       }
     },
@@ -236,12 +361,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     openPanel("problems");
     if (!inTauri) return;
+    const seq = ++checkSeqRef.current;
+    const folderSeq = folderSeqRef.current;
+    const root = workspace;
     setDiagnostics([]);
     try {
-      const diags = await api.runCheck(workspace);
+      const diags = await api.runCheck(root);
+      // Discard if a newer check started, or the user switched folder while
+      // this check was running — its diagnostics belong to the old root.
+      if (checkSeqRef.current !== seq || folderSeqRef.current !== folderSeq) return;
       setDiagnostics(diags);
       pushConsole(`Kontrol bitti: ${diags.length} sorun`);
     } catch (e) {
+      if (checkSeqRef.current !== seq || folderSeqRef.current !== folderSeq) return;
       pushConsole(`Kontrol başlatılamadı: ${String(e)}`);
     }
   }, [workspace, openPanel, pushConsole]);
@@ -261,8 +393,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     openPanel("console");
-    await runJobWrapped("Decompile", ["decompile", workspace], workspace);
-    if (inTauri) await openFolder(workspace);
+    const root = workspace;
+    const folderSeq = folderSeqRef.current;
+    const ok = await runJobWrapped("Decompile", ["decompile", root], root);
+    // Only reload on a successful run, and only if the user has not opened
+    // another folder meanwhile — otherwise (earlier behaviour) a rejected /
+    // failed job still "reloaded" stale output, and a mid-job folder
+    // switch got reverted to the folder the job started on.
+    if (ok && inTauri && folderSeqRef.current === folderSeq) await openFolder(root);
   }, [workspace, openPanel, runJobWrapped, pushConsole, openFolder]);
 
   const value = useMemo<StudioStore>(

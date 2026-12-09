@@ -1,7 +1,7 @@
 // Explorer: flat file tree for the workspace folder. Directories collapse,
 // files route to editor / photo / model3d panels by extension.
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import {
   Box,
   ChevronDown,
@@ -15,21 +15,62 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { api, inTauri, type FileEntry } from "../api";
-import { useStudio } from "../store";
+import { api, inTauri, type FileEntry } from "../../api";
+import { useStudio } from "../../store";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp"]);
-const CODE_EXTS = new Set(["uw", "txt", "md"]);
+const CODE_EXTS = new Set([
+  "uw", "txt", "md", "rs", "py", "js", "ts", "tsx", "jsx", "css", "html", "xml",
+  "csv", "c", "h", "cpp", "hpp", "java", "sh", "yml", "yaml", "ini", "cfg", "log",
+]);
 const DATA_EXTS = new Set(["json", "toml"]);
+
+/** Backend already skips these (case-sensitively); mirror the list
+ *  case-insensitively here so e.g. a `.GIT` folder on a case-insensitive
+ *  filesystem cannot flood the tree either. */
+const SKIP_DIR_NAMES = new Set([".git", ".svn", ".hg", "node_modules", "target", ".evrim", "__pycache__"]);
+
+/** Backend walk stops at 4000 entries (MAX_LIST_ENTRIES in the Tauri
+ *  backend); reaching exactly that many means the list may be truncated. */
+const BACKEND_ENTRY_CAP = 4000;
+/** Render cap so a huge folder does not mount thousands of rows at once. */
+const RENDER_CAP = 1200;
 
 function cleanRel(rel: string): string {
   return rel.replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
 function extOf(entry: FileEntry): string {
-  const raw = entry.ext || entry.name.split(".").pop() || "";
-  return raw.toLowerCase().replace(/^\./, "");
+  // Prefer the name's own last extension (handles ".BRF", ".Tar.GZ") and
+  // only fall back to the backend `ext` field for dotfiles like ".uwrc"
+  // or extensionless names. Always lower-cased: routing must not depend
+  // on the case the file happens to use.
+  const name = entry.name || "";
+  const dot = name.lastIndexOf(".");
+  if (dot > 0) {
+    const fromName = name.slice(dot + 1).toLowerCase();
+    if (fromName !== "") return fromName;
+  }
+  return (entry.ext || "").toLowerCase().replace(/^\./, "").trim();
+}
+
+function isInSkippedDir(entry: FileEntry): boolean {
+  const parts = cleanRel(entry.rel).split("/").filter((p) => p !== "");
+  const dirParts = entry.kind === "dir" ? parts : parts.slice(0, -1);
+  return dirParts.some((p) => SKIP_DIR_NAMES.has(p.toLowerCase()));
+}
+
+/** Case-fold variants: plain Unicode lower plus Turkish lower, so both
+ *  "I"->"i" (ASCII names) and "İ"->"i" (Turkish queries) match. */
+function foldVariants(s: string): string[] {
+  const plain = s.toLowerCase();
+  const tr = s.toLocaleLowerCase("tr-TR");
+  return plain === tr ? [plain] : [plain, tr];
+}
+
+function matchesQuery(haystack: string, queryVariants: string[]): boolean {
+  return foldVariants(haystack).some((h) => queryVariants.some((q) => h.includes(q)));
 }
 
 function fileIcon(entry: FileEntry): ReactNode {
@@ -46,20 +87,35 @@ function Row({
   depth,
   title,
   onClick,
+  expanded,
   children,
 }: {
   depth: number;
   title?: string;
   onClick: () => void;
+  /** Set for directories: enables aria-expanded. */
+  expanded?: boolean;
   children: ReactNode;
 }) {
   const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
   return (
     <div
       title={title}
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
       onClick={onClick}
+      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocus(true)}
+      onBlur={() => setFocus(false)}
       style={{
         height: 24,
         display: "flex",
@@ -72,7 +128,9 @@ function Row({
         whiteSpace: "nowrap",
         overflow: "hidden",
         cursor: "pointer",
-        background: hover ? "var(--surface-hover)" : "transparent",
+        background: hover || focus ? "var(--surface-hover)" : "transparent",
+        outline: focus ? "1px solid var(--accent)" : "none",
+        outlineOffset: -1,
       }}
     >
       {children}
@@ -87,10 +145,12 @@ export default function Explorer() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
+  const [showAllRows, setShowAllRows] = useState(false);
 
   useEffect(() => {
     setQuery("");
     setCollapsedDirs(new Set());
+    setShowAllRows(false);
     if (!workspace) {
       setEntries([]);
       setError(null);
@@ -124,10 +184,18 @@ export default function Explorer() {
 
   const searching = query.trim().length > 0;
 
+  const skippedCount = useMemo(
+    () => entries.filter((e) => isInSkippedDir(e)).length,
+    [entries],
+  );
+
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const qVars = foldVariants(query.trim());
+    const hasQuery = query.trim() !== "";
     const filtered = entries.filter(
-      (e) => !q || `${e.rel} ${e.name}`.toLowerCase().includes(q),
+      (e) =>
+        !isInSkippedDir(e) &&
+        (!hasQuery || matchesQuery(`${e.rel} ${e.name}`, qVars)),
     );
     if (searching || collapsedDirs.size === 0) return filtered;
     const isHidden = (relClean: string) => {
@@ -139,6 +207,10 @@ export default function Explorer() {
     };
     return filtered.filter((e) => !isHidden(cleanRel(e.rel)));
   }, [entries, query, searching, collapsedDirs]);
+
+  const rendered = showAllRows ? visible : visible.slice(0, RENDER_CAP);
+  const rowsTruncated = rendered.length < visible.length;
+  const backendMayTruncate = entries.length >= BACKEND_ENTRY_CAP;
 
   const toggleDir = (relClean: string) => {
     setCollapsedDirs((prev) => {
@@ -206,7 +278,10 @@ export default function Explorer() {
           <Search size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setShowAllRows(false);
+            }}
             placeholder="Filtrele…"
             aria-label="Dosya filtrele"
             style={{
@@ -225,7 +300,10 @@ export default function Explorer() {
               type="button"
               aria-label="Filtreyi temizle"
               title="Filtreyi temizle"
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                setShowAllRows(false);
+              }}
               style={{
                 display: "grid",
                 placeItems: "center",
@@ -256,13 +334,13 @@ export default function Explorer() {
             {searching ? "Eşleşen dosya yok" : "Bu klasör boş görünüyor"}
           </div>
         )}
-        {visible.map((entry) => {
+        {rendered.map((entry) => {
           const relClean = cleanRel(entry.rel);
           const depth = relClean ? relClean.split("/").length - 1 : 0;
           if (entry.kind === "dir") {
             const collapsed = collapsedDirs.has(relClean);
             return (
-              <Row key={entry.path} depth={depth} title={entry.path} onClick={() => toggleDir(relClean)}>
+              <Row key={entry.path} depth={depth} title={entry.path} expanded={!collapsed} onClick={() => toggleDir(relClean)}>
                 {collapsed ? (
                   <ChevronRight size={14} style={{ color: "var(--faint)", flexShrink: 0 }} />
                 ) : (
@@ -287,7 +365,7 @@ export default function Explorer() {
         })}
       </div>
 
-      {entries.length > 0 && (
+      {(entries.length > 0 || backendMayTruncate) && (
         <div
           style={{
             padding: "5px 12px",
@@ -295,9 +373,42 @@ export default function Explorer() {
             fontSize: 11,
             color: "var(--faint)",
             flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
           }}
         >
-          {entries.length} öğe
+          <span style={{ flex: 1, minWidth: 0 }}>
+            {searching
+              ? `${visible.length} eşleşme / ${entries.length} öğe`
+              : `${entries.length} öğe`}
+            {skippedCount > 0 ? ` • ${skippedCount} gizli klasör öğesi gizleniyor` : ""}
+            {rowsTruncated
+              ? ` • ilk ${rendered.length} satır gösteriliyor (${visible.length} satırdan)`
+              : ""}
+            {backendMayTruncate
+              ? ` • liste sınırına ulaşıldı (${BACKEND_ENTRY_CAP}); bazı dosyalar eksik olabilir`
+              : ""}
+          </span>
+          {rowsTruncated && !showAllRows ? (
+            <button
+              type="button"
+              title="Tüm satırları göster (yavaş olabilir)"
+              onClick={() => setShowAllRows(true)}
+              style={{
+                padding: "1px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 3,
+                background: "var(--btn-secondary)",
+                color: "var(--text)",
+                fontSize: 11,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              Tümünü göster
+            </button>
+          ) : null}
         </div>
       )}
     </div>

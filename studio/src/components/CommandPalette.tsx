@@ -63,6 +63,9 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        // Capture phase: also stop App's bubble-phase Esc handler, which
+        // would otherwise exit photo mode on the same keypress.
+        e.stopPropagation();
         onClose();
       }
     };
@@ -73,8 +76,11 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
   if (!open) return null;
 
   const run = (fn: () => void) => () => {
-    fn();
-    onClose();
+    try {
+      fn();
+    } finally {
+      onClose();
+    }
   };
 
   return (

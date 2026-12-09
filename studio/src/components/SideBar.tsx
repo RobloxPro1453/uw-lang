@@ -1,18 +1,22 @@
 // Left sidebar (280px): "GEZGİN" header + the Explorer file tree.
 
-import Explorer from "../panels/Explorer";
+import Explorer from "../panels/explorer";
 
-export default function SideBar() {
+export default function SideBar({ hidden = false }: { hidden?: boolean }) {
   return (
     <aside
+      aria-hidden={hidden || undefined}
       style={{
         width: 280,
         flexShrink: 0,
         background: "var(--chrome)",
         borderRight: "1px solid var(--border)",
-        display: "flex",
+        // Hidden (not unmounted) so toggling the sidebar or entering photo
+        // mode keeps Explorer's expanded folders / search text / scroll.
+        display: hidden ? "none" : "flex",
         flexDirection: "column",
         minHeight: 0,
+        overflow: "hidden",
       }}
     >
       <div

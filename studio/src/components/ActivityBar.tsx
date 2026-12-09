@@ -118,10 +118,15 @@ export default function ActivityBar({
   const [dockActive, setDockActive] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!dock) return;
+    if (!dock) {
+      setDockActive(null);
+      return;
+    }
     const api = dock as unknown as DockLike;
     const apply = (p: { id: string } | null | undefined) => {
-      if (p) setDockActive(p.id.split(":")[0] ?? null);
+      // No argument / no active panel (last panel closed) must clear the
+      // highlight — otherwise the previously active button stays lit.
+      setDockActive(p ? (p.id.split(":")[0] ?? null) : null);
     };
     try {
       apply(api.activePanel ?? null);
@@ -163,10 +168,13 @@ export default function ActivityBar({
     openPanel(kind, { title });
   };
 
-  const errors = diagnostics.filter((d) => d.severity.toLowerCase() === "error").length;
-  const warnings = diagnostics.filter((d) => d.severity.toLowerCase() === "warning").length;
-  const problemBadge =
-    errors + warnings > 0 ? String(errors + warnings) : undefined;
+  const sev = (d: (typeof diagnostics)[number]) => (d.severity ?? "").trim().toLowerCase();
+  const errors = diagnostics.filter((d) => sev(d) === "error").length;
+  // Badge mirrors the Problems header total (info diagnostics included);
+  // StatusBar used to hide info-only results entirely, hence the mismatch.
+  const problemBadge = diagnostics.length > 0 ? String(diagnostics.length) : undefined;
+  // In photo mode the dock is hidden; the last code panel should not look active.
+  const effectiveActive = workMode === "code" ? dockActive : null;
 
   return (
     <nav
@@ -191,19 +199,19 @@ export default function ActivityBar({
       <ActivityButton
         title="Flow şeması"
         icon={Workflow}
-        active={dockActive === "flow"}
+        active={effectiveActive === "flow"}
         onClick={() => open("flow", "Flow")}
       />
       <ActivityButton
         title="Decompile blokları"
         icon={Layers}
-        active={dockActive === "decompile"}
+        active={effectiveActive === "decompile"}
         onClick={() => open("decompile", "Decompile")}
       />
       <ActivityButton
         title="Forge — kayıt ızgarası"
         icon={Anvil}
-        active={dockActive === "forge"}
+        active={effectiveActive === "forge"}
         onClick={() => open("forge", "Forge")}
       />
       <ActivityButton
@@ -215,37 +223,37 @@ export default function ActivityBar({
       <ActivityButton
         title="3B model"
         icon={Box}
-        active={dockActive === "model3d"}
+        active={effectiveActive === "model3d"}
         onClick={() => open("model3d", "3B Model")}
       />
       <ActivityButton
         title="Oyna — oyunu başlat + log"
         icon={Play}
-        active={dockActive === "play"}
+        active={effectiveActive === "play"}
         onClick={() => open("play", "Oyna")}
       />
       <ActivityButton
         title="Çeviri — strings tablosu"
         icon={Languages}
-        active={dockActive === "translate"}
+        active={effectiveActive === "translate"}
         onClick={() => open("translate", "Çeviri")}
       />
       <ActivityButton
         title="Atlas — sözlük"
         icon={BookOpen}
-        active={dockActive === "atlas"}
+        active={effectiveActive === "atlas"}
         onClick={() => open("atlas", "Atlas")}
       />
       <ActivityButton
         title="Ekip — değişiklikler + notlar"
         icon={Users}
-        active={dockActive === "team"}
+        active={effectiveActive === "team"}
         onClick={() => open("team", "Ekip")}
       />
       <ActivityButton
         title="Varlıklar — BRF/doku/ses"
         icon={Shapes}
-        active={dockActive === "assets"}
+        active={effectiveActive === "assets"}
         onClick={() => open("assets", "Varlıklar")}
       />
 
@@ -254,7 +262,7 @@ export default function ActivityBar({
       <ActivityButton
         title="Sorunlar"
         icon={Bug}
-        active={dockActive === "problems"}
+        active={effectiveActive === "problems"}
         badge={problemBadge}
         badgeDanger={errors > 0}
         onClick={() => open("problems", "Sorunlar")}
@@ -262,7 +270,7 @@ export default function ActivityBar({
       <ActivityButton
         title="Konsol"
         icon={Terminal}
-        active={dockActive === "console"}
+        active={effectiveActive === "console"}
         onClick={() => open("console", "Konsol")}
       />
     </nav>

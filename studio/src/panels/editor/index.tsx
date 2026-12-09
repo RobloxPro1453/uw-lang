@@ -9,9 +9,9 @@ import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Check, FileCode, Play, Save } from "lucide-react";
-import { api, inTauri } from "../api";
-import { useStudio } from "../store";
-import { ensureMonaco, UW_LANG } from "../monacoSetup";
+import { api, inTauri } from "../../api";
+import { useStudio } from "../../store";
+import { ensureMonaco, UW_LANG } from "../../monacoSetup";
 
 export interface EditorPanelParams {
   path?: string;
@@ -99,7 +99,7 @@ export function CodeView({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
   const modelRef = useRef<TextModel | null>(null);
-  const lastLineRef = useRef<number | undefined>(undefined);
+  const lastLineRef = useRef<string | undefined>(undefined);
   const initialContentRef = useRef(content);
   const initialLanguageRef = useRef(language);
   const initialReadOnlyRef = useRef(readOnly);
@@ -193,15 +193,25 @@ export function CodeView({
     return () => observer.disconnect();
   }, []);
 
-  // Reveal a requested line once per distinct value.
+  // Reveal a requested line once per distinct (line, content) pair. The
+  // latch is set inside the rAF so a cancelled frame (unmount / prop change
+  // before layout) does not swallow the reveal, and layout() runs first so
+  // a hidden-at-birth editor (0x0) can actually reveal.
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || line == null) return;
-    if (lastLineRef.current === line) return;
-    lastLineRef.current = line;
-    editor.revealLineInCenter(line);
-    editor.setPosition({ lineNumber: line, column: 1 });
-    if (!readOnly) editor.focus();
+    const latch = `${line}:${content.length}:${content.slice(0, 80)}`;
+    if (lastLineRef.current === latch) return;
+    let raf = 0;
+    raf = requestAnimationFrame(() => {
+      if (lastLineRef.current === latch) return;
+      lastLineRef.current = latch;
+      editor.layout();
+      editor.revealLineInCenter(line);
+      editor.setPosition({ lineNumber: line, column: 1 });
+      if (!readOnly) editor.focus();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [line, readOnly, content]);
 
   return (
@@ -235,7 +245,18 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const initialContentRef = useRef(contentParam ?? "");
   const initialReadOnlyRef = useRef(readOnly);
   const initialThemeRef = useRef(theme);
+  const initialPathRef = useRef(path);
 
+  // Per-target models: switching params.path/contentParam must never pour a
+  // new file over unsaved edits (that was silent data loss) or destroy the
+  // undo history of the file being left. Each target gets its own Monaco
+  // model (kept alive until unmount); returning to a dirty target restores
+  // its edits instead of overwriting them with the disk content.
+  const modelsRef = useRef(new Map<string, TextModel>());
+  const dirtyByKeyRef = useRef(new Map<string, boolean>());
+  const currentKeyRef = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
+  const [modelKey, setModelKey] = useState<string | null>(null);
   const [editorReady, setEditorReady] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -243,6 +264,13 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [truncatedReadOnly, setTruncatedReadOnly] = useState(false);
+
+  const setDirtyBoth = useCallback((v: boolean) => {
+    dirtyRef.current = v;
+    const key = currentKeyRef.current;
+    if (key) dirtyByKeyRef.current.set(key, v);
+    setDirty(v);
+  }, []);
 
   const handleSave = useCallback(async () => {
     const model = modelRef.current;
@@ -256,14 +284,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     try {
       await api.writeTextFile(path, value);
       // Only clear dirty when nothing changed while the write was in flight.
-      if (modelRef.current?.getValue() === value) setDirty(false);
+      if (modelRef.current?.getValue() === value) setDirtyBoth(false);
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
     } finally {
       setSaving(false);
     }
-  }, [path, readOnly, saving, dirty, pushConsole]);
+  }, [path, readOnly, saving, dirty, pushConsole, setDirtyBoth]);
 
   // Keep the (once-registered) Ctrl+S command pointing at the latest save.
   useEffect(() => {
@@ -301,6 +329,13 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     }
     editorRef.current = editor;
     modelRef.current = editor.getModel();
+    // Register the editor-owned model under its target key so the load
+    // effect can stash/restore it per file instead of recreating models.
+    const initialKey =
+      initialPathRef.current ??
+      (contentParam !== undefined ? `inline:${contentParam}` : "untitled");
+    if (modelRef.current) modelsRef.current.set(initialKey, modelRef.current);
+    currentKeyRef.current = initialKey;
 
     // Re-layout when the panel becomes focused/sized (hidden-at-birth panels
     // measure 0x0 and can otherwise stay blank).
@@ -316,6 +351,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
 
     const contentSub = editor.onDidChangeModelContent(() => {
       if (suppressDirtyRef.current) return;
+      dirtyRef.current = true;
+      const key = currentKeyRef.current;
+      if (key) dirtyByKeyRef.current.set(key, true);
       setDirty(true);
     });
     editor.addCommand(
@@ -328,14 +366,28 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     setEditorReady(true);
     requestAnimationFrame(() => editor.layout());
     return () => {
-      setEditorReady(false);
       focusSub?.dispose();
       contentSub.dispose();
       const model = editor.getModel();
       editorRef.current = null;
       modelRef.current = null;
+      currentKeyRef.current = null;
       editor.dispose();
-      model?.dispose();
+      // Dispose every stashed per-target model exactly once (the editor's
+      // own model may already be gone via editor.dispose(); Monaco tolerates
+      // the repeat, and try/catch keeps cleanup total).
+      const all = new Set<TextModel>(modelsRef.current.values());
+      if (model) all.add(model);
+      modelsRef.current.clear();
+      dirtyByKeyRef.current.clear();
+      dirtyRef.current = false;
+      for (const m of all) {
+        try {
+          m.dispose();
+        } catch {
+          /* already disposed */
+        }
+      }
     };
     // Mount-once by design; path/content/readOnly changes handled below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -360,21 +412,59 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       const MAX_CHARS = 2_000_000;
       const truncated = text.length > MAX_CHARS;
       const value = truncated ? text.slice(0, MAX_CHARS) : text;
-      if (model.getValue() !== value) {
-        suppressDirtyRef.current = true;
-        try {
-          model.setValue(value);
-        } finally {
-          suppressDirtyRef.current = false;
+      const editor = editorRef.current;
+      if (!editor) return;
+
+      // Switch to this target's own model. A dirty target being left keeps
+      // its edits (and undo history) in its model; a dirty target being
+      // returned to is never overwritten with the fresh disk text.
+      const key = path ?? (contentParam !== undefined ? `inline:${contentParam}` : "untitled");
+      const prevKey = currentKeyRef.current;
+      const prevModel = modelRef.current;
+      if (prevKey && prevKey !== key) dirtyByKeyRef.current.set(prevKey, dirtyRef.current);
+
+      let resultDirty: boolean;
+      let next = modelsRef.current.get(key);
+      if (!next) {
+        next = monaco.editor.createModel(value, UW_LANG);
+        modelsRef.current.set(key, next);
+        resultDirty = false;
+      } else if (next !== prevModel) {
+        resultDirty = dirtyByKeyRef.current.get(key) ?? false;
+        if (!resultDirty && next.getValue() !== value) {
+          suppressDirtyRef.current = true;
+          try {
+            next.setValue(value);
+          } finally {
+            suppressDirtyRef.current = false;
+          }
+        }
+      } else {
+        // Same model (first load of this target, or the effect re-running
+        // for the already-open target): only reload when clean.
+        resultDirty = dirtyRef.current;
+        if (!resultDirty && next.getValue() !== value) {
+          suppressDirtyRef.current = true;
+          try {
+            next.setValue(value);
+          } finally {
+            suppressDirtyRef.current = false;
+          }
         }
       }
+      if (editor.getModel() !== next) editor.setModel(next);
+      modelRef.current = next;
+      currentKeyRef.current = key;
+      dirtyByKeyRef.current.set(key, resultDirty);
+      lastLineRef.current = undefined;
       setTruncatedReadOnly(truncated);
       setNotice(
         truncated
           ? `Büyük dosya (${(text.length / 1_000_000).toFixed(1)} MB): yalnızca ilk 2 MB salt-okur gösteriliyor.`
           : null,
       );
-      setDirty(false);
+      setDirtyBoth(resultDirty);
+      setModelKey(key);
       setLoading(false);
       setError(null);
     };
@@ -427,7 +517,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     });
   }, [effectiveReadOnly, editorReady]);
 
-  // Diagnostics -> markers for this file.
+  // Diagnostics -> markers for this file. modelKey re-runs this after a
+  // per-target model switch (path alone changes before the async load
+  // swaps the model, which would otherwise leave markers on the old model).
   useEffect(() => {
     const model = modelRef.current;
     if (!editorReady || !model) return;
@@ -459,18 +551,27 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         };
       }),
     );
-  }, [diagnostics, editorReady, path]);
+  }, [diagnostics, editorReady, path, modelKey]);
 
   // Jump to requested line once per distinct value (after content loaded).
+  // Latch inside the rAF (after layout) so a hidden-at-birth panel can
+  // actually reveal, and a cancelled frame does not swallow the jump.
+  // modelKey re-arms the jump after a per-target model switch.
   useEffect(() => {
     const editor = editorRef.current;
     if (!editorReady || !editor || line == null || loading) return;
     if (lastLineRef.current === line) return;
-    lastLineRef.current = line;
-    editor.revealLineInCenter(line);
-    editor.setPosition({ lineNumber: line, column: 1 });
-    editor.focus();
-  }, [line, editorReady, loading]);
+    let raf = 0;
+    raf = requestAnimationFrame(() => {
+      if (lastLineRef.current === line) return;
+      lastLineRef.current = line;
+      editor.layout();
+      editor.revealLineInCenter(line);
+      editor.setPosition({ lineNumber: line, column: 1 });
+      editor.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [line, editorReady, loading, modelKey]);
 
   const { name: fileName, dir: dirPath } = path
     ? splitPath(path)

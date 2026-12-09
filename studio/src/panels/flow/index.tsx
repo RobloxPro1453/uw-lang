@@ -4,7 +4,7 @@
 // nesneleri kabul edilir; indeksler düğüm index alanına (yoksa dizi konumuna)
 // eşlenir, paralel kenarlar tekilleştirilir. Yerleşim BFS katmanlarıdır.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyNodeChanges,
   Controls,
@@ -21,8 +21,8 @@ import {
 } from "@xyflow/react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { FileCode2, Loader2, Maximize2, Workflow, X } from "lucide-react";
-import { api, type FlowData } from "../api";
-import { useStudio } from "../store";
+import { api, type FlowData } from "../../api";
+import { useStudio } from "../../store";
 
 type FlowNodeData = FlowData["nodes"][number];
 type MenuNodeData = { flowNode: FlowNodeData; bare: string };
@@ -78,7 +78,15 @@ function edgeEnds(raw: unknown): [unknown, unknown] | null {
 }
 
 function buildGraph(data: FlowData): { nodes: MenuFlowNode[]; edges: Edge[] } {
-  const flowNodes = Array.isArray(data.nodes) ? data.nodes : [];
+  // Duplicate node ids would break xyflow (it keys nodes by id); keep the
+  // first occurrence and drop later repeats defensively.
+  const seenNodeIds = new Set<string>();
+  const flowNodes = (Array.isArray(data.nodes) ? data.nodes : []).filter((n) => {
+    if (!n || typeof n.id !== "string" || n.id.length === 0) return false;
+    if (seenNodeIds.has(n.id)) return false;
+    seenNodeIds.add(n.id);
+    return true;
+  });
   const byIndex = new Map<number, string>();
   const byId = new Set<string>();
   const byBare = new Map<string, string>();
@@ -318,8 +326,12 @@ function FlowInner(props: IDockviewPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const fitSigRef = useRef<string | null>(null);
 
   const hasMod = store.mod !== null;
+  const workspace = store.workspace;
+  const jobRunning = store.jobLabel !== null;
 
   const graph = useMemo(
     () => (flowData ? buildGraph(flowData) : { nodes: [] as MenuFlowNode[], edges: [] as Edge[] }),
@@ -354,14 +366,30 @@ function FlowInner(props: IDockviewPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [demo, hasMod, store.mod]);
+  }, [demo, hasMod, store.mod, reloadKey]);
 
+  // New graph data replaces nodes, but keep the user's dragged positions
+  // (and selection flags) for ids that survive the reload, so a refetch of
+  // the same mod does not reshuffle a hand-arranged layout.
   useEffect(() => {
-    setNodes(graph.nodes);
+    setNodes((prev) => {
+      if (prev.length === 0) return graph.nodes;
+      const prevById = new Map(prev.map((n) => [n.id, n]));
+      return graph.nodes.map((n) => {
+        const p = prevById.get(n.id);
+        if (!p) return n;
+        return { ...n, position: p.position, selected: p.selected };
+      });
+    });
   }, [graph]);
 
+  // Auto-fit only when the graph identity actually changes (first node +
+  // counts), not on every refetch producing a fresh-but-equal object.
   useEffect(() => {
     if (!flowData || graph.nodes.length === 0) return;
+    const sig = `${graph.nodes[0]?.id ?? ""}|${graph.nodes.length}|${graph.edges.length}`;
+    if (fitSigRef.current === sig) return;
+    fitSigRef.current = sig;
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
@@ -374,8 +402,14 @@ function FlowInner(props: IDockviewPanelProps) {
     };
   }, [flowData, graph, rf]);
 
+  // Selection is owned solely by selectNode/selectedId (onNodeClick /
+  // onPaneClick). xyflow also emits `select` changes; applying those here
+  // would fight selectNode (e.g. shift-click multi-select flipping the
+  // single-selection flags back and forth). Drop them; apply the rest
+  // (position/dimensions) as usual.
   const onNodesChange = useCallback((changes: NodeChange<MenuFlowNode>[]) => {
-    setNodes((nds) => applyNodeChanges(changes, nds));
+    const real = changes.filter((c) => c.type !== "select");
+    if (real.length > 0) setNodes((nds) => applyNodeChanges(real, nds));
   }, []);
 
   const selectNode = useCallback((id: string | null) => {
@@ -477,25 +511,78 @@ function FlowInner(props: IDockviewPanelProps) {
             }}
           >
             <Workflow size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
-            <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
-              Önce bir mod klasörü açın — menü akışı decompile çıktısından çizilir.
-            </div>
-            <button
-              type="button"
-              onClick={() => void store.openFolderDialog()}
-              style={{
-                height: 28,
-                padding: "0 14px",
-                borderRadius: 2,
-                border: "none",
-                background: "var(--accent)",
-                color: "#fff",
-                fontWeight: 600,
-                fontSize: 12,
-              }}
-            >
-              Mod klasörü aç
-            </button>
+            {workspace ? (
+              <>
+                <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 6 }}>
+                  Bu klasörde decompile çıktısı yok — menü akışı ondan çizilir. Klasör bir UW projesi
+                  olabilir.
+                </div>
+                <div className="mono" title={workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>
+                  {workspace}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch" }}>
+                  <button
+                    type="button"
+                    disabled={jobRunning}
+                    onClick={() => void store.runDecompile()}
+                    title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
+                    style={{
+                      height: 28,
+                      padding: "0 14px",
+                      borderRadius: 2,
+                      border: "none",
+                      background: "var(--accent)",
+                      color: "#fff",
+                      fontWeight: 600,
+                      fontSize: 12,
+                      cursor: jobRunning ? "default" : "pointer",
+                      opacity: jobRunning ? 0.55 : 1,
+                    }}
+                  >
+                    {jobRunning ? "Çalışıyor…" : "Decompile çalıştır"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void store.openFolderDialog()}
+                    title="Derlenmiş bir mod / Native taban klasörü aç"
+                    style={{
+                      height: 28,
+                      padding: "0 14px",
+                      borderRadius: 2,
+                      border: "1px solid var(--widget-border)",
+                      background: "var(--btn-secondary)",
+                      color: "var(--text)",
+                      fontSize: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Mod / Native klasörü aç
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
+                  Önce bir mod klasörü açın — menü akışı decompile çıktısından çizilir.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void store.openFolderDialog()}
+                  style={{
+                    height: 28,
+                    padding: "0 14px",
+                    borderRadius: 2,
+                    border: "none",
+                    background: "var(--accent)",
+                    color: "#fff",
+                    fontWeight: 600,
+                    fontSize: 12,
+                  }}
+                >
+                  Mod klasörü aç
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : (
@@ -505,8 +592,6 @@ function FlowInner(props: IDockviewPanelProps) {
             edges={graph.edges}
             onNodesChange={onNodesChange}
             nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
             minZoom={0.1}
             maxZoom={2}
             colorMode={store.theme}
@@ -550,15 +635,97 @@ function FlowInner(props: IDockviewPanelProps) {
                 padding: 24,
               }}
             >
-              <div style={{ maxWidth: 520, color: "var(--error)", fontSize: 13, lineHeight: 1.5, textAlign: "center" }}>
-                {error}
+              <div style={{ maxWidth: 520, textAlign: "center" }}>
+                <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>{error}</div>
+                <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setReloadKey((k) => k + 1)}
+                    style={{
+                      height: 28,
+                      padding: "0 14px",
+                      borderRadius: 2,
+                      border: "none",
+                      background: "var(--accent)",
+                      color: "#fff",
+                      fontWeight: 600,
+                      fontSize: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Tekrar dene
+                  </button>
+                  {!demo && (
+                    <button
+                      type="button"
+                      onClick={() => void store.openFolderDialog()}
+                      style={{
+                        height: 28,
+                        padding: "0 14px",
+                        borderRadius: 2,
+                        border: "1px solid var(--widget-border)",
+                        background: "var(--btn-secondary)",
+                        color: "var(--text)",
+                        fontSize: 12,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Mod klasörü aç
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
           {!loading && !error && flowData && graph.nodes.length === 0 && (
-            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 13, pointerEvents: "none" }}>
-              Bu akışta düğüm yok.
+            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+              <div style={{ maxWidth: 400, textAlign: "center" }}>
+                <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.5, marginBottom: demo ? 0 : 14 }}>
+                  Bu akışta düğüm yok{demo ? "." : " — decompile çıktısı menüleri içermiyor olabilir."}
+                </div>
+                {!demo && (
+                  <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      disabled={jobRunning}
+                      onClick={() => void store.runDecompile()}
+                      title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
+                      style={{
+                        height: 28,
+                        padding: "0 14px",
+                        borderRadius: 2,
+                        border: "none",
+                        background: "var(--accent)",
+                        color: "#fff",
+                        fontWeight: 600,
+                        fontSize: 12,
+                        cursor: jobRunning ? "default" : "pointer",
+                        opacity: jobRunning ? 0.55 : 1,
+                      }}
+                    >
+                      {jobRunning ? "Çalışıyor…" : "Decompile çalıştır"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void store.openFolderDialog()}
+                      title="Derlenmiş bir mod / Native taban klasörü aç"
+                      style={{
+                        height: 28,
+                        padding: "0 14px",
+                        borderRadius: 2,
+                        border: "1px solid var(--widget-border)",
+                        background: "var(--btn-secondary)",
+                        color: "var(--text)",
+                        fontSize: 12,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Mod / Native klasörü aç
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

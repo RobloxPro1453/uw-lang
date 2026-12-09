@@ -6,8 +6,8 @@
 import React, { useEffect, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Box, ExternalLink, FolderOpen, Info } from "lucide-react";
-import { dialogs, inTauri, opener } from "../api";
-import { useStudio } from "../store";
+import { dialogs, inTauri, opener } from "../../api";
+import { useStudio } from "../../store";
 
 const btnPrimary: React.CSSProperties = {
   display: "inline-flex",
@@ -54,11 +54,14 @@ const ROADMAP: Array<{ n: number; text: string }> = [
 function splitPath(path: string): { name: string; dir: string; ext: string } {
   const parts = path.split(/[\\/]/).filter((p) => p.length > 0);
   const name = parts[parts.length - 1] ?? path;
-  const dir = parts.length > 1 ? parts.slice(0, -1).join("\\") : "";
+  const sep = path.includes("\\") ? "\\" : "/";
+  const dir = parts.length > 1 ? parts.slice(0, -1).join(sep) : "";
   const dot = name.lastIndexOf(".");
   const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
   return { name, dir, ext };
 }
+
+const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
 
 export default function Model3dPanel(props: IDockviewPanelProps) {
   const store = useStudio();
@@ -67,8 +70,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
 
   const [path, setPath] = useState<string | undefined>(paramPath);
 
+  // Koşulsuz yaz: params başka dosyaya/boşa güncellenirse eski yol takılı kalmasın.
   useEffect(() => {
-    if (paramPath) setPath(paramPath);
+    setPath(paramPath);
   }, [paramPath]);
 
   const pick = async () => {
@@ -93,12 +97,17 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     try {
       await opener.open(path);
     } catch (e) {
-      store.pushConsole(`Dış editör açılamadı: ${String(e)}`);
+      store.pushConsole(
+        splitPath(path).ext === "brf"
+          ? `BRF açılamadı — OpenBRF dosya ilişkilendirmesi yoksa Blender ile açın: ${String(e)}`
+          : `Dış editör açılamadı: ${String(e)}`,
+      );
     }
   };
 
   const info = path ? splitPath(path) : null;
-  const isBrf = !!path && path.toLowerCase().endsWith(".brf");
+  const isBrf = info?.ext === "brf";
+  const isImage = !!info && IMAGE_EXTS.has(info.ext);
 
   return (
     <div
@@ -296,6 +305,40 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 "OpenBRF yüklüyse dosya ilişkilendirmesiyle açılır; yoksa Blender'a sürükleyin (OBJ aktarımı OpenBRF'den)."
               }
             </p>
+          )}
+
+          {isImage && path && (
+            <div
+              style={{
+                marginTop: 14,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 12,
+                  lineHeight: 1.65,
+                  color: "var(--muted)",
+                  textAlign: "center",
+                }}
+              >
+                Bu bir görüntü dosyası — 3B görüntüleyici yerine fotoğraf
+                tezgâhında açılır.
+              </p>
+              <button
+                type="button"
+                className="uw-model3d-btn-secondary"
+                style={btnSecondary}
+                onClick={() => store.openPhoto(path)}
+              >
+                <Box size={14} />
+                Fotoğraf tezgâhında aç
+              </button>
+            </div>
           )}
 
           {path && (

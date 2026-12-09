@@ -1,7 +1,7 @@
 // UW Studio shell: TitleBar / ActivityBar + SideBar / Dockview / StatusBar.
 // Panels talk to the shell only through the store + dockview api (store.tsx).
 
-import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { DockviewReact, type DockviewApi } from "dockview-react";
 import { useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
@@ -11,27 +11,34 @@ import StatusBar from "./components/StatusBar";
 import CommandPalette from "./components/CommandPalette";
 import PanelErrorBoundary from "./components/ErrorBoundary";
 import { api as tauriApi, inTauri } from "./api";
-import WelcomePanel from "./panels/Welcome";
-import EditorPanel from "./panels/Editor";
-import FlowPanel from "./panels/Flow";
-import DecompilePanel from "./panels/Decompile";
-import ConsolePanel from "./panels/Console";
-import ProblemsPanel from "./panels/Problems";
-import ForgePanel from "./panels/Forge";
-import PhotoPanel from "./panels/Photo";
-import Model3dPanel from "./panels/Model3d";
-import PlayPanel from "./panels/Play";
-import TranslatePanel from "./panels/Translate";
-import AtlasPanel from "./panels/Atlas";
-import TeamPanel from "./panels/Team";
-import AssetsPanel from "./panels/Assets";
+import WelcomePanel from "./panels/welcome";
+import EditorPanel from "./panels/editor";
+import FlowPanel from "./panels/flow";
+import DecompilePanel from "./panels/decompile";
+import ConsolePanel from "./panels/console";
+import ProblemsPanel from "./panels/problems";
+import ForgePanel from "./panels/forge";
+import PhotoPanel from "./panels/photo";
+import Model3dPanel from "./panels/model3d";
+import PlayPanel from "./panels/play";
+import TranslatePanel from "./panels/translate";
+import AtlasPanel from "./panels/atlas";
+import TeamPanel from "./panels/team";
+import AssetsPanel from "./panels/assets";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function wrapped(label: string, Panel: ComponentType<any>) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return function WrappedPanel(props: any) {
+    // New params (different file/block) retry a crashed panel automatically.
+    let resetKey: string | undefined;
+    try {
+      resetKey = JSON.stringify(props?.params ?? {});
+    } catch {
+      resetKey = undefined;
+    }
     return (
-      <PanelErrorBoundary panelLabel={label}>
+      <PanelErrorBoundary panelLabel={label} resetKey={resetKey}>
         <Panel {...props} />
       </PanelErrorBoundary>
     );
@@ -68,10 +75,8 @@ export default function App() {
     if (workMode !== "code") return;
     const t = requestAnimationFrame(() => {
       try {
-        const el = document.querySelector(".dockview-theme-dark");
         // dockview measures its container; a relayout pass restores sizes.
         window.dispatchEvent(new Event("resize"));
-        void el;
       } catch {
         /* best effort */
       }
@@ -85,8 +90,12 @@ export default function App() {
   }, [workspace]);
 
   // CLI folder arg (`uw-studio.exe --folder <mod>`): open it on start.
+  // Ref guard: StrictMode runs effects twice in dev — without it the same
+  // folder would be loaded twice on startup.
+  const initialFolderStartedRef = useRef(false);
   useEffect(() => {
-    if (!inTauri) return;
+    if (!inTauri || initialFolderStartedRef.current) return;
+    initialFolderStartedRef.current = true;
     tauriApi
       .initialFolder()
       .then((f) => {
@@ -117,6 +126,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if (e.repeat) return; // holding Ctrl+K must not flip the palette rapidly
       if (mod && !e.shiftKey && key === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
@@ -124,63 +134,71 @@ export default function App() {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (e.key === "Escape") {
+        // Palette open: Esc belongs to the palette only (it also stops
+        // propagation) — do not also exit photo mode on the same press.
+        if (paletteOpen) return;
         setPaletteOpen(false);
-        setWorkMode("code"); // photo bench'ten Esc ile koda dön
+        if (workMode === "photo") setWorkMode("code"); // photo bench'ten Esc ile koda dön
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paletteOpen, workMode, setWorkMode]);
 
   const handleReady = useCallback(
     (event: { api: DockviewApi }) => {
       const api = event.api;
       setDock(api);
       try {
-        const existing = api.getPanel("welcome");
-        if (existing) {
-          existing.focus();
-          return;
+        // onReady can fire again on a remount (StrictMode dev): reuse what
+        // exists, but still ensure the bottom panels — the old early return
+        // left a welcome-only dock if the first attempt died halfway.
+        let welcome = api.getPanel("welcome");
+        if (!welcome) {
+          welcome = api.addPanel({
+            id: "welcome",
+            component: "welcome",
+            title: "Hoş geldin",
+          });
         }
-        const welcome = api.addPanel({
-          id: "welcome",
-          component: "welcome",
-          title: "Hoş geldin",
-        });
         welcome.focus();
 
         // Bottom group: console below welcome, problems tabbed next to it.
         // Positioning extras are best-effort; any failure falls back to a
         // plain addPanel so the dock always ends up usable.
-        let consolePanel: ReturnType<DockviewApi["addPanel"]>;
-        try {
-          consolePanel = api.addPanel({
-            id: "console",
-            component: "console",
-            title: "Konsol",
-            inactive: true,
-            position: { direction: "below", referencePanel: welcome },
-          });
-        } catch {
-          consolePanel =
-            api.getPanel("console") ??
-            api.addPanel({ id: "console", component: "console", title: "Konsol", inactive: true });
+        let consolePanel = api.getPanel("console");
+        if (!consolePanel) {
+          try {
+            consolePanel = api.addPanel({
+              id: "console",
+              component: "console",
+              title: "Konsol",
+              inactive: true,
+              position: { direction: "below", referencePanel: welcome },
+            });
+          } catch {
+            consolePanel =
+              api.getPanel("console") ??
+              api.addPanel({ id: "console", component: "console", title: "Konsol", inactive: true });
+          }
         }
 
-        try {
-          api.addPanel({
-            id: "problems",
-            component: "problems",
-            title: "Sorunlar",
-            inactive: true,
-            position: { direction: "within", referencePanel: consolePanel },
-          });
-        } catch {
-          if (!api.getPanel("problems")) {
-            try {
-              api.addPanel({ id: "problems", component: "problems", title: "Sorunlar", inactive: true });
-            } catch {
-              /* store.openPanel can open it later */
+        if (!api.getPanel("problems")) {
+          try {
+            api.addPanel({
+              id: "problems",
+              component: "problems",
+              title: "Sorunlar",
+              inactive: true,
+              position: { direction: "within", referencePanel: consolePanel },
+            });
+          } catch {
+            if (!api.getPanel("problems")) {
+              try {
+                api.addPanel({ id: "problems", component: "problems", title: "Sorunlar", inactive: true });
+              } catch {
+                /* store.openPanel can open it later */
+              }
             }
           }
         }
@@ -219,7 +237,9 @@ export default function App() {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
         />
-        {sidebarOpen && workMode === "code" && <SideBar />}
+        {/* Always mounted (display:none when closed/photo) so Explorer
+            state survives sidebar toggles and photo-mode round-trips. */}
+        <SideBar hidden={!sidebarOpen || workMode !== "code"} />
         <main
           style={{
             flex: 1,
@@ -249,7 +269,7 @@ export default function App() {
           </div>
           {workMode === "photo" && (
             <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-              <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı">
+              <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı" resetKey={photoPath ?? ""}>
                 <PhotoStandalone params={{ path: photoPath ?? undefined }} />
               </PanelErrorBoundary>
             </div>

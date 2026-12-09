@@ -17,13 +17,14 @@ import {
   Shapes,
   X,
 } from "lucide-react";
-import { api, inTauri, opener, type FileEntry } from "../api";
-import { useStudio } from "../store";
+import { api, inTauri, opener, type FileEntry } from "../../api";
+import { useStudio } from "../../store";
 
 type GroupKey = "model" | "image" | "audio" | "other";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
-const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp"]);
+// gif: Photo paneli (WEB_EXTS) açabiliyor — burada yoksa harici editöre düşerdi.
+const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
 const AUDIO_EXTS = new Set(["ogg", "wav", "mp3", "snd"]);
 
 interface Section {
@@ -40,7 +41,7 @@ const SECTIONS: Section[] = [
   },
   {
     key: "image",
-    title: "Dokular & Görseller (.dds/.png/.jpg/.tga/.bmp/.webp)",
+    title: "Dokular & Görseller (.dds/.png/.jpg/.tga/.bmp/.webp/.gif)",
     icon: <ImageIcon size={15} strokeWidth={1.7} style={{ color: "var(--syn-string)", flexShrink: 0 }} />,
   },
   {
@@ -73,7 +74,9 @@ function groupOf(entry: FileEntry): GroupKey | null {
   if (MODEL_EXTS.has(ext)) return "model";
   if (IMAGE_EXTS.has(ext)) return "image";
   if (AUDIO_EXTS.has(ext)) return "audio";
-  const rel = cleanRel(entry.rel || entry.path).toLowerCase();
+  // Klasör adı eşleşmesi yalnız rel'den: mutlak yolda çalışma alanı adında
+  // "textures" geçerse yanlış gruplama olurdu.
+  const rel = cleanRel(entry.rel || "").toLowerCase();
   const parts = rel.split("/");
   if (parts.includes("textures") || parts.includes("resources")) return "other";
   return null;
@@ -233,21 +236,30 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<GroupKey>>(new Set());
   const seqRef = useRef(0);
+  const loadedForRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
+    // Sıra numarası her koşuda artar: erken dönüşler de uçuşdaki eski cevabı geçersiz kılar.
+    const seq = ++seqRef.current;
     if (!workspace) {
+      loadedForRef.current = null;
       setEntries([]);
       setError(null);
       setLoading(false);
       return;
     }
     if (!inTauri) {
+      loadedForRef.current = null;
       setEntries([]);
       setError("Tarayıcı önizlemesinde dosya listesi kullanılamıyor.");
       setLoading(false);
       return;
     }
-    const seq = ++seqRef.current;
+    if (loadedForRef.current !== workspace) {
+      // Önceki çalışma alanının listesi yeni klasörde flaş etmesin.
+      loadedForRef.current = workspace;
+      setEntries([]);
+    }
     setLoading(true);
     setError(null);
     try {
@@ -263,6 +275,14 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Unmount sonrası setState yok: uçuşdaki cevabı geçersiz kıl.
+  useEffect(
+    () => () => {
+      seqRef.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     setQuery("");

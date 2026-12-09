@@ -6,6 +6,8 @@ import { AlertTriangle, RotateCw } from "lucide-react";
 
 interface Props {
   panelLabel: string;
+  /** Change this (e.g. panel params) to retry a crashed panel automatically. */
+  resetKey?: unknown;
   children: React.ReactNode;
 }
 
@@ -23,6 +25,14 @@ export default class PanelErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     // Visible in devtools; the user sees the card below.
     console.error(`Panel çöktü (${this.props.panelLabel}):`, error, info.componentStack);
+  }
+
+  componentDidUpdate(prevProps: Props): void {
+    // A crashed panel reused with new params (new file/block/photo) gets a
+    // fresh attempt instead of staying on the error card until clicked.
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
   }
 
   private reset = () => this.setState({ error: null });
@@ -57,7 +67,8 @@ export default class PanelErrorBoundary extends React.Component<Props, State> {
             fontFamily: "'Cascadia Code', Consolas, monospace",
           }}
         >
-          {this.state.error.message}
+          {/* Thrown value need not be an Error (string/object) — never crash the fallback itself. */}
+          {this.state.error?.message ?? String(this.state.error)}
         </div>
         <button
           type="button"

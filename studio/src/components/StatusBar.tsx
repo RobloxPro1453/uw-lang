@@ -2,7 +2,7 @@
 // diagnostics summary (opens Problems), theme and brand on the right.
 
 import { useState, type CSSProperties } from "react";
-import { AlertTriangle, Check, FolderOpen, Loader2, XCircle } from "lucide-react";
+import { AlertTriangle, Check, FolderOpen, Info, Loader2, XCircle } from "lucide-react";
 import { useStudio } from "../store";
 
 function baseName(p: string): string {
@@ -20,9 +20,13 @@ export default function StatusBar() {
   const { workspace, mod, diagnostics, jobLabel, theme, openPanel } = useStudio();
   const [hover, setHover] = useState(false);
 
-  const errors = diagnostics.filter((d) => d.severity.toLowerCase() === "error").length;
-  const warnings = diagnostics.filter((d) => d.severity.toLowerCase() === "warning").length;
-  const hasProblems = errors > 0 || warnings > 0;
+  // `severity` is a plain string from the backend; guard against a missing
+  // value so one odd diagnostic cannot crash the (boundary-less) shell.
+  const sev = (d: (typeof diagnostics)[number]) => (d.severity ?? "").trim().toLowerCase();
+  const errors = diagnostics.filter((d) => sev(d) === "error").length;
+  const warnings = diagnostics.filter((d) => sev(d) === "warning").length;
+  const infos = diagnostics.length - errors - warnings;
+  const hasProblems = diagnostics.length > 0;
 
   return (
     <footer
@@ -97,6 +101,12 @@ export default function StatusBar() {
                   <>
                     <AlertTriangle size={13} style={{ color: "var(--warning)", flexShrink: 0 }} />
                     <span>{warnings}</span>
+                  </>
+                )}
+                {infos > 0 && (
+                  <>
+                    <Info size={13} style={{ color: "var(--link)", flexShrink: 0 }} />
+                    <span>{infos}</span>
                   </>
                 )}
               </>

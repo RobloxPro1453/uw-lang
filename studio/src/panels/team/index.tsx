@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { FileText, RefreshCw, Save, Users } from "lucide-react";
-import { api, inTauri } from "../api";
-import { useStudio } from "../store";
+import { api, inTauri } from "../../api";
+import { useStudio } from "../../store";
 
 type ChangeKind =
   | "modified"
@@ -59,9 +59,11 @@ const sectionLabel: CSSProperties = {
 };
 
 /** git quotes paths containing special / non-ASCII characters (core.quotePath):
- *  `"...\303\251..."` with C escapes and octal UTF-8 bytes. Undo that. */
+ *  `"...\303\251..."` with C escapes and octal UTF-8 bytes. Undo that.
+ *  No trimming: a quoted path may legitimately contain leading/trailing
+ *  spaces that a trim would destroy. */
 function unquoteGitPath(raw: string): string {
-  const p = raw.trim();
+  const p = raw;
   if (p.length < 2 || p[0] !== '"' || p[p.length - 1] !== '"') return p;
   const inner = p.slice(1, -1);
   const bytes: number[] = [];
@@ -82,14 +84,42 @@ function unquoteGitPath(raw: string): string {
         i = j;
         continue;
       }
-      bytes.push(escapes[nxt] ?? enc.encode(nxt)[0] ?? 92);
+      const esc = escapes[nxt];
+      if (esc !== undefined) bytes.push(esc);
+      else for (const b of enc.encode(nxt)) bytes.push(b);
       i += 2;
       continue;
     }
-    for (const b of enc.encode(ch)) bytes.push(b);
-    i++;
+    // Iterate by code point so astral characters (surrogate pairs) are
+    // encoded whole instead of as replacement characters.
+    const cp = inner.codePointAt(i) ?? ch.codePointAt(0) ?? 0;
+    const whole = String.fromCodePoint(cp);
+    for (const b of enc.encode(whole)) bytes.push(b);
+    i += whole.length;
   }
   return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+/** Split a rename rest (`old -> new`) at the first ` -> ` that lies outside
+ *  any quoted segment, so a filename like `"a -> b.txt" -> "c.txt"` (or a
+ *  quoted unicode name) is not cut in the middle. */
+function splitRename(rest: string): [string, string] | null {
+  let inQuote = false;
+  for (let i = 0; i < rest.length; i++) {
+    const ch = rest[i];
+    if (inQuote && ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inQuote = !inQuote;
+      continue;
+    }
+    if (!inQuote && rest.startsWith(" -> ", i)) {
+      return [rest.slice(0, i), rest.slice(i + 4)];
+    }
+  }
+  return null;
 }
 
 /** Parse one `git status --porcelain` v1 line: XY + space + path, with
@@ -97,15 +127,19 @@ function unquoteGitPath(raw: string): string {
 function parsePorcelainLine(line: string): GitChange | null {
   if (line.length < 4) return null;
   const status = line.slice(0, 2);
-  const rest = line.slice(3).trim();
-  if (!rest) return null;
+  // Path starts right after "XY " — do not trim: filenames with leading or
+  // trailing spaces are rare but real, and trimming would corrupt them.
+  const rest = line.slice(3);
+  if (rest === "") return null;
 
   let origPath = "";
   let path = unquoteGitPath(rest);
-  if ((status.includes("R") || status.includes("C")) && rest.includes(" -> ")) {
-    const idx = rest.indexOf(" -> ");
-    origPath = unquoteGitPath(rest.slice(0, idx));
-    path = unquoteGitPath(rest.slice(idx + 4));
+  if (status.includes("R") || status.includes("C")) {
+    const split = splitRename(rest);
+    if (split) {
+      origPath = unquoteGitPath(split[0]);
+      path = unquoteGitPath(split[1]);
+    }
   }
 
   let kind: ChangeKind = "unknown";
@@ -192,8 +226,22 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   const [notes, setNotes] = useState("");
   const [savedNotes, setSavedNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
+  const [diffNote, setDiffNote] = useState("");
 
   const diffToken = useRef(0);
+  const statusToken = useRef(0);
+  const notesToken = useRef(0);
+  const savingRef = useRef(false);
+  const notesPathRef = useRef<string | null>(null);
+  const notesRef = useRef<{ path: string | null; notes: string; savedNotes: string }>({
+    path: null,
+    notes: "",
+    savedNotes: "",
+  });
+  // Unsaved notes per workspace path, so switching folders and back does
+  // not silently discard typed-but-unsaved notes.
+  const notesStashRef = useRef<Map<string, string>>(new Map());
+  const prevWorkspaceRef = useRef<string | null>(null);
 
   const wsNorm = workspace ? workspace.replace(/\\/g, "/").replace(/\/+$/, "") : null;
   const notesPath = wsNorm ? `${wsNorm}/.uw-studio/notlar.md` : null;
@@ -204,16 +252,26 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     [wsNorm],
   );
 
+  // Keep refs in sync for async guards / workspace-switch stash.
+  useEffect(() => {
+    notesPathRef.current = notesPath;
+    notesRef.current = { path: notesPath, notes, savedNotes };
+  }, [notesPath, notes, savedNotes]);
+
   const loadStatus = useCallback(async () => {
     if (!workspace) return;
+    const token = ++statusToken.current;
     setStatusLoading(true);
+    const stale = () => token !== statusToken.current;
     try {
       if (!inTauri) {
+        if (stale()) return;
         setStatusError("Tarayıcı modunda git komutları çalışmaz — masaüstü uygulamasında açın.");
         setChanges([]);
         return;
       }
       const res = await api.runCaptureProg("git", ["status", "--porcelain"], workspace);
+      if (stale()) return;
       if (res.code !== 0) {
         setStatusError(res.stderr.trim() || `git status çıkış kodu ${res.code}`);
         setChanges([]);
@@ -226,32 +284,61 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
         .filter((c): c is GitChange => c !== null);
       setChanges(parsed);
     } catch (e) {
+      if (stale()) return;
       setStatusError(String(e));
       setChanges([]);
     } finally {
-      setStatusLoading(false);
+      if (!stale()) setStatusLoading(false);
     }
   }, [workspace]);
 
   const loadNotes = useCallback(async () => {
     if (!notesPath || !inTauri) return;
+    const token = ++notesToken.current;
+    const target = notesPath;
+    let baseline = "";
     try {
-      const text = await api.readTextFile(notesPath);
-      setNotes(text);
-      setSavedNotes(text);
+      baseline = await api.readTextFile(target);
     } catch {
       // Missing file is normal on first run: empty note, placeholder shows.
-      setNotes("");
-      setSavedNotes("");
+      baseline = "";
     }
+    if (token !== notesToken.current) return; // workspace moved on
+    setSavedNotes(baseline);
+    const stashed = notesStashRef.current.get(target);
+    setNotes(stashed !== undefined ? stashed : baseline);
   }, [notesPath]);
+
+  // Stash dirty notes when the panel unmounts.
+  useEffect(
+    () => () => {
+      const cur = notesRef.current;
+      if (cur.path) {
+        if (cur.notes !== cur.savedNotes) notesStashRef.current.set(cur.path, cur.notes);
+        else notesStashRef.current.delete(cur.path);
+      }
+    },
+    [],
+  );
 
   // (Re)load when the workspace changes; drop stale diff/notes state.
   useEffect(() => {
+    // Stash unsaved notes under the workspace we are leaving (derived from
+    // the previous workspace value — notesRef.path may already point at the
+    // new one after this render) and drop a stale stash once clean.
+    const prevWs = prevWorkspaceRef.current;
+    prevWorkspaceRef.current = workspace;
+    if (prevWs && prevWs !== workspace) {
+      const prevPath = `${prevWs.replace(/\\/g, "/").replace(/\/+$/, "")}/.uw-studio/notlar.md`;
+      const cur = notesRef.current;
+      if (cur.notes !== cur.savedNotes) notesStashRef.current.set(prevPath, cur.notes);
+      else notesStashRef.current.delete(prevPath);
+    }
     setSelected(null);
     setDiffText("");
     setDiffError(null);
     setDiffLoading(false);
+    setDiffNote("");
     setNotes("");
     setSavedNotes("");
     setChanges([]);
@@ -268,6 +355,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
       setSelected(change);
       setDiffText("");
       setDiffError(null);
+      setDiffNote("");
       if (!inTauri) {
         setDiffLoading(false);
         setDiffError("Tarayıcı modunda git komutları çalışmaz — masaüstü uygulamasında açın.");
@@ -275,12 +363,29 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
       }
       setDiffLoading(true);
       try {
-        const res = await api.runCaptureProg("git", ["diff", "--", change.path], workspace);
+        // `git diff` alone shows only unstaged changes, so a staged-only
+        // change (the common case after `git add`) looks misleadingly
+        // empty. Fetch both and combine them.
+        const [unstaged, cached] = await Promise.all([
+          api.runCaptureProg("git", ["diff", "--", change.path], workspace),
+          api.runCaptureProg("git", ["diff", "--cached", "--", change.path], workspace),
+        ]);
         if (token !== diffToken.current) return; // superseded by a newer click
-        if (res.code !== 0) {
-          setDiffError(res.stderr.trim() || `git diff çıkış kodu ${res.code}`);
+        if (unstaged.code !== 0 && cached.code !== 0) {
+          setDiffError(unstaged.stderr.trim() || cached.stderr.trim() || `git diff çıkış kodu ${unstaged.code}`);
+          return;
+        }
+        const u = unstaged.stdout.trim() !== "" ? unstaged.stdout : "";
+        const c = cached.stdout.trim() !== "" ? cached.stdout : "";
+        if (u !== "" && c !== "") {
+          setDiffText(`${u.replace(/\n?$/, "\n")}\n──── sahnelenmiş (staged) fark ────\n${c}`);
+          setDiffNote("Sahnelenmemiş ve sahnelenmiş farklar birlikte gösteriliyor.");
+        } else if (c !== "") {
+          setDiffText(c);
+          setDiffNote("Sahnelenmiş (staged) fark gösteriliyor — çalışma ağacında ayrıca fark yok.");
         } else {
-          setDiffText(res.stdout);
+          setDiffText(u);
+          setDiffNote("");
         }
       } catch (e) {
         if (token !== diffToken.current) return;
@@ -293,15 +398,29 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   );
 
   const saveNotes = useCallback(async () => {
-    if (!notesPath) return;
+    if (!notesPath || savingRef.current) return;
+    savingRef.current = true;
     setSavingNotes(true);
+    const target = notesPath;
+    const snapshot = notes;
+    const token = notesToken.current;
     try {
-      await api.writeTextFile(notesPath, notes);
-      setSavedNotes(notes);
-      pushConsole("Ekip notları kaydedildi");
+      await api.writeTextFile(target, snapshot);
+      notesStashRef.current.delete(target);
+      if (notesPathRef.current === target && notesToken.current === token) {
+        // Only the snapshot becomes "saved": edits typed while the write
+        // was in flight stay dirty instead of being falsely marked saved.
+        setSavedNotes(snapshot);
+        pushConsole("Ekip notları kaydedildi");
+      } else {
+        // Workspace changed mid-save: the write still landed on the old
+        // file, but do not touch the new workspace's notes state.
+        pushConsole("Ekip notları kaydedildi");
+      }
     } catch (e) {
       pushConsole(`Ekip notları kaydedilemedi: ${String(e)}`);
     } finally {
+      savingRef.current = false;
       setSavingNotes(false);
     }
   }, [notesPath, notes, pushConsole]);
@@ -600,7 +719,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                 <span style={{ color: "var(--muted)", fontSize: 12 }}>
                   {selected.kind === "untracked"
                     ? "Yeni dosya (diff yok) — içerik için editörde açın."
-                    : "Bu dosyada çalışma ağacı (unstaged) farkı yok — değişiklik sahnelenmiş (staged) olabilir."}
+                    : "Bu dosyada sahnelenmiş ya da sahnelenmemiş fark yok — dosya silinmiş olabilir."}
                 </span>
                 {openSelected && selected.kind !== "deleted" ? (
                   <button
@@ -618,6 +737,18 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
               </div>
             ) : (
               <>
+                {diffNote ? (
+                  <div
+                    style={{
+                      padding: "6px 8px",
+                      color: "var(--link)",
+                      fontSize: 12,
+                      borderBottom: "1px solid var(--border)",
+                    }}
+                  >
+                    {diffNote}
+                  </div>
+                ) : null}
                 {diffLines.length > DIFF_LINE_CAP ? (
                   <div
                     style={{

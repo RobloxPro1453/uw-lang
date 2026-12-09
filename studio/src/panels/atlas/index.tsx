@@ -7,11 +7,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
-import { api, inTauri } from "../api";
-import { useStudio } from "../store";
+import { api, inTauri } from "../../api";
+import { useStudio } from "../../store";
 
 const MONO = "'Cascadia Code', Consolas, monospace";
 const ROW_CAP = 400;
+const RAW_LINE_CAP = 800;
 
 interface AtlasEntry {
   name: string;
@@ -170,8 +171,52 @@ function parseStdout(stdout: string): ParsedStdout {
   return { entries: [], rawMode: true };
 }
 
-function lowerTr(s: string): string {
-  return s.toLocaleLowerCase("tr-TR");
+/** Case-fold variants: plain Unicode lower plus Turkish lower. Turkish-only
+ *  folding breaks ASCII engine names ("FIXED" -> "fıxed", so an ASCII query
+ *  "fixed" misses), and plain-only folding breaks Turkish queries
+ *  ("İŞLEM" -> "işlem" with a dotted i + combining mark). Matching succeeds
+ *  when any haystack variant contains any query variant. */
+function foldVariants(s: string): string[] {
+  const plain = s.toLowerCase();
+  const tr = s.toLocaleLowerCase("tr-TR");
+  return plain === tr ? [plain] : [plain, tr];
+}
+
+function foldsMatch(haystackVariants: string[], queryVariants: string[]): boolean {
+  return haystackVariants.some((h) => queryVariants.some((q) => h.includes(q)));
+}
+
+/** Clipboard write with textarea fallback (same rationale as Console). */
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      /* fall through to the textarea path */
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "0";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  const prevFocus = document.activeElement as HTMLElement | null;
+  let ok = false;
+  try {
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  } finally {
+    ta.remove();
+    prevFocus?.focus?.();
+  }
+  if (!ok) throw new Error("pano kullanılamıyor");
 }
 
 export default function AtlasPanel(_props: IDockviewPanelProps) {
@@ -190,22 +235,14 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = { code: 0, stdout: await api.atlasWords(), stderr: "" };
+      // Backend resolves a directory that actually has the atlas and
+      // rejects with its message (nonzero exit / atlas missing / binary
+      // not found) — surface that text instead of swallowing it.
+      const stdout = await api.atlasWords();
       if (requestRef.current !== req) return;
-      if (res.code !== 0) {
-        setError({
-          code: res.code,
-          text: (res.stderr || res.stdout || "").trim(),
-        });
-        setEntries([]);
-        setRawText(null);
-        setSelectedIdx(null);
-        pushConsole(`Atlas yüklenemedi: uw words --json çıkış ${res.code}`);
-        return;
-      }
-      const parsed = parseStdout(res.stdout ?? "");
+      const parsed = parseStdout(stdout ?? "");
       if (parsed.rawMode) {
-        setRawText(res.stdout);
+        setRawText(stdout);
         setEntries([]);
         setSelectedIdx(null);
       } else {
@@ -216,10 +253,12 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
       }
     } catch (e) {
       if (requestRef.current !== req) return;
-      setError({ code: -1, text: String(e) });
+      const text = String(e);
+      setError({ code: -1, text });
       setEntries([]);
       setRawText(null);
       setSelectedIdx(null);
+      pushConsole(`Atlas yüklenemedi: ${truncate(text, 300)}`);
     } finally {
       if (requestRef.current === req) setLoading(false);
     }
@@ -229,45 +268,62 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
     if (inTauri) void load();
   }, [load]);
 
-  const q = lowerTr(query.trim());
+  const qTrim = query.trim();
+  const qVars = useMemo(() => foldVariants(qTrim), [qTrim]);
+
+  // Pre-fold each entry's searchable fields once per load, not per keystroke.
+  const foldedEntries = useMemo(
+    () =>
+      entries.map((e, i) => ({
+        e,
+        i,
+        hay: [
+          ...foldVariants(e.name),
+          ...foldVariants(e.detail),
+          ...foldVariants(e.kind),
+          ...foldVariants(e.rawText),
+        ],
+      })),
+    [entries],
+  );
 
   const filtered = useMemo(() => {
-    const all = entries.map((e, i) => ({ e, i }));
-    if (q === "") return all;
-    return all.filter(
-      ({ e }) =>
-        lowerTr(e.name).includes(q) ||
-        lowerTr(e.detail).includes(q) ||
-        lowerTr(e.kind).includes(q) ||
-        lowerTr(e.rawText).includes(q),
-    );
-  }, [entries, q]);
+    if (qTrim === "") return foldedEntries;
+    return foldedEntries.filter(({ hay }) => foldsMatch(hay, qVars));
+  }, [foldedEntries, qTrim, qVars]);
 
   const visible = filtered.slice(0, ROW_CAP);
   const hiddenCount = filtered.length - visible.length;
+  // The detail pane follows the filter: a selection filtered out of the
+  // list must not keep showing a record the user can no longer see.
+  const effectiveSelectedIdx =
+    selectedIdx !== null &&
+    selectedIdx >= 0 &&
+    selectedIdx < entries.length &&
+    filtered.some(({ i }) => i === selectedIdx)
+      ? selectedIdx
+      : (filtered[0]?.i ?? null);
   const selected: AtlasEntry | null =
-    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < entries.length
-      ? (entries[selectedIdx] ?? null)
-      : null;
+    effectiveSelectedIdx !== null ? (entries[effectiveSelectedIdx] ?? null) : null;
 
   const rawLines = useMemo(() => {
     if (rawText === null) return [] as string[];
     const lines = rawText.split(/\r?\n/);
-    if (q === "") return lines;
-    return lines.filter((l) => lowerTr(l).includes(q));
-  }, [rawText, q]);
+    if (qTrim === "") return lines;
+    return lines.filter((l) => foldsMatch(foldVariants(l), qVars));
+  }, [rawText, qTrim, qVars]);
 
   const chipText =
     rawText !== null
       ? `${rawLines.length}`
-      : q !== ""
+      : qTrim !== ""
         ? `${filtered.length}/${entries.length}`
         : `${entries.length}`;
 
   const handleCopyName = async () => {
     if (!selected) return;
     try {
-      await navigator.clipboard.writeText(selected.name);
+      await copyText(selected.name);
       pushConsole(`Atlas: "${selected.name}" kopyalandı`);
     } catch (err) {
       pushConsole(`Atlas adı kopyalanamadı: ${String(err)}`);
@@ -308,7 +364,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             title={
               rawText !== null
                 ? "Ham çıktı satırı"
-                : q !== ""
+                : qTrim !== ""
                   ? `Gösterilen / toplam kayıt`
                   : "Kayıt sayısı"
             }
@@ -434,9 +490,16 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
               </div>
               <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
                 <span style={{ fontFamily: MONO }}>uw words --json</span>{" "}
-                {error.code >= 0 ? `${error.code} çıkış koduyla bitti.` : "başlatılamadı."} Yeniden
+                {error.code >= 0 ? `${error.code} çıkış koduyla bitti.` : "başarısız oldu."} Yeniden
                 denemek için yukarıdaki “Yenile” düğmesini kullanın.
               </div>
+              {/atlas/i.test(error.text) ? (
+                <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                  Atlas dosyası bulunamadı ya da okunamadı (
+                  <span style={{ fontFamily: MONO }}>target/uw-staging/atlas.json</span>). UW
+                  derleyicisinin atlası üreten adımını çalıştırıp “Yenile”ye basın.
+                </div>
+              ) : null}
               {error.text ? (
                 <pre
                   style={{
@@ -506,7 +569,10 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   userSelect: "text",
                 }}
               >
-                {rawLines.join("\n")}
+                {rawLines.slice(0, RAW_LINE_CAP).join("\n")}
+                {rawLines.length > RAW_LINE_CAP
+                  ? `\n… (${rawLines.length - RAW_LINE_CAP} satır daha gizleniyor; aramayı daraltın)`
+                  : ""}
               </pre>
             )}
           </div>
@@ -551,7 +617,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             {/* List */}
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
               {visible.map(({ e, i }) => {
-                const isSelected = i === selectedIdx;
+                const isSelected = i === effectiveSelectedIdx;
                 const rowBg = isSelected ? "var(--list-selected)" : "transparent";
                 return (
                   <div
@@ -622,7 +688,8 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                     textAlign: "center",
                   }}
                 >
-                  … {hiddenCount} kayıt daha
+                  … ilk {ROW_CAP} kayıt gösteriliyor; kalan {hiddenCount} kayda ulaşmak için
+                  aramayı daraltın.
                 </div>
               ) : null}
             </div>

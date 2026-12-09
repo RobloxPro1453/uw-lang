@@ -4,11 +4,11 @@
 // yok; skaler alanlar (X3c) gelince buraya eklenecek. Kayıtlar şimdilik
 // decompile çıktısından (listRecords) besleniyor; hedef UW IR'ı.
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Anvil, Copy, Loader2, Search, X } from "lucide-react";
-import { api, inTauri, type RecordRow } from "../api";
-import { useStudio } from "../store";
+import { api, inTauri, type RecordRow } from "../../api";
+import { useStudio } from "../../store";
 
 const ROW_CAP = 250;
 const COL_CAP = 10;
@@ -71,6 +71,53 @@ function prettyJson(v: unknown): string {
   }
 }
 
+/** Clipboard with a fallback: navigator.clipboard is absent/denied in some
+ *  WebView contexts, so retry via a temporary textarea + execCommand. */
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    throw new Error("clipboard API yok");
+  } catch {
+    /* fall through to the textarea fallback */
+  }
+  let ta: HTMLTextAreaElement | null = null;
+  try {
+    ta = document.createElement("textarea");
+    ta.value = text;
+    ta.readOnly = true;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    ta?.remove();
+  }
+}
+
+/** Küçük-arama metni: id + değerin ilk parçaları (büyük değerlerde perf için kırpılır). */
+function rowSearchText(row: RecordRow): string {
+  const parts = [row.id.toLowerCase()];
+  const v = row.value;
+  if (typeof v === "string") {
+    parts.push(v.slice(0, 300).toLowerCase());
+  } else if (Array.isArray(v)) {
+    parts.push(v.slice(0, 20).map((c) => cellText(c)).join(" ").slice(0, 400).toLowerCase());
+  } else if (v !== null && typeof v === "object") {
+    parts.push(cellText(v).toLowerCase());
+  } else if (v !== null && v !== undefined) {
+    parts.push(String(v).toLowerCase());
+  }
+  return parts.join("\n");
+}
+
+const COLUMN_SAMPLE_CAP = 600;
+
 type ColumnPlan =
   | { kind: "array"; count: number; extra: number }
   | { kind: "object"; keys: string[]; extra: number }
@@ -79,12 +126,15 @@ type ColumnPlan =
 
 function computeColumns(rows: RecordRow[]): ColumnPlan {
   if (rows.length === 0) return { kind: "empty" };
+  // Sütun planı yalnız görünür dilime (ROW_CAP) lazım; tüm tabloda taramak
+  // (maxLen / anahtar birliği) büyük tablolarda her yüklemede O(n) gereksiz iş.
+  const sample = rows.length > COLUMN_SAMPLE_CAP ? rows.slice(0, COLUMN_SAMPLE_CAP) : rows;
   const first =
-    rows.find((r) => r.value !== null && r.value !== undefined) ?? rows[0];
+    sample.find((r) => r.value !== null && r.value !== undefined) ?? sample[0];
   const v = first.value;
   if (Array.isArray(v)) {
     let maxLen = 0;
-    for (const r of rows) {
+    for (const r of sample) {
       if (Array.isArray(r.value)) maxLen = Math.max(maxLen, r.value.length);
     }
     return {
@@ -95,7 +145,7 @@ function computeColumns(rows: RecordRow[]): ColumnPlan {
   }
   if (v !== null && typeof v === "object") {
     const seen: string[] = [];
-    for (const r of rows) {
+    for (const r of sample) {
       if (r.value !== null && typeof r.value === "object" && !Array.isArray(r.value)) {
         for (const k of Object.keys(r.value as Record<string, unknown>)) {
           if (!seen.includes(k)) seen.push(k);
@@ -140,25 +190,151 @@ function valueColumnLabel(plan: ColumnPlan, index: number): string {
   return "değer";
 }
 
+const NATIVE_HINT =
+  "İpucu: Native tabloları için oyunun Native/ModuleSystem klasörünü (kökte .txt dosyaları olan) açın; kayıtlar decompile çıktısıyla görünür. UW projesi açarsanız kayıtlar .uw kaynaklarından okunur.";
+
+function ForgeEmptyState(props: {
+  title: string;
+  message: string;
+  path?: string | null;
+  showDecompile: boolean;
+  showRetry: boolean;
+  onOpenFolder: () => void;
+  onDecompile: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        padding: 32,
+        textAlign: "center",
+      }}
+    >
+      <Anvil size={44} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
+      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
+        {props.title}
+      </div>
+      <p
+        style={{
+          margin: 0,
+          maxWidth: 460,
+          fontSize: 12.5,
+          lineHeight: 1.6,
+          color: "var(--muted)",
+          overflowWrap: "anywhere",
+        }}
+      >
+        {props.message}
+      </p>
+      {props.path && (
+        <div
+          className="mono"
+          title={props.path}
+          style={{
+            color: "var(--faint)",
+            fontSize: 11,
+            maxWidth: 560,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {props.path}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        {props.showDecompile && (
+          <button
+            type="button"
+            className="uw-forge-btn-primary"
+            onClick={props.onDecompile}
+            style={{
+              ...btnSecondary,
+              background: "var(--accent)",
+              border: "1px solid var(--accent)",
+              color: "#fff",
+              padding: "7px 16px",
+              fontSize: 13,
+            }}
+          >
+            Decompile et
+          </button>
+        )}
+        <button
+          type="button"
+          className="uw-forge-btn-secondary"
+          onClick={props.onOpenFolder}
+          style={props.showDecompile ? btnSecondary : {
+            ...btnSecondary,
+            background: "var(--accent)",
+            border: "1px solid var(--accent)",
+            color: "#fff",
+            padding: "7px 16px",
+            fontSize: 13,
+          }}
+        >
+          Mod klasörü aç
+        </button>
+        {props.showRetry && (
+          <button
+            type="button"
+            className="uw-forge-btn-secondary"
+            style={btnSecondary}
+            onClick={props.onRetry}
+          >
+            Yeniden dene
+          </button>
+        )}
+      </div>
+      <p style={{ margin: 0, maxWidth: 460, fontSize: 11.5, lineHeight: 1.55, color: "var(--faint)" }}>
+        {NATIVE_HINT}
+      </p>
+    </div>
+  );
+}
+
 export default function ForgePanel(_props: IDockviewPanelProps) {
   const store = useStudio();
   const [table, setTable] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [rows, setRows] = useState<RecordRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // UW-project fallback (store.mod yokken): .uw kaynaklarından kayıtlar.
+  const [projData, setProjData] = useState<Record<string, RecordRow[]> | null>(null);
+  const [projLoading, setProjLoading] = useState(false);
+  const [projError, setProjError] = useState<string | null>(null);
+  const [hasTxt, setHasTxt] = useState<boolean | null>(null);
+  const [hasUw, setHasUw] = useState<boolean | null>(null);
+  const recordsSeqRef = useRef(0);
+  const projSeqRef = useRef(0);
 
-  const tablesWithRecords = useMemo<Array<[string, number]>>(
-    () =>
-      store.mod
-        ? Object.entries(store.mod.tables)
-            .filter(([, t]) => t.records.length > 0)
-            .map(([name, t]) => [name, t.records.length] as [string, number])
-        : [],
-    [store.mod],
-  );
+  const workspace = store.workspace;
+  const sourceKey = store.mod ? `mod:${store.mod.folder}` : workspace ? `uw:${workspace}` : "none";
+  const isUwSource = !store.mod && workspace !== null;
+
+  const tablesWithRecords = useMemo<Array<[string, number]>>(() => {
+    if (store.mod) {
+      return Object.entries(store.mod.tables)
+        .filter(([, t]) => t && t.records.length > 0)
+        .map(([name, t]) => [name, t.records.length] as [string, number]);
+    }
+    if (projData) {
+      return Object.entries(projData)
+        .filter(([, rs]) => rs.length > 0)
+        .map(([name, rs]) => [name, rs.length] as [string, number]);
+    }
+    return [];
+  }, [store.mod, projData]);
 
   const defaultTable = useMemo<string | null>(() => {
     const names = tablesWithRecords.map(([n]) => n);
@@ -172,16 +348,106 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       ? table
       : defaultTable;
 
-  const modFolder = store.mod?.folder ?? null;
-
   useEffect(() => {
     setSelectedId(null);
-  }, [effectiveTable, modFolder]);
+  }, [effectiveTable, sourceKey]);
 
+  // Workspace kökünde .txt / .uw var mı? (boş-durum düğmeleri için tek yoklama)
   useEffect(() => {
+    if (!workspace || !inTauri) {
+      setHasTxt(false);
+      setHasUw(false);
+      return;
+    }
+    let cancelled = false;
+    setHasTxt(null);
+    setHasUw(null);
+    api
+      .listFiles(workspace)
+      .then((list) => {
+        if (cancelled) return;
+        const arr = Array.isArray(list) ? list : [];
+        const extOf = (name: string, ext: string) =>
+          (ext || name.split(".").pop() || "").toLowerCase().replace(/^\./, "");
+        const isTopLevel = (rel: string, name: string) =>
+          !rel.replace(/\\/g, "/").replace(/\/$/, "").includes("/");
+        setHasTxt(
+          arr.some(
+            (e) =>
+              e.kind === "file" &&
+              extOf(e.name, e.ext) === "txt" &&
+              isTopLevel(e.rel || e.name, e.name),
+          ),
+        );
+        setHasUw(arr.some((e) => e.kind === "file" && extOf(e.name, e.ext) === "uw"));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHasTxt(false);
+          setHasUw(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace]);
+
+  // UW projesi yolu: decompile çıktısı yoksa kayıtları .uw kaynaklarından al.
+  useEffect(() => {
+    if (store.mod || !workspace) {
+      setProjData(null);
+      setProjLoading(false);
+      setProjError(null);
+      return;
+    }
+    if (!inTauri) {
+      setProjData(null);
+      setProjLoading(false);
+      setProjError("Tarayıcı modunda kayıtlar yüklenemez — masaüstü sürümünde açın.");
+      return;
+    }
+    let cancelled = false;
+    const seq = ++projSeqRef.current;
+    setProjLoading(true);
+    setProjError(null);
+    setProjData(null);
+    api
+      .projectRecords(workspace)
+      .then((data) => {
+        if (cancelled || seq !== projSeqRef.current) return;
+        const norm: Record<string, RecordRow[]> = {};
+        if (data !== null && typeof data === "object" && !Array.isArray(data)) {
+          for (const [name, list] of Object.entries(data)) {
+            if (Array.isArray(list)) {
+              norm[name] = list.filter(
+                (r): r is RecordRow =>
+                  r !== null && typeof r === "object" && typeof r.id === "string",
+              );
+            }
+          }
+        }
+        setProjData(norm);
+      })
+      .catch((e: unknown) => {
+        if (cancelled || seq !== projSeqRef.current) return;
+        setProjData(null);
+        setProjError(String(e));
+      })
+      .finally(() => {
+        if (!cancelled && seq === projSeqRef.current) setProjLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [store.mod, workspace, reloadKey]);
+
+  // Decompile kaynağı: seçili tablo için listRecords (yarış korumalı).
+  useEffect(() => {
+    if (!store.mod) return;
     if (!effectiveTable) {
       setRows([]);
       setLoading(false);
+      setError(null);
       return;
     }
     if (!inTauri) {
@@ -193,32 +459,50 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       return;
     }
     let cancelled = false;
+    const seq = ++recordsSeqRef.current;
     setLoading(true);
     setError(null);
+    setRows([]);
+    setSelectedId(null);
     api
       .listRecords(effectiveTable)
       .then((r) => {
-        if (!cancelled) setRows(Array.isArray(r) ? r : []);
+        if (!cancelled && seq === recordsSeqRef.current) setRows(Array.isArray(r) ? r : []);
       })
       .catch((e: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && seq === recordsSeqRef.current) {
           setRows([]);
           setError(`Kayıtlar yüklenemedi: ${String(e)}`);
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && seq === recordsSeqRef.current) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [effectiveTable, modFolder, reloadKey]);
+  }, [store.mod, effectiveTable, reloadKey]);
+
+  // UW kaynağı: satırlar tablodan yerel türetilir (istek yarışı yok).
+  useEffect(() => {
+    if (store.mod) return;
+    setRows(effectiveTable && projData ? (projData[effectiveTable] ?? []) : []);
+  }, [store.mod, effectiveTable, projData]);
+
+  const searchIndex = useMemo(
+    () => rows.map((row) => ({ row, hay: rowSearchText(row) })),
+    [rows],
+  );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((r) => r.id.toLowerCase().includes(q));
-  }, [rows, search]);
+    const out: RecordRow[] = [];
+    for (const it of searchIndex) {
+      if (it.hay.includes(q)) out.push(it.row);
+    }
+    return out;
+  }, [rows, searchIndex, deferredSearch]);
 
   const visible = filtered.slice(0, ROW_CAP);
   const plan = useMemo(() => computeColumns(rows), [rows]);
@@ -226,23 +510,31 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const planExtra =
     plan.kind === "array" || plan.kind === "object" ? plan.extra : 0;
 
-  const selected = useMemo(
-    () => rows.find((r) => r.id === selectedId) ?? null,
-    [rows, selectedId],
-  );
+  const rowsById = useMemo(() => {
+    const m = new Map<string, RecordRow>();
+    for (const r of rows) {
+      if (!m.has(r.id)) m.set(r.id, r);
+    }
+    return m;
+  }, [rows]);
+
+  const selected = selectedId !== null ? (rowsById.get(selectedId) ?? null) : null;
 
   const copySelected = async () => {
     if (!selected) return;
     const id = selected.id;
-    try {
-      await navigator.clipboard.writeText(id);
+    const ok = await copyTextToClipboard(id);
+    if (ok) {
       store.pushConsole("Panoya kopyalandı: " + id);
-    } catch (e) {
+    } else {
       store.pushConsole(
-        `Panoya kopyalanamadı (${String(e)}): ${id}`,
+        `Panoya kopyalanamadı: ${id} — kimliği detay başlığından elle seçip kopyalayın.`,
       );
     }
   };
+
+  const displayLoading = store.mod ? loading : projLoading;
+  const displayError = store.mod ? error : projError;
 
   const rootStyle: React.CSSProperties = {
     display: "flex",
@@ -264,7 +556,44 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
     `}</style>
   );
 
-  if (!store.mod) {
+  const emptyStateProps = {
+    path: store.mod?.folder ?? workspace,
+    showDecompile: hasTxt === true && workspace !== null,
+    onOpenFolder: () => void store.openFolderDialog(),
+    onDecompile: () => void store.runDecompile(),
+    onRetry: () => setReloadKey((k) => k + 1),
+  };
+
+  if (!inTauri) {
+    return (
+      <div style={rootStyle}>
+        {styleTag}
+        <ForgeEmptyState
+          title="Tarayıcı modu"
+          message="Kayıt ızgarası masaüstü sürümünde çalışır — tarayıcı önizlemesinde kayıtlar yüklenemez."
+          showRetry={false}
+          {...emptyStateProps}
+          showDecompile={false}
+        />
+      </div>
+    );
+  }
+
+  if (!store.mod && !workspace) {
+    return (
+      <div style={rootStyle}>
+        {styleTag}
+        <ForgeEmptyState
+          title="Kayıt ızgarası"
+          message="Önce bir proje/mod klasörü açın. UW projesi (.uw) açarsanız kayıtlar doğrudan kaynaklardan okunur; .txt modunda Decompile et düğmesi decompile çıktısını hazırlar."
+          showRetry={false}
+          {...emptyStateProps}
+        />
+      </div>
+    );
+  }
+
+  if (isUwSource && projLoading && projData === null) {
     return (
       <div style={rootStyle}>
         {styleTag}
@@ -272,56 +601,40 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           style={{
             flex: 1,
             display: "flex",
-            flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: 12,
-            padding: 32,
-            textAlign: "center",
+            gap: 10,
+            color: "var(--muted)",
+            fontSize: 12.5,
           }}
         >
-          <Anvil size={44} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
-          <div
-            style={{
-              fontSize: 15,
-              fontWeight: 600,
-              color: "var(--text-strong)",
-            }}
-          >
-            Kayıt ızgarası
-          </div>
-          <p
-            style={{
-              margin: 0,
-              maxWidth: 420,
-              fontSize: 12.5,
-              lineHeight: 1.6,
-              color: "var(--muted)",
-            }}
-          >
-            Kayıt ızgarası için önce decompile edilmiş bir mod klasörü açın.
-          </p>
-          <button
-            type="button"
-            className="uw-forge-btn-primary"
-            onClick={() => void store.openFolderDialog()}
-            style={{
-              ...btnSecondary,
-              background: "var(--accent)",
-              border: "1px solid var(--accent)",
-              color: "#fff",
-              padding: "7px 16px",
-              fontSize: 13,
-            }}
-          >
-            Mod klasörü aç
-          </button>
+          <Loader2 size={16} className="uw-forge-spin" />
+          UW proje kayıtları (.uw kaynakları) okunuyor…
         </div>
       </div>
     );
   }
 
-  const mod = store.mod;
+  if (tablesWithRecords.length === 0) {
+    const message = store.mod
+      ? "Bu modda kayıt içeren tablo bulunamadı. Klasörde .txt dosyaları varsa Decompile et ile decompile çıktısını yenileyebilirsiniz."
+      : projError
+        ? `UW proje kayıtları (.uw kaynakları) okunamadı: ${projError}`
+        : hasUw
+          ? "Bu UW projesinde kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Klasörde .txt varsa Decompile et kullanabilirsiniz."
+          : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız kayıtlar burada görünür; .txt modundaysanız Decompile et düğmesiyle başlayın.";
+    return (
+      <div style={rootStyle}>
+        {styleTag}
+        <ForgeEmptyState
+          title="Kayıt ızgarası"
+          message={message}
+          showRetry={isUwSource}
+          {...emptyStateProps}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={rootStyle}>
@@ -342,7 +655,10 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       >
         <select
           value={effectiveTable ?? ""}
-          onChange={(e) => setTable(e.target.value)}
+          onChange={(e) => {
+            setTable(e.target.value);
+            setSelectedId(null);
+          }}
           disabled={tablesWithRecords.length === 0}
           style={{ ...inputStyle, minWidth: 170 }}
           title="Tablo seç"
@@ -369,7 +685,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Kayıt ara (id)"
+            placeholder="Kayıt ara (id veya değer)"
             style={{ ...inputStyle, paddingLeft: 27, width: 210 }}
           />
         </div>
@@ -387,48 +703,16 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             maxWidth: 480,
           }}
         >
-          {
-            "Salt-okur v1 — düzenleme, skaler alanlar (X3c) ile gelecek; kayıtlar UW IR'ından beslenecek."
-          }
+          {isUwSource
+            ? "Kaynak: UW projesi (.uw) — kayıtlar doğrudan .uw kaynaklarından okundu. Salt-okur v1."
+            : "Salt-okur v1 — düzenleme, skaler alanlar (X3c) ile gelecek; kayıtlar UW IR'ından beslenecek."}
         </span>
       </div>
 
       {/* Gövde */}
-      {tablesWithRecords.length === 0 ? (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            padding: 32,
-            textAlign: "center",
-          }}
-        >
-          <Anvil size={36} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
-          <div style={{ color: "var(--muted)", fontSize: 12.5 }}>
-            Bu modda kayıt içeren tablo bulunamadı.
-          </div>
-          <div
-            className="mono"
-            style={{
-              color: "var(--faint)",
-              fontSize: 11,
-              maxWidth: 560,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {mod.folder}
-          </div>
-        </div>
-      ) : (
-        <>
+      <>
           <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
-            {loading ? (
+            {displayLoading ? (
               <div
                 style={{
                   display: "flex",
@@ -443,7 +727,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                 <Loader2 size={16} className="uw-forge-spin" />
                 Kayıtlar yükleniyor…
               </div>
-            ) : error ? (
+            ) : displayError ? (
               <div
                 style={{
                   display: "flex",
@@ -464,7 +748,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     overflowWrap: "anywhere",
                   }}
                 >
-                  {error}
+                  {displayError}
                 </div>
                 <button
                   type="button"
@@ -750,8 +1034,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
               </pre>
             </div>
           )}
-        </>
-      )}
+      </>
     </div>
   );
 }

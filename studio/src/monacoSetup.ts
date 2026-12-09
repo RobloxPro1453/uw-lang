@@ -230,7 +230,6 @@ function defineThemes(): void {
  *  from every editor mount (including React StrictMode double mounts). */
 export function ensureMonaco(): void {
   if (ensured) return;
-  ensured = true;
 
   (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
     getWorker: () => new editorWorker(),
@@ -242,5 +241,15 @@ export function ensureMonaco(): void {
     // Editor must still open (plain text) if Monarch registration ever fails.
     console.error("uw dili kaydedilemedi, düz metin modunda devam:", e);
   }
-  defineThemes();
+  try {
+    defineThemes();
+  } catch (e) {
+    // A theme failure must not take the whole editor down with it (the
+    // caller falls back to a Monaco built-in theme name), and `ensured`
+    // must stay false so a later mount can retry instead of being stuck
+    // with no themes registered for the app's lifetime.
+    console.error("Monaco temaları tanımlanamadı, varsayılan temayla devam:", e);
+    return;
+  }
+  ensured = true;
 }

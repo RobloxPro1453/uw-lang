@@ -173,6 +173,18 @@ export const api = {
   runCapture(args: string[], cwd?: string): Promise<CaptureResult> {
     return invoke("run_capture", { args, cwd: cwd ?? null });
   },
+  /**
+   * Records parsed directly from a UW project's own .uw sources (no
+   * decompile output needed): { tableName: [{id, value}] } where value is an
+   * array of field tokens (strings). Used by Forge/Translate on UW projects.
+   */
+  projectRecords(root: string): Promise<Record<string, { id: string; value: unknown }[]>> {
+    return invoke("project_records", { root });
+  },
+  /** Detected PhotoCraft executable path, if installed (Photo bench). */
+  photocraftPath(): Promise<string | null> {
+    return invoke("photocraft_path");
+  },
   /** `uw words --json` from a directory that has the atlas (Atlas panel). */
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");

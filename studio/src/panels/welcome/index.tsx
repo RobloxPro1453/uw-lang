@@ -2,10 +2,10 @@
 
 import { useState, type CSSProperties } from "react";
 import { FolderOpen, Hammer, Info, Layers, Play, Workflow, type LucideIcon } from "lucide-react";
-import { inTauri } from "../api";
-import { useStudio } from "../store";
-import sealUrl from "../assets/seal.png";
-import bannerUrl from "../assets/banner.jpg";
+import { inTauri } from "../../api";
+import { useStudio } from "../../store";
+import sealUrl from "../../assets/seal.png";
+import bannerUrl from "../../assets/banner.jpg";
 
 const kbdStyle: CSSProperties = {
   fontFamily: "inherit",
@@ -81,14 +81,32 @@ function ActionCard({
       <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>{title}</span>
         <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.45 }}>{desc}</span>
+        {disabled && disabledHint ? (
+          <span style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.4 }}>
+            {disabledHint}
+          </span>
+        ) : null}
       </span>
     </button>
   );
 }
 
 export default function WelcomePanel() {
-  const { workspace, mod, openFolderDialog, runDecompile, runCheck, runBuild, openPanel } = useStudio();
-  const noWorkspaceHint = "Önce bir klasör açın";
+  const { workspace, mod, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel } =
+    useStudio();
+  const busy = jobLabel !== null;
+  // One shared reason ladder for every workspace-bound action: browser mode
+  // first (the store silently no-ops there), then a running job, then the
+  // missing workspace. Disabled cards show the reason instead of only a
+  // title tooltip (which disabled buttons do not reliably display).
+  const jobHint = !inTauri
+    ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın"
+    : busy
+      ? `Bir iş çalışıyor: ${jobLabel} — bitmesini bekleyin`
+      : !workspace
+        ? "Önce bir klasör açın"
+        : undefined;
+  const jobDisabled = jobHint !== undefined;
 
   return (
     <div
@@ -196,30 +214,32 @@ export default function WelcomePanel() {
             title="Mod klasörü aç"
             desc=".txt'li derlenmiş mod veya UW proje klasörü"
             onClick={() => void openFolderDialog()}
+            disabled={!inTauri}
+            disabledHint={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
           />
           <ActionCard
             icon={Layers}
             title="Decompile et"
             desc="<mod>/uw/ altına temiz UW metni üretir"
             onClick={() => void runDecompile()}
-            disabled={!workspace}
-            disabledHint={noWorkspaceHint}
+            disabled={jobDisabled}
+            disabledHint={jobHint}
           />
           <ActionCard
             icon={Play}
             title="Kontrol et"
             desc="uw check — tanıları Sorunlar panelinde gösterir"
             onClick={() => void runCheck()}
-            disabled={!workspace}
-            disabledHint={noWorkspaceHint}
+            disabled={jobDisabled}
+            disabledHint={jobHint}
           />
           <ActionCard
             icon={Hammer}
             title="Derle"
             desc="uw build — mod tablolarınızı üretir"
             onClick={() => void runBuild()}
-            disabled={!workspace}
-            disabledHint={noWorkspaceHint}
+            disabled={jobDisabled}
+            disabledHint={jobHint}
           />
           <ActionCard
             icon={Workflow}
@@ -232,7 +252,7 @@ export default function WelcomePanel() {
 
         {mod && (
           <div style={{ marginTop: 24, textAlign: "center", fontSize: 13, color: "var(--text)" }}>
-            {mod.blockCount} blok • {mod.recordCount} kayıt • {Object.keys(mod.tables).length} tablo
+            {mod.blockCount} blok • {mod.recordCount} kayıt • {Object.keys(mod.tables ?? {}).length} tablo
           </div>
         )}
         {workspace && !mod && (

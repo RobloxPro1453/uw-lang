@@ -11,11 +11,11 @@ import {
   Play,
   XCircle,
 } from "lucide-react";
-import { inTauri } from "../api";
-import type { Diagnostic } from "../api";
-import { useStudio } from "../store";
+import { inTauri } from "../../api";
+import type { Diagnostic } from "../../api";
+import { useStudio } from "../../store";
 
-type SeverityFilter = "all" | "error" | "warning";
+type SeverityFilter = "all" | "error" | "warning" | "info";
 
 const checkBtnBase: CSSProperties = {
   display: "inline-flex",
@@ -32,14 +32,48 @@ const checkBtnBase: CSSProperties = {
   flexShrink: 0,
 };
 
-function btnHover(e: MouseEvent<HTMLButtonElement>, on: boolean): void {
+function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
+  if (disabled) return;
   e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
 }
 
+/** Single severity normalization used for both counts and filtering, so the
+ *  chip counts can never disagree with what the filter shows. Backend emits
+ *  "error"/"warning", but tolerate case/whitespace and common aliases. */
 function severityOf(d: Diagnostic): "error" | "warning" | "info" {
-  if (d.severity === "error") return "error";
-  if (d.severity === "warning") return "warning";
+  const s = (d.severity ?? "").trim().toLowerCase();
+  if (s === "error" || s === "err" || s === "fatal" || s === "critical") return "error";
+  if (s === "warning" || s === "warn") return "warning";
   return "info";
+}
+
+/** Resolve a diagnostic file to an absolute, slash-normalized path. `uw check`
+ *  may report relative paths (relative to the checked root) and, on Windows,
+ *  backslash paths; the editor reads files by absolute path, so anchor
+ *  relative ones at the workspace and fold `.`/`..` segments. */
+function resolveDiagnosticFile(file: string, workspace: string | null): string {
+  let raw = file.trim();
+  if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) raw = raw.slice(1, -1).trim();
+  if (raw === "") return "";
+  const norm = raw.replace(/\\/g, "/");
+  const isAbsolute = /^[a-zA-Z]:\//.test(norm) || norm.startsWith("/");
+  if (isAbsolute || !workspace) return norm;
+  const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
+  const joined = norm.startsWith("./") ? `${ws}/${norm.slice(2)}` : `${ws}/${norm}`;
+  const out: string[] = [];
+  for (const seg of joined.split("/")) {
+    if (seg === "" || seg === ".") {
+      if (out.length === 0 && seg === "") out.push(seg); // keep root/drive anchor shape
+      continue;
+    }
+    if (seg === "..") {
+      const last = out[out.length - 1];
+      if (out.length > 0 && last !== "" && !/^[a-zA-Z]:$/.test(last)) out.pop();
+      continue;
+    }
+    out.push(seg);
+  }
+  return out.join("/");
 }
 
 function splitPath(p: string): { name: string; dir: string } {
@@ -53,8 +87,9 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
   const { diagnostics, openEditor, runCheck, workspace } = useStudio();
   const [filter, setFilter] = useState<SeverityFilter>("all");
 
-  const errorCount = diagnostics.filter((d) => d.severity === "error").length;
-  const warningCount = diagnostics.filter((d) => d.severity === "warning").length;
+  const errorCount = diagnostics.filter((d) => severityOf(d) === "error").length;
+  const warningCount = diagnostics.filter((d) => severityOf(d) === "warning").length;
+  const infoCount = diagnostics.length - errorCount - warningCount;
   const filtered =
     filter === "all"
       ? diagnostics
@@ -64,9 +99,14 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
     { key: "all", label: "Tümü", count: diagnostics.length },
     { key: "error", label: "Hata", count: errorCount },
     { key: "warning", label: "Uyarı", count: warningCount },
+    { key: "info", label: "Bilgi", count: infoCount },
   ];
 
-  const open = (d: Diagnostic) => openEditor(d.file, d.line);
+  const open = (d: Diagnostic) => {
+    const file = resolveDiagnosticFile(d.file, workspace);
+    if (file === "") return;
+    openEditor(file, d.line >= 1 ? d.line : undefined);
+  };
 
   return (
     <div
@@ -98,10 +138,21 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
         <span style={{ flex: 1 }} />
         <button
           type="button"
-          title="Çalışma alanını kontrol et"
-          style={checkBtnBase}
-          onMouseEnter={(e) => btnHover(e, true)}
-          onMouseLeave={(e) => btnHover(e, false)}
+          disabled={!inTauri || !workspace}
+          title={
+            !inTauri
+              ? "Tarayıcı modunda kontrol çalışmaz — masaüstü uygulamasında açın"
+              : !workspace
+                ? "Önce bir klasör açın"
+                : "Çalışma alanını kontrol et"
+          }
+          style={{
+            ...checkBtnBase,
+            opacity: !inTauri || !workspace ? 0.55 : 1,
+            cursor: !inTauri || !workspace ? "default" : "pointer",
+          }}
+          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace, true)}
+          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace, false)}
           onClick={() => void runCheck()}
         >
           <Play size={13} />
@@ -245,7 +296,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           {filtered.map((d, i) => {
             const sev = severityOf(d);
-            const { name, dir } = splitPath(d.file);
+            const { name, dir } = splitPath(d.file.replace(/\\/g, "/"));
             const icon =
               sev === "error" ? (
                 <XCircle size={14} color="var(--error)" style={{ flexShrink: 0, marginTop: 1 }} />
@@ -259,33 +310,42 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                 <Info size={14} color="var(--link)" style={{ flexShrink: 0, marginTop: 1 }} />
               );
             const fullMessage = d.code ? `[${d.code}] ${d.message}` : d.message;
+            const resolvedFile = resolveDiagnosticFile(d.file, workspace);
+            const hasFile = resolvedFile !== "";
+            const rowTitle = `${fullMessage}${hasFile ? `\n${resolvedFile}` : ""}`;
             return (
               <div
                 key={`${d.file}:${d.line}:${d.column}:${i}`}
-                role="button"
-                tabIndex={0}
-                title={`${fullMessage}${dir ? `\n${d.file}` : ""}`}
+                role={hasFile ? "button" : undefined}
+                tabIndex={hasFile ? 0 : undefined}
+                title={rowTitle}
                 style={{
                   display: "flex",
                   alignItems: "flex-start",
                   gap: 8,
                   padding: "8px 10px",
                   borderBottom: "1px solid var(--border)",
-                  cursor: "pointer",
+                  cursor: hasFile ? "pointer" : "default",
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--surface-hover)";
+                  if (hasFile) e.currentTarget.style.background = "var(--surface-hover)";
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = "transparent";
                 }}
-                onClick={() => open(d)}
-                onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    open(d);
-                  }
+                onClick={() => {
+                  if (hasFile) open(d);
                 }}
+                onKeyDown={
+                  hasFile
+                    ? (e: KeyboardEvent<HTMLDivElement>) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          open(d);
+                        }
+                      }
+                    : undefined
+                }
               >
                 {icon}
                 <div style={{ flex: 1, minWidth: 0 }}>

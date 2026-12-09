@@ -128,6 +128,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
       <div style={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>
         <button
           type="button"
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={onOpenPalette}
           onMouseEnter={() => setSearchHover(true)}
           onMouseLeave={() => setSearchHover(false)}

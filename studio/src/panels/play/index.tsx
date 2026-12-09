@@ -11,8 +11,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { FolderOpen, Play, Radio, RefreshCw, Terminal } from "lucide-react";
-import { api, dialogs, inTauri } from "../api";
-import { useStudio } from "../store";
+import { api, dialogs, inTauri } from "../../api";
+import { useStudio } from "../../store";
 
 const EXE_KEY = "uw-play-exe";
 const DEFAULT_EXE_PLACEHOLDER =
@@ -25,10 +25,83 @@ const monoFont = "'Cascadia Code', Consolas, monospace";
 
 function loadStoredExe(): string {
   try {
-    return localStorage.getItem(EXE_KEY) ?? "";
+    return window.localStorage?.getItem(EXE_KEY) ?? "";
   } catch {
+    // Erişim bile fırlatabilir (gizlilik/WebView kısıtı) — sessizce boş say.
     return "";
   }
+}
+
+/** false dönerse yol kalıcılaşamadı; çağıran kullanıcıya bir kez söyler. */
+function storeExePath(value: string): boolean {
+  try {
+    const ls = window.localStorage;
+    if (!ls) return false;
+    ls.setItem(EXE_KEY, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Tırnak-duyarlı argüman ayırıcı: `"iki kelime"` / `'tek kelime'` tek argüman
+ * kalır; çift tırnak içinde `\"` ve `\\` kaçar, tırnaksız `\` (Windows yolu)
+ * aynen korunur. Kapanmamış tırnak hata döner (sessizce yanlış başlatma yok).
+ */
+function splitArgs(input: string): { args: string[]; error: string | null } {
+  const args: string[] = [];
+  let cur = "";
+  let hasToken = false;
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (quote === '"') {
+      if (ch === "\\" && (input[i + 1] === '"' || input[i + 1] === "\\")) {
+        cur += input[i + 1];
+        i++;
+      } else if (ch === '"') {
+        quote = null;
+      } else {
+        cur += ch;
+      }
+      continue;
+    }
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else cur += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasToken = true;
+    } else if (ch === "\\" && input[i + 1] === '"') {
+      cur += '"';
+      hasToken = true;
+      i++;
+    } else if (/\s/.test(ch)) {
+      if (hasToken) {
+        args.push(cur);
+        cur = "";
+        hasToken = false;
+      }
+    } else {
+      cur += ch;
+      hasToken = true;
+    }
+  }
+  if (quote !== null) {
+    return { args: [], error: "Kapatılmamış tırnak var — argümanları kontrol edin." };
+  }
+  if (hasToken) args.push(cur);
+  return { args, error: null };
+}
+
+/** Gösterim için argümanı gerekirse tırnakla (boşluk/tırnak/backslash-sonu). */
+function quoteArg(arg: string): string {
+  if (arg.length > 0 && !/[\s"]/.test(arg) && !arg.endsWith("\\")) return arg;
+  const escaped = arg.replace(/"/g, '\\"').replace(/\\($)/, "\\\\$1");
+  return `"${escaped}"`;
 }
 
 /** Yolun son parçası (örn. "C:\…\Modum" -> "Modum"). */
@@ -121,9 +194,10 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const [moduleName, setModuleName] = useState<string>(() => baseName(workspace));
   const [extraArgs, setExtraArgs] = useState<string>(() => {
     const base = baseName(workspace);
-    return base ? `-mod ${base}` : "";
+    return base ? `-mod ${quoteArg(base)}` : "";
   });
-  const [logPath, setLogPath] = useState<string>(() => siblingLogPath(loadStoredExe()));
+  const [logPath, setLogPath] = useState<string>(() => siblingLogPath(exePath));
+  const [storageError, setStorageError] = useState(false);
 
   // "Elle dokunuldu" bayrakları: kullanıcı düzenlediyse otomatik doldurma durur.
   const [moduleTouched, setModuleTouched] = useState(false);
@@ -140,16 +214,35 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
   const logBodyRef = useRef<HTMLDivElement | null>(null);
-  const inflightRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+  const logPathRef = useRef(logPath);
+  const mountedRef = useRef(false);
+  const stickToBottomRef = useRef(true);
+  const storageWarnedRef = useRef(false);
 
-  // Exe yolunu kalıcılaştır.
   useEffect(() => {
-    try {
-      localStorage.setItem(EXE_KEY, exePath);
-    } catch {
-      /* localStorage yoksa sessizce geç */
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      fetchSeqRef.current++;
+    };
+  }, []);
+
+  useEffect(() => {
+    logPathRef.current = logPath;
+  }, [logPath]);
+
+  // Exe yolunu kalıcılaştır; yazılamazsa bir kez uyar (sessiz kayıp yok).
+  useEffect(() => {
+    const ok = storeExePath(exePath);
+    setStorageError(!ok);
+    if (!ok && exePath && !storageWarnedRef.current) {
+      storageWarnedRef.current = true;
+      pushConsole(
+        "Oyun exe yolu kaydedilemedi (localStorage kullanılamıyor) — uygulama kapanınca yol kaybolabilir.",
+      );
     }
-  }, [exePath]);
+  }, [exePath, pushConsole]);
 
   // Çalışma klasörü değişince modül adı (elle düzenlenmediyse) onu izler.
   useEffect(() => {
@@ -158,11 +251,11 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     if (base) setModuleName(base);
   }, [workspace, moduleTouched]);
 
-  // Argüman da modülü izler: varsayılan `-mod <modül>`.
+  // Argüman da modülü izler: varsayılan `-mod <modül>` (boşluklu ad tırnaklı).
   useEffect(() => {
     if (argsTouched) return;
     const name = moduleName.trim();
-    setExtraArgs(name ? `-mod ${name}` : "");
+    setExtraArgs(name ? `-mod ${quoteArg(name)}` : "");
   }, [moduleName, argsTouched]);
 
   // Log yolu exe'nin yanındadır (elle düzenlenmediyse).
@@ -171,8 +264,10 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     setLogPath(siblingLogPath(exePath));
   }, [exePath, logTouched]);
 
+  // Kararlı fetchLog: güncel yolu ref'ten okur; her çağrı bir sıra numarası
+  // alır, yalnız en yeni yanıt uygulanır (yol değişirken geç yanıt ezmez).
   const fetchLog = useCallback(async () => {
-    const target = logPath.trim();
+    const target = logPathRef.current.trim();
     if (!target) {
       setLogError(LOG_MISSING);
       return;
@@ -181,37 +276,42 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       setLogError("Tarayıcı modunda log okunamaz — masaüstü uygulamasında açın.");
       return;
     }
-    if (inflightRef.current) return;
-    inflightRef.current = true;
+    const seq = ++fetchSeqRef.current;
     try {
       const text = await api.readLogTail(target, LOG_LINES);
+      if (seq !== fetchSeqRef.current || logPathRef.current.trim() !== target) return;
       const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
       const lines =
         normalized.length === 0 ? [] : normalized.replace(/\n$/, "").split("\n");
       setLogLines(lines);
       setLogError(null);
       setLastUpdated(new Date().toLocaleTimeString("tr-TR"));
-    } catch {
-      setLogError(LOG_MISSING);
-    } finally {
-      inflightRef.current = false;
+    } catch (e) {
+      if (seq !== fetchSeqRef.current || logPathRef.current.trim() !== target) return;
+      const detail = String(e).trim();
+      setLogError(detail ? `${LOG_MISSING} (${detail})` : LOG_MISSING);
     }
-  }, [logPath]);
+  }, []);
 
-  // Canlı izleme: açılır açılmaz bir kez, sonra 2 saniyede bir.
+  // Canlı izleme: açılır açılmaz bir kez, sonra 2 saniyede bir. Temizlik
+  // hem aralığı durdurur hem bekleyen yanıtı geçersiz kılar (sızıntı yok);
+  // yol/live değişiminde de aynı temizlik yeni aralıktan önce çalışır.
   useEffect(() => {
     if (!live) return;
     void fetchLog();
     const id = window.setInterval(() => {
       void fetchLog();
     }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [live, fetchLog]);
+    return () => {
+      window.clearInterval(id);
+      fetchSeqRef.current++;
+    };
+  }, [live, logPath, fetchLog]);
 
-  // Yeni satırlar gelince en alta kaydır.
+  // Yalnız alta yakınken otomatik kaydır; yukarı kaydırıp okuyanı çekme.
   useEffect(() => {
     const el = logBodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [logLines]);
 
   const pickExe = async () => {
@@ -223,6 +323,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       const picked = await dialogs.pickFile("Oyun exe seç", [
         { name: "Çalıştırılabilir", extensions: ["exe"] },
       ]);
+      if (!mountedRef.current) return;
       if (picked) {
         setExePath(picked);
         setLaunchError(null);
@@ -242,6 +343,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       const picked = await dialogs.pickFile("rgl_log seç", [
         { name: "Günlük dosyaları", extensions: ["txt", "log"] },
       ]);
+      if (!mountedRef.current) return;
       if (picked) {
         setLogPath(picked);
         setLogTouched(true);
@@ -254,7 +356,13 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const launch = async () => {
     const exe = exePath.trim();
     if (!exe || launching) return;
-    const argsArray = extraArgs.trim().split(/\s+/).filter(Boolean);
+    const { args: argsArray, error: argsError } = splitArgs(extraArgs);
+    if (argsError) {
+      setLaunchError(argsError);
+      setLaunchOk(null);
+      pushConsole(`✖ ${argsError}`);
+      return;
+    }
     if (!inTauri) {
       const msg = "Tarayıcı modunda oyun başlatılamaz — masaüstü uygulamasında deneyin.";
       setLaunchError(msg);
@@ -267,7 +375,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     setLaunchOk(null);
     try {
       await api.launchExe(exe, argsArray);
-      const ok = `Oyun başlatıldı: ${exe}${argsArray.length ? ` ${argsArray.join(" ")}` : ""}`;
+      const ok = `Oyun başlatıldı: ${exe}${argsArray.length ? ` ${argsArray.map(quoteArg).join(" ")}` : ""}`;
       setLaunchOk(ok);
       pushConsole(`▶ ${ok}`);
       // Log zaten açık pencereye akar; canlı izlemeyi kendiliğinden aç.
@@ -277,7 +385,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       setLaunchError(msg);
       pushConsole(`✖ ${msg}`);
     } finally {
-      setLaunching(false);
+      if (mountedRef.current) setLaunching(false);
     }
   };
 
@@ -370,6 +478,11 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                 Seç…
               </button>
             </div>
+            {storageError && (
+              <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--warning)" }}>
+                Exe yolu bu oturumda saklanamıyor (localStorage) — uygulama kapanınca yol kaybolur.
+              </div>
+            )}
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -556,6 +669,11 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       {/* Log gövdesi */}
       <div
         ref={logBodyRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickToBottomRef.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
         style={{
           flex: 1,
           minHeight: 0,

@@ -2,7 +2,7 @@
 // satır tavanı), ortada CodeView ile blok/kayıt metni, sağda "Kim kullanıyor"
 // (xrefs). Seçim store.selectedBlock ve dockview params.select ile senkron.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
   Check,
@@ -12,18 +12,27 @@ import {
   FileCode2,
   FileText,
   FolderOpen,
+  Layers,
   Loader2,
   Search,
   X,
 } from "lucide-react";
-import { api, type XrefHit } from "../api";
-import { useStudio } from "../store";
-import { CodeView } from "./Editor";
+import { api, type ModBlockRef, type ModRecordRef, type XrefHit } from "../../api";
+import { useStudio } from "../../store";
+import { CodeView } from "../editor";
 
 type Selection =
   | { type: "block"; label: string; table: string; id: string }
   | { type: "record"; id: string; table: string }
   | null;
+
+interface TableView {
+  table: string;
+  totalBlocks: number;
+  totalRecords: number;
+  matchedBlocks: ModBlockRef[];
+  matchedRecords: ModRecordRef[];
+}
 
 const TABLE_ORDER = [
   "menus",
@@ -82,6 +91,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
   const [contentLoading, setContentLoading] = useState(false);
   const [contentError, setContentError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [contentRetry, setContentRetry] = useState(0);
+  const copyTimerRef = useRef<number | undefined>(undefined);
   const [hits, setHits] = useState<XrefHit[]>([]);
   const [hitsLoading, setHitsLoading] = useState(false);
   const [hitsError, setHitsError] = useState<string | null>(null);
@@ -113,6 +124,31 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     [blockByLabel, store],
   );
 
+  // Selection intent (en son istenen blok etiketi): store.selectedBlock ve
+  // dockview params.select İKİ ayrı kaynak; "param ?? store" önceliği bayat
+  // dock parametresinin taze store seçimini ezmesine yol açıyordu (liste
+  // tıklaması / xref / Flow, params.select'i güncellemeden store'u yazar).
+  // Burada yalnız DEĞİŞEN kaynak pending'e yazılır; apply etkisi pending'i
+  // blok listesi hazır olduğunda bir kez uygular ve temizler.
+  const pendingLabelRef = useRef<string | null>(null);
+  const prevSelRef = useRef<{ param: string | null | undefined; store: string | null | undefined }>({
+    param: undefined,
+    store: undefined,
+  });
+  useEffect(() => {
+    const prev = prevSelRef.current;
+    const paramChanged = prev.param !== paramSelect;
+    const storeChanged = prev.store !== store.selectedBlock;
+    prevSelRef.current = { param: paramSelect, store: store.selectedBlock };
+    if (prev.param === undefined && prev.store === undefined) {
+      const label = paramSelect ?? store.selectedBlock;
+      if (label) pendingLabelRef.current = label;
+      return;
+    }
+    if (paramChanged && paramSelect) pendingLabelRef.current = paramSelect;
+    else if (storeChanged && store.selectedBlock) pendingLabelRef.current = store.selectedBlock;
+  }, [paramSelect, store.selectedBlock]);
+
   // Mod değişince seçim sıfırlanır…
   const modFolder = mod?.folder ?? null;
   useEffect(() => {
@@ -123,11 +159,20 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     setContentError(null);
   }, [modFolder]);
 
-  // …sonra store / params ile gelen seçim (yalnız özetin bloklarında varsa) uygulanır.
+  // …sonra pending seçim (yalnız özetin bloklarında varsa) bir kez uygulanır.
+  // Etiket yeni modda yoksa store'daki bayat seçim temizlenir ki sonraki bir
+  // mod yüklemesinde sürprizce geri gelmesin. Mod henüz yokken pending
+  // korunur (mod gelince blockByLabel değişip bu etki yeniden koşar).
   useEffect(() => {
-    const label = paramSelect ?? store.selectedBlock;
-    if (label && blockByLabel.has(label)) applyBlockLabel(label);
-  }, [paramSelect, store.selectedBlock, blockByLabel, applyBlockLabel]);
+    const label = pendingLabelRef.current;
+    if (!label || !mod) return;
+    pendingLabelRef.current = null;
+    if (blockByLabel.has(label)) {
+      applyBlockLabel(label);
+    } else if (store.selectedBlock === label) {
+      store.setSelectedBlock(null);
+    }
+  }, [blockByLabel, mod, applyBlockLabel, store]);
 
   const selectBlock = useCallback(
     (label: string, table: string, id: string) => {
@@ -141,6 +186,9 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
   );
 
   const selectRecord = useCallback((table: string, id: string) => {
+    // Kayıt seçimi, bekleyen blok seçimini geçersiz kılar (mod yenilenince
+    // eski blok isteği kaydı ezmesin).
+    pendingLabelRef.current = null;
     setShowReport(false);
     setSelection((prev) =>
       prev?.type === "record" && prev.id === id && prev.table === table
@@ -164,7 +212,10 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
       return;
     }
     let cancelled = false;
-    setContent(null);
+    // Eski içerik EKRANDA kalır: setContent(null) CodeView'ı söküp Monaco'yu
+    // her blok tıklamasında yeniden kuruyordu. Yeni metin gelince CodeView
+    // yerinde setValue yapar; yükleme üstte çip olarak gösterilir. Hata
+    // durumunda eski (yanlış) metin yanıltmasın diye içerik temizlenir.
     setContentError(null);
     setContentLoading(true);
     const request = selection.type === "block" ? api.getBlockText(selection.label) : api.getRecordText(selection.id);
@@ -173,7 +224,13 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         if (!cancelled) setContent(text);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setContentError(String(e));
+        if (cancelled) return;
+        setContent(null);
+        setContentError(
+          selection.type === "block"
+            ? `Blok metni alınamadı (${selection.label}): ${String(e)}`
+            : `Kayıt metni alınamadı (${selection.table}/${selection.id}): ${String(e)} — kayıt, decompile çıktısında metin olarak üretilmemiş olabilir.`,
+        );
       })
       .finally(() => {
         if (!cancelled) setContentLoading(false);
@@ -181,7 +238,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [selection, showReport, mod]);
+  }, [selection, showReport, mod, contentRetry]);
 
   // Sağ panel: xref hedefi.
   const xrefTarget: string | null = showReport
@@ -219,16 +276,62 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     };
   }, [xrefTarget]);
 
+  // Dev blok/REPORT metinleri Monaco'yu tokenize ederken kilitler: ekrana
+  // ilk 1 MB verilir, kırpma çipi gösterilir. Kopyalama da görünen metni
+  // kopyalar (panoya MB'larca metin basmak tarayıcıyı kilitlemesin).
+  const MAX_DISPLAY_CHARS = 1_000_000;
+  const displayContent = useMemo(
+    () => (content === null ? null : content.length > MAX_DISPLAY_CHARS ? content.slice(0, MAX_DISPLAY_CHARS) : content),
+    [content],
+  );
+  const contentTruncated = content !== null && content.length > MAX_DISPLAY_CHARS;
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== undefined) window.clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
+
   const copyContent = useCallback(async () => {
-    if (content === null) return;
+    if (displayContent === null) return;
     try {
-      await navigator.clipboard.writeText(content);
+      await navigator.clipboard.writeText(displayContent);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      if (copyTimerRef.current !== undefined) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
     } catch {
       /* pano erişilemezse sessiz geç */
     }
-  }, [content]);
+  }, [displayContent]);
+
+  // Filtre tek memo'da: eskiden her render'da tablo başına filter +
+  // "sonuç yok" kontrolünde ikinci tam tarama yapılıyordu (11k blokta
+  // yazarken kasma).Deferred değer, yazı akışını bloklamadan tabloyu
+  // gecikmeli günceller.
+  const deferredQuery = useDeferredValue(query);
+  const filtered = useMemo(() => {
+    const fq = deferredQuery.trim().toLowerCase();
+    if (!mod) return { views: [] as TableView[], q: fq, hasAny: true };
+    const views: TableView[] = [];
+    for (const table of tableNames) {
+      const info = mod.tables[table];
+      if (!info || (info.blocks.length === 0 && info.records.length === 0)) continue;
+      const matchedBlocks = fq
+        ? info.blocks.filter((b) => b.label.toLowerCase().includes(fq) || b.id.toLowerCase().includes(fq))
+        : info.blocks;
+      const matchedRecords = fq ? info.records.filter((r) => r.id.toLowerCase().includes(fq)) : info.records;
+      if (fq && matchedBlocks.length === 0 && matchedRecords.length === 0) continue;
+      views.push({
+        table,
+        totalBlocks: info.blocks.length,
+        totalRecords: info.records.length,
+        matchedBlocks,
+        matchedRecords,
+      });
+    }
+    return { views, q: fq, hasAny: views.length > 0 };
+  }, [mod, tableNames, deferredQuery]);
 
   if (!mod) {
     return (
@@ -255,35 +358,98 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           }}
         >
           <FileCode2 size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
-          <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
-            Önce bir mod klasörü açın — decompile çıktısı burada gezilir.
-          </div>
-          <button
-            type="button"
-            onClick={() => void store.openFolderDialog()}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              height: 28,
-              padding: "0 14px",
-              borderRadius: 2,
-              border: "none",
-              background: "var(--accent)",
-              color: "#fff",
-              fontWeight: 600,
-              fontSize: 12,
-            }}
-          >
-            <FolderOpen size={14} />
-            Mod klasörü aç
-          </button>
+          {store.workspace ? (
+            <>
+              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 6 }}>
+                Bu klasörde decompile çıktısı yok — burası bir UW projesi olabilir. Decompile
+                çıktısı burada gezilir.
+              </div>
+              <div className="mono" title={store.workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>
+                {store.workspace}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch" }}>
+                <button
+                  type="button"
+                  disabled={store.jobLabel !== null}
+                  onClick={() => void store.runDecompile()}
+                  title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    height: 28,
+                    padding: "0 14px",
+                    borderRadius: 2,
+                    border: "none",
+                    background: "var(--accent)",
+                    color: "#fff",
+                    fontWeight: 600,
+                    fontSize: 12,
+                    cursor: store.jobLabel !== null ? "default" : "pointer",
+                    opacity: store.jobLabel !== null ? 0.55 : 1,
+                  }}
+                >
+                  <Layers size={14} />
+                  {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void store.openFolderDialog()}
+                  title="Derlenmiş bir mod / Native taban klasörü aç"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    height: 28,
+                    padding: "0 14px",
+                    borderRadius: 2,
+                    border: "1px solid var(--widget-border)",
+                    background: "var(--btn-secondary)",
+                    color: "var(--text)",
+                    fontSize: 12,
+                    cursor: "pointer",
+                  }}
+                >
+                  <FolderOpen size={14} />
+                  Mod / Native klasörü aç
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
+                Önce bir mod klasörü açın — decompile çıktısı burada gezilir.
+              </div>
+              <button
+                type="button"
+                onClick={() => void store.openFolderDialog()}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  height: 28,
+                  padding: "0 14px",
+                  borderRadius: 2,
+                  border: "none",
+                  background: "var(--accent)",
+                  color: "#fff",
+                  fontWeight: 600,
+                  fontSize: 12,
+                }}
+              >
+                <FolderOpen size={14} />
+                Mod klasörü aç
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
   }
 
-  const q = query.trim().toLowerCase();
+  const q = filtered.q;
   const breadcrumb = showReport
     ? "REPORT.txt"
     : selection === null
@@ -395,28 +561,18 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         </div>
 
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }}>
-          {tableNames.map((table) => {
-            const info = mod.tables[table];
-            const matchedBlocks = q
-              ? info.blocks.filter(
-                  (b) => b.label.toLowerCase().includes(q) || b.id.toLowerCase().includes(q),
-                )
-              : info.blocks;
-            const matchedRecords = q
-              ? info.records.filter((r) => r.id.toLowerCase().includes(q))
-              : info.records;
-            const total = info.blocks.length + info.records.length;
-            if (total === 0) return null;
-            if (q && matchedBlocks.length === 0 && matchedRecords.length === 0) return null;
+          {filtered.views.map((view) => {
+            const { table, matchedBlocks, matchedRecords } = view;
+            const total = view.totalBlocks + view.totalRecords;
 
             const shownBlocks = matchedBlocks.slice(0, ROW_CAP);
             const shownRecords = matchedRecords.slice(0, ROW_CAP);
             const countText = q
               ? `${matchedBlocks.length + matchedRecords.length}/${total} eşleşme`
-              : `${info.blocks.length} blok · ${info.records.length} kayıt`;
+              : `${view.totalBlocks} blok · ${view.totalRecords} kayıt`;
 
             return (
-              <details key={table} open className="uw-dec-details" style={{ marginTop: 2 }}>
+              <details key={`${table}:${q ? "q" : ""}`} open className="uw-dec-details" style={{ marginTop: 2 }}>
                 <summary
                   className="uw-dec-summary"
                   style={{
@@ -529,18 +685,11 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             );
           })}
 
-          {q &&
-            tableNames.every((t) => {
-              const info = mod.tables[t];
-              return (
-                !info.blocks.some((b) => b.label.toLowerCase().includes(q) || b.id.toLowerCase().includes(q)) &&
-                !info.records.some((r) => r.id.toLowerCase().includes(q))
-              );
-            }) && (
-              <div style={{ padding: "14px 12px", fontSize: 12, color: "var(--muted)", textAlign: "center" }}>
-                Sonuç bulunamadı.
-              </div>
-            )}
+          {q && !filtered.hasAny && (
+            <div style={{ padding: "14px 12px", fontSize: 12, color: "var(--muted)", textAlign: "center" }}>
+              Sonuç bulunamadı.
+            </div>
+          )}
         </div>
 
         <div style={{ flexShrink: 0, borderTop: "1px solid var(--border)", padding: 8 }}>
@@ -646,19 +795,85 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
 
         {/* CodeView kökü absolute inset:0 — konumlanmış sarmalayıcı şart. */}
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>
-          {contentLoading ? (
+          {content !== null ? (
+            <>
+              {/* CodeView bir kez kurulur; seçim değişiminde sökülmez,
+                  içerik yerinde güncellenir (yükleme çipi üstte). */}
+              <CodeView
+                content={displayContent ?? content}
+                language={showReport ? "plaintext" : undefined}
+                readOnly
+              />
+              {contentLoading && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right: 10,
+                    zIndex: 2,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "3px 9px",
+                    borderRadius: 2,
+                    border: "1px solid var(--border)",
+                    background: "var(--surface)",
+                    color: "var(--muted)",
+                    fontSize: 12,
+                    pointerEvents: "none",
+                  }}
+                >
+                  <Loader2 className="uw-dec-spin" size={13} />
+                  Yükleniyor…
+                </div>
+              )}
+              {contentTruncated && !contentLoading && (
+                <div
+                  title="Metin çok uzun; yalnızca ilk 1 MB gösteriliyor (kopyalama da bu kısmı alır)"
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right: 10,
+                    zIndex: 2,
+                    padding: "3px 9px",
+                    borderRadius: 2,
+                    border: "1px solid var(--border)",
+                    background: "var(--surface)",
+                    color: "var(--warning)",
+                    fontSize: 12,
+                    pointerEvents: "none",
+                  }}
+                >
+                  Kısaltıldı — ilk 1 MB
+                </div>
+              )}
+            </>
+          ) : contentLoading ? (
             <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
               <Loader2 className="uw-dec-spin" size={16} />
               Yükleniyor…
             </div>
           ) : contentError !== null ? (
-            <div style={{ padding: 16, color: "var(--error)", fontSize: 13, lineHeight: 1.5 }}>{contentError}</div>
-          ) : content !== null ? (
-            <CodeView
-              content={content}
-              language={showReport ? "plaintext" : undefined}
-              readOnly
-            />
+            <div style={{ padding: 16 }}>
+              <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>{contentError}</div>
+              <button
+                type="button"
+                onClick={() => setContentRetry((n) => n + 1)}
+                style={{
+                  height: 26,
+                  padding: "0 12px",
+                  borderRadius: 2,
+                  border: "none",
+                  background: "var(--accent)",
+                  color: "#fff",
+                  fontWeight: 600,
+                  fontSize: 12,
+                  cursor: "pointer",
+                }}
+              >
+                Tekrar dene
+              </button>
+            </div>
           ) : (
             <div
               style={{
@@ -675,7 +890,34 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               }}
             >
               <FileCode2 size={28} style={{ color: "var(--faint)" }} />
-              Soldan bir blok veya kayıt seçin.
+              {mod.blockCount + mod.recordCount === 0 ? (
+                <>
+                  <div>Bu modda hiç blok/kayıt yok — decompile çıktısı boş görünüyor.</div>
+                  <button
+                    type="button"
+                    disabled={store.jobLabel !== null}
+                    onClick={() => void store.runDecompile()}
+                    title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
+                    style={{
+                      height: 28,
+                      padding: "0 14px",
+                      borderRadius: 2,
+                      border: "none",
+                      background: "var(--accent)",
+                      color: "#fff",
+                      fontWeight: 600,
+                      fontSize: 12,
+                      cursor: store.jobLabel !== null ? "default" : "pointer",
+                      opacity: store.jobLabel !== null ? 0.55 : 1,
+                    }}
+                  >
+                    <Layers size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
+                    {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
+                  </button>
+                </>
+              ) : (
+                "Soldan bir blok veya kayıt seçin."
+              )}
             </div>
           )}
         </div>
@@ -741,7 +983,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           ) : hits.length === 0 ? (
             <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)" }}>Başvuru bulunamadı</div>
           ) : (
-            hits.map((hit, i) => (
+            <>
+              {hits.slice(0, 250).map((hit, i) => (
               <button
                 key={`${hit.blockLabel}-${hit.opName}-${i}`}
                 type="button"
@@ -797,7 +1040,13 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   {hit.blockLabel}
                 </span>
               </button>
-            ))
+              ))}
+              {hits.length > 250 && (
+                <div style={{ padding: "6px 12px", fontSize: 11, color: "var(--muted)", fontStyle: "italic" }}>
+                  … ve {hits.length - 250} başvuru daha (toplam {hits.length})
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
