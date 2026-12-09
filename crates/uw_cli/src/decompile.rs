@@ -241,10 +241,45 @@ fn find_block_paths(atlas: &uw_atlas::Atlas, value: &Json) -> Vec<Vec<usize>> {
 }
 
 /// Writes `text` to `path`, recording (not aborting on) a failure so the rest of the output
-/// and the report still happen.
-fn write_text(path: &Path, text: &str, errors: &mut Vec<String>) {
-    if let Err(e) = std::fs::write(path, text) {
-        errors.push(format!("{}: {e}", path.display()));
+/// and the report still happen. On success the path relative to `base` joins `written` —
+/// the run's manifest, so a later run into the same `--out` can retire exactly the files
+/// this tool generated (never user files it did not write).
+fn write_text(path: &Path, text: &str, errors: &mut Vec<String>, written: &mut Vec<String>, base: &Path) {
+    match std::fs::write(path, text) {
+        Ok(()) => {
+            if let Ok(rel) = path.strip_prefix(base) {
+                written.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+        Err(e) => errors.push(format!("{}: {e}", path.display())),
+    }
+}
+
+/// Name of the per-run manifest inside the output folder.
+const MANIFEST: &str = ".uw-decompile-manifest.txt";
+
+/// Deletes the files a previous run into `out` generated (per its manifest), so reusing an
+/// `--out` folder never leaves a stale table file from another mod behind. Only manifest
+/// entries inside `out` are touched; anything else in the folder is the user's.
+fn retire_previous(out: &Path, errors: &mut Vec<String>) {
+    let manifest = out.join(MANIFEST);
+    let Ok(text) = std::fs::read_to_string(&manifest) else { return };
+    for line in text.lines() {
+        let rel = line.trim();
+        if rel.is_empty() {
+            continue;
+        }
+        let rel_path = Path::new(rel);
+        let escapes = rel_path.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_)));
+        if escapes {
+            continue;
+        }
+        let target = out.join(rel_path);
+        if target.is_file() {
+            if let Err(e) = std::fs::remove_file(&target) {
+                errors.push(format!("{}: {e}", target.display()));
+            }
+        }
     }
 }
 
@@ -394,6 +429,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
     };
 
     let mut errors: Vec<String> = Vec::new();
+    let mut written: Vec<String> = Vec::new();
+    retire_previous(&out, &mut errors);
     let mut m = match TxtMod::load(&folder) {
         Ok(m) => m,
         Err(e) => return crate::fail(&e),
@@ -694,7 +731,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
     }
     for (table, text) in &table_texts {
-        write_text(&out.join(format!("{table}.uw")), text, &mut errors);
+        write_text(&out.join(format!("{table}.uw")), text, &mut errors, &mut written, &out);
     }
 
     // Record UW text for every table that has a schema; operation blocks inside a record
@@ -735,7 +772,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         match std::fs::create_dir_all(&records_dir) {
             Ok(()) => {
                 for (table, text) in &records_texts {
-                    write_text(&records_dir.join(format!("{table}.uw")), text, &mut errors);
+                    write_text(&records_dir.join(format!("{table}.uw")), text, &mut errors, &mut written, &out);
                 }
             }
             Err(e) => errors.push(format!("{}: {e}", records_dir.display())),
@@ -745,7 +782,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     // The GUI-ready dump.
     let dump = build_rawops(&atlas, &m, &all_blocks, &parsed_tables, &records);
     match serde_json::to_string_pretty(&dump) {
-        Ok(text) => write_text(&out.join("rawops.json"), &format!("{text}\n"), &mut errors),
+        Ok(text) => write_text(&out.join("rawops.json"), &format!("{text}\n"), &mut errors, &mut written, &out),
         Err(e) => errors.push(format!("rawops.json: {e}")),
     }
 
@@ -819,7 +856,11 @@ pub fn cmd(args: &[String]) -> ExitCode {
             let _ = writeln!(report, "  {error}");
         }
     }
-    write_text(&out.join("REPORT.txt"), &report, &mut errors);
+    write_text(&out.join("REPORT.txt"), &report, &mut errors, &mut written, &out);
+    // Manifest for the next run's retire step (lists exactly what this run generated).
+    if let Err(e) = std::fs::write(out.join(MANIFEST), format!("{}\n", written.join("\n"))) {
+        errors.push(format!("{}: {e}", out.join(MANIFEST).display()));
+    }
 
     // Short stdout summary, like `roundtrip`.
     for (table, st) in &stats {

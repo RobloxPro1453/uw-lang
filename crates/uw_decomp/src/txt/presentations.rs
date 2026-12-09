@@ -182,7 +182,9 @@ pub fn parse_presentations(text: &str, m: &TxtMod) -> Result<ParsedOps, String> 
             blocks.push(TxtBlock {
                 table: TABLE.to_string(),
                 id: id.clone(),
-                label: format!("{TABLE}/{id}/trigger[{trigger}]/consequence"),
+                // The event kind is part of the trigger's identity: two triggers with the same
+                // body at the same position but different events must not look alike in output.
+                label: format!("{TABLE}/{id}/trigger[{trigger}]@{}/consequence", event as i64),
                 ops,
             });
         }
@@ -353,12 +355,12 @@ prsnt_two 3 7 2
                 (
                     "presentations",
                     "prsnt_two",
-                    "presentations/prsnt_two/trigger[0]/consequence"
+                    "presentations/prsnt_two/trigger[0]@-60/consequence"
                 ),
                 (
                     "presentations",
                     "prsnt_two",
-                    "presentations/prsnt_two/trigger[1]/consequence"
+                    "presentations/prsnt_two/trigger[1]@-62/consequence"
                 ),
             ]
         );

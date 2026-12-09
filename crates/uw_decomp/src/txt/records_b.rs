@@ -139,7 +139,11 @@ fn read_file(path: &std::path::Path, table: &str) -> Result<String, String> {
 fn fill_trigger_ids(m: &mut TxtMod) {
     if !m.ids.contains_key("scripts") {
         if let Ok(text) = std::fs::read_to_string(m.folder.join("scripts.txt")) {
-            let ids = super::scripts::script_ids(&text);
+            // Script headers are bare names; operands reference `script_<name>`.
+            let ids: Vec<String> = super::scripts::script_ids(&text)
+                .into_iter()
+                .map(|id| if id.starts_with("script_") { id } else { format!("script_{id}") })
+                .collect();
             if !ids.is_empty() {
                 m.set_ids("scripts", ids);
             }
@@ -147,17 +151,8 @@ fn fill_trigger_ids(m: &mut TxtMod) {
     }
     if !m.ids.contains_key("tableau_materials") {
         if let Ok(text) = std::fs::read_to_string(m.folder.join("tableau_materials.txt")) {
-            let mut ids = Vec::new();
-            for (i, line) in text.lines().enumerate() {
-                if i == 0 && line.trim().parse::<i64>().is_ok() {
-                    continue;
-                }
-                if let Some(tok) = line.split_whitespace().next() {
-                    if tok.starts_with("tab_") {
-                        ids.push(tok.to_owned());
-                    }
-                }
-            }
+            // Canonical scan: file tokens are `tab_<name>`, operand/atlas form is `tableau_<name>`.
+            let ids = super::records_c::ids_tableau_materials(&text);
             if !ids.is_empty() {
                 m.set_ids("tableau_materials", ids);
             }
