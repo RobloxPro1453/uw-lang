@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 pub const SCHEMA_TEXT: &str = include_str!("../data/uw-flow-1.schema.json");
 pub const DEMO_TEXT: &str = include_str!("../data/demo.json");
@@ -66,6 +66,19 @@ pub struct Node {
     pub on_enter_does: Vec<Stmt>,
     #[serde(default)]
     pub changed: Option<String>,
+    /// BFS depth from the entry points (see `enrich_flow` for the exact rules); 0 = entry.
+    #[serde(default)]
+    pub level: i64,
+    /// Family/component cluster id (see `compute_clusters`); `comp0`, `comp0:x_town`, ...
+    #[serde(default)]
+    pub cluster: String,
+    /// True when nothing (except possibly itself) points at this node and it points
+    /// somewhere: this node can be a starting point of a walk through the graph.
+    #[serde(default)]
+    pub is_entry: bool,
+    /// True for isolated nodes and for nodes no entry point can reach.
+    #[serde(default)]
+    pub is_orphan: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
@@ -77,12 +90,50 @@ pub struct Edge {
     pub option_index: Option<i64>,
     #[serde(default)]
     pub changed: Option<String>,
+    /// True when BFS level assignment first discovered the target through this edge;
+    /// false for cross-links, parallel duplicates and self-loops.
+    #[serde(default)]
+    pub is_tree_edge: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 pub struct Root {
     pub id: String,
     pub why: String,
+}
+
+/// Metadata of one cluster (see `compute_clusters`): enough for the UI to draw a
+/// labelled group box without re-deriving anything.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct ClusterMeta {
+    pub id: String,
+    /// Human label: title-cased family prefix (`x_town` -> "X Town"), else `Component N`.
+    pub label: String,
+    pub node_count: usize,
+    /// Distinct node kinds in the cluster, sorted.
+    pub kinds: Vec<String>,
+    pub min_level: i64,
+    pub max_level: i64,
+}
+
+/// Whole-graph structure summary, derived generically from ids/kinds/edges only.
+/// `orphans` = isolated nodes plus nodes unreachable from any entry point
+/// (excluding the entries themselves); `unreachable` is the plain unreachable set
+/// (it contains every orphan except that entries are by definition reachable).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct FlowSummary {
+    pub node_count: usize,
+    pub edge_count: usize,
+    pub max_level: i64,
+    /// Ids of entry points (zero inbound excluding self-loops, some outbound),
+    /// menu-kind first, then node order.
+    pub entry_points: Vec<String>,
+    pub orphans: Vec<String>,
+    pub unreachable: Vec<String>,
+    pub component_count: usize,
+    pub cluster_count: usize,
+    pub by_kind: BTreeMap<String, usize>,
+    pub clusters: Vec<ClusterMeta>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
@@ -196,7 +247,7 @@ fn build(raw: RawFlow) -> Result<Flow, String> {
             _ => eprintln!("uyarı: ok çizilmedi, uç bulunamadı: {} -> {}", e.from, e.to),
         }
     }
-    Ok(Flow {
+    let mut flow = Flow {
         roots: raw.roots,
         nodes: raw.nodes,
         edges,
@@ -205,7 +256,311 @@ fn build(raw: RawFlow) -> Result<Flow, String> {
         out_edges,
         in_edges,
         children,
-    })
+    };
+    enrich_flow(&mut flow);
+    Ok(flow)
+}
+
+/// Kind priority for entry/root ordering: menus first, real nodes before stubs.
+fn kind_rank(kind: &str, stub: bool) -> (u8, u8) {
+    (if kind == "menu" { 0 } else { 1 }, if stub { 1 } else { 0 })
+}
+
+/// In/out degree per node, ignoring self-loops (a self-loop neither makes its node
+/// hosted nor keeps it from being a root of its component).
+fn degrees_excl_self(n: usize, edges: &[(usize, usize, Edge)]) -> (Vec<usize>, Vec<usize>) {
+    let mut indeg = vec![0usize; n];
+    let mut outdeg = vec![0usize; n];
+    for &(a, b, _) in edges {
+        if a != b {
+            outdeg[a] += 1;
+            indeg[b] += 1;
+        }
+    }
+    (indeg, outdeg)
+}
+
+/// Entry points: zero inbound (excluding self-loops) and at least one outbound.
+/// Ordered kind-prioritised (menu kind when present, non-stub first), then node order.
+fn ordered_entries(nodes: &[Node], indeg: &[usize], outdeg: &[usize]) -> Vec<usize> {
+    let mut v: Vec<usize> =
+        (0..nodes.len()).filter(|&i| indeg[i] == 0 && outdeg[i] > 0).collect();
+    v.sort_by_key(|&i| (kind_rank(&nodes[i].kind, nodes[i].stub), i));
+    v
+}
+
+fn bfs_drain(
+    queue: &mut VecDeque<usize>,
+    level: &mut [i64],
+    tree: &mut [bool],
+    edges: &[(usize, usize, Edge)],
+    out_edges: &[Vec<usize>],
+) {
+    while let Some(a) = queue.pop_front() {
+        for &k in &out_edges[a] {
+            let b = edges[k].1;
+            if b == a || level[b] >= 0 {
+                continue;
+            }
+            level[b] = level[a] + 1;
+            tree[k] = true; // first edge to discover b in BFS order
+            queue.push_back(b);
+        }
+    }
+}
+
+/// Derives `level`, `cluster`, `is_entry`, `is_orphan` (nodes) and `is_tree_edge`
+/// (edges) in place, generically from ids/kinds/edges — nothing mod-specific.
+///
+/// Level rule: entry points (see `ordered_entries`) seed a multi-source BFS at
+/// level 0, so in a diamond A->B, A->C, B->D, C->D the levels are 0,1,1,2 and the
+/// edge that first discovers each node is its tree edge. Components no entry can
+/// reach (cycles, disconnected pieces, isolated nodes) are then seeded one at a
+/// time: the best root of the still-unreached set (menu kind, then non-stub, then
+/// node order) gets `(current maximum level) + 1` (0 when nothing is assigned yet)
+/// and BFS continues from it. Hence unreachable pieces always sit *below* the main
+/// tree instead of interleaving with it, and the assignment is fully deterministic.
+fn enrich_flow(flow: &mut Flow) {
+    let n = flow.nodes.len();
+    if n == 0 {
+        return;
+    }
+    let (indeg, outdeg) = degrees_excl_self(n, &flow.edges);
+    let entries = ordered_entries(&flow.nodes, &indeg, &outdeg);
+    let entry_set: HashSet<usize> = entries.iter().copied().collect();
+
+    let mut level = vec![-1i64; n];
+    let mut tree = vec![false; flow.edges.len()];
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    for &e in &entries {
+        level[e] = 0;
+        queue.push_back(e);
+    }
+    bfs_drain(&mut queue, &mut level, &mut tree, &flow.edges, &flow.out_edges);
+    // Snapshot: what the entries themselves can reach (for orphan flags below).
+    let reached_from_entry: Vec<bool> = level.iter().map(|&l| l >= 0).collect();
+
+    while let Some(root) = (0..n)
+        .filter(|&i| level[i] < 0)
+        .min_by_key(|&i| (kind_rank(&flow.nodes[i].kind, flow.nodes[i].stub), i))
+    {
+        level[root] = level.iter().copied().max().map(|m| m + 1).unwrap_or(0);
+        queue.push_back(root);
+        bfs_drain(&mut queue, &mut level, &mut tree, &flow.edges, &flow.out_edges);
+    }
+
+    let clusters = compute_clusters(&flow.nodes, &flow.edges);
+    for i in 0..n {
+        flow.nodes[i].level = level[i];
+        flow.nodes[i].cluster = clusters[i].clone();
+        flow.nodes[i].is_entry = entry_set.contains(&i);
+        flow.nodes[i].is_orphan = (indeg[i] == 0 && outdeg[i] == 0)
+            || (!reached_from_entry[i] && !entry_set.contains(&i));
+    }
+    for (k, (_, _, e)) in flow.edges.iter_mut().enumerate() {
+        e.is_tree_edge = tree[k];
+    }
+}
+
+/// Weakly-connected components (direction ignored, self-loops ignored), numbered
+/// `0, 1, ...` in order of their first (lowest-index) member. Members sorted.
+fn weak_components(n: usize, edges: &[(usize, usize, Edge)]) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &(a, b, _) in edges {
+        if a != b {
+            adj[a].push(b);
+            adj[b].push(a);
+        }
+    }
+    let mut comp_of = vec![usize::MAX; n];
+    let mut comps: Vec<Vec<usize>> = Vec::new();
+    for s in 0..n {
+        if comp_of[s] != usize::MAX {
+            continue;
+        }
+        let ci = comps.len();
+        let mut members = vec![s];
+        comp_of[s] = ci;
+        let mut stack = vec![s];
+        while let Some(a) = stack.pop() {
+            for &b in &adj[a] {
+                if comp_of[b] == usize::MAX {
+                    comp_of[b] = ci;
+                    members.push(b);
+                    stack.push(b);
+                }
+            }
+        }
+        members.sort_unstable();
+        comps.push(members);
+    }
+    (comp_of, comps)
+}
+
+/// Label tokens of a node id for family grouping: `normalize_ref` form (known
+/// prefixes such as `menu_`/`script_` stripped, lowercased), split on any
+/// non-alphanumeric, trailing all-digit tokens dropped (`town_12` -> `[town]`).
+fn family_tokens(id: &str) -> Vec<String> {
+    let norm = crate::engine::normalize_ref(id);
+    let mut toks: Vec<String> = norm
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    while matches!(toks.last(), Some(t) if t.chars().all(|c| c.is_ascii_digit())) {
+        toks.pop();
+    }
+    toks
+}
+
+/// Cluster id per node: within each weak component, the longest token prefix of
+/// the node's (digit-stripped) id shared by at least 3 labels of that component
+/// becomes its family, giving `comp{ci}:{prefix}`; nodes without such a family
+/// keep the plain component id `comp{ci}`. Deterministic, label-derived only.
+fn compute_clusters(nodes: &[Node], edges: &[(usize, usize, Edge)]) -> Vec<String> {
+    let (_, comps) = weak_components(nodes.len(), edges);
+    let mut out = vec![String::new(); nodes.len()];
+    for (ci, members) in comps.iter().enumerate() {
+        let comp_id = format!("comp{ci}");
+        let toks: Vec<Vec<String>> =
+            members.iter().map(|&i| family_tokens(&nodes[i].id)).collect();
+        let mut counts: BTreeMap<Vec<String>, usize> = BTreeMap::new();
+        for t in &toks {
+            for l in 1..=t.len() {
+                *counts.entry(t[..l].to_vec()).or_insert(0) += 1;
+            }
+        }
+        for (pos, &i) in members.iter().enumerate() {
+            let t = &toks[pos];
+            let mut family: Option<String> = None;
+            for l in (1..=t.len()).rev() {
+                if counts.get(&t[..l].to_vec()).copied().unwrap_or(0) >= 3 {
+                    family = Some(t[..l].join("_"));
+                    break;
+                }
+            }
+            out[i] = match family {
+                Some(f) => format!("{comp_id}:{f}"),
+                None => comp_id.clone(),
+            };
+        }
+    }
+    out
+}
+
+fn cluster_label(id: &str) -> String {
+    if let Some((_, fam)) = id.split_once(':') {
+        let title: Vec<String> = fam
+            .split('_')
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let mut c = w.chars();
+                match c.next() {
+                    Some(first) => first.to_ascii_uppercase().to_string() + c.as_str(),
+                    None => String::new(),
+                }
+            })
+            .collect();
+        if !title.is_empty() {
+            return title.join(" ");
+        }
+    }
+    if let Some(rest) = id.strip_prefix("comp") {
+        if let Ok(k) = rest.parse::<usize>() {
+            return format!("Component {}", k + 1);
+        }
+    }
+    id.to_string()
+}
+
+/// Metadata per cluster of `flow`, in first-appearance (node) order. Works on any
+/// `Flow`; when the stored per-node cluster ids are absent they are re-derived.
+pub fn cluster_metas(flow: &Flow) -> Vec<ClusterMeta> {
+    if flow.nodes.is_empty() {
+        return Vec::new();
+    }
+    let ids: Vec<String> = if flow.nodes.iter().any(|n| n.cluster.is_empty()) {
+        compute_clusters(&flow.nodes, &flow.edges)
+    } else {
+        flow.nodes.iter().map(|n| n.cluster.clone()).collect()
+    };
+    let mut metas: Vec<ClusterMeta> = Vec::new();
+    let mut kind_sets: Vec<BTreeSet<String>> = Vec::new();
+    let mut pos: HashMap<String, usize> = HashMap::new();
+    for (i, node) in flow.nodes.iter().enumerate() {
+        let at = *pos.entry(ids[i].clone()).or_insert_with(|| {
+            metas.push(ClusterMeta {
+                id: ids[i].clone(),
+                label: cluster_label(&ids[i]),
+                node_count: 0,
+                kinds: Vec::new(),
+                min_level: node.level,
+                max_level: node.level,
+            });
+            kind_sets.push(BTreeSet::new());
+            metas.len() - 1
+        });
+        metas[at].node_count += 1;
+        metas[at].min_level = metas[at].min_level.min(node.level);
+        metas[at].max_level = metas[at].max_level.max(node.level);
+        kind_sets[at].insert(node.kind.clone());
+    }
+    for (meta, set) in metas.iter_mut().zip(kind_sets) {
+        meta.kinds = set.into_iter().collect();
+    }
+    metas
+}
+
+/// Whole-graph summary of `flow` (see `FlowSummary`); recomputed from topology and
+/// ids/kinds, so it is correct whether or not `enrich_flow` already ran.
+pub fn flow_summary(flow: &Flow) -> FlowSummary {
+    let n = flow.nodes.len();
+    let (indeg, outdeg) = degrees_excl_self(n, &flow.edges);
+    let entries = ordered_entries(&flow.nodes, &indeg, &outdeg);
+    let entry_set: HashSet<usize> = entries.iter().copied().collect();
+
+    let mut reached = vec![false; n];
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    for &e in &entries {
+        reached[e] = true;
+        queue.push_back(e);
+    }
+    while let Some(a) = queue.pop_front() {
+        for &b in &flow.children[a] {
+            if !reached[b] {
+                reached[b] = true;
+                queue.push_back(b);
+            }
+        }
+    }
+
+    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    for node in &flow.nodes {
+        *by_kind.entry(node.kind.clone()).or_insert(0) += 1;
+    }
+    let clusters = cluster_metas(flow);
+    let (_, comps) = weak_components(n, &flow.edges);
+    let ids_of = |set: &[usize]| set.iter().map(|&i| flow.nodes[i].id.clone()).collect::<Vec<_>>();
+
+    let unreached: Vec<usize> = (0..n).filter(|&i| !reached[i]).collect();
+    let orphans_idx: Vec<usize> = (0..n)
+        .filter(|&i| {
+            (indeg[i] == 0 && outdeg[i] == 0) || (!reached[i] && !entry_set.contains(&i))
+        })
+        .collect();
+
+    FlowSummary {
+        node_count: n,
+        edge_count: flow.edges.len(),
+        max_level: flow.nodes.iter().map(|x| x.level).max().unwrap_or(0),
+        entry_points: ids_of(&entries),
+        orphans: ids_of(&orphans_idx),
+        unreachable: ids_of(&unreached),
+        component_count: comps.len(),
+        cluster_count: clusters.len(),
+        by_kind,
+        clusters,
+    }
 }
 
 /// Projects the `menus` table of a decompiled mod (`crate::engine::RawopsDoc`) into this
@@ -231,6 +586,9 @@ fn build(raw: RawFlow) -> Result<Flow, String> {
 ///   the resolved op name — which code bit is the `neg`/`this_or_next` flag needs the atlas op
 ///   table, which `RawopsDoc` does not carry. Turkish text fields stay empty.
 /// - roots: the first menu, plus every menu whose id contains `start`.
+/// - finally `enrich_flow` derives per-node `level`/`cluster`/`is_entry`/`is_orphan` and
+///   per-edge `is_tree_edge` generically from ids/kinds/edges (see that function), so the
+///   canvas can show levels/groups instead of a flat hairball. No mod-specific names.
 ///
 /// Note: `Flow` has no `format` field (the canvas never reads one; `parse_flow` checks the
 /// file text before building), so `doc.format` (`uw-rawops/1`) is not stored in the result.
@@ -286,6 +644,7 @@ pub fn flow_from_rawops(doc: &crate::engine::RawopsDoc) -> Flow {
                             via_option: None,
                             option_index: None,
                             changed: None,
+                            is_tree_edge: false,
                         });
                     }
                 }
@@ -326,6 +685,7 @@ pub fn flow_from_rawops(doc: &crate::engine::RawopsDoc) -> Flow {
                             via_option: Some(token.clone()),
                             option_index: Some(oi),
                             changed: None,
+                            is_tree_edge: false,
                         });
                     }
                 }
@@ -375,7 +735,10 @@ pub fn flow_from_rawops(doc: &crate::engine::RawopsDoc) -> Flow {
             edges.push((a, b, e));
         }
     }
-    Flow { roots, nodes, edges, impact: Vec::new(), by_id, out_edges, in_edges, children }
+    let mut flow =
+        Flow { roots, nodes, edges, impact: Vec::new(), by_id, out_edges, in_edges, children };
+    enrich_flow(&mut flow);
+    flow
 }
 
 enum MenuLabel {
@@ -569,6 +932,14 @@ impl Flow {
     }
     pub fn is_impact(&self, id: &str) -> bool {
         self.impact.iter().any(|r| r.id == id)
+    }
+    /// Structure summary (entry points, orphans, kind counts, clusters); see `flow_summary`.
+    pub fn summary(&self) -> FlowSummary {
+        flow_summary(self)
+    }
+    /// Per-cluster metadata in first-appearance order; see `cluster_metas`.
+    pub fn clusters(&self) -> Vec<ClusterMeta> {
+        cluster_metas(self)
     }
 }
 
@@ -827,5 +1198,192 @@ mod tests {
         assert!(f.valid_roots().is_empty());
         let f = flow_from_rawops(&doc_with_menu_blocks(vec![]));
         assert!(f.nodes.is_empty() && f.valid_roots().is_empty());
+    }
+
+    // -- enrichment: levels / clusters / summary / tree edges (synthetic ids only) --
+
+    fn flow_of(specs: &[(&str, &str)], edges: &[(&str, &str)]) -> Flow {
+        let nodes: Vec<String> = specs
+            .iter()
+            .enumerate()
+            .map(|(i, (id, kind))| {
+                format!(
+                    r#"{{"id":"{id}","kind":"{kind}","index":{i},"text":"","source":"","stub":false,"on_enter_goes_to":[],"options":[]}}"#
+                )
+            })
+            .collect();
+        let edges: Vec<String> = edges
+            .iter()
+            .map(|(a, b)| {
+                format!(
+                    r#"{{"from":"{a}","to":"{b}","op":"jump_to_menu","via_option":null,"option_index":null}}"#
+                )
+            })
+            .collect();
+        parse_flow(&format!(
+            r#"{{"format":"uw-flow/1","roots":[],"nodes":[{}],"edges":[{}]}}"#,
+            nodes.join(","),
+            edges.join(",")
+        ))
+        .expect("synthetic flow parses")
+    }
+
+    fn level_of(f: &Flow, id: &str) -> i64 {
+        f.nodes[f.by_id[id]].level
+    }
+
+    fn cluster_of<'a>(f: &'a Flow, id: &str) -> &'a str {
+        &f.nodes[f.by_id[id]].cluster
+    }
+
+    fn tree_flags(f: &Flow) -> Vec<bool> {
+        f.edges.iter().map(|(_, _, e)| e.is_tree_edge).collect()
+    }
+
+    #[test]
+    fn enrich_diamond_levels_and_tree_edges() {
+        // a->b, a->b (parallel duplicate), a->c, b->d, c->d
+        let f = flow_of(
+            &[("a", "menu"), ("b", "menu"), ("c", "menu"), ("d", "menu")],
+            &[("a", "b"), ("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")],
+        );
+        assert_eq!((level_of(&f, "a"), level_of(&f, "b"), level_of(&f, "c"), level_of(&f, "d")), (0, 1, 1, 2));
+        // First-discovered edges are tree edges; the parallel duplicate and the
+        // second arrival at d are cross-links.
+        assert_eq!(tree_flags(&f), [true, false, true, true, false]);
+        assert!(f.nodes[f.by_id["a"]].is_entry && !f.nodes[f.by_id["a"]].is_orphan);
+        assert!(!f.nodes[f.by_id["d"]].is_entry && !f.nodes[f.by_id["d"]].is_orphan);
+
+        let s = f.summary();
+        assert_eq!((s.node_count, s.edge_count, s.max_level), (4, 5, 2));
+        assert_eq!(s.entry_points, ["a"]);
+        assert!(s.orphans.is_empty() && s.unreachable.is_empty());
+        assert_eq!(s.by_kind.get("menu"), Some(&4));
+        assert_eq!((s.component_count, s.cluster_count), (1, 1));
+    }
+
+    #[test]
+    fn enrich_entry_points_prefer_menu_kind() {
+        let f = flow_of(
+            &[("s_root", "script"), ("s_child", "script"), ("m_root", "menu"), ("m_child", "menu")],
+            &[("s_root", "s_child"), ("m_root", "m_child")],
+        );
+        assert_eq!(level_of(&f, "s_root"), 0);
+        assert_eq!(level_of(&f, "m_root"), 0);
+        // Both are entries; the menu one is listed first regardless of node order.
+        assert_eq!(f.summary().entry_points, ["m_root", "s_root"]);
+    }
+
+    #[test]
+    fn enrich_cluster_groups_prefix_family_and_falls_back_to_component() {
+        let f = flow_of(
+            &[
+                ("x_town_1", "menu"),
+                ("x_town_2", "menu"),
+                ("x_town_3", "menu"),
+                ("menu_solo", "menu"),
+            ],
+            &[("x_town_1", "x_town_2"), ("x_town_2", "x_town_3"), ("x_town_3", "menu_solo")],
+        );
+        // Trailing _digits stripped: the three town nodes share prefix `x_town` (>= 3).
+        assert_eq!(cluster_of(&f, "x_town_1"), "comp0:x_town");
+        assert_eq!(cluster_of(&f, "x_town_2"), "comp0:x_town");
+        assert_eq!(cluster_of(&f, "x_town_3"), "comp0:x_town");
+        // A lone label in the same component keeps the plain component id.
+        assert_eq!(cluster_of(&f, "menu_solo"), "comp0");
+
+        let metas = f.clusters();
+        assert_eq!(metas.len(), 2);
+        let fam = metas.iter().find(|m| m.id == "comp0:x_town").expect("family meta");
+        assert_eq!(fam.label, "X Town");
+        assert_eq!(fam.node_count, 3);
+        assert_eq!(fam.kinds, ["menu"]);
+        assert_eq!((fam.min_level, fam.max_level), (0, 2));
+        let solo = metas.iter().find(|m| m.id == "comp0").expect("component meta");
+        assert_eq!(solo.label, "Component 1");
+        assert_eq!((solo.node_count, solo.min_level, solo.max_level), (1, 3, 3));
+    }
+
+    #[test]
+    fn enrich_orphan_and_entry_detection() {
+        let f = flow_of(
+            &[("a", "menu"), ("b", "menu"), ("alone", "menu")],
+            &[("a", "b")],
+        );
+        assert_eq!((level_of(&f, "a"), level_of(&f, "b"), level_of(&f, "alone")), (0, 1, 2));
+        assert!(f.nodes[f.by_id["a"]].is_entry);
+        assert!(f.nodes[f.by_id["alone"]].is_orphan && !f.nodes[f.by_id["alone"]].is_entry);
+        assert!(!f.nodes[f.by_id["b"]].is_orphan);
+
+        let s = f.summary();
+        assert_eq!(s.entry_points, ["a"]);
+        assert_eq!(s.orphans, ["alone"]);
+        assert_eq!(s.unreachable, ["alone"]);
+        assert_eq!(s.component_count, 2);
+    }
+
+    #[test]
+    fn enrich_disconnected_components_and_cycle_sit_below_main_tree() {
+        // {a->b}, cycle {c->d->c} with no entry, {e->f}
+        let f = flow_of(
+            &[
+                ("a", "menu"),
+                ("b", "menu"),
+                ("c", "menu"),
+                ("d", "menu"),
+                ("e", "menu"),
+                ("f", "menu"),
+            ],
+            &[("a", "b"), ("c", "d"), ("d", "c"), ("e", "f")],
+        );
+        assert_eq!((level_of(&f, "a"), level_of(&f, "e")), (0, 0));
+        assert_eq!((level_of(&f, "b"), level_of(&f, "f")), (1, 1));
+        // Cycle seeded at max_level + 1 = 2, its child one deeper.
+        assert_eq!((level_of(&f, "c"), level_of(&f, "d")), (2, 3));
+        assert_eq!(
+            (cluster_of(&f, "a"), cluster_of(&f, "c"), cluster_of(&f, "e")),
+            ("comp0", "comp1", "comp2")
+        );
+
+        let s = f.summary();
+        assert_eq!(s.entry_points, ["a", "e"]);
+        assert_eq!(s.unreachable, ["c", "d"]);
+        assert_eq!(s.orphans, ["c", "d"], "unreachable non-entries count as orphans");
+        assert_eq!(s.component_count, 3);
+        assert!(f.nodes[f.by_id["c"]].is_orphan && f.nodes[f.by_id["d"]].is_orphan);
+    }
+
+    #[test]
+    fn enrich_empty_graph_is_all_zeros() {
+        let f = flow_of(&[], &[]);
+        assert_eq!(f.summary(), FlowSummary::default());
+        assert!(f.clusters().is_empty());
+        let g = flow_from_rawops(&crate::engine::RawopsDoc::default());
+        assert_eq!(g.summary().node_count, 0);
+        assert_eq!(g.summary().max_level, 0);
+    }
+
+    #[test]
+    fn enrich_rawops_projection_levels_and_summary() {
+        use crate::engine::Arg;
+        let doc = doc_with_menu_blocks(vec![
+            raw_block(
+                "menu_a",
+                "menus/a/go/consequence",
+                vec![raw_op("jump_to_menu", vec![Arg::Str("menu_b".into())])],
+            ),
+            raw_block(
+                "menu_b",
+                "menus/b/go/consequence",
+                vec![raw_op("jump_to_menu", vec![Arg::Str("menu_c".into())])],
+            ),
+        ]);
+        let f = flow_from_rawops(&doc);
+        assert_eq!((level_of(&f, "menu_a"), level_of(&f, "menu_b"), level_of(&f, "menu_c")), (0, 1, 2));
+        assert!(f.nodes[f.by_id["menu_c"]].stub);
+        let s = f.summary();
+        assert_eq!(s.entry_points, ["menu_a"]);
+        assert_eq!((s.component_count, s.cluster_count), (1, 1));
+        assert_eq!(s.clusters[0].node_count, 3);
     }
 }

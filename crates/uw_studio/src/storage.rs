@@ -19,15 +19,28 @@ pub struct LoadedMod {
     pub report: Option<String>,
 }
 
+/// The `rawops.json` of a candidate `uw` folder: the root spot first, then the `.decompile/`
+/// subfolder (newer decompile runs keep their meta files there). `None` when neither exists.
+fn rawops_path(dir: &Path) -> Option<PathBuf> {
+    let root = dir.join("rawops.json");
+    if root.is_file() {
+        return Some(root);
+    }
+    let meta = dir.join(".decompile").join("rawops.json");
+    meta.is_file().then_some(meta)
+}
+
 /// Loads `<folder>/uw` (the decompile output). `folder` may be the mod folder itself
-/// (with an `uw` subfolder, the usual shape) or the `uw` folder directly.
+/// (with an `uw` subfolder, the usual shape) or the `uw` folder directly. Both layouts work:
+/// the old one (`rawops.json` + `REPORT.txt` at the `uw` root, everything decompiled before
+/// the `.decompile/` subfolder existed) and the new one (meta files under `.decompile/`).
 pub fn load_folder(folder: &Path) -> Result<LoadedMod, String> {
-    let uw_dir = if folder.join("rawops.json").is_file() {
+    let uw_dir = if rawops_path(folder).is_some() {
         folder.to_path_buf()
     } else {
         folder.join("uw")
     };
-    let raw = uw_dir.join("rawops.json");
+    let raw = rawops_path(&uw_dir).unwrap_or_else(|| uw_dir.join("rawops.json"));
     let text = std::fs::read_to_string(&raw)
         .map_err(|e| format!("{}: {e} (run `uw decompile <mod folder>` first)", raw.display()))?;
     let value: serde_json::Value =
@@ -63,7 +76,11 @@ pub fn load_folder(folder: &Path) -> Result<LoadedMod, String> {
             }
         }
     }
-    let report = std::fs::read_to_string(uw_dir.join("REPORT.txt")).ok();
+    // The report moved into `.decompile/` with the newer layout; the root spot is the
+    // fallback for folders decompiled before that move.
+    let report = std::fs::read_to_string(uw_dir.join(".decompile").join("REPORT.txt"))
+        .or_else(|_| std::fs::read_to_string(uw_dir.join("REPORT.txt")))
+        .ok();
     Ok(LoadedMod { uw_dir, doc, block_texts, record_texts, report })
 }
 
@@ -452,6 +469,52 @@ troop trp_b {\n\
         assert_eq!(no_report.report, None);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_folder_reads_the_new_meta_subfolder_layout() {
+        // Newer decompile runs keep REPORT.txt (and may keep rawops.json) under `.decompile/`;
+        // the loader must find both there exactly like the old root spots.
+        let root = fresh_dir("load_new_layout");
+        let uw_dir = root.join("uw");
+        write(&uw_dir.join(".decompile").join("rawops.json"), RAWOPS);
+        write(&uw_dir.join("scripts.uw"), SCRIPTS_UW);
+        write(&uw_dir.join("records").join("troops.uw"), TROOPS_UW);
+        write(&uw_dir.join(".decompile").join("REPORT.txt"), "new layout report\n");
+
+        let loaded = load_folder(&root).expect("new-layout mod loads");
+        assert_eq!(loaded.uw_dir, uw_dir);
+        assert_eq!(loaded.doc.tables["scripts"].len(), 2);
+        assert_eq!(loaded.block_texts.len(), 2);
+        assert_eq!(loaded.report.as_deref(), Some("new layout report\n"));
+
+        // The `uw` folder itself also works as the given path.
+        let direct = load_folder(&uw_dir).expect("uw folder loads directly");
+        assert_eq!(direct.doc.records["troops"].len(), 2);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn op_file_header_comments_do_not_swallow_the_first_block() {
+        // Generated `.uw` files start with a plain-words header block (comments only, no
+        // slash after the leading marks): nothing before the first real label may become a
+        // section, and the first block's text must arrive intact.
+        let text = "\
+ // scripts — oyunun scriptleri\n\
+ // Kaynak dosya: scripts.txt\n\
+ // 2 blok, 3 işlem\n\
+ // Bu dosya otomatik üretildi; el ile de düzenleyebilirsin.\n\
+ \n\
+ // scripts/a\n\
+ assign = 1\n\
+ \n\
+ // scripts/b\n\
+ assign = 2\n";
+        let got = split_op_text(text);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got["scripts/a"], "assign = 1");
+        assert_eq!(got["scripts/b"], "assign = 2");
     }
 
     #[test]

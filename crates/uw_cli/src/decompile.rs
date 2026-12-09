@@ -1,7 +1,9 @@
 //! `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]`: a compiled `.txt` mod folder -> UW text project.
 //! Reads the folder's `module_*.txt` files (no kit Python), writes `<folder>/uw/` with one
-//! `<table>.uw` per operation table, `records/<table>.uw` for schema tables, the GUI-ready
-//! `rawops.json` dump and `REPORT.txt`.
+//! `<table>.uw` per operation table, `records/<table>.uw` for schema tables, a comment-only
+//! `mod.uw` manifest, the GUI-ready `rawops.json` dump at the root, and `REPORT.txt` plus the
+//! retire manifest inside a `.decompile/` subfolder (keeps the project root readable; UW Studio
+//! and `uw build` read the old root locations as a fallback).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -266,11 +268,70 @@ fn is_placeholder(s: &str) -> bool {
 /// Name of the per-run manifest inside the output folder.
 const MANIFEST: &str = ".uw-decompile-manifest.txt";
 
+/// Subfolder holding the run's meta files (`REPORT.txt`, the retire manifest) so the project
+/// root shows only `.uw` files and `rawops.json`. Dot folders are skipped by build discovery
+/// (`uw_decomp::project::load::collect_uw_files`) and UW Studio reads the old root spots as a
+/// fallback, so already-decompiled folders keep opening.
+const META_DIR: &str = ".decompile";
+
+/// Plain words for one Warband table, for the generated files' header comments. A table the
+/// atlas knows but this map does not gets the generic line, never a guessed mechanic.
+fn table_description(table: &str) -> &'static str {
+    match table {
+        "scripts" => "oyunun script'leri (betikleri)",
+        "menus" => "oyun menüleri",
+        "dialogs" => "NPC diyalogları",
+        "simple_triggers" => "zaman tetikleyicileri",
+        "triggers" => "olay tetikleyicileri",
+        "mission_templates" => "savaş sahnesi şablonları",
+        "presentations" => "ekran arayüzleri",
+        "troops" => "askerler ve karakterler",
+        "items" => "eşyalar",
+        "parties" => "partiler (kafileler ve yerleşimler)",
+        "party_templates" => "parti şablonları",
+        "factions" => "krallıklar ve gruplar",
+        "strings" => "oyun metinleri",
+        "skills" => "yetenekler",
+        "info_pages" => "bilgi sayfaları",
+        "map_icons" => "harita simgeleri",
+        "quests" => "görevler",
+        "music" => "müzikler",
+        "skins" => "tenler ve bedenler",
+        "postfx_params" => "görüntü sonrası efekt ayarları",
+        "sounds" => "sesler",
+        "scenes" => "sahneler",
+        "scene_props" => "sahne nesneleri",
+        "meshes" => "modeller",
+        "particle_systems" => "parçacık efektleri",
+        "animations" => "animasyonlar",
+        "tableau_materials" => "tablo kaplamaları",
+        _ => "oyun tablosu",
+    }
+}
+
+/// The header comment block every generated `.uw` file starts with: what the file is, where it
+/// came from and how much is in it, in plain words. Comment lines only, so every parser skips
+/// them. No line may contain a `/` after the `//`: UW Studio splits `// <kelime>` followed by a
+/// slash into a section header, and a stray one here would swallow the first real block.
+fn file_header(what: &str, source: &str, counts: &str) -> String {
+    format!(
+        "// {what}\n\
+         // Kaynak dosya: {source}\n\
+         // {counts}\n\
+         // Bu dosya otomatik üretildi; el ile de düzenleyebilirsin.\n\
+         \n"
+    )
+}
+
 /// Deletes the files a previous run into `out` generated (per its manifest), so reusing an
 /// `--out` folder never leaves a stale table file from another mod behind. Only manifest
 /// entries inside `out` are touched; anything else in the folder is the user's.
 fn retire_previous(out: &Path, errors: &mut Vec<String>) {
-    let manifest = out.join(MANIFEST);
+    // New runs keep the manifest in `.decompile/`; a folder decompiled by an older build has it
+    // at the root. Read the new spot first, fall back to the old one, so re-decompiling over
+    // either layout retires exactly the files the previous run generated.
+    let manifest = out.join(META_DIR).join(MANIFEST);
+    let manifest = if manifest.is_file() { manifest } else { out.join(MANIFEST) };
     let Ok(text) = std::fs::read_to_string(&manifest) else { return };
     for line in text.lines() {
         let rel = line.trim();
@@ -574,6 +635,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
     }
     // Items: item_kinds<N>.txt files in numeric order (each has its own header + count).
+    #[allow(unused_assignments)]
+    let mut item_shards: usize = 0;
     {
         let mut item_files: Vec<(u64, PathBuf)> = Vec::new();
         if let Ok(entries) = std::fs::read_dir(&folder) {
@@ -590,6 +653,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
             }
         }
         item_files.sort();
+        item_shards = item_files.len();
         if !item_files.is_empty() {
             let mut ids = Vec::new();
             let mut complete = true;
@@ -644,6 +708,24 @@ pub fn cmd(args: &[String]) -> ExitCode {
             uw_decomp::txt::presentations::parse_presentations,
         ),
     ];
+    // Table -> source `.txt` name, for the generated files' header comments. The operation
+    // parsers win (their table name is the effective one); the id scans fill in the record
+    // tables; items arrive as numbered shards.
+    let mut source_of: BTreeMap<String, String> = BTreeMap::new();
+    for &(file, table, _) in id_scans {
+        source_of.insert(table.to_string(), file.to_string());
+    }
+    for &(file, table, _) in op_parsers {
+        source_of.insert(table.to_string(), file.to_string());
+    }
+    source_of.insert("items".to_string(), "item_kinds1.txt, item_kinds2.txt, ...".to_string());
+    let source_name = |table: &str| -> String {
+        source_of
+            .get(table)
+            .cloned()
+            .unwrap_or_else(|| format!("{table}.txt"))
+    };
+
     let mut all_blocks: Vec<TxtBlock> = Vec::new();
     let mut parsed_tables: BTreeSet<String> = BTreeSet::new();
     let mut stats: BTreeMap<String, TableStats> = BTreeMap::new();
@@ -797,7 +879,23 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
     }
     for (table, text) in &table_texts {
-        write_text(&out.join(format!("{table}.uw")), text, &mut errors, &mut written, &out);
+        let st = stats.get(table);
+        let counts = match st {
+            Some(st) => format!("{} blok, {} işlem", st.blocks, st.ops),
+            None => "boş tablo".to_string(),
+        };
+        let header = file_header(
+            &format!("{} — {}", table, table_description(table)),
+            &source_name(table),
+            &counts,
+        );
+        write_text(
+            &out.join(format!("{table}.uw")),
+            &format!("{header}{text}"),
+            &mut errors,
+            &mut written,
+            &out,
+        );
     }
 
     // Record UW text for every table that has a schema; operation blocks inside a record
@@ -858,10 +956,43 @@ pub fn cmd(args: &[String]) -> ExitCode {
         match std::fs::create_dir_all(&records_dir) {
             Ok(()) => {
                 for (table, text) in &records_texts {
-                    write_text(&records_dir.join(format!("{table}.uw")), text, &mut errors, &mut written, &out);
+                    let count = record_counts.get(table).copied().unwrap_or(0);
+                    let header = file_header(
+                        &format!("{} kayıtları — {}", table, table_description(table)),
+                        &source_name(table),
+                        &format!("{count} kayıt"),
+                    );
+                    write_text(
+                        &records_dir.join(format!("{table}.uw")),
+                        &format!("{header}{text}"),
+                        &mut errors,
+                        &mut written,
+                        &out,
+                    );
                 }
             }
             Err(e) => errors.push(format!("{}: {e}", records_dir.display())),
+        }
+    }
+
+    // The project manifest: a comment-only `mod.uw`, so build discovery (which reads every
+    // root `.uw`) and the record loader both tolerate it by simply finding no code in it. A
+    // hand-written `mod.uw` already sitting here (not retired above, so not ours) is left alone.
+    {
+        let mod_path = out.join("mod.uw");
+        if !mod_path.exists() {
+            let folder_name = folder
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "mod".to_string());
+            let manifest = format!(
+                "// uw-decompile sürüm 2 — bu klasör uw decompile ile üretildi\n\
+                 // Mod klasörü: {folder_name}\n\
+                 // Kaynak txt dosyası: {}\n\
+                 // Bu dosya otomatik üretildi; el ile de düzenleyebilirsin.\n",
+                texts.len() + item_shards
+            );
+            write_text(&mod_path, &manifest, &mut errors, &mut written, &out);
         }
     }
 
@@ -942,10 +1073,16 @@ pub fn cmd(args: &[String]) -> ExitCode {
             let _ = writeln!(report, "  {error}");
         }
     }
-    write_text(&out.join("REPORT.txt"), &report, &mut errors, &mut written, &out);
-    // Manifest for the next run's retire step (lists exactly what this run generated).
-    if let Err(e) = std::fs::write(out.join(MANIFEST), format!("{}\n", written.join("\n"))) {
-        errors.push(format!("{}: {e}", out.join(MANIFEST).display()));
+    // The report and the retire manifest live in `.decompile/` so the project root shows only
+    // the `.uw` files and `rawops.json`. The manifest lists this run's files (paths relative
+    // to `out`, meta files included) for the next run's retire step.
+    let meta_dir = out.join(META_DIR);
+    if let Err(e) = std::fs::create_dir_all(&meta_dir) {
+        errors.push(format!("{}: {e}", meta_dir.display()));
+    }
+    write_text(&meta_dir.join("REPORT.txt"), &report, &mut errors, &mut written, &out);
+    if let Err(e) = std::fs::write(meta_dir.join(MANIFEST), format!("{}\n", written.join("\n"))) {
+        errors.push(format!("{}: {e}", meta_dir.join(MANIFEST).display()));
     }
 
     // Short stdout summary, like `roundtrip`.
@@ -959,7 +1096,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     println!("records: {total_records} in {tables_with_records} tables");
     println!("uw text: {}", out.display());
     println!("rawops: {}", out.join("rawops.json").display());
-    println!("report: {}", out.join("REPORT.txt").display());
+    println!("report: {}", out.join(META_DIR).join("REPORT.txt").display());
 
     if errors.is_empty() {
         ExitCode::SUCCESS
@@ -967,7 +1104,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         eprintln!(
             "{} error(s); see {}",
             errors.len(),
-            out.join("REPORT.txt").display()
+            out.join(META_DIR).join("REPORT.txt").display()
         );
         ExitCode::FAILURE
     }
@@ -1046,6 +1183,49 @@ mod tests {
         ] {
             assert!(!is_placeholder(text), "{text}");
         }
+    }
+
+    #[test]
+    fn file_headers_carry_no_slash_after_the_comment_marks() {
+        // UW Studio splits a `// <kelime>` line followed by a slash into a section header
+        // (`storage::is_section_label`); a header line doing that would swallow the first
+        // real block of the file. The generated headers must therefore contain no slash
+        // at all beyond the leading comment marks.
+        for table in ["scripts", "menus", "items", "something_new"] {
+            let header = file_header(
+                &format!("{} kayıtları — {}", table, table_description(table)),
+                "item_kinds1.txt, item_kinds2.txt, ...",
+                "12 kayıt",
+            );
+            for line in header.lines() {
+                if line.is_empty() {
+                    continue;
+                }
+                let body = line.strip_prefix("//").expect("header lines are comments").trim();
+                assert!(!body.contains('/'), "{table}: `{line}` would open a phantom section");
+            }
+            assert!(header.contains("el ile de düzenleyebilirsin"), "{header}");
+        }
+    }
+
+    #[test]
+    fn retire_previous_reads_the_old_root_manifest_too() {
+        // A folder decompiled by an older build keeps its manifest at the root; re-running
+        // into it must still retire exactly the files that run generated.
+        let dir = std::env::temp_dir().join(format!("uw-decompile-retire-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp out folder");
+        std::fs::write(dir.join("stale.uw"), "x\n").expect("stale file");
+        std::fs::write(dir.join("mine.uw"), "y\n").expect("user file");
+        std::fs::write(dir.join(MANIFEST), "stale.uw\n../escape.uw\n").expect("old manifest");
+
+        let mut errors = Vec::new();
+        retire_previous(&dir, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(!dir.join("stale.uw").exists(), "the generated file is retired");
+        assert!(dir.join("mine.uw").exists(), "a user file is never touched");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

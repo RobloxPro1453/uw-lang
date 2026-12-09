@@ -4,6 +4,11 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-10 · Studio kullanılabilirlik dalgası (9 şerit) + decompile standardı
+Sahibi ekran görüntüleriyle bildirdi: Flow çorba, Çeviri/Forge anlaşılmaz, Oyna sessiz kapanıyor, üst menü yok, Photocraft kırpılmış. 9 paralel şerit: Flow arka ucu seviye/küme/özet hesabı + arayüzde kümeli genel bakış/odak/sade-Türkçe detay; Çeviri 1-2-3 adımlı akış; Forge 3 bölgeli; menü çubuğu (Dosya…Yardım) + Explorer'da yeni klasör/dosya (create_dir komutu); Oyna ön-kontrol listesi + cwd + güncel-runs logu (teşhis: Steam kapalıyken oyun <0,5sn sessiz kapanır); Photo Photocraft-öncelikli (exe bu makinede YOK — panel kurulunca tek tıkla açar, mini editör ikinci sekme); Decompile paneli "Moda genel bakış".
+Decompile çıktısı standardı: her .uw başına Türkçe başlık, mod.uw manifesti, REPORT+manifest `uw/.decompile/` altında, rawops kökte; storage iki düzeni de açar; X5 bayt kapısı korundu (uw_decomp yazarları değişmedi, 264 test).
+Entegrasyonda 2 kök hata yakalandı+düzeltildi: boş decompile kabuğu kayıt panellerini kilitliyordu (store: 0/0 özet = decompile yok sayılır); Decompile `<details>` onToggle React 19'da currentTarget null → ErrorBoundary çökmesi (e.target ile). Doğrulama: workspace testleri yeşil (tek kırmızı önceden bilinen kit_identity), npm+tauri build yeşil, 7 ekran görüntüsü (alex + L&D). Sıradaki: gece roadmap'i (ikincil oturum), T6/T7/T8/T11/T13.
+
 ## 2026-12-10 · 12 şeritli temizlik + modüler restructure (bütün repo)
 12 paralel şerit bütün kod tabanını taradı: derin girdi çökmeleri, i64 taşmaları, NaN/inf sessizliği, emit yorum enjeksiyonu, CLI bayrak hataları ve py arsiv betiklerinin ölü yolları düzeltildi (+49 test). Yapısal: ölü uw_studio layout/text silindi; Tauri arka ucu dto/state/platform/commands'a bölündü; 15 panel kendi klasörüne taşındı; Forge/Çeviri artık decompile'siz UW projelerinden de kayıt okur; paneller alt grup yerine merkezde açılır.
 Doğrulama: workspace testleri yeşil (tek kırmızı önceden bilinen kit_identity), frontend+tauri build yeşil, exe ekran görüntüleriyle doğrulandı. Taşıma listesinin kalanı (T6/T7/T8/T11/T13): `yeniduzen-tasari/09-tasima-plani.md`.
