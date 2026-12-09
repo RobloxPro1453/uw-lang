@@ -1433,7 +1433,10 @@ impl Ctx<'_> {
             Expr::Value(arg) => self.value(arg),
             Expr::Neg(inner, span) => {
                 if let Expr::Value(Arg::Int(n, _)) = &**inner {
-                    return Some(Value::Int(-*n));
+                    // `-(-9223372036854775808)` does not fit: fall through to `0 - value`.
+                    if let Some(m) = n.checked_neg() {
+                        return Some(Value::Int(m));
+                    }
                 }
                 let value = self.expr_value(inner, out)?;
                 let temp = self.next_temp();
@@ -4629,5 +4632,31 @@ mod tests {
         assert!(errs.join("\n").contains("there is no `area nowhere`"), "{errs:?}");
         let errs = run("area line [(0, 0), (1, 1)]\n").unwrap_err();
         assert!(errs.join("\n").contains("polygon needs at least 3"), "{errs:?}");
+    }
+
+    #[test]
+    fn negating_the_smallest_int_in_a_condition_checks_without_panicking() {
+        // `- -9223372036854775808`: every layer that folds a unary minus (syntax,
+        // this crate's `expr_value`, `uw_lower`) overflowed on i64::MIN. The value
+        // must come out as `0 - MIN` in a store_sub, in `when` and in `if` alike.
+        let checked = run(
+            "override menu start_phase_2 {\n option uw_x \"X?\" when - -9223372036854775808 == 1 { display_message(\"@ok\") }\n}",
+        )
+        .expect("a negated MIN in `when` checks");
+        let patch = &checked.patches[0];
+        let Action::InsertOption { option, .. } = &patch.action else { panic!("{:?}", patch.action) };
+        assert!(
+            option.condition.iter().any(|op| op.name == "store_sub" && op.args.contains(&Value::Int(i64::MIN))),
+            "condition ops: {:?}",
+            option.condition
+        );
+
+        let checked = run("on game.start { if - -9223372036854775808 == 1 { change_screen_map() } }")
+            .expect("a negated MIN in `if` checks");
+        let ops = &checked.patches[0].ops;
+        assert!(
+            ops.iter().any(|op| op.name == "store_sub" && op.args.contains(&Value::Int(i64::MIN))),
+            "if ops: {ops:?}"
+        );
     }
 }

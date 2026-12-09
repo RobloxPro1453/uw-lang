@@ -202,7 +202,16 @@ pub fn short(text: &str, max: usize) -> String {
 }
 
 impl Model {
-    pub fn new(atlas: Atlas) -> Model {
+    pub fn new(mut atlas: Atlas) -> Model {
+        // `Target::Entry` carries `entry.index`, and every reader here (explain, graph, tui)
+        // indexes `entries[index]` with it; the atlas' own lookup maps are built on positions.
+        // A hand-edited or truncated atlas whose `index` fields are not the entry positions
+        // would panic those readers, so re-stamp each index with its real position first.
+        for table in atlas.tables.values_mut() {
+            for (pos, entry) in table.entries.iter_mut().enumerate() {
+                entry.index = pos;
+            }
+        }
         let mut rows = Vec::new();
         // tag -> lower-case name -> first entry index (header_common.find_object: first wins).
         let mut by_tag: HashMap<&str, (&str, HashMap<String, usize>)> = HashMap::new();
@@ -582,5 +591,30 @@ pub fn entry_label(atlas: &Atlas, table: &str, entry: &Entry) -> String {
     match (&t.id_prefix, &entry.name, entry.dup) {
         (Some(prefix), Some(name), Some(dup)) => format!("{prefix}{}#{dup}", name.to_lowercase()),
         _ => format!("{table} #{}", entry.index),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A hand-edited atlas whose `index` fields are not the entry positions must not panic
+    /// the readers that index `entries[target.index]` (explain/graph/tui).
+    #[test]
+    fn an_atlas_with_wrong_entry_indexes_does_not_panic() {
+        let text = r#"{"schema":1,"kit_hash":null,"ops":[],"hooks":[],"ranges":[],"constants":[],"globals":[],
+            "tables":{"scripts":{"module":"module_scripts","var":"scripts","id_file":"ID_scripts",
+            "id_prefix":"script_","ref_tag":"script","entries":[
+            {"index":99,"name":"a","id":"script_a","dup":null,"line":1,"value":["a",{"list":[[1,"script_b"]]}]},
+            {"index":42,"name":"b","id":"script_b","dup":null,"line":2,"value":["b",{"list":[]}]}
+            ]}}}"#;
+        let model = Model::new(Atlas::from_str(text).expect("inline atlas"));
+        let target = model.resolve("script_a").expect("script_a resolves");
+        assert_eq!(model.label(&target), "script_a");
+        let detail = model.describe(&target);
+        assert_eq!(detail.kind, "script (scripts #0)");
+        // The mention of script_b is indexed by position too, so `used by` renders.
+        let b = model.resolve("script_b").expect("script_b resolves");
+        assert_eq!(model.describe(&b).total_mentions, 1);
     }
 }

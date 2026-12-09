@@ -70,7 +70,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 summary(true, 1);
                 ExitCode::FAILURE
             } else {
-                failed(&message, false)
+                failed(&dir, &message, false)
             }
         }
     }
@@ -79,14 +79,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
 fn check_folder(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     let (dir, paths) = match crate::build::folder(dir) {
         Ok(found) => found,
-        Err(message) => return failed(&message, json),
+        Err(message) => return failed(dir, &message, json),
     };
     match crate::build::check_sources(&dir, &paths, atlas) {
         Ok(_) => {
             summary(json, 0);
             ExitCode::SUCCESS
         }
-        Err(CheckFailure::Message(message)) => failed(&message, json),
+        Err(CheckFailure::Message(message)) => failed(&dir, &message, json),
         Err(CheckFailure::Parse(problems)) | Err(CheckFailure::Errors(problems)) => {
             if json {
                 let mut notes = crate::anlam::TrapNotes::default();
@@ -109,14 +109,14 @@ fn check_folder(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
 fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     let (atlas, schemas) = match crate::build_project::project_atlas(dir, atlas) {
         Ok(found) => found,
-        Err(message) => return failed(&message, json),
+        Err(message) => return failed(dir, &message, json),
     };
     match crate::build_project::load_records(dir, &atlas, &schemas) {
         Ok(_) => {
             summary(json, 0);
             ExitCode::SUCCESS
         }
-        Err(LoadFailure::Words(message)) => failed(&message, json),
+        Err(LoadFailure::Words(message)) => failed(dir, &message, json),
         Err(LoadFailure::Records(errors)) => {
             if json {
                 for error in &errors {
@@ -154,16 +154,16 @@ fn found(path: &Path, file: &uw_diag::SourceFile, p: &Problem) -> Found {
 fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     let atlas_path = match crate::atlas_path(atlas) {
         Ok(path) => path,
-        Err(message) => return failed(&message, json),
+        Err(message) => return failed(dir, &message, json),
     };
     let atlas = match uw_atlas::Atlas::from_path(&atlas_path) {
         Ok(atlas) => atlas,
-        Err(err) => return failed(&format!("{}: {err}", atlas_path.display()), json),
+        Err(err) => return failed(dir, &format!("{}: {err}", atlas_path.display()), json),
     };
     let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
         Ok(text) => match uw_core::slots::SlotLock::parse(&text) {
             Ok(lock) => lock,
-            Err(message) => return failed(&message, json),
+            Err(message) => return failed(dir, &message, json),
         },
         Err(_) => uw_core::slots::SlotLock::new(),
     };
@@ -256,8 +256,24 @@ fn summary(json: bool, errors: usize) {
     }
 }
 
-fn failed(message: &str, json: bool) -> ExitCode {
-    eprintln!("error: {message}");
+fn failed(dir: &Path, message: &str, json: bool) -> ExitCode {
+    if json {
+        // One JSON object per error, like every other `check --json` failure: an editor must
+        // never get a bare summary (or plain stderr text) for a setup failure such as a
+        // missing atlas. The error has no place of its own, so it points at the top of main.uw.
+        emit(Found {
+            file: dir.join("main.uw").display().to_string(),
+            line: 1,
+            column: 1,
+            end_line: 1,
+            end_column: 1000,
+            code: "uw".to_owned(),
+            message: message.to_owned(),
+            help: String::new(),
+        });
+    } else {
+        eprintln!("error: {message}");
+    }
     summary(json, 1);
     ExitCode::FAILURE
 }

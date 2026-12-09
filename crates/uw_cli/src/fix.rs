@@ -29,9 +29,10 @@ fn run(args: &[String]) -> Result<String, String> {
     for arg in args {
         match arg.as_str() {
             "--write" => write = true,
-            other if other.starts_with("--") => return Err(format!("unknown option {other}")),
+            other if other.starts_with('-') => return Err(format!("unknown option {other}")),
             other if what.is_none() => what = Some(other.to_owned()),
-            other => folder = Some(PathBuf::from(other)),
+            other if folder.is_none() => folder = Some(PathBuf::from(other)),
+            other => return Err(format!("unexpected argument {other}")),
         }
     }
     match what.as_deref() {
@@ -177,6 +178,16 @@ mod tests {
     fn a_features_folder_inside_features_keeps_its_name() {
         let dir = project(&[("main.uw", ""), ("features/features/c.uw", "")]);
         assert_eq!(missing_imports(&dir).unwrap(), ["import features.c"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_extra_positional_argument_is_an_error_not_a_new_folder() {
+        let dir = project(&[("main.uw", ""), ("features/c.uw", "")]);
+        // A third word used to silently replace the folder; an unknown dash word used to
+        // become the folder. Both are usage errors now.
+        assert!(run(&["imports".into(), dir.display().to_string(), "extra".into()]).is_err());
+        assert!(run(&["imports".into(), "-bogus".into()]).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

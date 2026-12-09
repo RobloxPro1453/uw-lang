@@ -56,6 +56,7 @@ Yeni panel kuralı: 1 yeni dosya `studio/src/panels/` altına + `App.tsx` bileş
 
 - PhotoCraft gömme yok (çatallı egui); gerekirse dış süreç olarak "dış editörde aç".
 - **Photocraft senkronu (sahibi, 2026-12-10):** Photo paneli Photocraft'ın özellik setinin fabric.js ile yeniden yazımıdır (kod kopyalanamaz — farklı yığın). Yukarı kaynak `github.com/storytold/photocraft` (MIT OR Apache-2.0) her güncellendiğinde kontrol edilir; yeni araç/filtre/düzeltme bizim panelimize eşdeğeriyle taşınır, kendi tasarım dilimiz ve DDS hattımız bozulmadan. Takip: her majör turda upstream release notlarına bak, farkı `panels/Photo.tsx`e işle.
+- **Photocraft gömme talebi (sahibi, 2026-12-10):** "Photocraft'ı al koy" — arayüzü değiştirmeden, eksiksiz özellik setiyle, uygulama içinde uygulama gibi, köprü + tasarım dili korunarak. Sahibinin ilk tepkisi: fabric yeniden yazımının arayüzü Photocraft'tan farklı (eksik araçlar). Kalıcı not: Photocraft paritesi = upstream özellik listesinin tamamı; gömme yolu (yan süreç/köprü) ayrıca değerlendirilir, fabric editör hızlı-düzenleme cephesi olarak kalır ama Photocraft'ın yerine geçmez.
 - BRF okuma/yazma: temiz-oda, Unlicense şablondan (GPL kod kopyalanmaz); yazmada mesh bayrağı 30000 kuralı.
 - Forge düzenleme: kayıt gövdelerindeki skaler alanlar (X3c devamı) olmadan yazma yok.
 - LSP (`tower-lsp-server`): dış editörler için sonra; Studio içi kontrol `uw check --json` ile.

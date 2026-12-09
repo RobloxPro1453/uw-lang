@@ -259,8 +259,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--atlas" => atlas_path = it.next().map(PathBuf::from),
-            "--out" => out = it.next().map(PathBuf::from),
+            "--atlas" => match it.next() {
+                Some(p) => atlas_path = Some(PathBuf::from(p)),
+                None => return crate::fail("--atlas needs a path"),
+            },
+            "--out" => match it.next() {
+                Some(p) => out = Some(PathBuf::from(p)),
+                None => return crate::fail("--out needs a folder"),
+            },
             "--schemas" => match it.next() {
                 Some(dir) => schemas_dir = Some(PathBuf::from(dir)),
                 None => return crate::fail("--schemas needs a folder"),

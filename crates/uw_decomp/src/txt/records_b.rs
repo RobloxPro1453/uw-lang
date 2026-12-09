@@ -319,8 +319,15 @@ fn tok_u128(tok: &str, c: &str) -> Result<u128, String> {
         .map_err(|_| format!("{c}: '{tok}' is not an unsigned integer"))
 }
 fn tok_f64(tok: &str, c: &str) -> Result<f64, String> {
-    tok.parse::<f64>()
-        .map_err(|_| format!("{c}: '{tok}' is not a number"))
+    let v: f64 = tok
+        .parse()
+        .map_err(|_| format!("{c}: '{tok}' is not a number"))?;
+    // `inf`/`NaN`/`1e999` parse as f64 but corrupt packed fields (`as u128`
+    // saturates) or become JSON null instead of failing like other bad tokens.
+    if !v.is_finite() {
+        return Err(format!("{c}: '{tok}' is not a finite number"));
+    }
+    Ok(v)
 }
 
 /// The kit writer turns spaces into `_`; a token with an uppercase letter was a spaced
@@ -348,7 +355,9 @@ fn without_prefix(id: &str, prefix: &str) -> String {
 
 fn check_count(table: &str, header: Option<i128>, parsed: usize) -> Result<(), String> {
     if let Some(n) = header {
-        if n < 0 || n as usize != parsed {
+        // Compare in i128: `n as usize` truncated a corrupt count like 2^64 to 0
+        // and let an empty file pass a header that declared records.
+        if n < 0 || n != parsed as i128 {
             return Err(format!(
                 "{table}: header count {n} but parsed {parsed} record(s)"
             ));
@@ -399,6 +408,13 @@ fn parse_troops_inner(text: &str) -> Result<Vec<(String, Value)>, String> {
         while k < inv_toks.len() {
             let item = tok_i128(inv_toks[k], &ctx("troops", rec, Some(id), inv_line_no))?;
             let _mod = tok_i128(inv_toks[k + 1], &ctx("troops", rec, Some(id), inv_line_no))?;
+            // -1 is the writer's empty-slot pad; any other negative index is corrupt.
+            if item < -1 {
+                return Err(format!(
+                    "{}: inventory line {inv_line_no}: invalid item index {item}",
+                    ctx("troops", rec, Some(id), lineno)
+                ));
+            }
             if item != -1 {
                 inventory.push(num_i128(item));
             }
@@ -523,9 +539,21 @@ fn numeric_line(
             toks.len()
         ));
     }
-    toks.iter()
+    let values: Vec<i128> = toks
+        .iter()
         .map(|t| tok_i128(t, &ctx(table, rec, id, lineno)))
-        .collect()
+        .collect::<Result<_, _>>()?;
+    // The kit writer masks every one of these fields to unsigned pieces
+    // (attrib bytes, wp words, skill dwords, face u64 words), so a negative
+    // token is corrupt; `as u128` packing would otherwise spread its sign
+    // bits into neighbouring fields without any error.
+    if let Some(bad) = values.iter().find(|v| **v < 0) {
+        return Err(format!(
+            "{}: {what} line {lineno}: negative value {bad}",
+            ctx(table, rec, id, header_line)
+        ));
+    }
+    Ok(values)
 }
 
 // -- items ------------------------------------------------------------------
@@ -978,5 +1006,33 @@ mod tests {
             ids_items(text),
             vec!["itm_test_sword".to_owned(), "itm_test_shield".to_owned()]
         );
+    }
+
+    #[test]
+    fn corrupt_counts_and_fields_error_instead_of_wrapping() {
+        // Header count 2^64 truncated to 0 under `as usize` and passed with no records.
+        let err = parse_troops("troopsfile version 2\n18446744073709551616\n")
+            .expect_err("wrapped header count must fail");
+        assert!(err.contains("troops"), "{err}");
+
+        // Negative packed troop field (attributes line): the writer only emits
+        // unsigned pieces, so this is corrupt, not a huge packed value.
+        let text = "troopsfile version 2\n1 \ntrp_test_troop Test_Troop Test_Troops 0 16 0 0 1 0 0\n 5 0 7 0\n -1 4 4 4 0\n 4 4 4 4 0\n 10 20 30 40 50 60 0\n1 0 0 0 0 0\n 0 0 0 0 0 0 0 0\n";
+        let err = parse_troops(text).expect_err("negative attribute must fail");
+        assert!(err.contains("negative"), "{err}");
+
+        // Inventory index below the -1 empty-slot pad.
+        let text = text.replace(" 5 0 7 0\n", " -5 0 7 0\n").replace("-1 4 4 4 0", "4 4 4 4 0");
+        let err = parse_troops(&text).expect_err("invalid inventory index must fail");
+        assert!(err.contains("item index"), "{err}");
+
+        // Non-finite item weight: `inf` used to saturate into the packed stats.
+        let items = concat!(
+            "itemsfile version 3\n1\n",
+            " itm_test_sword Test_Sword Test_Sword 1 long_sword 0 12345 678 250 0 inf 50 0 10 20 1 100 90 80 70 5 20 30\n",
+            " 0\n0\n\n",
+        );
+        let err = parse_items(items).expect_err("infinite weight must fail");
+        assert!(err.contains("finite"), "{err}");
     }
 }

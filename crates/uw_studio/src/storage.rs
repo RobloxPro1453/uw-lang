@@ -35,42 +35,52 @@ pub fn load_folder(folder: &Path) -> Result<LoadedMod, String> {
     let doc = RawopsDoc::from_json(&value)?;
 
     let mut block_texts = BTreeMap::new();
-    if let Ok(entries) = std::fs::read_dir(&uw_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|x| x == "uw") {
-                if let Ok(t) = std::fs::read_to_string(&path) {
-                    block_texts.extend(split_op_text(&t));
-                }
-            }
+    for path in uw_files_sorted(&uw_dir) {
+        if let Ok(t) = std::fs::read_to_string(&path) {
+            block_texts.extend(split_op_text(&t));
         }
     }
     let mut record_texts = BTreeMap::new();
     let records_dir = uw_dir.join("records");
-    if let Ok(entries) = std::fs::read_dir(&records_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|x| x == "uw") {
-                if let Ok(t) = std::fs::read_to_string(&path) {
-                    let chunks = split_records_text(&t);
-                    // Header ids are bare (`troop player`), doc ids are prefixed (`trp_player`).
-                    // Records print in doc order, so zip by position and alias both keys.
-                    let table = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-                    let doc_recs = doc.records.get(table);
-                    for (pos, (id, chunk)) in chunks.into_iter().enumerate() {
-                        if let Some(recs) = doc_recs {
-                            if let Some(rec) = recs.get(pos) {
-                                record_texts.insert(rec.id.clone(), chunk.clone());
-                            }
-                        }
-                        record_texts.insert(id, chunk);
+    for path in uw_files_sorted(&records_dir) {
+        if let Ok(t) = std::fs::read_to_string(&path) {
+            let chunks = split_records_text(&t);
+            // Header ids are bare (`troop player`), doc ids are prefixed (`trp_player`).
+            // Records print in doc order, so zip by position and alias both keys — but
+            // only when the counts agree: if the splitter merged or dropped a record,
+            // positional aliasing would attach every later chunk to the wrong doc id
+            // and the studio would show one record's text under another's name.
+            let table = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            let doc_recs = doc.records.get(table);
+            let counts_agree = doc_recs.is_some_and(|recs| recs.len() == chunks.len());
+            for (pos, (id, chunk)) in chunks.into_iter().enumerate() {
+                if counts_agree {
+                    if let Some(rec) = doc_recs.and_then(|recs| recs.get(pos)) {
+                        record_texts.insert(rec.id.clone(), chunk.clone());
                     }
                 }
+                record_texts.insert(id, chunk);
             }
         }
     }
     let report = std::fs::read_to_string(uw_dir.join("REPORT.txt")).ok();
     Ok(LoadedMod { uw_dir, doc, block_texts, record_texts, report })
+}
+
+/// The `*.uw` files directly inside `dir`, in path order. `read_dir` order is
+/// filesystem-dependent, so without sorting, duplicate-key overwrites in
+/// `load_folder` (and any first-wins read elsewhere) would be nondeterministic.
+fn uw_files_sorted(dir: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = match std::fs::read_dir(dir) {
+        Ok(entries) => entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "uw"))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    paths.sort();
+    paths
 }
 
 /// Splits one `<table>.uw` body on its `// <label>` section lines.
@@ -207,7 +217,12 @@ fn record_header_id(line: &str) -> Option<String> {
         let mut chars = quoted.chars();
         loop {
             match chars.next()? {
-                '\\' => id.push(chars.next()?),
+                // The printer's `write_str` escapes `"`, `\` and newline (`\n`);
+                // decode all three, or a newline in an id reads back as a plain `n`.
+                '\\' => match chars.next()? {
+                    'n' => id.push('\n'),
+                    c => id.push(c),
+                },
                 '"' => break,
                 c => id.push(c),
             }
@@ -220,7 +235,12 @@ fn record_header_id(line: &str) -> Option<String> {
         }
     } else if !rest.is_empty()
         && !rest.chars().any(char::is_whitespace)
-        && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        // Mirrors the printer's bare-id charset (`is_word` in uw_decomp::records):
+        // `-`, `.` and `+` print unquoted, so they must split here too, or such a
+        // record silently merges into the previous chunk.
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '+'))
     {
         Some(rest.to_string())
     } else {
@@ -308,6 +328,22 @@ string gamma {
         let got = split_records_text(text);
         let ids: Vec<&str> = got.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(ids, ["temp_=_reg4", "has space", "plain"]);
+    }
+
+    #[test]
+    fn records_bare_ids_with_dash_dot_plus_split_too() {
+        // The record printer prints ids containing `-`, `.`, `+` unquoted
+        // (`is_word` in uw_decomp::records); the splitter used to reject those
+        // headers, silently merging the record into the previous chunk.
+        let text = "troop my-id.v2+beta {\n  id x\n}\n\ntroop next {\n  id y\n}\n";
+        let got = split_records_text(text);
+        let ids: Vec<&str> = got.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["my-id.v2+beta", "next"]);
+        // A quoted id carrying the printer's `\n` escape decodes to a real newline.
+        let text = "string \"a\\nb\" {\n  field_2 \"x\"\n}\n";
+        let got = split_records_text(text);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, "a\nb");
     }
 
     #[test]
@@ -415,6 +451,24 @@ troop trp_b {\n\
         let no_report = load_folder(&root).expect("loads without a report");
         assert_eq!(no_report.report, None);
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_folder_count_mismatch_does_not_alias_wrong_record_text() {
+        // The records file holds only the second troop chunk (the first was
+        // merged/dropped): positional aliasing used to attach it to `trp_a`.
+        // With mismatched counts only the header's own key is stored.
+        let root = fresh_dir("load_count_mismatch");
+        let uw_dir = root.join("uw");
+        write(&uw_dir.join("rawops.json"), RAWOPS);
+        write(
+            &uw_dir.join("records").join("troops.uw"),
+            "troop trp_b {\n  id trp_b\n}\n",
+        );
+        let loaded = load_folder(&root).expect("loads despite mismatch");
+        assert!(!loaded.record_texts.contains_key("trp_a"), "no wrong alias");
+        assert!(loaded.record_texts["trp_b"].contains("id trp_b"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

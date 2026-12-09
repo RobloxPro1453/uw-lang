@@ -220,3 +220,21 @@ fn references_name_the_operation_and_entry() {
     let camp = atlas.references(|text| text == "camp");
     assert_eq!(camp, [uw_atlas::Reference { table: "menus".into(), index: 1, op: None }]);
 }
+
+#[test]
+fn game_name_cycles_resolve_to_none_instead_of_overflowing_the_stack() {
+    // A self-referencing or mutually referencing pair list used to recurse in
+    // `resolve_ref` until the stack overflowed (process abort), e.g. stack overflow.
+    let mut atlas = refs_fixture();
+    atlas.add_game_name("mnu_loop", "mnu_loop");
+    assert!(atlas.resolve_ref("mnu_loop").is_none(), "self-cycle");
+
+    let mut atlas = refs_fixture();
+    atlas.set_game_names(&[("aa_bb".into(), "cc_dd".into()), ("cc_dd".into(), "aa_bb".into())]);
+    assert!(atlas.resolve_ref("aa_bb").is_none(), "two-cycle");
+
+    // A healthy chain still resolves through the game name to the entry.
+    let mut atlas = refs_fixture();
+    atlas.set_game_names(&[("camp_menu".into(), "mnu_camp".into())]);
+    assert_eq!(atlas.resolve_ref("camp_menu").expect("camp_menu").1.index, 1);
+}

@@ -8,7 +8,7 @@ Run: python -B -E -s py/anlam_check.py [--merge]
 """
 import json, os, re, subprocess, sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("UW_REPO_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.join(ROOT, "Module_system 1.171")
 TASKS = range(172, 218)
 _line_counts = {}
@@ -31,7 +31,8 @@ def git_show(ref, path):
 
 
 def spec_paths(n):
-    with open(os.path.join(ROOT, "docs", "tasks", "T-%03d.md" % n), encoding="utf-8") as fh:
+    # docs/tasks moved to docs/arsiv/tasks (anlam_prep.py writes the specs there)
+    with open(os.path.join(ROOT, "docs", "arsiv", "tasks", "T-%03d.md" % n), encoding="utf-8") as fh:
         text = fh.read()
     inp = re.search(r"Your input: `([^`]+)`", text)
     out = re.search(r"- `([^`]+)` exists", text)

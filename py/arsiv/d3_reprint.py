@@ -8,7 +8,7 @@ tautological), this proves the printer + atlas values carry everything the kit r
 
 The kit tells tuples from lists, so the atlas keeps both (tuple = JSON array, list = {"list": [...]}).
 
-Usage: python py/d3_reprint.py --kit "Module_system 1.171" --atlas target/uw-staging/atlas.json
+Usage: python py/arsiv/d3_reprint.py --kit "Module_system 1.171" --atlas target/uw-staging/atlas.json
                                --work target/uw-staging [--tables scripts,items]
 """
 import argparse
@@ -18,6 +18,8 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY_DIR = os.path.dirname(HERE)  # kitrun.py lives in py/, this archive script in py/arsiv/
+sys.path.insert(0, PY_DIR)
 sys.path.insert(0, HERE)
 import kitrun  # noqa: E402
 

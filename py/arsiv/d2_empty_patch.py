@@ -6,7 +6,7 @@ Every kit `module_X.py` (except module_info.py, which staging writes) is put int
 `from native_module_X import *`. The kit is then run (py/kitrun.py) and every output file must be
 byte-identical to a plain kit build (D1).
 
-Usage: python py/d2_empty_patch.py --kit "Module_system 1.171" --work target/uw-staging
+Usage: python py/arsiv/d2_empty_patch.py --kit "Module_system 1.171" --work target/uw-staging
 Exit 0 only when all outputs match and every native_* file has the kit file's hash.
 """
 import argparse
@@ -17,6 +17,8 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY_DIR = os.path.dirname(HERE)  # kitrun.py lives in py/, this archive script in py/arsiv/
+sys.path.insert(0, PY_DIR)
 sys.path.insert(0, HERE)
 import kitrun  # noqa: E402
 

@@ -31,8 +31,16 @@ pub fn load_dir(dir: &Path) -> std::io::Result<HashMap<String, String>> {
     Ok(map)
 }
 
-/// `<Warband>/Modules/Native/languages/tr` in the default Steam library, if present.
+/// `<Warband>/Modules/Native/languages/tr`, if present: found the way `uw build` finds the
+/// Modules folder (`UW_MODULES`, Steam libraries, registry, ...), with the default Steam
+/// library path as a last fallback — never as the only place looked at.
 pub fn default_dir() -> Option<PathBuf> {
+    if let Some(modules) = crate::build::find_modules() {
+        let path = modules.join("Native").join("languages").join("tr");
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
     let path = PathBuf::from(
         r"C:\Program Files (x86)\Steam\steamapps\common\MountBlade Warband\Modules\Native\languages\tr",
     );

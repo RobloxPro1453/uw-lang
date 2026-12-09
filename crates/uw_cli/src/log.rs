@@ -126,18 +126,19 @@ pub fn parse_sourcemap(text: &str) -> Result<BTreeMap<String, MapScript>, String
     let mut scripts = BTreeMap::new();
     for script in value["scripts"].as_array().into_iter().flatten() {
         let Some(name) = script["script"].as_str() else { continue };
-        let ops = script["ops"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|op| {
-                (
-                    op[0].as_str().unwrap_or_default().to_owned(),
-                    op[1].as_u64(),
-                    op[2].as_u64().unwrap_or(0) as u32,
-                )
-            })
-            .collect();
+        let mut ops = Vec::new();
+        for op in script["ops"].as_array().into_iter().flatten() {
+            // The map `uw build` writes holds `[name, opcode|null, uw_line]` per operation; a
+            // hand-edited map that breaks that shape is an error here, not a silent ""/0 entry
+            // that `locate` would then misattribute to the wrong UW line.
+            let Some(parts) = op.as_array().filter(|parts| parts.len() >= 3) else {
+                return Err(format!("source map: script `{name}` has a malformed ops entry (expected [name, opcode, line])"));
+            };
+            let Some(op_name) = parts[0].as_str() else {
+                return Err(format!("source map: script `{name}` has a malformed ops entry (operation name is not text)"));
+            };
+            ops.push((op_name.to_owned(), parts[1].as_u64(), parts[2].as_u64().unwrap_or(0) as u32));
+        }
         scripts.insert(
             name.to_owned(),
             MapScript {
@@ -404,6 +405,21 @@ mod tests {
         assert!(out.contains("= help: logged 2 times"), "{out}");
         assert!(out.contains("not from this mod's UW code"), "{out}");
         assert!(out.contains("  SCRIPT ERROR ON OPCODE 1: Invalid Script ID: 5; LINE NO: 0 At script: game_start."), "{out}");
+    }
+
+    #[test]
+    fn a_malformed_source_map_is_an_error_not_a_silent_empty_op() {
+        // Too short, and a non-text operation name: both must be rejected, not read as ("", None, 0).
+        let short = r#"{"scripts":[{"script":"s","file":"f.uw","line":1,"ops":[["only_name"]]}]}"#;
+        let err = parse_sourcemap(short).unwrap_err();
+        assert!(err.contains("`s`") && err.contains("malformed ops entry"), "{err}");
+        let bad_name = r#"{"scripts":[{"script":"s","file":"f.uw","line":1,"ops":[[7,null,2]]}]}"#;
+        let err = parse_sourcemap(bad_name).unwrap_err();
+        assert!(err.contains("operation name is not text"), "{err}");
+        // A null opcode (an operation the atlas did not know) is part of the shape and stays legal.
+        let ok = r#"{"scripts":[{"script":"s","file":"f.uw","line":1,"ops":[["mystery",null,4]]}]}"#;
+        let parsed = parse_sourcemap(ok).expect("null opcode parses");
+        assert_eq!(parsed["s"].ops, vec![("mystery".to_owned(), None, 4)]);
     }
 
     #[test]

@@ -46,7 +46,7 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 | `uw_decomp` | Decompiler turning Native's operation blocks and table records into readable UW (`uw roundtrip`, `uw new --from native`, `uw view`). |
 | `uw_diag` | Source spans, line/column calculation and "did you mean ...?" diagnostics. |
 | `uw_cli` | The `uw` command-line tool, including the core project build (`core_build.rs`) and the game log reader (`log.rs`). |
-| `uw_studio` | UW Studio desktop companion (`uw-studio` binary, egui; entry `crates/uw_studio/src/main.rs`): Flow canvas for `uw-flow/1` files and Decompile browser for `uw decompile` output folders (`rawops.json`, format `uw-rawops/1`, plus `.uw` texts; xref keyed by stable block labels, not text offsets). Layering: `engine.rs` (pure model + xref, no window/disk), `storage.rs` (disk loading), `ui_decompile.rs` + `view/` (egui). |
+| `uw_studio` | UW Studio windowless core library (no binary, no window): the `rawops.json` model + xref (`engine.rs`, format `uw-rawops/1`, xref keyed by stable block labels, not text offsets), decompile-folder loading (`storage.rs`) and the `uw-flow/1` model/projection (`data.rs`, `flow_from_rawops`). The desktop app is **Tauri v2 + React** under `studio/` (`studio/src-tauri/` shell → this library; `studio/src/` front end, 14 panel kinds + Explorer sidebar). The old egui shell is archived (`docs/arsiv/uw_studio_egui_kabugu/`); `layout.rs`/`text.rs` here are dead egui-era remnants pending removal (zero callers). |
 | `uw_syntax`, `uw_lower` | Older record-oriented front end (files starting with `mod <name>`), kept for compatibility and golden tests; retiring (ROADMAP E14 bridge, G9 delete). |
 
 ## 4. Design rules

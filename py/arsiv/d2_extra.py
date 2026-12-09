@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """D2 remaining sub-tests: (a) standalone import, (d) two builds, (e) Native hash.
 
-(a) In an empty-patch staging copy of the kit (py/d2_empty_patch.py overlay), every wrapped
+(a) In an empty-patch staging copy of the kit (py/arsiv/d2_empty_patch.py overlay), every wrapped
     `module_X.py` must import on its own in a fresh Python 2.7 process (exit 0).
 (d) The empty patch built twice into two staging folders must give identical output files.
 (e) `kitrun.kit_hash(kit)` must equal the baseline in kit-meta/native.baseline.json.
 
-Usage: python py/d2_extra.py --kit "Module_system 1.171" --work target/uw-staging
+Usage: python py/arsiv/d2_extra.py --kit "Module_system 1.171" --work target/uw-staging
 Exit 0 only when all three checks pass; details in <work>/d2-extra-result.json.
 """
 import argparse
@@ -16,11 +16,13 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY_DIR = os.path.dirname(HERE)  # kitrun.py lives in py/, this archive script in py/arsiv/
+sys.path.insert(0, PY_DIR)
 sys.path.insert(0, HERE)
 import kitrun  # noqa: E402
 import d2_empty_patch  # noqa: E402
 
-BASELINE = os.path.join(os.path.dirname(HERE), "kit-meta", "native.baseline.json")
+BASELINE = os.path.join(os.path.dirname(PY_DIR), "kit-meta", "native.baseline.json")
 
 
 def py27(staging, code, python):

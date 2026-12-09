@@ -218,6 +218,20 @@ fn committed_vocabulary_is_current() {
 }
 
 #[test]
+fn ops_json_with_more_hand_records_than_manual_entries_does_not_underflow() {
+    // `manual:` in the JSON was `manual.len() - hand.len()`; a caller-supplied hand
+    // list longer than the manual list underflowed (panic in debug).
+    let hand = vec![
+        Record { easy: "x.a".into(), native: "a_op".into(), code: 1, kind: Kind::Method, subject: "x".into(), params: vec![], rule: "M".into(), doc: String::new(), line: None },
+        Record { easy: "x.b".into(), native: "b_op".into(), code: 2, kind: Kind::Method, subject: "x".into(), params: vec![], rule: "M".into(), doc: String::new(), line: None },
+    ];
+    let json: serde_json::Value = serde_json::from_str(&Report::default().ops_json_with(&hand)).unwrap();
+    assert_eq!(json["manual"], 0);
+    assert_eq!(json["hand"], 2);
+    assert_eq!(json["ops"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn signature_params_skips_stale_op_aliases_and_contradictory_setter_comments() {
     use uw_easy::ops::signature_params;
     assert_eq!(

@@ -9,10 +9,10 @@ Run: python -B -E -s py/anlam_prep.py
 """
 import json, os, re, sys, collections
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("UW_REPO_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.join(ROOT, "Module_system 1.171")
 OUT = os.path.join(ROOT, "kit-meta", "anlam", "girdi")
-TASKS = os.path.join(ROOT, "docs", "tasks")
+TASKS = os.path.join(ROOT, "docs", "arsiv", "tasks")  # docs/tasks moved to docs/arsiv/tasks
 FIRST_TASK = 172
 
 MODULE_FILES = sorted(f for f in os.listdir(KIT) if f.startswith("module_") and f.endswith(".py"))
@@ -203,6 +203,7 @@ TYPES = ("troop | party | party_template | faction | item | scene | scene_prop |
 def spec(n, title, budget, steps, inp, outp, steps_text, extra=""):
     text = HEAD.format(n=n, title=title, budget=budget, steps=steps, inp=inp, outp=outp,
                        steps_text=steps_text.strip(), extra=extra) + COMMON_DO_NOT
+    os.makedirs(TASKS, exist_ok=True)
     with open(os.path.join(TASKS, "T-%03d.md" % n), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
 

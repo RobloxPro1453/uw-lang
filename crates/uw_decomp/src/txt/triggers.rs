@@ -105,12 +105,21 @@ impl<'a> Cur<'a> {
     /// One `%f` token and its value (record fields keep the timings).
     fn next_f64(&mut self, ctx: &str) -> Result<f64, String> {
         let tok = self.next_tok(ctx)?;
-        tok.parse::<f64>().map_err(|_| {
+        let v: f64 = tok.parse().map_err(|_| {
             self.err(
                 ctx,
                 format!("expected a number, got {tok:?} at token {}", self.pos - 1),
             )
-        })
+        })?;
+        // `inf`/`NaN` (and overflows like `1e999`) parse as f64 but have no JSON form:
+        // `num_json` would silently turn them into `null` record fields.
+        if !v.is_finite() {
+            return Err(self.err(
+                ctx,
+                format!("expected a finite number, got {tok:?} at token {}", self.pos - 1),
+            ));
+        }
+        Ok(v)
     }
 
     /// One count-prefixed statement block, decoded through `m`.
@@ -541,6 +550,24 @@ mod tests {
         let err = parse_mission_templates(text, &TxtMod::default()).expect_err("must fail");
         assert!(err.contains("mission_templates.txt"), "{err}");
         assert!(err.contains("mst_test_battle"), "{err}");
+    }
+
+    #[test]
+    fn non_finite_timings_are_errors_not_null_fields() {
+        // `inf` parses as f64 but has no JSON form; the record parsers used to
+        // store it as `null` via `num_json` instead of failing.
+        let err = parse_trigger_records(
+            "triggersfile version 1\n1\ninf 0.000000 0.000000 0 0\n",
+            &TxtMod::default(),
+        )
+        .expect_err("infinite check interval must fail");
+        assert!(err.contains("triggers.txt"), "{err}");
+        let err = parse_simple_trigger_records(
+            "simple_triggers_file version 1\n1\nNaN 0\n",
+            &TxtMod::default(),
+        )
+        .expect_err("NaN interval must fail");
+        assert!(err.contains("simple_triggers.txt"), "{err}");
     }
 
     #[test]

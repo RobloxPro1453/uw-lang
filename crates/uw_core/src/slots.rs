@@ -23,6 +23,19 @@ use std::collections::BTreeMap;
 /// The table of `slots.lock` that holds module names instead of slot numbers.
 const MODULES: &str = "modules";
 
+/// A TOML key: bare when it can be, quoted otherwise (a hand-written lock may quote a name that
+/// bare TOML would refuse or read as something else; the text must always read back).
+fn key(k: &str) -> String {
+    if !k.is_empty()
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        k.to_owned()
+    } else {
+        toml::Value::from(k).to_string()
+    }
+}
+
 /// The slot numbers given out so far, per kind and field name.
 #[derive(Debug, Clone, Default)]
 pub struct SlotLock {
@@ -72,6 +85,9 @@ impl SlotLock {
                 let Some(slot) = value.as_integer() else {
                     return Err(format!("slots.lock: `{kind}.{name}` must be a slot number"));
                 };
+                if slot < 0 {
+                    return Err(format!("slots.lock: `{kind}.{name}` has slot {slot}, but slot numbers start at 0"));
+                }
                 if let Some(other) = seen.insert(slot, name.clone()) {
                     return Err(format!("slots.lock: `{kind}.{other}` and `{kind}.{name}` both have slot {slot}"));
                 }
@@ -89,9 +105,9 @@ impl SlotLock {
              # its line so its number is not given to another field.\n",
         );
         for (kind, fields) in &self.kinds {
-            out.push_str(&format!("\n[{kind}]\n"));
+            out.push_str(&format!("\n[{}]\n", key(kind)));
             for (name, slot) in fields {
-                out.push_str(&format!("{name} = {slot}\n"));
+                out.push_str(&format!("{} = {slot}\n", key(name)));
             }
         }
         if !self.modules.is_empty() {

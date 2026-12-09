@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Task specs T-218..T-225: DeepSeek writes the flagship mod's features (examples/company). Run once."""
 import io, os
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# This file lives in py/arsiv/, so the repo root is three levels up (was two: py/, not the root).
+ROOT = os.environ.get("UW_REPO_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COMMON = u"""
 ## Known facts
 
@@ -115,5 +116,6 @@ Design (yours to complete; keep the spirit, change details if the kit forces you
 
 - The build fails in `main.uw` or `features/core/` (not your file).
 """ % (n, name, path, design, COMMON, RULES.replace(u"{p}", p).replace(u"{keys}", keys), path)
-    io.open(os.path.join(ROOT, "docs", "tasks", "T-%d.md" % n), "w", encoding="utf-8", newline="\n").write(body)
+    os.makedirs(os.path.join(ROOT, "docs", "arsiv", "tasks"), exist_ok=True)
+    io.open(os.path.join(ROOT, "docs", "arsiv", "tasks", "T-%d.md" % n), "w", encoding="utf-8", newline="\n").write(body)
 print("ok")

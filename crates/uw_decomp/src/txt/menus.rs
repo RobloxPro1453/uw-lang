@@ -191,6 +191,14 @@ fn dialog_state_name(m: &TxtMod, tok: &Tok, ctx: &str, fallback: &str) -> Result
     let index: i64 = tok.text.parse().map_err(|_| {
         format!("{ctx} line {}: expected a dialog state index, got `{}`", tok.line, tok.text)
     })?;
+    // A negative index is corrupt, not "unlisted": falling back to the token name
+    // would silently accept it (an out-of-range positive index still falls back).
+    if index < 0 {
+        return Err(format!(
+            "{ctx} line {}: negative dialog state index {index}",
+            tok.line
+        ));
+    }
     Ok(m.dialog_state(index).unwrap_or(fallback).to_owned())
 }
 
@@ -774,6 +782,16 @@ mod tests {
         let got = parse_dialog_records(&mini_dialogs(), &m).expect("dialog records parse with states");
         assert_eq!(got[2].1["list"][1], json!("town"), "input index 9 (unlisted) falls back to the token");
         assert_eq!(got[0].1["list"][1], json!("start"), "input index 0 uses the state list");
+    }
+
+    #[test]
+    fn negative_dialog_state_index_is_an_error() {
+        // -1 used to fall back to the dlga_ token name like any unlisted index,
+        // silently accepting a corrupt state index in the record value.
+        let text = "dialogsfile version 2\n1\ndlga_start:close_window 4095 -1 0 Hi 6 0 NO_VOICEOVER\n";
+        let err = parse_dialog_records(text, &TxtMod::default())
+            .expect_err("negative state index must fail");
+        assert!(err.contains("negative dialog state index"), "{err}");
     }
 
     #[test]

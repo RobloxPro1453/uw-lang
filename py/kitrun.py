@@ -10,7 +10,7 @@ the output files with sha256; the kit hash.
 
 Usage:
   python py/kitrun.py --kit "Module_system 1.171" --staging target/uw-staging/d1 [--no-ids]
-                      [--python C:/Python27/python.exe] [--overlay DIR]
+                      [--python <python27.exe>] [--overlay DIR]   (python 2.7; default $UW_PYTHON27)
 
 --no-ids    leave the kit's ID_*.py files out of the staging copy (D1 bootstrap check).
 --overlay   copy every file of DIR over the staging copy after the kit (D2: wrappers + native_*).
@@ -25,7 +25,9 @@ import subprocess
 import sys
 import time
 
-DEFAULT_PY27 = r"C:\Python27\python.exe"
+# The kit needs Python 2.7; UW_PYTHON27 overrides the usual install location.
+DEFAULT_PY27 = os.environ.get("UW_PYTHON27") or (
+    r"C:\Python27\python.exe" if os.path.isfile(r"C:\Python27\python.exe") else "python2.7")
 STEP_RE = re.compile(r"python\.exe\s+(process_\w+\.py)", re.IGNORECASE)
 # Lines the kit prints when something is wrong. Kept broad on purpose: the baseline records them all.
 PROBLEM_RE = re.compile(r"error|warning|exception|traceback|unable|not found|invalid", re.IGNORECASE)

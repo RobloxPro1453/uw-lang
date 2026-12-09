@@ -138,6 +138,15 @@ enum LoopStep {
         items: Vec<i64>,
         cursor: usize,
     },
+    /// `try_for_range_backwards`: yields `next - 1`, `next - 2`, … down to `lo`.
+    /// Lazy like the forward range — materialising `lo..hi` up front would allocate
+    /// the whole span (and hang/OOM on a huge one) before the first turn.
+    BackRange {
+        /// The value yielded on the previous turn.
+        next: i64,
+        /// Stop before going below this bound.
+        lo: i64,
+    },
 }
 
 struct JumpTable {
@@ -210,7 +219,9 @@ impl Vm {
         let mut pc = 0usize;
 
         while pc < ops.len() {
-            self.steps += 1;
+            // `steps` is a public field: saturate instead of overflowing when a caller
+            // presets it near usize::MAX (the limit check below still fires).
+            self.steps = self.steps.saturating_add(1);
             if self.steps > self.step_limit {
                 return Err(SimError::StepLimitExceeded(self.step_limit));
             }
@@ -282,15 +293,15 @@ impl Vm {
                     let lo = self.read_val(&locals, &op.args[1]);
                     let hi = self.read_val(&locals, &op.args[2]);
                     let end = jumps.block_end[&pc];
-                    let items: Vec<i64> =
-                        if lo < hi { (lo..hi).rev().collect() } else { Vec::new() };
-                    if items.is_empty() {
+                    if lo >= hi {
                         pc = end + 1;
                     } else {
-                        self.write_val(&mut locals, &op.args[0], items[0], &op.name)?;
+                        // hi > lo >= i64::MIN, so hi - 1 cannot underflow.
+                        let first = hi - 1;
+                        self.write_val(&mut locals, &op.args[0], first, &op.name)?;
                         blocks.push(BlockFrame::Loop {
                             var_arg: op.args[0].clone(),
-                            step: LoopStep::Fixed { items, cursor: 0 },
+                            step: LoopStep::BackRange { next: first, lo },
                             body_start: pc + 1,
                             end,
                         });
@@ -409,6 +420,10 @@ impl Vm {
                 } else {
                     None
                 }
+            }
+            LoopStep::BackRange { next, lo } => {
+                // next > lo >= i64::MIN here, so next - 1 cannot underflow.
+                (next > lo).then(|| (LoopStep::BackRange { next: next - 1, lo }, next - 1))
             }
         }
     }
@@ -621,6 +636,11 @@ impl Vm {
             // header_operations.py:1189 (convert_from_fixed_point, <dest>)
             "convert_from_fixed_point" => {
                 require_arity(op, 1)?;
+                // The multiplier is a public field; `set_fixed_point_multiplier` guards
+                // zero, a direct assignment may not. Dividing by it must not panic.
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
                 let cur = self.read_val(locals, &op.args[0]);
                 self.write_val(locals, &op.args[0], cur.wrapping_div(self.fixed_point_multiplier), name)?;
                 Ok(None)
@@ -853,6 +873,10 @@ impl Vm {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let v = self.read_val(locals, &op.args[1]);
+                // See convert_from_fixed_point: never divide by a zero multiplier.
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
                 self.positions[p].x_um = fp_to_um(v, self.fixed_point_multiplier);
                 Ok(None)
             }
@@ -860,6 +884,9 @@ impl Vm {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let v = self.read_val(locals, &op.args[1]);
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
                 self.positions[p].y_um = fp_to_um(v, self.fixed_point_multiplier);
                 Ok(None)
             }
@@ -867,6 +894,9 @@ impl Vm {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let v = self.read_val(locals, &op.args[1]);
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
                 self.positions[p].z_um = fp_to_um(v, self.fixed_point_multiplier);
                 Ok(None)
             }
@@ -895,21 +925,21 @@ impl Vm {
                 require_min_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let cm = self.read_val(locals, &op.args[1]);
-                self.positions[p].x_um += cm.wrapping_mul(10_000);
+                self.positions[p].x_um = self.positions[p].x_um.wrapping_add(cm.wrapping_mul(10_000));
                 Ok(None)
             }
             "position_move_y" => {
                 require_min_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let cm = self.read_val(locals, &op.args[1]);
-                self.positions[p].y_um += cm.wrapping_mul(10_000);
+                self.positions[p].y_um = self.positions[p].y_um.wrapping_add(cm.wrapping_mul(10_000));
                 Ok(None)
             }
             "position_move_z" => {
                 require_min_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let cm = self.read_val(locals, &op.args[1]);
-                self.positions[p].z_um += cm.wrapping_mul(10_000);
+                self.positions[p].z_um = self.positions[p].z_um.wrapping_add(cm.wrapping_mul(10_000));
                 Ok(None)
             }
             "position_get_rotation_around_z" => {
@@ -923,16 +953,18 @@ impl Vm {
                 require_min_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let deg = self.read_val(locals, &op.args[1]);
-                self.positions[p].rot_z_deg = (self.positions[p].rot_z_deg + deg).rem_euclid(360);
+                self.positions[p].rot_z_deg =
+                    self.positions[p].rot_z_deg.wrapping_add(deg).rem_euclid(360);
                 Ok(None)
             }
             "get_distance_between_positions" => {
                 require_arity(op, 3)?;
                 let p1 = self.read_pos_reg(locals, &op.args[1], name)?;
                 let p2 = self.read_pos_reg(locals, &op.args[2], name)?;
-                let dx = (self.positions[p1].x_um - self.positions[p2].x_um) as f64 / 10_000.0;
-                let dy = (self.positions[p1].y_um - self.positions[p2].y_um) as f64 / 10_000.0;
-                let dz = (self.positions[p1].z_um - self.positions[p2].z_um) as f64 / 10_000.0;
+                // Subtract in i128: opposite-sign extremes overflow i64 (and panicked in debug).
+                let dx = (self.positions[p1].x_um as i128 - self.positions[p2].x_um as i128) as f64 / 10_000.0;
+                let dy = (self.positions[p1].y_um as i128 - self.positions[p2].y_um as i128) as f64 / 10_000.0;
+                let dz = (self.positions[p1].z_um as i128 - self.positions[p2].z_um as i128) as f64 / 10_000.0;
                 let cm = (dx * dx + dy * dy + dz * dz).sqrt().round() as i64;
                 self.write_val(locals, &op.args[0], cm, name)?;
                 Ok(None)

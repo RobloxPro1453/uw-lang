@@ -408,8 +408,14 @@ fn cmd_graph(args: &[String]) -> ExitCode {
                 Some(p) => json = Some(PathBuf::from(p)),
                 None => return fail("--json needs a file name (for example flow.json)"),
             },
-            "--atlas" => atlas = it.next().map(PathBuf::from),
-            "--tr" => tr_dir = it.next().map(PathBuf::from),
+            "--atlas" => match it.next() {
+                Some(p) => atlas = Some(PathBuf::from(p)),
+                None => return fail("--atlas needs a path"),
+            },
+            "--tr" => match it.next() {
+                Some(p) => tr_dir = Some(PathBuf::from(p)),
+                None => return fail("--tr needs a path"),
+            },
             _ => words.push(arg.clone()),
         }
     }

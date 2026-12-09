@@ -12,7 +12,7 @@
 Nothing is typed in from memory: the shared trigger, its templates and the duplicated item are
 found by a probe run in a staging copy of the kit (Python 2.7, -B -E -s).
 
-Usage: python py/d2_runtime.py --kit "Module_system 1.171" --work target/uw-staging
+Usage: python py/arsiv/d2_runtime.py --kit "Module_system 1.171" --work target/uw-staging
 Exit 0 only when every expectation holds; details in <work>/d2-runtime-result.json.
 """
 import argparse
@@ -23,6 +23,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY_DIR = os.path.dirname(HERE)  # kitrun.py and uw_runtime.py live in py/, not py/arsiv/
+sys.path.insert(0, PY_DIR)
 sys.path.insert(0, HERE)
 import kitrun  # noqa: E402
 import d2_empty_patch  # noqa: E402
@@ -141,7 +143,7 @@ def main(argv=None):
     # Probe in an empty-patch staging copy with uw_runtime present.
     overlay = os.path.join(work, "d2rt-overlay")
     d2_empty_patch.build_overlay(kit, overlay)
-    shutil.copy2(os.path.join(HERE, "uw_runtime.py"), os.path.join(overlay, "uw_runtime.py"))
+    shutil.copy2(os.path.join(PY_DIR, "uw_runtime.py"), os.path.join(overlay, "uw_runtime.py"))
     probe_dir = os.path.join(work, "d2rt-probe")
     kitrun.stage(kit, probe_dir, False, overlay)
     p = py27(probe_dir, PROBE, a.python)

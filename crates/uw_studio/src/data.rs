@@ -263,8 +263,9 @@ pub fn flow_from_rawops(doc: &crate::engine::RawopsDoc) -> Flow {
     // Pass 2: enter blocks and option blocks fill the nodes; jumps become edges (stubs for
     // targets no menu node matches).
     let mut raw_edges: Vec<Edge> = Vec::new();
-    let mut current_opt: HashMap<(usize, String), usize> = HashMap::new();
-    let mut answered: HashSet<(usize, usize)> = HashSet::new();
+    let mut opt_slots: HashMap<(usize, String), Vec<usize>> = HashMap::new();
+    let mut condition_seen: HashSet<(usize, usize)> = HashSet::new();
+    let mut consequence_seen: HashSet<(usize, usize)> = HashSet::new();
     for block in blocks {
         let Some(menu_id) = menu_id_of(block) else { continue };
         let Some(&src) = node_by_id.get(&menu_id) else { continue };
@@ -290,15 +291,26 @@ pub fn flow_from_rawops(doc: &crate::engine::RawopsDoc) -> Flow {
                 }
             }
             MenuLabel::OptionCondition(token) => {
-                let pos = option_slot(&mut nodes, &mut current_opt, &answered, src, &token);
+                let pos = option_slot(
+                    &mut nodes,
+                    &mut opt_slots,
+                    &mut condition_seen,
+                    src,
+                    &token,
+                );
                 nodes[src].options[pos]
                     .condition
                     .extend(block.ops.iter().map(stmt_of));
             }
             MenuLabel::OptionConsequence(token) => {
-                let pos = option_slot(&mut nodes, &mut current_opt, &answered, src, &token);
+                let pos = option_slot(
+                    &mut nodes,
+                    &mut opt_slots,
+                    &mut consequence_seen,
+                    src,
+                    &token,
+                );
                 nodes[src].options[pos].does.extend(block.ops.iter().map(stmt_of));
-                answered.insert((src, pos));
                 for op in &block.ops {
                     if let Some((op_name, target)) = jump_target(op) {
                         let (_, canonical) =
@@ -418,18 +430,26 @@ fn bare_menu_name(id: &str) -> String {
     id.to_string()
 }
 
-/// The position of the option a condition/consequence block belongs to. A repeated token
-/// after its consequence was already seen is the next option with that id, not the same one.
+/// The position of the option a condition/consequence block belongs to.
+///
+/// `seen` holds the slots that already received a block of this kind (condition
+/// or consequence). The block joins the first slot for `token` that has no block
+/// of its kind yet, else a new slot: a repeated token after its consequence was
+/// answered is the next option with that id, and a condition arriving after its
+/// consequence (out-of-order dump) still lands on the same option instead of
+/// spawning an orphan with no consequence. The slot is marked seen for this
+/// kind before returning.
 fn option_slot(
     nodes: &mut Vec<Node>,
-    current: &mut HashMap<(usize, String), usize>,
-    answered: &HashSet<(usize, usize)>,
+    slots: &mut HashMap<(usize, String), Vec<usize>>,
+    seen: &mut HashSet<(usize, usize)>,
     src: usize,
     token: &str,
 ) -> usize {
     let key = (src, token.to_string());
-    if let Some(&pos) = current.get(&key) {
-        if !answered.contains(&(src, pos)) {
+    if let Some(list) = slots.get(&key) {
+        if let Some(&pos) = list.iter().find(|&&pos| !seen.contains(&(src, pos))) {
+            seen.insert((src, pos));
             return pos;
         }
     }
@@ -443,7 +463,8 @@ fn option_slot(
         condition: Vec::new(),
         does: Vec::new(),
     });
-    current.insert(key, pos);
+    slots.entry(key).or_default().push(pos);
+    seen.insert((src, pos));
     pos
 }
 
@@ -745,6 +766,58 @@ mod tests {
         assert_eq!(f.edges[0].2.via_option.as_deref(), Some("go"));
         assert!(f.children[0].is_empty(), "self-loops are not children");
         assert_eq!(f.roots.len(), 1);
+    }
+
+    #[test]
+    fn flow_from_rawops_duplicate_tokens_and_out_of_order_blocks() {
+        use crate::engine::Arg;
+        // Same option token twice (cond+cons, cond+cons) -> two options; and a
+        // consequence whose condition arrives after it -> one option, not an orphan.
+        let doc = doc_with_menu_blocks(vec![
+            raw_block(
+                "menu_camp",
+                "menus/camp/go/condition",
+                vec![raw_op("eq", vec![Arg::Int(1)])],
+            ),
+            raw_block(
+                "menu_camp",
+                "menus/camp/go/consequence",
+                vec![raw_op("assign", vec![Arg::Int(2)])],
+            ),
+            raw_block(
+                "menu_camp",
+                "menus/camp/go/condition",
+                vec![raw_op("eq", vec![Arg::Int(3)])],
+            ),
+            raw_block(
+                "menu_camp",
+                "menus/camp/go/consequence",
+                vec![raw_op("assign", vec![Arg::Int(4)])],
+            ),
+            raw_block(
+                "menu_camp",
+                "menus/camp/back/consequence",
+                vec![raw_op("assign", vec![Arg::Int(5)])],
+            ),
+            raw_block(
+                "menu_camp",
+                "menus/camp/back/condition",
+                vec![raw_op("eq", vec![Arg::Int(6)])],
+            ),
+        ]);
+        let f = flow_from_rawops(&doc);
+        let opts = &f.nodes[0].options;
+        assert_eq!(opts.len(), 3, "two `go` options plus one `back`");
+        assert_eq!((opts[0].id.as_str(), opts[0].condition[0].args[0].as_str()), ("go", "1"));
+        assert_eq!(opts[0].does[0].args[0], "2");
+        assert_eq!((opts[1].id.as_str(), opts[1].condition[0].args[0].as_str()), ("go", "3"));
+        assert_eq!(opts[1].does[0].args[0], "4");
+        assert_eq!(opts[1].index, 1);
+        let back = &opts[2];
+        assert_eq!(back.id, "back", "late condition joins the existing option");
+        assert!(back.conditional && !back.condition.is_empty() && !back.does.is_empty());
+        assert_eq!(back.does[0].args[0], "5");
+        assert_eq!(back.condition[0].args[0], "6");
     }
 
     #[test]

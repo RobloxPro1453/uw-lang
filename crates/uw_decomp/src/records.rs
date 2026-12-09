@@ -857,13 +857,20 @@ struct Parser<'t, 'c> {
     line: usize,
     /// 1-based column of the next character to read.
     col: usize,
+    /// Open `[`/`(`/`{` nesting of [`Parser::value`]; capped so a hostile record
+    /// text (`[[[[…`) errors instead of overflowing the stack (an abort, not a panic).
+    depth: usize,
     /// Reads an `ops { … }` body back; `None` in the plain [`parse`], which has no blocks.
     compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>,
 }
 
+/// Deepest list/tuple/struct nesting a record value may carry. Real records nest
+/// a handful of levels; this is generous headroom, not a format limit anyone hits.
+const MAX_VALUE_DEPTH: usize = 256;
+
 impl<'t, 'c> Parser<'t, 'c> {
     fn new(text: &'t str, compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>) -> Self {
-        Parser { chars: text.chars(), peeked: None, line: 1, col: 1, compile }
+        Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile }
     }
 
     fn peek(&mut self) -> Option<char> {
@@ -942,6 +949,24 @@ impl<'t, 'c> Parser<'t, 'c> {
     }
 
     fn value(&mut self) -> Result<Value, String> {
+        let opens = matches!(self.peek(), Some('[' | '(' | '{'));
+        if opens {
+            self.depth += 1;
+            if self.depth > MAX_VALUE_DEPTH {
+                return Err(format!(
+                    "line {}: value nested too deeply (over {MAX_VALUE_DEPTH} levels)",
+                    self.line
+                ));
+            }
+        }
+        let result = self.value_inner();
+        if opens {
+            self.depth -= 1;
+        }
+        result
+    }
+
+    fn value_inner(&mut self) -> Result<Value, String> {
         let line = self.line;
         match self.peek() {
             None => Err(format!("line {line}: expected a value")),
@@ -1801,6 +1826,15 @@ source = "module_factions.py:7"
                 "}\n",
             )
         );
+    }
+
+    #[test]
+    fn deeply_nested_value_is_an_error_not_a_stack_overflow() {
+        // Regression: `value`/`items` recursed per `[`, so a hostile record text
+        // aborted the process (stack overflow) instead of returning an error.
+        let deep = format!("faction x {{\n  signed {}\n}}\n", "[".repeat(1000));
+        let err = parse(&schema(), &deep).expect_err("deep nesting must fail cleanly");
+        assert!(err.contains("nested too deeply"), "{err}");
     }
 
     #[test]

@@ -317,8 +317,16 @@ impl Atlas {
     /// entry names and the FIRST match wins (`header_common.find_object`). Note the contrast with
     /// [`Atlas::entry_by_id`], where a repeated name keeps only the last occurrence's id.
     pub fn resolve_ref(&self, text: &str) -> Option<(&str, &Entry)> {
-        if let Some(reference) = self.name_to_ref.get(text) {
-            return self.resolve_ref(reference);
+        // Follow the game-name chain iteratively: a hand-written or generated pair list
+        // can contain a cycle (`a_b -> a_b`), which used to recurse until the stack died.
+        let mut seen: Vec<&str> = Vec::new();
+        let mut text = text;
+        while let Some(reference) = self.name_to_ref.get(text).map(String::as_str) {
+            if seen.contains(&text) {
+                return None;
+            }
+            seen.push(text);
+            text = reference;
         }
         let (tag, rest) = text.split_once('_')?;
         if tag.is_empty() {

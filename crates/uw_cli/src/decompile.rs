@@ -419,12 +419,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
             out.display()
         ));
     }
-    if let Err(e) = std::fs::create_dir_all(&out) {
-        return crate::fail(&format!("{}: {e}", out.display()));
-    }
-
     // Decompile printing needs the kit's operation names, so a missing atlas is fatal here
-    // (the same lookup `roundtrip::cmd` uses).
+    // (the same lookup `roundtrip::cmd` uses). The output folder is only created (and a
+    // previous run's output only retired) after every input has been validated, so a failed
+    // run leaves neither a stray empty folder nor a destroyed previous output behind.
     let atlas_path = match crate::atlas_path(opts.atlas.clone()) {
         Ok(path) => path,
         Err(message) => {
@@ -437,14 +435,17 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Ok(atlas) => atlas,
         Err(e) => return crate::fail(&format!("{}: {e}", atlas_path.display())),
     };
-
-    let mut errors: Vec<String> = Vec::new();
-    let mut written: Vec<String> = Vec::new();
-    retire_previous(&out, &mut errors);
     let mut m = match TxtMod::load(&folder) {
         Ok(m) => m,
         Err(e) => return crate::fail(&e),
     };
+
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        return crate::fail(&format!("{}: {e}", out.display()));
+    }
+    let mut errors: Vec<String> = Vec::new();
+    let mut written: Vec<String> = Vec::new();
+    retire_previous(&out, &mut errors);
 
     // Read each present `.txt` file once; the texts serve both the id scans and the parsers.
     let mut texts: BTreeMap<&str, String> = BTreeMap::new();

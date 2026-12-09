@@ -9,12 +9,14 @@
 > gövdelerindeki skaler alanlar (X3c devamı), ses/müzik etiket adlarının kısmi geri kazanımı,
 > X5 bayt eşitliği kapısı (decompile çıktısından proje kurup `.txt` karşılaştırma).
 >
-> **UW Studio (2026-12-09):** `crates/uw_studio` (`uw-studio`, egui) içinde decompile tarayıcı
-> kabuğu hazır: `--folder <mod>` kipi `<mod>/uw/` çıktısını okur (`rawops.json`, biçimi
-> `uw-rawops/1` + `<table>.uw` / `records/*.uw` metinleri). Katmanlar GUI'ye hazır ayrılmış:
-> `engine.rs` saf model+xref (pencere/disk yok), `storage.rs` disk okuma,
-> `ui_decompile.rs` + `view/` egui sunumu; blok kimliği istikrarlı `label` dizesidir, metin
-> konumu değildir — dil değişimi yalnız yükleyici/yazıcıyı etkiler, model aynen kalır.
+> **UW Studio (2026-12-10, Tauri):** penceresiz çekirdek `crates/uw_studio` (lib, binary yok);
+> masaüstü uygulama `studio/` altında Tauri v2 + React. Decompile tarayıcısı `<mod>/uw/`
+> çıktısını okur (`rawops.json`, biçimi `uw-rawops/1` + `<table>.uw` / `records/*.uw`
+> metinleri): `engine.rs` saf model+xref (pencere/disk yok), `storage.rs` disk okuma,
+> sunum `studio/src/panels/Decompile.tsx` (Tauri kabuğu `studio/src-tauri/`). Blok kimliği
+> istikrarlı `label` dizesidir, metin konumu değildir — dil değişimi yalnız
+> yükleyici/yazıcıyı etkiler, model aynen kalır. Eski egui kabuğu arşivde:
+> `docs/arsiv/uw_studio_egui_kabugu/`.
 >
 > Durum: canlı plan (2026-12-09, sahibi istedi). Biçim `docs/ROADMAP.md` ile aynıdır (amaç, giriş
 > koşulu, adımlar, sınav, kayıt uyumu, riskler, bitti ölçüsü, bilerek yapılmayan, iş tahmini);

@@ -6,14 +6,12 @@
 //! - `storage` — disk: loads a decompile folder (`<mod>/uw/`) into the model.
 //! - `data` — the `uw-flow/1` document model plus `flow_from_rawops`
 //!   (decompile blocks -> flow graph projection).
-//! - `layout` / `text` — flow-graph layout (sugiyama-ish) and text helpers
-//!   used by `data`.
+//!   (The egui-era `layout`/`text` helpers were removed 2026-12-10: unused
+//!   since the Tauri move, after the 12-lane audit confirmed zero callers.)
 //!
 //! The former egui shell was archived to `docs/arsiv/uw_studio_egui_kabugu/`
 //! when the app moved to Tauri (2026-12-09).
 
 pub mod data;
 pub mod engine;
-pub mod layout;
 pub mod storage;
-pub mod text;

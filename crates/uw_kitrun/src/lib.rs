@@ -27,6 +27,24 @@ use sha2::{Digest, Sha256};
 /// Python 2.7 used by the kit on the build machine.
 pub const DEFAULT_PYTHON27: &str = r"C:\Python27\python.exe";
 
+/// Environment variable that overrides [`DEFAULT_PYTHON27`] (another machine's Python 2.7).
+pub const PYTHON27_ENV: &str = "UW_PYTHON27";
+
+/// The Python 2.7 to run the kit with: `$UW_PYTHON27` when set and non-blank, else
+/// [`DEFAULT_PYTHON27`]. Read at call time, so tests and front-ends can point it elsewhere.
+pub fn python27() -> PathBuf {
+    python27_from(std::env::var_os(PYTHON27_ENV))
+}
+
+/// [`python27`] over an explicit environment value (keeps the tests from mutating the
+/// process environment, which other tests share).
+pub fn python27_from(value: Option<std::ffi::OsString>) -> PathBuf {
+    match value.map(|v| v.to_string_lossy().trim().to_owned()) {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => PathBuf::from(DEFAULT_PYTHON27),
+    }
+}
+
 /// File written into every staging folder; only folders carrying it are ever deleted.
 pub const STAGING_MARKER: &str = ".uw-staging";
 
@@ -546,6 +564,17 @@ mod tests {
         // Brand-new names from the kit seed are appended at the end; an empty kept list preserves kit seed order.
         assert_eq!(merge_variables("a\nb\nd\n", "a\nb\nuw_z\n"), "a\nb\nuw_z\nd\n");
         assert_eq!(merge_variables("a\nb\n", ""), "a\nb\n");
+    }
+
+    #[test]
+    fn python27_env_override_wins_and_blank_falls_back_to_the_default() {
+        assert_eq!(python27_from(None), PathBuf::from(DEFAULT_PYTHON27));
+        assert_eq!(python27_from(Some("".into())), PathBuf::from(DEFAULT_PYTHON27));
+        assert_eq!(python27_from(Some("   ".into())), PathBuf::from(DEFAULT_PYTHON27));
+        assert_eq!(
+            python27_from(Some(r"  D:\py27\python.exe  ".into())),
+            PathBuf::from(r"D:\py27\python.exe")
+        );
     }
 
     #[test]

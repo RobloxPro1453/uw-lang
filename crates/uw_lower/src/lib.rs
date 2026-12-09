@@ -170,8 +170,10 @@ impl Lower {
     fn expr_into(&mut self, dest: Value, e: &Expr, origin: &str) {
         match e {
             Expr::Value(value) => self.op("assign", vec![dest, value.clone()], origin),
-            Expr::Neg(inner) => match int_literal(inner) {
-                Some(n) => self.op("assign", vec![dest, Value::Int(-n)], origin),
+            // `-n` only folds when the negation itself fits an i64; `-(-9223372036854775808)`
+            // falls through to the `0 - value` form below instead of overflowing.
+            Expr::Neg(inner) => match int_literal(inner).and_then(|n| n.checked_neg()) {
+                Some(m) => self.op("assign", vec![dest, Value::Int(m)], origin),
                 None => {
                     let value = self.value(inner, origin);
                     self.op("store_sub", vec![dest, Value::Int(0), value], origin);
@@ -321,7 +323,7 @@ impl Lower {
 fn leaf(e: &Expr) -> Option<Value> {
     match e {
         Expr::Value(value) => Some(value.clone()),
-        Expr::Neg(inner) => int_literal(inner).map(|n| Value::Int(-n)),
+        Expr::Neg(inner) => int_literal(inner).and_then(|n| n.checked_neg()).map(Value::Int),
         Expr::Bin { .. } => None,
     }
 }
@@ -329,7 +331,9 @@ fn leaf(e: &Expr) -> Option<Value> {
 fn int_literal(e: &Expr) -> Option<i64> {
     match e {
         Expr::Value(Value::Int(n)) => Some(*n),
-        Expr::Neg(inner) => int_literal(inner).map(|n| -n),
+        // `-(-9223372036854775808)` has no i64: report "not a literal" so the caller
+        // lowers it as `0 - value` instead of overflowing the negation.
+        Expr::Neg(inner) => int_literal(inner).and_then(|n| n.checked_neg()),
         Expr::Value(_) | Expr::Bin { .. } => None,
     }
 }
@@ -816,6 +820,39 @@ mod tests {
                 native("else_try", vec![]),
                 native("change_screen_notes", vec![]),
                 native("try_end", vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn negating_the_smallest_int_lowers_as_zero_minus_without_panicking() {
+        // `-n` on i64::MIN has no i64 result: folding it used to overflow (panic in
+        // debug). It must become the `0 - value` form, in assign and in comparisons.
+        let stmt = assign(global(":x"), AssignOp::Set, Expr::Neg(Box::new(int(i64::MIN))));
+        assert_eq!(
+            lower(&[stmt]),
+            vec![native("store_sub", vec![global(":x"), Value::Int(0), Value::Int(i64::MIN)])]
+        );
+
+        let cond = compare(CmpOp::Eq, Expr::Neg(Box::new(int(i64::MIN))), int(1));
+        assert_eq!(
+            cond_ops(cond),
+            vec![
+                native("store_sub", vec![global(":_uw0"), Value::Int(0), Value::Int(i64::MIN)]),
+                native("eq", vec![global(":_uw0"), Value::Int(1)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_double_negation_of_the_smallest_int_does_not_overflow_either() {
+        let e = Expr::Neg(Box::new(Expr::Neg(Box::new(int(i64::MIN)))));
+        let stmt = assign(global(":x"), AssignOp::Set, e);
+        assert_eq!(
+            lower(&[stmt]),
+            vec![
+                native("store_sub", vec![global(":_uw0"), Value::Int(0), Value::Int(i64::MIN)]),
+                native("store_sub", vec![global(":x"), Value::Int(0), global(":_uw0")]),
             ]
         );
     }

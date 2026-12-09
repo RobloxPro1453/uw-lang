@@ -54,6 +54,9 @@ pub fn read_block(toks: &[i64], pos: &mut usize, m: &TxtMod) -> Result<Vec<RawOp
             .get(*pos)
             .ok_or("unexpected end of operation block (code)")?;
         *pos += 1;
+        if code < 0 {
+            return Err(format!("negative operation code {code}"));
+        }
         let argc = *toks
             .get(*pos)
             .ok_or("unexpected end of operation block (argc)")?;
@@ -177,5 +180,8 @@ mod tests {
         let m = fixture();
         assert!(read_block(&[-1], &mut 0, &m).is_err());
         assert!(read_block(&[1, 2133, -1], &mut 0, &m).is_err());
+        // A negative opcode is corrupt too: `code as u64` would wrap it to a huge
+        // operation number instead of failing (presentations.rs already rejects it).
+        assert!(read_block(&[1, -1, 0], &mut 0, &m).is_err());
     }
 }

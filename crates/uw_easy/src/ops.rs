@@ -226,7 +226,9 @@ impl Report {
                         the naming rules are in crates/uw_easy/src/ops.rs (rule M = named by hand in manual.toml)",
             auto: self.records.len(),
             hand: hand.len(),
-            manual: self.manual.len() - hand.len(),
+            // `hand` is caller-supplied; saturate instead of underflowing when it names
+            // more operations than the manual list holds.
+            manual: self.manual.len().saturating_sub(hand.len()),
             clashes: self.clashes.len(),
             ops: &ops,
             clash_groups: &self.clashes,

@@ -81,8 +81,9 @@ impl Viewer {
         let (subject, name) = pattern.rsplit_once('.')?;
         let target = match object {
             Some(object) => {
-                // The object must be a thing of the word's own kind (`troop.player` for `troop.*`).
-                if object.split('.').next() != Some(subject) {
+                // The object must be a thing of the word's own kind (`troop.player` for `troop.*`); a bare
+                // local (`:t` → `t`) carries no kind to check, as in `condition` below.
+                if object.split('.').next() != Some(subject) && object.contains('.') {
                     return None;
                 }
                 format!("{object}.{name}")

@@ -1012,7 +1012,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 - [ ] **L3** Tanıma git + "kit işleminin UW adı ne?" (`uw explain <ad>` kitin anlam ve tuzak notlarını gösterir: `crates/uw_cli/src/anlam.rs`, 2026-12-06; çekirdeğe bağla; kalan: **L3k** tuzak notu `build.rs`/`build_project.rs`/`log.rs` hata yollarına yayılır, `uw_diag` ile ortaklaşır). Test: `uw_cli` altın.
 - [ ] **L4** `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
 - [ ] **L5** `uw why` (L-K2) + `uw tried/tries` (L-K3). Test: `crates/uw_cli/tests/why.rs`, `tests/tries.rs` (CHECKUP kopyasında; asıl dosyaya yazma testi `tempdir`).
-- [ ] **L6** `uw report` + `docs/LLM.md` üretici (`uw llm`). Test: `report_no_personal_paths.rs` (çıktıda `C:\Users` yok).
+- [ ] **L6** `uw report` + `docs/LLM.md` üretici (`uw llm`). Test: `report_no_personal_paths.rs` (çıktıda kişisel ev yolu — örn. kullanıcı profili altında mutlak yol — yok).
 - [ ] **L7** `uw graph` yeni dile bağlanır (eski L6): modun + Native'in menü/diyalog/betik grafiği; `ulaşılamayan aşama` bulucu (hikâye grafiği) buraya. Test: `uw graph --json` altın (`flow_json.rs`).
 - [ ] **L8** Oyun içi hata ayıklama menüsü (eski L3): **yalnız modcu kodudur** (`std/debug.uw`: `F12` ile global listesi, olay sayacı); derleyiciye kelime girmez. Tuş çakışması kontrolü.
 - [ ] **L9** **LLM ölçümü:** `docs/LLM.md` ile üç model (Claude, ChatGPT, Antigravity/Gemini) aynı üç görevde (A-1 Alex benzeri, A-3 değirmen, D-1 veda) derlenen kod üretir mi; sonuç `uw tried`.

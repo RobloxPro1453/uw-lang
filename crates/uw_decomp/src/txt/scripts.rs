@@ -100,7 +100,8 @@ pub fn parse_scripts(text: &str, m: &TxtMod) -> Result<ParsedOps, String> {
         let name = toks[0];
         let timing = toks[1];
         if timing != "-1"
-            && !(timing.parse::<f64>().is_ok() && timing.chars().any(|c| c.is_ascii_digit()))
+            && !(timing.parse::<f64>().is_ok_and(|t| t.is_finite())
+                && timing.chars().any(|c| c.is_ascii_digit()))
         {
             return Err(format!(
                 "scripts.txt line {}: script '{name}' has malformed timing '{timing}' (expected -1 or a float)",
@@ -344,6 +345,15 @@ mod tests {
     fn bad_timing_errors_with_script_name() {
         let text = "scriptsfile version 1\n1\nweird soon\n 0\n";
         let err = parse_scripts(text, &TxtMod::default()).expect_err("bad timing must fail");
+        assert!(err.contains("weird"), "error names the script: {err}");
+    }
+
+    #[test]
+    fn non_finite_timing_errors_with_script_name() {
+        // `1e999` parses as f64 infinity and has a digit, so it used to pass as a
+        // timed script and become a `null` timing in the record value.
+        let text = "scriptsfile version 1\n1\nweird 1e999\n 0\n";
+        let err = parse_scripts(text, &TxtMod::default()).expect_err("non-finite timing must fail");
         assert!(err.contains("weird"), "error names the script: {err}");
     }
 

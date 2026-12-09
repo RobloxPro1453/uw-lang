@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-09 · kayıt: 10 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-10 · kayıt: 14 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -10,11 +10,12 @@ Tarih: 2026-12-09 · kayıt: 10 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | tek-akis | 6 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| alt-ajan-serit | 1 | 0.72 | 30 | 21.7 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | alt-ajan-denetim | 1 | 0.27 | 11 | 3.0 |
+| alt-ajan-serit | 4 | 0.25 | 135 | 33.7 |
+| 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 
 ## Turlar
 
@@ -30,6 +31,10 @@ Tarih: 2026-12-09 · kayıt: 10 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 8 | 2026-12-07T17:29 | buyuk-paket, tek-akis | 14.0 | 34.8 | 2.49 | kucuk kalanlar tek pakette; alt ajansiz; CodeRabbit 1 major 3 minor duzeldi |
 | 9 | 2026-12-07T19:00 | tek-akis | 8.0 | 0.1 | 0.01 (tahmini) | README yeniden tasarim + surum 0.2.0 yayini; pencere yenilenmesini gecti, yaklasik |
 | 8 | 2026-12-09T22:25 | tek-akis | 7.0 | 4.0 | 0.57 (tahmini) | txt decompile-recompile arastirmasi: tag56 decode probu + native export build probu (33/34 txt bayt-ayni) |
+| 9 | 2026-12-09T22:58 | alt-ajan-serit | 30.0 | 6.0 | 0.20 (tahmini) | uw decompile X1-X4: 10 alt ajan paralel, Native+LND canli test; kit_identity onceden kirmizi |
+| 10 | 2026-12-09T23:39 | alt-ajan-serit | 35.0 | 6.0 | 0.17 (tahmini) | UW Studio decompile browser: 10 alt ajan, LND screenshot+self-test dogrulandi; tek exe 8.6MB |
+| 11 | 2026-12-10T00:18 | alt-ajan-serit | 40.0 | 0.0 | 0.00 (tahmini) | Tauri Studio gecisi: 8 arastirma + 5 kod ajani, exe ekran goruntusu dogrulandi; decompile X5 ajani ayrica suruyor |
+| 12 | 2026-12-10T00:41 | 3 alt ajan paralel envanter + ana ajan tasarim | 0.0 | 0.4 | 0.00 (tahmini) | tum repo + Studio evi tasarimi; calisan koda dokunulmadi; docs_map kirmizi baska oturum dosyasi yuzunden |
 
 ## Sonuç ve sıradaki deneme
 

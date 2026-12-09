@@ -515,7 +515,7 @@ fn parse_sources_collect(entries: &[(PathBuf, bool)]) -> Result<Vec<uw_check::So
     let mut problems = Vec::new();
     for (path, from_lib) in entries {
         let text = fs::read_to_string(path).map_err(|e| CheckFailure::Message(format!("{}: {e}", path.display())))?;
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let file = SourceFile::new(name, text);
         match uw_syntax::parse(&file.text) {
             Ok(tree) => {

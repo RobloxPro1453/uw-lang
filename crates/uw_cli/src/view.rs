@@ -251,7 +251,10 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--atlas" => atlas_arg = it.next().map(std::path::PathBuf::from),
+            "--atlas" => match it.next() {
+                Some(p) => atlas_arg = Some(std::path::PathBuf::from(p)),
+                None => return Err("--atlas needs a path".to_owned()),
+            },
             "--top" => top = it.next().and_then(|n| n.parse().ok()).ok_or("--top needs a number")?,
             other if other.starts_with('-') => return Err(format!("uw view: unknown argument '{other}'")),
             other => {

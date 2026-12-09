@@ -138,7 +138,9 @@ pub const E0001_UNKNOWN_NAME: &str = "E0001";
 /// Closest candidate to `name` by Damerau-Levenshtein distance, if it is close enough
 /// (`distance <= max(1, name.len() / 3)`). Ties keep the earlier candidate. Pure function.
 pub fn suggest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<String> {
-    let limit = std::cmp::max(1, name.len() / 3);
+    // Count characters, not bytes: edit distance is over chars (see `edit_distance`),
+    // and a name like `çğüx` is 4 chars but 7 bytes.
+    let limit = std::cmp::max(1, name.chars().count() / 3);
     let mut best: Option<(usize, &'a str)> = None;
     for candidate in candidates {
         let distance = edit_distance(name, candidate);
@@ -294,5 +296,13 @@ error[E0001]: unknown name 'prasn'
     #[test]
     fn suggest_counts_a_transposition_as_one_edit() {
         assert_eq!(suggest("paris", ["apris"]), Some("apris".into()));
+    }
+
+    #[test]
+    fn suggest_threshold_counts_characters_not_bytes() {
+        // `çğüx` is 4 chars but 7 bytes: the limit is max(1, 4/3) = 1, so a candidate
+        // at distance 2 (`çğab`) is rejected — the byte count wrongly accepted it.
+        assert_eq!(suggest("çğüx", ["çğab"]), None);
+        assert_eq!(suggest("çğüx", ["çğüy"]), Some("çğüy".into()));
     }
 }

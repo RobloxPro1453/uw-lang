@@ -17,7 +17,7 @@ game_start ran and whether the party starts next to Praven. Every name used here
 with `uw explain` in the kit (header_operations.py / module_*.py), none typed from memory.
 
 Usage:
-  python py/d4_sonda.py --kit "Module_system 1.171" --work target/uw-staging \
+  python py/arsiv/d4_sonda.py --kit "Module_system 1.171" --work target/uw-staging \
       [--modules "C:/Program Files (x86)/Steam/steamapps/common/MountBlade Warband/Modules"]
 
 Without --modules it only builds (target/uw-staging/d4-<v>/out). With --modules it copies
@@ -30,6 +30,8 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PY_DIR = os.path.dirname(HERE)  # kitrun.py and uw_runtime.py live in py/, not py/arsiv/
+sys.path.insert(0, PY_DIR)
 sys.path.insert(0, HERE)
 import kitrun  # noqa: E402
 import d2_empty_patch  # noqa: E402
@@ -63,7 +65,7 @@ MENUS = {
 def build(kit, work, v, python):
     overlay = os.path.join(work, "d4-%s-overlay" % v)
     d2_empty_patch.build_overlay(kit, overlay)
-    shutil.copy2(os.path.join(HERE, "uw_runtime.py"), os.path.join(overlay, "uw_runtime.py"))
+    shutil.copy2(os.path.join(PY_DIR, "uw_runtime.py"), os.path.join(overlay, "uw_runtime.py"))
     with open(os.path.join(overlay, "module_scripts.py"), "w", encoding="ascii") as fh:
         fh.write(SCRIPTS % {"v": v, "mod": "scripts"})
     with open(os.path.join(overlay, "module_game_menus.py"), "w", encoding="ascii") as fh:
@@ -86,7 +88,7 @@ def install(out_dir, modules, v):
         shutil.rmtree(dest)
     shutil.copytree(native, dest)
     with open(os.path.join(dest, MARKER), "w") as fh:
-        fh.write("made by universal_warband py/d4_sonda.py; safe to delete\n")
+        fh.write("made by universal_warband py/arsiv/d4_sonda.py; safe to delete\n")
     n = 0
     for root, _dirs, files in os.walk(out_dir):
         for f in files:

@@ -1112,15 +1112,15 @@ impl<'a> Ctx<'a> {
         let slot = match self.lock.get(kind, name) {
             Some(locked) => locked,
             None => {
-                let above_kit = self.highest_slot(kind) + 1;
-                let above_lock = self.lock.highest(kind).map_or(above_kit, |h| h + 1);
+                let above_kit = self.highest_slot(kind).saturating_add(1);
+                let above_lock = self.lock.highest(kind).map_or(above_kit, |h| h.saturating_add(1));
                 let next = self.next_slot.get(kind).copied().unwrap_or(above_kit);
                 let slot = above_kit.max(above_lock).max(next);
                 self.lock.insert(kind, name, slot);
                 slot
             }
         };
-        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(slot + 1);
+        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(slot.saturating_add(1));
         self.next_slot.insert(kind.to_owned(), next);
         self.slots.insert(key, slot);
         slot
@@ -1164,7 +1164,7 @@ impl<'a> Ctx<'a> {
                     ),
                 ));
             }
-            let effective_end = if base + len > end {
+            let effective_end = if base.saturating_add(len) > end {
                 let taken = self
                     .lock
                     .fields()
@@ -1187,8 +1187,8 @@ impl<'a> Ctx<'a> {
                                     })
                                     .flatten()
                             })
-                            .unwrap_or(other_slot + 1);
-                        other_slot < base + len && other_end > end
+                            .unwrap_or(other_slot.saturating_add(1));
+                        other_slot < base.saturating_add(len) && other_end > end
                     });
                 if taken {
                     return Err(self.error(
@@ -1200,12 +1200,12 @@ impl<'a> Ctx<'a> {
                         ),
                     ));
                 }
-                self.lock.insert(&end_table, name, base + len);
-                base + len
+                self.lock.insert(&end_table, name, base.saturating_add(len));
+                base.saturating_add(len)
             } else {
                 end
             };
-            let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(effective_end + 1);
+            let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(effective_end.saturating_add(1));
             self.next_slot.insert(kind.to_owned(), next);
             return Ok(base);
         }
@@ -1213,8 +1213,8 @@ impl<'a> Ctx<'a> {
         if base <= native_top {
             return Err(self.error(span, &format!("list '{name}' is below the kit's own slot_{kind}_* numbers")));
         }
-        self.lock.insert(&end_table, name, base + len);
-        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(base + len + 1);
+        self.lock.insert(&end_table, name, base.saturating_add(len));
+        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(base.saturating_add(len).saturating_add(1));
         self.next_slot.insert(kind.to_owned(), next);
         Ok(base)
     }

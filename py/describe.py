@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turkish plain-language descriptions of Native's records and operations, written by DeepSeek
-from the kit's own source, for graph_viewer and `uw explain`.
+from the kit's own source, for `uw explain` and UW Studio.
 
 For every menu, script, mission template, presentation (and every operation of header_operations)
 the model gets the record's source lines (comments included) and answers in JSON:

@@ -306,6 +306,15 @@ pub fn parse_strings(text: &str) -> Result<Vec<(String, Value)>, String> {
     }
     let mut at = 0;
     if lines[0].contains("version") {
+        // Only the exact v1 header may be skipped: any other line mentioning
+        // "version" (a newer format, a mangled header) is not a count line.
+        let header: Vec<&str> = lines[0].split_whitespace().collect();
+        if header != ["stringsfile", "version", "1"] {
+            return Err(format!(
+                "strings: expected 'stringsfile version 1' header, found '{}'",
+                lines[0].trim()
+            ));
+        }
         at = 1;
     }
     let count_tok = lines.get(at).copied().unwrap_or("");
@@ -393,7 +402,7 @@ pub fn ids_factions(text: &str) -> Vec<String> {
 /// `0xAAAAAA` when the tuple had none), so it is kept only when it is not that default.
 pub fn parse_factions(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "factions");
-    let count = cur.file_count(None)?;
+    let count = cur.file_count(Some("1"))?;
     struct Raw {
         tok: String,
         bare: String,
@@ -467,7 +476,7 @@ pub fn ids_info_pages(text: &str) -> Vec<String> {
 /// with `_` for spaces).
 pub fn parse_info_pages(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "info_pages");
-    let count = cur.file_count(None)?;
+    let count = cur.file_count(Some("1"))?;
     let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
@@ -501,7 +510,7 @@ pub fn ids_map_icons(text: &str) -> Vec<String> {
 /// parser does not have (the atlas holds the resolved names).
 pub fn parse_map_icons(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "map_icons");
-    let count = cur.file_count(None)?;
+    let count = cur.file_count(Some("1"))?;
     let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
@@ -568,7 +577,7 @@ pub fn ids_quests(text: &str) -> Vec<String> {
 /// (name and description with `_` for spaces).
 pub fn parse_quests(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "quests");
-    let count = cur.file_count(None)?;
+    let count = cur.file_count(Some("1"))?;
     let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
@@ -666,7 +675,7 @@ fn string_list(cur: &mut Cursor, rec: &str) -> Result<Value, String> {
 /// pads a short tuple with an empty list).
 pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "skins");
-    let count = cur.file_count(None)?;
+    let count = cur.file_count(Some("1"))?;
     let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
@@ -785,7 +794,7 @@ pub fn ids_postfx_params(text: &str) -> Vec<String> {
 /// three groups of four shader parameters per record.
 pub fn parse_postfx_params(text: &str) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text, "postfx_params");
-    let count = cur.file_count(None)?;
+    let count = cur.file_count(Some("1"))?;
     let mut out = Vec::with_capacity((count).min(8192));
     for i in 0..count {
         let rec = rec_label(i);
@@ -1105,5 +1114,18 @@ pfx_map 0 3 128.000000 1.040000 1.294100 10.000000 2.372500 2.156900 1.843100 0.
             err.contains("record 1 (snd_x)"),
             "error names the record: {err}"
         );
+    }
+
+    #[test]
+    fn unsupported_header_versions_are_errors_not_misparses() {
+        // Only sounds declared its expected version; a `version 2` factions file
+        // was silently read with the v1 layout.
+        let err = parse_factions("factionsfile version 2\n0\n")
+            .expect_err("factions v2 must fail");
+        assert!(err.contains("unsupported file version '2'"), "{err}");
+        let err = parse_strings("stringsfile version 2\n0\n").expect_err("strings v2 must fail");
+        assert!(err.contains("stringsfile version 1"), "{err}");
+        // The bare-count shape (no header line) still parses.
+        assert!(parse_factions("0\n").expect("bare count parses").is_empty());
     }
 }

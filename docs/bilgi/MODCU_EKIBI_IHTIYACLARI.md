@@ -101,7 +101,7 @@ Her biri = 1 panel dosyası + activity ikonu + komut paleti kaydı (bkz. §5 dis
 |---|---|---|
 | Morgh's Editor (kapalı/ölü) | Forge+ (temiz oda) | 3.6 |
 | OpenBRF (GPL-2, C++/Qt) | Varlıklar listesi → 3B paneli (Rust ayrıştırıcı) | 3.5, Model3d |
-| PhotoCraft (egui çatallı) | Photo tezgâhı (image_dds) + dış editör köprüsü | Photo |
+| PhotoCraft (egui çatallı, gömülmez) | Photo tezgâhı: kendi fabric tabanlı tam-ekran bench (DDS oku/yaz) + dış editör köprüsü | Photo |
 | Thorgrim Map Editor (kapalı) | Harita gezgini → yerleştirici | 3.11 |
 | Launcher'lar (elle oyun açma) | Oyna paneli (Registry bulma) | 3.1 |
 | TweakMB (kapalı) | Hızlı ayarlar: modül ayarları ızgarası (ileride) | — |

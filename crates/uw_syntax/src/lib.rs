@@ -587,7 +587,20 @@ struct Parser {
     toks: Vec<Token>,
     pos: usize,
     text: String,
+    /// Recursion depth of blocks / `not` / unary `-` / parentheses along the current path.
+    /// Without a bound, `not not not …` (or 100k `{`) overflows the stack and aborts the
+    /// process instead of reporting an error.
+    depth: usize,
 }
+
+/// Deepest nesting the parser follows before reporting an error instead of recursing on.
+/// Deliberately small: in a debug build one nesting level (several large frames) costs
+/// roughly 10 KiB of stack, and parse runs on 2 MiB test/worker threads too.
+const MAX_DEPTH: usize = 100;
+
+/// Longest `a + b + …` chain: the tree it builds is as deep as the chain, but reading
+/// that tree back (`uw_check` / `uw_lower`) uses far smaller frames than the parser.
+const MAX_CHAIN_TERMS: usize = 512;
 
 fn describe(tok: &Tok) -> String {
     match tok {
@@ -666,6 +679,18 @@ impl Parser {
 
     fn peek(&self) -> &Token {
         &self.toks[self.pos]
+    }
+
+    /// Enters one more level of recursive descent (see [`Parser::depth`]); the matching
+    /// wrapper decrements it again when the level returns, error or not.
+    fn enter(&mut self) -> Result<(), Diagnostic> {
+        if self.depth >= MAX_DEPTH {
+            let span = self.peek().span;
+            return Err(err(E0100_UNEXPECTED, "this code is nested too deeply", span)
+                .with_help("split it into smaller blocks, conditions or `fn`s"));
+        }
+        self.depth += 1;
+        Ok(())
     }
 
     fn bump(&mut self) -> Token {
@@ -1668,6 +1693,13 @@ impl Parser {
     }
 
     fn block(&mut self, head: &str) -> Result<Block, Diagnostic> {
+        self.enter()?;
+        let result = self.block_inner(head);
+        self.depth -= 1;
+        result
+    }
+
+    fn block_inner(&mut self, head: &str) -> Result<Block, Diagnostic> {
         let open = self.open_brace(head)?;
         let mut stmts = Vec::new();
         loop {
@@ -2038,6 +2070,13 @@ impl Parser {
     }
 
     fn not_cond(&mut self) -> Result<Cond, Diagnostic> {
+        self.enter()?;
+        let result = self.not_cond_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn not_cond_inner(&mut self) -> Result<Cond, Diagnostic> {
         if matches!(&self.peek().tok, Tok::Ident(word) if word == "not") {
             let start = self.bump().span.start;
             self.skip_newlines();
@@ -2135,7 +2174,16 @@ impl Parser {
     /// An integer expression: `+ -` lowest, then `* / %`, then unary `-`.
     fn expr(&mut self) -> Result<Expr, Diagnostic> {
         let mut left = self.mul()?;
+        // A long `a + b + …` chain builds a left-nested tree as deep as its length; the
+        // readers of that tree (and its drop) recurse, so bound the chain like nesting.
+        let mut terms = 0usize;
         loop {
+            terms += 1;
+            if terms > MAX_CHAIN_TERMS {
+                let span = self.peek().span;
+                return Err(err(E0100_UNEXPECTED, "this expression is nested too deeply", span)
+                    .with_help("split it into smaller expressions"));
+            }
             let op = match self.peek().tok {
                 Tok::Bin(BinOp::Add) => BinOp::Add,
                 Tok::Bin(BinOp::Sub) => BinOp::Sub,
@@ -2152,7 +2200,14 @@ impl Parser {
 
     fn mul(&mut self) -> Result<Expr, Diagnostic> {
         let mut left = self.unary()?;
+        let mut terms = 0usize;
         loop {
+            terms += 1;
+            if terms > MAX_CHAIN_TERMS {
+                let span = self.peek().span;
+                return Err(err(E0100_UNEXPECTED, "this expression is nested too deeply", span)
+                    .with_help("split it into smaller expressions"));
+            }
             let op = match self.peek().tok {
                 Tok::Bin(BinOp::Mul) => BinOp::Mul,
                 Tok::Bin(BinOp::Div) => BinOp::Div,
@@ -2169,13 +2224,25 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Result<Expr, Diagnostic> {
+        self.enter()?;
+        let result = self.unary_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn unary_inner(&mut self) -> Result<Expr, Diagnostic> {
         if self.peek().tok == Tok::Bin(BinOp::Sub) {
             let start = self.bump().span.start;
             self.skip_newlines();
             let inner = self.unary()?;
             let end = expr_span(&inner).end;
             return Ok(match inner {
-                Expr::Value(Arg::Int(n, _)) => Expr::Value(Arg::Int(-n, Span { start, end })),
+                // `-(-9223372036854775808)` does not fit an i64: keep the negation explicit
+                // instead of overflowing (the lowering writes it as `0 - value`).
+                Expr::Value(Arg::Int(n, span)) => match n.checked_neg() {
+                    Some(m) => Expr::Value(Arg::Int(m, Span { start, end })),
+                    None => Expr::Neg(Box::new(Expr::Value(Arg::Int(n, span))), Span { start, end }),
+                },
                 other => Expr::Neg(Box::new(other), Span { start, end }),
             });
         }
@@ -2257,13 +2324,13 @@ fn cond_span(cond: &Cond) -> Span {
 /// Parses one source file. The first error stops the parse.
 pub fn parse(text: &str) -> Result<File, Diagnostic> {
     let toks = lex(text)?;
-    Parser { toks, pos: 0, text: text.to_owned() }.file()
+    Parser { toks, pos: 0, text: text.to_owned(), depth: 0 }.file()
 }
 
 /// Parses the statements of a block body written without its `{ }`, same rules as inside a block.
 pub fn parse_block(text: &str) -> Result<Vec<Stmt>, Diagnostic> {
     let toks = lex(text)?;
-    Parser { toks, pos: 0, text: text.to_owned() }.block_body()
+    Parser { toks, pos: 0, text: text.to_owned(), depth: 0 }.block_body()
 }
 
 #[cfg(test)]
@@ -2934,5 +3001,52 @@ $2ary = 1").expect("parses");
         let (d, r) = error("area line (0, 0)\n");
         assert_eq!(d.code, E0100_UNEXPECTED);
         assert!(r.contains("expected '[' and the corner list after `area line`"), "{r}");
+    }
+
+    #[test]
+    fn negating_the_smallest_int_keeps_an_explicit_negation() {
+        // The lexer reads `-9223372036854775808` as one i64::MIN token; folding another
+        // `-` over it overflowed (panic in debug, wrap in release). It stays a `Neg`.
+        let stmts = parse_block(":x = - -9223372036854775808").expect("parses");
+        assert!(matches!(
+            &stmts[0],
+            Stmt::Assign { value: Expr::Neg(inner, _), .. } if matches!(&**inner, Expr::Value(Arg::Int(i64::MIN, _)))
+        ));
+    }
+
+    #[test]
+    fn deeply_nested_input_is_an_error_not_a_stack_overflow() {
+        // Each of these used to abort the whole process (STATUS_STACK_OVERFLOW) instead
+        // of reporting an error: deep `not`, parentheses, blocks, `-` chains, `a + a + …`.
+        let mut nots = String::from("if ");
+        nots.push_str(&"not ".repeat(100_000));
+        nots.push_str("$a == 1 {\n}\n");
+        assert!(parse_block(&nots).is_err(), "deep `not` chain");
+
+        let mut parens = String::from(":x = ");
+        parens.push_str(&"(".repeat(100_000));
+        parens.push_str("1");
+        parens.push_str(&")".repeat(100_000));
+        assert!(parse_block(&parens).is_err(), "deep parentheses");
+
+        let mut blocks = String::new();
+        for _ in 0..20_000 {
+            blocks.push_str("if $a == 1 {\n");
+        }
+        blocks.push_str(&"}\n".repeat(20_000));
+        assert!(parse_block(&blocks).is_err(), "deep blocks");
+
+        let mut minuses = String::from(":x = ");
+        minuses.push_str(&"-".repeat(10_000));
+        minuses.push('1');
+        assert!(parse_block(&minuses).is_err(), "deep `-` chain");
+
+        let mut sum = String::from(":x = ");
+        sum.push_str(&"1+".repeat(100_000));
+        sum.push('1');
+        assert!(parse_block(&sum).is_err(), "long `+` chain");
+
+        // Ordinary nesting far below the bound still parses.
+        assert!(parse_block("if $a == 1 {\n  if $b == 2 {\n    $x = ((1 + 2)) * -3\n  }\n}\n").is_ok());
     }
 }

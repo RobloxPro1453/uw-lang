@@ -199,7 +199,7 @@ impl Vm {
             return n;
         }
         let id = self.next_auto_id;
-        self.next_auto_id += 1;
+        self.next_auto_id = self.next_auto_id.wrapping_add(1);
         self.named_ids.insert(name.to_owned(), id);
         id
     }

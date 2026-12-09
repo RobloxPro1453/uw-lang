@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exports Native's menu flow as JSON for the graph_viewer project.
+"""Exports Native's menu flow as JSON (uw-flow/1, consumed by UW Studio).
 
 Reads only the atlas (target/uw-staging/atlas.json). Every menu becomes a node with its text and its
 options (each option: id, text, whether it has a condition, and where its consequences go); edges

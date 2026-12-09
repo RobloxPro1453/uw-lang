@@ -171,7 +171,7 @@ fn outputs_lists_files_with_hashes() {
 fn real_kit_build_matches_native_baseline() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let kit = root.join("Module_system 1.171");
-    let python = Path::new(DEFAULT_PYTHON27);
+    let python = python27();
     if !kit.is_dir() || !python.is_file() {
         eprintln!("skipped: kit or Python 2.7 missing");
         return;
@@ -182,7 +182,7 @@ fn real_kit_build_matches_native_baseline() {
     .unwrap();
     let t = Temp::new("real");
     let staging = t.0.join("staging");
-    let report = build(&opts(&kit, &staging), python).unwrap();
+    let report = build(&opts(&kit, &staging), &python).unwrap();
 
     assert!(report.failed_steps.is_empty(), "failed: {:?}", report.failed_steps);
     assert_eq!(report.steps.len(), baseline["steps"].as_array().unwrap().len());
@@ -214,7 +214,7 @@ fn stage_merges_kept_variables_after_the_kit_seed() {
 fn real_kit_build_keeps_earlier_numbers() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let kit = root.join("Module_system 1.171");
-    let python = Path::new(DEFAULT_PYTHON27);
+    let python = python27();
     if !kit.is_dir() || !python.is_file() {
         eprintln!("skipped: kit or Python 2.7 missing");
         return;
@@ -227,7 +227,7 @@ fn real_kit_build_keeps_earlier_numbers() {
         variables: Some(format!("{seed}uw_kept_probe\n")),
         quick_strings: Some("1\nqstr_UW_kept_probe UW_kept_probe\n".into()),
     };
-    let report = build(&o, python).unwrap();
+    let report = build(&o, &python).unwrap();
     assert!(report.failed_steps.is_empty(), "failed: {:?}", report.failed_steps);
     let qs = fs::read_to_string(staging.join("out/quick_strings.txt")).unwrap();
     assert_eq!(qs.lines().nth(1), Some("qstr_UW_kept_probe UW_kept_probe"));

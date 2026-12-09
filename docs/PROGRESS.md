@@ -4,6 +4,10 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-10 · 12 şeritli temizlik + modüler restructure (bütün repo)
+12 paralel şerit bütün kod tabanını taradı: derin girdi çökmeleri, i64 taşmaları, NaN/inf sessizliği, emit yorum enjeksiyonu, CLI bayrak hataları ve py arsiv betiklerinin ölü yolları düzeltildi (+49 test). Yapısal: ölü uw_studio layout/text silindi; Tauri arka ucu dto/state/platform/commands'a bölündü; 15 panel kendi klasörüne taşındı; Forge/Çeviri artık decompile'siz UW projelerinden de kayıt okur; paneller alt grup yerine merkezde açılır.
+Doğrulama: workspace testleri yeşil (tek kırmızı önceden bilinen kit_identity), frontend+tauri build yeşil, exe ekran görüntüleriyle doğrulandı. Taşıma listesinin kalanı (T6/T7/T8/T11/T13): `yeniduzen-tasari/09-tasima-plani.md`.
+
 ## 2026-12-10 · Decompile X5 kapısı geçti + X3c tamamlandı (ayrı oturum ajanı)
 Native bayt eşitliği: 31/34 EQUAL (yeniden yazılan 32 dosyadan 31'i bayt aynı; item_kinds1 1 bayt — atlas mesh adındaki sondaki boşluk .txt'de temsil edilemez; map/game_variables derleyici üretmez). X3c: 7 op tablosunun skaler kayıt gövdeleri basıldı, kayıtlar 8.981/20 → 12.815/27 tablo (sayılar atlasla birebir). Kapının yakaladığı 3 kök hata düzeltildi (reg operandı, parti koordinat blok sanılması, animasyon kuyruk alanları). Doğrulama: uw_decomp 255 test yeşil. Ayrıntı: `docs/bilgi/decompile-x5-rapor.md`.
 
@@ -52,8 +56,4 @@ Doğrulama: `cargo test --workspace` 1026 geçti, 0 hata; `wait_probe`, `ui_prob
 ## 2026-12-07 · fork'un 8 düzeltmesi alındı; `wait` blokların içinde (D3k.1)
 cany38'in fork'undan iki commit (2. dalga CodeRabbit'in 8 major'ı, Python 2.7'siz test). Akış gövdesi artık durum grafiği: `if`/`for`/`while` içinde `wait`, `break`/`continue`/`return`; `list[N] of number`.
 Doğrulama: `cargo test --workspace` 949 geçti 0 hata; üretilen işlemler testte çalıştırıldı; `wait_probe` gerçek kitle derlendi, oyunda denenmedi. Sıradaki: Gemini'nin dalını denetleyip birleştirmek.
-
-## 2026-12-06 akşam (2. dalga) · L3k tuzak notları her yolda, E10 metin kanalları, betikte when, E8k kilit tüm kayıtlarda
-`build`/`check`/`log`/VS Code hover'da kit tuzak notu; `override -> text`/`reg0`, `override script/menu when c`; `native.lock` bütün-kayıt override'ı ve açılış bloğu değişen menüleri kilitliyor. **Davranış:** override'ın türsüz sayı parametresi artık ×1000.
-Doğrulama: `cargo test --workspace` 923 geçti 0 hata geçti. Kalan: E11k (seçenek/diyalog koşulu, `ad#n`, tetik), oyun denemeleri (CHECKUP).
 

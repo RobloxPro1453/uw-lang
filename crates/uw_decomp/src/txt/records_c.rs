@@ -108,8 +108,15 @@ impl<'a> Cursor<'a> {
 
     fn float(&mut self) -> Result<f64, String> {
         let tok = self.next_tok()?;
-        tok.parse::<f64>()
-            .map_err(|_| self.err(format!("expected number, got '{tok}'")))
+        let v: f64 = tok
+            .parse()
+            .map_err(|_| self.err(format!("expected number, got '{tok}'")))?;
+        // `inf`/`NaN`/`1e999` parse as f64 but `num` would store them as JSON
+        // null, silently corrupting the record instead of failing.
+        if !v.is_finite() {
+            return Err(self.err(format!("expected finite number, got '{tok}'")));
+        }
+        Ok(v)
     }
 
     fn count(&mut self) -> Result<usize, String> {
@@ -311,8 +318,12 @@ pub fn ids_animations(text: &str) -> Vec<String> {
         t.int()?;
         t.int()?;
         let nseq = t.int()?;
-        for _ in 0..nseq.max(0) * 10 {
-            t.next_tok()?;
+        // Never form `nseq * 10`: a corrupt count near i64::MAX overflowed (panic
+        // in debug builds) before the token check could stop the scan.
+        for _ in 0..nseq.max(0) {
+            for _ in 0..10 {
+                t.next_tok()?;
+            }
         }
         Some(format!("anim_{code}"))
     })
@@ -417,9 +428,16 @@ fn parse_scenes_with(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, Str
         let chest: Vec<Value> = r
             .chest
             .iter()
-            .map(|&idx| match m.id("troops", idx.max(0) as usize) {
-                Some(tid) => Value::String(strip(tid, "trp_").to_owned()),
-                None => Value::String(format!("trp#{idx}")),
+            .map(|&idx| {
+                // A negative index must not clamp to troop 0 (`idx.max(0)` did);
+                // it takes the same placeholder path as an out-of-range index.
+                if idx < 0 {
+                    return Value::String(format!("trp#{idx}"));
+                }
+                match m.id("troops", idx as usize) {
+                    Some(tid) => Value::String(strip(tid, "trp_").to_owned()),
+                    None => Value::String(format!("trp#{idx}")),
+                }
             })
             .collect();
         let mut value = vec![
@@ -574,6 +592,10 @@ pub fn parse_particle_systems(text: &str) -> Result<Vec<(String, Value)>, String
             let damping: f64 = damping_tok
                 .parse()
                 .map_err(|_| cur.err(format!("expected number, got '{damping_tok}'")))?;
+            if !speed.is_finite() || !damping.is_finite() {
+                let bad = if speed.is_finite() { &damping_tok } else { &speed_tok };
+                return Err(cur.err(format!("expected finite number, got '{bad}'")));
+            }
             value.push(num(speed));
             value.push(num(damping));
         }
@@ -625,11 +647,19 @@ pub fn parse_animations(text: &str) -> Result<Vec<(String, Value)>, String> {
                 xyz[slot] = xyz_toks[slot]
                     .parse()
                     .map_err(|_| cur.err(format!("expected number, got '{}'", xyz_toks[slot])))?;
+                if !xyz[slot].is_finite() {
+                    return Err(
+                        cur.err(format!("expected finite number, got '{}'", xyz_toks[slot]))
+                    );
+                }
             }
             let blend_tok = cur.next_tok()?.to_owned();
             let blend: f64 = blend_tok
                 .parse()
                 .map_err(|_| cur.err(format!("expected number, got '{blend_tok}'")))?;
+            if !blend.is_finite() {
+                return Err(cur.err(format!("expected finite number, got '{blend_tok}'")));
+            }
             let mut seq = vec![
                 num(dur),
                 Value::String(anim_name),
@@ -809,6 +839,35 @@ mod tests {
             got[0].1,
             json!(["one", 0, "sample_mesh", 10, 20, 0, 0, 5, 6, {"list": [[1980, "tableau_one"]]}])
         );
+    }
+
+    #[test]
+    fn animations_id_scan_does_not_overflow_on_huge_sequence_count() {
+        // Regression: `nseq.max(0) * 10` overflowed i64 and panicked (debug) on
+        // this corrupt header instead of ending the scan at the missing tokens.
+        assert!(ids_animations("1\njump 0 0 9223372036854775807\n").is_empty());
+    }
+
+    #[test]
+    fn scene_chest_negative_index_is_placeholder_not_first_troop() {
+        // Regression: `idx.max(0)` clamped -1 to troop 0, so a corrupt chest
+        // index silently named the first troop in the record.
+        let text = "scenesfile version 1\n1\n\
+            scn_alpha Alpha 0 none none 0.0 0.0 10.0 20.0 -5.0 0 0 1 -1 0\n";
+        let mut m = TxtMod::default();
+        m.set_ids("troops", vec!["trp_first".to_owned()]);
+        let got = parse_scenes_with(text, &m).unwrap();
+        assert_eq!(got[0].1[9], json!({"list": ["trp#-1"]}));
+    }
+
+    #[test]
+    fn non_finite_floats_are_errors_not_null_fields() {
+        // `inf` parses as f64; `num` alone would store it as JSON null.
+        let err = parse_meshes("1\nmesh_x 0 res inf 0 0 0 0 0 0 0 0\n").unwrap_err();
+        assert!(err.contains("meshes") && err.contains("mesh_x"), "{err}");
+        let err = parse_animations("1\njump 0 0 1\n1.0 jump 22 46 2 0 inf 0.0 0.0 0.0\n")
+            .unwrap_err();
+        assert!(err.contains("animations"), "{err}");
     }
 
     #[test]

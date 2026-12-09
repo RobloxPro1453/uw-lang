@@ -623,3 +623,93 @@ fn a_registered_script_is_reachable_with_or_without_its_prefix() {
     assert!(vm.call("script_answer", &[]).unwrap());
     assert_eq!(vm.regs[0], 7);
 }
+
+// ---- overflow at the position/register edges ----------------------------------------------------
+
+#[test]
+fn position_moves_and_rotations_wrap_at_the_edges_instead_of_panicking() {
+    // `x_um += …` and `rot + deg` used plain addition, which panics on overflow in
+    // debug builds (these fields are public, so any extreme value can be preset).
+    let mut vm = Vm::new();
+    vm.positions[0].x_um = i64::MAX;
+    vm.positions[0].rot_z_deg = i64::MAX;
+    let ops = vec![
+        Op::new("position_move_x", vec![Arg::Name("pos0".into()), Arg::Int(1)]),
+        Op::new("position_rotate_z", vec![Arg::Name("pos0".into()), Arg::Int(1)]),
+    ];
+    assert!(vm.run_ops(&ops).unwrap());
+    assert_eq!(vm.positions[0].x_um, i64::MIN + 9_999, "MAX + 1cm wraps");
+    assert_eq!(vm.positions[0].rot_z_deg, 352, "i64::MIN rem_euclid 360");
+}
+
+#[test]
+fn the_distance_between_opposite_extremes_does_not_overflow() {
+    // MAX - MIN overflows i64 (panic in debug); the subtraction is done in i128.
+    let mut vm = Vm::new();
+    vm.positions[0].x_um = i64::MAX;
+    vm.positions[1].x_um = i64::MIN;
+    let ops = vec![Op::new(
+        "get_distance_between_positions",
+        vec![Arg::Reg(0), Arg::Name("pos0".into()), Arg::Name("pos1".into())],
+    )];
+    assert!(vm.run_ops(&ops).unwrap());
+    assert_eq!(vm.regs[0], 1_844_674_407_370_955, "(|MAX - MIN| um) / 10_000 rounded");
+}
+
+#[test]
+fn a_zero_fixed_point_multiplier_set_directly_is_an_error_never_a_panic() {
+    // `set_fixed_point_multiplier` refuses 0, but the field is public: preset it and
+    // the dividing ops must report DivisionByZero instead of dividing by zero.
+    let mut vm = Vm::new();
+    vm.fixed_point_multiplier = 0;
+    assert_eq!(
+        err(&mut vm, &[Op::new("convert_from_fixed_point", vec![Arg::Local(":x".into())])]),
+        SimError::DivisionByZero { op: "convert_from_fixed_point".into() }
+    );
+    assert_eq!(
+        err(&mut vm, &[Op::new("position_set_x", vec![Arg::Name("pos0".into()), Arg::Int(5)])]),
+        SimError::DivisionByZero { op: "position_set_x".into() }
+    );
+}
+
+#[test]
+fn a_preset_huge_step_count_hits_the_limit_instead_of_overflowing() {
+    let mut vm = Vm::new();
+    vm.steps = usize::MAX;
+    assert_eq!(
+        err(&mut vm, &[Op::new("assign", vec![Arg::Local(":x".into()), Arg::Int(1)])]),
+        SimError::StepLimitExceeded(vm.step_limit)
+    );
+}
+
+#[test]
+fn a_backwards_range_over_a_huge_span_is_lazy_and_hits_the_step_limit() {
+    // The backwards loop used to materialise the whole span into a Vec first
+    // (4 billion i64s here: hang/OOM before the first turn).
+    let mut vm = Vm::new();
+    let ops = vec![
+        Op::new(
+            "try_for_range_backwards",
+            vec![Arg::Local(":i".into()), Arg::Int(0), Arg::Int(4_000_000_000)],
+        ),
+        Op::new("assign", vec![Arg::Local(":x".into()), Arg::Int(1)]),
+        Op::new("try_end", vec![]),
+    ];
+    assert_eq!(err(&mut vm, &ops), SimError::StepLimitExceeded(vm.step_limit));
+}
+
+#[test]
+fn a_backwards_range_still_counts_down_to_its_lower_bound() {
+    let mut vm = Vm::new();
+    let ops = vec![
+        Op::new("assign", vec![Arg::Global("$sum".into()), Arg::Int(0)]),
+        Op::new(
+            "try_for_range_backwards",
+            vec![Arg::Local(":i".into()), Arg::Int(0), Arg::Int(3)],
+        ),
+        Op::new("val_add", vec![Arg::Global("$sum".into()), Arg::Local(":i".into())]),
+        Op::new("try_end", vec![]),
+    ];
+    assert!(vm.run_ops(&ops).unwrap());
+    assert_eq!(vm.global("$sum"), 3, "2 + 1 + 0");
+}

@@ -128,12 +128,12 @@ impl NativeLock {
             for (id, locked) in entries {
                 if locked.unused {
                     out.push_str(&format!(
-                        "{} = {{ fingerprint = \"{}\", unused = true }}\n",
+                        "{} = {{ fingerprint = {}, unused = true }}\n",
                         key(id),
-                        locked.fingerprint
+                        toml::Value::from(locked.fingerprint.as_str())
                     ));
                 } else {
-                    out.push_str(&format!("{} = \"{}\"\n", key(id), locked.fingerprint));
+                    out.push_str(&format!("{} = {}\n", key(id), toml::Value::from(locked.fingerprint.as_str())));
                 }
             }
         }

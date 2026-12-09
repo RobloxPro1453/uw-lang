@@ -95,11 +95,11 @@ pub fn line_at(text: &str, offset: usize) -> u32 {
 }
 
 fn is_ident_start(c: char) -> bool {
-    c.is_ascii_alphabetic() || c == '_'
+    c.is_alphabetic() || c == '_'
 }
 
 fn is_ident(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
+    c.is_alphanumeric() || c == '_'
 }
 
 fn is_space(c: char) -> bool {
@@ -293,7 +293,12 @@ impl<'a> Lexer<'a> {
         while self.peek().is_some_and(|c| c.is_ascii_digit()) {
             self.advance();
         }
-        let mut milli = self.text[start..self.pos].parse::<i64>().unwrap_or(0).saturating_mul(1000);
+        // Saturating, never wrapping to 0: a literal too large for `i64` clamps instead of silently becoming 0.
+        let mut whole: i64 = 0;
+        for b in self.text[start..self.pos].bytes() {
+            whole = whole.saturating_mul(10).saturating_add((b - b'0') as i64);
+        }
+        let mut milli = whole.saturating_mul(1000);
         // `0..100`: a `.` is a decimal point only when a digit follows it.
         if self.rest().starts_with('.') && self.rest()[1..].chars().next().is_some_and(|c| c.is_ascii_digit()) {
             self.advance();
@@ -314,7 +319,7 @@ impl<'a> Lexer<'a> {
         if self.percent_suffix_here() {
             self.advance();
             // §2 only writes whole percents; a fractional one is rounded to the nearest whole.
-            let value = if milli % 1000 == 0 { milli / 1000 } else { (milli + 500) / 1000 };
+            let value = if milli % 1000 == 0 { milli / 1000 } else { milli.saturating_add(500) / 1000 };
             self.push(Tok::Percent(value), start, line);
             return;
         }
