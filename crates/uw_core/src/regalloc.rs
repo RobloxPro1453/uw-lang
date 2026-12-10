@@ -11,9 +11,16 @@
 //!
 //! Param/return channels are excluded from a window's need: text parameters travel
 //! in the pool's tail registers (`lower::text`: the `k`-th parameter in the `k`-th
-//! register from the end, a `-> text` answer in the last one) and a `pos` parameter
-//! is built again from four numbers (its first read shows up only as a synthetic
-//! recorder def). Channel registers therefore never count towards a slice.
+//! register from the end, a `-> text` answer in the last one). A `pos` parameter is
+//! built again from four numbers in a register of the function's own: `pos_param`
+//! records that build as a real head def (K2), and a head synthetic `pos` def — a
+//! parameter read in a recording made before that hook — still counts as a param
+//! need. Channel registers therefore never count towards a slice, and (K4) a
+//! function's own slice is clamped to the pool prefix left after its own text
+//! channels: with the real pool `s27 s28 s29 s36 s37`, a third text parameter
+//! travels in `s29`, so a window of such a function may mint only `s27`/`s28` —
+//! never `s29`, `s36` or `s37`. Fns with fewer text parameters reserve fewer tail
+//! registers (a 1-parameter fn may use `s29` and `s36`, just not `s37`).
 //!
 //! Validation is report-only in this step: a recursive function keeping a text/pos
 //! local gets an E5-shaped warning, and a window (or call chain) that does not fit
@@ -54,16 +61,34 @@ impl Pools {
         self.pos.get(index).map(|n| format!("pos{n}"))
     }
 
+    /// The most text parameters a function may take, mirroring `lower::text`
+    /// (`text_param_max` = pool size − 2; two registers always stay free).
+    pub fn text_param_max(&self) -> usize {
+        self.text.len().saturating_sub(2)
+    }
+
     /// The text param/return channel registers (Native names): the pool's tail,
-    /// mirroring `lower::text` (`text_param_max` = pool size − 2, the `k`-th text
-    /// parameter in the `k`-th register from the end). A `-> text` answer uses the
-    /// first of these, so the return channel is inside this set.
+    /// mirroring `lower::text` (the `k`-th text parameter in the `k`-th register
+    /// from the end). A `-> text` answer uses the first of these, so the return
+    /// channel is inside this set. This is the *maximum* channel set (every
+    /// register some function may carry a parameter in); a function's own
+    /// channels are the last `text_channels` of it (see [`Pools::text_limit`]).
     pub fn text_channel_regs(&self) -> BTreeSet<String> {
-        let channels = self.text.len().saturating_sub(2).min(self.text.len());
+        let channels = self.text_param_max().min(self.text.len());
         self.text[self.text.len() - channels..]
             .iter()
             .map(|n| format!("s{n}"))
             .collect()
+    }
+
+    /// K4 layout rule: the pool indices a function with `channels` text
+    /// parameters may slice its window from — the pool prefix
+    /// `pool[0..len − channels]`. Its parameters travel in the tail registers
+    /// `pool[len − channels..]` (the `k`-th from the end), so a slice inside the
+    /// prefix can never reuse a register one of its parameters still lives in.
+    /// `channels` varies per function (0..= [`Pools::text_param_max`]).
+    pub fn text_limit(&self, channels: usize) -> usize {
+        self.text.len().saturating_sub(channels)
     }
 }
 
@@ -71,23 +96,40 @@ impl Pools {
 ///
 /// `text_range`/`pos_range` are indices into [`Pools::text`]/[`Pools::pos`]; the
 /// range end is the call-chain total (ancestors' windows plus this function's own
-/// need), which is what pool capacity is checked against. `text_regs`/`pos_regs`
-/// are the Native names inside the pool (empty past its end, when the chain already
-/// overflowed — the warning says so). M2 mints a virtual register to the register
-/// at the same offset in these lists.
+/// need), which is what pool capacity is checked against. For text the capacity
+/// is this function's own [`FnWindow::text_limit`] (K4: the pool minus its text
+/// channels), not the whole pool. `text_regs`/`pos_regs` are the Native names
+/// inside the pool (empty past its end, when the chain already overflowed — the
+/// warning says so); `text_regs` is additionally clamped to the prefix below
+/// `text_limit`, so it never contains one of this function's channel registers.
+/// M2 mints a virtual register to the register at the same offset in these lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FnWindow {
     /// The plain script name (`uw_<module>_<name>`, no `script_`/`cf_` prefix).
     pub script: String,
     /// UW source line of the `fn`, 0 when unknown.
     pub line: u32,
-    /// Text/pos locals of its own (channels excluded): the slice sizes.
+    /// Text/pos locals of its own (channels excluded): the slice sizes. Each is
+    /// the distinct recorded defs (head synthetic `pos` params included, K2)
+    /// plus the recorded mint count of the kind (see `mint_counts`).
     pub text_need: usize,
     pub pos_need: usize,
+    /// This function's own text parameters (distinct head channel defs, 0..=3
+    /// on the real pool) and the temporary-register mint counts its needs
+    /// include (the recorder's `extra_mints`, lane W5-2 — see `mint_counts`).
+    pub text_channels: usize,
+    pub text_mints: usize,
+    pub pos_mints: usize,
+    /// K4 capacity for this function's text slice: the first `text_limit`
+    /// pool indices are free for its own texts; the tail beyond it carries its
+    /// `text_channels` parameters. A non-empty slice reaching into that tail
+    /// warns (see `Plan::warnings`).
+    pub text_limit: usize,
     /// Pool-index slices `[start, start + need)`; `end` is the chain total.
     pub text_range: std::ops::Range<usize>,
     pub pos_range: std::ops::Range<usize>,
-    /// Native register names minted for the slice (clamped to the pool).
+    /// Native register names minted for the slice (clamped to the pool, and
+    /// for text to the channel-free prefix below `text_limit`).
     pub text_regs: Vec<String>,
     pub pos_regs: Vec<String>,
     /// True when the function can call itself again (directly or through others).
@@ -153,11 +195,32 @@ impl Plan {
                     });
                 }
             }
-            if w.text_range.end > self.pool_lens.0 {
-                out.push(Error {
-                    file: file.clone(),
-                    line,
-                    message: format!(
+            // K4: warn when this function's own slice actually reaches into its
+            // channel tail (the pool indices at/after `text_limit`), or past the
+            // pool altogether. A slice that is empty (a callee holding only its
+            // parameters, placed past the prefix by its callers' windows) mints
+            // no channel register and does not warn.
+            let overlaps_channels = w.text_channels > 0
+                && w.text_range.end > w.text_range.start
+                && w.text_range.start < self.pool_lens.0
+                && w.text_range.end > w.text_limit;
+            let past_pool = w.text_range.end > self.pool_lens.0;
+            if overlaps_channels || past_pool {
+                let message = if overlaps_channels {
+                    format!(
+                        "E5: `{}` needs {} text registers in its window (its call chain needs {}), but the \
+                         text pool has only {} of its {} string registers free for its own texts ({} carry \
+                         its text parameters): the pool is full for it; keep fewer texts alive \
+                         across calls, or keep one in a `var … : text`",
+                        w.script,
+                        w.text_need,
+                        w.text_range.end,
+                        w.text_limit,
+                        self.pool_lens.0,
+                        w.text_channels
+                    )
+                } else {
+                    format!(
                         "E5: `{}` needs {} text registers in its window (its call chain needs {}), but the \
                          text pool has only {} string registers: the pool is full; keep fewer texts alive \
                          across calls, or keep one in a `var … : text`",
@@ -165,9 +228,9 @@ impl Plan {
                         w.text_need,
                         w.text_range.end,
                         self.pool_lens.0
-                    ),
-                    ..Default::default()
-                });
+                    )
+                };
+                out.push(Error { file: file.clone(), line, message, ..Default::default() });
             }
             if w.pos_range.end > self.pool_lens.1 {
                 out.push(Error {
@@ -197,6 +260,12 @@ struct FnInfo {
     line: u32,
     text_need: usize,
     pos_need: usize,
+    /// Distinct head text channel defs (its text parameters, 0..=3).
+    text_channels: usize,
+    /// Recorded temporary-register mints per kind (lane W5-2 `extra_mints`,
+    /// see `mint_counts`): needs are the counted defs plus these.
+    text_mints: usize,
+    pos_mints: usize,
     held: Option<String>,
 }
 
@@ -241,14 +310,38 @@ fn defs_at_head(block: &UirBlock, head: &mut bool, at_head: &mut BTreeMap<VReg, 
     }
 }
 
-/// One recorded function's needs: its text/pos locals (channels and synthetic
-/// recorder defs excluded) and its first held text/pos for messages.
+/// The temporary text/pos register mints recorded for `fun` (lane W5-2): the
+/// recorder's `extra_mints` — mints no bind def consumed (`str_reg`/`pos_reg`
+/// temporaries that never became a named local, so they never appear as defs
+/// in `fun.regs` yet M2 must give them window registers too). Needs are the
+/// counted defs plus these extras (the recorder's mint invariant).
+fn mint_counts(fun: &UirFn) -> (usize, usize) {
+    (
+        fun.extra_mint_count(RegKind::Text) as usize,
+        fun.extra_mint_count(RegKind::Pos) as usize,
+    )
+}
+
+/// One recorded function's needs: its distinct text/pos defs (channels excluded,
+/// K2 head synthetic `pos` params included) plus its mint counts, and its first
+/// held text/pos for messages.
 fn fn_info(fun: &UirFn, pools: &Pools) -> FnInfo {
+    let (text_mints, pos_mints) = mint_counts(fun);
+    fn_info_with_mints(fun, pools, text_mints, pos_mints)
+}
+
+/// [`fn_info`] with explicit mint counts (kept separate so a test can pin the
+/// defs + mints arithmetic without a recorder).
+fn fn_info_with_mints(fun: &UirFn, pools: &Pools, text_mints: usize, pos_mints: usize) -> FnInfo {
     let channels = pools.text_channel_regs();
     let mut at_head: BTreeMap<VReg, bool> = BTreeMap::new();
     let mut head = true;
     defs_at_head(&fun.body, &mut head, &mut at_head);
-    let mut info = FnInfo { line: fun.line, ..Default::default() };
+    let mut info = FnInfo { line: fun.line, text_mints, pos_mints, ..Default::default() };
+    // Distinct defs per kind (a `VReg` recorded twice counts once).
+    let mut text_defs: BTreeSet<VReg> = BTreeSet::new();
+    let mut channel_defs: BTreeSet<VReg> = BTreeSet::new();
+    let mut pos_defs: BTreeSet<VReg> = BTreeSet::new();
     for reg in &fun.regs {
         if info.held.is_none() {
             let name = if reg.name.is_empty() { reg.native.as_str() } else { reg.name.as_str() };
@@ -257,22 +350,40 @@ fn fn_info(fun: &UirFn, pools: &Pools) -> FnInfo {
                 RegKind::Pos => format!("the pos '{name}'"),
             });
         }
-        // A synthetic def is a use whose definition lowering never showed the
-        // recorder (a pos parameter read, a text read from outside the hooks):
-        // a channel/external value, never a local of the window.
+        let at_head_reg = at_head.get(&reg.reg).copied().unwrap_or(false);
         if reg.synthetic {
+            // A synthetic def is a use whose definition lowering never showed
+            // the recorder. A `pos` one at the head is a pos parameter read in
+            // a recording made before `pos_param`'s hook (K2): the parameter
+            // lives in a register of the function's own, so it counts as a
+            // param need. Every other synthetic — a text read from outside
+            // the hooks, a `pos` first read past the head (a tuple/inline
+            // element value whose def was never recorded) — stays excluded:
+            // it is an external value, not a window local of this plan.
+            if reg.kind == RegKind::Pos && at_head_reg {
+                pos_defs.insert(reg.reg);
+            }
             continue;
         }
         match reg.kind {
             RegKind::Text => {
-                let channel = at_head.get(&reg.reg).copied().unwrap_or(false) && channels.contains(&reg.native);
-                if !channel {
-                    info.text_need += 1;
+                if at_head_reg && channels.contains(&reg.native) {
+                    channel_defs.insert(reg.reg);
+                } else {
+                    text_defs.insert(reg.reg);
                 }
             }
-            RegKind::Pos => info.pos_need += 1,
+            // A real head `pos` def is a `pos` parameter (the K2 hook in
+            // `pos_param`); later ones are `let` positions. Both live in the
+            // window, so both count.
+            RegKind::Pos => {
+                pos_defs.insert(reg.reg);
+            }
         }
     }
+    info.text_channels = channel_defs.len();
+    info.text_need = text_defs.len() + text_mints;
+    info.pos_need = pos_defs.len() + pos_mints;
     info
 }
 
@@ -352,6 +463,10 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
             Some(old) => {
                 old.text_need = old.text_need.max(got.text_need);
                 old.pos_need = old.pos_need.max(got.pos_need);
+                // K4 reserve and the mint seam merge conservatively (largest wins).
+                old.text_channels = old.text_channels.max(got.text_channels);
+                old.text_mints = old.text_mints.max(got.text_mints);
+                old.pos_mints = old.pos_mints.max(got.pos_mints);
                 if old.held.is_none() {
                     old.held = got.held;
                 }
@@ -461,12 +576,22 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
             let pos_start = comp.map_or(0, |c| pos_offsets[c]);
             let text_range = text_start..text_start + info.text_need;
             let pos_range = pos_start..pos_start + info.pos_need;
+            // K4: this fn's text slice may only mint from the pool prefix left
+            // after its own channels; clamp the register list to it (the range
+            // end keeps the chain total, so the overflow warning still fires).
+            let text_limit = pools.text_limit(info.text_channels);
+            let text_free_end = text_range.end.min(text_limit);
+            let text_slice = text_range.start..text_free_end;
             FnWindow {
                 script: script.clone(),
                 line: info.line,
                 text_need: info.text_need,
                 pos_need: info.pos_need,
-                text_regs: slice(&text_range, false),
+                text_channels: info.text_channels,
+                text_mints: info.text_mints,
+                pos_mints: info.pos_mints,
+                text_limit,
+                text_regs: slice(&text_slice, false),
                 pos_regs: slice(&pos_range, true),
                 text_range,
                 pos_range,
@@ -621,6 +746,180 @@ mod tests {
         let window = plan.window("uw_m_fn").expect("window");
         assert_eq!(window.text_need, 1, "only the local counts, got {window:?}");
         assert_eq!(window.text_regs, ["s27"]);
+    }
+
+    #[test]
+    fn pos_param_counts_as_a_pos_need() {
+        // K2 hook shape: `pos_param` records a real head def for the parameter
+        // it builds in its own register; the parameter and a `let` pos both count.
+        let fns = recorded("uw_m_fn", |r| {
+            r.def_pos("p", "pos53", 2);
+            r.record_use(RegKind::Pos, "pos53", "p", 3);
+            r.def_pos("q", "pos54", 4);
+        });
+        let scripts = vec![script("uw_m_fn", &[])];
+        let first_plan = plan(&fns, &scripts, &pools());
+        let window = first_plan.window("uw_m_fn").expect("window");
+        assert_eq!(window.pos_need, 2, "param + let pos, got {window:?}");
+        assert_eq!(window.pos_regs, ["pos53", "pos54"]);
+
+        // Pre-hook recording shape: the first read mints a head synthetic def;
+        // it is still the parameter's register and counts as the param need.
+        let fns = recorded("uw_m_old", |r| {
+            r.record_use(RegKind::Pos, "pos53", "p", 2);
+        });
+        let scripts = vec![script("uw_m_old", &[])];
+        let old_plan = plan(&fns, &scripts, &pools());
+        let window = old_plan.window("uw_m_old").expect("window");
+        assert_eq!(window.pos_need, 1, "head synthetic pos param counts, got {window:?}");
+        assert!(old_plan.warnings(&[]).is_empty(), "{:?}", old_plan.warnings(&[]));
+    }
+
+    #[test]
+    fn non_head_synthetic_pos_is_not_a_param_need() {
+        // A synthetic `pos` first read past the head is an unrecorded element
+        // value (tuple/inline), not a parameter: only head synthetics count.
+        let fns = recorded("uw_m_fn", |r| {
+            r.record_call("script_uw_m_other", 2);
+            r.record_use(RegKind::Pos, "pos53", "p", 3);
+        });
+        let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!(window.pos_need, 0, "got {window:?}");
+    }
+
+    #[test]
+    fn three_text_params_never_yield_the_third_channel_to_the_window() {
+        // K4, concrete: on pool [s27 s28 s29 s36 s37] a 3-text-param fn's
+        // parameters travel in s37, s36, s29. Its own texts may mint only the
+        // free prefix s27/s28 — s29 is window[2] in the old layout and collides.
+        let fns = recorded("uw_m_fn", |r| {
+            r.def_text("a", "s37", 2);
+            r.def_text("b", "s36", 2);
+            r.def_text("c", "s29", 2);
+            r.record_call("script_uw_m_other", 3);
+            r.def_text("t1", "s27", 4);
+            r.def_text("t2", "s28", 5);
+            r.def_text("t3", "s27", 6); // distinct def, register reused later
+        });
+        let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!(window.text_channels, 3, "{window:?}");
+        assert_eq!(window.text_limit, 2, "pool of 5 minus this fn's 3 channels");
+        assert_eq!(window.text_need, 3, "{window:?}");
+        assert_eq!(window.text_range, 0..3, "the range keeps the chain total");
+        assert_eq!(window.text_regs, ["s27", "s28"], "clamped to the channel-free prefix");
+        for channel in ["s29", "s36", "s37"] {
+            assert!(!window.text_regs.iter().any(|reg| reg == channel), "{channel} must never be minted");
+        }
+        let warnings = plan.warnings(&[]);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].message.contains("text pool"), "{}", warnings[0].message);
+        assert!(warnings[0].message.contains("pool is full"), "{}", warnings[0].message);
+        assert!(warnings[0].message.contains("only 2 of its 5"), "{}", warnings[0].message);
+    }
+
+    #[test]
+    fn three_text_params_two_locals_fit_the_free_prefix() {
+        let fns = recorded("uw_m_fn", |r| {
+            r.def_text("a", "s37", 2);
+            r.def_text("b", "s36", 2);
+            r.def_text("c", "s29", 2);
+            r.record_call("script_uw_m_other", 3);
+            r.def_text("t1", "s27", 4);
+            r.def_text("t2", "s28", 5);
+        });
+        let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!((window.text_channels, window.text_limit, window.text_need), (3, 2, 2));
+        assert_eq!(window.text_regs, ["s27", "s28"]);
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn one_text_param_reserves_only_the_last_register() {
+        // K4 is per-fn, not a global reserve: with one text parameter (in s37)
+        // the window may still use s29 and s36.
+        let fns = recorded("uw_m_fn", |r| {
+            r.def_text("a", "s37", 2);
+            r.record_call("script_uw_m_other", 3);
+            r.def_text("t1", "s27", 4);
+            r.def_text("t2", "s28", 5);
+            r.def_text("t3", "s29", 6);
+            r.def_text("t4", "s36", 7);
+        });
+        let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!((window.text_channels, window.text_limit, window.text_need), (1, 4, 4));
+        assert_eq!(window.text_regs, ["s27", "s28", "s29", "s36"]);
+        assert!(!window.text_regs.iter().any(|reg| reg == "s37"));
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn callee_with_no_text_locals_is_not_warned_for_its_channels() {
+        // The caller's window fills the pool, so the callee's (empty) slice sits
+        // past its channel-free prefix — but it mints nothing, so no K4 warning:
+        // only a slice reaching into its own channel tail warns.
+        let mut fns = recorded("uw_m_outer", |r| {
+            r.record_call("script_uw_m_inner", 2);
+            r.def_text("a", "s27", 3);
+            r.def_text("b", "s28", 3);
+            r.def_text("c", "s29", 3);
+            r.def_text("d", "s36", 3);
+            r.def_text("e", "s37", 3);
+        });
+        fns.extend(recorded("uw_m_inner", |r| {
+            r.def_text("p", "s37", 2);
+            r.def_text("q", "s36", 2);
+        }));
+        let scripts = vec![script("uw_m_outer", &["uw_m_inner"]), script("uw_m_inner", &[])];
+        let plan = plan(&fns, &scripts, &pools());
+        let inner = plan.window("uw_m_inner").expect("inner window");
+        assert_eq!((inner.text_channels, inner.text_need), (2, 0));
+        assert_eq!(inner.text_range, 5..5, "placed past the caller's full window");
+        assert!(inner.text_regs.is_empty());
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn needs_include_mint_counts() {
+        // W5-2 (landed): needs are distinct recorded defs + the recorder's
+        // unconsumed mints (`extra_mints`). An ephemeral mint no bind def
+        // consumed is an extra register the window must hold.
+        let fns = recorded("uw_m_fn", |r| {
+            r.note_mint(RegKind::Text, "s28");
+            r.note_mint(RegKind::Pos, "pos54");
+            r.def_text("t", "s27", 2);
+            r.def_pos("p", "pos53", 3);
+        });
+        let scripts = vec![script("uw_m_fn", &[])];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!((window.text_mints, window.pos_mints), (1, 1), "{window:?}");
+        assert_eq!((window.text_need, window.pos_need), (2, 2), "1 def + 1 extra mint each kind");
+
+        // A mint its bind def consumes is counted once, as the def (no double).
+        let fns = recorded("uw_m_bound", |r| {
+            r.note_mint(RegKind::Text, "s27");
+            r.def_text("t", "s27", 2);
+        });
+        let fun = &fns[0];
+        assert_eq!(fun.extra_mint_count(RegKind::Text), 0);
+        let info = fn_info(fun, &pools());
+        assert_eq!((info.text_mints, info.text_need), (0, 1));
+
+        // And the arithmetic itself, mints fed in explicitly.
+        let with_mints = fn_info_with_mints(&fns[0], &pools(), 2, 3);
+        assert_eq!(
+            (with_mints.text_need, with_mints.pos_need),
+            (3, 3),
+            "1 text def + 2 mints, 0 pos defs + 3 mints"
+        );
     }
 
     #[test]

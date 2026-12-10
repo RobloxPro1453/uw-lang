@@ -312,7 +312,7 @@ impl Ctx<'_> {
                         &format!("'{}' takes a text here: write it in quotes (`\"{{n}}\"` shows a number)", parts.join(".")),
                     ));
                 }
-                let Arg::Name(reg) = self.text_reg(value, arg.span())? else { unreachable!("text_reg gives a register") };
+                let Arg::Name(reg) = self.text_reg(value, arg.span())? else { return Err(self.error(arg.span(), "text_reg gives a register")) };
                 self.str_pins.push(reg.clone());
                 let dst = self.text_param_reg(moves.len());
                 moves.push((reg, dst));

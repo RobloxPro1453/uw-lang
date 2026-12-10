@@ -22,7 +22,7 @@ const COLUMNS: [&str; 4] = ["x", "y", "z", "rot_z"];
 
 impl Ctx<'_> {
     /// `var home: pos`: four feature globals; `var troop.home: pos`: four slots on every object of the kind.
-    pub(super) fn declare_pos_var(&mut self, decl: &VarDecl, _ty: &crate::ast::TypeExpr) -> Result<(), Error> {
+    pub(super) fn declare_pos_var(&mut self, decl: &VarDecl) -> Result<(), Error> {
         if decl.init.is_some() || decl.range.is_some() {
             return Err(self.error(decl.span, "a `pos` variable starts at (0, 0, 0); set it in code (`home = a.position`)"));
         }
@@ -382,7 +382,7 @@ impl Ctx<'_> {
                 }
                 (None, Some(reg)) if pos == Arg::Name(reg.clone()) => Ok(()),
                 (None, Some(reg)) => self.emit("copy_position", vec![Arg::Name(reg), pos], span),
-                (None, None) => unreachable!("checked above"),
+                (None, None) => Err(self.error(span, "checked above")),
             }
         })())
     }
@@ -436,6 +436,12 @@ impl Ctx<'_> {
             return Err(self.error(param.span, "a position is held in a position register"));
         };
         self.declare_local(&param.text, &reg, Some(POSITION_KIND.to_owned()));
+        // UIR (B0.6 M1/K2, recorder-only): a `pos` parameter is a real def at the
+        // head, built again from its four numbers above — mirroring a text
+        // parameter in `bind_text`. Without it the first read only minted a
+        // synthetic def that the window plan excluded, so the parameter was
+        // invisible to the function's needs.
+        self.uir_rec.def_pos(&param.text, &reg, param.span.line);
         Ok(slot)
     }
 

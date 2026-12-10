@@ -133,6 +133,11 @@ impl Ctx<'_> {
                 "`(a, b)` is a tuple (or a position), not one number
 unpack it with `let (a, b) = …`, or read one value: `t.0`",
             )),
+            Expr::Record { span, .. } => Err(self.error(
+                *span,
+                "a `{ … }` record is a field value of a `new` record (a spawn record, say), not a computed value
+write it inside the `new … { … }` body whose field takes it",
+            )),
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
             Expr::Start { call, span } => self.start_flow(call, *span),
@@ -221,11 +226,18 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
         }
     }
 
-    /// A call with `player.X(…)` read as the player's aspect (see [`Ctx::player_aspect`]).
+    /// A call rewritten before it is read as written: `c.rest()` on a class instance is the
+    /// method `Camp__rest(c)`, `t.loyalty()` on a typed value is `loyalty(t)` (UFCS, see
+    /// [`Ctx::ufcs_call`]), and `player.X(…)` is the player's aspect (see [`Ctx::player_aspect`]).
+    /// Pure (`&self`, nothing emitted), so a caller may ask twice — as `call_kind` does after
+    /// `call_value` — and a rewritten call resolves no further: its callee is a plain `fn` name
+    /// (or `feature.fn`, which `ufcs_call` leaves alone).
     pub(super) fn player_call(&self, call: &Call) -> Result<Option<Call>, Error> {
-        // `c.rest()` on a class instance is the method `Camp__rest(c)`
         if let Some(method) = self.method_call(call) {
             return Ok(Some(method));
+        }
+        if let Some(ufcs) = self.ufcs_call(call) {
+            return Ok(Some(ufcs));
         }
         Ok(self
             .player_aspect(&call.callee, Some(call.args.len()), false)?
@@ -282,6 +294,10 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             let reg = format!("pos{}", pool[idx]);
             if !reserved.contains(reg.as_str()) {
                 self.next_pos = idx + 1;
+                // UIR (B0.6 K1, recorder-only): the central mint hook — every
+                // `pos_reg` caller (vector temps, position literals, copies)
+                // is recorded here once; a later bind def consumes the token.
+                self.uir_rec.note_mint(RegKind::Pos, &reg);
                 return Ok(Arg::Name(reg));
             }
         }
@@ -430,6 +446,11 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             let reg = format!("s{}", pool[idx]);
             if !held.contains(&reg) && !self.str_pins.contains(&reg) {
                 self.next_str = idx + 1;
+                // UIR (B0.6 K1, recorder-only): the central mint hook — every
+                // `str_reg` caller (getter dests, troop-name reads, call-arg
+                // staging) is recorded here once; a later `bind_text` def
+                // consumes the token, ephemeral mints stay extra.
+                self.uir_rec.note_mint(RegKind::Text, &reg);
                 return Ok(Arg::Name(reg));
             }
         }

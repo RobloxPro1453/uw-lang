@@ -808,4 +808,63 @@ impl Ctx<'_> {
         names.extend(call.names.iter().cloned());
         Some(Call { callee, args, names, span })
     }
+
+    /// `t.loyalty(x)` → `loyalty(t, x)` (C4.1 UFCS): a `fn` whose first typed parameter is the
+    /// subject's kind becomes that kind's method, called on a value of the kind. The subject is a
+    /// path whose kind the compiler knows (`expr_kind`): a typed local or parameter (`t`), a kit
+    /// thing (`troop.player`) or a value of that kind. A kit word on the kind already errors at
+    /// the declaration (K7, in `declare.rs`), so a matching call never means two things. Only a
+    /// real `fn` counts (an event's parameters live in `fn_params` too, but not in `fns`). This
+    /// feature's own method wins; with none here, a single method in another feature is used
+    /// (feature-qualified, like `method_call`); several would be ambiguous, so the call is left
+    /// alone. A direct `feature.fn(..)` call is left alone too — unless its first word is a
+    /// local object, in which case the object reading wins, as in `method_call` — which also
+    /// stops a rewritten `[feature, fn]` call from resolving a second time.
+    pub(super) fn ufcs_call(&self, call: &Call) -> Option<Call> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+        let (method, object) = parts.split_last()?;
+        if object.is_empty() {
+            return None;
+        }
+        let span = call.span;
+        let object_path = Path { parts: call.callee.parts[..object.len()].to_vec(), span };
+        let kind = self.expr_kind(&Expr::Path(object_path.clone()))?;
+        // `c.free()` on a class stays the class's own word (see `call_stmt`)
+        if method == "free" && self.classes.contains_key(&kind) {
+            return None;
+        }
+        // a direct `feature.fn(..)`: its first word is no local object, and it names a `fn` as it stands
+        if object.len() == 1 && self.local(&object[0]).is_none() && self.user_fn(&parts).is_some() {
+            return None;
+        }
+        let wanted = |key: &(String, String)| {
+            key.1 == *method
+                && self.fns.contains_key(key)
+                && self.fn_params.get(key).is_some_and(|params| {
+                    params.kinds.first().and_then(|k| k.as_deref()) == Some(kind.as_str())
+                })
+        };
+        let own = (self.feature.clone(), method.clone());
+        let chosen = if wanted(&own) {
+            Some(own)
+        } else {
+            let mut found = self.fn_params.keys().filter(|key| wanted(key));
+            match (found.next(), found.next()) {
+                (Some(one), None) => Some(one.clone()),
+                _ => None,
+            }
+        }?;
+        let feature = chosen.0;
+        let name = Ident { text: method.clone(), span };
+        let callee = if feature == self.feature {
+            Path { parts: vec![name], span }
+        } else {
+            Path { parts: vec![Ident { text: feature, span }, name], span }
+        };
+        let mut args = vec![Expr::Path(object_path)];
+        args.extend(call.args.iter().cloned());
+        let mut names = vec![None];
+        names.extend(call.names.iter().cloned());
+        Some(Call { callee, args, names, span })
+    }
 }

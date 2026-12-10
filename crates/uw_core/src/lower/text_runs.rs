@@ -220,7 +220,7 @@ impl Ctx<'_> {
     /// Reads element `at` into a fresh string register (empty outside the run).
     pub(super) fn text_run_read(&mut self, run: &TextRun, at: Result<Arg, Arg>, span: Span) -> Result<Arg, Error> {
         let reg = self.str_reg(span)?;
-        let Arg::Name(name) = &reg else { unreachable!("str_reg gives a register") };
+        let Arg::Name(name) = &reg else { return Err(self.error(span, "str_reg gives a register")) };
         // pinned while the guard and the troop's number are worked out
         self.str_pins.push(name.clone());
         if at.is_ok() {
@@ -277,7 +277,7 @@ impl Ctx<'_> {
         if self.text_list_target(&parts).is_none() && self.class_text_list(&parts, path.span).is_none() {
             return Ok(None);
         }
-        let Arg::Name(reg) = self.str_reg(span)? else { unreachable!("str_reg gives a register") };
+        let Arg::Name(reg) = self.str_reg(span)? else { return Err(self.error(span, "str_reg gives a register")) };
         Ok(Some(reg))
     }
 
@@ -321,9 +321,9 @@ impl Ctx<'_> {
         let (run, len) = match (&feature, &class) {
             (Some(run), _) => (run.clone(), run.len),
             (None, Some((_, _, run, n, _))) => (run.clone(), *n),
-            (None, None) => unreachable!("checked above"),
+            (None, None) => return Err(self.error(span, "checked above")),
         };
-        let Arg::Local(counter) = self.temp_for() else { unreachable!("temp_for gives a local") };
+        let Arg::Local(counter) = self.temp_for() else { return Err(self.error(span, "temp_for gives a local")) };
         let hi = self.loop_bound(Arg::Int(len), end, span)?;
         self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
         // the element this turn names: the counter itself for a feature list; for a class list the flat

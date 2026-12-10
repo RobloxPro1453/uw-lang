@@ -92,7 +92,7 @@ impl Ctx<'_> {
                 if matches!(&value, Arg::Name(_)) {
                     self.str_pins.pop();
                 }
-                let Arg::Name(reg) = reg? else { unreachable!("str_reg gives a register") };
+                let Arg::Name(reg) = reg? else { return Err(self.error(span, "str_reg gives a register")) };
                 reg
             }
         };
@@ -165,7 +165,7 @@ impl Ctx<'_> {
                         self.emit("str_store_string_reg", vec![Arg::Name(dst), Arg::Name(src)], span)?;
                     }
                     None => {
-                        let Arg::Name(free) = self.str_reg(span)? else { unreachable!("str_reg gives a register") };
+                        let Arg::Name(free) = self.str_reg(span)? else { return Err(self.error(span, "str_reg gives a register")) };
                         let src = moves[0].0.clone();
                         self.emit("str_store_string_reg", vec![Arg::Name(free.clone()), Arg::Name(src.clone())], span)?;
                         for (from, _) in moves.iter_mut().filter(|(from, _)| *from == src) {

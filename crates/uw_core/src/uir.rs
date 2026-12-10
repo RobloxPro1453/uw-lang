@@ -11,6 +11,17 @@
 //! `OpRange` indices are per-function *emission* indices (the order `Ctx::push`
 //! appended operations, including speculative blocks that are later dropped or
 //! spliced), not indices into a finished script's operation vector.
+//!
+//! Mint invariant (B0.6 M2, K1): a *mint* is one successful `str_reg`/`pos_reg`
+//! pool allocation in `lower/expr.rs`, reported to [`Recorder::note_mint`]. Not
+//! every mint becomes a recorded [`UirStmt::Def`]: ephemeral getter/vector/
+//! troop-name temps and call-arg staging are consumed in place. A non-synthetic
+//! def (a `bind_text` def or a statement position-let def) whose native register
+//! was minted earlier in the same function *is* that mint becoming a named
+//! local, so the def consumes one pending mint token for its `(kind, native)`
+//! and is counted once, as a def — never as def + mint. Tokens never consumed
+//! are the function's `extra_mints`; see [`Recorder::note_mint`]. Recording a
+//! mint never alters emission.
 
 use std::collections::BTreeMap;
 
@@ -37,6 +48,31 @@ impl RegKind {
         match self {
             RegKind::Text => "text",
             RegKind::Pos => "pos",
+        }
+    }
+}
+
+/// Per-function mint tallies by [`RegKind`]: `total` counts every
+/// [`Recorder::note_mint`] call; `extra` counts the mints no bind def consumed
+/// (see the module-level mint invariant). Needs are `defs + extra`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MintCounts {
+    pub text: u32,
+    pub pos: u32,
+}
+
+impl MintCounts {
+    pub fn get(self, kind: RegKind) -> u32 {
+        match kind {
+            RegKind::Text => self.text,
+            RegKind::Pos => self.pos,
+        }
+    }
+
+    fn add(&mut self, kind: RegKind, n: u32) {
+        match kind {
+            RegKind::Text => self.text = self.text.saturating_add(n),
+            RegKind::Pos => self.pos = self.pos.saturating_add(n),
         }
     }
 }
@@ -146,11 +182,32 @@ pub struct UirFn {
     pub line: u32,
     pub regs: Vec<VRegInfo>,
     pub body: UirBlock,
+    /// Every mint reported in this function, by kind (diagnostics).
+    pub total_mints: MintCounts,
+    /// Mints no bind def consumed, by kind (finalized by [`Recorder::end_fn`];
+    /// during recording use the recorder's `extra_mint_count`). A function's
+    /// register needs are its counted defs plus `extra_mints`.
+    pub extra_mints: MintCounts,
 }
 
 impl UirFn {
     pub fn new(name: impl Into<String>, line: u32) -> UirFn {
-        UirFn { name: name.into(), line, regs: Vec::new(), body: UirBlock::new() }
+        UirFn {
+            name: name.into(),
+            line,
+            regs: Vec::new(),
+            body: UirBlock::new(),
+            total_mints: MintCounts::default(),
+            extra_mints: MintCounts::default(),
+        }
+    }
+
+    pub fn total_mint_count(&self, kind: RegKind) -> u32 {
+        self.total_mints.get(kind)
+    }
+
+    pub fn extra_mint_count(&self, kind: RegKind) -> u32 {
+        self.extra_mints.get(kind)
     }
 
     pub fn reg(&self, reg: VReg) -> Option<&VRegInfo> {
@@ -216,6 +273,12 @@ pub struct Recorder {
     /// already accounted for (it is recorded at the emit chokepoint, before the
     /// operation is pushed).
     skip_next_op: bool,
+    /// Unconsumed mints of the current function, as a multiset per
+    /// `(kind, native)`: pool names rotate and recur within one function, so a
+    /// second mint of the same native while the first is still pending is a
+    /// second token, and one bind def consumes exactly one token.
+    pending_mints: BTreeMap<(RegKind, String), u32>,
+    minted: MintCounts,
 }
 
 impl Recorder {
@@ -238,11 +301,57 @@ impl Recorder {
         self.ops
     }
 
+    fn reset_mints(&mut self) {
+        self.pending_mints.clear();
+        self.minted = MintCounts::default();
+    }
+
+    /// Mints reported so far in the current function, by kind.
+    pub fn total_mint_count(&self, kind: RegKind) -> u32 {
+        self.minted.get(kind)
+    }
+
+    /// Mints no bind def has consumed yet in the current function, by kind.
+    pub fn extra_mint_count(&self, kind: RegKind) -> u32 {
+        self.pending_mints.iter().filter(|((k, _), _)| *k == kind).map(|(_, n)| *n).sum()
+    }
+
+    /// Reports one fresh pool allocation: the register `native` was just minted
+    /// for a value of `kind` (`str_reg`/`pos_reg` in `lower/expr.rs` are the
+    /// only mint sites; every caller of theirs is covered centrally there).
+    /// Pure counting — no statement is recorded and emission is unchanged.
+    ///
+    /// Dedup against binds: a following non-synthetic def of the same
+    /// `(kind, native)` consumes one pending token (that def is this mint
+    /// becoming a named local, counted once as a def). Synthetic defs from
+    /// [`Recorder::record_use`] never consume. Tokens left at `end_fn` become
+    /// the function's `extra_mints`; needs are `defs + extra_mints`.
+    pub fn note_mint(&mut self, kind: RegKind, native: &str) {
+        self.ensure_cur();
+        self.minted.add(kind, 1);
+        let count = self.pending_mints.entry((kind, native.to_owned())).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+
+    fn consume_mint(&mut self, kind: RegKind, native: &str) {
+        let key = (kind, native.to_owned());
+        match self.pending_mints.get(&key).copied() {
+            Some(0) | None => {}
+            Some(1) => {
+                self.pending_mints.remove(&key);
+            }
+            Some(count) => {
+                self.pending_mints.insert(key, count - 1);
+            }
+        }
+    }
+
     fn ensure_cur(&mut self) {
         if self.cur.is_none() {
             self.cur = Some(UirFn::new("", 0));
             self.next_reg = 0;
             self.by_native.clear();
+            self.reset_mints();
         }
         if self.frames.is_empty() {
             self.frames.push(Frame::Block(Vec::new()));
@@ -257,6 +366,7 @@ impl Recorder {
         self.cur = Some(UirFn::new(name, line));
         self.next_reg = 0;
         self.by_native.clear();
+        self.reset_mints();
         self.ops = 0;
         self.leaf_start = None;
         self.skip_next_op = false;
@@ -280,7 +390,14 @@ impl Recorder {
             Some(frame) => UirBlock { stmts: vec![frame.into_stmt()] },
             None => UirBlock::new(),
         };
+        fun.total_mints = self.minted;
+        let mut extra = MintCounts::default();
+        for ((kind, _), count) in &self.pending_mints {
+            extra.add(*kind, *count);
+        }
+        fun.extra_mints = extra;
         self.fns.push(fun);
+        self.reset_mints();
         self.next_reg = 0;
         self.by_native.clear();
         self.ops = 0;
@@ -408,6 +525,12 @@ impl Recorder {
 
     fn def_inner(&mut self, kind: RegKind, name: &str, native: &str, line: u32, synthetic: bool) -> VReg {
         self.ensure_cur();
+        // Mint dedup (see `note_mint`): a real bind of a minted register is
+        // that mint's allocation counted as a def; a synthetic use placeholder
+        // (`record_use` fallback) is no allocation and consumes nothing.
+        if !synthetic {
+            self.consume_mint(kind, native);
+        }
         let reg = VReg(self.next_reg);
         self.next_reg = self.next_reg.saturating_add(1);
         let info = VRegInfo { reg, kind, name: name.to_owned(), native: native.to_owned(), line, synthetic };
@@ -590,6 +713,78 @@ mod tests {
         assert_eq!(fun.name, "b");
         assert_eq!(kinds(&fun.body), vec!["Def"]);
         assert_eq!(rec.fns().len(), 2);
+    }
+
+    #[test]
+    fn mint_counts_accumulate_per_fn_and_reset_at_begin_fn() {
+        let mut rec = Recorder::new();
+        rec.begin_fn("a", 1);
+        rec.note_mint(RegKind::Text, "s29");
+        rec.note_mint(RegKind::Text, "s29");
+        rec.note_mint(RegKind::Pos, "pos53");
+        assert_eq!(rec.total_mint_count(RegKind::Text), 2);
+        assert_eq!(rec.extra_mint_count(RegKind::Text), 2);
+        assert_eq!(rec.extra_mint_count(RegKind::Pos), 1);
+        let fun = rec.end_fn().expect("first fn");
+        assert_eq!(fun.total_mints, MintCounts { text: 2, pos: 1 });
+        assert_eq!(fun.extra_mints, MintCounts { text: 2, pos: 1 });
+        assert_eq!(fun.extra_mint_count(RegKind::Text), 2);
+
+        rec.begin_fn("b", 5);
+        assert_eq!(rec.total_mint_count(RegKind::Text), 0, "mints reset per function");
+        assert_eq!(rec.extra_mint_count(RegKind::Pos), 0, "mints reset per function");
+        rec.note_mint(RegKind::Pos, "pos54");
+        let fun = rec.end_fn().expect("second fn");
+        assert_eq!(fun.extra_mints, MintCounts { text: 0, pos: 1 });
+        assert_eq!(rec.fns()[0].extra_mints, MintCounts { text: 2, pos: 1 }, "first fn unchanged");
+    }
+
+    #[test]
+    fn bind_def_consumes_matching_mint_without_double_counting() {
+        let mut rec = Recorder::new();
+        rec.begin_fn("f", 1);
+        // `let t = "…"`: the fallback `str_reg` mint becomes the `bind_text` def.
+        rec.note_mint(RegKind::Text, "s29");
+        rec.def_text("t", "s29", 2);
+        assert_eq!(rec.total_mint_count(RegKind::Text), 1);
+        assert_eq!(rec.extra_mint_count(RegKind::Text), 0, "bind def is the mint, counted once");
+
+        // Pool rotation reuses the name: a second mint of `s29` is a second
+        // allocation; binding it consumes the second token, not the first.
+        rec.note_mint(RegKind::Text, "s29");
+        assert_eq!(rec.extra_mint_count(RegKind::Text), 1);
+        rec.def_text("u", "s29", 3);
+        assert_eq!(rec.extra_mint_count(RegKind::Text), 0);
+
+        // A def of a register nobody minted (a text channel passed in) finds
+        // no token and steals nothing from a pending ephemeral mint.
+        rec.note_mint(RegKind::Text, "s28");
+        rec.def_text("param", "s37", 4);
+        assert_eq!(rec.extra_mint_count(RegKind::Text), 1, "ephemeral s28 mint stays extra");
+
+        // Position mirror: a statement pos-let def consumes its mint.
+        rec.note_mint(RegKind::Pos, "pos53");
+        rec.def_pos("p", "pos53", 5);
+        assert_eq!(rec.extra_mint_count(RegKind::Pos), 0);
+
+        let fun = rec.end_fn().expect("fn");
+        // needs = defs + extra: text defs 3 (t, u, param) + extra 1; pos 1 + 0.
+        assert_eq!(fun.total_mints, MintCounts { text: 3, pos: 1 });
+        assert_eq!(fun.extra_mints, MintCounts { text: 1, pos: 0 });
+    }
+
+    #[test]
+    fn synthetic_use_def_never_consumes_a_mint() {
+        let mut rec = Recorder::new();
+        rec.begin_fn("f", 1);
+        rec.note_mint(RegKind::Pos, "pos53");
+        // A use whose def lowering never showed the recorder creates a
+        // synthetic def; it is no bind and must not eat the pending mint.
+        rec.record_use(RegKind::Pos, "pos53", "p", 2);
+        assert_eq!(rec.extra_mint_count(RegKind::Pos), 1);
+        let fun = rec.end_fn().expect("fn");
+        assert_eq!(fun.extra_mints, MintCounts { text: 0, pos: 1 });
+        assert!(fun.regs.iter().all(|info| info.synthetic));
     }
 
     #[test]

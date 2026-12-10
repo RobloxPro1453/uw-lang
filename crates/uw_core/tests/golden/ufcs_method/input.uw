@@ -1,0 +1,12 @@
+//== feature mill
+var troop.loyalty
+fn loyalty(t: troop) -> number {
+  return t.loyalty
+}
+//== feature ufcs_method
+fn cheer(t: troop) {
+  t.loyalty()
+}
+fn f(t: troop) -> number {
+  return t.loyalty() + troop.player.loyalty()
+}

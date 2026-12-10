@@ -9,13 +9,13 @@ impl Ctx<'_> {
         let reg = match op {
             AssignOp::Set => self.text_reg(value, span)?,
             AssignOp::Add => {
-                let Arg::Name(piece) = self.text_reg(value, span)? else { unreachable!("text_reg gives a register") };
+                let Arg::Name(piece) = self.text_reg(value, span)? else { return Err(self.error(span, "text_reg gives a register")) };
                 // the piece and the old words stay pinned so neither is handed out again for the joined text
                 let pins = self.str_pins.len();
                 self.str_pins.push(piece.clone());
                 let old = self.str_reg(span);
                 let old = old.and_then(|old| {
-                    let Arg::Name(name) = &old else { unreachable!("str_reg gives a register") };
+                    let Arg::Name(name) = &old else { return Err(self.error(span, "str_reg gives a register")) };
                     self.str_pins.push(name.clone());
                     Ok(old)
                 });
@@ -27,7 +27,7 @@ impl Ctx<'_> {
                 });
                 self.str_pins.truncate(pins);
                 let (old, joined) = joined?;
-                let Arg::Name(old_name) = &old else { unreachable!("str_reg gives a register") };
+                let Arg::Name(old_name) = &old else { return Err(self.error(span, "str_reg gives a register")) };
                 let text = format!("@{{{old_name}}}{{{piece}}}");
                 self.emit("str_store_string", vec![joined.clone(), Arg::Text(text)], span)?;
                 joined
@@ -777,7 +777,7 @@ impl Ctx<'_> {
                 // (try_for_range,<destination>,<lower bound>,<upper bound>), upper exclusive. The engine counts in
                 // whole numbers; the variable is a UW number (thousandths) like every other. The counter is a
                 // compiler temp (`:_uwforN`), so a mod local named `<variable>_n` can never share its Native local.
-                let Arg::Local(counter) = self.temp_for() else { unreachable!("temp_for gives a local") };
+                let Arg::Local(counter) = self.temp_for() else { return Err(self.error(span, "temp_for gives a local")) };
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), lo, hi], span)?;
                 self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter.clone()), Arg::Int(1000)], span)?;
                 return Ok((None, range_counter(&counter)));
@@ -793,7 +793,7 @@ impl Ctx<'_> {
         if let Expr::Path(path) = iter {
             if let Some((list, kind, holder)) = self.list_target(path)? {
                 // a compiler temp, like the range branch: the mod's `x_n` is never the loop's counter
-                let Arg::Local(counter) = self.temp_for() else { unreachable!("temp_for gives a local") };
+                let Arg::Local(counter) = self.temp_for() else { return Err(self.error(span, "temp_for gives a local")) };
                 let hi = self.loop_bound(list.len.clone(), end, span)?;
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
                 let slot = self.temp();

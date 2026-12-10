@@ -503,7 +503,7 @@ impl Ctx<'_> {
             ));
         }
         // fresh holders per `let`, so an inner `let t = …` never overwrites an outer `t`'s values
-        let Arg::Local(base) = self.temp() else { unreachable!("temp gives a local") };
+        let Arg::Local(base) = self.temp() else { return Err(self.error(span, "temp gives a local")) };
         // a shorter redeclaration in the same scope must not keep the old `t.2`
         if let Some(scope) = self.locals.last_mut() {
             let stale = format!("{}.", name.text);
