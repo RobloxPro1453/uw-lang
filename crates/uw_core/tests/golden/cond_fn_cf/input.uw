@@ -18,3 +18,4 @@ fn count(n: number) -> number {
   }
   return 0
 }
+// covers: op.gt

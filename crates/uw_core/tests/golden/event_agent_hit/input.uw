@@ -2,3 +2,6 @@ var hits = 0
 on mission.agent_hit(a: agent) when a.is_alive {
   hits += a.hit_points
 }
+// covers: hook.ti_on_agent_hit
+// covers: game_hook.game_start
+// covers: op.store_agent_hit_points

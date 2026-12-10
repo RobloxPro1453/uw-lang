@@ -4,3 +4,4 @@ fn drain() {
     a.stamina -= 10
   }
 }
+// covers: hook.ti_on_agent_spawn

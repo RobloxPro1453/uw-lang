@@ -1,12 +1,17 @@
 //! `uw coverage [--all] [--json]`: how much of the Module System UW can write today, proven by a
 //! compiled golden test.
 //!
-//! The inventory comes from the atlas: every record table × {new, like, override, disable, hook},
-//! every hook kind (a constant named `ti_*`, `ti_once`/`ti_never` excepted) and every operation
-//! name. A cell is silver only when a golden test's `input.uw` has a `// covers: <cell>` line, the
-//! test is not an `error_` one and its `expected/` output shows the proof: the table's module file
-//! for a table cell, the op/hook name for the others. A tag without that proof is listed and does
-//! not count. A filled cell also listed in `docs/coverage-gold.txt` is gold (the in-game
+//! The inventory comes from the atlas and `kit-meta/hooks.toml`: every record table × {new, like,
+//! override, disable, hook}, every hook kind (a constant named `ti_*`, `ti_once`/`ti_never`
+//! excepted), every engine-called `game_*` script of `hooks.toml` (49 today; without that file the
+//! atlas's own hook list is used) and every operation name. A cell is silver only when a golden
+//! test's `input.uw` has a `// covers: <cell>` line, the test is not an `error_` one and its
+//! expected output shows the proof: the table's module file for a table cell, the op/hook name
+//! (whole word) for the others. The core goldens of `crates/uw_core/tests/golden` count too, but
+//! only for the named cells (ops, `ti_*` hooks, `game_*` hooks): their `expected.ops` has no
+//! `module_*.py` file, so a table cell can only be proven by a `uw_cli` golden — tagging a table
+//! cell in a core case is listed as unproven, never counted. A tag without that proof is listed
+//! and does not count. A filled cell also listed in `docs/coverage-gold.txt` is gold (the in-game
 //! proofs).
 
 use std::collections::BTreeSet;
@@ -18,13 +23,20 @@ use uw_atlas::Atlas;
 use uw_core::lower::{CoreData, Property};
 
 const USAGE: &str = "usage:
-  uw coverage [--all] [--json] [--atlas <atlas.json>] [--golden <dir>] [--gold <cells.txt>]
+  uw coverage [--all] [--json] [--atlas <atlas.json>] [--golden <dir>] [--core-golden <dir>]
+      [--hooks <hooks.toml>] [--gold <cells.txt>]
       how much of the Module System UW can write today, proven by a golden test: every record
-      table x {new, like, override, disable, hook}, every ti_* hook kind and every operation name;
-      --json: the same as one object (tables/hooks/ops {filled,total,percent,gold}, overall,
-      gold_cells, empty, tags_without_proof);
-      --all: list the empty hook and op cells too (the empty table cells are always listed);
+      table x {new, like, override, disable, hook}, every ti_* hook kind, every game_* engine
+      hook of kit-meta/hooks.toml and every operation name;
+      --json: the same as one object (tables/hooks/game_hooks/ops {filled,total,percent,gold},
+      overall, gold_cells, empty, tags_without_proof);
+      --all: list the empty hook, game hook and op cells too (the empty table cells are always
+      listed);
       --golden: the golden test folder (default: crates/uw_cli/tests/golden);
+      --core-golden: the core golden folder whose expected.ops proves named cells (ops, ti_*
+      hooks, game_* hooks; never table cells) (default: crates/uw_core/tests/golden when present);
+      --hooks: the game_* inventory file (default: kit-meta/hooks.toml when present, else the
+      atlas hook list);
       --gold: the cells proved in game, one per line (default: docs/coverage-gold.txt)";
 
 /// The record table actions: one grid cell each.
@@ -35,13 +47,15 @@ const NOT_HOOKS: [&str; 2] = ["ti_once", "ti_never"];
 
 /// Where the golden tests and the in-game proofs live, from the UW folder.
 const GOLDEN_REL: &str = "crates/uw_cli/tests/golden";
+const CORE_GOLDEN_REL: &str = "crates/uw_core/tests/golden";
+const HOOKS_REL: &str = "kit-meta/hooks.toml";
 const GOLD_REL: &str = "docs/coverage-gold.txt";
 
 /// What a `// covers:` tag has to show in the expected output to count.
 enum Cell {
     /// `<table>.<action>`: the expected output holds the table's module file (`module_parties.py`).
     Table { file: String },
-    /// `hook.<ti_name>` / `op.<name>`: the expected output mentions the name.
+    /// `hook.<ti_name>` / `game_hook.<game_name>` / `op.<name>`: the expected output mentions the name.
     Named { name: String },
 }
 
@@ -98,10 +112,11 @@ impl CoreWords {
     }
 }
 
-/// The whole measure: three sub-grids, the weighted number and what did not count.
+/// The whole measure: four sub-grids, the weighted number and what did not count.
 struct Coverage {
     tables: Grid,
     hooks: Grid,
+    game_hooks: Grid,
     ops: Grid,
     /// The kit words of the core language.
     core: CoreWords,
@@ -114,13 +129,18 @@ struct Coverage {
     all: bool,
     atlas: PathBuf,
     golden: PathBuf,
+    /// The core golden folder that was read, when one was present.
+    core_golden: Option<PathBuf>,
+    /// The `game_*` inventory file that was read, when one was used.
+    hooks_file: Option<PathBuf>,
     gold: PathBuf,
 }
 
-/// Every cell of the inventory, in grid order: tables, then hooks, then ops.
+/// Every cell of the inventory, in grid order: tables, then hooks, then game hooks, then ops.
 struct Inventory {
     tables: Vec<(String, Cell)>,
     hooks: Vec<(String, Cell)>,
+    game_hooks: Vec<(String, Cell)>,
     ops: Vec<(String, Cell)>,
 }
 
@@ -129,6 +149,8 @@ struct Test {
     name: String,
     /// `error_*` golden: it proves no cell.
     error: bool,
+    /// A core golden (`crates/uw_core/tests/golden`): only named cells can count from it.
+    core: bool,
     cells: Vec<String>,
     expected: Vec<(String, String)>,
 }
@@ -138,6 +160,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut json = false;
     let mut atlas = None;
     let mut golden = None;
+    let mut core_golden = None;
+    let mut hooks = None;
     let mut gold = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -153,6 +177,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
             }
             "--atlas" => path("--atlas").map(|path| atlas = Some(path)),
             "--golden" => path("--golden").map(|path| golden = Some(path)),
+            "--core-golden" => path("--core-golden").map(|path| core_golden = Some(path)),
+            "--hooks" => path("--hooks").map(|path| hooks = Some(path)),
             "--gold" => path("--gold").map(|path| gold = Some(path)),
             _ => Err(format!("unexpected argument '{arg}'\n{USAGE}")),
         };
@@ -163,6 +189,15 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let home = crate::uw_home().unwrap_or_else(|| PathBuf::from("."));
     let golden = golden.unwrap_or_else(|| home.join(GOLDEN_REL));
     let gold = gold.unwrap_or_else(|| home.join(GOLD_REL));
+    // The core goldens only ship with the repo: a missing default folder counts nothing, an
+    // explicitly named one must exist (read_core_tests says so).
+    let core_golden = match core_golden {
+        Some(path) => Some(path),
+        None => {
+            let path = home.join(CORE_GOLDEN_REL);
+            path.is_dir().then_some(path)
+        }
+    };
     let path = match crate::atlas_path(atlas) {
         Ok(path) => path,
         Err(message) => return crate::fail(&message),
@@ -171,7 +206,25 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Ok(atlas) => atlas,
         Err(err) => return crate::fail(&format!("{}: {err}", path.display())),
     };
-    let report = match measure(&atlas, &path, &golden, &gold, all) {
+    // The game_* inventory: hooks.toml when there is one, else the atlas's own hook list.
+    let (game_hooks, hooks_file) = match hooks {
+        Some(path) => match read_game_hooks(&path) {
+            Ok(names) => (names, Some(path)),
+            Err(message) => return crate::fail(&message),
+        },
+        None => {
+            let path = home.join(HOOKS_REL);
+            if path.is_file() {
+                match read_game_hooks(&path) {
+                    Ok(names) => (names, Some(path)),
+                    Err(message) => return crate::fail(&message),
+                }
+            } else {
+                (atlas.hooks.clone(), None)
+            }
+        }
+    };
+    let report = match measure(&atlas, &path, &golden, &gold, core_golden.as_deref(), &game_hooks, hooks_file.as_deref(), all) {
         Ok(report) => report,
         Err(message) => return crate::fail(&message),
     };
@@ -183,13 +236,28 @@ pub fn cmd(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Measures every cell of `atlas` against the golden tests in `golden` and the gold list in `gold`.
-fn measure(atlas: &Atlas, source: &Path, golden: &Path, gold: &Path, all: bool) -> Result<Coverage, String> {
-    let inventory = inventory(atlas);
+/// Measures every cell of `atlas` against the golden tests in `golden`, the core goldens of
+/// `core_golden` (named cells only) and the gold list in `gold`. `game_hook_names` is the `game_*`
+/// inventory (from `hooks.toml`, or the atlas list when there is no such file).
+#[allow(clippy::too_many_arguments)]
+fn measure(
+    atlas: &Atlas,
+    source: &Path,
+    golden: &Path,
+    gold: &Path,
+    core_golden: Option<&Path>,
+    game_hook_names: &[String],
+    hooks_file: Option<&Path>,
+    all: bool,
+) -> Result<Coverage, String> {
+    let inventory = inventory(atlas, game_hook_names);
     let golds = read_gold(gold)?;
-    let tests = read_tests(golden)?;
+    let mut tests = read_tests(golden)?;
+    if let Some(dir) = core_golden {
+        tests.extend(read_core_tests(dir)?);
+    }
     let mut lookup: Vec<(&str, &Cell)> = Vec::new();
-    for grid in [&inventory.tables, &inventory.hooks, &inventory.ops] {
+    for grid in [&inventory.tables, &inventory.hooks, &inventory.game_hooks, &inventory.ops] {
         lookup.extend(grid.iter().map(|(name, cell)| (name.as_str(), cell)));
     }
     let mut filled: BTreeSet<&str> = BTreeSet::new();
@@ -204,6 +272,18 @@ fn measure(atlas: &Atlas, source: &Path, golden: &Path, gold: &Path, all: bool) 
                 });
                 continue;
             };
+            // A core golden's expected.ops holds no module file, so it can never prove a table
+            // cell; only the uw_cli goldens (with a real expected/module_*.py) count for tables.
+            if test.core && matches!(cell, Cell::Table { .. }) {
+                unproven.push(Unproven {
+                    test: test.name.clone(),
+                    cell: tag.clone(),
+                    reason: "a core golden proves no table cell (its expected.ops has no \
+                             module_*.py file); table cells count only via uw_cli goldens"
+                        .to_owned(),
+                });
+                continue;
+            }
             match cell.proof(test) {
                 Ok(()) => {
                     filled.insert(*name);
@@ -224,13 +304,22 @@ fn measure(atlas: &Atlas, source: &Path, golden: &Path, gold: &Path, all: bool) 
     };
     let tables = grid(&inventory.tables);
     let hooks = grid(&inventory.hooks);
+    let game_hooks = grid(&inventory.game_hooks);
     let ops = grid(&inventory.ops);
     let core = core_words(atlas)?;
-    let overall = 0.5 * tables.percent() + 0.3 * hooks.percent() + 0.2 * ops.percent();
+    // The hooks weight covers both hook kinds together (ti_* and game_*).
+    let hooks_total = hooks.total + game_hooks.total;
+    let hooks_percent = if hooks_total == 0 {
+        hooks.percent()
+    } else {
+        100.0 * (hooks.filled + game_hooks.filled) as f64 / hooks_total as f64
+    };
+    let overall = 0.5 * tables.percent() + 0.3 * hooks_percent + 0.2 * ops.percent();
     let gold_cells: Vec<String> = inventory
         .tables
         .iter()
         .chain(&inventory.hooks)
+        .chain(&inventory.game_hooks)
         .chain(&inventory.ops)
         .filter(|(name, _)| filled.contains(name.as_str()) && golds.contains(name))
         .map(|(name, _)| name.clone())
@@ -238,6 +327,7 @@ fn measure(atlas: &Atlas, source: &Path, golden: &Path, gold: &Path, all: bool) 
     Ok(Coverage {
         tables,
         hooks,
+        game_hooks,
         ops,
         core,
         overall,
@@ -246,6 +336,8 @@ fn measure(atlas: &Atlas, source: &Path, golden: &Path, gold: &Path, all: bool) 
         all,
         atlas: source.to_path_buf(),
         golden: golden.to_path_buf(),
+        core_golden: core_golden.map(Path::to_path_buf),
+        hooks_file: hooks_file.map(Path::to_path_buf),
         gold: gold.to_path_buf(),
     })
 }
@@ -369,8 +461,9 @@ impl Cell {
     }
 }
 
-/// The cells of the atlas: every table × [`ACTIONS`], every `ti_*` hook kind, every op name.
-fn inventory(atlas: &Atlas) -> Inventory {
+/// The cells of the inventory: every table × [`ACTIONS`], every `ti_*` hook kind, every
+/// `game_*` engine hook of `game_hook_names` and every op name.
+fn inventory(atlas: &Atlas, game_hook_names: &[String]) -> Inventory {
     let mut tables = Vec::with_capacity(atlas.tables.len() * ACTIONS.len());
     for (name, table) in &atlas.tables {
         for action in ACTIONS {
@@ -389,6 +482,12 @@ fn inventory(atlas: &Atlas) -> Inventory {
         .collect();
     hooks.sort_by(|a, b| a.0.cmp(&b.0));
     hooks.dedup_by(|a, b| a.0 == b.0);
+    let mut game_hooks: Vec<(String, Cell)> = game_hook_names
+        .iter()
+        .map(|name| (format!("game_hook.{name}"), Cell::Named { name: name.clone() }))
+        .collect();
+    game_hooks.sort_by(|a, b| a.0.cmp(&b.0));
+    game_hooks.dedup_by(|a, b| a.0 == b.0);
     let mut ops: Vec<(String, Cell)> = atlas
         .ops
         .iter()
@@ -396,24 +495,53 @@ fn inventory(atlas: &Atlas) -> Inventory {
         .collect();
     ops.sort_by(|a, b| a.0.cmp(&b.0));
     ops.dedup_by(|a, b| a.0 == b.0);
-    Inventory { tables, hooks, ops }
+    Inventory { tables, hooks, game_hooks, ops }
+}
+
+/// The `game_*` names of a `hooks.toml`: its top-level `[game_*]` tables, sorted, without repeats.
+/// Only the table headers are read; the channels and comments of the file are not coverage's
+/// business.
+fn parse_game_hooks(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix('[').and_then(|rest| rest.strip_suffix(']')))
+        .map(str::trim)
+        .filter(|name| name.starts_with("game_"))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The `game_*` inventory of `path`, or why it has none.
+fn read_game_hooks(path: &Path) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
+    let names = parse_game_hooks(&text);
+    if names.is_empty() {
+        return Err(format!("{}: no [game_*] entries", path.display()));
+    }
+    Ok(names)
 }
 
 impl Coverage {
-    /// The cells the output lists as empty: the table grid alone, or all three grids with `--all`.
+    /// The cells the output lists as empty: the table grid alone, or all four grids with `--all`.
     fn empty(&self) -> Vec<&str> {
         let mut empty: Vec<&str> = self.tables.empty.iter().map(String::as_str).collect();
         if self.all {
             empty.extend(self.hooks.empty.iter().map(String::as_str));
+            empty.extend(self.game_hooks.empty.iter().map(String::as_str));
             empty.extend(self.ops.empty.iter().map(String::as_str));
         }
         empty
     }
 
-    /// Plain output: the three grids, the weighted number, the tags without proof, the empty cells.
+    /// Plain output: the four grids, the weighted number, the tags without proof, the empty cells.
     fn text(&self) -> String {
         let mut out = String::from("coverage (silver: a golden test proves the cell; gold: proved in game too)\n");
-        for (label, grid) in [("tables", &self.tables), ("hooks", &self.hooks), ("ops", &self.ops)] {
+        for (label, grid) in
+            [("tables", &self.tables), ("hooks", &self.hooks), ("game", &self.game_hooks), ("ops", &self.ops)]
+        {
             let _ = writeln!(
                 out,
                 "  {label:<7} {:>4}/{:<4} {:>5.1}%   gold {}",
@@ -423,7 +551,7 @@ impl Coverage {
                 grid.gold
             );
         }
-        let _ = writeln!(out, "  overall (0.5 tables, 0.3 hooks, 0.2 ops): {:.1}%", self.overall);
+        let _ = writeln!(out, "  overall (0.5 tables, 0.3 hooks incl. game hooks, 0.2 ops): {:.1}%", self.overall);
         if !self.unproven.is_empty() {
             let _ = writeln!(out, "tag without proof: {}", self.unproven.len());
             for item in &self.unproven {
@@ -473,9 +601,12 @@ impl Coverage {
         serde_json::json!({
             "atlas": self.atlas.display().to_string(),
             "golden": self.golden.display().to_string(),
+            "core_golden": self.core_golden.as_ref().map(|path| path.display().to_string()),
+            "hooks_file": self.hooks_file.as_ref().map(|path| path.display().to_string()),
             "gold_file": self.gold.display().to_string(),
             "tables": grid(&self.tables),
             "hooks": grid(&self.hooks),
+            "game_hooks": grid(&self.game_hooks),
             "ops": grid(&self.ops),
             "overall": round1(self.overall),
             "core": {
@@ -552,9 +683,48 @@ fn read_tests(golden: &Path) -> Result<Vec<Test>, String> {
         let name = dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         tests.push(Test {
             error: name.starts_with("error_"),
+            core: false,
             cells: covers(&text),
             expected: read_expected(&dir.join("expected"))?,
             name,
+        });
+    }
+    Ok(tests)
+}
+
+/// Every core golden case under `core_golden`: its `// covers:` tags and its `expected.ops` (the
+/// one proof file a core case has; there is no `expected/` folder and no module file, which is
+/// why a core case can prove named cells only). Names carry a `core:` prefix so an unproven tag
+/// says which tree it came from.
+fn read_core_tests(core_golden: &Path) -> Result<Vec<Test>, String> {
+    let entries =
+        std::fs::read_dir(core_golden).map_err(|err| format!("{}: {err}", core_golden.display()))?;
+    let mut dirs: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.is_dir())
+        .collect();
+    dirs.sort();
+    let mut tests = Vec::new();
+    for dir in dirs {
+        let input = dir.join("input.uw");
+        if !input.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&input).map_err(|err| format!("{}: {err}", input.display()))?;
+        let folder = dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let ops_path = dir.join("expected.ops");
+        let expected = if ops_path.is_file() {
+            let ops = std::fs::read_to_string(&ops_path).map_err(|err| format!("{}: {err}", ops_path.display()))?;
+            vec![("expected.ops".to_owned(), ops)]
+        } else {
+            Vec::new()
+        };
+        tests.push(Test {
+            error: folder.starts_with("error_"),
+            core: true,
+            cells: covers(&text),
+            expected,
+            name: format!("core:{folder}"),
         });
     }
     Ok(tests)
@@ -662,5 +832,14 @@ mod tests {
     fn covers_reads_the_tag_lines_only() {
         let text = "mod x\n// covers: menus.new, op.assign\n// covers: hook.ti_once\n// not a tag\n";
         assert_eq!(covers(text), ["menus.new", "op.assign", "hook.ti_once"]);
+    }
+
+    #[test]
+    fn game_hooks_come_from_the_top_level_tables_of_hooks_toml() {
+        let text = "# comment\n[game_start]\nchannels = []\n[other]\nx = 1\n\
+                    [game_get_troop_wage]\ncomment = [\"script_game_get_troop_wage\"]\n\
+                    [game_start]\n";
+        assert_eq!(parse_game_hooks(text), ["game_get_troop_wage", "game_start"]);
+        assert!(parse_game_hooks("// no tables here\n").is_empty());
     }
 }
