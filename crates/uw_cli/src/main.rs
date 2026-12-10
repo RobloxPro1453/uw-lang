@@ -1,9 +1,11 @@
 //! The `uw` command line tool.
 
 mod anlam;
+mod assets;
 mod build;
 mod core_build;
 mod check;
+mod legacy_conv;
 mod corpus;
 mod patchload;
 mod report;
@@ -48,6 +50,8 @@ const USAGE: &str = "usage:
   uw check [folder] [--json] [--atlas <atlas.json>]
       parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}
+      core projects: the summary adds \"assumed_number\":K only when K>0 for suppressed assumed-number notes;
+      \"warnings\" counts shown warnings only, so the suppressed count rides separately (additive field)
   uw build [folder] [--no-install] [--json] ...
       no folder = this folder; builds a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`)
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]

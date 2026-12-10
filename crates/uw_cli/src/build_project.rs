@@ -148,6 +148,48 @@ pub fn build(
     Ok(Built { report, out })
 }
 
+/// Copies the project's `assets/` tree into `<out>/assets`, preserving relative paths, and returns
+/// how many files were copied (`None` when the project has no `assets/` folder: the build is then
+/// exactly as before). Entries are visited in sorted order at every level, so the copy is
+/// deterministic. An unreadable file fails the copy naming that file: `out` is build output that
+/// the install step would ship, and a half-copied tree must never ship silently.
+///
+/// Symlinks follow the kit staging copy (`uw_kitrun`'s `copy_tree`, `crate::build::copy_tree`):
+/// `file_type` does not follow links, so a link is never recursed into as a folder, and `fs::copy`
+/// copies a linked file's content. A link to a folder (or a broken link) therefore fails loudly
+/// through `fs::copy`, naming the link.
+fn copy_project_assets(project: &Path, out: &Path) -> Result<Option<usize>, String> {
+    let from = project.join("assets");
+    if !from.is_dir() {
+        return Ok(None);
+    }
+    let mut files = 0;
+    copy_assets_tree(&from, &out.join("assets"), &mut files)?;
+    Ok(Some(files))
+}
+
+/// [`copy_project_assets`]'s recursive walk: sorted entries, folders recursed, everything else
+/// copied with `fs::copy` (byte-identical), counted in `files`.
+fn copy_assets_tree(from: &Path, to: &Path, files: &mut usize) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let mut entries: Vec<_> = std::fs::read_dir(from)
+        .map_err(|e| format!("{}: {e}", from.display()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("{}: {e}", from.display()))?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let target = to.join(entry.file_name());
+        if entry.file_type().map_err(|e| format!("{}: {e}", path.display()))?.is_dir() {
+            copy_assets_tree(&path, &target, files)?;
+        } else {
+            std::fs::copy(&path, &target).map_err(|e| format!("{}: {e}", path.display()))?;
+            *files += 1;
+        }
+    }
+    Ok(())
+}
+
 /// The kit's failed steps, one block each (its last stderr lines).
 pub fn failure_lines(report: &uw_kitrun::Report) -> Vec<String> {
     let mut lines = Vec::new();
@@ -1055,6 +1097,20 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     if !ok {
         return fail(args.json, "the build did not pass (see above); nothing was installed");
     }
+    // The project's own assets (.brf/.dds …) ship with the build: copy them into the staging
+    // output after the kit build succeeded and before anything is installed, so a copy failure
+    // stops the build here instead of shipping a half-copied mod.
+    match copy_project_assets(dir, &built.out) {
+        Ok(Some(files)) => {
+            if args.json {
+                crate::build::json_event(serde_json::json!({"event": "assets", "files": files}));
+            } else {
+                println!("assets    {files} file(s) copied");
+            }
+        }
+        Ok(None) => {}
+        Err(message) => return fail(args.json, &message),
+    }
     if let Err(message) = crate::build::save_kept_order(dir, &built.out, args.json) {
         return fail(args.json, &message);
     }
@@ -1775,6 +1831,123 @@ p_town_6|Praven Şehri
 ");
         // Native's own files are only read.
         assert!(std::fs::read_to_string(native_tr.join("parties.csv")).unwrap().contains("Praven"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn assets_scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("uw-build-project-assets-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_project_without_assets_copies_nothing() {
+        let root = assets_scratch("missing");
+        let project = root.join("proje");
+        let out = root.join("out");
+        std::fs::create_dir_all(&project).unwrap();
+
+        assert_eq!(copy_project_assets(&project, &out), Ok(None));
+        assert!(!out.join("assets").exists(), "no assets folder in the output either");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_empty_assets_folder_copies_as_zero_files() {
+        let root = assets_scratch("empty");
+        let project = root.join("proje");
+        let out = root.join("out");
+        std::fs::create_dir_all(project.join("assets")).unwrap();
+
+        assert_eq!(copy_project_assets(&project, &out), Ok(Some(0)));
+        assert!(out.join("assets").is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn project_assets_copy_byte_identical_with_paths_preserved() {
+        let root = assets_scratch("copy");
+        let project = root.join("proje");
+        let out = root.join("out");
+        let assets = project.join("assets");
+        std::fs::create_dir_all(assets.join("textures").join("deep")).unwrap();
+        std::fs::create_dir_all(assets.join("empty-dir")).unwrap();
+        let binary: Vec<u8> = (0u8..=255).collect();
+        std::fs::write(assets.join("textures").join("deep").join("mesh.brf"), &binary).unwrap();
+        std::fs::write(assets.join("textures").join("skin.dds"), b"dds-bytes\x00\xff").unwrap();
+        std::fs::write(assets.join("readme.txt"), "tokencat\n").unwrap();
+        std::fs::write(assets.join("zero.bin"), b"").unwrap();
+
+        assert_eq!(copy_project_assets(&project, &out), Ok(Some(4)));
+        let copied = out.join("assets");
+        assert_eq!(std::fs::read(copied.join("textures/deep/mesh.brf")).unwrap(), binary);
+        assert_eq!(std::fs::read(copied.join("textures/skin.dds")).unwrap(), b"dds-bytes\x00\xff");
+        assert_eq!(std::fs::read_to_string(copied.join("readme.txt")).unwrap(), "tokencat\n");
+        assert_eq!(std::fs::read(copied.join("zero.bin")).unwrap(), b"");
+        assert!(copied.join("empty-dir").is_dir(), "empty folders come along too");
+        // The project's own files are only read.
+        assert_eq!(std::fs::read(assets.join("textures/deep/mesh.brf")).unwrap(), binary);
+
+        // A second run over the same output is identical (same count, same bytes).
+        assert_eq!(copy_project_assets(&project, &out), Ok(Some(4)));
+        assert_eq!(std::fs::read(copied.join("textures/deep/mesh.brf")).unwrap(), binary);
+        assert_eq!(std::fs::read(copied.join("zero.bin")).unwrap(), b"");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_unreadable_asset_fails_the_copy_naming_the_file() {
+        let root = assets_scratch("unreadable");
+        let project = root.join("proje");
+        let out = root.join("out");
+        let assets = project.join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("a.txt"), "copied first (sorted order)\n").unwrap();
+        std::fs::write(assets.join("b.bin"), "cannot land here\n").unwrap();
+        // A folder where the copy target file must go: `fs::copy` refuses it on every platform.
+        std::fs::create_dir_all(out.join("assets").join("b.bin")).unwrap();
+
+        let err = copy_project_assets(&project, &out).unwrap_err();
+        assert!(err.contains(&assets.join("b.bin").display().to_string()), "the error names the file: {err}");
+        // Sorted order copied `a.txt` before failing: the staging output is partial, which is
+        // exactly why the caller fails the build before installing anything.
+        assert_eq!(std::fs::read_to_string(out.join("assets/a.txt")).unwrap(), "copied first (sorted order)\n");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_file_copies_its_targets_content() {
+        let root = assets_scratch("symlink");
+        let project = root.join("proje");
+        let out = root.join("out");
+        let assets = project.join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        let target = root.join("elsewhere.dds");
+        std::fs::write(&target, b"linked-bytes").unwrap();
+        std::os::unix::fs::symlink(&target, assets.join("skin.dds")).unwrap();
+
+        assert_eq!(copy_project_assets(&project, &out), Ok(Some(1)));
+        let copied = out.join("assets/skin.dds");
+        assert_eq!(std::fs::read(&copied).unwrap(), b"linked-bytes");
+        assert!(!std::fs::symlink_metadata(&copied).unwrap().file_type().is_symlink());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_broken_symlink_fails_the_copy_naming_the_link() {
+        let root = assets_scratch("broken-link");
+        let project = root.join("proje");
+        let out = root.join("out");
+        let assets = project.join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        let link = assets.join("gone.dds");
+        std::os::unix::fs::symlink(root.join("no-such-file.dds"), &link).unwrap();
+
+        let err = copy_project_assets(&project, &out).unwrap_err();
+        assert!(err.contains(&link.display().to_string()), "the error names the link: {err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

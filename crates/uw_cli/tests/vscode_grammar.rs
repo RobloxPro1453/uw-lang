@@ -1,5 +1,6 @@
 //! T-098: the VS Code extension under `editors/vscode/` must be valid JSON, and its TextMate
-//! grammar must colour every keyword `uw_syntax` reads (`crates/uw_syntax/src/lib.rs`). Node-free:
+//! grammar must colour every keyword of the closed core contract (`kit-meta/core/words.toml`
+//! `[[word]]`, the list `crates/uw_core/tests/word_contract.rs` ties to the parser). Node-free:
 //! the files are only read.
 
 use std::path::PathBuf;
@@ -8,11 +9,33 @@ use serde_json::Value;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../editors/vscode");
 
-/// The keywords of `crates/uw_syntax/src/lib.rs`: top-level items, then statements / menu members.
-const KEYWORDS: [&str; 20] = [
-    "mod", "override", "in", "new", "troop", "on", "fn", "save", "every", "if", "else", "for",
-    "require", "attempt", "option", "when", "after", "text", "change", "remove",
-];
+/// `kit-meta/core/words.toml`, embedded at compile time (the same relative path
+/// `crates/uw_core/tests/ebnf_words.rs` uses to reach it from a `tests/` directory).
+const WORDS_TOML: &str = include_str!("../../../kit-meta/core/words.toml");
+
+/// The `name` texts of one array of tables (`word`, `old_word`, ...) in `words.toml`, in file
+/// order. `uw_cli` has no `toml` dependency and every such entry is a plain `name = "..."` line,
+/// so a line scan is enough; an empty result fails the caller loudly instead of passing vacuously.
+fn listed(table: &str) -> Vec<String> {
+    let header = format!("[[{table}]]");
+    let mut in_table = false;
+    let mut out = Vec::new();
+    for line in WORDS_TOML.lines() {
+        let line = line.trim();
+        if line.starts_with("[[") {
+            in_table = line == header;
+            continue;
+        }
+        if in_table {
+            if let Some(value) = line.strip_prefix("name").map(str::trim_start).and_then(|l| l.strip_prefix('=')).map(str::trim_start) {
+                if let Some(name) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+                    out.push(name.to_owned());
+                }
+            }
+        }
+    }
+    out
+}
 
 fn load(rel: &str) -> Value {
     let path = PathBuf::from(DIR).join(rel);
@@ -38,15 +61,39 @@ fn regex_words(value: &Value, out: &mut Vec<String>) {
     }
 }
 
-/// The one test the spec asks for: the grammar parses and every keyword is in it.
+/// The one test the spec asks for: the grammar parses and every keyword is in it. The expected
+/// set is derived from `kit-meta/core/words.toml` (`[[word]]` names), never a hand list, so a
+/// keyword added to the contract (W7-47: `break`/`continue`/`ms`/`extend`/`talk`/`reply`/
+/// `migrate`/`menu` and friends) reddens this test until the grammar colours it, and the retired
+/// sole-spellings (`[[old_word]]`) must not be coloured as keywords either.
 #[test]
 fn grammar_parses_and_colours_every_keyword() {
     let grammar = load("syntaxes/uw.tmLanguage.json");
     assert_eq!(grammar["scopeName"], "source.uw", "the grammar's scope name");
     let mut words = Vec::new();
     regex_words(&grammar, &mut words);
-    let missing: Vec<&str> = KEYWORDS.iter().copied().filter(|k| !words.iter().any(|w| w.as_str() == *k)).collect();
-    assert!(missing.is_empty(), "syntaxes/uw.tmLanguage.json does not colour {missing:?}");
+    let keywords = listed("word");
+    assert!(!keywords.is_empty(), "kit-meta/core/words.toml holds no [[word]] names");
+    let missing: Vec<&str> =
+        keywords.iter().map(String::as_str).filter(|k| !words.iter().any(|w| w.as_str() == *k)).collect();
+    assert!(
+        missing.is_empty(),
+        "syntaxes/uw.tmLanguage.json does not colour {missing:?} (kit-meta/core/words.toml [[word]])"
+    );
+    // Retired sole-spellings ([[old_word]]) are ordinary names: they must not be coloured *as
+    // keywords* (the `#keywords` pattern). A mention elsewhere is a type/context name, not a
+    // keyword claim (e.g. `flow`, a context word, may appear in `#kinds`), so scope to `#keywords`.
+    let mut keyword_words = Vec::new();
+    regex_words(&grammar["repository"]["keywords"], &mut keyword_words);
+    assert!(!keyword_words.is_empty(), "syntaxes/uw.tmLanguage.json has no #keywords patterns");
+    let retired = listed("old_word");
+    assert!(!retired.is_empty(), "kit-meta/core/words.toml holds no [[old_word]] names");
+    let coloured: Vec<&str> =
+        retired.iter().map(String::as_str).filter(|k| keyword_words.iter().any(|w| w.as_str() == *k)).collect();
+    assert!(
+        coloured.is_empty(),
+        "syntaxes/uw.tmLanguage.json colours retired sole-spellings as keywords {coloured:?} (kit-meta/core/words.toml [[old_word]])"
+    );
 }
 
 #[test]

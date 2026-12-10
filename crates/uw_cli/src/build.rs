@@ -245,78 +245,10 @@ fn json_problems(problems: &[Problem]) {
     }
 }
 
-/// One finding of the core type/scale checker ([`uw_core::check::check_file_with`] over the
-/// embedded kit data), with everything the build's human frames and `--json` objects need.
-#[derive(Debug)]
-pub(crate) struct CoreDiag {
-    /// The file as shown (`features/x.uw`, `main.uw`).
-    pub shown: String,
-    /// The rendered `error[…]: …` / `warning[…]: …` frame for human output.
-    pub rendered: String,
-    pub severity: uw_core::check::Severity,
-    pub code: &'static str,
-    pub message: String,
-    pub help: String,
-    pub line: usize,
-    pub column: usize,
-    pub end_line: usize,
-    pub end_column: usize,
-}
-
-/// Runs the core checker ([`uw_core::check::check_file_with`] over [`uw_core::ty::KitData::embedded`])
-/// over every file [`crate::core_build::read_project`] reads from a core project `dir`. A file that
-/// does not parse is a `String` error (the core build's own parse already failed earlier in the run,
-/// so this is unreachable in the normal build order and only keeps this helper total).
-pub(crate) fn core_project_diagnostics(dir: &Path) -> Result<Vec<CoreDiag>, String> {
-    let kit = uw_core::ty::KitData::embedded();
-    let mut out = Vec::new();
-    for (feature, shown, text) in crate::core_build::read_project(dir)? {
-        let file = uw_core::parse(&feature, &shown, &text)
-            .map_err(|errs| errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))?;
-        let report = uw_core::check::check_file_with(&file, kit);
-        let src = SourceFile::new(shown.clone(), text);
-        for d in report.diagnostics {
-            let (line, column) = src.line_col(d.span.start);
-            let (end_line, end_column) = src.line_col(d.span.end);
-            out.push(CoreDiag {
-                shown: shown.clone(),
-                rendered: d.render_in(&file),
-                severity: d.severity,
-                code: d.code,
-                message: d.message.clone(),
-                help: d.help.clone().unwrap_or_default(),
-                line,
-                column,
-                end_line,
-                end_column,
-            });
-        }
-    }
-    Ok(out)
-}
-
-/// Splits checker findings into (errors, shown warnings, suppressed `W3`s). The provisional
-/// assumed-number note (`W3`, U15) is not shown per finding — the golden harness suppresses it the
-/// same way (`crates/uw_core/tests/golden.rs`: hundreds in ordinary cases would bury the real
-/// findings; alex/company measure 424/1684). Every other warning (today `W2`) is shown. Ratifying
-/// or dropping `W3` is a checker decision, not this hook's (K-item in the lane report). The
-/// suppression is still confessed to the user once, never per finding: see [`w3_suppressed_line`]
-/// and the `run_core_checker` docs.
-fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
-    let mut errors = 0;
-    let mut warnings = 0;
-    let mut suppressed = 0;
-    for d in diags {
-        if d.severity.is_error() {
-            errors += 1;
-        } else if d.code == uw_core::error::W_ASSUMED_NUMBER {
-            suppressed += 1;
-        } else {
-            warnings += 1;
-        }
-    }
-    (errors, warnings, suppressed)
-}
+/// One finding of the core type/scale checker: defined in `core_build` since W9-16 K1 (the gate
+/// moved into the gated lowering, [`crate::core_build::lower_project_gated`]); re-exported here
+/// for the emission helpers below.
+pub(crate) use crate::core_build::CoreDiag;
 
 /// The one human-mode line confessing the suppressed `W3` count (`424 assumed-number notes
 /// suppressed (declare types to silence)`), or `None` when there is nothing to confess. Printed
@@ -331,7 +263,7 @@ fn w3_suppressed_line(suppressed: usize) -> Option<String> {
 }
 
 /// One checker finding as a `--json` diagnostic object (the `uw check --json` fields, plus `event`).
-fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes) -> serde_json::Value {
+pub(crate) fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes) -> serde_json::Value {
     let help = crate::check::help_with_notes(notes, &d.message, d.help.clone());
     serde_json::json!({
         "event": d.severity.word(),
@@ -347,39 +279,26 @@ fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes)
     })
 }
 
-/// The core checker gate of `uw build`: for a core project, check its files with the embedded kit
-/// data, print the findings in the build's existing formats (human frames on stderr, NDJSON
-/// diagnostics on stdout under `--json`), and fail on errors (E-codes) like parse errors do.
-/// Warnings print but never fail; there is no flag to promote them. A legacy mod folder (the
-/// `uw_syntax` front end) is untouched: the checker is defined on the core AST, and legacy files
-/// do not parse as core (a converter is a separate K-item).
-///
-/// Hook point: [`build_checked_with`] is the one build step in this file that core projects also
-/// reach (after `core_build` parsed and lowered, before anything is emitted or installed), so the
-/// gate sits at its head. The better home is `core_build::lower_project` right after parsing and
-/// the import filter, before lowering — that file is outside this lane's scope (K-item); moving
-/// the call there also drops this helper's re-read of the project and its check of files the
-/// import filter left out.
+/// Prints the checker findings the gated lowering computed ([`crate::core_build::checker_diagnostics`]
+/// over the kept files), in the build's existing formats (human frames on stderr, NDJSON
+/// diagnostics on stdout under `--json`), and returns the error count. This is only the printing
+/// half of the old `run_core_checker` gate (W9-16 K1): the gate itself — refusing the build on
+/// E-findings and on a scale-guard (`KAYIT KIRAR`) refusal, before any lock is written — now runs
+/// inside `core_build::lower_project_gated`, and `core_build::run` calls this at the old gate's
+/// point (after the time report, before anything is emitted) so the output lines and their order
+/// are unchanged. A legacy mod folder reaches it through the converted checker at the head of
+/// [`build_checked_with`] (W9-3).
 ///
 /// W3 suppression, honestly: the provisional assumed-number note is never printed per finding —
 /// not as a human frame and not as a `--json` diagnostic object. Human mode prints exactly one
 /// stderr summary line when the count is positive ([`w3_suppressed_line`]); `--json` prints no
 /// W3 object but counts every suppressed note in the closing `done` summary under
-/// `summary.warnings` (see [`json_finish`]). Ratifying or dropping `W3` stays a checker
-/// decision (K-item), so this hook only makes the suppression visible, never silent.
-///
-/// Scale locking: when this gate passes, [`build_checked_with`] calls
-/// [`lock_declared_scales_in`] immediately after, which lands every declared field's inferred
-/// scale in `slots.lock` `[scale]`; a scale-guard refusal there (`KAYIT KIRAR`) fails the build.
-fn run_core_checker(dir: &Path, json: bool) -> Result<(), String> {
-    if !crate::core_build::is_core_project(dir) {
-        return Ok(());
-    }
-    let diags = core_project_diagnostics(dir)?;
-    let (errors, _, suppressed) = core_diag_split(&diags);
+/// `summary.warnings` (see [`json_finish`]).
+pub(crate) fn emit_core_checker(dir: &Path, diags: &[CoreDiag], json: bool) -> usize {
+    let (errors, _, suppressed) = crate::core_build::core_diag_split(diags);
     if json {
         let mut notes = crate::anlam::TrapNotes::default();
-        for d in &diags {
+        for d in diags {
             if d.code == uw_core::error::W_ASSUMED_NUMBER {
                 // Counted in the closing `done` summary, not printed per finding (see the split).
                 JSON_WARNINGS.fetch_add(1, Ordering::Relaxed);
@@ -401,68 +320,7 @@ fn run_core_checker(dir: &Path, json: bool) -> Result<(), String> {
             eprintln!("{line}");
         }
     }
-    if errors > 0 {
-        return Err(format!(
-            "{} {} found; nothing was built",
-            errors,
-            if errors == 1 { "error" } else { "errors" }
-        ));
-    }
-    Ok(())
-}
-
-/// Lands every declared field's inferred scale (`var agent.stamina = 100`) of a core project in
-/// its `slots.lock` `[scale]`, through [`uw_core::check::lock_declared_scales`] (the pure bridge
-/// to [`uw_core::slots::SlotLock::set_scale`]). Called by [`build_checked_with`] immediately
-/// after [`run_core_checker`] passes — before anything is emitted — so a checker error never
-/// locks a scale, and a locking failure never reaches the kit.
-///
-/// Guard behaviour: `set_scale` refuses a scale that differs from the one already locked with a
-/// `KAYIT KIRAR` error (saved values were written at the locked scale). That refusal propagates
-/// here verbatim and fails the build loudly; the in-memory lock is discarded and the on-disk
-/// `slots.lock` is not rewritten at all, so a refused change leaves the file byte-for-byte as it
-/// was (never a half-locked write, never a silent proceed).
-///
-/// Byte-stability: the lock is re-read from disk (a core build may have just rewritten its
-/// placements this same run) and rewritten only when locking actually changed it. A project
-/// that declares no scales — or whose declared scales are already locked at the same scale —
-/// compares equal and the file is untouched, whatever bytes it held (even a hand-formatted or
-/// format-1 lock keeps its exact bytes); an absent lock stays absent. Legacy mod folders (not
-/// core projects) are skipped entirely.
-fn lock_declared_scales_in(dir: &Path, json: bool) -> Result<(), String> {
-    if !crate::core_build::is_core_project(dir) {
-        return Ok(());
-    }
-    let mut files = Vec::new();
-    for (feature, shown, text) in crate::core_build::read_project(dir)? {
-        files.push(
-            uw_core::parse(&feature, &shown, &text)
-                .map_err(|errs| errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))?,
-        );
-    }
-    let lock_path = dir.join(crate::core_build::LOCK_FILE);
-    let mut lock = match fs::read_to_string(&lock_path) {
-        Ok(text) => uw_core::slots::SlotLock::parse(&text)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => uw_core::slots::SlotLock::new(),
-        Err(e) => return Err(format!("{}: {e}", lock_path.display())),
-    };
-    let before = lock.clone();
-    let refs: Vec<_> = files.iter().collect();
-    // The KAYIT KIRAR guard message (if any) goes up unchanged and nothing below runs.
-    uw_core::check::lock_declared_scales(&mut lock, &refs)?;
-    if lock == before {
-        return Ok(());
-    }
-    write(&lock_path, &lock.to_text())?;
-    if json {
-        json_event(serde_json::json!({"event": "wrote", "file": crate::core_build::LOCK_FILE}));
-    } else {
-        println!(
-            "wrote     {} (commit it: saved games depend on these scales)",
-            crate::core_build::LOCK_FILE
-        );
-    }
-    Ok(())
+    errors
 }
 
 /// Steps 3-5 of `uw build` for checked patches, whatever made them (a `.uw` mod folder, or a core
@@ -480,13 +338,30 @@ pub fn build_checked_with(
     before_install: &mut dyn FnMut(&Path, &Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let dir = dir.to_path_buf();
-    // 2b. The core type/scale checker gate (E-codes fail here, before anything is emitted;
-    // see `run_core_checker` for why this shared tail is the hook point in this file).
-    run_core_checker(&dir, opts.json)?;
-    // 2c. Lock the declared field scales into `slots.lock` `[scale]` — only after the checker
-    // passed, still before anything is emitted; a `KAYIT KIRAR` scale-guard refusal fails the
-    // build here with the guard's message and leaves the lock on disk untouched.
-    lock_declared_scales_in(&dir, opts.json)?;
+    // No core checker/scale gate here any more (W9-16 K1): for a core project it runs inside
+    // `core_build::lower_project_gated`, before `core_build::run` writes either lock, and its
+    // findings are printed there at the old gate's point (`emit_core_checker`).
+    // Legacy arm (W8-40 phase 0, W9-3): a legacy folder reaches this shared tail with no
+    // checker findings, so its sources are re-read here (threading `Checked`'s sources in is
+    // a later cleanup) and the converted checker runs over them through the shared emitter
+    // (errors fail below; W3s are suppressed there, counted in the `done` summary). A failure
+    // to re-read already failed in `build::run`, so it keeps the old untouched behaviour.
+    if !crate::core_build::is_core_project(&dir) {
+        let legacy = folder(&dir).ok().and_then(|(legacy_dir, paths)| {
+            check_sources(&legacy_dir, &paths, None).ok().map(|checked| (legacy_dir, checked))
+        });
+        if let Some((legacy_dir, legacy_checked)) = legacy {
+            let (diags, _skipped) = crate::legacy_conv::check_sources_for_check(&legacy_checked.sources);
+            let errors = emit_core_checker(&legacy_dir, &diags, opts.json);
+            if errors > 0 {
+                return Err(format!(
+                    "{} {} found; nothing was built",
+                    errors,
+                    if errors == 1 { "error" } else { "errors" }
+                ));
+            }
+        }
+    }
     // 3. Emit the overlay.
     let kit = crate::setup::ensure_kit(&dir, opts.kit, false)?;
     let work = crate::setup::build_work_dir(&dir, &checked.name);
@@ -1109,93 +984,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    // --- Core type/scale checker gate (W7-5) ---
-
-    fn core_diag_dir(name: &str, main: &str) -> PathBuf {
-        let root = temp(name);
-        fs::write(root.join("main.uw"), main).unwrap();
-        root
-    }
-
-    #[test]
-    fn core_checker_surfaces_e2_e3_w2_and_suppresses_w3() {
-        // E2: text + number is a type mismatch (error).
-        let dir = core_diag_dir("diag-e2", "const X = \"hi\" + 1\n");
-        let diags = core_project_diagnostics(&dir).unwrap();
-        let e2 = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
-        assert!(e2.severity.is_error());
-        // The rendered code spelling (short `E2` vs canonical long) is the checker's catalog
-        // choice; the stored code is the short catalog code either way.
-        assert!(e2.rendered.starts_with("error[") && e2.rendered.contains("arithmetic needs numbers"), "{}", e2.rendered);
-        assert_eq!(e2.code, uw_core::error::E2_TYPE_MISUSE);
-        assert_eq!(core_diag_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
-        let _ = fs::remove_dir_all(&dir);
-
-        // E3 (`int` as a type word) is rejected by the core parser before the checker runs in
-        // this tree, so a file written that way never reaches `check_file_with`: the helper
-        // surfaces the parser's rejection instead of checker findings.
-        let dir = core_diag_dir("diag-e3", "fn f(x: int) {\n}\n");
-        let err = core_project_diagnostics(&dir).unwrap_err();
-        assert!(err.contains("`int` is an earlier spelling"), "{err}");
-        let _ = fs::remove_dir_all(&dir);
-
-        // W2: a fractional constant into a known whole-number (Raw) setter warns, never errors.
-        let dir = core_diag_dir("diag-w2", "fn f() {\n    a.speed_modifier = 1.5\n}\n");
-        let diags = core_project_diagnostics(&dir).unwrap();
-        assert!(diags.iter().any(|d| d.code == uw_core::error::W2_FRACTION_TO_WHOLE && !d.severity.is_error()), "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
-        let (errors, warnings, _) = core_diag_split(&diags);
-        assert_eq!((errors, warnings), (0, 1));
-        let _ = fs::remove_dir_all(&dir);
-
-        // W3 (assumed number) is suppressed per finding, like the golden harness.
-        let dir = core_diag_dir("diag-w3", "const X = gold\n");
-        let diags = core_project_diagnostics(&dir).unwrap();
-        assert!(!diags.is_empty() && diags.iter().all(|d| d.code == uw_core::error::W_ASSUMED_NUMBER));
-        let (errors, warnings, suppressed) = core_diag_split(&diags);
-        assert_eq!((errors, warnings), (0, 0));
-        assert!(suppressed >= 1);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn core_diag_json_carries_code_severity_and_columns() {
-        let dir = core_diag_dir("diag-json", "const X = \"hi\" + 1\n");
-        let diags = core_project_diagnostics(&dir).unwrap();
-        let d = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
-        let mut notes = crate::anlam::TrapNotes::default();
-        let v = core_diag_json(&dir, d, &mut notes);
-        assert_eq!(v["event"], "error");
-        assert_eq!(v["severity"], "error");
-        assert_eq!(v["code"], "E0302");
-        assert_eq!(v["line"], 1);
-        assert!(v["column"].as_u64().is_some_and(|c| c >= 1), "{v}");
-        assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
-        assert!(v["help"].as_str().is_some_and(|h| h.contains("both sides")), "{v}");
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn core_checker_error_fails_the_build_before_any_emit() {
-        let fx = experiment_fixture("checkfail", "");
-        fs::write(fx.proj.join("main.uw"), "const X = \"hi\" + 1\n").unwrap();
-        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
-        assert!(err.contains("1 error found; nothing was built"), "{err}");
-        // The gate runs before the overlay is reset or written: nothing was emitted.
-        assert!(!experiment_overlay(&fx).join("module_scripts.py").exists());
-        let _ = fs::remove_dir_all(&fx.root);
-    }
-
-    #[test]
-    fn core_checker_warning_does_not_fail_the_build() {
-        let fx = experiment_fixture("checkwarn", "");
-        fs::write(fx.proj.join("main.uw"), "fn f() {\n    a.speed_modifier = 1.5\n}\n").unwrap();
-        // The W2 warning prints but the build proceeds: it stops at the fixture's bogus Python,
-        // after the overlay was emitted (the experiment tests' deterministic stop).
-        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
-        assert!(err.contains("Python 2.7 not found"), "{err}");
-        assert!(experiment_overlay(&fx).join("module_scripts.py").is_file());
-        let _ = fs::remove_dir_all(&fx.root);
-    }
+    // --- W3 suppression confession (the gate tests moved to `core_build` with the gate, W9-16 K1) ---
 
     #[test]
     fn w3_suppressed_line_speaks_once_for_the_whole_count() {
@@ -1208,94 +997,6 @@ mod tests {
             w3_suppressed_line(424).as_deref(),
             Some("424 assumed-number notes suppressed (declare types to silence)")
         );
-    }
-
-    // --- Declared-scale locking into `slots.lock` (W8-16) ---
-
-    #[test]
-    fn declared_scales_lock_into_slots_lock_once_and_then_bytes_hold() {
-        // `1.5` is a fractional literal (Milli), `100` a whole one (Raw).
-        let dir = core_diag_dir("scale-lock", "var troop.loyalty = 1.5\nvar agent.stamina = 100\n");
-        let lock_path = dir.join(crate::core_build::LOCK_FILE);
-        fs::write(&lock_path, "[troop]\nloyalty = 520\n").unwrap();
-        lock_declared_scales_in(&dir, false).unwrap();
-        let text = fs::read_to_string(&lock_path).unwrap();
-        assert!(text.contains("loyalty = 520"), "the placement is kept:\n{text}");
-        assert!(text.contains("[scale]"), "{text}");
-        assert!(text.contains("\"troop.loyalty\" = \"milli\""), "{text}");
-        assert!(text.contains("\"agent.stamina\" = \"raw\""), "{text}");
-        let lock = uw_core::slots::SlotLock::parse(&text).unwrap();
-        assert_eq!(lock.scale("troop", "loyalty"), Some(uw_core::ty::Scale::Milli));
-        assert_eq!(lock.scale("agent", "stamina"), Some(uw_core::ty::Scale::Raw));
-        // Locking the same scales again changes nothing: not one byte moves.
-        lock_declared_scales_in(&dir, false).unwrap();
-        assert_eq!(fs::read(&lock_path).unwrap(), text.as_bytes());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn no_declared_scales_never_rewrites_slots_lock() {
-        let dir = core_diag_dir("scale-none", "fn f() {\n}\n");
-        let lock_path = dir.join(crate::core_build::LOCK_FILE);
-        // Hand spacing a canonical rewrite would change: proof the file is not rewritten at all.
-        let original = "[troop]\nloyalty=520\n";
-        fs::write(&lock_path, original).unwrap();
-        lock_declared_scales_in(&dir, false).unwrap();
-        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original);
-        let _ = fs::remove_dir_all(&dir);
-
-        // And no lock at all stays absent (no empty lock is invented).
-        let dir = core_diag_dir("scale-absent", "fn f() {\n}\n");
-        lock_declared_scales_in(&dir, false).unwrap();
-        assert!(!dir.join(crate::core_build::LOCK_FILE).exists());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn scale_guard_refusal_writes_nothing() {
-        let dir = core_diag_dir("scale-guard", "var troop.loyalty = 1.5\n");
-        let lock_path = dir.join(crate::core_build::LOCK_FILE);
-        let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
-        fs::write(&lock_path, original).unwrap();
-        let err = lock_declared_scales_in(&dir, false).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
-        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original, "a refused locking rewrites nothing");
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn declared_scale_lands_in_slots_lock_before_the_kit_stop() {
-        let fx = experiment_fixture("scalelock", "");
-        fs::write(fx.proj.join("main.uw"), "var troop.loyalty = 1.5\n").unwrap();
-        // The bogus Python stops the build only after locking and emit: observing the lock here
-        // proves the scale landed before the kit run, on a build that then fails.
-        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
-        assert!(err.contains("Python 2.7 not found"), "{err}");
-        let lock_path = fx.proj.join(crate::core_build::LOCK_FILE);
-        let text = fs::read_to_string(&lock_path).unwrap();
-        assert!(text.contains("[scale]") && text.contains("\"troop.loyalty\" = \"milli\""), "{text}");
-        assert!(experiment_overlay(&fx).join("module_scripts.py").is_file());
-        // A second build locks the same scale: the lock bytes are identical.
-        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
-        assert!(err.contains("Python 2.7 not found"), "{err}");
-        assert_eq!(fs::read(&lock_path).unwrap(), text.as_bytes());
-        let _ = fs::remove_dir_all(&fx.root);
-    }
-
-    #[test]
-    fn scale_guard_refusal_fails_the_build_before_any_emit() {
-        let fx = experiment_fixture("scaleguard", "");
-        fs::write(fx.proj.join("main.uw"), "var troop.loyalty = 1.5\n").unwrap();
-        let lock_path = fx.proj.join(crate::core_build::LOCK_FILE);
-        let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
-        fs::write(&lock_path, original).unwrap();
-        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
-        assert!(!err.contains("Python 2.7 not found"), "{err}");
-        // Nothing was emitted and the lock on disk is untouched.
-        assert!(!experiment_overlay(&fx).join("module_scripts.py").exists());
-        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original);
-        let _ = fs::remove_dir_all(&fx.root);
     }
 
     #[test]

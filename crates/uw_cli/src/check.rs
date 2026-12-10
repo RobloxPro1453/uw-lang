@@ -11,7 +11,9 @@ use crate::build_project::LoadFailure;
 const USAGE: &str = "usage:
   uw check [folder] [--json] [--atlas <atlas.json>]
       parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
-      --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}";
+      --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}};
+      core projects: the summary adds \"assumed_number\":K only when K>0 for suppressed assumed-number notes;
+      \"warnings\" counts shown warnings only, so the suppressed count rides separately (additive field)";
 
 /// One error as `--json` prints it (1-based line and column, end exclusive).
 struct Found {
@@ -82,9 +84,33 @@ fn check_folder(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Err(message) => return failed(dir, &message, json),
     };
     match crate::build::check_sources(&dir, &paths, atlas) {
-        Ok(_) => {
-            summary(json, 0);
-            ExitCode::SUCCESS
+        Ok(checked) => {
+            // W8-40 phase 0: alongside the legacy check that just passed, run the core checker
+            // over the converted sources (`crate::legacy_conv`). Findings merge by severity
+            // through the shared split (`core_build::core_diag_split` — W3s suppressed, never
+            // per finding), so an E2 fails this check at error parity with the legacy errors.
+            // On the Err arms below the converted checker does not run: the legacy parse/check
+            // errors are already the report, with no second voice.
+            let (diags, skipped) = crate::legacy_conv::check_sources_for_check(&checked.sources);
+            let (errors, warnings, suppressed) = crate::core_build::core_diag_split(&diags);
+            let mut notes = crate::anlam::TrapNotes::default();
+            for d in &diags {
+                if d.code == uw_core::error::W_ASSUMED_NUMBER {
+                    continue;
+                }
+                emit_checker_finding(&checker_finding_from_core_diag(&dir, d), json, &mut notes);
+            }
+            if json {
+                println!("{}", legacy_summary_json(errors, warnings, suppressed, skipped));
+            } else {
+                if let Some(line) = assumed_number_line(suppressed) {
+                    eprintln!("{line}");
+                }
+                if let Some(line) = legacy_skipped_line(skipped) {
+                    eprintln!("{line}");
+                }
+            }
+            if errors == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Err(CheckFailure::Message(message)) => failed(&dir, &message, json),
         Err(CheckFailure::Parse(problems)) | Err(CheckFailure::Errors(problems)) => {
@@ -202,12 +228,15 @@ fn core_checker_findings(dir: &Path) -> (Vec<CheckerFinding>, usize) {
                 column,
                 end_line,
                 end_column,
-                severity: d.severity.word(),
+                severity: d.severity().word(),
                 code: uw_core::error::canonical_code(d.code).to_owned(),
                 message: d.message.clone(),
                 help: d.help.clone().unwrap_or_default(),
-                rendered: d.render_in(&file),
-                is_error: d.severity.is_error(),
+                rendered: d.render(&uw_diag::SourceFile::new(
+                    file.path.clone(),
+                    file.source.clone(),
+                )),
+                is_error: d.severity().is_error(),
             });
         }
     }
@@ -235,6 +264,64 @@ fn assumed_number_line(suppressed: usize) -> Option<String> {
         0 => None,
         1 => Some("1 assumed-number note suppressed (declare types to silence)".to_owned()),
         n => Some(format!("{n} assumed-number notes suppressed (declare types to silence)")),
+    }
+}
+
+/// One legacy checker finding ([`crate::build::CoreDiag`]) as a [`CheckerFinding`], so the
+/// converted check in [`check_folder`] shares `check_core`'s emitters. `shown` is the legacy
+/// file's name as the converter recorded it (its folder leaf), joined back under `dir`.
+fn checker_finding_from_core_diag(dir: &Path, d: &crate::build::CoreDiag) -> CheckerFinding {
+    CheckerFinding {
+        file: dir.join(&d.shown).display().to_string(),
+        line: d.line,
+        column: d.column,
+        end_line: d.end_line,
+        end_column: d.end_column,
+        severity: d.severity.word(),
+        code: uw_core::error::canonical_code(d.code).to_owned(),
+        message: d.message.clone(),
+        help: d.help.clone(),
+        rendered: d.rendered.clone(),
+        is_error: d.severity.is_error(),
+    }
+}
+
+/// The `--json` summary line's object for a legacy folder: `errors`/`warnings` count the
+/// shown converted-checker findings, and the suppressed counts ride additively (present only
+/// when positive, mirroring [`core_summary_json`]): `assumed_number` for suppressed W3s and
+/// `skipped_legacy` for the constructs the legacy converter skipped (record-text field lines
+/// and `area` items — see `crate::legacy_conv`). A consumer reading `errors`/`warnings`
+/// sees exactly what it saw before.
+fn legacy_summary_json(
+    errors: usize,
+    warnings: usize,
+    assumed_number: usize,
+    skipped_legacy: usize,
+) -> serde_json::Value {
+    let mut summary = serde_json::json!({"errors": errors, "warnings": warnings});
+    if assumed_number > 0 {
+        summary["assumed_number"] = serde_json::json!(assumed_number);
+    }
+    if skipped_legacy > 0 {
+        summary["skipped_legacy"] = serde_json::json!(skipped_legacy);
+    }
+    serde_json::json!({"summary": summary})
+}
+
+/// The one human-mode line confessing the skipped legacy constructs (the `--json` twin of
+/// `skipped_legacy` above): never per construct, and not in `--json` mode.
+fn legacy_skipped_line(skipped: usize) -> Option<String> {
+    match skipped {
+        0 => None,
+        1 => Some(
+            "1 legacy construct skipped for checking \
+             (record fields and areas have no core expression form)"
+                .to_owned(),
+        ),
+        n => Some(format!(
+            "{n} legacy constructs skipped for checking \
+             (record fields and areas have no core expression form)"
+        )),
     }
 }
 
@@ -562,6 +649,29 @@ mod tests {
             assumed_number_line(424).as_deref(),
             Some("424 assumed-number notes suppressed (declare types to silence)")
         );
+    }
+
+    #[test]
+    fn the_legacy_summary_counts_shown_findings_and_skipped_separately() {
+        // Nothing suppressed or skipped: byte-for-byte the pre-converter shape.
+        let clean = legacy_summary_json(0, 0, 0, 0);
+        assert_eq!(clean, serde_json::json!({"summary": {"errors": 0, "warnings": 0}}));
+        // W3s and skipped constructs ride in their own additive fields; `warnings` still
+        // counts shown warnings only.
+        let with_counts = legacy_summary_json(1, 2, 424, 3);
+        assert_eq!(with_counts["summary"]["errors"], 1);
+        assert_eq!(with_counts["summary"]["warnings"], 2);
+        assert_eq!(with_counts["summary"]["assumed_number"], 424);
+        assert_eq!(with_counts["summary"]["skipped_legacy"], 3);
+        assert_eq!(legacy_skipped_line(0), None);
+        assert_eq!(
+            legacy_skipped_line(1).as_deref(),
+            Some(
+                "1 legacy construct skipped for checking \
+                 (record fields and areas have no core expression form)"
+            )
+        );
+        assert!(legacy_skipped_line(7).unwrap().starts_with("7 legacy constructs skipped"));
     }
 
     #[test]

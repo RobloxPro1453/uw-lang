@@ -425,10 +425,152 @@ impl std::fmt::Display for Problem {
     }
 }
 
+/// One finding of the core type/scale checker ([`uw_core::check::check_file_with`] over the
+/// embedded kit data), with everything the build's human frames and `--json` objects need.
+/// Moved here from `build.rs` (W9-16 K1) with the gate: the diagnostics are computed over the
+/// kept parsed files inside the gated lowering ([`lower_project_gated`]), and `build` only prints
+/// them ([`crate::build::emit_core_checker`]).
+#[derive(Debug, Clone)]
+pub(crate) struct CoreDiag {
+    /// The file as shown (`features/x.uw`, `main.uw`).
+    pub shown: String,
+    /// The rendered `error[…]: …` / `warning[…]: …` frame for human output.
+    pub rendered: String,
+    pub severity: uw_core::check::Severity,
+    pub code: &'static str,
+    pub message: String,
+    pub help: String,
+    pub line: usize,
+    pub column: usize,
+    pub end_line: usize,
+    pub end_column: usize,
+}
+
+/// The checker findings over the kept parsed files (after [`imported_files`]), in file order.
+/// Files the import filter left out are not checked (W9-16: the build gate used to re-read and
+/// check every project file, built or not; a file that is not built cannot fail the build).
+pub(crate) fn checker_diagnostics(parsed: &[uw_core::ast::File]) -> Vec<CoreDiag> {
+    let kit = uw_core::ty::KitData::embedded();
+    let mut out = Vec::new();
+    for file in parsed {
+        let report = uw_core::check::check_file_with(file, kit);
+        let src = uw_diag::SourceFile::new(file.path.clone(), file.source.clone());
+        for d in report.diagnostics {
+            let (line, column) = src.line_col(d.span.start);
+            let (end_line, end_column) = src.line_col(d.span.end);
+            out.push(CoreDiag {
+                shown: file.path.clone(),
+                rendered: d.render(&src),
+                severity: d.severity(),
+                code: d.code,
+                message: d.message.clone(),
+                help: d.help.clone().unwrap_or_default(),
+                line,
+                column,
+                end_line,
+                end_column,
+            });
+        }
+    }
+    out
+}
+
+/// Splits checker findings into (errors, shown warnings, suppressed `W3`s). The provisional
+/// assumed-number note (`W3`, U15) is not shown per finding — the golden harness suppresses it the
+/// same way (`crates/uw_core/tests/golden.rs`: hundreds in ordinary cases would bury the real
+/// findings; alex/company measure 424/1684). Every other warning (today `W2`) is shown. Ratifying
+/// or dropping `W3` is a checker decision, not this hook's (K-item in the lane report). The
+/// suppression is still confessed to the user once, never per finding: see the `w3_suppressed_line`
+/// in `build.rs` and the `emit_core_checker` docs there.
+pub(crate) fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
+    let mut errors = 0;
+    let mut warnings = 0;
+    let mut suppressed = 0;
+    for d in diags {
+        if d.severity.is_error() {
+            errors += 1;
+        } else if d.code == uw_core::error::W_ASSUMED_NUMBER {
+            suppressed += 1;
+        } else {
+            warnings += 1;
+        }
+    }
+    (errors, warnings, suppressed)
+}
+
+/// What a gated lowering ([`lower_project_gated`]) additionally learned, beside the lowering
+/// itself: the checker findings (warnings and suppressed `W3`s ride along for the build's
+/// emission; checker errors never reach here — they are [`LowerProjectError::Checker`]), whether
+/// locking the declared scales changed the lock, and whether the module table / the slot
+/// placements changed it. `run` uses the two change flags (with its own relock-native removal)
+/// to reproduce the two `wrote slots.lock` lines the old gate wrote separately (placements,
+/// then scales).
+pub(crate) struct GatedLowering {
+    pub lowered: Lowered,
+    pub checker: Vec<CoreDiag>,
+    pub scale_changed: bool,
+    pub modules_changed: bool,
+    pub placements_changed: bool,
+}
+
+/// Why a gated lowering stopped. `Problems` is the ungated lowering's own failures (parse,
+/// imports, modules, lowering); `Checker` carries every checker finding (the build prints them
+/// and fails on the error count, exactly as the old `build.rs` gate did); `ScaleGuard` is the
+/// `KAYIT KIRAR` refusal of [`uw_core::check::lock_declared_scales`] verbatim, with the findings
+/// computed before it (warnings the old gate printed before the refusal stopped the build).
+#[derive(Debug)]
+pub(crate) enum LowerProjectError {
+    Problems(Vec<Problem>),
+    Checker(Vec<CoreDiag>),
+    ScaleGuard(String, Vec<CoreDiag>),
+}
+
 /// Parses and lowers the project. Errors come back with their place and the file's text, so the
 /// build can draw them (`Problem::render`) and `uw check --json` can give the editor exact columns.
+///
+/// This ungated entry is what the read-only callers keep (`uw check` merges the checker in itself
+/// in `check.rs`, `report` and `flow_json` only lower): it writes nothing and runs neither the
+/// checker gate nor the scale lock. The build path uses [`lower_project_gated`] (W9-16 K1), which
+/// shares this body and adds the gate before lowering, so a checker error or a scale-guard
+/// refusal stops the build before `run` writes either lock (atomicity). Unifying the two entries
+/// (dropping `check.rs`'s own checker loop) is a K-item: the emission paths differ today
+/// (`uw check` shows lowering and checker findings together over every project file; the build
+/// gate is kept-files-only and pre-lowering), see the lane report.
 pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) -> Result<Lowered, Vec<Problem>> {
-    let files = read_project(dir).map_err(|e| vec![Problem::plain(e)])?;
+    lower_project_inner(dir, atlas, lock, debug, false).map(|gated| gated.lowered).map_err(|err| match err {
+        LowerProjectError::Problems(problems) => problems,
+        LowerProjectError::Checker(_) | LowerProjectError::ScaleGuard(..) => {
+            unreachable!("the ungated lowering never runs the checker/scale gate")
+        }
+    })
+}
+
+/// [`lower_project`] with the build's checker + scale-lock gate inside the lowering, before
+/// `lower_with` and before anything is written (W9-16 K1): the checker runs over the kept files
+/// ([`checker_diagnostics`]); an E-finding aborts as [`LowerProjectError::Checker`]; then every
+/// declared field's scale is locked into the in-memory lock clone
+/// ([`uw_core::check::lock_declared_scales`]), so a `KAYIT KIRAR` refusal aborts as
+/// [`LowerProjectError::ScaleGuard`] with the lock on disk untouched — `run` has not written
+/// `flows.lock` or `slots.lock` yet at this point, which is exactly the atomicity the old
+/// `build.rs` gate (after those writes) could not give. On success the lowered `slot_lock`
+/// already carries the `[scale]` entries, so the build's single `slots.lock` write lands them.
+pub(crate) fn lower_project_gated(
+    dir: &Path,
+    atlas: &Atlas,
+    lock: &SlotLock,
+    debug: bool,
+) -> Result<GatedLowering, LowerProjectError> {
+    lower_project_inner(dir, atlas, lock, debug, true)
+}
+
+fn lower_project_inner(
+    dir: &Path,
+    atlas: &Atlas,
+    lock: &SlotLock,
+    debug: bool,
+    gated: bool,
+) -> Result<GatedLowering, LowerProjectError> {
+    let files = read_project(dir).map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e)]))?;
     let shared: Vec<Arc<str>> = files.iter().map(|(_, _, text)| Arc::from(text.as_str())).collect();
     let shown = |feature: &str| -> String {
         files
@@ -449,17 +591,50 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) ->
         }
     }
     if !errors.is_empty() {
-        return Err(errors);
+        return Err(LowerProjectError::Problems(errors));
     }
     let every_path: Vec<String> = files.iter().map(|(_, path, _)| path.clone()).collect();
-    let (mut parsed, left_out) =
-        imported_files(parsed, &shown).map_err(|errs| errs.into_iter().map(Problem::plain).collect::<Vec<_>>())?;
+    let (mut parsed, left_out) = imported_files(parsed, &shown).map_err(|errs| {
+        LowerProjectError::Problems(errs.into_iter().map(Problem::plain).collect::<Vec<_>>())
+    })?;
     let mut lock = lock.clone();
+    let incoming_lock = lock.clone();
     // a lock from before `[modules]` does not list the files it was built from: the last build's source map does
     let built_before = if lock.is_legacy() { sourcemap_files(&sourcemap_path(dir, &mod_name(dir))) } else { Vec::new() };
-    assign_modules(&mut parsed, &every_path, &built_before, &mut lock)
-        .map_err(|errs| errs.into_iter().map(|(path, message)| Problem::from_error(&uw_core::Error { file: path.clone(), message, ..Default::default() }, path.clone(), text_of(&path))).collect::<Vec<_>>())?;
-    let mut data = CoreData::builtin().map_err(|e| vec![Problem::plain(e.to_string())])?;
+    assign_modules(&mut parsed, &every_path, &built_before, &mut lock).map_err(|errs| {
+        LowerProjectError::Problems(
+            errs.into_iter()
+                .map(|(path, message)| {
+                    Problem::from_error(
+                        &uw_core::Error { file: path.clone(), message, ..Default::default() },
+                        path.clone(),
+                        text_of(&path),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        )
+    })?;
+    let modules_changed = lock != incoming_lock;
+    // The build gate (W9-16 K1), in memory only: checker first, then the declared scales into
+    // the lock clone. Either refusal returns before `lower_with` — and `run` writes no lock
+    // before this returns `Ok`, so a refusal leaves `slots.lock`/`flows.lock` byte-for-byte.
+    let mut checker = Vec::new();
+    let mut scale_changed = false;
+    if gated {
+        checker = checker_diagnostics(&parsed);
+        if checker.iter().any(|d| d.severity.is_error()) {
+            return Err(LowerProjectError::Checker(checker));
+        }
+        let before_scales = lock.clone();
+        let refs: Vec<_> = parsed.iter().collect();
+        if let Err(message) = uw_core::check::lock_declared_scales(&mut lock, &refs) {
+            return Err(LowerProjectError::ScaleGuard(message, checker));
+        }
+        scale_changed = lock != before_scales;
+    }
+    let pre_lowering_lock = lock.clone();
+    let mut data =
+        CoreData::builtin().map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e.to_string())]))?;
     // D6: declaration-time fid allocation reads the flows lock from the build folder, so a
     // flow keeps its number (and handle) across builds. A corrupt lock stops the build here;
     // a missing one is a first build (the relay guard in `update_flows_lock` still protects
@@ -467,17 +642,22 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) ->
     let flows_path = dir.join(FLOWS_LOCK_FILE);
     match fs::read_to_string(&flows_path) {
         Ok(text) => {
-            data.flows_lock =
-                uw_core::flows_lock::FlowsLock::parse(&text).map_err(|e| vec![Problem::plain(e)])?;
+            data.flows_lock = uw_core::flows_lock::FlowsLock::parse(&text)
+                .map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e)]))?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(vec![Problem::plain(format!("{}: {e}", flows_path.display()))]),
+        Err(e) => {
+            return Err(LowerProjectError::Problems(vec![Problem::plain(format!("{}: {e}", flows_path.display()))]));
+        }
     }
     let mut lowered = lower_with(&parsed, atlas, &data, &lock, LowerOptions { debug }).map_err(|errs| {
-        errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>()
+        LowerProjectError::Problems(
+            errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>(),
+        )
     })?;
     lowered.warnings.extend(left_out);
-    Ok(lowered)
+    let placements_changed = lowered.slot_lock != pre_lowering_lock;
+    Ok(GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed })
 }
 
 /// The engine-name part of a project file by its place (C1.2k): `features/sistemler/stamina.uw` →
@@ -1557,9 +1737,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         None => SlotLock::new(),
     };
     let mut lock = original_lock.clone();
+    let mut relock_native_removed = false;
     if opts.relock_native {
         let data = CoreData::builtin().map_err(|e| e.to_string())?;
         let moved = relock_native_conflicts(&mut lock, &atlas, &data);
+        relock_native_removed = !moved.is_empty();
         if !moved.is_empty() {
             eprintln!("SAVE-BREAKING (--relock-native): re-numbering {} slot(s) out of Native ranges:", moved.len());
             for (kind, field, old_slot, top) in &moved {
@@ -1567,9 +1749,14 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             }
         }
     }
-    let lowered = match lower_project(&dir, &atlas, &lock, opts.debug) {
-        Ok(lowered) => lowered,
-        Err(errors) => {
+    // The gated lowering (W9-16 K1): checker E-findings and a scale-guard refusal stop the build
+    // here, before either lock is written below — the old `build.rs` gate ran after the writes.
+    // The checker findings themselves are only printed (at the old gate's point, after the time
+    // report) by `build::emit_core_checker`; a refusal prints its warnings first, then fails
+    // with its own message, exactly as the old gate-in-`build_checked_with` sequence did.
+    let gated = match lower_project_gated(&dir, &atlas, &lock, opts.debug) {
+        Ok(gated) => gated,
+        Err(LowerProjectError::Problems(errors)) => {
             if opts.json {
                 json_problems(&dir, &errors, "error");
             } else {
@@ -1581,7 +1768,19 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 if errors.len() == 1 { "error" } else { "errors" }
             ));
         }
+        Err(LowerProjectError::Checker(diags)) => {
+            let errors = build::emit_core_checker(&dir, &diags, opts.json);
+            return Err(format!(
+                "{errors} {} found; nothing was built",
+                if errors == 1 { "error" } else { "errors" }
+            ));
+        }
+        Err(LowerProjectError::ScaleGuard(message, diags)) => {
+            let _ = build::emit_core_checker(&dir, &diags, opts.json);
+            return Err(message);
+        }
     };
+    let GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed } = gated;
     if opts.json {
         let warnings: Vec<Problem> =
             lowered.warnings.iter().map(|w| Problem::plain(w.to_string())).collect();
@@ -1647,20 +1846,38 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         }
     }
 
-    // The lock only grows (uw_core::slots); write it when this build added or re-locked a field, and on the
-    // first build even when it is empty: the next build refuses to run without it once staging exists.
-    if lowered.slot_lock != original_lock || old_lock_text.is_none() {
+    // The lock only grows (uw_core::slots); write it when this build added or re-locked a field, locked a
+    // new scale, or on the first build even when it is empty: the next build refuses to run without it once
+    // staging exists. The gated lowering already carries the scales in `slot_lock`, so the file is written
+    // once; the two `wrote` lines of the old two-write sequence are kept apart by what changed (the
+    // "numbers" line here for placements/modules/relock-native/first build, the "scales" line after the
+    // checker emission below), so a scales-only change prints only the scales line, as before.
+    let numbers_changed = old_lock_text.is_none() || placements_changed || modules_changed || relock_native_removed;
+    if numbers_changed || scale_changed {
         fs::write(&lock_path, lowered.slot_lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        if opts.json {
-            crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
-        } else {
-            println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
+        if numbers_changed {
+            if opts.json {
+                crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
+            } else {
+                println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
+            }
         }
     }
     if opts.json {
         eprint!("{}", time::report(&lowered));
     } else {
         print!("{}", time::report(&lowered));
+    }
+    // The old gate's point: the checker findings computed inside the gated lowering are printed
+    // here (warnings and the suppressed-W3 confession; errors already returned above), then the
+    // scales `wrote` line the old second lock write printed.
+    let _ = build::emit_core_checker(&dir, &checker, opts.json);
+    if scale_changed {
+        if opts.json {
+            crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
+        } else {
+            println!("wrote     {LOCK_FILE} (commit it: saved games depend on these scales)");
+        }
     }
 
     let schemas = match crate::roundtrip::find_schemas_from(&dir) {
@@ -2695,6 +2912,7 @@ fn f() {
             fid: 1,
             fingerprint: 0xaa11,
             states: 2,
+            clocks: Default::default(),
         };
         let native_paths: std::collections::BTreeSet<String> = ["scripts.game_start".to_owned()].into_iter().collect();
         let (flows, natives) = split_relock(
@@ -2731,5 +2949,238 @@ fn f() {
         assert_eq!(entry.r#gen, 1, "relock resets the gen");
         assert_eq!(entry.fingerprint, format!("{:016x}", lowered.flows[0].fingerprint));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    // --- Checker + scale-lock gate inside the gated lowering (W9-16 K1; migrated from
+    // `build.rs`, where the gate used to run after both locks were written) ---
+
+    /// The checker findings of a one-file project through the gated lowering: `Ok` carries the
+    /// warnings, `Err(Checker)` the findings of a refused build.
+    fn gated_checker_diags(dir: &Path) -> Vec<CoreDiag> {
+        match lower_project_gated(dir, kit_atlas(), &SlotLock::new(), false) {
+            Ok(gated) => gated.checker,
+            Err(LowerProjectError::Checker(diags)) => diags,
+            Err(LowerProjectError::Problems(problems)) => panic!("lowering problems: {problems:?}"),
+            Err(LowerProjectError::ScaleGuard(message, _)) => panic!("scale guard: {message}"),
+        }
+    }
+
+    #[test]
+    fn core_checker_surfaces_e2_e3_w2_and_suppresses_w3() {
+        // E2: text + number is a type mismatch (error) and refuses the gated lowering.
+        let dir = project(&[("main.uw", "const X = \"hi\" + 1\n")]);
+        let diags = gated_checker_diags(&dir);
+        let e2 = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
+        assert!(e2.severity.is_error());
+        assert!(e2.rendered.starts_with("error[") && e2.rendered.contains("arithmetic needs numbers"), "{}", e2.rendered);
+        assert_eq!(e2.code, uw_core::error::E2_TYPE_MISUSE);
+        assert_eq!(core_diag_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
+        let _ = fs::remove_dir_all(&dir);
+
+        // E3 (`int` as a type word) is rejected by the core parser before the checker runs in
+        // this tree, so a file written that way surfaces the parser's rejection instead.
+        let dir = project(&[("main.uw", "fn f(x: int) {\n}\n")]);
+        match lower_project_gated(&dir, kit_atlas(), &SlotLock::new(), false) {
+            Err(LowerProjectError::Problems(problems)) => {
+                let text = problems.iter().map(Problem::render).collect::<Vec<_>>().join("\n");
+                assert!(text.contains("`int` is an earlier spelling"), "{text}");
+            }
+            other => panic!("expected the parser's problems, got {}", if other.is_ok() { "Ok" } else { "a gate refusal" }),
+        }
+        let _ = fs::remove_dir_all(&dir);
+
+        // W2: a fractional constant into a known whole-number (Raw) setter warns, never errors
+        // (the receiver is a declared `agent` var, so the snippet also lowers).
+        let dir = project(&[("main.uw", "var hero: agent\nfn f() {\n    hero.speed_modifier = 1.5\n}\n")]);
+        let diags = gated_checker_diags(&dir);
+        assert!(diags.iter().any(|d| d.code == uw_core::error::W2_FRACTION_TO_WHOLE && !d.severity.is_error()), "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
+        let (errors, warnings, _) = core_diag_split(&diags);
+        assert_eq!((errors, warnings), (0, 1));
+        let _ = fs::remove_dir_all(&dir);
+
+        // W3 (assumed number) is suppressed per finding, like the golden harness.
+        let dir = project(&[("main.uw", "const X = gold\n")]);
+        let diags = gated_checker_diags(&dir);
+        assert!(!diags.is_empty() && diags.iter().all(|d| d.code == uw_core::error::W_ASSUMED_NUMBER));
+        let (errors, warnings, suppressed) = core_diag_split(&diags);
+        assert_eq!((errors, warnings), (0, 0));
+        assert!(suppressed >= 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn core_diag_json_carries_code_severity_and_columns() {
+        let dir = project(&[("main.uw", "const X = \"hi\" + 1\n")]);
+        let diags = gated_checker_diags(&dir);
+        let d = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
+        let mut notes = crate::anlam::TrapNotes::default();
+        let v = crate::build::core_diag_json(&dir, d, &mut notes);
+        assert_eq!(v["event"], "error");
+        assert_eq!(v["severity"], "error");
+        assert_eq!(v["code"], "E0302");
+        assert_eq!(v["line"], 1);
+        assert!(v["column"].as_u64().is_some_and(|c| c >= 1), "{v}");
+        assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
+        assert!(v["help"].as_str().is_some_and(|h| h.contains("both sides")), "{v}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn declared_scales_lock_into_slots_lock_once_and_then_bytes_hold() {
+        // `1.5` is a fractional literal (Milli), `100` a whole one (Raw). The gated lowering
+        // lands them in the in-memory lock; `run` writes that lock once, and a second build
+        // (the written lock read back) locks the same scales: not one byte moves.
+        let dir = project(&[("main.uw", "var troop.loyalty = 1.5\nvar agent.stamina = 100\n")]);
+        let incoming = SlotLock::parse("[troop]\nloyalty = 520\n").unwrap();
+        let first = lower_project_gated(&dir, kit_atlas(), &incoming, false).unwrap();
+        assert!(first.scale_changed);
+        let lock = &first.lowered.slot_lock;
+        assert_eq!(lock.scale("troop", "loyalty"), Some(uw_core::ty::Scale::Milli));
+        assert_eq!(lock.scale("agent", "stamina"), Some(uw_core::ty::Scale::Raw));
+        let text = lock.to_text();
+        assert!(text.contains("loyalty = 520"), "the placement is kept:\n{text}");
+        let again = lower_project_gated(&dir, kit_atlas(), &SlotLock::parse(&text).unwrap(), false).unwrap();
+        assert!(!again.scale_changed, "the same scales again change nothing");
+        assert_eq!(again.lowered.slot_lock.to_text(), text);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_declared_scales_never_rewrites_slots_lock() {
+        // No `var <kind>.<field> = <number>` declaration: the gated lowering locks no scale
+        // (the old helper compared equal and left the file's bytes alone; here `run` likewise
+        // writes only when a flag says something changed — the legacy `[modules]` upgrade is
+        // the lowering's own change, not a scale lock).
+        let dir = project(&[("main.uw", "fn f() {\n}\n")]);
+        let incoming = SlotLock::parse("[troop]\nloyalty=520\n").unwrap();
+        let gated = lower_project_gated(&dir, kit_atlas(), &incoming, false).unwrap();
+        assert!(!gated.scale_changed);
+        assert!(!gated.placements_changed);
+        assert_eq!(gated.lowered.slot_lock.scales().count(), 0, "no scale was locked");
+        assert_eq!(gated.lowered.slot_lock.scale("troop", "loyalty"), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scale_guard_refusal_aborts_before_lowering() {
+        let dir = project(&[("main.uw", "var troop.loyalty = 1.5\n")]);
+        let lock = SlotLock::parse("[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n").unwrap();
+        match lower_project_gated(&dir, kit_atlas(), &lock, false) {
+            Err(LowerProjectError::ScaleGuard(message, _)) => {
+                assert!(message.contains("KAYIT KIRAR") && message.contains("troop.loyalty"), "{message}");
+            }
+            Err(LowerProjectError::Checker(_)) => panic!("expected the scale guard, got checker findings"),
+            Err(LowerProjectError::Problems(problems)) => panic!("expected the scale guard, got {problems:?}"),
+            Ok(_) => panic!("expected the scale guard refusal"),
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    // --- `run`-level gate tests (W9-16 K1 atomicity): a bogus Python 2.7 stops the build
+    // deterministically after the overlay is emitted, so the lock files and the overlay are
+    // where the gate's effect (or non-effect) is observed. The fixture plants
+    // `target/uw-staging/atlas.json` in the project so `build_work_dir` keeps the whole build
+    // inside the temp project (the `build.rs` experiment-fixture pattern). ---
+
+    fn gate_atlas() -> PathBuf {
+        // The kit atlas (like `kit_atlas`): the stripped golden fixture lacks ops the lowering
+        // emits (`try_for_range`), which the old `build_checked`-level tests never exercised.
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../uw_core/tests/fixtures/atlas_kit.json")).to_path_buf()
+    }
+
+    fn gate_fixture(name: &str, main: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("uw-gate-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let proj = root.join("proj");
+        let atlas_dir = proj.join("target").join("uw-staging");
+        fs::create_dir_all(&atlas_dir).unwrap();
+        fs::copy(gate_atlas(), atlas_dir.join("atlas.json")).unwrap();
+        fs::write(proj.join("main.uw"), main).unwrap();
+        let kit = root.join("kit");
+        fs::create_dir_all(&kit).unwrap();
+        fs::write(kit.join("module_scripts.py"), "scripts = []\n").unwrap();
+        (root, proj)
+    }
+
+    fn gate_options(root: &Path, proj: &Path) -> build::Options {
+        build::Options {
+            dir: proj.to_path_buf(),
+            atlas: Some(gate_atlas()),
+            kit: Some(root.join("kit")),
+            python: Some(root.join("no-python.exe")),
+            modules: None,
+            install: false,
+            debug: false,
+            relock_native: false,
+            relock: Vec::new(),
+            json: false,
+            experiment: None,
+        }
+    }
+
+    fn gate_overlay(proj: &Path) -> PathBuf {
+        crate::setup::build_work_dir(proj, &mod_name(proj)).join("overlay")
+    }
+
+    #[test]
+    fn checker_error_writes_no_lock_at_all() {
+        // The atomicity proof (W9-16 K1): an E-error build that the lowering would have grown
+        // both locks (`var agent.stamina` needs a new placement and a scale) leaves the seeded
+        // `slots.lock` byte-for-byte and creates no `flows.lock` — the old gate ran after both
+        // writes, so it left them behind.
+        let (root, proj) = gate_fixture("checker-atomic", "var agent.stamina = 100\nconst X = \"hi\" + 1\n");
+        let lock_path = proj.join(LOCK_FILE);
+        let original = "[agent]\nloyalty=520\n";
+        fs::write(&lock_path, original).unwrap();
+        let err = run(gate_options(&root, &proj)).unwrap_err();
+        assert!(err.contains("1 error found; nothing was built"), "{err}");
+        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original, "slots.lock is untouched");
+        assert!(!proj.join(FLOWS_LOCK_FILE).exists(), "flows.lock was not created");
+        assert!(!gate_overlay(&proj).join("module_scripts.py").exists(), "nothing was emitted");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scale_guard_refusal_writes_no_lock_at_all() {
+        let (root, proj) = gate_fixture("scale-atomic", "var troop.loyalty = 1.5\nvar agent.stamina = 100\n");
+        let lock_path = proj.join(LOCK_FILE);
+        let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
+        fs::write(&lock_path, original).unwrap();
+        let err = run(gate_options(&root, &proj)).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert!(!err.contains("Python 2.7 not found"), "{err}");
+        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original, "slots.lock is untouched");
+        assert!(!proj.join(FLOWS_LOCK_FILE).exists(), "flows.lock was not created");
+        assert!(!gate_overlay(&proj).join("module_scripts.py").exists(), "nothing was emitted");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn declared_scale_lands_in_slots_lock_before_the_kit_stop() {
+        let (root, proj) = gate_fixture("scale-lands", "var troop.loyalty = 1.5\n");
+        // The bogus Python stops the build only after locking and emit: observing the lock here
+        // proves the scale landed before the kit run, on a build that then fails.
+        let err = run(gate_options(&root, &proj)).unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        let lock_path = proj.join(LOCK_FILE);
+        let text = fs::read_to_string(&lock_path).unwrap();
+        assert!(text.contains("[scale]") && text.contains("\"troop.loyalty\" = \"milli\""), "{text}");
+        assert!(gate_overlay(&proj).join("module_scripts.py").is_file());
+        // A second build locks the same scale: the lock bytes are identical.
+        let err = run(gate_options(&root, &proj)).unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        assert_eq!(fs::read(&lock_path).unwrap(), text.as_bytes());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn checker_warning_does_not_fail_the_build() {
+        // The W2 warning prints but the build proceeds to the fixture's bogus Python, after the
+        // overlay was emitted (the experiment tests' deterministic stop).
+        let (root, proj) = gate_fixture("checker-warn", "var hero: agent\nfn f() {\n    hero.speed_modifier = 1.5\n}\n");
+        let err = run(gate_options(&root, &proj)).unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        assert!(gate_overlay(&proj).join("module_scripts.py").is_file());
+        let _ = fs::remove_dir_all(&root);
     }
 }

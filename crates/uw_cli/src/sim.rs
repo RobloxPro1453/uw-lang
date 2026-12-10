@@ -6,10 +6,40 @@
 //!   "globals": {"$g_x": 5},
 //!   "scripts": {"demo": [["assign", ":x", 7], ["store_add", ":x", ":x", 5]]},
 //!   "run":   [["assign", ":y", 1]],
-//!   "calls": [{"script": "demo", "params": [1, 2]}]
+//!   "calls": [{"script": "demo", "params": [1, 2]}],
+//!   "seed":  {"hero_troops": ["trp_player", 42],
+//!             "relations": [["fac_kingdom_1", "fac_kingdom_2", 30]]}
 //! }
 //! ```
 //! `run` (optional) executes first as a top-level block, then `calls` in order.
+//!
+//! `seed` (optional, W9-15) is the host truth [`uw_sim::Seed`] carries —
+//! the troop/quest/agent/faction state the sim has no record tables for.
+//! Shape: `hero_troops`, `quest_active`, `quest_succeeded` are arrays of
+//! ids; `agent_positions` maps an agent id to
+//! `{x_um, y_um, z_um, rot_z_deg}` (all four, plain integers);
+//! `troop_factions` maps a troop id to a faction id; `relations` is an
+//! array of `[faction_1, faction_2, value]` triples (value a plain
+//! integer). Everywhere an id is expected, a part may be a plain JSON
+//! integer (passed through unresolved, consuming no auto-id) or a
+//! symbolic name string resolved with [`Vm::resolve_name`] — object keys
+//! are always strings, so a numeric key resolves to that number and a
+//! named key to its binding. Construction order is load-bearing:
+//! `Vm::new()`, then every seeded symbol is resolved first (built-ins
+//! are 0, auto-ids start at 1000 in first-resolve order), then the
+//! [`Seed`] built from those ids is applied — all before any op runs, so
+//! an op naming a seeded symbol reads the seeded id, and seeded ids are
+//! allocated ahead of op-only names. Field resolution order is fixed:
+//! `hero_troops`, `quest_active`, `quest_succeeded` (array order),
+//! `agent_positions`, `troop_factions` (keys in lexicographic order,
+//! key before value), `relations` (array order, faction_1 before
+//! faction_2). A duplicate pair in `relations` overwrites the earlier
+//! entry, as [`Seed::relation`] does. Decode is strict: unknown seed
+//! keys (and unknown position keys) are rejected listing the valid
+//! keys, missing position fields and wrong types are errors, and a
+//! second top-level `"seed"` object is an error — every decode error is
+//! one `error` line plus `done{status:"error"}` with exit 1 and no op
+//! run at all (seed is only ever applied once, at scenario start).
 //! An op is `[name, arg...]`; an arg is a JSON number (`Int`) or a string read
 //! as: `:x` local, `$x` global, `reg0..127` register, `@...` quick-string text,
 //! anything else a symbolic name. Op names may carry the kit prefixes
@@ -31,10 +61,13 @@
 //! or a `SimError` becomes one `error` line and `done` with
 //! `status:"error"`, exit code 1.
 
+use std::collections::BTreeSet;
+use std::fmt;
 use std::process::ExitCode;
 
-use serde_json::{json, Value};
-use uw_sim::{Arg, Op, Vm};
+use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde_json::{json, Map, Value};
+use uw_sim::{Arg, Op, Pos, Seed, Vm};
 
 fn emit(value: &Value) {
     println!("{}", value);
@@ -96,6 +129,273 @@ fn parse_op(v: &Value) -> Result<Op, String> {
 fn parse_ops(v: &Value, what: &str) -> Result<Vec<Op>, String> {
     let items = v.as_array().ok_or_else(|| format!("{what} is not an array"))?;
     items.iter().map(parse_op).collect()
+}
+
+/// The seed keys a `"seed"` object may carry, in fixed resolution order.
+const SEED_KEYS: [&str; 6] = [
+    "hero_troops",
+    "quest_active",
+    "quest_succeeded",
+    "agent_positions",
+    "troop_factions",
+    "relations",
+];
+
+/// The position fields an `agent_positions` entry must carry, all of them.
+const POS_KEYS: [&str; 4] = ["x_um", "y_um", "z_um", "rot_z_deg"];
+
+/// One seeded id: a plain integer passes through unresolved (consuming no
+/// auto-id); a non-empty string is a symbolic name resolved on `vm` now,
+/// before any op can allocate its own ids.
+fn resolve_seed_id(vm: &mut Vm, v: &Value, what: &str) -> Result<i64, String> {
+    match v {
+        Value::Number(n) => {
+            n.as_i64().ok_or_else(|| format!("{what}: {n} is not an integer"))
+        }
+        Value::String(s) if !s.is_empty() => Ok(vm.resolve_name(s)),
+        Value::String(_) => Err(format!("{what}: empty symbolic name")),
+        other => Err(format!(
+            "{what}: expected an integer id or a symbolic name string, got {other}"
+        )),
+    }
+}
+
+/// A seeded id that arrives as a JSON object key (always a string):
+/// numeric keys resolve to their number, named keys to their binding.
+fn resolve_seed_key(vm: &mut Vm, key: &str, what: &str) -> Result<i64, String> {
+    if key.is_empty() {
+        Err(format!("{what}: empty symbolic name"))
+    } else {
+        Ok(vm.resolve_name(key))
+    }
+}
+
+/// A seeded plain-integer field (position micrometers/degrees, a relation
+/// value): numbers only, never a symbolic name.
+fn seed_int(v: &Value, what: &str) -> Result<i64, String> {
+    v.as_i64()
+        .ok_or_else(|| format!("{what}: expected an integer, got {v}"))
+}
+
+fn seed_id_set(vm: &mut Vm, v: &Value, what: &str) -> Result<BTreeSet<i64>, String> {
+    let items = v
+        .as_array()
+        .ok_or_else(|| format!("{what} is not an array"))?;
+    let mut ids = BTreeSet::new();
+    for item in items {
+        ids.insert(resolve_seed_id(vm, item, what)?);
+    }
+    Ok(ids)
+}
+
+/// Object entries in lexicographic key order, so resolution of map keys
+/// does not depend on how the JSON parser ordered the object.
+fn sorted_entries(obj: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut entries: Vec<(&String, &Value)> = obj.iter().collect();
+    entries.sort_by(|a, b| a.0.cmp(b.0));
+    entries
+}
+
+fn unknown_keys<'a>(obj: &'a Map<String, Value>, valid: &[&str]) -> Vec<&'a str> {
+    let mut unknown: Vec<&str> = obj
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !valid.contains(key))
+        .collect();
+    unknown.sort_unstable();
+    unknown
+}
+
+/// Decodes one `"seed"` object into a [`Seed`] of already-resolved ids.
+///
+/// Resolving mutates `vm`'s name table as it goes; callers must decode on
+/// a fresh `Vm::new()` before any op runs (see the module docs for the
+/// fixed field order). Any error aborts the whole scenario before a
+/// single op has run — no partial run.
+fn decode_seed(vm: &mut Vm, v: &Value) -> Result<Seed, String> {
+    let obj = v.as_object().ok_or("seed is not an object")?;
+    let unknown = unknown_keys(obj, &SEED_KEYS);
+    if !unknown.is_empty() {
+        return Err(format!(
+            "seed has unknown key(s): {} (valid keys: {})",
+            unknown.join(", "),
+            SEED_KEYS.join(", ")
+        ));
+    }
+    let mut seed = Seed::default();
+    if let Some(v) = obj.get("hero_troops") {
+        seed.hero_troops = seed_id_set(vm, v, "seed.hero_troops")?;
+    }
+    if let Some(v) = obj.get("quest_active") {
+        seed.quest_active = seed_id_set(vm, v, "seed.quest_active")?;
+    }
+    if let Some(v) = obj.get("quest_succeeded") {
+        seed.quest_succeeded = seed_id_set(vm, v, "seed.quest_succeeded")?;
+    }
+    if let Some(v) = obj.get("agent_positions") {
+        let agents = v
+            .as_object()
+            .ok_or("seed.agent_positions is not an object")?;
+        for (agent_key, pos_value) in sorted_entries(agents) {
+            let agent = resolve_seed_key(vm, agent_key, "seed.agent_positions key")?;
+            let what = format!("seed.agent_positions[{agent_key}]");
+            let pos = pos_value
+                .as_object()
+                .ok_or_else(|| format!("{what} is not an object"))?;
+            let unknown = unknown_keys(pos, &POS_KEYS);
+            if !unknown.is_empty() {
+                return Err(format!(
+                    "{what} has unknown key(s): {} (valid keys: {})",
+                    unknown.join(", "),
+                    POS_KEYS.join(", ")
+                ));
+            }
+            let missing: Vec<&str> = POS_KEYS
+                .iter()
+                .copied()
+                .filter(|key| !pos.contains_key(*key))
+                .collect();
+            if !missing.is_empty() {
+                return Err(format!(
+                    "{what} is missing key(s): {} (valid keys: {})",
+                    missing.join(", "),
+                    POS_KEYS.join(", ")
+                ));
+            }
+            let field = |key: &str| -> Result<i64, String> {
+                seed_int(
+                    pos.get(key).ok_or_else(|| format!("{what} is missing key(s): {key}"))?,
+                    &format!("{what}.{key}"),
+                )
+            };
+            seed.agent_positions.insert(
+                agent,
+                Pos {
+                    x_um: field("x_um")?,
+                    y_um: field("y_um")?,
+                    z_um: field("z_um")?,
+                    rot_z_deg: field("rot_z_deg")?,
+                },
+            );
+        }
+    }
+    if let Some(v) = obj.get("troop_factions") {
+        let factions = v
+            .as_object()
+            .ok_or("seed.troop_factions is not an object")?;
+        for (troop_key, faction_value) in sorted_entries(factions) {
+            let troop = resolve_seed_key(vm, troop_key, "seed.troop_factions key")?;
+            let faction = resolve_seed_id(
+                vm,
+                faction_value,
+                &format!("seed.troop_factions[{troop_key}]"),
+            )?;
+            seed.troop_factions.insert(troop, faction);
+        }
+    }
+    if let Some(v) = obj.get("relations") {
+        let items = v
+            .as_array()
+            .ok_or("seed.relations is not an array")?;
+        for item in items {
+            let triple = item.as_array().filter(|triple| triple.len() == 3).ok_or_else(|| {
+                format!("seed.relations entry {item} is not a [faction_1, faction_2, value] triple")
+            })?;
+            let faction_1 = resolve_seed_id(vm, &triple[0], "seed.relations faction_1")?;
+            let faction_2 = resolve_seed_id(vm, &triple[1], "seed.relations faction_2")?;
+            let value = seed_int(&triple[2], "seed.relations value")?;
+            seed.relations.insert((faction_1, faction_2), value);
+        }
+    }
+    Ok(seed)
+}
+
+/// Checks the raw scenario text for a second top-level `"seed"` object.
+/// Parsing into a `Value` would silently keep only the last one, so the
+/// duplicate is detected on the text first; any other shape (not an
+/// object, broken JSON) reports `false` and the normal parse decides.
+struct TopLevelSeedCheck {
+    duplicate_seed: bool,
+}
+
+impl<'de> serde::Deserialize<'de> for TopLevelSeedCheck {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct CheckVisitor;
+
+        impl<'de> Visitor<'de> for CheckVisitor {
+            type Value = TopLevelSeedCheck;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("any JSON value")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut seen_seed = false;
+                let mut duplicate_seed = false;
+                while let Some((key, _)) = map.next_entry::<String, IgnoredAny>()? {
+                    if key == "seed" {
+                        duplicate_seed = duplicate_seed || seen_seed;
+                        seen_seed = true;
+                    }
+                }
+                Ok(TopLevelSeedCheck { duplicate_seed })
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_string<E>(self, _: String) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(TopLevelSeedCheck { duplicate_seed: false })
+            }
+        }
+
+        deserializer.deserialize_any(CheckVisitor)
+    }
+}
+
+fn has_duplicate_top_level_seed(text: &str) -> bool {
+    serde_json::from_str::<TopLevelSeedCheck>(text)
+        .map(|check| check.duplicate_seed)
+        .unwrap_or(false)
 }
 
 /// The closing `state` line: the original keys unchanged plus the Vm
@@ -180,6 +480,12 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Ok(v) => v,
         Err(e) => return fail_done(format!("{file}: invalid JSON: {e}")),
     };
+    if has_duplicate_top_level_seed(&text) {
+        return fail_done(format!(
+            "{file}: duplicate \"seed\" object: a scenario may carry only one \
+             top-level \"seed\" (it is applied once, at scenario start)"
+        ));
+    }
     run_scenario(&scenario)
 }
 
@@ -187,6 +493,13 @@ fn run_scenario(scenario: &Value) -> ExitCode {
     let mut vm = Vm::new();
     let mut seen = 0usize;
     let result = (|| -> Result<(), String> {
+        // Seed first, always: resolve every seeded symbol on this fresh Vm,
+        // build the Seed from those ids and apply it before any op runs.
+        // A decode error here aborts before `run`/`calls`, so no partial run.
+        if let Some(seed) = scenario.get("seed") {
+            let seed = decode_seed(&mut vm, seed)?;
+            vm.apply_seed(seed);
+        }
         if let Some(globals) = scenario.get("globals") {
             let globals = globals.as_object().ok_or("globals is not an object")?;
             for (name, value) in globals {
@@ -237,6 +550,8 @@ fn run_scenario(scenario: &Value) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     #[test]
@@ -319,6 +634,104 @@ mod tests {
         assert_eq!(state["relations"], json!([]));
         assert_eq!(state["troop_factions"], json!({}));
         assert_eq!(state["troop_items"], json!({}));
+    }
+
+    #[test]
+    fn seed_resolves_first_in_fixed_order_and_ints_pass_through() {
+        // The ordering proof: seeded symbols take the deterministic ids
+        // (built-ins 0, auto from 1000 in first-resolve order) ahead of any
+        // name an op resolves later, and plain integers consume nothing.
+        let mut vm = Vm::new();
+        let seed = decode_seed(
+            &mut vm,
+            &json!({
+                "hero_troops": [42, "trp_player", "trp_knight"],
+                "quest_active": ["qst_cause"],
+                "quest_succeeded": [7],
+                "agent_positions": {
+                    "agent_bob": {"x_um": 1, "y_um": 2, "z_um": 3, "rot_z_deg": 90},
+                    "9": {"x_um": 0, "y_um": 0, "z_um": 0, "rot_z_deg": 0}
+                },
+                "troop_factions": {"trp_knight": "fac_kingdom_1"},
+                "relations": [["fac_kingdom_1", "fac_kingdom_2", 30], [1, 2, -5]]
+            }),
+        )
+        .unwrap();
+        assert_eq!(seed.hero_troops, BTreeSet::from([0, 42, 1000]), "built-in 0, int untouched, first auto id");
+        assert_eq!(seed.quest_active, BTreeSet::from([1001]));
+        assert_eq!(seed.quest_succeeded, BTreeSet::from([7]));
+        assert_eq!(
+            seed.agent_positions.get(&1002),
+            Some(&Pos { x_um: 1, y_um: 2, z_um: 3, rot_z_deg: 90 }),
+            "numeric key 9 consumed nothing; agent_bob took the next auto id"
+        );
+        assert_eq!(seed.agent_positions.get(&9), Some(&Pos::default()));
+        assert_eq!(seed.troop_factions, BTreeMap::from([(1000, 1003)]));
+        assert_eq!(seed.relations.get(&(1003, 1004)), Some(&30));
+        assert_eq!(seed.relations.get(&(1, 2)), Some(&-5));
+        assert_eq!(vm.resolve_name("fac_op_only"), 1005, "seed resolution consumed 1000..=1004 first");
+        assert_eq!(vm.resolve_name("p_main_party"), 0, "built-ins stay 0");
+    }
+
+    #[test]
+    fn seed_unknown_keys_are_rejected_listing_the_valid_ones() {
+        let err = decode_seed(&mut Vm::new(), &json!({"heroes": [], "agent_positionz": {}}))
+            .unwrap_err();
+        assert!(err.contains("heroes") && err.contains("agent_positionz"), "{err}");
+        for key in SEED_KEYS {
+            assert!(err.contains(key), "error lists valid key {key}: {err}");
+        }
+        // Unknown keys inside a position object are rejected the same way.
+        let err = decode_seed(
+            &mut Vm::new(),
+            &json!({"agent_positions": {"7": {"x_um": 0, "y_um": 0, "z_um": 0, "rot_z_deg": 0, "w_um": 1}}}),
+        )
+        .unwrap_err();
+        assert!(err.contains("w_um") && err.contains("x_um"), "{err}");
+    }
+
+    #[test]
+    fn seed_wrong_types_are_decode_errors() {
+        let cases = [
+            json!([]),
+            json!("seed"),
+            json!({"hero_troops": "trp_knight"}),
+            json!({"hero_troops": [true]}),
+            json!({"hero_troops": [1.5]}),
+            json!({"hero_troops": [""]}),
+            json!({"quest_active": [[]]}),
+            json!({"agent_positions": []}),
+            json!({"agent_positions": {"7": {"x_um": 1}}}),
+            json!({"agent_positions": {"7": {"x_um": "1", "y_um": 2, "z_um": 3, "rot_z_deg": 0}}}),
+            json!({"troop_factions": {"trp_knight": true}}),
+            json!({"relations": [["fac_a", "fac_b"]]}),
+            json!({"relations": [["fac_a", "fac_b", "lots"]]}),
+            json!({"relations": {"fac_a": 1}}),
+        ];
+        for case in &cases {
+            assert!(decode_seed(&mut Vm::new(), case).is_err(), "must reject: {case}");
+        }
+        let err = decode_seed(&mut Vm::new(), &json!({"hero_troops": "trp_knight"})).unwrap_err();
+        assert!(err.contains("seed.hero_troops is not an array"), "{err}");
+        let err = decode_seed(
+            &mut Vm::new(),
+            &json!({"agent_positions": {"7": {"x_um": 1}}}),
+        )
+        .unwrap_err();
+        assert!(err.contains("missing") && err.contains("y_um"), "{err}");
+    }
+
+    #[test]
+    fn duplicate_top_level_seed_object_is_detected_on_the_text() {
+        assert!(has_duplicate_top_level_seed(r#"{"seed": {}, "seed": {}}"#));
+        assert!(has_duplicate_top_level_seed(
+            r#"{"run": [], "seed": {"hero_troops": [1]}, "calls": [], "seed": {}}"#
+        ));
+        assert!(!has_duplicate_top_level_seed(r#"{"seed": {}, "run": []}"#));
+        assert!(!has_duplicate_top_level_seed(r#"{"seed": {"seed": {}}}"#), "nested seed key is data, not a second seed");
+        assert!(!has_duplicate_top_level_seed(r#"{"scripts": {"seed": []}, "seed": {}}"#), "a script named seed is not a seed object");
+        assert!(!has_duplicate_top_level_seed("[1, 2]"));
+        assert!(!has_duplicate_top_level_seed("{not json"), "broken JSON falls through to the parse error");
     }
 
     #[test]

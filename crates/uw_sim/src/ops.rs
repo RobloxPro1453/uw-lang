@@ -60,6 +60,8 @@ pub fn supported_ops() -> &'static [&'static str] {
         "troop_is_hero",
         "check_quest_active",
         "check_quest_succeeded",
+        "check_quest_failed",
+        "check_quest_concluded",
         // Slots
         "troop_set_slot",
         "troop_get_slot",
@@ -111,6 +113,18 @@ pub fn supported_ops() -> &'static [&'static str] {
         "position_rotate_z",
         "get_distance_between_positions",
         "agent_get_position",
+        "party_get_position",
+        "party_set_position",
+        // Party map AI (dispatch recorded, movement over time not simulated)
+        "party_set_ai_behavior",
+        "get_party_ai_behavior",
+        "party_set_ai_object",
+        "get_party_ai_object",
+        "party_set_ai_target_position",
+        "party_get_ai_target_position",
+        "party_set_ai_patrol_radius",
+        "party_set_ai_initiative",
+        "party_get_ai_initiative",
         // Factions, relations, quests & troop gear
         "store_relation",
         "set_relation",
@@ -118,6 +132,14 @@ pub fn supported_ops() -> &'static [&'static str] {
         "store_faction_of_troop",
         "troop_set_faction",
         "troop_add_item",
+        // Quest lifecycle
+        "start_quest",
+        "complete_quest",
+        "succeed_quest",
+        "fail_quest",
+        "cancel_quest",
+        "conclude_quest",
+        "set_quest_progression",
         // Menus & screens
         "jump_to_menu",
         "change_screen_return",
@@ -828,6 +850,21 @@ impl Vm {
                 let qst = self.read_val(locals, &op.args[0]);
                 Ok(Some(self.quest_succeeded.contains(&qst)))
             }
+            // header_operations.py:104/:105 (check_quest_failed / check_quest_concluded,
+            // <quest_id>): condition readings of host-marked quest state, like active above.
+            // `check_quest_finished` (:102) is deliberately not modeled: the repo docs
+            // describe finished and concluded in near-identical words, so how finished
+            // differs from concluded/succeeded/failed is not evidenced here.
+            "check_quest_failed" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                Ok(Some(self.quest_failed.contains(&qst)))
+            }
+            "check_quest_concluded" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                Ok(Some(self.quest_concluded.contains(&qst)))
+            }
 
             // === Slots (header_operations.py:239-283) ===
             "troop_set_slot" => self.slot_set(SlotSpace::Troop, op, locals),
@@ -983,6 +1020,71 @@ impl Vm {
                 Ok(None)
             }
 
+            // === Quest lifecycle (header_operations.py:549-557) ===
+            // Recording semantics over the seeded sets above, no engine side effects
+            // beyond the state the check ops read: start activates; succeed/fail also
+            // conclude (their own header comments say so) and stop being active;
+            // complete marks the quest done without concluding it (the succeed/fail
+            // comments' "also concludes" is what sets them apart from complete);
+            // cancel stops it being active, nothing more (no failed/concluded mark is
+            // evidenced for it); conclude marks it concluded and not active.
+            // header_operations.py:549 (start_quest, <quest_id>)
+            "start_quest" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                self.quest_active.insert(qst);
+                Ok(None)
+            }
+            // header_operations.py:550 (complete_quest, <quest_id>)
+            "complete_quest" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                self.quest_active.remove(&qst);
+                Ok(None)
+            }
+            // header_operations.py:551 (succeed_quest, <quest_id>), #also concludes the quest
+            "succeed_quest" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                self.quest_succeeded.insert(qst);
+                self.quest_concluded.insert(qst);
+                self.quest_active.remove(&qst);
+                Ok(None)
+            }
+            // header_operations.py:552 (fail_quest, <quest_id>), #also concludes the quest
+            "fail_quest" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                self.quest_failed.insert(qst);
+                self.quest_concluded.insert(qst);
+                self.quest_active.remove(&qst);
+                Ok(None)
+            }
+            // header_operations.py:553 (cancel_quest, <quest_id>)
+            "cancel_quest" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                self.quest_active.remove(&qst);
+                Ok(None)
+            }
+            // header_operations.py:557 (conclude_quest, <quest_id>)
+            "conclude_quest" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                self.quest_concluded.insert(qst);
+                self.quest_active.remove(&qst);
+                Ok(None)
+            }
+            // header_operations.py:555 (set_quest_progression, <quest_id>, <value>):
+            // recorded per quest; the kit has no getter op for progression.
+            "set_quest_progression" => {
+                require_arity(op, 2)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                self.quest_progression.insert(qst, v);
+                Ok(None)
+            }
+
             // === Positions (header_operations.py:300-344) ===
             "init_position" => {
                 require_arity(op, 1)?;
@@ -1106,6 +1208,126 @@ impl Vm {
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let ag = self.read_val(locals, &op.args[1]);
                 self.positions[p] = self.agent_positions.get(&ag).copied().unwrap_or_default();
+                Ok(None)
+            }
+
+            // === Party positions & map AI (header_operations.py:669-670, 683-688, 1280-1282) ===
+            // Recording semantics only, like every other family here: a set op stores the
+            // dispatch (behavior/object/radius/initiative literally, positions as a snapshot
+            // of the register at call time) and a get op reads that store back. Nothing
+            // walks a party toward its target over time — that movement is the engine's,
+            // and no op here advances a party position except the explicit
+            // `party_set_position` teleport dispatch below. `get_party_ai_current_*`
+            // (:1283-1284, the behavior/object currently applied rather than the planned
+            // one set above) is deliberately not modeled: the planned/current split has
+            // no evidenced reading in the repo docs, so equating current with the stored
+            // planned value would be a guess.
+            // header_operations.py:669 (party_get_position, <position_no>, <party_id>):
+            // copies the recorded party position into the register; an unseen party
+            // hands over the zero position, like `agent_get_position`.
+            "party_get_position" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                self.positions[p] = self.party_position(pty);
+                Ok(None)
+            }
+            // header_operations.py:670 (party_set_position, <party_id>, <position_no>):
+            // a snapshot of the register, like `set_game_menu_tableau_mesh`.
+            "party_set_position" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let pos = self.positions[p];
+                self.set_party_position(pty, pos);
+                Ok(None)
+            }
+            // header_operations.py:685 (party_set_ai_behavior, <party_id>, <ai_bhvr>)
+            "party_set_ai_behavior" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let mut ai = self.party_ai_state(pty);
+                ai.behavior = v;
+                self.set_party_ai(pty, ai);
+                Ok(None)
+            }
+            // header_operations.py:1280 (get_party_ai_behavior, <destination>, <party_id>)
+            "get_party_ai_behavior" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.party_ai_state(pty).behavior;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:686 (party_set_ai_object, <party_id>, <party_id>):
+            // the second party is the AI target party.
+            "party_set_ai_object" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let target = self.read_val(locals, &op.args[1]);
+                let mut ai = self.party_ai_state(pty);
+                ai.object = target;
+                self.set_party_ai(pty, ai);
+                Ok(None)
+            }
+            // header_operations.py:1281 (get_party_ai_object, <destination>, <party_id>)
+            "get_party_ai_object" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.party_ai_state(pty).object;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:687 (party_set_ai_target_position, <party_id>, <position_no>):
+            // a snapshot of the register at call time, like `party_set_position`.
+            "party_set_ai_target_position" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let pos = self.positions[p];
+                let mut ai = self.party_ai_state(pty);
+                ai.target_position = pos;
+                self.set_party_ai(pty, ai);
+                Ok(None)
+            }
+            // header_operations.py:1282 (party_get_ai_target_position, <position_no>, <party_id>)
+            "party_get_ai_target_position" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                self.positions[p] = self.party_ai_state(pty).target_position;
+                Ok(None)
+            }
+            // header_operations.py:688 (party_set_ai_patrol_radius, <party_id>, <radius_in_km>):
+            // recorded literally; the kit has no getter op for the patrol radius.
+            "party_set_ai_patrol_radius" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let mut ai = self.party_ai_state(pty);
+                ai.patrol_radius_km = v;
+                self.set_party_ai(pty, ai);
+                Ok(None)
+            }
+            // header_operations.py:684 (party_set_ai_initiative, <party_id>, <value>),
+            // #value is between 0-100 — recorded as written, not clamped here.
+            "party_set_ai_initiative" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let mut ai = self.party_ai_state(pty);
+                ai.initiative = v;
+                self.set_party_ai(pty, ai);
+                Ok(None)
+            }
+            // header_operations.py:683 (party_get_ai_initiative, <destination>, <party_id>),
+            // #result is between 0-100
+            "party_get_ai_initiative" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.party_ai_state(pty).initiative;
+                self.write_val(locals, &op.args[0], v, name)?;
                 Ok(None)
             }
 

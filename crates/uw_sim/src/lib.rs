@@ -109,6 +109,27 @@ impl stdfmt::Display for SimError {
 
 impl std::error::Error for SimError {}
 
+/// One party's recorded map-AI dispatch state, as written by the
+/// `party_set_ai_*` ops (kit `header_operations.py:683-688`, `:1280-1282`).
+///
+/// This is a recording of the dispatch calls only: the sim never simulates a
+/// party walking toward its target over time. The fields are the literal
+/// values the ops were given — `behavior` is an `ai_bhvr_*` number
+/// (`ai_bhvr_hold` = 0 … `ai_bhvr_travel_to_point` = 6, `header_parties.py:52-64`;
+/// the record default is 0, `kit-meta/records/parties.toml:99-106`), `object`
+/// is a party id (0 for "no target", `parties.toml:108-115`), `target_position`
+/// is a snapshot of the position register `party_set_ai_target_position` read,
+/// `patrol_radius_km` and `initiative` are recorded as written (the kit says
+/// initiative is between 0-100; the sim does not clamp or otherwise judge it).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PartyAi {
+    pub behavior: i64,
+    pub object: i64,
+    pub target_position: Pos,
+    pub patrol_radius_km: i64,
+    pub initiative: i64,
+}
+
 /// Host-provided initial state for a [`Vm`]: the troop/quest/agent truth the
 /// sim has no record tables for, seeded before any op runs.
 ///
@@ -126,6 +147,16 @@ pub struct Seed {
     pub quest_active: BTreeSet<i64>,
     /// Quests `check_quest_succeeded` reads as succeeded.
     pub quest_succeeded: BTreeSet<i64>,
+    /// Quests `check_quest_failed` reads as failed.
+    pub quest_failed: BTreeSet<i64>,
+    /// Quests `check_quest_concluded` reads as concluded.
+    pub quest_concluded: BTreeSet<i64>,
+    /// Progression value `set_quest_progression` last wrote per quest.
+    pub quest_progression: BTreeMap<i64, i64>,
+    /// Position `party_get_position` hands over per party, in [`Pos`] micrometers.
+    pub party_positions: BTreeMap<i64, Pos>,
+    /// Recorded map-AI state `get_party_ai_*` / `party_get_ai_target_position` read per party.
+    pub party_ai: BTreeMap<i64, PartyAi>,
     /// Position `agent_get_position` hands over per agent, in [`Pos`] micrometers.
     pub agent_positions: BTreeMap<i64, Pos>,
     /// Faction `store_troop_faction` / `store_faction_of_troop` reads per troop.
@@ -155,6 +186,36 @@ impl Seed {
     /// Marks `quest` succeeded.
     pub fn succeeded_quest(mut self, quest: i64) -> Self {
         self.quest_succeeded.insert(quest);
+        self
+    }
+
+    /// Marks `quest` failed.
+    pub fn failed_quest(mut self, quest: i64) -> Self {
+        self.quest_failed.insert(quest);
+        self
+    }
+
+    /// Marks `quest` concluded.
+    pub fn concluded_quest(mut self, quest: i64) -> Self {
+        self.quest_concluded.insert(quest);
+        self
+    }
+
+    /// Records the progression value `set_quest_progression` wrote for `quest`.
+    pub fn quest_progression(mut self, quest: i64, value: i64) -> Self {
+        self.quest_progression.insert(quest, value);
+        self
+    }
+
+    /// Places `party` at `pos` (exact micrometers, as [`Pos`] stores it).
+    pub fn party_position(mut self, party: i64, pos: Pos) -> Self {
+        self.party_positions.insert(party, pos);
+        self
+    }
+
+    /// Records the map-AI state of `party`, as the `party_set_ai_*` ops write it.
+    pub fn party_ai(mut self, party: i64, ai: PartyAi) -> Self {
+        self.party_ai.insert(party, ai);
         self
     }
 
@@ -208,6 +269,24 @@ pub struct Vm {
     /// `check_quest_succeeded`); an unmarked quest reads as neither.
     pub quest_active: BTreeSet<i64>,
     pub quest_succeeded: BTreeSet<i64>,
+    /// Quests the host marks failed (`check_quest_failed`), like the active /
+    /// succeeded sets above; an unmarked quest reads as not failed.
+    pub quest_failed: BTreeSet<i64>,
+    /// Quests the host marks concluded (`check_quest_concluded`); an unmarked
+    /// quest reads as not concluded. `succeed_quest` / `fail_quest` also
+    /// conclude (`header_operations.py:551-552`, "#also concludes the quest").
+    pub quest_concluded: BTreeSet<i64>,
+    /// Progression per quest as written by `set_quest_progression`; an unseen
+    /// quest reads 0. There is no getter op for it in the kit, so this map is
+    /// the only reading of a write.
+    pub quest_progression: BTreeMap<i64, i64>,
+    /// Host-seeded (or `party_set_position`-written) position of each party,
+    /// handed to a position register by `party_get_position`; an unseen party
+    /// hands over the zero position, like `agent_positions`.
+    pub party_positions: BTreeMap<i64, Pos>,
+    /// Each party's recorded map-AI dispatch state (see [`PartyAi`]); an
+    /// unseen party reads the default (hold, no target, zero position).
+    pub party_ai: BTreeMap<i64, PartyAi>,
     /// Host-seeded position of each agent, handed to a position register by
     /// `agent_get_position`; an unseen agent hands over the zero position.
     pub agent_positions: BTreeMap<i64, Pos>,
@@ -303,6 +382,11 @@ impl Vm {
             hero_troops: BTreeSet::new(),
             quest_active: BTreeSet::new(),
             quest_succeeded: BTreeSet::new(),
+            quest_failed: BTreeSet::new(),
+            quest_concluded: BTreeSet::new(),
+            quest_progression: BTreeMap::new(),
+            party_positions: BTreeMap::new(),
+            party_ai: BTreeMap::new(),
             agent_positions: BTreeMap::new(),
             troop_items: BTreeMap::new(),
             named_ids,
@@ -361,6 +445,11 @@ impl Vm {
         self.hero_troops.extend(seed.hero_troops);
         self.quest_active.extend(seed.quest_active);
         self.quest_succeeded.extend(seed.quest_succeeded);
+        self.quest_failed.extend(seed.quest_failed);
+        self.quest_concluded.extend(seed.quest_concluded);
+        self.quest_progression.extend(seed.quest_progression);
+        self.party_positions.extend(seed.party_positions);
+        self.party_ai.extend(seed.party_ai);
         self.agent_positions.extend(seed.agent_positions);
         self.troop_factions.extend(seed.troop_factions);
         self.relations.extend(seed.relations);
@@ -432,6 +521,33 @@ impl Vm {
     /// Sets a troop's faction, as `troop_set_faction` writes it.
     pub fn set_troop_faction(&mut self, troop: i64, faction: i64) {
         self.troop_factions.insert(troop, faction);
+    }
+
+    /// Reads a party's recorded map-AI state, defaulting to [`PartyAi::default`]
+    /// (hold, no target) for a party no `party_set_ai_*` op has touched.
+    pub fn party_ai_state(&self, party: i64) -> PartyAi {
+        self.party_ai.get(&party).copied().unwrap_or_default()
+    }
+
+    /// Records one party's map-AI state, as a `party_set_ai_*` op writes it.
+    pub fn set_party_ai(&mut self, party: i64, ai: PartyAi) {
+        self.party_ai.insert(party, ai);
+    }
+
+    /// Reads a party's recorded position, defaulting to the zero position.
+    pub fn party_position(&self, party: i64) -> Pos {
+        self.party_positions.get(&party).copied().unwrap_or_default()
+    }
+
+    /// Records a party's position, as `party_set_position` writes it (a snapshot;
+    /// later writes to the source position register do not move the party here).
+    pub fn set_party_position(&mut self, party: i64, pos: Pos) {
+        self.party_positions.insert(party, pos);
+    }
+
+    /// Reads a quest's recorded progression, defaulting to 0.
+    pub fn quest_progression_value(&self, quest: i64) -> i64 {
+        self.quest_progression.get(&quest).copied().unwrap_or(0)
     }
 
     /// Advances every mission timer (a, b and c) by `ms` milliseconds, as mission frames

@@ -138,6 +138,8 @@ pub struct ReportData {
     pub locks_present: Vec<&'static str>,
     pub lock_tables: Vec<LockTables>,
     pub check: CheckSummary,
+    /// Flows the check's lowering produced (Core only; empty otherwise).
+    pub flows: Vec<uw_core::FlowMeta>,
 }
 
 struct Args {
@@ -282,14 +284,20 @@ fn collect_inner(
             });
         }
     }
-    let check = if !run_check {
-        CheckSummary::NotRun {
-            reason: "skipped by --no-check".to_owned(),
-        }
+    let (check, flows) = if !run_check {
+        (
+            CheckSummary::NotRun {
+                reason: "skipped by --no-check".to_owned(),
+            },
+            Vec::new(),
+        )
     } else if kind == Kind::Invalid {
-        CheckSummary::NotRun {
-            reason: "the folder mixes a whole-table export with core code".to_owned(),
-        }
+        (
+            CheckSummary::NotRun {
+                reason: "the folder mixes a whole-table export with core code".to_owned(),
+            },
+            Vec::new(),
+        )
     } else {
         do_check(dir, kind, atlas)
     };
@@ -302,6 +310,7 @@ fn collect_inner(
         locks_present,
         lock_tables,
         check,
+        flows,
     })
 }
 
@@ -523,12 +532,12 @@ fn quoted_strings(value: &str) -> Vec<String> {
 
 /// The read-only check `uw check` performs, by project kind. A setup failure (no atlas, ...)
 /// is `NotRun` with the reason; source problems are counted with their first messages.
-fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> CheckSummary {
+fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Vec<uw_core::FlowMeta>) {
     match kind {
         Kind::Core => {
             let atlas_path = match crate::atlas_path(atlas) {
                 Ok(path) => path,
-                Err(message) => return not_run(&message, dir),
+                Err(message) => return (not_run(&message, dir), Vec::new()),
             };
             let atlas = match uw_atlas::Atlas::from_path(&atlas_path) {
                 Ok(atlas) => atlas,
@@ -537,92 +546,121 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> CheckSummary {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    return not_run(&format!("atlas {name}: {err}"), dir);
+                    return (not_run(&format!("atlas {name}: {err}"), dir), Vec::new());
                 }
             };
             let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
                 Ok(text) => match uw_core::slots::SlotLock::parse(&text) {
                     Ok(lock) => lock,
-                    Err(message) => return not_run(&message, dir),
+                    Err(message) => return (not_run(&message, dir), Vec::new()),
                 },
                 Err(_) => uw_core::slots::SlotLock::new(),
             };
             match crate::core_build::lower_project(dir, &atlas, &lock, false) {
-                Ok(lowered) => CheckSummary::Ran {
-                    errors: 0,
-                    warnings: lowered.warnings.len(),
-                    notes: lowered
-                        .warnings
-                        .iter()
-                        .take(MAX_SHOWN)
-                        .map(|w| scrub(&w.to_string(), dir))
-                        .collect(),
-                },
-                Err(problems) => CheckSummary::Ran {
-                    errors: problems.len(),
-                    warnings: 0,
-                    notes: problems
-                        .iter()
-                        .take(MAX_SHOWN)
-                        .map(|p| scrub(&p.to_string(), dir))
-                        .collect(),
-                },
+                Ok(lowered) => {
+                    let flows = lowered.flows.clone();
+                    (
+                        CheckSummary::Ran {
+                            errors: 0,
+                            warnings: lowered.warnings.len(),
+                            notes: lowered
+                                .warnings
+                                .iter()
+                                .take(MAX_SHOWN)
+                                .map(|w| scrub(&w.to_string(), dir))
+                                .collect(),
+                        },
+                        flows,
+                    )
+                }
+                Err(problems) => (
+                    CheckSummary::Ran {
+                        errors: problems.len(),
+                        warnings: 0,
+                        notes: problems
+                            .iter()
+                            .take(MAX_SHOWN)
+                            .map(|p| scrub(&p.to_string(), dir))
+                            .collect(),
+                    },
+                    Vec::new(),
+                ),
             }
         }
         Kind::LegacyFolder => {
             let (_dir, paths) = match crate::build::folder(dir) {
                 Ok(found) => found,
-                Err(message) => return not_run(&message, dir),
+                Err(message) => return (not_run(&message, dir), Vec::new()),
             };
             match crate::build::check_sources(dir, &paths, atlas) {
-                Ok(_) => CheckSummary::Ran {
-                    errors: 0,
-                    warnings: 0,
-                    notes: Vec::new(),
-                },
-                Err(crate::build::CheckFailure::Message(message)) => not_run(&message, dir),
+                Ok(_) => (
+                    CheckSummary::Ran {
+                        errors: 0,
+                        warnings: 0,
+                        notes: Vec::new(),
+                    },
+                    Vec::new(),
+                ),
+                Err(crate::build::CheckFailure::Message(message)) => {
+                    (not_run(&message, dir), Vec::new())
+                }
                 Err(crate::build::CheckFailure::Parse(problems))
-                | Err(crate::build::CheckFailure::Errors(problems)) => CheckSummary::Ran {
-                    errors: problems.len(),
-                    warnings: 0,
-                    notes: problems
-                        .iter()
-                        .take(MAX_SHOWN)
-                        .map(|p| scrub(&p.diag.message, dir))
-                        .collect(),
-                },
+                | Err(crate::build::CheckFailure::Errors(problems)) => (
+                    CheckSummary::Ran {
+                        errors: problems.len(),
+                        warnings: 0,
+                        notes: problems
+                            .iter()
+                            .take(MAX_SHOWN)
+                            .map(|p| scrub(&p.diag.message, dir))
+                            .collect(),
+                    },
+                    Vec::new(),
+                ),
             }
         }
         Kind::WholeTable => {
             let (atlas, schemas) = match crate::build_project::project_atlas(dir, atlas) {
                 Ok(found) => found,
-                Err(message) => return not_run(&message, dir),
+                Err(message) => return (not_run(&message, dir), Vec::new()),
             };
             match crate::build_project::load_records(dir, &atlas, &schemas) {
-                Ok(_) => CheckSummary::Ran {
-                    errors: 0,
-                    warnings: 0,
-                    notes: Vec::new(),
-                },
-                Err(crate::build_project::LoadFailure::Words(message)) => CheckSummary::Ran {
-                    errors: 1,
-                    warnings: 0,
-                    notes: vec![scrub(&message, dir)],
-                },
-                Err(crate::build_project::LoadFailure::Records(errors)) => CheckSummary::Ran {
-                    errors: errors.len(),
-                    warnings: 0,
-                    notes: errors
-                        .iter()
-                        .take(MAX_SHOWN)
-                        .map(|e| scrub(e, dir))
-                        .collect(),
-                },
+                Ok(_) => (
+                    CheckSummary::Ran {
+                        errors: 0,
+                        warnings: 0,
+                        notes: Vec::new(),
+                    },
+                    Vec::new(),
+                ),
+                Err(crate::build_project::LoadFailure::Words(message)) => (
+                    CheckSummary::Ran {
+                        errors: 1,
+                        warnings: 0,
+                        notes: vec![scrub(&message, dir)],
+                    },
+                    Vec::new(),
+                ),
+                Err(crate::build_project::LoadFailure::Records(errors)) => (
+                    CheckSummary::Ran {
+                        errors: errors.len(),
+                        warnings: 0,
+                        notes: errors
+                            .iter()
+                            .take(MAX_SHOWN)
+                            .map(|e| scrub(e, dir))
+                            .collect(),
+                    },
+                    Vec::new(),
+                ),
             }
         }
-        Kind::Invalid => CheckSummary::NotRun {
-            reason: "the folder mixes a whole-table export with core code".to_owned(),
-        },
+        Kind::Invalid => (
+            CheckSummary::NotRun {
+                reason: "the folder mixes a whole-table export with core code".to_owned(),
+            },
+            Vec::new(),
+        ),
     }
 }
 
@@ -872,6 +910,29 @@ pub fn render_report(data: &ReportData) -> String {
         for line in lock_table_lines(data) {
             out.push_str(&line);
             out.push('\n');
+        }
+    }
+    if !data.flows.is_empty() {
+        out.push_str("flows:\n");
+        let mut flows: Vec<&uw_core::FlowMeta> = data.flows.iter().collect();
+        flows.sort_by_key(|f| f.fid);
+        for f in flows {
+            let clocks = if f.clocks.is_empty() {
+                "none".to_owned()
+            } else {
+                f.clocks
+                    .iter()
+                    .map(|c| match c {
+                        uw_core::ast::Clock::Game => "game",
+                        uw_core::ast::Clock::Mission => "mission",
+                    })
+                    .collect::<Vec<_>>()
+                    .join("+")
+            };
+            out.push_str(&format!(
+                "  {}.{} fid={} states={} clocks={}\n",
+                f.feature, f.name, f.fid, f.states, clocks
+            ));
         }
     }
     for line in check_lines(&data.check) {

@@ -54,6 +54,28 @@ const EXPECTED_FILES: &[&str] = &[
 /// bare (`game_start` vs `script_game_start`), menu files say `menu_x` where operands say
 /// `mnu_x`, mission templates say `mst_x` where operands say `mt_x`. The decode lists must be
 /// in operand form; record printers use the parsers' own record ids (unaffected).
+/// Installs one *checked* id scan (`records_a`), or records why it was withheld. On
+/// failure the table's ids stay absent — the same withholding an incomplete item-shard
+/// set gets below — and the error names the file in the report's errors section, which
+/// also makes the run exit `FAILURE`. That is this command's convention for every
+/// per-file failure after validation (file reads, op parsers, record parsers, schemas
+/// all `errors.push` and continue best-effort); an early hard fail here would instead
+/// leave no `REPORT.txt` at all and, after the retire step, a destroyed previous
+/// output. Installing an empty list instead (the old scan behaviour) was the silent
+/// half: every operand of the malformed table mass-placeholdered with no cause named.
+fn install_id_scan(
+    m: &mut TxtMod,
+    table: &str,
+    scanned: Result<Vec<String>, String>,
+    file: &str,
+    errors: &mut Vec<String>,
+) {
+    match scanned {
+        Ok(ids) => m.set_ids(table, operand_form(table, ids)),
+        Err(e) => errors.push(format!("{file}: id scan failed: {e}")),
+    }
+}
+
 fn operand_form(table: &str, ids: Vec<String>) -> Vec<String> {
     match table {
         "scripts" => ids.into_iter().map(|id| format!("script_{id}")).collect(),
@@ -263,6 +285,63 @@ fn is_placeholder(s: &str) -> bool {
         && head
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '@' | ':' | '.'))
+}
+
+/// Placeholder strings nested anywhere in one record value (`$g#9`, `trp#0`, `tab#7`,
+/// …): plain string fields (a scene's chest troop) and operands inside embedded
+/// statement blocks alike (the `records_c::atlas_operand` outputs).
+fn count_placeholder_strings(value: &Json) -> usize {
+    match value {
+        Json::String(s) => usize::from(is_placeholder(s)),
+        Json::Array(items) => items.iter().map(count_placeholder_strings).sum(),
+        Json::Object(map) => map.values().map(count_placeholder_strings).sum(),
+        _ => 0,
+    }
+}
+
+/// Placeholder strings in a record value *outside* its operation blocks. Used for the
+/// operation tables' own records, whose embedded blocks are second copies of the
+/// `TxtBlock`s the op count already covers (`parse_script_records` and friends rebuild
+/// the same blocks as JSON) — counting them again would double every such placeholder.
+fn count_placeholder_strings_outside_op_blocks(atlas: &uw_atlas::Atlas, value: &Json) -> usize {
+    if is_op_block(atlas, value) {
+        return 0;
+    }
+    match value {
+        Json::String(s) => usize::from(is_placeholder(s)),
+        Json::Array(items) => items
+            .iter()
+            .map(|item| count_placeholder_strings_outside_op_blocks(atlas, item))
+            .sum(),
+        Json::Object(map) => map
+            .values()
+            .map(|item| count_placeholder_strings_outside_op_blocks(atlas, item))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// Placeholder occurrences in record *values* (W8-31 K1) — the half of the output the
+/// operation-block count never saw: every non-operation table's records, embedded
+/// statement blocks included, counted over the parsed values themselves (so schema-less
+/// tables, which only reach `rawops.json`, count too). Operation tables contribute
+/// only their non-block fields; their blocks are already in the op-block count.
+fn count_record_placeholders(
+    atlas: &uw_atlas::Atlas,
+    records: &BTreeMap<String, Vec<(String, Json)>>,
+    op_tables: &BTreeSet<String>,
+) -> usize {
+    let mut total = 0;
+    for (table, table_records) in records {
+        for (_, value) in table_records {
+            total += if op_tables.contains(table) {
+                count_placeholder_strings_outside_op_blocks(atlas, value)
+            } else {
+                count_placeholder_strings(value)
+            };
+        }
+    }
+    total
 }
 
 /// Name of the per-run manifest inside the output folder.
@@ -523,7 +602,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
 
     // Id scans first: tagged operands in operation blocks resolve through these lists
     // (`decode::TAG_TABLES` keys), so they must be in place before any block is parsed.
-    let id_scans: &[(&str, &str, fn(&str) -> Vec<String>)] = &[
+    // The `records_a` scans are checked (W8-31 K2): a present-but-malformed file
+    // names itself in the report instead of installing an empty id list. The remaining
+    // groups keep their best-effort scans (their record parsers fail loudly below).
+    let checked_id_scans: &[(&str, &str, fn(&str) -> Result<Vec<String>, String>)] = &[
         (
             "strings.txt",
             "strings",
@@ -566,6 +648,13 @@ pub fn cmd(args: &[String]) -> ExitCode {
             "sounds",
             uw_decomp::txt::records_a::ids_sounds,
         ),
+    ];
+    for &(file, table, scan) in checked_id_scans {
+        if let Some(text) = texts.get(file) {
+            install_id_scan(&mut m, table, scan(text), file, &mut errors);
+        }
+    }
+    let id_scans: &[(&str, &str, fn(&str) -> Vec<String>)] = &[
         (
             "troops.txt",
             "troops",
@@ -659,7 +748,13 @@ pub fn cmd(args: &[String]) -> ExitCode {
             let mut complete = true;
             for (_, path) in &item_files {
                 match uw_decomp::txt::read_txt(path) {
-                    Ok(text) => ids.extend(uw_decomp::txt::records_b::ids_items(&text)),
+                    Ok(text) => match uw_decomp::txt::records_b::parse_items(&text) {
+                        Ok(recs) => ids.extend(recs.into_iter().map(|(id, _)| id)),
+                        Err(e) => {
+                            complete = false;
+                            errors.push(format!("{}: {e}", path.display()));
+                        }
+                    },
                     Err(e) => {
                         complete = false;
                         errors.push(format!("{}: {e}", path.display()));
@@ -712,6 +807,9 @@ pub fn cmd(args: &[String]) -> ExitCode {
     // parsers win (their table name is the effective one); the id scans fill in the record
     // tables; items arrive as numbered shards.
     let mut source_of: BTreeMap<String, String> = BTreeMap::new();
+    for &(file, table, _) in checked_id_scans {
+        source_of.insert(table.to_string(), file.to_string());
+    }
     for &(file, table, _) in id_scans {
         source_of.insert(table.to_string(), file.to_string());
     }
@@ -1003,6 +1101,16 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(e) => errors.push(format!("rawops.json: {e}")),
     }
 
+    // Record-value placeholders (W8-31 K1): the op-block count above never saw the
+    // strings inside record values. Operation tables are excluded as block sources —
+    // their records repeat the same blocks as JSON — but their other fields still count.
+    let mut op_tables: BTreeSet<String> = parsed_tables.clone();
+    for &(_, table, _) in op_parsers {
+        op_tables.insert(table.to_string());
+    }
+    let record_placeholders = count_record_placeholders(&atlas, &records, &op_tables);
+    let total_placeholders = placeholders + record_placeholders;
+
     // The report: what was read, how it printed, and everything that was missing or wrong.
     let mut report = String::new();
     let _ = writeln!(report, "uw decompile report");
@@ -1055,7 +1163,11 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let _ = writeln!(
         report,
-        "\nplaceholder operands (unresolved `#<index>` names): {placeholders}"
+        "\nplaceholder operands (unresolved `#<index>` names): {total_placeholders}"
+    );
+    let _ = writeln!(
+        report,
+        "  (operation blocks: {placeholders}, records: {record_placeholders})"
     );
     let _ = writeln!(report, "\nmissing files:");
     if missing.is_empty() {
@@ -1183,6 +1295,122 @@ mod tests {
         ] {
             assert!(!is_placeholder(text), "{text}");
         }
+    }
+
+    #[test]
+    fn checked_id_scan_installs_ids_or_withholds_and_names_the_file() {
+        let mut m = TxtMod::default();
+        let mut errors: Vec<String> = Vec::new();
+        install_id_scan(&mut m, "strings", Ok(vec!["str_a".to_owned()]), "strings.txt", &mut errors);
+        assert_eq!(m.id("strings", 0), Some("str_a"));
+        assert!(errors.is_empty(), "{errors:?}");
+
+        install_id_scan(
+            &mut m,
+            "skills",
+            Err("skills: record 1 (skl_trade): unexpected end of file".to_owned()),
+            "skills.txt",
+            &mut errors,
+        );
+        // Withheld, not installed as an empty list: the table stays unknown, and the
+        // report's errors section names the file that caused it.
+        assert!(!m.ids.contains_key("skills"), "failed scan must not install ids");
+        assert_eq!(
+            errors,
+            vec!["skills.txt: id scan failed: skills: record 1 (skl_trade): unexpected end of file"]
+        );
+    }
+
+    #[test]
+    fn record_placeholders_count_values_but_not_op_table_block_copies() {
+        let atlas_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/atlas_golden.json");
+        let atlas = uw_atlas::Atlas::from_path(&atlas_path).expect("golden atlas loads");
+        let records: BTreeMap<String, Vec<(String, Json)>> = BTreeMap::from([
+            (
+                "scenes".to_string(),
+                vec![(
+                    "scn_beta".to_string(),
+                    serde_json::json!(["beta", {"list": ["trp#0"]}, {"list": [[1980, "tab#7"]]}, "mesh_x"]),
+                )],
+            ),
+            (
+                "scripts".to_string(),
+                vec![(
+                    "script_first".to_string(),
+                    serde_json::json!(["first", "fac#2", {"list": [[2133, "$g#9"]]}]),
+                )],
+            ),
+        ]);
+        let op_tables: BTreeSet<String> = BTreeSet::from(["scripts".to_string()]);
+        // Scenes (a record-only table): the chest troop string and the embedded-block
+        // operand both count. Scripts (an operation table): only the non-block `fac#2`
+        // counts — the `$g#9` inside its block copy is already in the op-block count.
+        assert_eq!(count_record_placeholders(&atlas, &records, &op_tables), 3);
+        assert_eq!(count_placeholder_strings(&serde_json::json!({"list": ["a#b", "@Candidate #1: x"]})), 0);
+    }
+
+    #[test]
+    fn corrupt_table_files_are_loud_and_record_placeholders_counted() {
+        // Synthetic compiled folder (temp dir): a malformed strings.txt and a malformed
+        // item shard, one script operand past the variables list, and two record-value
+        // placeholders (a scene chest troop with no troops.txt, a tableau block operand
+        // past its own one-entry id list).
+        let base = std::env::temp_dir().join(format!("uw-decompile-corrupt-k1k2-{}", std::process::id()));
+        let folder = base.join("mod");
+        let out = base.join("out");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&folder).expect("temp mod folder");
+        let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).expect("write fixture");
+        write("variables.txt", "g_only\n");
+        let global_9 = (2i64 << 56) | 9;
+        write(
+            "scripts.txt",
+            &format!("scriptsfile version 1\n1\nfirst_script -1\n 1 2133 2 {global_9} 42\n"),
+        );
+        write("strings.txt", "stringsfile version 1\n2\nstr_only One_Only\n");
+        write(
+            "scenes.txt",
+            "scenesfile version 1\n1\nscn_beta Beta 256 mesh_x body_y 1.5 2.5 3.5 4.5 -0.5 0 0 1 0 outer_terrain_plain_1\n",
+        );
+        let tableau_7 = (24i64 << 56) | 7;
+        write(
+            "tableau_materials.txt",
+            &format!("1\ntab_one 0 sample_mesh 10 20 0 0 5 6 1 1980 1 {tableau_7}\n"),
+        );
+        write("item_kinds1.txt", "itemsfile version 1\n1\nitm_broken Broken\n");
+
+        let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/atlas_golden.json");
+        let args = words(&[
+            folder.to_str().expect("folder path is utf8"),
+            "--out",
+            out.to_str().expect("out path is utf8"),
+            "--atlas",
+            atlas.to_str().expect("atlas path is utf8"),
+        ]);
+        let code = cmd(&args);
+        let report = std::fs::read_to_string(out.join(META_DIR).join("REPORT.txt"))
+            .expect("REPORT.txt is written even when tables are malformed");
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert_eq!(code, ExitCode::FAILURE, "malformed tables fail the run:\n{report}");
+        assert!(
+            report.contains("strings.txt: id scan failed:"),
+            "the malformed strings file is named with its scan cause:\n{report}"
+        );
+        assert!(
+            report.contains("item_kinds1.txt"),
+            "the malformed item shard is named:\n{report}"
+        );
+        // 1 op-block ($g#9) + 2 record values (trp#0 chest, tab#7 tableau operand);
+        // the scripts record's copy of the op block is not counted twice.
+        assert!(
+            report.contains("placeholder operands (unresolved `#<index>` names): 3"),
+            "placeholder total is op-block + record:\n{report}"
+        );
+        assert!(
+            report.contains("(operation blocks: 1, records: 2)"),
+            "placeholder breakdown:\n{report}"
+        );
     }
 
     #[test]

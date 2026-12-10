@@ -10,7 +10,12 @@
 //!   `(op, to)` arrows are first-mention deduped across the two blocks;
 //! * every arrow target that is not a menu becomes a small `stub` node, so `from`/`to` always
 //!   name a node; a stub script's own outgoing arrows are emitted one hop (its body is in the
-//!   atlas), without making every Native script a node.
+//!   atlas), without making every Native script a node. The same one-hop expansion covers
+//!   referenced presentation and mission-template stubs (their trigger/spawn op blocks live in
+//!   nested atlas fields, scanned recursively; scene records carry no op blocks at all);
+//! * every edge carries `via_condition`: true when the arrow was found in a condition block
+//!   (a menu option's or a dialog line's "when it shows/speaks" ops), false for consequence,
+//!   on-enter and one-hop stub edges. Additive within `uw-flow/1`.
 //!
 //! Operation codes come from the atlas' own op list (flags cleared), never typed in.
 //! Compatibility: within `uw-flow/1` fields are only added; see DATA.md.
@@ -124,8 +129,13 @@ fn target_id(atlas: &Atlas, text: &str) -> Option<String> {
     })
 }
 
-/// The arrows (`{op, to}`) leaving an operation block, in statement order.
-fn goes_of(atlas: &Atlas, ops: &Value) -> Vec<(String, String)> {
+/// One arrow leaving a block: `(op, to, via_condition)` — `via_condition` says the op was
+/// found in a condition block rather than a consequence/on-enter/one-hop block.
+type Goes = (String, String, bool);
+
+/// The arrows leaving an operation block, in statement order, tagged with whether the block
+/// is a condition block.
+fn goes_of_tagged(atlas: &Atlas, ops: &Value, via_condition: bool) -> Vec<Goes> {
     let mut out = Vec::new();
     for statement in block(ops) {
         let Some(items) = statement.as_array() else { continue };
@@ -133,27 +143,69 @@ fn goes_of(atlas: &Atlas, ops: &Value) -> Vec<(String, String)> {
         let Some(op) = atlas.op_for_code(code) else { continue };
         let name = op.name.as_str();
         if let Some(screen) = name.strip_prefix("change_screen_") {
-            out.push((name.to_owned(), format!("screen:{screen}")));
+            out.push((name.to_owned(), format!("screen:{screen}"), via_condition));
         } else if EDGE_OPS.contains(&name) {
             if let Some(to) = items.get(1).and_then(Value::as_str).and_then(|t| target_id(atlas, t)) {
-                out.push((name.to_owned(), to));
+                out.push((name.to_owned(), to, via_condition));
             }
         }
     }
     out
 }
 
+/// The arrows leaving a consequence/on-enter block (never condition-origin).
+fn goes_of(atlas: &Atlas, ops: &Value) -> Vec<Goes> {
+    goes_of_tagged(atlas, ops, false)
+}
+
 /// First-mention dedup of arrows by `(op, to)`, order preserved: the same call/jump named in a
-/// condition and again in the consequence (or twice in one block) is one arrow, not two.
-fn dedup_goes(goes: Vec<(String, String)>) -> Vec<(String, String)> {
+/// condition and again in the consequence (or twice in one block) is one arrow, not two. The
+/// surviving arrow keeps the first mention's origin, so a call named in the condition first
+/// stays `via_condition` even when the consequence repeats it.
+fn dedup_goes(goes: Vec<Goes>) -> Vec<Goes> {
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut out = Vec::new();
     for go in goes {
-        if seen.insert(go.clone()) {
+        if seen.insert((go.0.clone(), go.1.clone())) {
             out.push(go);
         }
     }
     out
+}
+
+/// Every edge-op statement nested anywhere in an atlas value, in walk order, tagged
+/// condition-false (one-hop stub expansion is never condition-origin). Used for bodies whose
+/// op blocks sit under trigger/spawn records instead of one flat block (presentations,
+/// mission templates), where only the statement shape `[code, target, …]` with an edge-op
+/// code and a resolvable string argument counts — the same test `atlas_edge_seeds` seeds with.
+fn collect_goes_recursive(atlas: &Atlas, value: &Value, out: &mut Vec<Goes>) {
+    match value {
+        Value::Array(items) => {
+            if items.len() >= 2 {
+                if let (Some(code), Some(text)) = (items[0].as_u64(), items[1].as_str()) {
+                    if let Some(op) = atlas.op_for_code(code) {
+                        let name = op.name.as_str();
+                        if let Some(screen) = name.strip_prefix("change_screen_") {
+                            out.push((name.to_owned(), format!("screen:{screen}"), false));
+                        } else if EDGE_OPS.contains(&name) {
+                            if let Some(to) = target_id(atlas, text) {
+                                out.push((name.to_owned(), to, false));
+                            }
+                        }
+                    }
+                }
+            }
+            for item in items {
+                collect_goes_recursive(atlas, item, out);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values() {
+                collect_goes_recursive(atlas, item, out);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Every statement of an operation block as `{op, args, not, or_next, text_tr}`: what a button
@@ -227,14 +279,34 @@ fn describe_node(node: &mut Value, desc: &Descriptions) {
     node["confidence"] = Value::String(conf);
 }
 
-fn goes_json(goes: &[(String, String)]) -> Value {
-    Value::Array(goes.iter().map(|(op, to)| json!({"op": op, "to": to})).collect())
+fn goes_json(goes: &[Goes]) -> Value {
+    Value::Array(goes.iter().map(|(op, to, _)| json!({"op": op, "to": to})).collect())
+}
+
+/// One `uw-flow/1` edge. `via_condition` is always present (additive field): true only for
+/// arrows found in a condition block, false for consequence/on-enter/transition/one-hop ones.
+fn edge_json(
+    from: &str,
+    to: &str,
+    op: &str,
+    via_option: Option<&str>,
+    option_index: Option<usize>,
+    via_condition: bool,
+) -> Value {
+    json!({
+        "from": from, "to": to, "op": op,
+        "via_option": via_option, "option_index": option_index,
+        "via_condition": via_condition,
+    })
 }
 
 /// Stub kind from the id's prefix; unknown prefixes are `other` (the viewer draws them generically).
 fn stub_kind(id: &str) -> &'static str {
     if id.starts_with("screen:") {
         return "screen";
+    }
+    if id.starts_with("dialog:") {
+        return "dialog";
     }
     match id.split('_').next().unwrap_or("") {
         "script" => "script",
@@ -246,27 +318,11 @@ fn stub_kind(id: &str) -> &'static str {
     }
 }
 
-/// One-hop expansion of stub scripts (atlas-only flow): every script id an existing edge
-/// already names gets that script's outgoing arrows, read from its body in the atlas
-/// (`scripts` entry field 1, the `{"list": [...]}` block next to its name). Scripts nothing
-/// references never become nodes (the doc-bloat decision stands), and targets this hop
-/// creates are not expanded again. Per script, arrows are first-mention deduped by `(op, to)`.
-fn expand_stub_scripts(atlas: &Atlas, edges: &mut Vec<Value>) {
-    let mut referenced: Vec<String> = Vec::new();
-    for edge in edges.iter() {
-        let to = edge["to"].as_str().unwrap_or_default();
-        if stub_kind(to) == "script" && !referenced.iter().any(|id| id == to) {
-            referenced.push(to.to_owned());
-        }
-    }
-    if referenced.is_empty() {
-        return;
-    }
-    let Some(scripts) = atlas.tables.get("scripts") else { return };
-    // The node id of a script entry, as `target_id` labels it (first entry wins).
-    let prefix = scripts.id_prefix.clone().unwrap_or_default();
+/// The node id of a table entry, as `target_id` labels it (first entry wins).
+fn entry_labels(table: &uw_atlas::Table) -> HashMap<String, &uw_atlas::Entry> {
+    let prefix = table.id_prefix.clone().unwrap_or_default();
     let mut by_id: HashMap<String, &uw_atlas::Entry> = HashMap::new();
-    for entry in &scripts.entries {
+    for entry in &table.entries {
         let label = match &entry.id {
             Some(id) => id.clone(),
             None => {
@@ -280,12 +336,73 @@ fn expand_stub_scripts(atlas: &Atlas, edges: &mut Vec<Value>) {
         };
         by_id.entry(label).or_insert(entry);
     }
+    by_id
+}
+
+/// One-hop expansion of stub bodies (atlas-only flow): every script/presentation/
+/// mission-template/scene id an existing edge already names gets that entry's outgoing
+/// arrows, read from its body in the atlas. Layouts (kit-meta/records, verified against the
+/// staging atlas):
+/// * scripts: field 1 is the flat `{"list": [...]}` operation block next to the name;
+/// * presentations: field 3 (`triggers`) is a list of `[event key, {"list": ops}]` pairs —
+///   the ops sit one level down under numeric event keys (-60…-64), scanned recursively;
+/// * mission templates: field 4 (`spawn_records`, condition block at record `[5]`) and
+///   field 5 (`triggers`, condition at `[3]`, body at `[4]`) — scanned recursively;
+/// * scenes: fields are all data (passages/chest troops, no op blocks anywhere in Native's
+///   554 records) — the recursive scan finds nothing, which is the honest result.
+/// Bodies nothing references never become nodes (the doc-bloat decision stands), and targets
+/// this hop creates are not expanded again. Per entry, arrows are first-mention deduped by
+/// `(op, to)`; one-hop edges are never condition-origin (`via_condition: false`).
+fn expand_stub_bodies(atlas: &Atlas, edges: &mut Vec<Value>) {
+    const EXPANDED: [&str; 4] = ["script", "presentation", "mission_template", "scene"];
+    let mut referenced: Vec<String> = Vec::new();
+    for edge in edges.iter() {
+        let to = edge["to"].as_str().unwrap_or_default();
+        if EXPANDED.contains(&stub_kind(to)) && !referenced.iter().any(|id| id == to) {
+            referenced.push(to.to_owned());
+        }
+    }
+    if referenced.is_empty() {
+        return;
+    }
+    let mut by_id: HashMap<String, &uw_atlas::Entry> = HashMap::new();
+    for table_name in ["scripts", "presentations", "mission_templates", "scenes"] {
+        if let Some(table) = atlas.tables.get(table_name) {
+            for (label, entry) in entry_labels(table) {
+                by_id.entry(label).or_insert(entry);
+            }
+        }
+    }
     for id in referenced {
         let Some(entry) = by_id.get(&id) else { continue };
         let fields = block(&entry.value);
-        let Some(body) = fields.get(1) else { continue };
-        for (op, to) in dedup_goes(goes_of(atlas, body)) {
-            edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+        let kind = stub_kind(&id);
+        let mut goes: Vec<Goes> = Vec::new();
+        match kind {
+            "script" => {
+                if let Some(body) = fields.get(1) {
+                    goes = goes_of(atlas, body);
+                }
+            }
+            // Presentations: triggers at field 3. Mission templates: spawn records (4) and
+            // triggers (5). Scenes: no op blocks — the scan of the whole record is a no-op
+            // on real data and stays correct if a record ever grows one.
+            "presentation" => {
+                if let Some(triggers) = fields.get(3) {
+                    collect_goes_recursive(atlas, triggers, &mut goes);
+                }
+            }
+            "mission_template" => {
+                for field in [4usize, 5] {
+                    if let Some(part) = fields.get(field) {
+                        collect_goes_recursive(atlas, part, &mut goes);
+                    }
+                }
+            }
+            _ => collect_goes_recursive(atlas, &entry.value, &mut goes),
+        }
+        for (op, to, via_condition) in dedup_goes(goes) {
+            edges.push(edge_json(&id, &to, &op, None, None, via_condition));
         }
     }
 }
@@ -310,12 +427,13 @@ pub fn flow(atlas: &Atlas, roots: Vec<Root>, generator: &str, desc: &Description
                 let index = options.len();
                 let id = format!("mno_{}", scalar_text(&parts[0]));
                 // Condition first (it runs to decide whether the button shows), then the
-                // consequence; first-mention dedup across the two blocks.
-                let mut goes = goes_of(atlas, &parts[1]);
+                // consequence; first-mention dedup across the two blocks. Condition-origin
+                // arrows carry `via_condition: true` (first mention wins the origin too).
+                let mut goes = goes_of_tagged(atlas, &parts[1], true);
                 goes.extend(goes_of(atlas, &parts[3]));
                 let goes = dedup_goes(goes);
-                for (op, to) in &goes {
-                    edges.push(json!({"from": label, "to": to, "op": op, "via_option": id, "option_index": index}));
+                for (op, to, via_condition) in &goes {
+                    edges.push(edge_json(&label, to, op, Some(&id), Some(index), *via_condition));
                 }
                 options.push(json!({
                     "index": index,
@@ -329,8 +447,8 @@ pub fn flow(atlas: &Atlas, roots: Vec<Root>, generator: &str, desc: &Description
             }
         }
         let on_enter = fields.get(MENU_ON_ENTER).map(|ops| goes_of(atlas, ops)).unwrap_or_default();
-        for (op, to) in &on_enter {
-            edges.push(json!({"from": label, "to": to, "op": op, "via_option": null, "option_index": null}));
+        for (op, to, via_condition) in &on_enter {
+            edges.push(edge_json(&label, to, op, None, None, *via_condition));
         }
         let source = match entry.line {
             Some(line) => format!("module_game_menus.py:{line}"),
@@ -348,9 +466,10 @@ pub fn flow(atlas: &Atlas, roots: Vec<Root>, generator: &str, desc: &Description
             "options": options,
         }));
     }
-    // Referenced stub scripts contribute their own arrows (one hop), then every arrow
-    // target gets a node: what is not a menu becomes a small stub.
-    expand_stub_scripts(atlas, &mut edges);
+    // Referenced stub bodies (scripts, presentations, mission templates, scenes) contribute
+    // their own arrows (one hop), then every arrow target gets a node: what is not a menu
+    // becomes a small stub.
+    expand_stub_bodies(atlas, &mut edges);
     let mut known: HashSet<String> = nodes.iter().filter_map(|n| n["id"].as_str().map(str::to_owned)).collect();
     let mut stubs = Vec::new();
     for edge in &edges {
@@ -506,25 +625,31 @@ fn lowered_target_id(atlas: &Atlas, arg: &Arg) -> Option<String> {
     Some(target_id(atlas, text).unwrap_or_else(|| text.clone()))
 }
 
-/// The arrows (`{op, to}`) leaving a lowered operation block, in statement order.
-fn goes_of_lowered(atlas: &Atlas, ops: &[Op]) -> Vec<(String, String)> {
+/// The arrows leaving a lowered operation block, in statement order, tagged with whether
+/// the block is a condition block.
+fn goes_of_lowered_tagged(atlas: &Atlas, ops: &[Op], via_condition: bool) -> Vec<Goes> {
     let mut out = Vec::new();
     for op in ops {
         if let Some(screen) = op.name.strip_prefix("change_screen_") {
-            out.push((op.name.clone(), format!("screen:{screen}")));
+            out.push((op.name.clone(), format!("screen:{screen}"), via_condition));
         } else if EDGE_OPS.contains(&op.name.as_str()) {
             if let Some(to) = op.args.first().and_then(|a| lowered_target_id(atlas, a)) {
-                out.push((op.name.clone(), to));
+                out.push((op.name.clone(), to, via_condition));
             }
         }
     }
     out
 }
 
+/// The arrows leaving a lowered consequence/on-enter block (never condition-origin).
+fn goes_of_lowered(atlas: &Atlas, ops: &[Op]) -> Vec<Goes> {
+    goes_of_lowered_tagged(atlas, ops, false)
+}
+
 /// Every edge target in a lowered block, for reachability seeding (code outside the menu graph —
 /// scripts, triggers — can open a menu the menu edges never reach).
 fn seed_targets(atlas: &Atlas, ops: &[Op], seeds: &mut HashSet<String>) {
-    for (_, to) in goes_of_lowered(atlas, ops) {
+    for (_, to, _) in goes_of_lowered(atlas, ops) {
         seeds.insert(to);
     }
 }
@@ -580,11 +705,12 @@ fn bare_menu_node(id: &str) -> Value {
 }
 
 /// One lowered menu option as a flow option, with its arrows.
-fn option_json(opt: &MenuOpt, index: usize, atlas: &Atlas, desc: &Descriptions) -> (Value, Vec<(String, String)>) {
+fn option_json(opt: &MenuOpt, index: usize, atlas: &Atlas, desc: &Descriptions) -> (Value, Vec<Goes>) {
     let id = format!("mno_{}", opt.id);
     // Condition first (it runs to decide whether the button shows), then the consequence;
-    // first-mention dedup across the two blocks, as in `flow`.
-    let mut goes = goes_of_lowered(atlas, &opt.condition);
+    // first-mention dedup across the two blocks, as in `flow` (condition arrows keep
+    // `via_condition: true`).
+    let mut goes = goes_of_lowered_tagged(atlas, &opt.condition, true);
     goes.extend(goes_of_lowered(atlas, &opt.consequence));
     let goes = dedup_goes(goes);
     let value = json!({
@@ -631,13 +757,13 @@ pub fn flow_from_lowered(
         for (index, opt) in menu.options.iter().enumerate() {
             let (value, goes) = option_json(opt, index, atlas, desc);
             let option_id = value["id"].as_str().unwrap_or_default().to_owned();
-            for (op, to) in &goes {
-                edges.push(json!({"from": id, "to": to, "op": op, "via_option": option_id, "option_index": index}));
+            for (op, to, via_condition) in &goes {
+                edges.push(edge_json(&id, to, op, Some(&option_id), Some(index), *via_condition));
             }
             options.push(value);
         }
-        for (op, to) in &on_enter {
-            edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+        for (op, to, via_condition) in &on_enter {
+            edges.push(edge_json(&id, to, op, None, None, *via_condition));
         }
         let node = json!({
             "id": id, "kind": "menu", "index": -1, "text": menu.text, "source": "core", "stub": false,
@@ -679,8 +805,8 @@ pub fn flow_from_lowered(
         for (index, option) in options.iter_mut().enumerate() {
             option["index"] = json!(index);
         }
-        for (op, to) in &goes {
-            edges.push(json!({"from": id, "to": to, "op": op, "via_option": option_id, "option_index": insert_at}));
+        for (op, to, via_condition) in &goes {
+            edges.push(edge_json(&id, to, op, Some(&option_id), Some(insert_at), *via_condition));
         }
     }
 
@@ -695,8 +821,8 @@ pub fn flow_from_lowered(
             }
         };
         let goes = goes_of_lowered(atlas, ops);
-        for (op, to) in &goes {
-            edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+        for (op, to, via_condition) in &goes {
+            edges.push(edge_json(&id, to, op, None, None, *via_condition));
         }
         if let Some(list) = nodes[pos]["on_enter_goes_to"].as_array_mut() {
             list.extend(goes_values(&goes));
@@ -712,9 +838,24 @@ pub fn flow_from_lowered(
     // themselves stay on the Native node, as `flow` drew it).
     for edit in &lowered.native_edits {
         use uw_core::{EditAt, EditChange};
-        let blocks: Vec<&[Op]> = match &edit.change {
-            EditChange::Ops { ops, .. } => vec![ops.as_slice()],
-            EditChange::Conditional { cond, body, .. } => vec![cond.as_slice(), body.as_slice()],
+        // Whether an `Ops` edit lands in a condition block, by its field path: a dialog
+        // line's condition is `[2]` (its consequence `[5]`), a menu option's condition is
+        // `[5, <option>, 1]` (consequence `[5, <option>, 3]`).
+        let ops_via_condition = match &edit.change {
+            EditChange::Ops { path, .. } => match &edit.at {
+                EditAt::Line { .. } => path.as_slice() == [2],
+                EditAt::Entry { table, .. } if table == "menus" => {
+                    path.len() >= 3 && path[0] == 5 && *path.last().expect("path") == 1
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        let blocks: Vec<(&[Op], bool)> = match &edit.change {
+            EditChange::Ops { ops, .. } => vec![(ops.as_slice(), ops_via_condition)],
+            EditChange::Conditional { cond, body, .. } => {
+                vec![(cond.as_slice(), true), (body.as_slice(), false)]
+            }
             _ => Vec::new(),
         };
         let Some(from) = (match &edit.at {
@@ -724,9 +865,9 @@ pub fn flow_from_lowered(
         }) else {
             continue;
         };
-        for block_ops in blocks {
-            for (op, to) in goes_of_lowered(atlas, block_ops) {
-                edges.push(json!({"from": from, "to": to, "op": op, "via_option": null, "option_index": null}));
+        for (block_ops, via_condition) in blocks {
+            for (op, to, _) in goes_of_lowered_tagged(atlas, block_ops, via_condition) {
+                edges.push(edge_json(&from, &to, &op, None, None, via_condition));
             }
         }
         if node_pos(&nodes, &from).is_none() && from.starts_with("dialog:") {
@@ -738,7 +879,11 @@ pub fn flow_from_lowered(
     }
 
     // Dialog lines, grouped by the state they speak from: one node per state, its lines as
-    // `lines`, and an arrow per line to the state it hands over to (op `talk`/`reply`).
+    // `lines`, and an arrow per line to the state it hands over to (op `talk`/`reply`). A
+    // line's condition ops are scanned for arrows too, exactly like a menu option's (the
+    // condition runs to decide whether the line is spoken; many conditions call a script to
+    // compute that): condition first, then consequence, first-mention dedup, and
+    // condition-origin arrows carry `via_condition: true`.
     let mut states: Vec<(String, Vec<&uw_core::DialogLine>)> = Vec::new();
     for line in &lowered.dialog_lines {
         match states.iter_mut().find(|(state, _)| state == &line.from) {
@@ -752,13 +897,19 @@ pub fn flow_from_lowered(
         for (index, line) in lines.iter().enumerate() {
             let id = format!("dlga_{state}_{index}");
             let to_id = format!("dialog:{}", line.to);
-            let goes = goes_of_lowered(atlas, &line.consequence);
-            edges.push(json!({
-                "from": from_id, "to": to_id, "op": if line.player { "reply" } else { "talk" },
-                "via_option": id, "option_index": index,
-            }));
-            for (op, to) in &goes {
-                edges.push(json!({"from": from_id, "to": to, "op": op, "via_option": id, "option_index": index}));
+            let mut goes = goes_of_lowered_tagged(atlas, &line.condition, true);
+            goes.extend(goes_of_lowered(atlas, &line.consequence));
+            let goes = dedup_goes(goes);
+            edges.push(edge_json(
+                &from_id,
+                &to_id,
+                if line.player { "reply" } else { "talk" },
+                Some(&id),
+                Some(index),
+                false,
+            ));
+            for (op, to, via_condition) in &goes {
+                edges.push(edge_json(&from_id, to, op, Some(&id), Some(index), *via_condition));
             }
             line_values.push(json!({
                 "index": index, "id": id, "player": line.player, "from": line.from, "to": line.to,
@@ -812,9 +963,9 @@ pub fn flow_from_lowered(
             .filter(|e| e["from"] == id)
             .filter_map(|e| Some((e["op"].as_str()?.to_owned(), e["to"].as_str()?.to_owned())))
             .collect();
-        for (op, to) in goes_of_lowered(atlas, ops) {
+        for (op, to, via_condition) in goes_of_lowered(atlas, ops) {
             if seen.insert((op.clone(), to.clone())) {
-                edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+                edges.push(edge_json(&id, &to, &op, None, None, via_condition));
             }
         }
     }
@@ -825,9 +976,9 @@ pub fn flow_from_lowered(
             .filter(|e| e["from"] == from)
             .filter_map(|e| Some((e["op"].as_str()?.to_owned(), e["to"].as_str()?.to_owned())))
             .collect();
-        for (op, to) in goes_of_lowered(atlas, ops) {
+        for (op, to, via_condition) in goes_of_lowered(atlas, ops) {
             if seen.insert((op.clone(), to.clone())) {
-                edges.push(json!({"from": from, "to": to, "op": op, "via_option": null, "option_index": null}));
+                edges.push(edge_json(&from, &to, &op, None, None, via_condition));
             }
         }
     }
@@ -935,8 +1086,8 @@ pub fn flow_from_lowered(
 }
 
 /// `goes_of_lowered` arrows as legacy `{op, to}` values (a `goes_json` twin for owned pairs).
-fn goes_values(goes: &[(String, String)]) -> Vec<Value> {
-    goes.iter().map(|(op, to)| json!({"op": op, "to": to})).collect()
+fn goes_values(goes: &[Goes]) -> Vec<Value> {
+    goes.iter().map(|(op, to, _)| json!({"op": op, "to": to})).collect()
 }
 
 #[cfg(test)]
@@ -1129,6 +1280,29 @@ mod tests {
         };
         // Condition call is an edge from the menu, via its option (condition first in goes_to).
         assert_eq!(count("menu_start", "script_give", Some("mno_check")), 1, "{edges:?}");
+        // `via_condition` distinguishes condition-origin arrows from consequence ones:
+        // the check option's script call came from its condition, its jump from consequence;
+        // the dup option's repeated call is first mentioned in its condition, so it stays
+        // condition-origin; one-hop stub-script arrows are never condition-origin.
+        let via = |from: &str, to: &str, via_option: &str| {
+            edges
+                .iter()
+                .find(|e| e["from"] == from && e["to"] == to && e["via_option"] == via_option)
+                .unwrap_or_else(|| panic!("no edge {from}->{to} via {via_option}"))
+                ["via_condition"]
+                .as_bool()
+                .expect("via_condition bool")
+        };
+        assert_eq!(via("menu_start", "script_give", "mno_check"), true, "{edges:?}");
+        assert_eq!(via("menu_start", "menu_town", "mno_check"), false, "{edges:?}");
+        assert_eq!(via("menu_start", "script_give", "mno_dup"), true, "{edges:?}");
+        assert_eq!(via("menu_start", "menu_town", "mno_dup"), false, "{edges:?}");
+        let hop = edges
+            .iter()
+            .find(|e| e["from"] == "script_give" && e["to"] == "menu_town" && e["via_option"].is_null())
+            .expect("one-hop edge");
+        assert_eq!(hop["via_condition"], false, "{edges:?}");
+        assert!(edges.iter().all(|e| e["via_condition"].is_boolean()), "{edges:?}");
         let start = find(&doc, "menu_start");
         assert_eq!(start["options"][0]["goes_to"][0]["op"], "call_script");
         assert_eq!(start["options"][0]["goes_to"][0]["to"], "script_give");
@@ -1171,11 +1345,138 @@ mod tests {
                 && e["to"] == "script_uw_main_helper"
                 && e["op"] == "call_script"
                 && e["via_option"] == "mno_uw_main_go"
+                && e["via_condition"] == true
+        }), "{edges:?}");
+        assert!(edges.iter().any(|e| {
+            e["from"] == "mnu_uw_main_a"
+                && e["to"] == "mnu_uw_main_b"
+                && e["via_option"] == "mno_uw_main_go"
+                && e["via_condition"] == false
         }), "{edges:?}");
         let a = find(&doc, "mnu_uw_main_a");
         assert_eq!(a["options"][0]["goes_to"][0]["to"], "script_uw_main_helper");
         assert_eq!(a["options"][0]["goes_to"][1]["to"], "mnu_uw_main_b");
         assert_eq!(find(&doc, "script_uw_main_helper")["reachable"], true);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lowered_dialog_condition_call_is_a_condition_edge() {
+        // A dialog line's condition calls a helper to decide whether the line is spoken;
+        // that call is an edge from the dialog state, marked `via_condition`, ahead of the
+        // consequence's own call. The talk transition itself is not condition-origin.
+        let dir = temp_project(&[(
+            "main.uw",
+            "talk start -> hall \"Hello in the hall.\" when helper() == 1 {\n  helper2()\n}\n\
+             reply hall -> start \"Back to the start.\"\n\
+             fn helper() {\n  return 1\n}\n\
+             fn helper2() {\n  return 1\n}\n",
+        )]);
+        let atlas = kit_atlas();
+        let doc = flow_for_core_project(
+            &dir,
+            &atlas,
+            Vec::new(),
+            "uw graph --json",
+            &Descriptions::default(),
+        )
+        .expect("core flow");
+        let edges = doc["edges"].as_array().expect("edges");
+        let edge = |from: &str, to: &str, op: &str| {
+            edges
+                .iter()
+                .find(|e| e["from"] == from && e["to"] == to && e["op"] == op)
+                .unwrap_or_else(|| panic!("no edge {from}->{to} op {op}"))
+                .clone()
+        };
+        let cond = edge("dialog:start", "script_uw_main_helper", "call_script");
+        assert_eq!(cond["via_condition"], true, "{edges:?}");
+        assert_eq!(cond["via_option"], "dlga_start_0", "{edges:?}");
+        let cons = edge("dialog:start", "script_uw_main_helper2", "call_script");
+        assert_eq!(cons["via_condition"], false, "{edges:?}");
+        let talk = edge("dialog:start", "dialog:hall", "talk");
+        assert_eq!(talk["via_condition"], false, "{edges:?}");
+        let start = find(&doc, "dialog:start");
+        assert_eq!(start["lines"][0]["goes_to"][0]["to"], "script_uw_main_helper", "{start}");
+        assert_eq!(start["lines"][0]["goes_to"][1]["to"], "script_uw_main_helper2", "{start}");
+        assert_eq!(start["lines"][0]["conditional"], true, "{start}");
+        assert_eq!(find(&doc, "script_uw_main_helper")["reachable"], true);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn referenced_presentation_and_mission_template_stubs_expand_one_hop() {
+        // Presentations keep their ops under `[event key, {"list": ops}]` trigger pairs and
+        // mission templates under spawn-record/trigger records; both bodies are in the atlas,
+        // so a referenced stub of either kind contributes its outgoing arrows one hop.
+        // Scene records carry no op blocks, so a referenced scene expands to nothing.
+        let fixture = r#"{
+          "schema": 1, "kit_hash": "stubs", "hooks": [], "ranges": [], "globals": [],
+          "ops": [
+            {"name":"call_script","code":1,"line":10,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"jump_to_menu","code":2060,"line":30,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"start_presentation","code":999,"line":40,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"set_jump_mission","code":888,"line":50,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"jump_to_scene","code":777,"line":60,"signature":"","lhs":false,"can_fail":false,"global_lhs":false}
+          ],
+          "constants": [
+            {"name":"op_num_value_bits","value":56,"module":"header_common","line":1},
+            {"name":"tag_register","value":1,"module":"header_common","line":2}
+          ],
+          "tables": {
+            "menus": {"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+              "entries": [
+                {"index":0,"name":"start","id":"menu_start","dup":null,"line":10,"value":["start",0,"Start","none",{"list":[]},{"list":[
+                  ["show",{"list":[]},"Show",{"list":[[999,"prsnt_show"]]}],
+                  ["fight",{"list":[]},"Fight",{"list":[[888,"mst_fight"]]}],
+                  ["visit",{"list":[]},"Visit",{"list":[[777,"scn_visit"]]}]
+                ]}]},
+                {"index":1,"name":"town","id":"menu_town","dup":null,"line":20,"value":["town",0,"Town","none",{"list":[]},{"list":[]}]}
+              ]},
+            "scripts": {"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_","ref_tag":"script",
+              "entries": [
+                {"index":0,"name":"give","id":"script_give","dup":null,"line":5,"value":["give",{"list":[]}]}
+              ]},
+            "presentations": {"module":"module_presentations","var":"presentations","id_file":"ID_presentations","id_prefix":"prsnt_","ref_tag":"prsnt",
+              "entries": [
+                {"index":0,"name":"show","id":"prsnt_show","dup":null,"line":5,"value":["show",0,0,{"list":[[-60.0,{"list":[[2060,"mnu_town"],[1,"script_give"],[2060,"mnu_town"]]}]]}]},
+                {"index":1,"name":"idle","id":"prsnt_idle","dup":null,"line":15,"value":["idle",0,0,{"list":[[-60.0,{"list":[[2060,"mnu_town"]]}]]}]}
+              ]},
+            "mission_templates": {"module":"module_mission_templates","var":"mission_templates","id_file":"ID_mission_templates","id_prefix":"mst_","ref_tag":"mst",
+              "entries": [
+                {"index":0,"name":"fight","id":"mst_fight","dup":null,"line":5,"value":["fight",0,0,"Fight",{"list":[[0,0,0,0,0,{"list":[[1,"script_give"]]}]]},{"list":[[0,0,0,{"list":[]},{"list":[[2060,"mnu_town"]]}]]}]}
+              ]},
+            "scenes": {"module":"module_scenes","var":"scenes","id_file":"ID_scenes","id_prefix":"scn_","ref_tag":"scn",
+              "entries": [
+                {"index":0,"name":"visit","id":"scn_visit","dup":null,"line":5,"value":["visit",0,"none","none",[0,0],[1,1],0,"0",{"list":[]},{"list":[]}]}
+              ]}
+          }
+        }"#;
+        let dir = temp_project(&[("atlas.json", fixture)]);
+        let atlas = Atlas::from_path(&dir.join("atlas.json")).expect("fixture atlas");
+        let doc = flow(
+            &atlas,
+            vec![Root { id: "menu_start".into(), why: "test root".into() }],
+            "uw graph --json",
+            &Descriptions::default(),
+        );
+        let edges = doc["edges"].as_array().expect("edges");
+        let count = |from: &str, to: &str| {
+            edges.iter().filter(|e| e["from"] == from && e["to"] == to).count()
+        };
+        // One hop from the referenced presentation (deduped) and mission template.
+        assert_eq!(count("prsnt_show", "menu_town"), 1, "{edges:?}");
+        assert_eq!(count("prsnt_show", "script_give"), 1, "{edges:?}");
+        assert_eq!(count("mst_fight", "script_give"), 1, "{edges:?}");
+        assert_eq!(count("mst_fight", "menu_town"), 1, "{edges:?}");
+        assert!(edges
+            .iter()
+            .filter(|e| ["prsnt_show", "mst_fight"].contains(&e["from"].as_str().unwrap_or_default()))
+            .all(|e| e["via_condition"] == false), "{edges:?}");
+        // Scenes have no op bodies: nothing expands, and no second hop happens through them.
+        assert_eq!(count("scn_visit", "menu_town"), 0, "{edges:?}");
+        // Bodies nothing references never become nodes.
+        assert!(doc["nodes"].as_array().unwrap().iter().all(|n| n["id"] != "prsnt_idle"), "{doc}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
