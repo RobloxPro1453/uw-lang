@@ -236,7 +236,7 @@ impl<'a> Printer<'a> {
     /// One `for <var> in <kind>(<values>) { … }` loop; the body is printed again, recursively.
     fn for_into(&self, kind: &str, opener: &RawOp, body: &[RawOp], indent: usize, out: &mut Vec<String>) {
         let Some(named) = self.atlas.op_for_code(self.base(opener.code)) else { return };
-        let RawArg::Str(var) = &opener.args[0] else { return };
+        let Some(RawArg::Str(var)) = opener.args.first() else { return };
         // The kit names the operands from the operation's own argument list, the loop variable
         // first: the loop values keep their original index.
         let values: Vec<String> =
@@ -692,6 +692,17 @@ mod tests {
         printer.attempt_into(&[], 0, &mut lines);
         assert!(lines.is_empty(), "{lines:?}");
         assert_eq!(decompile(&atlas, &[], Mode::Structured), "");
+    }
+
+    /// A `try_for_*` opener with no operands cannot print as `for` (the only caller,
+    /// `loop_end`, already requires a loop-variable operand); the printer must not panic.
+    #[test]
+    fn a_for_opener_without_operands_prints_nothing_instead_of_panicking() {
+        let atlas = atlas();
+        let printer = Printer::new(&atlas);
+        let mut lines = Vec::new();
+        printer.for_into("range", &op(6, vec![]), &[], 0, &mut lines);
+        assert!(lines.is_empty(), "{lines:?}");
     }
 
     #[test]
