@@ -11,7 +11,15 @@
 //! `wait f(x)` writes the body of `f` into the plan, so its waits are states of this flow and it needs no copy of `f`
 //! to be free. Each such call is a [`Frame`]: its names are its own (`(frame, name)` everywhere below) and are looked
 //! up in the file `f` is written in. `return` inside it goes on after the call.
+//!
+//! `wait <event>(<names>) when <cond>` (D5k-a) is a state like `wait until`, except that its condition is not
+//! re-read at every step: a hidden listener of the event (made in `flow_scripts`, see `flow.rs`) stores the
+//! event's values and its `when` is tested there, at the `emit`. The names in the parentheses are bindings: they
+//! enter the scope of what follows the `wait` (as a `let` would), and the step branch fills them from the stored
+//! values when it resumes. An event that arrives while the flow is not at this state, or while an earlier event
+//! is still pending for it, is dropped (the ROADMAP "busy → none" rule; see `flow.rs`).
 
+use super::events::is_engine_event;
 use super::flow::{block_waits, waited_value, FlowDef, FlowStructure};
 use super::*;
 use crate::ast::Wait;
@@ -109,7 +117,11 @@ impl Plan {
             }
             encode_code(&mut enc, &state.code);
         }
-        FlowStructure { fingerprint: fnv1a(&enc), state_count: self.states.len(), clocks }
+        FlowStructure {
+            fingerprint: fnv1a(&enc),
+            state_count: self.states.len(),
+            clocks,
+        }
     }
 
     /// Just the fingerprint of [`Plan::structure`].
@@ -147,7 +159,9 @@ fn encode_term(enc: &mut Vec<u8>, term: &Term) {
             enc.push(1);
             push_u64(enc, *target as u64);
         }
-        Term::If { then, otherwise, .. } => {
+        Term::If {
+            then, otherwise, ..
+        } => {
             enc.push(2);
             encode_code(enc, then);
             encode_code(enc, otherwise);
@@ -201,11 +215,23 @@ pub(super) enum Item {
     Enter,
     Leave,
     /// `wait f(x)`: the parameters of `frame` get their values; what follows is in that frame.
-    Call { frame: usize, call: Call },
+    Call {
+        frame: usize,
+        call: Call,
+    },
     /// `return e`: the value of the frame it is in.
-    Give { value: Expr, span: Span },
+    Give {
+        value: Expr,
+        span: Span,
+    },
     /// The hidden counter of a loop and its bound.
-    Bounds { counter: String, end: String, lo: Expr, hi: Expr, span: Span },
+    Bounds {
+        counter: String,
+        end: String,
+        lo: Expr,
+        hi: Expr,
+        span: Span,
+    },
 }
 
 #[derive(Default)]
@@ -214,7 +240,12 @@ pub(super) enum Term {
     End,
     /// On to a state (its index in `Plan::states`).
     To(usize),
-    If { cond: Expr, then: Box<Code>, otherwise: Box<Code>, span: Span },
+    If {
+        cond: Expr,
+        then: Box<Code>,
+        otherwise: Box<Code>,
+        span: Span,
+    },
 }
 
 /// Where a block goes when its last statement is done.
@@ -223,7 +254,11 @@ enum Next {
     End,
     To(usize),
     /// On with these statements, back in the block at this depth.
-    Inline { rest: Vec<Stmt>, depth: usize, next: Box<Next> },
+    Inline {
+        rest: Vec<Stmt>,
+        depth: usize,
+        next: Box<Next>,
+    },
 }
 
 /// Where `break` and `continue` of the waiting loop around a statement go.
@@ -241,7 +276,12 @@ fn cuts(stmt: &Stmt, in_loop: bool) -> bool {
         _ if waited_value(stmt).is_some() => true,
         Stmt::Wait { .. } | Stmt::Return { .. } => true,
         Stmt::Break { .. } | Stmt::Continue { .. } => in_loop,
-        Stmt::If { then, otherwise, .. } => then.iter().chain(otherwise.iter().flatten()).any(|s| cuts(s, in_loop)),
+        Stmt::If {
+            then, otherwise, ..
+        } => then
+            .iter()
+            .chain(otherwise.iter().flatten())
+            .any(|s| cuts(s, in_loop)),
         Stmt::For { body, .. } | Stmt::While { body, .. } => body.iter().any(|s| cuts(s, false)),
         _ => false,
     }
@@ -251,21 +291,36 @@ fn cuts(stmt: &Stmt, in_loop: bool) -> bool {
 fn falls_through(body: &[Stmt]) -> bool {
     !body.iter().any(|stmt| match stmt {
         Stmt::Return { .. } | Stmt::Break { .. } | Stmt::Continue { .. } => true,
-        Stmt::If { then, otherwise: Some(otherwise), .. } => !falls_through(then) && !falls_through(otherwise),
+        Stmt::If {
+            then,
+            otherwise: Some(otherwise),
+            ..
+        } => !falls_through(then) && !falls_through(otherwise),
         _ => false,
     })
 }
 
 fn ident(text: &str, span: Span) -> Ident {
-    Ident { text: text.to_owned(), span }
+    Ident {
+        text: text.to_owned(),
+        span,
+    }
 }
 
 fn name_path(text: &str, span: Span) -> Path {
-    Path { parts: vec![ident(text, span)], span }
+    Path {
+        parts: vec![ident(text, span)],
+        span,
+    }
 }
 
 fn compare(op: BinOp, name: &str, right: Expr, span: Span) -> Expr {
-    Expr::Binary { op, left: Box::new(Expr::Path(name_path(name, span))), right: Box::new(right), span }
+    Expr::Binary {
+        op,
+        left: Box::new(Expr::Path(name_path(name, span))),
+        right: Box::new(right),
+        span,
+    }
 }
 
 fn flag_set(flag: &str, span: Span) -> Expr {
@@ -273,7 +328,12 @@ fn flag_set(flag: &str, span: Span) -> Expr {
 }
 
 fn set(name: &str, value: Expr, span: Span) -> Stmt {
-    Stmt::Assign { place: name_path(name, span), op: AssignOp::Set, value, span }
+    Stmt::Assign {
+        place: name_path(name, span),
+        op: AssignOp::Set,
+        value,
+        span,
+    }
 }
 
 /// The hidden locals of a plain loop with a `return` in it.
@@ -306,16 +366,30 @@ fn returns_to_breaks(body: &[Stmt], to: &Leaving) -> Block {
                 if let (Some(name), Some(value)) = (&to.value, value) {
                     out.push(if to.is_bool {
                         let give = |value| vec![set(name, Expr::Bool { value, span }, span)];
-                        Stmt::If { cond: value.clone(), then: give(true), otherwise: Some(give(false)), span }
+                        Stmt::If {
+                            cond: value.clone(),
+                            then: give(true),
+                            otherwise: Some(give(false)),
+                            span,
+                        }
                     } else {
                         set(name, value.clone(), span)
                     });
                 }
-                let mark = if to.bare && value.is_none() { 2000 } else { 1000 };
+                let mark = if to.bare && value.is_none() {
+                    2000
+                } else {
+                    1000
+                };
                 out.push(set(&to.flag, Expr::Number { milli: mark, span }, span));
                 out.push(Stmt::Break { span });
             }
-            Stmt::If { cond, then, otherwise, span } => out.push(Stmt::If {
+            Stmt::If {
+                cond,
+                then,
+                otherwise,
+                span,
+            } => out.push(Stmt::If {
                 cond: cond.clone(),
                 then: returns_to_breaks(then, to),
                 otherwise: otherwise.as_ref().map(|o| returns_to_breaks(o, to)),
@@ -329,7 +403,12 @@ fn returns_to_breaks(body: &[Stmt], to: &Leaving) -> Block {
                 } else {
                     flag_set(&to.flag, span)
                 };
-                out.push(Stmt::If { cond: left, then: vec![Stmt::Break { span }], otherwise: None, span });
+                out.push(Stmt::If {
+                    cond: left,
+                    then: vec![Stmt::Break { span }],
+                    otherwise: None,
+                    span,
+                });
             }
             other => out.push(other.clone()),
         }
@@ -339,15 +418,23 @@ fn returns_to_breaks(body: &[Stmt], to: &Leaving) -> Block {
 
 /// The first `return` that gives a text, or one that does not end its block (the same rule as in any function).
 fn bad_return(body: &[Stmt]) -> Option<(Span, &'static str)> {
-    body.iter().enumerate().find_map(|(index, stmt)| match stmt {
-        Stmt::Return { value: Some(value @ Expr::Text { .. }), .. } => Some((value.span(), super::flow::GIVES)),
-        Stmt::Return { span, .. } if index + 1 != body.len() => {
-            Some((*span, "`return` must end its block: nothing after it would run"))
-        }
-        Stmt::If { then, otherwise, .. } => bad_return(then).or_else(|| otherwise.as_ref().and_then(|o| bad_return(o))),
-        Stmt::For { body, .. } | Stmt::While { body, .. } => bad_return(body),
-        _ => None,
-    })
+    body.iter()
+        .enumerate()
+        .find_map(|(index, stmt)| match stmt {
+            Stmt::Return {
+                value: Some(value @ Expr::Text { .. }),
+                ..
+            } => Some((value.span(), super::flow::GIVES)),
+            Stmt::Return { span, .. } if index + 1 != body.len() => Some((
+                *span,
+                "`return` must end its block: nothing after it would run",
+            )),
+            Stmt::If {
+                then, otherwise, ..
+            } => bad_return(then).or_else(|| otherwise.as_ref().and_then(|o| bad_return(o))),
+            Stmt::For { body, .. } | Stmt::While { body, .. } => bad_return(body),
+            _ => None,
+        })
 }
 
 pub(super) struct Planner<'c, 'a> {
@@ -362,12 +449,23 @@ pub(super) struct Planner<'c, 'a> {
 
 impl<'c, 'a> Planner<'c, 'a> {
     pub fn new(ctx: &'c mut Ctx<'a>) -> Self {
-        Planner { ctx, states: Vec::new(), hidden: 0, frames: Vec::new(), frame: 0, ret: Next::End }
+        Planner {
+            ctx,
+            states: Vec::new(),
+            hidden: 0,
+            frames: Vec::new(),
+            frame: 0,
+            ret: Next::End,
+        }
     }
 
     /// The plan of `flow`. On an error the context may stand in another frame's file ([`Ctx::flow_body`] puts it back).
     pub fn plan(mut self, flow: (String, String), def: Rc<FlowDef>) -> Result<Plan, Error> {
-        self.frames.push(Frame { flow, def, caller: None });
+        self.frames.push(Frame {
+            flow,
+            def,
+            caller: None,
+        });
         let (mut items, params) = (Vec::new(), self.frames[0].def.params.clone());
         let body = self.body(0)?;
         let term = self.fill(&mut items, &body, &Next::End, None, vec![params])?;
@@ -381,7 +479,10 @@ impl<'c, 'a> Planner<'c, 'a> {
     fn body(&mut self, frame: usize) -> Result<Block, Error> {
         let Frame { flow, def, .. } = &self.frames[frame];
         let def = def.clone();
-        if self.ctx.text_fns.contains(flow) || self.ctx.pos_fns.contains(flow) || self.ctx.fn_tuples.contains_key(flow) {
+        if self.ctx.text_fns.contains(flow)
+            || self.ctx.pos_fns.contains(flow)
+            || self.ctx.fn_tuples.contains_key(flow)
+        {
             return Err(self.ctx.error(def.span, super::flow::GIVES));
         }
         if let Some((at, message)) = bad_return(&def.body) {
@@ -392,11 +493,20 @@ impl<'c, 'a> Planner<'c, 'a> {
 
     fn state(&mut self, wait: Option<Wait>, span: Span, scopes: &Scopes) -> usize {
         let (frame, scopes) = (self.frame, scopes.clone());
-        self.states.push(State { wait, span, frame, scopes, keeps: Vec::new(), code: Code::default() });
+        self.states.push(State {
+            wait,
+            span,
+            frame,
+            scopes,
+            keeps: Vec::new(),
+            code: Code::default(),
+        });
         self.states.len() - 1
     }
 
-    /// The flow `wait f(..)` names; anything else is an error.
+    /// The flow `wait f(..)` names; anything else is an error. An event wait never reaches here as a statement
+    /// ([`Planner::event_wait`] takes it); this path is `wait f(..)` in a flow and in a value (`let x = wait f()`),
+    /// so an event named here gives no value.
     fn waited(&self, call: &Call, when: Option<&Expr>) -> Result<(String, String), Error> {
         let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
         let shown = parts.join(".");
@@ -408,6 +518,22 @@ impl<'c, 'a> Planner<'c, 'a> {
         if when.is_none() && self.ctx.flows.contains_key(&key) {
             return Ok(key);
         }
+        if self.ctx.event_key(&parts).is_some() {
+            return Err(self.ctx.error(
+                call.span,
+                &format!(
+                    "`wait {shown}(..)`: `{shown}` is an event, and waiting for it gives no value\n\
+                     help: write `wait {shown}(..)` on its own line, and read its values from the names in the \
+                     parentheses after it"
+                ),
+            ));
+        }
+        if when.is_some() && self.ctx.flows.contains_key(&key) {
+            return Err(self.ctx.error(
+                call.span,
+                &format!("`wait {shown}(..) when …`: `{shown}` is a flow, not an event: a `when` belongs to an event wait"),
+            ));
+        }
         if when.is_none() && self.ctx.fns.contains_key(&key) {
             return Err(self.ctx.error(
                 call.span,
@@ -417,10 +543,126 @@ impl<'c, 'a> Planner<'c, 'a> {
         Err(self.ctx.error(
             call.span,
             &format!(
-                "`wait {shown}(..)`: no `fn` is called `{shown}`, and waiting for an event is not built yet (D5 in the \
-                 roadmap); use `wait until …` with a variable the other part sets"
+                "`wait {shown}(..)`: no `fn` or `event` is called `{shown}`; use `wait until …` with a variable \
+                 the other part sets"
             ),
         ))
+    }
+
+    /// The (feature, name) of the mod's own event `call` names, if it names one.
+    fn event_target(&self, call: &Call) -> Option<(String, String)> {
+        let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+        self.ctx.event_key(&parts)
+    }
+
+    /// `wait <event>(<names>) when <cond>`: a state whose hidden listener (made in `flow_scripts`) stores the
+    /// event's values; the step branch resumes from the stored flag. The parenthesised names are bindings, like a
+    /// `let`'s: they join the innermost scope for what follows, but not the state's own scopes, so their old
+    /// value (if a name was already in scope) is not kept across the wait -- the event overwrites it on resume.
+    /// All of the event's values or none (`wait <event>()`), each a bare name; a list, a position or a text value
+    /// cannot cross a `wait` (as for any carried local), so such an event cannot be waited for in v1.
+    fn event_wait(
+        &mut self,
+        call: &Call,
+        when: &Option<Expr>,
+        span: Span,
+        rest: &[Stmt],
+        next: &Next,
+        jumps: Option<&Jumps>,
+        scopes: Scopes,
+    ) -> Result<Term, Error> {
+        let key = self
+            .event_target(call)
+            .expect("the caller checked it is an event");
+        let shown = dotted(&call.callee);
+        let params = self.ctx.fn_params[&key].clone();
+        if call.names.iter().any(|name| name.is_some()) {
+            return Err(self.ctx.error(
+                call.span,
+                &format!(
+                    "`wait {shown}(..)`: the names in the parentheses are not arguments with values: write them \
+                     plain, as in `wait {shown}({})`",
+                    params.names.join(", ")
+                ),
+            ));
+        }
+        let mut bound: Vec<Ident> = Vec::new();
+        for arg in &call.args {
+            let Expr::Path(path) = arg else {
+                return Err(self.ctx.error(
+                    arg.span(),
+                    &format!(
+                        "`wait {shown}(..)`: this is not a name: the names in the parentheses get the event's \
+                         values, so write a name to keep (`wait {shown}({})`)",
+                        params.names.join(", ")
+                    ),
+                ));
+            };
+            let [name] = path.parts.as_slice() else {
+                return Err(self.ctx.error(
+                    arg.span(),
+                    &format!("`wait {shown}(..)`: '{}' is not a name: the names in the parentheses get the event's values", dotted(path)),
+                ));
+            };
+            bound.push(name.clone());
+        }
+        if !bound.is_empty() && bound.len() != params.names.len() {
+            return Err(self.ctx.error(
+                call.span,
+                &format!(
+                    "event '{shown}' gives {} value(s) ({}), but {} name(s) are written here: write all of them \
+                     or none (`wait {shown}()` or `wait {shown}({}))`",
+                    params.names.len(),
+                    params.names.join(", "),
+                    bound.len(),
+                    params.names.join(", ")
+                ),
+            ));
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for (index, name) in bound.iter().enumerate() {
+            if name.text != "_" && !seen.insert(name.text.as_str()) {
+                return Err(self.ctx.error(
+                    name.span,
+                    &format!("`wait {shown}(..)`: '{}' is written twice: it can keep only one of the event's values", name.text),
+                ));
+            }
+            let held = if params.texts[index] {
+                Some("a text")
+            } else if params.positions[index] {
+                Some("a position")
+            } else if params.lists[index].is_some() {
+                Some("a list")
+            } else {
+                None
+            };
+            if let Some(held) = held {
+                return Err(self.ctx.error(
+                    name.span,
+                    &format!(
+                        "`wait {shown}(..)`: '{}' is {held} and would live past this `wait`; texts, positions and \
+                         lists cannot cross a `wait` in v1\nhelp: keep it in a `var` (saved) that the event's \
+                         listeners read, or pass a number and rebuild it after the wait",
+                        name.text
+                    ),
+                ));
+            }
+        }
+        let mut after = scopes.clone();
+        if let Some(last) = after.last_mut() {
+            for name in &bound {
+                if name.text != "_" && !last.contains(&name.text) {
+                    last.push(name.text.clone());
+                }
+            }
+        }
+        let wait = Wait::On {
+            call: call.clone(),
+            when: when.clone(),
+        };
+        let state = self.state(Some(wait), span, &scopes);
+        self.states[state].code = self.code(rest, next, jumps, after)?;
+        Ok(Term::To(state))
     }
 
     /// `wait f(x)`: the steps of `f`, then `rest`.
@@ -443,8 +685,15 @@ impl<'c, 'a> Planner<'c, 'a> {
         while let Some(caller) = &self.frames[waiting[waiting.len() - 1]].caller {
             waiting.push(caller.frame);
         }
-        if let Some(first) = waiting.iter().position(|frame| self.frames[*frame].flow == flow) {
-            let mut names: Vec<&str> = waiting[..=first].iter().rev().map(|f| self.frames[*f].flow.1.as_str()).collect();
+        if let Some(first) = waiting
+            .iter()
+            .position(|frame| self.frames[*frame].flow == flow)
+        {
+            let mut names: Vec<&str> = waiting[..=first]
+                .iter()
+                .rev()
+                .map(|f| self.frames[*f].flow.1.as_str())
+                .collect();
             names.push(&flow.1);
             let message = format!(
                 "`wait {}()` makes a loop of flows: {}\n\
@@ -455,20 +704,38 @@ impl<'c, 'a> Planner<'c, 'a> {
             return Err(self.ctx.error(span, &message));
         }
         if value.is_some() && !self.ctx.fns[&flow].1 {
-            let message = format!("`{0}` gives no value: write `wait {0}(..)` alone, or `return` one in it", dotted(&call.callee));
+            let message = format!(
+                "`{0}` gives no value: write `wait {0}(..)` alone, or `return` one in it",
+                dotted(&call.callee)
+            );
             return Err(self.ctx.error(span, &message));
         }
         let def = self.ctx.flows[&flow].def.clone();
         let frame = self.frames.len();
         let params = def.params.clone();
-        self.frames.push(Frame { flow, def, caller: Some(Caller { frame: self.frame, span, scopes: scopes.clone(), value }) });
+        self.frames.push(Frame {
+            flow,
+            def,
+            caller: Some(Caller {
+                frame: self.frame,
+                span,
+                scopes: scopes.clone(),
+                value,
+            }),
+        });
         // a state or the end, never `Next::Inline`: what follows the call belongs to the caller's frame
         let after = self.meet(rest, next, jumps, &scopes, span)?;
-        items.push(Item::Call { frame, call: call.clone() });
+        items.push(Item::Call {
+            frame,
+            call: call.clone(),
+        });
         let place = self.ctx.flow_enter(&self.frames[frame], frame);
         let params_only = vec![self.param_kinds(frame)];
         let locals = std::mem::replace(&mut self.ctx.locals, params_only);
-        let (outer, ret) = (std::mem::replace(&mut self.frame, frame), std::mem::replace(&mut self.ret, after.clone()));
+        let (outer, ret) = (
+            std::mem::replace(&mut self.frame, frame),
+            std::mem::replace(&mut self.ret, after.clone()),
+        );
         let body = self.body(frame)?;
         let term = self.fill(items, &body, &after, None, vec![params])?;
         (self.frame, self.ret) = (outer, ret);
@@ -479,9 +746,20 @@ impl<'c, 'a> Planner<'c, 'a> {
 
     /// The parameters of a waited flow as locals: enough to see which one is a list ([`Planner::counted_iter`]).
     fn param_kinds(&self, frame: usize) -> BTreeMap<String, Local> {
-        let Some(params) = self.ctx.fn_params.get(&self.frames[frame].flow) else { return BTreeMap::new() };
-        let local = |name: &String, kind: &Option<String>| Local { name: format!(":{name}"), kind: kind.clone(), certain: false };
-        params.names.iter().zip(&params.kinds).map(|(name, kind)| (name.clone(), local(name, kind))).collect()
+        let Some(params) = self.ctx.fn_params.get(&self.frames[frame].flow) else {
+            return BTreeMap::new();
+        };
+        let local = |name: &String, kind: &Option<String>| Local {
+            name: format!(":{name}"),
+            kind: kind.clone(),
+            certain: false,
+        };
+        params
+            .names
+            .iter()
+            .zip(&params.kinds)
+            .map(|(name, kind)| (name.clone(), local(name, kind)))
+            .collect()
     }
 
     fn hidden(&mut self, what: &str) -> String {
@@ -489,14 +767,26 @@ impl<'c, 'a> Planner<'c, 'a> {
         format!("_uw_flow{}_{what}", self.hidden)
     }
 
-    fn code(&mut self, body: &[Stmt], next: &Next, jumps: Option<&Jumps>, scopes: Scopes) -> Result<Code, Error> {
+    fn code(
+        &mut self,
+        body: &[Stmt],
+        next: &Next,
+        jumps: Option<&Jumps>,
+        scopes: Scopes,
+    ) -> Result<Code, Error> {
         let mut items = Vec::new();
         let term = self.fill(&mut items, body, next, jumps, scopes)?;
         Ok(Code { items, term })
     }
 
     /// The end of a block: on to what follows it.
-    fn leave(&mut self, items: &mut Vec<Item>, next: &Next, jumps: Option<&Jumps>, mut scopes: Scopes) -> Result<Term, Error> {
+    fn leave(
+        &mut self,
+        items: &mut Vec<Item>,
+        next: &Next,
+        jumps: Option<&Jumps>,
+        mut scopes: Scopes,
+    ) -> Result<Term, Error> {
         match next {
             Next::End => Ok(Term::End),
             Next::To(state) => Ok(Term::To(*state)),
@@ -511,7 +801,14 @@ impl<'c, 'a> Planner<'c, 'a> {
     }
 
     /// What follows a statement several paths come out of: one place they all go to.
-    fn meet(&mut self, rest: &[Stmt], next: &Next, jumps: Option<&Jumps>, scopes: &Scopes, span: Span) -> Result<Next, Error> {
+    fn meet(
+        &mut self,
+        rest: &[Stmt],
+        next: &Next,
+        jumps: Option<&Jumps>,
+        scopes: &Scopes,
+        span: Span,
+    ) -> Result<Next, Error> {
         if rest.is_empty() && !matches!(next, Next::Inline { .. }) {
             return Ok(next.clone());
         }
@@ -521,14 +818,23 @@ impl<'c, 'a> Planner<'c, 'a> {
     }
 
     /// `body` into `items`, up to the first statement that has to be taken apart; gives where it goes from there.
-    fn fill(&mut self, items: &mut Vec<Item>, body: &[Stmt], next: &Next, jumps: Option<&Jumps>, mut scopes: Scopes) -> Result<Term, Error> {
+    fn fill(
+        &mut self,
+        items: &mut Vec<Item>,
+        body: &[Stmt],
+        next: &Next,
+        jumps: Option<&Jumps>,
+        mut scopes: Scopes,
+    ) -> Result<Term, Error> {
         for (index, stmt) in body.iter().enumerate() {
             let rest = &body[index + 1..];
             if !cuts(stmt, jumps.is_some()) {
                 if let Some(scope) = scopes.last_mut() {
                     match stmt {
                         Stmt::Let { name, .. } => scope.push(name.text.clone()),
-                        Stmt::LetTuple { names, .. } => scope.extend(names.iter().map(|n| n.text.clone())),
+                        Stmt::LetTuple { names, .. } => {
+                            scope.extend(names.iter().map(|n| n.text.clone()))
+                        }
                         _ => {}
                     }
                 }
@@ -536,26 +842,70 @@ impl<'c, 'a> Planner<'c, 'a> {
                 continue;
             }
             return match stmt {
-                Stmt::Wait { what: Wait::On { call, when }, span } => {
-                    self.call(items, call, when.as_ref(), None, *span, rest, next, jumps, scopes)
+                Stmt::Wait {
+                    what: Wait::On { call, when },
+                    span,
+                } => {
+                    if self.event_target(call).is_some() {
+                        self.event_wait(call, when, *span, rest, next, jumps, scopes)
+                    } else if is_engine_event(&call.callee) {
+                        Err(self.ctx.error(
+                            call.span,
+                            &format!(
+                                "`wait {}(..)`: waiting for an engine event is not built yet: the compiler cannot \
+                                 listen for it inside a flow in v1\nhelp: listen with `on {}(..) {{ … }}` and \
+                                 `start` this flow (or a `var` flag) from the listener, or `wait until …`",
+                                dotted(&call.callee),
+                                dotted(&call.callee)
+                            ),
+                        ))
+                    } else {
+                        self.call(
+                            items,
+                            call,
+                            when.as_ref(),
+                            None,
+                            *span,
+                            rest,
+                            next,
+                            jumps,
+                            scopes,
+                        )
+                    }
                 }
                 _ if waited_value(stmt).is_some() => {
                     // the value arrives in a hidden local; the line itself runs when the waited flow is over
                     let hidden = self.hidden("value");
                     let mut line = stmt.clone();
-                    let (Stmt::Let { value, .. } | Stmt::Assign { value, .. } | Stmt::Return { value: Some(value), .. }) = &mut line
+                    let (Stmt::Let { value, .. }
+                    | Stmt::Assign { value, .. }
+                    | Stmt::Return {
+                        value: Some(value), ..
+                    }) = &mut line
                     else {
                         unreachable!("`waited_value` knows these three")
                     };
                     let span = value.span();
                     let waited = std::mem::replace(value, Expr::Path(name_path(&hidden, span)));
-                    let Expr::Wait { call, .. } = waited else { unreachable!("`waited_value` saw it") };
+                    let Expr::Wait { call, .. } = waited else {
+                        unreachable!("`waited_value` saw it")
+                    };
                     if let Some(scope) = scopes.last_mut() {
                         scope.push(hidden.clone());
                     }
                     let mut after = vec![line];
                     after.extend_from_slice(rest);
-                    self.call(items, &call, None, Some(hidden), span, &after, next, jumps, scopes)
+                    self.call(
+                        items,
+                        &call,
+                        None,
+                        Some(hidden),
+                        span,
+                        &after,
+                        next,
+                        jumps,
+                        scopes,
+                    )
                 }
                 Stmt::Wait { what, span } => {
                     let state = self.state(Some(what.clone()), *span, &scopes);
@@ -564,7 +914,10 @@ impl<'c, 'a> Planner<'c, 'a> {
                 }
                 Stmt::Return { value, span } => {
                     if let Some(value) = value {
-                        items.push(Item::Give { value: value.clone(), span: *span });
+                        items.push(Item::Give {
+                            value: value.clone(),
+                            span: *span,
+                        });
                     }
                     match self.ret {
                         Next::To(state) => Ok(Term::To(state)),
@@ -575,25 +928,44 @@ impl<'c, 'a> Planner<'c, 'a> {
                     let brk = matches!(stmt, Stmt::Break { .. });
                     if !rest.is_empty() {
                         let word = if brk { "break" } else { "continue" };
-                        return Err(self.ctx.error(*span, &format!("`{word}` must end its block: nothing after it would run")));
+                        return Err(self.ctx.error(
+                            *span,
+                            &format!("`{word}` must end its block: nothing after it would run"),
+                        ));
                     }
                     match jumps {
-                        Some(to) => self.leave(items, if brk { &to.brk } else { &to.cont }, jumps, scopes),
+                        Some(to) => {
+                            self.leave(items, if brk { &to.brk } else { &to.cont }, jumps, scopes)
+                        }
                         None => Ok(Term::End), // not cut without a loop
                     }
                 }
-                Stmt::If { cond, then, otherwise, span } => {
+                Stmt::If {
+                    cond,
+                    then,
+                    otherwise,
+                    span,
+                } => {
                     let otherwise = otherwise.as_deref().unwrap_or_default();
                     let after = if falls_through(then) && falls_through(otherwise) {
                         self.meet(rest, next, jumps, &scopes, *span)?
                     } else {
                         // one path comes out (`if c { return }`): it simply runs on
-                        Next::Inline { rest: rest.to_vec(), depth: scopes.len(), next: Box::new(next.clone()) }
+                        Next::Inline {
+                            rest: rest.to_vec(),
+                            depth: scopes.len(),
+                            next: Box::new(next.clone()),
+                        }
                     };
                     scopes.push(Vec::new());
                     let then = Box::new(self.code(then, &after, jumps, scopes.clone())?);
                     let otherwise = Box::new(self.code(otherwise, &after, jumps, scopes)?);
-                    Ok(Term::If { cond: cond.clone(), then, otherwise, span: *span })
+                    Ok(Term::If {
+                        cond: cond.clone(),
+                        then,
+                        otherwise,
+                        span: *span,
+                    })
                 }
                 _ if block_waits(std::slice::from_ref(stmt)).is_some() => {
                     let after = self.meet(rest, next, jumps, &scopes, stmt_span(stmt))?;
@@ -605,18 +977,45 @@ impl<'c, 'a> Planner<'c, 'a> {
                     let flow = &self.frames[self.frame].flow;
                     let (gives, is_bool) = (self.ctx.fns[flow].1, self.ctx.bool_fns.contains(flow));
                     let flag = self.hidden("return");
-                    let to = Leaving { flag, value: gives.then(|| self.hidden("gives")), is_bool, bare: gives && bare_return(&vec![stmt.clone()]).is_some() };
-                    let zero = |name: &str| Stmt::Let { name: ident(name, span), value: Expr::Number { milli: 0, span }, span };
-                    let given = to.value.as_ref().map(|name| Expr::Path(name_path(name, span)));
+                    let to = Leaving {
+                        flag,
+                        value: gives.then(|| self.hidden("gives")),
+                        is_bool,
+                        bare: gives && bare_return(&vec![stmt.clone()]).is_some(),
+                    };
+                    let zero = |name: &str| Stmt::Let {
+                        name: ident(name, span),
+                        value: Expr::Number { milli: 0, span },
+                        span,
+                    };
+                    let given = to
+                        .value
+                        .as_ref()
+                        .map(|name| Expr::Path(name_path(name, span)));
                     let leave = vec![Stmt::Return { value: given, span }];
                     let mut body = vec![zero(&to.flag)];
                     body.extend(to.value.as_deref().map(zero));
                     body.push(loop_with_breaks(stmt, &to));
                     if to.bare {
-                        let cond = compare(BinOp::Eq, &to.flag, Expr::Number { milli: 2000, span }, span);
-                        body.push(Stmt::If { cond, then: vec![Stmt::Return { value: None, span }], otherwise: None, span });
+                        let cond = compare(
+                            BinOp::Eq,
+                            &to.flag,
+                            Expr::Number { milli: 2000, span },
+                            span,
+                        );
+                        body.push(Stmt::If {
+                            cond,
+                            then: vec![Stmt::Return { value: None, span }],
+                            otherwise: None,
+                            span,
+                        });
                     }
-                    body.push(Stmt::If { cond: flag_set(&to.flag, span), then: leave, otherwise: None, span });
+                    body.push(Stmt::If {
+                        cond: flag_set(&to.flag, span),
+                        then: leave,
+                        otherwise: None,
+                        span,
+                    });
                     body.extend_from_slice(rest);
                     self.fill(items, &body, next, jumps, scopes)
                 }
@@ -626,63 +1025,153 @@ impl<'c, 'a> Planner<'c, 'a> {
     }
 
     /// The hidden counter of a loop, in a block of its own: gives its name, the test for one more turn and the step.
-    fn counter(&mut self, items: &mut Vec<Item>, scopes: &mut Scopes, lo: Expr, hi: Expr, span: Span) -> (String, Expr, Stmt) {
+    fn counter(
+        &mut self,
+        items: &mut Vec<Item>,
+        scopes: &mut Scopes,
+        lo: Expr,
+        hi: Expr,
+        span: Span,
+    ) -> (String, Expr, Stmt) {
         let (counter, end) = (self.hidden("n"), self.hidden("end"));
         items.push(Item::Enter);
-        items.push(Item::Bounds { counter: counter.clone(), end: end.clone(), lo, hi, span });
+        items.push(Item::Bounds {
+            counter: counter.clone(),
+            end: end.clone(),
+            lo,
+            hi,
+            span,
+        });
         scopes.push(vec![counter.clone(), end.clone()]);
         let more = compare(BinOp::Lt, &counter, Expr::Path(name_path(&end, span)), span);
         let value = Expr::Number { milli: 1000, span };
-        let step = Stmt::Assign { place: name_path(&counter, span), op: AssignOp::Add, value, span };
+        let step = Stmt::Assign {
+            place: name_path(&counter, span),
+            op: AssignOp::Add,
+            value,
+            span,
+        };
         (counter, more, step)
     }
 
     /// A `for` or `while` with a `wait` inside. Its head is a state of its own: every turn starts there.
-    fn waiting_loop(&mut self, items: &mut Vec<Item>, stmt: &Stmt, after: Next, mut scopes: Scopes) -> Result<Term, Error> {
+    fn waiting_loop(
+        &mut self,
+        items: &mut Vec<Item>,
+        stmt: &Stmt,
+        after: Next,
+        mut scopes: Scopes,
+    ) -> Result<Term, Error> {
         let span = stmt_span(stmt);
         let (cond, body, step) = match stmt {
-            Stmt::While { cond, max: None, body, .. } => (cond.clone(), body.clone(), None),
-            Stmt::While { cond, max: Some(max), body, .. } => {
+            Stmt::While {
+                cond,
+                max: None,
+                body,
+                ..
+            } => (cond.clone(), body.clone(), None),
+            Stmt::While {
+                cond,
+                max: Some(max),
+                body,
+                ..
+            } => {
                 if matches!(max, Expr::Number { milli, .. } if *milli < 1000) {
-                    return Err(self.ctx.error(max.span(), "`max` is the most turns the loop may run: at least 1"));
+                    return Err(self.ctx.error(
+                        max.span(),
+                        "`max` is the most turns the loop may run: at least 1",
+                    ));
                 }
-                let (_, more, step) = self.counter(items, &mut scopes, Expr::Number { milli: 0, span }, max.clone(), span);
-                let cond = Expr::Binary { op: BinOp::And, left: Box::new(more), right: Box::new(cond.clone()), span };
+                let (_, more, step) = self.counter(
+                    items,
+                    &mut scopes,
+                    Expr::Number { milli: 0, span },
+                    max.clone(),
+                    span,
+                );
+                let cond = Expr::Binary {
+                    op: BinOp::And,
+                    left: Box::new(more),
+                    right: Box::new(cond.clone()),
+                    span,
+                };
                 (cond, body.clone(), Some(step))
             }
-            Stmt::For { var, iter, filter, body, .. } => {
+            Stmt::For {
+                var,
+                iter,
+                filter,
+                body,
+                ..
+            } => {
                 let (lo, hi, list) = self.counted_iter(iter, span)?;
                 let (counter, more, step) = self.counter(items, &mut scopes, lo, hi, span);
                 let count = Expr::Path(name_path(&counter, span));
                 let value = match list {
-                    Some(list) => Expr::Index { list, index: Box::new(count), span },
+                    Some(list) => Expr::Index {
+                        list,
+                        index: Box::new(count),
+                        span,
+                    },
                     None => count,
                 };
-                let mut turn = vec![Stmt::Let { name: var.clone(), value, span }];
+                let mut turn = vec![Stmt::Let {
+                    name: var.clone(),
+                    value,
+                    span,
+                }];
                 match filter {
-                    Some(cond) => turn.push(Stmt::If { cond: cond.clone(), then: body.clone(), otherwise: None, span }),
+                    Some(cond) => turn.push(Stmt::If {
+                        cond: cond.clone(),
+                        then: body.clone(),
+                        otherwise: None,
+                        span,
+                    }),
                     None => turn.extend(body.iter().cloned()),
                 }
                 (more, turn, Some(step))
             }
-            _ => return Err(self.ctx.error(span, "`wait` cannot be inside this statement")),
+            _ => {
+                return Err(self
+                    .ctx
+                    .error(span, "`wait` cannot be inside this statement"));
+            }
         };
         let head = self.state(None, span, &scopes);
         let again = match step {
-            Some(step) => Next::Inline { rest: vec![step], depth: scopes.len(), next: Box::new(Next::To(head)) },
+            Some(step) => Next::Inline {
+                rest: vec![step],
+                depth: scopes.len(),
+                next: Box::new(Next::To(head)),
+            },
             None => Next::To(head),
         };
         scopes.push(Vec::new());
         let otherwise = Box::new(self.code(&[], &after, None, scopes.clone())?);
-        let jumps = Jumps { brk: after, cont: again.clone() };
+        let jumps = Jumps {
+            brk: after,
+            cont: again.clone(),
+        };
         let then = Box::new(self.code(&body, &again, Some(&jumps), scopes)?);
-        self.states[head].code = Code { items: Vec::new(), term: Term::If { cond, then, otherwise, span } };
+        self.states[head].code = Code {
+            items: Vec::new(),
+            term: Term::If {
+                cond,
+                then,
+                otherwise,
+                span,
+            },
+        };
         Ok(Term::To(head))
     }
 
     /// The bounds of a `for` that can stop and go on later: a range, or a list (by index). The engine's own loops
     /// (`try_for_agents` …) run in one go, and what they visit may be gone after a `wait`.
-    fn counted_iter(&mut self, iter: &Expr, span: Span) -> Result<(Expr, Expr, Option<Path>), Error> {
+    fn counted_iter(
+        &mut self,
+        iter: &Expr,
+        span: Span,
+    ) -> Result<(Expr, Expr, Option<Path>), Error> {
         if let Expr::Tuple { items, .. } = iter {
             if let [lo, hi] = items.as_slice() {
                 return Ok((lo.clone(), hi.clone(), None));
@@ -695,7 +1184,11 @@ impl<'c, 'a> Planner<'c, 'a> {
             if list?.is_some() {
                 let mut length = path.clone();
                 length.parts.push(ident("length", span));
-                return Ok((Expr::Number { milli: 0, span }, Expr::Path(length), Some(path.clone())));
+                return Ok((
+                    Expr::Number { milli: 0, span },
+                    Expr::Path(length),
+                    Some(path.clone()),
+                ));
             }
         }
         Err(self.ctx.error(
@@ -711,7 +1204,9 @@ fn targets(code: &Code, out: &mut Vec<usize>) {
     match &code.term {
         Term::End => {}
         Term::To(state) => out.push(*state),
-        Term::If { then, otherwise, .. } => {
+        Term::If {
+            then, otherwise, ..
+        } => {
             targets(then, out);
             targets(otherwise, out);
         }
@@ -722,7 +1217,9 @@ fn renumber(code: &mut Code, new: &BTreeMap<usize, usize>) {
     match &mut code.term {
         Term::End => {}
         Term::To(state) => *state = new[state],
-        Term::If { then, otherwise, .. } => {
+        Term::If {
+            then, otherwise, ..
+        } => {
             renumber(then, new);
             renumber(otherwise, new);
         }
@@ -749,9 +1246,16 @@ fn number(mut entry: Code, states: Vec<State>) -> Plan {
         visit(state, &states, &mut seen, &mut done);
     }
     done.reverse();
-    let new: BTreeMap<usize, usize> = done.iter().enumerate().map(|(new, old)| (*old, new)).collect();
-    let mut ordered: Vec<(usize, State)> =
-        states.into_iter().enumerate().filter_map(|(old, state)| new.get(&old).map(|new| (*new, state))).collect();
+    let new: BTreeMap<usize, usize> = done
+        .iter()
+        .enumerate()
+        .map(|(new, old)| (*old, new))
+        .collect();
+    let mut ordered: Vec<(usize, State)> = states
+        .into_iter()
+        .enumerate()
+        .filter_map(|(old, state)| new.get(&old).map(|new| (*new, state)))
+        .collect();
     ordered.sort_by_key(|(new, _)| *new);
     let mut states: Vec<State> = ordered.into_iter().map(|(_, state)| state).collect();
     renumber(&mut entry, &new);
@@ -762,7 +1266,12 @@ fn number(mut entry: Code, states: Vec<State>) -> Plan {
         targets(&state.code, &mut next);
         turns |= next.iter().any(|to| *to <= index);
     }
-    Plan { entry, states, turns, frames: Vec::new() }
+    Plan {
+        entry,
+        states,
+        turns,
+        frames: Vec::new(),
+    }
 }
 
 /// What is read later, per frame.
@@ -792,7 +1301,10 @@ fn keep(plan: &mut Plan) {
         }
     }
     for (state, names) in plan.states.iter_mut().zip(live) {
-        state.keeps = names.into_iter().flat_map(|(frame, names)| names.into_iter().map(move |name| (frame, name))).collect();
+        state.keeps = names
+            .into_iter()
+            .flat_map(|(frame, names)| names.into_iter().map(move |name| (frame, name)))
+            .collect();
     }
 }
 
@@ -810,7 +1322,12 @@ fn code_reads(code: &Code, frame: usize, calls: &[Frame], live: &[Live]) -> Live
     let mut names = match &code.term {
         Term::End => Live::new(),
         Term::To(state) => live[*state].clone(),
-        Term::If { cond, then, otherwise, .. } => {
+        Term::If {
+            cond,
+            then,
+            otherwise,
+            ..
+        } => {
             let mut names = code_reads(then, last, calls, live);
             for (frame, more) in code_reads(otherwise, last, calls, live) {
                 names.entry(frame).or_default().extend(more);
@@ -829,7 +1346,12 @@ fn code_reads(code: &Code, frame: usize, calls: &[Frame], live: &[Live]) -> Live
             Item::Give { .. } => Some(*frame),
             _ => None,
         };
-        if let Some(Caller { frame, value: Some(value), .. }) = gives.and_then(|gives| calls[gives].caller.as_ref()) {
+        if let Some(Caller {
+            frame,
+            value: Some(value),
+            ..
+        }) = gives.and_then(|gives| calls[gives].caller.as_ref())
+        {
             names.entry(*frame).or_default().remove(value);
         }
         let names = names.entry(*frame).or_default();
@@ -837,7 +1359,13 @@ fn code_reads(code: &Code, frame: usize, calls: &[Frame], live: &[Live]) -> Live
             Item::Do(stmt) => stmt_reads(stmt, names),
             Item::Give { value, .. } => expr_names(value, names),
             Item::Call { call, .. } => call.args.iter().for_each(|arg| expr_names(arg, names)),
-            Item::Bounds { counter, end, lo, hi, .. } => {
+            Item::Bounds {
+                counter,
+                end,
+                lo,
+                hi,
+                ..
+            } => {
                 names.remove(counter);
                 names.remove(end);
                 expr_names(lo, names);
@@ -866,7 +1394,9 @@ fn stmt_reads(stmt: &Stmt, names: &mut BTreeSet<String>) {
             names.remove(&name.text);
             expr_names(value, names);
         }
-        Stmt::LetTuple { names: new, value, .. } => {
+        Stmt::LetTuple {
+            names: new, value, ..
+        } => {
             for name in new {
                 names.remove(&name.text);
             }
@@ -876,18 +1406,33 @@ fn stmt_reads(stmt: &Stmt, names: &mut BTreeSet<String>) {
             names.insert(place.parts[0].text.clone());
             expr_names(value, names);
         }
-        Stmt::SetIndex { list, index, value, .. } => {
+        Stmt::SetIndex {
+            list, index, value, ..
+        } => {
             names.insert(list.parts[0].text.clone());
             expr_names(index, names);
             expr_names(value, names);
         }
-        Stmt::Call(call) | Stmt::Start { call, .. } | Stmt::Emit { call, .. } => call_names(call, names),
-        Stmt::If { cond, then, otherwise, .. } => {
+        Stmt::Call(call) | Stmt::Start { call, .. } | Stmt::Emit { call, .. } => {
+            call_names(call, names)
+        }
+        Stmt::If {
+            cond,
+            then,
+            otherwise,
+            ..
+        } => {
             expr_names(cond, names);
             names.extend(block_reads(then));
             names.extend(block_reads(otherwise.as_deref().unwrap_or_default()));
         }
-        Stmt::For { var, iter, filter, body, .. } => {
+        Stmt::For {
+            var,
+            iter,
+            filter,
+            body,
+            ..
+        } => {
             let mut inner = block_reads(body);
             if let Some(filter) = filter {
                 expr_names(filter, &mut inner);
@@ -896,20 +1441,37 @@ fn stmt_reads(stmt: &Stmt, names: &mut BTreeSet<String>) {
             names.extend(inner);
             expr_names(iter, names);
         }
-        Stmt::While { cond, max, body, .. } => {
+        Stmt::While {
+            cond, max, body, ..
+        } => {
             names.extend(block_reads(body));
             expr_names(cond, names);
             if let Some(max) = max {
                 expr_names(max, names);
             }
         }
-        Stmt::Return { value: Some(value), .. } => expr_names(value, names),
+        Stmt::Return {
+            value: Some(value), ..
+        } => expr_names(value, names),
         Stmt::After { delay, body, .. } => {
             expr_names(delay, names);
             names.extend(block_reads(body));
         }
         Stmt::Wait { what, .. } => wait_names(what, names),
-        Stmt::Return { value: None, .. } | Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+        Stmt::Return { value: None, .. }
+        | Stmt::Break { .. }
+        | Stmt::Continue { .. }
+        | Stmt::Cancel { .. } => {}
+        // `ms { … }` (G2): a raw operation reads the names in its expression arguments.
+        Stmt::Ms { ops, .. } => {
+            for op in ops {
+                for arg in &op.args {
+                    if let crate::ast::MsArg::Expr(e) = arg {
+                        expr_names(e, names);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -953,13 +1515,23 @@ mod tests {
     use crate::ast::TimeUnit;
 
     fn at(n: usize) -> Span {
-        Span { start: n, end: n + 1, line: 3 }
+        Span {
+            start: n,
+            end: n + 1,
+            line: 3,
+        }
     }
 
     fn frame() -> Frame {
         Frame {
             flow: ("f".to_owned(), "g".to_owned()),
-            def: Rc::new(FlowDef { span: Span::default(), path: String::new(), source: String::new(), params: Vec::new(), body: Vec::new() }),
+            def: Rc::new(FlowDef {
+                span: Span::default(),
+                path: String::new(),
+                source: String::new(),
+                params: Vec::new(),
+                body: Vec::new(),
+            }),
             caller: None,
         }
     }
@@ -968,7 +1540,13 @@ mod tests {
     fn said(word: &str, span: Span) -> Stmt {
         Stmt::Emit {
             call: Call {
-                callee: Path { parts: vec![Ident { text: word.to_owned(), span }], span },
+                callee: Path {
+                    parts: vec![Ident {
+                        text: word.to_owned(),
+                        span,
+                    }],
+                    span,
+                },
                 args: Vec::new(),
                 names: Vec::new(),
                 span,
@@ -978,18 +1556,37 @@ mod tests {
     }
 
     fn state(wait: Option<Wait>) -> State {
-        State { wait, span: Span::default(), frame: 0, scopes: vec![vec!["x".to_owned()]], keeps: Vec::new(), code: Code::default() }
+        State {
+            wait,
+            span: Span::default(),
+            frame: 0,
+            scopes: vec![vec!["x".to_owned()]],
+            keeps: Vec::new(),
+            code: Code::default(),
+        }
     }
 
     fn seconds(milli: i64) -> Wait {
-        Wait::Time(Expr::Duration { milli, unit: TimeUnit::Second, span: Span::default() })
+        Wait::Time(Expr::Duration {
+            milli,
+            unit: TimeUnit::Second,
+            span: Span::default(),
+        })
     }
 
     /// One timed state, entered from the entry; its code says `word` at `span`.
     fn timed_plan(word: &str, span: Span) -> Plan {
         let mut state = state(Some(seconds(5_000)));
         state.code.items = vec![Item::Do(said(word, span))];
-        Plan { entry: Code { items: Vec::new(), term: Term::To(0) }, states: vec![state], turns: false, frames: vec![frame()] }
+        Plan {
+            entry: Code {
+                items: Vec::new(),
+                term: Term::To(0),
+            },
+            states: vec![state],
+            turns: false,
+            frames: vec![frame()],
+        }
     }
 
     #[test]
@@ -1016,11 +1613,18 @@ mod tests {
         assert_eq!(more.structure().state_count, 2);
         // a different wait kind
         let mut kind = timed_plan("hello", at(10));
-        kind.states[0].wait = Some(Wait::Until(Expr::Bool { value: true, span: Span::default() }));
+        kind.states[0].wait = Some(Wait::Until(Expr::Bool {
+            value: true,
+            span: Span::default(),
+        }));
         assert_ne!(base.fingerprint(), kind.fingerprint());
         // a different literal clock (seconds -> hours)
         let mut clock = timed_plan("hello", at(10));
-        clock.states[0].wait = Some(Wait::Time(Expr::Duration { milli: 1_000, unit: TimeUnit::Hour, span: Span::default() }));
+        clock.states[0].wait = Some(Wait::Time(Expr::Duration {
+            milli: 1_000,
+            unit: TimeUnit::Hour,
+            span: Span::default(),
+        }));
         assert_ne!(base.fingerprint(), clock.fingerprint());
         // one more kept local
         let mut kept = timed_plan("hello", at(10));
@@ -1044,9 +1648,19 @@ mod tests {
     #[test]
     fn clocks_collect_literal_time_waits() {
         let mut plan = timed_plan("hello", at(10));
-        plan.states.push(state(Some(Wait::Time(Expr::Duration { milli: 1_000, unit: TimeUnit::Hour, span: Span::default() }))));
-        plan.states.push(state(Some(Wait::Until(Expr::Bool { value: false, span: Span::default() }))));
-        assert_eq!(plan.structure().clocks, BTreeSet::from([Clock::Game, Clock::Mission]));
+        plan.states.push(state(Some(Wait::Time(Expr::Duration {
+            milli: 1_000,
+            unit: TimeUnit::Hour,
+            span: Span::default(),
+        }))));
+        plan.states.push(state(Some(Wait::Until(Expr::Bool {
+            value: false,
+            span: Span::default(),
+        }))));
+        assert_eq!(
+            plan.structure().clocks,
+            BTreeSet::from([Clock::Game, Clock::Mission])
+        );
         assert_eq!(plan.structure().state_count, 3);
     }
 }

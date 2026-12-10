@@ -107,9 +107,40 @@ fn wait_outside_a_function_or_in_part_hours_is_an_error() {
 }
 
 #[test]
-fn not_yet_built_parts_say_so() {
-    let message = lower_err(&[("a", "event done(q: number)\nfn f() {\n  wait done(q) when q == 3\n}\n")]);
-    assert!(message.contains("waiting for an event is not built yet"), "{message}");
+fn wait_for_an_event_gets_a_hidden_listener_and_resumes_with_its_value() {
+    // D5k-a: `wait done(q) when q == 3` is a state. A hidden listener of `done` stores the event's value in a
+    // pending global and sets its flag (only while `f` is at that state and nothing is pending -- an event that
+    // arrives while the flow is busy elsewhere, or while an event is already pending, is dropped); the step
+    // branch polls the flag, fills `q` from the pending global and clears it.
+    let lowered = lower_ok(&[("a", "event done(q: number)\nfn f() {\n  wait done(q) when q == 3\n}\n")]);
+    let flag = "$uw_a__uw_ev_a_f_1";
+    let pending = "$uw_a__uw_ev_a_f_1_p0";
+    let listener = script(&lowered, "uwon_a_done_1");
+    let writes = |ops: &[Op], global: &str, value: &Arg| {
+        ops.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global(global.into()), value.clone()])
+    };
+    assert!(writes(listener, pending, &Arg::Local(":q".into())), "{listener:?}");
+    assert!(writes(listener, flag, &Arg::Int(1000)), "{listener:?}");
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global("$uw_a_f__state".into()), Arg::Int(1)]),
+        "only an event that arrives while `f` waits counts: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "busy rule: a second event while one is pending is dropped: {listener:?}"
+    );
+    let step = script(&lowered, "uw_a_f__step");
+    assert!(
+        step.iter().any(|op| op.name == "neq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "the step branch polls the flag: {step:?}"
+    );
+    assert!(
+        step.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Local(":q".into()), Arg::Global(pending.into())]),
+        "`q` is filled from the stored event value: {step:?}"
+    );
+    assert!(writes(step, flag, &Arg::Int(0)), "the flag is consumed on resume: {step:?}");
+    assert!(writes(script(&lowered, "uw_a_f"), flag, &Arg::Int(0)), "entering the wait starts empty: {:?}",
+        script(&lowered, "uw_a_f"));
 }
 
 #[test]
