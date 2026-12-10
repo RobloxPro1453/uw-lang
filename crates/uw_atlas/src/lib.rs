@@ -9,6 +9,11 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+/// Record schemas (`kit-meta/records/*.toml`) and the C5.2 `default` column.
+pub mod schema;
+
+pub use schema::{FieldSchema, RecordSchema, SchemaError};
+
 /// Atlas JSON schema version this crate understands (`schema` in the dump).
 pub const SCHEMA: u64 = 1;
 

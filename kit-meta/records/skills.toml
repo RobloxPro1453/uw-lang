@@ -19,6 +19,7 @@ source = "module_skills.py:7"
 [[fields]]
 name = "skill_flags"
 ty = "flags:sf_base_att_,sf_effects_party,sf_inactive"
+default = 0
 source = "module_skills.py:8"
 zero = "sf_base_att_str"
 

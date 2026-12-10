@@ -19,6 +19,7 @@ source = "module_mission_templates.py:12"
 [[fields]]
 name = "mission_template_flags"
 ty = "flags:mtf_arena_fight,mtf_team_fight,mtf_battle_mode,mtf_commit_casualties,mtf_no_blood,mtf_synch_inventory"
+default = 0
 source = "module_mission_templates.py:15"
 
 [[fields]]

@@ -18,6 +18,7 @@ source = "module_quests.py:6"
 [[fields]]
 name = "quest_flags"
 ty = "flags:qf_"
+default = 0
 source = "module_quests.py:7"
 
 [[fields]]

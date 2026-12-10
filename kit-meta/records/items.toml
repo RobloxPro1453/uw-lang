@@ -166,6 +166,7 @@ source = "header_items.py:156"
 [[fields]]
 name = "modifier_bits"
 ty = "flags:imodbit_"
+default = 0
 source = "module_items.py:21"
 
 [[fields]]
@@ -179,5 +180,6 @@ source = "module_items.py:22"
 [[fields]]
 name = "sold_in"
 ty = "list:ref:factions"
+default = []
 optional = true
 source = "module_items.py:23"

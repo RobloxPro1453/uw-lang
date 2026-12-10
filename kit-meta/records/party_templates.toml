@@ -55,6 +55,7 @@ source = "header_parties.py:36"
 [[fields]]
 name = "menu"
 ty = "ref:menus"
+default = 0
 none = 0
 source = "module_party_templates.py:15"
 

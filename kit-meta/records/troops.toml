@@ -30,6 +30,7 @@ source = "module_troops.py:15"
 [[fields]]
 name = "troop_flags"
 ty = "flags:tf_male,tf_female,tf_undead,tf_hero,tf_inactive,tf_unkillable,tf_allways_fall_dead,tf_no_capture_alive,tf_mounted,tf_is_merchant,tf_randomize_face,tf_guarantee_,tf_unmoveable_in_party_window"
+default = 0
 zero = "tf_male"
 source = "module_troops.py:16"
 
@@ -39,6 +40,7 @@ source = "module_troops.py:16"
 [[fields]]
 name = "scene"
 ty = "bits"
+default = 0
 none = 0
 source = "module_troops.py:17"
 
@@ -68,6 +70,7 @@ source = "module_troops.py:19"
 [[fields]]
 name = "inventory"
 ty = "list:ref:items"
+default = []
 source = "module_troops.py:20"
 
 [[fields]]
@@ -439,6 +442,7 @@ source = "module_troops.py:33"
 [[fields]]
 name = "upgrade_1"
 ty = "ref:troops"
+default = 0
 optional = true
 none = 0
 source = "header_troops.py:267-273"
@@ -446,6 +450,7 @@ source = "header_troops.py:267-273"
 [[fields]]
 name = "upgrade_2"
 ty = "ref:troops"
+default = 0
 optional = true
 none = 0
 source = "header_troops.py:290-296"

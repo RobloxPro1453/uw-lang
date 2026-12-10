@@ -15,6 +15,7 @@ source = "module_meshes.py:5"
 [[fields]]
 name = "mesh_flags"
 ty = "flags:render_order_plus_1"
+default = 0
 source = "module_meshes.py:6"
 
 [[fields]]

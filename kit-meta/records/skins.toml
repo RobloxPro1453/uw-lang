@@ -15,6 +15,7 @@ source = "module_skins.py:5"
 [[fields]]
 name = "skin_flags"
 ty = "flags:skf_"
+default = 0
 source = "module_skins.py:6"
 
 [[fields]]

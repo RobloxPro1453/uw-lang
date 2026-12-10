@@ -55,6 +55,7 @@ source = "header_parties.py:36"
 [[fields]]
 name = "menu"
 ty = "ref:menus"
+default = 0
 none = 0
 source = "module_parties.py:14"
 
@@ -99,6 +100,7 @@ source = "header_parties.py:103"
 [[fields]]
 name = "ai_behavior"
 ty = "flags:ai_bhvr_"
+default = 0
 source = "module_parties.py:18"
 enums = [{ mask = 0xFF, prefix = "ai_bhvr_" }]
 zero = "ai_bhvr_hold"
@@ -108,6 +110,7 @@ zero = "ai_bhvr_hold"
 [[fields]]
 name = "ai_target"
 ty = "ref:parties"
+default = 0
 none = 0
 source = "module_parties.py:19"
 

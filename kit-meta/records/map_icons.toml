@@ -14,6 +14,7 @@ source = "module_map_icons.py:9"
 [[fields]]
 name = "map_icon_flags"
 ty = "flags:mcn_"
+default = 0
 source = "module_map_icons.py:11"
 
 [[fields]]

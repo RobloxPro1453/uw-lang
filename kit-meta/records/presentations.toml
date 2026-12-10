@@ -15,6 +15,7 @@ source = "module_presentations.py:12"
 [[fields]]
 name = "presentation_flags"
 ty = "flags:prsntf_"
+default = 0
 source = "module_presentations.py:13"
 
 # process_presentations.py:15 writes the mesh as an int and module_presentations.py imports the

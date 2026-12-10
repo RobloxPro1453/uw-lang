@@ -16,6 +16,7 @@ source = "module_scenes.py:9"
 [[fields]]
 name = "scene_flags"
 ty = "flags:sf_"
+default = 0
 source = "module_scenes.py:10"
 
 [[fields]]

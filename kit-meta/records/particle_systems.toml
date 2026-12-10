@@ -14,6 +14,7 @@ source = "module_particle_systems.py:15"
 [[fields]]
 name = "particle_system_flags"
 ty = "flags:psf_"
+default = 0
 source = "module_particle_systems.py:17"
 
 [[fields]]
