@@ -942,26 +942,22 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     }
 
     pub(super) fn arith_expr(&mut self, op: BinOp, left: &Expr, right: &Expr, span: Span) -> Result<Arg, Error> {
-        if matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr) {
-            return self.bit_op_expr(op, left, right, span);
+        match op {
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
+                self.bit_op_expr(op, left, right, span)
+            }
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::Or | BinOp::And
+            | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                let left = self.lang_value(left)?;
+                let left = self.kept_over(left, right, span)?;
+                let right = self.lang_value(right)?;
+                let name = match arith_name(op) {
+                    Some(name) => name,
+                    None => return Err(self.error(span, "this operator has no value")),
+                };
+                self.arith(left, name, right, span)
+            }
         }
-        let left = self.lang_value(left)?;
-        let left = self.kept_over(left, right, span)?;
-        let right = self.lang_value(right)?;
-        let name = match op {
-            BinOp::Add => "store_add",
-            BinOp::Sub => "store_sub",
-            BinOp::Mul => "store_mul",
-            BinOp::Div => "store_div",
-            // The remainder of two UW numbers is taken on their thousandths as they are: 7.5 % 2 is
-            // 7500 % 2000 = 1500, i.e. 1.5, and whole numbers stay whole. The sign follows the left side
-            // (truncating, like the engine's `store_mod` and Rust's `%`).
-            BinOp::Rem => "store_mod",
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => unreachable!(),
-            BinOp::Or | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt
-            | BinOp::Ge => return Err(self.error(span, "this operator has no value")),
-        };
-        self.arith(left, name, right, span)
     }
 
     /// Folds two numbers; otherwise writes the operation into a fresh local, keeping thousandths scale.

@@ -45,7 +45,9 @@ impl Ctx<'_> {
         };
         // a local of its own, so an aggregate inside a `for` over the same name (or another aggregate) never
         // writes the outer loop's variable
-        let Arg::Local(base) = self.temp() else { unreachable!("temp gives a local") };
+        let Arg::Local(base) = self.temp() else {
+            return Err(self.error(span, "temp gives a local"));
+        };
         let local = format!("{base}_{}", var.text);
         // no `break` inside an aggregate, so no loop counter is needed
         let (object_kind, _) = self.for_head(&local, iter, span, None)?;
@@ -70,36 +72,52 @@ impl Ctx<'_> {
         span: Span,
     ) -> Result<(), Error> {
         match kind {
-            // found one already / found one that fails already: the remaining turns do nothing
-            AggKind::Any => self.emit("eq", vec![acc.clone(), Arg::Int(0)], span)?,
-            AggKind::All => self.emit("neq", vec![acc.clone(), Arg::Int(0)], span)?,
-            _ => {}
-        }
-        if kind == AggKind::All {
-            // every object must pass `where`: the first that does not makes it false
-            if let Some(filter) = filter {
-                self.emit("try_begin", Vec::new(), span)?;
-                self.cond(filter)?;
-                self.emit("else_try", Vec::new(), span)?;
-                self.emit("assign", vec![acc.clone(), Arg::Int(0)], span)?;
-                self.emit("try_end", Vec::new(), span)?;
+            // found one already: the remaining turns do nothing
+            AggKind::Any => {
+                self.emit("eq", vec![acc.clone(), Arg::Int(0)], span)?;
+                if let Some(filter) = filter {
+                    // as in `for … where`: a turn whose object fails the condition stops here
+                    self.cond(filter)?;
+                }
+                self.emit("assign", vec![acc.clone(), Arg::Int(1000)], span)
             }
-            return Ok(());
-        }
-        if let Some(filter) = filter {
-            // as in `for … where`: a turn whose object fails the condition stops here
-            self.cond(filter)?;
-        }
-        match kind {
-            AggKind::Count => self.emit("val_add", vec![acc.clone(), Arg::Int(1000)], span),
-            AggKind::Any => self.emit("assign", vec![acc.clone(), Arg::Int(1000)], span),
+            AggKind::All => {
+                // found one that fails already: the remaining turns do nothing
+                self.emit("neq", vec![acc.clone(), Arg::Int(0)], span)?;
+                // every object must pass `where`: the first that does not makes it false
+                if let Some(filter) = filter {
+                    self.emit("try_begin", Vec::new(), span)?;
+                    self.cond(filter)?;
+                    self.emit("else_try", Vec::new(), span)?;
+                    self.emit("assign", vec![acc.clone(), Arg::Int(0)], span)?;
+                    self.emit("try_end", Vec::new(), span)?;
+                }
+                Ok(())
+            }
+            AggKind::Count => {
+                if let Some(filter) = filter {
+                    // as in `for … where`: a turn whose object fails the condition stops here
+                    self.cond(filter)?;
+                }
+                self.emit("val_add", vec![acc.clone(), Arg::Int(1000)], span)
+            }
             AggKind::Sum => {
+                if let Some(filter) = filter {
+                    // as in `for … where`: a turn whose object fails the condition stops here
+                    self.cond(filter)?;
+                }
                 let number = self.aggregate_number(kind, value, span)?;
                 self.emit("val_add", vec![acc.clone(), number], span)
             }
             AggKind::Min | AggKind::Max => {
+                if let Some(filter) = filter {
+                    // as in `for … where`: a turn whose object fails the condition stops here
+                    self.cond(filter)?;
+                }
                 let number = self.aggregate_number(kind, value, span)?;
-                let Some(seen) = seen else { unreachable!("min/max keep a `seen` flag") };
+                let Some(seen) = seen else {
+                    return Err(self.error(span, "min/max keep a `seen` flag"));
+                };
                 let better = if kind == AggKind::Min { "lt" } else { "gt" };
                 self.emit("try_begin", Vec::new(), span)?;
                 // the first value, or one below (above) the best so far
@@ -109,7 +127,6 @@ impl Ctx<'_> {
                 self.emit("assign", vec![seen.clone(), Arg::Int(1)], span)?;
                 self.emit("try_end", Vec::new(), span)
             }
-            AggKind::All => unreachable!("handled above"),
         }
     }
 
