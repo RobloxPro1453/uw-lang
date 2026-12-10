@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-10 · Devrim dalgaları 6–7 (50 şerit) birleşti
+X5 bayt kapısı **32/32** tam eşit (item_kinds1 sondaki-boşluk düzeltmesi); register planı canlılık tabanlı (sahte E5 pool-full kalktı, minting 3. denemesinin yolu açık); tip/scale checker `uw build`'de (company'deki 1 gerçek E2 örnek düzeltmesiyle kapandı); tek hata kataloğu (E030x/W030x kanonik); HUD keep-alive artık 49 Native sunumunun hepsine erteliyor (eski HUD onlarla kavga ediyordu); `uw sim` 101→128 op; ilk 3 altın (oyunda kanıtlı) coverage hücresi. Sertleştirme turunda 15+ gerçek hata: slots 5 (sessiz yeniden yorumlama sınıfı), atlas yinelenen diyalog id'leri (11 kayıt gölgeleniyordu), syntax bileşik-derinlik stack taşması, experiment 7 delik (yarım yama/yol aşımı), uw_easy 2 sessiz veri kaybı, Photocraft sessiz sürüm düşürme. Doğrulama: uw_core lib 128 + golden (119 vaka) yeşil, uw_cli bin 202, uw_studio 77, src-tauri 43, frontend tsc temiz; tek bilinen kırmızı `kit_identity` (E13 göçü digest'i bayatlatmış, bless sahibi kararı bekliyor — bkz. CHECKUP). Sıradaki: B0.6 minting 3. deneme, D4k `after` parser dilimi, alex HUD göçü (stamina/stealth), editor çakışma paneli bağlantısı, amiral gemisi deneyi (sahibi tetikleyecek).
+
 ## 2026-12-11 · Gece maratonu tek koşuda bitti (GECE-ROADMAP)
 6 şerit + entegratör süpürmesi: hızlı test kapısı + golden paralelleştirme (`uw_core` 164→67 sn), B0.4 ilk aşama ty/check iskeleti, `uw build --json` + `uw sim` + `uw why`, Studio motion katmanı + Photocraft ayrı-pencere akışı (embed bozuk bulundu), VC kapısı kanıtlı bloke, CHECKUP uzlaştırması + S0/A6/D8 sayfaları, B3.3k testleri. Doğrulama: workspace 1392 passed / tek bilinen kırmızı `kit_identity`; Studio build yeşil. Bilanço + `k` listesi: `GECE-ROADMAP.md` > SABAH RAPORU.
 

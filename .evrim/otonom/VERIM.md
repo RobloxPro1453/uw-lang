@@ -1,43 +1,58 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-10 · kayıt: 14 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-10 · kayıt: 26 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| buyuk-paket | 2 | 2.86 | 27 | 77.2 |
-| tek-akis | 6 | 1.52 | 60 | 91.2 |
+| paralel-50 | 1 | 2.56 | 25 | 64.1 |
+| buyuk-paket | 4 | 1.99 | 54 | 107.3 |
+| tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| sonnet-belge | 1 | 0.36 | 83 | 29.5 |
-| paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
+| paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
+| sonnet-belge | 1 | 0.36 | 83 | 29.5 |
 | alt-ajan-denetim | 1 | 0.27 | 11 | 3.0 |
-| alt-ajan-serit | 4 | 0.25 | 135 | 33.7 |
+| alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
+| 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
+| coklu-ajan | 3 | 0.00 | 90 | 0.0 |
 
 ## Turlar
 
 | Tur | Son | Yöntem | kota5s | Puan | Verim | Not |
 |---|---|---|---|---|---|---|
-| 1 | 2026-12-06T16:26 | tek-akis | 11.0 | 2.7 | 0.25 (tahmini) | on game.<hook> 55 kanca + when atlama hatası; hook_probe |
-| 2 | 2026-12-06T16:26 | probe-dongusu | 7.0 | 13.0 | 1.86 (tahmini) | C kancası, ok atma, C engel, menü yolu yok, kendi ekran; A2.2 kapandı |
-| 3 | 2026-12-06T16:26 | alt-ajan-serit, probe-dongusu, kucuk-adim-coderabbit | 30.0 | 21.7 | 0.72 (tahmini) | override + kanca cevabı, 25 okuyucu (şerit), native_lock (şerit), krallık araştırması; oyun 3 hata + CodeRabbit 2 |
-| 4 | 2026-12-06T16:26 | alt-ajan-denetim | 11.0 | 3.0 | 0.27 (tahmini) | temizlik: 507→53 canlı belge, _yerel/, probes/, BILGI_DIZINI |
-| 5 | 2026-12-06T16:28 | tek-akis | 7.0 | 7.2 | 1.03 | verim döngüsü kuruldu (py/verim.py, KARARNAME), README/ROADMAP ilerleme yenilendi (v1 13,4→16,7) |
-| 6 | 2026-12-06T19:41 | paralel-worktree-4, sonnet-belge, ana-yalniz-birlestir | 83.0 | 29.5 | 0.36 | 2 dalga, 9 alt ajan; ana bağlam %23; CodeRabbit 1. dalga 2 major düzeldi |
-| 7 | 2026-12-07T13:52 | buyuk-paket, tek-akis | 13.0 | 42.4 | 3.26 | buyuk birlestirme: wait f(), Gemini G1-G3, C3.2k, merchant; alt ajansiz; kota pencere yenilenmesini gecti, yaklasik |
-| 8 | 2026-12-07T17:29 | buyuk-paket, tek-akis | 14.0 | 34.8 | 2.49 | kucuk kalanlar tek pakette; alt ajansiz; CodeRabbit 1 major 3 minor duzeldi |
-| 9 | 2026-12-07T19:00 | tek-akis | 8.0 | 0.1 | 0.01 (tahmini) | README yeniden tasarim + surum 0.2.0 yayini; pencere yenilenmesini gecti, yaklasik |
-| 8 | 2026-12-09T22:25 | tek-akis | 7.0 | 4.0 | 0.57 (tahmini) | txt decompile-recompile arastirmasi: tag56 decode probu + native export build probu (33/34 txt bayt-ayni) |
-| 9 | 2026-12-09T22:58 | alt-ajan-serit | 30.0 | 6.0 | 0.20 (tahmini) | uw decompile X1-X4: 10 alt ajan paralel, Native+LND canli test; kit_identity onceden kirmizi |
-| 10 | 2026-12-09T23:39 | alt-ajan-serit | 35.0 | 6.0 | 0.17 (tahmini) | UW Studio decompile browser: 10 alt ajan, LND screenshot+self-test dogrulandi; tek exe 8.6MB |
-| 11 | 2026-12-10T00:18 | alt-ajan-serit | 40.0 | 0.0 | 0.00 (tahmini) | Tauri Studio gecisi: 8 arastirma + 5 kod ajani, exe ekran goruntusu dogrulandi; decompile X5 ajani ayrica suruyor |
-| 12 | 2026-12-10T00:41 | 3 alt ajan paralel envanter + ana ajan tasarim | 0.0 | 0.4 | 0.00 (tahmini) | tum repo + Studio evi tasarimi; calisan koda dokunulmadi; docs_map kirmizi baska oturum dosyasi yuzunden |
+| 1 | 2026-12-06T16:26 | tek-akis | 11 | 2.7 | 0.25 (tahmini) | on game.<hook> 55 kanca + when atlama hatası; hook_probe |
+| 2 | 2026-12-06T16:26 | probe-dongusu | 7 | 13.0 | 1.86 (tahmini) | C kancası, ok atma, C engel, menü yolu yok, kendi ekran; A2.2 kapandı |
+| 3 | 2026-12-06T16:26 | alt-ajan-serit, probe-dongusu, kucuk-adim-coderabbit | 30 | 21.7 | 0.72 (tahmini) | override + kanca cevabı, 25 okuyucu (şerit), native_lock (şerit), krallık araştırması; oyun 3 hata + CodeRabbit 2 |
+| 4 | 2026-12-06T16:26 | alt-ajan-denetim | 11 | 3.0 | 0.27 (tahmini) | temizlik: 507→53 canlı belge, _yerel/, probes/, BILGI_DIZINI |
+| 5 | 2026-12-06T16:28 | tek-akis | 7 | 7.2 | 1.03 | verim döngüsü kuruldu (py/verim.py, KARARNAME), README/ROADMAP ilerleme yenilendi (v1 13,4→16,7) |
+| 6 | 2026-12-06T19:41 | paralel-worktree-4, sonnet-belge, ana-yalniz-birlestir | 83 | 29.5 | 0.36 | 2 dalga, 9 alt ajan; ana bağlam %23; CodeRabbit 1. dalga 2 major düzeldi |
+| 7 | 2026-12-07T13:52 | buyuk-paket, tek-akis | 13 | 42.4 | 3.26 | buyuk birlestirme: wait f(), Gemini G1-G3, C3.2k, merchant; alt ajansiz; kota pencere yenilenmesini gecti, yaklasik |
+| 8 | 2026-12-07T17:29 | buyuk-paket, tek-akis | 14 | 34.8 | 2.49 | kucuk kalanlar tek pakette; alt ajansiz; CodeRabbit 1 major 3 minor duzeldi |
+| 9 | 2026-12-07T19:00 | tek-akis | 8 | 0.1 | 0.01 (tahmini) | README yeniden tasarim + surum 0.2.0 yayini; pencere yenilenmesini gecti, yaklasik |
+| 8 | 2026-12-09T22:25 | tek-akis | 7 | 4.0 | 0.57 (tahmini) | txt decompile-recompile arastirmasi: tag56 decode probu + native export build probu (33/34 txt bayt-ayni) |
+| 9 | 2026-12-09T22:58 | alt-ajan-serit | 30 | 6.0 | 0.20 (tahmini) | uw decompile X1-X4: 10 alt ajan paralel, Native+LND canli test; kit_identity onceden kirmizi |
+| 10 | 2026-12-09T23:39 | alt-ajan-serit | 35 | 6.0 | 0.17 (tahmini) | UW Studio decompile browser: 10 alt ajan, LND screenshot+self-test dogrulandi; tek exe 8.6MB |
+| 11 | 2026-12-10T00:18 | alt-ajan-serit | 40 | 0.0 | 0.00 (tahmini) | Tauri Studio gecisi: 8 arastirma + 5 kod ajani, exe ekran goruntusu dogrulandi; decompile X5 ajani ayrica suruyor |
+| 12 | 2026-12-10T00:41 | 3 alt ajan paralel envanter + ana ajan tasarim | 0 | 0.4 | 0.00 (tahmini) | tum repo + Studio evi tasarimi; calisan koda dokunulmadi; docs_map kirmizi baska oturum dosyasi yuzunden |
+| 13 | 2026-12-10T01:39 | alt-ajan-serit | 45 | 0.0 | 0.00 (tahmini) | 12 lane temizlik+restructure: tum workspace yesil (kit_identity haric), studio exe ekran goruntusu dogrulandi |
+| 14 | 2026-12-10T02:54 | alt-ajan-serit | 50 | 0.0 | 0.00 (tahmini) | 9 serit studio kullanim dalgasi + decompile standardi: workspace yesil (kit_identity haric), exe 7 ekran goruntusuyle dogrulandi |
+| 15 | 2026-12-10T03:16 | alt-ajan-serit | 20 | 0.0 | 0.00 (tahmini) | Photocraft portable indirildi+gomme denendi: icinde gorunuyor ama winit konumu geri dayatiyor, roadmap'e birakildi (KNOWLEDGE notu) |
+| 16 | 2026-12-10T03:18 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 0 | 0.1 | 0.00 (tahmini) | GECE-ROADMAP.md yazildi; docs_map yesil; kalici anlayisli ekip direktifi DERSLERe yazildi |
+| 17 | 2026-12-10T03:21 | tek-akis | 0 | 0.0 | 0.00 (tahmini) | GECE-ROADMAP kotasiz 5 gun kampanyaya cevrildi retry7 photocraft duzeltildi |
+| 18 | 2026-12-10T03:22 | tek-akis | 0 | 0.0 | 0.00 (tahmini) | roadmap tek kosuya cevrildi 5 gun dagitimi kaldirildi |
+| 19 | 2026-12-10T04:07 | coklu-ajan | 30 | 0.0 | 0.00 (tahmini) | gece maratonu: 6 serit + supurme, 10 is commit, workspace 1392 passed (tek kit_identity), golden 84.8->7.5sn, B0.4 iskelet + build --json + sim + why |
+| 20 | 2026-12-10T10:40 | coklu-ajan | 30 | 0.0 | 0.00 (tahmini) | devrim dalga1+2: 31 serit, B0.5/B1.1/B1.2/B1.4/C5.2/C5.3/E4/D6modulu/D3kd/F9/ms? kapilar tries/report/llm/sim genisletme, studio koruma+yazma |
+| 21 | 2026-12-10T11:30 | coklu-ajan | 30 | 0.0 | 0.00 (tahmini) | devrim dalga3: 16 serit, B0.6M1/D6worms/ms{}33/F11/F12/E4flags/C8ornek/E13/graph/olaybekleme, studio veto+yazma donus |
+| 22 | 2026-12-10T14:38 | buyuk-paket | 15 | 21.0 | 1.40 (tahmini) | wave5 (14 lane): C2.3/C2.4k/D6/L6/L7 kapandi, ilerleme standardi |
+| 23 | 2026-12-10T14:38 | buyuk-paket | 12 | 9.0 | 0.75 (tahmini) | wave6 (12 lane): key waits, diplomacy overrides, farewell, fn-local lists, BRF crossfile+lazy |
+| 24 | 2026-12-10T14:38 | paralel-50 | 25 | 64.1 | 2.56 (tahmini) | wave7 (50 lane): X5 32/32, checker in build, error catalog, keep-alive, sim 128 ops, gold cells 3, hardening 15+ bugs |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **buyuk-paket** (2.86). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **paralel-50** (2.56). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Hiç denenmeyen: `meclis` (council (cv council / Code Orange) before coding). Bir sonraki 4 turdan birinde **yalnız birini** dene ve etiketle.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

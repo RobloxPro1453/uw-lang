@@ -138,10 +138,13 @@ function isCoreProject(folder) {
 
 // ---------------------------------------------------------------- yeni dil (çekirdek) sözlüğü
 
-/// Dilin anahtar kelimeleri (CORE-v0 §2) ve sık yazılan kalıplar: nokta yazılmadan önceki tamamlama.
+/// Dilin anahtar kelimeleri: `kit-meta/core/words.toml` içindeki `[[word]]` sözleşmesinin tamamı
+/// (çekirdek + legacy_short), artı bağlam kelimeleri `per` ve `list`: nokta yazılmadan önceki tamamlama.
 const CORE_KEYWORDS = [
-  'const', 'var', 'let', 'fn', 'on', 'while', 'otherwise', 'every', 'after', 'cancel', 'as', 'if', 'else',
-  'for', 'in', 'where', 'return', 'and', 'or', 'not', 'true', 'false', 'per', 'screen', 'list', 'of',
+  'import', 'const', 'let', 'var', 'fn', 'inline', 'class', 'of', 'in', 'on', 'when', 'while', 'otherwise',
+  'every', 'after', 'wait', 'until', 'start', 'event', 'emit', 'ms', 'as', 'cancel', 'if', 'else', 'for',
+  'where', 'return', 'break', 'continue', 'max', 'and', 'or', 'not', 'true', 'false', 'per', 'list', 'new',
+  'override', 'like', 'before', 'ui', 'screen', 'menu', 'option', 'extend', 'talk', 'reply', 'migrate', 'to',
 ];
 
 /// `uw words --core` çıktısı (satır başına bir JSON nesnesi): derleyicinin kendi sözlüğü, kitin Türkçe

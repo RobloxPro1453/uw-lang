@@ -160,7 +160,7 @@ is planned as the showcase.
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned (BRF viewer and `ms{}` escape hatch are first slices) |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-1,585 `#[test]` functions under `crates/`; the workspace gate is green except the pre-existing `kit_identity`
+1,704 `#[test]` functions under `crates/` (counted 2026-12-10, waves 6-7 integrated on base `c5f6ce3`); the workspace gate is green except the pre-existing `kit_identity`
 (owner bless pending). The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>
@@ -184,6 +184,8 @@ is planned as the showcase.
 | 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names and `uw rename module`; `import std.math`; first slice of `wait` / `start` flows |
 | 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; a lock on changed Native scripts; project documents reorganised, finished work archived |
 | 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example; release v0.2.0 |
+| 10 Dec | Revolution waves 6-7 (50-lane wave) | Decompile X5 gate now 32/32 rebuilt files byte-identical (item_kinds trailing-space fix); liveness-based register planning removes the false E5 pool-full errors; core type/scale checker wired into `uw build`; unified diagnostic catalog with canonical long codes (E030x/W030x); HUD keep-alive defers to all 49 Native presentations; `uw sim` models 128 ops (was 101); first 3 in-game-proved (gold) coverage cells (`menus.new`, `ti_on_agent_spawn`, `display_message`); key waits, Diplomacy overrides, farewell exam, fn-local lists, dotted `new <kind>.<id>`; hardening: slots lock (5 fixes), atlas duplicate dialog ids reachable, composed-depth stack guard, experiment loader (7 holes closed), BRF sibling material cache, Photocraft version compare (no silent downgrade); Studio gains save-conflict detection (store layer) and panel filters/exports |
+| 11 Dec | Revolution waves 0-5 | Weighted progress standard adopted (headline ~33% of v1, ~61% of the usable core, measured 2026-12-11); register allocation planned (M1), type checker and `uw_sim` in; core coverage measured 2026-12-10: 1,038 of 1,060 operations reachable, 689 of 701 core words lowered, 0 cells proved in game yet; UW Studio on Tauri (14 dock panels + Explorer, Monaco, flow graph, BRF viewer, Photocraft photo bench opening in its own window); `uw graph --project`, `uw report`/`llm`/`tries`/`why`, `ms{}` escape hatch |
 
 Every change is in the [changelog](CHANGELOG.md).
 

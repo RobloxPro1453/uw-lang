@@ -49,8 +49,39 @@ METHODS = {
 def load():
     if not os.path.exists(DATA):
         return []
+    rows = []
     with open(DATA, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+        for line in f:
+            if line.strip():
+                obj = json.loads(line)  # malformed JSON still raises: loud beats silent data loss
+                if isinstance(obj, dict):  # a stray null/list line is not a record
+                    rows.append(obj)
+    return rows
+
+
+def _n(v):
+    """Stored number -> non-negative float; missing/None/garbage/negative -> 0."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return x if x > 0 else 0.0
+
+
+def _methods(r):
+    """Method tags of a row; a bare string is one tag, not one tag per character."""
+    m = r.get("yontem")
+    if isinstance(m, str):
+        return [m] if m.strip() else ["(yok)"]
+    if isinstance(m, (list, tuple)):
+        ms = [str(x) for x in m if x is not None and str(x).strip()]
+        return ms or ["(yok)"]
+    return ["(yok)"]
+
+
+def _md(s):
+    """Cell text that cannot break a Markdown table row."""
+    return str(s).replace("\r", " ").replace("\n", " ").replace("|", r"\|")
 
 
 def git(*args):
@@ -61,25 +92,28 @@ def git(*args):
 
 
 def score(entry):
-    out = entry.get("cikti", {})
-    points = sum(WEIGHTS[k] * out.get(k, 0) for k in ("kapanan", "deney", "hata", "test"))
-    points += min(BELGE_CAP, WEIGHTS["belge"] * out.get("belge", 0))
+    out = entry.get("cikti")
+    out = out if isinstance(out, dict) else {}
+    points = sum(WEIGHTS[k] * _n(out.get(k)) for k in ("kapanan", "deney", "hata", "test"))
+    points += min(BELGE_CAP, WEIGHTS["belge"] * _n(out.get("belge")))
     return points
 
 
 def efficiency(entry):
-    spent = entry.get("kota5s") or 0
+    spent = _n(entry.get("kota5s"))
     return score(entry) / spent if spent > 0 else 0.0
 
 
 def cmd_kaydet(a):
     rows = [r for r in load() if not r.get("analiz")]  # analysis markers carry no round
     now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    since = rows[-1]["son"] if rows else None
+    since = rows[-1].get("son") if rows else None
     # the first record has no previous time: the whole history is not this round's
     commits = git("rev-list", "--count", "HEAD", f"--since={since}").strip() if since else "0"
     entry = {
-        "tur": (rows[-1]["tur"] + 1) if rows else 1,
+        # max, not last-by-position: backfilled rows sit at EOF with an older tur
+        # (real data already has tur 8,9 twice) — last+1 would mint a duplicate.
+        "tur": int(max((_n(r.get("tur")) for r in rows), default=0)) + 1,
         "bas": since,
         "son": now,
         "kota5s": a.kota5s,
@@ -105,13 +139,14 @@ def cmd_kaydet(a):
 
 def since_analysis(rows):
     last = max((i for i, r in enumerate(rows) if r.get("analiz")), default=-1)
-    return len(rows) - 1 - last
+    return sum(1 for r in rows[last + 1:] if not r.get("analiz"))
 
 
 def cmd_durum(_a):
     rows = load()
     n = since_analysis(rows)
-    print(f"tur: {len(rows)}, son analizden beri: {n}")
+    n_tur = sum(1 for r in rows if not r.get("analiz"))  # markers are not rounds
+    print(f"tur: {n_tur}, son analizden beri: {n}")
     if n >= ANALYSIS_EVERY:
         print("ANALIZ_ZAMANI: python py/verim.py analiz  (KARARNAME 'Verim döngüsü')")
 
@@ -123,7 +158,7 @@ def cmd_analiz(_a):
         return
     by = {}
     for r in rows:
-        for m in r["yontem"] or ["(yok)"]:
+        for m in _methods(r):
             by.setdefault(m, []).append(r)
     lines = [
         "# Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)",
@@ -137,21 +172,24 @@ def cmd_analiz(_a):
     ]
     stats = []
     for m, rs in by.items():
-        spent = sum(r.get("kota5s") or 0 for r in rs)
+        spent = sum(_n(r.get("kota5s")) for r in rs)
         pts = sum(score(r) for r in rs)
         stats.append((pts / spent if spent else 0.0, m, len(rs), spent, pts))
-    for eff, m, n, spent, pts in sorted(stats, reverse=True):
-        lines.append(f"| {m} | {n} | {eff:.2f} | {spent:g} | {pts:.1f} |")
+    # efficiency first; ties alphabetical (tuple reverse-sort picked Z->A by accident)
+    ordered = sorted(stats, key=lambda s: (-s[0], s[1]))
+    for eff, m, n, spent, pts in ordered:
+        lines.append(f"| {_md(m)} | {n} | {eff:.2f} | {spent:g} | {pts:.1f} |")
     lines += ["", "## Turlar", "", "| Tur | Son | Yöntem | kota5s | Puan | Verim | Not |", "|---|---|---|---|---|---|---|"]
     for r in rows:
         mark = " (tahmini)" if r.get("tahmini") else ""
+        tur = r.get("tur")
         lines.append(
-            f"| {r['tur']} | {r['son'][:16]} | {', '.join(r['yontem'])} | {r.get('kota5s')} | {score(r):.1f} | "
-            f"{efficiency(r):.2f}{mark} | {r.get('not', '')} |"
+            f"| {tur if tur is not None else '?'} | {str(r.get('son') or '')[:16]} | {_md(', '.join(_methods(r)))} | {_n(r.get('kota5s')):g} | {score(r):.1f} | "
+            f"{efficiency(r):.2f}{mark} | {_md(r.get('not') or '')} |"
         )
     tried = {m for m in by}
     untried = [f"`{m}` ({d})" for m, d in METHODS.items() if m not in tried]
-    best = sorted(stats, reverse=True)[0] if stats else None
+    best = ordered[0] if ordered else None
     lines += ["", "## Sonuç ve sıradaki deneme", ""]
     if best:
         lines.append(f"- En verimli: **{best[1]}** ({best[0]:.2f}). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.")
@@ -181,6 +219,12 @@ def main(argv=None):
     sub.add_parser("analiz")
     sub.add_parser("durum")
     a = p.parse_args(argv)
+    if a.cmd == "kaydet":
+        bad = [n for n, v in (("--kota5s", a.kota5s), ("--kapanan", a.kapanan), ("--deney", a.deney),
+                              ("--hata", a.hata), ("--test", a.test), ("--belge", a.belge),
+                              ("--sahibi-bekleme", a.sahibi_bekleme)) if v < 0]
+        if bad:  # a negative measurement silently poisoned puan/verim and the analysis
+            p.error("values must be >= 0: " + ", ".join(bad))
     {"kaydet": cmd_kaydet, "analiz": cmd_analiz, "durum": cmd_durum}[a.cmd](a)
 
 

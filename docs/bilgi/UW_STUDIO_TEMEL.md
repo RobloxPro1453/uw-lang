@@ -10,7 +10,7 @@
 | egui dışı alternatifler | Tauri v2 artık meşru aday (WebView2 Win11'de hazır); Slint/Iced editörsüz, gpui GPL tuzaklı, Lapce fork eziyeti |
 | VS Code tasarım dili | Dark Modern jetonları (hex) veri olarak alındı — kod kopyalanmadı. Aktiflik çubuğu 48px, durum çubuğu 22px/12px |
 | Kod editörü | Monaco = VS Code'un editörünün kendisi; egui tarafında eşdeğeri yok |
-| Photocraft | MIT/Apache ama **çatallı egui** üzerinde tam uygulama; panel olarak gömülmez. Yol: `image`+`image_dds` ile kendi banner tezgâhımız + gerekirse dış editör köprüsü |
+| Photocraft | MIT/Apache ama **çatallı egui** üzerinde tam uygulama; kod kopyalanamaz. Ölçülen güncel akış (2026-12-10): HWND gömme sahibinin makinesinde çalışmadı → Photocraft **kendi ayrı penceresinde** açılır (birincil yol); yerleşik fabric hızlı editörü ikinci cephedir, DDS hattı bizdedir |
 | Warband araçları | Rust BRF ayrıştırıcısı yok, OpenBRF GPL-2. Temiz yol: Swyter'ın **Unlicense** BRF şablonesinden kendi ayrıştırıcımız. Grid'ler `.txt`'e değil UW IR'ına bağlanır |
 | 3B | egui içinde three-d/glow yolu vardı; Tauri'de aynı iş Three.js'le ucuzlar — BRF paneli faz 2 |
 | Modülerlik | VS Code workbench kavramı: panel kaydı + komut kaydı + workspace klasörü + CLI köprüsü (NDJSON) |
@@ -32,7 +32,7 @@ studio/
     api.ts             Tauri komut sözleşmesi (Rust tarafı bunu uygular)
     index.css          tema jetonları (koyu/açık) — renkler buradan, panel kodu sabit hex yazmaz
     components/        TitleBar, ActivityBar, StatusBar, SideBar, CommandPalette
-    panels/            welcome, editor, flow, decompile, forge, photo, model3d, console, problems
+    panels/            15 klasör (2026-12-10 sayımı): welcome, editor, flow, decompile, forge, photo, model3d, console, problems, play, translate, atlas, team, assets (dock panelleri) + explorer (yan çubukta)
   src-tauri/           Rust arka uç (komutlar, uw alt süreçleri)
 crates/uw_studio/      saf lib: engine (rawops modeli+xref), storage (disk), data (flow projeksiyonu)
 ```
@@ -46,17 +46,22 @@ crates/uw_studio/      saf lib: engine (rawops modeli+xref), storage (disk), dat
 | Flow | menü akış grafi (xyflow), çift tık → Decompile'da blok açar | 3A |
 | Decompile | ağaç + UW metni + xref (kim kullanıyor) | X hattı |
 | Forge | kayıt ızgarası (salt-okur v1); düzenleme X3c skaler alanlarıyla | 3B |
-| Photo | banner tezgâhı: önizleme + dış editör köprüsü; DDS yazma `image_dds` ile | 3B |
+| Photo | Photocraft-first ana ekran: Photocraft ayrı pencerede açılır (HWND gömme sahibinde çalışmadı, 2026-12-10), dosya izlenir, önizleme kendiliğinden yenilenir; "Hızlı düzeltme" sekmesi yerleşik fabric editörüdür (PNG/DDS kayıt bizde) | 3B |
 | Model3d | BRF görüntüleyici (Rust ayrıştırıcı + Three.js) | 3B/Blender köprüsü |
+| Play | oyunu başlat + `rgl_log.txt` canlı izleme | 3B |
+| Translate | kayıt metinlerini tablodan bul, UW kaynağına yazarak çevir | 3B |
+| Atlas | `uw words` üzerinde aranabilir tarayıcı (işlem/sabit/anahtar kelime) | 3B |
+| Team | workspace git durumu + ekip not defteri (`.uw-studio/notlar.md`) | 3B |
+| Assets | mod klasöründeki BRF/DDS/görsel/sesleri gruplar, uygun panele/uygulamaya yollar | 3B |
 | Console / Problems | `uw` iş çıktısı + `uw check` sorunları (tıkla → editör satırı) | 3B + 4A Doctor tohumu |
 
 Yeni panel kuralı: 1 yeni dosya `studio/src/panels/` altına + `App.tsx` bileşen haritasına 1 kayıt. Panel, kabuğun başka panellerine doğrudan dokunmaz; haberleşme store üzerinden. Renk/boşluk sabitleri `index.css` jetonlarından gelir, panele özel hex basılmaz.
 
 ## Bilinen ertelenenler
 
-- PhotoCraft gömme yok (çatallı egui); gerekirse dış süreç olarak "dış editörde aç".
-- **Photocraft senkronu (sahibi, 2026-12-10):** Photo paneli Photocraft'ın özellik setinin fabric.js ile yeniden yazımıdır (kod kopyalanamaz — farklı yığın). Yukarı kaynak `github.com/storytold/photocraft` (MIT OR Apache-2.0) her güncellendiğinde kontrol edilir; yeni araç/filtre/düzeltme bizim panelimize eşdeğeriyle taşınır, kendi tasarım dilimiz ve DDS hattımız bozulmadan. Takip: her majör turda upstream release notlarına bak, farkı `panels/Photo.tsx`e işle.
-- **Photocraft gömme talebi (sahibi, 2026-12-10):** "Photocraft'ı al koy" — arayüzü değiştirmeden, eksiksiz özellik setiyle, uygulama içinde uygulama gibi, köprü + tasarım dili korunarak. Sahibinin ilk tepkisi: fabric yeniden yazımının arayüzü Photocraft'tan farklı (eksik araçlar). Kalıcı not: Photocraft paritesi = upstream özellik listesinin tamamı; gömme yolu (yan süreç/köprü) ayrıca değerlendirilir, fabric editör hızlı-düzenleme cephesi olarak kalır ama Photocraft'ın yerine geçmez.
+- **Photocraft ayrı-pencere akışı (2026-12-10, ölçüldü):** HWND gömme denendi, sahibinin makinesinde çalışmadı; embed geri alındı, birincil yol Photocraft'ı kendi penceresinde açmak (`api.launchExe` + dosya izleme, önizleme kendiliğinden yenilenir). Gömme komutları (`photocraft_embed/place/close`) backend'de durur ama panelden çağrılmaz. Photocraft bulunamazsa sistem editörü yedektir.
+- **Photocraft senkronu (sahibi, 2026-12-10):** Photo paneli varsayılan olarak Photocraft ana ekranını açar; yerleşik fabric.js editörü "Hızlı düzeltme" sekmesidir (kod kopyalanamaz — farklı yığın). Yukarı kaynak `github.com/storytold/photocraft` (MIT OR Apache-2.0) her güncellendiğinde kontrol edilir; yeni araç/filtre/düzeltme paneldeki parite listesine (`panels/photo/index.tsx` başlığı) eşdeğeriyle işlenir, kendi tasarım dilimiz ve DDS hattımız bozulmadan. Takip: her majör turda upstream release notlarına bak, farkı o listeye işle.
+- **Photocraft gömme talebi (sahibi, 2026-12-10) — sonucu:** "Photocraft'ı al koy" isteği ayrı-pencere akışıyla karşılandı: eksiksiz özellik seti Photocraft'ın kendisinde; fabric editör hızlı-düzenleme cephesi olarak kalır ama Photocraft'ın yerine geçmez. Kalıcı not: Photocraft paritesi = upstream özellik listesinin tamamı (panel başlığındaki kontrol listesi).
 - BRF okuma/yazma: temiz-oda, Unlicense şablondan (GPL kod kopyalanmaz); yazmada mesh bayrağı 30000 kuralı.
 - Forge düzenleme: kayıt gövdelerindeki skaler alanlar (X3c devamı) olmadan yazma yok.
 - LSP (`tower-lsp-server`): dış editörler için sonra; Studio içi kontrol `uw check --json` ile.

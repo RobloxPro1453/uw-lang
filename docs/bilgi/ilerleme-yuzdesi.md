@@ -260,6 +260,7 @@ kapsama-altın eksenine yazılabilecek kayıtlı hücre yoktur — kayıt disipl
 |---|---|---:|---|---:|---|---|
 | 2026-12-10 | `b652198` | **%28,9** | %25,1–%34,2 | %58,0 | W5-14 şeridi (taslak standart) | İlk ölçüm; eski model %22,8/%24,7 idi (köprü §4.3). |
 | 2026-12-11 | dalga-5 birleşimi | **%32,9** | %29–%38 | %61,3 | Entegratör (güncelleme) | Ham kutu 43/119 (%36,1); betik ham modeli v1 %24,5 test / %26,5 iddia, çekirdek %57,2/%60,8. Kısmi kredi artışları: B0 0,589→0,62, B 0,709→0,73, C 0,458→0,52, D 0,505→0,58, E 0,652→0,67, G 0,12→0,20, H 0,08→0,12, J 0,02→0,10, L 0,07→0,30 (kapananlar: C2.3, C2.4k, D6, L6, L7). |
+| 2026-12-10 | dalga-6+7 birleşimi (taban `c5f6ce3`, 50 şerit) | **%32,9** (yeniden teyit) | %29–%38 | %61,3 | Entegratör | Ham kutu değişmedi (43/119; betik v1 %24,5 test / %26,5 iddia, çekirdek %57,2/%60,8) — yeni kutu kapanmadı, kanıt derinleşti: X5 bayt kapısı 31/32→**32/32** (item_kinds1 1-bayt kaybı kapandı), altın hücre 0→**3** (menus.new, ti_on_agent_spawn, display_message), checker `uw build` yolunda, tek hata kataloğu (E030x), keep-alive 49 Native sunumuna erteliyor, sim 101→128 op, slots/atlas/syntax/experiment/uw_easy sertleştirmede 15+ gerçek hata. Başlık %32,9 kanıt-seviyesi yeniden denetimi (durak bazında seviye artışları) yapılmadan değiştirilmedi; denetim borcu açık. |
 
 ## 7. Kararname taslağı (entegratör yapıştıracak — TASLAK)
 

@@ -14,8 +14,8 @@
 
 | Ölçü (komuttan) | 2026-11-29 | v1 hedefi |
 |---|---|---|
-| Kapsam — **dört ayrı rakam** (adlandırılan / indirilen / altın kanıtlı / oyunda kanıtlı) | 1013 / 663 / 7 / 0 (1060 işlemden) | 1060 / 1060 / ≥ 900 / sınavlarla kapsanan her aile; yazılamayan her işlemin nedeni belgeli |
-| `uw view` Native okunurluğu (op birimiyle) | 9035/85308 (%10,6) | ≥ %95, gidiş-dönüş aynı |
+| Kapsam — **dört ayrı rakam** (adlandırılan / indirilen / altın kanıtlı / oyunda kanıtlı) | 1038 / 689 / 3 / 3 (1060 işlemden; ölçüm 2026-12-10 dalga-7 birleşimi, `uw coverage --json`, taban `c5f6ce3`: adlandırılan/erişilebilir 1038/1060 (%97,9), indirilen 689/701 çekirdek kelime; gümüş hücreler: işlem 14/1060, tablolar 10/135, `ti_*` kancaları 3/45, `game_*` kancaları 1/49; altın (oyunda kanıtlı) hücre 3 — `menus.new`, `hook.ti_on_agent_spawn`, `op.display_message` (`docs/coverage-gold.txt`). 2026-11-29 karşılığı: 1013 / 663 / 7 / 0) | 1060 / 1060 / ≥ 900 / sınavlarla kapsanan her aile; yazılamayan her işlemin nedeni belgeli |
+| `uw view` Native okunurluğu (op birimiyle) | 9035/85308 (%10,6) (2026-11-29 ölçümü; bu süpürmede yeniden ölçülmedi) | ≥ %95, gidiş-dönüş aynı |
 | Sınav listesi (oyunda geçen) | 1/11 | bütün duraklardaki sınavlar, hepsi oyunda |
 | 27 tablo UW'den: yeni / ezme / kapatma | kısmi | 27/27 (`new`, `override`, `override … when false`) |
 | Taban | `native` | `native` + `empty` (oyunda) |
@@ -38,9 +38,10 @@ dayanır. F–I okumayı, Native'i proje olarak, motorun kalanını ve boş taba
 
 ## Yapılanlar (baştan bugüne)
 
-*Ölçüm: 2026-12-05. Tarihler `git log`, `docs/PROGRESS.md` ve `docs/arsiv/progress-2026-11.md`'den; adım sayıları bu
-belgedeki kimlikli işaret kutularından küçük bir betikle sayıldı. Bu bölüm özettir; işaretlerin asıl yeri durakların
-kendisidir.*
+*Ölçüm: 2026-12-10 (taban `c5f6ce3`; komut: `pwsh assets/readme/make-progress.ps1`).
+Tarihler `git log`, `docs/PROGRESS.md` ve `docs/arsiv/progress-2026-11.md`'den; adım sayıları bu belgedeki kimlikli
+işaret kutularından (`make-progress.ps1`, arşiv kutuları dahil) sayıldı. Bu bölüm özettir; işaretlerin asıl yeri
+durakların kendisidir. Önceki ölçüm 2026-12-05 idi.*
 
 ### Yol haritasından önce (A–O durakları yokken)
 
@@ -61,14 +62,17 @@ kendisidir.*
 |---|---|---|---|
 | **S** Stres sınavı ve kolaylık | 2 / 4 | 11-29 → 12-02 | Büyük bir hikâye modunun 113 mekaniği tasarıma karşı sınandı (95 tam yazılır, dil boşluğu 0); 10 mekanik Native ile yan yana ölçüldü. Kalan: S3 sadeleştirme meclisi, S4 |
 | **A0** Native belleği | 11 / 11 | 11-30 → 12-02 | Mod artık Native'in kayıtlı verisinin üstüne yazmıyor (ilişkiler, ticaret fiyatları, metin yazmaçları). Ayrıca `v0.1.0` Windows sürümü: Rust kurmadan `uw build`. A0-1 oyun sınavının sonuç kaydı henüz yok |
-| **A** Oyunda çalışsın ya da nedeni bilinsin | 3 / 30 (+1 sürüyor) | 11-29 (oyun turları), 12-05 | Hata `dosya:satır:sütun` ve öneriyle çıkıyor; `uw build --debug` bir seçeneğin neden görünmediğini oyunda yazıyor; `uw log` oyundaki betik hatasını `.uw` satırına bağlıyor |
-| **B0** Derleyici iskeleti | 3 / 9 | 12-05 | Modcuya görünmeyen sağlamlık: çıktıyı koruyan altın testler, derleyicinin dev dosyası 16 parçaya bölündü |
-| **B** Değerler, fonksiyon, döngü | 6 / 22 (+4 kısmen) | 12-05 (metin değişkeni, listeler gibi temelleri 11-28 → 11-29) | `while`/`break`/`continue`, yeni işleçler, `count/any/all/sum/min/max`, birden çok değer döndürme, `inline fn`; kısmen: türlü/varsayılan/adlı argüman, `-> bool`, liste parametresi, `true`/`false` |
-| **C** Modüller, sistemler, kendi türün | 2 / 24 (+3 kısmen) | 12-05 (`import` temeli 11-29) | `when` koşulu sağlandıkça çalışan sistemler, `class` ile kendi türün; kısmen: `lib/` kütüphane klasörü, `every frame` |
-| **E, D, F–O** | işaret kutusu henüz yok (adımlar durakların altında) | — | Planlı: Native'i ezmek, zamanda akan kod (`wait`), Native'i okumak, motorun tamamı, boş dünya, varlıklar, std, araçlar, sağlamlık, pilot, v1 kapısı |
+| **A** Oyunda çalışsın ya da nedeni bilinsin | 9 / 30 | 11-29 (oyun turları), 12-05 → 12-10 | Hata `dosya:satır:sütun` ve öneriyle çıkıyor; `uw build --debug` bir seçeneğin neden görünmediğini oyunda yazıyor; `uw log` oyundaki betik hatasını `.uw` satırına bağlıyor |
+| **B0** Derleyici iskeleti | 5 / 9 | 12-05 → 12-10 | Modcuya görünmeyen sağlamlık: çıktıyı koruyan altın testler, tür sözlüğü ve denetimci iskeleti, `uw_sim`; derleyicinin dev dosyası parçalara bölündü |
+| **B** Değerler, fonksiyon, döngü | 14 / 22 | 11-28 → 12-10 (metin değişkeni, listeler gibi temelleri 11-28 → 11-29) | `while`/`break`/`continue`, yeni işleçler, `count/any/all/sum/min/max`, birden çok değer döndürme, `inline fn`, ölçek çıkarımı; kalan grup parçaları durak satırında açık |
+| **C** Modüller, sistemler, kendi türün | 12 / 24 | 11-29 → 12-10 (`import` temeli 11-29) | `when` koşulu sağlandıkça çalışan sistemler, `class` ile kendi türün, kayıt literal'leri; kalan grup parçaları durak satırında açık |
+| **E** Native'i ezmek | 18 / 27 | 12-06 → 12-10 | 27 tablonun tamamı `override` ile ezilebilir; betikler ve motor kancaları oyunda kanıtlı, gerisi oyun denemesi bekliyor |
+| **D** Zamanla akan kod | 11 / 19 | 12-06 → 12-10 | `wait`/`start`, olaylar, `flows.lock`; kalan: takma ad sonrası karışım ve tuş beklemeleri |
+| **L** Araçlar | 3 / 10 | 12-10 | `uw report`/`llm`/`graph --project`/`why`/`tries` içeride; LSP'ye dokunulmadı |
+| **F–O** (L hariç) | işaret kutusu henüz yok (adımlar durakların altında) | — | Planlı: Native'i okumak, motorun tamamı, boş dünya, varlıklar, std, sağlamlık, pilot, v1 kapısı |
 
-**Toplam (işaret kutusu olan duraklar S–C):** 27 / 100 adım. Kutu "bitti"yi gösterir; oyunda deneme bekleyenler
-`docs/CHECKUP.md`'dedir. İş büyüklüğüne göre yüzde (README grafiği): v1'in %8'i, kullanılabilir çekirdeğin %19'u.
+**Toplam (S–C kutuları):** 53 / 100 grup (eski ölçüm 2026-12-05: 27 / 100). E/D/L ayrıca: 18/27, 11/19, 3/10. Kutu "bitti"yi gösterir; oyunda deneme bekleyenler
+`docs/CHECKUP.md`'dedir. Ağırlıklı yüzde (2026-12-10, `make-progress.ps1` ham modeli): v1'in %24,5'i testli (%26,5 iddia), kullanılabilir çekirdeğin %57,2'si testli (%60,8 iddia); kanıt merdivenli standart başlığı (2026-12-11 dalga-5 kaydı, `docs/bilgi/ilerleme-yuzdesi.md`): v1 %32,9, çekirdek %61,3.
 
 ## Nasıl okunur (biçim)
 

@@ -1,27 +1,25 @@
-# Devir (2026-12-11 devrim dalgaları sonrası)
+# Devir (2026-12-10 devrim dalgaları 6–7 sonrası)
 
-Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (başlık **%32,9**, çekirdek %61,3; ham kutu 43/119).
+Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (başlık **%32,9** yeniden teyit, çekirdek %61,3; ham kutu 43/119 — dalga 6–7 kutu kapatmadı, kanıt derinleştirdi; kanıt-seviyesi yeniden denetimi borcu açık).
 
 ## Nerede ne var
-- Depo: `gemini/buyuk-tur` ≡ `origin/main`. Son güvenli nokta dalga-5 birleşim commit'i (bu yazının commit'i). Yerel `master` geri (claude-tur worktree'sinde) — sabah ff ilerletme sahibi işi.
-- **Devrim dalgaları 1–5 (2026-12-11, 75 şerit):** B0.4 iskelet + B0.5 hata modeli (E1–E8/W1–W3) + B0.6 M0/M1 (UIR kaydedici + regalloc planı; M2 minting önkoşulları K1–K4 içeride, minting'in kendisi sonraki dalga) · B1.1 tür verisi (scales/types üretildi) · B1.2 ölçek çıkarımı checker'da (derleme hattına bağlı değil) · B1.4 slots.lock biçim 2 (v1 bayt-aynı) · C2.3 Named görev hedefi · C2.4k eski `while` göçü + hata + AST kaldırma · C4.1 [base] zeminli alanlar + C4.2 verisi · C5.2 şema default'ları (22 alan) · C5.3 kayıt literali + C5.4 iç içe alt kayıt · D5k-c import sırası · D5k-b `on … max N` · D5k-a olay bekleme (kullanıcı + mission + game + scene_prop; key.* açık) · D6 flows.lock uçtan uca (fid kilitten, gen/fingerprint) · E4 `new … before/after` · E6 kanal inişi · E13 menu_demo göçü · F9/F11/F12 düzeltmeleri · G çekirdeği `ms{}` · L5/L6/L7 araçlar (`why`, `tries`, `report`, `llm`, `graph --project`) · C8 Diplomacy dilimi (deny + alliance) · O0.1 kapsama (28 hücre, game ızgarası). Studio: motion, veri-kaybı korumaları, dirty register + kapatma vetosu, Çeviri/Forge yazma geri, BRF görüntüleyici (parser gerçek 386 dosyada doğrulandı; bayrak kuralı düzeltildi).
-- **Doğrulama:** workspace kapıları dalga birleşimlerinde yeşil (tek kırmızı bilinen `kit_identity` — sahibi bless bekler). Golden sayısı 111+ vaka.
-- Decompile X5/X3c (2026-12-10): Native 31/34 EQUAL; rapor `docs/bilgi/decompile-x5-rapor.md`.
+- Depo: dalga-6+7 birleşimi bu yazının commit'iyle `origin/main`'e pushlandı (taban `c5f6ce3`). Yerel `master` geri (`.claude/worktrees/claude-tur` işgal ediyor) — sabah ff ilerletme sahibi işi.
+- **Dalga 6:** BRF panel lazy-three + dosya-ötesi malzeme çözümü; farewell sınavı (`examples/farewell`); fn-yerel liste (`let l: list[N]`); C5.4 kayıt-içi handler indirmesi; `uw_patch` ilk dilim (Patch tipleri); scale altın kasaları; alex cinema göçü; Diplomacy override betikleri (status/start-war/standing/translate çifti + golden `c8_diplomacy_overrides`); key.* dispatcher beklemeleri (W6-2, dalga-6 sonunda kapandı); B0.6 minting 2. denemesi STOP (kök nedenler W7-1 ile çözüldü).
+- **Dalga 7 (50 şerit):** X5 bayt kapısı **32/32** (item_kinds1 sondaki-boşluk; `uw_decomp/src/txt/records_b.rs` `spaced_tokens`); regalloc canlılık tabanlı `need` (sahte E5'ler kalktı); checker `uw build` yolunda (`crates/uw_cli/src/build.rs` `run_core_checker`; company E2'si örnek düzeltmesiyle kapandı); tek hata kataloğu (`uw_diag::CATALOG`, kanonik E030x/W030x; kısa E1–E8 anlamları donuk); HUD keep-alive 49 Native sunumuna erteliyor + `std/ui.uw` `keep_alive`; dotted `new <kind>.<id>`; checker kayıt-handler gövdelerini yürüyor; `uw_patch` 2. dilim (Op/Value kanonik `uw_patch`'ta); `uw sim` 101→128 op; `uw why` +7 KNOWLEDGE tuzağı; `uw graph` script düğümleri (zincir artık kesik değil); `uw experiment` sertleştirme (7 delik); atlas yinelenen diyalog id'leri erişilebilir; uw_easy 2 sessiz veri-kaybı düzeltmesi; syntax bileşik-derinlik sınırı; slots 5 düzeltme; ilk 3 altın coverage hücresi; Studio: BRF önbelleği, dosya-çakışması store katmanı, panel filtre/ihracatları, Photocraft sürüm karşılaştırması (sessiz düşürme düzeltildi, entegratör bağladı).
+- **Doğrulama (birleşim kapısı):** uw_core lib 128 + golden 119 vaka yeşil; uw_cli bin 202; determinism/build_json/coverage yeşil; uw_studio 77; src-tauri 43; frontend `tsc` temiz. Tek bilinen kırmızı `kit_identity` (E13 göçü digest bayatlatmış — setup: sakin ağaçta `UW_BLESS=1 cargo test -p uw_cli --test kit_identity`, diff okunarak, sahip kararı).
 
-## Önce sahibinin cevabı / sabah işleri
-- CHECKUP: S0, A6 (20), D8 W1–W5, **B3.6 B-fnv probu** (`examples/probes/fn_value`, Q tuşu sokakta), Photocraft 2dk kontrolü, BRF'de bir `.brf` açıp görsel deneme (UV yönü kararı görsele bakıyor).
-- `kit_identity` mühürleme (sahibi `UW_BLESS=1` + diff; menu_demo çekirdeğe geçtiği için özeti de değişecek).
-- Yerel `master` ff ilerletme (claude-tur kapanınca).
-- Flagship (tüccarlık modu): dil "yeterli" bulunca 10 şeritli yazım deneyi sahibiyle — compiler tarafı ana hatlarıyla hazır, kalanlar aşağıda.
+## Önce sahibinin cevabı / oyun işleri (CHECKUP.md)
+- Veda sahnesi oyun maddeleri + BRF görsel/doku-yönü screenshot maddesi CHECKUP'ta eklendi (W7-49).
+- Bekleyenler: S0, A6 (20), D8 W1–W5, B3.6 B-fnv probu, Photocraft ayrı-pencere dosya turu, menu_demo görünüm eşitliği, keep-alive +49 guard'ın oyun içi maliyeti (K2, W7-6).
+- Flagship (tüccarlık modu): sahibi "yeterli düzeye gelince" 10 şeritli yazım deneyini tetikleyecek — compiler ana hatlarıyla hazır; entegratör her güvenli noktada sahibine haber verir.
 
 ## Açık maddeler (büyük başlıklar)
-- B0.6 M2 minting (K1–K4 içeride, iki-pass kablolama deseni hazır) · B1.2'nin derleme hattına bağlanması (check hâlâ hattın dışında) · B1.5 O1 deneyi · B2.1k/B2.3k/B2.4k kalanları (fn-yerel liste, kind metin listesi) · B3.6 B-fnv sonucu → fn değeri tasarımı.
-- C4.1 init'in kayıt-oluşunca yarısı · C4.2 tüketimi (expr `AspectSource` okuması) · C5.2 kalan 181 alanın default'u (kit ifadesi gerekir) · C5.4 handler indirmesi + `new mission_template.x` noktası biçimi · C6.3 UI parser kaldırma (C6.1 oyun deneyi bekler).
-- D3k-a/b/c snapshot+kopya+görev-bağı · D4k after-şeker → D1k (company göçüyle) · D5k key.* · D7 `flow_*.rs` + özellik testi.
-- E14/G emeklilik (uw_patch çıkarımı → LegacyFolder → silme; migrate_locks kapısı yeşil) · G yazıcıları çekirdek biçime · H kalan op/kanca kanıtları (kapsama altın 0) · I/J/K/M/N/O/P/R durakları.
-- Yapısal: T6/T7/T8/T11/T13 (`yeniduzen-tasari/09-tasima-plani.md`); `.gitignore` wishlist (sahibi).
+- B0.6 M2 minting 3. deneme (canlılık düzeltmesi + W6-1'in geri alınan patch'i `%TEMP%\w61-mint-reverted.patch` üzerinden; recorder'a mint canlılığı eklemek K1 spec'i W7-1 raporunda) · B1.2 kilit bağlama (`lock_declared_scales` hâlâ çağrılmıyor) · checker'ın `uw check`'e bağlanması.
+- C6.3: alex stamina/stealth/headcount göçü (keep-alive hazır; çapraz-feature screen adı sorusu W7-6 K1'de — compiler `finish()` kancası seçenek) · D4k `after` şeker parser dilimi (spec W7-9 raporunda; company göç haritası `examples/company/README.md`'de) · D3k kalanları.
+- E14 devamı: `patch_record_entry` çıkarımı (tangle + callback spec'i W6-8 raporunda) · G yazıcıları çekirdek biçime (yapısal lehçe G3/G4 göçü) · editor çakışma paneli bağlantısı (spec W7-19 raporunda) · `uw_core` parse/lowering'de bileşik-derinlik riski (W7-44 K1'e benzer şerit).
+- Yapısal: T6/T7/T8/T11/T13 (`yeniduzen-tasari/09-tasima-plani.md`, klasör hâlâ taşınmayı bekliyor); `.gitignore` wishlist (sahibi); CI `ci.yml` ekleme (taslak W7-46 raporunda); kanıt-seviyesi yeniden denetimi (ilerleme başlığı borcu).
 
 ## Kurallar (kısa)
 - Commit mesajları İngilizce. Push ajanın işi, test yeşilken (tek kırmızı `kit_identity` bilinen istisna).
 - İlerleme yüzdesi yalnız `docs/bilgi/ilerleme-yuzdesi.md` standardıyla; tarihsiz yüzde bayattır.
-- Dokunma: `docs/VISION.md`, `.evrim/config.json`, `Module_system 1.171/`, `crates/uw_lsp/`, `editors/`. (Bu dalgada sahip alex/company düzenlemelerini açıkça onayladı.)
+- Dokunma: `docs/VISION.md`, `.evrim/config.json`, `Module_system 1.171/`, `crates/uw_lsp/`.

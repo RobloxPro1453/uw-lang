@@ -179,6 +179,23 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 
 - **Sonuç:**
 
+### Veda sahnesi — baba ile köyde (2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** Köy sahnesinde baba ile veda sahnesi eklendi. Babanın sahneye gelişi, kameranın ona bakışı, akışın yarım kalması ve kaydedip yükleme sonrası hâli oyunda doğrulanacak.
+
+1. **`game.visitor(…, dna="")` boş dna:** (a) Baba, boş dna ile sahnede doğru yüzle doğuyor mu? (b) Oyun çökmeden (no-crash) açılıyor mu? Sonuç:
+2. **`VISIT_ENTRY = 11` varsayımı:** (a) `VISIT_ENTRY = 11` doğru mu? (b) `village_center`'da `mtef_visitor_source` giriş numarası 11 mi? Sonuç:
+3. **Baba doğuyor, bulunuyor ve kamera:** (a) Baba gerçekten doğuyor mu? (b) `_find` onu bulup akışı başlatıyor mu? (c) Kamera baba önüne mi bakıyor? Sonuç:
+4. **Yarım bırakma:** (a) Sahne ortasında Tab ile çıkınca akış iptal oluyor mu? (b) Sonraki girişte veda baştan oynuyor mu? (c) Baba ölürse akış iptal oluyor mu? Sonuç:
+5. **Kaydet/yükle sonrası:** (a) Yay envanterde duruyor mu? (b) `said_goodbye` kalıcı mı? (c) Sahne tekrarlanmıyor mu? Sonuç:
+
+### BRF görsel kontrolü — mesh/doku ekranda doğru mu (2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** BRF ile gelen mesh/dokunun oyunda görünmesi ve dokunun dikey yönü doğrulanacak.
+
+1. **Mesh ve doku görünmesi:** (a) Mesh ekranda görünüyor mu? (b) Doku mesh'e kaplanmış görünüyor mu? Sonuç:
+2. **Dikey doku yönü:** Dikey doku yönü doğru mu (`1−v` flip)? Ekran görüntüsüyle (screenshot) doğrula: doku ters/yukarı-aşağı dönmüş görünüyor mu? Sonuç:
+
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce
 sınıflanır (KARARNAMELER): [mikro] sınav kodu, [makro] dil/derleyici.</sub>

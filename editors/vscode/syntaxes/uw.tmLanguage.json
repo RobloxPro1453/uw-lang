@@ -118,7 +118,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(override)\\s+(script|menu|dialog)\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+          "match": "\\b(override)\\s+(script|menu|dialog|trigger|simple_trigger)\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
           "captures": {
             "1": {
               "name": "keyword.control.override.uw"
@@ -132,7 +132,7 @@
           }
         },
         {
-          "match": "\\b(override)\\s+(script|menu|dialog)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(override)\\s+(script|menu|dialog|trigger|simple_trigger)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.control.override.uw"
@@ -228,7 +228,7 @@
           "match": "(?<![\\w.])native(?=\\s*\\()"
         },
         {
-          "match": "(->)\\s*(number|text)\\b",
+          "match": "(->)\\s*(number|text|bool)\\b",
           "captures": {
             "1": {
               "name": "keyword.operator.arrow.uw"
@@ -244,7 +244,7 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "\\b(?:mod|override|in|new|troop|like|on|fn|save|every|if|else|for|require|attempt|option|when|after|before|text|change|remove|do|const|var|let|while|otherwise|where|return|cancel|as|screen|import|of|class|inline|max|event|emit|wait|start|until)\\b"
+          "match": "\\b(?:mod|override|in|new|troop|like|on|fn|save|every|if|else|for|require|attempt|option|when|after|before|change|remove|do|const|var|let|while|otherwise|where|return|cancel|as|screen|import|of|class|inline|max|event|emit|wait|start|until|break|continue|ms|extend|talk|reply|migrate|to|menu)\\b"
         }
       ]
     },
@@ -252,7 +252,7 @@
       "patterns": [
         {
           "name": "keyword.other.unit.uw",
-          "match": "\\b(?:per|seconds?|minutes?|hours?|days?|weeks?)\\b"
+          "match": "\\b(?:per|frames?|seconds?|minutes?|hours?|days?|weeks?)\\b"
         }
       ]
     },
