@@ -1,0 +1,70 @@
+// features/farewell.uw — the scene, top to bottom (SINAVLAR §5): in the father's village
+// "Visit your father" puts him in the village scene as a visitor; the camera swings in
+// front of him, the talk box speaks, "Come with me." draws the second line, and the
+// player receives the hunting bow. `said_goodbye` is set only at the end, so leaving
+// mid-scene (Tab) or the father's death cancels the flow and the scene can replay;
+// once said, the menu option and the scene stay gone, also after a save/load.
+
+import vn
+
+const VISIT_ENTRY = 11
+
+new troop alex_father like farmer {
+    name "Aldric"
+    troop_flags = [troop.flag.hero]
+}
+
+var said_goodbye = false
+var scene_flow: flow
+
+extend menu.village {
+    option visit_father "Visit your father" when not said_goodbye and global.current_town == party.village_1 {
+        scene.village_1.modify_visitors()
+        game.visitor(VISIT_ENTRY, troop.alex_father, "")
+        mission.jump = mission_template.village_center
+        scene.village_1.jump(0)
+        screen.mission()
+    }
+}
+
+fn _find(t: troop) -> agent {
+    for a in agent where a.troop_id == t {
+        return a
+    }
+    return none
+}
+
+fn _aim(father: agent) {
+    let p = father.position
+    pos.move_y(p, -600)
+    pos.move_z(p, 250)
+    mission.cam_set_mode(1, 0, 0)
+    mission.cam_animate_to_position(p, 3000, 0)
+}
+
+fn farewell(father: agent) {
+    _aim(father)
+    wait 3 seconds
+    vn.say(troop.alex_father, "So the King's men want you. Take my bow.", "I'll come back.", "Come with me.")
+    wait until not vn.open
+    if vn.answer == 2 {
+        vn.say(troop.alex_father, "My place is here, son.", "Goodbye.", "")
+        wait until not vn.open
+    }
+    player.add_item(item.hunting_bow)
+    display.message("You received your father's hunting bow.")
+    said_goodbye = true
+    wait 2 seconds
+    mission.cam_set_mode(0, 1500, 0)
+}
+
+on mission.after_mission_start when not said_goodbye and game.current_scene == scene.village_1 {
+    let f = _find(troop.alex_father)
+    if f != none {
+        scene_flow = start farewell(f)
+    }
+}
+
+on mission.agent_killed_or_wounded(dead: agent) when dead.troop_id == troop.alex_father and scene_flow != none {
+    scene_flow.cancel()
+}

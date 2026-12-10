@@ -42,6 +42,26 @@ mod is a compiler word for "economy", "contract" or "battle cry". Measured on th
 The 2,988 lines of UW code (comments and blank lines not counted) become **14,146 lines of Module System** that the
 compiler generated: registers, slot numbers, fixed-point scaling, `try_begin` blocks, trigger dispatchers.
 
+## Timed delays (D4k pending)
+
+Every delayed effect below currently uses today's spelling,
+`after <duration> as NAME { … }` with `cancel NAME` (11 named delays,
+18 cancels): camp `drill`, world `wld_contract_due`, battle `bat_cry_echo`,
+training `trn_timeout` / `trn_shot_timeout`, economy `mutiny`, contracts
+`hunt_deadline` / `escort_deadline` / `garrison_deadline`, story
+`sty_captain_letter`, hud `hud_note_off`.
+
+The frozen design (DIL_V1 §11, ROADMAP D4k) replaces this with a flow
+handle: a file-scope `var NAME: flow`, then `NAME = after <duration> { … }`
+to (re)arm and `NAME.cancel()` to call it off. That spelling does not parse
+yet — there is no `after` expression in the grammar — so this mod keeps the
+legacy form until the compiler slice lands. The migration is mechanical
+when it does: no `after` body here reads a surrounding `let` (the legacy
+detached block forbids it), every duration is a literal or a constant
+holding one, and each name is armed in one function and cancelled from
+others (menus, listeners, finishers). A golden slice of the current
+lowering is pinned in `crates/uw_core/tests/golden/company_after/`.
+
 ## Build and play
 
 ```

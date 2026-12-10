@@ -1,0 +1,5 @@
+// main.uw — the farewell exam (SINAVLAR §5, ROADMAP D9): visit your father in his village,
+// a camera move, a talk box with two choices, and his hunting bow as the parting gift.
+// The work lives in the features: `vn` is the talk box, `farewell` is the scene itself
+// (a new troop, the village menu option, the camera flow). Everything starts once the
+// player picks "Visit your father" in the village menu of party.village_1.

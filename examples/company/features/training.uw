@@ -363,7 +363,7 @@ fn reset_records() {
 // The training ground in the field: the company hub (K) starts the course, the company hub (K) opens the ledger.
 // `on key.pressed` is the kit's `key_clicked` edge test (race.uw, notes.uw).
 fn open_board() {
-    if game.is_presentation_active(trn_board) == 0 {
+    if not game.is_presentation_active(trn_board) {
         trn_board.start()
     }
 }

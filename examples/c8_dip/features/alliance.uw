@@ -4,8 +4,10 @@
 // the pop copies the offering faction into deny_terms.denied_faction before
 // the jump, and the menu mirrors it into its own offering on enter (a text
 // hole cannot name another feature variable).
-// Golden twin: crates/uw_core/tests/golden/c8_alliance/input.uw (the two
-// feature files, deny_terms then this one, under //== feature markers).
+// Golden twins: crates/uw_core/tests/golden/c8_alliance/input.uw (the
+// earlier slice: deny_terms then this file) and
+// crates/uw_core/tests/golden/c8_diplomacy_overrides/input.uw (deny_terms,
+// this file, then features/diplomacy.uw, under //== feature markers).
 //
 // Diplomacy source (11-diplado, read-only corpus, not taken as kit words):
 //   module_game_menus.py:19157-19181    dplmc_question_alliance_offer (menu)
@@ -19,23 +21,30 @@
 // slot_faction_truce_days_with_factions_begin / _war_damage_..._begin).
 //
 // Deviations from the MS script, each forced by this slice's reach:
-// - The opening translate step (calling script_dplmc_translate_..._2, which
-//   itself calls script_dplmc_get_troop_standing_in_faction) is omitted:
-//   both are Diplomacy-only scripts, absent from the kit atlas, so there is
-//   no kit word to call. Callers pass real kingdom ids (the accept option
-//   passes fac_player_supporters_faction, as MS does).
-// - The initializing branch does not enqueue mnu_dplmc_notification_alliance_
-//   declared (module_game_menus.py:19051-19068): its tableau material is
-//   named tableau_2_factions_mesh, and a UW name may not start with a digit,
-//   so the material cannot be written; the menu is a k-item.
+// - The opening translate step and the standing function behind it now live
+//   in features/diplomacy.uw as plain UW functions (both are Diplomacy-only
+//   scripts, absent from the kit atlas, so there is no script.* word for
+//   them); the pair returns a UW tuple instead of MS reg0/reg1, and the MS
+//   save/restore of reg1 around the call (59299-59303) has no UW counterpart
+//   because no UW call here reads reg1 afterwards.
+// - The initializing branch enqueues alliance_declared (below) as MS does
+//   (59337), but without its tableau mesh (mesh none, the MS menu's own
+//   mesh field). The material is named tableau_2_factions_mesh and a UW
+//   name may not start with a digit (`tableau_material.2_factions_mesh` is
+//   a parse error: "expected ')' ... found '_factions_mesh'"); the quoted
+//   kit id form parses but lowers to store_div "@tableau_2_factions_mesh",
+//   1000 in the golden ops - a scaled string, not a material id - so it is
+//   not an honest spelling either. The (f1-begin)*128+(f2-begin) index and
+//   pos0 from module_game_menus.py:19060-19068 are therefore not written;
+//   drawing the two banners is a k-item (digit-leading material names).
 // - The log line uses plain faction names where MS writes linked names
 //   (str_store_faction_name_link); UW text holes have no name-link form
 //   (a {f.name_link} hole is an unknown-name error).
 // - The war-damage reads are dropped: MS reads each slot into a var only to
 //   test it (< 100) inside an empty try block, then writes 0 either way.
-// - Share-wars calls script.diplomacy_* by their kit names (they are in the
-//   kit's script table); the Diplomacy mod overrides both scripts, so the
-//   kit bodies may differ from the mod's - porting them is a k-item.
+// - Share-wars calls script.diplomacy_* by their kit names; when
+//   features/diplomacy.uw is built with this file, those names are the
+//   mod's override bodies (features/diplomacy.uw), otherwise the kit's.
 // - The share-wars loops walk every faction (for f in faction, the whole
 //   table) where MS walks kingdoms_begin..kingdoms_end; the sfs.active
 //   guard is kept, the range guard is not (UW kind iteration has no
@@ -53,6 +62,8 @@ const TRUCE_SLOT_BEGIN = 120          // slot_faction_truce_days_with_factions_b
 const WAR_DAMAGE_SLOT_BEGIN = 140     // slot_faction_war_damage_inflicted_on_factions_begin
 
 var offering: faction   // this feature mirror of deny_terms.denied_faction, copied on enter
+var declared_first: faction   // alliance_declared mirrors of the pop's var1/var2
+var declared_second: faction
 
 menu alliance_offer {
   // MS text (^^ = blank line), flags 0, mesh tableau_faction_note_mesh_banner
@@ -72,9 +83,29 @@ menu alliance_offer {
   }
 }
 
-// script_dplmc_start_alliance_between_kingdoms(a, b, initializing), minus the
-// translate step and the declared-notification enqueue (see header).
+menu alliance_declared {
+  // MS dplmc_notification_alliance_declared (module_game_menus.py:19051-19075):
+  // flags 0, mesh none, text Alliance Agreement^^...^{s57} with s57 cleared
+  // (the empty trailing hole is not written). The tableau mesh call of
+  // 19060-19068 is omitted (see header: no honest UW spelling today).
+  text = "Alliance Agreement\n\n{declared_first.name} and {declared_second.name} have formed an alliance!"
+  on enter {
+    declared_first = deny_terms.denied_faction
+    declared_second = deny_terms.denied_second
+  }
+  option continue "Continue..." {
+    screen.return()
+  }
+}
+
+// script_dplmc_start_alliance_between_kingdoms(a, b, initializing).
 fn start_alliance(a: faction, b: faction, initializing: number) {
+  // Opening translate step (59295-59304): an inactive player-supporters
+  // shorthand becomes the player's real kingdom (diplomacy feature).
+  let (ta, tb) = diplomacy.translate_inactive_player_supporter_f2(a, b)
+  a = ta
+  b = tb
+
   // Relations up 15, capped at 40, both kingdoms (59306-59310).
   let r = game.relation(a, b) + 15
   if r > 40 {
@@ -99,10 +130,11 @@ fn start_alliance(a: faction, b: faction, initializing: number) {
     script.set_player_relation_with_faction(a, pr)
   }
 
-  // Fresh peace: log line, peace events both ways, AI recalculation flag
-  // (59328-59344; the notification enqueue is the header deviation above).
+  // Fresh peace: log line, alliance-declared enqueue, peace events both
+  // ways, AI recalculation flag (59328-59344, in MS order).
   if initializing == 1 {
     display.log_message("{a.name} and {b.name} have entered into an alliance with each other.")
+    deny_terms.notify(alliance_declared, a, b)
     script.event_kingdom_make_peace_with_kingdom(a, b)
     script.event_kingdom_make_peace_with_kingdom(b, a)
     global.g_recalculate_ais = 1
