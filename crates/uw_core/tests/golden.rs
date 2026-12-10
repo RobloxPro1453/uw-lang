@@ -296,44 +296,80 @@ fn diff(expected: &str, actual: &str) -> String {
     out
 }
 
+/// One golden case end to end; returns its failure messages (empty = pass).
+/// Cases are independent (own files, shared read-only atlases), so the driver
+/// below runs them on several threads: this one test used to take ~85 s
+/// serially, dominating the whole `uw_core` suite (night Paket T, Tk1).
+fn run_case(case: &Path) -> Vec<String> {
+    let mut failures = Vec::new();
+    let name = case.file_name().unwrap().to_string_lossy().into_owned();
+    let sources = sources(case);
+    let atlas = atlas_for(case);
+    let lock = match fs::read_to_string(case.join("input.lock")) {
+        Ok(text) => SlotLock::parse(&norm(&text)).unwrap_or_else(|e| panic!("{}/input.lock: {e}", case.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => SlotLock::new(),
+        Err(e) => panic!("{}/input.lock: {e}", case.display()),
+    };
+    let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock));
+    let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock));
+    if ops_text != again_ops || lock_text != again_lock {
+        failures.push(format!("{name}: lowering twice gives different output\n{}", diff(&ops_text, &again_ops)));
+        return failures;
+    }
+    for (file, actual) in [("expected.ops", &ops_text), ("expected.lock", &lock_text)] {
+        let path = case.join(file);
+        if bless() {
+            fs::write(&path, actual).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            continue;
+        }
+        let expected = match fs::read_to_string(&path) {
+            Ok(text) => norm(&text),
+            Err(_) => {
+                failures.push(format!("{name}/{file} is missing (run with UW_BLESS=1)"));
+                continue;
+            }
+        };
+        if &expected != actual {
+            failures.push(format!("{name}/{file} differs:\n{}", diff(&expected, actual)));
+        }
+    }
+    failures
+}
+
 #[test]
 fn golden_lowering() {
     let cases = cases();
     assert!(cases.len() >= 40, "the golden net needs at least 40 cases (ROADMAP B0.1), found {}", cases.len());
-    let mut failures = Vec::new();
-    for case in &cases {
-        let name = case.file_name().unwrap().to_string_lossy().into_owned();
-        let sources = sources(case);
-        let atlas = atlas_for(case);
-        let lock = match fs::read_to_string(case.join("input.lock")) {
-            Ok(text) => SlotLock::parse(&norm(&text)).unwrap_or_else(|e| panic!("{}/input.lock: {e}", case.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SlotLock::new(),
-            Err(e) => panic!("{}/input.lock: {e}", case.display()),
-        };
-        let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock));
-        let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock));
-        if ops_text != again_ops || lock_text != again_lock {
-            failures.push(format!("{name}: lowering twice gives different output\n{}", diff(&ops_text, &again_ops)));
-            continue;
-        }
-        for (file, actual) in [("expected.ops", &ops_text), ("expected.lock", &lock_text)] {
-            let path = case.join(file);
-            if bless() {
-                fs::write(&path, actual).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-                continue;
-            }
-            let expected = match fs::read_to_string(&path) {
-                Ok(text) => norm(&text),
-                Err(_) => {
-                    failures.push(format!("{name}/{file} is missing (run with UW_BLESS=1)"));
-                    continue;
+    // Parallel driver: each worker takes the next case index; results are
+    // collected by index so the failure report keeps the sorted case order.
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(cases.len()).max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<Vec<String>> = std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for _ in 0..workers {
+            let cases = &cases;
+            let next = &next;
+            handles.push(scope.spawn(move || {
+                let mut mine = Vec::new();
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    if i >= cases.len() {
+                        break;
+                    }
+                    mine.push((i, run_case(&cases[i])));
                 }
-            };
-            if &expected != actual {
-                failures.push(format!("{name}/{file} differs:\n{}", diff(&expected, actual)));
+                mine
+            }));
+        }
+        let mut by_index: Vec<Vec<String>> = vec![Vec::new(); cases.len()];
+        for handle in handles {
+            for (i, failures) in handle.join().expect("golden worker panicked") {
+                by_index[i] = failures;
             }
         }
-    }
+        by_index
+    });
+    let failures: Vec<String> = results.into_iter().flatten().collect();
     assert!(
         failures.is_empty(),
         "{} of {} golden cases failed (after a deliberate change: UW_BLESS=1 cargo test -p uw_core --test golden, then read the diff):\n\n{}",
