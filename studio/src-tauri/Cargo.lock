@@ -4355,6 +4355,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "uw_studio",
+ "windows",
 ]
 
 [[package]]

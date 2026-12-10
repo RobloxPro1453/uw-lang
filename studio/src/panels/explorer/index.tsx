@@ -23,7 +23,7 @@ import { api, inTauri, type FileEntry } from "../../api";
 import { useStudio } from "../../store";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
-const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp"]);
+const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
 const CODE_EXTS = new Set([
   "uw", "txt", "md", "rs", "py", "js", "ts", "tsx", "jsx", "css", "html", "xml",
   "csv", "c", "h", "cpp", "hpp", "java", "sh", "yml", "yaml", "ini", "cfg", "log",

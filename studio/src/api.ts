@@ -217,6 +217,22 @@ export const api = {
   photocraftPath(): Promise<string | null> {
     return invoke("photocraft_path");
   },
+  /** Download/refresh the managed portable Photocraft copy from GitHub
+   *  releases and return its exe path. */
+  photocraftEnsure(): Promise<string> {
+    return invoke("photocraft_ensure");
+  },
+  /** Spawn Photocraft and embed its window into this Studio window at the
+   *  given physical-pixel rect [x, y, w, h] (client-area relative). */
+  photocraftEmbed(exe: string, file: string | null, rect: [number, number, number, number]): Promise<number> {
+    return invoke("photocraft_embed", { exe, file, rect });
+  },
+  photocraftPlace(pid: number, rect: [number, number, number, number]): Promise<void> {
+    return invoke("photocraft_place", { pid, rect });
+  },
+  photocraftClose(pid: number): Promise<void> {
+    return invoke("photocraft_close", { pid });
+  },
   /** `uw words --json` from a directory that has the atlas (Atlas panel). */
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");

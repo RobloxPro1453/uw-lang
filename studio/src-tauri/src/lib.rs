@@ -58,7 +58,11 @@ pub fn run() {
             run_capture_prog,
             atlas_words_json,
             project_records,
-            photocraft_path
+            photocraft_path,
+            photocraft_ensure,
+            photocraft_embed,
+            photocraft_place,
+            photocraft_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running UW Studio");

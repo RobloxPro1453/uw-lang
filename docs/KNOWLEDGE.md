@@ -4,6 +4,8 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 
 ## Tuzaklar
 
+- **Photocraft gömme yarım (2026-12-10, sahibi roadmap'e bıraktı):** Win32 `SetParent` ile gerçek Photocraft penceresi Studio içine giriyor (arayüz görünüyor, tıklanıyor) ama winit kendi açılış konumunu (ekran ortası 1440×900) bizim yerleştirmemizden sonra yeniden dayatıyor; kendi başlık çubuğu da kalıyor. Tekrarlı yeniden yerleştirme (14×300ms) yetmedi. Alternatif yaklaşımlar denenmedi: (a) Photocraft'ı kaynak olarak aynı süreçte native child-view açmak, (b) taşımadan üst üste bindirme + odak yönetimi, (c) upstream pencere yaratma seçeneklerini yamalı fork ile derlemek, (d) ayrı pencere + Studio'da canlı durum kartı (mevcut yedek yol). Yönetilen kopya: `%LOCALAPPDATA%\UWStudio\photocraft` (`photocraft_ensure` GitHub release'inden indirir/günceller).
+
 - **[DENEY] Yeni dil oyunda çalışıyor (sahibi, 2026-11-22):** `examples/alex` ile dayanıklılık çubuğu sol altta göründü, boyu
   doğru; Alt ile koşma hızlanıyor, çubuk azalıp doluyor. Yani tek HUD sunumu, kare dağıtıcısı, ajan alanı (slot),
   `ti_on_agent_spawn` başlangıç değeri, `per second` oranı ve `agent_set_speed_modifier` oyuncuda çalışıyor; ekran

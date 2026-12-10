@@ -1354,6 +1354,9 @@ pub(crate) fn photocraft_install_bases() -> Vec<PathBuf> {
     if let Ok(v) = std::env::var("LOCALAPPDATA") {
         if !v.trim().is_empty() {
             let root = PathBuf::from(v.trim());
+            // UW Studio's own managed copy (auto-downloaded portable
+            // release, kept current by `photocraft_ensure`).
+            bases.push(root.join("UWStudio").join("photocraft").join("app"));
             bases.push(root.join("Programs").join("PhotoCraft"));
             bases.push(root.join("Programs").join("photocraft"));
             bases.push(root.join("Programs").join("storytold").join("photocraft"));
@@ -1408,6 +1411,372 @@ pub(crate) fn photocraft_path_inner() -> Option<PathBuf> {
 #[tauri::command]
 pub(crate) fn photocraft_path() -> Option<String> {
     photocraft_path_inner().map(|p| p.to_string_lossy().into_owned())
+}
+
+// ---------------------------------------------------------------------------
+// Photocraft: managed portable copy (auto-downloaded, auto-updated from
+// GitHub releases) and native embedding into the Studio window. The real
+// upstream app runs as a child process whose top-level window is reparented
+// into a rect of the main window (owner demand 2026-12-10: one Studio
+// window, no separate Photocraft window).
+// ---------------------------------------------------------------------------
+
+/// `%LOCALAPPDATA%\UWStudio\photocraft` (dir, app\photocraft.exe, version.txt).
+fn photocraft_managed_paths() -> Result<(PathBuf, PathBuf, PathBuf), String> {
+    let base = match std::env::var("LOCALAPPDATA") {
+        Ok(v) if !v.trim().is_empty() => PathBuf::from(v.trim()),
+        _ => std::env::temp_dir(),
+    };
+    let dir = base.join("UWStudio").join("photocraft");
+    Ok((
+        dir.clone(),
+        dir.join("app").join("photocraft.exe"),
+        dir.join("version.txt"),
+    ))
+}
+
+/// Latest upstream release (tag + windows portable zip URL) via the GitHub
+/// API, fetched with curl (no extra HTTP dependency). `None` on any failure.
+fn photocraft_latest_release() -> Option<(String, String)> {
+    let out = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "20",
+            "-H",
+            "User-Agent: UWStudio",
+            "https://api.github.com/repos/storytold/photocraft/releases/latest",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let tag = v.get("tag_name")?.as_str()?.to_string();
+    let want = match std::env::consts::ARCH {
+        "aarch64" => "windows-arm64-portable.zip",
+        _ => "windows-x64-portable.zip",
+    };
+    let url = v
+        .get("assets")?
+        .as_array()?
+        .iter()
+        .find(|a| {
+            a.get("name")
+                .and_then(|n| n.as_str())
+                .is_some_and(|n| n.contains(want))
+        })?
+        .get("browser_download_url")?
+        .as_str()?
+        .to_string();
+    Some((tag, url))
+}
+
+/// Download the portable zip with curl and extract it (PowerShell
+/// Expand-Archive) into `dir\app`, replacing any previous copy.
+fn photocraft_download_and_extract(dir: &Path, url: &str) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("klasör kurulamadı: {e}"))?;
+    let zip = dir.join("download.zip");
+    let st = Command::new("curl")
+        .args(["-L", "--fail", "--max-time", "900", "-o"])
+        .arg(&zip)
+        .arg(url)
+        .status()
+        .map_err(|e| format!("curl çalıştırılamadı: {e}"))?;
+    if !st.success() {
+        return Err("Photocraft indirilemedi (bağlantı sorunu olabilir)".into());
+    }
+    let fresh = dir.join("app_new");
+    let _ = std::fs::remove_dir_all(&fresh);
+    std::fs::create_dir_all(&fresh).map_err(|e| e.to_string())?;
+    let script = format!(
+        "Expand-Archive -Force -LiteralPath '{}' -DestinationPath '{}'",
+        zip.display(),
+        fresh.display()
+    );
+    let st = Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("açma çalıştırılamadı: {e}"))?;
+    if !st.success() {
+        return Err("indirilen dosya açılamadı".into());
+    }
+    let app = dir.join("app");
+    let _ = std::fs::remove_dir_all(&app);
+    std::fs::rename(&fresh, &app).map_err(|e| format!("kurulum taşınamadı: {e}"))?;
+    let _ = std::fs::remove_file(&zip);
+    Ok(())
+}
+
+/// Ensure the managed Photocraft copy exists and matches the latest GitHub
+/// release; downloads/updates it when needed. Returns the exe path.
+/// Offline-tolerant: with an existing copy and no network, returns it as-is.
+#[tauri::command]
+pub(crate) fn photocraft_ensure() -> Result<String, String> {
+    let (dir, exe, ver_file) = photocraft_managed_paths()?;
+    let current = std::fs::read_to_string(&ver_file)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    match photocraft_latest_release() {
+        Some((tag, url)) => {
+            if current != tag || !exe.exists() {
+                // Update failures keep any working existing copy.
+                match photocraft_download_and_extract(&dir, &url) {
+                    Ok(()) => {
+                        let _ = std::fs::write(&ver_file, &tag);
+                    }
+                    Err(e) => {
+                        if !exe.exists() {
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+        }
+        None => {
+            if !exe.exists() {
+                return Err(
+                    "Photocraft bulunamadı ve indirilemedi (internet bağlantısı gerekli)"
+                        .into(),
+                );
+            }
+        }
+    }
+    if exe.exists() {
+        Ok(exe.to_string_lossy().into_owned())
+    } else {
+        Err("Photocraft kurulamadı".into())
+    }
+}
+
+#[cfg(windows)]
+static PC_EMBEDDED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u32, isize>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(windows)]
+fn pc_embedded() -> &'static std::sync::Mutex<std::collections::HashMap<u32, isize>> {
+    PC_EMBEDDED.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+#[cfg(windows)]
+fn pc_find_top_window(pid: u32) -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    struct Ctx {
+        pid: u32,
+        found: HWND,
+    }
+    unsafe extern "system" fn cb(hwnd: HWND, lp: LPARAM) -> windows::core::BOOL {
+        let ctx = &mut *(lp.0 as *mut Ctx);
+        let mut wpid: u32 = 0;
+        let _ = GetWindowThreadProcessId(hwnd, Some(&mut wpid));
+        if wpid == ctx.pid && IsWindowVisible(hwnd).as_bool() {
+            ctx.found = hwnd;
+            windows::core::BOOL(0)
+        } else {
+            windows::core::BOOL(1)
+        }
+    }
+    let mut ctx = Ctx {
+        pid,
+        found: HWND(0 as *mut std::ffi::c_void),
+    };
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut Ctx as isize));
+    }
+    if ctx.found.0.is_null() {
+        None
+    } else {
+        Some(ctx.found)
+    }
+}
+
+#[cfg(windows)]
+fn pc_place_hwnd(hwnd: windows::Win32::Foundation::HWND, rect: [i32; 4]) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            rect[0],
+            rect[1],
+            rect[2].max(1),
+            rect[3].max(1),
+            SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOZORDER,
+        );
+    }
+}
+
+#[cfg(windows)]
+fn pc_kill(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false.into(), pid) {
+            let _ = TerminateProcess(h, 1);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
+/// Spawn Photocraft (optionally with a file) and parent its window into the
+/// Studio window at `rect` (physical pixels, relative to the main window's
+/// client area). Returns the child pid.
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) fn photocraft_embed(
+    window: tauri::WebviewWindow,
+    exe: String,
+    file: Option<String>,
+    rect: [i32; 4],
+) -> Result<u32, String> {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let mut cmd = Command::new(&exe);
+    if let Some(f) = &file {
+        if !f.trim().is_empty() {
+            cmd.arg(f);
+        }
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Photocraft başlatılamadı: {e}"))?;
+    let pid = child.id();
+    let mut found = None;
+    for _ in 0..100 {
+        if let Some(h) = pc_find_top_window(pid) {
+            found = Some(h);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let Some(hwnd) = found else {
+        pc_kill(pid);
+        return Err("Photocraft penceresi bulunamadı".into());
+    };
+    let parent = window
+        .hwnd()
+        .map_err(|e| format!("ana pencere bulunamadı: {e}"))?;
+    unsafe {
+        let _ = SetParent(hwnd, Some(parent));
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let ns = (style & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_POPUP.0))
+            | WS_CHILD.0
+            | WS_VISIBLE.0
+            | WS_CLIPCHILDREN.0;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, ns as isize);
+        pc_place_hwnd(hwnd, rect);
+    }
+    pc_embedded()
+        .lock()
+        .unwrap()
+        .insert(pid, hwnd.0 as isize);
+    // winit applies its creation-time size/position/style shortly after the
+    // window first becomes visible (centered spawn rect, caption back),
+    // which undoes the embed above. Re-apply for a few seconds until the
+    // child settles into the requested rect.
+    let raw = hwnd.0 as isize;
+    let parent_raw = parent.0 as isize;
+    std::thread::spawn(move || {
+        let hwnd = windows::Win32::Foundation::HWND(raw as *mut std::ffi::c_void);
+        let parent = windows::Win32::Foundation::HWND(parent_raw as *mut std::ffi::c_void);
+        for _ in 0..14 {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            unsafe {
+                if !IsWindowVisible(hwnd).as_bool() {
+                    // Window gone (closed) — stop fighting.
+                    pc_embedded().lock().unwrap().remove(&pid);
+                    break;
+                }
+                let _ = SetParent(hwnd, Some(parent));
+                let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+                let ns = (style & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_POPUP.0))
+                    | WS_CHILD.0
+                    | WS_VISIBLE.0
+                    | WS_CLIPCHILDREN.0;
+                SetWindowLongPtrW(hwnd, GWL_STYLE, ns as isize);
+                pc_place_hwnd(hwnd, rect);
+            }
+        }
+    });
+    Ok(pid)
+}
+
+/// Move/resize an embedded Photocraft window to `rect` (physical pixels).
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) fn photocraft_place(pid: u32, rect: [i32; 4]) -> Result<(), String> {
+    use windows::Win32::Foundation::HWND;
+    let map = pc_embedded().lock().unwrap();
+    let Some(&raw) = map.get(&pid) else {
+        return Err("gömülü Photocraft bulunamadı".into());
+    };
+    pc_place_hwnd(HWND(raw as *mut std::ffi::c_void), rect);
+    Ok(())
+}
+
+/// Close an embedded Photocraft (WM_CLOSE, then terminate if it lingers).
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) fn photocraft_close(pid: u32) -> Result<(), String> {
+    use windows::Win32::Foundation::{CloseHandle, HWND};
+    use windows::Win32::System::Threading::{
+        OpenProcess, TerminateProcess, PROCESS_QUERY_INFORMATION, PROCESS_TERMINATE,
+        PROCESS_SYNCHRONIZE,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let raw = pc_embedded().lock().unwrap().remove(&pid);
+    if let Some(raw) = raw {
+        let hwnd = HWND(raw as *mut std::ffi::c_void);
+        unsafe {
+            let _ = PostMessageW(Some(hwnd), WM_CLOSE, Default::default(), Default::default());
+        }
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            unsafe {
+                if let Ok(h) = OpenProcess(
+                    PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION,
+                    false.into(),
+                    pid,
+                ) {
+                    let mut code: u32 = 0;
+                    let _ = windows::Win32::System::Threading::GetExitCodeProcess(h, &mut code);
+                    if code == 259 {
+                        // STILL_ACTIVE
+                        let _ = TerminateProcess(h, 1);
+                    }
+                    let _ = CloseHandle(h);
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) fn photocraft_embed(
+    _window: tauri::WebviewWindow,
+    _exe: String,
+    _file: Option<String>,
+    _rect: [i32; 4],
+) -> Result<u32, String> {
+    Err("Photocraft gömme yalnız Windows'ta desteklenir".into())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) fn photocraft_place(_pid: u32, _rect: [i32; 4]) -> Result<(), String> {
+    Err("Photocraft gömme yalnız Windows'ta desteklenir".into())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) fn photocraft_close(_pid: u32) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(test)]
