@@ -2039,6 +2039,269 @@ pub(crate) fn photocraft_close(_pid: u32) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// BRF viewer: parse_brf_summary / parse_brf_mesh (docs/bilgi/brf-formati.md)
+// ---------------------------------------------------------------------------
+
+/// Read a `.brf` file under the 256 MB guard (checked from metadata first,
+/// then again on the bytes actually read — the file may grow between calls).
+pub(crate) fn read_brf_bytes(path: &str) -> Result<Vec<u8>, String> {
+    let meta = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+    if meta.len() > uw_studio::brf::MAX_BRF_BYTES {
+        return Err(format!(
+            "{path}: {} bytes exceeds the {}-byte (256 MB) BRF limit",
+            meta.len(),
+            uw_studio::brf::MAX_BRF_BYTES
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    if bytes.len() as u64 > uw_studio::brf::MAX_BRF_BYTES {
+        return Err(format!(
+            "{path}: {} bytes exceeds the {}-byte (256 MB) BRF limit",
+            bytes.len(),
+            uw_studio::brf::MAX_BRF_BYTES
+        ));
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn parse_brf_file(path: &str) -> Result<(uw_studio::brf::BrfFile, u64), String> {
+    let bytes = read_brf_bytes(path)?;
+    let size = bytes.len() as u64;
+    let parsed = uw_studio::brf::parse_brf(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    Ok((parsed, size))
+}
+
+pub(crate) fn brf_bbox_out(bbox: &Option<uw_studio::brf::BrfBbox>) -> Option<BrfBboxOut> {
+    bbox.map(|b| BrfBboxOut {
+        min: b.min,
+        max: b.max,
+    })
+}
+
+/// Summary warnings: the parser's own findings plus mesh→material references
+/// that do not resolve inside this file (the material may still come from
+/// another loaded `.brf`, hence a warning and not an error).
+pub(crate) fn brf_summary_warnings(parsed: &uw_studio::brf::BrfFile) -> Vec<String> {
+    let mut warnings = parsed.warnings.clone();
+    for mesh in &parsed.meshes {
+        if mesh.material_name.is_empty() {
+            warnings.push(format!("mesh '{}' has no material name", mesh.name));
+        } else if parsed.material(&mesh.material_name).is_none() {
+            warnings.push(format!(
+                "mesh '{}' references material '{}' which is not in this file \
+                 (it may come from another loaded .brf)",
+                mesh.name, mesh.material_name
+            ));
+        }
+    }
+    warnings
+}
+
+#[tauri::command]
+pub(crate) fn parse_brf_summary(path: String) -> Result<BrfSummaryOut, String> {
+    let (parsed, size_bytes) = parse_brf_file(&path)?;
+    let file_name = Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(BrfSummaryOut {
+        path: path.clone(),
+        file_name,
+        size_bytes,
+        warband: parsed.warband(),
+        rfver: parsed.rfver,
+        meshes: parsed
+            .meshes
+            .iter()
+            .map(|m| BrfMeshSummaryOut {
+                name: m.name.clone(),
+                material_name: m.material_name.clone(),
+                flags: m.flags,
+                vertex_count: m.vertices.len(),
+                position_count: m.positions.len(),
+                triangle_count: m.triangles.len(),
+                extra_frames: m.extra_frames,
+                bone_groups: m.bone_groups,
+                bbox: brf_bbox_out(&m.bbox()),
+                has_tangents: m.has_tangents(),
+                warband_format: m.warband_format(),
+            })
+            .collect(),
+        materials: parsed
+            .materials
+            .iter()
+            .map(|m| BrfMaterialOut {
+                name: m.name.clone(),
+                flags: m.flags,
+                shader_name: m.shader_name.clone(),
+                diffuse_a: m.diffuse_a.clone(),
+                diffuse_b: m.diffuse_b.clone(),
+                bump: m.bump.clone(),
+                environ: m.environ.clone(),
+                specular: m.specular.clone(),
+                specular_coeff: m.specular_coeff,
+                specular_color: m.specular_color,
+            })
+            .collect(),
+        textures: parsed.textures.iter().map(|t| t.name.clone()).collect(),
+        shaders: parsed.shaders.iter().map(|s| s.name.clone()).collect(),
+        skeletons: parsed.skeletons.clone(),
+        skeleton_anims: parsed.skeleton_anims.clone(),
+        bodies: parsed.bodies.clone(),
+        warnings: brf_summary_warnings(&parsed),
+    })
+}
+
+/// Resolve a material texture name to the first existing `.dds` next to the
+/// `.brf`, in order: `<dir>/../Textures/<name>.dds`, `<dir>/Textures/<name>.dds`,
+/// `<dir>/<name>.dds` (`<dir>` = the directory containing the `.brf`).
+/// A name already carrying the `.dds` extension is used as-is.
+pub(crate) fn resolve_brf_texture_path(brf_path: &Path, texture_name: &str) -> Option<PathBuf> {
+    let file_name = if texture_name.to_ascii_lowercase().ends_with(".dds") {
+        texture_name.to_string()
+    } else {
+        format!("{texture_name}.dds")
+    };
+    let dir = brf_path.parent().unwrap_or_else(|| Path::new(""));
+    let candidates = [
+        dir.join("..").join("Textures").join(&file_name),
+        dir.join("Textures").join(&file_name),
+        dir.join(&file_name),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+pub(crate) fn f32s_to_base64_le(values: &[f32]) -> String {
+    use base64::Engine as _;
+    let mut bytes = Vec::with_capacity(values.len() * 4);
+    for v in values {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    base64::engine::general_purpose::STANDARD.encode(&bytes)
+}
+
+pub(crate) fn u32s_to_base64_le(values: &[u32]) -> String {
+    use base64::Engine as _;
+    let mut bytes = Vec::with_capacity(values.len() * 4);
+    for v in values {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    base64::engine::general_purpose::STANDARD.encode(&bytes)
+}
+
+#[tauri::command]
+pub(crate) fn parse_brf_mesh(
+    path: String,
+    mesh_name: String,
+) -> Result<BrfMeshDetailOut, String> {
+    let (parsed, _size) = parse_brf_file(&path)?;
+    let mesh = parsed.mesh(&mesh_name).ok_or_else(|| {
+        let names: Vec<&str> = parsed.meshes.iter().map(|m| m.name.as_str()).collect();
+        format!(
+            "no mesh '{mesh_name}' in {path} (meshes in file: {})",
+            if names.is_empty() {
+                "<none>".to_string()
+            } else {
+                names.join(", ")
+            }
+        )
+    })?;
+
+    let mut warnings = Vec::new();
+    if let Some(warning) = uw_studio::brf::mesh_flag_warning(mesh) {
+        warnings.push(warning);
+    }
+    let material = if mesh.material_name.is_empty() {
+        None
+    } else {
+        parsed.material(&mesh.material_name)
+    };
+    if !mesh.material_name.is_empty() && material.is_none() {
+        warnings.push(format!(
+            "mesh '{}' references material '{}' which is not in this file \
+             (it may come from another loaded .brf)",
+            mesh.name, mesh.material_name
+        ));
+    }
+    let texture_name = material
+        .map(|m| m.diffuse_a.clone())
+        .filter(|s| !s.is_empty());
+    let texture_path = texture_name
+        .as_ref()
+        .and_then(|name| resolve_brf_texture_path(Path::new(&path), name));
+    if let Some(name) = &texture_name {
+        if texture_path.is_none() {
+            warnings.push(format!(
+                "texture '{name}' not found next to the .brf (looked in \
+                 ../Textures, Textures and the .brf folder itself)"
+            ));
+        }
+    }
+
+    // Expanded per-vertex buffers (base frame). `pos_idx` was range-checked
+    // by the parser; the fallback keeps this total even on a logic slip.
+    let mut positions = Vec::with_capacity(mesh.vertices.len() * 3);
+    let mut normals = Vec::with_capacity(mesh.vertices.len() * 3);
+    let mut uvs = Vec::with_capacity(mesh.vertices.len() * 2);
+    let mut tangents = Vec::new();
+    let mut handedness = Vec::new();
+    let mut colors: Vec<u32> = Vec::with_capacity(mesh.vertices.len());
+    let mut any_non_white = false;
+    for v in &mesh.vertices {
+        let p = mesh
+            .positions
+            .get(v.pos_idx.max(0) as usize)
+            .copied()
+            .unwrap_or([0.0; 3]);
+        positions.extend_from_slice(&p);
+        normals.extend_from_slice(&v.normal);
+        // Raw UVs: v is NOT flipped (pending Phase-0 screenshot decision).
+        uvs.extend_from_slice(&v.uv);
+        colors.push(v.color);
+        if v.color != 0xFFFF_FFFF {
+            any_non_white = true;
+        }
+        if let Some((t, hand)) = v.tangent {
+            tangents.extend_from_slice(&t);
+            handedness.push(hand);
+        }
+    }
+    let indices: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+
+    let file_name = Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(BrfMeshDetailOut {
+        path: path.clone(),
+        file_name,
+        name: mesh.name.clone(),
+        material_name: mesh.material_name.clone(),
+        flags: mesh.flags,
+        vertex_count: mesh.vertices.len(),
+        triangle_count: mesh.triangles.len(),
+        bbox: brf_bbox_out(&mesh.bbox()),
+        positions: f32s_to_base64_le(&positions),
+        normals: f32s_to_base64_le(&normals),
+        uvs: f32s_to_base64_le(&uvs),
+        indices: u32s_to_base64_le(&indices),
+        colors: if any_non_white {
+            Some(u32s_to_base64_le(&colors))
+        } else {
+            None
+        },
+        tangents: (!tangents.is_empty()).then(|| f32s_to_base64_le(&tangents)),
+        tangent_handedness: (!handedness.is_empty()).then(|| {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(&handedness)
+        }),
+        texture_name,
+        texture_path: texture_path.map(|p| p.to_string_lossy().into_owned()),
+        warnings,
+    })
+}
+
 #[cfg(test)]
 mod create_dir_tests {
     use super::create_dir_inner;

@@ -52,6 +52,7 @@
 | `docs/bilgi/motor-siniri-yollari.md` | "Motor sınırı" denen her iddia, dolambaçlı yolları ve oyun deneyleri (karakter yaratmasız başlangıç dahil) |
 | `docs/bilgi/diyaloglar-ve-ceviri.md` | Diyalog satır kimlikleri, resmî çeviri dosyaları |
 | `docs/bilgi/harita.md` | Dünya haritası (`map.txt`) biçimi |
+| `docs/bilgi/brf-formati.md` | BRF dosya biçimi (bölümler, köşe dalı, tuzaklar): Studio BRF görüntüleyicisinin temiz-oda belirtim notu |
 | `docs/bilgi/txt-yol-haritasi.md` | **`.txt` → UW yol haritası (X0–X9):** kaynaksız modları derlenmiş `.txt`'ten UW'ye çevirme (decompile–recompile); dil-değişimi analizi, etiket çözümü, bayt eşitliği kapısı. ROADMAP G durağının `.txt` girişli karşılığı | X durağı adımları işaretlenir; ölçüler X5'te dolar |
 | `docs/bilgi/decompile-x5-rapor.md` | **X5 bayt eşitliği raporu (2026-12-10):** Native 31/34 EQUAL (31/32 rebuilt bayt aynı; item_kinds 1 bayt atlas boşluğu), X3c skaler alanlar tamam (12.815 kayıt/27 tablo), bulunan 3 kök-düzeltme | X5 kapanış kanıtı |
 | `docs/bilgi/sira-baglari.md` | Native kayıtlarının sıra bağları (hangi tablo sıraya bağlı) |

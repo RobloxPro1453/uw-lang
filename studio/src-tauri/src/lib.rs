@@ -63,7 +63,9 @@ pub fn run() {
             photocraft_ensure,
             photocraft_embed,
             photocraft_place,
-            photocraft_close
+            photocraft_close,
+            parse_brf_summary,
+            parse_brf_mesh
         ])
         .run(tauri::generate_context!())
         .expect("error while running UW Studio");
@@ -396,5 +398,181 @@ mod tests {
                 .into_owned()
         )
         .is_err());
+    }
+
+    #[test]
+    fn brf_texture_resolution_order() {
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_brf_texres_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let resource_dir = root.join("Resource");
+        let sibling_textures = root.join("Textures");
+        let inner_textures = resource_dir.join("Textures");
+        for d in [&sibling_textures, &inner_textures] {
+            std::fs::create_dir_all(d).expect("create textures dir");
+        }
+        let brf_path = resource_dir.join("fixture.brf");
+        let first = sibling_textures.join("uw_test_diffuse.dds");
+        let second = inner_textures.join("uw_test_diffuse.dds");
+        let third = resource_dir.join("uw_test_diffuse.dds");
+        for p in [&first, &second, &third] {
+            std::fs::write(p, b"DDS ").expect("write tex");
+        }
+        // 1) <dir>/../Textures wins over the other two.
+        let got = resolve_brf_texture_path(&brf_path, "uw_test_diffuse").expect("resolves");
+        assert!(got.to_string_lossy().contains(".."), "got {got:?}");
+        assert!(got.ends_with("uw_test_diffuse.dds"), "got {got:?}");
+        std::fs::remove_file(&first).unwrap();
+        // 2) <dir>/Textures next.
+        let got = resolve_brf_texture_path(&brf_path, "uw_test_diffuse").expect("resolves");
+        assert_eq!(got, second);
+        std::fs::remove_file(&second).unwrap();
+        // 3) <dir> itself; a name already carrying .dds works too.
+        let got = resolve_brf_texture_path(&brf_path, "uw_test_diffuse.dds").expect("resolves");
+        assert_eq!(got, third);
+        std::fs::remove_file(&third).unwrap();
+        assert!(resolve_brf_texture_path(&brf_path, "uw_test_diffuse").is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn brf_commands_end_to_end_on_own_fixture() {
+        use base64::Engine as _;
+        // Smallest own-written Warband BRF: rfver + texture + material +
+        // one-triangle mesh + end. Layout per docs/bilgi/brf-formati.md.
+        let mut b: Vec<u8> = Vec::new();
+        let mut tag = |b: &mut Vec<u8>, s: &str| {
+            b.extend_from_slice(&(s.len() as u32).to_le_bytes());
+            b.extend_from_slice(s.as_bytes());
+        };
+        let u32w = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
+        let f32w = |b: &mut Vec<u8>, v: f32| b.extend_from_slice(&v.to_le_bytes());
+        tag(&mut b, "rfver");
+        u32w(&mut b, 1);
+        tag(&mut b, "texture");
+        u32w(&mut b, 1);
+        tag(&mut b, "uw_test_diffuse");
+        u32w(&mut b, 0);
+        tag(&mut b, "material");
+        u32w(&mut b, 1);
+        tag(&mut b, "uw_test_mat");
+        u32w(&mut b, 0);
+        tag(&mut b, "uw_test_shader");
+        tag(&mut b, "uw_test_diffuse");
+        tag(&mut b, "");
+        tag(&mut b, "");
+        tag(&mut b, "");
+        tag(&mut b, "");
+        f32w(&mut b, 1.0);
+        f32w(&mut b, 0.0);
+        f32w(&mut b, 0.0);
+        f32w(&mut b, 0.0);
+        tag(&mut b, "mesh");
+        u32w(&mut b, 1);
+        tag(&mut b, "uw_test_tri");
+        u32w(&mut b, 30000 | 0x2_0000);
+        tag(&mut b, "uw_test_mat");
+        u32w(&mut b, 3);
+        for p in [[0.0f32, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 3.0, 0.0]] {
+            for c in p {
+                f32w(&mut b, c);
+            }
+        }
+        u32w(&mut b, 0); // bone groups
+        u32w(&mut b, 0); // extra frames
+        u32w(&mut b, 3); // vertices
+        let u32s = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
+        for (i, uv) in [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0)].iter().enumerate() {
+            u32s(&mut b, i as u32); // pos_idx
+            u32s(
+                &mut b,
+                if i == 0 {
+                    0xFFFF_80FF
+                } else {
+                    0xFFFF_FFFF
+                },
+            ); // color (v0 non-white)
+            for c in [0.0f32, 0.0, 1.0] {
+                f32w(&mut b, c);
+            }
+            f32w(&mut b, uv.0);
+            f32w(&mut b, uv.1);
+        }
+        b.extend_from_slice(&1i32.to_le_bytes());
+        for i in [0i32, 1, 2] {
+            b.extend_from_slice(&i.to_le_bytes());
+        }
+        tag(&mut b, "end");
+
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_brf_cmd_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let resource_dir = root.join("Resource");
+        let textures_dir = root.join("Textures");
+        std::fs::create_dir_all(&resource_dir).unwrap();
+        std::fs::create_dir_all(&textures_dir).unwrap();
+        std::fs::write(textures_dir.join("uw_test_diffuse.dds"), b"DDS ").unwrap();
+        let brf_path = resource_dir.join("fixture.brf");
+        std::fs::write(&brf_path, &b).unwrap();
+        let path = brf_path.to_string_lossy().into_owned();
+
+        let summary = parse_brf_summary(path.clone()).expect("summary");
+        assert!(summary.warband);
+        assert_eq!(summary.rfver, Some(1));
+        assert_eq!(summary.textures, ["uw_test_diffuse"]);
+        assert_eq!(summary.meshes.len(), 1);
+        assert_eq!(summary.meshes[0].name, "uw_test_tri");
+        assert_eq!(summary.meshes[0].vertex_count, 3);
+        assert_eq!(summary.meshes[0].triangle_count, 1);
+        assert_eq!(
+            summary.meshes[0].bbox.as_ref().map(|x| x.max),
+            Some([2.0, 3.0, 0.0])
+        );
+        assert_eq!(summary.materials[0].diffuse_a, "uw_test_diffuse");
+        assert!(summary.warnings.is_empty(), "{:?}", summary.warnings);
+
+        let decode_f32s = |s: &str| -> Vec<f32> {
+            let raw = base64::engine::general_purpose::STANDARD
+                .decode(s)
+                .expect("base64");
+            raw.chunks_exact(4)
+                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                .collect()
+        };
+        let detail = parse_brf_mesh(path.clone(), "uw_test_tri".to_string()).expect("detail");
+        assert_eq!(
+            decode_f32s(&detail.positions),
+            [0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0, 0.0]
+        );
+        assert_eq!(decode_f32s(&detail.uvs), [0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+        let idx_raw = base64::engine::general_purpose::STANDARD
+            .decode(&detail.indices)
+            .unwrap();
+        let indices: Vec<u32> = idx_raw
+            .chunks_exact(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        assert_eq!(indices, [0, 1, 2]);
+        assert!(detail.colors.is_some(), "v0 is non-white");
+        assert!(detail.tangents.is_none() && detail.tangent_handedness.is_none());
+        assert_eq!(detail.texture_name.as_deref(), Some("uw_test_diffuse"));
+        let tex_path = detail.texture_path.expect("texture resolves");
+        assert!(
+            tex_path.replace('\\', "/").ends_with("Textures/uw_test_diffuse.dds"),
+            "got {tex_path}"
+        );
+        assert!(detail.warnings.is_empty(), "{:?}", detail.warnings);
+
+        let err = match parse_brf_mesh(path.clone(), "yok".to_string()) {
+            Ok(_) => panic!("unknown mesh must fail"),
+            Err(e) => e,
+        };
+        assert!(err.contains("uw_test_tri"), "error lists meshes: {err}");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

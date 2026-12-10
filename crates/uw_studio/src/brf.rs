@@ -1,0 +1,1010 @@
+//! BRF (Binary Resource File) reader for Mount & Blade 1.011 / Warband
+//! `.brf` files — pure, std-only byte-cursor parser (no I/O, no window code).
+//!
+//! Format facts and field templates: `docs/bilgi/brf-formati.md` (night BRF
+//! audit cross-checked against Swyter's Unlicense 010-Editor template
+//! `mab_brf_file.bt`; no GPL OpenBRF code copied). Sections are rgltag-named
+//! (`u32` length + bytes, little-endian) with **no per-section length**, so an
+//! unknown tag is an error carrying its byte offset — there is no safe way to
+//! skip past a section we do not model.
+//!
+//! Shader/body/skeleton/skeleton_anim sections are parsed-and-skipped: names
+//! are kept, and skipping consumes the exact field bytes of each template, so
+//! a corrupt count fails as a truncation error instead of silently
+//! desynchronising. Every count is validated against the remaining bytes
+//! before any allocation sized by it.
+
+/// Hard size ceiling for a `.brf` handed to the parser (256 MB). Checked both
+/// by the Tauri commands (from file metadata, before reading) and here.
+pub const MAX_BRF_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Mesh flag bit: vertex records carry a tangent (3×`f32` + 1 handedness byte)
+/// before the UV pair (Warband tangent-space meshes).
+pub const MESH_FLAG_HAS_TANGENT: u32 = 0x1_0000;
+/// Mesh flag bit: Warband vertex layout (UV pair only). Without it the 1.011
+/// layout applies (UV pair plus a second, unused UV pair).
+pub const MESH_FLAG_WARBAND_FORMAT: u32 = 0x2_0000;
+/// The "standard" mesh flag value in Warband resources (buildings: 30001).
+pub const STANDARD_MESH_FLAG: u32 = 30000;
+/// Building variant of [`STANDARD_MESH_FLAG`].
+pub const STANDARD_MESH_FLAG_BUILDING: u32 = 30001;
+
+/// Axis-aligned bounding box over a mesh's position list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BrfBbox {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+}
+
+/// One `texture` entry: a reference from a material to a `.dds` file on disk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrfTextureRef {
+    pub name: String,
+    pub flags: u32,
+}
+
+/// One `shader` entry (name/flags kept; the rest is parsed-and-skipped).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrfShaderRef {
+    pub name: String,
+    pub flags: u32,
+}
+
+/// One `material` entry with its texture-slot names (empty string = unused).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrfMaterial {
+    pub name: String,
+    pub flags: u32,
+    pub shader_name: String,
+    pub diffuse_a: String,
+    pub diffuse_b: String,
+    pub bump: String,
+    pub environ: String,
+    pub specular: String,
+    pub specular_coeff: f32,
+    pub specular_color: [f32; 3],
+}
+
+/// One vertex record. `pos_idx` indexes into [`BrfMesh::positions`]; the
+/// stored position is expanded by the DTO layer. `uv2` is the 1.011 second
+/// UV pair (parsed for layout, unused by the DTOs).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrfVertex {
+    pub pos_idx: i32,
+    /// Raw stored color word (bytes R,G,B,A in file order).
+    pub color: u32,
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    pub uv2: Option<[f32; 2]>,
+    /// Warband tangent-space field: tangent vector + handedness byte.
+    pub tangent: Option<([f32; 3], u8)>,
+}
+
+/// One `mesh` entry (base frame only; extra frames and skinning weights are
+/// parsed-and-skipped, their counts kept).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrfMesh {
+    pub name: String,
+    pub flags: u32,
+    pub material_name: String,
+    /// Deduplicated position list (`pos_cnt` × 3×`f32`).
+    pub positions: Vec<[f32; 3]>,
+    pub vertices: Vec<BrfVertex>,
+    /// Triangle vertex indices (into `vertices`), validated at parse time.
+    pub triangles: Vec<[u32; 3]>,
+    /// Number of extra vertex frames (morph targets) present but not expanded.
+    pub extra_frames: u32,
+    /// Number of skinning bone-influence groups present but not expanded.
+    pub bone_groups: u32,
+}
+
+impl BrfMesh {
+    /// Bounding box over the deduplicated position list (`None` when empty).
+    pub fn bbox(&self) -> Option<BrfBbox> {
+        let first = *self.positions.first()?;
+        let (mut min, mut max) = (first, first);
+        for p in &self.positions[1..] {
+            for i in 0..3 {
+                if p[i] < min[i] {
+                    min[i] = p[i];
+                }
+                if p[i] > max[i] {
+                    max[i] = p[i];
+                }
+            }
+        }
+        Some(BrfBbox { min, max })
+    }
+
+    /// True when the format bit selects the Warband vertex layout.
+    pub fn warband_format(&self) -> bool {
+        self.flags & MESH_FLAG_WARBAND_FORMAT != 0
+    }
+
+    /// True when vertices carry a tangent field (only meaningful together
+    /// with [`BrfMesh::warband_format`]).
+    pub fn has_tangents(&self) -> bool {
+        self.warband_format() && self.flags & MESH_FLAG_HAS_TANGENT != 0
+    }
+}
+
+/// The standard-flag warning for one mesh, if any. The comparison ignores the
+/// two Warband format bits (tangent-space / Warband layout): those describe
+/// the on-disk vertex layout, not the user-facing "standard flag" value, so a
+/// `30000 | 0x20000` Warband mesh is standard, while any other base value is
+/// reported. Single source for both the summary and the mesh-detail DTOs.
+pub fn mesh_flag_warning(mesh: &BrfMesh) -> Option<String> {
+    let base = mesh.flags & !(MESH_FLAG_HAS_TANGENT | MESH_FLAG_WARBAND_FORMAT);
+    if base == STANDARD_MESH_FLAG || base == STANDARD_MESH_FLAG_BUILDING {
+        None
+    } else {
+        Some(format!(
+            "mesh '{}' has flags {flags} (0x{flags:08X}); with the Warband format bits \
+             cleared that is {base}, not the standard {STANDARD} (or {BUILDING} for buildings)",
+            mesh.name,
+            flags = mesh.flags,
+            base = base,
+            STANDARD = STANDARD_MESH_FLAG,
+            BUILDING = STANDARD_MESH_FLAG_BUILDING,
+        ))
+    }
+}
+
+/// A fully parsed `.brf` file.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BrfFile {
+    /// `rfver` section value (`None` = 1.011 file without the section).
+    pub rfver: Option<u32>,
+    pub textures: Vec<BrfTextureRef>,
+    pub shaders: Vec<BrfShaderRef>,
+    pub materials: Vec<BrfMaterial>,
+    pub meshes: Vec<BrfMesh>,
+    /// Collision-body names (`body` section, bodies parsed-and-skipped).
+    pub bodies: Vec<String>,
+    pub skeletons: Vec<String>,
+    pub skeleton_anims: Vec<String>,
+    /// Non-fatal findings (unexpected `rfver` value, missing `end`, mesh
+    /// standard-flag warnings).
+    pub warnings: Vec<String>,
+}
+
+impl BrfFile {
+    /// True when an `rfver` section with the Warband value (1) was present.
+    pub fn warband(&self) -> bool {
+        self.rfver == Some(1)
+    }
+
+    pub fn material(&self, name: &str) -> Option<&BrfMaterial> {
+        self.materials.iter().find(|m| m.name == name)
+    }
+
+    pub fn mesh(&self, name: &str) -> Option<&BrfMesh> {
+        self.meshes.iter().find(|m| m.name == name)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Byte cursor
+// ---------------------------------------------------------------------------
+
+struct Cursor<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Cursor<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Cursor { bytes, pos: 0 }
+    }
+
+    fn offset(&self) -> usize {
+        self.pos
+    }
+
+    fn remaining(&self) -> usize {
+        self.bytes.len() - self.pos
+    }
+
+    fn read_bytes(&mut self, n: usize, ctx: &str) -> Result<&'a [u8], String> {
+        if n > self.remaining() {
+            return Err(format!(
+                "truncated BRF at offset {}: wanted {n} bytes for {ctx}, only {} left",
+                self.pos,
+                self.remaining()
+            ));
+        }
+        let out = &self.bytes[self.pos..self.pos + n];
+        self.pos += n;
+        Ok(out)
+    }
+
+    fn skip(&mut self, n: usize, ctx: &str) -> Result<(), String> {
+        self.read_bytes(n, ctx)?;
+        Ok(())
+    }
+
+    fn read_u8(&mut self, ctx: &str) -> Result<u8, String> {
+        Ok(self.read_bytes(1, ctx)?[0])
+    }
+
+    fn read_u32(&mut self, ctx: &str) -> Result<u32, String> {
+        let b = self.read_bytes(4, ctx)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn read_i32(&mut self, ctx: &str) -> Result<i32, String> {
+        Ok(self.read_u32(ctx)? as i32)
+    }
+
+    fn read_f32(&mut self, ctx: &str) -> Result<f32, String> {
+        Ok(f32::from_bits(self.read_u32(ctx)?))
+    }
+
+    fn read_vec3(&mut self, ctx: &str) -> Result<[f32; 3], String> {
+        Ok([
+            self.read_f32(ctx)?,
+            self.read_f32(ctx)?,
+            self.read_f32(ctx)?,
+        ])
+    }
+
+    /// rgltag: `u32` length + that many bytes, decoded lossily (names in the
+    /// wild are ASCII; a lossy decode keeps a stray byte from aborting a
+    /// whole file, and the length check still bounds the slice).
+    fn read_tag(&mut self, ctx: &str) -> Result<String, String> {
+        let at = self.pos;
+        let len = self.read_u32(ctx)? as usize;
+        if len > self.remaining() {
+            return Err(format!(
+                "truncated BRF at offset {at}: rgltag length {len} for {ctx} exceeds {} remaining bytes",
+                self.remaining()
+            ));
+        }
+        let raw = self.read_bytes(len, ctx)?;
+        Ok(String::from_utf8_lossy(raw).into_owned())
+    }
+
+    /// Validate a `u32` count against the remaining bytes *before* allocating
+    /// or looping: `count × min_each` must fit in what is left of the file.
+    fn ensure_count(&self, count: u32, min_each: usize, ctx: &str) -> Result<usize, String> {
+        let count = count as usize;
+        let need = (count as u64) * (min_each as u64);
+        if need > self.remaining() as u64 {
+            return Err(format!(
+                "truncated BRF at offset {}: count {count} for {ctx} needs at least {need} bytes \
+                 ({} each), only {} left",
+                self.pos,
+                min_each,
+                self.remaining()
+            ));
+        }
+        Ok(count)
+    }
+
+    fn skip_vec3s(&mut self, count: u32, ctx: &str) -> Result<(), String> {
+        let count = self.ensure_count(count, 12, ctx)?;
+        self.skip(count * 12, ctx)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Section parsers
+// ---------------------------------------------------------------------------
+
+fn parse_textures(cur: &mut Cursor<'_>, out: &mut Vec<BrfTextureRef>) -> Result<(), String> {
+    let count = cur.read_u32("texture count")?;
+    let count = cur.ensure_count(count, 8, "texture entries")?;
+    for _ in 0..count {
+        let name = cur.read_tag("texture name")?;
+        let flags = cur.read_u32("texture flags")?;
+        out.push(BrfTextureRef { name, flags });
+    }
+    Ok(())
+}
+
+fn parse_shaders(cur: &mut Cursor<'_>, out: &mut Vec<BrfShaderRef>) -> Result<(), String> {
+    let count = cur.read_u32("shader count")?;
+    // Per shader at minimum: name tag, flags, unk_zero, technique tag,
+    // alt_count, entry count — the entry/alt bodies are validated as read.
+    let count = cur.ensure_count(count, 24, "shader entries")?;
+    for _ in 0..count {
+        let name = cur.read_tag("shader name")?;
+        let flags = cur.read_u32("shader flags")?;
+        cur.read_u32("shader unk_zero")?;
+        let _technique = cur.read_tag("shader technique")?;
+        let alt_count = cur.read_u32("shader alt-texture count")?;
+        let alt_count = cur.ensure_count(alt_count, 4, "shader alt names")?;
+        for _ in 0..alt_count {
+            cur.read_tag("shader alt name")?;
+        }
+        let entry_count = cur.read_u32("shader option count")?;
+        let entry_count = cur.ensure_count(entry_count, 16, "shader options")?;
+        cur.skip(entry_count * 16, "shader options")?;
+        out.push(BrfShaderRef { name, flags });
+    }
+    Ok(())
+}
+
+fn parse_materials(cur: &mut Cursor<'_>, out: &mut Vec<BrfMaterial>) -> Result<(), String> {
+    let count = cur.read_u32("material count")?;
+    // Per material at minimum: name+flags+5 slot tags (28) + coeff/spec (16).
+    let count = cur.ensure_count(count, 44, "material entries")?;
+    for _ in 0..count {
+        let name = cur.read_tag("material name")?;
+        let flags = cur.read_u32("material flags")?;
+        let shader_name = cur.read_tag("material shader name")?;
+        let diffuse_a = cur.read_tag("material diffuse_a")?;
+        let diffuse_b = cur.read_tag("material diffuse_b")?;
+        let bump = cur.read_tag("material bump")?;
+        let environ = cur.read_tag("material environ")?;
+        let specular = cur.read_tag("material specular")?;
+        let specular_coeff = cur.read_f32("material specular coeff")?;
+        let specular_color = [
+            cur.read_f32("material specular color")?,
+            cur.read_f32("material specular color")?,
+            cur.read_f32("material specular color")?,
+        ];
+        out.push(BrfMaterial {
+            name,
+            flags,
+            shader_name,
+            diffuse_a,
+            diffuse_b,
+            bump,
+            environ,
+            specular,
+            specular_coeff,
+            specular_color,
+        });
+    }
+    Ok(())
+}
+
+fn parse_meshes(cur: &mut Cursor<'_>) -> Result<Vec<BrfMesh>, String> {
+    let count = cur.read_u32("mesh count")?;
+    // Per mesh at minimum: name+flags+material tags and the five count words.
+    let count = cur.ensure_count(count, 36, "mesh entries")?;
+    let mut meshes = Vec::with_capacity(count);
+    for _ in 0..count {
+        let name = cur.read_tag("mesh name")?;
+        let flags = cur.read_u32("mesh flags")?;
+        let material_name = cur.read_tag("mesh material name")?;
+
+        let pos_count = cur.read_u32("mesh position count")?;
+        let pos_count = cur.ensure_count(pos_count, 12, "mesh positions")?;
+        let mut positions = Vec::with_capacity(pos_count);
+        for _ in 0..pos_count {
+            positions.push(cur.read_vec3("mesh position")?);
+        }
+
+        // Skinning bone-influence groups: parsed-and-skipped.
+        let bone_groups = cur.read_u32("mesh bone-group count")?;
+        let bone_groups = cur.ensure_count(bone_groups, 8, "mesh bone groups")?;
+        for _ in 0..bone_groups {
+            cur.read_u32("mesh bone-group bone id")?;
+            let inner = cur.read_u32("mesh bone-group entry count")?;
+            let inner = cur.ensure_count(inner, 8, "mesh bone-group entries")?;
+            cur.skip(inner * 8, "mesh bone-group entries")?;
+        }
+
+        // Extra vertex frames (morph targets): parsed-and-skipped.
+        let extra_frames = cur.read_u32("mesh extra-frame count")?;
+        let extra_frames = cur.ensure_count(extra_frames, 12, "mesh extra frames")?;
+        for _ in 0..extra_frames {
+            cur.read_u32("mesh extra-frame time")?;
+            let n = cur.read_u32("mesh extra-frame position count")?;
+            cur.skip_vec3s(n, "mesh extra-frame positions")?;
+            let n = cur.read_u32("mesh extra-frame normal count")?;
+            cur.skip_vec3s(n, "mesh extra-frame normals")?;
+        }
+
+        let warband_format = flags & MESH_FLAG_WARBAND_FORMAT != 0;
+        let has_tangent = warband_format && flags & MESH_FLAG_HAS_TANGENT != 0;
+        // Smallest possible vertex record for this layout.
+        let min_vertex: usize = 4 /* pos_idx */ + 4 /* color */ + 12 /* normal */
+            + if warband_format {
+                (if has_tangent { 13 } else { 0 }) + 8 /* uv */
+            } else {
+                16 /* uv + uv2 */
+            };
+        let vtx_count = cur.read_u32("mesh vertex count")?;
+        let vtx_count = cur.ensure_count(vtx_count, min_vertex, "mesh vertices")?;
+        let mut vertices = Vec::with_capacity(vtx_count);
+        for _ in 0..vtx_count {
+            let at = cur.offset();
+            let pos_idx = cur.read_i32("vertex pos_idx")?;
+            if pos_idx < 0 || pos_idx as usize >= positions.len() {
+                return Err(format!(
+                    "invalid BRF at offset {at}: mesh '{name}' vertex pos_idx {pos_idx} \
+                     out of range ({} positions)",
+                    positions.len()
+                ));
+            }
+            let color = cur.read_u32("vertex color")?;
+            let normal = cur.read_vec3("vertex normal")?;
+            let (tangent, uv, uv2) = if warband_format {
+                let tangent = if has_tangent {
+                    let t = cur.read_vec3("vertex tangent")?;
+                    let handedness = cur.read_u8("vertex tangent handedness")?;
+                    Some((t, handedness))
+                } else {
+                    None
+                };
+                let uv = [cur.read_f32("vertex u")?, cur.read_f32("vertex v")?];
+                (tangent, uv, None)
+            } else {
+                let uv = [cur.read_f32("vertex u")?, cur.read_f32("vertex v")?];
+                let uv2 = [cur.read_f32("vertex u2")?, cur.read_f32("vertex v2")?];
+                (None, uv, Some(uv2))
+            };
+            vertices.push(BrfVertex {
+                pos_idx,
+                color,
+                normal,
+                uv,
+                uv2,
+                tangent,
+            });
+        }
+
+        let tri_count_at = cur.offset();
+        let tri_count = cur.read_i32("mesh triangle count")?;
+        if tri_count < 0 {
+            return Err(format!(
+                "invalid BRF at offset {tri_count_at}: mesh '{name}' has negative triangle count {tri_count}"
+            ));
+        }
+        let tri_count = cur.ensure_count(tri_count as u32, 12, "mesh triangles")?;
+        let mut triangles = Vec::with_capacity(tri_count);
+        for _ in 0..tri_count {
+            let at = cur.offset();
+            let mut tri = [0u32; 3];
+            for slot in &mut tri {
+                let idx = cur.read_i32("triangle vertex index")?;
+                if idx < 0 || idx as usize >= vertices.len() {
+                    return Err(format!(
+                        "invalid BRF at offset {at}: mesh '{name}' triangle index {idx} \
+                         out of range ({} vertices)",
+                        vertices.len()
+                    ));
+                }
+                *slot = idx as u32;
+            }
+            triangles.push(tri);
+        }
+
+        meshes.push(BrfMesh {
+            name,
+            flags,
+            material_name,
+            positions,
+            vertices,
+            triangles,
+            extra_frames: extra_frames as u32,
+            bone_groups: bone_groups as u32,
+        });
+    }
+    Ok(meshes)
+}
+
+/// Collision-body recursion depth cap: `composite` bodies nest, and a corrupt
+/// count must not be able to overflow the stack.
+const MAX_BODY_DEPTH: usize = 32;
+
+fn parse_body_type(cur: &mut Cursor<'_>, depth: usize) -> Result<(), String> {
+    if depth > MAX_BODY_DEPTH {
+        return Err(format!(
+            "invalid BRF at offset {}: body composite nesting deeper than {MAX_BODY_DEPTH}",
+            cur.offset()
+        ));
+    }
+    let at = cur.offset();
+    let kind = cur.read_tag("body type")?;
+    if kind.eq_ignore_ascii_case("composite") {
+        let count = cur.read_u32("body composite count")?;
+        let count = cur.ensure_count(count, 8, "body composite entries")?;
+        for _ in 0..count {
+            parse_body_type(cur, depth + 1)?;
+        }
+    } else if kind.eq_ignore_ascii_case("sphere") {
+        // radius + centre (3×f32) + flags
+        cur.skip(4 * 4, "body sphere floats")?;
+        cur.read_u32("body sphere flags")?;
+    } else if kind.eq_ignore_ascii_case("capsule") {
+        // radius + two centres (2×3×f32) + flags
+        cur.skip(7 * 4, "body capsule floats")?;
+        cur.read_u32("body capsule flags")?;
+    } else if kind.eq_ignore_ascii_case("face") {
+        let n = cur.read_u32("body face vertex count")?;
+        cur.skip_vec3s(n, "body face vertices")?;
+        cur.read_u32("body face flags")?;
+    } else if kind.eq_ignore_ascii_case("manifold") {
+        let n = cur.read_u32("body manifold vertex count")?;
+        cur.skip_vec3s(n, "body manifold vertices")?;
+        let polys = cur.read_u32("body manifold polygon count")?;
+        let polys = cur.ensure_count(polys, 12, "body manifold polygons")?;
+        for _ in 0..polys {
+            cur.read_i32("body manifold polygon marker")?;
+            cur.read_u32("body manifold polygon flags")?;
+            let idx_count = cur.read_u32("body manifold polygon index count")?;
+            let idx_count = cur.ensure_count(idx_count, 4, "body manifold polygon indices")?;
+            cur.skip(idx_count * 4, "body manifold polygon indices")?;
+        }
+    } else {
+        return Err(format!("unknown BRF body type `{kind}` at offset {at}"));
+    }
+    Ok(())
+}
+
+fn parse_bodies(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), String> {
+    let count = cur.read_u32("body count")?;
+    let count = cur.ensure_count(count, 8, "body entries")?;
+    for _ in 0..count {
+        let name = cur.read_tag("body name")?;
+        parse_body_type(cur, 0)?;
+        out.push(name);
+    }
+    Ok(())
+}
+
+fn parse_skeletons(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), String> {
+    let count = cur.read_u32("skeleton count")?;
+    let count = cur.ensure_count(count, 8, "skeleton entries")?;
+    for _ in 0..count {
+        let name = cur.read_tag("skeleton name")?;
+        let bone_count = cur.read_u32("skeleton bone count")?;
+        // Per bone at minimum: parent + name tag + flag + 9 matrix floats +
+        // 3 position floats = 60 bytes.
+        let bone_count = cur.ensure_count(bone_count, 60, "skeleton bones")?;
+        for _ in 0..bone_count {
+            cur.read_i32("skeleton bone parent")?;
+            cur.read_tag("skeleton bone name")?;
+            cur.read_i32("skeleton bone flag")?;
+            cur.skip(9 * 4, "skeleton bone matrix")?;
+            cur.skip(3 * 4, "skeleton bone position")?;
+        }
+        out.push(name);
+    }
+    Ok(())
+}
+
+fn parse_skeleton_anims(cur: &mut Cursor<'_>, out: &mut Vec<String>) -> Result<(), String> {
+    let count = cur.read_u32("skeleton_anim count")?;
+    let count = cur.ensure_count(count, 12, "skeleton_anim entries")?;
+    for _ in 0..count {
+        let name = cur.read_tag("skeleton_anim name")?;
+        let bone_count = cur.read_u32("skeleton_anim bone count")?;
+        let bone_count = cur.ensure_count(bone_count, 4, "skeleton_anim bones")?;
+        for _ in 0..bone_count {
+            let frames = cur.read_u32("skeleton_anim bone frame count")?;
+            let frames = cur.ensure_count(frames, 20, "skeleton_anim bone frames")?;
+            // idx (u32) + quaternion (4×f32)
+            cur.skip(frames * 20, "skeleton_anim bone frames")?;
+        }
+        // Root-bone translation track: frame count + (frame + 3×f32) records.
+        let frames = cur.read_u32("skeleton_anim root frame count")?;
+        let frames = cur.ensure_count(frames, 16, "skeleton_anim root frames")?;
+        cur.skip(frames * 16, "skeleton_anim root frames")?;
+        out.push(name);
+    }
+    Ok(())
+}
+
+/// Parse a whole `.brf` file's bytes. Errors carry the byte offset where
+/// parsing failed (truncation, unknown section tag, out-of-range index).
+pub fn parse_brf(bytes: &[u8]) -> Result<BrfFile, String> {
+    if bytes.len() as u64 > MAX_BRF_BYTES {
+        return Err(format!(
+            "BRF file is {} bytes, over the {}-byte (256 MB) limit",
+            bytes.len(),
+            MAX_BRF_BYTES
+        ));
+    }
+    if bytes.is_empty() {
+        return Err("empty BRF file".to_string());
+    }
+    let mut cur = Cursor::new(bytes);
+    let mut file = BrfFile::default();
+    let mut seen_end = false;
+    while cur.remaining() > 0 {
+        let at = cur.offset();
+        let tag = cur.read_tag("section tag")?;
+        if tag.eq_ignore_ascii_case("rfver") {
+            let value = cur.read_u32("rfver value")?;
+            if file.rfver.is_some() {
+                file.warnings
+                    .push(format!("duplicate rfver section at offset {at}"));
+            }
+            if value != 1 {
+                file.warnings.push(format!(
+                    "rfver value {value} at offset {at} is not 1 (Warband); \
+                     treating the file vertex layout per-mesh flags"
+                ));
+            }
+            file.rfver = Some(value);
+        } else if tag.eq_ignore_ascii_case("texture") {
+            parse_textures(&mut cur, &mut file.textures)?;
+        } else if tag.eq_ignore_ascii_case("shader") {
+            parse_shaders(&mut cur, &mut file.shaders)?;
+        } else if tag.eq_ignore_ascii_case("material") {
+            parse_materials(&mut cur, &mut file.materials)?;
+        } else if tag.eq_ignore_ascii_case("mesh") {
+            let meshes = parse_meshes(&mut cur)?;
+            for mesh in &meshes {
+                if let Some(warning) = mesh_flag_warning(mesh) {
+                    file.warnings.push(warning);
+                }
+            }
+            file.meshes.extend(meshes);
+        } else if tag.eq_ignore_ascii_case("body") {
+            parse_bodies(&mut cur, &mut file.bodies)?;
+        } else if tag.eq_ignore_ascii_case("skeleton") {
+            parse_skeletons(&mut cur, &mut file.skeletons)?;
+        } else if tag.eq_ignore_ascii_case("skeleton_anim") {
+            parse_skeleton_anims(&mut cur, &mut file.skeleton_anims)?;
+        } else if tag.eq_ignore_ascii_case("end") {
+            seen_end = true;
+            break;
+        } else {
+            return Err(format!(
+                "unknown BRF section tag `{tag}` at offset {at} (sections have no length, \
+                 so an unknown section cannot be skipped)"
+            ));
+        }
+    }
+    if !seen_end {
+        file.warnings
+            .push("file ends without an `end` section".to_string());
+    }
+    Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // -- tiny BRF writer (our own fixture; never a copied TaleWorlds file) --
+
+    struct W(Vec<u8>);
+
+    impl W {
+        fn new() -> Self {
+            W(Vec::new())
+        }
+        fn tag(&mut self, s: &str) {
+            self.u32(s.len() as u32);
+            self.0.extend_from_slice(s.as_bytes());
+        }
+        fn u32(&mut self, v: u32) {
+            self.0.extend_from_slice(&v.to_le_bytes());
+        }
+        fn i32(&mut self, v: i32) {
+            self.0.extend_from_slice(&v.to_le_bytes());
+        }
+        fn f32(&mut self, v: f32) {
+            self.0.extend_from_slice(&v.to_le_bytes());
+        }
+        fn vec3(&mut self, v: [f32; 3]) {
+            for c in v {
+                self.f32(c);
+            }
+        }
+        fn done(self) -> Vec<u8> {
+            self.0
+        }
+    }
+
+    /// One-triangle fixture. `base_flags` is the user-facing flag value
+    /// (30000 unless a test overrides it); the Warband bit is added on top.
+    fn fixture(warband: bool, with_tangent: bool, base_flags: u32) -> Vec<u8> {
+        let mut w = W::new();
+        if warband {
+            w.tag("rfver");
+            w.u32(1);
+        }
+        // texture
+        w.tag("texture");
+        w.u32(1);
+        w.tag("uw_test_diffuse");
+        w.u32(0);
+        // shader (parsed-and-skipped in the parser)
+        w.tag("shader");
+        w.u32(1);
+        w.tag("uw_test_shader");
+        w.u32(0x20);
+        w.u32(0); // unk_zero
+        w.tag("uw_test_tech");
+        w.u32(1); // alt count
+        w.tag("uw_test_alt");
+        w.u32(1); // option count
+        w.i32(3);
+        w.u32(1);
+        w.u32(2);
+        w.u32(0);
+        // material
+        w.tag("material");
+        w.u32(1);
+        w.tag("uw_test_mat");
+        w.u32(0);
+        w.tag("uw_test_shader");
+        w.tag("uw_test_diffuse");
+        w.tag("");
+        w.tag("uw_test_bump");
+        w.tag("");
+        w.tag("");
+        w.f32(12.5);
+        w.f32(0.25);
+        w.f32(0.5);
+        w.f32(0.75);
+        // mesh: 1 triangle, positions (0,0,0) (2,0,0) (0,3,0)
+        w.tag("mesh");
+        w.u32(1);
+        w.tag("uw_test_tri");
+        let mut flags = base_flags;
+        if warband {
+            flags |= MESH_FLAG_WARBAND_FORMAT;
+            if with_tangent {
+                flags |= MESH_FLAG_HAS_TANGENT;
+            }
+        }
+        w.u32(flags);
+        w.tag("uw_test_mat");
+        w.u32(3);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.vec3([2.0, 0.0, 0.0]);
+        w.vec3([0.0, 3.0, 0.0]);
+        w.u32(0); // bone groups
+        w.u32(0); // extra frames
+        w.u32(3); // vertices
+        let uvs = [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0)];
+        let colors = [0xFFFF_80FFu32, 0xFFFF_FFFF, 0xFFFF_FFFF]; // v0 non-white, others opaque white
+        for i in 0..3 {
+            w.i32(i as i32);
+            w.u32(colors[i]);
+            w.vec3([0.0, 0.0, 1.0]);
+            if warband {
+                if with_tangent {
+                    w.vec3([1.0, 0.0, 0.0]);
+                    w.0.push(0); // handedness byte
+                }
+                w.f32(uvs[i].0);
+                w.f32(uvs[i].1);
+            } else {
+                w.f32(uvs[i].0);
+                w.f32(uvs[i].1);
+                w.f32(9.0 + i as f32); // u2 (must be consumed, not read as uv)
+                w.f32(8.0);
+            }
+        }
+        w.i32(1);
+        w.i32(0);
+        w.i32(1);
+        w.i32(2);
+        // body: sphere + manifold (both parsed-and-skipped)
+        w.tag("body");
+        w.u32(2);
+        w.tag("bo_uw_test_sphere");
+        w.tag("sphere");
+        w.f32(1.5); // radius
+        w.vec3([0.0, 0.0, 0.0]);
+        w.u32(0x2);
+        w.tag("bo_uw_test_manifold");
+        w.tag("manifold");
+        w.u32(3);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.vec3([2.0, 0.0, 0.0]);
+        w.vec3([0.0, 3.0, 0.0]);
+        w.u32(1); // poly count
+        w.i32(-1);
+        w.u32(0);
+        w.u32(3);
+        w.u32(0);
+        w.u32(1);
+        w.u32(2);
+        // skeleton (parsed-and-skipped)
+        w.tag("skeleton");
+        w.u32(1);
+        w.tag("skel_uw_test");
+        w.u32(1);
+        w.i32(-1);
+        w.tag("root");
+        w.i32(0);
+        for k in 0..9 {
+            w.f32(if k % 4 == 0 { 1.0 } else { 0.0 });
+        }
+        w.vec3([0.0, 0.0, 0.0]);
+        // skeleton_anim (parsed-and-skipped)
+        w.tag("skeleton_anim");
+        w.u32(1);
+        w.tag("anim_uw_test");
+        w.u32(1); // bone count
+        w.u32(2); // frames
+        w.u32(0);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.f32(1.0);
+        w.u32(1);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.f32(0.7071);
+        w.f32(0.7071);
+        w.u32(1); // root frames
+        w.u32(0);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.tag("end");
+        w.done()
+    }
+
+    fn expanded(mesh: &BrfMesh, vertex: usize) -> [f32; 3] {
+        mesh.positions[mesh.vertices[vertex].pos_idx as usize]
+    }
+
+    #[test]
+    fn warband_fixture_counts_bbox_first_triangle_and_walked_sections() {
+        let bytes = fixture(true, false, STANDARD_MESH_FLAG);
+        let file = parse_brf(&bytes).expect("fixture must parse");
+        assert!(file.warband());
+        assert_eq!(file.rfver, Some(1));
+        assert!(file.warnings.is_empty(), "warnings: {:?}", file.warnings);
+
+        assert_eq!(file.textures.len(), 1);
+        assert_eq!(file.textures[0].name, "uw_test_diffuse");
+        assert_eq!(file.shaders.len(), 1);
+        assert_eq!(file.shaders[0].name, "uw_test_shader");
+
+        // material refs
+        let mat = file.material("uw_test_mat").expect("material present");
+        assert_eq!(mat.shader_name, "uw_test_shader");
+        assert_eq!(mat.diffuse_a, "uw_test_diffuse");
+        assert_eq!(mat.diffuse_b, "");
+        assert_eq!(mat.bump, "uw_test_bump");
+        assert_eq!(mat.specular_coeff, 12.5);
+        assert_eq!(mat.specular_color, [0.25, 0.5, 0.75]);
+
+        assert_eq!(file.bodies, ["bo_uw_test_sphere", "bo_uw_test_manifold"]);
+        assert_eq!(file.skeletons, ["skel_uw_test"]);
+        assert_eq!(file.skeleton_anims, ["anim_uw_test"]);
+
+        assert_eq!(file.meshes.len(), 1);
+        let mesh = &file.meshes[0];
+        assert_eq!(mesh.name, "uw_test_tri");
+        assert_eq!(mesh.material_name, "uw_test_mat");
+        assert_eq!(mesh.flags, STANDARD_MESH_FLAG | MESH_FLAG_WARBAND_FORMAT);
+        assert!(mesh.warband_format() && !mesh.has_tangents());
+        assert_eq!(mesh.positions.len(), 3);
+        assert_eq!(mesh.vertices.len(), 3);
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+        assert_eq!(mesh.extra_frames, 0);
+        assert_eq!(mesh.bone_groups, 0);
+
+        let bbox = mesh.bbox().expect("bbox");
+        assert_eq!(bbox.min, [0.0, 0.0, 0.0]);
+        assert_eq!(bbox.max, [2.0, 3.0, 0.0]);
+
+        // first-triangle expanded positions walk pos[pos_idx]
+        let tri = mesh.triangles[0];
+        let got: Vec<[f32; 3]> = tri.iter().map(|&vi| expanded(mesh, vi as usize)).collect();
+        assert_eq!(got, [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 3.0, 0.0]]);
+        assert_eq!(mesh.vertices[1].uv, [1.0, 0.0]);
+        assert_eq!(mesh.vertices[2].uv, [0.0, 1.0]);
+        assert_eq!(mesh.vertices[0].normal, [0.0, 0.0, 1.0]);
+        assert_eq!(mesh.vertices[0].uv2, None);
+        assert_eq!(mesh.vertices[0].tangent, None);
+    }
+
+    #[test]
+    fn warband_tangent_branch_consumes_tangent_and_handedness_byte() {
+        let bytes = fixture(true, true, STANDARD_MESH_FLAG);
+        let file = parse_brf(&bytes).expect("tangent fixture must parse");
+        let mesh = &file.meshes[0];
+        assert!(mesh.has_tangents());
+        for v in &mesh.vertices {
+            assert_eq!(v.tangent, Some(([1.0, 0.0, 0.0], 0)));
+        }
+        // the byte must not shift the UVs
+        assert_eq!(mesh.vertices[1].uv, [1.0, 0.0]);
+        assert!(file.warnings.is_empty(), "warnings: {:?}", file.warnings);
+    }
+
+    #[test]
+    fn legacy_1011_branch_without_rfver_consumes_second_uv_pair() {
+        let bytes = fixture(false, false, STANDARD_MESH_FLAG);
+        let file = parse_brf(&bytes).expect("1.011 fixture must parse");
+        assert!(!file.warband());
+        assert_eq!(file.rfver, None);
+        let mesh = &file.meshes[0];
+        assert!(!mesh.warband_format());
+        assert_eq!(mesh.vertices[0].uv, [0.0, 0.0]);
+        assert_eq!(mesh.vertices[0].uv2, Some([9.0, 8.0]));
+        assert_eq!(mesh.vertices[1].uv, [1.0, 0.0]);
+        assert_eq!(mesh.vertices[1].uv2, Some([10.0, 8.0]));
+        // triangle still landed correctly after the wider vertex records
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+        assert!(file.warnings.is_empty(), "warnings: {:?}", file.warnings);
+    }
+
+    #[test]
+    fn nonstandard_flag_warns_but_warband_bits_alone_do_not() {
+        let bytes = fixture(true, false, 1234);
+        let file = parse_brf(&bytes).expect("parse");
+        assert_eq!(file.warnings.len(), 1);
+        assert!(
+            file.warnings[0].contains("uw_test_tri"),
+            "{:?}",
+            file.warnings
+        );
+        assert!(file.warnings[0].contains("30000"), "{:?}", file.warnings);
+        // and the direct helper agrees
+        assert!(mesh_flag_warning(&file.meshes[0]).is_some());
+        let ok = parse_brf(&fixture(true, true, STANDARD_MESH_FLAG_BUILDING)).unwrap();
+        assert!(ok.warnings.is_empty(), "{:?}", ok.warnings);
+    }
+
+    #[test]
+    fn truncated_rgltag_is_an_offset_error() {
+        // tag length says 10, only 2 bytes follow
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&10u32.to_le_bytes());
+        bytes.extend_from_slice(b"ab");
+        let err = parse_brf(&bytes).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+        assert!(err.contains("offset 0"), "{err}");
+
+        // a real fixture cut mid-section (inside the final `end` tag)
+        let mut cut = fixture(true, false, STANDARD_MESH_FLAG);
+        cut.truncate(cut.len() - 2);
+        let err = parse_brf(&cut).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+    }
+
+    #[test]
+    fn unknown_section_tag_errors_with_its_offset() {
+        let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
+        let at = w.0.len();
+        w.tag("bogus!");
+        w.u32(0);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("bogus!"), "{err}");
+        assert!(err.contains(&format!("offset {at}")), "{err}");
+    }
+
+    #[test]
+    fn implausible_count_is_rejected_before_allocation() {
+        let mut w = W::new();
+        w.tag("mesh");
+        w.u32(1);
+        w.tag("huge");
+        w.u32(STANDARD_MESH_FLAG | MESH_FLAG_WARBAND_FORMAT);
+        w.tag("mat");
+        w.u32(u32::MAX); // pos_cnt: cannot fit in a 30-byte file
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+    }
+
+    #[test]
+    fn out_of_range_vertex_index_errors() {
+        let mut w = W::new();
+        w.tag("mesh");
+        w.u32(1);
+        w.tag("bad_idx");
+        w.u32(STANDARD_MESH_FLAG | MESH_FLAG_WARBAND_FORMAT);
+        w.tag("mat");
+        w.u32(1);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.u32(0);
+        w.u32(0);
+        w.u32(1);
+        w.i32(7); // pos_idx out of range
+        w.u32(0xFFFF_FFFF);
+        w.vec3([0.0, 0.0, 1.0]);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.i32(0);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("bad_idx"), "{err}");
+        assert!(err.contains("pos_idx"), "{err}");
+    }
+}

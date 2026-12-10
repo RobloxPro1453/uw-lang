@@ -122,6 +122,84 @@ export type FlowData = {
   [k: string]: unknown;
 };
 
+/** BRF bounding box (`parse_brf_summary` / `parse_brf_mesh`). */
+export interface BrfBbox {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+export interface BrfMeshSummary {
+  name: string;
+  materialName: string;
+  flags: number;
+  vertexCount: number;
+  positionCount: number;
+  triangleCount: number;
+  extraFrames: number;
+  boneGroups: number;
+  bbox: BrfBbox | null;
+  hasTangents: boolean;
+  warbandFormat: boolean;
+}
+
+export interface BrfMaterial {
+  name: string;
+  flags: number;
+  shaderName: string;
+  diffuseA: string;
+  diffuseB: string;
+  bump: string;
+  environ: string;
+  specular: string;
+  specularCoeff: number;
+  specularColor: [number, number, number];
+}
+
+export interface BrfSummary {
+  path: string;
+  fileName: string;
+  sizeBytes: number;
+  warband: boolean;
+  rfver: number | null;
+  meshes: BrfMeshSummary[];
+  materials: BrfMaterial[];
+  textures: string[];
+  shaders: string[];
+  skeletons: string[];
+  skeletonAnims: string[];
+  bodies: string[];
+  warnings: string[];
+}
+
+/**
+ * One expanded BRF mesh (base frame). `positions`/`normals`/`tangents` are
+ * base64 little-endian f32 triples per vertex, `uvs` raw f32 pairs (v is NOT
+ * flipped — decision pending the Phase-0 screenshot check, see
+ * docs/bilgi/brf-formati.md), `indices` base64 LE u32 per triangle corner.
+ * `colors` is present only when some vertex color is not opaque white;
+ * `tangents`/`tangentHandedness` only for Warband tangent-space meshes.
+ */
+export interface BrfMeshDetail {
+  path: string;
+  fileName: string;
+  name: string;
+  materialName: string;
+  flags: number;
+  vertexCount: number;
+  triangleCount: number;
+  bbox: BrfBbox | null;
+  positions: string;
+  normals: string;
+  uvs: string;
+  indices: string;
+  colors: string | null;
+  tangents: string | null;
+  tangentHandedness: string | null;
+  textureName: string | null;
+  texturePath: string | null;
+  warnings: string[];
+}
+
 export const api = {
   /** Loads (and caches in the backend) `<folder>/uw/` decompile output. */
   loadMod(folder: string): Promise<ModSummary> {
@@ -257,6 +335,14 @@ export const api = {
   /** Run an arbitrary program (git) and capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
     return invoke("run_capture_prog", { program, args, cwd: cwd ?? null });
+  },
+  /** Parse a `.brf` file's summary (meshes/materials/textures/warnings). */
+  parseBrfSummary(path: string): Promise<BrfSummary> {
+    return invoke("parse_brf_summary", { path });
+  },
+  /** One expanded mesh from a `.brf` (base64 LE buffers; see BrfMeshDetail). */
+  parseBrfMesh(path: string, meshName: string): Promise<BrfMeshDetail> {
+    return invoke("parse_brf_mesh", { path, meshName });
   },
 };
 

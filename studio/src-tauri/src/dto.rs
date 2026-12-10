@@ -82,3 +82,102 @@ pub(crate) struct CaptureResult {
     pub(crate) stdout: String,
     pub(crate) stderr: String,
 }
+
+// ---------------------------------------------------------------------------
+// BRF (parse_brf_summary / parse_brf_mesh) — see `docs/bilgi/brf-formati.md`
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfBboxOut {
+    pub(crate) min: [f32; 3],
+    pub(crate) max: [f32; 3],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMeshSummaryOut {
+    pub(crate) name: String,
+    pub(crate) material_name: String,
+    pub(crate) flags: u32,
+    pub(crate) vertex_count: usize,
+    pub(crate) position_count: usize,
+    pub(crate) triangle_count: usize,
+    pub(crate) extra_frames: u32,
+    pub(crate) bone_groups: u32,
+    pub(crate) bbox: Option<BrfBboxOut>,
+    pub(crate) has_tangents: bool,
+    pub(crate) warband_format: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMaterialOut {
+    pub(crate) name: String,
+    pub(crate) flags: u32,
+    pub(crate) shader_name: String,
+    pub(crate) diffuse_a: String,
+    pub(crate) diffuse_b: String,
+    pub(crate) bump: String,
+    pub(crate) environ: String,
+    pub(crate) specular: String,
+    pub(crate) specular_coeff: f32,
+    pub(crate) specular_color: [f32; 3],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfSummaryOut {
+    pub(crate) path: String,
+    pub(crate) file_name: String,
+    pub(crate) size_bytes: u64,
+    pub(crate) warband: bool,
+    pub(crate) rfver: Option<u32>,
+    pub(crate) meshes: Vec<BrfMeshSummaryOut>,
+    pub(crate) materials: Vec<BrfMaterialOut>,
+    pub(crate) textures: Vec<String>,
+    pub(crate) shaders: Vec<String>,
+    pub(crate) skeletons: Vec<String>,
+    pub(crate) skeleton_anims: Vec<String>,
+    pub(crate) bodies: Vec<String>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// One expanded mesh (base frame). Buffer fields are base64-encoded
+/// little-endian: `positions`/`normals`/`tangents` are `f32` triples per
+/// vertex, `uvs` are raw `f32` pairs per vertex, `indices` are `u32` per
+/// triangle corner, `colors` (when present) are `u32` per vertex and
+/// `tangent_handedness` (when present) is one `u8` per vertex.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMeshDetailOut {
+    pub(crate) path: String,
+    pub(crate) file_name: String,
+    pub(crate) name: String,
+    pub(crate) material_name: String,
+    pub(crate) flags: u32,
+    pub(crate) vertex_count: usize,
+    pub(crate) triangle_count: usize,
+    pub(crate) bbox: Option<BrfBboxOut>,
+    /// Expanded positions: `pos[vertex.pos_idx]` per vertex (base frame).
+    pub(crate) positions: String,
+    pub(crate) normals: String,
+    /// Raw BRF UVs — `v` is deliberately NOT flipped; the flip decision is
+    /// pending a Phase-0 screenshot check (k-item, see
+    /// `docs/bilgi/brf-formati.md` §5).
+    pub(crate) uvs: String,
+    pub(crate) indices: String,
+    /// Per-vertex colors, present only when at least one stored color is not
+    /// opaque white (`0xFFFFFFFF`); `null` otherwise.
+    pub(crate) colors: Option<String>,
+    /// Per-vertex tangents, present only for Warband tangent-space meshes.
+    pub(crate) tangents: Option<String>,
+    /// Per-vertex tangent handedness byte, paired with `tangents`.
+    pub(crate) tangent_handedness: Option<String>,
+    /// The mesh material's `diffuse_a` texture name, when resolvable.
+    pub(crate) texture_name: Option<String>,
+    /// First existing `<name>.dds` next to the `.brf` (resolution order in
+    /// `commands::resolve_brf_texture_path`); `null` when none exists.
+    pub(crate) texture_path: Option<String>,
+    pub(crate) warnings: Vec<String>,
+}

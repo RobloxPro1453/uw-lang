@@ -12,6 +12,7 @@
 //! The former egui shell was archived to `docs/arsiv/uw_studio_egui_kabugu/`
 //! when the app moved to Tauri (2026-12-09).
 
+pub mod brf;
 pub mod data;
 pub mod engine;
 pub mod storage;
