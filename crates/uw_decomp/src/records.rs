@@ -435,10 +435,8 @@ fn write_json_value(
         write_json_value(item, path, paths, print_block, indent + 2, out);
         path.pop();
     }
-    // A one-element tuple is `(a,)`, like [`write_seq`].
-    if open == '(' && items.len() == 1 {
-        out.push(',');
-    }
+    // A one-element tuple prints `(a)`, like [`write_seq`]: `(a,)` is refused by the core
+    // reader, and this reader takes `(a)` as a one-tuple all the same.
     out.push(close);
 }
 
@@ -504,10 +502,8 @@ fn write_seq(open: char, close: char, items: &[Value], out: &mut String) {
             None => write_value(item, out),
         }
     }
-    // A one-element tuple is `(a,)`: a bare `(a)` would read as a parenthesised value.
-    if open == '(' && items.len() == 1 {
-        out.push(',');
-    }
+    // A one-element tuple prints `(a)`: this reader takes `(a)` as a one-tuple, and the core
+    // reader refuses the trailing comma of `(a,)` outright.
     out.push(close);
 }
 
@@ -1822,7 +1818,7 @@ source = "module_factions.py:7"
                 "  members [1, 2]\n",
                 "  pair (3, \"in,ner\")\n",
                 "  field_7 extra\n",
-                "  field_8 (56,)\n",
+                "  field_8 (56)\n",
                 "}\n",
             )
         );
@@ -1835,6 +1831,21 @@ source = "module_factions.py:7"
         let deep = format!("faction x {{\n  signed {}\n}}\n", "[".repeat(1000));
         let err = parse(&schema(), &deep).expect_err("deep nesting must fail cleanly");
         assert!(err.contains("nested too deeply"), "{err}");
+    }
+
+    /// The printed field values are spellings the core reader takes too: the same record body
+    /// under a core `new … like …` header parses with `uw_core::parse` (W7-7 audit; the dumped
+    /// `<kind> <id>` header itself is the project dialect `project::load` reads, not a core item).
+    /// Covers the shapes `print_writes_every_value_shape` shows: negative and huge integers, a
+    /// float, escapes, a list, tuples (one-element `(56)` included — `(56,)` was refused).
+    #[test]
+    fn printed_values_parse_as_a_core_new_record() {
+        let atlas = atlas();
+        let entry = &atlas.tables["factions"].entries[0];
+        let text = print(&schema(), entry);
+        let wrapped = text.replacen("faction no_faction {", "new faction no_faction like no_faction {", 1);
+        let parsed = uw_core::parse("probe", "probe.uw", &wrapped);
+        assert!(parsed.is_ok(), "core reader: {:?}\n{wrapped}", parsed.err());
     }
 
     #[test]

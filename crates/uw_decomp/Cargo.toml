@@ -11,3 +11,7 @@ uw_lower = { path = "../uw_lower" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
+
+[dev-dependencies]
+uw_core = { path = "../uw_core" }
+uw_syntax = { path = "../uw_syntax" }

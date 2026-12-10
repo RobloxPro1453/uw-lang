@@ -112,15 +112,16 @@ impl<'a> Printer<'a> {
     }
 
     /// One operand: the kit's name for a register, a position or a slot the operation asks for, a
-    /// number, `$global` / `:local` as written, a reference the atlas knows as a bare name,
-    /// anything else as escaped text.
+    /// number, `$global` / `:local` as written (only in [`is_var_text`]'s spelling; a `$`/`:` text
+    /// of any other shape prints quoted, where both readers take it as a text operand), a reference
+    /// the atlas knows as a bare name, anything else as escaped text.
     fn arg(&self, op: &Op, index: usize, arg: &RawArg) -> String {
         match arg {
             RawArg::Int(n) => match self.names().name(op, index, *n) {
                 Some(name) => name.to_owned(),
                 None => n.to_string(),
             },
-            RawArg::Str(s) if s.starts_with('$') || s.starts_with(':') => s.clone(),
+            RawArg::Str(s) if is_var_text(s) => s.clone(),
             RawArg::Str(s) if is_identifier(s) && self.atlas.resolve_ref(s).is_some() => {
                 self.atlas.game_name(s).unwrap_or(s).to_string()
             }
@@ -215,8 +216,10 @@ impl<'a> Printer<'a> {
             return None;
         }
         let RawArg::Str(var) = op.args.first()? else { return None };
-        // `:_` names are reserved for lowering, so they cannot be a loop variable.
-        if !(var.starts_with('$') || var.starts_with(':')) || var.starts_with(":_") {
+        // `:_` names are reserved for lowering, so they cannot be a loop variable. A sigil operand
+        // that is no reader's variable spelling (`$g#883`, `:400_x`) cannot head a loop either:
+        // it stays a raw call, where it prints quoted.
+        if !is_var_text(var) || var.starts_with(":_") {
             return None;
         }
         let end = self.matching_end(ops, start)?;
@@ -299,7 +302,7 @@ impl<'a> Printer<'a> {
             return None;
         }
         let RawArg::Str(target) = &op.args[0] else { return None };
-        if !(target.starts_with('$') || target.starts_with(':')) {
+        if !is_var_text(target) {
             return None;
         }
         Some(format!("{target} = {}", self.arg(named, 1, &op.args[1])))
@@ -581,6 +584,22 @@ fn comparison(name: &str, negated: bool) -> Option<&'static str> {
     })
 }
 
+/// A `$global` / `:local` operand in the spelling both readers take bare: a sigil, then
+/// `[A-Za-z_][A-Za-z0-9_]*`. Anything else after a sigil (`$g#883` placeholders from a `.txt`
+/// folder with no name for that index, digit-first `:400_x`, a bare `$`) is no reader's variable:
+/// the old reader (`uw_syntax`) refuses `$` alone and reads the rest as separate tokens, and the
+/// core reader (`uw_core`, `ms { }`) wants a word after the sigil. Such operands print quoted
+/// instead (see [`Printer::arg`]); a quoted operand still reads back as the same text operand.
+fn is_var_text(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix(['$', ':']) else { return false };
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// `[A-Za-z_][A-Za-z0-9_]*`.
 fn is_identifier(text: &str) -> bool {
     let mut chars = text.chars();
@@ -738,6 +757,59 @@ mod tests {
                 "display_message(\"@he said \\\"hi\\\"\\\\bye\\n\")\n",
                 "// unknown operation 999999"
             )
+        );
+    }
+
+    /// A `$`/`:` operand that is no reader's variable spelling prints quoted, where both the old
+    /// block reader and the core `ms { }` reader take it as a text operand; a well-formed
+    /// `$global` / `:local` still prints bare (W7-7 audit: `$g#883` and friends failed both).
+    #[test]
+    fn decompile_quotes_sigil_operands_no_reader_takes_bare() {
+        let ops = vec![
+            op(31, vec![text("$g#883"), int(1)]),
+            op(31, vec![text("$"), int(1)]),
+            op(31, vec![text(":"), int(1)]),
+            op(31, vec![text(":a:b"), int(1)]),
+            op(31, vec![text("$g_x y"), int(1)]),
+            op(31, vec![text("$400_x"), int(1)]),
+            op(31, vec![text(":400_x"), int(1)]),
+            op(31, vec![text("$g_x"), int(1)]),
+            op(31, vec![text(":l5"), int(1)]),
+            op(31, vec![text("$_x"), int(1)]),
+        ];
+        let printed = decompile(&atlas(), &ops, Mode::Raw);
+        assert_eq!(
+            printed,
+            concat!(
+                "eq(\"$g#883\", 1)\n",
+                "eq(\"$\", 1)\n",
+                "eq(\":\", 1)\n",
+                "eq(\":a:b\", 1)\n",
+                "eq(\"$g_x y\", 1)\n",
+                "eq(\"$400_x\", 1)\n",
+                "eq(\":400_x\", 1)\n",
+                "eq($g_x, 1)\n",
+                "eq(:l5, 1)\n",
+                "eq($_x, 1)"
+            )
+        );
+        // Both readers take the printed block back: the old one bare (`uw_syntax::parse_block`),
+        // the core one inside `ms { }` (the raw lines' core home).
+        assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
+        let wrapped = format!("fn probe() {{\nms {{\n{printed}\n}}\n}}\n");
+        let parsed = uw_core::parse("probe", "probe.uw", &wrapped);
+        assert!(parsed.is_ok(), "core reader: {:?}", parsed.err());
+        // The same holds in structured text: an `assign` to a non-variable target stays a call
+        // (with the target quoted), never a `$g#883 = 2` line no reader parses.
+        let ops = vec![op(2133, vec![text("$g#883"), int(2)]), op(2133, vec![text("$g_x"), int(2)])];
+        let printed = decompile(&atlas(), &ops, Mode::Structured);
+        assert_eq!(printed, "assign(\"$g#883\", 2)\n$g_x = 2");
+        assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
+        // And a `try_for_range` whose loop variable is no bare variable stays raw (quoted there).
+        let ops = vec![op(6, vec![text("$g#883"), int(0), int(3)]), op(2052, vec![]), op(3, vec![])];
+        assert_eq!(
+            decompile(&atlas(), &ops, Mode::Structured),
+            "try_for_range(\"$g#883\", 0, 3)\n    change_screen_map()\ntry_end()"
         );
     }
 

@@ -558,13 +558,37 @@ fn numeric_line(
 
 // -- items ------------------------------------------------------------------
 
+/// Whitespace tokens of `line` paired with the run of ASCII spaces preceding each.
+/// The kit item writer (`process_items.py`) writes segments with a trailing space
+/// plus the next segment's leading space, and `" %s %d "` per mesh: exactly one
+/// space sits between a mesh name and its bits token, so any further spaces before
+/// the bits token are trailing spaces belonging to the mesh name itself (Native
+/// carries `sword_viking_c_scabbard␣`, which arrives as a double space).
+/// `split_whitespace` alone collapses that empty field away (1-byte X5 loss).
+fn spaced_tokens(line: &str) -> Vec<(&str, usize)> {
+    let mut out: Vec<(&str, usize)> = Vec::new();
+    let mut rest = line;
+    loop {
+        let spaces = rest.bytes().take_while(|b| *b == b' ').count();
+        let trimmed = rest.trim_start();
+        if trimmed.is_empty() {
+            break;
+        }
+        let end = trimmed.find(char::is_whitespace).unwrap_or(trimmed.len());
+        out.push((&trimmed[..end], spaces));
+        rest = &trimmed[end..];
+    }
+    out
+}
+
 fn parse_items_with(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, String> {
     let mut cur = Cursor::new(text);
     let count = cur.skip_header_and_count("itemsfile", false);
     let mut out: Vec<(String, Value)> = Vec::new();
     while let Some((lineno, header)) = cur.next() {
         let rec = out.len() + 1;
-        let toks: Vec<&str> = header.split_whitespace().collect();
+        let spaced = spaced_tokens(header);
+        let toks: Vec<&str> = spaced.iter().map(|(tok, _)| *tok).collect();
         if toks.len() < 4 {
             return Err(format!(
                 "{}: expected item header (id name name mesh-count ...), found {} token(s)",
@@ -590,8 +614,13 @@ fn parse_items_with(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, Stri
         let mut meshes: Vec<Value> = Vec::new();
         for i in 0..nmesh {
             let bits = tok_u128(toks[5 + 2 * i], &c)?;
+            // One of the spaces before the bits token is the writer's separator;
+            // the rest are trailing spaces of the mesh name (see `spaced_tokens`).
+            let trailing = spaced[5 + 2 * i].1.saturating_sub(1);
+            let mut mesh = toks[4 + 2 * i].to_owned();
+            mesh.push_str(&" ".repeat(trailing));
             meshes.push(Value::Array(vec![
-                Value::String(toks[4 + 2 * i].to_owned()),
+                Value::String(mesh),
                 num_u128(bits),
             ]));
         }
@@ -1005,6 +1034,34 @@ mod tests {
         assert_eq!(
             ids_items(text),
             vec!["itm_test_sword".to_owned(), "itm_test_shield".to_owned()]
+        );
+    }
+
+    #[test]
+    fn items_mesh_trailing_space_survives_parse() {
+        // Kit writer segments (`process_items.py`): `"... %d "`, then per mesh
+        // `" %s %d "`, then `" %d ..."` -- structural double spaces sit at segment
+        // boundaries, but mesh->bits has exactly one separator space, so a mesh
+        // name with a trailing space (Native `sword_viking_c_scabbard␣`) shows
+        // up as a double space before its bits token and must keep that space.
+        let text = concat!(
+            "itemsfile version 3\n1\n",
+            " itm_test_sword Test_Sword Test_Sword 2 ",
+            " sword_a 0 ",
+            " sword_scabbard  3458 ",
+            "12345 678 250 0 2.500000 50 0 10 20 1 100 90 80 70 5 20 30\n",
+            " 0\n0\n\n",
+        );
+        let recs = parse_items(text).expect("trailing-space mesh item parses");
+        assert_eq!(recs.len(), 1);
+        let first = recs[0]
+            .1
+            .get("list")
+            .and_then(|v| v.as_array())
+            .expect("list wrapper");
+        assert_eq!(
+            first[2],
+            serde_json::json!({"list": [["sword_a", 0], ["sword_scabbard ", 3458]]})
         );
     }
 

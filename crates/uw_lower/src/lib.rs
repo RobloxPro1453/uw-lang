@@ -6,28 +6,9 @@
 //! ge 40, eq 41, gt 42, neg 440, this_or_next 441, lt/neq/le 444-446 (`neg|ge`, `neg|eq`, `neg|gt`),
 //! val_add..val_mod 1139-1147, store_mod/add/sub/mul/div 1166-1174, assign 1191.
 
-/// A value inside an operation.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Value {
-    /// A Native reference, emitted as a Python string the kit resolves (`"p_town_6"`), also
-    /// `$global` and `:local`.
-    Ref(String),
-    /// A kit constant emitted as a bare Python name, with the module that defines it.
-    Const { name: String, module: String },
-    Int(i64),
-    /// Text, emitted as a Python string literal.
-    Text(String),
-}
-
-/// One Native operation. `name` may carry flag prefixes the kit understands: `neg|eq`,
-/// `this_or_next|gt` (emitted as written: `(neg|eq, a, b)`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Op {
-    pub name: String,
-    pub args: Vec<Value>,
-    /// `file.uw:line`, written next to the generated operation.
-    pub origin: String,
-}
+/// The operation and value types lowering produces are defined in uw_patch (the patch IR's
+/// crate); re-exported here so the `uw_lower::{Op, Value}` paths keep working unchanged.
+pub use uw_patch::{Op, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssignOp {
@@ -400,6 +381,19 @@ fn flip(op: CmpOp) -> CmpOp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The re-export must stay the canonical uw_patch type, not a copy: patches carry
+    // `uw_patch::Op` values that this lowering produces.
+    #[test]
+    fn op_and_value_are_the_uw_patch_types() {
+        let op: Op =
+            uw_patch::Op { name: "assign".into(), args: vec![uw_patch::Value::Int(1)], origin: "t.uw:1".into() };
+        let patched: uw_patch::Op = op;
+        assert_eq!(patched.name, "assign");
+        let value: Value = uw_patch::Value::Ref("$gold".into());
+        let patched_value: uw_patch::Value = value;
+        assert_eq!(patched_value, uw_patch::Value::Ref("$gold".into()));
+    }
 
     const ORIGIN: &str = "t.uw:1";
 
