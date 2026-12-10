@@ -119,11 +119,15 @@ pub fn import_target(parts: &[&str]) -> Result<String, String> {
     }
 }
 
-/// The files the build uses. When `main.uw` imports anything, only `main.uw` and what it imports (and what
-/// those import, and so on) are built; every other file is reported as not imported. With no `import` in
-/// `main.uw`, every `features/` file is built (projects written before imports) together with the `lib/` files
-/// they import. An import of a missing file is an error either way. Returns the kept files and one warning per
-/// file left out (and, for a project with no import at all, one warning that says how to add them).
+/// The files the build uses, in depth-first preorder from `main.uw` (ROADMAP D5k-c): `main.uw` first, then
+/// each import in the order it is written, recursively (a file reached again keeps its first place), so
+/// listeners run in import order rather than path order. When `main.uw` imports anything, only `main.uw` and
+/// what it imports (and what those import, and so on) are built; every other file is reported as not imported.
+/// With no `import` in `main.uw`, every `features/` file is built (projects written before imports) together
+/// with the `lib/` files they import, starting from those files in the input (path-sorted) order — with no
+/// written order to follow, that order is the deterministic tie-break for this legacy case. An import of a
+/// missing file is an error either way. Returns the kept files and one warning per file left out (and, for a
+/// project with no import at all, one warning that says how to add them).
 pub fn imported_files(
     parsed: Vec<uw_core::ast::File>,
     shown: &dyn Fn(&str) -> String,
@@ -187,14 +191,13 @@ pub fn imported_files(
     }
     let main = parsed.iter().position(|file| file.feature == "main");
     let is_lib = |file: &uw_core::ast::File| shown(&file.feature).starts_with("lib/");
-    let mut keep = vec![false; parsed.len()];
-    let mut queue: Vec<usize> = Vec::new();
     let mut warnings = Vec::new();
-    match main.filter(|&m| !parsed[m].imports.is_empty()) {
-        Some(main) => queue.push(main),
+    let roots: Vec<usize> = match main.filter(|&m| !parsed[m].imports.is_empty()) {
+        Some(main) => vec![main],
         None => {
-            // a project written before imports: every features/ file, and the lib/ files they import
-            queue.extend((0..parsed.len()).filter(|&i| !is_lib(&parsed[i])));
+            // a project written before imports: every features/ file, and the lib/ files they import;
+            // the roots keep the input order (read_project's path sort), the legacy deterministic tie-break
+            let roots: Vec<usize> = (0..parsed.len()).filter(|&i| !is_lib(&parsed[i])).collect();
             let unimported: Vec<String> = parsed
                 .iter()
                 .filter(|f| f.feature != "main" && !is_lib(f))
@@ -211,18 +214,18 @@ pub fn imported_files(
                     ..Default::default()
                 });
             }
+            roots
         }
+    };
+    // D5k-c: depth-first preorder from the roots — main.uw first, then each import in written order,
+    // recursively, keeping only the first visit to a file reached more than once.
+    let order = dfs_preorder(&roots, &edges);
+    let mut keep = vec![false; parsed.len()];
+    for &i in &order {
+        keep[i] = true;
     }
-    while let Some(i) = queue.pop() {
-        if !std::mem::replace(&mut keep[i], true) {
-            queue.extend(edges[i].iter().copied());
-        }
-    }
-    let mut kept = Vec::new();
-    for (file, keep) in parsed.into_iter().zip(keep) {
-        if keep {
-            kept.push(file);
-        } else {
+    for (i, file) in parsed.iter().enumerate() {
+        if !keep[i] {
             // C2.5 (U15): a listener in a file nobody imports never fires; say which, not only "not built"
             let listeners: Vec<u32> = file
                 .items
@@ -248,7 +251,31 @@ pub fn imported_files(
             warnings.push(uw_core::Error { file: shown(&file.feature), line: 0, message, ..Default::default() });
         }
     }
+    // the kept files leave in preorder; every other file was reported (and dropped) above
+    let mut slots: Vec<Option<uw_core::ast::File>> = parsed.into_iter().map(Some).collect();
+    let kept: Vec<uw_core::ast::File> =
+        order.into_iter().map(|i| slots[i].take().expect("preorder visits each kept file once")).collect();
     Ok((kept, warnings))
+}
+
+/// Depth-first preorder from `roots`: each root in order, then its imports in the order they are written
+/// (`edges[i]` is built in that order), recursively, keeping only the first visit to a file. A file is
+/// marked seen when first reached, before its imports are followed, so a cycle ends the walk instead of
+/// looping (the caller reports a cycle as an error before this runs; the walk itself stays total).
+fn dfs_preorder(roots: &[usize], edges: &[Vec<usize>]) -> Vec<usize> {
+    let mut seen = vec![false; edges.len()];
+    let mut order = Vec::new();
+    // an explicit stack with roots and children pushed reversed gives the recursive preorder
+    let mut stack: Vec<usize> = roots.iter().rev().copied().collect();
+    while let Some(i) = stack.pop() {
+        if seen[i] {
+            continue;
+        }
+        seen[i] = true;
+        order.push(i);
+        stack.extend(edges[i].iter().rev().copied());
+    }
+    order
 }
 
 /// One import cycle (the files in order, the first again at the end), if there is one.
@@ -2224,6 +2251,49 @@ fn f() {
         let errors = kept(&dir).unwrap_err();
         assert!(errors[0].contains("circle") && errors[0].contains("lib/a.uw"), "{errors:?}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn diamond_imports_are_built_in_dfs_preorder() {
+        // main -> a -> b -> d, then c: d keeps its first visit (through b), c's import of d is a duplicate
+        let dir = project(&[
+            ("main.uw", "import a\n"),
+            ("features/a.uw", "import b\nimport c\n"),
+            ("features/b.uw", "import d\n"),
+            ("features/c.uw", "import d\n"),
+            ("features/d.uw", "var d = 0\n"),
+            ("features/unused.uw", "var u = 0\n"),
+        ]);
+        let (built, left_out) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "a", "b", "d", "c"], "DFS preorder from main.uw, first visit wins");
+        assert_eq!(left_out, ["features/unused.uw"], "a file nobody imports stays dropped");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_written_order_beats_path_order() {
+        // read_project hands the files over in path order (a before z); the import lines say z first
+        let dir = project(&[
+            ("main.uw", "import z\nimport a\n"),
+            ("features/a.uw", "var a = 0\n"),
+            ("features/z.uw", "var z = 0\n"),
+        ]);
+        let (first, _) = kept(&dir).unwrap();
+        let (second, _) = kept(&dir).unwrap();
+        assert_eq!(first, ["main", "z", "a"], "written import order, not path order");
+        assert_eq!(first, second, "the same project gives the same order every time");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dfs_preorder_dedups_a_cycle_without_looping() {
+        // a <-> b: a file is marked seen when first reached, so the walk ends with each file once;
+        // imported_files still reports the cycle itself as an error (import_cycles_are_errors above)
+        let edges = vec![vec![1], vec![0]];
+        assert_eq!(dfs_preorder(&[0], &edges), vec![0, 1]);
+        // a repeated import of the same file keeps its first place too
+        let edges = vec![vec![1, 1, 2], vec![2], Vec::new()];
+        assert_eq!(dfs_preorder(&[0], &edges), vec![0, 1, 2]);
     }
 
     #[test]
