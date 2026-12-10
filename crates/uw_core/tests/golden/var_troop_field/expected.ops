@@ -1,0 +1,41 @@
+OK
+
+== script uw_var_troop_field_bump
+  store_script_param :t, 1
+  assign :_uw0, 0
+  try_begin
+    ge :t, 0
+    troop_get_slot :_uw0, :t, 10
+  try_end
+  val_add :_uw0, 1000
+  try_begin
+    ge :t, 0
+    troop_set_slot :t, 10, :_uw0
+  try_end
+  assign :_uw1, 2000
+  try_begin
+    ge :t, 0
+    troop_set_slot :t, 11, :_uw1
+  try_end
+
+== script uw_var_troop_field_loyalty_of
+  store_script_param :t, 1
+  assign :_uw2, 0
+  try_begin
+    ge :t, 0
+    troop_get_slot :_uw2, :t, 10
+  try_end
+  assign reg0, :_uw2
+
+== script uw_var_troop_field_f
+  assign :_uw3, 50000
+  troop_set_slot trp_player, 10, :_uw3
+  call_script script_uw_var_troop_field_bump, trp_player
+  call_script script_uw_var_troop_field_loyalty_of, trp_player
+  assign :_uw4, reg0
+  assign reg0, :_uw4
+
+== script_origins
+  uw_var_troop_field_bump features/var_troop_field.uw:3 [store_script_param:3 assign:4 try_begin:4 ge:4 troop_get_slot:4 try_end:4 val_add:4 try_begin:4 ge:4 troop_set_slot:4 try_end:4 assign:5 try_begin:5 ge:5 troop_set_slot:5 try_end:5]
+  uw_var_troop_field_loyalty_of features/var_troop_field.uw:7 [store_script_param:7 assign:8 try_begin:8 ge:8 troop_get_slot:8 try_end:8 assign:8]
+  uw_var_troop_field_f features/var_troop_field.uw:10 [assign:11 troop_set_slot:11 call_script:12 call_script:13 assign:13 assign:13]

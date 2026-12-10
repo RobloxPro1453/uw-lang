@@ -1079,6 +1079,21 @@ pub(crate) fn normalize_op_name(name: &str, neg: bool) -> (String, bool) {
     }
 }
 
+/// The Native operation an arithmetic [`BinOp`] lowers to (`arith_expr` in
+/// `expr.rs`): the condition/bit operators have none here (`None`).
+/// Restored by lane W4-5 after its revert overwrote this helper (see its report).
+pub(crate) fn arith_name(op: BinOp) -> Option<&'static str> {
+    match op {
+        BinOp::Add => Some("store_add"),
+        BinOp::Sub => Some("store_sub"),
+        BinOp::Mul => Some("store_mul"),
+        BinOp::Div => Some("store_div"),
+        BinOp::Rem => Some("store_mod"),
+        BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr | BinOp::Or
+        | BinOp::And | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => None,
+    }
+}
+
 impl<'a> Ctx<'a> {
     pub fn new(atlas: &'a Atlas, data: &'a CoreData) -> Ctx<'a> {
         Ctx {

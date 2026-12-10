@@ -153,6 +153,35 @@ impl Ctx<'_> {
                             (file.feature.clone(), name.text.clone()),
                             FnParams::new(params, param_kinds, param_defaults),
                         );
+                        // C4.1 (K7): a `fn` whose first parameter is an object kind is that
+                        // kind's method (`talker.is_lord()`), so its name may not be a kit
+                        // word on that kind — the call would mean two things. The UFCS call
+                        // resolution itself lives at the call sites (see `player_call` in
+                        // `expr.rs`, beside `method_call` in `class.rs`); the declaration
+                        // side — the first-parameter kind in `FnParams::kinds`, kept above —
+                        // and this clash check are what `declare` owns.
+                        if let Some(kind) = param_kinds.first().and_then(|k| k.as_ref()) {
+                            let subject = kind.text.as_str();
+                            let object_subject = !matches!(subject, "number" | "bool" | "text" | "pos")
+                                && !is_list_kind(subject)
+                                && !self.classes.contains_key(subject);
+                            if object_subject {
+                                if let Some(prop) =
+                                    kit_word_on(subject, &name.text, &self.data.properties)
+                                {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: name.span.line,
+                                        message: format!(
+                                            "function '{}' cannot be a method on `{subject}`: the kit already \
+                                             has `{prop}`, and a method call would mean two things; rename the function",
+                                            name.text
+                                        ),
+                                        span: Some((name.span.start, name.span.end)),
+                                    });
+                                }
+                            }
+                        }
                         match self.fn_tuple(&name.text, ret_tuple, body) {
                             Ok(Some(kinds)) => {
                                 self.fn_tuples
@@ -439,7 +468,86 @@ impl Ctx<'_> {
                             });
                             continue;
                         }
+                        // C4.1 (K7): a field may not take a kit word's name on its kind
+                        // (`var troop.gold` would shadow the kit's `troop.gold` reads).
+                        if let Some(prop) = kit_word_on(&kind.text, &decl.name.text, &self.data.properties)
+                            .or_else(|| {
+                                (space != kind.text)
+                                    .then(|| kit_word_on(space, &decl.name.text, &self.data.properties))
+                                    .flatten()
+                            })
+                        {
+                            errors.push(Error {
+                                file: file.feature.clone(),
+                                line: decl.span.line,
+                                message: format!(
+                                    "field '{}.{}' cannot use the kit's name `{prop}` on a {}: a read would \
+                                     mean two things; rename the field",
+                                    kind.text, decl.name.text, kind.text
+                                ),
+                                ..Default::default()
+                            });
+                            continue;
+                        }
+                        // C4.1 (`[base]`, `slots.rs` format 2): a real object field's slot
+                        // sits at or above its kind's locked base (`[base] <space>`, the
+                        // first free slot the kit scan found — `kit_highest_slot` from
+                        // `kit-meta/slot_bases.toml`, A0.1). A format-2 lock that has no
+                        // base for this space yet locks it now, at the first slot this
+                        // space gives out; a format-1 lock keeps its old bytes exactly
+                        // (`slots.rs`: no format-2 data, no format-2 text), so existing
+                        // goldens do not move. `slot_for` (in `mod.rs`) is the one place
+                        // every allocation path shares — list blocks, `pos` columns and
+                        // text fields included; teaching it the base floor there is the
+                        // general hook, this pre-seed covers the scalar declaration.
+                        if self.lock.get(space, &decl.name.text).is_none() {
+                            let above_kit =
+                                self.highest_slot(&kind.text).saturating_add(1);
+                            let above_lock = self
+                                .lock
+                                .highest(space)
+                                .map_or(above_kit, |h| h.saturating_add(1));
+                            let next = self.next_slot.get(space).copied().unwrap_or(above_kit);
+                            let desired = above_kit.max(above_lock).max(next);
+                            if let Some(base) = self.lock.base(space) {
+                                self.lock.insert(space, &decl.name.text, desired.max(base));
+                            } else if self.lock.lock_format() == 2 {
+                                let first = self
+                                    .lock
+                                    .fields()
+                                    .filter(|(locked_kind, _, _)| *locked_kind == space)
+                                    .map(|(_, _, locked_slot)| locked_slot)
+                                    .min()
+                                    .unwrap_or(desired);
+                                if let Err(message) = self.lock.set_base(space, first) {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: decl.span.line,
+                                        message,
+                                        ..Default::default()
+                                    });
+                                    continue;
+                                }
+                            }
+                        }
                         let slot = self.slot_for(&kind.text, &decl.name.text);
+                        if let Some(base) = self.lock.base(space) {
+                            if slot < base {
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: decl.span.line,
+                                    message: format!(
+                                        "field '{}.{}' has slot {slot} in slots.lock, but `[base] {space}` is {base}: \
+                                         its number sits below the locked base (saved fields were numbered above it). \
+                                         Delete its line from slots.lock to give it a free number (old saves lose \
+                                         this field's value)",
+                                        kind.text, decl.name.text
+                                    ),
+                                    ..Default::default()
+                                });
+                                continue;
+                            }
+                        }
                         let native_top = self.highest_slot(&kind.text);
                         if slot <= native_top {
                             errors.push(Error {
@@ -586,6 +694,18 @@ impl Ctx<'_> {
         }
         None
     }
+}
+
+/// The kit word `<kind>.<name>` if the kit vocabulary already has one (C4.1, K7): a user
+/// field or a first-parameter method with that name would make a read or a call ambiguous.
+/// Only kit-generated words count (`Property::kit`); hand-made mechanism entries and
+/// user words never clash. A call-shaped path (`key.held({key})`) compares by its head.
+fn kit_word_on(kind: &str, name: &str, properties: &[Property]) -> Option<String> {
+    let want = format!("{kind}.{name}");
+    properties
+        .iter()
+        .find(|prop| prop.kit && prop.path.split('(').next() == Some(want.as_str()))
+        .map(|prop| prop.path.split('(').next().unwrap_or(&prop.path).to_owned())
 }
 
 /// The fid a flow locks in `flows.lock` (ROADMAP D6): the locked one if it has one (retired
@@ -844,8 +964,40 @@ fn record_milli(milli: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::fid_for_flow;
+    use super::{fid_for_flow, kit_word_on};
     use crate::flows_lock::FlowsLock;
+    use crate::lower::Property;
+    use std::collections::BTreeMap;
+
+    fn kit_prop(path: &str, kit: bool) -> Property {
+        Property {
+            path: path.to_owned(),
+            unit: None,
+            set_unit: None,
+            get: Vec::new(),
+            set: Vec::new(),
+            cond: Vec::new(),
+            run: Vec::new(),
+            aliases: BTreeMap::new(),
+            vector: false,
+            kit,
+        }
+    }
+
+    #[test]
+    fn declare_kit_word_on_matches_only_kit_words_on_the_kind() {
+        // C4.1/K7: `troop.gold` is a kit word, `troop.loyalty` is the modder's field.
+        let props = vec![
+            kit_prop("troop.gold", true),
+            kit_prop("troop.loyalty", false),
+            kit_prop("key.held({key})", true),
+        ];
+        assert_eq!(kit_word_on("troop", "gold", &props).as_deref(), Some("troop.gold"));
+        assert_eq!(kit_word_on("troop", "loyalty", &props), None);
+        assert_eq!(kit_word_on("party", "gold", &props), None);
+        // a call-shaped kit word compares by its head
+        assert_eq!(kit_word_on("key", "held", &props).as_deref(), Some("key.held"));
+    }
 
     #[test]
     fn declare_fid_for_flow_starts_at_one_and_is_stable() {

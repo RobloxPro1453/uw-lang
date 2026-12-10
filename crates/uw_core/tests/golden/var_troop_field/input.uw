@@ -1,0 +1,14 @@
+var troop.loyalty
+var troop.rank
+fn bump(t: troop) {
+  t.loyalty += 1
+  t.rank = 2
+}
+fn loyalty_of(t: troop) -> number {
+  return t.loyalty
+}
+fn f() -> number {
+  troop.player.loyalty = 50
+  bump(troop.player)
+  return loyalty_of(troop.player)
+}
