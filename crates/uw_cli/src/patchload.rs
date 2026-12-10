@@ -24,6 +24,15 @@
 //! refuses the patch before anything is copied. The report line starts with
 //! `DENEY YAMASI:` (A6.0: "rapora DENEY YAMASI basar") and is also written to
 //! `.uw-experiment` in the patched folder.
+//!
+//! Adversarial inputs refuse loudly and never partially apply (W7-26): a patch
+//! path that is a directory, malformed UTF-8 (or a NUL byte), an empty patch, a
+//! duplicate assignment to one table (or to one module via two variables), a
+//! table/module name that is not a plain file name (`../` traversal from the
+//! atlas or the patch label), a destination that is a live UW folder
+//! (`.uw-staging`/`.uw-overlay`/`.uw-mod`) or inside `.uw-backup`, and any
+//! targeted table that exists neither as a wrapper in the target folder nor as
+//! a module in the kit — all checked before anything is copied or written.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -140,15 +149,18 @@ pub fn cmd(args: &[String]) -> ExitCode {
         ));
     };
     let (source, label) = if experiment == "-" {
-        let mut text = String::new();
-        if let Err(err) = std::io::stdin().read_to_string(&mut text) {
+        let mut bytes = Vec::new();
+        if let Err(err) = std::io::stdin().read_to_end(&mut bytes) {
             return crate::fail(&format!("stdin: {err}"));
         }
-        (text, experiment)
+        match decode_patch_bytes(&bytes, "-") {
+            Ok(text) => (text, experiment),
+            Err(message) => return crate::fail(&message),
+        }
     } else {
-        match fs::read_to_string(&experiment) {
-            Ok(text) => (text, experiment.clone()),
-            Err(err) => return crate::fail(&format!("{experiment}: {err}")),
+        match read_patch_file(Path::new(&experiment)) {
+            Ok(pair) => pair,
+            Err(message) => return crate::fail(&message),
         }
     };
     // Op validation happens "where available": an explicit --atlas must load, a
@@ -185,6 +197,62 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
 }
 
+/// Read a patch file as text, refusing loudly (before anything is copied or
+/// written): a directory passed as the patch file, malformed UTF-8, and a NUL
+/// byte are all named in the error instead of surfacing as opaque OS errors.
+pub(crate) fn read_patch_file(path: &Path) -> Result<(String, String), String> {
+    let label = path.display().to_string();
+    if path.is_dir() {
+        return Err(format!(
+            "{label}: is a directory, not a patch file; refusing the experiment patch"
+        ));
+    }
+    let bytes = fs::read(path).map_err(|e| format!("{label}: {e}"))?;
+    let text = decode_patch_bytes(&bytes, &label)?;
+    Ok((text, label))
+}
+
+/// Strictly decode patch bytes: valid UTF-8 only, and no NUL byte (a NUL in a
+/// Python source file is malformed text that would otherwise be copied into a
+/// wrapper verbatim).
+fn decode_patch_bytes(bytes: &[u8], label: &str) -> Result<String, String> {
+    let text = std::str::from_utf8(bytes).map_err(|err| {
+        format!("{label}: the experiment patch is not valid UTF-8 ({err}); refusing the patch")
+    })?;
+    if text.contains('\0') {
+        return Err(format!(
+            "{label}: the experiment patch contains a NUL byte; refusing the patch"
+        ));
+    }
+    Ok(text.to_owned())
+}
+
+/// A module name is usable as a file stem only when it is a plain identifier:
+/// non-empty, ASCII alphanumerics and `_`, starting with a letter or `_`. This
+/// refuses `.`/`..`, path separators, drive or UNC spellings and absolute
+/// paths, so a table module coming from an atlas (or a patch label) can never
+/// make a write land outside the destination folder.
+fn is_plain_module_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn refuse_plain_module(module: &str, label: &str, var: &str) -> Result<(), String> {
+    if is_plain_module_name(module) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{label}: patch targets table `{var}` whose module name `{module}` is not a plain \
+             module file name (path traversal and separators are refused); refusing the patch, \
+             nothing was copied or written"
+        ))
+    }
+}
+
 /// Copy `staging` to `out` (default: `<staging>-experiment` next to it) and apply
 /// the experiment patch inside the copy. `staging` is only read. Refuses, before
 /// copying anything: an unknown op (when `atlas` is given), a patch that names no
@@ -212,6 +280,10 @@ pub fn apply_experiment_text(
     let kit = resolve_kit(&staging, kit);
     refuse_overlaps(&dest, &staging, "destination", "staging folder")?;
     refuse_kit_overlap(&[&dest, &staging], kit.as_deref())?;
+    refuse_internal_dest(&dest)?;
+    // Every targeted table must be resolvable before the destination is reset
+    // or anything is copied, so a refused patch leaves no copy behind.
+    preflight_targets(&staging, &patch, kit.as_deref(), label)?;
 
     // Reset only a folder we made (or an empty one); never touch a foreign folder.
     if dest.exists() {
@@ -279,6 +351,10 @@ pub fn append_experiment_to_staging(
     let patch = parse_patch(source, label, atlas)?;
     let kit = resolve_kit(&staging, kit);
     refuse_kit_overlap(&[&staging], kit.as_deref())?;
+    refuse_inside_backup(&staging, "staging folder")?;
+    // All targeted tables are checked before the first file is written, so a
+    // multi-table patch never lands half-applied in the staging folder.
+    preflight_targets(&staging, &patch, kit.as_deref(), label)?;
     let files = write_patch_into(&staging, &patch, kit.as_deref())?;
     let applied = Applied {
         dest: staging.clone(),
@@ -547,6 +623,11 @@ fn parse_patch(
     if source.trim().is_empty() {
         return Err(format!("{label}: the experiment patch is empty"));
     }
+    if source.contains('\0') {
+        return Err(format!(
+            "{label}: the experiment patch contains a NUL byte; refusing the patch"
+        ));
+    }
     let tokens = tokenize(source);
     let calls = patch_calls(&tokens);
     let tables = table_map(atlas);
@@ -568,6 +649,25 @@ fn parse_patch(
                 "{label}: a full experiment wrapper must be named module_<table>.py (it is installed under that name)"
             ));
         }
+        let module = base.strip_suffix(".py").unwrap_or(&base);
+        refuse_plain_module(module, label, module)?;
+        if !tables.values().any(|known| known == module) {
+            let mut known: Vec<&String> = Vec::new();
+            for name in tables.values() {
+                if !known.contains(&name) {
+                    known.push(name);
+                }
+            }
+            return Err(format!(
+                "{label}: full wrapper `{base}` targets module `{module}`, which is not a known \
+                 table module (known: {}); refusing the patch, nothing was copied or written",
+                known
+                    .iter()
+                    .map(|name| name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
         PatchKind::FullWrapper(base)
     } else {
         if calls.is_empty() {
@@ -584,6 +684,31 @@ fn parse_patch(
                     tables.keys().cloned().collect::<Vec<_>>().join(", ")
                 ));
             }
+        }
+        // One assignment per table variable, and one variable per module: a
+        // second assignment to the same key would be applied (or dropped)
+        // silently depending on the path, so refuse it loudly instead.
+        let mut seen_vars: Vec<&str> = Vec::new();
+        let mut seen_modules: Vec<(&str, &str)> = Vec::new();
+        for call in &calls {
+            if seen_vars.contains(&call.var.as_str()) {
+                return Err(format!(
+                    "{label}: duplicate patch for table `{}`; combine the assignments into a \
+                     single uw_runtime call (refusing the patch, nothing was copied or written)",
+                    call.var
+                ));
+            }
+            seen_vars.push(&call.var);
+            let module = tables.get(&call.var).map(String::as_str).unwrap_or("");
+            refuse_plain_module(module, label, &call.var)?;
+            if let Some((other_var, _)) = seen_modules.iter().find(|(_, m)| *m == module) {
+                return Err(format!(
+                    "{label}: duplicate patch for module `{module}` (tables `{other_var}` and \
+                     `{}` both resolve to it); refusing the patch, nothing was copied or written",
+                    call.var
+                ));
+            }
+            seen_modules.push((&call.var, module));
         }
         PatchKind::Snippet
     };
@@ -619,6 +744,127 @@ fn parse_patch(
     })
 }
 
+// --- preflight: every targeted table must resolve before anything is written ---
+
+/// `(table variable, module)` pairs a patch targets, in first-use order.
+fn patch_targets(patch: &Patch) -> Vec<(String, String)> {
+    match &patch.kind {
+        PatchKind::FullWrapper(name) => {
+            let module = name.strip_suffix(".py").unwrap_or(name).to_owned();
+            vec![(module.clone(), module)]
+        }
+        PatchKind::Snippet => {
+            let mut targets: Vec<(String, String)> = Vec::new();
+            for call in &patch.calls {
+                let module = patch
+                    .tables
+                    .get(&call.var)
+                    .cloned()
+                    .unwrap_or_else(|| call.var.clone());
+                if !targets.iter().any(|(_, m)| *m == module) {
+                    targets.push((call.var.clone(), module));
+                }
+            }
+            targets
+        }
+    }
+}
+
+/// Refuse, before any copy or write, a patch whose targeted tables cannot be
+/// landed: the wrapper in `check_root` is not a regular readable UTF-8 file, or
+/// there is no wrapper and no kit module to wrap one from. `check_root` is the
+/// staging folder itself (the copy made from it is identical), so a refused
+/// patch leaves neither a half-written copy nor a half-patched staging folder.
+fn preflight_targets(
+    check_root: &Path,
+    patch: &Patch,
+    kit: Option<&Path>,
+    label: &str,
+) -> Result<(), String> {
+    for (var, module) in patch_targets(patch) {
+        refuse_plain_module(&module, label, &var)?;
+        let wrapper = check_root.join(format!("{module}.py"));
+        if wrapper.exists() {
+            if !wrapper.is_file() {
+                return Err(format!(
+                    "{label}: {} exists but is not a regular file; refusing the patch \
+                     before anything is copied or written",
+                    wrapper.display()
+                ));
+            }
+            if matches!(patch.kind, PatchKind::Snippet) {
+                let bytes =
+                    fs::read(&wrapper).map_err(|e| format!("{}: {e}", wrapper.display()))?;
+                std::str::from_utf8(&bytes).map_err(|err| {
+                    format!(
+                        "{label}: {} is not valid UTF-8 ({err}); refusing the patch \
+                         before anything is copied or written",
+                        wrapper.display()
+                    )
+                })?;
+            }
+            continue;
+        }
+        let native_copy = check_root.join(format!("native_{module}.py"));
+        if native_copy.exists() && !native_copy.is_file() {
+            return Err(format!(
+                "{label}: {} exists but is not a regular file; refusing the patch \
+                 before anything is copied or written",
+                native_copy.display()
+            ));
+        }
+        let kit_module = kit.map(|kit| kit.join(format!("{module}.py")));
+        if !kit_module.as_deref().is_some_and(|path| path.is_file()) {
+            return Err(format!(
+                "{label}: patch targets table `{var}` (module {module}.py), but {} does not \
+                 exist in the target folder {} and no kit module {} exists to wrap one from; \
+                 refusing the patch, nothing was copied or written",
+                wrapper.display(),
+                check_root.display(),
+                kit_module
+                    .as_deref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| "(no kit is known)".to_owned())
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn refuse_inside_backup(path: &Path, what: &str) -> Result<(), String> {
+    let inside = path
+        .components()
+        .any(|component| matches!(component, Component::Normal(name) if name == ".uw-backup"));
+    if inside {
+        Err(format!(
+            "refusing: the {what} {} is inside UW internal data (.uw-backup); \
+             experiment patches never land in or replace internal UW folders",
+            path.display()
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// The copy destination must never be a live UW folder (staging, overlay or an
+/// installed mod) or inside the `.uw-backup` data folder: those are replaced
+/// wholesale by other commands, so deleting one to make room for a copy would
+/// destroy UW's working data even when a stale `.uw-experiment` marker is
+/// present.
+fn refuse_internal_dest(dest: &Path) -> Result<(), String> {
+    refuse_inside_backup(dest, "destination")?;
+    for marker in [uw_kitrun::STAGING_MARKER, ".uw-overlay", ".uw-mod"] {
+        if dest.join(marker).is_file() {
+            return Err(format!(
+                "refusing: destination {} is a live UW folder (carries {marker}); \
+                 refusing to replace it (pick --out <new folder>)",
+                dest.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 // --- writing the patch into a folder ---
 
 fn write_patch_into(
@@ -628,7 +874,16 @@ fn write_patch_into(
 ) -> Result<Vec<PathBuf>, String> {
     match &patch.kind {
         PatchKind::FullWrapper(name) => {
+            // Defence in depth: the installed name is a single plain file name
+            // directly inside the destination, never a traversal out of it.
+            let module = name.strip_suffix(".py").unwrap_or(name);
+            refuse_plain_module(module, name, module)?;
             let file = root.join(name);
+            if file.parent() != Some(root) {
+                return Err(format!(
+                    "{name}: refusing to install a wrapper outside the destination folder"
+                ));
+            }
             fs::write(&file, &patch.source).map_err(|e| format!("{}: {e}", file.display()))?;
             Ok(vec![file])
         }
@@ -674,6 +929,8 @@ fn write_patch_into(
 /// for this module. Both `_uw` and `uw` aliases are imported in the block so a
 /// patch may use either spelling.
 fn append_block(file: &Path, module: &str, body: &str, kit: Option<&Path>) -> Result<(), String> {
+    let label = file.display().to_string();
+    refuse_plain_module(module, &label, module)?;
     let banner = format!(
         "\n# --- DENEY YAMASI: one-off experiment patch (ROADMAP A6.0) ---\nimport uw_runtime as _uw\nimport uw_runtime as uw\n"
     );
@@ -788,8 +1045,20 @@ fn default_out(staging: &Path) -> PathBuf {
     }
 }
 
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let text = path.display().to_string();
+    match text.strip_prefix(r"\\?\") {
+        Some(plain) => PathBuf::from(plain),
+        None => path,
+    }
+}
+
 /// Absolute path with `.`/`..` folded lexically, canonicalised when it exists
-/// (canonicalising resolves symlinks, so overlap checks cannot be ducked).
+/// (canonicalising resolves symlinks, so overlap checks cannot be ducked). For
+/// a path that does not exist yet the nearest existing ancestor is
+/// canonicalised and the rest appended, so a destination spelled through a
+/// symlinked parent (`link-to-staging/copy`) still resolves inside the staging
+/// folder and the overlap refusal fires instead of being ducked.
 fn abs_path(path: &Path) -> PathBuf {
     let joined = if path.is_absolute() {
         path.to_path_buf()
@@ -806,11 +1075,23 @@ fn abs_path(path: &Path) -> PathBuf {
             other => out.push(other.as_os_str()),
         }
     }
-    let canon = out.canonicalize().unwrap_or(out);
-    let text = canon.display().to_string();
-    match text.strip_prefix(r"\\?\") {
-        Some(plain) => PathBuf::from(plain),
-        None => canon,
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let mut current: &Path = &out;
+    loop {
+        if let Ok(canon) = current.canonicalize() {
+            let mut resolved = strip_verbatim(canon);
+            for part in tail.iter().rev() {
+                resolved.push(part);
+            }
+            return resolved;
+        }
+        match (current.file_name(), current.parent()) {
+            (Some(name), Some(parent)) => {
+                tail.push(name.to_os_string());
+                current = parent;
+            }
+            _ => return out,
+        }
     }
 }
 
@@ -1087,6 +1368,410 @@ mod tests {
                 .unwrap()
                 .contains("(display_message, \"@deney\")")
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    // --- W7-26 adversarial probes: desired behaviour (refuse loudly, no partial apply) ---
+
+    #[test]
+    fn patchload_hardened_directory_as_patch_file_is_refused_and_copies_nothing() {
+        let root = temp("probe-dir-patch");
+        let staging = staging_with_scripts(&root);
+        let fake = root.join("deney.py");
+        fs::create_dir_all(&fake).unwrap();
+        let out = root.join("copy");
+        let code = cmd(&[
+            "--experiment".to_owned(),
+            fake.display().to_string(),
+            "--staging".to_owned(),
+            staging.display().to_string(),
+            "--out".to_owned(),
+            out.display().to_string(),
+        ]);
+        assert_eq!(code, ExitCode::FAILURE);
+        assert!(!out.exists(), "nothing may be copied for a refused patch");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_malformed_utf8_patch_file_is_refused_and_copies_nothing() {
+        let root = temp("probe-utf8");
+        let staging = staging_with_scripts(&root);
+        let fake = root.join("deney.py");
+        fs::write(&fake, [0xff, 0xfe, b'x', 0x80]).unwrap();
+        let out = root.join("copy");
+        let code = cmd(&[
+            "--experiment".to_owned(),
+            fake.display().to_string(),
+            "--staging".to_owned(),
+            staging.display().to_string(),
+            "--out".to_owned(),
+            out.display().to_string(),
+        ]);
+        assert_eq!(code, ExitCode::FAILURE);
+        assert!(!out.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_duplicate_table_assignment_is_refused_before_any_copy() {
+        let root = temp("probe-duplicate");
+        let staging = staging_with_scripts(&root);
+        let before = fs::read_to_string(staging.join("module_scripts.py")).unwrap();
+        let out = root.join("copy");
+        let dup = format!("{SNIPPET}{SNIPPET}");
+        let err = apply_experiment_text(
+            &staging,
+            &dup,
+            "deney.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("duplicate"), "{err}");
+        assert!(!out.exists(), "nothing may be copied for a refused patch");
+        assert_eq!(
+            fs::read_to_string(staging.join("module_scripts.py")).unwrap(),
+            before
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_module_path_traversal_is_refused_before_any_copy() {
+        let root = temp("probe-traversal");
+        let staging = staging_with_scripts(&root);
+        let mut atlas = golden_atlas();
+        atlas.tables.get_mut("scripts").unwrap().module = "../evil".to_owned();
+        let out = root.join("copy");
+        let err = apply_experiment_text(
+            &staging,
+            SNIPPET,
+            "deney.py",
+            Some(&out),
+            Some(&atlas),
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("plain") || err.contains("traversal") || err.contains("module"),
+            "{err}"
+        );
+        assert!(!out.exists(), "nothing may be copied for a refused patch");
+        assert!(
+            !root.join("evil.py").exists(),
+            "the patch must never be written outside the destination copy"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_live_uw_folder_as_destination_is_never_replaced() {
+        let root = temp("probe-internal-dest");
+        let staging = staging_with_scripts(&root);
+        let dest = root.join("live");
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join(".uw-staging"), "live staging\n").unwrap();
+        fs::write(dest.join(EXPERIMENT_MARKER), "stale\n").unwrap();
+        fs::write(dest.join("precious.txt"), "keep me\n").unwrap();
+        let err = apply_experiment_text(
+            &staging,
+            SNIPPET,
+            "deney.py",
+            Some(&dest),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains(".uw-staging") || err.contains("live"), "{err}");
+        assert_eq!(
+            fs::read_to_string(dest.join("precious.txt")).unwrap(),
+            "keep me\n"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_empty_patch_is_refused_and_touches_nothing() {
+        let root = temp("probe-empty");
+        let staging = staging_with_scripts(&root);
+        let before = fs::read_to_string(staging.join("module_scripts.py")).unwrap();
+        let out = root.join("copy");
+        for text in ["", "  \n\t \n"] {
+            let err = apply_experiment_text(
+                &staging,
+                text,
+                "deney.py",
+                Some(&out),
+                Some(&golden_atlas()),
+                None,
+            )
+            .unwrap_err();
+            assert!(err.contains("empty"), "{err}");
+            assert!(!out.exists());
+        }
+        fs::write(staging.join(".uw-overlay"), "made by uw\n").unwrap();
+        let err =
+            append_experiment_to_staging(&staging, "", "deney.py", Some(&golden_atlas()), None)
+                .unwrap_err();
+        assert!(err.contains("empty"), "{err}");
+        assert_eq!(
+            fs::read_to_string(staging.join("module_scripts.py")).unwrap(),
+            before
+        );
+        assert!(!staging.join(EXPERIMENT_MARKER).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_table_missing_from_target_is_refused_before_any_copy() {
+        let root = temp("probe-missing-table");
+        let staging = staging_with_scripts(&root);
+        let out = root.join("copy");
+        // `scenes` is a known kit table, but this target has no
+        // module_scenes.py wrapper and the (explicit, empty) kit has no
+        // module_scenes.py to wrap one from either.
+        let empty_kit = root.join("no-kit");
+        fs::create_dir_all(&empty_kit).unwrap();
+        let text = "scenes = _uw.append_ops(scenes, \"game_start\", 1, [(assign, reg0, reg0)])\n";
+        let err = apply_experiment_text(
+            &staging,
+            text,
+            "deney.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            Some(&empty_kit),
+        )
+        .unwrap_err();
+        assert!(err.contains("scenes"), "{err}");
+        assert!(
+            !out.exists(),
+            "a refused patch must not leave a copy behind"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_multi_table_patch_never_partially_applies() {
+        let root = temp("probe-partial");
+        let staging = staging_with_scripts(&root);
+        let before = fs::read_to_string(staging.join("module_scripts.py")).unwrap();
+        fs::write(staging.join(".uw-overlay"), "made by uw\n").unwrap();
+        // scripts exists in the target; scenes does not (and no kit).
+        let text = concat!(
+            "scripts = _uw.append_ops(scripts, \"game_start\", 1, [(assign, reg0, reg0)])\n",
+            "scenes = _uw.append_ops(scenes, \"game_start\", 1, [(assign, reg0, reg0)])\n",
+        );
+        let empty_kit = root.join("no-kit");
+        fs::create_dir_all(&empty_kit).unwrap();
+        let err = append_experiment_to_staging(
+            &staging,
+            text,
+            "deney.py",
+            Some(&golden_atlas()),
+            Some(&empty_kit),
+        )
+        .unwrap_err();
+        assert!(err.contains("scenes"), "{err}");
+        assert_eq!(
+            fs::read_to_string(staging.join("module_scripts.py")).unwrap(),
+            before,
+            "the first table must not be patched when a later one refuses the patch"
+        );
+        assert!(!staging.join(EXPERIMENT_MARKER).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_full_wrapper_for_unknown_module_is_refused() {
+        let root = temp("probe-fullwrapper-unknown");
+        let staging = staging_with_scripts(&root);
+        let out = root.join("copy");
+        let text = "from native_module_no_such_table import *\nscripts = []\n";
+        let err = apply_experiment_text(
+            &staging,
+            text,
+            "module_no_such_table.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("module_no_such_table"), "{err}");
+        assert!(!out.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_nul_byte_in_patch_text_is_refused_before_any_copy() {
+        let root = temp("probe-nul");
+        let staging = staging_with_scripts(&root);
+        let out = root.join("copy");
+        let text = format!("{SNIPPET}\u{0}garbage\n");
+        let err = apply_experiment_text(
+            &staging,
+            &text,
+            "deney.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("NUL"), "{err}");
+        assert!(!out.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_read_patch_file_names_directory_and_bad_utf8() {
+        let root = temp("read-patch-file");
+        let dir = root.join("deney.py");
+        fs::create_dir_all(&dir).unwrap();
+        let err = read_patch_file(&dir).unwrap_err();
+        assert!(err.contains("directory"), "{err}");
+
+        let bad = root.join("bad.py");
+        fs::write(&bad, [0xff, 0xfe, b'x']).unwrap();
+        let err = read_patch_file(&bad).unwrap_err();
+        assert!(err.contains("UTF-8"), "{err}");
+
+        let empty = root.join("empty.py");
+        fs::write(&empty, "").unwrap();
+        let (text, _label) = read_patch_file(&empty).unwrap();
+        assert!(text.is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_destination_inside_uw_backup_is_refused() {
+        let root = temp("backup-dest");
+        let staging = staging_with_scripts(&root);
+        let out = root.join(".uw-backup").join("copy");
+        let err = apply_experiment_text(
+            &staging,
+            SNIPPET,
+            "deney.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains(".uw-backup"), "{err}");
+        assert!(!out.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_two_variables_for_one_module_is_refused() {
+        let root = temp("dup-module");
+        let staging = staging_with_scripts(&root);
+        let mut atlas = golden_atlas();
+        // `items` (atlas) resolves to the same module as `scripts`.
+        atlas.tables.get_mut("items").unwrap().module = "module_scripts".to_owned();
+        let text = concat!(
+            "scripts = _uw.append_ops(scripts, \"game_start\", 1, [(assign, reg0, reg0)])\n",
+            "items = _uw.append_ops(items, \"game_start\", 1, [(assign, reg0, reg0)])\n",
+        );
+        let out = root.join("copy");
+        let err = apply_experiment_text(&staging, text, "deney.py", Some(&out), Some(&atlas), None)
+            .unwrap_err();
+        assert!(err.contains("duplicate"), "{err}");
+        assert!(!out.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_wrapper_path_that_is_a_directory_is_refused_first() {
+        let root = temp("wrapper-dir");
+        let staging = staging_with_scripts(&root);
+        fs::create_dir_all(staging.join("module_scenes.py")).unwrap();
+        let empty_kit = root.join("no-kit");
+        fs::create_dir_all(&empty_kit).unwrap();
+        let out = root.join("copy");
+        let text = "scenes = _uw.append_ops(scenes, \"game_start\", 1, [(assign, reg0, reg0)])\n";
+        let err = apply_experiment_text(
+            &staging,
+            text,
+            "deney.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            Some(&empty_kit),
+        )
+        .unwrap_err();
+        assert!(err.contains("not a regular file"), "{err}");
+        assert!(!out.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn patchload_hardened_valid_full_wrapper_still_installs_in_the_copy() {
+        let root = temp("fullwrapper-ok");
+        let staging = staging_with_scripts(&root);
+        let before = fs::read_to_string(staging.join("module_scripts.py")).unwrap();
+        let out = root.join("copy");
+        let text = "from native_module_scripts import *\nscripts = []\n";
+        let applied = apply_experiment_text(
+            &staging,
+            text,
+            "module_scripts.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap();
+        assert!(
+            applied.report.starts_with("DENEY YAMASI:"),
+            "{}",
+            applied.report
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("module_scripts.py")).unwrap(),
+            text
+        );
+        assert_eq!(
+            fs::read_to_string(staging.join("module_scripts.py")).unwrap(),
+            before
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn patchload_hardened_destination_through_a_junction_into_staging_is_refused() {
+        let root = temp("junction-dest");
+        let staging = staging_with_scripts(&root);
+        let link = root.join("link");
+        let made = std::process::Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                &link.display().to_string(),
+                &staging.display().to_string(),
+            ])
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false);
+        if !made {
+            // Junctions need no privilege, but stay tolerant of odd sandboxes.
+            let _ = fs::remove_dir(&link);
+            let _ = fs::remove_dir_all(&root);
+            return;
+        }
+        let out = link.join("copy");
+        let err = apply_experiment_text(
+            &staging,
+            SNIPPET,
+            "deney.py",
+            Some(&out),
+            Some(&golden_atlas()),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("staging"), "{err}");
+        assert!(!staging.join("copy").exists());
+        let _ = fs::remove_dir(&link);
         let _ = fs::remove_dir_all(&root);
     }
 }

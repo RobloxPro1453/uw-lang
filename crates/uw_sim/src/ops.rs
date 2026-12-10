@@ -57,6 +57,9 @@ pub fn supported_ops() -> &'static [&'static str] {
         "lt",
         "le",
         "is_between",
+        "troop_is_hero",
+        "check_quest_active",
+        "check_quest_succeeded",
         // Slots
         "troop_set_slot",
         "troop_get_slot",
@@ -72,10 +75,16 @@ pub fn supported_ops() -> &'static [&'static str] {
         "agent_slot_ge",
         "faction_set_slot",
         "faction_get_slot",
+        "faction_slot_eq",
+        "faction_slot_ge",
         "item_set_slot",
         "item_get_slot",
+        "item_slot_eq",
+        "item_slot_ge",
         "scene_set_slot",
         "scene_get_slot",
+        "scene_slot_eq",
+        "scene_slot_ge",
         // Strings
         "str_clear",
         "str_store_string",
@@ -83,6 +92,7 @@ pub fn supported_ops() -> &'static [&'static str] {
         "str_store_troop_name",
         "str_store_party_name",
         "str_store_agent_name",
+        "str_store_faction_name",
         "str_is_empty",
         "troop_set_name",
         // Positions
@@ -100,12 +110,30 @@ pub fn supported_ops() -> &'static [&'static str] {
         "position_get_rotation_around_z",
         "position_rotate_z",
         "get_distance_between_positions",
+        "agent_get_position",
+        // Factions, relations, quests & troop gear
+        "store_relation",
+        "set_relation",
+        "store_troop_faction",
+        "store_faction_of_troop",
+        "troop_set_faction",
+        "troop_add_item",
         // Menus & screens
         "jump_to_menu",
         "change_screen_return",
         "set_game_menu_tableau_mesh",
+        "change_screen_mission",
+        "jump_to_scene",
+        "set_jump_mission",
+        "modify_visitors_at_site",
+        "set_visitor",
+        "start_presentation",
+        "presentation_set_duration",
+        "mission_cam_set_mode",
+        "mission_cam_animate_to_position",
         // Time & messages
         "display_message",
+        "display_log_message",
         "store_current_hours",
         "store_time_of_day",
         "store_mission_timer_a_msec",
@@ -780,6 +808,26 @@ impl Vm {
                 let hi = self.read_val(locals, &op.args[2]);
                 Ok(Some(v >= lo && v < hi))
             }
+            // header_operations.py:593 (troop_is_hero, <troop_id>): hero is a troop-record
+            // flag (`tf_hero`, docs/bilgi/anlam/asker-ve-birlik.md §6); the sim has no record
+            // table, so only host-marked troops (`hero_troops`) read as heroes.
+            "troop_is_hero" => {
+                require_arity(op, 1)?;
+                let trp = self.read_val(locals, &op.args[0]);
+                Ok(Some(self.hero_troops.contains(&trp)))
+            }
+            // header_operations.py:101/:103 (check_quest_active / check_quest_succeeded,
+            // <quest_id>): condition readings of host-marked quest state, like hero above.
+            "check_quest_active" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                Ok(Some(self.quest_active.contains(&qst)))
+            }
+            "check_quest_succeeded" => {
+                require_arity(op, 1)?;
+                let qst = self.read_val(locals, &op.args[0]);
+                Ok(Some(self.quest_succeeded.contains(&qst)))
+            }
 
             // === Slots (header_operations.py:239-283) ===
             "troop_set_slot" => self.slot_set(SlotSpace::Troop, op, locals),
@@ -796,10 +844,19 @@ impl Vm {
             "agent_slot_ge" => self.slot_ge(SlotSpace::Agent, op, locals),
             "faction_set_slot" => self.slot_set(SlotSpace::Faction, op, locals),
             "faction_get_slot" => self.slot_get(SlotSpace::Faction, op, locals),
+            // header_operations.py:280 (faction_slot_ge), :267 (faction_slot_eq)
+            "faction_slot_eq" => self.slot_eq(SlotSpace::Faction, op, locals),
+            "faction_slot_ge" => self.slot_ge(SlotSpace::Faction, op, locals),
             "item_set_slot" => self.slot_set(SlotSpace::Item, op, locals),
             "item_get_slot" => self.slot_get(SlotSpace::Item, op, locals),
+            // header_operations.py:272 (item_slot_eq), :285 (item_slot_ge)
+            "item_slot_eq" => self.slot_eq(SlotSpace::Item, op, locals),
+            "item_slot_ge" => self.slot_ge(SlotSpace::Item, op, locals),
             "scene_set_slot" => self.slot_set(SlotSpace::Scene, op, locals),
             "scene_get_slot" => self.slot_get(SlotSpace::Scene, op, locals),
+            // header_operations.py:268 (scene_slot_eq), :281 (scene_slot_ge)
+            "scene_slot_eq" => self.slot_eq(SlotSpace::Scene, op, locals),
+            "scene_slot_ge" => self.slot_ge(SlotSpace::Scene, op, locals),
 
             // === Strings (header_operations.py:588, 1297-1308) ===
             "str_clear" => {
@@ -845,6 +902,14 @@ impl Vm {
                 self.strings[dst] = self.agent_names.get(&ag).cloned().unwrap_or_default();
                 Ok(None)
             }
+            // header_operations.py:1309 (str_store_faction_name, <string_register>, <faction_id>)
+            "str_store_faction_name" => {
+                require_arity(op, 2)?;
+                let dst = self.read_str_reg(locals, &op.args[0], name)?;
+                let fac = self.read_val(locals, &op.args[1]);
+                self.strings[dst] = self.faction_names.get(&fac).cloned().unwrap_or_default();
+                Ok(None)
+            }
             "str_is_empty" => {
                 require_arity(op, 1)?;
                 let sreg = self.read_str_reg(locals, &op.args[0], name)?;
@@ -864,6 +929,57 @@ impl Vm {
                     }
                 };
                 self.troop_names.insert(trp, text);
+                Ok(None)
+            }
+
+            // === Factions, relations & troop gear ===
+            // header_operations.py:1232 (store_relation, <destination>, <faction_id_1>, <faction_id_2>)
+            "store_relation" => {
+                require_arity(op, 3)?;
+                let f1 = self.read_val(locals, &op.args[1]);
+                let f2 = self.read_val(locals, &op.args[2]);
+                let v = self.relation(f1, f2);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:543 (set_relation, <faction_id>, <faction_id>, <value>):
+            // recorded for the ordered pair as written; see `Vm::relations` on why the
+            // reverse pair is not mirrored here.
+            "set_relation" => {
+                require_arity(op, 3)?;
+                let f1 = self.read_val(locals, &op.args[0]);
+                let f2 = self.read_val(locals, &op.args[1]);
+                let v = self.read_val(locals, &op.args[2]);
+                self.set_relation(f1, f2, v);
+                Ok(None)
+            }
+            // header_operations.py:1224/:1225 (store_troop_faction / store_faction_of_troop,
+            // <destination>, <troop_id>): two names for the same engine code (2173).
+            "store_troop_faction" | "store_faction_of_troop" => {
+                require_arity(op, 2)?;
+                let trp = self.read_val(locals, &op.args[1]);
+                let v = self.troop_faction(trp);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:631 (troop_set_faction, <troop_id>, <faction_id>)
+            "troop_set_faction" => {
+                require_arity(op, 2)?;
+                let trp = self.read_val(locals, &op.args[0]);
+                let fac = self.read_val(locals, &op.args[1]);
+                self.set_troop_faction(trp, fac);
+                Ok(None)
+            }
+            // header_operations.py:613 (troop_add_item, <troop_id>, <item_id>, [modifier])
+            "troop_add_item" => {
+                require_min_arity(op, 2)?;
+                if op.args.len() > 3 {
+                    return Err(SimError::BadArity { op: name.to_owned(), expected: "2..=3", got: op.args.len() });
+                }
+                let trp = self.read_val(locals, &op.args[0]);
+                let item = self.read_val(locals, &op.args[1]);
+                let modifier = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.troop_items.entry(trp).or_default().push((item, modifier));
                 Ok(None)
             }
 
@@ -982,6 +1098,17 @@ impl Vm {
                 Ok(None)
             }
 
+            // header_operations.py:770 (agent_get_position, <position_no>, <agent_id>):
+            // copies the host-seeded agent position into the register; an agent the host
+            // never placed hands over the zero position, like an unseen name reads empty.
+            "agent_get_position" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let ag = self.read_val(locals, &op.args[1]);
+                self.positions[p] = self.agent_positions.get(&ag).copied().unwrap_or_default();
+                Ok(None)
+            }
+
             // === Menus & screens ===
             // header_operations.py:1100 (jump_to_menu,<menu_id>)
             "jump_to_menu" => {
@@ -1010,6 +1137,80 @@ impl Vm {
                 Ok(None)
             }
 
+            // header_operations.py:1088 (change_screen_mission): recorded like
+            // `change_screen_return` records its marker; the menu state is left alone.
+            "change_screen_mission" => {
+                require_arity(op, 0)?;
+                self.mission_screen = true;
+                Ok(None)
+            }
+            // header_operations.py:984 (set_jump_mission, <mission_template_id>)
+            "set_jump_mission" => {
+                require_arity(op, 1)?;
+                self.jump_mission_template = Some(self.read_val(locals, &op.args[0]));
+                Ok(None)
+            }
+            // header_operations.py:983 (jump_to_scene, <scene_id>, <entry_no>)
+            "jump_to_scene" => {
+                require_arity(op, 2)?;
+                self.current_scene = Some(self.read_val(locals, &op.args[0]));
+                self.scene_entry = self.read_val(locals, &op.args[1]);
+                Ok(None)
+            }
+            // header_operations.py:536 (modify_visitors_at_site, <scene_id>)
+            "modify_visitors_at_site" => {
+                require_arity(op, 1)?;
+                self.modified_visitor_scene = Some(self.read_val(locals, &op.args[0]));
+                Ok(None)
+            }
+            // header_operations.py:538 (set_visitor, <entry_no>, <troop_id>, [<dna>]):
+            // the dna text is recorded as the string it resolves to ("" when omitted).
+            "set_visitor" => {
+                if !(2..=3).contains(&op.args.len()) {
+                    return Err(SimError::BadArity { op: name.to_owned(), expected: "2..=3", got: op.args.len() });
+                }
+                let entry = self.read_val(locals, &op.args[0]);
+                let trp = self.read_val(locals, &op.args[1]);
+                let dna = op.args.get(2).map(|a| self.resolve_string_arg(a)).unwrap_or_default();
+                self.visitors.insert(entry, (trp, dna));
+                Ok(None)
+            }
+            // header_operations.py:363 (start_presentation, <presentation_id>)
+            "start_presentation" => {
+                require_arity(op, 1)?;
+                self.current_presentation = Some(self.read_val(locals, &op.args[0]));
+                Ok(None)
+            }
+            // header_operations.py:365 (presentation_set_duration, <duration-in-1/100-seconds>):
+            // the kit requires an active presentation; the sim records the duration
+            // either way, like the tableau call records before any menu opens.
+            "presentation_set_duration" => {
+                require_arity(op, 1)?;
+                self.presentation_duration = self.read_val(locals, &op.args[0]);
+                Ok(None)
+            }
+            // header_operations.py:1049 (mission_cam_set_mode, <mission_cam_mode>,
+            // <duration-in-1/1000-seconds>, <value>)
+            "mission_cam_set_mode" => {
+                require_arity(op, 3)?;
+                self.mission_cam_mode = self.read_val(locals, &op.args[0]);
+                self.mission_cam_mode_duration = self.read_val(locals, &op.args[1]);
+                self.mission_cam_mode_value = self.read_val(locals, &op.args[2]);
+                Ok(None)
+            }
+            // header_operations.py:1061 (mission_cam_animate_to_position,
+            // <position_register_no>, <duration-in-1/1000-seconds>, <value>):
+            // a snapshot of the register, like `set_game_menu_tableau_mesh`.
+            "mission_cam_animate_to_position" => {
+                require_arity(op, 3)?;
+                let preg = self.read_pos_reg(locals, &op.args[0], name)?;
+                self.mission_cam_target_position = self.positions[preg];
+                self.mission_cam_target_register = preg as i64;
+                self.mission_cam_animate_duration = self.read_val(locals, &op.args[1]);
+                self.mission_cam_animate_value = self.read_val(locals, &op.args[2]);
+                Ok(None)
+            }
+
             // === Time & messages ===
             // header_operations.py:482 (display_message, <string_id>, [color])
             "display_message" => {
@@ -1025,6 +1226,25 @@ impl Vm {
                 };
                 let color = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0xFFFFFF);
                 self.messages.push((msg, color));
+                Ok(None)
+            }
+            // header_operations.py:481 (display_log_message, <string_id>, [hex_colour_code]):
+            // the log-window sibling of `display_message` (:482); same string resolution,
+            // its own channel (`log_messages`) so a log line is never reported as an
+            // on-screen message.
+            "display_log_message" => {
+                require_min_arity(op, 1)?;
+                let msg = match &op.args[0] {
+                    Arg::Name(s) if parse_reg_name(s, "s").is_some() => {
+                        self.strings[parse_reg_name(s, "s").unwrap()].clone()
+                    }
+                    other => {
+                        let raw = self.resolve_string_arg(other);
+                        format_string(&raw, &self.regs, &self.strings)
+                    }
+                };
+                let color = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0xFFFFFF);
+                self.log_messages.push((msg, color));
                 Ok(None)
             }
             // header_operations.py:1273

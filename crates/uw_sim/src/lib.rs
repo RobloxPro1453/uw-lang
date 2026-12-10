@@ -3,7 +3,7 @@
 //! Executes Module System operation lists without launching Mount & Blade: Warband.
 //! Unknown operations return [`SimError::UnsupportedOp`] instead of passing silently.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt as stdfmt;
 
 pub mod fmt_str {
@@ -123,6 +123,28 @@ pub struct Vm {
     pub troop_names: BTreeMap<i64, String>,
     pub party_names: BTreeMap<i64, String>,
     pub agent_names: BTreeMap<i64, String>,
+    pub faction_names: BTreeMap<i64, String>,
+    /// Pairwise faction relations as written by `set_relation`, keyed by the
+    /// ordered pair it was given. The sim records the pair literally; whether
+    /// the engine also mirrors a write into the reverse pair is not evidenced
+    /// in the repo docs/kit-meta, so a reverse read reads 0 here (see the
+    /// W7-15 report) rather than the mirrored value.
+    pub relations: BTreeMap<(i64, i64), i64>,
+    /// Each troop's faction as written by `troop_set_faction`; an unseen troop
+    /// reads 0, like an unseen slot.
+    pub troop_factions: BTreeMap<i64, i64>,
+    /// Troops the host marks as heroes (`troop_is_hero`); the sim has no troop
+    /// record table, so an unmarked troop is not a hero here.
+    pub hero_troops: BTreeSet<i64>,
+    /// Quests the host marks active / succeeded (`check_quest_active` /
+    /// `check_quest_succeeded`); an unmarked quest reads as neither.
+    pub quest_active: BTreeSet<i64>,
+    pub quest_succeeded: BTreeSet<i64>,
+    /// Host-seeded position of each agent, handed to a position register by
+    /// `agent_get_position`; an unseen agent hands over the zero position.
+    pub agent_positions: BTreeMap<i64, Pos>,
+    /// Items each troop carries, in `troop_add_item` order: `(item_id, modifier)`.
+    pub troop_items: BTreeMap<i64, Vec<(i64, i64)>>,
     pub named_ids: BTreeMap<String, i64>,
     next_auto_id: i64,
     pub fixed_point_multiplier: i64,
@@ -139,6 +161,33 @@ pub struct Vm {
     pub mission_timer_b_msec: i64,
     pub mission_timer_c_msec: i64,
     pub messages: Vec<(String, i64)>,
+    /// `display_log_message` lines `(text, colour)`, kept apart from the
+    /// on-screen `messages` above: the log window is a different channel.
+    pub log_messages: Vec<(String, i64)>,
+    /// The scene/visitor/mission state the farewell village option sets up
+    /// (`set_jump_mission`, `jump_to_scene`, `modify_visitors_at_site`,
+    /// `set_visitor`, `change_screen_mission`), recorded like `current_menu`.
+    pub mission_screen: bool,
+    pub jump_mission_template: Option<i64>,
+    pub current_scene: Option<i64>,
+    pub scene_entry: i64,
+    pub modified_visitor_scene: Option<i64>,
+    /// Visitor seated per scene entry: entry number -> `(troop_id, dna)`.
+    pub visitors: BTreeMap<i64, (i64, String)>,
+    /// The presentation `start_presentation` opened and the duration
+    /// `presentation_set_duration` last gave it (0 until the first call).
+    pub current_presentation: Option<i64>,
+    pub presentation_duration: i64,
+    /// The last `mission_cam_set_mode` call (mode, duration ms, value) and
+    /// `mission_cam_animate_to_position` call (position snapshot, its register
+    /// number, duration ms, value), recorded like the menu tableau above.
+    pub mission_cam_mode: i64,
+    pub mission_cam_mode_duration: i64,
+    pub mission_cam_mode_value: i64,
+    pub mission_cam_target_position: Pos,
+    pub mission_cam_target_register: i64,
+    pub mission_cam_animate_duration: i64,
+    pub mission_cam_animate_value: i64,
     /// The menu the last `jump_to_menu` opened (`None` until the first jump, and
     /// again after `change_screen_return` closes the menu screen).
     pub current_menu: Option<i64>,
@@ -180,6 +229,14 @@ impl Vm {
             troop_names: BTreeMap::new(),
             party_names: BTreeMap::new(),
             agent_names: BTreeMap::new(),
+            faction_names: BTreeMap::new(),
+            relations: BTreeMap::new(),
+            troop_factions: BTreeMap::new(),
+            hero_troops: BTreeSet::new(),
+            quest_active: BTreeSet::new(),
+            quest_succeeded: BTreeSet::new(),
+            agent_positions: BTreeMap::new(),
+            troop_items: BTreeMap::new(),
             named_ids,
             next_auto_id: 1000,
             fixed_point_multiplier: 1,
@@ -192,6 +249,22 @@ impl Vm {
             mission_timer_b_msec: 0,
             mission_timer_c_msec: 0,
             messages: Vec::new(),
+            log_messages: Vec::new(),
+            mission_screen: false,
+            jump_mission_template: None,
+            current_scene: None,
+            scene_entry: 0,
+            modified_visitor_scene: None,
+            visitors: BTreeMap::new(),
+            current_presentation: None,
+            presentation_duration: 0,
+            mission_cam_mode: 0,
+            mission_cam_mode_duration: 0,
+            mission_cam_mode_value: 0,
+            mission_cam_target_position: Pos::default(),
+            mission_cam_target_register: 0,
+            mission_cam_animate_duration: 0,
+            mission_cam_animate_value: 0,
             current_menu: None,
             screen_returned: false,
             menu_tableau_material: 0,
@@ -250,6 +323,26 @@ impl Vm {
     /// Sets a slot value.
     pub fn set_slot(&mut self, space: SlotSpace, entity: i64, slot_no: i64, value: i64) {
         self.slots.insert((space, entity, slot_no), value);
+    }
+
+    /// Reads the relation recorded for the ordered faction pair, defaulting to 0.
+    pub fn relation(&self, faction_1: i64, faction_2: i64) -> i64 {
+        self.relations.get(&(faction_1, faction_2)).copied().unwrap_or(0)
+    }
+
+    /// Records a faction relation for the ordered pair, as `set_relation` writes it.
+    pub fn set_relation(&mut self, faction_1: i64, faction_2: i64, value: i64) {
+        self.relations.insert((faction_1, faction_2), value);
+    }
+
+    /// Reads a troop's recorded faction, defaulting to 0.
+    pub fn troop_faction(&self, troop: i64) -> i64 {
+        self.troop_factions.get(&troop).copied().unwrap_or(0)
+    }
+
+    /// Sets a troop's faction, as `troop_set_faction` writes it.
+    pub fn set_troop_faction(&mut self, troop: i64, faction: i64) {
+        self.troop_factions.insert(troop, faction);
     }
 
     /// Advances every mission timer (a, b and c) by `ms` milliseconds, as mission frames

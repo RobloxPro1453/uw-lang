@@ -262,6 +262,21 @@ fn measure(
     }
     let mut filled: BTreeSet<&str> = BTreeSet::new();
     let mut unproven = Vec::new();
+    // A gold entry that names no inventory cell (a typo, or a cell of another atlas) can never
+    // count; list it like a tag without proof instead of letting it vanish silently.
+    let gold_name = gold
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| gold.display().to_string());
+    for cell in &golds {
+        if !lookup.iter().any(|(name, _)| *name == cell.as_str()) {
+            unproven.push(Unproven {
+                test: gold_name.clone(),
+                cell: cell.clone(),
+                reason: "not a cell of the atlas inventory (from the gold file; check the spelling)".to_owned(),
+            });
+        }
+    }
     for test in &tests {
         for tag in &test.cells {
             let Some((name, cell)) = lookup.iter().find(|(name, _)| *name == tag.as_str()) else {

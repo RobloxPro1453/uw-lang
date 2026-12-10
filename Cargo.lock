@@ -1174,6 +1174,7 @@ dependencies = [
  "uw_decomp",
  "uw_diag",
  "uw_lower",
+ "uw_patch",
  "uw_syntax",
 ]
 
@@ -1217,7 +1218,9 @@ dependencies = [
  "serde_json",
  "toml",
  "uw_atlas",
+ "uw_core",
  "uw_lower",
+ "uw_syntax",
 ]
 
 [[package]]
@@ -1257,7 +1260,12 @@ name = "uw_lower"
 version = "0.2.0"
 dependencies = [
  "uw_diag",
+ "uw_patch",
 ]
+
+[[package]]
+name = "uw_patch"
+version = "0.2.0"
 
 [[package]]
 name = "uw_sim"

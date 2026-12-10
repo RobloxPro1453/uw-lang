@@ -6,6 +6,7 @@ members = [
     "crates/uw_atlas",
     "crates/uw_easy",
     "crates/uw_check",
+    "crates/uw_patch",
     "crates/uw_lower",
     "crates/uw_emit",
     "crates/uw_kitrun",

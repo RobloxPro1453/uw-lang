@@ -710,9 +710,54 @@ pub fn flow_from_lowered(
         }
     }
 
+    // The mod's own scripts (`fn`s lowered to `script_uw_<feature>_<name>`, event handlers and
+    // the engine dispatchers): one node each, plus an arrow for every jump/call in the body.
+    // Without this a `menu -> call_script helper -> jump_to_menu` chain stops at the helper
+    // stub in the tree, and a script nothing calls is absent from the flow instead of marked
+    // unreachable. Appends/prepends to a Native script contribute the same arrows from that
+    // script's id.
+    for (name, ops) in &lowered.scripts {
+        // `lowered.scripts` names are the bare `uw_<feature>_<name>`; the arrows that call
+        // them use the full id (`script_uw_…`, as the kit writes it), so the node takes that.
+        let id = if name.starts_with("script_") { name.clone() } else { format!("script_{name}") };
+        let source = lowered
+            .script_origins
+            .iter()
+            .find(|o| o.script == *name || o.script == id)
+            .map(|o| format!("{}:{}", o.file, o.line))
+            .unwrap_or_else(|| "core".to_owned());
+        let node = json!({
+            "id": id, "kind": "script", "index": -1, "text": "", "source": source, "stub": false,
+            "on_enter_goes_to": [], "on_enter_does": [], "options": [], "lines": [], "core": true,
+        });
+        match node_pos(&nodes, &id) {
+            Some(pos) => nodes[pos] = node,
+            None => nodes.push(node),
+        }
+        let mut seen: HashSet<(String, String)> = HashSet::new();
+        for (op, to) in goes_of_lowered(atlas, ops) {
+            if seen.insert((op.clone(), to.clone())) {
+                edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+            }
+        }
+    }
+    for (name, ops) in lowered.script_appends.iter().chain(&lowered.script_prepends) {
+        let from = target_id(atlas, name).unwrap_or_else(|| name.clone());
+        let mut seen: HashSet<(String, String)> = HashSet::new();
+        for (op, to) in goes_of_lowered(atlas, ops) {
+            if seen.insert((op.clone(), to.clone())) {
+                edges.push(json!({"from": from, "to": to, "op": op, "via_option": null, "option_index": null}));
+            }
+        }
+    }
+
     // Reachability seeds: everything any code block jumps to opens its target, menus included.
+    // Script bodies are not seeds themselves any more: their targets are reached through the
+    // script node's own arrows when the script is reached (a root, a menu/dialog edge, or a
+    // seed from a trigger/presentation/append block that calls it), so a menu only a dead
+    // script jumps to stays honestly unreachable.
     let mut seeds = atlas_edge_seeds(atlas);
-    for (_, ops) in lowered.scripts.iter().chain(&lowered.script_appends).chain(&lowered.script_prepends) {
+    for (_, ops) in lowered.script_appends.iter().chain(&lowered.script_prepends) {
         seed_targets(atlas, ops, &mut seeds);
     }
     for trigger in &lowered.mission_triggers {
@@ -903,6 +948,50 @@ mod tests {
         }));
 
         assert_eq!(core_root(&doc, "mnu_uw_main_b").map(|r| r.id).as_deref(), Some("mnu_uw_main_b"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_menu_calling_a_helper_script_keeps_the_chain_and_a_dead_script_is_unreachable() {
+        let dir = temp_project(&[(
+            "main.uw",
+            "menu a {\n  text = \"Menu A\"\n  option go \"Go\" {\n    helper()\n  }\n}\n\
+             menu b {\n  text = \"Menu B\"\n  option stay \"Stay\" {\n  }\n}\n\
+             menu orphan {\n  text = \"Nowhere\"\n  option stay \"Stay\" {\n  }\n}\n\
+             fn helper() {\n  b.jump()\n}\n\
+             fn dead() {\n  orphan.jump()\n}\n",
+        )]);
+        let atlas = kit_atlas();
+        let doc = flow_for_core_project(
+            &dir,
+            &atlas,
+            vec![Root { id: "mnu_uw_main_a".into(), why: "test root".into() }],
+            "uw graph --json",
+            &Descriptions::default(),
+        )
+        .expect("core flow");
+
+        // The helper is a node of its own, reached from the menu, and its jump arrow to
+        // menu B is on the flow (before this, the chain stopped at the helper stub).
+        let helper = find(&doc, "script_uw_main_helper");
+        assert_eq!(helper["kind"], "script");
+        assert_eq!(helper["stub"], false);
+        assert_eq!(helper["reachable"], true);
+        let edges = doc["edges"].as_array().expect("edges");
+        assert!(edges.iter().any(|e| {
+            e["from"] == "mnu_uw_main_a" && e["to"] == "script_uw_main_helper" && e["op"] == "call_script"
+        }), "{edges:?}");
+        assert!(edges.iter().any(|e| {
+            e["from"] == "script_uw_main_helper" && e["to"] == "mnu_uw_main_b" && e["op"] == "jump_to_menu"
+        }), "{edges:?}");
+        assert_eq!(find(&doc, "mnu_uw_main_b")["reachable"], true);
+
+        // A script nothing calls is on the flow as unreachable, and the menu only it
+        // jumps to is not promoted to reachable by its seeding.
+        let dead = find(&doc, "script_uw_main_dead");
+        assert_eq!(dead["reachable"], false);
+        assert!(unreachable_ids(&doc).contains(&"script_uw_main_dead".to_owned()));
+        assert_eq!(find(&doc, "mnu_uw_main_orphan")["reachable"], false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

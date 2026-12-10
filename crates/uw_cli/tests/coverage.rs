@@ -357,3 +357,35 @@ fn a_game_hook_cell_counts_from_a_cli_golden_that_names_it() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_gold_entry_that_is_no_inventory_cell_is_listed_without_proof() {
+    let dir = scratch("gold-typo");
+    let case = dir.join("golden");
+    golden(&case, "good_menu", "mod coverage\n\n// covers: menus.new\nnew menu start2 {\n    text \"@Hi\"\n}\n", "module_game_menus");
+
+    // One real cell proved in game, one typo that is no cell of the inventory at all: the
+    // typo can never count, so it must be named instead of vanishing silently.
+    let gold = gold_list(&dir, &["menus.new", "menu.new"]);
+    let core = empty_dir(&dir, "core-golden");
+    let core_arg = core.display().to_string();
+    let hooks = hooks_toml(&dir, &["game_start"]);
+    let hooks_arg = hooks.display().to_string();
+    let (ok, out) = coverage(&["--json", "--golden", &case.display().to_string(), "--gold", &gold.display().to_string(), "--core-golden", &core_arg, "--hooks", &hooks_arg]);
+    assert!(ok, "coverage must succeed:\n{out}");
+    let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
+
+    assert_eq!(json["tables"]["gold"], 1, "only menus.new counts: {json}");
+    assert_eq!(json["gold_cells"], serde_json::json!(["menus.new"]), "{json}");
+    let unproven = json["tags_without_proof"].as_array().expect("tags_without_proof");
+    let typo = unproven
+        .iter()
+        .find(|item| item["cell"] == "menu.new")
+        .unwrap_or_else(|| panic!("the gold typo menu.new must be listed without proof: {json}"));
+    assert!(
+        typo["reason"].as_str().expect("reason").contains("not a cell of the atlas inventory"),
+        "{json}"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
+}

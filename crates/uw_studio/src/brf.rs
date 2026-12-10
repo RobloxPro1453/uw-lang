@@ -849,6 +849,45 @@ mod tests {
         mesh.positions[mesh.vertices[vertex].pos_idx as usize]
     }
 
+    /// `mesh` section head for one Warband-format mesh (adversarial fixtures).
+    fn write_mesh_head(w: &mut W, name: &str, material: &str) {
+        w.tag("mesh");
+        w.u32(1);
+        w.tag(name);
+        w.u32(STANDARD_MESH_FLAG | MESH_FLAG_WARBAND_FORMAT);
+        w.tag(material);
+    }
+
+    /// One Warband vertex record (pos_idx + color + normal + UV pair).
+    fn write_vertex_record(w: &mut W, pos_idx: i32) {
+        w.i32(pos_idx);
+        w.u32(0xFFFF_FFFF);
+        w.vec3([0.0, 0.0, 1.0]);
+        w.f32(0.0);
+        w.f32(0.0);
+    }
+
+    /// One-position / one-vertex mesh with a raw triangle count (and, when the
+    /// count is positive, one triangle repeating `tri_idx`) for index tests.
+    fn one_vertex_mesh_bytes(pos_idx: i32, tri_count_raw: i32, tri_idx: i32) -> Vec<u8> {
+        let mut w = W::new();
+        write_mesh_head(&mut w, "idx_mesh", "mat");
+        w.u32(1);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.u32(0); // bone groups
+        w.u32(0); // extra frames
+        w.u32(1); // vertices
+        write_vertex_record(&mut w, pos_idx);
+        w.i32(tri_count_raw);
+        if tri_count_raw > 0 {
+            w.i32(tri_idx);
+            w.i32(tri_idx);
+            w.i32(tri_idx);
+        }
+        w.tag("end");
+        w.done()
+    }
+
     #[test]
     fn warband_fixture_counts_bbox_first_triangle_and_walked_sections() {
         let bytes = fixture(true, false, STANDARD_MESH_FLAG);
@@ -1031,5 +1070,510 @@ mod tests {
         let err = parse_brf(&w.done()).unwrap_err();
         assert!(err.contains("bad_idx"), "{err}");
         assert!(err.contains("pos_idx"), "{err}");
+    }
+
+    #[test]
+    fn truncated_section_header_is_an_offset_error() {
+        // not even a full u32 length prefix for the first section tag
+        let err = parse_brf(&[0x05, 0x00]).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+        assert!(err.contains("offset 0"), "{err}");
+
+        // length prefix promises "texture" (7 bytes), only 3 present
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&7u32.to_le_bytes());
+        bytes.extend_from_slice(b"tex");
+        let err = parse_brf(&bytes).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+        assert!(err.contains("offset 0"), "{err}");
+
+        // complete rfver section, then a dangling 3-byte header at EOF
+        let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
+        let at = w.0.len();
+        w.0.extend_from_slice(&[0x07, 0x00, 0x00]);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+        assert!(err.contains(&format!("offset {at}")), "{err}");
+
+        // tag complete but the rfver value word is cut in half
+        let mut w = W::new();
+        w.tag("rfver");
+        w.0.extend_from_slice(&[1, 0]);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+        assert!(err.contains("rfver value"), "{err}");
+
+        // empty input is an error, not an empty file
+        let err = parse_brf(&[]).unwrap_err();
+        assert!(err.contains("empty"), "{err}");
+    }
+
+    #[test]
+    fn section_tag_padding_variants_and_bad_magic() {
+        // accepted: any trailing whitespace + any case (trim_end + ascii-ci).
+        // Real files use one trailing space; the rest pin the lenient edge.
+        for header in ["rfver ", "rfver  ", "rfver   ", "rfver\t", "RFVER "] {
+            let mut w = W::new();
+            w.tag(header);
+            w.u32(1);
+            w.tag("end");
+            let file =
+                parse_brf(&w.done()).unwrap_or_else(|e| panic!("{header:?} must parse: {e}"));
+            assert!(file.warband(), "{header:?}");
+        }
+        // trailing space also applies to later sections (including `end`)
+        let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
+        w.tag("mesh ");
+        w.u32(0);
+        w.tag("end ");
+        let file = parse_brf(&w.done()).expect("trailing-space mesh/end tags");
+        assert!(file.meshes.is_empty());
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
+
+        // rejected: leading space is not padding, typo'd magic, NUL padding
+        // (trim_end removes whitespace only, never a NUL byte)
+        for (header, shown) in [
+            (" rfver", "rfver"),
+            ("rfvex ", "rfvex"),
+            ("rfver\u{0}", "rfver"),
+        ] {
+            let mut w = W::new();
+            w.tag(header);
+            w.u32(1);
+            w.tag("end");
+            let err = parse_brf(&w.done()).unwrap_err();
+            assert!(
+                err.contains("unknown BRF section tag"),
+                "{header:?}: {err}"
+            );
+            assert!(err.contains("offset 0"), "{header:?}: {err}");
+            assert!(err.contains(shown), "{header:?}: {err}");
+        }
+
+        // classic bad magic: first tag is neither rfver nor any known section
+        let mut w = W::new();
+        w.tag("NOPE");
+        w.u32(0);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(
+            err.contains("unknown BRF section tag `NOPE` at offset 0"),
+            "{err}"
+        );
+
+        // raw non-tag bytes: the LE u32 of "BRF\0" is a huge rgltag length
+        let err = parse_brf(b"BRF\0garbage").unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+
+        // zero-length section tag
+        let mut w = W::new();
+        w.u32(0);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("unknown BRF section tag"), "{err}");
+
+        // invalid UTF-8 tag bytes degrade to a lossy unknown-tag error
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&[0xFF, 0xFE, 0xFD]);
+        let err = parse_brf(&bytes).unwrap_err();
+        assert!(err.contains("unknown BRF section tag"), "{err}");
+    }
+
+    #[test]
+    fn section_and_nested_counts_claiming_more_than_the_file_has_error() {
+        // BRF sections carry no byte size of their own, so a count *is* the
+        // size claim: every top-level section count, u32::MAX and merely
+        // too-big alike, in a file holding nothing after the count word.
+        for section in [
+            "texture",
+            "shader",
+            "material",
+            "mesh",
+            "body",
+            "skeleton",
+            "skeleton_anim",
+        ] {
+            for count in [u32::MAX, 10_000] {
+                let mut w = W::new();
+                w.tag(section);
+                w.u32(count);
+                let err = parse_brf(&w.done()).unwrap_err();
+                assert!(
+                    err.contains("truncated"),
+                    "{section} count {count}: {err}"
+                );
+            }
+        }
+
+        // Nested mesh counts, one stage at a time; each must be rejected
+        // before any allocation sized by it.
+        let mut cases: Vec<Vec<u8>> = Vec::new();
+        // positions
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(u32::MAX);
+            cases.push(w.done());
+        }
+        // bone groups
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(0);
+            w.u32(u32::MAX);
+            cases.push(w.done());
+        }
+        // bone-group inner entries (pad reaches the inner guard, not the outer)
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(0);
+            w.u32(1);
+            w.u32(7);
+            w.u32(u32::MAX);
+            cases.push(w.done());
+        }
+        // extra frames
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(0);
+            w.u32(0);
+            w.u32(u32::MAX);
+            cases.push(w.done());
+        }
+        // extra-frame inner positions (pad past the 12-byte frame guard)
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(0);
+            w.u32(0);
+            w.u32(1);
+            w.u32(0);
+            w.u32(u32::MAX);
+            w.u32(0);
+            cases.push(w.done());
+        }
+        // vertices
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(0);
+            w.u32(0);
+            w.u32(0);
+            w.u32(u32::MAX);
+            cases.push(w.done());
+        }
+        // triangles (i32::MAX survives the i32 read, fails the byte guard)
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "m", "mat");
+            w.u32(1);
+            w.vec3([0.0, 0.0, 0.0]);
+            w.u32(0);
+            w.u32(0);
+            w.u32(1);
+            write_vertex_record(&mut w, 0);
+            w.i32(i32::MAX);
+            cases.push(w.done());
+        }
+        for bytes in &cases {
+            let err = parse_brf(bytes).unwrap_err();
+            assert!(err.contains("truncated"), "{err}");
+        }
+
+        // shader alt-name count, then shader option count
+        for stage in 0..2 {
+            let mut w = W::new();
+            w.tag("shader");
+            w.u32(1);
+            w.tag("s");
+            w.u32(0);
+            w.u32(0);
+            w.tag("tech");
+            if stage == 0 {
+                w.u32(u32::MAX);
+            } else {
+                w.u32(0);
+                w.u32(u32::MAX);
+            }
+            let err = parse_brf(&w.done()).unwrap_err();
+            assert!(err.contains("truncated"), "shader stage {stage}: {err}");
+        }
+
+        // skeleton bone count
+        let mut w = W::new();
+        w.tag("skeleton");
+        w.u32(1);
+        w.tag("sk");
+        w.u32(u32::MAX);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+
+        // body manifold polygon index count (pad reaches the inner guard)
+        let mut w = W::new();
+        w.tag("body");
+        w.u32(1);
+        w.tag("bo");
+        w.tag("manifold");
+        w.u32(0);
+        w.u32(1);
+        w.i32(-1);
+        w.u32(0);
+        w.u32(u32::MAX);
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("truncated"), "{err}");
+    }
+
+    #[test]
+    fn zero_meshes_and_zero_counts_parse_cleanly() {
+        // explicit mesh section with count 0
+        let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
+        w.tag("mesh");
+        w.u32(0);
+        w.tag("end");
+        let file = parse_brf(&w.done()).expect("zero mesh count parses");
+        assert!(file.meshes.is_empty());
+        assert!(
+            file.textures.is_empty()
+                && file.shaders.is_empty()
+                && file.materials.is_empty()
+                && file.bodies.is_empty()
+                && file.skeletons.is_empty()
+                && file.skeleton_anims.is_empty()
+        );
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
+
+        // no mesh section at all, and a bare-`end` file
+        for build_end_only in [false, true] {
+            let mut w = W::new();
+            if !build_end_only {
+                w.tag("rfver");
+                w.u32(1);
+            }
+            w.tag("end");
+            let file = parse_brf(&w.done()).expect("mesh-less file parses");
+            assert!(file.meshes.is_empty());
+            assert!(file.warnings.is_empty(), "{:?}", file.warnings);
+        }
+
+        // every section present but empty
+        let mut w = W::new();
+        for section in [
+            "texture",
+            "shader",
+            "material",
+            "mesh",
+            "body",
+            "skeleton",
+            "skeleton_anim",
+        ] {
+            w.tag(section);
+            w.u32(0);
+        }
+        w.tag("end");
+        let file = parse_brf(&w.done()).expect("all-zero sections parse");
+        assert!(file.meshes.is_empty() && file.materials.is_empty());
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
+
+        // one mesh with all-zero geometry counts: bbox is None, no panic
+        let mut w = W::new();
+        write_mesh_head(&mut w, "zero_geo", "mat");
+        w.u32(0); // positions
+        w.u32(0); // bone groups
+        w.u32(0); // extra frames
+        w.u32(0); // vertices
+        w.i32(0); // triangles
+        w.tag("end");
+        let file = parse_brf(&w.done()).expect("zero-geometry mesh parses");
+        assert_eq!(file.meshes.len(), 1);
+        assert!(file.meshes[0].positions.is_empty());
+        assert!(file.meshes[0].vertices.is_empty());
+        assert!(file.meshes[0].triangles.is_empty());
+        assert_eq!(file.meshes[0].bbox(), None);
+
+        // EOF without `end` is accepted with a warning, still zero meshes
+        let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
+        w.tag("mesh");
+        w.u32(0);
+        let file = parse_brf(&w.done()).expect("end-less file parses with warning");
+        assert!(file.meshes.is_empty());
+        assert!(
+            file.warnings.iter().any(|x| x.contains("without an `end`")),
+            "{:?}",
+            file.warnings
+        );
+    }
+
+    #[test]
+    fn mesh_with_dangling_material_name_parses_and_lookup_misses() {
+        // BRF meshes reference materials by rgltag *name*, not a numeric
+        // index, so the out-of-range case is a dangling name: the parser
+        // keeps it verbatim (the DTO layer turns it into a warning) and
+        // lookup by that name must miss cleanly, never panic.
+        for material in ["missing_mat", ""] {
+            let mut w = W::new();
+            w.tag("rfver");
+            w.u32(1);
+            write_mesh_head(&mut w, "orphan_mesh", material);
+            w.u32(1);
+            w.vec3([0.0, 0.0, 0.0]);
+            w.u32(0);
+            w.u32(0);
+            w.u32(1);
+            write_vertex_record(&mut w, 0);
+            w.i32(0);
+            w.tag("end");
+            let file = parse_brf(&w.done())
+                .unwrap_or_else(|e| panic!("material {material:?}: {e}"));
+            assert_eq!(file.meshes.len(), 1);
+            assert_eq!(file.meshes[0].material_name, material);
+            assert!(file.materials.is_empty());
+            assert!(file.material(material).is_none());
+        }
+    }
+
+    #[test]
+    fn huge_rgltag_length_prefix_errors_without_allocating() {
+        // A length prefix must be compared against the remaining bytes
+        // *before* any allocation/copy sized by it. u32::MAX in a handful
+        // of bytes must come back as a truncated error immediately; if the
+        // parser tried to allocate 4 GiB this test process would abort
+        // instead of reaching the assertions.
+        let mut cases: Vec<Vec<u8>> = Vec::new();
+        // 1) the section tag itself
+        cases.push(u32::MAX.to_le_bytes().to_vec());
+        // 2) texture name (1 word of padding passes the 8-byte entry guard)
+        {
+            let mut w = W::new();
+            w.tag("texture");
+            w.u32(1);
+            w.u32(u32::MAX);
+            w.u32(0);
+            cases.push(w.done());
+        }
+        // 3) mesh name (padding past the 36-byte entry guard)
+        {
+            let mut w = W::new();
+            w.tag("mesh");
+            w.u32(1);
+            w.u32(u32::MAX);
+            for _ in 0..10 {
+                w.u32(0);
+            }
+            cases.push(w.done());
+        }
+        // 4) material name (padding past the 44-byte entry guard)
+        {
+            let mut w = W::new();
+            w.tag("material");
+            w.u32(1);
+            w.u32(u32::MAX);
+            for _ in 0..12 {
+                w.u32(0);
+            }
+            cases.push(w.done());
+        }
+        // 5) body type tag
+        {
+            let mut w = W::new();
+            w.tag("body");
+            w.u32(1);
+            w.tag("bo");
+            w.u32(u32::MAX);
+            w.u32(0);
+            cases.push(w.done());
+        }
+        // 6) merely-too-big (1_000_000) in a texture name: same remaining guard
+        {
+            let mut w = W::new();
+            w.tag("texture");
+            w.u32(1);
+            w.u32(1_000_000);
+            w.u32(0);
+            cases.push(w.done());
+        }
+        for bytes in &cases {
+            let err = parse_brf(bytes).unwrap_err();
+            assert!(err.contains("truncated"), "{err}");
+            assert!(err.contains("rgltag length"), "{err}");
+        }
+    }
+
+    #[test]
+    fn negative_and_out_of_range_mesh_indices_error_not_panic() {
+        // vertex pos_idx: negative, == len (boundary), and i32::MAX
+        for pos_idx in [-1, 1, i32::MAX] {
+            let err = parse_brf(&one_vertex_mesh_bytes(pos_idx, 0, 0)).unwrap_err();
+            assert!(err.contains("pos_idx"), "pos_idx {pos_idx}: {err}");
+            assert!(err.contains("idx_mesh"), "pos_idx {pos_idx}: {err}");
+        }
+        // triangle vertex index: negative and == vertex count (boundary)
+        for tri_idx in [-1, 1] {
+            let err = parse_brf(&one_vertex_mesh_bytes(0, 1, tri_idx)).unwrap_err();
+            assert!(
+                err.contains("triangle index"),
+                "tri_idx {tri_idx}: {err}"
+            );
+        }
+        // triangle count: negative values must error as counts, not wrap
+        // into a huge u32 allocation attempt
+        for tri_count in [-1, i32::MIN] {
+            let err = parse_brf(&one_vertex_mesh_bytes(0, tri_count, 0)).unwrap_err();
+            assert!(
+                err.contains("negative triangle count"),
+                "tri_count {tri_count}: {err}"
+            );
+        }
+        // control: the same builder with in-range indices parses
+        let file = parse_brf(&one_vertex_mesh_bytes(0, 1, 0)).expect("valid indices parse");
+        assert_eq!(file.meshes[0].triangles, [[0, 0, 0]]);
+    }
+
+    #[test]
+    fn composite_body_nesting_is_depth_capped_not_stack_overflowed() {
+        // shallow nesting parses (composite > composite > sphere)
+        let mut w = W::new();
+        w.tag("body");
+        w.u32(1);
+        w.tag("bo_ok");
+        w.tag("composite");
+        w.u32(1);
+        w.tag("composite");
+        w.u32(1);
+        w.tag("sphere");
+        for _ in 0..4 {
+            w.f32(0.0);
+        }
+        w.u32(0);
+        w.tag("end");
+        let file = parse_brf(&w.done()).expect("shallow composite parses");
+        assert_eq!(file.bodies, ["bo_ok"]);
+
+        // 40-deep nesting errors past the depth cap instead of recursing
+        // until the stack gives out
+        let mut w = W::new();
+        w.tag("body");
+        w.u32(1);
+        w.tag("bo_deep");
+        for _ in 0..40 {
+            w.tag("composite");
+            w.u32(1);
+        }
+        w.tag("sphere");
+        for _ in 0..4 {
+            w.f32(0.0);
+        }
+        w.u32(0);
+        w.tag("end");
+        let err = parse_brf(&w.done()).unwrap_err();
+        assert!(err.contains("deeper than 32"), "{err}");
     }
 }

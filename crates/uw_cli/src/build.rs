@@ -245,6 +245,143 @@ fn json_problems(problems: &[Problem]) {
     }
 }
 
+/// One finding of the core type/scale checker ([`uw_core::check::check_file_with`] over the
+/// embedded kit data), with everything the build's human frames and `--json` objects need.
+#[derive(Debug)]
+pub(crate) struct CoreDiag {
+    /// The file as shown (`features/x.uw`, `main.uw`).
+    pub shown: String,
+    /// The rendered `error[…]: …` / `warning[…]: …` frame for human output.
+    pub rendered: String,
+    pub severity: uw_core::check::Severity,
+    pub code: &'static str,
+    pub message: String,
+    pub help: String,
+    pub line: usize,
+    pub column: usize,
+    pub end_line: usize,
+    pub end_column: usize,
+}
+
+/// Runs the core checker ([`uw_core::check::check_file_with`] over [`uw_core::ty::KitData::embedded`])
+/// over every file [`crate::core_build::read_project`] reads from a core project `dir`. A file that
+/// does not parse is a `String` error (the core build's own parse already failed earlier in the run,
+/// so this is unreachable in the normal build order and only keeps this helper total).
+pub(crate) fn core_project_diagnostics(dir: &Path) -> Result<Vec<CoreDiag>, String> {
+    let kit = uw_core::ty::KitData::embedded();
+    let mut out = Vec::new();
+    for (feature, shown, text) in crate::core_build::read_project(dir)? {
+        let file = uw_core::parse(&feature, &shown, &text)
+            .map_err(|errs| errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))?;
+        let report = uw_core::check::check_file_with(&file, kit);
+        let src = SourceFile::new(shown.clone(), text);
+        for d in report.diagnostics {
+            let (line, column) = src.line_col(d.span.start);
+            let (end_line, end_column) = src.line_col(d.span.end);
+            out.push(CoreDiag {
+                shown: shown.clone(),
+                rendered: d.render_in(&file),
+                severity: d.severity,
+                code: d.code,
+                message: d.message.clone(),
+                help: d.help.clone().unwrap_or_default(),
+                line,
+                column,
+                end_line,
+                end_column,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Splits checker findings into (errors, shown warnings, suppressed `W3`s). The provisional
+/// assumed-number note (`W3`, U15) is not shown per finding — the golden harness suppresses it the
+/// same way (`crates/uw_core/tests/golden.rs`: hundreds in ordinary cases would bury the real
+/// findings; alex/company measure 424/1684). Every other warning (today `W2`) is shown. Ratifying
+/// or dropping `W3` is a checker decision, not this hook's (K-item in the lane report).
+fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
+    let mut errors = 0;
+    let mut warnings = 0;
+    let mut suppressed = 0;
+    for d in diags {
+        if d.severity.is_error() {
+            errors += 1;
+        } else if d.code == uw_core::error::W_ASSUMED_NUMBER {
+            suppressed += 1;
+        } else {
+            warnings += 1;
+        }
+    }
+    (errors, warnings, suppressed)
+}
+
+/// One checker finding as a `--json` diagnostic object (the `uw check --json` fields, plus `event`).
+fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes) -> serde_json::Value {
+    let help = crate::check::help_with_notes(notes, &d.message, d.help.clone());
+    serde_json::json!({
+        "event": d.severity.word(),
+        "file": dir.join(&d.shown).display().to_string(),
+        "line": d.line,
+        "column": d.column,
+        "end_line": d.end_line,
+        "end_column": d.end_column,
+        "severity": d.severity.word(),
+        "code": d.code,
+        "message": d.message,
+        "help": help,
+    })
+}
+
+/// The core checker gate of `uw build`: for a core project, check its files with the embedded kit
+/// data, print the findings in the build's existing formats (human frames on stderr, NDJSON
+/// diagnostics on stdout under `--json`), and fail on errors (E-codes) like parse errors do.
+/// Warnings print but never fail; there is no flag to promote them. A legacy mod folder (the
+/// `uw_syntax` front end) is untouched: the checker is defined on the core AST, and legacy files
+/// do not parse as core (a converter is a separate K-item).
+///
+/// Hook point: [`build_checked_with`] is the one build step in this file that core projects also
+/// reach (after `core_build` parsed and lowered, before anything is emitted or installed), so the
+/// gate sits at its head. The better home is `core_build::lower_project` right after parsing and
+/// the import filter, before lowering — that file is outside this lane's scope (K-item); moving
+/// the call there also drops this helper's re-read of the project and its check of files the
+/// import filter left out.
+fn run_core_checker(dir: &Path, json: bool) -> Result<(), String> {
+    if !crate::core_build::is_core_project(dir) {
+        return Ok(());
+    }
+    let diags = core_project_diagnostics(dir)?;
+    let (errors, _, _) = core_diag_split(&diags);
+    if json {
+        let mut notes = crate::anlam::TrapNotes::default();
+        for d in &diags {
+            if d.code == uw_core::error::W_ASSUMED_NUMBER {
+                // Counted in the closing `done` summary, not printed per finding (see the split).
+                JSON_WARNINGS.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
+            json_diag(core_diag_json(dir, d, &mut notes));
+        }
+    } else {
+        let rendered: Vec<String> = diags
+            .iter()
+            .filter(|d| d.code != uw_core::error::W_ASSUMED_NUMBER)
+            .map(|d| d.rendered.clone())
+            .collect();
+        if !rendered.is_empty() {
+            crate::anlam::eprint_noted(rendered);
+        }
+    }
+    if errors > 0 {
+        return Err(format!(
+            "{} {} found; nothing was built",
+            errors,
+            if errors == 1 { "error" } else { "errors" }
+        ));
+    }
+    Ok(())
+}
+
 /// Steps 3-5 of `uw build` for checked patches, whatever made them (a `.uw` mod folder, or a core
 /// language project, `crate::core_build`): emit the overlay, run the kit in staging, install.
 pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> Result<(), String> {
@@ -260,6 +397,9 @@ pub fn build_checked_with(
     before_install: &mut dyn FnMut(&Path, &Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let dir = dir.to_path_buf();
+    // 2b. The core type/scale checker gate (E-codes fail here, before anything is emitted;
+    // see `run_core_checker` for why this shared tail is the hook point in this file).
+    run_core_checker(&dir, opts.json)?;
     // 3. Emit the overlay.
     let kit = crate::setup::ensure_kit(&dir, opts.kit, false)?;
     let work = crate::setup::build_work_dir(&dir, &checked.name);
@@ -880,6 +1020,94 @@ mod tests {
         };
         assert!(err.contains("bad.uw") && err.contains("only hold `fn` items"), "{err}");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    // --- Core type/scale checker gate (W7-5) ---
+
+    fn core_diag_dir(name: &str, main: &str) -> PathBuf {
+        let root = temp(name);
+        fs::write(root.join("main.uw"), main).unwrap();
+        root
+    }
+
+    #[test]
+    fn core_checker_surfaces_e2_e3_w2_and_suppresses_w3() {
+        // E2: text + number is a type mismatch (error).
+        let dir = core_diag_dir("diag-e2", "const X = \"hi\" + 1\n");
+        let diags = core_project_diagnostics(&dir).unwrap();
+        let e2 = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
+        assert!(e2.severity.is_error());
+        // The rendered code spelling (short `E2` vs canonical long) is the checker's catalog
+        // choice; the stored code is the short catalog code either way.
+        assert!(e2.rendered.starts_with("error[") && e2.rendered.contains("arithmetic needs numbers"), "{}", e2.rendered);
+        assert_eq!(e2.code, uw_core::error::E2_TYPE_MISUSE);
+        assert_eq!(core_diag_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
+        let _ = fs::remove_dir_all(&dir);
+
+        // E3 (`int` as a type word) is rejected by the core parser before the checker runs in
+        // this tree, so a file written that way never reaches `check_file_with`: the helper
+        // surfaces the parser's rejection instead of checker findings.
+        let dir = core_diag_dir("diag-e3", "fn f(x: int) {\n}\n");
+        let err = core_project_diagnostics(&dir).unwrap_err();
+        assert!(err.contains("`int` is an earlier spelling"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+
+        // W2: a fractional constant into a known whole-number (Raw) setter warns, never errors.
+        let dir = core_diag_dir("diag-w2", "fn f() {\n    a.speed_modifier = 1.5\n}\n");
+        let diags = core_project_diagnostics(&dir).unwrap();
+        assert!(diags.iter().any(|d| d.code == uw_core::error::W2_FRACTION_TO_WHOLE && !d.severity.is_error()), "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
+        let (errors, warnings, _) = core_diag_split(&diags);
+        assert_eq!((errors, warnings), (0, 1));
+        let _ = fs::remove_dir_all(&dir);
+
+        // W3 (assumed number) is suppressed per finding, like the golden harness.
+        let dir = core_diag_dir("diag-w3", "const X = gold\n");
+        let diags = core_project_diagnostics(&dir).unwrap();
+        assert!(!diags.is_empty() && diags.iter().all(|d| d.code == uw_core::error::W_ASSUMED_NUMBER));
+        let (errors, warnings, suppressed) = core_diag_split(&diags);
+        assert_eq!((errors, warnings), (0, 0));
+        assert!(suppressed >= 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn core_diag_json_carries_code_severity_and_columns() {
+        let dir = core_diag_dir("diag-json", "const X = \"hi\" + 1\n");
+        let diags = core_project_diagnostics(&dir).unwrap();
+        let d = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
+        let mut notes = crate::anlam::TrapNotes::default();
+        let v = core_diag_json(&dir, d, &mut notes);
+        assert_eq!(v["event"], "error");
+        assert_eq!(v["severity"], "error");
+        assert_eq!(v["code"], d.code);
+        assert_eq!(v["line"], 1);
+        assert!(v["column"].as_u64().is_some_and(|c| c >= 1), "{v}");
+        assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
+        assert!(v["help"].as_str().is_some_and(|h| h.contains("both sides")), "{v}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn core_checker_error_fails_the_build_before_any_emit() {
+        let fx = experiment_fixture("checkfail", "");
+        fs::write(fx.proj.join("main.uw"), "const X = \"hi\" + 1\n").unwrap();
+        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
+        assert!(err.contains("1 error found; nothing was built"), "{err}");
+        // The gate runs before the overlay is reset or written: nothing was emitted.
+        assert!(!experiment_overlay(&fx).join("module_scripts.py").exists());
+        let _ = fs::remove_dir_all(&fx.root);
+    }
+
+    #[test]
+    fn core_checker_warning_does_not_fail_the_build() {
+        let fx = experiment_fixture("checkwarn", "");
+        fs::write(fx.proj.join("main.uw"), "fn f() {\n    a.speed_modifier = 1.5\n}\n").unwrap();
+        // The W2 warning prints but the build proceeds: it stops at the fixture's bogus Python,
+        // after the overlay was emitted (the experiment tests' deterministic stop).
+        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        assert!(experiment_overlay(&fx).join("module_scripts.py").is_file());
+        let _ = fs::remove_dir_all(&fx.root);
     }
 
     #[test]
