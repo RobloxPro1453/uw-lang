@@ -16,6 +16,7 @@
 | `docs/meclis/DEVIR.md` | Şu an neredeyiz, sıradaki 3-4 adım, haftanın tuzakları | Oturum sonunda baştan yazılır, ~50 satır |
 | `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O, P (mühürlü v1 ile kör sınav, çok mod), Q (kök neden meclisi), R (kalıcı mühür + Codex = v1 bitişi) (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
 | `docs/bilgi/ilerleme-yuzdesi.md` | İlerleme standardı (2026-12-11): ağırlıklı durak payı (toplam 100) + kanıt merdiveni (audit→oyun), ölçüm günlüğü, kararname metni | Yüzde sorulunca; her dalga birleşiminde yeniden ölçüm |
+| `docs/bilgi/v1-yuzde50-saldiri-plani.md` | V1 %50 saldırı planı (100 ajan operasyonu): durak bazında kredi hesabı (%34,6→%50), 5 alt-dalga × 20 şerit listesi, sahibi oyun partileri, riskler | Operasyon boyunca; her alt-dalgada işaretlenir |
 | `docs/ILERLEME.md` | Eski betik-temelli ilerleme standardının kaydı (yerine yukarıdaki dosya geçerli) | Tarihçe |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
