@@ -5,6 +5,7 @@ mod build;
 mod core_build;
 mod check;
 mod corpus;
+mod patchload;
 mod report;
 mod sim;
 mod tries;
@@ -59,6 +60,9 @@ const USAGE: &str = "usage:
   uw why \"<error text>\"
       explain a pasted error with the kit trap notes for the names in it (incl. OPCODE <n> mentions);
       `uw why <folder>` runs `uw check` (its diagnostics carry the same notes)
+  uw experiment --experiment <patch.py|-> --staging <built mod folder> [--out <copy folder>] [--atlas <p>] [--kit <folder>]
+      apply a one-off raw Module System patch (A6 experiments the language cannot write yet) to a COPY
+      of a built mod's staging folder; the original and the kit are never touched; unknown ops are refused
   uw tries \"<error text>\"
       like `uw why`, but per matching kit trap prints the summary then the fix to try
   uw report [folder] [--atlas <p>] [--no-check] [--out <file>]
@@ -158,6 +162,7 @@ fn main() -> ExitCode {
         Some("create") => cmd_create(&args[1..]),
         Some("check") => check::cmd(&args[1..]),
         Some("sim") => sim::cmd(&args[1..]),
+        Some("experiment") => patchload::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
         Some("tries") => tries::cmd(&args[1..]),
         Some("report") => report::cmd(&args[1..]),
