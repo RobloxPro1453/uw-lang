@@ -67,3 +67,22 @@ kind = "troop"
 top = 463
 base = 464
 evidence = "slot_troop_relations_begin (0) + trp_heroes_end (463)"
+
+# Slot families per space (F12): the `slot_<family>_*` prefixes scanned for that space's top.
+# Derived mechanically from kit-meta/easy/slots.json: a family is listed only when a record's
+# `family` is present (each record's `native` starts with `slot_<family>_`); a space with no
+# present family (`scene_prop`) is omitted — the Rust fallback yields [`scene_prop`] for it.
+# Grouping policy (which families share a space) is FAMILIES in py/slot_bases.py; the lists
+# below are that grouping filtered to present families, in grouping order.
+# Records per family in easy/slots.json: agent=26, castle=1, cattle=1, center=103, faction=68, item=26, lady=8, lord=4, party=41, party_template=4, player=37, production=2, quest=25, scene=3, team=1, town=54, troop=154, village=11
+[families]
+agent = ["agent"]
+faction = ["faction"]
+item = ["item"]
+party = ["party", "town", "center", "village", "castle", "cattle", "production"]
+party_template = ["party_template"]
+player = ["player"]
+quest = ["quest"]
+scene = ["scene"]
+team = ["team"]
+troop = ["troop", "lady", "lord"]

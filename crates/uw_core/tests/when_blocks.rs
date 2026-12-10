@@ -1,7 +1,7 @@
 //! C2.1 (DIL_V1 §10): `when c { on …; every …; when … }` — a system that runs only while `c` holds; and
 //! `every D when c { }`. The block's condition joins each listener's own (`and`); an `every` body is guarded.
 
-use uw_core::{Arg, Op, TriggerWhen};
+use uw_core::{Arg, MissionTarget, Op, TriggerWhen};
 
 mod common;
 use common::{lower_err, lower_ok};
@@ -161,4 +161,70 @@ fn an_import_alias_names_the_files_namespace() {
     assert_eq!(calls, 2, "{ops:?}");
     let errors = uw_core::parse("m", "features/m.uw", "import lib.a as x\nimport lib.b as x\n").expect_err("twice");
     assert!(errors[0].message.contains("already names another import"), "{errors:?}");
+}
+
+fn agent_hit_trigger(lowered: &uw_core::Lowered) -> &uw_core::MissionTrigger {
+    lowered
+        .mission_triggers
+        .iter()
+        .find(|t| t.when == TriggerWhen::Event("ti_on_agent_hit".to_owned()))
+        .expect("the agent_hit trigger")
+}
+
+#[test]
+fn when_mission_template_places_the_trigger_on_that_template_alone() {
+    // C2.3: `when mission.template == mission_template.x` is resolved at compile time — the trigger is named
+    // to that one template and the conjunct leaves the condition (no runtime check: there is no reader).
+    let lowered = lower_ok(&[(
+        "w",
+        "var hits = 0\nwhen mission.template == mission_template.town_center {\n  on mission.agent_hit(a: agent) {\n    hits += 1\n  }\n}\n",
+    )]);
+    let trigger = agent_hit_trigger(&lowered);
+    assert_eq!(trigger.target, MissionTarget::Named(vec!["town_center".to_owned()]), "{trigger:?}");
+    assert!(trigger.conditions.is_empty(), "the template conjunct is not a runtime check: {:?}", trigger.conditions);
+    // the inline form, the reversed operands and a const naming the template resolve the same way
+    for src in [
+        "var hits = 0\non mission.agent_hit(a: agent) when mission.template == mission_template.town_center {\n  hits += 1\n}\n",
+        "var hits = 0\non mission.agent_hit(a: agent) when mission_template.town_center == mission.template {\n  hits += 1\n}\n",
+        "const HOME = mission_template.town_center\nvar hits = 0\non mission.agent_hit(a: agent) when mission.template == HOME {\n  hits += 1\n}\n",
+        "var hits = 0\non mission.agent_hit(a: agent) when mission.template == mission_template.town_center and mission.template == mission_template.town_center {\n  hits += 1\n}\n",
+    ] {
+        let lowered = lower_ok(&[("w", src)]);
+        let trigger = agent_hit_trigger(&lowered);
+        assert_eq!(trigger.target, MissionTarget::Named(vec!["town_center".to_owned()]), "{src} -> {trigger:?}");
+        assert!(trigger.conditions.is_empty(), "{src} -> {:?}", trigger.conditions);
+    }
+    // a listener without the template conjunct is unchanged: every template with the player
+    let lowered = lower_ok(&[("w", "var hits = 0\non mission.agent_hit(a: agent) {\n  hits += 1\n}\n")]);
+    assert_eq!(agent_hit_trigger(&lowered).target, MissionTarget::WithPlayer);
+}
+
+#[test]
+fn the_rest_of_the_when_stays_in_the_conditions_of_a_named_trigger() {
+    // C2.3: only the template conjunct is lifted out; what remains of the `when` (the block's own and the
+    // listener's) still guards the trigger, in order, and the block's copy joins before the listener's own.
+    let lowered = lower_ok(&[(
+        "w",
+        "var sneaking = 0\nvar hits = 0\nwhen sneaking > 0 and mission.template == mission_template.town_center {\n  on mission.agent_hit(a: agent) when a.is_alive {\n    hits += 1\n  }\n}\n",
+    )]);
+    let trigger = agent_hit_trigger(&lowered);
+    assert_eq!(trigger.target, MissionTarget::Named(vec!["town_center".to_owned()]), "{trigger:?}");
+    let names: Vec<&str> = trigger.conditions.iter().map(|op| op.name.as_str()).collect();
+    let block = trigger.conditions.iter().position(|op| op.args.contains(&Arg::Global("$uw_w_sneaking".into()))).expect("block cond");
+    let own = names.iter().position(|n| *n == "agent_is_alive").expect("own cond");
+    assert!(block < own, "the block's remaining condition comes first: {names:?}");
+}
+
+#[test]
+fn mission_template_outside_the_resolved_shape_is_an_error() {
+    // C3: no runtime reader — `!=`, inside `or`, on an `every`, or an unknown template must not silently
+    // become a condition (and an unknown template names the kit's answer, did-you-mean included by lookup).
+    let neq = lower_err(&[("w", "var hits = 0\non mission.agent_hit(a: agent) when mission.template != mission_template.town_center {\n  hits += 1\n}\n")]);
+    assert!(neq.contains("`mission.template` cannot be read while the game runs"), "{neq}");
+    let or = lower_err(&[("w", "var hits = 0\nvar x = 0\non mission.agent_hit(a: agent) when mission.template == mission_template.town_center or x > 0 {\n  hits += 1\n}\n")]);
+    assert!(or.contains("`mission.template` cannot be read while the game runs"), "{or}");
+    let every = lower_err(&[("w", "var n = 0\nevery 1 second when mission.template == mission_template.town_center {\n  n += 1\n}\n")]);
+    assert!(every.contains("`mission.template` cannot be read while the game runs"), "{every}");
+    let unknown = lower_err(&[("w", "var hits = 0\non mission.agent_hit(a: agent) when mission.template == mission_template.nope_xyz {\n  hits += 1\n}\n")]);
+    assert!(unknown.contains("the kit has no mission_template 'nope_xyz'"), "{unknown}");
 }

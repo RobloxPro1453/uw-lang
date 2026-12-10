@@ -32,6 +32,9 @@ fn parser_keywords(source: &str) -> BTreeSet<String> {
     let code = source.split("#[cfg(test)]").next().unwrap_or(source);
     let mut in_word_match = false;
     let mut match_depth: i32 = 0;
+    // Arm patterns can span lines (`"menu"\n| "new"\n| ... =>` after rustfmt
+    // rewraps a long arm list); accumulate pattern lines until the `=>`.
+    let mut pattern_buf = String::new();
 
     for raw_line in code.lines() {
         let line = raw_line.split("//").next().unwrap_or(raw_line);
@@ -56,7 +59,12 @@ fn parser_keywords(source: &str) -> BTreeSet<String> {
         if in_word_match {
             if match_depth == 1 {
                 let trimmed = line.trim();
-                if let Some((head, _)) = trimmed.split_once("=>") {
+                if trimmed.starts_with('"') || trimmed.starts_with('|') || !pattern_buf.is_empty() {
+                    pattern_buf.push_str(line);
+                    pattern_buf.push(' ');
+                }
+                if line.contains("=>") && !pattern_buf.is_empty() {
+                    let head = pattern_buf.split("=>").next().unwrap_or("");
                     let pattern = head.split(" if ").next().unwrap_or(head);
                     let mut rest = pattern;
                     while let Some(idx) = rest.find('"') {
@@ -66,6 +74,7 @@ fn parser_keywords(source: &str) -> BTreeSet<String> {
                             rest = &rest[end + 1..];
                         }
                     }
+                    pattern_buf.clear();
                 }
             }
             for ch in line.chars() {

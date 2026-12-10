@@ -1,0 +1,164 @@
+OK
+
+== script uw_class_text_list_f
+  store_script_param :i, 1
+  assign :_uw0, -1
+  try_for_range :_uw1, 0, 4
+    eq :_uw0, -1
+    store_add :_uw2, :_uw1, 8
+    troop_get_slot :_uw3, trp_uwstore, :_uw2
+    eq :_uw3, 0
+    troop_set_slot trp_uwstore, :_uw2, 2
+    assign :_uw0, :_uw1
+  try_end
+  assign :_uw4, 0
+  try_begin
+    ge :_uw0, 0
+    str_clear s27
+    try_for_range :_uw5, 0, 3
+      store_mul :_uw6, :_uw0, 3
+      val_add :_uw6, :_uw5
+      store_add :_uw7, :_uw6, trp_uwtext_class_text_list_4Camp_log__list_0
+      troop_set_name :_uw7, s27
+    try_end
+  try_end
+  try_begin
+    ge :_uw0, 0
+    store_add :_uw2, :_uw0, 8
+    troop_set_slot trp_uwstore, :_uw2, 1
+    store_add :_uw2, :_uw0, 3
+    troop_set_slot trp_uwstore, :_uw2, :_uw4
+  try_end
+  assign :c, :_uw0
+  assign :_uw8, :c
+  assign :_uw9, -1
+  try_begin
+    is_between :_uw8, 0, 4
+    store_mul :_uw9, :_uw8, 3
+    val_add :_uw9, 1
+  try_end
+  try_begin
+    is_between :_uw9, 0, 12
+    store_add :_uw10, :_uw9, trp_uwtext_class_text_list_4Camp_log__list_0
+    str_store_string s28, "@hi"
+    troop_set_name :_uw10, s28
+  try_end
+  assign :_uw11, :c
+  assign :_uw12, -1
+  try_begin
+    is_between :_uw11, 0, 4
+    store_mul :_uw12, :_uw11, 3
+    val_add :_uw12, 1
+  try_end
+  try_begin
+    is_between :_uw12, 0, 12
+    store_add :_uw13, :_uw12, trp_uwtext_class_text_list_4Camp_log__list_0
+    str_store_string s29, "@!"
+    str_store_troop_name s36, :_uw13
+    str_store_string s37, "@{s36}{s29}"
+    troop_set_name :_uw13, s37
+  try_end
+  store_div :_uw14, :i, 1000
+  assign :_uw15, :c
+  assign :_uw16, -1
+  try_begin
+    is_between :_uw15, 0, 4
+    try_begin
+      is_between :_uw14, 0, 3
+      store_mul :_uw16, :_uw15, 3
+      val_add :_uw16, :_uw14
+    try_end
+  try_end
+  try_begin
+    is_between :_uw16, 0, 12
+    store_add :_uw17, :_uw16, trp_uwtext_class_text_list_4Camp_log__list_0
+    str_store_string s27, "@yo"
+    troop_set_name :_uw17, s27
+  try_end
+  assign :_uw18, :c
+  assign :_uw19, -1
+  try_begin
+    is_between :_uw18, 0, 4
+    store_mul :_uw19, :_uw18, 3
+    val_add :_uw19, 1
+  try_end
+  str_clear s28
+  try_begin
+    is_between :_uw19, 0, 12
+    store_add :_uw20, :_uw19, trp_uwtext_class_text_list_4Camp_log__list_0
+    str_store_troop_name s28, :_uw20
+  try_end
+  store_div :_uw21, :i, 1000
+  assign :_uw22, :c
+  assign :_uw23, -1
+  try_begin
+    is_between :_uw22, 0, 4
+    try_begin
+      is_between :_uw21, 0, 3
+      store_mul :_uw23, :_uw22, 3
+      val_add :_uw23, :_uw21
+    try_end
+  try_end
+  str_clear s29
+  try_begin
+    is_between :_uw23, 0, 12
+    store_add :_uw24, :_uw23, trp_uwtext_class_text_list_4Camp_log__list_0
+    str_store_troop_name s29, :_uw24
+  try_end
+  assign :_uw25, :c
+  assign :_uw26, -1
+  try_begin
+    is_between :_uw25, 0, 4
+    store_mul :_uw26, :_uw25, 3
+    val_add :_uw26, 0
+  try_end
+  try_begin
+    is_between :_uw26, 0, 12
+    store_add :_uw27, :_uw26, trp_uwtext_class_text_list_4Camp_log__list_0
+    troop_set_name :_uw27, s28
+  try_end
+  assign :_uw28, :c
+  assign :_uw29, -1
+  try_begin
+    is_between :_uw28, 0, 4
+    store_mul :_uw29, :_uw28, 3
+    val_add :_uw29, 2
+  try_end
+  try_begin
+    is_between :_uw29, 0, 12
+    store_add :_uw30, :_uw29, trp_uwtext_class_text_list_4Camp_log__list_0
+    troop_set_name :_uw30, s29
+  try_end
+  assign :_uw32, 0
+  assign :_uw31, 0
+  try_begin
+    is_between :c, 0, 4
+    assign :_uw32, 3
+    store_mul :_uw31, :c, 3
+    val_add :_uw31, 0
+  try_end
+  store_mul :_uw33, :_uw32, 1000
+  try_begin
+    is_between :c, 0, 4
+    store_add :_uw34, :c, 3
+    assign :_uw35, :_uw33
+    troop_set_slot trp_uwstore, :_uw34, :_uw35
+  try_end
+
+== appended
+  troops uwstore
+  troops uwtext_class_text_list_4Camp_log__list_0
+  troops uwtext_class_text_list_4Camp_log__list_1
+  troops uwtext_class_text_list_4Camp_log__list_2
+  troops uwtext_class_text_list_4Camp_log__list_3
+  troops uwtext_class_text_list_4Camp_log__list_4
+  troops uwtext_class_text_list_4Camp_log__list_5
+  troops uwtext_class_text_list_4Camp_log__list_6
+  troops uwtext_class_text_list_4Camp_log__list_7
+  troops uwtext_class_text_list_4Camp_log__list_8
+  troops uwtext_class_text_list_4Camp_log__list_9
+  troops uwtext_class_text_list_4Camp_log__list_10
+  troops uwtext_class_text_list_4Camp_log__list_11
+
+== script_origins
+  uw_class_text_list_f features/class_text_list.uw:8 [store_script_param:8 assign:9 try_for_range:9 eq:9 store_add:9 troop_get_slot:9 eq:9 troop_set_slot:9 assign:9 try_end:9 assign:9 try_begin:9 ge:9 str_clear:9 try_for_range:9 store_mul:9 val_add:9 store_add:9 troop_set_name:9 try_end:9 try_end:9 try_begin:9 ge:9 store_add:9 troop_set_slot:9 store_add:9 troop_set_slot:9 try_end:9 assign:9 assign:10 assign:10 try_begin:10 is_between:10 store_mul:10 val_add:10 try_end:10 try_begin:10 is_between:10 store_add:10 str_store_string:10 troop_set_name:10 try_end:10 assign:11 assign:11 try_begin:11 is_between:11 store_mul:11 val_add:11 try_end:11 try_begin:11 is_between:11 store_add:11 str_store_string:11 str_store_troop_name:11 str_store_string:11 troop_set_name:11 try_end:11 store_div:12 assign:12 assign:12 try_begin:12 is_between:12 try_begin:12 is_between:12 store_mul:12 val_add:12 try_end:12 try_end:12 try_begin:12 is_between:12 store_add:12 str_store_string:12 troop_set_name:12 try_end:12 assign:13 assign:13 try_begin:13 is_between:13 store_mul:13 val_add:13 try_end:13 str_clear:13 try_begin:13 is_between:13 store_add:13 str_store_troop_name:13 try_end:13 store_div:14 assign:14 assign:14 try_begin:14 is_between:14 try_begin:14 is_between:14 store_mul:14 val_add:14 try_end:14 try_end:14 str_clear:14 try_begin:14 is_between:14 store_add:14 str_store_troop_name:14 try_end:14 assign:15 assign:15 try_begin:15 is_between:15 store_mul:15 val_add:15 try_end:15 try_begin:15 is_between:15 store_add:15 troop_set_name:15 try_end:15 assign:16 assign:16 try_begin:16 is_between:16 store_mul:16 val_add:16 try_end:16 try_begin:16 is_between:16 store_add:16 troop_set_name:16 try_end:16 assign:17 assign:17 try_begin:17 is_between:17 assign:17 store_mul:17 val_add:17 try_end:17 store_mul:17 try_begin:17 is_between:17 store_add:17 assign:17 troop_set_slot:17 try_end:17]

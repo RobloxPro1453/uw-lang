@@ -1,0 +1,2 @@
+ERRORS
+when_template_conflict:4: this listener can only be in one mission template, but its `when` names both `mission_template.town_center` and `mission_template.arena_melee_fight`: write one of them

@@ -15,12 +15,30 @@ pub(super) fn slot_space(kind: &str) -> &str {
     }
 }
 
-/// The kit's slot constant families (`slot_<family>_*`) that live on objects of a slot space.
-pub(super) fn slot_families(space: &str) -> Vec<&str> {
+/// The kit's slot constant families (`slot_<family>_*`) that live on objects of a slot space:
+/// the `[families]` table of `kit-meta/slot_bases.toml` (F12, derived mechanically from
+/// `kit-meta/easy/slots.json` by `py/slot_bases.py`), as carried by `data`.
+///
+/// Fallback, when `data` carries no (or an empty) entry for `space` — a hand-built
+/// `CoreData::default()`, or a space with no present family such as `scene_prop`: the former
+/// hand lists, and `[space]` for every other space. On the committed data the table and the
+/// fallback agree, so `kit_highest_slot` results are unchanged.
+pub(super) fn slot_families(data: &CoreData, space: &str) -> Vec<String> {
+    if let Some(families) = data.slot_families.get(space) {
+        if !families.is_empty() {
+            return families.clone();
+        }
+    }
     match space {
-        "party" => vec!["party", "town", "center", "village", "castle", "cattle", "production"],
-        "troop" => vec!["troop", "lady", "lord"],
-        other => vec![other],
+        "party" => ["party", "town", "center", "village", "castle", "cattle", "production"]
+            .iter()
+            .map(|family| (*family).to_owned())
+            .collect(),
+        "troop" => ["troop", "lady", "lord"]
+            .iter()
+            .map(|family| (*family).to_owned())
+            .collect(),
+        other => vec![other.to_owned()],
     }
 }
 
@@ -40,14 +58,17 @@ pub(super) fn is_text_arg(arg: &Arg) -> bool {
 
 /// `s0`..`s67`: a string register name.
 pub(super) fn is_str_reg(name: &str) -> bool {
-    name.strip_prefix('s').is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+    name.strip_prefix('s')
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// True when a `return` sits inside this statement's own blocks (an `if` or `for` body), so it can stop the
 /// function before the statements after it.
 pub(super) fn stmt_returns_inside(stmt: &Stmt) -> bool {
     match stmt {
-        Stmt::If { then, otherwise, .. } => block_returns(then) || otherwise.as_ref().is_some_and(block_returns),
+        Stmt::If {
+            then, otherwise, ..
+        } => block_returns(then) || otherwise.as_ref().is_some_and(block_returns),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns(body),
         _ => false,
     }
@@ -59,8 +80,13 @@ pub(super) fn block_jumps(body: &Block, breaks_only: bool) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::Break { .. } => true,
         Stmt::Continue { .. } => !breaks_only,
-        Stmt::If { then, otherwise, .. } => {
-            block_jumps(then, breaks_only) || otherwise.as_ref().is_some_and(|b| block_jumps(b, breaks_only))
+        Stmt::If {
+            then, otherwise, ..
+        } => {
+            block_jumps(then, breaks_only)
+                || otherwise
+                    .as_ref()
+                    .is_some_and(|b| block_jumps(b, breaks_only))
         }
         _ => false,
     })
@@ -70,14 +96,17 @@ pub(super) fn block_jumps(body: &Block, breaks_only: bool) -> bool {
 /// the turn must check the loop's stop flag.
 pub(super) fn stmt_jumps_inside(stmt: &Stmt) -> bool {
     match stmt {
-        Stmt::If { then, otherwise, .. } => block_jumps(then, false) || otherwise.as_ref().is_some_and(|b| block_jumps(b, false)),
+        Stmt::If {
+            then, otherwise, ..
+        } => block_jumps(then, false) || otherwise.as_ref().is_some_and(|b| block_jumps(b, false)),
         _ => false,
     }
 }
 
 /// True when any `return` (with or without a value) is inside `body`.
 pub(super) fn block_returns(body: &Block) -> bool {
-    body.iter().any(|stmt| matches!(stmt, Stmt::Return { .. }) || stmt_returns_inside(stmt))
+    body.iter()
+        .any(|stmt| matches!(stmt, Stmt::Return { .. }) || stmt_returns_inside(stmt))
 }
 
 pub(super) fn stmt_span(stmt: &Stmt) -> Span {
@@ -111,10 +140,14 @@ pub(super) fn inline_body_problem(ret_tuple: &[Ident], body: &Block) -> Option<&
         return None;
     }
     if block_has_return(body) {
-        return Some("an inline function without a value cannot `return` (the caller would stop too); use `if`");
+        return Some(
+            "an inline function without a value cannot `return` (the caller would stop too); use `if`",
+        );
     }
     if block_has_named_after(body) {
-        return Some("`after … as NAME` names one timer, and an inline body is written once per call; write a plain `fn`");
+        return Some(
+            "`after … as NAME` names one timer, and an inline body is written once per call; write a plain `fn`",
+        );
     }
     None
 }
@@ -123,9 +156,9 @@ pub(super) fn block_has_named_after(body: &Block) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::After { name: Some(_), .. } => true,
         Stmt::After { body, .. } => block_has_named_after(body),
-        Stmt::If { then, otherwise, .. } => {
-            block_has_named_after(then) || otherwise.as_ref().is_some_and(block_has_named_after)
-        }
+        Stmt::If {
+            then, otherwise, ..
+        } => block_has_named_after(then) || otherwise.as_ref().is_some_and(block_has_named_after),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_has_named_after(body),
         _ => false,
     })
@@ -135,7 +168,9 @@ pub(super) fn block_has_named_after(body: &Block) -> bool {
 pub(super) fn bare_return(body: &Block) -> Option<Span> {
     body.iter().find_map(|stmt| match stmt {
         Stmt::Return { value: None, span } => Some(*span),
-        Stmt::If { then, otherwise, .. } => bare_return(then).or_else(|| otherwise.as_ref().and_then(bare_return)),
+        Stmt::If {
+            then, otherwise, ..
+        } => bare_return(then).or_else(|| otherwise.as_ref().and_then(bare_return)),
         Stmt::For { body, .. } | Stmt::While { body, .. } => bare_return(body),
         _ => None,
     })
@@ -147,7 +182,11 @@ pub(super) fn block_always_returns_value(body: &Block) -> bool {
         match stmt {
             Stmt::Return { value: Some(_), .. } => return true,
             Stmt::Return { value: None, .. } => return false,
-            Stmt::If { then, otherwise: Some(else_branch), .. } => {
+            Stmt::If {
+                then,
+                otherwise: Some(else_branch),
+                ..
+            } => {
                 if block_always_returns_value(then) && block_always_returns_value(else_branch) {
                     return true;
                 }
@@ -161,7 +200,9 @@ pub(super) fn block_always_returns_value(body: &Block) -> bool {
 pub(super) fn block_has_return(body: &Block) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::Return { .. } => true,
-        Stmt::If { then, otherwise, .. } => block_has_return(then) || otherwise.as_ref().is_some_and(block_has_return),
+        Stmt::If {
+            then, otherwise, ..
+        } => block_has_return(then) || otherwise.as_ref().is_some_and(block_has_return),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_has_return(body),
         _ => false,
     })
@@ -171,7 +212,12 @@ pub(super) fn block_has_return(body: &Block) -> bool {
 pub(super) fn is_plain_value(e: &Expr) -> bool {
     match e {
         Expr::Number { .. } | Expr::Percent { .. } | Expr::Bool { .. } | Expr::Color { .. } => true,
-        Expr::Unary { neg: true, not: false, expr, .. } => matches!(**expr, Expr::Number { .. } | Expr::Percent { .. }),
+        Expr::Unary {
+            neg: true,
+            not: false,
+            expr,
+            ..
+        } => matches!(**expr, Expr::Number { .. } | Expr::Percent { .. }),
         _ => false,
     }
 }
@@ -179,9 +225,9 @@ pub(super) fn is_plain_value(e: &Expr) -> bool {
 pub(super) fn block_returns_value(body: &Block) -> bool {
     body.iter().any(|stmt| match stmt {
         Stmt::Return { value: Some(_), .. } => true,
-        Stmt::If { then, otherwise, .. } => {
-            block_returns_value(then) || otherwise.as_ref().is_some_and(block_returns_value)
-        }
+        Stmt::If {
+            then, otherwise, ..
+        } => block_returns_value(then) || otherwise.as_ref().is_some_and(block_returns_value),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns_value(body),
         _ => false,
     })
@@ -195,14 +241,29 @@ pub(super) fn block_is_pure(body: &Block) -> bool {
     body.iter().all(|stmt| match stmt {
         Stmt::Let { value, .. } | Stmt::LetTuple { value, .. } => !expr_has_call(value),
         Stmt::Return { value, .. } => value.as_ref().is_none_or(|v| !expr_has_call(v)),
-        Stmt::If { cond, then, otherwise, .. } => {
-            !expr_has_call(cond) && block_is_pure(then) && otherwise.as_ref().is_none_or(block_is_pure)
+        Stmt::If {
+            cond,
+            then,
+            otherwise,
+            ..
+        } => {
+            !expr_has_call(cond)
+                && block_is_pure(then)
+                && otherwise.as_ref().is_none_or(block_is_pure)
         }
-        Stmt::For { iter, filter, body, .. } => {
-            !expr_has_call(iter) && filter.as_ref().is_none_or(|f| !expr_has_call(f)) && block_is_pure(body)
+        Stmt::For {
+            iter, filter, body, ..
+        } => {
+            !expr_has_call(iter)
+                && filter.as_ref().is_none_or(|f| !expr_has_call(f))
+                && block_is_pure(body)
         }
-        Stmt::While { cond, max, body, .. } => {
-            !expr_has_call(cond) && max.as_ref().is_none_or(|m| !expr_has_call(m)) && block_is_pure(body)
+        Stmt::While {
+            cond, max, body, ..
+        } => {
+            !expr_has_call(cond)
+                && max.as_ref().is_none_or(|m| !expr_has_call(m))
+                && block_is_pure(body)
         }
         Stmt::Break { .. } | Stmt::Continue { .. } => true,
         _ => false,
@@ -238,8 +299,17 @@ pub(super) fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
             visit_calls(left, f);
             visit_calls(right, f);
         }
-        Expr::Aggregate { value, iter, filter, .. } => {
-            value.iter().chain(Some(iter)).chain(filter).for_each(|inner| visit_calls(inner, f));
+        Expr::Aggregate {
+            value,
+            iter,
+            filter,
+            ..
+        } => {
+            value
+                .iter()
+                .chain(Some(iter))
+                .chain(filter)
+                .for_each(|inner| visit_calls(inner, f));
         }
         _ => {}
     }
@@ -249,7 +319,9 @@ pub(super) fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
 pub(super) fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
     f(e);
     match e {
-        Expr::Call(call) | Expr::Start { call, .. } | Expr::Wait { call, .. } => call.args.iter().for_each(|arg| visit_exprs(arg, f)),
+        Expr::Call(call) | Expr::Start { call, .. } | Expr::Wait { call, .. } => {
+            call.args.iter().for_each(|arg| visit_exprs(arg, f))
+        }
         Expr::Text { parts, .. } => {
             for part in parts {
                 if let TextPart::Expr(inner) = part {
@@ -264,8 +336,17 @@ pub(super) fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
             visit_exprs(left, f);
             visit_exprs(right, f);
         }
-        Expr::Aggregate { value, iter, filter, .. } => {
-            value.iter().chain(Some(iter)).chain(filter).for_each(|inner| visit_exprs(inner, f));
+        Expr::Aggregate {
+            value,
+            iter,
+            filter,
+            ..
+        } => {
+            value
+                .iter()
+                .chain(Some(iter))
+                .chain(filter)
+                .for_each(|inner| visit_exprs(inner, f));
         }
         _ => {}
     }
@@ -274,7 +355,12 @@ pub(super) fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
 /// The parts of an `and`/`or` chain (`a and (b or c)` → a, b, c); anything else is one part.
 pub(super) fn chain_parts<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
     match e {
-        Expr::Binary { op: BinOp::And | BinOp::Or, left, right, .. } => {
+        Expr::Binary {
+            op: BinOp::And | BinOp::Or,
+            left,
+            right,
+            ..
+        } => {
             chain_parts(left, out);
             chain_parts(right, out);
         }
@@ -296,7 +382,11 @@ pub(super) fn debug_words(text: &str) -> String {
             c => c,
         })
         .collect();
-    if flat.chars().count() > 70 { format!("{}...", flat.chars().take(67).collect::<String>()) } else { flat }
+    if flat.chars().count() > 70 {
+        format!("{}...", flat.chars().take(67).collect::<String>())
+    } else {
+        flat
+    }
 }
 
 /// Levenshtein distance between two words (for "did you mean").
@@ -308,7 +398,11 @@ pub(super) fn edit_distance(a: &str, b: &str) -> usize {
         row[0] = i + 1;
         for (j, cb) in b.iter().enumerate() {
             let cur = row[j + 1];
-            row[j + 1] = if ca == *cb { prev } else { 1 + prev.min(row[j]).min(row[j + 1]) };
+            row[j + 1] = if ca == *cb {
+                prev
+            } else {
+                1 + prev.min(row[j]).min(row[j + 1])
+            };
             prev = cur;
         }
     }
@@ -319,18 +413,31 @@ pub(super) fn edit_distance(a: &str, b: &str) -> usize {
 pub(super) fn call_signature(pattern: &str) -> Option<(String, usize)> {
     let (name, inner) = pattern.split_once('(')?;
     let inner = inner.strip_suffix(')')?;
-    let count = if inner.trim().is_empty() { 0 } else { inner.split(',').count() };
+    let count = if inner.trim().is_empty() {
+        0
+    } else {
+        inner.split(',').count()
+    };
     Some((name.to_owned(), count))
 }
 
 /// The placeholder names of a pattern's last part, in order (`key.held({key})` → `["key"]`).
 pub(super) fn placeholders(pattern: &str) -> Vec<String> {
-    let Some(last) = pattern.rsplit('.').next() else { return Vec::new() };
-    let Some((_, inner)) = last.split_once('(') else { return Vec::new() };
+    let Some(last) = pattern.rsplit('.').next() else {
+        return Vec::new();
+    };
+    let Some((_, inner)) = last.split_once('(') else {
+        return Vec::new();
+    };
     inner
         .trim_end_matches(')')
         .split(',')
-        .map(|part| part.trim().trim_start_matches('{').trim_end_matches('}').to_owned())
+        .map(|part| {
+            part.trim()
+                .trim_start_matches('{')
+                .trim_end_matches('}')
+                .to_owned()
+        })
         .filter(|name| !name.is_empty())
         .collect()
 }
@@ -365,5 +472,130 @@ pub(super) fn substitute_text(token: &str, subst: &Subst) -> Result<String, Stri
 }
 
 pub(super) fn dotted(path: &Path) -> String {
-    path.parts.iter().map(|part| part.text.as_str()).collect::<Vec<_>>().join(".")
+    path.parts
+        .iter()
+        .map(|part| part.text.as_str())
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// Families present in `kit-meta/easy/slots.json`, mechanically: each record's `family`,
+    /// cross-checked against its `native` name (`slot_<family>_...`).
+    fn slots_json_present_families() -> BTreeSet<String> {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../kit-meta/easy/slots.json");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        let records: serde_json::Value =
+            serde_json::from_str(&text).expect("slots.json is valid JSON");
+        let mut present = BTreeSet::new();
+        for record in records.as_array().expect("slots.json is an array") {
+            let family = record["family"].as_str().expect("record family");
+            let native = record["native"].as_str().expect("record native");
+            assert!(
+                native.starts_with(&format!("slot_{family}_")),
+                "{native} does not start with slot_{family}_"
+            );
+            present.insert(family.to_owned());
+        }
+        present
+    }
+
+    #[test]
+    fn slot_families_table_matches_slots_json_families() {
+        let table = CoreData::slot_families_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)
+            .expect("slot_bases.toml [families] parses");
+        let present = slots_json_present_families();
+        let listed: Vec<&String> = table.values().flat_map(|fams| fams.iter()).collect();
+        let listed_set: BTreeSet<&String> = listed.iter().copied().collect();
+        assert_eq!(
+            listed.len(),
+            listed_set.len(),
+            "a family is listed for two spaces: {table:?}"
+        );
+        assert_eq!(
+            listed_set,
+            present.iter().collect::<BTreeSet<_>>(),
+            "slot_bases.toml [families] must list exactly the families present in easy/slots.json"
+        );
+        // The grouping policy the table encodes (party/troop are the multi-family spaces).
+        assert_eq!(
+            table.get("party").map(|fams| fams.join(",")),
+            Some("party,town,center,village,castle,cattle,production".to_owned())
+        );
+        assert_eq!(
+            table.get("troop").map(|fams| fams.join(",")),
+            Some("troop,lady,lord".to_owned())
+        );
+        for (space, families) in &table {
+            if space != "party" && space != "troop" {
+                assert_eq!(families, &vec![space.clone()], "space `{space}` must be a singleton");
+            }
+        }
+        assert!(
+            !table.contains_key("scene_prop"),
+            "scene_prop has no slots.json records; its omission is the documented fallback case"
+        );
+    }
+
+    #[test]
+    fn slot_families_fallback_without_table_matches_former_hand_lists() {
+        let empty = CoreData::default();
+        assert_eq!(
+            slot_families(&empty, "party").join(","),
+            "party,town,center,village,castle,cattle,production"
+        );
+        assert_eq!(slot_families(&empty, "troop").join(","), "troop,lady,lord");
+        assert_eq!(slot_families(&empty, "quest"), vec!["quest".to_owned()]);
+        assert_eq!(slot_families(&empty, "scene_prop"), vec!["scene_prop".to_owned()]);
+        let builtin = CoreData::builtin().expect("load builtin CoreData");
+        for space in ["party", "troop", "agent", "faction", "scene_prop"] {
+            assert_eq!(
+                slot_families(&builtin, space),
+                slot_families(&empty, space),
+                "table and fallback disagree for `{space}`"
+            );
+        }
+    }
+
+    #[test]
+    fn kit_highest_slot_unchanged_between_table_and_fallback() {
+        let atlas = Atlas::from_str(
+            r#"{"schema": 1, "ops": [
+                  {"name": "assign", "code": 1, "line": null, "signature": "", "lhs": true, "can_fail": false, "global_lhs": true}
+                ], "hooks": ["game_start"], "ranges": [],
+                "constants": [
+                  {"name": "slot_party_a", "value": 10, "module": "module_constants.py", "line": null},
+                  {"name": "slot_town_b", "value": 70, "module": "module_constants.py", "line": null},
+                  {"name": "slot_center_c", "value": 30, "module": "module_constants.py", "line": null},
+                  {"name": "slot_village_d", "value": 11, "module": "module_constants.py", "line": null},
+                  {"name": "slot_castle_e", "value": 12, "module": "module_constants.py", "line": null},
+                  {"name": "slot_cattle_f", "value": 13, "module": "module_constants.py", "line": null},
+                  {"name": "slot_production_g", "value": 14, "module": "module_constants.py", "line": null},
+                  {"name": "slot_troop_h", "value": 40, "module": "module_constants.py", "line": null},
+                  {"name": "slot_lady_i", "value": 50, "module": "module_constants.py", "line": null},
+                  {"name": "slot_lord_j", "value": 45, "module": "module_constants.py", "line": null},
+                  {"name": "slot_agent_k", "value": 60, "module": "module_constants.py", "line": null}
+                ],
+                "tables": {}}"#,
+        )
+        .expect("inline atlas is valid");
+        let with_table = CoreData::builtin().expect("load builtin CoreData");
+        let fallback = CoreData::default();
+        for kind in ["party", "town", "castle", "village"] {
+            assert_eq!(kit_highest_slot(&atlas, &with_table, kind), 70, "{kind} (table)");
+            assert_eq!(kit_highest_slot(&atlas, &fallback, kind), 70, "{kind} (fallback)");
+        }
+        assert_eq!(kit_highest_slot(&atlas, &with_table, "troop"), 50);
+        assert_eq!(kit_highest_slot(&atlas, &fallback, "troop"), 50);
+        assert_eq!(kit_highest_slot(&atlas, &with_table, "agent"), 60);
+        assert_eq!(kit_highest_slot(&atlas, &fallback, "agent"), 60);
+        assert_eq!(kit_highest_slot(&atlas, &with_table, "quest"), -1);
+        assert_eq!(kit_highest_slot(&atlas, &fallback, "quest"), -1);
+    }
 }

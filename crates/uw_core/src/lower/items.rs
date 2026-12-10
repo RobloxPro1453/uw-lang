@@ -12,12 +12,30 @@ impl Ctx<'_> {
             Item::Var(_) => Ok(()),
             // an `inline fn` has no script: its body is written into each call ([`Ctx::inline_call`])
             Item::Fn { inline: true, .. } => Ok(()),
-            Item::Fn { name, params, param_kinds, body, .. } => self.fn_item(name, params, param_kinds, body),
+            Item::Fn {
+                name,
+                params,
+                param_kinds,
+                body,
+                ..
+            } => self.fn_item(name, params, param_kinds, body),
             // a class is its columns (declared with the variables) and its methods (plain functions)
             Item::Class { .. } => Ok(()),
-            Item::On { event, bound, bound_kind, more, when, body, span } => {
+            Item::On {
+                event,
+                bound,
+                bound_kind,
+                more,
+                when,
+                body,
+                span,
+            } => {
                 if !is_engine_event(event) {
-                    let bound: Vec<_> = bound.iter().map(|b| (b.clone(), bound_kind.clone())).chain(more.iter().cloned()).collect();
+                    let bound: Vec<_> = bound
+                        .iter()
+                        .map(|b| (b.clone(), bound_kind.clone()))
+                        .chain(more.iter().cloned())
+                        .collect();
                     return self.listener_item(event, &bound, when.as_ref(), body, *span);
                 }
                 if let Some((extra, _)) = more.first() {
@@ -28,12 +46,23 @@ impl Ctx<'_> {
                 }
                 self.on_item(event, bound, bound_kind, when, body, *span)
             }
-            Item::WhileIn { context, body, span } => {
-                let name: Vec<&str> = context.parts.iter().map(|part| part.text.as_str()).collect();
+            Item::WhileIn {
+                context,
+                body,
+                span,
+            } => {
+                let name: Vec<&str> = context
+                    .parts
+                    .iter()
+                    .map(|part| part.text.as_str())
+                    .collect();
                 if name != ["mission"] {
                     return Err(self.error(
                         context.span,
-                        &format!("`while in {}`: only `while in mission` exists", name.join(".")),
+                        &format!(
+                            "`while in {}`: only `while in mission` exists",
+                            name.join(".")
+                        ),
                     ));
                 }
                 // C2.4: the old form of `every frame { … }`; an error once the owner's examples are written anew
@@ -46,7 +75,12 @@ impl Ctx<'_> {
                 });
                 self.continuous_item(None, body, None, "while in mission".to_owned(), *span)
             }
-            Item::While { cond, body, otherwise, span } => {
+            Item::While {
+                cond,
+                body,
+                otherwise,
+                span,
+            } => {
                 // B3.2/C2.4: still built as before (the owner's examples use it; no silent change of meaning); the
                 // new form says the same thing with the general words
                 self.item_warnings.push(Error {
@@ -56,17 +90,66 @@ impl Ctx<'_> {
                         .to_owned(),
                     span: None,
                 });
-                let what = if otherwise.is_some() { "while … otherwise" } else { "while …" };
+                let what = if otherwise.is_some() {
+                    "while … otherwise"
+                } else {
+                    "while …"
+                };
                 self.continuous_item(Some(cond), body, otherwise.as_ref(), what.to_owned(), *span)
             }
-            Item::Every { period, when, body, span } => self.every_item(period, when.as_ref(), body, *span),
-            Item::Ui { part, name, props, span } => self.ui_item(part, name, props, *span),
-            Item::Screen { name, fields, handlers, span } => self.screen_item(name, fields, handlers, *span),
-            Item::Menu { name, fields, handlers, options, span } => self.menu_item(name, fields, handlers, options, *span),
-            Item::Extend { target, options, span } => self.extend_item(target, options, *span),
-            Item::Talk { player, from, to, text, when, body, span } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
+            Item::Every {
+                period,
+                when,
+                body,
+                span,
+            } => self.every_item(period, when.as_ref(), body, *span),
+            Item::Ui {
+                part,
+                name,
+                props,
+                span,
+            } => self.ui_item(part, name, props, *span),
+            Item::Screen {
+                name,
+                fields,
+                handlers,
+                span,
+            } => self.screen_item(name, fields, handlers, *span),
+            Item::Menu {
+                name,
+                fields,
+                handlers,
+                options,
+                span,
+            } => self.menu_item(name, fields, handlers, options, *span),
+            Item::Extend {
+                target,
+                options,
+                span,
+            } => self.extend_item(target, options, *span),
+            Item::Talk {
+                player,
+                from,
+                to,
+                text,
+                when,
+                body,
+                span,
+            } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
             Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
-            Item::Override { target, index, params, param_kinds, answer, text, when, disable, body, record, span } => {
+            Item::Override {
+                target,
+                index,
+                params,
+                param_kinds,
+                answer,
+                text,
+                when,
+                disable,
+                body,
+                record,
+                span,
+            } => {
                 if target.parts.first().is_some_and(|p| p.text == "script") {
                     if let Some(extra) = text.as_ref().map(Expr::span).or(index.map(|(_, s)| s)) {
                         return Err(self.error(
@@ -74,7 +157,14 @@ impl Ctx<'_> {
                             "a script override takes a body, `when <condition> { … }` or `when false`: a text or a `[n]` belong to a menu option or a dialog line",
                         ));
                     }
-                    let parts = ScriptOverride { params, param_kinds, answer: answer.as_ref(), when: when.as_ref(), disable: *disable, body: body.as_ref() };
+                    let parts = ScriptOverride {
+                        params,
+                        param_kinds,
+                        answer: answer.as_ref(),
+                        when: when.as_ref(),
+                        disable: *disable,
+                        body: body.as_ref(),
+                    };
                     self.override_item(target, &parts, *span)
                 } else {
                     let what = OverrideParts {
@@ -160,26 +250,44 @@ impl Ctx<'_> {
                     .atlas
                     .constants
                     .iter()
-                    .filter_map(|c| c.name.strip_prefix("ti_on_presentation_").map(str::to_owned))
+                    .filter_map(|c| {
+                        c.name
+                            .strip_prefix("ti_on_presentation_")
+                            .map(str::to_owned)
+                    })
                     .collect();
                 return Err(self.error(
                     handler.event.span,
-                    &format!("a screen has no event '{event}'; the kit's are: {}", known.join(", ")),
+                    &format!(
+                        "a screen has no event '{event}'; the kit's are: {}",
+                        known.join(", ")
+                    ),
                 ));
             }
             if seen.contains(&event) {
-                return Err(self.error(handler.span, &format!("`on {event}` is written twice in this screen")));
+                return Err(self.error(
+                    handler.span,
+                    &format!("`on {event}` is written twice in this screen"),
+                ));
             }
             seen.push(event.clone());
             self.begin_block();
             self.locals.push(BTreeMap::new());
             let mut result = Ok(());
             if event == "load" {
-                result = self.emit("presentation_set_duration", vec![Arg::Int(999_999)], handler.span);
+                result = self.emit(
+                    "presentation_set_duration",
+                    vec![Arg::Int(999_999)],
+                    handler.span,
+                );
             }
             if let (Some(bound), true) = (&handler.bound, result.is_ok()) {
                 let local = format!(":{}", bound.text);
-                result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
+                result = self.emit(
+                    "store_trigger_param_1",
+                    vec![Arg::Local(local.clone())],
+                    bound.span,
+                );
                 self.declare_local(&bound.text, &local, Some("ui".to_owned()));
             }
             if result.is_ok() {
@@ -221,11 +329,97 @@ impl Ctx<'_> {
         span: Span,
     ) -> Result<(), Error> {
         let mut text_expr = None;
+        // The menu record's own fields (kit-meta/records/menus.toml), by their kit names — the screen's
+        // `presentation_flags`/`background_mesh` precedent. `flags` packs the record's two parts: the
+        // `mnf_*` menu flags (shift 0) and the text colour (shift 32, the kit's `menu_text_color(c) = c << 32`).
+        // A UW colour is `#RRGGBB`; the kit passes ARGB (`menu_text_color(0xFF000000)` for black), so the
+        // opaque alpha `0xFF` is supplied here: `text_color(#000000)` is the kit's `menu_text_color(0xFF000000)`.
+        let mut flags: u64 = 0;
+        let mut flags_seen = false;
+        let mut mesh = "none".to_owned();
         for (field, value) in fields {
             match field.text.as_str() {
                 "text" => text_expr = Some(value),
+                "flags" => {
+                    if flags_seen {
+                        return Err(self.error(field.span, "`flags` is written twice in this menu"));
+                    }
+                    flags_seen = true;
+                    let items = match value {
+                        Expr::Tuple { items, .. } => items.clone(),
+                        other => vec![other.clone()],
+                    };
+                    let mut colour_seen = false;
+                    for item in &items {
+                        match item {
+                            Expr::Path(path) => {
+                                let native = kit::kit_constant(&dotted(path)).filter(|native| {
+                                    native.starts_with("mnf_") && self.atlas.constant(native).is_some()
+                                });
+                                let Some(native) = native else {
+                                    return Err(self.error(
+                                        item.span(),
+                                        "`flags` takes the kit's `mnf_*` menu flags by their easy names: `mnf.disable_all_keys`, `(mnf.enable_hot_keys, mnf.scale_picture)`, and one text colour `text_color(#000000)`",
+                                    ));
+                                };
+                                let Some(value) = self
+                                    .atlas
+                                    .constant(native)
+                                    .and_then(|c| c.value.as_u64().or_else(|| c.value.as_i64().filter(|v| *v >= 0).map(|v| v as u64)))
+                                else {
+                                    return Err(self.error(
+                                        item.span(),
+                                        &format!("the kit constant `{native}` has no whole-number value to pack into `flags`"),
+                                    ));
+                                };
+                                flags |= value;
+                            }
+                            Expr::Call(call)
+                                if call.callee.parts.len() == 1 && call.callee.parts[0].text == "text_color" =>
+                            {
+                                if colour_seen {
+                                    return Err(
+                                        self.error(item.span(), "a menu's text colour is written once: `text_color(#000000)`")
+                                    );
+                                }
+                                colour_seen = true;
+                                match call.args.as_slice() {
+                                    [Expr::Color { rgb, .. }] => flags |= (0xFF00_0000u64 | u64::from(*rgb)) << 32,
+                                    _ => {
+                                        return Err(
+                                            self.error(item.span(), "`text_color` takes one colour: `text_color(#000000)`")
+                                        )
+                                    }
+                                }
+                            }
+                            _ => {
+                                return Err(self.error(
+                                    item.span(),
+                                    "`flags` takes the kit's `mnf_*` menu flags by their easy names: `mnf.disable_all_keys`, `(mnf.enable_hot_keys, mnf.scale_picture)`, and one text colour `text_color(#000000)`",
+                                ))
+                            }
+                        }
+                    }
+                }
+                "mesh_name" => {
+                    let parts: Vec<String> = match value {
+                        Expr::Path(path) => path.parts.iter().map(|part| part.text.clone()).collect(),
+                        _ => Vec::new(),
+                    };
+                    let reference =
+                        self.record_ref(&parts).filter(|_| parts.first().is_some_and(|kind| kind == "mesh"));
+                    let Some(reference) = reference else {
+                        return Err(self.error(value.span(), "`mesh_name` takes one of the kit's meshes: `mesh.pic_camp`"));
+                    };
+                    mesh = reference;
+                }
                 other => {
-                    return Err(self.error(field.span, &format!("a menu has no field '{other}'; it has `text`, `on enter` and `option`s")))
+                    return Err(self.error(
+                        field.span,
+                        &format!(
+                            "a menu has no field '{other}'; it has `text`, `flags`, `mesh_name`, `on enter` and `option`s"
+                        ),
+                    ));
                 }
             }
         }
@@ -235,7 +429,10 @@ impl Ctx<'_> {
         let mut enter_body: Option<&crate::ast::ScreenOn> = None;
         for handler in handlers {
             if dotted(&handler.event) != "enter" || handler.bound.is_some() {
-                return Err(self.error(handler.event.span, "a menu has one event, `on enter { … }`: it runs each time the menu opens"));
+                return Err(self.error(
+                    handler.event.span,
+                    "a menu has one event, `on enter { … }`: it runs each time the menu opens",
+                ));
             }
             if enter_body.replace(handler).is_some() {
                 return Err(self.error(handler.span, "`on enter` is written twice in this menu"));
@@ -256,7 +453,14 @@ impl Ctx<'_> {
         let enter = self.end_block();
         let text = text?;
         let options = self.menu_options_of(options)?;
-        self.own_menus.push(crate::Menu { name: format!("uw_{}_{}", self.here(), name.text), text, enter, options });
+        self.own_menus.push(crate::Menu {
+            name: format!("uw_{}_{}", self.here(), name.text),
+            text,
+            flags,
+            mesh,
+            enter,
+            options,
+        });
         Ok(())
     }
 
@@ -278,7 +482,8 @@ impl Ctx<'_> {
         let result = match when {
             Some(when) => {
                 let what = format!("talk {} -> {}", from.text, to.text);
-                self.debug_when(when, &what, false).and_then(|()| self.cond(when))
+                self.debug_when(when, &what, false)
+                    .and_then(|()| self.cond(when))
             }
             None => Ok(()),
         };
@@ -308,13 +513,24 @@ impl Ctx<'_> {
     }
 
     /// `extend menu.camp { option … }`: options appended to a kit menu.
-    pub(super) fn extend_item(&mut self, target: &Path, options: &[crate::ast::MenuOption], span: Span) -> Result<(), Error> {
+    pub(super) fn extend_item(
+        &mut self,
+        target: &Path,
+        options: &[crate::ast::MenuOption],
+        span: Span,
+    ) -> Result<(), Error> {
         let parts: Vec<String> = target.parts.iter().map(|part| part.text.clone()).collect();
         let [kind, menu] = parts.as_slice() else {
-            return Err(self.error(target.span, "`extend` takes a kit menu: `extend menu.camp { option … }`"));
+            return Err(self.error(
+                target.span,
+                "`extend` takes a kit menu: `extend menu.camp { option … }`",
+            ));
         };
         if kind != "menu" {
-            return Err(self.error(target.span, &format!("only menus can be extended yet (`extend menu.<name>`), not '{kind}'")));
+            return Err(self.error(
+                target.span,
+                &format!("only menus can be extended yet (`extend menu.<name>`), not '{kind}'"),
+            ));
         }
         if self.record_ref(&parts).is_none() {
             return Err(self.error(target.span, &format!("the kit has no menu '{menu}'")));
@@ -330,19 +546,26 @@ impl Ctx<'_> {
 
     /// The options of a menu block: the text's holes and `when` go into the option's condition, the block into its
     /// consequence. Ids get the feature's prefix so two features never share one (`mno_uw_<feature>_<id>`).
-    pub(super) fn menu_options_of(&mut self, options: &[crate::ast::MenuOption]) -> Result<Vec<crate::MenuOpt>, Error> {
+    pub(super) fn menu_options_of(
+        &mut self,
+        options: &[crate::ast::MenuOption],
+    ) -> Result<Vec<crate::MenuOpt>, Error> {
         let mut out: Vec<crate::MenuOpt> = Vec::new();
         for option in options {
             let id = format!("uw_{}_{}", self.here(), option.id.text);
             if out.iter().any(|o| o.id == id) {
-                return Err(self.error(option.id.span, &format!("option '{}' is written twice here", option.id.text)));
+                return Err(self.error(
+                    option.id.span,
+                    &format!("option '{}' is written twice here", option.id.text),
+                ));
             }
             self.begin_block();
             self.locals.push(BTreeMap::new());
             let mut result = match &option.when {
                 Some(when) => {
                     let what = format!("option {}", option.id.text);
-                    self.debug_when(when, &what, false).and_then(|()| self.cond(when))
+                    self.debug_when(when, &what, false)
+                        .and_then(|()| self.cond(when))
                 }
                 None => Ok(()),
             };
@@ -363,14 +586,28 @@ impl Ctx<'_> {
             // path's last part is the existing option's bare name. Ordinary `option`s carry `End`.
             let place = match &option.place {
                 crate::ast::OptionPlace::End => crate::OptionPlace::End,
-                crate::ast::OptionPlace::After(anchor) => {
-                    crate::OptionPlace::After(anchor.parts.last().map(|p| p.text.clone()).unwrap_or_default())
-                }
-                crate::ast::OptionPlace::Before(anchor) => {
-                    crate::OptionPlace::Before(anchor.parts.last().map(|p| p.text.clone()).unwrap_or_default())
-                }
+                crate::ast::OptionPlace::After(anchor) => crate::OptionPlace::After(
+                    anchor
+                        .parts
+                        .last()
+                        .map(|p| p.text.clone())
+                        .unwrap_or_default(),
+                ),
+                crate::ast::OptionPlace::Before(anchor) => crate::OptionPlace::Before(
+                    anchor
+                        .parts
+                        .last()
+                        .map(|p| p.text.clone())
+                        .unwrap_or_default(),
+                ),
             };
-            out.push(crate::MenuOpt { id, text, condition, consequence, place });
+            out.push(crate::MenuOpt {
+                id,
+                text,
+                condition,
+                consequence,
+                place,
+            });
         }
         Ok(out)
     }
@@ -381,7 +618,10 @@ impl Ctx<'_> {
     pub(super) fn record_text(&mut self, expr: &Expr) -> Result<String, Error> {
         let span = expr.span();
         if !matches!(expr, Expr::Text { .. }) {
-            return Err(self.error(span, "a menu text is written in quotes: `\"Rest for {hours} hours\"`"));
+            return Err(self.error(
+                span,
+                "a menu text is written in quotes: `\"Rest for {hours} hours\"`",
+            ));
         }
         match self.expr(expr)? {
             Arg::Text(text) => {
@@ -407,9 +647,13 @@ impl Ctx<'_> {
                 ),
             ));
         }
-        let Some(init) = &decl.init else { return Ok(()) };
+        let Some(init) = &decl.init else {
+            return Ok(());
+        };
         let key = (kind.text.clone(), decl.name.text.clone());
-        let Some(field) = self.fields.get(&key) else { return Ok(()) };
+        let Some(field) = self.fields.get(&key) else {
+            return Ok(());
+        };
         let (slot, range) = (field.slot, field.range);
         self.begin_block();
         let result = (|| -> Result<(), Error> {
@@ -417,7 +661,11 @@ impl Ctx<'_> {
             let target = self.temp();
             self.emit("assign", vec![target.clone(), value], decl.span)?;
             self.clamp(&target, range, decl.span)?;
-            self.emit("agent_set_slot", vec![Arg::Local(AGENT_LOCAL.to_owned()), Arg::Int(slot), target], decl.span)
+            self.emit(
+                "agent_set_slot",
+                vec![Arg::Local(AGENT_LOCAL.to_owned()), Arg::Int(slot), target],
+                decl.span,
+            )
         })();
         let ops = self.end_block();
         result?;
@@ -454,15 +702,29 @@ impl Ctx<'_> {
         body: &Block,
     ) -> Result<(), Error> {
         let script = format!("uw_{}_{}", self.here(), name.text);
-        self.ret_tuple = self.fn_tuples.get(&(self.feature.clone(), name.text.clone())).cloned();
-        self.ret_bool = self.bool_fns.contains(&(self.feature.clone(), name.text.clone()));
-        self.ret_number = self.number_fns.contains(&(self.feature.clone(), name.text.clone()));
-        self.ret_text = self.text_fns.contains(&(self.feature.clone(), name.text.clone()));
-        self.ret_pos = self.pos_fns.contains(&(self.feature.clone(), name.text.clone()));
-        let flow = self.flows.contains_key(&(self.feature.clone(), name.text.clone()));
+        self.ret_tuple = self
+            .fn_tuples
+            .get(&(self.feature.clone(), name.text.clone()))
+            .cloned();
+        self.ret_bool = self
+            .bool_fns
+            .contains(&(self.feature.clone(), name.text.clone()));
+        self.ret_number = self
+            .number_fns
+            .contains(&(self.feature.clone(), name.text.clone()));
+        self.ret_text = self
+            .text_fns
+            .contains(&(self.feature.clone(), name.text.clone()));
+        self.ret_pos = self
+            .pos_fns
+            .contains(&(self.feature.clone(), name.text.clone()));
+        let flow = self
+            .flows
+            .contains_key(&(self.feature.clone(), name.text.clone()));
         if flow {
             // its start script gives the handle; a `return` is [`Ctx::flow_body`]'s
-            (self.ret_tuple, self.ret_number, self.ret_text, self.ret_pos) = (None, false, false, false);
+            (self.ret_tuple, self.ret_number, self.ret_text, self.ret_pos) =
+                (None, false, false, false);
         }
         if self.ret_bool {
             if let Some(at) = bare_return(body) {
@@ -474,31 +736,53 @@ impl Ctx<'_> {
         if self.ret_number {
             if let Some(at) = bare_return(body) {
                 self.ret_number = false;
-                return Err(self.error(at, "a `-> number` function returns a number on every path: write `return 0`"));
+                return Err(self.error(
+                    at,
+                    "a `-> number` function returns a number on every path: write `return 0`",
+                ));
             }
             if !block_always_returns_value(body) {
                 self.ret_number = false;
-                return Err(self.error(name.span, "a `-> number` function must return a number on every path"));
+                return Err(self.error(
+                    name.span,
+                    "a `-> number` function must return a number on every path",
+                ));
             }
         }
         if self.ret_text {
             if let Some(at) = bare_return(body) {
                 self.ret_text = false;
-                return Err(self.error(at, "a `-> text` function returns a text on every path: write `return \"\"`"));
+                return Err(self.error(
+                    at,
+                    "a `-> text` function returns a text on every path: write `return \"\"`",
+                ));
             }
             if !block_always_returns_value(body) {
                 self.ret_text = false;
-                return Err(self.error(name.span, "a `-> text` function must return a text on every path"));
+                return Err(self.error(
+                    name.span,
+                    "a `-> text` function must return a text on every path",
+                ));
             }
         }
-        if self.ret_tuple.as_ref().is_some_and(|ks| ks.iter().any(|k| k.as_deref() == Some(TEXT_KIND))) {
+        if self
+            .ret_tuple
+            .as_ref()
+            .is_some_and(|ks| ks.iter().any(|k| k.as_deref() == Some(TEXT_KIND)))
+        {
             if let Some(at) = bare_return(body) {
                 self.ret_tuple = None;
-                return Err(self.error(at, "a tuple function with `text` must return its tuple on every path"));
+                return Err(self.error(
+                    at,
+                    "a tuple function with `text` must return its tuple on every path",
+                ));
             }
             if !block_always_returns_value(body) {
                 self.ret_tuple = None;
-                return Err(self.error(name.span, "a tuple function with `text` must return its tuple on every path"));
+                return Err(self.error(
+                    name.span,
+                    "a tuple function with `text` must return its tuple on every path",
+                ));
             }
         }
         for kind in param_kinds.iter().flatten() {
@@ -506,6 +790,9 @@ impl Ctx<'_> {
                 return Err(self.error(kind.span, &message));
             }
         }
+        // UIR fn boundary (B0.6 M1, recorder-only): opens this function's recorded
+        // region; `close_script` ends it. Emission is unaffected.
+        self.uir_rec.begin_fn(script.clone(), name.span.line);
         self.begin_block();
         self.locals.push(BTreeMap::new());
         self.cur_fn_reg = None;
@@ -514,7 +801,11 @@ impl Ctx<'_> {
         if result.is_ok() && self.ret_bool {
             // the answer is kept in a local (a call inside the body may change reg0) and starts false, so a path
             // that ends without `return` gives false, never the previous call's answer
-            result = self.emit("assign", vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)], name.span);
+            result = self.emit(
+                "assign",
+                vec![Arg::Local(BOOL_RET.to_owned()), Arg::Int(0)],
+                name.span,
+            );
         }
         if result.is_ok() {
             result = if flow {
@@ -524,25 +815,41 @@ impl Ctx<'_> {
             };
         }
         if result.is_ok() && self.ret_bool {
-            result = self.emit("assign", vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())], name.span);
+            result = self.emit(
+                "assign",
+                vec![Arg::Reg(0), Arg::Local(BOOL_RET.to_owned())],
+                name.span,
+            );
         }
         self.close_script(script, name.span.line, result)
     }
 
     /// Reads a script's parameters into locals of the written names: the opening of a `fn` and of a listener.
-    pub(super) fn take_params(&mut self, params: &[Ident], param_kinds: &[Option<Ident>]) -> Result<(), Error> {
+    pub(super) fn take_params(
+        &mut self,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+    ) -> Result<(), Error> {
         let mut result = Ok(());
         // the engine's parameter number: a list parameter takes three (holder, first slot, size)
         let mut slot_no = 0;
         let mut text_no = 0;
         for (index, param) in params.iter().enumerate() {
             let local = format!(":{}", param.text);
-            if param_kinds.get(index).cloned().flatten().is_some_and(|kind| kind.text == "text") {
+            if param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .is_some_and(|kind| kind.text == "text")
+            {
                 // a text parameter arrives in its string register, not as an engine parameter (B2.1)
                 if text_no == self.text_param_max() {
                     result = Err(self.error(
                         param.span,
-                        &format!("a function takes at most {} text parameters (string registers)", self.text_param_max()),
+                        &format!(
+                            "a function takes at most {} text parameters (string registers)",
+                            self.text_param_max()
+                        ),
                     ));
                     break;
                 }
@@ -551,7 +858,12 @@ impl Ctx<'_> {
                 self.bind_text(&param.text, &reg);
                 continue;
             }
-            let list_kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| is_list_kind(k));
+            let list_kind = param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .map(|k| k.text)
+                .filter(|k| is_list_kind(k));
             if let Some(list_kind) = list_kind {
                 // the descriptor's locals are the compiler's own (`:_uwlist3_len`), never a written name
                 let local = self.list_local();
@@ -573,7 +885,12 @@ impl Ctx<'_> {
                 }
                 continue;
             }
-            if param_kinds.get(index).cloned().flatten().is_some_and(|k| k.text == "pos") {
+            if param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .is_some_and(|k| k.text == "pos")
+            {
                 // a `pos` takes four engine parameters (x, y, z, turn around z) and is built again here
                 match self.pos_param(param, slot_no) {
                     Ok(last) => slot_no = last,
@@ -585,7 +902,12 @@ impl Ctx<'_> {
                 continue;
             }
             slot_no += 1;
-            if param_kinds.get(index).cloned().flatten().is_some_and(|k| k.text == "bool") {
+            if param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .is_some_and(|k| k.text == "bool")
+            {
                 self.bool_vars.insert(local.clone());
             }
             let kind = param_kinds
@@ -596,7 +918,11 @@ impl Ctx<'_> {
                 .filter(|kind| !matches!(kind.as_str(), "number" | "bool"));
             self.declare_local(&param.text, &local, kind);
             // (store_script_param,<destination>,<script_param_no>)
-            result = self.emit("store_script_param", vec![Arg::Local(local), Arg::Int(slot_no)], param.span);
+            result = self.emit(
+                "store_script_param",
+                vec![Arg::Local(local), Arg::Int(slot_no)],
+                param.span,
+            );
             if result.is_err() {
                 break;
             }
@@ -605,7 +931,12 @@ impl Ctx<'_> {
     }
 
     /// Ends the script whose block and scope are open: keeps its operations and where they come from.
-    pub(super) fn close_script(&mut self, script: String, line: u32, result: Result<(), Error>) -> Result<(), Error> {
+    pub(super) fn close_script(
+        &mut self,
+        script: String,
+        line: u32,
+        result: Result<(), Error>,
+    ) -> Result<(), Error> {
         self.locals.pop();
         // the parameters' bool marks end with the function (feature variables start with `$`)
         self.bool_vars.retain(|name| !name.starts_with(':'));
@@ -615,15 +946,23 @@ impl Ctx<'_> {
         self.ret_bool = false;
         self.ret_pos = false;
         let (ops, lines) = self.end_block_lines();
+        // UIR fn boundary (B0.6 M1): closes the region `fn_item` opened (for an
+        // event script, the lazily opened anonymous one).
+        self.uir_rec.end_fn();
         if let Some(held) = self.cur_fn_reg.take() {
-            self.fn_regs.insert(script.clone(), (self.file.clone(), held.0, held.1));
+            self.fn_regs
+                .insert(script.clone(), (self.file.clone(), held.0, held.1));
         }
         result?;
         self.script_origins.push(crate::ScriptOrigin {
             script: script.clone(),
             file: self.path.clone(),
             line,
-            ops: ops.iter().zip(lines.iter().chain(std::iter::repeat(&0))).map(|(op, line)| (op.name.clone(), *line)).collect(),
+            ops: ops
+                .iter()
+                .zip(lines.iter().chain(std::iter::repeat(&0)))
+                .map(|(op, line)| (op.name.clone(), *line))
+                .collect(),
         });
         self.scripts.push((script, ops));
         Ok(())
@@ -646,13 +985,32 @@ impl Ctx<'_> {
                     &format!("the kit runs `ti_on_{trigger}` only in a scene prop's own triggers: write `on scene_prop.<name>.{}`", trigger.trim_start_matches("scene_prop_")),
                 ));
             }
-            return self.mission_event_item(trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body, span);
+            return self.mission_event_item(
+                trigger,
+                event,
+                bound.as_ref(),
+                bound_kind.as_ref(),
+                when.as_ref(),
+                body,
+                span,
+            );
         }
         if let ["scene_prop", prop, trigger] = name.as_slice() {
-            return self.scene_prop_event_item(prop, trigger, event, bound.as_ref(), bound_kind.as_ref(), when.as_ref(), body);
+            return self.scene_prop_event_item(
+                prop,
+                trigger,
+                event,
+                bound.as_ref(),
+                bound_kind.as_ref(),
+                when.as_ref(),
+                body,
+            );
         }
         if bound_kind.is_some() {
-            return Err(self.error(span, "only a mission event's bound name takes a kind (`on mission.agent_hit(a: agent)`)"));
+            return Err(self.error(
+                span,
+                "only a mission event's bound name takes a kind (`on mission.agent_hit(a: agent)`)",
+            ));
         }
         if let ["key", edge @ ("pressed" | "released")] = name.as_slice() {
             let pressed = *edge == "pressed";
@@ -664,7 +1022,10 @@ impl Ctx<'_> {
         if let ["game", hook] = name.as_slice() {
             return self.game_hook_item(hook, event, bound.as_ref(), when.as_ref(), body, span);
         }
-        Err(self.error(event.span, &format!("`on {}` is not lowered yet", name.join("."))))
+        Err(self.error(
+            event.span,
+            &format!("`on {}` is not lowered yet", name.join(".")),
+        ))
     }
 
     /// `on game.<hook> (a)? (when …)? { … }` (DIL_V1 §14): a listener of the engine hook script `game_<hook>`,
@@ -689,30 +1050,45 @@ impl Ctx<'_> {
         let script = super::kit::engine_hook(&written).map_or(written, |h| h.script.clone());
         let what = format!("on game.{hook}");
         let source = match super::kit::engine_hook(&script) {
-            Some(found) if found.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script) => {
+            Some(found)
+                if found.source == super::kit::HookSource::EngineOnly
+                    && !self.atlas.is_hook(&script) =>
+            {
                 super::kit::HookSource::EngineOnly
             }
             _ if self.atlas.is_hook(&script) => super::kit::HookSource::Kit,
             _ => {
-                let mut names: Vec<String> = self.atlas.hooks.iter().map(|h| h.replacen("game_", "game.", 1)).collect();
+                let mut names: Vec<String> = self
+                    .atlas
+                    .hooks
+                    .iter()
+                    .map(|h| h.replacen("game_", "game.", 1))
+                    .collect();
                 names.extend(
                     super::kit::engine_hooks()
                         .iter()
                         .filter(|h| h.source == super::kit::HookSource::EngineOnly)
                         .map(|h| h.script.replacen("game_", "game.", 1)),
                 );
-                let near = names.iter().find(|n| n.contains(hook) || hook.contains(n.trim_start_matches("game.")));
+                let near = names
+                    .iter()
+                    .find(|n| n.contains(hook) || hook.contains(n.trim_start_matches("game.")));
                 let hint = near.map_or_else(
                     || "engine hooks are the kit's `game_*` scripts (`kit-meta/hooks.toml`) and `kit-meta/engine_hooks.toml`".to_owned(),
                     |n| format!("did you mean `{n}`?"),
                 );
-                return Err(self.error(event.span, &format!("`game.{hook}` is not an engine hook: {hint}")));
+                return Err(self.error(
+                    event.span,
+                    &format!("`game.{hook}` is not an engine hook: {hint}"),
+                ));
             }
         };
         if script == "game_start" && bound.is_some() {
             return Err(self.error(span, "`on game.start` takes no bound object"));
         }
-        let channels = super::kit::engine_hook(&script).map(|h| h.channels.clone()).unwrap_or_default();
+        let channels = super::kit::engine_hook(&script)
+            .map(|h| h.channels.clone())
+            .unwrap_or_default();
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let mut result = Ok(());
@@ -720,11 +1096,17 @@ impl Ctx<'_> {
             let local = format!(":{}", bound.text);
             // (store_script_param,<destination>,<script_param_no>): the Native body may read `_1` itself, and the
             // kit warns when `store_script_param_1` comes twice in one script
-            result = self.emit("store_script_param", vec![Arg::Local(local.clone()), Arg::Int(1)], bound.span);
+            result = self.emit(
+                "store_script_param",
+                vec![Arg::Local(local.clone()), Arg::Int(1)],
+                bound.span,
+            );
             self.declare_local(&bound.text, &local, None);
         }
         if let (Ok(()), Some(condition)) = (&result, when) {
-            result = self.debug_when(condition, &what, false).and_then(|()| self.when_cond(condition, &what));
+            result = self
+                .debug_when(condition, &what, false)
+                .and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
             result = self.stmts(body);
@@ -766,7 +1148,9 @@ impl Ctx<'_> {
     ) -> Result<(), Error> {
         let constant = [format!("ti_on_{trigger}"), format!("ti_{trigger}")]
             .into_iter()
-            .find(|name| self.atlas.constant(name).is_some() || self.data.event_tables.contains_key(name));
+            .find(|name| {
+                self.atlas.constant(name).is_some() || self.data.event_tables.contains_key(name)
+            });
         let Some(constant) = constant else {
             return Err(self.error(
                 event.span,
@@ -776,8 +1160,13 @@ impl Ctx<'_> {
         if let Some(table) = self.data.event_tables.get(&constant) {
             if table != "mission_templates" && table != "any" {
                 let hint = match table.as_str() {
-                    "scene_props" => format!("; write `on scene_prop.<name>.{}`", trigger.trim_start_matches("scene_prop_")),
-                    "presentations" => "; put it inside `screen <name> { on <event> { ... } }`".to_owned(),
+                    "scene_props" => format!(
+                        "; write `on scene_prop.<name>.{}`",
+                        trigger.trim_start_matches("scene_prop_")
+                    ),
+                    "presentations" => {
+                        "; put it inside `screen <name> { on <event> { ... } }`".to_owned()
+                    }
                     other => format!("; attach it to a `{other}` record instead of `on mission.*`"),
                 };
                 return Err(self.error(
@@ -794,30 +1183,50 @@ impl Ctx<'_> {
         }
         if let Some(kind) = bound_kind {
             if !self.is_kind(&kind.text) {
-                return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+                return Err(self.error(
+                    kind.span,
+                    &format!("'{}' is not a kind of object", kind.text),
+                ));
             }
         }
+        // C2.3 (DIL_V1 §10, C3): a top-level conjunct `mission.template == mission_template.<name>` has no
+        // runtime reader, so it is resolved here at compile time: the trigger goes to that template alone
+        // (`MissionTarget::Named`) and the conjunct leaves the condition. The rest of the `when` stays in the
+        // trigger's conditions; a `mission.template` in any other shape is left there for `when_cond` to reject.
+        let (target, condition) = match when {
+            Some(when) => self.template_target(when)?,
+            None => (crate::MissionTarget::WithPlayer, None),
+        };
         // The `when` goes into the trigger's conditions: when it fails the trigger does not fire at all, so the
         // engine does what it does without it (an `escape_pressed` with a failing `when` leaves Esc to the game).
         // Conditions and body run apart in the engine, so each reads the event's value itself.
         let mut conditions = Vec::new();
         let mut result = Ok(());
         for part in 0..2 {
-            if part == 0 && when.is_none() {
+            if part == 0 && condition.is_none() {
                 continue;
             }
             self.begin_block();
             self.locals.push(BTreeMap::new());
             if let Some(bound) = bound {
                 let local = format!(":{}", bound.text);
-                result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
-                self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+                result = self.emit(
+                    "store_trigger_param_1",
+                    vec![Arg::Local(local.clone())],
+                    bound.span,
+                );
+                self.declare_local(
+                    &bound.text,
+                    &local,
+                    bound_kind.map(|kind| kind.text.clone()),
+                );
             }
             if result.is_ok() {
-                result = match (part, when) {
+                result = match (part, condition.as_ref()) {
                     (0, Some(condition)) => {
                         let what = format!("on mission.{trigger}");
-                        self.debug_when(condition, &what, true).and_then(|()| self.when_cond(condition, &what))
+                        self.debug_when(condition, &what, true)
+                            .and_then(|()| self.when_cond(condition, &what))
                     }
                     _ => self.stmts(body),
                 };
@@ -832,11 +1241,183 @@ impl Ctx<'_> {
                     when: crate::TriggerWhen::Event(constant.clone()),
                     conditions: std::mem::take(&mut conditions),
                     body: ops,
-                    target: crate::MissionTarget::WithPlayer,
+                    target: target.clone(),
                 });
             }
         }
         Ok(())
+    }
+
+    /// Splits a mission listener's `when` into its compile-time template placement and the condition that
+    /// stays (C2.3): every top-level `and` conjunct of the form `mission.template == mission_template.<name>`
+    /// (either side, the name also through a `const`) becomes [`MissionTarget::Named`]; the conjuncts left
+    /// over are rejoined with `and` into the runtime condition. Two conjuncts naming different templates can
+    /// never hold together, so they are an error rather than a trigger that silently never runs.
+    fn template_target(
+        &mut self,
+        when: &Expr,
+    ) -> Result<(crate::MissionTarget, Option<Expr>), Error> {
+        fn conjuncts<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+            match e {
+                Expr::Binary {
+                    op: BinOp::And,
+                    left,
+                    right,
+                    ..
+                } => {
+                    conjuncts(left, out);
+                    conjuncts(right, out);
+                }
+                other => out.push(other),
+            }
+        }
+        let mut parts = Vec::new();
+        conjuncts(when, &mut parts);
+        let mut names: Vec<String> = Vec::new();
+        let mut written: Vec<String> = Vec::new();
+        let mut rest: Vec<Expr> = Vec::new();
+        for part in parts {
+            let Some((name, span)) = self.template_eq(part) else {
+                rest.push(part.clone());
+                continue;
+            };
+            let resolved = self.template_names(&name, span)?;
+            if !names.is_empty() && resolved != names {
+                return Err(self.error(
+                    span,
+                    &format!(
+                        "this listener can only be in one mission template, but its `when` names both \
+                         `mission_template.{}` and `mission_template.{}`: write one of them",
+                        written.join("`, `mission_template."),
+                        name
+                    ),
+                ));
+            }
+            names = resolved;
+            written.push(name);
+        }
+        let rest = rest
+            .into_iter()
+            .reduce(|joined, next| Expr::Binary {
+                op: BinOp::And,
+                span: joined.span(),
+                left: Box::new(joined),
+                right: Box::new(next),
+            });
+        let target = if names.is_empty() {
+            crate::MissionTarget::WithPlayer
+        } else {
+            crate::MissionTarget::Named(names)
+        };
+        Ok((target, rest))
+    }
+
+    /// `mission.template == <template>` (either operand order) → the written template name and the span of
+    /// the `<template>` side. `None` for every other shape: the conjunct then stays in the runtime condition,
+    /// where `when_cond` rejects a leftover `mission.template` with the C3 message.
+    fn template_eq(&self, e: &Expr) -> Option<(String, Span)> {
+        let Expr::Binary {
+            op: BinOp::Eq,
+            left,
+            right,
+            ..
+        } = e
+        else {
+            return None;
+        };
+        let is_template = |side: &Expr| {
+            matches!(side, Expr::Path(path)
+                if path.parts.len() == 2 && path.parts[0].text == "mission" && path.parts[1].text == "template")
+        };
+        for (side, other) in [(left, right), (right, left)] {
+            if is_template(side) {
+                return self.template_path(other).map(|name| (name, other.span()));
+            }
+        }
+        None
+    }
+
+    /// A written template (`mission_template.town_center`, or a `const` naming one) → the bare name after
+    /// `mission_template.`. Anything else is not a compile-time template.
+    fn template_path(&self, e: &Expr) -> Option<String> {
+        let Expr::Path(path) = e else { return None };
+        let parts: Vec<&str> = path.parts.iter().map(|part| part.text.as_str()).collect();
+        match parts.as_slice() {
+            ["mission_template", name] => Some((*name).to_owned()),
+            [name] => self.template_const(&self.feature.clone(), name, 0),
+            [feature, name] => self.template_const(&(*feature).to_owned(), name, 0),
+            _ => None,
+        }
+    }
+
+    /// Follows a `const` chain to a `mission_template.<name>` path (cycles and a bounded chase stop it).
+    fn template_const(&self, feature: &str, name: &str, depth: usize) -> Option<String> {
+        if depth >= 8 {
+            return None;
+        }
+        match self.consts.get(&(feature.to_owned(), name.to_owned()))? {
+            Expr::Path(path) => {
+                let parts: Vec<&str> =
+                    path.parts.iter().map(|part| part.text.as_str()).collect();
+                match parts.as_slice() {
+                    ["mission_template", written] => Some((*written).to_owned()),
+                    [next] => self.template_const(feature, next, depth + 1),
+                    [next_feature, next] => {
+                        self.template_const(next_feature, next, depth + 1)
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// A written template name → the atlas entries bearing it, as the build names them (`name`, or `name#n`
+    /// for every occurrence of a repeated name: the trigger then goes to each of them). A template this
+    /// project makes itself (`new mission_template.<name>`) keeps its written name; an unknown one is an
+    /// error with a did-you-mean, like every other atlas name.
+    fn template_names(&self, written: &str, span: Span) -> Result<Vec<String>, Error> {
+        let table = self.atlas.tables.get("mission_templates");
+        let entries: Vec<&uw_atlas::Entry> = table
+            .into_iter()
+            .flat_map(|t| &t.entries)
+            .filter(|e| entry_name(e).is_some_and(|n| n.eq_ignore_ascii_case(written)))
+            .collect();
+        if entries.is_empty() {
+            if self
+                .new_refs
+                .contains_key(&("mission_template".to_owned(), written.to_owned()))
+            {
+                return Ok(vec![written.to_owned()]);
+            }
+            let near = nearest(
+                written,
+                table
+                    .into_iter()
+                    .flat_map(|t| &t.entries)
+                    .filter_map(entry_name),
+            );
+            return Err(self.error(
+                span,
+                &format!(
+                    "the kit has no mission_template '{written}'{}",
+                    did_you_mean(near, |n| format!("mission_template.{n}"))
+                ),
+            ));
+        }
+        let repeated = entries.len() > 1;
+        let mut names: Vec<String> = Vec::new();
+        for entry in &entries {
+            let name = entry_name(entry).unwrap_or(written);
+            let found = match entry.dup {
+                Some(dup) if repeated => format!("{name}#{dup}"),
+                _ => name.to_owned(),
+            };
+            if !names.contains(&found) {
+                names.push(found);
+            }
+        }
+        Ok(names)
     }
 
     /// `on scene_prop.<name>.<event>(p: prop_instance) (when …)? { … }`: a trigger in the scene prop record's own list
@@ -856,14 +1437,23 @@ impl Ctx<'_> {
     ) -> Result<(), Error> {
         let constant = format!("ti_on_scene_prop_{trigger}");
         if self.atlas.constant(&constant).is_none() {
-            return Err(self.error(event.span, &format!("the kit has no scene prop event `{constant}`")));
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no scene prop event `{constant}`"),
+            ));
         }
         let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
-            return Err(self.error(event.span, &format!("the kit has no scene prop '{prop}' (nor does this project make one)")));
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no scene prop '{prop}' (nor does this project make one)"),
+            ));
         };
         if let Some(kind) = bound_kind {
             if !self.is_kind(&kind.text) {
-                return Err(self.error(kind.span, &format!("'{}' is not a kind of object", kind.text)));
+                return Err(self.error(
+                    kind.span,
+                    &format!("'{}' is not a kind of object", kind.text),
+                ));
             }
         }
         self.begin_block();
@@ -871,12 +1461,22 @@ impl Ctx<'_> {
         let mut result = Ok(());
         if let Some(bound) = bound {
             let local = format!(":{}", bound.text);
-            result = self.emit("store_trigger_param_1", vec![Arg::Local(local.clone())], bound.span);
-            self.declare_local(&bound.text, &local, bound_kind.map(|kind| kind.text.clone()));
+            result = self.emit(
+                "store_trigger_param_1",
+                vec![Arg::Local(local.clone())],
+                bound.span,
+            );
+            self.declare_local(
+                &bound.text,
+                &local,
+                bound_kind.map(|kind| kind.text.clone()),
+            );
         }
         if let (Ok(()), Some(condition)) = (&result, when) {
             let what = format!("on scene_prop.{prop}.{trigger}");
-            result = self.debug_when(condition, &what, true).and_then(|()| self.when_cond(condition, &what));
+            result = self
+                .debug_when(condition, &what, true)
+                .and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
             result = self.stmts(body);
@@ -884,7 +1484,10 @@ impl Ctx<'_> {
         self.locals.pop();
         let ops = self.end_block();
         result?;
-        let name = reference.strip_prefix("spr_").unwrap_or(&reference).to_owned();
+        let name = reference
+            .strip_prefix("spr_")
+            .unwrap_or(&reference)
+            .to_owned();
         self.scene_prop_triggers.push((name, constant, ops));
         Ok(())
     }
@@ -903,14 +1506,19 @@ impl Ctx<'_> {
         if bound.is_some() {
             return Err(self.error(span, "`on menu.<name>.enter` takes no bound object"));
         }
-        if self.record_ref(&["menu".to_owned(), menu.to_owned()]).is_none() {
+        if self
+            .record_ref(&["menu".to_owned(), menu.to_owned()])
+            .is_none()
+        {
             return Err(self.error(event.span, &format!("the kit has no menu '{menu}'")));
         }
         self.begin_block();
         let mut result = Ok(());
         if let Some(condition) = when {
             let what = format!("on menu.{menu}.enter");
-            result = self.debug_when(condition, &what, false).and_then(|()| self.when_cond(condition, &what));
+            result = self
+                .debug_when(condition, &what, false)
+                .and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
             result = self.block(body);
@@ -961,7 +1569,12 @@ impl Ctx<'_> {
         self.continuous = was;
         let ops = self.end_block();
         result?;
-        self.frame_items.push(time::FrameItem { file: self.file.clone(), line: span.line, what, ops: ops.len() });
+        self.frame_items.push(time::FrameItem {
+            file: self.file.clone(),
+            line: span.line,
+            what,
+            ops: ops.len(),
+        });
         self.frame.extend(ops);
         Ok(())
     }
@@ -988,7 +1601,12 @@ impl Ctx<'_> {
 
     /// The `then` part of a block that has an `else`/`otherwise`: in the engine any operation of it that fails also
     /// jumps to `else_try`, so it gets a `try_begin … try_end` of its own and only the condition decides the branch.
-    pub(super) fn guarded_body(&mut self, body: &Block, has_else: bool, span: Span) -> Result<(), Error> {
+    pub(super) fn guarded_body(
+        &mut self,
+        body: &Block,
+        has_else: bool,
+        span: Span,
+    ) -> Result<(), Error> {
         if !has_else {
             return self.block(body);
         }
@@ -998,7 +1616,11 @@ impl Ctx<'_> {
     }
 
     /// Lowers a block that runs later from a dispatcher: its own scope (no outer `let`), not continuous.
-    pub(super) fn detached_block(&mut self, body: &Block, when: Option<(&Expr, &str)>) -> Result<Vec<Op>, Error> {
+    pub(super) fn detached_block(
+        &mut self,
+        body: &Block,
+        when: Option<(&Expr, &str)>,
+    ) -> Result<Vec<Op>, Error> {
         self.begin_block();
         let locals = std::mem::take(&mut self.locals);
         let reach: BTreeSet<String> = locals
@@ -1033,11 +1655,21 @@ impl Ctx<'_> {
         result.map(|()| ops)
     }
 
-    pub(super) fn every_item(&mut self, period: &Expr, when: Option<&Expr>, body: &Block, span: Span) -> Result<(), Error> {
+    pub(super) fn every_item(
+        &mut self,
+        period: &Expr,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
         // `every frame { … }` (C2.4): a continuous block run on each mission frame by the mission dispatcher;
         // `when c { every frame { … } }` is what the old item-level `while c { … }` wrote
-        let frame_const = self.consts.contains_key(&(self.feature.clone(), "frame".to_owned()));
-        if !frame_const && matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame") {
+        let frame_const = self
+            .consts
+            .contains_key(&(self.feature.clone(), "frame".to_owned()));
+        if !frame_const
+            && matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame")
+        {
             return self.continuous_item(when, body, None, "every frame".to_owned(), span);
         }
         let (clock, ticks, text) = self.duration_ticks(period, "every")?;
@@ -1060,7 +1692,13 @@ impl Ctx<'_> {
     }
 
     /// `after 3 days (as NAME) { … }`: here the due time is written; the block runs from the dispatcher.
-    pub(super) fn after_stmt(&mut self, delay: &Expr, name: Option<&Ident>, body: &Block, span: Span) -> Result<(), Error> {
+    pub(super) fn after_stmt(
+        &mut self,
+        delay: &Expr,
+        name: Option<&Ident>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
         if self.continuous {
             return Err(self.error(
                 span,
@@ -1082,11 +1720,17 @@ impl Ctx<'_> {
                 if let Some(line) = self.after_names.get(&key) {
                     return Err(self.error(
                         name.span,
-                        &format!("`after … as {}` is already used at line {line} of this feature", name.text),
+                        &format!(
+                            "`after … as {}` is already used at line {line} of this feature",
+                            name.text
+                        ),
                     ));
                 }
                 self.after_names.insert(key, span.line);
-                (format!("$uw_{}_after_{}", self.here(), name.text), format!("after {text} as {}", name.text))
+                (
+                    format!("$uw_{}_after_{}", self.here(), name.text),
+                    format!("after {text} as {}", name.text),
+                )
             }
             None => {
                 let here = self.here();
@@ -1114,7 +1758,13 @@ impl Ctx<'_> {
     }
 
     /// Sets the timer of an `after`.
-    fn after_due(&mut self, global: String, clock: Clock, ticks: i64, span: Span) -> Result<(), Error> {
+    fn after_due(
+        &mut self,
+        global: String,
+        clock: Clock,
+        ticks: i64,
+        span: Span,
+    ) -> Result<(), Error> {
         let now = self.clock_now(clock, span)?;
         let due = Arg::Global(global);
         self.emit("store_add", vec![due.clone(), now, Arg::Int(ticks)], span)?;
@@ -1124,7 +1774,11 @@ impl Ctx<'_> {
 
     /// A duration as (clock, ticks, text): `6 hours` → (game, 6), `0.5 seconds` → (mission, 500 ms).
     /// A constant naming a duration works too.
-    pub(super) fn duration_ticks(&mut self, e: &Expr, what: &str) -> Result<(Clock, i64, String), Error> {
+    pub(super) fn duration_ticks(
+        &mut self,
+        e: &Expr,
+        what: &str,
+    ) -> Result<(Clock, i64, String), Error> {
         let needs = format!("`{what}` needs a duration such as `6 hours` or `0.5 seconds`");
         let (milli, unit, span) = match e {
             Expr::Duration { milli, unit, span } => (*milli, *unit, *span),
@@ -1174,7 +1828,12 @@ impl Ctx<'_> {
     }
 
     /// `15 per second` inside a continuous block: the amount for this frame, in thousandths.
-    pub(super) fn rate_amount(&mut self, milli: i64, unit: RateUnit, span: Span) -> Result<Arg, Error> {
+    pub(super) fn rate_amount(
+        &mut self,
+        milli: i64,
+        unit: RateUnit,
+        span: Span,
+    ) -> Result<Arg, Error> {
         if !self.continuous {
             return Err(self.error(
                 span,
@@ -1190,7 +1849,11 @@ impl Ctx<'_> {
         let amount = self.temp();
         self.emit(
             "store_mul",
-            vec![amount.clone(), Arg::Int(milli), Arg::Local(time::FRAME_MS.to_owned())],
+            vec![
+                amount.clone(),
+                Arg::Int(milli),
+                Arg::Local(time::FRAME_MS.to_owned()),
+            ],
             span,
         )?;
         self.emit("val_div", vec![amount.clone(), Arg::Int(per)], span)?;
@@ -1212,7 +1875,10 @@ impl Ctx<'_> {
     ) -> Result<(), Error> {
         let edge = if pressed { "pressed" } else { "released" };
         let Some(key) = key else {
-            return Err(self.error(event.span, &format!("`on key.{edge}` needs the key: `on key.{edge}(q)`")));
+            return Err(self.error(
+                event.span,
+                &format!("`on key.{edge}` needs the key: `on key.{edge}(q)`"),
+            ));
         };
         let (family, name) = self.resolve_key(key)?;
         let what = format!("on key.{edge}({})", key.text);
@@ -1254,7 +1920,12 @@ impl Ctx<'_> {
         self.continuous = was;
         let ops = self.end_block();
         result?;
-        self.frame_items.push(time::FrameItem { file: self.file.clone(), line: span.line, what, ops: ops.len() });
+        self.frame_items.push(time::FrameItem {
+            file: self.file.clone(),
+            line: span.line,
+            what,
+            ops: ops.len(),
+        });
         self.frame.extend(ops);
         Ok(())
     }
@@ -1263,7 +1934,12 @@ impl Ctx<'_> {
     /// property's aliases (`alt` → `left_alt`) are accepted.
     pub(super) fn resolve_key(&self, key: &Ident) -> Result<(&'static str, String), Error> {
         let mut name = key.text.clone();
-        if let Some(prop) = self.data.properties.iter().find(|p| p.path.starts_with("key.held(")) {
+        if let Some(prop) = self
+            .data
+            .properties
+            .iter()
+            .find(|p| p.path.starts_with("key.held("))
+        {
             if let Some(alias) = prop.aliases.get(&name) {
                 name = alias.clone();
             }
@@ -1276,25 +1952,48 @@ impl Ctx<'_> {
         }
         Err(self.error(
             key.span,
-            &format!("unknown key `{}`: the kit has neither `key_{name}` nor `gk_{name}`", key.text),
+            &format!(
+                "unknown key `{}`: the kit has neither `key_{name}` nor `gk_{name}`",
+                key.text
+            ),
         ))
     }
 
     /// The condition of the `<family>.<edge>({…})` property (kit-meta/core/properties.toml) for one key.
-    pub(super) fn key_cond(&mut self, family: &str, edge: &str, name: &str, span: Span) -> Result<(), Error> {
+    pub(super) fn key_cond(
+        &mut self,
+        family: &str,
+        edge: &str,
+        name: &str,
+        span: Span,
+    ) -> Result<(), Error> {
         let prefix = format!("{family}.{edge}(");
-        let Some(prop) = self.data.properties.iter().find(|p| p.path.starts_with(&prefix)).cloned() else {
+        let Some(prop) = self
+            .data
+            .properties
+            .iter()
+            .find(|p| p.path.starts_with(&prefix))
+            .cloned()
+        else {
             return Err(self.error(span, &format!("properties.toml has no `{prefix}…)` entry")));
         };
-        let placeholder = placeholders(&prop.path).into_iter().next().unwrap_or_default();
-        let subst = Subst { object: None, value: None, args: vec![(placeholder, SubArg::Name(name.to_owned()))] };
+        let placeholder = placeholders(&prop.path)
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        let subst = Subst {
+            object: None,
+            value: None,
+            args: vec![(placeholder, SubArg::Name(name.to_owned()))],
+        };
         self.emit_steps(&prop.cond, &subst, span)
     }
 }
 
 /// Whether a `when` condition may change `reg0` (a `-> bool` fn answers in it), so the build keeps the caller's.
 fn uses_reg0(cond: &[Op]) -> bool {
-    cond.iter().any(|op| op.name == "call_script" || op.args.first() == Some(&Arg::Reg(0)))
+    cond.iter()
+        .any(|op| op.name == "call_script" || op.args.first() == Some(&Arg::Reg(0)))
 }
 
 /// One listener appended to Native code (a hook body, a menu's enter block): its own `try_begin … try_end`, so a
@@ -1304,7 +2003,12 @@ fn listener_ops(inner: Vec<Op>, keep_reg0: bool, owner: &str) -> Vec<Op> {
     if inner.is_empty() {
         return inner;
     }
-    let plain = |name: &str, args: Vec<Arg>| Op { name: name.to_owned(), args, neg: false, this_or_next: false };
+    let plain = |name: &str, args: Vec<Arg>| Op {
+        name: name.to_owned(),
+        args,
+        neg: false,
+        this_or_next: false,
+    };
     let keep = format!(":_uw_keep_reg0_{owner}");
     let mut ops = Vec::with_capacity(inner.len() + 4);
     if keep_reg0 {
@@ -1331,8 +2035,20 @@ impl Ctx<'_> {
     /// The script's parameters are the bound names, read with `store_script_param`.
     /// - `when c { … }` (with or without `-> kind`): when `c` holds the new body runs, else Native's own body
     ///   (`try_begin, c, try_begin, <new>, try_end, else_try, <Native>, try_end`).
-    pub(super) fn override_item(&mut self, target: &Path, what: &ScriptOverride<'_>, span: Span) -> Result<(), Error> {
-        let ScriptOverride { params, param_kinds, answer, when, disable, body } = *what;
+    pub(super) fn override_item(
+        &mut self,
+        target: &Path,
+        what: &ScriptOverride<'_>,
+        span: Span,
+    ) -> Result<(), Error> {
+        let ScriptOverride {
+            params,
+            param_kinds,
+            answer,
+            when,
+            disable,
+            body,
+        } = *what;
         let parts: Vec<&str> = target.parts.iter().map(|p| p.text.as_str()).collect();
         let ["script", name] = parts.as_slice() else {
             return Err(self.error(
@@ -1348,12 +2064,14 @@ impl Ctx<'_> {
         // parameters, its channels and the script the build makes all take the canonical name.
         let hook = super::kit::engine_hook(&written);
         let script = hook.map_or(written, |h| h.script.clone());
-        let engine_only =
-            hook.is_some_and(|h| h.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script));
+        let engine_only = hook.is_some_and(|h| {
+            h.source == super::kit::HookSource::EngineOnly && !self.atlas.is_hook(&script)
+        });
         let script = if engine_only {
             script
         } else {
-            self.resolve_table_entry("scripts", "script", &script, target.span)?.0
+            self.resolve_table_entry("scripts", "script", &script, target.span)?
+                .0
         };
         let cond_native = body.and_then(|b| split_conditional_native(b));
         let wraps = body.is_some_and(|b| b.iter().any(is_native_call));
@@ -1363,8 +2081,13 @@ impl Ctx<'_> {
                 "`when c { … }` already keeps Native's body for when `c` fails: do not also write `if … else { native() }`",
             ));
         }
-        let effective_when = when.cloned().or_else(|| cond_native.as_ref().map(|(c, _)| c.clone()));
-        let effective_body: Option<&[Stmt]> = cond_native.as_ref().map(|(_, b)| *b).or_else(|| body.map(Vec::as_slice));
+        let effective_when = when
+            .cloned()
+            .or_else(|| cond_native.as_ref().map(|(c, _)| c.clone()));
+        let effective_body: Option<&[Stmt]> = cond_native
+            .as_ref()
+            .map(|(_, b)| *b)
+            .or_else(|| body.map(Vec::as_slice));
         if let Some(cond) = effective_when.as_ref() {
             if effective_body.is_none() && answer.is_none() {
                 return Err(self.error(
@@ -1398,7 +2121,8 @@ impl Ctx<'_> {
                     &format!("script '{script}' is already overridden in {file} (line {line}): one override owns a script; a `native()` wrap can be added to it"),
                 ));
             }
-            self.override_owners.insert(script.clone(), (self.feature.clone(), span.line));
+            self.override_owners
+                .insert(script.clone(), (self.feature.clone(), span.line));
         }
         if disable {
             if engine_only {
@@ -1416,21 +2140,47 @@ impl Ctx<'_> {
                     &format!("`-> kind` answers an engine hook; '{script}' is a plain script: write `override script.{script} {{ … }}` (its callers read what it leaves themselves)"),
                 ));
             }
-            let channels = super::kit::engine_hook(&script).map(|h| h.channels.clone()).unwrap_or_default();
+            let channels = super::kit::engine_hook(&script)
+                .map(|h| h.channels.clone())
+                .unwrap_or_default();
             let has = |c: &str| channels.iter().any(|x| x == c);
-            let shown = if channels.is_empty() { "nothing the kit shows".to_owned() } else { channels.join(" + ") };
+            let shown = if channels.is_empty() {
+                "nothing the kit shows".to_owned()
+            } else {
+                channels.join(" + ")
+            };
             let call = crate::ast::Call {
-                callee: Path { parts: vec![answer.clone()], span: answer.span },
-                args: params.iter().map(|p| Expr::Path(Path { parts: vec![p.clone()], span: p.span })).collect(),
+                callee: Path {
+                    parts: vec![answer.clone()],
+                    span: answer.span,
+                },
+                args: params
+                    .iter()
+                    .map(|p| {
+                        Expr::Path(Path {
+                            parts: vec![p.clone()],
+                            span: p.span,
+                        })
+                    })
+                    .collect(),
                 names: vec![None; params.len()],
                 span,
             };
-            if let Some(tuple_kinds) = self.fn_tuples.get(&(self.feature.clone(), answer.text.clone())).cloned() {
+            if let Some(tuple_kinds) = self
+                .fn_tuples
+                .get(&(self.feature.clone(), answer.text.clone()))
+                .cloned()
+            {
                 // Multi-channel engine hooks (DIL_V1 K5: mixed channels = tuple):
                 // - ["trigger_result", "result_string"] (game_get_item_extra_text): (text, color|number) -> set_result_string + raw RGB set_trigger_result
                 // - ["trigger_result", "s0"] (note hooks): (text, bool|number) -> s0 + whole-number set_trigger_result (0/1)
                 // - ["reg0", "reg1"] (game_get_multiplayer_game_type_enum): (number, number) -> whole reg0 + reg1
-                let op = |name: &str, args: Vec<Arg>| Op { name: name.into(), args, neg: false, this_or_next: false };
+                let op = |name: &str, args: Vec<Arg>| Op {
+                    name: name.into(),
+                    args,
+                    neg: false,
+                    this_or_next: false,
+                };
                 let pool0 = Arg::Reg(self.data.registers.numeric.uw_pool[0] as u8);
                 let pool1 = Arg::Reg(self.data.registers.numeric.uw_pool[1] as u8);
                 let text_reg = Arg::Name(self.text_param_reg(0));
@@ -1438,31 +2188,58 @@ impl Ctx<'_> {
                 let channels_slice: Vec<&str> = channels.iter().map(String::as_str).collect();
                 match channels_slice.as_slice() {
                     ["trigger_result", "result_string"] => {
-                        if tuple_kinds.len() != 2 || !is_text(&tuple_kinds[0]) || is_text(&tuple_kinds[1]) {
+                        if tuple_kinds.len() != 2
+                            || !is_text(&tuple_kinds[0])
+                            || is_text(&tuple_kinds[1])
+                        {
                             return Err(self.error(
                                 span,
                                 &format!("'{script}' answers through {shown}: write `-> (text, color)` (or `-> text` for default color)"),
                             ));
                         }
-                        let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        let mut ops =
+                            self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
                         ops.push(op("set_result_string", vec![text_reg]));
                         // Color values (#RRGGBB and 0) are already raw RGB, never scaled by 1000.
                         ops.push(op("set_trigger_result", vec![pool1]));
-                        return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+                        return self.place_override(
+                            script,
+                            ops,
+                            engine_only,
+                            params,
+                            param_kinds,
+                            effective_when.as_ref(),
+                            span,
+                        );
                     }
                     ["trigger_result", "s0"] => {
-                        if tuple_kinds.len() != 2 || !is_text(&tuple_kinds[0]) || is_text(&tuple_kinds[1]) {
+                        if tuple_kinds.len() != 2
+                            || !is_text(&tuple_kinds[0])
+                            || is_text(&tuple_kinds[1])
+                        {
                             return Err(self.error(
                                 span,
                                 &format!("'{script}' answers through {shown}: write `-> (text, bool)` (or `-> text`)"),
                             ));
                         }
-                        let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
-                        ops.push(op("str_store_string_reg", vec![Arg::Name("s0".into()), text_reg]));
+                        let mut ops =
+                            self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        ops.push(op(
+                            "str_store_string_reg",
+                            vec![Arg::Name("s0".into()), text_reg],
+                        ));
                         let whole = Arg::Local(":_uw_hook_tr".into());
                         ops.push(op("store_div", vec![whole.clone(), pool1, Arg::Int(1000)]));
                         ops.push(op("set_trigger_result", vec![whole]));
-                        return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+                        return self.place_override(
+                            script,
+                            ops,
+                            engine_only,
+                            params,
+                            param_kinds,
+                            effective_when.as_ref(),
+                            span,
+                        );
                     }
                     ["reg0", "reg1"] => {
                         if tuple_kinds.len() != 2 || tuple_kinds.iter().any(Option::is_some) {
@@ -1471,10 +2248,19 @@ impl Ctx<'_> {
                                 &format!("'{script}' answers through {shown}: write `-> (number, number)`"),
                             ));
                         }
-                        let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        let mut ops =
+                            self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
                         ops.push(op("store_div", vec![Arg::Reg(0), pool0, Arg::Int(1000)]));
                         ops.push(op("store_div", vec![Arg::Reg(1), pool1, Arg::Int(1000)]));
-                        return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+                        return self.place_override(
+                            script,
+                            ops,
+                            engine_only,
+                            params,
+                            param_kinds,
+                            effective_when.as_ref(),
+                            span,
+                        );
                     }
                     _ => {
                         return Err(self.error(
@@ -1489,14 +2275,24 @@ impl Ctx<'_> {
                 if !has("s0") && !has("result_string") {
                     return Err(self.error(
                         span,
-                        &format!("'{script}' answers through {shown}, not a text: write `-> number`"),
+                        &format!(
+                            "'{script}' answers through {shown}, not a text: write `-> number`"
+                        ),
                     ));
                 }
                 let mut ops = self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
-                let op = |name: &str, args: Vec<Arg>| Op { name: name.into(), args, neg: false, this_or_next: false };
+                let op = |name: &str, args: Vec<Arg>| Op {
+                    name: name.into(),
+                    args,
+                    neg: false,
+                    this_or_next: false,
+                };
                 if has("s0") {
                     // (str_store_string_reg, <string_register>, <string_no>)
-                    ops.push(op("str_store_string_reg", vec![Arg::Name("s0".into()), Arg::Name(reg.clone())]));
+                    ops.push(op(
+                        "str_store_string_reg",
+                        vec![Arg::Name("s0".into()), Arg::Name(reg.clone())],
+                    ));
                     if has("trigger_result") {
                         // the note hooks: Native sets 1 where it gives a note, 0 for none (module_scripts.py:4527, 4613)
                         ops.push(op("set_trigger_result", vec![Arg::Int(1)]));
@@ -1510,7 +2306,15 @@ impl Ctx<'_> {
                         ops.push(op("set_trigger_result", vec![Arg::Int(0)]));
                     }
                 }
-                return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
+                return self.place_override(
+                    script,
+                    ops,
+                    engine_only,
+                    params,
+                    param_kinds,
+                    when,
+                    span,
+                );
             }
             if channels != ["trigger_result"] && channels != ["reg0"] {
                 let hint = if has("s0") || has("result_string") {
@@ -1520,14 +2324,22 @@ impl Ctx<'_> {
                 } else {
                     "it takes no `-> kind`"
                 };
-                return Err(self.error(span, &format!("'{script}' answers through {shown}: {hint}")));
+                return Err(
+                    self.error(span, &format!("'{script}' answers through {shown}: {hint}"))
+                );
             }
             let call = Expr::Call(call);
             let set = Stmt::Assign {
                 place: Path {
                     parts: vec![
-                        Ident { text: "game".into(), span: target.span },
-                        Ident { text: "trigger_result".into(), span: target.span },
+                        Ident {
+                            text: "game".into(),
+                            span: target.span,
+                        },
+                        Ident {
+                            text: "trigger_result".into(),
+                            span: target.span,
+                        },
                     ],
                     span: target.span,
                 },
@@ -1543,9 +2355,16 @@ impl Ctx<'_> {
                 let value = ops[at].args.first().cloned().unwrap_or(Arg::Int(0));
                 if channels == ["reg0"] {
                     // a reg0-only hook (`OUTPUT: reg0 = …`): the whole number goes to reg0 alone
-                    ops[at] = self.checked_op("assign", vec![Arg::Reg(0), value], false, false, span)?;
+                    ops[at] =
+                        self.checked_op("assign", vec![Arg::Reg(0), value], false, false, span)?;
                 } else {
-                    ops.push(self.checked_op("assign", vec![Arg::Reg(0), value], false, false, span)?);
+                    ops.push(self.checked_op(
+                        "assign",
+                        vec![Arg::Reg(0), value],
+                        false,
+                        false,
+                        span,
+                    )?);
                 }
             }
             return self.place_override(script, ops, engine_only, params, param_kinds, when, span);
@@ -1563,21 +2382,36 @@ impl Ctx<'_> {
                 });
             }
             let ops = self.override_part(params, param_kinds, &body)?;
-            return self.place_override(script, ops, engine_only, params, param_kinds, effective_when.as_ref(), span);
+            return self.place_override(
+                script,
+                ops,
+                engine_only,
+                params,
+                param_kinds,
+                effective_when.as_ref(),
+                span,
+            );
         }
         let at = body.iter().position(is_native_call).unwrap_or(0);
         if body.iter().filter(|s| is_native_call(s)).count() > 1 {
-            return Err(self.error(span, "`native()` may come once in an override: Native's body runs once"));
+            return Err(self.error(
+                span,
+                "`native()` may come once in an override: Native's body runs once",
+            ));
         }
         if engine_only {
             return Err(self.error(span, &format!("'{script}' has no Native body to keep: write `on game.{}` or a body without `native()`", script.trim_start_matches("game_"))));
         }
-        let keep_reg0 = super::kit::engine_hook(&script).is_some_and(|h| h.channels.iter().any(|c| c == "reg0"));
+        let keep_reg0 = super::kit::engine_hook(&script)
+            .is_some_and(|h| h.channels.iter().any(|c| c == "reg0"));
         // one scope for both halves: a name made before `native()` is read after it (`let saved = …; native();
         // player.gold = saved`); each half is still its own block below
         self.locals.push(BTreeMap::new());
         let before = self.override_block(params, param_kinds, &body[..at]);
-        let after = before.as_ref().ok().map(|_| self.override_block(params, param_kinds, &body[at + 1..]));
+        let after = before
+            .as_ref()
+            .ok()
+            .map(|_| self.override_block(params, param_kinds, &body[at + 1..]));
         self.locals.pop();
         let before = before?;
         let after = after.unwrap_or_else(|| Ok(Vec::new()))?;
@@ -1607,7 +2441,12 @@ impl Ctx<'_> {
     /// (`param1: troop_id` → `troop`), else the parameter's own name when it is a kind (`(troop, party)`). An
     /// object read as a plain number would be divided like a UW number (game test 2026-12-06: every troop
     /// became troop 0, the player).
-    pub(super) fn hook_param_kinds(&self, script: &str, params: &[Ident], written: &[Option<Ident>]) -> Vec<Option<Ident>> {
+    pub(super) fn hook_param_kinds(
+        &self,
+        script: &str,
+        params: &[Ident],
+        written: &[Option<Ident>],
+    ) -> Vec<Option<Ident>> {
         let hook = super::kit::engine_hook(script);
         params
             .iter()
@@ -1616,9 +2455,15 @@ impl Ctx<'_> {
                 if let Some(Some(kind)) = written.get(index) {
                     return Some(kind.clone());
                 }
-                let from_kit = hook.and_then(|h| h.param_kind(index + 1)).filter(|k| self.is_kind(k));
-                let guessed = from_kit.or_else(|| self.is_kind(&param.text).then(|| param.text.clone()));
-                guessed.map(|text| Ident { text, span: param.span })
+                let from_kit = hook
+                    .and_then(|h| h.param_kind(index + 1))
+                    .filter(|k| self.is_kind(k));
+                let guessed =
+                    from_kit.or_else(|| self.is_kind(&param.text).then(|| param.text.clone()));
+                guessed.map(|text| Ident {
+                    text,
+                    span: param.span,
+                })
             })
             .collect()
     }
@@ -1650,7 +2495,9 @@ impl Ctx<'_> {
         let mut result = self.read_override_params(params, param_kinds);
         if result.is_ok() {
             let what = format!("override script.{script}");
-            result = self.debug_when(cond, &format!("script.{script}"), false).and_then(|()| self.when_cond_script(cond, &what));
+            result = self
+                .debug_when(cond, &format!("script.{script}"), false)
+                .and_then(|()| self.when_cond_script(cond, &what));
         }
         let head = self.end_block();
         self.locals.pop();
@@ -1658,24 +2505,49 @@ impl Ctx<'_> {
         let keep_reg0 = uses_reg0(&head);
         let origin = format!("{}:{}", self.file, span.line);
         self.native_edits.push(crate::NativeEdit {
-            at: crate::EditAt::Entry { table: "scripts".into(), name: script },
-            change: crate::EditChange::Conditional { path: vec![1], cond: head, body: ops, keep_reg0 },
+            at: crate::EditAt::Entry {
+                table: "scripts".into(),
+                name: script,
+            },
+            change: crate::EditChange::Conditional {
+                path: vec![1],
+                cond: head,
+                body: ops,
+                keep_reg0,
+            },
             origin,
         });
         Ok(())
     }
 
     /// The script's parameters read into the bound names (`store_script_param`), in the current scope.
-    fn read_override_params(&mut self, params: &[Ident], param_kinds: &[Option<Ident>]) -> Result<(), Error> {
+    fn read_override_params(
+        &mut self,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+    ) -> Result<(), Error> {
         for (index, param) in params.iter().enumerate() {
             let local = format!(":{}", param.text);
-            let kind = param_kinds.get(index).cloned().flatten().map(|k| k.text).filter(|k| k != "number");
+            let kind = param_kinds
+                .get(index)
+                .cloned()
+                .flatten()
+                .map(|k| k.text)
+                .filter(|k| k != "number");
             // (store_script_param,<destination>,<script_param_no>)
-            self.emit("store_script_param", vec![Arg::Local(local.clone()), Arg::Int(index as i64 + 1)], param.span)?;
+            self.emit(
+                "store_script_param",
+                vec![Arg::Local(local.clone()), Arg::Int(index as i64 + 1)],
+                param.span,
+            )?;
             if kind.is_none() {
                 // Native and the engine pass whole numbers; a UW number is kept × 1000 (`amount >= 100` is
                 // `(ge, ":amount", 100000)`), so a plain number parameter is scaled once on reading
-                self.emit("val_mul", vec![Arg::Local(local.clone()), Arg::Int(1000)], param.span)?;
+                self.emit(
+                    "val_mul",
+                    vec![Arg::Local(local.clone()), Arg::Int(1000)],
+                    param.span,
+                )?;
             }
             self.declare_local(&param.text, &local, kind);
         }
@@ -1695,7 +2567,12 @@ impl Ctx<'_> {
     }
 
     /// One part of an override in a scope of its own: [`Ctx::override_block`].
-    fn override_part(&mut self, params: &[Ident], param_kinds: &[Option<Ident>], stmts: &[Stmt]) -> Result<Vec<Op>, Error> {
+    fn override_part(
+        &mut self,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+        stmts: &[Stmt],
+    ) -> Result<Vec<Op>, Error> {
         self.locals.push(BTreeMap::new());
         let ops = self.override_block(params, param_kinds, stmts);
         self.locals.pop();
@@ -1704,7 +2581,12 @@ impl Ctx<'_> {
 
     /// One part of an override in the current scope: the script's parameters read into the bound names, then
     /// the statements.
-    fn override_block(&mut self, params: &[Ident], param_kinds: &[Option<Ident>], stmts: &[Stmt]) -> Result<Vec<Op>, Error> {
+    fn override_block(
+        &mut self,
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+        stmts: &[Stmt],
+    ) -> Result<Vec<Op>, Error> {
         self.begin_block();
         let mut result = Ok(());
         if !stmts.is_empty() {
@@ -1727,14 +2609,27 @@ fn is_native_call(stmt: &Stmt) -> bool {
 /// override block: returns `(effective_cond, new_body)` where `new_body` runs when `effective_cond` holds
 /// and Native's own block runs otherwise.
 fn split_conditional_native(body: &[Stmt]) -> Option<(Expr, &[Stmt])> {
-    let [Stmt::If { cond, then, otherwise: Some(else_block), .. }] = body else {
+    let [
+        Stmt::If {
+            cond,
+            then,
+            otherwise: Some(else_block),
+            ..
+        },
+    ] = body
+    else {
         return None;
     };
     if else_block.len() == 1 && is_native_call(&else_block[0]) && !then.iter().any(is_native_call) {
         return Some((cond.clone(), then.as_slice()));
     }
     if then.len() == 1 && is_native_call(&then[0]) && !else_block.iter().any(is_native_call) {
-        let inverted = Expr::Unary { neg: false, not: true, expr: Box::new(cond.clone()), span: cond.span() };
+        let inverted = Expr::Unary {
+            neg: false,
+            not: true,
+            expr: Box::new(cond.clone()),
+            span: cond.span(),
+        };
         return Some((inverted, else_block.as_slice()));
     }
     None
@@ -1743,7 +2638,10 @@ fn split_conditional_native(body: &[Stmt]) -> Option<(Expr, &[Stmt])> {
 /// The bare entry name used for lookup in an atlas table: `entry.name` when set, else field 0 when it is a
 /// string (tables like `skins` have `entry.name = None` and field 0 `"man"`/`"woman"`).
 fn entry_name(entry: &uw_atlas::Entry) -> Option<&str> {
-    entry.name.as_deref().or_else(|| value_list(&entry.value)?.first()?.as_str())
+    entry
+        .name
+        .as_deref()
+        .or_else(|| value_list(&entry.value)?.first()?.as_str())
 }
 
 /// The parts of a script `override` ([`Ctx::override_item`]).
@@ -1778,7 +2676,9 @@ struct EntryFields {
 
 /// A table entry's value as a list: the atlas writes a record as a list, or as `{"list": […]}`.
 fn value_list(value: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
-    value.as_array().or_else(|| value.get("list").and_then(serde_json::Value::as_array))
+    value
+        .as_array()
+        .or_else(|| value.get("list").and_then(serde_json::Value::as_array))
 }
 
 /// The closest of `names` to `wanted`, when it is close enough to be a misspelling.
@@ -1787,14 +2687,17 @@ fn nearest<'a>(wanted: &str, names: impl IntoIterator<Item = &'a str>) -> Option
         .into_iter()
         .map(|name| (super::util::edit_distance(wanted, name), name))
         .filter(|(distance, name)| {
-            *distance <= (name.len().max(wanted.len()) / 3).max(2) || name.starts_with(wanted) || wanted.starts_with(name)
+            *distance <= (name.len().max(wanted.len()) / 3).max(2)
+                || name.starts_with(wanted)
+                || wanted.starts_with(name)
         })
         .min_by_key(|(distance, _)| *distance)
         .map(|(_, name)| name)
 }
 
 fn did_you_mean(near: Option<&str>, written: impl Fn(&str) -> String) -> String {
-    near.map(|n| format!("\n  did you mean `{}`?", written(n))).unwrap_or_default()
+    near.map(|n| format!("\n  did you mean `{}`?", written(n)))
+        .unwrap_or_default()
 }
 
 impl Ctx<'_> {
@@ -1806,7 +2709,12 @@ impl Ctx<'_> {
     /// - `override dialog.state[n] …`: the same on the `n`-th (from 0) Native line of `state` (K8).
     /// - `override troop.x { <record layout> }`: a record replaced in place with the written fields changed.
     /// Every name is the kit's (the atlas): a name it does not have is an error, never a guess.
-    pub(super) fn override_entry(&mut self, target: &Path, what: &OverrideParts<'_>, span: Span) -> Result<(), Error> {
+    pub(super) fn override_entry(
+        &mut self,
+        target: &Path,
+        what: &OverrideParts<'_>,
+        span: Span,
+    ) -> Result<(), Error> {
         let parts: Vec<String> = target.parts.iter().map(|p| p.text.clone()).collect();
         if let Some(param) = what.params.first() {
             return Err(self.error(param.span, "only a script override takes parameters"));
@@ -1815,10 +2723,12 @@ impl Ctx<'_> {
         if let Some(body) = what.record {
             return self.override_record(target, &parts, what.index, body, origin);
         }
+        // Record positions come from the kit-meta/records schemas (see `override_layouts`).
+        let layouts = override_layouts();
         let (at, fields, shown) = match parts.as_slice() {
             [kind, menu] if kind == "menu" => {
                 let (name, _) = self.native_menu(target, menu)?;
-                let fields = EntryFields { condition: None, text: Some(vec![MENU_TEXT]), body: vec![MENU_ENTER] };
+                let fields = EntryFields { condition: None, text: Some(vec![layouts.menu_text]), body: vec![layouts.menu_enter] };
                 (crate::EditAt::Entry { table: "menus".into(), name }, fields, format!("menu.{menu}"))
             }
             [kind, menu, option] if kind == "menu" => {
@@ -1835,9 +2745,9 @@ impl Ctx<'_> {
                     ));
                 };
                 let fields = EntryFields {
-                    condition: Some(vec![MENU_OPTIONS, at, 1]),
-                    text: Some(vec![MENU_OPTIONS, at, 2]),
-                    body: vec![MENU_OPTIONS, at, 3],
+                    condition: Some(vec![layouts.menu_options, at, MENU_OPTION_CONDITION]),
+                    text: Some(vec![layouts.menu_options, at, MENU_OPTION_TEXT]),
+                    body: vec![layouts.menu_options, at, MENU_OPTION_BODY],
                 };
                 (crate::EditAt::Entry { table: "menus".into(), name }, fields, format!("menu.{menu}.{option}"))
             }
@@ -1849,7 +2759,11 @@ impl Ctx<'_> {
                     ));
                 };
                 let n = self.native_line(target, state, n)?;
-                let fields = EntryFields { condition: Some(vec![2]), text: Some(vec![3]), body: vec![5] };
+                let fields = EntryFields {
+                    condition: Some(vec![layouts.dialog_condition]),
+                    text: Some(vec![layouts.dialog_text]),
+                    body: vec![layouts.dialog_body],
+                };
                 (crate::EditAt::Line { state: state.clone(), n }, fields, format!("dialog.{state}[{n}]"))
             }
             [kind] if kind == "trigger" => {
@@ -1860,7 +2774,7 @@ impl Ctx<'_> {
                     ));
                 };
                 let n = self.native_indexed(index_span, "triggers", "trigger", n)?;
-                let fields = EntryFields { condition: Some(vec![3]), text: None, body: vec![4] };
+                let fields = EntryFields { condition: Some(vec![layouts.trigger_condition]), text: None, body: vec![layouts.trigger_body] };
                 (crate::EditAt::Indexed { table: "triggers".into(), index: n }, fields, format!("trigger[{n}]"))
             }
             [kind] if kind == "simple_trigger" => {
@@ -1871,7 +2785,7 @@ impl Ctx<'_> {
                     ));
                 };
                 let n = self.native_indexed(index_span, "simple_triggers", "simple_trigger", n)?;
-                let fields = EntryFields { condition: None, text: None, body: vec![1] };
+                let fields = EntryFields { condition: None, text: None, body: vec![layouts.simple_trigger_body] };
                 (crate::EditAt::Indexed { table: "simple_triggers".into(), index: n }, fields, format!("simple_trigger[{n}]"))
             }
             [kind, mt] if kind == "mission_template" => {
@@ -1883,7 +2797,7 @@ impl Ctx<'_> {
                 };
                 let (name, entry) = self.resolve_table_entry("mission_templates", "mission_template", mt, target.span)?;
                 let count = value_list(&entry.value)
-                    .and_then(|record| record.get(5))
+                    .and_then(|record| record.get(layouts.mt_triggers))
                     .and_then(value_list)
                     .map(Vec::len)
                     .unwrap_or(0);
@@ -1894,7 +2808,11 @@ impl Ctx<'_> {
                         &format!("mission_template '{mt}' has {count} trigger(s): write a place from 0 to {}", count.saturating_sub(1)),
                     ));
                 }
-                let fields = EntryFields { condition: Some(vec![5, n, 3]), text: None, body: vec![5, n, 4] };
+                let fields = EntryFields {
+                    condition: Some(vec![layouts.mt_triggers, n, layouts.mt_trigger_condition]),
+                    text: None,
+                    body: vec![layouts.mt_triggers, n, layouts.mt_trigger_body],
+                };
                 (crate::EditAt::Entry { table: "mission_templates".into(), name }, fields, format!("mission_template.{mt}[{n}]"))
             }
             [kind, prsnt] if kind == "presentation" => {
@@ -1906,7 +2824,7 @@ impl Ctx<'_> {
                 };
                 let (name, entry) = self.resolve_table_entry("presentations", "presentation", prsnt, target.span)?;
                 let count = value_list(&entry.value)
-                    .and_then(|record| record.get(3))
+                    .and_then(|record| record.get(layouts.pres_triggers))
                     .and_then(value_list)
                     .map(Vec::len)
                     .unwrap_or(0);
@@ -1930,8 +2848,13 @@ impl Ctx<'_> {
                 ))
             }
         };
-        if let (Some((_, index_span)), Some("menu")) = (what.index, parts.first().map(String::as_str)) {
-            return Err(self.error(index_span, "`[n]` names a dialog line or a trigger; a menu and its options go by name"));
+        if let (Some((_, index_span)), Some("menu")) =
+            (what.index, parts.first().map(String::as_str))
+        {
+            return Err(self.error(
+                index_span,
+                "`[n]` names a dialog line or a trigger; a menu and its options go by name",
+            ));
         }
         if let (Some(text), None) = (what.text, &fields.text) {
             return Err(self.error(text.span(), &format!("{shown} has no text field")));
@@ -1940,7 +2863,15 @@ impl Ctx<'_> {
         let key = format!("{at:?}{:?}", fields.body);
         if fields.condition.is_none() {
             if let Some(when) = what.when {
-                return self.override_block_when(&at, &fields, (&shown, &key), when, what, origin, span);
+                return self.override_block_when(
+                    &at,
+                    &fields,
+                    (&shown, &key),
+                    when,
+                    what,
+                    origin,
+                    span,
+                );
             }
         }
         let cond_native = what.body.and_then(|b| split_conditional_native(b));
@@ -1954,11 +2885,16 @@ impl Ctx<'_> {
                     &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
                 ));
             }
-            self.override_owners.insert(key, (self.feature.clone(), span.line));
+            self.override_owners
+                .insert(key, (self.feature.clone(), span.line));
         }
         let mut edits = Vec::new();
         let mut wrap_edits = Vec::new();
-        let edit = |change| crate::NativeEdit { at: at.clone(), change, origin: origin.clone() };
+        let edit = |change| crate::NativeEdit {
+            at: at.clone(),
+            change,
+            origin: origin.clone(),
+        };
         // the condition (and the text's holes, which the engine fills from it before it shows the text)
         self.begin_block();
         self.locals.push(BTreeMap::new());
@@ -1969,7 +2905,9 @@ impl Ctx<'_> {
             result = self.emit("eq", vec![Arg::Int(1), Arg::Int(0)], span);
         } else if let Some(when) = what.when {
             let what_name = format!("override {shown}");
-            result = self.debug_when(when, &shown, false).and_then(|()| self.when_cond(when, &what_name));
+            result = self
+                .debug_when(when, &shown, false)
+                .and_then(|()| self.when_cond(when, &what_name));
         }
         let text = match (result, what.text) {
             (Ok(()), Some(text)) => self.record_text(text).map(Some),
@@ -1980,61 +2918,101 @@ impl Ctx<'_> {
         let condition = self.end_block();
         let text = text?;
         if let (Some(text), Some(text_path)) = (text, &fields.text) {
-            edits.push(edit(crate::EditChange::Text { path: text_path.clone(), text }));
+            edits.push(edit(crate::EditChange::Text {
+                path: text_path.clone(),
+                text,
+            }));
         }
         let mut text_fill = None;
         match &fields.condition {
-            Some(path) if set_condition => {
-                edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Replace, ops: condition }))
-            }
-            Some(path) if !condition.is_empty() => {
-                wrap_edits.push(edit(crate::EditChange::Ops { path: path.clone(), how: crate::BlockEdit::Prepend, ops: condition }))
-            }
+            Some(path) if set_condition => edits.push(edit(crate::EditChange::Ops {
+                path: path.clone(),
+                how: crate::BlockEdit::Replace,
+                ops: condition,
+            })),
+            Some(path) if !condition.is_empty() => wrap_edits.push(edit(crate::EditChange::Ops {
+                path: path.clone(),
+                how: crate::BlockEdit::Prepend,
+                ops: condition,
+            })),
             // a menu's text is filled by its enter block, before the menu shows: at the block's end, so its holes
             // show what the enter block (Native's or the override's) has just set
             None if !condition.is_empty() => text_fill = Some(condition),
             _ => {}
         }
         if what.disable && fields.condition.is_none() {
-            edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Replace, ops: Vec::new() }));
+            edits.push(edit(crate::EditChange::Ops {
+                path: fields.body.clone(),
+                how: crate::BlockEdit::Replace,
+                ops: Vec::new(),
+            }));
         }
         if let Some((cond_expr, new_body)) = cond_native {
             self.locals.push(BTreeMap::new());
             self.begin_block();
             let what_name = format!("override {shown}");
-            let cond_res = self.debug_when(&cond_expr, &shown, false).and_then(|()| self.when_cond(&cond_expr, &what_name));
+            let cond_res = self
+                .debug_when(&cond_expr, &shown, false)
+                .and_then(|()| self.when_cond(&cond_expr, &what_name));
             let head = self.end_block();
             self.locals.pop();
             cond_res?;
             let ops = self.override_part(&[], &[], new_body)?;
             let keep_reg0 = uses_reg0(&head);
-            edits.push(edit(crate::EditChange::Conditional { path: fields.body.clone(), cond: head, body: ops, keep_reg0 }));
+            edits.push(edit(crate::EditChange::Conditional {
+                path: fields.body.clone(),
+                cond: head,
+                body: ops,
+                keep_reg0,
+            }));
         } else if let Some(body) = what.body {
             if !wraps {
                 let ops = self.override_part(&[], &[], body)?;
-                edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Replace, ops }));
+                edits.push(edit(crate::EditChange::Ops {
+                    path: fields.body.clone(),
+                    how: crate::BlockEdit::Replace,
+                    ops,
+                }));
             } else {
                 if body.iter().filter(|s| is_native_call(s)).count() > 1 {
-                    return Err(self.error(span, "`native()` may come once in an override: Native's block runs once"));
+                    return Err(self.error(
+                        span,
+                        "`native()` may come once in an override: Native's block runs once",
+                    ));
                 }
                 let at = body.iter().position(is_native_call).unwrap_or(0);
                 self.locals.push(BTreeMap::new());
                 let before = self.override_block(&[], &[], &body[..at]);
-                let after = before.as_ref().ok().map(|_| self.override_block(&[], &[], &body[at + 1..]));
+                let after = before
+                    .as_ref()
+                    .ok()
+                    .map(|_| self.override_block(&[], &[], &body[at + 1..]));
                 self.locals.pop();
                 let before = listener_ops(before?, false, &shown);
                 let after = listener_ops(after.unwrap_or_else(|| Ok(Vec::new()))?, false, &shown);
                 if !before.is_empty() {
-                    wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Prepend, ops: before }));
+                    wrap_edits.push(edit(crate::EditChange::Ops {
+                        path: fields.body.clone(),
+                        how: crate::BlockEdit::Prepend,
+                        ops: before,
+                    }));
                 }
                 if !after.is_empty() {
-                    wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Append, ops: after }));
+                    wrap_edits.push(edit(crate::EditChange::Ops {
+                        path: fields.body.clone(),
+                        how: crate::BlockEdit::Append,
+                        ops: after,
+                    }));
                 }
             }
         }
         if let Some(fill) = text_fill {
             // after this override's own wrap: the holes show what the whole enter block set
-            wrap_edits.push(edit(crate::EditChange::Ops { path: fields.body.clone(), how: crate::BlockEdit::Append, ops: fill }));
+            wrap_edits.push(edit(crate::EditChange::Ops {
+                path: fields.body.clone(),
+                how: crate::BlockEdit::Append,
+                ops: fill,
+            }));
         }
         // replacements first, so a wrap or a text's holes land on the block that is kept
         self.native_edits.extend(edits);
@@ -2074,11 +3052,14 @@ impl Ctx<'_> {
                 &format!("{shown} is already overridden in {file} (line {line}): one override owns an entry; a `native()` wrap can be added to it"),
             ));
         }
-        self.override_owners.insert(key.to_owned(), (self.feature.clone(), span.line));
+        self.override_owners
+            .insert(key.to_owned(), (self.feature.clone(), span.line));
         self.locals.push(BTreeMap::new());
         self.begin_block();
         let what_name = format!("override {shown}");
-        let result = self.debug_when(when, shown, false).and_then(|()| self.when_cond(when, &what_name));
+        let result = self
+            .debug_when(when, shown, false)
+            .and_then(|()| self.when_cond(when, &what_name));
         let head = self.end_block();
         self.locals.pop();
         result?;
@@ -2086,7 +3067,12 @@ impl Ctx<'_> {
         let keep_reg0 = uses_reg0(&head);
         self.native_edits.push(crate::NativeEdit {
             at: at.clone(),
-            change: crate::EditChange::Conditional { path: fields.body.clone(), cond: head, body: ops, keep_reg0 },
+            change: crate::EditChange::Conditional {
+                path: fields.body.clone(),
+                cond: head,
+                body: ops,
+                keep_reg0,
+            },
             origin,
         });
         Ok(())
@@ -2105,7 +3091,10 @@ impl Ctx<'_> {
             Some((b, n)) => {
                 let parsed = n.parse::<usize>().ok().filter(|&n| n >= 1);
                 let Some(parsed) = parsed else {
-                    return Err(self.error(span, &format!("'{written}': occurrence after `#` must be a number from 1")));
+                    return Err(self.error(
+                        span,
+                        &format!("'{written}': occurrence after `#` must be a number from 1"),
+                    ));
                 };
                 (b, Some(parsed))
             }
@@ -2118,10 +3107,19 @@ impl Ctx<'_> {
             .filter(|e| entry_name(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
             .collect();
         if entries.is_empty() {
-            let near = nearest(base, table.into_iter().flat_map(|t| &t.entries).filter_map(entry_name));
+            let near = nearest(
+                base,
+                table
+                    .into_iter()
+                    .flat_map(|t| &t.entries)
+                    .filter_map(entry_name),
+            );
             return Err(self.error(
                 span,
-                &format!("the kit has no {kind} '{written}'{}", did_you_mean(near, |n| format!("{kind}.{n}"))),
+                &format!(
+                    "the kit has no {kind} '{written}'{}",
+                    did_you_mean(near, |n| format!("{kind}.{n}"))
+                ),
             ));
         }
         let entry = match occ {
@@ -2161,23 +3159,42 @@ impl Ctx<'_> {
     }
 
     /// Checks a 0-based index into an unnamed table (`triggers`, `simple_triggers`).
-    fn native_indexed(&self, span: Span, table_name: &str, kind: &str, n: i64) -> Result<usize, Error> {
-        let count = self.atlas.tables.get(table_name).map(|t| t.entries.len()).unwrap_or(0);
+    fn native_indexed(
+        &self,
+        span: Span,
+        table_name: &str,
+        kind: &str,
+        n: i64,
+    ) -> Result<usize, Error> {
+        let count = self
+            .atlas
+            .tables
+            .get(table_name)
+            .map(|t| t.entries.len())
+            .unwrap_or(0);
         let n = usize::try_from(n).unwrap_or(usize::MAX);
         if count == 0 || n >= count {
             return Err(self.error(
                 span,
-                &format!("the kit has {count} {kind}(s): write a place from 0 to {}", count.saturating_sub(1)),
+                &format!(
+                    "the kit has {count} {kind}(s): write a place from 0 to {}",
+                    count.saturating_sub(1)
+                ),
             ));
         }
         Ok(n)
     }
 
     /// A Native menu by its bare name: its atlas name (`name#n` when the kit repeats it) and its options.
-    fn native_menu(&self, target: &Path, menu: &str) -> Result<(String, Vec<serde_json::Value>), Error> {
+    fn native_menu(
+        &self,
+        target: &Path,
+        menu: &str,
+    ) -> Result<(String, Vec<serde_json::Value>), Error> {
         let (name, entry) = self.resolve_table_entry("menus", "menu", menu, target.span)?;
+        let options_at = override_layouts().menu_options;
         let options = value_list(&entry.value)
-            .and_then(|record| record.get(MENU_OPTIONS))
+            .and_then(|record| record.get(options_at))
             .and_then(value_list)
             .cloned();
         match options {
@@ -2192,13 +3209,14 @@ impl Ctx<'_> {
 
     /// The `n`-th Native line of dialog state `state`, checked against the kit's dialog table.
     fn native_line(&self, target: &Path, state: &str, n: i64) -> Result<usize, Error> {
+        let state_at = override_layouts().dialog_state;
         let lines: Vec<&serde_json::Value> = self
             .atlas
             .tables
             .get("dialogs")
             .into_iter()
             .flat_map(|t| &t.entries)
-            .filter_map(|e| value_list(&e.value)?.get(1))
+            .filter_map(|e| value_list(&e.value)?.get(state_at))
             .collect();
         let count = lines.iter().filter(|s| s.as_str() == Some(state)).count();
         if count == 0 {
@@ -2208,14 +3226,20 @@ impl Ctx<'_> {
             let near = nearest(state, states.iter().copied());
             return Err(self.error(
                 target.span,
-                &format!("the kit has no dialog line in state '{state}'{}", did_you_mean(near, |s| format!("dialog.{s}[0]"))),
+                &format!(
+                    "the kit has no dialog line in state '{state}'{}",
+                    did_you_mean(near, |s| format!("dialog.{s}[0]"))
+                ),
             ));
         }
         let n = usize::try_from(n).unwrap_or(usize::MAX);
         if n >= count {
             return Err(self.error(
                 target.span,
-                &format!("dialog state '{state}' has {count} Native line(s): write a place from 0 to {}", count - 1),
+                &format!(
+                    "dialog state '{state}' has {count} Native line(s): write a place from 0 to {}",
+                    count - 1
+                ),
             ));
         }
         Ok(n)
@@ -2223,12 +3247,25 @@ impl Ctx<'_> {
 
     /// `override <kind>.<name> { <record layout> }`: a Native record replaced in place, with the written fields
     /// changed (the record layer checks the fields, as it does for `new`).
-    fn override_record(&mut self, target: &Path, parts: &[String], index: Option<(i64, Span)>, body: &str, origin: String) -> Result<(), Error> {
+    fn override_record(
+        &mut self,
+        target: &Path,
+        parts: &[String],
+        index: Option<(i64, Span)>,
+        body: &str,
+        origin: String,
+    ) -> Result<(), Error> {
         if let Some((_, index_span)) = index {
-            return Err(self.error(index_span, "`[n]` names a dialog line or a trigger; a record goes by its name"));
+            return Err(self.error(
+                index_span,
+                "`[n]` names a dialog line or a trigger; a record goes by its name",
+            ));
         }
         let [kind, name] = parts else {
-            return Err(self.error(target.span, "a record is named `<kind>.<name>`: `override troop.swadian_recruit { level 22 }`"));
+            return Err(self.error(
+                target.span,
+                "a record is named `<kind>.<name>`: `override troop.swadian_recruit { level 22 }`",
+            ));
         };
         // `town`, `castle`, `village` are parties; `track` is the schema kind of `music`.
         let lookup = match kind.as_str() {
@@ -2237,10 +3274,15 @@ impl Ctx<'_> {
             other => other,
         };
         let Some((table_name, _)) = self.atlas.tables.iter().find(|(table_name, _)| {
-            !matches!(table_name.as_str(), "dialogs" | "triggers" | "simple_triggers")
-                && singular(table_name) == lookup
+            !matches!(
+                table_name.as_str(),
+                "dialogs" | "triggers" | "simple_triggers"
+            ) && singular(table_name) == lookup
         }) else {
-            return Err(self.error(target.span, &format!("'{kind}' is not a kind of record the kit has")));
+            return Err(self.error(
+                target.span,
+                &format!("'{kind}' is not a kind of record the kit has"),
+            ));
         };
         let table_name = table_name.clone();
         let (resolved, _) = self.resolve_table_entry(&table_name, kind, name, target.span)?;
@@ -2252,17 +3294,178 @@ impl Ctx<'_> {
                 &format!("{shown} is already overridden in {file} (line {line}): put both changes in one `override`"),
             ));
         }
-        self.override_owners.insert(owner_key, (self.feature.clone(), target.span.line));
+        self.override_owners
+            .insert(owner_key, (self.feature.clone(), target.span.line));
         self.native_edits.push(crate::NativeEdit {
-            at: crate::EditAt::Entry { table: table_name, name: resolved },
-            change: crate::EditChange::Record { kind: kind.clone(), body: body.to_owned() },
+            at: crate::EditAt::Entry {
+                table: table_name,
+                name: resolved,
+            },
+            change: crate::EditChange::Record {
+                kind: kind.clone(),
+                body: body.to_owned(),
+            },
             origin,
         });
         Ok(())
     }
 }
 
-/// A menu record is (id, flags, text, mesh, enter operations, options) (module_game_menus.py:20-32).
-const MENU_TEXT: usize = 2;
-const MENU_ENTER: usize = 4;
-const MENU_OPTIONS: usize = 5;
+/// Record schemas for the `override` paths above (`kit-meta/records/<table>.toml`), embedded
+/// like `registers.toml` in `mod.rs` so loading never depends on the working directory.
+/// `uw_atlas::schema` carries no explicit position: a field's index is its order in the
+/// schema's `fields` list, and [`schema_field_index`] reads the order straight off the
+/// parsed schema. The kit layouts these schemas mirror: a menu record is
+/// (id, flags, text, mesh, enter operations, options) (module_game_menus.py:15-32);
+/// a dialog line is (partner, state, conditions, text, end state, consequences, voice-over)
+/// (module_dialogs.py); a trigger is (check, delay, rearm, conditions, consequences)
+/// (module_triggers.py); a simple trigger is (check, operations)
+/// (module_simple_triggers.py); a mission template ends with its triggers
+/// (module_mission_templates.py:28); a presentation ends with its triggers
+/// (module_presentations.py).
+const MENUS_TOML: &str = include_str!("../../../../kit-meta/records/menus.toml");
+const DIALOGS_TOML: &str = include_str!("../../../../kit-meta/records/dialogs.toml");
+const TRIGGERS_TOML: &str = include_str!("../../../../kit-meta/records/triggers.toml");
+const SIMPLE_TRIGGERS_TOML: &str = include_str!("../../../../kit-meta/records/simple_triggers.toml");
+const MISSION_TEMPLATES_TOML: &str = include_str!("../../../../kit-meta/records/mission_templates.toml");
+const PRESENTATIONS_TOML: &str = include_str!("../../../../kit-meta/records/presentations.toml");
+
+/// A field's index in a record schema: its place in the schema's `fields` order.
+fn schema_field_index(toml: &str, field: &str) -> Option<usize> {
+    uw_atlas::RecordSchema::from_toml_str(toml).ok()?.fields.iter().position(|f| f.name == field)
+}
+
+/// The record positions the `override` paths walk, derived from the schemas above.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OverrideLayouts {
+    menu_text: usize,
+    menu_enter: usize,
+    menu_options: usize,
+    dialog_state: usize,
+    dialog_condition: usize,
+    dialog_text: usize,
+    dialog_body: usize,
+    trigger_condition: usize,
+    trigger_body: usize,
+    simple_trigger_body: usize,
+    mt_triggers: usize,
+    mt_trigger_condition: usize,
+    mt_trigger_body: usize,
+    pres_triggers: usize,
+}
+
+/// Fallback positions (the kit layouts cited above), used only if a schema fails to parse
+/// or names no such field, so lowering stays total. The test below pins derived ==
+/// fallback for every field, so a schema edit cannot silently drift from these.
+const OVERRIDE_LAYOUT_FALLBACK: OverrideLayouts = OverrideLayouts {
+    menu_text: 2,
+    menu_enter: 4,
+    menu_options: 5,
+    dialog_state: 1,
+    dialog_condition: 2,
+    dialog_text: 3,
+    dialog_body: 5,
+    trigger_condition: 3,
+    trigger_body: 4,
+    simple_trigger_body: 1,
+    mt_triggers: 5,
+    mt_trigger_condition: 3,
+    mt_trigger_body: 4,
+    pres_triggers: 3,
+};
+
+/// The schema-derived layouts, parsed once. Each position is the field's place in its
+/// `kit-meta/records/<table>.toml` order; a missing field keeps the fallback above.
+/// The inner positions of a mission-template trigger come from `triggers.toml`:
+/// module_mission_templates.py:28-29 defers trigger tuples to module_triggers.py.
+fn override_layouts() -> OverrideLayouts {
+    static LAYOUTS: std::sync::OnceLock<OverrideLayouts> = std::sync::OnceLock::new();
+    *LAYOUTS.get_or_init(|| {
+        let at = |toml: &str, field: &str, fallback: usize| schema_field_index(toml, field).unwrap_or(fallback);
+        let f = OVERRIDE_LAYOUT_FALLBACK;
+        OverrideLayouts {
+            menu_text: at(MENUS_TOML, "text", f.menu_text),
+            menu_enter: at(MENUS_TOML, "operations", f.menu_enter),
+            menu_options: at(MENUS_TOML, "options", f.menu_options),
+            dialog_state: at(DIALOGS_TOML, "starting_dialog_state", f.dialog_state),
+            dialog_condition: at(DIALOGS_TOML, "conditions_block", f.dialog_condition),
+            dialog_text: at(DIALOGS_TOML, "dialog_text", f.dialog_text),
+            dialog_body: at(DIALOGS_TOML, "consequences_block", f.dialog_body),
+            trigger_condition: at(TRIGGERS_TOML, "conditions_block", f.trigger_condition),
+            trigger_body: at(TRIGGERS_TOML, "consequences_block", f.trigger_body),
+            simple_trigger_body: at(SIMPLE_TRIGGERS_TOML, "operation_block", f.simple_trigger_body),
+            mt_triggers: at(MISSION_TEMPLATES_TOML, "triggers", f.mt_triggers),
+            mt_trigger_condition: at(TRIGGERS_TOML, "conditions_block", f.mt_trigger_condition),
+            mt_trigger_body: at(TRIGGERS_TOML, "consequences_block", f.mt_trigger_body),
+            pres_triggers: at(PRESENTATIONS_TOML, "triggers", f.pres_triggers),
+        }
+    })
+}
+
+/// Gap: a menu-option tuple is (id, conditions, text, consequences)
+/// (module_game_menus.py fields 6.2-6.4), but `menus.toml` types `options` as `raw` and no
+/// schema names the inner tuple, so these positions stay constants until one does.
+const MENU_OPTION_CONDITION: usize = 1;
+const MENU_OPTION_TEXT: usize = 2;
+const MENU_OPTION_BODY: usize = 3;
+
+/// Gap: a presentation trigger tuple is (trigger id, operations) ("simple triggers",
+/// module_presentations.py), but `presentations.toml` types `triggers` as `raw` and no
+/// schema names the inner tuple, so this position stays a constant until one does.
+const PRES_TRIGGER_BODY: usize = 1;
+
+#[cfg(test)]
+mod override_layout_tests {
+    use super::*;
+
+    fn field_names(toml: &str) -> Vec<String> {
+        uw_atlas::RecordSchema::from_toml_str(toml)
+            .expect("record schema parses")
+            .fields
+            .iter()
+            .map(|f| f.name.clone())
+            .collect()
+    }
+
+    /// Drift guard (F11): the schema order is the index source, so a reordered `[[fields]]`
+    /// in `kit-meta/records/menus.toml`/`dialogs.toml` (or the other tables the override
+    /// paths walk) must move the derived position with it — and these tests fail until the
+    /// fallback below is updated to say the layout really changed.
+    #[test]
+    fn derived_indices_equal_schema_order() {
+        let f = OVERRIDE_LAYOUT_FALLBACK;
+        assert_eq!(field_names(MENUS_TOML), ["id", "flags", "text", "mesh_name", "operations", "options"]);
+        assert_eq!(schema_field_index(MENUS_TOML, "text"), Some(f.menu_text));
+        assert_eq!(schema_field_index(MENUS_TOML, "operations"), Some(f.menu_enter));
+        assert_eq!(schema_field_index(MENUS_TOML, "options"), Some(f.menu_options));
+
+        assert_eq!(
+            field_names(DIALOGS_TOML),
+            ["dialogue_partner", "starting_dialog_state", "conditions_block", "dialog_text", "ending_dialog_state", "consequences_block", "voice_over"]
+        );
+        assert_eq!(schema_field_index(DIALOGS_TOML, "starting_dialog_state"), Some(f.dialog_state));
+        assert_eq!(schema_field_index(DIALOGS_TOML, "conditions_block"), Some(f.dialog_condition));
+        assert_eq!(schema_field_index(DIALOGS_TOML, "dialog_text"), Some(f.dialog_text));
+        assert_eq!(schema_field_index(DIALOGS_TOML, "consequences_block"), Some(f.dialog_body));
+
+        assert_eq!(field_names(TRIGGERS_TOML), ["check_interval", "delay_interval", "rearm_interval", "conditions_block", "consequences_block"]);
+        assert_eq!(schema_field_index(TRIGGERS_TOML, "conditions_block"), Some(f.trigger_condition));
+        assert_eq!(schema_field_index(TRIGGERS_TOML, "consequences_block"), Some(f.trigger_body));
+        assert_eq!(schema_field_index(TRIGGERS_TOML, "conditions_block"), Some(f.mt_trigger_condition));
+        assert_eq!(schema_field_index(TRIGGERS_TOML, "consequences_block"), Some(f.mt_trigger_body));
+
+        assert_eq!(field_names(SIMPLE_TRIGGERS_TOML), ["check_interval", "operation_block"]);
+        assert_eq!(schema_field_index(SIMPLE_TRIGGERS_TOML, "operation_block"), Some(f.simple_trigger_body));
+
+        assert_eq!(
+            field_names(MISSION_TEMPLATES_TOML),
+            ["id", "mission_template_flags", "mission_type", "description", "spawn_records", "triggers"]
+        );
+        assert_eq!(schema_field_index(MISSION_TEMPLATES_TOML, "triggers"), Some(f.mt_triggers));
+
+        assert_eq!(field_names(PRESENTATIONS_TOML), ["id", "presentation_flags", "background_mesh", "triggers"]);
+        assert_eq!(schema_field_index(PRESENTATIONS_TOML, "triggers"), Some(f.pres_triggers));
+
+        assert_eq!(override_layouts(), f);
+    }
+}

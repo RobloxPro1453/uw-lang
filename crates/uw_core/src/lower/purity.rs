@@ -57,6 +57,31 @@ impl Ctx<'_> {
     }
 
     fn when_cond_mode(&mut self, condition: &Expr, what: &str, script_override: bool) -> Result<(), Error> {
+        // C2.3/C3: `mission.template` has no runtime reader, so no condition that reaches the game may contain
+        // it. The one place it resolves is the `when` of an `on mission.…` listener, which
+        // `mission_event_item` splits off (into `MissionTarget::Named`) before this is called; every leftover
+        // — another shape there, or any other `when` — is this error instead of an unknown-name guess.
+        let mut leftover: Option<Span> = None;
+        visit_exprs(condition, &mut |inner| {
+            if leftover.is_none() {
+                if let Expr::Path(path) = inner {
+                    if path.parts.len() == 2
+                        && path.parts[0].text == "mission"
+                        && path.parts[1].text == "template"
+                    {
+                        leftover = Some(path.span);
+                    }
+                }
+            }
+        });
+        if let Some(span) = leftover {
+            return Err(self.error(
+                span,
+                "`mission.template` cannot be read while the game runs: write `when mission.template == \
+                 mission_template.<name>` on an `on mission.…` listener and the trigger is placed on that \
+                 template alone; anywhere else there is nothing to compare it with",
+            ));
+        }
         let depth = self.blocks.len();
         let start = self.blocks.last().map_or(0, Vec::len);
         self.cond(condition)?;

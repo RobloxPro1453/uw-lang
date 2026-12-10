@@ -912,3 +912,212 @@ pub fn engine_hooks() -> &'static [Hook] {
 pub fn engine_hook(script: &str) -> Option<&'static Hook> {
     engine_hooks().iter().find(|hook| hook.script.eq_ignore_ascii_case(script))
 }
+
+/// Where the player aspects live, relative to the repository root (ROADMAP A0.9, expanded by C4.2).
+pub const ASPECTS_PATH: &str = "kit-meta/core/aspects.toml";
+const ASPECTS_TOML: &str = include_str!("../../../../kit-meta/core/aspects.toml");
+
+/// Where the engine-hardwired records live, relative to the repository root.
+pub const HARDWIRED_PATH: &str = "kit-meta/hardwired.toml";
+const HARDWIRED_TOML: &str = include_str!("../../../../kit-meta/hardwired.toml");
+
+/// Where one side of the player (`agent`, `troop`, `party`) comes from.
+///
+/// ROADMAP C4.2 writes this in `aspects.toml`: a getter by its name
+/// (`agent = "mission.player_agent"`) or a hardwired record by table and position
+/// (`troop = { hardwired = "troops", pos = 0 }`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AspectSource {
+    /// The easy name (or Native name) of the operation that yields the base id, as written in the data.
+    Getter(String),
+    /// The record at `pos` in the hardwired table (`kit-meta/hardwired.toml`).
+    Hardwired { table: String, pos: usize },
+}
+
+/// One side of the player: the object `player.<word>` resolves through when the word belongs to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerAspect {
+    /// The facet's name in `aspects.toml` (`agent`, `troop`, `party`).
+    pub name: String,
+    /// The path prefix checked when resolving `player.<word>` (`["player", "agent"]`, …).
+    pub path: Vec<String>,
+    /// Where the base object itself comes from (ROADMAP C4.2).
+    pub source: AspectSource,
+}
+
+/// The three player sides as they resolve today, used whenever `aspects.toml` does not say (the A0.9
+/// file in the tree lists only the paths): the agent through its player-agent getter op (easy
+/// `game.player_agent_no`, the getter of the hand-made `player.agent` property), the troop and the
+/// party as the hardwired records at position 0 (the player troop and the main party).
+fn fallback_player_aspects() -> Vec<PlayerAspect> {
+    vec![
+        PlayerAspect {
+            name: "agent".to_owned(),
+            path: vec!["player".to_owned(), "agent".to_owned()],
+            source: AspectSource::Getter("game.player_agent_no".to_owned()),
+        },
+        PlayerAspect {
+            name: "troop".to_owned(),
+            path: vec!["troop".to_owned(), "player".to_owned()],
+            source: AspectSource::Hardwired { table: "troops".to_owned(), pos: 0 },
+        },
+        PlayerAspect {
+            name: "party".to_owned(),
+            path: vec!["party".to_owned(), "main_party".to_owned()],
+            source: AspectSource::Hardwired { table: "parties".to_owned(), pos: 0 },
+        },
+    ]
+}
+
+/// The player aspects of `aspects.toml` text, in both spellings the file has carried: the A0.9
+/// `[[aspect]] path = [...]` prefixes and the C4.2 sources (`agent = "<getter>"`,
+/// `troop = { hardwired = "troops", pos = 0 }`). A facet the text does not mention keeps its
+/// fallback ([`fallback_player_aspects`]: today's behaviour), so an empty or old-format file
+/// resolves exactly as before.
+pub fn player_aspects_from_toml(text: &str) -> Vec<PlayerAspect> {
+    let mut aspects = fallback_player_aspects();
+    let Ok(toml::Value::Table(table)) = text.parse::<toml::Value>() else { return aspects };
+    for aspect in &mut aspects {
+        match table.get(&aspect.name) {
+            Some(toml::Value::String(getter)) => {
+                aspect.source = AspectSource::Getter(getter.clone());
+            }
+            Some(toml::Value::Table(entry)) => {
+                if let Some(hardwired) = entry.get("hardwired").and_then(toml::Value::as_str) {
+                    let pos = entry.get("pos").and_then(toml::Value::as_integer).unwrap_or(0).max(0) as usize;
+                    aspect.source = AspectSource::Hardwired { table: hardwired.to_owned(), pos };
+                } else if let Some(getter) = entry.get("op").or_else(|| entry.get("getter")).and_then(toml::Value::as_str) {
+                    aspect.source = AspectSource::Getter(getter.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(list) = table.get("aspect").and_then(toml::Value::as_array) {
+        for entry in list {
+            let Some(path) = entry.get("path").and_then(toml::Value::as_array).map(|parts| {
+                parts.iter().filter_map(toml::Value::as_str).map(str::to_owned).collect::<Vec<String>>()
+            }) else {
+                continue;
+            };
+            if path.is_empty() || aspects.iter().any(|aspect| aspect.path == path) {
+                continue;
+            }
+            let name = path.last().cloned().unwrap_or_default();
+            aspects.push(PlayerAspect { source: AspectSource::Getter(path.join(".")), name, path });
+        }
+    }
+    aspects
+}
+
+/// The player aspects of the committed `kit-meta/core/aspects.toml`.
+pub fn player_aspects() -> &'static [PlayerAspect] {
+    use std::sync::OnceLock;
+    static ASPECTS: OnceLock<Vec<PlayerAspect>> = OnceLock::new();
+    ASPECTS.get_or_init(|| player_aspects_from_toml(ASPECTS_TOML))
+}
+
+/// The player aspect named `agent`, `troop` or `party`.
+pub fn player_aspect(name: &str) -> Option<&'static PlayerAspect> {
+    player_aspects().iter().find(|aspect| aspect.name == name)
+}
+
+/// The kit operation a [`AspectSource::Getter`] names, by its easy or its Native name.
+pub fn aspect_getter<'a>(aspect: &PlayerAspect, ops: &'a [KitOp]) -> Option<&'a KitOp> {
+    match &aspect.source {
+        AspectSource::Getter(name) => ops.iter().find(|op| &op.easy == name || &op.native == name),
+        AspectSource::Hardwired { .. } => None,
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct HardwiredRecord {
+    table: String,
+    id: String,
+    position: usize,
+}
+
+#[derive(Debug, Deserialize)]
+struct HardwiredFile {
+    #[serde(default, rename = "record")]
+    records: Vec<HardwiredRecord>,
+}
+
+/// The id of the hardwired record at `pos` in `table`, read from `kit-meta/hardwired.toml`
+/// (position 0 of `troops` is the player troop, of `parties` the main party).
+pub fn hardwired_record(table: &str, pos: usize) -> Option<&'static str> {
+    use std::sync::OnceLock;
+    static RECORDS: OnceLock<Vec<HardwiredRecord>> = OnceLock::new();
+    let records = RECORDS.get_or_init(|| {
+        toml::from_str::<HardwiredFile>(HARDWIRED_TOML).map(|file| file.records).unwrap_or_default()
+    });
+    records.iter().find(|record| record.table == table && record.position == pos).map(|record| record.id.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compiled_aspects_are_the_current_three_bases() {
+        let aspects = player_aspects();
+        assert_eq!(aspects.len(), 3, "agent, troop and party: {aspects:?}");
+        let agent = player_aspect("agent").expect("agent aspect");
+        assert_eq!(agent.path, ["player", "agent"]);
+        let troop = player_aspect("troop").expect("troop aspect");
+        assert_eq!(troop.path, ["troop", "player"]);
+        let party = player_aspect("party").expect("party aspect");
+        assert_eq!(party.path, ["party", "main_party"]);
+    }
+
+    #[test]
+    fn each_compiled_aspect_resolves_to_its_kit_source() {
+        let ops = kit_ops();
+        for aspect in player_aspects() {
+            match &aspect.source {
+                AspectSource::Getter(_) => {
+                    let op = aspect_getter(aspect, &ops)
+                        .unwrap_or_else(|| panic!("aspect {} names no kit op: {:?}", aspect.name, aspect.source));
+                    assert!(op.native.ends_with("player_agent_no"), "the player.agent getter: {}", op.native);
+                    assert_eq!(op.easy, "game.player_agent_no");
+                }
+                AspectSource::Hardwired { table, pos } => {
+                    let id = hardwired_record(table, *pos)
+                        .unwrap_or_else(|| panic!("aspect {} names no hardwired record: {:?}", aspect.name, aspect.source));
+                    assert!(!id.is_empty(), "aspect {} hardwired id", aspect.name);
+                }
+            }
+        }
+        assert!(hardwired_record("troops", 0).is_some_and(|id| id.ends_with("player")), "troops 0 is the player troop");
+        assert!(hardwired_record("parties", 0).is_some_and(|id| id.ends_with("main_party")), "parties 0 is the main party");
+    }
+
+    #[test]
+    fn roadmap_c42_format_parses_verbatim() {
+        let text = "agent = \"mission.player_agent\"\ntroop = { hardwired = \"troops\", pos = 0 }\nparty = { hardwired = \"parties\", pos = 0 }\n";
+        let aspects = player_aspects_from_toml(text);
+        assert_eq!(aspects.len(), 3);
+        assert_eq!(aspects[0].source, AspectSource::Getter("mission.player_agent".to_owned()));
+        assert_eq!(
+            aspects[1].source,
+            AspectSource::Hardwired { table: "troops".to_owned(), pos: 0 }
+        );
+        assert_eq!(
+            aspects[2].source,
+            AspectSource::Hardwired { table: "parties".to_owned(), pos: 0 }
+        );
+        // The prefixes `player.<word>` resolves through do not change with the spelling.
+        assert_eq!(aspects[0].path, ["player", "agent"]);
+        assert_eq!(aspects[1].path, ["troop", "player"]);
+        assert_eq!(aspects[2].path, ["party", "main_party"]);
+    }
+
+    #[test]
+    fn empty_old_format_and_broken_files_fall_back_to_current_bases() {
+        let fallback = fallback_player_aspects();
+        assert_eq!(player_aspects_from_toml(""), fallback);
+        // The committed A0.9 file (paths only) resolves to the same three bases as today.
+        assert_eq!(player_aspects_from_toml(ASPECTS_TOML), fallback);
+        assert_eq!(player_aspects_from_toml("not toml ="), fallback);
+    }
+}

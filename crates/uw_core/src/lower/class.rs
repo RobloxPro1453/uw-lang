@@ -37,6 +37,9 @@ pub(super) struct ClassFieldInfo {
     pub text: Option<super::text_runs::TextRun>,
     /// A `list[N]` field (C3.3): `N` slots per reserved row from `base` (row `r` starts at `base + r * N`).
     pub list: Option<i64>,
+    /// A `list[N] of text` field (B2.4k): one hidden troop per element of every reserved row, flat
+    /// (row `r`, element `i` is the run's element `r * N + i`); `base` is unused then.
+    pub list_text: Option<super::text_runs::TextRun>,
 }
 
 /// The four numbers a `pos` field is kept as (the same as `var troop.home: pos`, W1).
@@ -136,6 +139,7 @@ impl Ctx<'_> {
                     pos: Some(bases),
                     text: None,
                     list: None,
+                    list_text: None,
                 });
                 continue;
             }
@@ -145,7 +149,7 @@ impl Ctx<'_> {
                 }
                 let id = format!("uwtext_{}_{}{}_{}", self.here(), name.text.len(), name.text, field.name.text);
                 let run = self.text_run(&id, reserved, field.span)?;
-                infos.push(ClassFieldInfo { name: field.name.text.clone(), kind: None, default: None, base: 0, pos: None, text: Some(run), list: None });
+                infos.push(ClassFieldInfo { name: field.name.text.clone(), kind: None, default: None, base: 0, pos: None, text: Some(run), list: None, list_text: None });
                 continue;
             }
             if ty == Some("list") {
@@ -157,6 +161,32 @@ impl Ctx<'_> {
                     return Err(self.error(size.span(), "a list has a whole number of elements, 1 to 4096"));
                 }
                 let n = n / 1000;
+                if field.of.as_ref().is_some_and(|of| of.text == "text") {
+                    // B2.4k: `log: list[N] of text` — one hidden troop per element of every reserved row,
+                    // flat (row `r`, element `i` is element `r * N + i` of the run)
+                    if field.default.is_some() {
+                        return Err(self.error(field.span, "a list of texts starts with every text empty; set them with `c.items[i] = \"…\"`"));
+                    }
+                    let id = format!("uwtext_{}_{}{}_{}__list", self.here(), name.text.len(), name.text, field.name.text);
+                    // a saved row is `n` texts wide: another width would read the next row's texts
+                    let mut laid = 0;
+                    while self.lock.get(&format!("{APPENDED_LOCK}troops"), &format!("{id}_{laid}")).is_some() {
+                        laid += 1;
+                    }
+                    if laid > 0 && laid != reserved * n {
+                        return Err(self.error(
+                            field.span,
+                            &format!(
+                                "list field '{}' was laid out {} texts wide in slots.lock; saved rows would shift with {n}: keep its size, or give the field a new name",
+                                field.name.text,
+                                laid / reserved.max(1)
+                            ),
+                        ));
+                    }
+                    let run = self.text_run(&id, reserved * n, field.span)?;
+                    infos.push(ClassFieldInfo { name: field.name.text.clone(), kind: None, default: None, base: 0, pos: None, text: None, list: Some(n), list_text: Some(run) });
+                    continue;
+                }
                 let kind = match &field.of {
                     None => None,
                     Some(of) if of.text == "number" || of.text == "bool" => None,
@@ -187,7 +217,7 @@ impl Ctx<'_> {
                 }
                 self.class_columns.insert(column.clone());
                 let base = self.list_block("troop", &column, reserved * n, field.span, false)?;
-                infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: None, base, pos: None, text: None, list: Some(n) });
+                infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: None, base, pos: None, text: None, list: Some(n), list_text: None });
                 continue;
             }
             if field.size.is_some() {
@@ -210,7 +240,7 @@ impl Ctx<'_> {
             }
             self.class_columns.insert(lock(&field.name.text));
             let base = self.list_block("troop", &lock(&field.name.text), reserved, field.span, false)?;
-            infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: field.default.clone(), base, pos: None, text: None, list: None });
+            infos.push(ClassFieldInfo { name: field.name.text.clone(), kind, default: field.default.clone(), base, pos: None, text: None, list: None, list_text: None });
         }
         // `home__x` next to `home: pos` would share a column key with one of `home`'s four numbers
         for info in infos.iter().filter(|f| f.pos.is_none()) {
@@ -273,6 +303,79 @@ impl Ctx<'_> {
         self.debug_free(&class, index, &row, &holder, "accessed", span)?;
         self.emit("try_end", Vec::new(), span)?;
         Ok(Some((ListRef { base, len, size: Some(n) }, "troop".to_owned(), holder)))
+    }
+
+    /// `c.log` when `log` is a `list[N] of text` field (B2.4k): (class, field index, the run, `N`, the
+    /// instance's path). The flat element of row `r`, element `i` is `r * N + i` in the run.
+    pub(super) fn class_text_list(&self, parts: &[String], span: Span) -> Option<(String, usize, super::text_runs::TextRun, i64, Path)> {
+        let (class, index, object) = self.class_field(parts, span)?;
+        let field = &self.classes[&class].fields[index];
+        let run = field.list_text.clone()?;
+        Some((class, index, run, field.list.expect("a list of texts"), object))
+    }
+
+    /// The flat element (`row * N + i`) of element `index` of the instance `object` in a list of texts:
+    /// -1 when the instance is `none` or (for a written index) outside `0..N`, so a read gives an empty
+    /// text and a write is skipped; a constant index outside is a compile error, like every list's.
+    fn class_text_flat(&mut self, class: &str, fidx: usize, n: i64, object: &Path, index: &Expr, span: Span) -> Result<Arg, Error> {
+        if let Expr::Unary { neg: true, not: false, expr, .. } = index {
+            if matches!(**expr, Expr::Number { .. } | Expr::Percent { .. }) {
+                return Err(self.error(span, "an index counts from 0: a negative index is outside every list"));
+            }
+        }
+        let whole = match index {
+            Expr::Number { milli, .. } => {
+                if milli % 1000 != 0 || *milli < 0 {
+                    return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
+                }
+                if milli / 1000 >= n {
+                    return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, n - 1)));
+                }
+                Arg::Int(milli / 1000)
+            }
+            _ => {
+                let value = self.expr(index)?;
+                self.to_engine(value, span)?
+            }
+        };
+        let held = self.expr(&Expr::Path(object.clone()))?;
+        let row = self.temp();
+        self.emit("assign", vec![row.clone(), held], span)?;
+        let max = self.classes[class].max;
+        let holder = self.list_holder(span)?;
+        let flat = self.temp();
+        self.emit("assign", vec![flat.clone(), Arg::Int(-1)], span)?;
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("is_between", vec![row.clone(), Arg::Int(0), Arg::Int(max)], span)?;
+        self.debug_free(class, fidx, &row, &holder, "accessed", span)?;
+        // a written index is checked here; a constant one was refused above
+        let dynamic = !matches!(whole, Arg::Int(_));
+        if dynamic {
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("is_between", vec![whole.clone(), Arg::Int(0), Arg::Int(n)], span)?;
+        }
+        self.emit("store_mul", vec![flat.clone(), row, Arg::Int(n)], span)?;
+        self.emit("val_add", vec![flat.clone(), whole], span)?;
+        if dynamic {
+            self.emit("try_end", Vec::new(), span)?;
+        }
+        self.emit("try_end", Vec::new(), span)?;
+        Ok(flat)
+    }
+
+    /// `c.log[i]` when `log` is a list of texts (B2.4k): the element's text, empty on `none`/outside.
+    pub(super) fn class_text_value(&mut self, parts: &[String], index: &Expr, span: Span) -> Result<Option<Arg>, Error> {
+        let Some((class, fidx, run, n, object)) = self.class_text_list(parts, span) else { return Ok(None) };
+        let flat = self.class_text_flat(&class, fidx, n, &object, index, span)?;
+        self.text_run_read(&run, Ok(flat), span).map(Some)
+    }
+
+    /// `c.log[i] = "…"` / `+=` when `log` is a list of texts (B2.4k).
+    pub(super) fn class_text_set(&mut self, parts: &[String], index: &Expr, op: AssignOp, value: &Expr, span: Span) -> Result<Option<()>, Error> {
+        let Some((class, fidx, run, n, object)) = self.class_text_list(parts, span) else { return Ok(None) };
+        let flat = self.class_text_flat(&class, fidx, n, &object, index, span)?;
+        self.with_text_element(&run, Ok(flat), span, |ctx, troop| ctx.assign_text(troop, op, value, span))?;
+        Ok(Some(()))
     }
 
     /// Reads a field of instance `object` (0 when the instance is `none` or out of range).
@@ -525,6 +628,24 @@ impl Ctx<'_> {
             }
             self.emit("try_end", Vec::new(), span)?;
         }
+        // a row taken again starts with every text of its text lists empty (B2.4k)
+        for field in info.fields.iter().filter(|field| field.list_text.is_some()) {
+            let run = field.list_text.clone().expect("a list of texts");
+            let n = field.list.expect("a list of texts");
+            let reg = self.str_reg(span)?;
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
+            self.emit("str_clear", vec![reg.clone()], span)?;
+            let k = self.temp();
+            let flat = self.temp();
+            self.emit("try_for_range", vec![k.clone(), Arg::Int(0), Arg::Int(n)], span)?;
+            self.emit("store_mul", vec![flat.clone(), dest.clone(), Arg::Int(n)], span)?;
+            self.emit("val_add", vec![flat.clone(), k], span)?;
+            let troop = self.text_element_troop(&run, flat, span)?;
+            self.troop_name_steps(troop, reg, true, span)?;
+            self.emit("try_end", Vec::new(), span)?;
+            self.emit("try_end", Vec::new(), span)?;
+        }
         self.emit("try_begin", Vec::new(), span)?;
         self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
         // the row is whole: it is live from now on
@@ -539,8 +660,8 @@ impl Ctx<'_> {
             self.emit("store_add", vec![slot.clone(), dest.clone(), Arg::Int(base)], span)?;
             self.emit("troop_set_slot", vec![holder.clone(), slot.clone(), value], span)?;
         }
-        // a row taken again starts with every list element 0
-        for field in info.fields.iter().filter(|field| field.list.is_some()) {
+        // a row taken again starts with every list element 0 (a list of texts is cleared below instead)
+        for field in info.fields.iter().filter(|field| field.list.is_some() && field.list_text.is_none()) {
             let n = field.list.expect("a list field");
             let first = self.temp();
             let k = self.temp();
@@ -579,7 +700,8 @@ impl Ctx<'_> {
         for (field, value) in info.fields.iter().zip(given) {
             if field.list.is_some() {
                 if let Some(value) = value {
-                    return Err(self.error(value.span(), &format!("'{}' is a list: it starts with every element 0", field.name)));
+                    let starts = if field.list_text.is_some() { "it starts with every text empty" } else { "it starts with every element 0" };
+                    return Err(self.error(value.span(), &format!("'{}' is a list: {starts}", field.name)));
                 }
                 continue;
             }

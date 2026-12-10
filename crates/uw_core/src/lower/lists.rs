@@ -180,6 +180,20 @@ impl Ctx<'_> {
             Expr::Path(path) => self.list_target(path)?,
             _ => None,
         };
+        if let Expr::Path(path) = arg {
+            // a class's list of texts lives in hidden troops, not slots: it cannot travel as three parameters
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            if self.class_text_list(&parts, span).is_some() {
+                return Err(self.error(
+                    span,
+                    &format!(
+                        "'{param}' takes a list of numbers or objects; '{}' is a list of texts, which cannot be passed yet: read its elements (`{}[i]`)",
+                        dotted(path),
+                        dotted(path)
+                    ),
+                ));
+            }
+        }
         if let (Some(_), Expr::Path(path)) = (&found, arg) {
             // what the elements are must match: a list of numbers is not a list of agents
             let probe = Expr::Index { list: path.clone(), index: Box::new(Expr::Number { milli: 0, span }), span };
@@ -214,6 +228,11 @@ impl Ctx<'_> {
     /// `cells[i]`: the element, or 0 when `i` is outside the list (the engine has no exceptions; a write outside
     /// is skipped the same way, so a wrong index can never touch another field's slot).
     pub(super) fn index_value(&mut self, list_path: &Path, index: &Expr, span: Span) -> Result<Arg, Error> {
+        // `c.log[i]` of a class's list of texts (B2.4k): a hidden troop's name, not a slot
+        let parts: Vec<String> = list_path.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(text) = self.class_text_value(&parts, index, span)? {
+            return Ok(text);
+        }
         let Some((list, kind, holder)) = self.list_target(list_path)? else {
             return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
         };
@@ -236,6 +255,11 @@ impl Ctx<'_> {
 
     /// `cells[i] = v` (and `+=`, `-=`, `*=`, `/=`).
     pub(super) fn index_set(&mut self, list_path: &Path, index: &Expr, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+        // `c.log[i] = "…"` of a class's list of texts (B2.4k)
+        let parts: Vec<String> = list_path.parts.iter().map(|part| part.text.clone()).collect();
+        if self.class_text_set(&parts, index, op, value, span)?.is_some() {
+            return Ok(());
+        }
         let Some((list, kind, holder)) = self.list_target(list_path)? else {
             return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
         };
