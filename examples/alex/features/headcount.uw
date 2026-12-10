@@ -17,9 +17,27 @@ every 1 second {
     }
 }
 
-ui.text headcount {
-    label    = "Friends: {friends}   Foes: {foes}"
-    position = top_left
-    color    = #E8D9A0
-    visible  = cinema.playing == 0
+// The count is one always-up screen (`std/ui.uw`'s text helper at the old top_left anchor, (0.2, 0.02)
+// wide), its text rewritten in `on run` as the numbers move; the keep-alive waits out a cinematic
+// (`cinema.playing`): a screen cannot name another feature's screen, so the cinematic's own flag is
+// the deferral.
+var headcount_t: ui
+
+screen headcount_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.top_left(0.2, 0.02)
+        headcount_t = ui.text_at("Friends: {friends}   Foes: {foes}", x, y)
+        headcount_t.color = #E8D9A0
+    }
+    on run {
+        headcount_t.text = "Friends: {friends}   Foes: {foes}"
+        ui.show(headcount_t, cinema.playing == 0)
+    }
+}
+
+every frame {
+    if cinema.playing == 0 {
+        ui.keep_alive(headcount_hud)
+    }
 }

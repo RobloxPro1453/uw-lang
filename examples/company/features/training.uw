@@ -13,6 +13,9 @@
 // No training word in the language: positions and the kit's prop words, lists, the mission clock, a
 // screen, a menu, an extended menu, the company's own functions (company.add_renown, company.earn).
 
+var trn_timeout: flow
+var trn_shot_timeout: flow
+
 const GATES = 5                 // flags of the course
 const GAP = 3000                // centimetres between two flags: 30 m (the kit counts centimetres)
 const COURSE_LIMIT = 120        // seconds a run of the course may take
@@ -211,8 +214,8 @@ fn lay_butts() {
 on mission.before_mission_start {
     if active != 0 {
         active = 0
-        cancel trn_timeout
-        cancel trn_shot_timeout
+        trn_timeout.cancel()
+        trn_shot_timeout.cancel()
     }
 }
 
@@ -231,7 +234,7 @@ fn start_course() {
         started = mission.time
         deadline = started + COURSE_LIMIT
         display.message("Five flags, 30 m apart, {COURSE_LIMIT} seconds. Pass them in order — run!")
-        after 120 seconds as trn_timeout {
+        trn_timeout = after 120 seconds {
             if active == 1 {
                 active = 0
                 broken += 1
@@ -253,7 +256,7 @@ fn start_shoot() {
         started = mission.time
         deadline = started + SHOOT_LIMIT
         display.message("Four butts, 15 m apart. Put an arrow in every one within {SHOOT_LIMIT} seconds.")
-        after 90 seconds as trn_shot_timeout {
+        trn_shot_timeout = after 90 seconds {
             if active == 2 {
                 active = 0
                 broken += 1
@@ -268,7 +271,7 @@ fn start_shoot() {
 fn finish_course() {
     let t = mission.time - started
     active = 0
-    cancel trn_timeout
+    trn_timeout.cancel()
     runs += 1
     troop.player.trn_drills += 1
     add_time(t)
@@ -281,7 +284,7 @@ fn finish_course() {
 fn finish_shoot() {
     let t = mission.time - started
     active = 0
-    cancel trn_shot_timeout
+    trn_shot_timeout.cancel()
     runs += 1
     troop.player.trn_drills += 1
     add_shot(t)
@@ -294,10 +297,10 @@ fn finish_shoot() {
 // Walking away from a drill ends it: no time, no medal, and the men grumble.
 fn abandon() {
     if active == 1 {
-        cancel trn_timeout
+        trn_timeout.cancel()
         display.message("You left the course. No time goes into the ledger.")
     } else if active == 2 {
-        cancel trn_shot_timeout
+        trn_shot_timeout.cancel()
         display.message("You left the butts. No time goes into the ledger.")
     }
     active = 0

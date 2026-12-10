@@ -24,6 +24,10 @@
 // The numbers the design rests on. A contract must be worth the risk, and a failure must hurt but not
 // end the company: renown is the company's only real currency, so the board both feeds it and takes it.
 // ---------------------------------------------------------------------------------------------------
+var hunt_deadline: flow
+var escort_deadline: flow
+var garrison_deadline: flow
+
 const KIND_HUNT = 1                  // 1..3: which notice is sealed (0 = no contract, the lists' index is kind - 1)
 const KIND_ESCORT = 2
 const KIND_GARRISON = 3
@@ -149,9 +153,9 @@ fn refresh() {
 // Sealing, finishing and losing. All three end up here, so the book is written in one voice.
 // ---------------------------------------------------------------------------------------------------
 fn cancel_deadlines() {
-    cancel hunt_deadline
-    cancel escort_deadline
-    cancel garrison_deadline
+    hunt_deadline.cancel()
+    escort_deadline.cancel()
+    garrison_deadline.cancel()
 }
 
 fn seal(k) {
@@ -173,19 +177,19 @@ fn seal(k) {
     if k == KIND_HUNT {
         con_due_hour = game.current_hours + HUNT_HOURS
         // Game time for days: the deadline survives the map, the camp and every battle in between.
-        after HUNT_DEADLINE as hunt_deadline {
+        hunt_deadline = after HUNT_DEADLINE {
             expire(KIND_HUNT)
         }
         display.message("Sealed: {con_target[0]} bandit heads for {con_gold[0]} denars, within 3 days.")
     } else if k == KIND_ESCORT {
         con_due_hour = game.current_hours + ESCORT_HOURS
-        after ESCORT_DEADLINE as escort_deadline {
+        escort_deadline = after ESCORT_DEADLINE {
             expire(KIND_ESCORT)
         }
         display.message("Sealed: bring the company through one battle alive, {con_gold[1]} denars at the end.")
     } else {
         con_due_hour = game.current_hours + GARRISON_HOURS
-        after GARRISON_DEADLINE as garrison_deadline {
+        garrison_deadline = after GARRISON_DEADLINE {
             expire(KIND_GARRISON)
         }
         display.message("Sealed: hold the walls for {con_target[2]} days, {con_gold[2]} denars on the last one.")

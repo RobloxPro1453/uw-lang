@@ -27,6 +27,8 @@
 // campaign clock (`every 1 day`, `after 1 day`). The camp keeps its own day counter because
 // `company.day` belongs to the core's own daily block.
 
+var drill: flow
+
 const FEAST_COST = 60            // denars for bread, mutton and wine for the whole company
 const FEAST_MORALE = 15          // what one good feast is worth to the men
 const FEAST_MEMORY = 5           // days the men remember a feast before discipline starts to slip
@@ -191,7 +193,7 @@ fn feast() {
 fn start_drill() {
     drilling = 1
     display.message("You set the men to the drill ground. The work will show tomorrow.")
-    after 1 day as drill {
+    drill = after 1 day {
         drilling = 0
         company.add_renown(DRILL_RENOWN)
         company.add_morale(-DRILL_MORALE)
@@ -201,7 +203,7 @@ fn start_drill() {
 
 // The other half of the promise: the pending drill will not run.
 fn call_off_drill() {
-    cancel drill
+    drill.cancel()
     drilling = 0
     display.message("You call the drill off. The men scatter, relieved.")
 }

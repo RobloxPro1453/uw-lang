@@ -30,6 +30,8 @@
 // dialog lines, text interpolation, a kit script and a kit slot.
 
 // ---- numbers this feature is designed with -------------------------------------------------------------
+var hud_note_off: flow
+
 const RANK_STEP = 200        // renown for one rank (features/core/company.uw: renown / 200, capped at 5)
 const RENOWN_FULL = 1000     // the renown bar stops here: the last rank is 1000 (company.uw's own range)
 const MORALE_FULL = 100      // morale runs 0..100 in company.uw
@@ -330,7 +332,7 @@ screen company_sheet {
 // The sheet, from the company hub. It is not opened on top of itself.
 fn open_sheet() {
     if not game.is_presentation_active(company_sheet) {
-        cancel hud_note_off                   // the note has done its job, the sheet is open now
+        hud_note_off.cancel() // the note has done its job, the sheet is open now
         company_sheet.start()
     }
 }
@@ -345,7 +347,7 @@ fn toggle() {
         hud_note = "Colours raised: renown and morale are on show"
     }
     display.message("{hud_note}")
-    after NOTE_SPAN as hud_note_off {
+    hud_note_off = after NOTE_SPAN {
         hud_note = " "                        // nothing to say again
     }
 }

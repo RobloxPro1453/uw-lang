@@ -10,6 +10,8 @@
 
 // A new record: the road warden. Native's Swadian recruit with a new name; the bandit event may
 // bring a couple of them to the company's banner when its renown is high enough.
+var wld_contract_due: flow
+
 new troop wld_road_warden like swadian_recruit {
   name "Road Warden"
   plural_name "Road Wardens"
@@ -245,7 +247,7 @@ fn wld_merchant_event() {
     company.earn(CONTRACT_UP_FRONT)
     display.message("A merchant in {t.name} pays {CONTRACT_UP_FRONT} denars now for guards on the northern road; {CONTRACT_ON_DELIVERY} more on arrival.")
     // The offer has a deadline. Delivering cancels this `after`; doing nothing lets it run.
-    after 2 days as wld_contract_due {
+    wld_contract_due = after 2 days {
         if wld_contract_open == 1 {
             wld_contract_open = 0
             wld_set_rumor(wld_contract_town, RUMOR_NONE)
@@ -409,7 +411,7 @@ menu wld_almanac {
         menu.camp.jump()
     }
     option wld_deliver "Escort the waiting merchant (80 denars)" when wld_contract_open == 1 {
-        cancel wld_contract_due
+        wld_contract_due.cancel()
         wld_contract_open = 0
         wld_set_rumor(wld_contract_town, RUMOR_NONE)
         company.earn(CONTRACT_ON_DELIVERY)

@@ -20,6 +20,8 @@
 
 // ---- the numbers of the system (this file's design, not the kit's) -------------------------------
 
+var bat_cry_echo: flow
+
 const WIND_MAX = 100            // the player's wind, 0..100, the bar's max
 const MOVING = 0.5              // metres per second: slower than this counts as standing
 const RUN_SPEED = 140%          // agent.speed_modifier while sprinting (100% is the engine default)
@@ -262,7 +264,7 @@ every 0.5 seconds {
 
 fn cry() {
   if bat_foes > 0 and player.agent.is_alive and cry_ready() == 1 and bat_tired == 0 {
-    cancel bat_cry_echo
+    bat_cry_echo.cancel()
     let mine = player.agent.team
     let raised = 0
     for a in agent where a.is_alive and a.is_human and not game.teams_are_enemies(a.team, mine) and near_player(a) == 1 {
@@ -273,7 +275,7 @@ fn cry() {
     bat_cry_ready = mission.time + CRY_COOLDOWN
     bat_cries += 1
     display.message("You bellow the company's cry. {raised} of the men answer it and come on.")
-    after 3 seconds as bat_cry_echo {
+    bat_cry_echo = after 3 seconds {
         display.message("The cry is still rolling over the field.")
     }
   } else if bat_foes > 0 and cry_ready() == 0 {

@@ -20,6 +20,8 @@
 // No story word in the language: dialog lines, menus with `when`, feature variables as flags, a screen.
 // Every engine word is the kit's own; the company state is reached only through features/core/company.uw.
 
+var sty_captain_letter: flow
+
 const CHAPTERS = 3
 const RANK_TWO = 1                  // the company rank Berengar asks for before chapter two
 const RANK_THREE = 3                // ... and before the last road
@@ -103,7 +105,7 @@ fn close_chapter(n) {
 // Two days after the old banner comes back into the company's hands, Berengar writes from the road. A named
 // `after` runs once; the final choice cancels it because the matter is settled in person then.
 fn wait_for_letter() {
-    after 2 days as sty_captain_letter {
+    sty_captain_letter = after 2 days {
         wrote = 1
         company.add_morale(3)
         display.message("A letter from Berengar: 'The men talk of the banner again, captain. Finish it, one way or the other.' (morale +3)")
@@ -171,7 +173,7 @@ menu sty_chapter_two {
 menu sty_chapter_three {
     text = "Chapter three, the banner's last road. Berengar: 'It is whole but not paid for, captain. The widow of Uxkhal still waits, and the world still has a price for everything.'"
     option sty_mend "Mend the banner: pay the widow {MEND_COST} denars and keep the oath" when player.gold >= MEND_COST {
-        cancel sty_captain_letter
+        sty_captain_letter.cancel()
         company.pay(MEND_COST)
         ending = 1
         joined = 1
@@ -184,7 +186,7 @@ menu sty_chapter_three {
         menu.town.jump()
     }
     option sty_sell "Sell the banner on the block ({SELL_PRICE} denars) and keep the name" {
-        cancel sty_captain_letter
+        sty_captain_letter.cancel()
         company.earn(SELL_PRICE)
         ending = 2
         company.add_renown(-15)
