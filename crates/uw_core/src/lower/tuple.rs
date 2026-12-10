@@ -57,6 +57,10 @@ impl Ctx<'_> {
                     kinds.push(Some(TEXT_KIND.to_owned()));
                 } else if kind.text == "color" {
                     kinds.push(Some(COLOR_KIND.to_owned()));
+                } else if kind.text == "ui" {
+                    // An overlay handle: a builtin kind of object (like `presentation`/`menu`
+                    // values), held in a number register; std.ui's bar pair returns two.
+                    kinds.push(Some("ui".to_owned()));
                 } else if self.is_kind(&kind.text) {
                     kinds.push(Some(kind.text.clone()));
                 } else {

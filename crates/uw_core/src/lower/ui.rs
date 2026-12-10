@@ -11,6 +11,13 @@
 //! Screen units: x 0..1000, y 0..750 (Native presentations put the top edge at 750). A `mesh_white_plane`
 //! overlay is 1/50 of a screen unit at size 1 (Native scales it by 50 per unit: `16500` → 330 units wide,
 //! module_presentations.py, multiplayer stats table).
+//!
+//! The same creation and placement also exists as ordinary UW in `std/ui.uw` (C6.2), for a `screen`'s
+//! `on load`/`on run`: `panel` (the white plane, `PLANE_SCALE`), the nine anchors of `ui_position`
+//! (`bottom_left` … `top_right`, `MARGIN` 20 → 0.02), `bar`/`bar_update`/`bar_label` (`bar`/`bar_run`,
+//! `LABEL_GAP` 4 → 0.004), `text_at`/`button_at` (`text_part`; the `image`/`button`/`panel` items above
+//! stay unlowered here) and `show` (`visibility`). The declarative items keep lowering here — one HUD
+//! presentation, byte-identical — until C6.3 removes them; the std spellings are the replacement.
 
 use crate::ast::{Expr, Ident, Span, TextPart};
 use crate::{Arg, Error, Op};

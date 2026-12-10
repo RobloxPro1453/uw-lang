@@ -10,3 +10,103 @@ fn panel(x1, y1, x2, y2): ui {
     p.size = ((x2 - x1) * 50, (y2 - y1) * 50)
     return p
 }
+
+// The helpers below are the HUD numbers of `lower/ui.rs` (screen 1000x750, margin 20, white plane 1/50,
+// label gap 4) divided by 1000 (`1`, `0.75`, `0.02`, `50`, `0.004`), written as ordinary screen code for a
+// `screen`'s `on load` / `on run`. The declarative `ui.bar … { … }` / `ui.text … { … }` items still lower
+// in the compiler (one hidden presentation, `prsnt_uw_hud`); these are the same creation and placement.
+//
+// Anchor positions (`lower/ui.rs` `ui_position`): `w`/`h` are the part's size in screen units, the margin is
+// 0.02 (20 of 1000) from every edge. A position is written as a pair, so unpack the anchor first:
+// `let (x, y) = ui.top_right(w, h)` then `p.position = (x, y)`.
+fn bottom_left(w: number, h: number) -> (number, number) {
+    return (0.02, 0.02)
+}
+
+fn bottom_center(w: number, h: number) -> (number, number) {
+    return ((1 - w) / 2, 0.02)
+}
+
+fn bottom_right(w: number, h: number) -> (number, number) {
+    return (1 - 0.02 - w, 0.02)
+}
+
+fn center_left(w: number, h: number) -> (number, number) {
+    return (0.02, (0.75 - h) / 2)
+}
+
+fn center(w: number, h: number) -> (number, number) {
+    return ((1 - w) / 2, (0.75 - h) / 2)
+}
+
+fn center_right(w: number, h: number) -> (number, number) {
+    return (1 - 0.02 - w, (0.75 - h) / 2)
+}
+
+fn top_left(w: number, h: number) -> (number, number) {
+    return (0.02, 0.75 - 0.02 - h)
+}
+
+fn top_center(w: number, h: number) -> (number, number) {
+    return ((1 - w) / 2, 0.75 - 0.02 - h)
+}
+
+fn top_right(w: number, h: number) -> (number, number) {
+    return (1 - 0.02 - w, 0.75 - 0.02 - h)
+}
+
+// A bar at `(x, y)` of size `(w, h)` screen units (`lower/ui.rs` `bar`, load half): a background rectangle
+// at half the `alpha` (0..255) and a fill rectangle on top in `color`. Returns `(background, fill)`; call
+// `bar_update` on the fill every frame (`on run`). Colour the label yourself: `bar_label` below, or `text_at`.
+fn bar(x, y, w, h, color, background, alpha) -> (ui, ui) {
+    let bg = panel(x, y, x + w, y + h)
+    bg.color = background
+    bg.alpha = alpha / 2
+    let fill = panel(x, y, x + w, y + h)
+    fill.color = color
+    fill.alpha = alpha
+    return (bg, fill)
+}
+
+// The fill's width for `value` of `max` (`lower/ui.rs` `bar_run`): `value` × width ÷ `max`, clamped to the
+// bar (`w * 50 + 0.001` is the compiler's `w * PLANE_SCALE + 1`); a `max` of 0 shows an empty bar.
+fn bar_update(fill: ui, value: number, max: number, w: number, h: number) {
+    if max == 0 {
+        fill.size = (0, h * 50)
+    } else {
+        let width = math.clamp(value * (w * 50) / max, 0, w * 50 + 0.001)
+        fill.size = (width, h * 50)
+    }
+}
+
+// A bar's label, 0.004 (4 units) above the bar (`lower/ui.rs` `LABEL_GAP`), empty until you set its text:
+// `lbl.text = "Stamina: {player.stamina}"` in `on load`, and again in `on run` while the value changes —
+// the HUD label's per-frame refresh, written where the label is used.
+fn bar_label(x, y, h): ui {
+    let t = ui.text("")
+    t.position = (x, y + h + 0.004)
+    return t
+}
+
+// A text overlay at `(x, y)` (`lower/ui.rs` `text_part`, load half); colour, alpha, size and display are
+// ordinary overlay words on the returned part (`t.color = #FFFFFF`, `t.size = (1.5, 1.5)` for `150%`),
+// and a label with values is refreshed as `t.text = "…"` where it is used, in `on run`.
+fn text_at(label: text, x, y): ui {
+    let t = ui.text(label)
+    t.position = (x, y)
+    return t
+}
+
+// A button overlay at `(x, y)`: the kit's `ui.button` placed. (The `ui.button name { … }` HUD item is not
+// lowered by the compiler; this is the screen spelling of it.)
+fn button_at(label: text, x, y): ui {
+    let b = ui.button(label)
+    b.position = (x, y)
+    return b
+}
+
+// Show (`true`) or hide (`false`) one overlay (`lower/ui.rs` `visibility`, which does every overlay of a
+// part every frame; here the caller names each part: `ui.show(bg, on)`, `ui.show(fill, on)`).
+fn show(p: ui, on: bool) {
+    p.display = on
+}
