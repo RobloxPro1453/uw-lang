@@ -132,7 +132,12 @@ pub struct Vm {
     pub result_string: String,
     pub current_hours: i64,
     pub time_of_day: i64,
+    /// The three mission timers (kit timers a/b/c), each in milliseconds since the
+    /// mission began or since its own `reset_mission_timer_<t>` last ran. The lowered
+    /// mission dispatcher reads timer c (`store_mission_timer_c_msec`, `lower/time.rs`).
     pub mission_timer_a_msec: i64,
+    pub mission_timer_b_msec: i64,
+    pub mission_timer_c_msec: i64,
     pub messages: Vec<(String, i64)>,
     pub step_limit: usize,
     pub call_depth_limit: usize,
@@ -171,6 +176,8 @@ impl Vm {
             current_hours: 0,
             time_of_day: 6,
             mission_timer_a_msec: 0,
+            mission_timer_b_msec: 0,
+            mission_timer_c_msec: 0,
             messages: Vec::new(),
             step_limit: 200_000,
             call_depth_limit: 64,
@@ -224,6 +231,23 @@ impl Vm {
     /// Sets a slot value.
     pub fn set_slot(&mut self, space: SlotSpace, entity: i64, slot_no: i64, value: i64) {
         self.slots.insert((space, entity, slot_no), value);
+    }
+
+    /// Advances every mission timer (a, b and c) by `ms` milliseconds, as mission frames
+    /// passing would. A timer a script reset starts again from 0 from there, so advancing
+    /// never touches the saved clock (`$uw_clock_ms`): the lowered mission dispatcher moves
+    /// that one itself, by the delta between two frames.
+    pub fn advance_mission_ms(&mut self, ms: i64) {
+        self.mission_timer_a_msec = self.mission_timer_a_msec.wrapping_add(ms);
+        self.mission_timer_b_msec = self.mission_timer_b_msec.wrapping_add(ms);
+        self.mission_timer_c_msec = self.mission_timer_c_msec.wrapping_add(ms);
+    }
+
+    /// Advances the game clock by `hours` whole hours: `current_hours` grows and
+    /// `time_of_day` wraps inside the day, the way the campaign clock does.
+    pub fn advance_game_hours(&mut self, hours: i64) {
+        self.current_hours = self.current_hours.wrapping_add(hours);
+        self.time_of_day = self.time_of_day.wrapping_add(hours).rem_euclid(24);
     }
 
     /// Runs a standalone operation block with no script parameters.

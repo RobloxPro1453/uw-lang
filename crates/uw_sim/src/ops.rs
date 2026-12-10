@@ -105,6 +105,14 @@ pub fn supported_ops() -> &'static [&'static str] {
         "store_current_hours",
         "store_time_of_day",
         "store_mission_timer_a_msec",
+        "store_mission_timer_b_msec",
+        "store_mission_timer_c_msec",
+        "store_mission_timer_a",
+        "store_mission_timer_b",
+        "store_mission_timer_c",
+        "reset_mission_timer_a",
+        "reset_mission_timer_b",
+        "reset_mission_timer_c",
     ]
 }
 
@@ -1001,11 +1009,42 @@ impl Vm {
                 self.write_val(locals, &op.args[0], h, name)?;
                 Ok(None)
             }
-            // header_operations.py:1329
-            "store_mission_timer_a_msec" => {
+            // header_operations.py:1329-1331 (store_mission_timer_<t>_msec, <dest>):
+            // the mission timers a/b/c in milliseconds since the mission began or the
+            // timer was last reset. The lowered mission dispatcher reads timer c
+            // (`lower/time.rs`) to measure each frame, so without it no lowered flow
+            // program can run here at all.
+            "store_mission_timer_a_msec" | "store_mission_timer_b_msec" | "store_mission_timer_c_msec" => {
                 require_arity(op, 1)?;
-                let ms = self.mission_timer_a_msec;
+                let ms = match name {
+                    "store_mission_timer_a_msec" => self.mission_timer_a_msec,
+                    "store_mission_timer_b_msec" => self.mission_timer_b_msec,
+                    _ => self.mission_timer_c_msec,
+                };
                 self.write_val(locals, &op.args[0], ms, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1333-1335 (store_mission_timer_<t>, <dest>): the same
+            // timers in whole seconds (truncated, as the engine's seconds count).
+            "store_mission_timer_a" | "store_mission_timer_b" | "store_mission_timer_c" => {
+                require_arity(op, 1)?;
+                let ms = match name {
+                    "store_mission_timer_a" => self.mission_timer_a_msec,
+                    "store_mission_timer_b" => self.mission_timer_b_msec,
+                    _ => self.mission_timer_c_msec,
+                };
+                self.write_val(locals, &op.args[0], ms / 1000, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1337-1339 (reset_mission_timer_<t>): that timer starts
+            // again from 0; the other two keep their running values.
+            "reset_mission_timer_a" | "reset_mission_timer_b" | "reset_mission_timer_c" => {
+                require_arity(op, 0)?;
+                match name {
+                    "reset_mission_timer_a" => self.mission_timer_a_msec = 0,
+                    "reset_mission_timer_b" => self.mission_timer_b_msec = 0,
+                    _ => self.mission_timer_c_msec = 0,
+                }
                 Ok(None)
             }
 
@@ -1206,4 +1245,199 @@ fn require_min_arity(op: &Op, min: usize) -> Result<(), SimError> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Arg;
+
+    fn g(name: &str) -> Arg {
+        Arg::Global(format!("${name}"))
+    }
+
+    fn l(name: &str) -> Arg {
+        Arg::Local(format!(":{name}"))
+    }
+
+    fn o(name: &str, args: Vec<Arg>) -> Op {
+        Op::new(name, args)
+    }
+
+    /// The lowered mission dispatcher header, in the exact shape `lower/time.rs` writes it
+    /// (golden `flow_wait_start`: `uw_mission_frame` minus its flow-step call): read timer c,
+    /// measure the frame against `$uw_frame_last`, clamp, and feed `$uw_clock_ms`.
+    fn mission_frame_header() -> Vec<Op> {
+        vec![
+            o("store_mission_timer_c_msec", vec![l("uw_timer")]),
+            o("assign", vec![l("uw_frame_ms"), Arg::Int(0)]),
+            Op::new("try_begin", vec![]),
+            o("ge", vec![g("uw_frame_last"), Arg::Int(0)]),
+            o("store_sub", vec![l("uw_frame_ms"), l("uw_timer"), g("uw_frame_last")]),
+            o("val_clamp", vec![l("uw_frame_ms"), Arg::Int(0), Arg::Int(1001)]),
+            Op::new("try_end", vec![]),
+            o("assign", vec![g("uw_frame_last"), l("uw_timer")]),
+            o("val_add", vec![g("uw_clock_ms"), l("uw_frame_ms")]),
+        ]
+    }
+
+    #[test]
+    fn mission_timers_a_b_c_read_in_msec_and_seconds_and_reset_apart() {
+        let mut vm = Vm::new();
+        vm.advance_mission_ms(2_500);
+        // reset only b, then advance everyone again: a and c kept running, b restarted
+        assert!(vm.run_ops(&[Op::new("reset_mission_timer_b", vec![])]).unwrap());
+        vm.advance_mission_ms(700);
+        let ops = vec![
+            o("store_mission_timer_a_msec", vec![Arg::Reg(0)]),
+            o("store_mission_timer_b_msec", vec![Arg::Reg(1)]),
+            o("store_mission_timer_c_msec", vec![Arg::Reg(2)]),
+            o("store_mission_timer_a", vec![Arg::Reg(3)]),
+            o("store_mission_timer_b", vec![Arg::Reg(4)]),
+            o("store_mission_timer_c", vec![Arg::Reg(5)]),
+        ];
+        assert!(vm.run_ops(&ops).unwrap());
+        assert_eq!(&vm.regs[0..6], &[3200, 700, 3200, 3, 0, 3], "msec readings, then whole seconds");
+        // a reset takes no argument, and is refused rather than passed over with one
+        assert_eq!(
+            vm.run_ops(&[Op::new("reset_mission_timer_a", vec![Arg::Int(1)])]),
+            Err(SimError::BadArity { op: "reset_mission_timer_a".into(), expected: "exact", got: 1 })
+        );
+        assert_eq!(vm.mission_timer_a_msec, 3200, "the refused reset changed nothing");
+        assert!(supported_ops().contains(&"store_mission_timer_c_msec"));
+        assert!(supported_ops().contains(&"reset_mission_timer_c"));
+    }
+
+    #[test]
+    fn the_lowered_mission_frame_header_runs_and_feeds_the_saved_clock() {
+        let mut vm = Vm::new();
+        vm.add_script("uw_mission_frame", mission_frame_header());
+        // `ti_before_mission_start`: the first frame measures nothing
+        assert!(vm.run_ops(&[o("assign", vec![g("uw_frame_last"), Arg::Int(-1)])]).unwrap());
+        for _ in 0..3 {
+            vm.advance_mission_ms(16);
+            assert!(vm.call("uw_mission_frame", &[]).unwrap());
+        }
+        assert_eq!(vm.global("uw_clock_ms"), 32, "frames 2 and 3 count; the first measures 0");
+        // a stall longer than the dispatcher's cap counts as one capped second, not a burst
+        vm.advance_mission_ms(5_000);
+        assert!(vm.call("uw_mission_frame", &[]).unwrap());
+        assert_eq!(vm.global("uw_clock_ms"), 1032, "32 + the 1000 ms cap");
+    }
+
+    /// A one-wait flow in the lowered shape (`lower/flow.rs`): a start script that takes the
+    /// free place, stamps the generation, sets the due time on the saved mission clock and
+    /// waits in state 1; a step script whose state-1 branch goes on once the clock is due.
+    fn waiting_flow() -> (Vec<Op>, Vec<Op>) {
+        let state = g("f__state");
+        let start = vec![
+            Op::new("try_begin", vec![]),
+            o("eq", vec![state.clone(), Arg::Int(0)]),
+            o("assign", vec![state.clone(), Arg::Int(-2)]),
+            o("val_add", vec![g("f__gen"), Arg::Int(1)]),
+            o("store_add", vec![g("f__due"), g("uw_clock_ms"), Arg::Int(3000)]),
+            o("assign", vec![g("stage"), Arg::Int(1)]),
+            o("store_mul", vec![l("_uw_flow_handle"), g("f__gen"), Arg::Int(65536)]),
+            o("val_add", vec![l("_uw_flow_handle"), Arg::Int(1)]),
+            Op::new("try_begin", vec![]),
+            o("lt", vec![state.clone(), Arg::Int(0)]),
+            o("assign", vec![state.clone(), Arg::Int(0)]),
+            Op::new("try_end", vec![]),
+            o("assign", vec![state.clone(), Arg::Int(1)]),
+            o("assign", vec![Arg::Reg(0), l("_uw_flow_handle")]),
+            Op::new("else_try", vec![]),
+            o("assign", vec![Arg::Reg(0), Arg::Int(-1)]),
+            Op::new("try_end", vec![]),
+        ];
+        let step = vec![
+            o("assign", vec![l("_uw_flow_state"), state.clone()]),
+            Op::new("try_begin", vec![]),
+            o("eq", vec![l("_uw_flow_state"), Arg::Int(1)]),
+            o("ge", vec![g("uw_clock_ms"), g("f__due")]),
+            o("assign", vec![state.clone(), Arg::Int(-1)]),
+            o("assign", vec![g("stage"), Arg::Int(2)]),
+            Op::new("try_end", vec![]),
+            Op::new("try_begin", vec![]),
+            o("lt", vec![state.clone(), Arg::Int(0)]),
+            o("assign", vec![state.clone(), Arg::Int(0)]),
+            Op::new("try_end", vec![]),
+        ];
+        (start, step)
+    }
+
+    fn flow_vm() -> Vm {
+        let (start, step) = waiting_flow();
+        let mut vm = Vm::new();
+        vm.add_script("f", start);
+        vm.add_script("f__step", step);
+        let mut frame = mission_frame_header();
+        frame.push(o("call_script", vec![Arg::Name("script_f__step".into())]));
+        vm.add_script("uw_mission_frame", frame);
+        assert!(vm.run_ops(&[o("assign", vec![g("uw_frame_last"), Arg::Int(-1)])]).unwrap());
+        vm
+    }
+
+    fn frame_ms(vm: &mut Vm, ms: i64) {
+        vm.advance_mission_ms(ms);
+        assert!(vm.call("uw_mission_frame", &[]).unwrap());
+    }
+
+    #[test]
+    fn a_flow_waiting_on_the_mission_clock_goes_on_when_due() {
+        let mut vm = flow_vm();
+        assert!(vm.call("f", &[]).unwrap());
+        assert_eq!(vm.regs[0], 65537, "the handle: generation 1, flow 1");
+        assert_eq!((vm.global("stage"), vm.global("f__state")), (1, 1), "started, now waiting");
+        // a second start finds the place taken (`max 1`) and is refused with `none`
+        assert!(vm.call("f", &[]).unwrap());
+        assert_eq!(vm.regs[0], -1);
+        assert_eq!(vm.global("f__gen"), 1, "the refused start made no new generation");
+        // three seconds of frames: the first measures 0 (mission just started), so the due
+        // time on the saved clock is reached on the fourth
+        for _ in 0..3 {
+            frame_ms(&mut vm, 1000);
+        }
+        assert_eq!((vm.global("stage"), vm.global("f__state")), (1, 1), "still waiting at 2000 ms");
+        frame_ms(&mut vm, 1000);
+        assert_eq!((vm.global("stage"), vm.global("f__state")), (2, 0), "due: the flow went on and ended");
+    }
+
+    #[test]
+    fn cancelling_a_waiting_flow_ends_it_before_its_due_time() {
+        let mut vm = flow_vm();
+        assert!(vm.call("f", &[]).unwrap());
+        // `f.cancel_all()` in the lowered shape: the state goes to 0 (`lower/flow.rs`)
+        assert!(vm.run_ops(&[o("assign", vec![g("f__state"), Arg::Int(0)])]).unwrap());
+        for _ in 0..5 {
+            frame_ms(&mut vm, 1000);
+        }
+        assert_eq!(vm.global("stage"), 1, "the cancelled flow never went on, due time or not");
+        assert_eq!(vm.global("f__state"), 0);
+        // and the place is free again: a fresh start runs with the next generation, so the
+        // cancelled run's handle (generation 1) is stale from here on
+        assert!(vm.call("f", &[]).unwrap());
+        assert_eq!(vm.regs[0], 2 * 65536 + 1, "generation 2: the old handle names no live run");
+    }
+
+    #[test]
+    fn the_game_clock_reads_hours_and_time_of_day_as_the_lowering_fits_them() {
+        // `clock_now` for game time (`lower/items.rs`): current hours, fitted up to the
+        // time of day on a new game, then `val_max` of the two.
+        let now = || {
+            vec![
+                o("store_current_hours", vec![l("now")]),
+                o("store_time_of_day", vec![l("of_day")]),
+                o("val_max", vec![l("now"), l("of_day")]),
+                o("assign", vec![Arg::Reg(0), l("now")]),
+            ]
+        };
+        let mut vm = Vm::new();
+        assert!(vm.run_ops(&now()).unwrap());
+        assert_eq!(vm.regs[0], 6, "a new game: hours read 0, fitted up to the 6 am start");
+        vm.advance_game_hours(30);
+        assert!(vm.run_ops(&now()).unwrap());
+        assert_eq!(vm.regs[0], 30, "past the first day the hour count itself is the clock");
+        assert_eq!((vm.current_hours, vm.time_of_day), (30, 12), "30 hours on, 6 am + 30 h wraps to noon");
+        assert_eq!(vm.mission_timer_c_msec, 0, "the game clock never moves a mission timer");
+    }
 }
