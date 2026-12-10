@@ -223,6 +223,42 @@ function rowSearchText(row: RecordRow): string {
   return parts.join("\n");
 }
 
+/** Bir .uw metin alanından düzenlenebilir taslak çıkarır (ham token dizisinden). */
+interface EditableTextField {
+  field: string;
+  /** Kırpılmamış, kaçışları çözülmüş metin. */
+  text: string;
+  /** Dize token'ının değer dizisindeki konumu (yerel yenileme için). */
+  tokenIndex: number;
+}
+
+function unescapeUwLiteral(inner: string): string {
+  return inner.replace(/\\(.)/g, (_m, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : c));
+}
+
+/** Yeni metni .uw dizesi olarak tırnakla (backend write_str kaçışlarıyla aynı). */
+function escapeUwLiteral(text: string): string {
+  const normalized = text.replace(/\r\n|\r/g, "\n");
+  return `"${normalized.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
+}
+
+function editableTextFields(value: unknown): EditableTextField[] {
+  if (!Array.isArray(value)) return [];
+  const out: EditableTextField[] = [];
+  for (let i = 0; i + 1 < value.length; i++) {
+    const tok: unknown = value[i];
+    const next: unknown = value[i + 1];
+    if (typeof tok !== "string" || typeof next !== "string") continue;
+    const field = tok.trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(field)) continue;
+    const lit = next.trim();
+    if (lit.length >= 2 && lit.startsWith('"') && lit.endsWith('"')) {
+      out.push({ field, text: unescapeUwLiteral(lit.slice(1, -1)), tokenIndex: i + 1 });
+    }
+  }
+  return out;
+}
+
 function describeValueKind(v: unknown): string {
   if (v === null || v === undefined) return "Boş kayıt";
   if (typeof v === "string") return "Metin kaydı";
@@ -569,6 +605,11 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const [projError, setProjError] = useState<string | null>(null);
   const [hasTxt, setHasTxt] = useState<boolean | null>(null);
   const [hasUw, setHasUw] = useState<boolean | null>(null);
+  // Düzenleme taslakları: `${field}:${tokenIndex}` -> yazılmakta olan metin.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [saveBusyKey, setSaveBusyKey] = useState<string | null>(null);
+  const [saveMsg, setSaveMsg] = useState<Record<string, string>>({});
+  const [saveErr, setSaveErr] = useState<Record<string, string>>({});
   const recordsSeqRef = useRef(0);
   const projSeqRef = useRef(0);
   const rowRefs = useRef(new Map<string, HTMLButtonElement | null>());
@@ -609,6 +650,14 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     setSelectedId(null);
   }, [effectiveTable, sourceKey]);
+
+  // Kayıt değişince yarım taslaklar ve kaydetme notları sıfırlanır.
+  useEffect(() => {
+    setDrafts({});
+    setSaveBusyKey(null);
+    setSaveMsg({});
+    setSaveErr({});
+  }, [selectedId]);
 
   // Workspace kökünde .txt / .uw var mı? (boş-durum düğmeleri için tek yoklama)
   useEffect(() => {
@@ -794,6 +843,62 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
 
   const selected = selectedId !== null ? (rowsById.get(selectedId) ?? null) : null;
   const selectedSummary = selected ? summarizeRecord(selected) : null;
+
+  const selectedEditable = useMemo(
+    () => (isUwSource && selected ? editableTextFields(selected.value) : []),
+    [isUwSource, selected],
+  );
+  const editableFieldCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const ef of selectedEditable) counts.set(ef.field, (counts.get(ef.field) ?? 0) + 1);
+    return counts;
+  }, [selectedEditable]);
+
+  const saveEditableField = async (ef: EditableTextField) => {
+    if (!selected || !workspace || !effectiveTable || !isUwSource) return;
+    const key = `${ef.field}:${ef.tokenIndex}`;
+    const draft = drafts[key] ?? ef.text;
+    setSaveBusyKey(key);
+    setSaveErr((m) => {
+      const next = { ...m };
+      delete next[key];
+      return next;
+    });
+    setSaveMsg((m) => {
+      const next = { ...m };
+      delete next[key];
+      return next;
+    });
+    try {
+      const path = await api.saveRecordText(workspace, effectiveTable, selected.id, ef.field, draft);
+      // Önizleme kaydedilen değerle yerel olarak yenilenir (seçim korunur).
+      setProjData((prev) => {
+        if (!prev) return prev;
+        const tableRows = prev[effectiveTable];
+        if (!tableRows) return prev;
+        const rowIdx = tableRows.findIndex((r) => r.id === selected.id);
+        if (rowIdx < 0) return prev;
+        const row = tableRows[rowIdx];
+        if (!Array.isArray(row.value) || row.value[ef.tokenIndex - 1] !== ef.field) return prev;
+        const nextValue = [...row.value];
+        nextValue[ef.tokenIndex] = escapeUwLiteral(draft);
+        const nextRows = [...tableRows];
+        nextRows[rowIdx] = { ...row, value: nextValue };
+        return { ...prev, [effectiveTable]: nextRows };
+      });
+      setDrafts((d) => {
+        const next = { ...d };
+        delete next[key];
+        return next;
+      });
+      setSaveMsg((m) => ({ ...m, [key]: `Kaydedildi: ${path}` }));
+      store.pushConsole(`Kaydedildi: ${selected.id} · ${ef.field} alanı (${path})`);
+    } catch (e) {
+      setSaveErr((m) => ({ ...m, [key]: String(e) }));
+    } finally {
+      setSaveBusyKey(null);
+    }
+  };
 
   const copySelected = async () => {
     if (!selected) return;
@@ -1411,9 +1516,13 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     }}
                   >
                     <Eye size={12} />
-                    Salt görüntüleme
+                    {isUwSource ? "Düzenlenebilir" : "Salt görüntüleme"}
                   </span>
-                  <span>Bu sürümde kayıtlar görüntülenir; düzenleme bir sonraki adımda gelecek.</span>
+                  <span>
+                    {isUwSource
+                      ? "Metin alanları aşağıdan düzenlenip .uw kaynağına kaydedilebilir."
+                      : "Decompile kaynağı salt görüntülemedir; düzenleme UW projesi (.uw) açıldığında yapılır."}
+                  </span>
                 </div>
               </div>
 
@@ -1430,6 +1539,111 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                 >
                   Kayıt içeriği
                 </div>
+                {isUwSource && (
+                  <div style={{ marginBottom: 18 }}>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.04em",
+                        color: "var(--faint)",
+                        marginBottom: 8,
+                      }}
+                    >
+                      Metin alanları (düzenlenebilir)
+                    </div>
+                    {selectedEditable.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                        Bu kayıtta düzenlenebilir metin alanı yok.
+                      </div>
+                    ) : (
+                      selectedEditable.map((ef) => {
+                        const key = `${ef.field}:${ef.tokenIndex}`;
+                        const draft = drafts[key] ?? ef.text;
+                        const duplicated = (editableFieldCounts.get(ef.field) ?? 0) > 1;
+                        const dirty = draft !== ef.text;
+                        const disabled = duplicated || saveBusyKey === key || !dirty;
+                        return (
+                          <div
+                            key={key}
+                            style={{
+                              border: "1px solid var(--border)",
+                              borderRadius: 6,
+                              padding: "9px 10px",
+                              marginBottom: 10,
+                              background: "var(--bg)",
+                            }}
+                          >
+                            <div
+                              className="mono"
+                              style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", marginBottom: 6 }}
+                            >
+                              {ef.field}
+                            </div>
+                            <textarea
+                              value={draft}
+                              disabled={duplicated}
+                              onChange={(e) =>
+                                setDrafts((d) => ({ ...d, [key]: e.target.value }))
+                              }
+                              rows={draft.length > 160 ? 5 : draft.length > 70 || draft.includes("\n") ? 3 : 2}
+                              aria-label={`${ef.field} alanı`}
+                              spellCheck={false}
+                              style={{
+                                ...inputStyle,
+                                width: "100%",
+                                resize: "vertical",
+                                fontSize: 13,
+                                lineHeight: 1.5,
+                              }}
+                            />
+                            {duplicated && (
+                              <div style={{ fontSize: 11.5, color: "var(--warning)", marginTop: 6 }}>
+                                Bu alan bu kayıtta birden çok kez geçiyor — yanlışını değiştirme riskiyle yazma kapatıldı.
+                              </div>
+                            )}
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 8,
+                                justifyContent: "flex-end",
+                                marginTop: 8,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="uw-forge-btn-secondary"
+                                disabled={disabled}
+                                onClick={() => void saveEditableField(ef)}
+                                style={{
+                                  ...btnSecondary,
+                                  height: 26,
+                                  ...(disabled
+                                    ? { opacity: 0.55, cursor: "default" }
+                                    : { background: "var(--accent)", borderColor: "var(--accent)", color: "#fff" }),
+                                }}
+                              >
+                                {saveBusyKey === key ? "Kaydediliyor…" : "Kaydet"}
+                              </button>
+                            </div>
+                            {saveMsg[key] && (
+                              <div style={{ fontSize: 12, color: "var(--success)", marginTop: 6, overflowWrap: "anywhere" }}>
+                                {saveMsg[key]}
+                              </div>
+                            )}
+                            {saveErr[key] && (
+                              <div style={{ fontSize: 12, color: "var(--error)", marginTop: 6, overflowWrap: "anywhere" }}>
+                                Kaydedilemedi: {saveErr[key]}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
                 <ValueView value={selected.value} depth={0} />
 
                 <details style={{ marginTop: 18 }}>

@@ -213,6 +213,23 @@ export const api = {
   projectRecords(root: string): Promise<Record<string, { id: string; value: unknown }[]>> {
     return invoke("project_records", { root });
   },
+  /**
+   * Writes ONE edited text field back into its `.uw` source file under `root`
+   * (Translate/Forge, UW-project source only). The backend anchors on the
+   * record header (kind -> `table`, plus `recordId`) and the `field` name,
+   * replaces only that field's string literal, and refuses (rejects) when the
+   * anchor is missing or ambiguous — no file is touched then. Resolves with
+   * the saved file's path.
+   */
+  saveRecordText(
+    root: string,
+    table: string,
+    recordId: string,
+    field: string,
+    text: string,
+  ): Promise<string> {
+    return invoke("save_record_text", { root, table, recordId, field, text });
+  },
   /** Detected PhotoCraft executable path, if installed (Photo bench). */
   photocraftPath(): Promise<string | null> {
     return invoke("photocraft_path");

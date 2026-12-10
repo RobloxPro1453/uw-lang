@@ -1,8 +1,9 @@
-// Çeviri — kayıt metinleri, 3 adımlı sade akışla (salt-okur v1):
+// Çeviri — kayıt metinleri, 3 adımlı sade akışla :
 // 1) soldan tablo seç, 2) ortada kaydı bul, 3) sağda metinleri gör/kopyala.
 // Satırlarda ham token listesi yerine insan metni önizlemesi gösterilir;
-// ham veri yalnız katlanmış "Ham veriyi göster" bölümünde. Düzenleme/kaydetme
-// henüz yok (sürüm etiketi bunu açıkça söyler); kayıtlar UW IR'ından yazılacak.
+// ham veri yalnız katlanmış "Ham veriyi göster" bölümünde. UW kaynağında
+// (.uw dosyaları) Kaydet değişikliği kaynağına yazar; decompile kaynağı salt
+// görüntülemedir.
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -23,6 +24,8 @@ const ROW_CAP = 300;
 interface HumanField {
   text: string;
   label: string;
+  /** Ham alan adı (token'ın özgün hâli, örn. "name"); yazma çapası. Yoksa yazılamaz. */
+  field: string | null;
 }
 
 const NAME_KEYS = new Set([
@@ -56,38 +59,77 @@ function looksLikeIdentifier(text: string): boolean {
   return /[_./\\=()]/.test(text) || /^[A-Z][A-Z0-9_]*$/.test(text);
 }
 
+/** Yeni metni .uw dizesi olarak tırnakla (backend'deki write_str ile aynı kaçışlar). */
+function escapeUwLiteral(text: string): string {
+  const normalized = text.replace(/\r\n|\r/g, "\n");
+  return `"${normalized.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
+}
+
+/**
+ * Kayıt değerinde `<field>` alanının ilk dizecik token'ını yeni metinle
+ * değiştirir (yerel önizleme yenilemesi için). Eşleşme yoksa değeri aynen döner.
+ */
+function replaceFieldToken(value: unknown, field: string, origText: string, newText: string): unknown {
+  if (Array.isArray(value)) {
+    for (let i = 0; i + 1 < value.length; i++) {
+      const tok = value[i];
+      const next = value[i + 1];
+      if (
+        typeof tok === "string" &&
+        tok.trim() === field &&
+        typeof next === "string" &&
+        cleanToken(next).text === origText
+      ) {
+        const copy = [...value];
+        copy[i + 1] = escapeUwLiteral(newText);
+        return copy;
+      }
+    }
+    return value;
+  }
+  if (value !== null && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    const cur = obj[field];
+    if (typeof cur === "string" && cleanToken(cur).text === origText) {
+      return { ...obj, [field]: escapeUwLiteral(newText) };
+    }
+  }
+  return value;
+}
+
 interface Candidate {
   text: string;
   hint: string | null;
+  field: string | null;
 }
 
 function extractHumanFields(value: unknown): HumanField[] {
   const found: Candidate[] = [];
   let budget = 300;
 
-  const consider = (raw: string, hint: string | null, force = false) => {
+  const consider = (raw: string, hint: string | null, field: string | null, force = false) => {
     if (found.length >= 100) return;
     const { text, quoted } = cleanToken(raw);
     if (text.length <= 3) return;
     if (!/\p{L}/u.test(text)) return;
     if (/\s/.test(text)) {
-      found.push({ text, hint });
+      found.push({ text, hint, field });
       return;
     }
     if (force) {
-      found.push({ text, hint });
+      found.push({ text, hint, field });
       return;
     }
     if (looksLikeIdentifier(text)) return;
     if (quoted || (hint !== null && NAME_KEYS.has(hint))) {
-      found.push({ text, hint });
+      found.push({ text, hint, field });
     }
   };
 
   const walk = (v: unknown, hint: string | null, depth: number, isRootString: boolean) => {
     if (budget-- <= 0 || found.length >= 100 || depth > 6) return;
     if (typeof v === "string") {
-      consider(v, hint, isRootString);
+      consider(v, hint, null, isRootString);
       return;
     }
     if (Array.isArray(v)) {
@@ -96,13 +138,13 @@ function extractHumanFields(value: unknown): HumanField[] {
         if (budget-- <= 0 || found.length >= 100) return;
         if (typeof el === "string" && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(el.trim())) {
           // Alan adı / anahtar sözcük (name, option, level…) sonraki metne etiket olur.
-          pending = el.trim().toLowerCase();
+          pending = el.trim();
           continue;
         }
         const h = pending;
         pending = null;
-        if (typeof el === "string") consider(el, h);
-        else walk(el, h, depth + 1, false);
+        if (typeof el === "string") consider(el, h?.toLowerCase() ?? null, h);
+        else walk(el, h?.toLowerCase() ?? null, depth + 1, false);
       }
       return;
     }
@@ -110,7 +152,7 @@ function extractHumanFields(value: unknown): HumanField[] {
       for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
         if (budget-- <= 0 || found.length >= 100) return;
         const key = k.toLowerCase();
-        if (typeof val === "string") consider(val, key);
+        if (typeof val === "string") consider(val, key, k);
         else walk(val, key, depth + 1, false);
       }
     }
@@ -138,7 +180,7 @@ function extractHumanFields(value: unknown): HumanField[] {
       metinNo += 1;
       label = `Metin ${metinNo}`;
     }
-    fields.push({ text: c.text, label });
+    fields.push({ text: c.text, label, field: c.field });
   }
   return fields;
 }
@@ -380,6 +422,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [copiedKind, setCopiedKind] = useState<"id" | "text" | null>(null);
   const [copiedField, setCopiedField] = useState<number | null>(null);
+  // Düzenleme taslakları: alan indeksi -> yazılmakta olan metin.
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [saveBusy, setSaveBusy] = useState<number | null>(null);
+  const [saveMsg, setSaveMsg] = useState<Record<number, string>>({});
+  const [saveErr, setSaveErr] = useState<Record<number, string>>({});
   const [showIntro, setShowIntro] = useState(true);
   const copiedTimer = useRef<number | undefined>(undefined);
   const recordsSeqRef = useRef(0);
@@ -402,7 +449,19 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     setSelectedKey(null);
     setCopiedKind(null);
     setCopiedField(null);
+    setDrafts({});
+    setSaveBusy(null);
+    setSaveMsg({});
+    setSaveErr({});
   }, [sourceKey]);
+
+  // Kayıt değişince yarım taslaklar ve kaydetme notları sıfırlanır.
+  useEffect(() => {
+    setDrafts({});
+    setSaveBusy(null);
+    setSaveMsg({});
+    setSaveErr({});
+  }, [selectedKey]);
 
   const tableEntries = useMemo<Array<[string, number]>>(() => {
     if (mod) {
@@ -664,6 +723,54 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     [store, scheduleCopiedReset],
   );
 
+  const saveField = useCallback(
+    async (idx: number) => {
+      const entry = selectedEntry;
+      const f = entry?.fields[idx];
+      if (!entry || !f || f.field === null || !workspace || !effectiveTable || !isUwSource) return;
+      const draft = drafts[idx] ?? f.text;
+      setSaveBusy(idx);
+      setSaveErr((m) => {
+        const next = { ...m };
+        delete next[idx];
+        return next;
+      });
+      setSaveMsg((m) => {
+        const next = { ...m };
+        delete next[idx];
+        return next;
+      });
+      try {
+        const path = await api.saveRecordText(workspace, effectiveTable, entry.row.id, f.field, draft);
+        // Ön izleme, kaydedilen değerle yerel olarak yenilenir (seçim korunur).
+        setProjData((prev) => {
+          if (!prev) return prev;
+          const rows = prev[effectiveTable];
+          if (!rows) return prev;
+          const rowAt = rows[entry.idx];
+          if (!rowAt || rowAt.id !== entry.row.id) return prev;
+          const updated = replaceFieldToken(rowAt.value, f.field as string, f.text, draft);
+          if (updated === rowAt.value) return prev;
+          const nextRows = [...rows];
+          nextRows[entry.idx] = { ...rowAt, value: updated };
+          return { ...prev, [effectiveTable]: nextRows };
+        });
+        setDrafts((d) => {
+          const next = { ...d };
+          delete next[idx];
+          return next;
+        });
+        setSaveMsg((m) => ({ ...m, [idx]: `Kaydedildi: ${path}` }));
+        store.pushConsole(`Kaydedildi: ${entry.row.id} · ${f.field} alanı (${path})`);
+      } catch (e) {
+        setSaveErr((m) => ({ ...m, [idx]: String(e) }));
+      } finally {
+        setSaveBusy(null);
+      }
+    },
+    [selectedEntry, drafts, workspace, effectiveTable, isUwSource, store],
+  );
+
   const changeTable = useCallback((table: string) => {
     setSelectedTable(table);
     setQuery("");
@@ -747,11 +854,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const moduleName =
     sourceFolder.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean).pop() ?? "Projem";
   const sourceSentence = isUwSource
-    ? "Kaynak: UW projesi (.uw dosyaları) — salt okunur"
+    ? "Kaynak: UW projesi (.uw dosyaları) — düzenlenebilir"
     : "Kaynak: açılan mod klasörü (decompile çıktısı) — salt okunur";
   const sourceHelp = isUwSource
-    ? "Metinler, açık olan UW projesinin .uw dosyalarından okunur. Bu sürümde çeviri yazılamaz ve kaydedilmez; metinleri yalnız görüntüleyip kopyalayabilirsiniz."
-    : "Metinler, açılan mod klasöründeki decompile çıktısından okunur. Bu sürümde çeviri yazılamaz ve kaydedilmez; metinleri yalnız görüntüleyip kopyalayabilirsiniz.";
+    ? "Metinler, açık olan UW projesinin .uw dosyalarından okunur. Kaydet düğmesi değişikliği doğrudan .uw kaynağına yazar."
+    : "Metinler, açılan mod klasöründeki decompile çıktısından okunur. Bu kaynak salt görüntülemedir; düzenleme UW projesi (.uw) açıldığında yapılır.";
 
   /** Sol ray noktası: bilinen boş-metin durumu renkli, bilinmeyen soluk. */
   const tableDot = (name: string): { color: string; title: string } => {
@@ -1263,7 +1370,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   style={{
                     fontSize: 12,
                     lineHeight: 1.5,
-                    color: "var(--warning)",
+                    color: isUwSource ? "var(--success)" : "var(--warning)",
                     background: "var(--btn-secondary)",
                     border: "1px solid var(--border)",
                     borderRadius: 6,
@@ -1271,7 +1378,9 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                     marginBottom: 12,
                   }}
                 >
-                  Bu sürümde salt görüntüleme — çeviri yazma yakında.
+                  {isUwSource
+                    ? "Kaydet, değişikliği .uw kaynağına yazar. Aynı kayıt/alan birden çok yerde geçerse güvenli olması için yazma reddedilir."
+                    : "Salt görüntüleme — decompile kaynağına yazılamaz. Düzenleme için UW projesi (.uw) açın."}
                 </div>
 
                 {selectedFields.length === 0 ? (
@@ -1326,14 +1435,26 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                         htmlFor={`uw-tr-translation-${i}`}
                         style={{ display: "block", fontSize: 11, color: "var(--faint)", marginBottom: 3 }}
                       >
-                        Çeviriniz (bu sürümde yazılamıyor)
+                        {isUwSource && field.field !== null
+                          ? `Çeviriniz / düzenlemeniz (${field.field})`
+                          : "Çeviriniz (bu kaynaktan yazılamıyor)"}
                       </label>
                       <textarea
                         id={`uw-tr-translation-${i}`}
-                        readOnly
-                        rows={textareaRows(field.text)}
-                        placeholder="Bu sürümde salt görüntüleme — çeviri yazma yakında."
-                        aria-label={`${field.label} çevirisi (bu sürümde yazılamıyor)`}
+                        readOnly={!(isUwSource && workspace !== null && field.field !== null)}
+                        value={
+                          isUwSource && field.field !== null ? (drafts[i] ?? field.text) : ""
+                        }
+                        onChange={(e) =>
+                          setDrafts((d) => ({ ...d, [i]: e.target.value }))
+                        }
+                        rows={textareaRows(drafts[i] ?? field.text)}
+                        placeholder={
+                          isUwSource && field.field !== null
+                            ? "Düzeltilmiş metni buraya yazın…"
+                            : "Bu kaynakta salt görüntüleme."
+                        }
+                        aria-label={`${field.label} çevirisi`}
                         spellCheck={false}
                         style={{
                           width: "100%",
@@ -1349,6 +1470,76 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                           userSelect: "text",
                         }}
                       />
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          justifyContent: "flex-end",
+                          marginTop: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        {field.field === null && isUwSource && (
+                          <span style={{ fontSize: 11, color: "var(--faint)", flex: 1 }}>
+                            Bu metnin alan adı tanınmadı — güvenle yazılamaz.
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          disabled={
+                            !(isUwSource && workspace !== null && field.field !== null) ||
+                            saveBusy === i ||
+                            drafts[i] === undefined ||
+                            drafts[i] === field.text
+                          }
+                          onClick={() => void saveField(i)}
+                          style={{
+                            ...copyBtnStyle,
+                            height: 26,
+                            background:
+                              !(isUwSource && workspace !== null && field.field !== null) ||
+                              saveBusy === i ||
+                              drafts[i] === undefined ||
+                              drafts[i] === field.text
+                                ? undefined
+                                : "var(--accent)",
+                            borderColor:
+                              !(isUwSource && workspace !== null && field.field !== null) ||
+                              saveBusy === i ||
+                              drafts[i] === undefined ||
+                              drafts[i] === field.text
+                                ? undefined
+                                : "var(--accent)",
+                            color:
+                              !(isUwSource && workspace !== null && field.field !== null) ||
+                              saveBusy === i ||
+                              drafts[i] === undefined ||
+                              drafts[i] === field.text
+                                ? "var(--faint)"
+                                : "#fff",
+                            cursor:
+                              !(isUwSource && workspace !== null && field.field !== null) ||
+                              saveBusy === i ||
+                              drafts[i] === undefined ||
+                              drafts[i] === field.text
+                                ? "default"
+                                : "pointer",
+                          }}
+                        >
+                          {saveBusy === i ? "Kaydediliyor…" : "Kaydet"}
+                        </button>
+                      </div>
+                      {saveMsg[i] && (
+                        <div style={{ fontSize: 12, color: "var(--success)", marginTop: 6, overflowWrap: "anywhere" }}>
+                          {saveMsg[i]}
+                        </div>
+                      )}
+                      {saveErr[i] && (
+                        <div style={{ fontSize: 12, color: "var(--error)", marginTop: 6, overflowWrap: "anywhere" }}>
+                          Kaydedilemedi: {saveErr[i]}
+                        </div>
+                      )}
                     </div>
                   ))
                 )}

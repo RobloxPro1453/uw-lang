@@ -1318,6 +1318,266 @@ pub(crate) fn project_records(root: String) -> Result<BTreeMap<String, Vec<Recor
     Ok(tables)
 }
 
+/// Escape `text` as a `.uw` string literal, following the decompiler printer's
+/// `write_str` (`crates/uw_decomp/src/records.rs`): `"` -> `\"`, `\` -> `\\`,
+/// newline -> `\n` (two chars); every other char passes through. CRLF / CR are
+/// normalized to `\n` first so the written literal stays on one source line.
+pub(crate) fn escape_uw_string_literal(text: &str) -> String {
+    let normalized: String = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut out = String::with_capacity(normalized.len() + 2);
+    out.push('"');
+    for c in normalized.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// `(kind, id)` of a record header line after `normalize_record_header_line`
+/// (so `override`/`new`/`<kind> <id> like <base>` forms are recognized too);
+/// the id token may be quoted (decoded like `record_header_id` in the core
+/// storage splitter). Anything else is not a header.
+pub(crate) fn record_header_kind_id(line: &str) -> Option<(String, String)> {
+    let normalized = normalize_record_header_line(line);
+    let t = normalized.trim().strip_suffix('{')?.trim_end();
+    let split_at = t.find(|c: char| c.is_whitespace())?;
+    let kind = &t[..split_at];
+    let rest = t[split_at..].trim_start();
+    if kind.is_empty() || rest.is_empty() {
+        return None;
+    }
+    if let Some(quoted) = rest.strip_prefix('"') {
+        let mut id = String::new();
+        let mut chars = quoted.chars();
+        loop {
+            match chars.next()? {
+                '\\' => match chars.next()? {
+                    'n' => id.push('\n'),
+                    c => id.push(c),
+                },
+                '"' => break,
+                c => id.push(c),
+            }
+        }
+        let after: String = chars.collect();
+        if after.trim().is_empty() && !id.is_empty() {
+            Some((kind.to_ascii_lowercase(), id))
+        } else {
+            None
+        }
+    } else if !rest.chars().any(char::is_whitespace) {
+        Some((kind.to_ascii_lowercase(), rest.to_string()))
+    } else {
+        None
+    }
+}
+
+/// Brace/string state update for one source line (mirrors `scan_braces` in
+/// `uw_studio::storage`: braces inside a quoted string or a `//` comment do
+/// not count, and `\"` does not close a string).
+pub(crate) fn scan_line_braces(line: &str, depth: &mut i32, in_string: &mut bool) {
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if *in_string {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => *in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => *in_string = true,
+            '/' if chars.peek() == Some(&'/') => return,
+            '{' => *depth += 1,
+            '}' => *depth -= 1,
+            _ => {}
+        }
+    }
+}
+
+/// Byte range (within `line`) of the string literal on a `<field> "..."` line,
+/// quotes included; `None` when the line is not exactly that shape (or the
+/// literal is not closed on this line).
+pub(crate) fn field_literal_range(line: &str, field: &str) -> Option<(usize, usize)> {
+    let after_indent = line.len() - line.trim_start().len();
+    let token_end = after_indent
+        + line[after_indent..]
+            .find(|c: char| c.is_whitespace())
+            .unwrap_or(line.len() - after_indent);
+    if &line[after_indent..token_end] != field {
+        return None;
+    }
+    let lit_start = token_end + (line[token_end..].len() - line[token_end..].trim_start().len());
+    if line[lit_start..].chars().next() != Some('"') {
+        return None;
+    }
+    let bytes = line.as_bytes();
+    let mut i = lit_start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return Some((lit_start, i + 1)),
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// All `(byte_start, byte_end)` string-literal ranges in `content` that belong
+/// to `field` inside the record identified by header + id for `table`.
+/// Header lines are matched on the normalized shape, so `override`/`new`/
+/// `like` forms count; the file itself is never rewritten here.
+pub(crate) fn find_record_field_literals(
+    content: &str,
+    table: &str,
+    record_id: &str,
+    field: &str,
+) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut depth: i32 = 0;
+    let mut in_string = false;
+    let mut in_target = false;
+    let mut offset = 0usize;
+    for raw_line in content.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let mut is_header = false;
+        if depth == 0 && !in_string {
+            if let Some((kind, id)) = record_header_kind_id(line) {
+                is_header = true;
+                in_target = id == record_id && kind_to_table(&kind).eq_ignore_ascii_case(table);
+            }
+        }
+        if in_target && !is_header {
+            if let Some((start, end)) = field_literal_range(line, field) {
+                out.push((offset + start, offset + end));
+            }
+        }
+        scan_line_braces(line, &mut depth, &mut in_string);
+        if depth < 0 {
+            depth = 0;
+        }
+        if in_target && depth == 0 {
+            in_target = false;
+        }
+        offset += raw_line.len();
+    }
+    out
+}
+
+/// Write `content` over `path` via a temp file in the same directory +
+/// rename, so a crash mid-write never leaves a truncated source behind. The
+/// temp file is removed again when any step fails.
+pub(crate) fn write_text_atomically(path: &Path, content: &str) -> Result<(), String> {
+    let dir = path.parent().ok_or_else(|| format!("{}: dizini yok", path.display()))?;
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_string());
+    let mut temp: Option<PathBuf> = None;
+    for n in 0..100u32 {
+        let candidate = dir.join(format!(".{file_name}.uw-studio-{}-{n}.tmp", std::process::id()));
+        if !candidate.exists() {
+            temp = Some(candidate);
+            break;
+        }
+    }
+    let temp = temp.ok_or_else(|| format!("{}: geçici dosya adı bulunamadı", path.display()))?;
+    let cleanup = |e: String| {
+        let _ = std::fs::remove_file(&temp);
+        e
+    };
+    std::fs::write(&temp, content).map_err(|e| cleanup(format!("{}: {e}", temp.display())))?;
+    std::fs::rename(&temp, path).map_err(|e| cleanup(format!("{}: {e}", path.display())))?;
+    Ok(())
+}
+
+/// Write ONE edited text field back into its `.uw` source file under `root`.
+///
+/// The anchor is the record header (kind mapped to `table`, plus record id —
+/// `override`/`new`/`like` header forms included) and the field name: the
+/// record's `<field> "..."` line whose string literal is replaced, and nothing
+/// else (line endings, comments and every other field stay byte-identical).
+/// When the anchor matches zero lines — or more than one (duplicate record
+/// headers across files, or the field repeated inside the record) — the save
+/// is refused instead of guessing, and no file is touched. The write itself
+/// is atomic (temp file in the same folder + rename) and refuses the kit
+/// folder like every other write. Returns the saved file's path.
+pub(crate) fn save_record_text_inner(
+    root: &str,
+    table: &str,
+    record_id: &str,
+    field: &str,
+    text: &str,
+) -> Result<String, String> {
+    let root_path = Path::new(root);
+    if !root_path.is_dir() {
+        return Err(format!("not a folder: {root}"));
+    }
+    if table.trim().is_empty() {
+        return Err("tablo boş olamaz".to_string());
+    }
+    if record_id.is_empty() {
+        return Err("kayıt kimliği boş olamaz".to_string());
+    }
+    if field.is_empty()
+        || field.chars().any(|c| c.is_whitespace() || matches!(c, '"' | '{' | '}'))
+        || field.starts_with('/')
+    {
+        return Err(format!("geçersiz alan adı: {field}"));
+    }
+
+    let mut matches: Vec<(PathBuf, String, usize, usize)> = Vec::new();
+    for path in collect_uw_files(root_path) {
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        for (start, end) in find_record_field_literals(&content, table, record_id, field) {
+            matches.push((path.clone(), content.clone(), start, end));
+        }
+    }
+    match matches.len() {
+        0 => Err(format!(
+            "kayıt `{record_id}` içinde `{field}` alanı dosyada bulunamadı — hiçbir .uw dosyası değiştirilmedi"
+        )),
+        1 => {
+            let (path, content, start, end) = matches.into_iter().next().expect("one match");
+            let path_str = path.to_string_lossy().into_owned();
+            ensure_write_allowed(&path_str)?;
+            let mut updated = String::with_capacity(content.len());
+            updated.push_str(&content[..start]);
+            updated.push_str(&escape_uw_string_literal(text));
+            updated.push_str(&content[end..]);
+            write_text_atomically(&path, &updated)?;
+            Ok(path_str)
+        }
+        n => Err(format!(
+            "belirsiz kayıt: `{record_id}` + `{field}` {n} yerde eşleşti — tahmin edilmedi, hiçbir dosya değiştirilmedi"
+        )),
+    }
+}
+
+/// Save one edited record text field back to its `.uw` source (Translate /
+/// Forge panels). See `save_record_text_inner` for the anchor contract.
+#[tauri::command]
+pub(crate) fn save_record_text(
+    root: String,
+    table: String,
+    record_id: String,
+    field: String,
+    text: String,
+) -> Result<String, String> {
+    save_record_text_inner(&root, &table, &record_id, &field, &text)
+}
+
 /// First existing file named like the `where`/`which` lookup for `name`.
 pub(crate) fn which_program(name: &str) -> Option<PathBuf> {
     let finder = if cfg!(windows) { "where" } else { "which" };
@@ -1806,6 +2066,153 @@ mod create_dir_tests {
         assert!(create_dir_inner(&file.to_string_lossy()).is_err());
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod save_record_text_tests {
+    use super::{
+        escape_uw_string_literal, find_record_field_literals, save_record_text_inner,
+    };
+    use std::path::{Path, PathBuf};
+
+    fn fresh_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "uw_studio_save_record_text_{}_{}",
+            std::process::id(),
+            tag
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    fn write_file(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().expect("temp file has a parent"))
+            .expect("create temp parent");
+        std::fs::write(path, text).expect("write temp file");
+    }
+
+    fn read(path: &Path) -> String {
+        std::fs::read_to_string(path).expect("read temp file")
+    }
+
+    #[test]
+    fn roundtrip_replaces_only_the_target_literal_escapes_included() {
+        let root = fresh_dir("roundtrip");
+        let file = root.join("main.uw");
+        let original = "troop knight_1 {\r\n  name \"Ser Knight\" // keep {me}\r\n  level 25\r\n}\r\n\r\ntroop other_1 {\r\n  name \"Other\"\r\n}\r\n";
+        write_file(&file, original);
+
+        // Quotes, a backslash and a newline in the new text must survive as
+        // .uw escapes, exactly like the decompiler's write_str.
+        let saved = save_record_text_inner(
+            &root.to_string_lossy(),
+            "troops",
+            "knight_1",
+            "name",
+            "Şövalye \"Yeni\"\nC:\\yol",
+        )
+        .expect("save must succeed");
+        assert_eq!(saved, file.to_string_lossy().into_owned());
+
+        let expected = "troop knight_1 {\r\n  name \"Şövalye \\\"Yeni\\\"\\nC:\\\\yol\" // keep {me}\r\n  level 25\r\n}\r\n\r\ntroop other_1 {\r\n  name \"Other\"\r\n}\r\n";
+        assert_eq!(read(&file), expected);
+
+        // Reading back through project_records yields the escaped token, so
+        // the panel preview shows exactly what was written.
+        let tables = super::project_records(root.to_string_lossy().into_owned())
+            .expect("project records parse after save");
+        let tokens: Vec<String> = tables["troops"][0]
+            .value
+            .as_array()
+            .expect("token array")
+            .iter()
+            .map(|v| v.as_str().expect("token").to_string())
+            .collect();
+        assert_eq!(
+            tokens,
+            ["name", "\"Şövalye \\\"Yeni\\\"\\nC:\\\\yol\"", "level", "25"]
+        );
+        assert_eq!(tables["troops"][1].id, "other_1");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn override_and_like_headers_are_found() {
+        let root = fresh_dir("headers");
+        let file = root.join("f.uw");
+        write_file(
+            &file,
+            "override faction kingdom_1 {\n  name \"Eski\"\n}\n\nitem my_sword like iron_shield {\n  name \"Kılıç\"\n}\n",
+        );
+        save_record_text_inner(&root.to_string_lossy(), "factions", "kingdom_1", "name", "Yeni Krallık")
+            .expect("override header save");
+        save_record_text_inner(&root.to_string_lossy(), "items", "my_sword", "name", "")
+            .expect("like header save to empty text");
+        assert_eq!(
+            read(&file),
+            "override faction kingdom_1 {\n  name \"Yeni Krallık\"\n}\n\nitem my_sword like iron_shield {\n  name \"\"\n}\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ambiguous_anchor_is_refused_and_files_stay_untouched() {
+        // Duplicate record header across two files.
+        let root = fresh_dir("ambig_header");
+        let a = root.join("a.uw");
+        let b = root.join("sub").join("b.uw");
+        let text_a = "troop dup {\n  name \"A\"\n}\n";
+        let text_b = "troop dup {\n  name \"B\"\n}\n";
+        write_file(&a, text_a);
+        write_file(&b, text_b);
+        let err = save_record_text_inner(&root.to_string_lossy(), "troops", "dup", "name", "X")
+            .expect_err("duplicate header must be refused");
+        assert!(err.contains("belirsiz"), "unexpected error: {err}");
+        assert_eq!(read(&a), text_a);
+        assert_eq!(read(&b), text_b);
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Same field twice inside one record (incl. a nested block).
+        let root = fresh_dir("ambig_field");
+        let file = root.join("main.uw");
+        let original = "troop knight_1 {\n  name \"Dış\"\n  nested {\n    name \"İç\"\n  }\n}\n";
+        write_file(&file, original);
+        let err = save_record_text_inner(&root.to_string_lossy(), "troops", "knight_1", "name", "X")
+            .expect_err("repeated field must be refused");
+        assert!(err.contains("belirsiz"), "unexpected error: {err}");
+        assert_eq!(read(&file), original);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn missing_record_or_field_is_refused_without_touching_the_file() {
+        let root = fresh_dir("missing");
+        let file = root.join("main.uw");
+        let original = "troop knight_1 {\n  name \"Ser\"\n}\n";
+        write_file(&file, original);
+        assert!(save_record_text_inner(&root.to_string_lossy(), "troops", "yok", "name", "X").is_err());
+        assert!(save_record_text_inner(&root.to_string_lossy(), "troops", "knight_1", "title", "X").is_err());
+        // Wrong table for the header kind must not match either.
+        assert!(save_record_text_inner(&root.to_string_lossy(), "items", "knight_1", "name", "X").is_err());
+        assert!(save_record_text_inner(&root.to_string_lossy(), "troops", "knight_1", "a b", "X").is_err());
+        assert_eq!(read(&file), original);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn literal_finding_skips_strings_and_comments() {
+        let content = "troop knight_1 {\n  // name \"yorumdaki\"\n  note \"name \\\"sahte\\\" {\"\n  name \"Gerçek {s10} Ad\"\n}\n";
+        let ranges = find_record_field_literals(content, "troops", "knight_1", "name");
+        assert_eq!(ranges.len(), 1);
+        let (start, end) = ranges[0];
+        assert_eq!(&content[start..end], "\"Gerçek {s10} Ad\"");
+        assert_eq!(
+            escape_uw_string_literal("a\"b\\c\nd\r\ne"),
+            "\"a\\\"b\\\\c\\nd\\ne\""
+        );
     }
 }
 
