@@ -96,10 +96,12 @@ pub enum Item {
     /// `talk <from> -> <to> "Text" (when <cond>)? { … }` (the other side says it) or `reply …` (the player picks it):
     /// one line of the kit's dialog table, put in front of the kit's own lines of state `<from>`.
     Talk { player: bool, from: Ident, to: Ident, text: Expr, when: Option<Expr>, body: Block, span: Span },
-    /// `new troop riverguard like swadian_recruit { name "River Guard" … }`: a new record of a kit table, a copy of
-    /// one of its records with the written fields changed. `body` is the text between the braces, in the kit's
-    /// record layout (kit-meta/records, the layout `uw new --from native` writes).
-    NewRecord { kind: Ident, id: Ident, like: Ident, body: String, span: Span },
+    /// `new troop river_guard like swadian_recruit { name = "River Guard" … }`: a new record of a kit table, a copy of
+    /// one of its records with the written fields changed (U6, ROADMAP C5.3). `body` is the written fields, each a
+    /// field name with its UW expression. The older kit-layout spelling `field value` (each field on its own line,
+    /// as `uw new --from native` writes and kit-meta/records describes) is read as the same field with that value,
+    /// so existing files keep their meaning; a `[...]` value is a [`Expr::Tuple`] of its items.
+    NewRecord { kind: Ident, id: Ident, like: Ident, body: Vec<(Ident, Expr)>, span: Span },
     /// `class Camp max 16 { nights = 0; owner: troop }` (DIL_V1 §8): a kind of the modder's own. Its methods
     /// (`fn rest(self) { … }`) are written out as plain functions `Camp__rest(self: Camp, …)` next to it.
     Class { name: Ident, max: Expr, fields: Vec<ClassField>, span: Span },

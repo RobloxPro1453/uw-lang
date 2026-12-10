@@ -212,7 +212,11 @@ impl Ctx<'_> {
                                     table,
                                     id: id.text.clone(),
                                     like: like.text.clone(),
-                                    body: body.clone(),
+                                    // `lib.rs`'s `NewRecord.body` is still the kit-layout text the record
+                                    // layer reads; it is written here from the parsed fields (each field on
+                                    // its own line, as the layout `uw new --from native` writes), not kept
+                                    // as the raw text the parser used to pass through.
+                                    body: record_body_text(&file.source, body),
                                     origin: format!("{}:{}", file.feature, span.line),
                                 });
                             }
@@ -499,4 +503,154 @@ impl FnParams {
                 .collect(),
         }
     }
+}
+
+/// The kit-layout text of a `new` record's written fields (`lib.rs`'s `NewRecord.body`): one field per
+/// line as `field value`, the layout the record layer reads. Written from the parsed fields, so the
+/// `field = expr` and older `field expr` spellings of a record give the same text.
+fn record_body_text(source: &str, body: &[(Ident, Expr)]) -> String {
+    let mut out = String::new();
+    for (field, value) in body {
+        out.push_str("\n  ");
+        out.push_str(&field.text);
+        out.push(' ');
+        out.push_str(&record_value_text(source, value));
+    }
+    if !body.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
+/// One field value as kit-layout text, from its parsed expression (`source` is the file it was written
+/// in; a `[...]` list keeps its brackets, a `(...)` tuple its parentheses).
+fn record_value_text(source: &str, expr: &Expr) -> String {
+    match expr {
+        Expr::Number { milli, .. } => record_milli(*milli),
+        Expr::Percent { value, .. } => format!("{value}%"),
+        Expr::Rate { milli, unit, .. } => {
+            let unit = match unit {
+                RateUnit::Second => "second",
+                RateUnit::Minute => "minute",
+                RateUnit::Hour => "hour",
+            };
+            format!("{} per {unit}", record_milli(*milli))
+        }
+        Expr::Duration { milli, unit, .. } => format!("{} {}", record_milli(*milli), unit.word()),
+        Expr::Color { rgb, .. } => format!("#{rgb:06X}"),
+        Expr::Bool { value, .. } => if *value { "true".to_owned() } else { "false".to_owned() },
+        Expr::Text { parts, .. } => {
+            let mut out = String::from("\"");
+            for part in parts {
+                match part {
+                    TextPart::Literal(text) => {
+                        for c in text.chars() {
+                            match c {
+                                '"' => out.push_str("\\\""),
+                                '\\' => out.push_str("\\\\"),
+                                '\n' => out.push_str("\\n"),
+                                '\t' => out.push_str("\\t"),
+                                '\r' => out.push_str("\\r"),
+                                other => out.push(other),
+                            }
+                        }
+                    }
+                    TextPart::Expr(inner) => {
+                        out.push('{');
+                        out.push_str(&record_value_text(source, inner));
+                        out.push('}');
+                    }
+                }
+            }
+            out.push('"');
+            out
+        }
+        Expr::Path(path) => record_path(path),
+        Expr::Tuple { items, span } => {
+            let (open, close) = if source.as_bytes().get(span.start) == Some(&b'[') { ("[", "]") } else { ("(", ")") };
+            let items: Vec<String> = items.iter().map(|item| record_value_text(source, item)).collect();
+            format!("{open}{}{close}", items.join(", "))
+        }
+        Expr::Index { list, index, .. } => format!("{}[{}]", record_path(list), record_value_text(source, index)),
+        Expr::Call(call) => {
+            // `rest 123` is one pair in the kit layout, written without parentheses.
+            let written = source.get(call.span.start..call.span.end).unwrap_or_default();
+            if call.callee.parts.len() == 1 && call.callee.parts[0].text == "rest" && !written.contains('(') {
+                if let [arg] = call.args.as_slice() {
+                    return format!("rest {}", record_value_text(source, arg));
+                }
+            }
+            let mut args = Vec::new();
+            for (arg, name) in call.args.iter().zip(&call.names) {
+                match name {
+                    Some(name) => args.push(format!("{} = {}", name.text, record_value_text(source, arg))),
+                    None => args.push(record_value_text(source, arg)),
+                }
+            }
+            format!("{}({})", record_path(&call.callee), args.join(", "))
+        }
+        Expr::Unary { neg, expr, .. } => {
+            if *neg {
+                format!("-{}", record_value_text(source, expr))
+            } else {
+                format!("not {}", record_value_text(source, expr))
+            }
+        }
+        Expr::Binary { op, left, right, .. } => {
+            format!("{} {} {}", record_operand(source, left), record_op(*op), record_operand(source, right))
+        }
+        // A fold or a flow cannot be a record value yet (fields are typed from the schema in C5.3's
+        // later half): keep the written words so nothing is silently dropped.
+        Expr::Aggregate { span, .. } | Expr::Start { span, .. } | Expr::Wait { span, .. } => {
+            source.get(span.start..span.end).unwrap_or_default().to_owned()
+        }
+    }
+}
+
+/// A binary operand as written, parenthesized when it is itself a binary expression.
+fn record_operand(source: &str, expr: &Expr) -> String {
+    let text = record_value_text(source, expr);
+    if matches!(expr, Expr::Binary { .. }) {
+        format!("({text})")
+    } else {
+        text
+    }
+}
+
+fn record_path(path: &Path) -> String {
+    path.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(".")
+}
+
+fn record_op(op: BinOp) -> &'static str {
+    match op {
+        BinOp::Or => "or",
+        BinOp::And => "and",
+        BinOp::Eq => "==",
+        BinOp::Ne => "!=",
+        BinOp::Lt => "<",
+        BinOp::Le => "<=",
+        BinOp::Gt => ">",
+        BinOp::Ge => ">=",
+        BinOp::Add => "+",
+        BinOp::Sub => "-",
+        BinOp::Mul => "*",
+        BinOp::Div => "/",
+        BinOp::Rem => "%",
+        BinOp::BitAnd => "&",
+        BinOp::BitOr => "|",
+        BinOp::BitXor => "^",
+        BinOp::Shl => "<<",
+        BinOp::Shr => ">>",
+    }
+}
+
+/// A UW number (thousandths) as written in the kit layout: `12000` → `12`, `1250` → `1.25`.
+fn record_milli(milli: i64) -> String {
+    if milli % 1000 == 0 {
+        return (milli / 1000).to_string();
+    }
+    let sign = if milli < 0 { "-" } else { "" };
+    let abs = milli.unsigned_abs();
+    let frac = format!("{:03}", abs % 1000);
+    format!("{sign}{}.{}", abs / 1000, frac.trim_end_matches('0'))
 }

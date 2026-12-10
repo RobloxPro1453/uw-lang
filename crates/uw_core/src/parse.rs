@@ -657,7 +657,9 @@ impl<'a> Parser<'a> {
         Ok(Item::Extend { target, options, span: join(start, close.span) })
     }
 
-    /// `new <kind> <id> like <record> { <record layout> }`: the braces' text is kept as it is.
+    /// `new <kind> <id> like <record> { <field> = <expr> … }` (U6, ROADMAP C5.3): each written field is a
+    /// name with a UW expression, one field per line. The kit-layout spelling `field value` (no `=`) is read
+    /// as the same field, so files written in the layout `uw new --from native` produces keep parsing.
     fn new_record_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let kind = self.ident("a kind of record (`troop`, `item`, `town`, `scene_prop`, …)")?;
@@ -669,8 +671,92 @@ impl<'a> Parser<'a> {
         self.bump();
         let like = self.path()?;
         let like = like.parts.last().cloned().ok_or(())?;
-        let (body, close) = self.raw_braces()?;
+        let open = self.expect(Tok::LBrace, "'{'")?;
+        let mut body = Vec::new();
+        let close = loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                break self.bump().span;
+            }
+            if self.at(&Tok::Eof) {
+                self.error(open.span, "this `{` is never closed");
+                return Err(());
+            }
+            let field = self.ident("a field name (`name = \"…\"`)")?;
+            if self.at(&Tok::Assign) {
+                self.bump();
+            }
+            let value = self.record_value()?;
+            body.push((field, value));
+        };
         Ok(Item::NewRecord { kind, id, like, body, span: join(start, close) })
+    }
+
+    /// One field value of a `new` record: a UW expression, or a `[...]` list of them (the kit layout's
+    /// `scene_prop_flags [sokf_moveable, …]`), read as a [`Expr::Tuple`] of its items.
+    fn record_value(&mut self) -> Result<Expr, ()> {
+        if self.at(&Tok::LBracket) {
+            return self.record_list();
+        }
+        self.expr()
+    }
+
+    /// `[<value>, …]` as a [`Expr::Tuple`]: the flag lists of the kit's record layout. An item may itself
+    /// be a list; the kit's `rest 123` pair (a flag `rest` with its value, no comma or parentheses) is one
+    /// call-shaped item carrying that value.
+    fn record_list(&mut self) -> Result<Expr, ()> {
+        let open = self.bump().span;
+        let mut items = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBracket) {
+                let close = self.bump().span;
+                return Ok(Expr::Tuple { items, span: join(open, close) });
+            }
+            if self.at(&Tok::Eof) {
+                self.error(open, "this `[` is never closed");
+                return Err(());
+            }
+            let mut item = self.record_value()?;
+            // `rest 123`: a bare `rest` followed on its line by its value is the kit layout's one pair.
+            let rest = match &item {
+                Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "rest" => Some(path.clone()),
+                _ => None,
+            };
+            if let Some(callee) = rest {
+                let next = self.peek().clone();
+                let starts_value = matches!(
+                    next.tok,
+                    Tok::Num(_)
+                        | Tok::Percent(_)
+                        | Tok::Rate { .. }
+                        | Tok::Duration { .. }
+                        | Tok::Color(_)
+                        | Tok::Str { .. }
+                        | Tok::Word(_)
+                        | Tok::Minus
+                        | Tok::LParen
+                        | Tok::LBracket
+                );
+                if starts_value && next.span.line == callee.span.line {
+                    let value = self.record_value()?;
+                    let span = join(callee.span, value.span());
+                    item = Expr::Call(Call { callee, args: vec![value], names: vec![None], span });
+                }
+            }
+            items.push(item);
+            self.skip_newlines();
+            if self.at(&Tok::Comma) {
+                self.bump();
+                continue;
+            }
+            if self.at(&Tok::RBracket) {
+                let close = self.bump().span;
+                return Ok(Expr::Tuple { items, span: join(open, close) });
+            }
+            self.expected("',' or ']' in a record field's list");
+            return Err(());
+        }
     }
 
     /// The text between a `{` and its matching `}` as written (a record layout), and the `}`'s span.
@@ -2336,4 +2422,78 @@ fn stmt_span(stmt: &Stmt) -> Span {
 fn and(left: Expr, right: Expr) -> Expr {
     let span = join(left.span(), right.span());
     Expr::Binary { op: BinOp::And, left: Box::new(left), right: Box::new(right), span }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn new_record(text: &str) -> Vec<(Ident, Expr)> {
+        let file = parse("t", "t.uw", text).unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
+        let [Item::NewRecord { body, .. }] = file.items.as_slice() else {
+            panic!("expected one `new` record, got {:?}", file.items);
+        };
+        body.clone()
+    }
+
+    fn field_names(body: &[(Ident, Expr)]) -> Vec<&str> {
+        body.iter().map(|(field, _)| field.text.as_str()).collect()
+    }
+
+    fn callee_text(call: &Call) -> String {
+        call.callee.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(".")
+    }
+
+    #[test]
+    fn new_record_literal_reads_numbers_calls_and_nested_expressions() {
+        let body = new_record(
+            "new troop guard like swadian_recruit {\n  name = \"Guard {1 + 2}\"\n  level = 12\n  wage = compute(2, 3 + 4)\n  pair = (1, f(2))\n  flags = [sokf_a, rest 7]\n  plain \"Legacy\"\n}\n",
+        );
+        assert_eq!(field_names(&body), ["name", "level", "wage", "pair", "flags", "plain"]);
+        // a text with a written expression inside it
+        let Expr::Text { parts, .. } = &body[0].1 else { panic!("name is a text, got {:?}", body[0].1) };
+        assert!(matches!(&parts[0], TextPart::Literal(text) if text == "Guard "));
+        assert!(matches!(&parts[1], TextPart::Expr(Expr::Binary { op: BinOp::Add, .. })));
+        // a plain number, in thousandths
+        assert!(matches!(&body[1].1, Expr::Number { milli: 12000, .. }), "{:?}", body[1].1);
+        // a call whose argument is a binary expression
+        let Expr::Call(call) = &body[2].1 else { panic!("wage is a call, got {:?}", body[2].1) };
+        assert_eq!(callee_text(call), "compute");
+        assert!(matches!(&call.args[1], Expr::Binary { op: BinOp::Add, .. }), "{:?}", call.args[1]);
+        // a tuple holding a nested call
+        let Expr::Tuple { items, .. } = &body[3].1 else { panic!("pair is a tuple, got {:?}", body[3].1) };
+        assert!(matches!(&items[0], Expr::Number { milli: 1000, .. }));
+        let Expr::Call(inner) = &items[1] else { panic!("the tuple's second item is a call, got {:?}", items[1]) };
+        assert_eq!(callee_text(inner), "f");
+        // a bracket list: a plain flag and the kit layout's `rest 7` pair as one call-shaped item
+        let Expr::Tuple { items, .. } = &body[4].1 else { panic!("flags is a list, got {:?}", body[4].1) };
+        assert!(matches!(&items[0], Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "sokf_a"));
+        let Expr::Call(rest) = &items[1] else { panic!("`rest 7` is one item, got {:?}", items[1]) };
+        assert_eq!(callee_text(rest), "rest");
+        assert!(matches!(&rest.args[..], [Expr::Number { milli: 7000, .. }]));
+        // the older kit-layout spelling (`field value`, no `=`) is the same field with that value
+        assert!(matches!(&body[5].1, Expr::Text { parts, .. } if matches!(&parts[..], [TextPart::Literal(text)] if text == "Legacy")));
+        // fields side by side on one line read the same way
+        let body = new_record("new item sword like practice_sword { name = \"Sword\" price = 200 }\n");
+        assert_eq!(field_names(&body), ["name", "price"]);
+        assert!(matches!(&body[1].1, Expr::Number { milli: 200_000, .. }));
+    }
+
+    #[test]
+    fn new_record_literal_may_be_empty() {
+        assert!(new_record("new troop guard like player {}\n").is_empty());
+        assert!(new_record("new troop guard like player {\n}\n").is_empty());
+    }
+
+    #[test]
+    fn new_record_literal_bad_field_syntax_is_a_field_error() {
+        // a number where a field name belongs: the error names the place and the line
+        let errors = parse("t", "t.uw", "new troop guard like player {\n  12\n}\n").expect_err("a number is no field");
+        assert_eq!(errors[0].line, 2, "{errors:?}");
+        assert!(errors[0].message.contains("expected a field name"), "{}", errors[0].message);
+        assert!(errors[0].message.contains("found number 12"), "{}", errors[0].message);
+        // a field with nothing after its `=`
+        let errors = parse("t", "t.uw", "new troop guard like player {\n  name =\n}\n").expect_err("a field needs a value");
+        assert!(errors.iter().any(|e| e.message.contains("expected a value")), "{errors:?}");
+    }
 }
