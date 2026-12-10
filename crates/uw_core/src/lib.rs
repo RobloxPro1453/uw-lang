@@ -8,12 +8,14 @@
 //! the language's fixed constructs.
 
 pub mod ast;
+pub mod check;
 pub mod lex;
 pub mod lower;
 pub mod modules;
 pub mod native_lock;
 pub mod parse;
 pub mod slots;
+pub mod ty;
 pub mod view;
 
 pub use parse::parse;

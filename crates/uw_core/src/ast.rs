@@ -9,6 +9,11 @@ pub struct Span {
     pub line: u32,
 }
 
+/// Identity of one expression node, the key of the checker's type side table (`check::Types`,
+/// ROADMAP B0.4). Assigned by `check`'s walk in this stage; stable AST ids come with its later half.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct ExprId(pub u32);
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct File {
     /// `main` for main.uw, else the feature name (file stem).
