@@ -4,8 +4,9 @@
 //! values under a `new … like …` header).
 //!
 //! What this does NOT cover (known dialect gaps, G3/G4 territory — see the lane report):
-//! structured block lines (`$g_x = 1`, `require`, `attempt`, `for :i in …`) are old-syntax
-//! statements the core parser refuses; a dumped record's `<kind> <id>` header and its
+//! structured block lines (`require`, `attempt`, `for :i in …`) are old-syntax
+//! statements the core parser refuses (assignments print as `assign(…)`, W8-17, and do
+//! reparse in both — see the `decompile` unit tests); a dumped record's `<kind> <id>` header and its
 //! `ops { … }` blocks are the project dialect `records::parse` / `project::load` read;
 //! texts holding an unbalanced `{` parse in the old readers but not in core strings.
 

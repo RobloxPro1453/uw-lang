@@ -187,8 +187,22 @@ enum Ty {
     List(Box<Ty>),
 }
 
+/// Deepest `list:` nesting a field type may carry. `parse_ty` recurses once
+/// per `list:` wrapper (and `decode_ty`/`encode_ty` once per `Ty::List` on
+/// the way back), so a schema text like `list:list:list:…` × 10000 overflowed
+/// a 2 MiB stack instead of erroring (W8-10). 256 mirrors
+/// [`MAX_VALUE_DEPTH`]; real schemas nest two or three.
+const MAX_TY_DEPTH: usize = 256;
+
 /// Reads a field type string; `field` supplies the parts (`bits`) and flags settings.
 fn parse_ty(text: &str, field: &Field) -> Result<Ty, String> {
+    parse_ty_at(text, field, 0)
+}
+
+fn parse_ty_at(text: &str, field: &Field, depth: usize) -> Result<Ty, String> {
+    if depth > MAX_TY_DEPTH {
+        return Err(format!("type `{text}` is nested too deeply (over {MAX_TY_DEPTH} `list:` levels)"));
+    }
     if text == "raw" {
         return Ok(Ty::Raw);
     }
@@ -213,7 +227,7 @@ fn parse_ty(text: &str, field: &Field) -> Result<Ty, String> {
         return Ok(Ty::Flags(prefixes));
     }
     if let Some(inner) = text.strip_prefix("list:") {
-        return Ok(Ty::List(Box::new(parse_ty(inner, field)?)));
+        return Ok(Ty::List(Box::new(parse_ty_at(inner, field, depth + 1)?)));
     }
     Err(format!(
         "type `{text}` is not supported (allowed: `raw`, `ref:<table>`, `flags:<prefix>`, `bits`, `list:<type>`)"
@@ -2246,6 +2260,28 @@ source = "module_factions.py:7"
         let array: Json = serde_json::from_str(r#"[[4],[31,1,0]]"#).expect("json");
         let ops = crate::parse_ops(&array).expect("a block");
         assert_eq!(crate::parse_ops(&ops_to_json(&ops)), Some(ops));
+    }
+
+    /// W8-10: `list:` type wrappers and record values recurse per level;
+    /// 10000-deep inputs are one error now, not a stack overflow on a 2 MiB
+    /// stack. (The value cap already existed; this pins both.)
+    #[test]
+    fn deep_list_type_and_value_are_errors_not_stack_overflows() {
+        fn on_small_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+            std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn(f).expect("spawns").join().expect("must not panic")
+        }
+        let ty = format!("{}raw", "list:".repeat(10_000));
+        let toml = format!(
+            "table = \"factions\"\nkind = \"faction\"\nid_prefix = \"fac_\"\n[[fields]]\nname = \"x\"\nty = \"{ty}\"\nsource = \"x:1\"\n"
+        );
+        let err = on_small_stack(move || Schema::from_toml(&toml)).expect_err("deep list: type is refused");
+        assert!(err.contains("nested too deeply"), "{err}");
+
+        let deep = format!("{}1{}", "[".repeat(10_000), "]".repeat(10_000));
+        let text = format!("faction f {{\n signed {deep}\n}}");
+        let schema = schema();
+        let err = on_small_stack(move || parse(&schema, &text)).expect_err("deep value is refused");
+        assert!(err.contains("over 256 levels"), "{err}");
     }
 
     #[test]

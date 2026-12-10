@@ -53,8 +53,10 @@ const USAGE: &str = "usage:
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
       --debug: in game every menu prints its id, so you see what to override
-      --json: NDJSON events on stdout ({\"event\":\"start|checked|generated|building|built|installed|output|wrote|error|done\", ...});
-      diagnostics carry the `uw check --json` fields, the last line is {\"event\":\"done\",\"status\":\"ok|error\",\"summary\":{\"errors\":N,\"warnings\":M}}
+      --json: NDJSON events on stdout ({\"event\":\"start|checked|generated|experiment|building|built|compared|installed|output|wrote|relocked|warning|error|done\", ...});
+      `compared` is build-project-only (whole-table `checked` carries {modules}); `checked` is {files,changes} legacy vs {files,name} core;
+      diagnostics carry the `uw check --json` fields, the last line is {\"event\":\"done\",\"status\":\"ok|error\",\"summary\":{\"errors\":N,\"warnings\":M}};
+      start line absent on usage errors; error+done only
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
   uw why \"<error text>\"
@@ -71,7 +73,7 @@ const USAGE: &str = "usage:
       an LLM-facing markdown summary of the project (layout, vocabulary pointers, kit trap list)
   uw sim <scenario.json>
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
-      NDJSON out (start, message, state{globals,trigger_result,steps}, done); exit 1 on any sim error
+      NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)

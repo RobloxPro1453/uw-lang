@@ -94,6 +94,23 @@ impl TxtMod {
     /// returned exactly as supplied via [`TxtMod::set_ids`], so callers store them in operand
     /// (atlas) form — e.g. `scripts` ids carry the `script_` prefix that `scripts.txt` headers
     /// omit.
+    ///
+    /// When each form appears: registers (tag 1) and locals (tag 17) store no names, so they
+    /// always resolve (`reg<n>` / `:l<n>`). Every other known tag resolves iff `index` is in
+    /// range of the folder list that backs it — `variables` (tag 2 -> `$name`), `quick_strings`
+    /// (tag 22 -> `@text`), or `ids[table]` for the record tags in `decode::TAG_TABLES` — and
+    /// placeholders (`$g#<n>`, `@#<n>`, `<prefix>#<n>`) exactly when it is not: the backing list
+    /// is absent (file missing, an item shard unreadable, ids never scanned) or shorter than
+    /// `index + 1` (file truncated or corrupt). The lookup is positional, so ambiguity never
+    /// plays a part, and an out-of-range index keeps its number losslessly — the name exists
+    /// nowhere in the folder, so it cannot be recovered here.
+    ///
+    /// Invariant: the kit writes every index it encodes from these very lists — globals and
+    /// quick strings are appended to the saved lists as they are encoded, and record indices
+    /// are positions in the same module lists the table files are written from — and the CLI
+    /// scans every `TAG_TABLES` list into `ids` before parsing any operation block. A complete,
+    /// self-consistent compiled folder therefore resolves every operand to a real name, and a
+    /// placeholder always means missing or truncated folder data, never a resolver gap.
     pub fn resolve(&self, tag: u64, index: u64) -> String {
         match tag {
             1 => format!("reg{index}"),
@@ -173,8 +190,61 @@ fn read_quick_strings(path: &Path) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::read_quick_strings;
+    use super::{TxtMod, read_quick_strings};
     use std::path::PathBuf;
+
+    /// A folder whose three name lists are loaded: two variables, two quick strings
+    /// (the second with empty text), two troops, one script.
+    fn loaded() -> TxtMod {
+        let mut m = TxtMod::default();
+        m.variables = vec!["g_a".to_owned(), "g_b".to_owned()];
+        m.quick_strings = vec!["hello".to_owned(), String::new()];
+        m.set_ids("troops", vec!["trp_a".to_owned(), "trp_b".to_owned()]);
+        m.set_ids("scripts", vec!["script_one".to_owned()]);
+        m
+    }
+
+    #[test]
+    fn resolve_names_every_in_range_index_including_the_last() {
+        let m = loaded();
+        assert_eq!(m.resolve(2, 0), "$g_a");
+        assert_eq!(m.resolve(2, 1), "$g_b");
+        assert_eq!(m.resolve(22, 0), "@hello");
+        // An empty-text quick string still occupies its slot: `@` is the real name.
+        assert_eq!(m.resolve(22, 1), "@");
+        assert_eq!(m.resolve(5, 1), "trp_b");
+        assert_eq!(m.resolve(13, 0), "script_one");
+        // Registers and locals carry no stored names, so they never placeholder.
+        assert_eq!(m.resolve(1, 999), "reg999");
+        assert_eq!(m.resolve(17, 999), ":l999");
+    }
+
+    #[test]
+    fn resolve_placeholders_only_beyond_the_folder_lists() {
+        let m = loaded();
+        // Index == list length is already out of range; the index is preserved verbatim.
+        assert_eq!(m.resolve(2, 2), "$g#2");
+        assert_eq!(m.resolve(2, 999), "$g#999");
+        assert_eq!(m.resolve(22, 2), "@#2");
+        assert_eq!(m.resolve(5, 2), "trp#2");
+        assert_eq!(m.resolve(13, 1), "script#1");
+        // A table whose ids were never loaded cannot name any index.
+        assert_eq!(m.resolve(4, 0), "itm#0");
+        // Unknown tags keep the generic form (production callers guard known tags).
+        assert_eq!(m.resolve(26, 3), "tag26#3");
+    }
+
+    #[test]
+    fn resolve_on_an_empty_folder_names_only_registers_and_locals() {
+        // `TxtMod::load` tolerates absent variables/quick-strings/table files as empty
+        // lists, so every operand that needs one of those lists placeholders at index 0.
+        let m = TxtMod::default();
+        assert_eq!(m.resolve(2, 0), "$g#0");
+        assert_eq!(m.resolve(22, 0), "@#0");
+        assert_eq!(m.resolve(5, 0), "trp#0");
+        assert_eq!(m.resolve(1, 0), "reg0");
+        assert_eq!(m.resolve(17, 0), ":l0");
+    }
 
     fn write_temp(name: &str, content: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("uw_decomp_qs_{}_{name}", std::process::id()));

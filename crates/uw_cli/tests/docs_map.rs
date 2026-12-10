@@ -1,6 +1,7 @@
-//! Maintainer-side check of the local document map (`docs/HARITA.md`): every document under `docs/` must
-//! be listed there, and every path the map names must exist. The map is not part of the published
-//! repository, so the test skips itself when the map file is absent.
+//! Check of the document map (`docs/HARITA.md`): every document under `docs/` must be listed
+//! there, and every path the map names must exist. The map is tracked in the repository, as are
+//! the documents it lists (including `.evrim/otonom/KARARNAMELER.md`), so a clean checkout runs
+//! this check deterministically; it only skips itself if the map file is absent.
 
 use std::path::{Path, PathBuf};
 

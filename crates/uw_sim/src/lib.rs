@@ -109,6 +109,74 @@ impl stdfmt::Display for SimError {
 
 impl std::error::Error for SimError {}
 
+/// Host-provided initial state for a [`Vm`]: the troop/quest/agent truth the
+/// sim has no record tables for, seeded before any op runs.
+///
+/// Every entry is an already-resolved integer id (resolve one with
+/// [`Vm::resolve_name`] / [`Vm::bind_name`] first); seeding never resolves
+/// symbolic names itself. `Seed::default()` seeds nothing, so
+/// `Vm::with_seed(Seed::default())` reads exactly like [`Vm::new`] — an
+/// unseeded hero, quest, position, faction or relation reads neutrally
+/// (false / 0 / the zero position).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Seed {
+    /// Troops `troop_is_hero` reads as heroes.
+    pub hero_troops: BTreeSet<i64>,
+    /// Quests `check_quest_active` reads as active.
+    pub quest_active: BTreeSet<i64>,
+    /// Quests `check_quest_succeeded` reads as succeeded.
+    pub quest_succeeded: BTreeSet<i64>,
+    /// Position `agent_get_position` hands over per agent, in [`Pos`] micrometers.
+    pub agent_positions: BTreeMap<i64, Pos>,
+    /// Faction `store_troop_faction` / `store_faction_of_troop` reads per troop.
+    pub troop_factions: BTreeMap<i64, i64>,
+    /// Value `store_relation` reads per ordered faction pair.
+    pub relations: BTreeMap<(i64, i64), i64>,
+}
+
+impl Seed {
+    /// An empty seed: applying it changes nothing.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Marks `troop` as a hero.
+    pub fn hero_troop(mut self, troop: i64) -> Self {
+        self.hero_troops.insert(troop);
+        self
+    }
+
+    /// Marks `quest` active.
+    pub fn active_quest(mut self, quest: i64) -> Self {
+        self.quest_active.insert(quest);
+        self
+    }
+
+    /// Marks `quest` succeeded.
+    pub fn succeeded_quest(mut self, quest: i64) -> Self {
+        self.quest_succeeded.insert(quest);
+        self
+    }
+
+    /// Places `agent` at `pos` (exact micrometers, as [`Pos`] stores it).
+    pub fn agent_position(mut self, agent: i64, pos: Pos) -> Self {
+        self.agent_positions.insert(agent, pos);
+        self
+    }
+
+    /// Gives `troop` faction `faction`.
+    pub fn troop_faction(mut self, troop: i64, faction: i64) -> Self {
+        self.troop_factions.insert(troop, faction);
+        self
+    }
+
+    /// Records the relation of the ordered pair `(faction_1, faction_2)`, as `set_relation` writes it.
+    pub fn relation(mut self, faction_1: i64, faction_2: i64, value: i64) -> Self {
+        self.relations.insert((faction_1, faction_2), value);
+        self
+    }
+}
+
 /// Warband Module System virtual machine.
 #[derive(Debug, Clone)]
 pub struct Vm {
@@ -275,6 +343,27 @@ impl Vm {
             call_depth_limit: 64,
             steps: 0,
         }
+    }
+
+    /// A fresh [`Vm::new`] with `seed` applied; see [`Seed`]. Ids in the seed
+    /// must already be resolved — a caller seeding symbolic names resolves
+    /// them on its own `Vm` and uses [`Vm::apply_seed`] instead.
+    pub fn with_seed(seed: Seed) -> Self {
+        let mut vm = Self::new();
+        vm.apply_seed(seed);
+        vm
+    }
+
+    /// Seeds host truth into this `Vm`: set entries are unioned in, map
+    /// entries overwrite any existing value for their key. Applying
+    /// [`Seed::default`] changes nothing.
+    pub fn apply_seed(&mut self, seed: Seed) {
+        self.hero_troops.extend(seed.hero_troops);
+        self.quest_active.extend(seed.quest_active);
+        self.quest_succeeded.extend(seed.quest_succeeded);
+        self.agent_positions.extend(seed.agent_positions);
+        self.troop_factions.extend(seed.troop_factions);
+        self.relations.extend(seed.relations);
     }
 
     /// Registers a script by bare name (e.g. `"uw_a_f"`); calling `"script_uw_a_f"` resolves it too.

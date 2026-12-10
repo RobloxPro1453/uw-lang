@@ -16,7 +16,8 @@ use crate::model::{entry_hint, kind_of};
 const USAGE: &str = "usage:
   uw words [folder] [--json] [--atlas <atlas.json>]
       list every name a .uw file may use, one per line;
-      --json: {\"label\":\"praven\",\"kind\":\"name|word|field|keyword\",\"detail\":\"…\"}";
+      --json: {\"label\":\"praven\",\"kind\":\"name|word|field|keyword\",\"detail\":\"…\", \"table\":\"parties\"|null}
+      table: the raw atlas table of a game name (parties, ...); null for word/field/keyword";
 
 /// The language keywords (`uw_syntax` and the TextMate grammar) with a one-line Turkish hint.
 const KEYWORDS: &[(&str, &str)] = &[
@@ -54,10 +55,25 @@ const KEYWORDS: &[(&str, &str)] = &[
 const VERBS: [&str; 4] = ["get", "add", "remove", "set"];
 
 /// One completion word: what is written, what it is and a one-line hint.
+/// `table` is the raw atlas table of a game name (`parties`, ...); `None` for
+/// word/field/keyword entries (serialized as JSON `null`).
 struct Word {
     label: String,
     kind: &'static str,
     detail: String,
+    table: Option<String>,
+}
+
+/// The `--json` line for one word: `{"label","kind","detail","table"}` with
+/// `table` the raw atlas table name or `null`.
+fn word_json(word: &Word) -> String {
+    serde_json::json!({
+        "label": &word.label,
+        "kind": word.kind,
+        "detail": &word.detail,
+        "table": word.table.as_deref(),
+    })
+    .to_string()
 }
 
 /// `uw words --core`: every word of the core language as JSON lines, for editors: the vocabulary the compiler
@@ -169,14 +185,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     };
     for word in &words {
         if json {
-            println!(
-                "{}",
-                serde_json::json!({
-                    "label": &word.label,
-                    "kind": word.kind,
-                    "detail": &word.detail,
-                })
-            );
+            println!("{}", word_json(word));
         } else {
             println!("{:<28} {:<8} {}", word.label, word.kind, word.detail);
         }
@@ -201,21 +210,26 @@ fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
     let mut seen = BTreeSet::new();
 
     for name in game_names(&atlas, dir)? {
-        let detail = match atlas.entry_by_id(&name.reference) {
-            Some((table, entry)) => match entry_hint(table, entry) {
-                Some(hint) => format!("oyun adı: {hint} ({})", kind_of(table)),
-                None => format!("oyun adı: {}", kind_of(table)),
-            },
-            None => format!("oyun adı: {}", kind_of(&name.table)),
+        // The raw atlas table, from the same lookup the detail text uses:
+        // the resolved entry's table, else the game name's own table.
+        let (detail, table) = match atlas.entry_by_id(&name.reference) {
+            Some((resolved, entry)) => {
+                let detail = match entry_hint(resolved, entry) {
+                    Some(hint) => format!("oyun adı: {hint} ({})", kind_of(resolved)),
+                    None => format!("oyun adı: {}", kind_of(resolved)),
+                };
+                (detail, resolved.to_string())
+            }
+            None => (format!("oyun adı: {}", kind_of(&name.table)), name.table.clone()),
         };
-        push(&mut words, &mut seen, Word { label: name.name, kind: "name", detail });
+        push(&mut words, &mut seen, Word { label: name.name, kind: "name", detail, table: Some(table) });
     }
 
     for name in fn_names(dir)? {
         push(
             &mut words,
             &mut seen,
-            Word { label: name.clone(), kind: "word", detail: "kendi `fn` kelimeniz".into() },
+            Word { label: name.clone(), kind: "word", detail: "kendi `fn` kelimeniz".into(), table: None },
         );
         if let Some(field) = object_field(&name) {
             push(
@@ -225,13 +239,14 @@ fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
                     label: field.to_string(),
                     kind: "field",
                     detail: "nesne alanı (.get/.add/.remove/.set)".into(),
+                    table: None,
                 },
             );
         }
     }
 
     for (label, detail) in KEYWORDS {
-        push(&mut words, &mut seen, Word { label: (*label).into(), kind: "keyword", detail: (*detail).into() });
+        push(&mut words, &mut seen, Word { label: (*label).into(), kind: "keyword", detail: (*detail).into(), table: None });
     }
     Ok(words)
 }
@@ -292,7 +307,7 @@ fn object_field(name: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::object_field;
+    use super::{object_field, word_json, Word};
 
     #[test]
     fn an_object_field_is_the_fn_name_without_its_verb() {
@@ -301,5 +316,24 @@ mod tests {
         assert_eq!(object_field("player.gold"), None);
         assert_eq!(object_field("say"), None);
         assert_eq!(object_field("thing.get"), None);
+    }
+
+    #[test]
+    fn json_carries_the_raw_table_for_a_game_name_and_null_elsewhere() {
+        let named = Word {
+            label: "praven".into(),
+            kind: "name",
+            detail: "oyun adı: Praven (party)".into(),
+            table: Some("parties".into()),
+        };
+        let parsed: serde_json::Value = serde_json::from_str(&word_json(&named)).expect("json line");
+        assert_eq!(parsed["label"], "praven");
+        assert_eq!(parsed["kind"], "name");
+        assert_eq!(parsed["table"], "parties");
+
+        let word = Word { label: "shout".into(), kind: "word", detail: "kendi `fn` kelimeniz".into(), table: None };
+        let parsed: serde_json::Value = serde_json::from_str(&word_json(&word)).expect("json line");
+        assert_eq!(parsed["label"], "shout");
+        assert!(parsed["table"].is_null(), "{parsed}");
     }
 }

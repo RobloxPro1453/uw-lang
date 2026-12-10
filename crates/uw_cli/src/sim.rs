@@ -16,10 +16,20 @@
 //! `neg|` / `this_or_next|`.
 //!
 //! Output is NDJSON on stdout (the `build --json` discipline): `start`, one
-//! `message` per `display_message`, a closing `state` (globals, trigger
-//! result, step count), then `done`. A scenario that fails to parse or a
-//! `SimError` becomes one `error` line and `done` with `status:"error"`,
-//! exit code 1.
+//! `message` per `display_message`, a closing `state`, then `done`. The
+//! `state` line carries the original keys (`globals`, `trigger_result`,
+//! `steps`) unchanged, plus (additively, W7-15 K5) the Vm fields JSON
+//! scenarios otherwise could not see, mirroring `uw_sim::Vm` shapes:
+//! `log_messages` (`[{text, color}]`, the `display_log_message` channel),
+//! `visitors` (`{"<entry>": {troop, dna}}`), `camera` (the seven
+//! `mission_cam_*` fields, the animate target position as
+//! `{x_um, y_um, z_um, rot_z_deg}`), `current_presentation` and
+//! `presentation_duration`, `current_menu` (both `null` until set),
+//! `relations` (`[{faction_1, faction_2, value}]`, ordered pairs as
+//! recorded), `troop_factions` (`{"<troop>": faction}`) and `troop_items`
+//! (`{"<troop>": [[item, modifier], ...]}`). A scenario that fails to parse
+//! or a `SimError` becomes one `error` line and `done` with
+//! `status:"error"`, exit code 1.
 
 use std::process::ExitCode;
 
@@ -86,6 +96,65 @@ fn parse_op(v: &Value) -> Result<Op, String> {
 fn parse_ops(v: &Value, what: &str) -> Result<Vec<Op>, String> {
     let items = v.as_array().ok_or_else(|| format!("{what} is not an array"))?;
     items.iter().map(parse_op).collect()
+}
+
+/// The closing `state` line: the original keys unchanged plus the Vm
+/// fields `uw sim` used to hide (W7-15 K5), in the shapes documented at
+/// the top of this module. Integer-keyed maps become JSON objects with
+/// decimal string keys; tuple values become arrays/objects as documented.
+fn state_value(vm: &Vm) -> Value {
+    let mut visitors = serde_json::Map::new();
+    for (entry, (troop, dna)) in &vm.visitors {
+        visitors.insert(entry.to_string(), json!({"troop": troop, "dna": dna}));
+    }
+    let mut troop_factions = serde_json::Map::new();
+    for (troop, faction) in &vm.troop_factions {
+        troop_factions.insert(troop.to_string(), json!(faction));
+    }
+    let mut troop_items = serde_json::Map::new();
+    for (troop, items) in &vm.troop_items {
+        let pairs: Vec<Value> = items.iter().map(|(item, modifier)| json!([item, modifier])).collect();
+        troop_items.insert(troop.to_string(), Value::Array(pairs));
+    }
+    let cam = &vm.mission_cam_target_position;
+    json!({
+        "event": "state",
+        "globals": vm.globals,
+        "trigger_result": vm.trigger_result,
+        "steps": vm.steps,
+        "log_messages": vm
+            .log_messages
+            .iter()
+            .map(|(text, color)| json!({"text": text, "color": color}))
+            .collect::<Vec<Value>>(),
+        "visitors": visitors,
+        "camera": {
+            "mode": vm.mission_cam_mode,
+            "mode_duration": vm.mission_cam_mode_duration,
+            "mode_value": vm.mission_cam_mode_value,
+            "target_position": {
+                "x_um": cam.x_um,
+                "y_um": cam.y_um,
+                "z_um": cam.z_um,
+                "rot_z_deg": cam.rot_z_deg,
+            },
+            "target_register": vm.mission_cam_target_register,
+            "animate_duration": vm.mission_cam_animate_duration,
+            "animate_value": vm.mission_cam_animate_value,
+        },
+        "current_presentation": vm.current_presentation,
+        "presentation_duration": vm.presentation_duration,
+        "current_menu": vm.current_menu,
+        "relations": vm
+            .relations
+            .iter()
+            .map(|((faction_1, faction_2), value)| {
+                json!({"faction_1": faction_1, "faction_2": faction_2, "value": value})
+            })
+            .collect::<Vec<Value>>(),
+        "troop_factions": troop_factions,
+        "troop_items": troop_items,
+    })
 }
 
 /// Emits `message` events for every `display_message` queued since `seen`.
@@ -161,12 +230,7 @@ fn run_scenario(scenario: &Value) -> ExitCode {
         return fail_done(message);
     }
     drain_messages(&vm, &mut seen);
-    emit(&json!({
-        "event": "state",
-        "globals": vm.globals,
-        "trigger_result": vm.trigger_result,
-        "steps": vm.steps,
-    }));
+    emit(&state_value(&vm));
     emit(&json!({"event": "done", "status": "ok", "steps": vm.steps}));
     ExitCode::SUCCESS
 }
@@ -185,6 +249,76 @@ mod tests {
         assert_eq!(parse_arg(&json!("trp_player")).unwrap(), Arg::Name("trp_player".into()));
         assert!(parse_arg(&json!("reg999")).is_err());
         assert!(parse_arg(&json!(true)).is_err());
+    }
+
+    #[test]
+    fn state_value_keeps_old_keys_and_adds_vm_fields() {
+        let mut vm = Vm::new();
+        vm.set_global("$g_x", 18);
+        vm.trigger_result = 1;
+        vm.steps = 7;
+        vm.log_messages.push(("alliance formed".into(), 255));
+        vm.visitors.insert(11, (42, "dna-text".into()));
+        vm.mission_cam_mode = 1;
+        vm.mission_cam_mode_duration = 10;
+        vm.mission_cam_mode_value = 2;
+        vm.mission_cam_target_position = uw_sim::Pos { x_um: 100_000, y_um: 2_400_000, z_um: 350_000, rot_z_deg: 90 };
+        vm.mission_cam_target_register = 37;
+        vm.mission_cam_animate_duration = 3000;
+        vm.mission_cam_animate_value = 1;
+        vm.current_presentation = Some(9);
+        vm.presentation_duration = 250;
+        vm.current_menu = Some(3);
+        vm.set_relation(1, 2, 40);
+        vm.set_troop_faction(10, 1);
+        vm.troop_items.insert(10, vec![(20, 5), (21, 0)]);
+
+        let state = state_value(&vm);
+        // Pre-existing keys: same names, same shapes (additive-only change).
+        assert_eq!(state["event"], "state");
+        assert_eq!(state["globals"], json!({"$g_x": 18}));
+        assert_eq!(state["trigger_result"], 1);
+        assert_eq!(state["steps"], 7);
+        // New keys, mirroring the Vm fields.
+        assert_eq!(state["log_messages"], json!([{"text": "alliance formed", "color": 255}]));
+        assert_eq!(state["visitors"], json!({"11": {"troop": 42, "dna": "dna-text"}}));
+        assert_eq!(
+            state["camera"],
+            json!({
+                "mode": 1,
+                "mode_duration": 10,
+                "mode_value": 2,
+                "target_position": {"x_um": 100_000, "y_um": 2_400_000, "z_um": 350_000, "rot_z_deg": 90},
+                "target_register": 37,
+                "animate_duration": 3000,
+                "animate_value": 1,
+            })
+        );
+        assert_eq!(state["current_presentation"], 9);
+        assert_eq!(state["presentation_duration"], 250);
+        assert_eq!(state["current_menu"], 3);
+        assert_eq!(state["relations"], json!([{"faction_1": 1, "faction_2": 2, "value": 40}]));
+        assert_eq!(state["troop_factions"], json!({"10": 1}));
+        assert_eq!(state["troop_items"], json!({"10": [[20, 5], [21, 0]]}));
+    }
+
+    #[test]
+    fn state_value_reports_empty_vm_fields_instead_of_dropping_keys() {
+        let state = state_value(&Vm::new());
+        assert_eq!(state["globals"], json!({}));
+        assert_eq!(state["trigger_result"], 0);
+        assert_eq!(state["steps"], 0);
+        assert_eq!(state["log_messages"], json!([]));
+        assert_eq!(state["visitors"], json!({}));
+        assert_eq!(state["camera"]["mode"], 0);
+        assert_eq!(state["camera"]["target_register"], 0);
+        assert_eq!(state["camera"]["target_position"], json!({"x_um": 0, "y_um": 0, "z_um": 0, "rot_z_deg": 0}));
+        assert!(state["current_presentation"].is_null(), "unset presentation is null: {state}");
+        assert_eq!(state["presentation_duration"], 0);
+        assert!(state["current_menu"].is_null(), "unset menu is null: {state}");
+        assert_eq!(state["relations"], json!([]));
+        assert_eq!(state["troop_factions"], json!({}));
+        assert_eq!(state["troop_items"], json!({}));
     }
 
     #[test]

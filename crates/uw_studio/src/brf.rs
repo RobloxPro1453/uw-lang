@@ -13,6 +13,14 @@
 //! a corrupt count fails as a truncation error instead of silently
 //! desynchronising. Every count is validated against the remaining bytes
 //! before any allocation sized by it.
+//!
+//! [`parse_brf_materials_fast`] is the materials-only sibling scan: it walks
+//! the same section/count framing but bulk-skips every non-material body
+//! (mesh positions/vertices/triangles included) without decoding it, and
+//! returns only the materials map. Its validation gaps relative to
+//! [`parse_brf`] are documented on the function itself.
+
+use std::collections::BTreeMap;
 
 /// Hard size ceiling for a `.brf` handed to the parser (256 MB). Checked both
 /// by the Tauri commands (from file metadata, before reading) and here.
@@ -266,6 +274,32 @@ impl<'a> Cursor<'a> {
         }
         let raw = self.read_bytes(len, ctx)?;
         Ok(String::from_utf8_lossy(raw).into_owned())
+    }
+
+    /// rgltag framing without allocating or decoding the bytes: the length
+    /// word is validated against the remaining bytes exactly as in
+    /// [`Cursor::read_tag`], then the payload is skipped in bulk. Used by the
+    /// materials-only fast scan for names it does not need.
+    fn skip_tag(&mut self, ctx: &str) -> Result<(), String> {
+        let at = self.pos;
+        let len = self.read_u32(ctx)? as usize;
+        if len > self.remaining() {
+            return Err(format!(
+                "truncated BRF at offset {at}: rgltag length {len} for {ctx} exceeds {} remaining bytes",
+                self.remaining()
+            ));
+        }
+        self.skip(len, ctx)
+    }
+
+    /// Validate a `u32` count against the remaining bytes (as
+    /// [`Cursor::ensure_count`]) and bulk-skip `count × each` bytes without
+    /// decoding them. Returns the validated count for callers that also need
+    /// it (none today beyond the skip itself).
+    fn skip_counted(&mut self, count: u32, each: usize, ctx: &str) -> Result<usize, String> {
+        let count = self.ensure_count(count, each, ctx)?;
+        self.skip(count * each, ctx)?;
+        Ok(count)
     }
 
     /// Validate a `u32` count against the remaining bytes *before* allocating
@@ -666,6 +700,301 @@ pub fn parse_brf(bytes: &[u8]) -> Result<BrfFile, String> {
             .push("file ends without an `end` section".to_string());
     }
     Ok(file)
+}
+
+// ---------------------------------------------------------------------------
+// Materials-only fast scan (sibling resolution, lane W8-13)
+// ---------------------------------------------------------------------------
+//
+// BRF sections carry **no byte length** (see the module doc), so there is no
+// length field to jump by: "skipping a section" means walking its count
+// framing exactly like the full parser, but replacing every fixed-size
+// record array with one bulk [`Cursor::skip`] of `count × record_size` and
+// every name payload with [`Cursor::skip_tag`] (length validated, bytes
+// neither decoded nor allocated). Only the nested counts that determine the
+// *sizes* of variable-length bodies are still read one by one — mesh bone
+// groups and extra frames, body composites/manifolds, shader alt/option
+// lists, skeleton bones/frames — because without them the next section tag
+// cannot be located. Vertex/triangle/position records, the bulk of a mesh
+// file, are never decoded, indexed, or allocated.
+
+fn skip_textures(cur: &mut Cursor<'_>) -> Result<(), String> {
+    let count = cur.read_u32("texture count")?;
+    let count = cur.ensure_count(count, 8, "texture entries")?;
+    for _ in 0..count {
+        cur.skip_tag("texture name")?;
+        cur.skip(4, "texture flags")?;
+    }
+    Ok(())
+}
+
+fn skip_shaders(cur: &mut Cursor<'_>) -> Result<(), String> {
+    let count = cur.read_u32("shader count")?;
+    // Same minimum-size guards as `parse_shaders`, so a corrupt count fails
+    // with the same truncated error instead of landing mid-section.
+    let count = cur.ensure_count(count, 24, "shader entries")?;
+    for _ in 0..count {
+        cur.skip_tag("shader name")?;
+        cur.skip(4, "shader flags")?;
+        cur.skip(4, "shader unk_zero")?;
+        cur.skip_tag("shader technique")?;
+        let alt_count = cur.read_u32("shader alt-texture count")?;
+        let alt_count = cur.ensure_count(alt_count, 4, "shader alt names")?;
+        for _ in 0..alt_count {
+            cur.skip_tag("shader alt name")?;
+        }
+        let entry_count = cur.read_u32("shader option count")?;
+        cur.skip_counted(entry_count, 16, "shader options")?;
+    }
+    Ok(())
+}
+
+fn skip_meshes(cur: &mut Cursor<'_>) -> Result<(), String> {
+    let count = cur.read_u32("mesh count")?;
+    let count = cur.ensure_count(count, 36, "mesh entries")?;
+    for _ in 0..count {
+        cur.skip_tag("mesh name")?;
+        let flags = cur.read_u32("mesh flags")?;
+        cur.skip_tag("mesh material name")?;
+
+        // Positions: count × 3×f32, bulk-skipped (never decoded/allocated).
+        let pos_count = cur.read_u32("mesh position count")?;
+        cur.skip_counted(pos_count, 12, "mesh positions")?;
+
+        // Skinning bone-influence groups: variable inner counts must be read
+        // to size each group, but the entry records themselves are bulk.
+        let bone_groups = cur.read_u32("mesh bone-group count")?;
+        let bone_groups = cur.ensure_count(bone_groups, 8, "mesh bone groups")?;
+        for _ in 0..bone_groups {
+            cur.skip(4, "mesh bone-group bone id")?;
+            let inner = cur.read_u32("mesh bone-group entry count")?;
+            cur.skip_counted(inner, 8, "mesh bone-group entries")?;
+        }
+
+        // Extra vertex frames (morph targets): per frame two counted vec3
+        // arrays, each bulk-skipped.
+        let extra_frames = cur.read_u32("mesh extra-frame count")?;
+        let extra_frames = cur.ensure_count(extra_frames, 12, "mesh extra frames")?;
+        for _ in 0..extra_frames {
+            cur.skip(4, "mesh extra-frame time")?;
+            let n = cur.read_u32("mesh extra-frame position count")?;
+            cur.skip_counted(n, 12, "mesh extra-frame positions")?;
+            let n = cur.read_u32("mesh extra-frame normal count")?;
+            cur.skip_counted(n, 12, "mesh extra-frame normals")?;
+        }
+
+        // Vertex records: the record size is fully determined by the mesh
+        // flags (same layout arithmetic as `parse_meshes`), so the whole
+        // array is one bulk skip — pos_idx/color/normal/tangent/UV bytes
+        // are never decoded and index ranges are not validated.
+        let warband_format = flags & MESH_FLAG_WARBAND_FORMAT != 0;
+        let has_tangent = warband_format && flags & MESH_FLAG_HAS_TANGENT != 0;
+        let vertex_size: usize = 4 /* pos_idx */ + 4 /* color */ + 12 /* normal */
+            + if warband_format {
+                (if has_tangent { 13 } else { 0 }) + 8 /* uv */
+            } else {
+                16 /* uv + uv2 */
+            };
+        let vtx_count = cur.read_u32("mesh vertex count")?;
+        cur.skip_counted(vtx_count, vertex_size, "mesh vertices")?;
+
+        // Triangles: 3×i32 each, bulk-skipped. The count is an i32 in the
+        // file and its sign decides the skip size, so a negative count is a
+        // structural error here too (same wording minus the mesh name,
+        // which the fast scan skipped without decoding).
+        let tri_count_at = cur.offset();
+        let tri_count = cur.read_i32("mesh triangle count")?;
+        if tri_count < 0 {
+            return Err(format!(
+                "invalid BRF at offset {tri_count_at}: mesh has negative triangle count {tri_count}"
+            ));
+        }
+        cur.skip_counted(tri_count as u32, 12, "mesh triangles")?;
+    }
+    Ok(())
+}
+
+fn skip_body_type(cur: &mut Cursor<'_>, depth: usize) -> Result<(), String> {
+    if depth > MAX_BODY_DEPTH {
+        return Err(format!(
+            "invalid BRF at offset {}: body composite nesting deeper than {MAX_BODY_DEPTH}",
+            cur.offset()
+        ));
+    }
+    let at = cur.offset();
+    // The type word decides the body size, so it is decoded (small, one per
+    // body); everything after it is bulk-skipped by the same sizes as
+    // `parse_body_type`.
+    let kind = cur.read_tag("body type")?;
+    if kind.eq_ignore_ascii_case("composite") {
+        let count = cur.read_u32("body composite count")?;
+        let count = cur.ensure_count(count, 8, "body composite entries")?;
+        for _ in 0..count {
+            skip_body_type(cur, depth + 1)?;
+        }
+    } else if kind.eq_ignore_ascii_case("sphere") {
+        // radius + centre (3×f32) + flags — same two chunks as the full parser.
+        cur.skip(4 * 4, "body sphere floats")?;
+        cur.skip(4, "body sphere flags")?;
+    } else if kind.eq_ignore_ascii_case("capsule") {
+        // radius + two centres (2×3×f32) + flags.
+        cur.skip(7 * 4, "body capsule floats")?;
+        cur.skip(4, "body capsule flags")?;
+    } else if kind.eq_ignore_ascii_case("face") {
+        let n = cur.read_u32("body face vertex count")?;
+        cur.skip_counted(n, 12, "body face vertices")?;
+        cur.skip(4, "body face flags")?;
+    } else if kind.eq_ignore_ascii_case("manifold") {
+        let n = cur.read_u32("body manifold vertex count")?;
+        cur.skip_counted(n, 12, "body manifold vertices")?;
+        let polys = cur.read_u32("body manifold polygon count")?;
+        let polys = cur.ensure_count(polys, 12, "body manifold polygons")?;
+        for _ in 0..polys {
+            cur.skip(4, "body manifold polygon marker")?;
+            cur.skip(4, "body manifold polygon flags")?;
+            let idx_count = cur.read_u32("body manifold polygon index count")?;
+            cur.skip_counted(idx_count, 4, "body manifold polygon indices")?;
+        }
+    } else {
+        return Err(format!("unknown BRF body type `{kind}` at offset {at}"));
+    }
+    Ok(())
+}
+
+fn skip_bodies(cur: &mut Cursor<'_>) -> Result<(), String> {
+    let count = cur.read_u32("body count")?;
+    let count = cur.ensure_count(count, 8, "body entries")?;
+    for _ in 0..count {
+        cur.skip_tag("body name")?;
+        skip_body_type(cur, 0)?;
+    }
+    Ok(())
+}
+
+fn skip_skeletons(cur: &mut Cursor<'_>) -> Result<(), String> {
+    let count = cur.read_u32("skeleton count")?;
+    let count = cur.ensure_count(count, 8, "skeleton entries")?;
+    for _ in 0..count {
+        cur.skip_tag("skeleton name")?;
+        let bone_count = cur.read_u32("skeleton bone count")?;
+        let bone_count = cur.ensure_count(bone_count, 60, "skeleton bones")?;
+        for _ in 0..bone_count {
+            cur.skip(4, "skeleton bone parent")?;
+            cur.skip_tag("skeleton bone name")?;
+            cur.skip(4, "skeleton bone flag")?;
+            cur.skip(9 * 4, "skeleton bone matrix")?;
+            cur.skip(3 * 4, "skeleton bone position")?;
+        }
+    }
+    Ok(())
+}
+
+fn skip_skeleton_anims(cur: &mut Cursor<'_>) -> Result<(), String> {
+    let count = cur.read_u32("skeleton_anim count")?;
+    let count = cur.ensure_count(count, 12, "skeleton_anim entries")?;
+    for _ in 0..count {
+        cur.skip_tag("skeleton_anim name")?;
+        let bone_count = cur.read_u32("skeleton_anim bone count")?;
+        let bone_count = cur.ensure_count(bone_count, 4, "skeleton_anim bones")?;
+        for _ in 0..bone_count {
+            let frames = cur.read_u32("skeleton_anim bone frame count")?;
+            cur.skip_counted(frames, 20, "skeleton_anim bone frames")?;
+        }
+        let frames = cur.read_u32("skeleton_anim root frame count")?;
+        cur.skip_counted(frames, 16, "skeleton_anim root frames")?;
+    }
+    Ok(())
+}
+
+/// Materials-only fast scan: extract every `material` section of a `.brf`
+/// file as a name → [`BrfMaterial`] map, without decoding meshes.
+///
+/// The result is identical to building the map from [`parse_brf`] the way
+/// sibling resolution does (first entry wins on duplicate names, across
+/// sections too — matching [`BrfFile::material`]): every `material` section
+/// in the file contributes, in file order, until `end` or EOF. Non-material
+/// sections are walked by their count framing and bulk-skipped (see the
+/// section comment above); no vertex, triangle, position, UV, tangent,
+/// bone-group-entry, or animation record is decoded or allocated.
+///
+/// Validation — what this scan does and does not check:
+///
+/// - *Same as the full parser:* the 256 MB ceiling and empty-input errors;
+///   section-tag framing (rgltag lengths vs. remaining bytes, unknown tags
+///   are errors with their offset); the `material` sections themselves,
+///   parsed by the very same `parse_materials`, so a truncated/oversized
+///   material count, name, or float fails with the same offset-bearing
+///   error as [`parse_brf`]; structural counts of skipped sections against
+///   the remaining bytes (including nested bone-group/extra-frame/body/
+///   shader/skeleton counts); negative triangle counts; unknown body types
+///   and the body nesting depth cap.
+/// - *Not validated:* the contents of skipped bodies — vertex `pos_idx`
+///   and triangle index ranges are never checked, so a file the full
+///   parser rejects *solely* for an out-of-range mesh index still yields
+///   its materials here. Duplicate `rfver` sections and non-Warband
+///   `rfver` values produce no warnings (the value word is read and
+///   discarded), mesh standard-flag warnings are not produced, a missing
+///   `end` section is silently accepted (as the full parser accepts it
+///   with a warning), bytes after `end` are ignored (also as the full
+///   parser), and skip-section names/floats are never inspected beyond
+///   tag framing. A structurally-skippable but semantically invalid mesh
+///   therefore does **not** make this scan fail: success means "these
+///   materials were extracted", not "the file is valid".
+/// - Counts inside skipped sections are trusted to land on the next
+///   section boundary (the format has no section lengths to cross-check);
+///   a count that lies within the remaining bytes but is wrong will
+///   typically surface as a truncated/unknown-tag error at the mis-landed
+///   offset, not as a precise diagnosis.
+pub fn parse_brf_materials_fast(bytes: &[u8]) -> Result<BTreeMap<String, BrfMaterial>, String> {
+    if bytes.len() as u64 > MAX_BRF_BYTES {
+        return Err(format!(
+            "BRF file is {} bytes, over the {}-byte (256 MB) limit",
+            bytes.len(),
+            MAX_BRF_BYTES
+        ));
+    }
+    if bytes.is_empty() {
+        return Err("empty BRF file".to_string());
+    }
+    let mut cur = Cursor::new(bytes);
+    let mut materials: BTreeMap<String, BrfMaterial> = BTreeMap::new();
+    while cur.remaining() > 0 {
+        let at = cur.offset();
+        let tag = cur.read_tag("section tag")?;
+        let tag = tag.trim_end();
+        if tag.eq_ignore_ascii_case("rfver") {
+            cur.read_u32("rfver value")?;
+        } else if tag.eq_ignore_ascii_case("texture") {
+            skip_textures(&mut cur)?;
+        } else if tag.eq_ignore_ascii_case("shader") {
+            skip_shaders(&mut cur)?;
+        } else if tag.eq_ignore_ascii_case("material") {
+            // Same parser as the full pass: identical errors for a malformed
+            // material section. First entry wins on duplicate names,
+            // matching `BrfFile::material` and the sibling cache builder.
+            let mut section_materials = Vec::new();
+            parse_materials(&mut cur, &mut section_materials)?;
+            for mat in section_materials {
+                materials.entry(mat.name.clone()).or_insert(mat);
+            }
+        } else if tag.eq_ignore_ascii_case("mesh") {
+            skip_meshes(&mut cur)?;
+        } else if tag.eq_ignore_ascii_case("body") {
+            skip_bodies(&mut cur)?;
+        } else if tag.eq_ignore_ascii_case("skeleton") {
+            skip_skeletons(&mut cur)?;
+        } else if tag.eq_ignore_ascii_case("skeleton_anim") {
+            skip_skeleton_anims(&mut cur)?;
+        } else if tag.eq_ignore_ascii_case("end") {
+            break;
+        } else {
+            return Err(format!(
+                "unknown BRF section tag `{tag}` at offset {at} (sections have no length, \
+                 so an unknown section cannot be skipped)"
+            ));
+        }
+    }
+    Ok(materials)
 }
 
 #[cfg(test)]
@@ -1575,5 +1904,456 @@ mod tests {
         w.tag("end");
         let err = parse_brf(&w.done()).unwrap_err();
         assert!(err.contains("deeper than 32"), "{err}");
+    }
+
+    // -- materials-only fast scan (lane W8-13) ------------------------------
+    //
+    // Written byte-by-byte with the same `W` writer as the fixtures above;
+    // no TaleWorlds file is copied. The equivalence oracle is the full
+    // parser: build the name map from `parse_brf` exactly the way sibling
+    // resolution does (first entry wins) and require the fast scan to
+    // produce the identical map.
+
+    fn write_material_entry(
+        w: &mut W,
+        name: &str,
+        flags: u32,
+        shader: &str,
+        diffuse_a: &str,
+        coeff: f32,
+        color: [f32; 3],
+    ) {
+        w.tag(name);
+        w.u32(flags);
+        w.tag(shader);
+        w.tag(diffuse_a);
+        w.tag(""); // diffuse_b
+        w.tag("bump_tex");
+        w.tag(""); // environ
+        w.tag(""); // specular
+        w.f32(coeff);
+        for c in color {
+            w.f32(c);
+        }
+    }
+
+    fn full_materials_map(file: &BrfFile) -> std::collections::BTreeMap<String, BrfMaterial> {
+        let mut map = std::collections::BTreeMap::new();
+        for mat in &file.materials {
+            map.entry(mat.name.clone()).or_insert_with(|| mat.clone());
+        }
+        map
+    }
+
+    fn assert_fast_matches_full(bytes: &[u8]) -> std::collections::BTreeMap<String, BrfMaterial> {
+        let full = parse_brf(bytes).expect("fixture must parse");
+        let fast = parse_brf_materials_fast(bytes).expect("fast scan must parse");
+        assert_eq!(
+            fast,
+            full_materials_map(&full),
+            "fast materials map must equal the full-parse map"
+        );
+        fast
+    }
+
+    /// Mesh section, material section (2), mesh section, texture section,
+    /// second material section (1 new + 1 duplicate of the first), then
+    /// body + skeleton_anim after the last material. The first mesh is a
+    /// tangent-space Warband mesh with a bone group and an extra frame, so
+    /// landing on the first material section proves the variable-size
+    /// skip arithmetic (bone groups, extra frames, 41-byte vertices); the
+    /// second mesh is a 1.011-layout mesh (36-byte vertices) between the
+    /// two material sections.
+    fn multi_material_mesh_layout_fixture() -> Vec<u8> {
+        let mut w = W::new();
+        w.tag("rfver ");
+        w.u32(1);
+        // mesh 1: tangent Warband, bone group + extra frame
+        w.tag("mesh");
+        w.u32(1);
+        w.tag("mesh_tangent");
+        w.u32(STANDARD_MESH_FLAG | MESH_FLAG_WARBAND_FORMAT | MESH_FLAG_HAS_TANGENT);
+        w.tag("mat_a");
+        w.u32(3);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.vec3([2.0, 0.0, 0.0]);
+        w.vec3([0.0, 3.0, 0.0]);
+        w.u32(1); // bone groups
+        w.u32(7); // bone id
+        w.u32(2); // inner entries
+        w.u32(0);
+        w.f32(0.5);
+        w.u32(1);
+        w.f32(0.5);
+        w.u32(1); // extra frames
+        w.u32(0); // time
+        w.u32(2); // frame positions
+        w.vec3([0.0, 0.0, 0.0]);
+        w.vec3([1.0, 0.0, 0.0]);
+        w.u32(1); // frame normals
+        w.vec3([0.0, 0.0, 1.0]);
+        w.u32(3); // vertices (tangent records)
+        for i in 0..3 {
+            w.i32(i as i32);
+            w.u32(0xFFFF_FFFF);
+            w.vec3([0.0, 0.0, 1.0]);
+            w.vec3([1.0, 0.0, 0.0]);
+            w.0.push(1); // tangent handedness byte
+            w.f32(i as f32);
+            w.f32(0.0);
+        }
+        w.i32(1);
+        w.i32(0);
+        w.i32(1);
+        w.i32(2);
+        // material section 1
+        w.tag("material");
+        w.u32(2);
+        write_material_entry(
+            &mut w,
+            "mat_a",
+            11,
+            "shader_a",
+            "tex_a",
+            1.5,
+            [0.1, 0.2, 0.3],
+        );
+        write_material_entry(
+            &mut w,
+            "mat_b",
+            22,
+            "shader_b",
+            "tex_b",
+            2.5,
+            [0.4, 0.5, 0.6],
+        );
+        // mesh 2: 1.011 layout between the material sections
+        w.tag("mesh");
+        w.u32(1);
+        w.tag("mesh_legacy");
+        w.u32(STANDARD_MESH_FLAG);
+        w.tag("mat_b");
+        w.u32(1);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.u32(0); // bone groups
+        w.u32(0); // extra frames
+        w.u32(1); // vertices (legacy records: uv + uv2)
+        w.i32(0);
+        w.u32(0xFFFF_FFFF);
+        w.vec3([0.0, 0.0, 1.0]);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.f32(9.0);
+        w.f32(8.0);
+        w.i32(0); // triangles
+        // texture section before the second material section
+        w.tag("texture");
+        w.u32(1);
+        w.tag("tex_c");
+        w.u32(3);
+        // material section 2: new mat_c + duplicate mat_a (first must win)
+        w.tag("material");
+        w.u32(2);
+        write_material_entry(
+            &mut w,
+            "mat_c",
+            33,
+            "shader_c",
+            "tex_c",
+            3.5,
+            [0.7, 0.8, 0.9],
+        );
+        write_material_entry(
+            &mut w,
+            "mat_a",
+            99,
+            "shader_dup",
+            "tex_dup",
+            9.9,
+            [9.0, 9.0, 9.0],
+        );
+        // trailing body + skeleton_anim after the last material
+        w.tag("body");
+        w.u32(1);
+        w.tag("bo_x");
+        w.tag("sphere");
+        for _ in 0..4 {
+            w.f32(0.0);
+        }
+        w.u32(0);
+        w.tag("skeleton_anim");
+        w.u32(1);
+        w.tag("anim_x");
+        w.u32(1); // bone count
+        w.u32(1); // frames
+        w.u32(0);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.f32(0.0);
+        w.f32(1.0);
+        w.u32(0); // root frames
+        w.tag("end");
+        w.done()
+    }
+
+    #[test]
+    fn fast_matches_full_on_existing_fixture_layouts() {
+        for bytes in [
+            fixture(true, false, STANDARD_MESH_FLAG),
+            fixture(true, true, STANDARD_MESH_FLAG),
+            fixture(false, false, STANDARD_MESH_FLAG),
+            fixture(true, false, 1234), // nonstandard flag: warning only
+        ] {
+            let fast = assert_fast_matches_full(&bytes);
+            assert_eq!(fast.len(), 1);
+            let mat = fast.get("uw_test_mat").expect("material present");
+            assert_eq!(mat.specular_coeff, 12.5);
+            assert_eq!(mat.diffuse_a, "uw_test_diffuse");
+        }
+    }
+
+    #[test]
+    fn fast_collects_multi_material_and_second_material_section() {
+        let bytes = multi_material_mesh_layout_fixture();
+        let full = parse_brf(&bytes).expect("multi fixture must parse");
+        let names: Vec<&str> = full.materials.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["mat_a", "mat_b", "mat_c", "mat_a"]);
+
+        let fast = assert_fast_matches_full(&bytes);
+        assert_eq!(fast.len(), 3, "duplicate mat_a collapses first-wins");
+        let keys: Vec<&str> = fast.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["mat_a", "mat_b", "mat_c"]);
+        // first mat_a wins over the second section's duplicate
+        let mat_a = &fast["mat_a"];
+        assert_eq!(mat_a.flags, 11);
+        assert_eq!(mat_a.shader_name, "shader_a");
+        assert_eq!(mat_a.diffuse_a, "tex_a");
+        assert_eq!(mat_a.specular_coeff, 1.5);
+        assert_eq!(mat_a.specular_color, [0.1, 0.2, 0.3]);
+        assert_eq!(fast["mat_b"].flags, 22);
+        assert_eq!(fast["mat_c"].diffuse_a, "tex_c");
+        assert_eq!(fast["mat_c"].specular_color, [0.7, 0.8, 0.9]);
+    }
+
+    #[test]
+    fn fast_empty_map_for_material_less_files() {
+        // bare end
+        let mut w = W::new();
+        w.tag("end");
+        assert!(assert_fast_matches_full(&w.done()).is_empty());
+        // every section present but empty
+        let mut w = W::new();
+        for section in [
+            "texture",
+            "shader",
+            "material",
+            "mesh",
+            "body",
+            "skeleton",
+            "skeleton_anim",
+        ] {
+            w.tag(section);
+            w.u32(0);
+        }
+        w.tag("end");
+        assert!(assert_fast_matches_full(&w.done()).is_empty());
+        // mesh-only file (existing one-vertex builder)
+        assert!(assert_fast_matches_full(&one_vertex_mesh_bytes(0, 1, 0)).is_empty());
+        // an empty material section followed by a populated one
+        let mut w = W::new();
+        w.tag("material");
+        w.u32(0);
+        w.tag("material");
+        w.u32(1);
+        write_material_entry(&mut w, "late_mat", 5, "s", "d", 1.0, [0.0, 0.0, 0.0]);
+        w.tag("end");
+        let fast = assert_fast_matches_full(&w.done());
+        assert!(fast.contains_key("late_mat"));
+    }
+
+    #[test]
+    fn fast_material_section_errors_are_identical_to_full_parse() {
+        let mut cases: Vec<Vec<u8>> = Vec::new();
+        cases.push(Vec::new()); // empty input
+        // material count claims more than the file has
+        for count in [u32::MAX, 10_000] {
+            let mut w = W::new();
+            w.tag("rfver");
+            w.u32(1);
+            w.tag("material");
+            w.u32(count);
+            cases.push(w.done());
+        }
+        // huge rgltag length as the first material name
+        {
+            let mut w = W::new();
+            w.tag("material");
+            w.u32(1);
+            w.u32(u32::MAX);
+            for _ in 0..12 {
+                w.u32(0);
+            }
+            cases.push(w.done());
+        }
+        // truncated inside the specular color floats of a material
+        {
+            let mut w = W::new();
+            w.tag("material");
+            w.u32(1);
+            w.tag("cut_mat");
+            w.u32(0);
+            w.tag("s");
+            w.tag("d");
+            w.tag("");
+            w.tag("");
+            w.tag("");
+            w.tag("");
+            w.f32(1.0); // coeff only; the three color floats are missing
+            cases.push(w.done());
+        }
+        // dangling section header after rfver, before any material
+        {
+            let mut w = W::new();
+            w.tag("rfver");
+            w.u32(1);
+            w.0.extend_from_slice(&[0x07, 0x00, 0x00]);
+            cases.push(w.done());
+        }
+        // valid mesh section, then a material count that lies: proves the
+        // skip lands exactly where the full parser is when it errors.
+        {
+            let mut w = W::new();
+            write_mesh_head(&mut w, "idx_mesh", "mat");
+            w.u32(1);
+            w.vec3([0.0, 0.0, 0.0]);
+            w.u32(0);
+            w.u32(0);
+            w.u32(1);
+            write_vertex_record(&mut w, 0);
+            w.i32(0);
+            w.tag("material");
+            w.u32(u32::MAX);
+            cases.push(w.done());
+        }
+        for bytes in &cases {
+            let full_err = parse_brf(bytes).unwrap_err();
+            let fast_err = parse_brf_materials_fast(bytes).unwrap_err();
+            assert_eq!(fast_err, full_err, "bytes: {bytes:02X?}");
+        }
+    }
+
+    #[test]
+    fn fast_structural_errors_stay_loud_outside_materials() {
+        // unknown section tag before any material: identical error
+        let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
+        let at = w.0.len();
+        w.tag("bogus!");
+        w.u32(0);
+        let bytes = w.done();
+        assert_eq!(
+            parse_brf_materials_fast(&bytes).unwrap_err(),
+            parse_brf(&bytes).unwrap_err()
+        );
+        assert!(at > 0);
+        // unknown body type: identical error (type word is still decoded)
+        let mut w = W::new();
+        w.tag("body");
+        w.u32(1);
+        w.tag("bo");
+        w.tag("bogus_type");
+        let bytes = w.done();
+        let fast_err = parse_brf_materials_fast(&bytes).unwrap_err();
+        assert_eq!(fast_err, parse_brf(&bytes).unwrap_err());
+        assert!(fast_err.contains("bogus_type"), "{fast_err}");
+        // negative triangle count is structural (it sizes the skip)
+        let bytes = one_vertex_mesh_bytes(0, -1, 0);
+        let full_err = parse_brf(&bytes).unwrap_err();
+        assert!(full_err.contains("negative triangle count"), "{full_err}");
+        let fast_err = parse_brf_materials_fast(&bytes).unwrap_err();
+        assert!(
+            fast_err.contains("negative triangle count -1"),
+            "{fast_err}"
+        );
+        // composite nesting past the depth cap: identical error
+        let mut w = W::new();
+        w.tag("body");
+        w.u32(1);
+        w.tag("bo_deep");
+        for _ in 0..40 {
+            w.tag("composite");
+            w.u32(1);
+        }
+        w.tag("sphere");
+        for _ in 0..4 {
+            w.f32(0.0);
+        }
+        w.u32(0);
+        w.tag("end");
+        let bytes = w.done();
+        assert_eq!(
+            parse_brf_materials_fast(&bytes).unwrap_err(),
+            parse_brf(&bytes).unwrap_err()
+        );
+    }
+
+    #[test]
+    fn fast_does_not_validate_mesh_indices_documented_gap() {
+        // The documented gap: vertex/triangle index ranges are semantic
+        // checks on skipped bodies. Both files below are rejected by the
+        // full parser for exactly that reason, and the fast scan must
+        // still deliver the material section that follows the mesh.
+        for tri_idx in [None, Some(5)] {
+            let mut w = W::new();
+            w.tag("rfver");
+            w.u32(1);
+            write_mesh_head(&mut w, "gap_mesh", "mat_after");
+            w.u32(1);
+            w.vec3([0.0, 0.0, 0.0]);
+            w.u32(0);
+            w.u32(0);
+            w.u32(1);
+            // None => pos_idx 7 out of range; Some => valid vertex, tri 5
+            let pos_idx = if tri_idx.is_none() { 7 } else { 0 };
+            write_vertex_record(&mut w, pos_idx);
+            match tri_idx {
+                None => w.i32(0),
+                Some(idx) => {
+                    w.i32(1);
+                    w.i32(idx);
+                    w.i32(0);
+                    w.i32(0);
+                }
+            }
+            w.tag("material");
+            w.u32(1);
+            write_material_entry(&mut w, "mat_after", 7, "s", "d", 1.0, [0.0, 0.0, 0.0]);
+            w.tag("end");
+            let bytes = w.done();
+            let full_err = parse_brf(&bytes).unwrap_err();
+            assert!(
+                full_err.contains("pos_idx") || full_err.contains("triangle index"),
+                "{full_err}"
+            );
+            let fast = parse_brf_materials_fast(&bytes)
+                .expect("documented gap: fast scan skips index validation");
+            assert!(fast.contains_key("mat_after"), "{fast:?}");
+        }
+    }
+
+    #[test]
+    fn fast_matches_full_with_padded_and_uppercase_tags() {
+        let mut w = W::new();
+        w.tag("RFVER ");
+        w.u32(1);
+        w.tag("Material ");
+        w.u32(1);
+        write_material_entry(&mut w, "pad_mat", 3, "s", "d", 2.0, [1.0, 1.0, 1.0]);
+        w.tag("mesh ");
+        w.u32(0);
+        w.tag("end ");
+        let fast = assert_fast_matches_full(&w.done());
+        assert!(fast.contains_key("pad_mat"));
     }
 }

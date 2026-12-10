@@ -299,7 +299,9 @@ pub(crate) fn core_project_diagnostics(dir: &Path) -> Result<Vec<CoreDiag>, Stri
 /// assumed-number note (`W3`, U15) is not shown per finding — the golden harness suppresses it the
 /// same way (`crates/uw_core/tests/golden.rs`: hundreds in ordinary cases would bury the real
 /// findings; alex/company measure 424/1684). Every other warning (today `W2`) is shown. Ratifying
-/// or dropping `W3` is a checker decision, not this hook's (K-item in the lane report).
+/// or dropping `W3` is a checker decision, not this hook's (K-item in the lane report). The
+/// suppression is still confessed to the user once, never per finding: see [`w3_suppressed_line`]
+/// and the `run_core_checker` docs.
 fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
     let mut errors = 0;
     let mut warnings = 0;
@@ -316,6 +318,18 @@ fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
     (errors, warnings, suppressed)
 }
 
+/// The one human-mode line confessing the suppressed `W3` count (`424 assumed-number notes
+/// suppressed (declare types to silence)`), or `None` when there is nothing to confess. Printed
+/// exactly once to stderr by `run_core_checker`; never per finding, and never in `--json` mode
+/// (where the count rides the closing `done` summary instead — see that fn's docs).
+fn w3_suppressed_line(suppressed: usize) -> Option<String> {
+    match suppressed {
+        0 => None,
+        1 => Some("1 assumed-number note suppressed (declare types to silence)".to_owned()),
+        n => Some(format!("{n} assumed-number notes suppressed (declare types to silence)")),
+    }
+}
+
 /// One checker finding as a `--json` diagnostic object (the `uw check --json` fields, plus `event`).
 fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes) -> serde_json::Value {
     let help = crate::check::help_with_notes(notes, &d.message, d.help.clone());
@@ -327,7 +341,7 @@ fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes)
         "end_line": d.end_line,
         "end_column": d.end_column,
         "severity": d.severity.word(),
-        "code": d.code,
+        "code": uw_core::error::canonical_code(d.code),
         "message": d.message,
         "help": help,
     })
@@ -346,12 +360,23 @@ fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam::TrapNotes)
 /// the import filter, before lowering — that file is outside this lane's scope (K-item); moving
 /// the call there also drops this helper's re-read of the project and its check of files the
 /// import filter left out.
+///
+/// W3 suppression, honestly: the provisional assumed-number note is never printed per finding —
+/// not as a human frame and not as a `--json` diagnostic object. Human mode prints exactly one
+/// stderr summary line when the count is positive ([`w3_suppressed_line`]); `--json` prints no
+/// W3 object but counts every suppressed note in the closing `done` summary under
+/// `summary.warnings` (see [`json_finish`]). Ratifying or dropping `W3` stays a checker
+/// decision (K-item), so this hook only makes the suppression visible, never silent.
+///
+/// Scale locking: when this gate passes, [`build_checked_with`] calls
+/// [`lock_declared_scales_in`] immediately after, which lands every declared field's inferred
+/// scale in `slots.lock` `[scale]`; a scale-guard refusal there (`KAYIT KIRAR`) fails the build.
 fn run_core_checker(dir: &Path, json: bool) -> Result<(), String> {
     if !crate::core_build::is_core_project(dir) {
         return Ok(());
     }
     let diags = core_project_diagnostics(dir)?;
-    let (errors, _, _) = core_diag_split(&diags);
+    let (errors, _, suppressed) = core_diag_split(&diags);
     if json {
         let mut notes = crate::anlam::TrapNotes::default();
         for d in &diags {
@@ -371,6 +396,10 @@ fn run_core_checker(dir: &Path, json: bool) -> Result<(), String> {
         if !rendered.is_empty() {
             crate::anlam::eprint_noted(rendered);
         }
+        // The suppressed W3s are confessed in one stderr line, never per finding (see the docs).
+        if let Some(line) = w3_suppressed_line(suppressed) {
+            eprintln!("{line}");
+        }
     }
     if errors > 0 {
         return Err(format!(
@@ -378,6 +407,60 @@ fn run_core_checker(dir: &Path, json: bool) -> Result<(), String> {
             errors,
             if errors == 1 { "error" } else { "errors" }
         ));
+    }
+    Ok(())
+}
+
+/// Lands every declared field's inferred scale (`var agent.stamina = 100`) of a core project in
+/// its `slots.lock` `[scale]`, through [`uw_core::check::lock_declared_scales`] (the pure bridge
+/// to [`uw_core::slots::SlotLock::set_scale`]). Called by [`build_checked_with`] immediately
+/// after [`run_core_checker`] passes — before anything is emitted — so a checker error never
+/// locks a scale, and a locking failure never reaches the kit.
+///
+/// Guard behaviour: `set_scale` refuses a scale that differs from the one already locked with a
+/// `KAYIT KIRAR` error (saved values were written at the locked scale). That refusal propagates
+/// here verbatim and fails the build loudly; the in-memory lock is discarded and the on-disk
+/// `slots.lock` is not rewritten at all, so a refused change leaves the file byte-for-byte as it
+/// was (never a half-locked write, never a silent proceed).
+///
+/// Byte-stability: the lock is re-read from disk (a core build may have just rewritten its
+/// placements this same run) and rewritten only when locking actually changed it. A project
+/// that declares no scales — or whose declared scales are already locked at the same scale —
+/// compares equal and the file is untouched, whatever bytes it held (even a hand-formatted or
+/// format-1 lock keeps its exact bytes); an absent lock stays absent. Legacy mod folders (not
+/// core projects) are skipped entirely.
+fn lock_declared_scales_in(dir: &Path, json: bool) -> Result<(), String> {
+    if !crate::core_build::is_core_project(dir) {
+        return Ok(());
+    }
+    let mut files = Vec::new();
+    for (feature, shown, text) in crate::core_build::read_project(dir)? {
+        files.push(
+            uw_core::parse(&feature, &shown, &text)
+                .map_err(|errs| errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n"))?,
+        );
+    }
+    let lock_path = dir.join(crate::core_build::LOCK_FILE);
+    let mut lock = match fs::read_to_string(&lock_path) {
+        Ok(text) => uw_core::slots::SlotLock::parse(&text)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => uw_core::slots::SlotLock::new(),
+        Err(e) => return Err(format!("{}: {e}", lock_path.display())),
+    };
+    let before = lock.clone();
+    let refs: Vec<_> = files.iter().collect();
+    // The KAYIT KIRAR guard message (if any) goes up unchanged and nothing below runs.
+    uw_core::check::lock_declared_scales(&mut lock, &refs)?;
+    if lock == before {
+        return Ok(());
+    }
+    write(&lock_path, &lock.to_text())?;
+    if json {
+        json_event(serde_json::json!({"event": "wrote", "file": crate::core_build::LOCK_FILE}));
+    } else {
+        println!(
+            "wrote     {} (commit it: saved games depend on these scales)",
+            crate::core_build::LOCK_FILE
+        );
     }
     Ok(())
 }
@@ -400,6 +483,10 @@ pub fn build_checked_with(
     // 2b. The core type/scale checker gate (E-codes fail here, before anything is emitted;
     // see `run_core_checker` for why this shared tail is the hook point in this file).
     run_core_checker(&dir, opts.json)?;
+    // 2c. Lock the declared field scales into `slots.lock` `[scale]` — only after the checker
+    // passed, still before anything is emitted; a `KAYIT KIRAR` scale-guard refusal fails the
+    // build here with the guard's message and leaves the lock on disk untouched.
+    lock_declared_scales_in(&dir, opts.json)?;
     // 3. Emit the overlay.
     let kit = crate::setup::ensure_kit(&dir, opts.kit, false)?;
     let work = crate::setup::build_work_dir(&dir, &checked.name);
@@ -1079,7 +1166,7 @@ mod tests {
         let v = core_diag_json(&dir, d, &mut notes);
         assert_eq!(v["event"], "error");
         assert_eq!(v["severity"], "error");
-        assert_eq!(v["code"], d.code);
+        assert_eq!(v["code"], "E0302");
         assert_eq!(v["line"], 1);
         assert!(v["column"].as_u64().is_some_and(|c| c >= 1), "{v}");
         assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
@@ -1107,6 +1194,107 @@ mod tests {
         let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
         assert!(err.contains("Python 2.7 not found"), "{err}");
         assert!(experiment_overlay(&fx).join("module_scripts.py").is_file());
+        let _ = fs::remove_dir_all(&fx.root);
+    }
+
+    #[test]
+    fn w3_suppressed_line_speaks_once_for_the_whole_count() {
+        assert_eq!(w3_suppressed_line(0), None);
+        assert_eq!(
+            w3_suppressed_line(1).as_deref(),
+            Some("1 assumed-number note suppressed (declare types to silence)")
+        );
+        assert_eq!(
+            w3_suppressed_line(424).as_deref(),
+            Some("424 assumed-number notes suppressed (declare types to silence)")
+        );
+    }
+
+    // --- Declared-scale locking into `slots.lock` (W8-16) ---
+
+    #[test]
+    fn declared_scales_lock_into_slots_lock_once_and_then_bytes_hold() {
+        // `1.5` is a fractional literal (Milli), `100` a whole one (Raw).
+        let dir = core_diag_dir("scale-lock", "var troop.loyalty = 1.5\nvar agent.stamina = 100\n");
+        let lock_path = dir.join(crate::core_build::LOCK_FILE);
+        fs::write(&lock_path, "[troop]\nloyalty = 520\n").unwrap();
+        lock_declared_scales_in(&dir, false).unwrap();
+        let text = fs::read_to_string(&lock_path).unwrap();
+        assert!(text.contains("loyalty = 520"), "the placement is kept:\n{text}");
+        assert!(text.contains("[scale]"), "{text}");
+        assert!(text.contains("\"troop.loyalty\" = \"milli\""), "{text}");
+        assert!(text.contains("\"agent.stamina\" = \"raw\""), "{text}");
+        let lock = uw_core::slots::SlotLock::parse(&text).unwrap();
+        assert_eq!(lock.scale("troop", "loyalty"), Some(uw_core::ty::Scale::Milli));
+        assert_eq!(lock.scale("agent", "stamina"), Some(uw_core::ty::Scale::Raw));
+        // Locking the same scales again changes nothing: not one byte moves.
+        lock_declared_scales_in(&dir, false).unwrap();
+        assert_eq!(fs::read(&lock_path).unwrap(), text.as_bytes());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_declared_scales_never_rewrites_slots_lock() {
+        let dir = core_diag_dir("scale-none", "fn f() {\n}\n");
+        let lock_path = dir.join(crate::core_build::LOCK_FILE);
+        // Hand spacing a canonical rewrite would change: proof the file is not rewritten at all.
+        let original = "[troop]\nloyalty=520\n";
+        fs::write(&lock_path, original).unwrap();
+        lock_declared_scales_in(&dir, false).unwrap();
+        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original);
+        let _ = fs::remove_dir_all(&dir);
+
+        // And no lock at all stays absent (no empty lock is invented).
+        let dir = core_diag_dir("scale-absent", "fn f() {\n}\n");
+        lock_declared_scales_in(&dir, false).unwrap();
+        assert!(!dir.join(crate::core_build::LOCK_FILE).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scale_guard_refusal_writes_nothing() {
+        let dir = core_diag_dir("scale-guard", "var troop.loyalty = 1.5\n");
+        let lock_path = dir.join(crate::core_build::LOCK_FILE);
+        let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
+        fs::write(&lock_path, original).unwrap();
+        let err = lock_declared_scales_in(&dir, false).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original, "a refused locking rewrites nothing");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn declared_scale_lands_in_slots_lock_before_the_kit_stop() {
+        let fx = experiment_fixture("scalelock", "");
+        fs::write(fx.proj.join("main.uw"), "var troop.loyalty = 1.5\n").unwrap();
+        // The bogus Python stops the build only after locking and emit: observing the lock here
+        // proves the scale landed before the kit run, on a build that then fails.
+        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        let lock_path = fx.proj.join(crate::core_build::LOCK_FILE);
+        let text = fs::read_to_string(&lock_path).unwrap();
+        assert!(text.contains("[scale]") && text.contains("\"troop.loyalty\" = \"milli\""), "{text}");
+        assert!(experiment_overlay(&fx).join("module_scripts.py").is_file());
+        // A second build locks the same scale: the lock bytes are identical.
+        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        assert_eq!(fs::read(&lock_path).unwrap(), text.as_bytes());
+        let _ = fs::remove_dir_all(&fx.root);
+    }
+
+    #[test]
+    fn scale_guard_refusal_fails_the_build_before_any_emit() {
+        let fx = experiment_fixture("scaleguard", "");
+        fs::write(fx.proj.join("main.uw"), "var troop.loyalty = 1.5\n").unwrap();
+        let lock_path = fx.proj.join(crate::core_build::LOCK_FILE);
+        let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
+        fs::write(&lock_path, original).unwrap();
+        let err = build_checked(&fx.proj, &experiment_checked(&fx.mod_name), experiment_options(&fx, None)).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert!(!err.contains("Python 2.7 not found"), "{err}");
+        // Nothing was emitted and the lock on disk is untouched.
+        assert!(!experiment_overlay(&fx).join("module_scripts.py").exists());
+        assert_eq!(fs::read_to_string(&lock_path).unwrap(), original);
         let _ = fs::remove_dir_all(&fx.root);
     }
 

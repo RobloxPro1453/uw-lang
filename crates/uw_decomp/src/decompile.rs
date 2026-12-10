@@ -9,11 +9,20 @@ use uw_atlas::{Atlas, Op};
 /// How much structure the printer may recover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Clean `try_begin/else_try/try_end` -> `if/else`, flags -> `or`/`not`, `assign` -> `=`.
+    /// Clean `try_begin/else_try/try_end` -> `if/else`, flags -> `or`/`not`; `assign` stays a call
+    /// (the dual-reader spelling, W8-17).
     Structured,
     /// One UW call per operation, flags written as `neg|op(...)`; must always round-trip.
     Raw,
 }
+
+/// Deepest block nesting the structured printer follows recursively.
+/// Kept under the `uw_syntax` parser's block bound (100) with margin for
+/// the transient condition level each printed `if` head also holds there
+/// (100 printed braces already fail read-back): structured text past this
+/// is refused by the parser anyway, while the raw fallback stays readable
+/// at any depth.
+const MAX_STRUCTURED_DEPTH: usize = 90;
 
 /// UW statement text for `ops` (no surrounding braces), one statement per line.
 pub fn decompile(atlas: &Atlas, ops: &[RawOp], mode: Mode) -> String {
@@ -148,8 +157,19 @@ impl<'a> Printer<'a> {
     }
 
     /// `ops` as UW statements: clean `if` blocks, `for` loops, `attempt` blocks for the tries that
-    /// are not a clean `if`, guards as `require`, `assign` as `=`, everything else as a call.
+    /// are not a clean `if`, guards as `require`, everything else (including `assign`) as a call.
+    ///
+    /// Nesting past [`MAX_STRUCTURED_DEPTH`] prints raw instead: this walker
+    /// recurses once per block level, so a flat op list nested ~1000 deep
+    /// (legal as data: `try_begin`/`try_end` pairs in an atlas block)
+    /// overflowed a 2 MiB stack (W8-10). The raw lines are plain calls, so
+    /// the text still parses back at any depth, unlike structured braces,
+    /// which `uw_syntax` already refuses past its own block bound.
     fn structured_into(&self, ops: &[RawOp], indent: usize, out: &mut Vec<String>) {
+        if indent >= MAX_STRUCTURED_DEPTH {
+            self.raw_into(ops, indent, out);
+            return;
+        }
         let mut depth = indent;
         let mut index = 0;
         while index < ops.len() {
@@ -188,10 +208,10 @@ impl<'a> Printer<'a> {
                 Kind::End | Kind::Else => depth.saturating_sub(1),
                 Kind::Open | Kind::Other => depth,
             };
-            let line = match self.assign_line(&ops[index]) {
-                Some(line) => line,
-                None => self.raw_line(&ops[index]),
-            };
+            // An `assign` stays a plain call, never `target = value`: the `=` spelling is
+            // old-syntax only (the core reader refuses `$g_x = …` / `:l = …`), and the core
+            // place spellings break the live `uw_check` path (see the dual-reader test below).
+            let line = self.raw_line(&ops[index]);
             out.push(indented(line_depth, &line));
             match kind {
                 Kind::Open => depth += 1,
@@ -290,22 +310,6 @@ impl<'a> Printer<'a> {
     /// True when an arm starts with conditions, so its first line is a `require`.
     fn arm_guarded(&self, arm: &[RawOp]) -> bool {
         self.cond_parts(arm).is_some_and(|(parts, _)| !parts.is_empty())
-    }
-
-    /// `assign($x, v)` / `assign(:x, v)` as `x = v`; `None` for anything else.
-    fn assign_line(&self, op: &RawOp) -> Option<String> {
-        if self.has(op.code, self.neg) || self.has(op.code, self.this_or_next) {
-            return None;
-        }
-        let named = self.atlas.op_for_code(self.base(op.code))?;
-        if named.name != "assign" || op.args.len() != 2 {
-            return None;
-        }
-        let RawArg::Str(target) = &op.args[0] else { return None };
-        if !is_var_text(target) {
-            return None;
-        }
-        Some(format!("{target} = {}", self.arg(named, 1, &op.args[1])))
     }
 
     /// The index of the `try_end` closing the opener at `start`, if the block is balanced.
@@ -701,6 +705,57 @@ mod tests {
     const NEG_EQ: u64 = 2147483648 | 31;
     const THIS_OR_NEXT_EQ: u64 = 1073741824 | 31;
 
+    /// W8-10: structured printing recurses once per block level, so ~1000
+    /// nested blocks overflowed a 2 MiB stack. Past the printer's bound the
+    /// rest prints raw (plain calls), so the text still parses back. (The
+    /// `attempt` form overflowed first in the probe; `if`/`for` followed.)
+    #[test]
+    fn structured_printing_past_the_bound_falls_back_to_raw() {
+        fn on_small_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+            std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn(f).expect("spawns").join().expect("must not panic")
+        }
+        // 300 nested clean ifs.
+        let mut ops = Vec::new();
+        for _ in 0..300 {
+            ops.push(op(4, vec![]));
+            ops.push(op(31, vec![text("$g_x"), int(1)]));
+        }
+        ops.push(op(2052, vec![]));
+        for _ in 0..300 {
+            ops.push(op(3, vec![]));
+        }
+        let printed = on_small_stack(move || decompile(&atlas(), &ops, Mode::Structured));
+        assert!(printed.contains("if $g_x == 1 {"), "{}", &printed[..printed.len().min(200)]);
+        assert!(printed.contains("try_begin()"), "raw fallback missing: {}", &printed[printed.len().saturating_sub(200)..]);
+        assert!(uw_syntax::parse_block(&printed).is_ok(), "printed text must read back");
+
+        // 300 nested unclean blocks (each arm starts with an assignment).
+        let mut ops = Vec::new();
+        for _ in 0..300 {
+            ops.push(op(4, vec![]));
+            ops.push(op(2133, vec![text("$g_x"), int(1)]));
+        }
+        for _ in 0..300 {
+            ops.push(op(3, vec![]));
+        }
+        let printed = on_small_stack(move || decompile(&atlas(), &ops, Mode::Structured));
+        assert!(printed.contains("attempt {"), "{}", &printed[..printed.len().min(200)]);
+        assert!(printed.contains("try_begin()"), "raw fallback missing");
+
+        // 300 nested `try_for_range` loops.
+        let mut ops = Vec::new();
+        for _ in 0..300 {
+            ops.push(op(6, vec![text(":i"), int(0), int(3)]));
+        }
+        ops.push(op(2052, vec![]));
+        for _ in 0..300 {
+            ops.push(op(3, vec![]));
+        }
+        let printed = on_small_stack(move || decompile(&atlas(), &ops, Mode::Structured));
+        assert!(printed.contains("for :i in range(0, 3) {"), "{}", &printed[..printed.len().min(200)]);
+        assert!(printed.contains("try_for_range(:i, 0, 3)"), "raw fallback missing");
+    }
+
     /// An empty slice would underflow `block.len() - 1`; `decompile` never passes one (only a
     /// `try_begin … try_end` slice, at least two operations), but the printer must not panic.
     #[test]
@@ -799,13 +854,15 @@ mod tests {
         let wrapped = format!("fn probe() {{\nms {{\n{printed}\n}}\n}}\n");
         let parsed = uw_core::parse("probe", "probe.uw", &wrapped);
         assert!(parsed.is_ok(), "core reader: {:?}", parsed.err());
-        // The same holds in structured text: an `assign` to a non-variable target stays a call
-        // (with the target quoted), never a `$g#883 = 2` line no reader parses.
+        // The same holds in structured text: every `assign` is a call (W8-17), the non-variable
+        // target quoted, never a `$g#883 = 2` line no reader parses.
         let ops = vec![op(2133, vec![text("$g#883"), int(2)]), op(2133, vec![text("$g_x"), int(2)])];
         let printed = decompile(&atlas(), &ops, Mode::Structured);
-        assert_eq!(printed, "assign(\"$g#883\", 2)\n$g_x = 2");
+        assert_eq!(printed, "assign(\"$g#883\", 2)\nassign($g_x, 2)");
         assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
         // And a `try_for_range` whose loop variable is no bare variable stays raw (quoted there).
+        // (An `assign` to a well-formed variable is now also a call — see
+        // `structured_assignments_reparse_in_both_readers`.)
         let ops = vec![op(6, vec![text("$g#883"), int(0), int(3)]), op(2052, vec![]), op(3, vec![])];
         assert_eq!(
             decompile(&atlas(), &ops, Mode::Structured),
@@ -813,8 +870,32 @@ mod tests {
         );
     }
 
+    /// W8-17 (G3 slice): a structured `assign` prints as the plain `assign(target, value)` call,
+    /// the one assignment spelling both readers take — the old block reader bare, the core reader
+    /// inside `ms { }` — with the operands byte-identical to the raw form. The core place
+    /// spellings (`global.g_x = …`, bare `l_y = …`) parse in both readers but break the live
+    /// path: `uw_check` reads a dotted target as an object word (E0216) and a bare name as no
+    /// assignable target (E0212), so neither may print here.
     #[test]
-    fn decompile_structured_writes_assignments_as_equality() {
+    fn structured_assignments_reparse_in_both_readers() {
+        let ops = vec![
+            op(2133, vec![text("$g_x"), int(-5)]),
+            op(2133, vec![text(":l_y"), text("p_town_6")]),
+            op(2133, vec![text("$g#883"), int(2)]),
+        ];
+        let printed = decompile(&atlas(), &ops, Mode::Structured);
+        assert_eq!(printed, "assign($g_x, -5)\nassign(:l_y, p_town_6)\nassign(\"$g#883\", 2)");
+        assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
+        let wrapped = format!("fn probe() {{\nms {{\n{printed}\n}}\n}}\n");
+        let parsed = uw_core::parse("probe", "probe.uw", &wrapped);
+        assert!(parsed.is_ok(), "core reader: {:?}", parsed.err());
+        // The pre-W8-17 `=` spelling is exactly what the core reader refuses.
+        let sugar = format!("fn probe() {{\nms {{\n{}\n}}\n}}\n", "$g_x = -5");
+        assert!(uw_core::parse("probe", "probe.uw", &sugar).is_err());
+    }
+
+    #[test]
+    fn decompile_structured_keeps_assignments_as_calls() {
         let ops = vec![
             op(2133, vec![text("$g_x"), int(-5)]),
             op(2133, vec![text(":l_y"), text("p_town_6")]),
@@ -822,7 +903,7 @@ mod tests {
         ];
         assert_eq!(
             decompile(&atlas(), &ops, Mode::Structured),
-            "$g_x = -5\n:l_y = p_town_6\nassign(1, 2)"
+            "assign($g_x, -5)\nassign(:l_y, p_town_6)\nassign(1, 2)"
         );
     }
 
@@ -843,11 +924,11 @@ mod tests {
             decompile(&atlas(), &ops, Mode::Structured),
             concat!(
                 "if $g_x == 1 {\n",
-                "    $g_y = 2\n",
+                "    assign($g_y, 2)\n",
                 "} else if $g_x > 3 {\n",
-                "    $g_y = 4\n",
+                "    assign($g_y, 4)\n",
                 "} else {\n",
-                "    $g_y = 5\n",
+                "    assign($g_y, 5)\n",
                 "}"
             )
         );
@@ -907,7 +988,7 @@ mod tests {
     #[test]
     fn decompile_structured_prints_attempt_arms_instead_of_a_raw_shell() {
         // The first arm starts with an assignment, so the block is no clean `if`: it prints as
-        // `attempt`, its arms still structured inside (a clean nested `if`, `=`).
+        // `attempt`, its arms still structured inside (a clean nested `if`, a call).
         let unclean = vec![
             op(4, vec![]),
             op(2133, vec![text("$g_x"), int(1)]),
@@ -923,12 +1004,12 @@ mod tests {
             decompile(&atlas(), &unclean, Mode::Structured),
             concat!(
                 "attempt {\n",
-                "    $g_x = 1\n",
+                "    assign($g_x, 1)\n",
                 "    if $g_x >= 1 {\n",
                 "        change_screen_map()\n",
                 "    }\n",
                 "} else {\n",
-                "    :y = 2\n",
+                "    assign(:y, 2)\n",
                 "}"
             )
         );
@@ -945,7 +1026,7 @@ mod tests {
             decompile(&atlas(), &guarded, Mode::Structured),
             concat!(
                 "attempt {\n",
-                "    $g_x = 1\n",
+                "    assign($g_x, 1)\n",
                 "} else attempt {\n",
                 "    require party_is_active(p_town_6)\n",
                 "    change_screen_map()\n",

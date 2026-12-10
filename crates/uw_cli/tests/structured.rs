@@ -112,7 +112,7 @@ fn an_unclean_try_prints_as_attempt_and_reads_back() {
         printed_and_read_back(&ops),
         concat!(
             "attempt {\n",
-            "    $g_x = 1\n",
+            "    assign($g_x, 1)\n",
             "    change_screen_map()\n",
             "} else attempt {\n",
             "    require party_is_active(:p)\n",
@@ -136,7 +136,7 @@ fn an_attempt_arm_without_require_prints_as_else_and_reads_back() {
         printed_and_read_back(&ops),
         concat!(
             "attempt {\n",
-            "    $g_x = 1\n",
+            "    assign($g_x, 1)\n",
             "    change_screen_map()\n",
             "} else {\n",
             "    change_screen_map()\n",

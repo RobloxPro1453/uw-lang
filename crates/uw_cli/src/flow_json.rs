@@ -3,10 +3,14 @@
 //!
 //! * every menu is a node with its in-game text and its options (buttons) in display order;
 //! * arrows come from operations in the menu's opening code (field 4) and in each option's
-//!   consequence block: `jump_to_menu`, `call_script`, `start_presentation`, `jump_to_scene`,
-//!   `set_jump_mission` (to the entry they name) and `change_screen_*` (to `screen:<rest>`);
+//!   condition and consequence blocks: `jump_to_menu`, `call_script`, `start_presentation`,
+//!   `jump_to_scene`, `set_jump_mission` (to the entry they name) and `change_screen_*`
+//!   (to `screen:<rest>`); a condition is scanned too because it runs to decide whether the
+//!   button shows (many Native conditions call a script to compute that), and an option's
+//!   `(op, to)` arrows are first-mention deduped across the two blocks;
 //! * every arrow target that is not a menu becomes a small `stub` node, so `from`/`to` always
-//!   name a node.
+//!   name a node; a stub script's own outgoing arrows are emitted one hop (its body is in the
+//!   atlas), without making every Native script a node.
 //!
 //! Operation codes come from the atlas' own op list (flags cleared), never typed in.
 //! Compatibility: within `uw-flow/1` fields are only added; see DATA.md.
@@ -139,6 +143,19 @@ fn goes_of(atlas: &Atlas, ops: &Value) -> Vec<(String, String)> {
     out
 }
 
+/// First-mention dedup of arrows by `(op, to)`, order preserved: the same call/jump named in a
+/// condition and again in the consequence (or twice in one block) is one arrow, not two.
+fn dedup_goes(goes: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut out = Vec::new();
+    for go in goes {
+        if seen.insert(go.clone()) {
+            out.push(go);
+        }
+    }
+    out
+}
+
 /// Every statement of an operation block as `{op, args, not, or_next, text_tr}`: what a button
 /// does or when it is shown, in order. `args` are written as in the kit (`"$x"`, `"trp_player"`,
 /// numbers as digits); `text_tr` is the operation's short description, if known.
@@ -229,6 +246,50 @@ fn stub_kind(id: &str) -> &'static str {
     }
 }
 
+/// One-hop expansion of stub scripts (atlas-only flow): every script id an existing edge
+/// already names gets that script's outgoing arrows, read from its body in the atlas
+/// (`scripts` entry field 1, the `{"list": [...]}` block next to its name). Scripts nothing
+/// references never become nodes (the doc-bloat decision stands), and targets this hop
+/// creates are not expanded again. Per script, arrows are first-mention deduped by `(op, to)`.
+fn expand_stub_scripts(atlas: &Atlas, edges: &mut Vec<Value>) {
+    let mut referenced: Vec<String> = Vec::new();
+    for edge in edges.iter() {
+        let to = edge["to"].as_str().unwrap_or_default();
+        if stub_kind(to) == "script" && !referenced.iter().any(|id| id == to) {
+            referenced.push(to.to_owned());
+        }
+    }
+    if referenced.is_empty() {
+        return;
+    }
+    let Some(scripts) = atlas.tables.get("scripts") else { return };
+    // The node id of a script entry, as `target_id` labels it (first entry wins).
+    let prefix = scripts.id_prefix.clone().unwrap_or_default();
+    let mut by_id: HashMap<String, &uw_atlas::Entry> = HashMap::new();
+    for entry in &scripts.entries {
+        let label = match &entry.id {
+            Some(id) => id.clone(),
+            None => {
+                let Some(name) = entry.name.as_deref() else { continue };
+                let name = name.to_lowercase();
+                match entry.dup {
+                    Some(dup) => format!("{prefix}{name}#{dup}"),
+                    None => format!("{prefix}{name}"),
+                }
+            }
+        };
+        by_id.entry(label).or_insert(entry);
+    }
+    for id in referenced {
+        let Some(entry) = by_id.get(&id) else { continue };
+        let fields = block(&entry.value);
+        let Some(body) = fields.get(1) else { continue };
+        for (op, to) in dedup_goes(goes_of(atlas, body)) {
+            edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+        }
+    }
+}
+
 /// The whole flow document. `roots` empty = [`default_roots`].
 pub fn flow(atlas: &Atlas, roots: Vec<Root>, generator: &str, desc: &Descriptions) -> Value {
     let roots = if roots.is_empty() { default_roots(atlas) } else { roots };
@@ -248,7 +309,11 @@ pub fn flow(atlas: &Atlas, roots: Vec<Root>, generator: &str, desc: &Description
                 }
                 let index = options.len();
                 let id = format!("mno_{}", scalar_text(&parts[0]));
-                let goes = goes_of(atlas, &parts[3]);
+                // Condition first (it runs to decide whether the button shows), then the
+                // consequence; first-mention dedup across the two blocks.
+                let mut goes = goes_of(atlas, &parts[1]);
+                goes.extend(goes_of(atlas, &parts[3]));
+                let goes = dedup_goes(goes);
                 for (op, to) in &goes {
                     edges.push(json!({"from": label, "to": to, "op": op, "via_option": id, "option_index": index}));
                 }
@@ -283,7 +348,9 @@ pub fn flow(atlas: &Atlas, roots: Vec<Root>, generator: &str, desc: &Description
             "options": options,
         }));
     }
-    // Every arrow target gets a node: what is not a menu becomes a small stub.
+    // Referenced stub scripts contribute their own arrows (one hop), then every arrow
+    // target gets a node: what is not a menu becomes a small stub.
+    expand_stub_scripts(atlas, &mut edges);
     let mut known: HashSet<String> = nodes.iter().filter_map(|n| n["id"].as_str().map(str::to_owned)).collect();
     let mut stubs = Vec::new();
     for edge in &edges {
@@ -515,7 +582,11 @@ fn bare_menu_node(id: &str) -> Value {
 /// One lowered menu option as a flow option, with its arrows.
 fn option_json(opt: &MenuOpt, index: usize, atlas: &Atlas, desc: &Descriptions) -> (Value, Vec<(String, String)>) {
     let id = format!("mno_{}", opt.id);
-    let goes = goes_of_lowered(atlas, &opt.consequence);
+    // Condition first (it runs to decide whether the button shows), then the consequence;
+    // first-mention dedup across the two blocks, as in `flow`.
+    let mut goes = goes_of_lowered(atlas, &opt.condition);
+    goes.extend(goes_of_lowered(atlas, &opt.consequence));
+    let goes = dedup_goes(goes);
     let value = json!({
         "index": index,
         "id": id,
@@ -734,7 +805,13 @@ pub fn flow_from_lowered(
             Some(pos) => nodes[pos] = node,
             None => nodes.push(node),
         }
-        let mut seen: HashSet<(String, String)> = HashSet::new();
+        // Seeded with arrows already on the flow from this id (the atlas base flow now
+        // expands referenced Native stub scripts one hop): first mention wins, no duplicates.
+        let mut seen: HashSet<(String, String)> = edges
+            .iter()
+            .filter(|e| e["from"] == id)
+            .filter_map(|e| Some((e["op"].as_str()?.to_owned(), e["to"].as_str()?.to_owned())))
+            .collect();
         for (op, to) in goes_of_lowered(atlas, ops) {
             if seen.insert((op.clone(), to.clone())) {
                 edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
@@ -743,7 +820,11 @@ pub fn flow_from_lowered(
     }
     for (name, ops) in lowered.script_appends.iter().chain(&lowered.script_prepends) {
         let from = target_id(atlas, name).unwrap_or_else(|| name.clone());
-        let mut seen: HashSet<(String, String)> = HashSet::new();
+        let mut seen: HashSet<(String, String)> = edges
+            .iter()
+            .filter(|e| e["from"] == from)
+            .filter_map(|e| Some((e["op"].as_str()?.to_owned(), e["to"].as_str()?.to_owned())))
+            .collect();
         for (op, to) in goes_of_lowered(atlas, ops) {
             if seen.insert((op.clone(), to.clone())) {
                 edges.push(json!({"from": from, "to": to, "op": op, "via_option": null, "option_index": null}));
@@ -992,6 +1073,109 @@ mod tests {
         assert_eq!(dead["reachable"], false);
         assert!(unreachable_ids(&doc).contains(&"script_uw_main_dead".to_owned()));
         assert_eq!(find(&doc, "mnu_uw_main_orphan")["reachable"], false);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atlas_condition_calls_and_one_hop_stub_scripts_are_on_the_flow() {
+        // A menu option whose condition calls a script, the same call repeated in its
+        // consequence, a referenced script whose body jumps/call onward, a script it calls
+        // (second hop: must NOT be expanded) and a script nothing references (never a node).
+        let fixture = r#"{
+          "schema": 1, "kit_hash": "cond", "hooks": [], "ranges": [], "globals": [],
+          "ops": [
+            {"name":"call_script","code":1,"line":10,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"jump_to_menu","code":2060,"line":30,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"neg","code":2147483648,"line":1,"signature":"","lhs":false,"can_fail":false,"global_lhs":false},
+            {"name":"this_or_next","code":1073741824,"line":2,"signature":"","lhs":false,"can_fail":false,"global_lhs":false}
+          ],
+          "constants": [
+            {"name":"op_num_value_bits","value":56,"module":"header_common","line":1},
+            {"name":"tag_register","value":1,"module":"header_common","line":2}
+          ],
+          "tables": {
+            "menus": {"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+              "entries": [
+                {"index":0,"name":"start","id":"menu_start","dup":null,"line":10,"value":["start",0,"Start","none",{"list":[]},{"list":[
+                  ["check",{"list":[[1,"script_give"]]},"Check",{"list":[[2060,"mnu_town"]]}],
+                  ["dup",{"list":[[1,"script_give"],[1,"script_give"]]},"Dup",{"list":[[1,"script_give"],[2060,"mnu_town"]]}]
+                ]}]},
+                {"index":1,"name":"town","id":"menu_town","dup":null,"line":20,"value":["town",0,"Town","none",{"list":[]},{"list":[]}]}
+              ]},
+            "scripts": {"module":"module_scripts","var":"scripts","id_file":"ID_scripts","id_prefix":"script_","ref_tag":"script",
+              "entries": [
+                {"index":0,"name":"give","id":"script_give","dup":null,"line":5,"value":["give",{"list":[[2060,"mnu_town"],[2060,"mnu_town"],[1,"script_other"]]}]},
+                {"index":1,"name":"other","id":"script_other","dup":null,"line":15,"value":["other",{"list":[[2060,"mnu_start"]]}]},
+                {"index":2,"name":"idle","id":"script_idle","dup":null,"line":25,"value":["idle",{"list":[[2060,"mnu_town"]]}]}
+              ]}
+          }
+        }"#;
+        let dir = temp_project(&[("atlas.json", fixture)]);
+        let atlas = Atlas::from_path(&dir.join("atlas.json")).expect("fixture atlas");
+        let doc = flow(
+            &atlas,
+            vec![Root { id: "menu_start".into(), why: "test root".into() }],
+            "uw graph --json",
+            &Descriptions::default(),
+        );
+        let edges = doc["edges"].as_array().expect("edges");
+        let count = |from: &str, to: &str, via: Option<&str>| {
+            edges
+                .iter()
+                .filter(|e| {
+                    e["from"] == from && e["to"] == to && via.is_none_or(|v| e["via_option"] == v)
+                })
+                .count()
+        };
+        // Condition call is an edge from the menu, via its option (condition first in goes_to).
+        assert_eq!(count("menu_start", "script_give", Some("mno_check")), 1, "{edges:?}");
+        let start = find(&doc, "menu_start");
+        assert_eq!(start["options"][0]["goes_to"][0]["op"], "call_script");
+        assert_eq!(start["options"][0]["goes_to"][0]["to"], "script_give");
+        assert_eq!(start["options"][0]["goes_to"][1]["to"], "menu_town");
+        // First-mention dedup: the dup option mentions script_give three times, one edge.
+        assert_eq!(count("menu_start", "script_give", Some("mno_dup")), 1, "{edges:?}");
+        assert_eq!(start["options"][1]["goes_to"].as_array().unwrap().len(), 2, "{start}");
+        // One hop: the referenced stub script's own arrows, deduped, with new stub targets.
+        assert_eq!(count("script_give", "menu_town", None), 1, "{edges:?}");
+        assert_eq!(count("script_give", "script_other", None), 1, "{edges:?}");
+        let other = find(&doc, "script_other");
+        assert_eq!((other["kind"].as_str(), other["stub"].as_bool()), (Some("script"), Some(true)));
+        // Second hop stops, and unreferenced scripts never become nodes.
+        assert_eq!(count("script_other", "menu_start", None), 0, "{edges:?}");
+        assert!(doc["nodes"].as_array().unwrap().iter().all(|n| n["id"] != "script_idle"), "{doc}");
+        assert_eq!(edges.len(), 6, "{edges:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lowered_menu_condition_call_is_an_edge_and_reaches_the_helper() {
+        let dir = temp_project(&[(
+            "main.uw",
+            "menu a {\n  text = \"Menu A\"\n  option go \"Go\" when helper() == 1 {\n    b.jump()\n  }\n}\n\
+             menu b {\n  text = \"Menu B\"\n  option stay \"Stay\" {\n  }\n}\n\
+             fn helper() {\n  return 1\n}\n",
+        )]);
+        let atlas = kit_atlas();
+        let doc = flow_for_core_project(
+            &dir,
+            &atlas,
+            vec![Root { id: "mnu_uw_main_a".into(), why: "test root".into() }],
+            "uw graph --json",
+            &Descriptions::default(),
+        )
+        .expect("core flow");
+        let edges = doc["edges"].as_array().expect("edges");
+        assert!(edges.iter().any(|e| {
+            e["from"] == "mnu_uw_main_a"
+                && e["to"] == "script_uw_main_helper"
+                && e["op"] == "call_script"
+                && e["via_option"] == "mno_uw_main_go"
+        }), "{edges:?}");
+        let a = find(&doc, "mnu_uw_main_a");
+        assert_eq!(a["options"][0]["goes_to"][0]["to"], "script_uw_main_helper");
+        assert_eq!(a["options"][0]["goes_to"][1]["to"], "mnu_uw_main_b");
+        assert_eq!(find(&doc, "script_uw_main_helper")["reachable"], true);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

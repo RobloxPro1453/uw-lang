@@ -148,9 +148,165 @@ fn found(path: &Path, file: &uw_diag::SourceFile, p: &Problem) -> Found {
     }
 }
 
+/// One finding of the core type/scale checker (`uw check`'s half of the `uw build` gate in
+/// `build::run_core_checker`), ready for both output shapes. `code` is the canonical long
+/// spelling (`E0302`, `W0302`, …: what the rendered frame prints), `severity` the checker's
+/// own word (`error` / `warning`).
+struct CheckerFinding {
+    file: String,
+    line: usize,
+    column: usize,
+    end_line: usize,
+    end_column: usize,
+    severity: &'static str,
+    code: String,
+    message: String,
+    help: String,
+    rendered: String,
+    is_error: bool,
+}
+
+/// The core checker over a core project's files: [`crate::core_build::read_project`] discovery
+/// (the same files `build::core_project_diagnostics` checks, `lib/` and not-yet-imported files
+/// included), `uw_core::parse` + `check_file_with(KitData::embedded())` per file. Returns the
+/// shown findings and the suppressed assumed-number (W3) count separately.
+///
+/// Guards, so the checker never invents errors of its own: a `read_project` failure yields no
+/// findings (the lowering already reported it), and a file that does not core-parse is skipped
+/// (its parse error is already in the lowering's list). Legacy and whole-table projects never
+/// reach this helper — only [`check_core`] calls it. W3 findings are not returned, following
+/// the build gate: hundreds in ordinary projects would bury the real findings.
+fn core_checker_findings(dir: &Path) -> (Vec<CheckerFinding>, usize) {
+    let files = match crate::core_build::read_project(dir) {
+        Ok(files) => files,
+        Err(_) => return (Vec::new(), 0),
+    };
+    let kit = uw_core::ty::KitData::embedded();
+    let mut findings = Vec::new();
+    let mut suppressed = 0;
+    for (feature, shown, text) in &files {
+        let Ok(file) = uw_core::parse(feature, shown, text) else {
+            continue;
+        };
+        let report = uw_core::check::check_file_with(&file, kit);
+        for d in &report.diagnostics {
+            if d.code == uw_core::error::W_ASSUMED_NUMBER {
+                suppressed += 1;
+                continue;
+            }
+            let (line, column) = uw_core::error::line_col(text, d.span.start);
+            let (end_line, end_column) = uw_core::error::line_col(text, d.span.end);
+            findings.push(CheckerFinding {
+                file: dir.join(shown).display().to_string(),
+                line,
+                column,
+                end_line,
+                end_column,
+                severity: d.severity.word(),
+                code: uw_core::error::canonical_code(d.code).to_owned(),
+                message: d.message.clone(),
+                help: d.help.clone().unwrap_or_default(),
+                rendered: d.render_in(&file),
+                is_error: d.severity.is_error(),
+            });
+        }
+    }
+    (findings, suppressed)
+}
+
+/// The `--json` summary line's object for a core project. `warnings` counts the warnings that
+/// were shown (the lowering's plus the checker's shown ones); the suppressed assumed-number
+/// count rides separately as `assumed_number`, present only when positive, so an existing
+/// consumer reading `errors`/`warnings` sees exactly what it saw before (plus one additive
+/// field when W3s were suppressed).
+fn core_summary_json(errors: usize, warnings: usize, assumed_number: usize) -> serde_json::Value {
+    let mut summary = serde_json::json!({"errors": errors, "warnings": warnings});
+    if assumed_number > 0 {
+        summary["assumed_number"] = serde_json::json!(assumed_number);
+    }
+    serde_json::json!({"summary": summary})
+}
+
+/// The one human-mode line confessing the suppressed assumed-number count, mirroring the build
+/// checker's gate (`build::run_core_checker`): never per finding, and not in `--json` mode
+/// (where the count rides the summary instead).
+fn assumed_number_line(suppressed: usize) -> Option<String> {
+    match suppressed {
+        0 => None,
+        1 => Some("1 assumed-number note suppressed (declare types to silence)".to_owned()),
+        n => Some(format!("{n} assumed-number notes suppressed (declare types to silence)")),
+    }
+}
+
+/// One lowering problem in `check_core` output: the JSON object (code `uw`, exactly as before)
+/// or the drawn frame / one-liner, with trap notes attached once per run.
+fn emit_core_problem(
+    dir: &Path,
+    problem: &crate::core_build::Problem,
+    severity: &str,
+    json: bool,
+    notes: &mut crate::anlam::TrapNotes,
+) {
+    let (file, line, column, end_line, end_column, message) = match &problem.path {
+        Some(path) => {
+            let (line, column, end_line, end_column) = problem.columns();
+            (dir.join(path).display().to_string(), line, column, end_line, end_column, problem.message.clone())
+        }
+        // `features/x.uw:12: message` (a file of the project), or a message with no place.
+        None => {
+            let text = &problem.message;
+            let mut parts = text.splitn(3, ':');
+            match (parts.next(), parts.next(), parts.next()) {
+                (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
+                    let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
+                    (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
+                }
+                _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
+            }
+        }
+    };
+    let mut help = problem.help.clone().unwrap_or_default();
+    if json {
+        help = help_with_notes(notes, &message, help);
+        println!(
+            "{}",
+            serde_json::json!({
+                "file": file, "line": line, "column": column, "end_line": end_line, "end_column": end_column,
+                "severity": severity, "code": "uw", "message": message, "help": help,
+            })
+        );
+    } else if severity == "error" && problem.path.is_some() {
+        eprintln!("{}\n", notes.attach(problem.render()));
+    } else {
+        eprintln!("{}", notes.attach(format!("{severity}: {file}:{line}: {message}")));
+    }
+}
+
+/// One checker finding in `check_core` output: the same JSON fields as every other
+/// `uw check --json` line (no `event` — that is `uw build --json`'s extra), with the checker's
+/// canonical code; human mode prints the rendered frame the build gate prints.
+fn emit_checker_finding(finding: &CheckerFinding, json: bool, notes: &mut crate::anlam::TrapNotes) {
+    if json {
+        let help = help_with_notes(notes, &finding.message, finding.help.clone());
+        println!(
+            "{}",
+            serde_json::json!({
+                "file": finding.file, "line": finding.line, "column": finding.column,
+                "end_line": finding.end_line, "end_column": finding.end_column,
+                "severity": finding.severity, "code": finding.code, "message": finding.message, "help": help,
+            })
+        );
+    } else {
+        eprintln!("{}\n", notes.attach(finding.rendered.clone()));
+    }
+}
+
 /// A core language project (`main.uw` + `features/`): parse and lower it the way `uw build` does, without the
 /// kit, so an editor can show the errors as they are typed: with `--json`, one object per error with its exact
-/// columns and its suggestions as `help`; without, the same drawing `uw build` prints.
+/// columns and its suggestions as `help`; without, the same drawing `uw build` prints. The core
+/// type/scale checker findings (the `uw build` gate) are merged in by severity — checker
+/// errors after the lowering's errors, checker warnings after its warnings — so the lowering's
+/// own output order and codes (`uw`) are unchanged. Errors fail the check, warnings do not.
 fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     let atlas_path = match crate::atlas_path(atlas) {
         Ok(path) => path,
@@ -174,50 +330,37 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         ),
         Err(errors) => (errors, Vec::new()),
     };
+    // The build's checker gate, merged in: its errors count as errors, its shown warnings as
+    // warnings, and the suppressed assumed-number notes count separately (see the helpers).
+    let (checker, suppressed) = core_checker_findings(dir);
+    let checker_errors = checker.iter().filter(|f| f.is_error).count();
+    let checker_warnings = checker.len() - checker_errors;
+    let total_errors = errors.len() + checker_errors;
+    let total_warnings = warnings.len() + checker_warnings;
     let mut notes = crate::anlam::TrapNotes::default();
-    for (severity, list) in [("error", &errors), ("warning", &warnings)] {
-        for problem in list {
-            let (file, line, column, end_line, end_column, message) = match &problem.path {
-                Some(path) => {
-                    let (line, column, end_line, end_column) = problem.columns();
-                    (dir.join(path).display().to_string(), line, column, end_line, end_column, problem.message.clone())
-                }
-                // `features/x.uw:12: message` (a file of the project), or a message with no place.
-                None => {
-                    let text = &problem.message;
-                    let mut parts = text.splitn(3, ':');
-                    match (parts.next(), parts.next(), parts.next()) {
-                        (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
-                            let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
-                            (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
-                        }
-                        _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
-                    }
-                }
-            };
-            let mut help = problem.help.clone().unwrap_or_default();
-            if json {
-                help = help_with_notes(&mut notes, &message, help);
-                println!(
-                    "{}",
-                    serde_json::json!({
-                        "file": file, "line": line, "column": column, "end_line": end_line, "end_column": end_column,
-                        "severity": severity, "code": "uw", "message": message, "help": help,
-                    })
-                );
-            } else if severity == "error" && problem.path.is_some() {
-                eprintln!("{}\n", notes.attach(problem.render()));
-            } else {
-                eprintln!("{}", notes.attach(format!("{severity}: {file}:{line}: {message}")));
-            }
+    for problem in &errors {
+        emit_core_problem(dir, problem, "error", json, &mut notes);
+    }
+    for finding in checker.iter().filter(|f| f.is_error) {
+        emit_checker_finding(finding, json, &mut notes);
+    }
+    for problem in &warnings {
+        emit_core_problem(dir, problem, "warning", json, &mut notes);
+    }
+    for finding in checker.iter().filter(|f| !f.is_error) {
+        emit_checker_finding(finding, json, &mut notes);
+    }
+    if !json {
+        if let Some(line) = assumed_number_line(suppressed) {
+            eprintln!("{line}");
         }
     }
     if json {
-        println!("{}", serde_json::json!({"summary": {"errors": errors.len(), "warnings": warnings.len()}}));
-    } else if errors.is_empty() {
+        println!("{}", core_summary_json(total_errors, total_warnings, suppressed));
+    } else if total_errors == 0 {
         println!("ok: no errors");
     }
-    if errors.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    if total_errors == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// `help` with the kit's trap notes for `message` and `help` added as lines: the editor shows `help`
@@ -327,6 +470,99 @@ fn project_code(rest: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch(name: &str, main: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("uw-check-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.uw"), main).unwrap();
+        dir
+    }
+
+    #[test]
+    fn checker_surfaces_e2_with_canonical_code_and_suppresses_w3() {
+        // E2: text + number. The stored checker code is the short `E2`; the finding carries
+        // the canonical long spelling the rendered frame prints (`E0302`).
+        let dir = scratch("e2", "const X = \"hi\" + 1\n");
+        let (findings, _) = core_checker_findings(&dir);
+        let e2 = findings.iter().find(|f| f.is_error).expect("an E2 error finding");
+        assert_eq!(e2.code, "E0302");
+        assert_eq!(e2.severity, "error");
+        assert_eq!(e2.line, 1);
+        assert!(e2.column >= 1, "{:?}", e2.column);
+        assert!(e2.rendered.starts_with("error[E0302]:"), "{}", e2.rendered);
+        assert!(e2.file.ends_with("main.uw"), "{}", e2.file);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // W3 (assumed number): never a shown finding, counted separately.
+        let dir = scratch("w3", "const X = gold\n");
+        let (findings, suppressed) = core_checker_findings(&dir);
+        assert!(findings.is_empty(), "{:?}", findings.iter().map(|f| &f.code).collect::<Vec<_>>());
+        assert!(suppressed >= 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn checker_warning_is_shown_as_warning_not_error() {
+        // W2: a fractional constant into a known whole-number (Raw) setter warns.
+        let dir = scratch("w2", "fn f() {\n    a.speed_modifier = 1.5\n}\n");
+        let (findings, _) = core_checker_findings(&dir);
+        let w2 = findings
+            .iter()
+            .find(|f| f.code == "W0302")
+            .unwrap_or_else(|| panic!("a W2 finding: {:?}", findings.iter().map(|f| &f.code).collect::<Vec<_>>()));
+        assert!(!w2.is_error);
+        assert_eq!(w2.severity, "warning");
+        assert!(w2.rendered.starts_with("warning[W0302]:"), "{}", w2.rendered);
+        assert!(!findings.iter().any(|f| f.is_error));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_does_not_core_parse_gains_no_checker_findings() {
+        // The `int` type word is rejected by the core parser before the checker runs, so the
+        // helper surfaces nothing for the file (the lowering's parse error is the one report).
+        let dir = scratch("unparsable", "fn f(x: int) {\n}\n");
+        let (findings, suppressed) = core_checker_findings(&dir);
+        assert!(findings.is_empty(), "{:?}", findings.iter().map(|f| &f.code).collect::<Vec<_>>());
+        assert_eq!(suppressed, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // A project `read_project` cannot read (duplicate feature name) also yields nothing:
+        // the lowering already names that problem, the checker must not add a second voice.
+        let dir = scratch("dup", "const X = 1\n");
+        let features = dir.join("features");
+        std::fs::create_dir_all(features.join("a")).unwrap();
+        std::fs::create_dir_all(features.join("b")).unwrap();
+        std::fs::write(features.join("a").join("x.uw"), "const A = 1\n").unwrap();
+        std::fs::write(features.join("b").join("x.uw"), "const B = 1\n").unwrap();
+        let (findings, suppressed) = core_checker_findings(&dir);
+        assert!(findings.is_empty());
+        assert_eq!(suppressed, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_core_summary_keeps_warnings_meaning_and_counts_w3_separately() {
+        // No suppressed notes: the summary object is byte-for-byte the pre-checker shape.
+        let clean = core_summary_json(0, 2, 0);
+        assert_eq!(clean, serde_json::json!({"summary": {"errors": 0, "warnings": 2}}));
+        // With suppressed notes: `warnings` still counts shown warnings only, and the W3
+        // count rides in its own additive field.
+        let with_w3 = core_summary_json(1, 0, 424);
+        assert_eq!(with_w3["summary"]["errors"], 1);
+        assert_eq!(with_w3["summary"]["warnings"], 0);
+        assert_eq!(with_w3["summary"]["assumed_number"], 424);
+        assert_eq!(assumed_number_line(0), None);
+        assert_eq!(
+            assumed_number_line(1).as_deref(),
+            Some("1 assumed-number note suppressed (declare types to silence)")
+        );
+        assert_eq!(
+            assumed_number_line(424).as_deref(),
+            Some("424 assumed-number notes suppressed (declare types to silence)")
+        );
+    }
 
     #[test]
     fn a_project_error_line_splits_into_position_and_code() {
