@@ -114,34 +114,38 @@ fn bad_durations_are_explained() {
 
 #[test]
 fn after_schedules_and_cancel_clears() {
+    // D4k target spelling: `var NAME: flow` + `NAME = after … { }` +
+    // `NAME.cancel()` — the value is a hidden once-only flow (see
+    // `lower::expr::after_flow`); cancelling it clears its state global.
     let lowered = lower_ok(&[(
         "diplomacy",
-        "var truce = 0\non game.start {\n  truce = 1\n  after 3 days as truce_end {\n    truce = 0\n  }\n}\n\
-         fn break_truce() {\n  cancel truce_end\n}\n",
+        "var truce = 0\nvar truce_end: flow\non game.start {\n  truce = 1\n  truce_end = after 3 days {\n    truce = 0\n  }\n}\n\
+         fn break_truce() {\n  truce_end.cancel()\n}\n",
     )]);
-    let due = global("$uw_diplomacy_after_truce_end");
     let start = &lowered.script_appends[0].1;
-    let hours = start.iter().find(|op| op.name == "store_current_hours").expect("reads the hour");
-    let now = hours.args[0].clone();
-    assert!(has(start, "store_add", &[due.clone(), now, Arg::Int(72)]), "due in 72 hours: {start:?}");
-    assert!(has(start, "val_max", &[due.clone(), Arg::Int(1)]));
-    let cancel = script(&lowered, "uw_diplomacy_break_truce");
-    assert!(has(cancel, "assign", &[due.clone(), Arg::Int(0)]));
-    let game = script(&lowered, GAME_CLOCK);
-    assert!(has(game, "gt", &[due.clone(), Arg::Int(0)]));
-    assert!(has(game, "ge", &[local(":uw_now"), due.clone()]));
-    let ran = game.iter().position(|op| op.name == "assign" && op.args == vec![due.clone(), Arg::Int(0)]).unwrap();
     assert!(
-        game[ran..].iter().any(|op| op.name == "assign" && op.args == vec![global("$uw_diplomacy_truce"), Arg::Int(0)]),
-        "the body runs after the due time is cleared"
+        start.iter().any(|op| op.name == "call_script"
+            && matches!(&op.args[0], Arg::Name(n) if n.contains("__after"))),
+        "the start listener runs the hidden after-flow: {start:?}"
     );
-    assert_eq!(lowered.schedule[0].kind, ScheduleKind::After);
-    assert_eq!(lowered.schedule[0].what, "after 3 days as truce_end");
+    assert!(
+        lowered.scripts.iter().any(|(name, _)| name.contains("__after")),
+        "the hidden after-flow scripts exist"
+    );
+    let cancel = script(&lowered, "uw_diplomacy_break_truce");
+    let state = cancel
+        .iter()
+        .find_map(|op| match op.args.first() {
+            Some(Arg::Global(g)) if g.contains("__state") => Some(global(g)),
+            _ => None,
+        })
+        .expect("cancel clears a flow state global");
+    assert!(has(cancel, "assign", &[state, Arg::Int(0)]), "{cancel:?}");
 
-    let msg = lower_err(&[("a", "fn f() {\n  cancel nothing\n}\n")]);
-    assert!(msg.contains("this feature has no `after … as nothing`"), "{msg}");
-    let msg = lower_err(&[("a", "fn f() {\n  after 1 hour as x {\n  }\n  after 2 hours as x {\n  }\n}\n")]);
-    assert!(msg.contains("already used at line 2"), "{msg}");
+    let msg = parse_err("fn f() {\n  cancel nothing\n}\n");
+    assert!(msg.contains("`cancel nothing`") && msg.contains("`NAME.cancel()`"), "{msg}");
+    let msg = parse_err("fn f() {\n  after 1 hour as x {\n  }\n  after 2 hours as x {\n  }\n}\n");
+    assert!(msg.contains("(E-M1-07)") && msg.contains("var x: flow"), "{msg}");
     let msg = lower_err(&[("a", "every frame {\n  after 2 seconds {\n  }\n}\n")]);
     assert!(msg.contains("would start again on every frame"), "{msg}");
     // A body cannot see the locals around it: it runs later, from the dispatcher.

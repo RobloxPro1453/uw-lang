@@ -4,7 +4,7 @@
 use uw_core::{Arg, Op};
 
 mod common;
-use common::{lower_err, lower_ok};
+use common::{lower_err, lower_ok, parse_err};
 
 fn script<'a>(lowered: &'a uw_core::Lowered, suffix: &str) -> &'a [Op] {
     &lowered.scripts.iter().find(|(name, _)| name.ends_with(suffix)).expect("script").1
@@ -355,8 +355,9 @@ fn the_list_holder_is_taken_before_later_arguments_run() {
 
 #[test]
 fn a_named_after_in_an_inline_body_is_refused() {
-    let err = lower_err(&[("a", "var v = 0\ninline fn later() {\n  after 1 day as job {\n    v = 1\n  }\n}\n")]);
-    assert!(err.contains("after … as NAME"), "{err}");
+    let err = parse_err(&[("a", "var v = 0\ninline fn later() {\n  after 1 day as job {\n    v = 1\n  }\n}\n")]);
+    // the old spelling is refused at parse, showing the flow form (D4k/E-M1-07)
+    assert!(err.contains("(E-M1-07)") && err.contains("var job: flow"), "{err}");
 }
 
 #[test]

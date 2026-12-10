@@ -917,7 +917,10 @@ fn record_value_text(source: &str, expr: &Expr) -> String {
         }
         // A fold or a flow cannot be a record value yet (fields are typed from the schema in C5.3's
         // later half): keep the written words so nothing is silently dropped.
-        Expr::Aggregate { span, .. } | Expr::Start { span, .. } | Expr::Wait { span, .. } => source
+        Expr::Aggregate { span, .. }
+        | Expr::Start { span, .. }
+        | Expr::Wait { span, .. }
+        | Expr::After { span, .. } => source
             .get(span.start..span.end)
             .unwrap_or_default()
             .to_owned(),

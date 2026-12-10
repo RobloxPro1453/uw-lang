@@ -785,6 +785,15 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
             }
         }
         Expr::Start { call, .. } | Expr::Wait { call, .. } => check_call(call, kit, report),
+        // `after <delay> { … }` as a value: the delay is read now, and the body is checked like any
+        // block (it runs later, in the anonymous flow it becomes). The whole expression is a flow
+        // handle, typed exactly like `start f()`: `type_of_with` keeps flow handles in tables this
+        // checker does not have yet (see `ty.rs`), so no type is invented for it here — in the
+        // lowering's kind vocabulary it is the `flow` kind, as `start` is.
+        Expr::After { delay, body, .. } => {
+            check_expr(delay, kit, report);
+            check_block(body, kit, report);
+        }
         Expr::Number { .. }
         | Expr::Percent { .. }
         | Expr::Rate { .. }
@@ -1555,5 +1564,72 @@ error[E0302]: arithmetic needs numbers: text and number
         let errors: Vec<_> = report.not_a_type().collect();
         assert_eq!(errors.len(), 1, "{:?}", report.diagnostics);
         assert_eq!(errors[0].code, error::E3_NOT_A_TYPE);
+    }
+
+    // ---- `after <delay> { … }` as a value: delay and body are both walked ----
+
+    fn after_expr(delay: Expr, body: Vec<Stmt>) -> Expr {
+        Expr::After {
+            delay: Box::new(delay),
+            body,
+            span: span(),
+        }
+    }
+
+    fn bad_at(span: Span) -> Expr {
+        Expr::Binary {
+            op: BinOp::Add,
+            left: Box::new(text("hi")),
+            right: Box::new(num(1_000)),
+            span,
+        }
+    }
+
+    #[test]
+    fn after_expression_walks_delay_and_body() {
+        // A known mismatch in the delay and one in the body: both must surface, at their own
+        // spans, in walk order (delay first, then the body block). Nothing else mismatches:
+        // the whole `after` value, like a `start` handle, is never itself a mismatch here.
+        let delay_span = Span {
+            start: 10,
+            end: 20,
+            line: 1,
+        };
+        let body_span = Span {
+            start: 30,
+            end: 45,
+            line: 1,
+        };
+        let file = file_with_stmts(vec![let_stmt(after_expr(
+            bad_at(delay_span),
+            vec![let_stmt(bad_at(body_span))],
+        ))]);
+        let report = check_file(&file);
+        let spans: Vec<_> = report.mismatches().map(|d| d.span).collect();
+        assert_eq!(spans, vec![delay_span, body_span], "{:?}", report.diagnostics);
+    }
+
+    #[test]
+    fn after_expression_types_like_start() {
+        // The whole `after` value records exactly the type a `start` handle records (no type is
+        // invented for it in the checker), and a clean delay/body yields no mismatch at all.
+        let call = crate::ast::Call {
+            callee: Path {
+                parts: vec![ident("f")],
+                span: span(),
+            },
+            args: vec![],
+            names: vec![],
+            span: span(),
+        };
+        let start = Expr::Start {
+            call,
+            span: span(),
+        };
+        let after = after_expr(num(1_000), vec![let_stmt(num(2_000))]);
+        let start_ty = check_file(&file_with(start)).types.get(ExprId(0)).cloned();
+        let report = check_file(&file_with(after));
+        assert_eq!(report.types.get(ExprId(0)).cloned(), start_ty);
+        assert_eq!(report.mismatches().count(), 0, "{:?}", report.diagnostics);
     }
 }

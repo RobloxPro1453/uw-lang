@@ -87,10 +87,12 @@ impl Ctx<'_> {
         };
         let reserved = match locked {
             Some(reserved) if max > reserved => {
+                // E0308 (E8_CLASS_GREW): embedded codes use the canonical long token only — no short
+                // parenthetical (W7-11 K4), matching the rendered `error[E0308]` frame.
                 return Err(self.error(
                     max_at,
                     &format!(
-                        "E8: class {} grew to max {max}, past the {reserved} rows saved games already lay out for it \
+                        "E0308: class {} grew to max {max}, past the {reserved} rows saved games already lay out for it \
                          (slots.lock); keep `max` at {reserved} or less, or give the bigger class a new name",
                         name.text
                     ),
@@ -121,12 +123,13 @@ impl Ctx<'_> {
                     self.class_columns.insert(column.clone());
                     *base = self.list_block("troop", &column, reserved, field.span, false)?;
                 }
-                // W1 (DIL_V1 §4): a kept position keeps only its turn around z
+                // W0301 (W1_SAVED_POS, DIL_V1 §4): canonical long token only in the message below — no
+                // short parenthetical (W7-11 K4); a kept position keeps only its turn around z
                 self.item_warnings.push(Error {
                     file: self.feature.clone(),
                     line: field.span.line,
                     message: format!(
-                        "W1: `{}.{}: pos` keeps x, y, z and the turn around z only (a tilt is not saved)",
+                        "W0301: `{}.{}: pos` keeps x, y, z and the turn around z only (a tilt is not saved)",
                         name.text, field.name.text
                     ),
                     span: Some((field.span.start, field.span.end)),

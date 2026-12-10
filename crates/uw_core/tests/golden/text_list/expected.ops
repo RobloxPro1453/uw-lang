@@ -30,23 +30,23 @@ OK
   try_end
   store_div :_uw7, $uw_text_list_day, 1000
   assign :_uw8, :_uw7
-  str_clear s27
+  str_clear s37
   try_begin
     is_between :_uw8, 0, 3
     store_add :_uw9, :_uw8, trp_uwtext_text_list_log_0
-    str_store_troop_name s27, :_uw9
+    str_store_troop_name s37, :_uw9
   try_end
-  display_message s27
+  display_message s37
   assign :_uw10, :p
-  str_clear s28
+  str_clear s27
   try_begin
     is_between :_uw10, 0, 4
     store_add :_uw11, :_uw10, trp_uwtextof_party_nick_0
-    str_store_troop_name s28, :_uw11
+    str_store_troop_name s27, :_uw11
   try_end
-  str_store_troop_name s29, trp_uwtext_text_list_log_1
-  str_store_string s36, "@{s28} / {s29}"
-  display_message s36
+  str_store_troop_name s28, trp_uwtext_text_list_log_1
+  str_store_string s27, "@{s27} / {s28}"
+  display_message s27
 
 == appended
   troops uwtext_text_list_log_0

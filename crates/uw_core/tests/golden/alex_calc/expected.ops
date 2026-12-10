@@ -38,29 +38,29 @@ OK
         try_begin
           eq :k, 12000
           try_begin
-            str_store_string s36, "@*"
-            create_button_overlay :_uw4, s36
+            str_store_string s29, "@*"
+            create_button_overlay :_uw4, s29
             assign $uw_calc_made, :_uw4
           try_end
         else_try
           try_begin
             eq :k, 13000
             try_begin
-              str_store_string s37, "@/"
-              create_button_overlay :_uw5, s37
+              str_store_string s29, "@/"
+              create_button_overlay :_uw5, s29
               assign $uw_calc_made, :_uw5
             try_end
           else_try
             try_begin
               eq :k, 14000
               try_begin
-                str_store_string s27, "@="
-                create_button_overlay :_uw6, s27
+                str_store_string s29, "@="
+                create_button_overlay :_uw6, s29
                 assign $uw_calc_made, :_uw6
               try_end
             else_try
-              str_store_string s28, "@C"
-              create_button_overlay :_uw7, s28
+              str_store_string s29, "@C"
+              create_button_overlay :_uw7, s29
               assign $uw_calc_made, :_uw7
             try_end
           try_end
@@ -132,8 +132,8 @@ OK
       assign $uw_calc_entry, :_uw16
       store_div :_uw17, $uw_calc_entry, 1000
       assign reg53, :_uw17
-      str_store_string s29, "@{reg53}"
-      overlay_set_text $uw_calc_display, s29
+      str_store_string s27, "@{reg53}"
+      overlay_set_text $uw_calc_display, s27
     try_end
   else_try
     try_begin
@@ -142,15 +142,15 @@ OK
         assign $uw_calc_entry, 0
         assign $uw_calc_acc, 0
         assign $uw_calc_pending, 0
-        str_store_string s36, "@0"
-        overlay_set_text $uw_calc_display, s36
+        str_store_string s27, "@0"
+        overlay_set_text $uw_calc_display, s27
       try_end
     else_try
       call_script script_uw_calc_apply
       store_div :_uw18, $uw_calc_acc, 1000
       assign reg54, :_uw18
-      str_store_string s37, "@{reg54}"
-      overlay_set_text $uw_calc_display, s37
+      str_store_string s27, "@{reg54}"
+      overlay_set_text $uw_calc_display, s27
       assign $uw_calc_entry, 0
       try_begin
         eq :k, 14000
@@ -171,22 +171,22 @@ OK
   store_script_param :y2, 4
   create_mesh_overlay :_uw33, mesh_white_plane
   assign :p, :_uw33
-  init_position pos56
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos56, :x1
-  position_set_y pos56, :y1
-  overlay_set_position :p, pos56
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
   store_sub :_uw34, :x2, :x1
   store_mul :_uw35, :_uw34, 50000
   val_div :_uw35, 1000
   store_sub :_uw36, :y2, :y1
   store_mul :_uw37, :_uw36, 50000
   val_div :_uw37, 1000
-  init_position pos57
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos57, :_uw35
-  position_set_y pos57, :_uw37
-  overlay_set_size :p, pos57
+  position_set_x pos53, :_uw35
+  position_set_y pos53, :_uw37
+  overlay_set_size :p, pos53
   assign reg0, :p
 
 == script uw_mission_frame
@@ -235,19 +235,19 @@ OK
     str_store_string s27, "@X"
     create_button_overlay :_uw21, s27
     assign $uw_calc_close, :_uw21
-    init_position pos54
+    init_position pos53
     set_fixed_point_multiplier 1000
-    position_set_x pos54, 680
-    position_set_y pos54, 650
-    overlay_set_position $uw_calc_close, pos54
+    position_set_x pos53, 680
+    position_set_y pos53, 650
+    overlay_set_position $uw_calc_close, pos53
     str_store_string s28, "@0"
     create_text_overlay :_uw22, s28
     assign $uw_calc_display, :_uw22
-    init_position pos55
+    init_position pos54
     set_fixed_point_multiplier 1000
-    position_set_x pos55, 450
-    position_set_y pos55, 620
-    overlay_set_position $uw_calc_display, pos55
+    position_set_x pos54, 450
+    position_set_y pos54, 620
+    overlay_set_position $uw_calc_display, pos54
     try_for_range :_uwfor0, 0, 4
       store_mul :row, :_uwfor0, 1000
       try_for_range :_uwfor1, 0, 4

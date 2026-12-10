@@ -384,14 +384,17 @@ pub enum Stmt {
         value: Option<Expr>,
         span: Span,
     },
-    /// `after <duration> (as NAME)? { … }`: runs the block once, that long from now.
+    /// `after <duration> { … }` as a statement: runs the block once, that long from now. The
+    /// `(as NAME)?` tail is kept for now but the parser no longer reads it (D4k: it is the old
+    /// spelling, refused with the `flow` form as the answer), so `name` is always `None` today.
     After {
         delay: Expr,
         name: Option<Ident>,
         body: Block,
         span: Span,
     },
-    /// `cancel NAME`: a pending `after … as NAME` does not run.
+    /// `cancel NAME`: a pending `after … as NAME` does not run. Kept for now; the parser no
+    /// longer reads the statement (D4k refuses it, pointing at `NAME.cancel()`).
     Cancel {
         name: Ident,
         span: Span,
@@ -662,6 +665,16 @@ pub enum Expr {
         call: Call,
         span: Span,
     },
+    /// `after <delay> { … }` as a value (D4k sugar, W7-9): the block runs once, that long from now,
+    /// in a flow of its own; the value is its `flow` handle (`var NAME: flow` + `NAME = after … { }`,
+    /// stopped with `NAME.cancel()`). The parser shoulders it only in the guarded shapes (a literal
+    /// duration or one name for the delay, then the block); a statement `after … { … }` still
+    /// parses as [`Stmt::After`].
+    After {
+        delay: Box<Expr>,
+        body: Block,
+        span: Span,
+    },
 }
 
 /// Which fold an [`Expr::Aggregate`] makes.
@@ -728,7 +741,8 @@ impl Expr {
             | Expr::Binary { span, .. }
             | Expr::Aggregate { span, .. }
             | Expr::Start { span, .. }
-            | Expr::Wait { span, .. } => *span,
+            | Expr::Wait { span, .. }
+            | Expr::After { span, .. } => *span,
             Expr::Path(path) => path.span,
             Expr::Call(call) => call.span,
         }

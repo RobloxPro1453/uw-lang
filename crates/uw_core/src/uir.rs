@@ -22,6 +22,18 @@
 //! and is counted once, as a def — never as def + mint. Tokens never consumed
 //! are the function's `extra_mints`; see [`Recorder::note_mint`]. Recording a
 //! mint never alters emission.
+//!
+//! Exact mint liveness (W8-2, W7-1 K1 spec): every mint also writes a
+//! [`UirStmt::Mint`] into the body at the mint point, carrying a fresh
+//! ephemeral [`VReg`] (same per-function counter as defs, so ids never
+//! collide, but not a `regs` entry and not in the by-native map:
+//! named-local lookups stay def-only), the [`RegKind`], and the chosen
+//! Native register. [`Recorder::record_mint_dead`] ends one mint's liveness
+//! by recording a [`UirStmt::Use`] for its vreg at the death point; the
+//! pin-truncate hook that will call it lives in `lower/expr.rs` (another
+//! lane this wave), so today no death is recorded from real lowering and a
+//! mint's interval is unbounded in the trace. Death never touches the
+//! mint counts: `extra_mints` stays the lifetime tally above.
 
 use std::collections::BTreeMap;
 
@@ -164,6 +176,13 @@ pub enum UirStmt {
     Call { callee: String, line: u32, ops: OpRange },
     /// A virtual register is defined (bound) here.
     Def { reg: VReg },
+    /// A fresh pool mint: an ephemeral `str_reg`/`pos_reg` allocation of
+    /// `native` for a `kind` value, at this point of the body. `vreg` is a
+    /// fresh ephemeral id (never a named-local def); its death — a
+    /// [`UirStmt::Use`] of the same vreg via `Recorder::record_mint_dead` —
+    /// is this value's last use. No recorded death means the value's
+    /// liveness is unknown (to the end of the function, conservatively).
+    Mint { vreg: VReg, kind: RegKind, native: String },
     /// A virtual register is read here.
     Use { reg: VReg },
     /// A `return` statement (recorded at the head of the arm, before its value's
@@ -278,6 +297,11 @@ pub struct Recorder {
     /// second mint of the same native while the first is still pending is a
     /// second token, and one bind def consumes exactly one token.
     pending_mints: BTreeMap<(RegKind, String), u32>,
+    /// Live mint vregs per `(kind, native)`, in mint order: mints no bind
+    /// def has consumed and [`Recorder::record_mint_dead`] has not ended.
+    /// Death removes from here only — `pending_mints` (the lifetime
+    /// `extra_mints` tally) is untouched by death.
+    mint_regs: BTreeMap<(RegKind, String), Vec<VReg>>,
     minted: MintCounts,
 }
 
@@ -303,6 +327,7 @@ impl Recorder {
 
     fn reset_mints(&mut self) {
         self.pending_mints.clear();
+        self.mint_regs.clear();
         self.minted = MintCounts::default();
     }
 
@@ -319,18 +344,52 @@ impl Recorder {
     /// Reports one fresh pool allocation: the register `native` was just minted
     /// for a value of `kind` (`str_reg`/`pos_reg` in `lower/expr.rs` are the
     /// only mint sites; every caller of theirs is covered centrally there).
-    /// Pure counting — no statement is recorded and emission is unchanged.
+    /// Writes a [`UirStmt::Mint`] into the current body at this point and
+    /// returns its fresh ephemeral vreg (for [`Recorder::record_mint_dead`]);
+    /// emission is unchanged.
     ///
     /// Dedup against binds: a following non-synthetic def of the same
     /// `(kind, native)` consumes one pending token (that def is this mint
     /// becoming a named local, counted once as a def). Synthetic defs from
     /// [`Recorder::record_use`] never consume. Tokens left at `end_fn` become
     /// the function's `extra_mints`; needs are `defs + extra_mints`.
-    pub fn note_mint(&mut self, kind: RegKind, native: &str) {
+    pub fn note_mint(&mut self, kind: RegKind, native: &str) -> VReg {
         self.ensure_cur();
         self.minted.add(kind, 1);
         let count = self.pending_mints.entry((kind, native.to_owned())).or_insert(0);
         *count = count.saturating_add(1);
+        let vreg = VReg(self.next_reg);
+        self.next_reg = self.next_reg.saturating_add(1);
+        self.mint_regs.entry((kind, native.to_owned())).or_default().push(vreg);
+        self.push_stmt(UirStmt::Mint { vreg, kind, native: native.to_owned() });
+        vreg
+    }
+
+    /// The still-live mint of `native` minted most recently (not yet bound
+    /// by a def and not yet ended by [`Recorder::record_mint_dead`]), if any:
+    /// the vreg a pin-release site ends when it holds only the Native name.
+    pub fn latest_mint(&self, kind: RegKind, native: &str) -> Option<VReg> {
+        self.mint_regs.get(&(kind, native.to_owned())).and_then(|stack| stack.last().copied())
+    }
+
+    /// Ends the liveness of the ephemeral mint `vreg` here: records a
+    /// [`UirStmt::Use`] of it at this point (its last use). A no-op when
+    /// `vreg` is not a live mint — unknown, already dead, or already bound
+    /// by a def (whose own uses then track the value). Never changes the
+    /// mint counts.
+    pub fn record_mint_dead(&mut self, vreg: VReg) {
+        let mut found = false;
+        for stack in self.mint_regs.values_mut() {
+            if let Some(at) = stack.iter().position(|&reg| reg == vreg) {
+                stack.remove(at);
+                found = true;
+                break;
+            }
+        }
+        self.mint_regs.retain(|_, stack| !stack.is_empty());
+        if found {
+            self.push_stmt(UirStmt::Use { reg: vreg });
+        }
     }
 
     fn consume_mint(&mut self, kind: RegKind, native: &str) {
@@ -341,7 +400,17 @@ impl Recorder {
                 self.pending_mints.remove(&key);
             }
             Some(count) => {
-                self.pending_mints.insert(key, count - 1);
+                self.pending_mints.insert(key.clone(), count - 1);
+            }
+        }
+        // The bound mint lives on as the def, so it leaves the live-mint
+        // stack (a later `record_mint_dead` for it is a no-op). The stack
+        // top is the most recent mint of this register — the one this bind
+        // just allocated. A mint already ended by death is simply absent.
+        if let Some(stack) = self.mint_regs.get_mut(&key) {
+            stack.pop();
+            if stack.is_empty() {
+                self.mint_regs.remove(&key);
             }
         }
     }
@@ -606,6 +675,7 @@ mod tests {
                 UirStmt::Loop { .. } => "Loop",
                 UirStmt::Call { .. } => "Call",
                 UirStmt::Def { .. } => "Def",
+                UirStmt::Mint { .. } => "Mint",
                 UirStmt::Use { .. } => "Use",
                 UirStmt::Return { .. } => "Return",
                 UirStmt::Leaf(_) => "Leaf",
@@ -785,6 +855,63 @@ mod tests {
         let fun = rec.end_fn().expect("fn");
         assert_eq!(fun.extra_mints, MintCounts { text: 0, pos: 1 });
         assert!(fun.regs.iter().all(|info| info.synthetic));
+    }
+
+    #[test]
+    fn mint_stmt_carries_fresh_ephemeral_vreg_kind_and_native() {
+        let mut rec = Recorder::new();
+        rec.begin_fn("f", 1);
+        let text_mint = rec.note_mint(RegKind::Text, "s27");
+        let pos_mint = rec.note_mint(RegKind::Pos, "pos53");
+        assert_eq!((text_mint, pos_mint), (VReg(0), VReg(1)), "fresh ids from the shared per-fn counter");
+        assert_eq!(rec.latest_mint(RegKind::Text, "s27"), Some(text_mint));
+        // The bind def is a distinct fresh id (never the mint's), and it
+        // consumes the text mint: the mint leaves the live stack but its
+        // Mint statement stays in the body.
+        let def = rec.def_text("t", "s27", 2);
+        assert_eq!(def, VReg(2));
+        assert_eq!(rec.latest_mint(RegKind::Text, "s27"), None, "bound mint is no longer live");
+        assert_eq!(rec.latest_mint(RegKind::Pos, "pos53"), Some(pos_mint));
+
+        // Death ends the pos mint as a Use of its vreg; counts are lifetime
+        // tallies and do not move. A bound mint's death and repeats no-op.
+        rec.record_mint_dead(pos_mint);
+        rec.record_mint_dead(pos_mint);
+        rec.record_mint_dead(text_mint);
+        rec.record_mint_dead(VReg(999));
+        assert_eq!(rec.latest_mint(RegKind::Pos, "pos53"), None);
+
+        let fun = rec.end_fn().expect("fn");
+        assert_eq!(kinds(&fun.body), vec!["Mint", "Mint", "Def", "Use"]);
+        match &fun.body.stmts[0] {
+            UirStmt::Mint { vreg, kind, native } => {
+                assert_eq!((*vreg, *kind, native.as_str()), (text_mint, RegKind::Text, "s27"));
+            }
+            other => panic!("expected Mint, got {other:?}"),
+        }
+        match &fun.body.stmts[3] {
+            UirStmt::Use { reg } => assert_eq!(*reg, pos_mint),
+            other => panic!("expected the death Use, got {other:?}"),
+        }
+        // Mint vregs are ephemeral-only: no named-local info, one def only.
+        assert_eq!(fun.reg(text_mint), None);
+        assert_eq!(fun.reg(pos_mint), None);
+        assert_eq!(fun.regs.len(), 1);
+        assert_eq!(fun.total_mints, MintCounts { text: 1, pos: 1 });
+        assert_eq!(fun.extra_mints, MintCounts { text: 0, pos: 1 }, "death is not consumption");
+    }
+
+    #[test]
+    fn mint_and_death_record_inside_nested_blocks() {
+        let mut rec = Recorder::new();
+        rec.begin_fn("f", 1);
+        rec.begin_block();
+        let mint = rec.note_mint(RegKind::Text, "s28");
+        rec.record_mint_dead(mint);
+        rec.end_block();
+        let fun = rec.end_fn().expect("fn");
+        let UirStmt::Block(inner) = &fun.body.stmts[0] else { panic!("root block") };
+        assert_eq!(kinds(inner), vec!["Mint", "Use"]);
     }
 
     #[test]

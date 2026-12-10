@@ -41,34 +41,44 @@ every 0.5 seconds {
 }
 
 // On screen while enemies are in the scene: red EXPOSED (seen now), orange SEARCHING (lost you < 10 s ago),
-// yellow CAUTIOUS (lost you < 40 s ago), blue HIDDEN (gave up).
-ui.text exposed {
-    label = "EXPOSED"
-    position = top_center
-    color = #E03C31
-    font_size = 150%
-    visible = foes > 0 and cinema.playing == 0 and seen == 1
+// yellow CAUTIOUS (lost you < 40 s ago), blue HIDDEN (gave up). One always-up screen holds the four lines
+// (`std/ui.uw`'s text helper at the old top_center anchor, (0.2, 0.02) wide); `on run` shows whichever line
+// the moment calls for, and the keep-alive waits out a cinematic (`cinema.playing`): a screen cannot name
+// another feature's screen, so the cinematic's own flag is the deferral.
+var exposed_t: ui
+var searching_t: ui
+var cautious_t: ui
+var hidden_t: ui
+
+screen stealth_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.top_center(0.2, 0.02)
+        exposed_t = ui.text_at("EXPOSED", x, y)
+        exposed_t.color = #E03C31
+        exposed_t.size = (1.5, 1.5)
+        searching_t = ui.text_at("SEARCHING", x, y)
+        searching_t.color = #F08A24
+        searching_t.size = (1.5, 1.5)
+        cautious_t = ui.text_at("CAUTIOUS", x, y)
+        cautious_t.color = #F2D338
+        cautious_t.size = (1.5, 1.5)
+        hidden_t = ui.text_at("HIDDEN", x, y)
+        hidden_t.color = #4AA3F0
+        hidden_t.size = (1.5, 1.5)
+    }
+    on run {
+        ui.show(exposed_t, foes > 0 and cinema.playing == 0 and seen == 1)
+        ui.show(searching_t, foes > 0 and cinema.playing == 0 and seen == 0 and mission.time < lost_at + SEARCH_TIME)
+        ui.show(cautious_t, foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + SEARCH_TIME and mission.time < lost_at + CALM_TIME)
+        ui.show(hidden_t, foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + CALM_TIME)
+    }
 }
-ui.text searching {
-    label = "SEARCHING"
-    position = top_center
-    color = #F08A24
-    font_size = 150%
-    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time < lost_at + SEARCH_TIME
-}
-ui.text cautious {
-    label = "CAUTIOUS"
-    position = top_center
-    color = #F2D338
-    font_size = 150%
-    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + SEARCH_TIME and mission.time < lost_at + CALM_TIME
-}
-ui.text hidden {
-    label = "HIDDEN"
-    position = top_center
-    color = #4AA3F0
-    font_size = 150%
-    visible = foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + CALM_TIME
+
+every frame {
+    if cinema.playing == 0 {
+        ui.keep_alive(stealth_hud)
+    }
 }
 
 //== feature cinema

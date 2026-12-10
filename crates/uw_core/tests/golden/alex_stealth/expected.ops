@@ -28,8 +28,8 @@ OK
     ge $uw_clock_ms, $uw_cinema_shot__due
     assign $uw_cinema_shot__state, -1
     mission_cam_set_mode 0, 500, 0
-    get_player_agent_no :_uw25
-    agent_set_no_dynamics :_uw25, 0
+    get_player_agent_no :_uw31
+    agent_set_no_dynamics :_uw31, 0
     assign $uw_cinema_playing, 0
     presentation_set_duration 0
   try_end
@@ -47,16 +47,16 @@ OK
     store_mul :_uw_flow_handle, $uw_cinema_shot__gen, 65536
     val_add :_uw_flow_handle, 1
     try_begin
-      get_player_agent_no :_uw23
-      agent_get_position pos56, :_uw23
-      position_move_y pos56, -800
-      position_move_z pos56, 400
+      get_player_agent_no :_uw29
+      agent_get_position pos53, :_uw29
+      position_move_y pos53, -800
+      position_move_z pos53, 400
       mission_cam_set_mode 1, 0, 0
-      mission_cam_set_position pos56
-      position_move_y pos56, 1600
-      mission_cam_animate_to_position pos56, 6000, 0
-      get_player_agent_no :_uw24
-      agent_set_no_dynamics :_uw24, 1
+      mission_cam_set_position pos53
+      position_move_y pos53, 1600
+      mission_cam_animate_to_position pos53, 6000, 0
+      get_player_agent_no :_uw30
+      agent_set_no_dynamics :_uw30, 1
       assign $uw_cinema_playing, 1000
       start_presentation prsnt_uw_cinema_chapter_title
       try_begin
@@ -77,26 +77,39 @@ OK
 == script uw_ui_top_center
   store_script_param :w, 1
   store_script_param :h, 2
-  store_sub :_uw61, 1000, :w
-  store_mul :_uw62, :_uw61, 1000
-  val_div :_uw62, 2000
-  assign :_uw63, :_uw62
-  store_sub :_uw64, 730, :h
-  assign :_uw65, :_uw64
-  assign reg52, :_uw63
-  assign reg53, :_uw65
+  store_sub :_uw67, 1000, :w
+  store_mul :_uw68, :_uw67, 1000
+  val_div :_uw68, 2000
+  assign :_uw69, :_uw68
+  store_sub :_uw70, 730, :h
+  assign :_uw71, :_uw70
+  assign reg52, :_uw69
+  assign reg53, :_uw71
 
 == script uw_ui_text_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_text_overlay :_uw92, s37
-  assign :t, :_uw92
-  init_position pos56
+  create_text_overlay :_uw98, s37
+  assign :t, :_uw98
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos56, :x
-  position_set_y pos56, :y
-  overlay_set_position :t, pos56
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :t, pos53
   assign reg0, :t
+
+== script uw_ui_show
+  store_script_param :p, 1
+  store_script_param :on, 2
+  store_div :_uw100, :on, 1000
+  overlay_set_display :p, :_uw100
+
+== script uw_ui_keep_alive
+  store_script_param :p, 1
+  try_begin
+    neg|is_presentation_active :p
+    start_presentation :p
+  try_end
 
 == script uw_flow_step
   call_script script_uw_cinema_shot__step
@@ -164,58 +177,10 @@ OK
     assign $uw_stealth_foes, :count
   try_end
   try_begin
-    neg|is_presentation_active prsnt_uw_hud
-    neg|is_presentation_active prsnt_uw_cinema_chapter_title
-    neg|is_presentation_active prsnt_game_credits
-    neg|is_presentation_active prsnt_game_profile_banner_selection
-    neg|is_presentation_active prsnt_game_custom_battle_designer
-    neg|is_presentation_active prsnt_game_multiplayer_admin_panel
-    neg|is_presentation_active prsnt_multiplayer_welcome_message
-    neg|is_presentation_active prsnt_multiplayer_team_select
-    neg|is_presentation_active prsnt_multiplayer_troop_select
-    neg|is_presentation_active prsnt_multiplayer_item_select
-    neg|is_presentation_active prsnt_multiplayer_message_1
-    neg|is_presentation_active prsnt_multiplayer_message_2
-    neg|is_presentation_active prsnt_multiplayer_message_3
-    neg|is_presentation_active prsnt_multiplayer_round_time_counter
-    neg|is_presentation_active prsnt_multiplayer_team_score_display
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_bt
-    neg|is_presentation_active prsnt_multiplayer_destructible_targets_display
-    neg|is_presentation_active prsnt_multiplayer_respawn_time_counter
-    neg|is_presentation_active prsnt_multiplayer_stats_chart
-    neg|is_presentation_active prsnt_multiplayer_stats_chart_deathmatch
-    neg|is_presentation_active prsnt_multiplayer_escape_menu
-    neg|is_presentation_active prsnt_multiplayer_poll_menu
-    neg|is_presentation_active prsnt_multiplayer_show_players_list
-    neg|is_presentation_active prsnt_multiplayer_show_maps_list
-    neg|is_presentation_active prsnt_multiplayer_show_factions_list
-    neg|is_presentation_active prsnt_multiplayer_show_number_of_bots_list
-    neg|is_presentation_active prsnt_multiplayer_poll
-    neg|is_presentation_active prsnt_tutorial_show_mouse_movement
-    neg|is_presentation_active prsnt_name_kingdom
-    neg|is_presentation_active prsnt_banner_selection
-    neg|is_presentation_active prsnt_custom_banner
-    neg|is_presentation_active prsnt_banner_charge_positioning
-    neg|is_presentation_active prsnt_banner_charge_selection
-    neg|is_presentation_active prsnt_banner_background_selection
-    neg|is_presentation_active prsnt_banner_flag_type_selection
-    neg|is_presentation_active prsnt_banner_flag_map_type_selection
-    neg|is_presentation_active prsnt_color_selection
-    neg|is_presentation_active prsnt_marshall_selection
-    neg|is_presentation_active prsnt_battle
-    neg|is_presentation_active prsnt_sliders
-    neg|is_presentation_active prsnt_arena_training
-    neg|is_presentation_active prsnt_retirement
-    neg|is_presentation_active prsnt_budget_report
-    neg|is_presentation_active prsnt_game_before_quit
-    neg|is_presentation_active prsnt_multiplayer_duel_start_counter
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_ccoop
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_ccoop_wave
-    neg|is_presentation_active prsnt_coop_assign_drop_to_group_member
-    neg|is_presentation_active prsnt_multiplayer_ccoop_next_wave_time_counter
-    neg|is_presentation_active prsnt_multiplayer_ccoop_victory_message
-    start_presentation prsnt_uw_hud
+    try_begin
+      eq $uw_cinema_playing, 0
+      call_script script_uw_ui_keep_alive, prsnt_uw_stealth_stealth_hud
+    try_end
   try_end
   try_begin
     key_clicked key_numpad_3
@@ -242,8 +207,8 @@ OK
 == scheduled stealth:20 Mission every 0.5 seconds
   kind Every { period: 500 } phase 0 ops 52
 
-== scheduled (hud):0 Mission keep prsnt_uw_hud up (4 parts; it runs 45 ops per frame itself)
-  kind Continuous phase 0 ops 54
+== scheduled stealth:77 Mission every frame
+  kind Continuous phase 0 ops 6
 
 == scheduled cinema:10 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 5
@@ -251,108 +216,122 @@ OK
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
   kind Continuous phase 0 ops 2
 
-== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+== presentation uw_stealth_stealth_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
   on_load:
-    set_fixed_point_multiplier 1000
-    create_text_overlay $uw_hud_exposed_text, "@EXPOSED"
-    overlay_set_color $uw_hud_exposed_text, 14695473
-    position_set_x pos1, 400
-    position_set_y pos1, 710
-    overlay_set_position $uw_hud_exposed_text, pos1
-    position_set_x pos1, 1500
-    position_set_y pos1, 1500
-    overlay_set_size $uw_hud_exposed_text, pos1
-    create_text_overlay $uw_hud_searching_text, "@SEARCHING"
-    overlay_set_color $uw_hud_searching_text, 15764004
-    position_set_x pos1, 400
-    position_set_y pos1, 710
-    overlay_set_position $uw_hud_searching_text, pos1
-    position_set_x pos1, 1500
-    position_set_y pos1, 1500
-    overlay_set_size $uw_hud_searching_text, pos1
-    create_text_overlay $uw_hud_cautious_text, "@CAUTIOUS"
-    overlay_set_color $uw_hud_cautious_text, 15913784
-    position_set_x pos1, 400
-    position_set_y pos1, 710
-    overlay_set_position $uw_hud_cautious_text, pos1
-    position_set_x pos1, 1500
-    position_set_y pos1, 1500
-    overlay_set_size $uw_hud_cautious_text, pos1
-    create_text_overlay $uw_hud_hidden_text, "@HIDDEN"
-    overlay_set_color $uw_hud_hidden_text, 4891632
-    position_set_x pos1, 400
-    position_set_y pos1, 710
-    overlay_set_position $uw_hud_hidden_text, pos1
-    position_set_x pos1, 1500
-    position_set_y pos1, 1500
-    overlay_set_size $uw_hud_hidden_text, pos1
     presentation_set_duration 999999
-  on_run:
+    call_script script_uw_ui_top_center, 200, 20
+    assign :_uw11, reg52
+    assign :_uw12, reg53
+    assign :x, :_uw11
+    assign :y, :_uw12
+    str_store_string s28, "@EXPOSED"
+    str_store_string_reg s37, s28
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw13, reg0
+    assign $uw_stealth_exposed_t, :_uw13
+    overlay_set_color $uw_stealth_exposed_t, 14695473
+    init_position pos56
     set_fixed_point_multiplier 1000
-    assign :_uw11, 0
+    position_set_x pos56, 1500
+    position_set_y pos56, 1500
+    overlay_set_size $uw_stealth_exposed_t, pos56
+    str_store_string s29, "@SEARCHING"
+    str_store_string_reg s37, s29
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw14, reg0
+    assign $uw_stealth_searching_t, :_uw14
+    overlay_set_color $uw_stealth_searching_t, 15764004
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, 1500
+    position_set_y pos57, 1500
+    overlay_set_size $uw_stealth_searching_t, pos57
+    str_store_string s36, "@CAUTIOUS"
+    str_store_string_reg s37, s36
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw15, reg0
+    assign $uw_stealth_cautious_t, :_uw15
+    overlay_set_color $uw_stealth_cautious_t, 15913784
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, 1500
+    position_set_y pos58, 1500
+    overlay_set_size $uw_stealth_cautious_t, pos58
+    str_store_string s37, "@HIDDEN"
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw16, reg0
+    assign $uw_stealth_hidden_t, :_uw16
+    overlay_set_color $uw_stealth_hidden_t, 4891632
+    init_position pos59
+    set_fixed_point_multiplier 1000
+    position_set_x pos59, 1500
+    position_set_y pos59, 1500
+    overlay_set_size $uw_stealth_hidden_t, pos59
+  on_run:
+    assign :_uw17, 0
     try_begin
       gt $uw_stealth_foes, 0
       eq $uw_cinema_playing, 0
       eq $uw_stealth_seen, 1000
-      assign :_uw11, 1000
+      assign :_uw17, 1000
     try_end
-    overlay_set_display $uw_hud_exposed_text, :_uw11
-    assign :_uw12, 0
+    call_script script_uw_ui_show, $uw_stealth_exposed_t, :_uw17
+    assign :_uw18, 0
     try_begin
       gt $uw_stealth_foes, 0
       eq $uw_cinema_playing, 0
       eq $uw_stealth_seen, 0
-      assign :_uw13, $uw_clock_ms
-      store_add :_uw14, $uw_stealth_lost_at, 10000
-      neg|ge :_uw13, :_uw14
-      assign :_uw12, 1000
+      assign :_uw19, $uw_clock_ms
+      store_add :_uw20, $uw_stealth_lost_at, 10000
+      neg|ge :_uw19, :_uw20
+      assign :_uw18, 1000
     try_end
-    overlay_set_display $uw_hud_searching_text, :_uw12
-    assign :_uw15, 0
+    call_script script_uw_ui_show, $uw_stealth_searching_t, :_uw18
+    assign :_uw21, 0
     try_begin
       gt $uw_stealth_foes, 0
       eq $uw_cinema_playing, 0
       eq $uw_stealth_seen, 0
-      assign :_uw16, $uw_clock_ms
-      store_add :_uw17, $uw_stealth_lost_at, 10000
-      ge :_uw16, :_uw17
-      assign :_uw18, $uw_clock_ms
-      store_add :_uw19, $uw_stealth_lost_at, 40000
-      neg|ge :_uw18, :_uw19
-      assign :_uw15, 1000
+      assign :_uw22, $uw_clock_ms
+      store_add :_uw23, $uw_stealth_lost_at, 10000
+      ge :_uw22, :_uw23
+      assign :_uw24, $uw_clock_ms
+      store_add :_uw25, $uw_stealth_lost_at, 40000
+      neg|ge :_uw24, :_uw25
+      assign :_uw21, 1000
     try_end
-    overlay_set_display $uw_hud_cautious_text, :_uw15
-    assign :_uw20, 0
+    call_script script_uw_ui_show, $uw_stealth_cautious_t, :_uw21
+    assign :_uw26, 0
     try_begin
       gt $uw_stealth_foes, 0
       eq $uw_cinema_playing, 0
       eq $uw_stealth_seen, 0
-      assign :_uw21, $uw_clock_ms
-      store_add :_uw22, $uw_stealth_lost_at, 40000
-      ge :_uw21, :_uw22
-      assign :_uw20, 1000
+      assign :_uw27, $uw_clock_ms
+      store_add :_uw28, $uw_stealth_lost_at, 40000
+      ge :_uw27, :_uw28
+      assign :_uw26, 1000
     try_end
-    overlay_set_display $uw_hud_hidden_text, :_uw20
+    call_script script_uw_ui_show, $uw_stealth_hidden_t, :_uw26
 
 == presentation uw_cinema_chapter_title flags [] mesh None
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_top_center, 200, 20
-    assign :_uw26, reg52
-    assign :_uw27, reg53
-    assign :x, :_uw26
-    assign :y, :_uw27
-    str_store_string s28, "@Chapter I - The Road to Praven"
-    str_store_string_reg s37, s28
+    assign :_uw32, reg52
+    assign :_uw33, reg53
+    assign :x, :_uw32
+    assign :y, :_uw33
+    str_store_string s27, "@Chapter I - The Road to Praven"
+    str_store_string_reg s37, s27
     call_script script_uw_ui_text_at, :x, :y
-    assign :_uw28, reg0
-    assign :t, :_uw28
+    assign :_uw34, reg0
+    assign :t, :_uw34
     overlay_set_color :t, 16777215
-    init_position pos57
+    init_position pos53
     set_fixed_point_multiplier 1000
-    position_set_x pos57, 1500
-    position_set_y pos57, 1500
-    overlay_set_size :t, pos57
+    position_set_x pos53, 1500
+    position_set_y pos53, 1500
+    overlay_set_size :t, pos53
   on_run:
     (none)
 
@@ -361,3 +340,5 @@ OK
   uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
   uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
   uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
+  uw_ui_show std/ui.uw:110 [store_script_param:110 store_script_param:110 store_div:111 overlay_set_display:111]
+  uw_ui_keep_alive std/ui.uw:123 [store_script_param:123 try_begin:124 is_presentation_active:124 start_presentation:125 try_end:124]

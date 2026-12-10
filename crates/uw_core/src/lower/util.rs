@@ -311,6 +311,8 @@ pub(super) fn visit_calls<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Call)) {
                 .chain(filter)
                 .for_each(|inner| visit_calls(inner, f));
         }
+        // calls inside an `after` delay count (the body is a block, walked by statement walkers)
+        Expr::After { delay, .. } => visit_calls(delay, f),
         _ => {}
     }
 }
@@ -348,6 +350,7 @@ pub(super) fn visit_exprs<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Expr)) {
                 .chain(filter)
                 .for_each(|inner| visit_exprs(inner, f));
         }
+        Expr::After { delay, .. } => visit_exprs(delay, f),
         _ => {}
     }
 }

@@ -14,9 +14,12 @@
 //!   UIR body (`Def`/`Use`, branches flattened in order, a use before its def — a
 //!   loop-carried read — stretched to the end of the function). Sequential locals
 //!   that never overlap therefore share the need of one.
-//! - Ephemeral mints: the recorder reports mints only as counts
-//!   (`extra_mints`, no position, no use), so their liveness is bounded from the
-//!   lowered ops the plan already receives: a pool register is live from its
+//! - Ephemeral mints: the recorder writes a `Mint` statement per mint (W8-2:
+//!   fresh vreg, kind, Native register, at the mint point) and counts them
+//!   (`extra_mints`), but no mint death is recorded yet (the pin-truncate
+//!   hook in `lower/expr.rs` is a later lane), so the plan keeps `Mint`
+//!   diagnostic-only — a program point, no interval — and their liveness is
+//!   bounded from the lowered ops the plan already receives: a pool register is live from its
 //!   first to its last mention in the script (arguments and `{reg}` interpolations
 //!   in text). That mention-segment bound never under-counts a mentioned value,
 //!   but it merges sequential reuses of one register, so it over-counts (safe).
@@ -314,6 +317,9 @@ fn defs_at_head(block: &UirBlock, head: &mut bool, at_head: &mut BTreeMap<VReg, 
             UirStmt::Def { reg } => {
                 at_head.insert(*reg, *head);
             }
+            // A mint is no channel def and does not end the head (it
+            // recorded no statement before W8-2, so the head is unchanged).
+            UirStmt::Mint { .. } => {}
             UirStmt::Block(inner) => {
                 *head = false;
                 defs_at_head(inner, head, at_head);
@@ -336,8 +342,9 @@ fn defs_at_head(block: &UirBlock, head: &mut bool, at_head: &mut BTreeMap<VReg, 
 
 /// The lifetime temporary-register mints recorded for `fun` (lane W5-2): the
 /// recorder's `extra_mints` — mints no bind def consumed. Diagnostic only:
-/// the recorder keeps no mint position or use, so a lifetime sum would charge
-/// sequential temporaries as if simultaneous (the `alex_story` E5). Mint
+/// no mint death is recorded yet, so a lifetime sum (or a live-to-end
+/// interval, tried and reverted in W8-2) would charge sequential
+/// temporaries as if simultaneous (the `alex_story` E5). Mint
 /// pressure enters the need through the ops mention segments in `plan`.
 fn mint_counts(fun: &UirFn) -> (usize, usize) {
     (
@@ -347,7 +354,7 @@ fn mint_counts(fun: &UirFn) -> (usize, usize) {
 }
 
 /// Flattens a UIR body into program points in execution order (branches in
-/// order, loops once): each `Def`/`Use`/`Call`/`Leaf`/`Return` takes one point.
+/// order, loops once): each `Def`/`Use`/`Call`/`Leaf`/`Return`/`Mint` takes one point.
 /// Records first-def and last-use points per register and every call site's
 /// plain callee, for the interval computation in [`fn_info`].
 fn collect_points(
@@ -363,6 +370,12 @@ fn collect_points(
                 def_at.entry(*reg).or_insert(*next);
                 *next += 1;
             }
+            // Diagnostic only (W8-2 STOP): a mint takes a program point
+            // like a `Leaf` but opens no interval — counting it live to
+            // the function end changed needs (sequential ephemeral mints
+            // summed again), so ephemeral pressure stays with the ops
+            // mention segments until mint deaths are recorded.
+            UirStmt::Mint { .. } => *next += 1,
             UirStmt::Use { reg } => {
                 last_use.insert(*reg, *next);
                 *next += 1;

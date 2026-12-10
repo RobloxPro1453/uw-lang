@@ -245,6 +245,25 @@ impl<'a> Parser<'a> {
         matches!(&self.peek().tok, Tok::Word(w) if w == word)
     }
 
+    /// True when the `after` at [`Parser::pos`] opens the value sugar `after <delay> { … }` (D4k,
+    /// W7-9 spec): a duration-shaped delay follows — a literal duration (`after 3 days { … }`) or
+    /// one bare name, a constant (`after DRILL_SPAN { … }`) — and a `{` block ends the delay.
+    /// Anything else keeps `after` a plain name: a place operator next (`after = 3`, `after += 1`,
+    /// `after(x)`, `after.x`, `after[0]`) or no block after the delay means no sugar, so a variable
+    /// called `after` still reads and writes as one.
+    fn starts_after_expr(&self) -> bool {
+        if self.next_is_place_op() {
+            return false;
+        }
+        let delay = self.toks.get(self.pos + 1).map(|t| &t.tok);
+        let opens = matches!(self.toks.get(self.pos + 2).map(|t| &t.tok), Some(Tok::LBrace));
+        match delay {
+            Some(Tok::Duration { .. }) => opens,
+            Some(Tok::Word(_)) => opens,
+            _ => false,
+        }
+    }
+
     /// True when the token after this one continues a place (`after = 3`, `cancel(x)`, `after.x`, `break[0] = 1`).
     fn next_is_place_op(&self) -> bool {
         self.toks.get(self.pos + 1).is_some_and(|next| {
@@ -552,9 +571,19 @@ impl<'a> Parser<'a> {
                     ) =>
                 {
                     // `new menu.<menu>.<option> …` (E4) is a placed menu option; every other `new`
-                    // keeps the record form `new <kind> <id> like <record> { … }`.
-                    let is_menu_option = matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "menu")
-                        && matches!(self.toks.get(self.pos + 2).map(|n| &n.tok), Some(Tok::Dot));
+                    // keeps the record form `new <kind> <id> like <record> { … }` — the dotted
+                    // record spelling (`new menu.<id> like <record> { … }`, W7-3 K1) included,
+                    // even for kind `menu`: the option branch is taken only with a third dotted
+                    // segment (`menu.<m>.<o>`, `menu.<m>.option.<o>`) or when the token after the
+                    // second segment is not `like` (a path with no `like` is read as an option
+                    // path, and refused there when it is too short).
+                    let tok_at = |at: usize| self.toks.get(at).map(|n| &n.tok);
+                    let is_menu_option = matches!(tok_at(self.pos + 1), Some(Tok::Word(w)) if w == "menu")
+                        && matches!(tok_at(self.pos + 2), Some(Tok::Dot))
+                        && matches!(tok_at(self.pos + 3), Some(Tok::Word(_)))
+                        && (matches!(tok_at(self.pos + 4), Some(Tok::Dot))
+                            && matches!(tok_at(self.pos + 5), Some(Tok::Word(_)))
+                            || !matches!(tok_at(self.pos + 4), Some(Tok::Word(w)) if w == "like"));
                     return if is_menu_option {
                         self.new_menu_option_item()
                     } else {
@@ -2378,16 +2407,29 @@ impl<'a> Parser<'a> {
                 "after" if !self.next_is_place_op() => {
                     let start = self.bump().span;
                     let delay = self.expr()?;
-                    let mut name = None;
+                    // `after … as NAME` is the old spelling (D4k, E-M1-07): the block is a flow
+                    // whose handle the writer keeps in a `flow` variable instead of naming the
+                    // timer here. Refused whole, not read and redirected, so no file keeps
+                    // compiling against a spelling that no longer means anything.
                     if self.at_word("as") {
                         self.bump();
-                        name = Some(self.ident("a name for this `after`")?);
+                        let name = self.ident("a name for this `after`")?;
+                        self.error(
+                            join(start, name.span),
+                            format!(
+                                "`after … as {0}` is the old spelling here (E-M1-07): a delayed block is a flow, and its handle is kept in a variable\n\
+                                 help: write `var NAME: flow`, then `NAME = after … {{ }}`, and stop it with `NAME.cancel()`\n\
+                                 help: with this name that is `var {0}: flow`, `{0} = after … {{ }}`, `{0}.cancel()`",
+                                name.text
+                            ),
+                        );
+                        return Err(());
                     }
                     let body = self.block()?;
-                    let end = body.last().map(stmt_span).unwrap_or(delay.span());
+                    let end = body.last().map(stmt_span).unwrap_or_else(|| delay.span());
                     return Ok(Stmt::After {
                         delay,
-                        name,
+                        name: None,
                         body,
                         span: join(start, end),
                     });
@@ -2410,11 +2452,21 @@ impl<'a> Parser<'a> {
                     let span = join(start, call.span);
                     return Ok(Stmt::Emit { call, span });
                 }
+                // `cancel NAME` is the old spelling (D4k): what it stops is now a flow handle in a
+                // variable, stopped through the handle. A variable called `cancel` is unaffected:
+                // the guard above already leaves `cancel = …`, `cancel(…)`, `cancel.x` as a place.
                 "cancel" if !self.next_is_place_op() => {
                     let start = self.bump().span;
                     let name = self.ident("the name of an `after … as NAME`")?;
-                    let span = join(start, name.span);
-                    return Ok(Stmt::Cancel { name, span });
+                    self.error(
+                        join(start, name.span),
+                        format!(
+                            "`cancel {0}` is the old spelling here: what it stops is a flow handle now\n\
+                             help: call `NAME.cancel()` on the handle — here `{0}.cancel()`",
+                            name.text
+                        ),
+                    );
+                    return Err(());
                 }
                 // `ms { … }` (DIL_V1 §18, ROADMAP G2): the raw escape hatch, statement position only.
                 // A variable may still be called `ms` (`ms = 3`, `ms.x`, `ms(…)`) — only a `{` after it
@@ -3218,6 +3270,21 @@ write `a < b and b < c`",
                     let call = self.call(callee)?;
                     let span = join(t.span, call.span);
                     Ok(Expr::Wait { call, span })
+                }
+                // `after <delay> { … }` as a value (D4k sugar): only in the guarded shapes of
+                // `starts_after_expr` — a literal duration or one bare name, then the block — so
+                // a variable called `after` (read, written, called, indexed) stays a place.
+                // Statement position is not this arm: `stmt` reads a leading `after` itself.
+                "after" if self.starts_after_expr() => {
+                    self.bump();
+                    let delay = self.expr()?;
+                    let body = self.block()?;
+                    let end = body.last().map(stmt_span).unwrap_or_else(|| delay.span());
+                    Ok(Expr::After {
+                        delay: Box::new(delay),
+                        body,
+                        span: join(t.span, end),
+                    })
                 }
                 _ => match AggKind::from_word(&word) {
                     Some(kind) if self.starts_aggregate(kind) => self.aggregate(kind),
@@ -4112,6 +4179,142 @@ mod tests {
                 .iter()
                 .any(|e| e.message.contains("expected a new option")),
             "{errors:?}"
+        );
+    }
+
+    // ---- `after <delay> { … }` as a value (D4k sugar) ----
+
+    fn fn_body(text: &str) -> Block {
+        let file = parse("t", "t.uw", text)
+            .unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
+        let Some(Item::Fn { body, .. }) = file.items.iter().find(|item| matches!(item, Item::Fn { .. })) else {
+            panic!("expected a `fn`, got {:?}", file.items);
+        };
+        body.clone()
+    }
+
+    #[test]
+    fn after_as_value_parses_literal_and_const_delays() {
+        // the target spelling: the handle lives in a `flow` variable, the block is the value
+        let body = fn_body(
+            "const SPAN = 3 days\nvar job: flow\nfn f() {\n  job = after 3 days { }\n  let other = after SPAN { }\n}\n",
+        );
+        let Stmt::Assign { value: delay, .. } = &body[0] else {
+            panic!("expected the assignment, got {:?}", body[0]);
+        };
+        let Expr::After { delay, body: inner, .. } = delay else {
+            panic!("expected an `after` value, got {:?}", delay);
+        };
+        assert!(
+            matches!(&**delay, Expr::Duration { milli: 3000, unit: ast::TimeUnit::Day, .. }),
+            "{delay:?}"
+        );
+        assert!(inner.is_empty());
+        let Stmt::Let { value, .. } = &body[1] else {
+            panic!("expected the `let`, got {:?}", body[1]);
+        };
+        assert!(
+            matches!(
+                value,
+                Expr::After {
+                    delay: delay2,
+                    ..
+                } if matches!(&**delay2, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "SPAN")
+            ),
+            "{value:?}"
+        );
+    }
+
+    #[test]
+    fn after_statement_still_parses_as_stmt_after() {
+        let body = fn_body("fn f() {\n  after 3 days {\n    x = 1\n  }\n}\n");
+        assert!(
+            matches!(&body[0], Stmt::After { name: None, body, .. } if body.len() == 1),
+            "{:?}",
+            body[0]
+        );
+    }
+
+    #[test]
+    fn after_and_cancel_stay_names_when_no_block_follows() {
+        // a variable called `after`/`cancel`: a place operator next, or no `{` block after a
+        // delay, keeps the sugar off — reads, writes, calls and indexes stay places
+        let body = fn_body(
+            "fn f() {\n  after = 3\n  after += 1\n  cancel = 0\n  cancel += 1\n  let a = after\n  let b = after.x\n  let c = after(2)\n  let d = after[0]\n}\n",
+        );
+        assert!(matches!(&body[0], Stmt::Assign { .. }), "{:?}", body[0]);
+        assert!(matches!(&body[4], Stmt::Let { value: Expr::Path(p), .. } if p.parts.len() == 1 && p.parts[0].text == "after"), "{:?}", body[4]);
+        assert!(matches!(&body[6], Stmt::Let { value: Expr::Call(_), .. }), "{:?}", body[6]);
+        assert!(matches!(&body[7], Stmt::Let { value: Expr::Index { .. }, .. }), "{:?}", body[7]);
+        // `after <delay>` with no block is not the sugar and does not parse as anything else
+        for text in [
+            "fn f() {\n  let x = after 3 days\n}\n",
+            "fn f() {\n  let x = after SPAN\n}\n",
+            "fn f() {\n  let x = after { }\n}\n",
+        ] {
+            assert!(parse("t", "t.uw", text).is_err(), "{text:?} must be refused");
+        }
+    }
+
+    #[test]
+    fn after_as_name_is_a_hard_error_showing_the_flow_form() {
+        let errors = parse("t", "t.uw", "fn f() {\n  after 3 days as job { }\n}\n")
+            .expect_err("`after … as NAME` is gone");
+        let joined = errors
+            .iter()
+            .map(|e| e.message.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [
+            "E-M1-07",
+            "var NAME: flow",
+            "NAME = after",
+            "NAME.cancel()",
+            "var job: flow",
+            "job = after",
+            "job.cancel()",
+        ] {
+            assert!(joined.contains(needle), "missing {needle:?} in {joined:?}");
+        }
+    }
+
+    #[test]
+    fn cancel_name_is_a_hard_error_showing_the_handle_form() {
+        let errors = parse("t", "t.uw", "fn f() {\n  cancel job\n}\n")
+            .expect_err("`cancel NAME` is gone");
+        let joined = errors
+            .iter()
+            .map(|e| e.message.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in ["`cancel job`", "NAME.cancel()", "job.cancel()"] {
+            assert!(joined.contains(needle), "missing {needle:?} in {joined:?}");
+        }
+    }
+
+    #[test]
+    fn new_menu_record_dotted_spelling_is_a_record_not_an_option() {
+        // `new menu.<id> like <record>`: two segments then `like` — a record of kind `menu`,
+        // not a placed option (W7-3 K1); the same item as the undotted spelling
+        let file = parse("t", "t.uw", "new menu.my_menu like camp_menu { level = 2 }\n")
+            .unwrap_or_else(|errors| panic!("must parse, got {errors:?}"));
+        let [Item::NewRecord {
+            kind,
+            id,
+            like,
+            body,
+            ..
+        }] = file.items.as_slice()
+        else {
+            panic!("expected a new record, got {:?}", file.items);
+        };
+        assert_eq!(kind.text, "menu");
+        assert_eq!(id.text, "my_menu");
+        assert_eq!(like.text, "camp_menu");
+        assert_eq!(field_names(body), ["level"]);
+        assert_eq!(
+            new_record("new menu.my_menu like camp_menu { level = 2 }\n"),
+            new_record("new menu my_menu like camp_menu { level = 2 }\n")
         );
     }
 }

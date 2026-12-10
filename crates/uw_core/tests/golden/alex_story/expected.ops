@@ -21,20 +21,20 @@ OK
     try_begin
       eq $uw_story_step, 1000
       try_begin
-        str_store_string s27, "@Good. Keep your purse close and your sword closer."
-        overlay_set_text $uw_story_line, s27
-        str_store_string s28, "@Thank you."
-        overlay_set_text $uw_story_left, s28
-        str_store_string s29, "@Goodbye."
-        overlay_set_text $uw_story_right, s29
+        str_store_string s37, "@Good. Keep your purse close and your sword closer."
+        overlay_set_text $uw_story_line, s37
+        str_store_string s37, "@Thank you."
+        overlay_set_text $uw_story_left, s37
+        str_store_string s37, "@Goodbye."
+        overlay_set_text $uw_story_right, s37
       try_end
     else_try
-      str_store_string s36, "@Suit yourself. You know where to find me."
-      overlay_set_text $uw_story_line, s36
+      str_store_string s37, "@Suit yourself. You know where to find me."
+      overlay_set_text $uw_story_line, s37
       str_store_string s37, "@Wait, come back!"
       overlay_set_text $uw_story_left, s37
-      str_store_string s27, "@Goodbye."
-      overlay_set_text $uw_story_right, s27
+      str_store_string s37, "@Goodbye."
+      overlay_set_text $uw_story_right, s37
     try_end
   try_end
 
@@ -45,11 +45,11 @@ OK
   store_script_param :y2, 4
   create_mesh_overlay :_uw6, mesh_white_plane
   assign :p, :_uw6
-  init_position pos59
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos59, :x1
-  position_set_y pos59, :y1
-  overlay_set_position :p, pos59
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
   store_sub :_uw7, :x2, :x1
   store_mul :_uw8, :_uw7, 50000
   val_div :_uw8, 1000
@@ -119,32 +119,32 @@ OK
     position_set_x pos54, 30
     position_set_y pos54, 40
     overlay_set_position $uw_story_face, pos54
-    str_clear s28
-    create_text_overlay :_uw2, s28
+    str_clear s27
+    create_text_overlay :_uw2, s27
     assign $uw_story_who, :_uw2
     init_position pos55
     set_fixed_point_multiplier 1000
     position_set_x pos55, 360
     position_set_y pos55, 330
     overlay_set_position $uw_story_who, pos55
-    str_clear s29
-    create_text_overlay :_uw3, s29
+    str_clear s28
+    create_text_overlay :_uw3, s28
     assign $uw_story_line, :_uw3
     init_position pos56
     set_fixed_point_multiplier 1000
     position_set_x pos56, 360
     position_set_y pos56, 250
     overlay_set_position $uw_story_line, pos56
-    str_clear s36
-    create_button_overlay :_uw4, s36
+    str_clear s29
+    create_button_overlay :_uw4, s29
     assign $uw_story_left, :_uw4
     init_position pos57
     set_fixed_point_multiplier 1000
     position_set_x pos57, 360
     position_set_y pos57, 100
     overlay_set_position $uw_story_left, pos57
-    str_clear s37
-    create_button_overlay :_uw5, s37
+    str_clear s36
+    create_button_overlay :_uw5, s36
     assign $uw_story_right, :_uw5
     init_position pos58
     set_fixed_point_multiplier 1000

@@ -141,6 +141,7 @@ write it inside the `new … { … }` body whose field takes it",
             Expr::Path(path) => self.value_path(path),
             Expr::Call(call) => self.call_value(call),
             Expr::Start { call, span } => self.start_flow(call, *span),
+            Expr::After { delay, body, span } => self.after_flow(delay, body, *span),
             // the planner takes the places where a flow can stop; any other one is here
             Expr::Wait { call, span } => {
                 let shown = dotted(&call.callee);
@@ -174,6 +175,73 @@ write it inside the `new … { … }` body whose field takes it",
                 self.aggregate_value(*kind, value.as_deref(), var, iter, filter.as_deref(), *span)
             }
         }
+    }
+
+    /// `after <delay> { … }` as a value (D4k sugar): a hidden once-only flow whose body is
+    /// `wait <delay>` then the block; the value is its `flow` handle. Re-running the same
+    /// site first cancels its previous run (the legacy named-`after` re-arm), so assigning
+    /// it again never orphans a run. Outer locals the block reads become its parameters;
+    /// globals and kit names stay reachable by name, as in a written flow.
+    pub(super) fn after_flow(
+        &mut self,
+        delay: &Expr,
+        body: &Block,
+        span: Span,
+    ) -> Result<Arg, Error> {
+        let feature = self.feature.clone();
+        let name = format!("__after_{}_{}", span.line, span.start);
+        let key = (feature.clone(), name.clone());
+        if !self.flows.contains_key(&key) {
+            let reads = super::flow_plan::block_reads(body);
+            let captures: Vec<String> = reads
+                .into_iter()
+                .filter(|r| self.locals.iter().any(|scope| scope.contains_key(r)))
+                .collect();
+            let mut full: Block = vec![Stmt::Wait {
+                what: crate::ast::Wait::Time(delay.clone()),
+                span,
+            }];
+            full.extend(body.iter().cloned());
+            let fid = super::declare::fid_for_flow(&mut self.flows_lock, &feature, &name);
+            self.flows.insert(
+                key.clone(),
+                super::flow::FlowInfo {
+                    fid,
+                    def: std::rc::Rc::new(super::flow::FlowDef {
+                        span,
+                        path: self.path.clone(),
+                        source: self.source.clone(),
+                        params: captures.clone(),
+                        body: full,
+                    }),
+                },
+            );
+            self.fns.insert(key, (captures.len(), false));
+        }
+        self.flow_cancel_all(&feature, &name, span)?;
+        let captures = self.flows[&(feature, name.clone())].def.params.clone();
+        let ident = |text: &str| Ident {
+            text: text.to_owned(),
+            span,
+        };
+        let call = Call {
+            callee: Path {
+                parts: vec![ident(&name)],
+                span,
+            },
+            args: captures
+                .iter()
+                .map(|c| {
+                    Expr::Path(Path {
+                        parts: vec![ident(c)],
+                        span,
+                    })
+                })
+                .collect(),
+            names: captures.iter().map(|_| None).collect(),
+            span,
+        };
+        self.start_flow(&call, span)
     }
 
     /// `player.X` with the player as one object (core council S3): the hero is a body in a mission (`player.agent`),
@@ -277,6 +345,12 @@ write it inside the `new … { … }` body whose field takes it",
     /// measured in `kit-meta/registers.toml` (`pos53..pos59`; `pos63` is banned by U8), skipping
     /// every register held by a live `let` position local or pinned by the current expression.
     pub(super) fn pos_reg(&mut self, span: Span) -> Result<Arg, Error> {
+        // B0.6 M2 pass 2 (lane W8-1): the k-th mint of the current `fn` takes her
+        // k-th window register (clamped to the window; the plan's windows are
+        // already clamped to the pool). Asked for before `reserved` borrows
+        // the locals. No window (pass 1, or code outside a `fn`): the pool
+        // rotation below, exactly as pass 1 does it.
+        let mint_regs = self.mint_window_regs(RegKind::Pos);
         let mut reserved: std::collections::BTreeSet<&str> = self
             .locals
             .iter()
@@ -286,6 +360,26 @@ write it inside the `new … { … }` body whose field takes it",
             .collect();
         for pin in &self.pos_pins {
             reserved.insert(pin.as_str());
+        }
+        if let Some(regs) = mint_regs {
+            if !regs.is_empty() {
+                let k = self.mint_pos;
+                self.mint_pos += 1;
+                // From the k-th window register on (clamped to the last one),
+                // wrapping: the first that no live position local or pin
+                // holds — the guards the rotation below applies. Every
+                // window register held falls through to the rotation, as
+                // pass 1 would hand one out (pass 2's finish reports such a
+                // function pool-full as an error and discards the output).
+                let start = k.min(regs.len() - 1);
+                for offset in 0..regs.len() {
+                    let reg = &regs[(start + offset) % regs.len()];
+                    if !reserved.contains(reg.as_str()) {
+                        self.uir_rec.note_mint(RegKind::Pos, reg);
+                        return Ok(Arg::Name(reg.clone()));
+                    }
+                }
+            }
         }
         let pool = &self.data.registers.position.uw_pool;
         let len = pool.len();
@@ -439,6 +533,31 @@ write it inside the `new … { … }` body whose field takes it",
     /// skipping every register held by a live `let` text or pinned by the current expression (B2.1).
     pub(super) fn str_reg(&mut self, span: Span) -> Result<Arg, Error> {
         let held = self.held_text_regs();
+        // B0.6 M2 pass 2 (lane W8-1): the k-th mint of the current `fn` takes her
+        // k-th window register. The plan clamps each window to the prefix
+        // below the function's `text_limit`, so a minted register is never
+        // one of her own text-parameter channels; parameter channels are
+        // bound directly (`bind_text`), never minted, so they never advance
+        // this counter. From the k-th register on (clamped to the last one),
+        // wrapping, the first no live `let` text or pin holds — the guards
+        // the rotation below applies; when every window register is held,
+        // the rotation hands one out as pass 1 would (pass 2's finish
+        // reports such a function pool-full as an error). No window (pass 1,
+        // or code outside a `fn`): the rotation, exactly as pass 1 does it.
+        if let Some(regs) = self.mint_window_regs(RegKind::Text) {
+            if !regs.is_empty() {
+                let k = self.mint_text;
+                self.mint_text += 1;
+                let start = k.min(regs.len() - 1);
+                for offset in 0..regs.len() {
+                    let reg = &regs[(start + offset) % regs.len()];
+                    if !held.contains(reg) && !self.str_pins.contains(reg) {
+                        self.uir_rec.note_mint(RegKind::Text, reg);
+                        return Ok(Arg::Name(reg.clone()));
+                    }
+                }
+            }
+        }
         let pool = &self.data.registers.string.uw_pool;
         let len = pool.len();
         for offset in 0..len {

@@ -591,6 +591,63 @@ impl Ctx<'_> {
         }
     }
 
+    /// Generates the scripts of flows registered during lowering whose body nobody
+    /// requested — the hidden `after` flows (D4k sugar, registered by
+    /// [`Ctx::after_flow`] wherever the site is lowered: a plain `fn`, a listener,
+    /// or midway through another flow's states). A flow counts as generated when
+    /// its step script exists. Loops because generating one can register more.
+    pub(super) fn drain_pending_flows(&mut self) -> Result<(), Error> {
+        loop {
+            let pending = self
+                .flows
+                .keys()
+                .find(|(feature, name)| {
+                    !self
+                        .flow_steps
+                        .contains(&format!("uw_{}_{}__step", self.pre(feature), name))
+                })
+                .cloned();
+            let Some((feature, name)) = pending else {
+                return Ok(());
+            };
+            let info = self.flows[&(feature.clone(), name.clone())].clone();
+            let span = info.def.span;
+            let back = self.flow_place(FlowPlace {
+                feature: feature.clone(),
+                file: feature.clone(),
+                path: info.def.path.clone(),
+                source: info.def.source.clone(),
+                local_prefix: String::new(),
+            });
+            let script = format!("script_uw_{}_{}", self.pre(&feature), name);
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            self.cur_fn_reg = None;
+            self.cur_line = span.line;
+            let params: Vec<Ident> = info
+                .def
+                .params
+                .iter()
+                .map(|p| Ident {
+                    text: p.clone(),
+                    span,
+                })
+                .collect();
+            let kinds = vec![None; params.len()];
+            let ident = Ident {
+                text: name.clone(),
+                span,
+            };
+            let result = (|| {
+                self.take_params(&params, &kinds)?;
+                self.flow_body(&ident)
+            })();
+            let closed = self.close_script(script, span.line, result);
+            self.flow_place(back);
+            closed?;
+        }
+    }
+
     /// The body of a flow's start script (the parameters are already taken) and its step script.
     pub(super) fn flow_body(&mut self, name: &Ident) -> Result<(), Error> {
         let info = self.flows[&(self.feature.clone(), name.text.clone())].clone();

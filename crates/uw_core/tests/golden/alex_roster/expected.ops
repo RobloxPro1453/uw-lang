@@ -7,22 +7,22 @@ OK
   store_script_param :y2, 4
   create_mesh_overlay :_uw13, mesh_white_plane
   assign :p, :_uw13
-  init_position pos56
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos56, :x1
-  position_set_y pos56, :y1
-  overlay_set_position :p, pos56
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
   store_sub :_uw14, :x2, :x1
   store_mul :_uw15, :_uw14, 50000
   val_div :_uw15, 1000
   store_sub :_uw16, :y2, :y1
   store_mul :_uw17, :_uw16, 50000
   val_div :_uw17, 1000
-  init_position pos57
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos57, :_uw15
-  position_set_y pos57, :_uw17
-  overlay_set_size :p, pos57
+  position_set_x pos53, :_uw15
+  position_set_y pos53, :_uw17
+  overlay_set_size :p, pos53
   assign reg0, :p
 
 == script uw_mission_frame

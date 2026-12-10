@@ -3,6 +3,10 @@
 //! `Op` and `Value` are defined here: they are the vocabulary the patch IR and uw_lower's lowering
 //! (Expr, Cond, Stmt) are both built on, so uw_lower re-exports them from here.
 
+pub mod record;
+
+pub use record::{parse_record_fields, py_record, record_text, same_shape, RecordField};
+
 /// A value inside an operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {

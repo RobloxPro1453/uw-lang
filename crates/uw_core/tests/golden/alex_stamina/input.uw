@@ -3,18 +3,39 @@
 import cinema   // the bar hides while a cinematic plays
 var agent.stamina = 100 in 0..100
 
+var stamina_bg: ui
+var stamina_fill: ui
+var stamina_text: ui
+
 every frame {
     player.stamina += 15 per second
+    if cinema.playing == 0 {
+        ui.keep_alive(stamina_hud)
+    }
 }
 
-ui.bar stamina_bar {
-    value      = player.stamina
-    max        = 100
-    position   = bottom_left
-    size       = (220, 14)
-    color      = #3FA34D
-    label      = "Stamina: {player.stamina}"
-    visible    = cinema.playing == 0
+// The bar is a plain always-up screen (the old HUD bar: 220x14 at bottom_left, white label above it):
+// `std/ui.uw`'s bar helpers at the same numbers (0.22x0.014 screen units, margin 0.02), read every
+// frame in `on run`. The keep-alive waits out a cinematic (`cinema.playing`): a screen cannot name
+// another feature's screen, so the cinematic's own flag is the deferral.
+screen stamina_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.bottom_left(0.22, 0.014)
+        let (bg, fill) = ui.bar(x, y, 0.22, 0.014, #3FA34D, #000000, 255)
+        stamina_bg = bg
+        stamina_fill = fill
+        stamina_text = ui.bar_label(x, y, 0.014)
+        stamina_text.color = #FFFFFF
+        stamina_text.text = "Stamina: {player.stamina}"
+    }
+    on run {
+        ui.bar_update(stamina_fill, player.stamina, 100, 0.22, 0.014)
+        stamina_text.text = "Stamina: {player.stamina}"
+        ui.show(stamina_bg, cinema.playing == 0)
+        ui.show(stamina_fill, cinema.playing == 0)
+        ui.show(stamina_text, cinema.playing == 0)
+    }
 }
 //== feature cinema
 var playing = 0   // features/cinema.uw — the cinematic exam: numpad 3 in a scene starts the shot; the camera rises behind you, glides forward 6 seconds under a chapter title, then hands the view back. No cinematic word in the language: kit camera words + a wait flow.

@@ -71,14 +71,14 @@ OK
   try_end
   assign :n, :_uw18
   assign :_uw19, :c
-  str_clear s37
+  str_clear s36
   try_begin
     is_between :_uw19, 0, 8
     store_add :_uw20, :_uw19, trp_uwtext_lock_class_grow_4Camp_name_0
-    str_store_troop_name s37, :_uw20
+    str_store_troop_name s36, :_uw20
   try_end
-  str_store_string s27, "@{s37}"
-  display_message s27
+  str_store_string s36, "@{s36}"
+  display_message s36
 
 == appended
   troops uwstore

@@ -18,10 +18,10 @@ OK
     str_store_string s27, "@x"
     troop_set_name :_uw2, s27
   try_end
-  str_store_string s28, "@last"
-  troop_set_name trp_uwtext_lock_text_segment_log_3, s28
-  str_store_troop_name s29, trp_uwtext_lock_text_segment_log_1
-  troop_set_name trp_uwtext_lock_text_segment_title, s29
+  str_store_string s27, "@last"
+  troop_set_name trp_uwtext_lock_text_segment_log_3, s27
+  str_store_troop_name s27, trp_uwtext_lock_text_segment_log_1
+  troop_set_name trp_uwtext_lock_text_segment_title, s27
 
 == appended
   troops uwtext_lock_text_segment_log_0

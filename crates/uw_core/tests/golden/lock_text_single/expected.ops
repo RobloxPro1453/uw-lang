@@ -3,8 +3,8 @@ OK
 == script uw_lock_text_single_f
   str_store_string s27, "@Baron"
   troop_set_name trp_uwtext_lock_text_single_title, s27
-  str_store_troop_name s28, trp_uwtext_lock_text_single_title
-  troop_set_name trp_uwtext_lock_text_single_motto, s28
+  str_store_troop_name s27, trp_uwtext_lock_text_single_title
+  troop_set_name trp_uwtext_lock_text_single_motto, s27
 
 == appended
   troops uwtext_lock_text_single_motto

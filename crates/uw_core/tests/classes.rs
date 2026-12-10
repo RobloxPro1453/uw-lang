@@ -164,7 +164,7 @@ fn a_pos_field_takes_four_columns_and_warns_w1() {
     for column in ["home__x", "home__y", "home__z", "home__rot_z"] {
         assert!(lock.contains(&format!("uwclass_c_4Spot_{column}")), "{column} in {lock}");
     }
-    assert!(lowered.warnings.iter().any(|w| w.message.contains("W1")), "{:?}", lowered.warnings);
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("W0301")), "{:?}", lowered.warnings);
 }
 
 #[test]
@@ -268,7 +268,7 @@ fn a_class_grows_inside_its_reserved_rows_and_past_them_is_e8() {
     let grown = build("class G max 8 {\n  n = 0\n}\n").expect("grows silently");
     assert_eq!(grown.slot_lock, first.slot_lock);
     let errors = build("class G max 9 {\n  n = 0\n}\n").expect_err("past the reserved rows");
-    assert!(errors.iter().any(|e| e.message.contains("E8") && e.message.contains("8 rows")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.message.contains("E0308") && e.message.contains("8 rows")), "{errors:?}");
 }
 
 #[test]

@@ -3,16 +3,16 @@ OK
 == script uw_for_text_list_written
   str_store_string s27, "@one"
   troop_set_name trp_uwtext_for_text_list_log_0, s27
-  str_store_string s28, "@two"
-  troop_set_name trp_uwtext_for_text_list_log_1, s28
+  str_store_string s27, "@two"
+  troop_set_name trp_uwtext_for_text_list_log_1, s27
   try_for_range :_uwfor0, 0, 3
-    str_clear s29
+    str_clear s27
     try_begin
       is_between :_uwfor0, 0, 3
       store_add :_uw0, :_uwfor0, trp_uwtext_for_text_list_log_0
-      str_store_troop_name s29, :_uw0
+      str_store_troop_name s27, :_uw0
     try_end
-    display_message s29
+    display_message s27
   try_end
 
 == script uw_for_text_list_camp
@@ -28,12 +28,12 @@ OK
   assign :_uw5, 0
   try_begin
     ge :_uw1, 0
-    str_clear s36
+    str_clear s27
     try_for_range :_uw6, 0, 2
       store_mul :_uw7, :_uw1, 2
       val_add :_uw7, :_uw6
       store_add :_uw8, :_uw7, trp_uwtext_for_text_list_4Camp_log__list_0
-      troop_set_name :_uw8, s36
+      troop_set_name :_uw8, s27
     try_end
   try_end
   try_begin
@@ -54,8 +54,8 @@ OK
   try_begin
     is_between :_uw10, 0, 4
     store_add :_uw11, :_uw10, trp_uwtext_for_text_list_4Camp_log__list_0
-    str_store_string s37, "@tent"
-    troop_set_name :_uw11, s37
+    str_store_string s27, "@tent"
+    troop_set_name :_uw11, s27
   try_end
   try_for_range :_uwfor1, 0, 2
     assign :_uw12, :c

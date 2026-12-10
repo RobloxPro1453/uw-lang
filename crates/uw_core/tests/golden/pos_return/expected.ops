@@ -5,43 +5,43 @@ OK
 
 == script uw_pos_return_ahead
   store_script_param :a, 1
-  agent_get_position pos53, :a
-  position_move_y pos53, 300
+  agent_get_position pos54, :a
+  position_move_y pos54, 300
   set_fixed_point_multiplier 1000
-  position_get_x reg52, pos53
-  position_get_y reg53, pos53
-  position_get_z reg54, pos53
-  position_get_rotation_around_z reg55, pos53
+  position_get_x reg52, pos54
+  position_get_y reg53, pos54
+  position_get_z reg54, pos54
+  position_get_rotation_around_z reg55, pos54
 
 == script uw_pos_return_f
   store_script_param :a, 1
-  agent_get_position pos54, :a
+  agent_get_position pos53, :a
   set_fixed_point_multiplier 1000
-  position_get_x :_uw0, pos54
-  position_get_y :_uw1, pos54
-  position_get_z :_uw2, pos54
-  position_get_rotation_around_z :_uw3, pos54
+  position_get_x :_uw0, pos53
+  position_get_y :_uw1, pos53
+  position_get_z :_uw2, pos53
+  position_get_rotation_around_z :_uw3, pos53
   call_script script_uw_pos_return_ahead, :a
-  init_position pos54
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos54, :_uw0
-  position_set_y pos54, :_uw1
-  position_set_z pos54, :_uw2
-  position_rotate_z pos54, :_uw3
+  position_set_x pos53, :_uw0
+  position_set_y pos53, :_uw1
+  position_set_z pos53, :_uw2
+  position_rotate_z pos53, :_uw3
   assign :_uw4, reg52
   assign :_uw5, reg53
   assign :_uw6, reg54
   assign :_uw7, reg55
-  init_position pos55
+  init_position pos54
   set_fixed_point_multiplier 1000
-  position_set_x pos55, :_uw4
-  position_set_y pos55, :_uw5
-  position_set_z pos55, :_uw6
-  position_rotate_z pos55, :_uw7
+  position_set_x pos54, :_uw4
+  position_set_y pos54, :_uw5
+  position_set_z pos54, :_uw6
+  position_rotate_z pos54, :_uw7
   set_fixed_point_multiplier 1000
-  position_get_y :_uw8, pos55
+  position_get_y :_uw8, pos54
   set_fixed_point_multiplier 1000
-  position_get_y :_uw9, pos54
+  position_get_y :_uw9, pos53
   store_sub :_uw10, :_uw8, :_uw9
   assign $uw_pos_return_dist, :_uw10
 

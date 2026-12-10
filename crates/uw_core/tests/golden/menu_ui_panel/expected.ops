@@ -18,11 +18,11 @@ OK
   store_sub :_uw4, :y2, :y1
   store_mul :_uw5, :_uw4, 50000
   val_div :_uw5, 1000
-  init_position pos54
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos54, :_uw3
-  position_set_y pos54, :_uw5
-  overlay_set_size :p, pos54
+  position_set_x pos53, :_uw3
+  position_set_y pos53, :_uw5
+  overlay_set_size :p, pos53
   assign reg0, :p
 
 == menu uw_menu_ui_panel_m "T"

@@ -106,8 +106,8 @@ OK
   assign reg59, :_uw42
   assign reg52, :_uw44
   assign reg53, :_uw46
-  str_store_string s28, "@   ... {reg57} {reg58} {reg59} {reg52} {reg53}"
-  display_message s28
+  str_store_string s27, "@   ... {reg57} {reg58} {reg59} {reg52} {reg53}"
+  display_message s27
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
@@ -121,12 +121,12 @@ OK
   try_begin
     key_clicked key_j
     call_script script_uw_sort_fill
-    str_store_string s29, "@Random:"
-    display_message s29
+    str_store_string s27, "@Random:"
+    display_message s27
     call_script script_uw_sort_show
     call_script script_uw_sort_sort
-    str_store_string s36, "@Sorted:"
-    display_message s36
+    str_store_string s28, "@Sorted:"
+    display_message s28
     call_script script_uw_sort_show
   try_end
 

@@ -258,6 +258,21 @@ pub fn lower_ok(sources: &[(&str, &str)]) -> Lowered {
     try_lower(sources).unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
 }
 
+/// All parse errors a source gives, joined (a parse failure never reaches lowering).
+pub fn parse_err(sources: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    for (feature, text) in sources {
+        let errors = parse(feature, &format!("features/{feature}.uw"), text)
+            .err()
+            .unwrap_or_else(|| panic!("expected parse errors in {feature}, got a file"));
+        for e in errors {
+            out.push_str(&e.message);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// The one error a source gives.
 pub fn lower_err(sources: &[(&str, &str)]) -> String {
     match try_lower(sources) {

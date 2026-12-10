@@ -108,6 +108,14 @@ impl Names<'_, '_> {
             Expr::Path(path) => self.path(path),
             Expr::Call(call) | Expr::Start { call, .. } => self.call(call),
             Expr::Wait { call, .. } => self.args(call),
+            Expr::After { delay, body, .. } => {
+                // `after { }` as a value (D4k): the delay reads the names around it, the body
+                // runs later on its own (none of them) — like `Stmt::After` below.
+                self.expr(delay);
+                let around = std::mem::take(&mut self.scopes);
+                self.block(body);
+                self.scopes = around;
+            }
             Expr::Index { list, index, .. } => {
                 self.path(list);
                 self.expr(index);

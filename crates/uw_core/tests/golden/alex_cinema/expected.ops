@@ -135,11 +135,11 @@ OK
     assign :_uw5, reg0
     assign :t, :_uw5
     overlay_set_color :t, 16777215
-    init_position pos54
+    init_position pos53
     set_fixed_point_multiplier 1000
-    position_set_x pos54, 1500
-    position_set_y pos54, 1500
-    overlay_set_size :t, pos54
+    position_set_x pos53, 1500
+    position_set_y pos53, 1500
+    overlay_set_size :t, pos53
   on_run:
     (none)
 

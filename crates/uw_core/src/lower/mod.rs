@@ -416,6 +416,16 @@ pub struct LowerOptions {
 }
 
 /// [`lower_locked`] with build options.
+///
+/// B0.6 M2, third attempt (lane W8-1; design of W6-1, now over the liveness-based
+/// plan of W7-1): two passes over [`lower_once`]. Pass 1 is the original lowering
+/// plus the register-window plan ([`crate::regalloc::Plan`], whose needs are
+/// simultaneous-live maxima, so the false pool-full reports that reverted the
+/// earlier attempts do not fire); pass 2 re-lowers with that plan threaded into
+/// the context, so `str_reg`/`pos_reg` mint the window registers of the `fn`
+/// being lowered instead of rotating over the whole pool, and the plan's
+/// pool-full/recursive reports become errors. Pass 1's errors stand exactly as
+/// before: when pass 1 fails, no second pass runs.
 pub fn lower_with(
     files: &[File],
     atlas: &Atlas,
@@ -423,6 +433,27 @@ pub fn lower_with(
     lock: &SlotLock,
     options: LowerOptions,
 ) -> Result<Lowered, Vec<Error>> {
+    let (first, plan) = lower_once(files, atlas, data, lock, options, None)?;
+    if plan.windows.is_empty() {
+        return Ok(first);
+    }
+    let (second, _) = lower_once(files, atlas, data, lock, options, Some(plan))?;
+    Ok(second)
+}
+
+/// One full lowering. With `mint_plan = None` this is pass 1 (the original
+/// behaviour, and the plan comes back); with `Some(plan)` it is pass 2: the
+/// context mints window registers from the plan and `finish` turns the plan's
+/// warnings into the returned errors instead of appending them to
+/// `Lowered::warnings`.
+fn lower_once(
+    files: &[File],
+    atlas: &Atlas,
+    data: &CoreData,
+    lock: &SlotLock,
+    options: LowerOptions,
+    mint_plan: Option<crate::regalloc::Plan>,
+) -> Result<(Lowered, crate::regalloc::Plan), Vec<Error>> {
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     for (feature, text) in STD {
@@ -490,6 +521,7 @@ pub fn lower_with(
     }
     let files = all.as_slice();
     let mut ctx = Ctx::new(atlas, data);
+    ctx.mint_plan = mint_plan;
     ctx.prefixes = files
         .iter()
         .map(|file| (file.feature.clone(), file.module.clone()))
@@ -586,7 +618,7 @@ pub fn lower_with(
     }
     ctx.add_cf_scripts();
     let flows = ctx.mission_clock_flows();
-    let mut lowered = ctx.finish();
+    let (mut lowered, plan, plan_errors) = ctx.finish();
     flow::warn_map_starts(&mut lowered, &flows);
     let used = drop_unused_std(&mut lowered, &std_scripts);
     let failed: Vec<Error> = std_errors
@@ -597,7 +629,12 @@ pub fn lower_with(
     if !failed.is_empty() {
         return Err(failed);
     }
-    Ok(lowered)
+    // Pass 2 only: the plan's pool-full/recursive reports are errors now (pass 1
+    // appended them to `Lowered::warnings`, as it always has).
+    if !plan_errors.is_empty() {
+        return Err(plan_errors);
+    }
+    Ok((lowered, plan))
 }
 
 /// The standard library's files as (feature, source): for editors and `uw words --core`.
@@ -992,6 +1029,17 @@ pub struct Ctx<'a> {
     /// `fn` boundaries are recorded by `fn_item`/`close_script` (`lower/items.rs`);
     /// other items record into lazily opened anonymous functions.
     uir_rec: crate::uir::Recorder,
+    /// B0.6 M2 pass 2 only (lane W8-1): pass 1's register-window plan. `Some`
+    /// switches `str_reg`/`pos_reg` (`lower/expr.rs`) from the pool rotation to
+    /// minting window registers, and makes `finish` return the plan's warnings
+    /// as errors. `None` in pass 1, where everything behaves as before.
+    mint_plan: Option<crate::regalloc::Plan>,
+    /// The recorder function the pass-2 mint counters belong to (`mint_sync`).
+    mint_fn: String,
+    /// Mints handed out in the current recorder function, per kind: the k-th
+    /// mint of a function takes her k-th window register.
+    mint_text: usize,
+    mint_pos: usize,
     /// D3k-d: each flow's state structure, captured in `flow_scripts` and
     /// exposed as [`crate::Lowered::flows`] by `finish` (for `flows.lock`).
     flow_structures: BTreeMap<(String, String), flow::FlowStructure>,
@@ -1186,6 +1234,10 @@ impl<'a> Ctx<'a> {
             str_pins: Vec::new(),
             text_clobbers: 0,
             uir_rec: crate::uir::Recorder::new(),
+            mint_plan: None,
+            mint_fn: String::new(),
+            mint_text: 0,
+            mint_pos: 0,
             flow_structures: BTreeMap::new(),
             when_checks: Vec::new(),
             cf_used: BTreeSet::new(),
@@ -1480,9 +1532,19 @@ impl<'a> Ctx<'a> {
         )
     }
 
-    fn finish(mut self) -> Lowered {
+    /// Builds the [`Lowered`], the register-window plan (this pass's own in
+    /// pass 1, the threaded pass-1 plan in pass 2), and — pass 2 only — the
+    /// plan's reports as errors for [`lower_once`] to return.
+    fn finish(mut self) -> (Lowered, crate::regalloc::Plan, Vec<Error>) {
         let mut lowered = Lowered::default();
         lowered.warnings.append(&mut self.item_warnings);
+        // D4k: hidden `after` flows registered while lowering (after their
+        // enclosing item was already past) get their scripts now, before the
+        // dispatcher and the script assembly below.
+        let mut drain_errors = Vec::new();
+        if let Err(e) = self.drain_pending_flows() {
+            drain_errors.push(e);
+        }
         // D3k-d: expose each flow's structure with its declaration-order fid.
         let mut flows: Vec<crate::FlowMeta> = self
             .flow_structures
@@ -1653,12 +1715,69 @@ impl<'a> Ctx<'a> {
         );
         lowered.native_edits = std::mem::take(&mut self.native_edits);
         lowered.scripts.append(&mut self.hook_scripts);
-        // B0.6 M1 (report-only): the static register-window plan over the recorded
-        // functions; it rewrites no operation, it only adds warnings.
+        // B0.6 M1/M2: the static register-window plan over the recorded
+        // functions. Pass 1 builds it and reports its warnings as warnings
+        // (today's behaviour); pass 2 reuses pass 1's plan — the very plan its
+        // mints were taken from — and hands the same reports back as errors.
+        // (Pass 2 does not re-plan: its recorder trace names the window
+        // registers it minted, so a fresh plan would be a different, circular
+        // input; the threaded plan is the one the minting was sized for.)
         let pools = crate::regalloc::Pools::builtin(&self.data.registers);
-        let plan = crate::regalloc::plan(self.uir_rec.fns(), &lowered.scripts, &pools);
-        lowered.warnings.extend(plan.warnings(&lowered.script_origins));
-        lowered
+        let plan = match &self.mint_plan {
+            Some(plan) => plan.clone(),
+            None => crate::regalloc::plan(self.uir_rec.fns(), &lowered.scripts, &pools),
+        };
+        let mut plan_errors = Vec::new();
+        if self.mint_plan.is_some() {
+            plan_errors = plan.warnings(&lowered.script_origins);
+        } else {
+            lowered.warnings.extend(plan.warnings(&lowered.script_origins));
+        }
+        plan_errors.extend(drain_errors);
+        (lowered, plan, plan_errors)
+    }
+
+    /// B0.6 M2 pass 2 (lane W8-1): keeps the mint counters in step with the
+    /// recorder's current function. The recorder opens a named region at every
+    /// `fn` (`fn_item`/`close_script`), so when its name changes the counters
+    /// reset and the next mint is this function's first. Code outside a `fn`
+    /// records into the anonymous function (empty name) and mints no window
+    /// register. Same-name re-entry cannot hide a reset here: between two
+    /// regions of one script a mint outside any `fn` first resets to the
+    /// anonymous name, and no item lowers two regions under one script name
+    /// back to back (a second `fn` of one script name is a declaration clash,
+    /// and the module prefix makes the script name unique per feature).
+    fn mint_sync(&mut self) {
+        let name = self
+            .uir_rec
+            .current_fn()
+            .map(|fun| fun.name.clone())
+            .unwrap_or_default();
+        if name != self.mint_fn {
+            self.mint_fn = name;
+            self.mint_text = 0;
+            self.mint_pos = 0;
+        }
+    }
+
+    /// Pass 2: the window registers of the recorder's current function for
+    /// `kind` (already clamped by the plan: text to the channel-free prefix
+    /// below the function's `text_limit`, both to the pool). `None` in pass 1,
+    /// outside a `fn`, and for a script the plan has no window for.
+    fn mint_window_regs(&mut self, kind: RegKind) -> Option<Vec<String>> {
+        if self.mint_plan.is_none() {
+            return None;
+        }
+        self.mint_sync();
+        if self.mint_fn.is_empty() {
+            return None;
+        }
+        let plan = self.mint_plan.as_ref()?;
+        let window = plan.windows.iter().find(|w| w.script == self.mint_fn)?;
+        Some(match kind {
+            RegKind::Text => window.text_regs.clone(),
+            RegKind::Pos => window.pos_regs.clone(),
+        })
     }
 
     fn enter(&mut self, file: &File) {

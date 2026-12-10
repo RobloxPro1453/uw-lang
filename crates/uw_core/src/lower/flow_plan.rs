@@ -1564,7 +1564,7 @@ fn code_reads(code: &Code, frame: usize, calls: &[Frame], live: &[Live]) -> Live
 }
 
 /// The names a block reads that it did not declare itself before.
-fn block_reads(body: &[Stmt]) -> BTreeSet<String> {
+pub(super) fn block_reads(body: &[Stmt]) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for stmt in body.iter().rev() {
         stmt_reads(stmt, &mut names);
@@ -1687,6 +1687,17 @@ fn expr_names(e: &Expr, out: &mut BTreeSet<String>) {
         }
         Expr::Index { list, .. } => {
             out.insert(list.parts[0].text.clone());
+        }
+        // `after <delay> { … }` as a value: the delay is read now, and what the body reads without
+        // declaring itself is read here too — those outer names are the anonymous flow's captures
+        // (its frame locals once the desugar lands), exactly as `Stmt::After` is read in
+        // `stmt_reads`. `visit_exprs` does not descend into an `After`, so this arm is the descent:
+        // the delay through `expr_names`, the body through `block_reads` (its own `let`s removed,
+        // so a name it declares itself never leaks out as a capture). A captured `text`/`pos` let
+        // is not special-cased here: the flow-name rules already refuse those across a wait.
+        Expr::After { delay, body, .. } => {
+            expr_names(delay, out);
+            out.extend(block_reads(body));
         }
         _ => {}
     });
@@ -1857,5 +1868,61 @@ mod tests {
             BTreeSet::from([Clock::Game, Clock::Mission])
         );
         assert_eq!(plan.structure().state_count, 3);
+    }
+
+    #[test]
+    fn after_expression_names_surface_delay_and_body_captures() {
+        // `after delay_secs { let mine = outer_a; return mine }` as a value: the delay is read
+        // now, and the body's outer capture (`outer_a`) surfaces as a read of the enclosing
+        // frame — the anonymous flow's future frame local. The body's own `mine` is declared
+        // inside the body, so it must not leak out as a capture.
+        let read = |name: &str| Expr::Path(name_path(name, Span::default()));
+        let ident = |text: &str| Ident {
+            text: text.to_owned(),
+            span: Span::default(),
+        };
+        let body = vec![
+            Stmt::Let {
+                name: ident("mine"),
+                value: read("outer_a"),
+                span: Span::default(),
+            },
+            Stmt::Return {
+                value: Some(read("mine")),
+                span: Span::default(),
+            },
+        ];
+        let after = Expr::After {
+            delay: Box::new(read("delay_secs")),
+            body,
+            span: Span::default(),
+        };
+
+        let mut names = BTreeSet::new();
+        expr_names(&after, &mut names);
+        assert_eq!(
+            names,
+            BTreeSet::from(["delay_secs".to_owned(), "outer_a".to_owned()])
+        );
+
+        // In a statement (`let h = after …`), the captures join what is read after the `let`:
+        // they are live in the enclosing frame from this point on.
+        let mut names = BTreeSet::from(["after_it".to_owned()]);
+        stmt_reads(
+            &Stmt::Let {
+                name: ident("h"),
+                value: after,
+                span: Span::default(),
+            },
+            &mut names,
+        );
+        assert_eq!(
+            names,
+            BTreeSet::from([
+                "after_it".to_owned(),
+                "delay_secs".to_owned(),
+                "outer_a".to_owned()
+            ])
+        );
     }
 }

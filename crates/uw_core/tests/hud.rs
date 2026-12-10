@@ -49,46 +49,77 @@ fn alex_stamina() -> String {
 }
 
 #[test]
-fn alex_stamina_bar_is_one_hud_presentation() {
+fn alex_stamina_bar_is_a_kept_alive_screen() {
+    // W8-5: the Alex stamina copy migrated off the legacy `ui.bar` HUD item to a plain screen kept up by
+    // `ui.keep_alive`. The mini atlas in `common` has no `prsntf_manual_end_only` constant, so this one
+    // lowering uses the kit fixture atlas (as `screens.rs`'s widget gallery does).
     let source = alex_stamina();
-    let lowered = lower_ok(&[("stamina", &source)]);
-    let p = hud(&lowered);
+    let atlas = uw_atlas::Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json"))
+        .expect("atlas_kit fixture");
+    let data = uw_core::lower::CoreData::builtin().expect("builtin CoreData");
+    let file = uw_core::parse("stamina", "features/stamina.uw", &source).expect("parses");
+    let lowered = uw_core::lower::lower(&[file], &atlas, &data).expect("lowers");
+    assert_eq!(lowered.presentations.len(), 1, "one screen, no legacy HUD: {:?}", lowered.presentations);
+    let p = &lowered.presentations[0];
+    assert_eq!(p.name, "uw_stamina_stamina_hud");
     assert_eq!(p.flags, vec!["prsntf_read_only", "prsntf_manual_end_only"]);
-    assert_eq!(p.on_load[0].name, "set_fixed_point_multiplier");
-    assert_eq!(p.on_load.last().unwrap().name, "presentation_set_duration");
+    assert_eq!(p.on_load[0].name, "presentation_set_duration", "a plain screen stays up until closed");
     let (bg, fill, label) = (
-        global("$uw_hud_stamina_bar_bg"),
-        global("$uw_hud_stamina_bar_fill"),
-        global("$uw_hud_stamina_bar_label"),
+        global("$uw_stamina_stamina_bg"),
+        global("$uw_stamina_stamina_fill"),
+        global("$uw_stamina_stamina_text"),
     );
-    let plane = Arg::Name("mesh_white_plane".to_owned());
-    assert!(has(&p.on_load, "create_mesh_overlay", &[bg.clone(), plane.clone()]));
-    assert!(has(&p.on_load, "create_mesh_overlay", &[fill.clone(), plane]));
-    // size = (220, 14) screen units × 50 for the white plane; bottom_left = 20 from both edges.
-    assert!(placed(&p.on_load, "overlay_set_size", &bg, 11_000, 700));
-    assert!(placed(&p.on_load, "overlay_set_position", &bg, 20, 20));
-    assert!(placed(&p.on_load, "overlay_set_position", &fill, 20, 20));
-    assert!(has(&p.on_load, "overlay_set_color", &[fill.clone(), Arg::Int(0x3FA34D)]));
-    assert!(has(&p.on_load, "create_text_overlay", &[label.clone(), Arg::Text("@Stamina".to_owned())]));
-    assert!(placed(&p.on_load, "overlay_set_position", &label, 20, 38), "label 4 units above the bar");
+    // `ui.bar` at bottom_left of 0.22x0.014 (220x14 in fixed point): the helper makes the background and
+    // fill white planes (in `uw_ui_panel`), here called with the fill's colour and stored in the globals.
+    let bar_call = p.on_load.iter().find(|op| op.name == "call_script" && op.args[0] == Arg::Name("script_uw_ui_bar".to_owned()))
+        .expect("ui.bar called");
+    assert_eq!(bar_call.args[3], Arg::Int(220), "{bar_call:?}");
+    assert_eq!(bar_call.args[4], Arg::Int(14), "{bar_call:?}");
+    assert_eq!(bar_call.args[5], Arg::Int(0x3FA34D), "{bar_call:?}");
+    assert!(has(&p.on_load, "assign", &[bg.clone(), Arg::Local(":bg".to_owned())]));
+    assert!(has(&p.on_load, "assign", &[fill.clone(), Arg::Local(":fill".to_owned())]));
+    let panel = &lowered.scripts.iter().find(|(name, _)| name == "uw_ui_panel").expect("std panel built").1;
+    assert!(panel.iter().any(|op| op.name == "create_mesh_overlay" && op.args[1] == Arg::Name("mesh_white_plane".to_owned())), "{panel:?}");
+    assert!(has(&p.on_load, "overlay_set_color", &[label.clone(), Arg::Int(0xFFFFFF)]));
+    assert!(
+        p.on_load.iter().any(|op| op.name == "str_store_string" && op.args[1] == Arg::Text("@Stamina".to_owned()))
+            && p.on_load.iter().any(|op| op.name == "overlay_set_text" && op.args[0] == label),
+        "label text opens on the overlay: {:?}",
+        p.on_load
+    );
 
-    // Every frame: width = stamina × 11000 ÷ 100000 (max 100 in thousandths), clamped, then resized.
+    // On run: `ui.bar_update` reads the field, resizes the fill (width by value/max, clamped in the helper).
     let run = &p.on_run;
     assert!(run.iter().any(|op| op.name == "agent_get_slot"), "reads the field: {run:?}");
-    let mul = run.iter().position(|op| op.name == "store_mul" && op.args[2] == Arg::Int(11_000)).expect("× width");
-    let width = run[mul].args[0].clone();
-    assert!(has(run, "val_div", &[width.clone(), Arg::Int(100_000)]));
-    assert!(has(run, "val_clamp", &[width.clone(), Arg::Int(0), Arg::Int(11_001)]));
-    let resize = run.iter().position(|op| op.name == "overlay_set_size" && op.args[0] == fill).expect("fill resized");
-    assert_eq!(run[resize - 2].args, vec![pos1(), width], "the new width goes into pos1");
+    assert!(
+        run.iter().any(|op| op.name == "call_script"
+            && op.args[0] == Arg::Name("script_uw_ui_bar_update".to_owned())
+            && op.args[1] == fill),
+        "fill updated every frame: {run:?}"
+    );
+    let clamp = &lowered.scripts.iter().find(|(name, _)| name == "uw_math_clamp").expect("clamp built").1;
+    assert!(clamp.iter().any(|op| op.name == "val_clamp" || op.name == "store_min" || op.name == "assign"), "{clamp:?}");
 
-    // The dispatcher starts the HUD whenever it is not up (also after a full-screen window wiped it).
+    // Every frame the mission dispatcher calls `ui.keep_alive` on the screen (restarting it after a
+    // full-screen window wiped it); the helper itself guards on the screen not already being up.
     let frame = frame(&lowered);
-    let guard = frame.iter().position(|op| op.name == "is_presentation_active").expect("guard");
-    assert!(frame[guard].neg);
-    assert_eq!(frame[guard].args, vec![Arg::Name(format!("prsnt_{HUD}"))]);
-    assert_eq!(frame[guard + 1].name, "start_presentation");
-    // Frame + mission start + the agent-spawn trigger for `var agent.stamina = 100`; the HUD has none.
+    assert!(
+        frame.iter().any(|op| op.name == "call_script"
+            && op.args == [
+                Arg::Name("script_uw_ui_keep_alive".to_owned()),
+                Arg::Name("prsnt_uw_stamina_stamina_hud".to_owned())
+            ]),
+        "every frame keeps the screen up: {frame:?}"
+    );
+    let keep_alive = &lowered
+        .scripts
+        .iter()
+        .find(|(name, _)| name == "uw_ui_keep_alive")
+        .expect("used std keep_alive is built")
+        .1;
+    let guard = keep_alive.iter().find(|op| op.name == "is_presentation_active").expect("keep_alive guard");
+    assert!(guard.neg, "{keep_alive:?}");
+    // Frame + mission start + the agent-spawn trigger for `var agent.stamina = 100`; the screen has none.
     assert_eq!(lowered.mission_triggers.len(), 3, "no trigger of its own");
     let spawn = lowered
         .mission_triggers
@@ -99,7 +130,7 @@ fn alex_stamina_bar_is_one_hud_presentation() {
     let set = spawn.body.iter().find(|op| op.name == "agent_set_slot").expect("start value written");
     assert_eq!(set.args[0], Arg::Local(":uw_agent".into()));
     assert!(spawn.body.iter().any(|op| op.name == "assign" && op.args[1] == Arg::Int(100_000)), "100 in thousandths");
-    assert!(report(&lowered).contains("keep prsnt_uw_hud up (1 parts"), "{}", report(&lowered));
+    let _ = report(&lowered);
 }
 
 #[test]

@@ -25,11 +25,42 @@ use std::collections::{HashMap, HashSet};
 use uw_diag::{Diagnostic, Span};
 
 /// Syntax error codes (messages are English).
-pub const E0100_UNEXPECTED: &str = "E0100";
-pub const E0101_UNCLOSED: &str = "E0101";
-pub const E0102_STRAY_CLOSE: &str = "E0102";
-pub const E0103_BAD_TOKEN: &str = "E0103";
-pub const E0104_PYTHON_BLOCK: &str = "E0104";
+///
+/// Each value is the canonical long spelling `uw_diag::CATALOG` carries for
+/// the symbolic name, resolved at compile time so this crate owns no second
+/// copy of the string: `uw_diag` has no named consts for the legacy `E01xx`
+/// codes, only catalog entries, so the entry is found by its symbolic name
+/// and a missing entry is a compile error. Pinned by
+/// `catalog_consts_match_the_diag_catalog` in the tests below.
+const fn catalog_long(name: &str) -> &'static str {
+    let mut i = 0;
+    while i < uw_diag::CATALOG.len() {
+        let entry = &uw_diag::CATALOG[i];
+        let (a, b) = (entry.name.as_bytes(), name.as_bytes());
+        if a.len() == b.len() {
+            let mut j = 0;
+            let mut same = true;
+            while j < a.len() {
+                if a[j] != b[j] {
+                    same = false;
+                    break;
+                }
+                j += 1;
+            }
+            if same {
+                return entry.long;
+            }
+        }
+        i += 1;
+    }
+    panic!("diagnostic code missing from uw_diag::CATALOG")
+}
+
+pub const E0100_UNEXPECTED: &str = catalog_long("E0100_UNEXPECTED");
+pub const E0101_UNCLOSED: &str = catalog_long("E0101_UNCLOSED");
+pub const E0102_STRAY_CLOSE: &str = catalog_long("E0102_STRAY_CLOSE");
+pub const E0103_BAD_TOKEN: &str = catalog_long("E0103_BAD_TOKEN");
+pub const E0104_PYTHON_BLOCK: &str = catalog_long("E0104_PYTHON_BLOCK");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ident {
@@ -3106,5 +3137,25 @@ $2ary = 1").expect("parses");
 
         // Ordinary nesting far below the bound still parses.
         assert!(parse_block("if $a == 1 {\n  if $b == 2 {\n    $x = ((1 + 2)) * -3\n  }\n}\n").is_ok());
+    }
+
+    /// W7-11: every `uw_syntax` code const is the canonical `uw_diag`
+    /// catalog spelling for its symbolic name (sourced from the catalog at
+    /// compile time by `catalog_long`), so the two can never drift apart.
+    #[test]
+    fn catalog_consts_match_the_diag_catalog() {
+        let pairs: [(&str, &str, &str); 5] = [
+            (E0100_UNEXPECTED, "E0100_UNEXPECTED", "E0100"),
+            (E0101_UNCLOSED, "E0101_UNCLOSED", "E0101"),
+            (E0102_STRAY_CLOSE, "E0102_STRAY_CLOSE", "E0102"),
+            (E0103_BAD_TOKEN, "E0103_BAD_TOKEN", "E0103"),
+            (E0104_PYTHON_BLOCK, "E0104_PYTHON_BLOCK", "E0104"),
+        ];
+        for (value, name, long) in pairs {
+            assert_eq!(value, long, "{name}");
+            let entry = uw_diag::CATALOG.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} catalogued"));
+            assert_eq!(entry.long, value, "{name}");
+            assert_eq!(uw_diag::canonical_code(value), value, "{name}");
+        }
     }
 }

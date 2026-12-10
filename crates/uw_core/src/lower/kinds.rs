@@ -199,7 +199,7 @@ impl<'a> Ctx<'a> {
         let path = match e {
             Expr::Path(path) => path,
             Expr::Call(call) | Expr::Wait { call, .. } => return self.call_kind(call),
-            Expr::Start { .. } => return Some("flow".to_owned()),
+            Expr::Start { .. } | Expr::After { .. } => return Some("flow".to_owned()),
             Expr::Index { list, .. } => {
                 if let [name] = list.parts.as_slice() {
                     if let Some(kind) = self.local_kind(&name.text).filter(|kind| is_list_kind(kind)) {

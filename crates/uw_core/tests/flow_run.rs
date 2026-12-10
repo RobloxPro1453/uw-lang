@@ -618,9 +618,20 @@ fn bools_texts_and_lists_go_into_a_waited_flow() {
 
 #[test]
 fn an_after_in_a_waited_flow_is_one_timer() {
-    let source = "var n = 0\nfn g() {\n  after 5 seconds as later {\n    n += 1\n  }\n  wait 1 second\n}\nfn f() {\n  wait g()\n  wait g()\n}\n";
+    // D4k sugar: the `after` value is a hidden flow of its own, registered once
+    // for the site however often the waited flow runs.
+    let source = "var n = 0\nvar later: flow\nfn g() {\n  later = after 5 seconds {\n    n += 1\n  }\n  wait 1 second\n}\nfn f() {\n  wait g()\n  wait g()\n}\n";
     let lowered = lower_ok(&[("m", source)]);
-    assert_eq!(lowered.schedule.iter().filter(|s| s.what.contains("after")).count(), 1);
+    assert_eq!(
+        lowered
+            .scripts
+            .iter()
+            .filter(|(name, _)| name.contains("__after") && name.ends_with("__step"))
+            .count(),
+        1,
+        "one hidden after-flow (its step script): {:?}",
+        lowered.scripts.iter().map(|(n, _)| n).collect::<Vec<_>>()
+    );
 }
 
 #[test]

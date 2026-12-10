@@ -1,37 +1,127 @@
 OK
 
 == script_append game_start
+  assign $uw_company_after_drill, -1
+  assign $uw_company_after_cry_echo, -1
   assign $uw_company_after_drilling, 0
   assign $uw_company_after_note, 0
   assign $uw_company_after_echo, 0
 
 == script uw_company_after_start_drill
   assign $uw_company_after_drilling, 1000
-  store_current_hours :_uw0
-  store_time_of_day :_uw1
-  val_max :_uw0, :_uw1
-  store_add $uw_company_after_after_drill, :_uw0, 24
-  val_max $uw_company_after_after_drill, 1
+  assign $uw_company_after___after_17_537__state, 0
+  call_script script_uw_company_after___after_17_537
+  assign :_uw0, reg0
+  assign $uw_company_after_drill, :_uw0
 
 == script uw_company_after_call_off_drill
-  assign $uw_company_after_after_drill, 0
+  store_mod :_uw1, $uw_company_after_drill, 65536
+  store_div :_uw2, $uw_company_after_drill, 65536
+  try_begin
+    eq :_uw1, 1
+    eq :_uw2, $uw_company_after___after_17_537__gen
+    assign $uw_company_after___after_17_537__state, 0
+  try_end
   assign $uw_company_after_drilling, 0
 
 == script uw_company_after_cry
-  assign $uw_company_after_after_cry_echo, 0
-  val_add $uw_company_after_echo, 1000
-  store_add $uw_company_after_after_cry_echo, $uw_clock_ms, 3000
-  val_max $uw_company_after_after_cry_echo, 1
-
-== script uw_game_clock
-  store_current_hours :uw_now
+  store_mod :_uw3, $uw_company_after_cry_echo, 65536
+  store_div :_uw4, $uw_company_after_cry_echo, 65536
   try_begin
-    gt $uw_company_after_after_drill, 0
-    ge :uw_now, $uw_company_after_after_drill
-    assign $uw_company_after_after_drill, 0
+    eq :_uw3, 1
+    eq :_uw4, $uw_company_after___after_17_537__gen
+    assign $uw_company_after___after_17_537__state, 0
+  try_end
+  val_add $uw_company_after_echo, 1000
+  assign $uw_company_after___after_31_727__state, 0
+  call_script script_uw_company_after___after_31_727
+  assign :_uw5, reg0
+  assign $uw_company_after_cry_echo, :_uw5
+
+== script uw_company_after___after_17_537__step
+  assign :_uw_flow_state, $uw_company_after___after_17_537__state
+  try_begin
+    eq :_uw_flow_state, 1
+    store_current_hours :_uw74
+    store_time_of_day :_uw75
+    val_max :_uw74, :_uw75
+    ge :_uw74, $uw_company_after___after_17_537__due
+    assign $uw_company_after___after_17_537__state, -1
     assign $uw_company_after_drilling, 0
     val_add $uw_company_after_note, 1000
   try_end
+  try_begin
+    lt $uw_company_after___after_17_537__state, 0
+    assign $uw_company_after___after_17_537__state, 0
+  try_end
+
+== script script_uw_company_after___after_17_537
+  try_begin
+    eq $uw_company_after___after_17_537__state, 0
+    assign $uw_company_after___after_17_537__state, -2
+    val_add $uw_company_after___after_17_537__gen, 1
+    val_mod $uw_company_after___after_17_537__gen, 32768
+    store_mul :_uw_flow_handle, $uw_company_after___after_17_537__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      try_begin
+        eq $uw_company_after___after_17_537__state, -2
+        assign $uw_company_after___after_17_537__state, 1
+        store_current_hours :_uw72
+        store_time_of_day :_uw73
+        val_max :_uw72, :_uw73
+        store_add $uw_company_after___after_17_537__due, :_uw72, 24
+      try_end
+    try_end
+    try_begin
+      lt $uw_company_after___after_17_537__state, 0
+      assign $uw_company_after___after_17_537__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_company_after___after_31_727__step
+  assign :_uw_flow_state, $uw_company_after___after_31_727__state
+  try_begin
+    eq :_uw_flow_state, 1
+    ge $uw_clock_ms, $uw_company_after___after_31_727__due
+    assign $uw_company_after___after_31_727__state, -1
+    val_add $uw_company_after_note, 2000
+  try_end
+  try_begin
+    lt $uw_company_after___after_31_727__state, 0
+    assign $uw_company_after___after_31_727__state, 0
+  try_end
+
+== script script_uw_company_after___after_31_727
+  try_begin
+    eq $uw_company_after___after_31_727__state, 0
+    assign $uw_company_after___after_31_727__state, -2
+    val_add $uw_company_after___after_31_727__gen, 1
+    val_mod $uw_company_after___after_31_727__gen, 32768
+    store_mul :_uw_flow_handle, $uw_company_after___after_31_727__gen, 65536
+    val_add :_uw_flow_handle, 2
+    try_begin
+      try_begin
+        eq $uw_company_after___after_31_727__state, -2
+        assign $uw_company_after___after_31_727__state, 1
+        store_add $uw_company_after___after_31_727__due, $uw_clock_ms, 3000
+      try_end
+    try_end
+    try_begin
+      lt $uw_company_after___after_31_727__state, 0
+      assign $uw_company_after___after_31_727__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_step
+  call_script script_uw_company_after___after_17_537__step
+  call_script script_uw_company_after___after_31_727__step
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
@@ -43,12 +133,7 @@ OK
   try_end
   assign $uw_frame_last, :uw_timer
   val_add $uw_clock_ms, :uw_frame_ms
-  try_begin
-    gt $uw_company_after_after_cry_echo, 0
-    ge $uw_clock_ms, $uw_company_after_after_cry_echo
-    assign $uw_company_after_after_cry_echo, 0
-    val_add $uw_company_after_note, 2000
-  try_end
+  call_script script_uw_flow_step
 
 == mission_trigger 0 (every 0) -> with_player
   conditions:
@@ -62,16 +147,15 @@ OK
   body:
     assign $uw_frame_last, -1
 
-== simple_trigger 0 (every 1)
-  call_script script_uw_game_clock
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
 
-== scheduled company_after:16 Game after 1 days as drill
-  kind After phase 0 ops 7
-
-== scheduled company_after:30 Mission after 3 seconds as cry_echo
-  kind After phase 0 ops 6
+== scheduled (flows):0 Mission flow steps (2 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
 
 == script_origins
-  uw_company_after_start_drill features/company_after.uw:14 [assign:15 store_current_hours:16 store_time_of_day:16 val_max:16 store_add:16 val_max:16]
-  uw_company_after_call_off_drill features/company_after.uw:22 [assign:23 assign:24]
-  uw_company_after_cry features/company_after.uw:27 [assign:28 val_add:29 store_add:30 val_max:30]
+  uw_company_after_start_drill features/company_after.uw:15 [assign:16 assign:17 call_script:17 assign:17 assign:17]
+  uw_company_after_call_off_drill features/company_after.uw:23 [store_mod:24 store_div:24 try_begin:24 eq:24 eq:24 assign:24 try_end:24 assign:25]
+  uw_company_after_cry features/company_after.uw:28 [store_mod:29 store_div:29 try_begin:29 eq:29 eq:29 assign:29 try_end:29 val_add:30 assign:31 call_script:31 assign:31 assign:31]
+  script_uw_company_after___after_17_537 features/company_after.uw:17 [try_begin:17 eq:17 assign:17 val_add:17 val_mod:17 store_mul:17 val_add:17 try_begin:17 try_begin:17 eq:17 assign:17 store_current_hours:17 store_time_of_day:17 val_max:17 store_add:17 try_end:17 try_end:17 try_begin:17 lt:17 assign:17 try_end:17 assign:17 else_try:17 assign:17 try_end:17]
+  script_uw_company_after___after_31_727 features/company_after.uw:31 [try_begin:31 eq:31 assign:31 val_add:31 val_mod:31 store_mul:31 val_add:31 try_begin:31 try_begin:31 eq:31 assign:31 store_add:31 try_end:31 try_end:31 try_begin:31 lt:31 assign:31 try_end:31 assign:31 else_try:31 assign:31 try_end:31]

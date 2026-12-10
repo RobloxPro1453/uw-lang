@@ -22,36 +22,67 @@ use uw_syntax::{Arg, Block, Cond, DialogLine, Expr, FieldValue, File, Ident, Ite
 use uw_syntax::Call;
 
 pub const E0001_UNKNOWN_NAME: &str = uw_diag::E0001_UNKNOWN_NAME;
-pub const E0201_NOT_YET: &str = "E0201";
-pub const E0202_DUPLICATE: &str = "E0202";
-pub const E0203_TOO_FEW: &str = "E0203";
-pub const E0204_TEXT: &str = "E0204";
-pub const E0205_MOD_NAME: &str = "E0205";
-pub const E0206_OPTION_EXISTS: &str = "E0206";
-pub const E0207_OPTION_UNKNOWN: &str = "E0207";
-pub const E0208_BAD_ID: &str = "E0208";
-pub const E0209_NEW_EXISTS: &str = "E0209";
-pub const E0210_LOCAL_TEMP: &str = "E0210";
-pub const E0211_MEMBER_TWICE: &str = "E0211";
-pub const E0212_ASSIGN_TARGET: &str = "E0212";
-pub const E0213_FN_ARITY: &str = "E0213";
-pub const E0214_FN_OP_NAME: &str = "E0214";
-pub const E0215_FN_CYCLE: &str = "E0215";
+
+/// The canonical long spelling `uw_diag::CATALOG` carries for the symbolic
+/// `name` (`"E0201_NOT_YET"` -> `"E0201"`), resolved at compile time so this
+/// crate owns no second copy of the string: `uw_diag` has no named consts for
+/// the legacy `E02xx` codes, only catalog entries, so the entry is found by
+/// its symbolic name and a missing entry is a compile error. Pinned by
+/// `catalog_consts_match_the_diag_catalog` below.
+const fn catalog_long(name: &str) -> &'static str {
+    let mut i = 0;
+    while i < uw_diag::CATALOG.len() {
+        let entry = &uw_diag::CATALOG[i];
+        let (a, b) = (entry.name.as_bytes(), name.as_bytes());
+        if a.len() == b.len() {
+            let mut j = 0;
+            let mut same = true;
+            while j < a.len() {
+                if a[j] != b[j] {
+                    same = false;
+                    break;
+                }
+                j += 1;
+            }
+            if same {
+                return entry.long;
+            }
+        }
+        i += 1;
+    }
+    panic!("diagnostic code missing from uw_diag::CATALOG")
+}
+
+pub const E0201_NOT_YET: &str = catalog_long("E0201_NOT_YET");
+pub const E0202_DUPLICATE: &str = catalog_long("E0202_DUPLICATE");
+pub const E0203_TOO_FEW: &str = catalog_long("E0203_TOO_FEW");
+pub const E0204_TEXT: &str = catalog_long("E0204_TEXT");
+pub const E0205_MOD_NAME: &str = catalog_long("E0205_MOD_NAME");
+pub const E0206_OPTION_EXISTS: &str = catalog_long("E0206_OPTION_EXISTS");
+pub const E0207_OPTION_UNKNOWN: &str = catalog_long("E0207_OPTION_UNKNOWN");
+pub const E0208_BAD_ID: &str = catalog_long("E0208_BAD_ID");
+pub const E0209_NEW_EXISTS: &str = catalog_long("E0209_NEW_EXISTS");
+pub const E0210_LOCAL_TEMP: &str = catalog_long("E0210_LOCAL_TEMP");
+pub const E0211_MEMBER_TWICE: &str = catalog_long("E0211_MEMBER_TWICE");
+pub const E0212_ASSIGN_TARGET: &str = catalog_long("E0212_ASSIGN_TARGET");
+pub const E0213_FN_ARITY: &str = catalog_long("E0213_FN_ARITY");
+pub const E0214_FN_OP_NAME: &str = catalog_long("E0214_FN_OP_NAME");
+pub const E0215_FN_CYCLE: &str = catalog_long("E0215_FN_CYCLE");
 /// A dotted object word (`player.gold`) the fns do not cover: the fn its form calls is missing, or
 /// the form has no verb (T-082).
-pub const E0216_OBJECT_WORD: &str = "E0216";
+pub const E0216_OBJECT_WORD: &str = catalog_long("E0216_OBJECT_WORD");
 /// A `save` name that a game name, a kit constant or a Native operation already uses (T-085).
-pub const E0217_SAVE_NAME: &str = "E0217";
+pub const E0217_SAVE_NAME: &str = catalog_long("E0217_SAVE_NAME");
 /// A field or field value of a `<kind> … like …` copy that the copied record does not take
 /// (T-092 troops, T-099 parties).
-pub const E0218_TROOP_FIELD: &str = "E0218";
+pub const E0218_TROOP_FIELD: &str = catalog_long("E0218_TROOP_FIELD");
 /// An `on enter` naming an `area` the mod does not declare (T-109).
-pub const E0219_AREA_UNKNOWN: &str = "E0219";
+pub const E0219_AREA_UNKNOWN: &str = catalog_long("E0219_AREA_UNKNOWN");
 /// An `area` with fewer than 3 corners, so it cannot be a polygon (T-109).
-pub const E0220_AREA_POINTS: &str = "E0220";
+pub const E0220_AREA_POINTS: &str = catalog_long("E0220_AREA_POINTS");
 /// A `test fn` used or written wrong: a plain `fn` used as a condition, a body that is not only
 /// condition operations, or a condition word with no operation (T-114).
-pub const E0221_CONDITION_WORD: &str = "E0221";
+pub const E0221_CONDITION_WORD: &str = catalog_long("E0221_CONDITION_WORD");
 
 /// Why an `on enter` trigger checks its area this often, written next to the generated trigger:
 /// the map has no per-step hook, so the trigger samples the party position (T-109).
@@ -60,6 +91,204 @@ const AREA_INTERVAL_COMMENT: &str =
 
 /// How deep `fn` calls may nest before the body is expanded, so a runaway chain stops.
 const FN_DEPTH: usize = 16;
+
+/// Longest root-to-leaf path (statement + condition + expression nodes) the
+/// recursive walkers in this crate and `uw_lower` may follow together.
+/// `uw_syntax` bounds each spine on its own (blocks/`not` ≤ 100, `Expr` ≤ 1024),
+/// but the spines compose along one stack: 90 blocks around a depth-999
+/// expression is legal syntax yet overflowed a 2 MiB stack (debug) inside
+/// `uw_lower::lower` (W8-10). 1024 mirrors `uw_syntax::MAX_EXPR_DEPTH`: a
+/// depth-999 expression alone (path 1000) still checks; the composed
+/// 90-block form (path ~1180) is one error instead of an abort.
+const MAX_WALK_DEPTH: usize = 1024;
+
+/// How deep statement nesting (blocks, `attempt`/`for` bodies and inlined
+/// `fn` bodies together, via [`Ctx::stmts_depth`]) may nest while checking.
+/// The parser bounds one body to 100 blocks and `fn` inlining to
+/// [`FN_DEPTH`] (16), so without this guard 16 bodies of 90 blocks compose
+/// to ~1440 live `stmts` frames. Calibrated on a 2 MiB stack (debug): a
+/// 6-fn x 90-block chain (~450 live frames, stopped earlier by the walk
+/// bound) survived, while letting the descent reach 512 live `stmts`
+/// frames overflowed (each debug frame is several KiB); 256 keeps the
+/// surviving forms and stops the 16-fn form with stack to spare.
+const MAX_STMTS_DEPTH: usize = 256;
+
+/// The one error a too-deep tree gets (the parser's own "too deeply" code and
+/// wording, `E0100`), reported once per check instead of per nesting level.
+fn too_deep(span: Span) -> Diagnostic {
+    diag(
+        uw_syntax::E0100_UNEXPECTED,
+        "this code is nested too deeply".into(),
+        span,
+        Some("split it into smaller blocks, conditions or `fn`s".into()),
+    )
+}
+
+/// Longest root-to-leaf path through a syntax statement list, counted
+/// iteratively (an explicit stack, so measuring a hostile tree cannot itself
+/// recurse): one per statement, condition and expression node on the path.
+fn syntax_walk_depth(stmts: &[Stmt]) -> usize {
+    enum Node<'a> {
+        Stmt(&'a Stmt),
+        Cond(&'a Cond),
+        Expr(&'a Expr),
+    }
+    let mut best = 0usize;
+    let mut stack: Vec<(Node<'_>, usize)> = stmts.iter().map(|s| (Node::Stmt(s), 1)).collect();
+    while let Some((node, depth)) = stack.pop() {
+        best = best.max(depth);
+        if depth > MAX_WALK_DEPTH {
+            return best;
+        }
+        match node {
+            Node::Stmt(stmt) => match stmt {
+                Stmt::Call(_) => {}
+                Stmt::Assign { value, .. } => stack.push((Node::Expr(value), depth + 1)),
+                Stmt::If { arms, otherwise, .. } => {
+                    for (cond, body) in arms {
+                        stack.push((Node::Cond(cond), depth + 1));
+                        stack.extend(body.stmts.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                    }
+                    if let Some(body) = otherwise {
+                        stack.extend(body.stmts.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                    }
+                }
+                Stmt::Require { cond, .. } => stack.push((Node::Cond(cond), depth + 1)),
+                Stmt::Attempt { arms, .. } => {
+                    for body in arms {
+                        stack.extend(body.stmts.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                    }
+                }
+                Stmt::For { body, .. } => {
+                    stack.extend(body.stmts.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                }
+            },
+            Node::Cond(cond) => match cond {
+                Cond::Cmp { left, right, .. } => {
+                    stack.push((Node::Expr(left), depth + 1));
+                    stack.push((Node::Expr(right), depth + 1));
+                }
+                Cond::Call(_) => {}
+                Cond::Not(inner, _) => stack.push((Node::Cond(inner), depth + 1)),
+                Cond::And(parts) | Cond::Or(parts) => {
+                    stack.extend(parts.iter().map(|c| (Node::Cond(c), depth + 1)));
+                }
+            },
+            Node::Expr(expr) => match expr {
+                Expr::Value(_) => {}
+                Expr::Neg(inner, _) => stack.push((Node::Expr(inner), depth + 1)),
+                Expr::Bin { left, right, .. } => {
+                    stack.push((Node::Expr(left), depth + 1));
+                    stack.push((Node::Expr(right), depth + 1));
+                }
+            },
+        }
+    }
+    best
+}
+
+/// Longest root-to-leaf path through one condition, like
+/// [`syntax_walk_depth`] for a bare `when` condition (counted from the
+/// condition node itself, iteratively like the statement measure).
+fn cond_walk_depth(cond: &Cond) -> usize {
+    enum Node<'a> {
+        Cond(&'a Cond),
+        Expr(&'a Expr),
+    }
+    let mut best = 0usize;
+    let mut stack: Vec<(Node<'_>, usize)> = vec![(Node::Cond(cond), 1)];
+    while let Some((node, depth)) = stack.pop() {
+        best = best.max(depth);
+        if depth > MAX_WALK_DEPTH {
+            return best;
+        }
+        match node {
+            Node::Cond(cond) => match cond {
+                Cond::Cmp { left, right, .. } => {
+                    stack.push((Node::Expr(left), depth + 1));
+                    stack.push((Node::Expr(right), depth + 1));
+                }
+                Cond::Call(_) => {}
+                Cond::Not(inner, _) => stack.push((Node::Cond(inner), depth + 1)),
+                Cond::And(parts) | Cond::Or(parts) => {
+                    stack.extend(parts.iter().map(|c| (Node::Cond(c), depth + 1)));
+                }
+            },
+            Node::Expr(expr) => match expr {
+                Expr::Value(_) => {}
+                Expr::Neg(inner, _) => stack.push((Node::Expr(inner), depth + 1)),
+                Expr::Bin { left, right, .. } => {
+                    stack.push((Node::Expr(left), depth + 1));
+                    stack.push((Node::Expr(right), depth + 1));
+                }
+            },
+        }
+    }
+    best
+}
+
+/// Longest root-to-leaf path through a lowered (`uw_lower`) statement list,
+/// counted iteratively: the shape `uw_lower::lower` recurses over, after
+/// `fn` expansion has composed the nesting the syntax measure cannot see.
+fn lower_walk_depth(stmts: &[uw_lower::Stmt]) -> usize {
+    enum Node<'a> {
+        Stmt(&'a uw_lower::Stmt),
+        Cond(&'a uw_lower::Cond),
+        Expr(&'a uw_lower::Expr),
+    }
+    let mut best = 0usize;
+    let mut stack: Vec<(Node<'_>, usize)> = stmts.iter().map(|s| (Node::Stmt(s), 1)).collect();
+    while let Some((node, depth)) = stack.pop() {
+        best = best.max(depth);
+        if depth > MAX_WALK_DEPTH {
+            return best;
+        }
+        match node {
+            Node::Stmt(stmt) => match stmt {
+                uw_lower::Stmt::Op(_) => {}
+                uw_lower::Stmt::Assign { value, .. } => stack.push((Node::Expr(value), depth + 1)),
+                uw_lower::Stmt::If { arms, otherwise, .. } => {
+                    for (cond, body) in arms {
+                        stack.push((Node::Cond(cond), depth + 1));
+                        stack.extend(body.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                    }
+                    if let Some(body) = otherwise {
+                        stack.extend(body.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                    }
+                }
+                uw_lower::Stmt::Require { cond, .. } => stack.push((Node::Cond(cond), depth + 1)),
+                uw_lower::Stmt::Attempt { arms, .. } => {
+                    for body in arms {
+                        stack.extend(body.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                    }
+                }
+                uw_lower::Stmt::For { body, .. } => {
+                    stack.extend(body.iter().map(|s| (Node::Stmt(s), depth + 1)));
+                }
+            },
+            Node::Cond(cond) => match cond {
+                uw_lower::Cond::Cmp { left, right, .. } => {
+                    stack.push((Node::Expr(left), depth + 1));
+                    stack.push((Node::Expr(right), depth + 1));
+                }
+                uw_lower::Cond::Op(_) => {}
+                uw_lower::Cond::Not(inner) => stack.push((Node::Cond(inner), depth + 1)),
+                uw_lower::Cond::And(parts) | uw_lower::Cond::Or(parts) => {
+                    stack.extend(parts.iter().map(|c| (Node::Cond(c), depth + 1)));
+                }
+            },
+            Node::Expr(expr) => match expr {
+                uw_lower::Expr::Value(_) => {}
+                uw_lower::Expr::Neg(inner) => stack.push((Node::Expr(inner), depth + 1)),
+                uw_lower::Expr::Bin { left, right, .. } => {
+                    stack.push((Node::Expr(left), depth + 1));
+                    stack.push((Node::Expr(right), depth + 1));
+                }
+            },
+        }
+    }
+    best
+}
 
 /// A parsed source file.
 pub struct Source {
@@ -76,6 +305,7 @@ pub struct Error {
 
 /// The patch IR types live in uw_patch; re-exported here so the existing uw_check::{Action, Checked, NewDialogLine, NewOption, NewTrigger, Op, OptionPlace, Patch, Value} paths keep working unchanged.
 pub use uw_patch::{Action, Checked, NewDialogLine, NewOption, NewTrigger, Op, OptionPlace, Patch, Value};
+use uw_patch::record::{parse_record_fields, printed_field, py_record, record_text, same_shape, set_part};
 
 /// Fields of a menu entry: module_game_menus.py:20-32 (id, flags, text, mesh, enter block,
 /// options) and module_scripts.py:22 (scripts, 2nd field = operation block).
@@ -137,126 +367,6 @@ struct FnDef<'a> {
 fn origin_in(file: &SourceFile, span: Span) -> String {
     let (line, _) = file.line_col(span.start);
     format!("{}:{line}", file.name)
-}
-
-/// The field name of one printed record line (`  level 22` -> `level`).
-fn printed_field(line: &str) -> Option<&str> {
-    let rest = line.strip_prefix("  ")?;
-    rest.split_once(' ').map(|(name, _)| name)
-}
-
-/// One `  <field> {a 1, b 2}` line with the packed part `part` set to `value`; `None` when the line
-/// does not hold a `{…}` of named parts.
-fn set_part(line: &str, part: &str, value: &str) -> Option<String> {
-    let name = printed_field(line)?;
-    let open = line.find('{')?;
-    let close = line.rfind('}')?;
-    if close < open {
-        return None;
-    }
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for item in line[open + 1..close].split(',').map(str::trim).filter(|item| !item.is_empty()) {
-        let (part_name, part_value) = item.split_once(' ')?;
-        pairs.push((part_name.to_owned(), part_value.trim().to_owned()));
-    }
-    match pairs.iter_mut().find(|(part_name, _)| part_name == part) {
-        Some((_, part_value)) => *part_value = value.to_owned(),
-        None => pairs.push((part.to_owned(), value.to_owned())),
-    }
-    let pairs: Vec<String> = pairs.into_iter().map(|(name, value)| format!("{name} {value}")).collect();
-    Some(format!("  {name} {{{}}}", pairs.join(", ")))
-}
-
-/// The record text of the printed record `lines`, as the reader takes it.
-fn record_text(lines: &[String]) -> String {
-    let mut out = lines.join("\n");
-    out.push('\n');
-    out
-}
-
-/// True when the copy has the shape of the record it copies: every field still holds the kind of
-/// value it held (a number, a text, a list, …). A value the record reader could not encode back
-/// keeps its readable form (`{level "high"}` stays a named set), so this reports it instead of
-/// writing something the kit never asked for (T-092).
-fn same_shape(copied: &Json, made: &Json) -> bool {
-    fn shape(value: &Json) -> u8 {
-        match value {
-            Json::Null => 0,
-            Json::Bool(_) => 1,
-            Json::Number(_) => 2,
-            Json::String(_) => 3,
-            Json::Object(map) if map.contains_key("list") => 4,
-            Json::Object(_) => 5,
-            Json::Array(_) => 6,
-        }
-    }
-    if shape(copied) != shape(made) {
-        return false;
-    }
-    fn items(value: &Json) -> Option<&[Json]> {
-        match value {
-            Json::Array(items) => Some(items),
-            Json::Object(map) => map.get("list").and_then(Json::as_array).map(Vec::as_slice),
-            _ => None,
-        }
-    }
-    match (items(copied), items(made)) {
-        (Some(copied), Some(made)) => {
-            copied.len() == made.len() && copied.iter().zip(made).all(|(copied, made)| same_shape(copied, made))
-        }
-        _ => true,
-    }
-}
-
-/// One atlas value as Python source: `None` for JSON null, numbers as written, text quoted, a tuple
-/// `(a, b)` and a list `[a, b]` (the kit tells them apart; the atlas writes a list as `{"list": …}`).
-fn py_record(value: &Json) -> String {
-    let mut out = String::new();
-    write_py(value, &mut out);
-    out
-}
-
-fn write_py(value: &Json, out: &mut String) {
-    let seq = |open: char, close: char, items: &[Json], out: &mut String| {
-        out.push(open);
-        for (i, item) in items.iter().enumerate() {
-            if i > 0 {
-                out.push_str(", ");
-            }
-            write_py(item, out);
-        }
-        // `(a,)` is the one-element tuple; a bare `(a)` would only be a value between brackets.
-        if open == '(' && items.len() == 1 {
-            out.push(',');
-        }
-        out.push(close);
-    };
-    match value {
-        Json::Null => out.push_str("None"),
-        Json::Bool(true) => out.push_str("True"),
-        Json::Bool(false) => out.push_str("False"),
-        Json::Number(number) => out.push_str(&number.to_string()),
-        Json::String(text) => write_py_str(text, out),
-        Json::Array(items) => seq('(', ')', items, out),
-        Json::Object(map) => match map.get("list") {
-            Some(Json::Array(items)) => seq('[', ']', items, out),
-            // Not a Python container at all: keep the value visible as text, as records reads it.
-            _ => write_py_str(&value.to_string(), out),
-        },
-    }
-}
-
-fn write_py_str(text: &str, out: &mut String) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
 }
 
 /// Every `fn` of `sources` by name, and the errors its definitions make: a fn may not take the
@@ -397,6 +507,165 @@ struct Ctx<'a> {
     saves: &'a [SaveDef],
     /// Every `area` of the mod, so an `on enter` can name one (T-109).
     areas: &'a [AreaDef],
+    /// Live [`Ctx::stmts`] nesting (blocks + inlined `fn` bodies), bounded by
+    /// [`MAX_STMTS_DEPTH`]; only ever moved by `stmts`/`inline` themselves.
+    stmts_depth: usize,
+    /// The composed-too-deep error was already reported for this check (see
+    /// [`too_deep`]); deeper or sibling subtrees then stop silently.
+    deep_reported: bool,
+}
+
+/// The record text `text` read back as the atlas value of the `kind` record, or the reader's
+/// complaint. Free function (E14 step 2): takes the atlas explicitly instead of `&self`.
+fn read_record_value(atlas: &Atlas, kind: &str, schema: &Schema, text: &str) -> Result<Json, String> {
+    let mut compile = |_block: &str| Err(format!("a {kind} record has no operation block"));
+    records::parse_with_blocks(atlas, schema, text, &mut compile).map(|(_id, value)| value)
+}
+
+/// Applies `fields` to the copied record (see the `Ctx::record_copy` doc) and returns it as Python
+/// source. Free function (E14 step 2): errors go to `on_error` instead of `Ctx::error`, and the
+/// atlas is an explicit argument, so `patch_record_entry` needs no dummy `Ctx`. It stays in this
+/// crate (not `uw_patch`) because it needs `uw_decomp::records::{print_with_blocks,
+/// parse_with_blocks}`, and `uw_patch -> uw_decomp` cycles through `uw_lower`.
+fn apply_record_fields(
+    atlas: &Atlas,
+    kind: &str,
+    schema: &Schema,
+    copied: &Entry,
+    new_id: Option<&str>,
+    fields: &[(String, String, Span, Span)],
+    span: Span,
+    on_error: &mut dyn FnMut(Diagnostic),
+) -> Option<String> {
+    // The copied record as record text (kit-meta/records layout), one `  <field> <value>` line
+    // each: the same text `uw new --from native` writes, and it reads back exactly as the atlas
+    // holds it (typed fields decode and encode through the schema).
+    let text = records::print_with_blocks(atlas, schema, copied, &[], &mut |_| String::new());
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    if let Some(id) = new_id {
+        // The first line names the record that was copied (`troop swadian_crossbowman {`).
+        if let Some(first) = lines.first_mut() {
+            *first = format!("{} {id} {{", schema.kind);
+        }
+        // The record's own id field names it too (`  id swadian_crossbowman`): the copy is `id`.
+        let Some(named) = lines.iter_mut().find(|line| printed_field(line) == Some("id")) else {
+            on_error(diag(
+                E0218_TROOP_FIELD,
+                format!("a copied {kind} needs the `id` field of its schema to take the new id"),
+                span,
+                Some(format!("kit-meta/records/{}.toml names the record id with `id`", schema.table)),
+            ));
+            return None;
+        };
+        *named = format!("  id {id}");
+    }
+    let mut read: Option<Json> = None;
+    for (name, value, name_span, field_span) in fields {
+        let name = name.as_str();
+        if name == "id" {
+            let (msg, help) = match new_id {
+                Some(id) => (
+                    format!("the id of the new {kind} comes from `{kind} {id} like …`, not from a field"),
+                    format!("remove this line; the copy is `{id}`"),
+                ),
+                None => (
+                    format!("the id of an overridden {kind} cannot be changed: references to it would break"),
+                    "remove this line; an `override` keeps the Native record's id".into(),
+                ),
+            };
+            on_error(diag(E0208_BAD_ID, msg, *name_span, Some(help)));
+            return None;
+        }
+        if schema.fields.iter().any(|whole| whole.name == name) {
+            let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(name)) else {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!("`{}` has no `{name}` field to change", copied.name.as_deref().unwrap_or("this record")),
+                    *name_span,
+                    None,
+                ));
+                return None;
+            };
+            *line = format!("  {name} {value}");
+        } else if let Some(whole) = schema.fields.iter().find(|whole| whole.parts.iter().any(|part| part.name == name)) {
+            // A part of a packed field: `agility 18` is a part of `attributes {…}`.
+            let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(whole.name.as_str())) else {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!("`{}` has no `{}` field to change", copied.name.as_deref().unwrap_or("this record"), whole.name),
+                    *name_span,
+                    None,
+                ));
+                return None;
+            };
+            match set_part(line, name, value) {
+                Some(rewritten) => *line = rewritten,
+                None => {
+                    on_error(diag(
+                        E0218_TROOP_FIELD,
+                        format!("`{}` of this {kind} is not written as a named field set", whole.name),
+                        *name_span,
+                        Some(format!("write the whole field instead: `{} {value}`", whole.name)),
+                    ));
+                    return None;
+                }
+            }
+        } else {
+            let mut candidates: Vec<&str> = Vec::new();
+            for whole in &schema.fields {
+                candidates.push(whole.name.as_str());
+                candidates.extend(whole.parts.iter().map(|part| part.name.as_str()));
+            }
+            let help = suggest(name, candidates).map(|s| format!("did you mean '{s}'?"));
+            on_error(diag(
+                E0218_TROOP_FIELD,
+                format!("'{name}' is not a field of a {kind}"),
+                *name_span,
+                help.or_else(|| Some(format!("`uw new --from native` writes every {kind} field of the kit"))),
+            ));
+            return None;
+        }
+        // Read the record back after every field, so a value the record does not take is
+        // reported on the line that wrote it.
+        let text = record_text(&lines);
+        match read_record_value(atlas, kind, schema, &text) {
+            Ok(value_json) if same_shape(&copied.value, &value_json) => read = Some(value_json),
+            Ok(_) => {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!("`{name} {value}` is not a value `{name}` takes"),
+                    *field_span,
+                    Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
+                ));
+                return None;
+            }
+            Err(problem) => {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!("`{name} {value}` is not a value a {kind} field takes: {problem}"),
+                    *field_span,
+                    Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
+                ));
+                return None;
+            }
+        }
+    }
+    let value = match read {
+        Some(value) => value,
+        None => match read_record_value(atlas, kind, schema, &record_text(&lines)) {
+            Ok(value) => value,
+            Err(problem) => {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!("this {kind} is not read as a {kind} record: {problem}"),
+                    span,
+                    None,
+                ));
+                return None;
+            }
+        },
+    };
+    Some(py_record(&value))
 }
 
 impl Ctx<'_> {
@@ -406,6 +675,32 @@ impl Ctx<'_> {
 
     fn origin(&self, span: Span) -> String {
         origin_in(self.source, span)
+    }
+
+    /// Reports the composed-too-deep error once per check (see [`too_deep`]).
+    fn deep_error(&mut self, span: Span) {
+        if !self.deep_reported {
+            self.deep_reported = true;
+            self.error(too_deep(span));
+        }
+    }
+
+    /// Enters one more [`Ctx::stmts`] nesting level, or stops the descent
+    /// (the too-deep error is already counted) when [`MAX_STMTS_DEPTH`] live
+    /// levels would be exceeded. Paired with [`Ctx::stmts_leave`].
+    fn stmts_enter(&mut self, span: Span) -> bool {
+        if self.stmts_depth >= MAX_STMTS_DEPTH {
+            self.deep_error(span);
+            return false;
+        }
+        self.stmts_depth += 1;
+        true
+    }
+
+    fn stmts_leave(&mut self, entered: bool) {
+        if entered {
+            self.stmts_depth -= 1;
+        }
     }
 
     /// Checks statements written in the file at `index` and goes back to the caller's file
@@ -422,8 +717,23 @@ impl Ctx<'_> {
     }
 
     /// Checks a block and lowers it to the operations the kit writes.
+    ///
+    /// The composed depth is measured before any recursive walker runs
+    /// ([`syntax_walk_depth`] on the input, [`lower_walk_depth`] on the
+    /// `fn`-expanded tree `uw_lower` is about to recurse over): past
+    /// [`MAX_WALK_DEPTH`] the block is one too-deep error and no operations,
+    /// never a stack overflow (W8-10).
     fn ops(&mut self, stmts: &[Stmt]) -> Vec<Op> {
+        let span = stmts.first().map_or(Span { start: 0, end: 0 }, Stmt::span);
+        if syntax_walk_depth(stmts) > MAX_WALK_DEPTH {
+            self.deep_error(span);
+            return Vec::new();
+        }
         let tree = self.stmts(stmts);
+        if lower_walk_depth(&tree) > MAX_WALK_DEPTH {
+            self.deep_error(span);
+            return Vec::new();
+        }
         uw_lower::lower(&tree)
     }
 
@@ -541,13 +851,20 @@ impl Ctx<'_> {
                     let mut ok = true;
                     for (cond, body) in arms {
                         let checked_cond = self.cond_with_reads(cond, &mut pre);
-                        let checked_body = self.stmts(&body.stmts);
+                        let entered = self.stmts_enter(body.span);
+                        let checked_body = if entered { self.stmts(&body.stmts) } else { Vec::new() };
+                        self.stmts_leave(entered);
                         match checked_cond {
                             Some(cond) => checked_arms.push((cond, checked_body)),
                             None => ok = false,
                         }
                     }
-                    let otherwise = otherwise.as_ref().map(|body| self.stmts(&body.stmts));
+                    let otherwise = otherwise.as_ref().map(|body| {
+                        let entered = self.stmts_enter(body.span);
+                        let checked = if entered { self.stmts(&body.stmts) } else { Vec::new() };
+                        self.stmts_leave(entered);
+                        checked
+                    });
                     if ok {
                         // The reads of a dotted word come before the condition's operations.
                         out.extend(pre);
@@ -562,7 +879,13 @@ impl Ctx<'_> {
                     }
                 }
                 Stmt::Attempt { arms, span } => {
-                    let arms = arms.iter().map(|body| self.stmts(&body.stmts)).collect();
+                    let entered = arms.first().map_or(true, |body| self.stmts_enter(body.span));
+                    let arms = if entered {
+                        arms.iter().map(|body| self.stmts(&body.stmts)).collect()
+                    } else {
+                        Vec::new()
+                    };
+                    self.stmts_leave(entered);
                     out.push(uw_lower::Stmt::Attempt { arms, origin: self.origin(*span) });
                 }
                 Stmt::For { var, kind, args, body, span } => {
@@ -619,14 +942,26 @@ impl Ctx<'_> {
             ));
             return Vec::new();
         }
+        // The body is about to be copied by the recursive `substituted_*`
+        // walkers and then checked by `stmts`, nested inside every live
+        // caller frame: refuse a body whose own composed path is already
+        // past the walk bound, before either recursion starts (W8-10).
+        if syntax_walk_depth(&def.body.stmts) > MAX_WALK_DEPTH {
+            self.deep_error(call.span);
+            return Vec::new();
+        }
         let binds: Vec<(String, Arg)> =
             def.params.iter().map(|p| p.text.clone()).zip(call.args.iter().cloned()).collect();
         let call_site = self.rename;
         self.rename += 1;
         let body: Vec<Stmt> = def.body.stmts.iter().map(|s| substituted_stmt(s, &binds, call_site)).collect();
+        if !self.stmts_enter(call.span) {
+            return Vec::new();
+        }
         self.stack.push(name);
         let out = self.stmts_in(&body, def.file);
         self.stack.pop();
+        self.stmts_leave(true);
         out
     }
 
@@ -936,7 +1271,7 @@ impl Ctx<'_> {
     /// emitted list (T-092, T-099). The fields go through the table's schema, so `agility 18` sets
     /// that part of the packed attributes and `name "…"` its own field; a field or value the
     /// record does not take is an error here. `kind` is the item's keyword (`troop`, `town`, …),
-    /// which the messages use.
+    /// which the messages use. Shim over [`apply_record_fields`].
     fn record_copy(
         &mut self,
         kind: &str,
@@ -951,6 +1286,7 @@ impl Ctx<'_> {
         self.record_apply_fields(kind, schema, copied, Some(id), &pairs, span)
     }
 
+    /// Shim over [`apply_record_fields`]: diagnostics go to `Ctx::error`.
     fn record_apply_fields(
         &mut self,
         kind: &str,
@@ -960,142 +1296,9 @@ impl Ctx<'_> {
         fields: &[(String, String, Span, Span)],
         span: Span,
     ) -> Option<String> {
-        // The copied record as record text (kit-meta/records layout), one `  <field> <value>` line
-        // each: the same text `uw new --from native` writes, and it reads back exactly as the atlas
-        // holds it (typed fields decode and encode through the schema).
-        let text = records::print_with_blocks(self.atlas, schema, copied, &[], &mut |_| String::new());
-        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-        if let Some(id) = new_id {
-            // The first line names the record that was copied (`troop swadian_crossbowman {`).
-            if let Some(first) = lines.first_mut() {
-                *first = format!("{} {id} {{", schema.kind);
-            }
-            // The record's own id field names it too (`  id swadian_crossbowman`): the copy is `id`.
-            let Some(named) = lines.iter_mut().find(|line| printed_field(line) == Some("id")) else {
-                self.error(diag(
-                    E0218_TROOP_FIELD,
-                    format!("a copied {kind} needs the `id` field of its schema to take the new id"),
-                    span,
-                    Some(format!("kit-meta/records/{}.toml names the record id with `id`", schema.table)),
-                ));
-                return None;
-            };
-            *named = format!("  id {id}");
-        }
-        let mut read: Option<Json> = None;
-        for (name, value, name_span, field_span) in fields {
-            let name = name.as_str();
-            if name == "id" {
-                let (msg, help) = match new_id {
-                    Some(id) => (
-                        format!("the id of the new {kind} comes from `{kind} {id} like …`, not from a field"),
-                        format!("remove this line; the copy is `{id}`"),
-                    ),
-                    None => (
-                        format!("the id of an overridden {kind} cannot be changed: references to it would break"),
-                        "remove this line; an `override` keeps the Native record's id".into(),
-                    ),
-                };
-                self.error(diag(E0208_BAD_ID, msg, *name_span, Some(help)));
-                return None;
-            }
-            if schema.fields.iter().any(|whole| whole.name == name) {
-                let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(name)) else {
-                    self.error(diag(
-                        E0218_TROOP_FIELD,
-                        format!("`{}` has no `{name}` field to change", copied.name.as_deref().unwrap_or("this record")),
-                        *name_span,
-                        None,
-                    ));
-                    return None;
-                };
-                *line = format!("  {name} {value}");
-            } else if let Some(whole) = schema.fields.iter().find(|whole| whole.parts.iter().any(|part| part.name == name)) {
-                // A part of a packed field: `agility 18` is a part of `attributes {…}`.
-                let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(whole.name.as_str())) else {
-                    self.error(diag(
-                        E0218_TROOP_FIELD,
-                        format!("`{}` has no `{}` field to change", copied.name.as_deref().unwrap_or("this record"), whole.name),
-                        *name_span,
-                        None,
-                    ));
-                    return None;
-                };
-                match set_part(line, name, value) {
-                    Some(rewritten) => *line = rewritten,
-                    None => {
-                        self.error(diag(
-                            E0218_TROOP_FIELD,
-                            format!("`{}` of this {kind} is not written as a named field set", whole.name),
-                            *name_span,
-                            Some(format!("write the whole field instead: `{} {value}`", whole.name)),
-                        ));
-                        return None;
-                    }
-                }
-            } else {
-                let mut candidates: Vec<&str> = Vec::new();
-                for whole in &schema.fields {
-                    candidates.push(whole.name.as_str());
-                    candidates.extend(whole.parts.iter().map(|part| part.name.as_str()));
-                }
-                let help = suggest(name, candidates).map(|s| format!("did you mean '{s}'?"));
-                self.error(diag(
-                    E0218_TROOP_FIELD,
-                    format!("'{name}' is not a field of a {kind}"),
-                    *name_span,
-                    help.or_else(|| Some(format!("`uw new --from native` writes every {kind} field of the kit"))),
-                ));
-                return None;
-            }
-            // Read the record back after every field, so a value the record does not take is
-            // reported on the line that wrote it.
-            let text = record_text(&lines);
-            match self.record_value(kind, schema, &text) {
-                Ok(value_json) if same_shape(&copied.value, &value_json) => read = Some(value_json),
-                Ok(_) => {
-                    self.error(diag(
-                        E0218_TROOP_FIELD,
-                        format!("`{name} {value}` is not a value `{name}` takes"),
-                        *field_span,
-                        Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
-                    ));
-                    return None;
-                }
-                Err(problem) => {
-                    self.error(diag(
-                        E0218_TROOP_FIELD,
-                        format!("`{name} {value}` is not a value a {kind} field takes: {problem}"),
-                        *field_span,
-                        Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
-                    ));
-                    return None;
-                }
-            }
-        }
-        let value = match read {
-            Some(value) => value,
-            None => match self.record_value(kind, schema, &record_text(&lines)) {
-                Ok(value) => value,
-                Err(problem) => {
-                    self.error(diag(
-                        E0218_TROOP_FIELD,
-                        format!("this {kind} is not read as a {kind} record: {problem}"),
-                        span,
-                        None,
-                    ));
-                    return None;
-                }
-            },
-        };
-        Some(py_record(&value))
-    }
-
-    /// The record text `text` read back as the atlas value of the `kind` record, or the reader's
-    /// complaint.
-    fn record_value(&self, kind: &str, schema: &Schema, text: &str) -> Result<Json, String> {
-        let mut compile = |_block: &str| Err(format!("a {kind} record has no operation block"));
-        records::parse_with_blocks(self.atlas, schema, text, &mut compile).map(|(_id, value)| value)
+        let atlas = self.atlas;
+        let mut sink = |d: Diagnostic| self.error(d);
+        apply_record_fields(atlas, kind, schema, copied, new_id, fields, span, &mut sink)
     }
 
     /// A checked integer expression.
@@ -1162,6 +1365,13 @@ impl Ctx<'_> {
     /// A `when <cond>` option condition as the operation list the kit writes (gramer-2 §2).
     /// `uw_lower` only lowers whole statement blocks, so the condition is lowered here.
     fn cond_ops(&mut self, cond: &Cond, span: Span) -> Vec<Op> {
+        // `not`/`and`/`or` nesting and the expression spine compose along
+        // one stack here (no `uw_lower` pass follows): measure before the
+        // recursive `cond_ops_into`/`expr_value` walkers start (W8-10).
+        if cond_walk_depth(cond) > MAX_WALK_DEPTH {
+            self.deep_error(span);
+            return Vec::new();
+        }
         let mut out = Vec::new();
         self.cond_ops_into(cond, span, &mut out);
         out
@@ -1279,9 +1489,13 @@ impl Ctx<'_> {
             let temp = self.next_temp();
             let origin = self.origin(fallback);
             out.push(Op { name: "assign".into(), args: vec![temp.clone(), Value::Int(0)], origin: origin.clone() });
-            for part in parts {
+            // Reuse the branches computed above instead of lowering each
+            // part a second time: re-lowering made nested `or`/`and` forms
+            // exponential (each level re-walked its subtree) and duplicated
+            // their errors and temporaries (W8-10).
+            for branch in branches {
                 out.push(Op { name: "try_begin".into(), args: Vec::new(), origin: origin.clone() });
-                self.cond_ops_into(part, fallback, out)?;
+                out.extend(branch);
                 out.push(Op { name: "assign".into(), args: vec![temp.clone(), Value::Int(1)], origin: origin.clone() });
                 out.push(Op { name: "try_end".into(), args: Vec::new(), origin: origin.clone() });
             }
@@ -1343,6 +1557,10 @@ impl Ctx<'_> {
             span: name.span,
         };
         let body = self.inline(&call);
+        if lower_walk_depth(&body) > MAX_WALK_DEPTH {
+            self.deep_error(name.span);
+            return Value::Ref(temp.text);
+        }
         // The get's own temporaries continue this list's numbering, never restarting at 0.
         let (ops, next) = uw_lower::lower_from(&body, self.temp);
         out.extend(ops);
@@ -1713,7 +1931,9 @@ impl Ctx<'_> {
         span: Span,
     ) -> Option<uw_lower::Stmt> {
         let name = format!("try_for_{}", kind.text);
-        let body = self.stmts(&body.stmts);
+        let entered = self.stmts_enter(body.span);
+        let body = if entered { self.stmts(&body.stmts) } else { Vec::new() };
+        self.stmts_leave(entered);
         let var = match var {
             Arg::Global(g) | Arg::Local(g) => self.local(g),
             Arg::Name(name) => {
@@ -2150,29 +2370,14 @@ pub fn patch_record_entry(
 
     let fields = parse_record_fields(body).map_err(|e| format!("{origin}: {e}"))?;
     let file = SourceFile::new(origin.to_owned(), body.to_owned());
-    let empty_fns = BTreeMap::new();
-    let empty_sources: [Source; 0] = [];
-    let empty_saves: [SaveDef; 0] = [];
-    let empty_areas: [AreaDef; 0] = [];
-    let mut ctx = Ctx {
-        atlas,
-        errors: Vec::new(),
-        file: 0,
-        source: &file,
-        temp: 0,
-        native: false,
-        fns: &empty_fns,
-        sources: &empty_sources,
-        stack: Vec::new(),
-        rename: 0,
-        temps: Vec::new(),
-        saves: &empty_saves,
-        areas: &empty_areas,
-    };
     let span = Span { start: 0, end: body.len() };
-    let value = ctx.record_apply_fields(kind, schema, copied, None, &fields, span);
-    if !ctx.errors.is_empty() {
-        return Err(ctx.errors.iter().map(|e| e.diag.render(&file)).collect::<Vec<_>>().join("\n"));
+    let mut errors: Vec<Diagnostic> = Vec::new();
+    let value = {
+        let mut sink = |d: Diagnostic| errors.push(d);
+        apply_record_fields(atlas, kind, schema, copied, None, &fields, span, &mut sink)
+    };
+    if !errors.is_empty() {
+        return Err(errors.iter().map(|e| e.render(&file)).collect::<Vec<_>>().join("\n"));
     }
     let Some(value) = value else {
         return Err(format!("{origin}: `override {kind}.{entry_ref}` made no record"));
@@ -2186,89 +2391,6 @@ pub fn patch_record_entry(
         ops: Vec::new(),
         origin: origin.to_owned(),
     })
-}
-
-/// Parses `<field> <value>` lines inside a core `override <kind>.<name> { … }` body.
-/// Handles `//` comments, quoted strings, and nested `{}`, `()`, `[]` values without colliding with legacy
-/// `uw_syntax` keywords (`faction`, `item`, `text`, `option`, `on`).
-fn parse_record_fields(body: &str) -> Result<Vec<(String, String, Span, Span)>, String> {
-    let mut out = Vec::new();
-    let bytes = body.as_bytes();
-    let len = bytes.len();
-    let mut i = 0;
-    let mut start = 0;
-    let mut in_str = false;
-    let mut escape = false;
-    let mut depth = 0usize;
-    let mut segments: Vec<(usize, usize)> = Vec::new();
-    while i < len {
-        let b = bytes[i];
-        if in_str {
-            if escape {
-                escape = false;
-            } else if b == b'\\' {
-                escape = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            i += 1;
-            continue;
-        }
-        if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
-            if depth == 0 {
-                segments.push((start, i));
-                while i < len && bytes[i] != b'\n' {
-                    i += 1;
-                }
-                if i < len {
-                    i += 1;
-                }
-                start = i;
-                continue;
-            }
-            while i < len && bytes[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-        match b {
-            b'"' => in_str = true,
-            b'{' | b'(' | b'[' => depth += 1,
-            b'}' | b')' | b']' => depth = depth.saturating_sub(1),
-            b'\n' | b';' if depth == 0 => {
-                segments.push((start, i));
-                start = i + 1;
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    if start < len {
-        segments.push((start, len));
-    }
-    for (seg_start, seg_end) in segments {
-        let raw = &body[seg_start..seg_end];
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let lead = raw.len() - raw.trim_start().len();
-        let field_start = seg_start + lead;
-        let field_end = field_start + trimmed.len();
-        let name_len = trimmed.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count();
-        if name_len == 0 {
-            return Err(format!("expected a field name in record override, found `{trimmed}`"));
-        }
-        let name = trimmed[..name_len].to_owned();
-        let value = trimmed[name_len..].trim().to_owned();
-        if value.is_empty() {
-            return Err(format!("field `{name}` has no value"));
-        }
-        let name_span = Span { start: field_start, end: field_start + name_len };
-        let field_span = Span { start: field_start, end: field_end };
-        out.push((name, value, name_span, field_span));
-    }
-    Ok(out)
 }
 
 /// Checks every source; on success the patches in source order.
@@ -2422,6 +2544,8 @@ pub fn check_with_schemas(
             temps: Vec::new(),
             saves: &saves,
             areas: &areas,
+            stmts_depth: 0,
+            deep_reported: false,
         };
         if let Some(m) = &source.tree.module {
             match &name {
@@ -3153,6 +3277,8 @@ pub fn check_block_with(
         temps: Vec::new(),
         saves: &[],
         areas: &[],
+        stmts_depth: 0,
+        deep_reported: false,
     };
     let ops = ctx.ops(stmts);
     errors.extend(ctx.errors);
@@ -3382,6 +3508,8 @@ mod tests {
             temps: Vec::new(),
             saves: &[],
             areas: &[],
+            stmts_depth: 0,
+            deep_reported: false,
         };
         let tree = ctx.stmts(&stmts);
         if ctx.errors.is_empty() {
@@ -4525,5 +4653,158 @@ mod tests {
             ops.iter().any(|op| op.name == "store_sub" && op.args.contains(&Value::Int(i64::MIN))),
             "if ops: {ops:?}"
         );
+    }
+
+    // W8-10: composed-depth regressions. `uw_syntax` bounds each spine on
+    // its own (blocks/`not` <= 100, `Expr` <= 1024); the forms below are all
+    // legal syntax whose spines compose along one stack and used to abort
+    // the process on a 2 MiB stack (the stack the parser bounds assume).
+    // They are now one E0100 error each, or still check where the composed
+    // path fits the walk bound. Evidence (2 MiB, debug): depth-999 expr
+    // alone OK; 90 blocks + depth-499 OK; 90 blocks + depth-999, `not` x90 +
+    // depth-999, and 16 fns x 90 blocks + depth-999 all overflowed.
+    fn on_small_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(f)
+            .expect("thread spawns")
+            .join()
+            .expect("walker must not panic")
+    }
+
+    /// `(1 + ... ) + 1 + ...`: `terms` ones in parentheses, then `terms`
+    /// more added on top: an `Expr` spine of about `2 * terms` Bin levels.
+    fn deep_expr_text(terms: usize) -> String {
+        let mut s = String::from("(");
+        s.push_str(&"1+".repeat(terms - 1));
+        s.push('1');
+        s.push(')');
+        s.push_str(&"+1".repeat(terms));
+        s
+    }
+
+    /// `blocks` nested `if`s around `:x = <deep expr>`, in `on game.start`.
+    fn blocks_text(blocks: usize, terms: usize) -> String {
+        let mut text = String::from("on game.start {\n");
+        for _ in 0..blocks {
+            text.push_str("if $a == 1 {\n");
+        }
+        text.push_str(&format!(":x = {}\n", deep_expr_text(terms)));
+        text.push_str(&"}\n".repeat(blocks));
+        text.push('}');
+        text
+    }
+
+    #[test]
+    fn composed_depth_is_an_error_not_a_stack_overflow() {
+        // The depth-999 expression on its own fits the walk bound (1001
+        // nodes with its assignment) and still checks.
+        let alone = uw_syntax::parse_block(&format!(":x = {}", deep_expr_text(500))).expect("parses");
+        let measured = syntax_walk_depth(&alone);
+        assert!(measured > 900 && measured <= MAX_WALK_DEPTH, "measured {measured}");
+        let r = on_small_stack(move || check_block(&atlas(), &SourceFile::new("s.uw", ":x"), &alone));
+        assert!(r.is_ok(), "{r:?}");
+
+        // 90 blocks around a depth-499 expression fits too.
+        let r = on_small_stack(|| run(&blocks_text(90, 250)));
+        assert!(r.is_ok(), "{r:?}");
+
+        // 90 blocks around the depth-999 expression: one E0100, no abort.
+        let r = on_small_stack(|| run(&blocks_text(90, 500)));
+        let errs = r.expect_err("composed depth is refused");
+        assert!(errs.join("\n").contains("error[E0100]"), "{errs:?}");
+        assert!(errs.join("\n").contains("nested too deeply"), "{errs:?}");
+
+        // `not` x90 around a comparison over the depth-999 expression, in
+        // an `if` (the `cond` walker) and in a `when` (the `cond_ops`
+        // walker, which no `uw_lower` pass follows).
+        let nots = "not ".repeat(90);
+        let text = format!("on game.start {{ if {nots}({} == 1) {{ change_screen_map() }} }}", deep_expr_text(500));
+        let errs = on_small_stack(move || run(&text)).expect_err("not x90 + deep expr is refused");
+        assert!(errs.join("\n").contains("nested too deeply"), "{errs:?}");
+        let text = format!(
+            "override menu start_phase_2 {{\n option uw_x \"X?\" when {nots}({} == 1) {{ display_message(\"@ok\") }}\n}}",
+            deep_expr_text(500)
+        );
+        let errs = on_small_stack(move || run(&text)).expect_err("when: not x90 + deep expr is refused");
+        assert!(errs.join("\n").contains("nested too deeply"), "{errs:?}");
+
+        // 16 `fn`s (the inline bound) of 90 blocks each, innermost holding
+        // the depth-999 expression: the first body already exceeds the
+        // walk bound, so inlining stops with the same one error.
+        let mut text = String::new();
+        for i in 0..16 {
+            text.push_str(&format!("fn f{i}() {{\n"));
+            for _ in 0..90 {
+                text.push_str("if $a == 1 {\n");
+            }
+            if i + 1 < 16 {
+                text.push_str(&format!("f{}()\n", i + 1));
+            } else {
+                text.push_str(&format!(":x = {}\n", deep_expr_text(500)));
+            }
+            text.push_str(&"}\n".repeat(90));
+            text.push_str("}\n");
+        }
+        text.push_str("on game.start { f0() }");
+        let errs = on_small_stack(move || run(&text)).expect_err("fn chain composed depth is refused");
+        assert!(errs.join("\n").contains("nested too deeply"), "{errs:?}");
+    }
+
+    /// W8-10 (`or_ops_into` regression): a `when` condition nested
+    /// `and`/`or` 90 deep used to take exponential time (each `or` level
+    /// re-lowered its subtree in the fallback); it now checks promptly.
+    #[test]
+    fn deeply_nested_and_or_in_a_when_checks() {
+        let mut cond = String::from("$a == 1");
+        for i in 0..90 {
+            if i % 2 == 0 {
+                cond = format!("({cond} and $b == 2)");
+            } else {
+                cond = format!("({cond} or $b == 2)");
+            }
+        }
+        let text = format!(
+            "override menu start_phase_2 {{\n option uw_x \"X?\" when {cond} {{ display_message(\"@ok\") }}\n}}"
+        );
+        let checked = run(&text).expect("nested and/or checks");
+        assert_eq!(checked.patches.len(), 1);
+    }
+
+    /// W7-11: every `uw_check` code const is the canonical `uw_diag` catalog
+    /// spelling for its symbolic name (sourced from the catalog at compile
+    /// time by `catalog_long`), so the two can never drift apart.
+    #[test]
+    fn catalog_consts_match_the_diag_catalog() {
+        let pairs: [(&str, &str, &str); 22] = [
+            (E0001_UNKNOWN_NAME, "E0001_UNKNOWN_NAME", "E0001"),
+            (E0201_NOT_YET, "E0201_NOT_YET", "E0201"),
+            (E0202_DUPLICATE, "E0202_DUPLICATE", "E0202"),
+            (E0203_TOO_FEW, "E0203_TOO_FEW", "E0203"),
+            (E0204_TEXT, "E0204_TEXT", "E0204"),
+            (E0205_MOD_NAME, "E0205_MOD_NAME", "E0205"),
+            (E0206_OPTION_EXISTS, "E0206_OPTION_EXISTS", "E0206"),
+            (E0207_OPTION_UNKNOWN, "E0207_OPTION_UNKNOWN", "E0207"),
+            (E0208_BAD_ID, "E0208_BAD_ID", "E0208"),
+            (E0209_NEW_EXISTS, "E0209_NEW_EXISTS", "E0209"),
+            (E0210_LOCAL_TEMP, "E0210_LOCAL_TEMP", "E0210"),
+            (E0211_MEMBER_TWICE, "E0211_MEMBER_TWICE", "E0211"),
+            (E0212_ASSIGN_TARGET, "E0212_ASSIGN_TARGET", "E0212"),
+            (E0213_FN_ARITY, "E0213_FN_ARITY", "E0213"),
+            (E0214_FN_OP_NAME, "E0214_FN_OP_NAME", "E0214"),
+            (E0215_FN_CYCLE, "E0215_FN_CYCLE", "E0215"),
+            (E0216_OBJECT_WORD, "E0216_OBJECT_WORD", "E0216"),
+            (E0217_SAVE_NAME, "E0217_SAVE_NAME", "E0217"),
+            (E0218_TROOP_FIELD, "E0218_TROOP_FIELD", "E0218"),
+            (E0219_AREA_UNKNOWN, "E0219_AREA_UNKNOWN", "E0219"),
+            (E0220_AREA_POINTS, "E0220_AREA_POINTS", "E0220"),
+            (E0221_CONDITION_WORD, "E0221_CONDITION_WORD", "E0221"),
+        ];
+        for (value, name, long) in pairs {
+            assert_eq!(value, long, "{name}");
+            let entry = uw_diag::CATALOG.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} catalogued"));
+            assert_eq!(entry.long, value, "{name}");
+            assert_eq!(uw_diag::canonical_code(value), value, "{name}");
+        }
     }
 }

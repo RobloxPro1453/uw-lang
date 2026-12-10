@@ -77,8 +77,8 @@ fn a_feature_pos_is_four_saved_numbers_written_and_read_with_the_kits_words() {
     );
     // `home.x` reads the kept number as it is
     assert!(back.iter().any(|op| op.args.contains(&Arg::Global("$uw_s_home__x".into()))), "{back:?}");
-    // W1: only the turn around z is kept
-    assert!(lowered.warnings.iter().any(|w| w.message.contains("W1") && w.message.contains("home")), "{:?}", lowered.warnings);
+    // W0301: only the turn around z is kept
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("W0301") && w.message.contains("home")), "{:?}", lowered.warnings);
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn a_pos_field_is_four_slots_on_every_object() {
     let gets = back.iter().filter(|op| op.name == "agent_get_slot").count();
     assert_eq!(gets, 5, "four to build `p`, one for `a.home.x`: {back:?}");
     assert!(names(back).contains(&"position_rotate_z"), "{back:?}");
-    assert!(lowered.warnings.iter().any(|w| w.message.contains("W1") && w.message.contains("agent.home")), "{:?}", lowered.warnings);
+    assert!(lowered.warnings.iter().any(|w| w.message.contains("W0301") && w.message.contains("agent.home")), "{:?}", lowered.warnings);
     // a pos field is never a number, takes only a pos, and is declared once
     let msg = lower_err(&[("s", "var troop.home: pos\nvar n = 0\nfn f(t: troop) {\n  n = t.home\n}\n")]);
     assert!(msg.contains("is a pos"), "{msg}");

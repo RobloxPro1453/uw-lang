@@ -74,13 +74,13 @@ OK
     assign :t, :_uw20
     store_div :_uw21, :s, 1000
     assign reg53, :_uw21
-    str_store_string s28, "@{reg53}"
-    overlay_set_text :t, s28
+    str_store_string s27, "@{reg53}"
+    overlay_set_text :t, s27
   try_end
   store_div :_uw22, :all, 1000
   assign reg54, :_uw22
-  str_store_string s29, "@{reg54}"
-  overlay_set_text $uw_sheet_total, s29
+  str_store_string s27, "@{reg54}"
+  overlay_set_text $uw_sheet_total, s27
 
 == script uw_ui_panel
   store_script_param :x1, 1
@@ -89,11 +89,11 @@ OK
   store_script_param :y2, 4
   create_mesh_overlay :_uw60, mesh_white_plane
   assign :p, :_uw60
-  init_position pos59
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos59, :x1
-  position_set_y pos59, :y1
-  overlay_set_position :p, pos59
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
   store_sub :_uw61, :x2, :x1
   store_mul :_uw62, :_uw61, 50000
   val_div :_uw62, 1000
@@ -150,16 +150,16 @@ OK
     assign :bg, :_uw23
     overlay_set_color :bg, 1972756
     overlay_set_alpha :bg, 220
-    str_store_string s36, "@X"
-    create_button_overlay :_uw24, s36
+    str_store_string s27, "@X"
+    create_button_overlay :_uw24, s27
     assign $uw_sheet_close, :_uw24
     init_position pos53
     set_fixed_point_multiplier 1000
     position_set_x pos53, 800
     position_set_y pos53, 660
     overlay_set_position $uw_sheet_close, pos53
-    str_store_string s37, "@Sheet (sums on the right and below)"
-    create_text_overlay :_uw25, s37
+    str_store_string s28, "@Sheet (sums on the right and below)"
+    create_text_overlay :_uw25, s28
     assign :title, :_uw25
     init_position pos54
     set_fixed_point_multiplier 1000
@@ -202,8 +202,8 @@ OK
           troop_set_slot trp_uwstore, :_uw36, :_uw37
         try_end
       try_end
-      str_store_string s27, "@0"
-      create_text_overlay :_uw38, s27
+      str_store_string s29, "@0"
+      create_text_overlay :_uw38, s29
       assign :t, :_uw38
       call_script script_uw_sheet_x_of, 4000
       assign :_uw39, reg0
@@ -224,8 +224,8 @@ OK
     try_end
     try_for_range :_uwfor6, 0, 4
       store_mul :c, :_uwfor6, 1000
-      str_store_string s28, "@0"
-      create_text_overlay :_uw44, s28
+      str_store_string s36, "@0"
+      create_text_overlay :_uw44, s36
       assign :t, :_uw44
       call_script script_uw_sheet_x_of, :c
       assign :_uw45, reg0
@@ -244,8 +244,8 @@ OK
         troop_set_slot trp_uwstore, :_uw48, :_uw49
       try_end
     try_end
-    str_store_string s29, "@0"
-    create_text_overlay :_uw50, s29
+    str_store_string s37, "@0"
+    create_text_overlay :_uw50, s37
     assign $uw_sheet_total, :_uw50
     call_script script_uw_sheet_x_of, 4000
     assign :_uw51, reg0

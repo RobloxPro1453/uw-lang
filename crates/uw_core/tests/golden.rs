@@ -441,6 +441,10 @@ fn walk_expr(expr: &Expr, file: &File, kit: &KitData, out: &mut String) {
             }
         }
         Expr::Start { call, .. } | Expr::Wait { call, .. } => walk_call(call, file, kit, out),
+        Expr::After { delay, body, .. } => {
+            walk_expr(delay, file, kit, out);
+            walk_block(body, file, kit, out);
+        }
         Expr::Number { .. }
         | Expr::Percent { .. }
         | Expr::Rate { .. }

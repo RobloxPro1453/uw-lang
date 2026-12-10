@@ -30,13 +30,13 @@ OK
     val_add :_uw_flow_handle, 1
     try_begin
       get_player_agent_no :_uw22
-      agent_get_position pos55, :_uw22
-      position_move_y pos55, -800
-      position_move_z pos55, 400
+      agent_get_position pos53, :_uw22
+      position_move_y pos53, -800
+      position_move_z pos53, 400
       mission_cam_set_mode 1, 0, 0
-      mission_cam_set_position pos55
-      position_move_y pos55, 1600
-      mission_cam_animate_to_position pos55, 6000, 0
+      mission_cam_set_position pos53
+      position_move_y pos53, 1600
+      mission_cam_animate_to_position pos53, 6000, 0
       get_player_agent_no :_uw23
       agent_set_no_dynamics :_uw23, 1
       assign $uw_cinema_playing, 1000
@@ -56,29 +56,184 @@ OK
     assign reg0, -1
   try_end
 
+== script uw_math_clamp
+  store_script_param :x, 1
+  store_script_param :lo, 2
+  store_script_param :hi, 3
+  assign :_uw_ret, 0
+  try_begin
+    neg|ge :x, :lo
+    assign reg0, :lo
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    try_begin
+      gt :x, :hi
+      assign reg0, :hi
+      assign :_uw_ret, 1
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      assign reg0, :x
+    try_end
+  try_end
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw47, mesh_white_plane
+  assign :p, :_uw47
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
+  store_sub :_uw48, :x2, :x1
+  store_mul :_uw49, :_uw48, 50000
+  val_div :_uw49, 1000
+  store_sub :_uw50, :y2, :y1
+  store_mul :_uw51, :_uw50, 50000
+  val_div :_uw51, 1000
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw49
+  position_set_y pos53, :_uw51
+  overlay_set_size :p, pos53
+  assign reg0, :p
+
+== script uw_ui_bottom_left
+  store_script_param :w, 1
+  store_script_param :h, 2
+  assign :_uw52, 20
+  assign :_uw53, 20
+  assign reg52, :_uw52
+  assign reg53, :_uw53
+
 == script uw_ui_top_center
   store_script_param :w, 1
   store_script_param :h, 2
-  store_sub :_uw73, 1000, :w
-  store_mul :_uw74, :_uw73, 1000
-  val_div :_uw74, 2000
-  assign :_uw75, :_uw74
-  store_sub :_uw76, 730, :h
-  assign :_uw77, :_uw76
-  assign reg52, :_uw75
-  assign reg53, :_uw77
+  store_sub :_uw79, 1000, :w
+  store_mul :_uw80, :_uw79, 1000
+  val_div :_uw80, 2000
+  assign :_uw81, :_uw80
+  store_sub :_uw82, 730, :h
+  assign :_uw83, :_uw82
+  assign reg52, :_uw81
+  assign reg53, :_uw83
+
+== script uw_ui_bar
+  store_script_param :x, 1
+  store_script_param :y, 2
+  store_script_param :w, 3
+  store_script_param :h, 4
+  store_script_param :color, 5
+  store_script_param :background, 6
+  store_script_param :alpha, 7
+  store_add :_uw88, :x, :w
+  store_add :_uw89, :y, :h
+  call_script script_uw_ui_panel, :x, :y, :_uw88, :_uw89
+  assign :_uw90, reg0
+  assign :bg, :_uw90
+  overlay_set_color :bg, :background
+  store_mul :_uw91, :alpha, 1000
+  val_div :_uw91, 2000
+  store_div :_uw92, :_uw91, 1000
+  overlay_set_alpha :bg, :_uw92
+  store_add :_uw93, :x, :w
+  store_add :_uw94, :y, :h
+  call_script script_uw_ui_panel, :x, :y, :_uw93, :_uw94
+  assign :_uw95, reg0
+  assign :fill, :_uw95
+  overlay_set_color :fill, :color
+  store_div :_uw96, :alpha, 1000
+  overlay_set_alpha :fill, :_uw96
+  assign :_uw97, :bg
+  assign :_uw98, :fill
+  assign reg52, :_uw97
+  assign reg53, :_uw98
+
+== script uw_ui_bar_update
+  store_script_param :fill, 1
+  store_script_param :value, 2
+  store_script_param :max, 3
+  store_script_param :w, 4
+  store_script_param :h, 5
+  try_begin
+    eq :max, 0
+    try_begin
+      store_mul :_uw99, :h, 50000
+      val_div :_uw99, 1000
+      init_position pos53
+      set_fixed_point_multiplier 1000
+      position_set_x pos53, 0
+      position_set_y pos53, :_uw99
+      overlay_set_size :fill, pos53
+    try_end
+  else_try
+    store_mul :_uw100, :w, 50000
+    val_div :_uw100, 1000
+    store_mul :_uw101, :value, :_uw100
+    val_div :_uw101, 1000
+    store_mul :_uw102, :_uw101, 1000
+    val_div :_uw102, :max
+    store_mul :_uw103, :w, 50000
+    val_div :_uw103, 1000
+    store_add :_uw104, :_uw103, 1
+    call_script script_uw_math_clamp, :_uw102, 0, :_uw104
+    assign :_uw105, reg0
+    assign :width, :_uw105
+    store_mul :_uw106, :h, 50000
+    val_div :_uw106, 1000
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, :width
+    position_set_y pos53, :_uw106
+    overlay_set_size :fill, pos53
+  try_end
+
+== script uw_ui_bar_label
+  store_script_param :x, 1
+  store_script_param :y, 2
+  store_script_param :h, 3
+  str_clear s27
+  create_text_overlay :_uw107, s27
+  assign :t, :_uw107
+  store_add :_uw108, :y, :h
+  store_add :_uw109, :_uw108, 4
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :_uw109
+  overlay_set_position :t, pos53
+  assign reg0, :t
 
 == script uw_ui_text_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_text_overlay :_uw104, s37
-  assign :t, :_uw104
-  init_position pos55
+  create_text_overlay :_uw110, s37
+  assign :t, :_uw110
+  init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos55, :x
-  position_set_y pos55, :y
-  overlay_set_position :t, pos55
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :t, pos53
   assign reg0, :t
+
+== script uw_ui_show
+  store_script_param :p, 1
+  store_script_param :on, 2
+  store_div :_uw112, :on, 1000
+  overlay_set_display :p, :_uw112
+
+== script uw_ui_keep_alive
+  store_script_param :p, 1
+  try_begin
+    neg|is_presentation_active :p
+    start_presentation :p
+  try_end
 
 == script uw_flow_step
   call_script script_uw_cinema_shot__step
@@ -93,60 +248,6 @@ OK
   try_end
   assign $uw_frame_last, :uw_timer
   val_add $uw_clock_ms, :uw_frame_ms
-  try_begin
-    neg|is_presentation_active prsnt_uw_hud
-    neg|is_presentation_active prsnt_uw_cinema_chapter_title
-    neg|is_presentation_active prsnt_game_credits
-    neg|is_presentation_active prsnt_game_profile_banner_selection
-    neg|is_presentation_active prsnt_game_custom_battle_designer
-    neg|is_presentation_active prsnt_game_multiplayer_admin_panel
-    neg|is_presentation_active prsnt_multiplayer_welcome_message
-    neg|is_presentation_active prsnt_multiplayer_team_select
-    neg|is_presentation_active prsnt_multiplayer_troop_select
-    neg|is_presentation_active prsnt_multiplayer_item_select
-    neg|is_presentation_active prsnt_multiplayer_message_1
-    neg|is_presentation_active prsnt_multiplayer_message_2
-    neg|is_presentation_active prsnt_multiplayer_message_3
-    neg|is_presentation_active prsnt_multiplayer_round_time_counter
-    neg|is_presentation_active prsnt_multiplayer_team_score_display
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_bt
-    neg|is_presentation_active prsnt_multiplayer_destructible_targets_display
-    neg|is_presentation_active prsnt_multiplayer_respawn_time_counter
-    neg|is_presentation_active prsnt_multiplayer_stats_chart
-    neg|is_presentation_active prsnt_multiplayer_stats_chart_deathmatch
-    neg|is_presentation_active prsnt_multiplayer_escape_menu
-    neg|is_presentation_active prsnt_multiplayer_poll_menu
-    neg|is_presentation_active prsnt_multiplayer_show_players_list
-    neg|is_presentation_active prsnt_multiplayer_show_maps_list
-    neg|is_presentation_active prsnt_multiplayer_show_factions_list
-    neg|is_presentation_active prsnt_multiplayer_show_number_of_bots_list
-    neg|is_presentation_active prsnt_multiplayer_poll
-    neg|is_presentation_active prsnt_tutorial_show_mouse_movement
-    neg|is_presentation_active prsnt_name_kingdom
-    neg|is_presentation_active prsnt_banner_selection
-    neg|is_presentation_active prsnt_custom_banner
-    neg|is_presentation_active prsnt_banner_charge_positioning
-    neg|is_presentation_active prsnt_banner_charge_selection
-    neg|is_presentation_active prsnt_banner_background_selection
-    neg|is_presentation_active prsnt_banner_flag_type_selection
-    neg|is_presentation_active prsnt_banner_flag_map_type_selection
-    neg|is_presentation_active prsnt_color_selection
-    neg|is_presentation_active prsnt_marshall_selection
-    neg|is_presentation_active prsnt_battle
-    neg|is_presentation_active prsnt_sliders
-    neg|is_presentation_active prsnt_arena_training
-    neg|is_presentation_active prsnt_retirement
-    neg|is_presentation_active prsnt_budget_report
-    neg|is_presentation_active prsnt_game_before_quit
-    neg|is_presentation_active prsnt_multiplayer_duel_start_counter
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_ccoop
-    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_ccoop_wave
-    neg|is_presentation_active prsnt_coop_assign_drop_to_group_member
-    neg|is_presentation_active prsnt_multiplayer_ccoop_next_wave_time_counter
-    neg|is_presentation_active prsnt_multiplayer_ccoop_victory_message
-    start_presentation prsnt_uw_hud
-  try_end
   try_begin
     try_begin
       key_is_down key_left_alt
@@ -236,6 +337,10 @@ OK
       ge :_uw28, 0
       agent_set_slot :_uw28, 30, :_uw29
     try_end
+    try_begin
+      eq $uw_cinema_playing, 0
+      call_script script_uw_ui_keep_alive, prsnt_uw_stamina_stamina_hud
+    try_end
   try_end
   call_script script_uw_flow_step
 
@@ -265,91 +370,17 @@ OK
 == simple_trigger 0 (every 0)
   call_script script_uw_flow_step
 
-== scheduled (hud):0 Mission keep prsnt_uw_hud up (1 parts; it runs 37 ops per frame itself)
-  kind Continuous phase 0 ops 54
-
 == scheduled sprint:11 Mission every frame
   kind Continuous phase 0 ops 69
 
 == scheduled cinema:10 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 5
 
-== scheduled stamina:5 Mission every frame
-  kind Continuous phase 0 ops 16
+== scheduled stamina:9 Mission every frame
+  kind Continuous phase 0 ops 20
 
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
   kind Continuous phase 0 ops 2
-
-== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
-  on_load:
-    set_fixed_point_multiplier 1000
-    create_mesh_overlay $uw_hud_stamina_bar_bg, mesh_white_plane
-    overlay_set_color $uw_hud_stamina_bar_bg, 0
-    overlay_set_alpha $uw_hud_stamina_bar_bg, 127
-    position_set_x pos1, 20
-    position_set_y pos1, 20
-    overlay_set_position $uw_hud_stamina_bar_bg, pos1
-    position_set_x pos1, 11000
-    position_set_y pos1, 700
-    overlay_set_size $uw_hud_stamina_bar_bg, pos1
-    create_mesh_overlay $uw_hud_stamina_bar_fill, mesh_white_plane
-    overlay_set_color $uw_hud_stamina_bar_fill, 4170573
-    overlay_set_alpha $uw_hud_stamina_bar_fill, 255
-    position_set_x pos1, 20
-    position_set_y pos1, 20
-    overlay_set_position $uw_hud_stamina_bar_fill, pos1
-    get_player_agent_no :_uw31
-    assign :_uw32, 0
-    try_begin
-      ge :_uw31, 0
-      agent_get_slot :_uw32, :_uw31, 30
-    try_end
-    store_div :_uw33, :_uw32, 1000
-    assign reg52, :_uw33
-    create_text_overlay $uw_hud_stamina_bar_label, "@Stamina: {reg52}"
-    overlay_set_color $uw_hud_stamina_bar_label, 16777215
-    position_set_x pos1, 20
-    position_set_y pos1, 38
-    overlay_set_position $uw_hud_stamina_bar_label, pos1
-    presentation_set_duration 999999
-  on_run:
-    set_fixed_point_multiplier 1000
-    try_begin
-      get_player_agent_no :_uw34
-      assign :_uw35, 0
-      try_begin
-        ge :_uw34, 0
-        agent_get_slot :_uw35, :_uw34, 30
-      try_end
-      store_mul :_uw36, :_uw35, 11000
-      try_begin
-        neg|eq 100000, 0
-        val_div :_uw36, 100000
-      else_try
-        assign :_uw36, 0
-      try_end
-      val_clamp :_uw36, 0, 11001
-      position_set_x pos1, :_uw36
-      position_set_y pos1, 700
-      overlay_set_size $uw_hud_stamina_bar_fill, pos1
-    try_end
-    assign :_uw37, 0
-    try_begin
-      eq $uw_cinema_playing, 0
-      assign :_uw37, 1000
-    try_end
-    overlay_set_display $uw_hud_stamina_bar_bg, :_uw37
-    overlay_set_display $uw_hud_stamina_bar_fill, :_uw37
-    overlay_set_display $uw_hud_stamina_bar_label, :_uw37
-    get_player_agent_no :_uw38
-    assign :_uw39, 0
-    try_begin
-      ge :_uw38, 0
-      agent_get_slot :_uw39, :_uw38, 30
-    try_end
-    store_div :_uw40, :_uw39, 1000
-    assign reg53, :_uw40
-    overlay_set_text $uw_hud_stamina_bar_label, "@Stamina: {reg53}"
 
 == presentation uw_cinema_chapter_title flags [] mesh None
   on_load:
@@ -365,15 +396,89 @@ OK
     assign :_uw27, reg0
     assign :t, :_uw27
     overlay_set_color :t, 16777215
-    init_position pos56
+    init_position pos55
     set_fixed_point_multiplier 1000
-    position_set_x pos56, 1500
-    position_set_y pos56, 1500
-    overlay_set_size :t, pos56
+    position_set_x pos55, 1500
+    position_set_y pos55, 1500
+    overlay_set_size :t, pos55
   on_run:
     (none)
 
+== presentation uw_stamina_stamina_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_bottom_left, 220, 14
+    assign :_uw31, reg52
+    assign :_uw32, reg53
+    assign :x, :_uw31
+    assign :y, :_uw32
+    call_script script_uw_ui_bar, :x, :y, 220, 14, 4170573, 0, 255000
+    assign :_uw33, reg52
+    assign :_uw34, reg53
+    assign :bg, :_uw33
+    assign :fill, :_uw34
+    assign $uw_stamina_stamina_bg, :bg
+    assign $uw_stamina_stamina_fill, :fill
+    call_script script_uw_ui_bar_label, :x, :y, 14
+    assign :_uw35, reg0
+    assign $uw_stamina_stamina_text, :_uw35
+    overlay_set_color $uw_stamina_stamina_text, 16777215
+    get_player_agent_no :_uw36
+    assign :_uw37, 0
+    try_begin
+      ge :_uw36, 0
+      agent_get_slot :_uw37, :_uw36, 30
+    try_end
+    store_div :_uw38, :_uw37, 1000
+    assign reg52, :_uw38
+    str_store_string s28, "@Stamina: {reg52}"
+    overlay_set_text $uw_stamina_stamina_text, s28
+  on_run:
+    get_player_agent_no :_uw39
+    assign :_uw40, 0
+    try_begin
+      ge :_uw39, 0
+      agent_get_slot :_uw40, :_uw39, 30
+    try_end
+    call_script script_uw_ui_bar_update, $uw_stamina_stamina_fill, :_uw40, 100000, 220, 14
+    get_player_agent_no :_uw41
+    assign :_uw42, 0
+    try_begin
+      ge :_uw41, 0
+      agent_get_slot :_uw42, :_uw41, 30
+    try_end
+    store_div :_uw43, :_uw42, 1000
+    assign reg53, :_uw43
+    str_store_string s29, "@Stamina: {reg53}"
+    overlay_set_text $uw_stamina_stamina_text, s29
+    assign :_uw44, 0
+    try_begin
+      eq $uw_cinema_playing, 0
+      assign :_uw44, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stamina_stamina_bg, :_uw44
+    assign :_uw45, 0
+    try_begin
+      eq $uw_cinema_playing, 0
+      assign :_uw45, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stamina_stamina_fill, :_uw45
+    assign :_uw46, 0
+    try_begin
+      eq $uw_cinema_playing, 0
+      assign :_uw46, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stamina_stamina_text, :_uw46
+
 == script_origins
   uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_math_clamp std/math.uw:22 [store_script_param:22 store_script_param:22 store_script_param:22 assign:23 try_begin:23 ge:23 assign:24 assign:24 try_end:23 try_begin:23 eq:23 try_begin:26 gt:26 assign:27 assign:27 try_end:26 try_begin:26 eq:26 assign:29 try_end:29 try_end:29]
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
+  uw_ui_bottom_left std/ui.uw:22 [store_script_param:22 store_script_param:22 assign:23 assign:23 assign:23 assign:23]
   uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
+  uw_ui_bar std/ui.uw:61 [store_script_param:61 store_script_param:61 store_script_param:61 store_script_param:61 store_script_param:61 store_script_param:61 store_script_param:61 store_add:62 store_add:62 call_script:62 assign:62 assign:62 overlay_set_color:63 store_mul:64 val_div:64 store_div:64 overlay_set_alpha:64 store_add:65 store_add:65 call_script:65 assign:65 assign:65 overlay_set_color:66 store_div:67 overlay_set_alpha:67 assign:68 assign:68 assign:68 assign:68]
+  uw_ui_bar_update std/ui.uw:73 [store_script_param:73 store_script_param:73 store_script_param:73 store_script_param:73 store_script_param:73 try_begin:74 eq:74 try_begin:74 store_mul:75 val_div:75 init_position:75 set_fixed_point_multiplier:75 position_set_x:75 position_set_y:75 overlay_set_size:75 try_end:74 else_try:74 store_mul:77 val_div:77 store_mul:77 val_div:77 store_mul:77 val_div:77 store_mul:77 val_div:77 store_add:77 call_script:77 assign:77 assign:77 store_mul:78 val_div:78 init_position:78 set_fixed_point_multiplier:78 position_set_x:78 position_set_y:78 overlay_set_size:78 try_end:74]
+  uw_ui_bar_label std/ui.uw:85 [store_script_param:85 store_script_param:85 store_script_param:85 str_clear:86 create_text_overlay:86 assign:86 store_add:87 store_add:87 init_position:87 set_fixed_point_multiplier:87 position_set_x:87 position_set_y:87 overlay_set_position:87 assign:88]
   uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
+  uw_ui_show std/ui.uw:110 [store_script_param:110 store_script_param:110 store_div:111 overlay_set_display:111]
+  uw_ui_keep_alive std/ui.uw:123 [store_script_param:123 try_begin:124 is_presentation_active:124 start_presentation:125 try_end:124]
