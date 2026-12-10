@@ -66,6 +66,34 @@ const TABLE_ORDER = [
 
 const ROW_CAP = 250;
 
+/** Dir + parçaları, dir'in kendi ayracını koruyarak birleştirir (play panelindeki joinPath ile aynı desen). */
+function joinPath(dir: string, ...parts: string[]): string {
+  if (!dir) return parts.join("\\");
+  const sep = dir.includes("\\") ? "\\" : "/";
+  const base = dir.replace(/[\\/]+$/, "");
+  return [base, ...parts].join(sep);
+}
+
+/**
+ * Decompile manifesti (`<uw>/.decompile/.uw-decompile-manifest.txt`, yeni
+ * düzen; eski düzen kökte): son çalıştırmanın ürettiği dosyaların
+ * `<uw>` klasörüne göreli yolları, satır başına bir dosya
+ * (crates/uw_cli/src/decompile.rs — retire manifesti). Kaynak .txt listesi
+ * değildir; o yüzden UI "üretilen dosyalar" diye etiketler.
+ */
+type ManifestView =
+  | { kind: "loading" }
+  | { kind: "v2"; path: string; lines: string[] }
+  | { kind: "old"; path: string; lines: string[] }
+  | { kind: "none" };
+
+function parseManifestLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+}
+
 function sortTables(names: string[]): string[] {
   const rank = (name: string) => {
     const i = TABLE_ORDER.indexOf(name.toLowerCase());
@@ -355,6 +383,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
   const [hits, setHits] = useState<XrefHit[]>([]);
   const [hitsLoading, setHitsLoading] = useState(false);
   const [hitsError, setHitsError] = useState<string | null>(null);
+  const [manifest, setManifest] = useState<ManifestView>({ kind: "loading" });
+  const [manifestRetry, setManifestRetry] = useState(0);
 
   const tableNames = useMemo(() => (mod ? sortTables(Object.keys(mod.tables)) : []), [mod]);
 
@@ -411,6 +441,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
 
   // Mod değişince seçim sıfırlanır…
   const modFolder = mod?.folder ?? null;
+  const uwDir = mod?.uwDir ?? null;
   useEffect(() => {
     setSelection(null);
     setShowReport(false);
@@ -418,6 +449,40 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     setContent(null);
     setContentError(null);
   }, [modFolder]);
+
+  // Manifest (genel bakış kartı): önce yeni düzen
+  // (`<uw>/.decompile/.uw-decompile-manifest.txt`), tutmazsa eski düzen
+  // kökte (`<uw>/.uw-decompile-manifest.txt`) denenir; ikisi de yoksa
+  // "bulunamadı" yedeği gösterilir. Okuma `api.readTextFile` üzerinden
+  // (keyfî yol okuyan mevcut backend komutu; yeni komut gerekmez).
+  useEffect(() => {
+    if (!uwDir) {
+      setManifest({ kind: "none" });
+      return;
+    }
+    let cancelled = false;
+    setManifest({ kind: "loading" });
+    const v2Path = joinPath(uwDir, ".decompile", ".uw-decompile-manifest.txt");
+    const oldPath = joinPath(uwDir, ".uw-decompile-manifest.txt");
+    void (async () => {
+      try {
+        const text = await api.readTextFile(v2Path);
+        if (!cancelled) setManifest({ kind: "v2", path: v2Path, lines: parseManifestLines(text) });
+        return;
+      } catch {
+        /* yeni düzen yok ya da okunamadı — eski düzene düş */
+      }
+      try {
+        const text = await api.readTextFile(oldPath);
+        if (!cancelled) setManifest({ kind: "old", path: oldPath, lines: parseManifestLines(text) });
+      } catch {
+        if (!cancelled) setManifest({ kind: "none" });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [uwDir, manifestRetry]);
 
   // …sonra pending seçim (yalnız özetin bloklarında varsa) bir kez uygulanır.
   // Etiket yeni modda yoksa store'daki bayat seçim temizlenir ki sonraki bir
@@ -785,6 +850,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     .map((table) => ({ table, info: infoFor(table), blocks: mod.tables[table]?.blocks.length ?? 0, records: mod.tables[table]?.records.length ?? 0 }))
     .filter((t) => t.blocks + t.records > 0);
   const modName = mod.folder.split(/[\\/]/).filter(Boolean).pop() ?? mod.folder;
+  const manifestLines = manifest.kind === "v2" || manifest.kind === "old" ? manifest.lines : [];
+  const manifestUwCount = manifestLines.filter((l) => l.toLowerCase().endsWith(".uw")).length;
   const matchedTotal = filtered.views.reduce((n, v) => n + v.matchedBlocks.length + v.matchedRecords.length, 0);
   const selIntro = !selection || showReport
     ? null
@@ -1466,6 +1533,109 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                       <FileText size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
                       Raporu aç
                     </button>
+                  )}
+                </div>
+
+                {/* Manifest kartı: son decompile çalıştırmanın ürettiği dosyalar.
+                    Yeni düzen `.decompile/` altında, eski düzen kökte aranır. */}
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: "12px 14px",
+                    border: "1px solid var(--border)",
+                    borderRadius: 6,
+                    background: "var(--surface)",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                    <FileText size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                    <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+                      Son decompile çıktısı (manifest)
+                    </span>
+                    {(manifest.kind === "v2" || manifest.kind === "old") && manifestLines.length > 0 && (
+                      <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
+                        {manifestLines.length} dosya · {manifestUwCount} .uw dosyası
+                      </span>
+                    )}
+                  </div>
+                  {manifest.kind === "loading" ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 12.5, marginTop: 8 }}>
+                      <Loader2 className="uw-dec-spin" size={13} />
+                      Manifest okunuyor…
+                    </div>
+                  ) : manifest.kind === "none" ? (
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
+                      <div style={{ flex: "1 1 280px", minWidth: 0, fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
+                        Bu çıktıda manifest bulunamadı — yeni düzen <span className="mono">.decompile/.uw-decompile-manifest.txt</span>{" "}
+                        ve eski düzen kökteki <span className="mono">.uw-decompile-manifest.txt</span> arandı. Yeniden decompile
+                        çalıştırınca manifest oluşur ve son çalıştırmanın ürettiği dosyalar burada listelenir.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setManifestRetry((n) => n + 1)}
+                        style={{
+                          height: 24,
+                          padding: "0 10px",
+                          borderRadius: 2,
+                          border: "1px solid var(--widget-border)",
+                          background: "var(--btn-secondary)",
+                          color: "var(--text)",
+                          fontSize: 12,
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        Tekrar dene
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55, marginTop: 6 }}>
+                        Son çalıştırmanın ürettiği dosyalar:
+                        {manifest.kind === "old"
+                          ? " Bu, eski düzendir — manifest kökte bulundu; yeniden decompile çalıştırırsanız yeni düzenle `.decompile/` altına taşınır."
+                          : ""}
+                      </div>
+                      {manifestLines.length === 0 ? (
+                        <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 6 }}>
+                          Manifest boş görünüyor (0 dosya listeleniyor).
+                        </div>
+                      ) : (
+                        <div style={{ marginTop: 8 }}>
+                          {manifestLines.slice(0, ROW_CAP).map((line, i) => (
+                            <div
+                              key={`${line}-${i}`}
+                              style={{ display: "flex", alignItems: "center", gap: 7, padding: "2px 0", minWidth: 0 }}
+                            >
+                              {line.toLowerCase().endsWith(".uw") ? (
+                                <FileCode2 size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
+                              ) : (
+                                <FileText size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
+                              )}
+                              <span
+                                className="mono"
+                                title={line}
+                                style={{ fontSize: 11.5, color: "var(--text)", wordBreak: "break-all" }}
+                              >
+                                {line}
+                              </span>
+                            </div>
+                          ))}
+                          {manifestLines.length > ROW_CAP && (
+                            <div style={{ fontSize: 11, color: "var(--muted)", fontStyle: "italic", marginTop: 4 }}>
+                              … ve {manifestLines.length - ROW_CAP} dosya daha (toplam {manifestLines.length})
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <div
+                        className="mono"
+                        title={manifest.path}
+                        style={{ fontSize: 11, color: "var(--faint)", marginTop: 8, wordBreak: "break-all" }}
+                      >
+                        {manifest.path}
+                      </div>
+                    </>
                   )}
                 </div>
 

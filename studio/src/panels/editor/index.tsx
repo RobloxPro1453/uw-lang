@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Check, FileCode, Play, Save } from "lucide-react";
+import { Check, FileCode, Minus, Play, Plus, Save, WrapText } from "lucide-react";
 import { api, inTauri } from "../../api";
 import { useStudio } from "../../store";
 import { ensureMonaco, UW_LANG } from "../../monacoSetup";
@@ -24,6 +24,52 @@ type StandaloneEditor = ReturnType<typeof monaco.editor.create>;
 type TextModel = ReturnType<typeof monaco.editor.createModel>;
 
 const FONT_FAMILY = "'Cascadia Code', Consolas, monospace";
+
+// Editor view options (word-wrap + font size), persisted per the studio-wide
+// localStorage pattern (see panels/play "uw-play-exe"): a guarded try/catch
+// load/store pair that silently falls back to defaults when storage is
+// unavailable (privacy mode / WebView restrictions).
+const EDITOR_VIEW_KEY = "uw-editor-view";
+const DEFAULT_FONT_SIZE = 13;
+const MIN_FONT_SIZE = 9;
+const MAX_FONT_SIZE = 24;
+
+interface EditorViewOptions {
+  wordWrap: boolean;
+  fontSize: number;
+}
+
+function clampFontSize(n: number): number {
+  if (!Number.isFinite(n)) return DEFAULT_FONT_SIZE;
+  return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(n)));
+}
+
+function loadEditorViewOptions(): EditorViewOptions {
+  const fallback: EditorViewOptions = { wordWrap: false, fontSize: DEFAULT_FONT_SIZE };
+  try {
+    const raw = window.localStorage?.getItem(EDITOR_VIEW_KEY) ?? null;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return fallback;
+    const obj = parsed as Record<string, unknown>;
+    return {
+      wordWrap: obj.wordWrap === true,
+      fontSize: clampFontSize(
+        typeof obj.fontSize === "number" ? obj.fontSize : DEFAULT_FONT_SIZE,
+      ),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function storeEditorViewOptions(opts: EditorViewOptions): void {
+  try {
+    window.localStorage?.setItem(EDITOR_VIEW_KEY, JSON.stringify(opts));
+  } catch {
+    /* storage unavailable — options just won't survive a restart */
+  }
+}
 
 function documentThemeName(): string {
   return typeof document !== "undefined" &&
@@ -79,6 +125,16 @@ const primaryBtnBase: CSSProperties = {
 function primaryHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
   if (disabled) return;
   e.currentTarget.style.background = on ? "var(--accent-hover)" : "var(--accent)";
+}
+
+function wrapHover(e: MouseEvent<HTMLButtonElement>, active: boolean, on: boolean): void {
+  e.currentTarget.style.background = on
+    ? active
+      ? "var(--accent-hover)"
+      : "var(--btn-secondary-hover)"
+    : active
+      ? "var(--accent)"
+      : "var(--btn-secondary)";
 }
 
 // ---------------------------------------------------------------------------
@@ -246,6 +302,10 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const initialReadOnlyRef = useRef(readOnly);
   const initialThemeRef = useRef(theme);
   const initialPathRef = useRef(path);
+  // Persisted view options loaded once; the creation effect below reads the
+  // initial snapshot, the view-options effect applies later changes live.
+  const [viewOpts, setViewOpts] = useState<EditorViewOptions>(loadEditorViewOptions);
+  const initialViewOptsRef = useRef(viewOpts);
 
   // Per-target models: switching params.path/contentParam must never pour a
   // new file over unsaved edits (that was silent data loss) or destroy the
@@ -333,7 +393,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       readOnly: initialReadOnlyRef.current,
       domReadOnly: initialReadOnlyRef.current,
       fontFamily: FONT_FAMILY,
-      fontSize: 13,
+      fontSize: initialViewOptsRef.current.fontSize,
+      wordWrap: initialViewOptsRef.current.wordWrap ? "on" : "off",
       lineHeight: 1.45,
       minimap: { enabled: true, scale: 1 },
       padding: { top: 8 },
@@ -547,6 +608,26 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     });
   }, [theme, editorReady]);
 
+  // View options: persist every change and apply it live to this panel's
+  // editor instance (editorReady re-applies once the instance exists).
+  useEffect(() => {
+    storeEditorViewOptions(viewOpts);
+    editorRef.current?.updateOptions({
+      wordWrap: viewOpts.wordWrap ? "on" : "off",
+      fontSize: viewOpts.fontSize,
+    });
+  }, [viewOpts, editorReady]);
+
+  const toggleWordWrap = useCallback(() => {
+    setViewOpts((o) => ({ ...o, wordWrap: !o.wordWrap }));
+  }, []);
+  const shrinkFont = useCallback(() => {
+    setViewOpts((o) => ({ ...o, fontSize: clampFontSize(o.fontSize - 1) }));
+  }, []);
+  const growFont = useCallback(() => {
+    setViewOpts((o) => ({ ...o, fontSize: clampFontSize(o.fontSize + 1) }));
+  }, []);
+
   // readOnly param changes (incl. the large-file truncation lock).
   const effectiveReadOnly = readOnly || truncatedReadOnly;
   useEffect(() => {
@@ -695,6 +776,68 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           </span>
         ) : null}
         <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          aria-pressed={viewOpts.wordWrap}
+          title={viewOpts.wordWrap ? "Satır kaydırmayı kapat" : "Satır kaydırmayı aç"}
+          style={{
+            ...secondaryBtnBase,
+            background: viewOpts.wordWrap ? "var(--accent)" : "var(--btn-secondary)",
+            color: viewOpts.wordWrap ? "#fff" : "var(--text)",
+          }}
+          onMouseEnter={(e) => wrapHover(e, viewOpts.wordWrap, true)}
+          onMouseLeave={(e) => wrapHover(e, viewOpts.wordWrap, false)}
+          onClick={toggleWordWrap}
+        >
+          <WrapText size={13} />
+          Satır kaydır
+        </button>
+        <button
+          type="button"
+          aria-label="Yazı boyutunu küçült"
+          disabled={viewOpts.fontSize <= MIN_FONT_SIZE}
+          title="Yazı boyutunu küçült"
+          style={{
+            ...secondaryBtnBase,
+            padding: "0 6px",
+            opacity: viewOpts.fontSize <= MIN_FONT_SIZE ? 0.55 : 1,
+            cursor: viewOpts.fontSize <= MIN_FONT_SIZE ? "default" : "pointer",
+          }}
+          onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, true)}
+          onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, false)}
+          onClick={shrinkFont}
+        >
+          <Minus size={13} />
+        </button>
+        <span
+          title={`Yazı boyutu: ${viewOpts.fontSize}`}
+          style={{
+            color: "var(--muted)",
+            minWidth: 24,
+            textAlign: "center",
+            fontVariantNumeric: "tabular-nums",
+            flexShrink: 0,
+          }}
+        >
+          {viewOpts.fontSize}
+        </span>
+        <button
+          type="button"
+          aria-label="Yazı boyutunu büyült"
+          disabled={viewOpts.fontSize >= MAX_FONT_SIZE}
+          title="Yazı boyutunu büyült"
+          style={{
+            ...secondaryBtnBase,
+            padding: "0 6px",
+            opacity: viewOpts.fontSize >= MAX_FONT_SIZE ? 0.55 : 1,
+            cursor: viewOpts.fontSize >= MAX_FONT_SIZE ? "default" : "pointer",
+          }}
+          onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, true)}
+          onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, false)}
+          onClick={growFont}
+        >
+          <Plus size={13} />
+        </button>
         <button
           type="button"
           disabled={saveDisabled}

@@ -513,6 +513,18 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   const [bgColor, setBgColor] = useState("#ffffff");
   const [bgTransparent, setBgTransparent] = useState(true);
   const [saving, setSaving] = useState<"png" | "dds" | null>(null);
+  // DDS dürüstlük bildirimi: yüklemede DXT1 alfa kaybı, kayıtta BC1 1-bit alfa.
+  // Tek satır, modal değil; kapatılan anahtar (tür+dosya) aynı açılışta yeniden
+  // gösterilmez, başka dosyada yeniden görünür.
+  const [ddsNotice, setDdsNotice] = useState<{ kind: "load" | "save"; key: string } | null>(null);
+  const ddsNoticeDismissedRef = useRef<string | null>(null);
+  const showDdsNotice = (kind: "load" | "save", key: string) => {
+    if (ddsNoticeDismissedRef.current !== key) setDdsNotice({ kind, key });
+  };
+  const dismissDdsNotice = () => {
+    if (ddsNotice) ddsNoticeDismissedRef.current = ddsNotice.key;
+    setDdsNotice(null);
+  };
   const [cropBox, setCropBox] = useState<CropBox | null>(null);
   const [photocraftExe, setPhotocraftExe] = useState<string | null>(null);
   // Photocraft-first ana ekran durumu: sekme, küçük önizleme, son açılanlar,
@@ -1338,6 +1350,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         resetHistory();
         // Açılış hâli "kaydedildi" sayılır; sonrasındaki her fark kirli demektir.
         savedFingerprintRef.current = canvasFingerprint();
+        if (extOf(path) === "dds") showDdsNotice("load", `load:${path}`);
+        else setDdsNotice(null);
         refreshLayers(c);
         syncPropsFromObject(toolRef.current === "select" ? img : null);
       } catch (e) {
@@ -1654,6 +1668,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         scaleY: s,
       });
       cnv.add(img);
+      if (extOf(picked) === "dds") showDdsNotice("load", `load:${picked}`);
       setTool("select");
       try {
         cnv.setActiveObject(img);
@@ -1691,6 +1706,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       await api.writeImageFile(chosen, dataUrl, format);
       // Kayıt yazıldı: o anki tuval temiz sayılır, soru sorulmadan çıkılabilir.
       savedFingerprintRef.current = canvasFingerprint();
+      if (format === "dds") showDdsNotice("save", `save:${chosen}`);
+      else setDdsNotice((prev) => (prev?.kind === "save" ? null : prev));
       store.pushConsole(`Kaydedildi: ${chosen}`);
     } catch (e) {
       store.pushConsole(`Kaydedilemedi: ${String(e)}`);
@@ -2494,6 +2511,38 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     return <Square size={14} />;
   };
 
+  const ddsNoticeRow = ddsNotice ? (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "6px 12px",
+        borderBottom: "1px solid var(--border)",
+        background: "var(--chrome)",
+        flexShrink: 0,
+      }}
+    >
+      <AlertTriangle size={14} style={{ color: "var(--warning)", flexShrink: 0 }} />
+      <span role="status" style={{ fontSize: 12, color: "var(--muted)", minWidth: 0 }}>
+        {ddsNotice.kind === "load"
+          ? "DDS alfa kanalı sınırlı okunur (DXT1)"
+          : "DDS kaydı BC1: alfa 1-bit"}
+      </span>
+      <span style={{ marginLeft: "auto" }} />
+      <button
+        type="button"
+        className="uw-photo-tool"
+        style={{ ...iconBtn, width: 22, height: 22, color: "var(--muted)" }}
+        title="Bildirimi kapat"
+        aria-label="DDS bildirimini kapat"
+        onClick={dismissDdsNotice}
+      >
+        <X size={13} />
+      </button>
+    </div>
+  ) : null;
+
   return (
     <div className="uw-panel-fade-in" style={rootStyle}>
       {styleTag}
@@ -2607,6 +2656,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           {saving === "png" ? "Kaydediliyor…" : "Kaydet (PNG)"}
         </button>
       </div>
+
+      {ddsNoticeRow}
 
       {/* Kırpma satırı */}
       {tool === "crop" && (

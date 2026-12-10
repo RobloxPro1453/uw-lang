@@ -5,8 +5,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+// three yalnızca TİP olarak statik: `import type` derlemede silinir, runtime
+// kodu ana pakete girmez. Gerçek modüller sahne etkisinde dinamik import() ile
+// yüklenir (bkz. loadThree) — BRF paneli açılmadan three chunk'ı indirilmez.
+import type * as THREE from "three";
+import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { AlertTriangle, Box, ExternalLink, FolderOpen, Info } from "lucide-react";
 import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary } from "../../api";
 import { useStudio } from "../../store";
@@ -16,6 +19,35 @@ import { useStudio } from "../../store";
 // Backend sarmalayıcıları (api.ts): özet + seçili mesh detayı.
 const fetchBrfSummary = (path: string): Promise<BrfSummary> => api.parseBrfSummary(path);
 const fetchBrfMesh = (path: string, name: string): Promise<BrfMeshDetail> => api.parseBrfMesh(path, name);
+
+// --- three.js lazy yükleme (ana paketten ayrı chunk) ---
+
+type ThreeModule = typeof import("three");
+type OrbitControlsCtor = typeof import("three/addons/controls/OrbitControls.js")["OrbitControls"];
+
+// Modül düzeyinde tek uçuş: panel yeniden açılsa / dosya değişse bile chunk
+// bir kez istenir, sonuç paylaşılır. Başarısızlıkta önbellek temizlenir ki
+// kullanıcı paneli kapatıp açınca yeniden denenebilsin.
+let threeLoadPromise: Promise<{ THREE: ThreeModule; OrbitControls: OrbitControlsCtor }> | null =
+  null;
+
+function loadThree(): Promise<{ THREE: ThreeModule; OrbitControls: OrbitControlsCtor }> {
+  if (!threeLoadPromise) {
+    threeLoadPromise = Promise.all([
+      import("three"),
+      import("three/addons/controls/OrbitControls.js"),
+    ])
+      .then(([threeMod, controlsMod]) => ({
+        THREE: threeMod,
+        OrbitControls: controlsMod.OrbitControls,
+      }))
+      .catch((e: unknown) => {
+        threeLoadPromise = null;
+        throw e;
+      });
+  }
+  return threeLoadPromise;
+}
 
 // --- Küçük yardımcılar ---
 
@@ -99,8 +131,8 @@ function decodeU32(b64: string | null | undefined): Uint32Array {
   return out;
 }
 
-/** BRF ayrıntısını three.js mesh'ine çevirir (doku daha sonra yapışır). */
-function buildMesh(detail: BrfMeshDetail): THREE.Mesh {
+/** BRF ayrıntısını three.js mesh'ine çevirir (doku daha sonra yapışır). Runtime three, lazy yüklenen modülden parametre gelir; tipler statik `import type`'tan. */
+function buildMesh(THREE: ThreeModule, detail: BrfMeshDetail): THREE.Mesh {
   const positions = decodeF32(detail.positions);
   if (positions.length === 0 || positions.length % 3 !== 0) {
     throw new Error("Mesh konum verisi boş/bozuk (positions).");
@@ -116,7 +148,10 @@ function buildMesh(detail: BrfMeshDetail): THREE.Mesh {
   // UV ÇEVİRME VARSAYIMI: three.js UV kökeni sol-alt, RGL/BRF ham `v`'yi
   // sol-üst kökenle saklar. Backend ham `v` gönderdiği sürece burada
   // (1 - v) çevrilir; bütünleştiren çevirmeyi Rust'a taşırsa burası silinir.
-  // TextureLoader varsayılan flipY=true ile birlikte doğru eşleşir.
+  // TEK ÇEVİRME ÇİFTİ: buradaki (1 - v) + doku yüklenirken açıkça kurulan
+  // tex.flipY = true (aşağıda, TextureLoader callback'inde). İkisi birlikte
+  // tek bir dikey çevirme yapar; flipY varsayılanına güvenilmez, açıkça yazılır.
+  // (Ekran görüntüsüyle doğrulanana dek çevirme yalnızca front-end'de kalır.)
   const rawUvs = decodeF32(detail.uvs);
   if (rawUvs.length >= vertexCount * 2) {
     const uvs = rawUvs.slice(0, vertexCount * 2);
@@ -189,6 +224,34 @@ function SectionTitle(props: { children: React.ReactNode }) {
   );
 }
 
+/** Doku sorunu rozeti: kanvas köşesinde ve Doku kartında aynı görsel dil.
+ *  Kenarlıksız soluk metin yerine bakıp anlamayı sağlayan uyarı kutusu. */
+function TextureIssueBadge(props: { text: string }) {
+  return (
+    <div
+      role="alert"
+      style={{
+        display: "flex",
+        gap: 8,
+        alignItems: "flex-start",
+        padding: "8px 10px",
+        borderRadius: 4,
+        border: "1px solid var(--warning)",
+        background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
+        color: "var(--text)",
+        fontSize: 12,
+        lineHeight: 1.6,
+      }}
+    >
+      <AlertTriangle
+        size={16}
+        style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }}
+      />
+      <span style={{ overflowWrap: "anywhere" }}>{props.text}</span>
+    </div>
+  );
+}
+
 // --- Panel ---
 
 export default function Model3dPanel(props: IDockviewPanelProps) {
@@ -216,6 +279,11 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [textureWarning, setTextureWarning] = useState<string | null>(null);
+  // three chunk'ı yüklenirken UI durumu + sahne kuruldu bayrağı (mesh etkisi
+  // grupRef'i ancak sahne kurulunca görür; bu bayrak onu yeniden tetikler).
+  const [threeLoading, setThreeLoading] = useState(false);
+  const [threeError, setThreeError] = useState<string | null>(null);
+  const [sceneReady, setSceneReady] = useState(false);
 
   // Yeni dosya: önceki özetin mesh seçimi/ayrıntısı yeni yola ait değildir.
   useEffect(() => {
@@ -287,6 +355,29 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     return summary.materials.find((m) => m.name === matName) ?? null;
   }, [summary, detail, selectedMesh]);
 
+  // Doku bulunamadı (türetilmiş durum; ayrıca useState tutulmaz, detail
+  // değişince kendiliğinden güncellenir): backend textureName verip
+  // texturePath'i null bıraktıysa beklenen doku çözülememiştir — düz renk
+  // sessizce kalmasın. textureName yoksa beklenen doku da yoktur, rozet yok.
+  // Etiket önce textureName; boşsa malzeme adına düşülür (sözleşme gereği
+  // textureName doluyken ilk dal alınır, yedek ileriye dönük güvencedir).
+  const textureMissingText = useMemo<string | null>(() => {
+    if (!detail || detail.texturePath) return null;
+    const textureName = detail.textureName?.trim();
+    if (!textureName) return null;
+    const label =
+      textureName ||
+      detail.materialName?.trim() ||
+      selectedMaterial?.name?.trim() ||
+      selectedMesh?.materialName?.trim();
+    return label ? `doku bulunamadı: ${label}` : "doku bulunamadı";
+  }, [detail, selectedMaterial, selectedMesh]);
+
+  // Tek gösterim metni: bulunamadı (texturePath yokken yükleme hiç denenmez)
+  // ile yükleme/dönüştürme hatası (textureWarning) pratikte çakışmaz; çakışsa
+  // bulunamadı baskındır çünkü kök neden odur.
+  const textureIssueText = textureMissingText ?? textureWarning;
+
   const allWarnings = useMemo<string[]>(() => {
     const list: string[] = [
       ...(summary?.warnings ?? []),
@@ -302,14 +393,28 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       );
     }
     if (textureWarning) list.push(textureWarning);
+    // Backend "texture '<ad>' not found ..." uyarısını DTO'da zaten veriyorsa
+    // (yukarıda listede) Türkçe karşılığını tekrar listeye ekleme; rozet yine
+    // de gösterilir. DTO'da yoksa (eski backend vb.) liste de boş kalmasın.
+    if (textureMissingText) {
+      const backendHasMissing =
+        detail?.textureName != null &&
+        list.some(
+          (w) =>
+            w.toLowerCase().includes("not found") &&
+            w.includes(detail.textureName as string),
+        );
+      if (!backendHasMissing) list.push(textureMissingText);
+    }
     return [...new Set(list)];
-  }, [summary, detail, selectedMaterial, selectedMesh, textureWarning]);
+  }, [summary, detail, selectedMaterial, selectedMesh, textureWarning, textureMissingText]);
 
   const flagWarnings = allWarnings.filter((w) => w.includes("not the standard"));
 
   // --- three.js: sahne kurulumu (yol başına bir renderer) ---
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const threeRef = useRef<ThreeModule | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -322,109 +427,144 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     if (!scenePath || !containerRef.current) return;
     const container = containerRef.current;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.domElement.style.display = "block";
-    renderer.domElement.style.width = "100%";
-    renderer.domElement.style.height = "100%";
-    container.appendChild(renderer.domElement);
+    // Cleanup yarışı: yükleme bitmeden panel kapanır / dosya değişirse
+    // `cancelled` true olur; geç gelen çözüm renderer KURMAZ (kurulmuş bir
+    // şey yoksa cleanupScene de null kalır, dispose edilecek şey çıkmaz).
+    let cancelled = false;
+    let cleanupScene: (() => void) | null = null;
+    setThreeLoading(true);
+    setThreeError(null);
+    setSceneReady(false);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x23262d);
+    loadThree()
+      .then(({ THREE, OrbitControls }) => {
+        if (cancelled) return;
+        if (!containerRef.current) {
+          setThreeLoading(false);
+          return;
+        }
 
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
-    camera.position.set(3, 2.4, 4.2);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.domElement.style.display = "block";
+        renderer.domElement.style.width = "100%";
+        renderer.domElement.style.height = "100%";
+        container.appendChild(renderer.domElement);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x23262d);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x3a3f4a, 1.1);
-    scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffffff, 2.0);
-    sun.position.set(5, 8, 3);
-    scene.add(sun);
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
+        camera.position.set(3, 2.4, 4.2);
 
-    // BRF Z-up → three.js Y-up: -90° X döndürmesi (+Z yukarıya taşınır).
-    const group = new THREE.Group();
-    group.rotation.x = -Math.PI / 2;
-    scene.add(group);
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
 
-    const grid = new THREE.GridHelper(10, 10, 0x4a505c, 0x33383f);
-    scene.add(grid);
+        const hemi = new THREE.HemisphereLight(0xffffff, 0x3a3f4a, 1.1);
+        scene.add(hemi);
+        const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+        sun.position.set(5, 8, 3);
+        scene.add(sun);
 
-    rendererRef.current = renderer;
-    sceneRef.current = scene;
-    cameraRef.current = camera;
-    controlsRef.current = controls;
-    groupRef.current = group;
-    gridRef.current = grid;
+        // BRF Z-up → three.js Y-up: -90° X döndürmesi (+Z yukarıya taşınır).
+        const group = new THREE.Group();
+        group.rotation.x = -Math.PI / 2;
+        scene.add(group);
 
-    const applySize = () => {
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 480;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    };
-    applySize();
-    const resizeObs = new ResizeObserver(applySize);
-    resizeObs.observe(container);
+        const grid = new THREE.GridHelper(10, 10, 0x4a505c, 0x33383f);
+        scene.add(grid);
 
-    let raf = 0;
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    loop();
+        threeRef.current = THREE;
+        rendererRef.current = renderer;
+        sceneRef.current = scene;
+        cameraRef.current = camera;
+        controlsRef.current = controls;
+        groupRef.current = group;
+        gridRef.current = grid;
+
+        const applySize = () => {
+          const w = container.clientWidth || 640;
+          const h = container.clientHeight || 480;
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+        };
+        applySize();
+        const resizeObs = new ResizeObserver(applySize);
+        resizeObs.observe(container);
+
+        let raf = 0;
+        const loop = () => {
+          raf = requestAnimationFrame(loop);
+          controls.update();
+          renderer.render(scene, camera);
+        };
+        loop();
+
+        cleanupScene = () => {
+          cancelAnimationFrame(raf);
+          resizeObs.disconnect();
+          controls.dispose();
+          scene.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (mesh.geometry) mesh.geometry.dispose();
+            const mat = (mesh as THREE.Mesh).material as
+              | THREE.Material
+              | THREE.Material[]
+              | undefined;
+            if (Array.isArray(mat)) {
+              for (const m of mat) m.dispose();
+            } else if (mat) {
+              (mat as THREE.MeshStandardMaterial).map?.dispose();
+              mat.dispose();
+            }
+          });
+          (grid.material as THREE.Material).dispose();
+          renderer.dispose();
+          renderer.domElement.remove();
+          if (rendererRef.current === renderer) rendererRef.current = null;
+          if (sceneRef.current === scene) sceneRef.current = null;
+          if (cameraRef.current === camera) cameraRef.current = null;
+          if (controlsRef.current === controls) controlsRef.current = null;
+          if (groupRef.current === group) groupRef.current = null;
+          if (gridRef.current === grid) gridRef.current = null;
+          if (threeRef.current === THREE) threeRef.current = null;
+          meshRef.current = null;
+        };
+
+        setSceneReady(true);
+        setThreeLoading(false);
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        threeRef.current = null;
+        setThreeLoading(false);
+        setThreeError(String(e));
+      });
 
     return () => {
-      cancelAnimationFrame(raf);
-      resizeObs.disconnect();
-      controls.dispose();
-      scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.geometry) mesh.geometry.dispose();
-        const mat = (mesh as THREE.Mesh).material as
-          | THREE.Material
-          | THREE.Material[]
-          | undefined;
-        if (Array.isArray(mat)) {
-          for (const m of mat) m.dispose();
-        } else if (mat) {
-          (mat as THREE.MeshStandardMaterial).map?.dispose();
-          mat.dispose();
-        }
-      });
-      (grid.material as THREE.Material).dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
-      if (rendererRef.current === renderer) rendererRef.current = null;
-      if (sceneRef.current === scene) sceneRef.current = null;
-      if (cameraRef.current === camera) cameraRef.current = null;
-      if (controlsRef.current === controls) controlsRef.current = null;
-      if (groupRef.current === group) groupRef.current = null;
-      if (gridRef.current === grid) gridRef.current = null;
-      meshRef.current = null;
+      cancelled = true;
+      cleanupScene?.();
     };
   }, [scenePath]);
 
   const frameCamera = (mesh: THREE.Mesh) => {
+    const threeNs = threeRef.current;
     const camera = cameraRef.current;
     const controls = controlsRef.current;
-    if (!camera || !controls) return;
+    if (!threeNs || !camera || !controls) return;
     mesh.geometry.computeBoundingBox();
     const box = mesh.geometry.boundingBox;
     if (!box || box.isEmpty()) return;
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new threeNs.Vector3());
+    const size = box.getSize(new threeNs.Vector3());
     const radius = Math.max(0.001, size.length() / 2);
     // Merkez Z-up uzayından Y-up sahne uzayına taşınır.
     const centerUp = center
       .clone()
-      .applyEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+      .applyEuler(new threeNs.Euler(-Math.PI / 2, 0, 0));
     camera.position.set(
       centerUp.x + radius * 1.3,
       centerUp.y + radius * 0.9,
@@ -450,13 +590,14 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
 
   useEffect(() => {
     const group = groupRef.current;
-    if (!group || !detail) return;
+    const threeNs = threeRef.current;
+    if (!group || !threeNs || !detail) return;
     let cancelled = false;
     setTextureWarning(null);
 
     let mesh: THREE.Mesh;
     try {
-      mesh = buildMesh(detail);
+      mesh = buildMesh(threeNs, detail);
     } catch (e) {
       setDetailError(String(e));
       return;
@@ -466,21 +607,26 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     frameCamera(mesh);
 
     // Doku: dönüşümü ilk kareyi bekletmeden arka planda yapıştır.
-    // Başarısızsa düz renk kalır + sağ kartta uyarı notu gösterilir.
+    // Başarısızsa düz renk kalır + kanvas/Doku kartında doku rozeti gösterilir
+    // (texturePath yoksa yükleme denenmez; rozet türetilmiş durumdan gelir).
     if (detail.texturePath) {
       const texturePath = detail.texturePath;
       void api
         .convertImageToPngDataUrl(texturePath)
         .then((dataUrl) => {
           if (cancelled) return;
-          new THREE.TextureLoader().load(
+          new threeNs.TextureLoader().load(
             dataUrl,
             (tex) => {
               if (cancelled) {
                 tex.dispose();
                 return;
               }
-              tex.colorSpace = THREE.SRGBColorSpace;
+              // flipY AÇIKÇA true: buildMesh'teki (1 - v) decode'u ile TEK
+              // çevirme çiftini kurar (varsayılan true'ya güvenilmez).
+              // GPU'ya ilk yüklemeden önce, map atanmadan önce kurulur.
+              tex.flipY = true;
+              tex.colorSpace = threeNs.SRGBColorSpace;
               const mat = mesh.material as THREE.MeshStandardMaterial;
               mat.map = tex;
               mat.needsUpdate = true;
@@ -489,7 +635,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             () => {
               if (!cancelled) {
                 setTextureWarning(
-                  `Doku yüklenemedi (${detail.textureName ?? texturePath}) — düz renkle gösteriliyor.`,
+                  `doku yüklenemedi: ${detail.textureName || texturePath} — düz renkle gösteriliyor.`,
                 );
               }
             },
@@ -498,7 +644,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         .catch(() => {
           if (!cancelled) {
             setTextureWarning(
-              `Doku dönüştürülemedi (${detail.textureName ?? texturePath}) — düz renkle gösteriliyor.`,
+              `doku dönüştürülemedi: ${detail.textureName || texturePath} — düz renkle gösteriliyor.`,
             );
           }
         });
@@ -514,8 +660,10 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       if (meshRef.current === mesh) meshRef.current = null;
     };
     // frameCamera ref'ler üzerinden çalışır; scenePath sahneyi yeniler.
+    // sceneReady: lazy three yüklenip sahne kurulunca bu etki yeniden koşar
+    // (ilk koşuda grup henüz yoktu, erken dönülmüştü).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, scenePath]);
+  }, [detail, scenePath, sceneReady]);
 
   // --- Dosya seç / dışarıda aç (korunan davranış) ---
 
@@ -829,7 +977,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           }}
         >
           <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
-          {(detailLoading || summaryLoading) && (
+          {(detailLoading || summaryLoading || threeLoading) && (
             <div
               style={{
                 position: "absolute",
@@ -844,7 +992,30 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 pointerEvents: "none",
               }}
             >
-              Yükleniyor…
+              {threeLoading && !detailLoading && !summaryLoading
+                ? "3B görünüm hazırlanıyor…"
+                : "Yükleniyor…"}
+            </div>
+          )}
+          {threeError && (
+            <div
+              style={{
+                position: "absolute",
+                left: "50%",
+                top: 14,
+                transform: "translateX(-50%)",
+                maxWidth: "80%",
+                fontSize: 12,
+                lineHeight: 1.6,
+                color: "var(--error)",
+                background: "var(--surface)",
+                border: "1px solid var(--error)",
+                borderRadius: 4,
+                padding: "6px 12px",
+                overflowWrap: "anywhere",
+              }}
+            >
+              3B görünüm açılamadı: {threeError}
             </div>
           )}
           {detailError && (
@@ -866,6 +1037,22 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               }}
             >
               Mesh çizilemedi: {detailError}
+            </div>
+          )}
+          {/* Doku sorunu: düz renkle kalan modelin üstünde köşe rozeti —
+              sağ kart kaydırılmış olsa bile neden dokusuz olduğu görünür.
+              pointerEvents kapalı: altındaki OrbitControls sürüklemesi sürer. */}
+          {textureIssueText && (
+            <div
+              style={{
+                position: "absolute",
+                top: 10,
+                right: 10,
+                maxWidth: "52%",
+                pointerEvents: "none",
+              }}
+            >
+              <TextureIssueBadge text={textureIssueText} />
             </div>
           )}
         </main>
@@ -960,9 +1147,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           <SectionTitle>Doku</SectionTitle>
           <Row label="Ad" value={detail?.textureName ?? "—"} />
           <Row label="Yol" value={detail?.texturePath ?? "—"} />
-          {textureWarning && (
-            <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--warning)", marginTop: 4 }}>
-              {textureWarning}
+          {textureIssueText && (
+            <div style={{ marginTop: 8 }}>
+              <TextureIssueBadge text={textureIssueText} />
             </div>
           )}
 
@@ -978,7 +1165,12 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                     alignItems: "flex-start",
                     fontSize: 12,
                     lineHeight: 1.6,
-                    color: w.includes("not the standard") ? "var(--warning)" : "var(--muted)",
+                    color:
+                      w.includes("not the standard") ||
+                      w.startsWith("doku ") ||
+                      /texture .*not found/i.test(w)
+                        ? "var(--warning)"
+                        : "var(--muted)",
                   }}
                 >
                   <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />

@@ -11,11 +11,13 @@
 // - Log: api.readLogTail(logPath, 300) — 1,5 saniyede bir yoklanır, yalnız son
 //   çalıştırmanın satırları gösterilir (açılış işareti: "Starting new log file."),
 //   satırlar mono 12px, otomatik kaydırılır. error/assert/failed kırmızı,
-//   warning/script sarı vurgulanır; yoksa normal metin rengi.
+//   warning/script sarı vurgulanır; yoksa normal metin rengi. Başlık çubuğunda
+//   "Otomatik kaydır" anahtarı alta yapışmayı açıp kapatır; "Günlüğü kopyala"
+//   yalnız güncel çalıştırmanın satırlarını panoya alır.
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FolderOpen, Hammer, Play, Radio, RefreshCw, Terminal } from "lucide-react";
+import { AlertTriangle, Check, Copy, FolderOpen, Hammer, Play, Radio, RefreshCw, Terminal } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { useStudio } from "../../store";
 
@@ -229,6 +231,41 @@ function diagnoseLog(lines: string[]): LogDiagnosis | null {
   return null;
 }
 
+/** Clipboard write with a fallback for WebViews where the async Clipboard
+ *  API rejects (permission/focus): select a temporary textarea and copy via
+ *  execCommand. Throws only when both paths fail. (Konsol/Atlas deseni.) */
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      /* fall through to the textarea path */
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "0";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  const prevFocus = document.activeElement as HTMLElement | null;
+  let ok = false;
+  try {
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  } finally {
+    ta.remove();
+    prevFocus?.focus?.();
+  }
+  if (!ok) throw new Error("pano kullanılamıyor");
+}
+
 const labelStyle: CSSProperties = {
   display: "block",
   fontSize: 12,
@@ -323,6 +360,10 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const [logError, setLogError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [showPreviousRuns, setShowPreviousRuns] = useState(false);
+  // Otomatik kaydırma anahtarı: kapalıyken yeni satır ekranı hiç oynatmaz;
+  // açıkken yalnız alta yakınken yapışılır (yukarı kaydırıp okuyan çekilmez).
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [copiedLog, setCopiedLog] = useState(false);
   const [logStale, setLogStale] = useState(false);
   const [building, setBuilding] = useState(false);
   const [preflightTick, setPreflightTick] = useState(0);
@@ -343,12 +384,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const logLinesRef = useRef<string[]>([]);
   const launchedAtRef = useRef(0);
   const launchSnapshotRef = useRef("");
+  const copiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       fetchSeqRef.current++;
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
     };
   }, []);
 
@@ -523,11 +566,23 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     };
   }, [live, logPath, fetchLog]);
 
+  // Anahtar açılırken alta yapış + hemen dibe in; kapanırken yapışmayı bırak
+  // (kullanıcı yukarıda okurken yeni satırlar ekranı oynatmasın).
+  useEffect(() => {
+    if (autoScroll) {
+      stickToBottomRef.current = true;
+      const el = logBodyRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    } else {
+      stickToBottomRef.current = false;
+    }
+  }, [autoScroll]);
+
   // Yalnız alta yakınken otomatik kaydır; yukarı kaydırıp okuyanı çekme.
   useEffect(() => {
     const el = logBodyRef.current;
-    if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [logLines, showPreviousRuns]);
+    if (el && autoScroll && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [logLines, showPreviousRuns, autoScroll]);
 
   const pickExe = async () => {
     if (!inTauri) {
@@ -633,7 +688,22 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   };
 
   const runStart = currentRunStart(logLines);
-  const visibleLines = showPreviousRuns ? logLines : logLines.slice(runStart);
+  const currentRunLines = logLines.slice(runStart);
+  const visibleLines = showPreviousRuns ? logLines : currentRunLines;
+
+  // Yalnız güncel çalıştırmanın satırları kopyalanır (önceki çalıştırmalar
+  // açıkken bile); pano yoksa kullanıcıya Konsol üzerinden söylenir.
+  const copyCurrentLog = async () => {
+    if (currentRunLines.length === 0) return;
+    try {
+      await copyText(currentRunLines.join("\n"));
+      setCopiedLog(true);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedLog(false), 1600);
+    } catch (e) {
+      pushConsole(`Güncel çalıştırmanın günlüğü kopyalanamadı: ${String(e)}`);
+    }
+  };
   const diagnosis = diagnoseLog(visibleLines);
   const lastMeaningfulLine =
     [...visibleLines].reverse().find((l) => l.trim().length > 0) ?? "";
@@ -975,6 +1045,8 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           flexShrink: 0,
           display: "flex",
           alignItems: "center",
+          flexWrap: "wrap",
+          rowGap: 6,
           gap: 8,
           padding: "8px 16px",
           background: "var(--chrome)",
@@ -1033,6 +1105,36 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         >
           <RefreshCw size={13} />
           Yenile
+        </button>
+        <button
+          type="button"
+          className="uw-play-btn uw-play-live"
+          data-on={autoScroll ? "true" : "false"}
+          aria-pressed={autoScroll}
+          title={
+            autoScroll
+              ? "Otomatik kaydırmayı kapat — yeni satırlar ekranı oynatmasın"
+              : "Otomatik kaydırmayı aç — alta yapış ve yeni satırlarla aşağı kaydır"
+          }
+          style={secondaryBtnStyle}
+          onClick={() => setAutoScroll((v) => !v)}
+        >
+          {autoScroll ? "Otomatik kaydır: açık" : "Otomatik kaydır: kapalı"}
+        </button>
+        <button
+          type="button"
+          className="uw-play-btn"
+          disabled={currentRunLines.length === 0}
+          title="Yalnız güncel çalıştırmanın satırlarını kopyala"
+          style={{
+            ...secondaryBtnStyle,
+            opacity: currentRunLines.length === 0 ? 0.55 : 1,
+            cursor: currentRunLines.length === 0 ? "default" : "pointer",
+          }}
+          onClick={() => void copyCurrentLog()}
+        >
+          {copiedLog ? <Check size={13} /> : <Copy size={13} />}
+          {copiedLog ? "Kopyalandı" : "Günlüğü kopyala"}
         </button>
       </div>
 

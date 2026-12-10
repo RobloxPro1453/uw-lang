@@ -486,6 +486,8 @@ function ForgeEmptyState(props: {
   path?: string | null;
   showDecompile: boolean;
   showRetry: boolean;
+  /** Varsayılan true; tarayıcı modunda klasör seçimi çalışmadığından gizlenir. */
+  showOpenFolder?: boolean;
   onOpenFolder: () => void;
   onDecompile: () => void;
   onRetry: () => void;
@@ -553,6 +555,7 @@ function ForgeEmptyState(props: {
             Decompile et
           </button>
         )}
+        {props.showOpenFolder !== false && (
         <button
           type="button"
           className="uw-forge-btn-secondary"
@@ -568,6 +571,7 @@ function ForgeEmptyState(props: {
         >
           Mod klasörü aç
         </button>
+        )}
         {props.showRetry && (
           <button
             type="button"
@@ -985,6 +989,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           showRetry={false}
           {...emptyStateProps}
           showDecompile={false}
+          showOpenFolder={false}
         />
       </div>
     );
@@ -1032,8 +1037,8 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       : projError
         ? `UW proje kayıtları (.uw kaynakları) okunamadı: ${projError}`
         : hasUw
-          ? "Bu UW projesinde kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Klasörde .txt varsa Decompile et kullanabilirsiniz."
-          : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız kayıtlar burada görünür; .txt modundaysanız Decompile et düğmesiyle başlayın.";
+          ? "Bu UW projesinde kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Kayıtlar, .uw kaynaklarındaki tablo kayıtlarından okunur: soldaki gezgin bölümünden .uw dosyanızı açıp kaydınızı yazdıktan sonra Yeniden dene ile liste güncellenir. Klasörde .txt varsa Decompile et düğmesi de kullanılabilir."
+          : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız kayıtlar burada görünür; .txt modundaysanız Decompile et düğmesiyle başlayın. Kayıtlar .uw kaynaklarındaki tablo kayıtlarından okunur — soldaki gezgin bölümünden .uw dosyanızı açıp kaydı yazabilirsiniz.";
     return (
       <div style={rootStyle}>
         {styleTag}
@@ -1315,27 +1320,62 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     {displayError}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="uw-forge-btn-secondary"
-                  style={btnSecondary}
-                  onClick={() => setReloadKey((k) => k + 1)}
-                >
-                  Yeniden dene
-                </button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="uw-forge-btn-secondary"
+                    style={btnSecondary}
+                    onClick={() => setReloadKey((k) => k + 1)}
+                  >
+                    Yeniden dene
+                  </button>
+                  <button
+                    type="button"
+                    className="uw-forge-btn-secondary"
+                    style={btnSecondary}
+                    onClick={() => void store.openFolderDialog()}
+                  >
+                    Mod klasörü aç
+                  </button>
+                </div>
               </div>
             ) : visible.length === 0 ? (
               <div
                 style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "flex-start",
+                  gap: 10,
                   padding: "28px 16px",
                   color: "var(--muted)",
                   fontSize: 12.5,
                   lineHeight: 1.6,
                 }}
               >
-                {search.trim()
-                  ? `“${search.trim()}” ile eşleşen kayıt yok. Yazımı kontrol edip yeniden deneyin.`
-                  : "Bu tabloda kayıt bulunamadı."}
+                <div>
+                  {search.trim()
+                    ? `“${search.trim()}” ile eşleşen kayıt yok. Yazımı kontrol edin ya da aramayı temizleyip tüm kayıtlara dönün.`
+                    : "Bu tabloda kayıt bulunamadı. Kayıtlar decompile çıktısından okunur — kaynak yenilendiyse Yeniden dene ile liste güncellenir."}
+                </div>
+                {search.trim() ? (
+                  <button
+                    type="button"
+                    className="uw-forge-btn-secondary"
+                    style={btnSecondary}
+                    onClick={() => setSearch("")}
+                  >
+                    Aramayı temizle
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="uw-forge-btn-secondary"
+                    style={btnSecondary}
+                    onClick={() => setReloadKey((k) => k + 1)}
+                  >
+                    Yeniden dene
+                  </button>
+                )}
               </div>
             ) : (
               visible.map((row) => {

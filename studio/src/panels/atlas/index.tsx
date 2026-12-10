@@ -22,6 +22,30 @@ interface AtlasEntry {
   rawText: string;
 }
 
+// `uw words --json` emits one {"label","kind","detail"} object per line with
+// kind in {name, word, field, keyword} (crates/uw_cli/src/words.rs). There is
+// no structured op/table field in that payload — the game-name detail text
+// carries a readable table kind ("oyun adı: … (party)"), but that is display
+// text, not a field, so the filter groups only by the real `kind` value and
+// stays searchable over detail via the text search.
+const KIND_ORDER: Record<string, number> = { name: 0, word: 1, field: 2, keyword: 3 };
+const KIND_LABELS: Record<string, string> = {
+  name: "Oyun adı",
+  word: "Kelime (fn)",
+  field: "Nesne alanı",
+  keyword: "Anahtar kelime",
+  "": "Türsüz",
+};
+
+function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind;
+}
+
+function kindSortKey(kind: string): [number, string] {
+  if (kind === "") return [100, ""];
+  return [KIND_ORDER[kind] ?? 50, kind];
+}
+
 const refreshBtnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -225,6 +249,8 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
   const [entries, setEntries] = useState<AtlasEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [query, setQuery] = useState<string>("");
+  // null = all kinds; "" is a real selection (entries without a kind).
+  const [kindFilter, setKindFilter] = useState<string | null>(null);
   const [error, setError] = useState<{ code: number; text: string } | null>(null);
   const [rawText, setRawText] = useState<string | null>(null);
   const requestRef = useRef<number>(0);
@@ -245,10 +271,12 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
         setRawText(stdout);
         setEntries([]);
         setSelectedIdx(null);
+        setKindFilter(null);
       } else {
         setRawText(null);
         setEntries(parsed.entries);
         setSelectedIdx(parsed.entries.length > 0 ? 0 : null);
+        setKindFilter(null);
         pushConsole(`Atlas yüklendi: ${parsed.entries.length} kayıt`);
       }
     } catch (e) {
@@ -258,6 +286,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
       setEntries([]);
       setRawText(null);
       setSelectedIdx(null);
+      setKindFilter(null);
       pushConsole(`Atlas yüklenemedi: ${truncate(text, 300)}`);
     } finally {
       if (requestRef.current === req) setLoading(false);
@@ -287,10 +316,31 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
     [entries],
   );
 
+  // Distinct kinds actually present in the loaded entries, with counts.
+  // No chips are rendered when every entry lacks a kind (opaque strings).
+  const kindFacets = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of entries) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+    return [...counts.entries()]
+      .map(([kind, count]) => ({ kind, count, label: kindLabel(kind) }))
+      .sort((a, b) => {
+        const [oa, ka] = kindSortKey(a.kind);
+        const [ob, kb] = kindSortKey(b.kind);
+        return oa !== ob ? oa - ob : ka.localeCompare(kb);
+      });
+  }, [entries]);
+
+  // A filter whose kind vanished after reload falls back to "all".
+  const activeKindFilter =
+    kindFilter !== null && kindFacets.some((f) => f.kind === kindFilter) ? kindFilter : null;
+
   const filtered = useMemo(() => {
-    if (qTrim === "") return foldedEntries;
-    return foldedEntries.filter(({ hay }) => foldsMatch(hay, qVars));
-  }, [foldedEntries, qTrim, qVars]);
+    return foldedEntries.filter(({ e, hay }) => {
+      if (activeKindFilter !== null && e.kind !== activeKindFilter) return false;
+      if (qTrim === "") return true;
+      return foldsMatch(hay, qVars);
+    });
+  }, [foldedEntries, qTrim, qVars, activeKindFilter]);
 
   const visible = filtered.slice(0, ROW_CAP);
   const hiddenCount = filtered.length - visible.length;
@@ -313,10 +363,11 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
     return lines.filter((l) => foldsMatch(foldVariants(l), qVars));
   }, [rawText, qTrim, qVars]);
 
+  const filterActive = qTrim !== "" || activeKindFilter !== null;
   const chipText =
     rawText !== null
       ? `${rawLines.length}`
-      : qTrim !== ""
+      : filterActive
         ? `${filtered.length}/${entries.length}`
         : `${entries.length}`;
 
@@ -364,7 +415,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             title={
               rawText !== null
                 ? "Ham çıktı satırı"
-                : qTrim !== ""
+                : filterActive
                   ? `Gösterilen / toplam kayıt`
                   : "Kayıt sayısı"
             }
@@ -453,6 +504,74 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 }}
               />
             </div>
+            {rawText === null && kindFacets.some((f) => f.kind !== "") ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 5,
+                  marginTop: 6,
+                }}
+              >
+                <button
+                  type="button"
+                  aria-pressed={activeKindFilter === null}
+                  title="Tümü"
+                  onClick={() => setKindFilter(null)}
+                  style={{
+                    height: 20,
+                    padding: "0 7px",
+                    borderRadius: 10,
+                    border:
+                      activeKindFilter === null
+                        ? "1px solid var(--accent)"
+                        : "1px solid var(--border)",
+                    background:
+                      activeKindFilter === null ? "var(--list-selected)" : "var(--surface)",
+                    color:
+                      activeKindFilter === null ? "var(--text-strong)" : "var(--muted)",
+                    fontSize: 11,
+                    fontWeight: activeKindFilter === null ? 600 : 400,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  Tümü{" "}
+                  <span style={{ fontFamily: MONO, fontSize: 10 }}>{entries.length}</span>
+                </button>
+                {kindFacets.map((f) => {
+                  const active = activeKindFilter === f.kind;
+                  return (
+                    <button
+                      key={f.kind === "" ? "__none__" : f.kind}
+                      type="button"
+                      aria-pressed={active}
+                      title={`${f.label}${f.kind !== "" && f.kind !== f.label ? ` (${f.kind})` : ""}: ${f.count} kayıt`}
+                      onClick={() => setKindFilter(active ? null : f.kind)}
+                      style={{
+                        height: 20,
+                        padding: "0 7px",
+                        borderRadius: 10,
+                        border: active
+                          ? "1px solid var(--accent)"
+                          : "1px solid var(--border)",
+                        background: active ? "var(--list-selected)" : "var(--surface)",
+                        color: active ? "var(--text-strong)" : "var(--muted)",
+                        fontSize: 11,
+                        fontWeight: active ? 600 : 400,
+                        cursor: "pointer",
+                        whiteSpace: "nowrap",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {f.label}{" "}
+                      <span style={{ fontFamily: MONO, fontSize: 10 }}>{f.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -609,7 +728,11 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             }}
           >
             <span style={{ color: "var(--muted)", fontSize: 12 }}>
-              “{query.trim()}” aramanıza uygun kayıt yok.
+              {qTrim !== ""
+                ? `“${qTrim}” aramanıza${activeKindFilter !== null ? ` + ${kindLabel(activeKindFilter)} filtresiyle` : ""} uygun kayıt yok.`
+                : activeKindFilter !== null
+                  ? `${kindLabel(activeKindFilter)} filtresine uygun kayıt yok.`
+                  : "Aramanıza uygun kayıt yok."}
             </span>
           </div>
         ) : (
@@ -648,18 +771,35 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       }
                     }}
                   >
-                    <div
-                      style={{
-                        fontFamily: MONO,
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                        color: "var(--text-strong)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {e.name}
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontFamily: MONO,
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          color: "var(--text-strong)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          flex: "1 1 auto",
+                          minWidth: 0,
+                        }}
+                      >
+                        {e.name}
+                      </div>
+                      {e.kind ? (
+                        <span
+                          style={{
+                            fontFamily: MONO,
+                            fontSize: 10,
+                            color: "var(--muted)",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
+                        >
+                          {kindLabel(e.kind)}
+                        </span>
+                      ) : null}
                     </div>
                     {e.detail ? (
                       <div

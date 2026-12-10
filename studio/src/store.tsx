@@ -60,6 +60,54 @@ export type CheckState =
   | { status: "clean" }
   | { status: "failed"; message: string };
 
+/** Dosyanın o an diskte bulunamadığını gösteren parmak izi (silinme de bir
+ *  dış değişikliktir). `fingerprintText` bunu asla üretmez: çıktısı her
+ *  zaman `<uzunluk>:<h1>:<h2>` biçimindedir. */
+export const MISSING_FILE_FINGERPRINT = "<missing>";
+
+/** Metnin içerik parmak izi: uzunluk + iki bağımsız 32-bit hash (FNV-1a ve
+ *  djb2-xor). Backend'de stat/mtime komutu olmadığı için fotoğraf
+ *  panelindeki gibi içerik karşılaştırılır; burada tam metin yerine
+ *  sabit boyutlu iz saklanır. Saf işlev — ileride test altyapısı eklenirse
+ *  doğrudan birim testine uygundur (şu an vitest yoktur). */
+export function fingerprintText(content: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 5381;
+  for (let i = 0; i < content.length; i++) {
+    const c = content.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2, 33) ^ c;
+  }
+  return `${content.length}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+}
+
+/** `read_text_file` hatasını sınıflar: dosya yoksa dış değişiklik sayılır;
+ *  kilit / yarıda yazılan dosya gibi geçici hatalarda yoklama sessizce
+ *  atlanır ve sonraki turda tekrar denenir (fotoğraf paneli deseni). */
+export function classifyReadFailure(message: string): "missing" | "other" {
+  return /(?:os error 2\b|no such file|cannot find|does not exist|\bnot found\b)/i.test(message)
+    ? "missing"
+    : "other";
+}
+
+/** Yoklama sonucundan dışarıdan değişen yolları hesaplar (saf işlev).
+ *  `baselines`: yol başına sahip parmak izleri; herhangi bir sahibin izi
+ *  güncel izden farklıysa yol değişmiş sayılır. `currents`: yol başına
+ *  güncel iz; `null` = dosya bulunamadı. Tablosunda olmayan yol atlanır. */
+export function changedPathsFromPoll(
+  baselines: ReadonlyMap<string, readonly string[]>,
+  currents: ReadonlyMap<string, string | null>,
+): string[] {
+  const changed: string[] = [];
+  for (const [path, current] of currents) {
+    const owners = baselines.get(path);
+    if (!owners || owners.length === 0) continue;
+    const cur = current ?? MISSING_FILE_FINGERPRINT;
+    if (owners.some((fp) => fp !== cur)) changed.push(path);
+  }
+  return changed;
+}
+
 export interface StudioStore {
   /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
   workMode: WorkMode;
@@ -77,6 +125,33 @@ export interface StudioStore {
    *  Koruyucu hata fırlatırsa çıkış engellenmez
    *  (kullanıcı sonsuza dek kilitlenmesin). */
   consultGuards(reason: ExitReason): boolean;
+  /** Dışarıdan değiştiği saptanan açık editör dosyalarının yolları. Panel
+   *  bu listeye giren yol için sessizce üzerine yazmak yerine engellemeden
+   *  bildirim gösterir ("dosya dışarıdan değişti — yeniden yükle / kaldır").
+   *  Veri kaybı koruması: bildirim kaldırılmadan/yok sayılmadan kayıt
+   *  üzerine yazılmamalıdır (panel tarafı K maddesidir, bkz. store içi
+   *  dış-değişiklik bölümü). */
+  externalChangedPaths: string[];
+  /** Yükleme/kayıt anındaki disk içeriğini sahip+ yol bazında başlangıç
+   *  izi olarak kaydeder ve o yolun dış-değişiklik bayrağını kaldırır.
+   *  Panel başarılı yüklemede ve başarılı kayıtta (kaydedilen içerikle)
+   *  çağırmalıdır; panel kapanışında `unregisterFileBaselines` ile birlikte. */
+  registerFileBaseline(owner: string, path: string, content: string): void;
+  /** Sahibin tüm başlangıç izlerini kaldırır; artık izlenmeyen yolların
+   *  dış-değişiklik bayrakları da düşer. Panel kapanışında çağrılmalıdır. */
+  unregisterFileBaselines(owner: string): void;
+  /** Bildirimi kaldırır ("kaldır"): son görülen disk izi yeni başlangıç
+   *  yapılır; sonraki kayıt kullanıcının bilinçli seçimidir, sessiz
+   *  üzerine yazma değildir. Disk yeniden değişirse bayrak geri gelir. */
+  dismissExternalChange(path: string): void;
+  /** Diski yeniden okur, tüm sahiplerin başlangıç izini tazeler, bayrağı
+   *  kaldırır ve taze içeriği döndürür (panel modele döker). Okuma
+   *  başarısızsa `null` döner, bayrak kalır. Kirli modelin atılıp
+   *  atılmayacağına panel karar verir (kirli kaydı paneldedir). */
+  reloadExternalFile(path: string): Promise<string | null>;
+  /** Tek yoklama turunu hemen çalıştırır (panel kayıt öncesi sormak için
+   *  çağırabilir). Tarayıcı modunda ve eşzamanlı çağrıda no-op'tur. */
+  checkExternalChanges(): Promise<void>;
   /** Last photo opened in the bench (kept across mode switches). */
   photoPath: string | null;
   /** Enter the photo bench (optionally on a file). Code layout stays untouched. */
@@ -154,6 +229,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [dirtyPaths, setDirtyPathsState] = useState<string[]>([]);
   const dirtyByOwnerRef = useRef(new Map<string, string[]>());
   const guardsRef = useRef(new Set<ExitGuard>());
+  // Dış-değişiklik kaydı: sahip başına yol → yükleme/kayıt anı parmak izi,
+  // yol başına son görülen disk izi (kaldır eylemi için) ve dışa açık
+  // birleşim listesi. Parmak izi kaynağı `readTextFile` içeriğidir: backend'de
+  // stat/mtime komutu ve FileEntry'de boyut/zaman alanı yoktur (fotoğraf
+  // paneli de aynı yüzden içerik karşılaştırır). Yoklama okumaları dosyanın
+  // tamamını okur; backend sınırı 32 MB'tır. Kayıt sonrası yarış:
+  // panel kayıttan hemen sonra registerFileBaseline çağırmazsa yoklayıcı
+  // kısa süreli yanlış bayrak kaldırabilir — bu yüzden yoklama turu,
+  // sırasında başlangıç izi değişmişse sonucunu çöpe atar (aşağıya bakın).
+  const [externalChangedPaths, setExternalChangedPathsState] = useState<string[]>([]);
+  const baselinesByOwnerRef = useRef(new Map<string, Map<string, string>>());
+  const lastSeenDiskRef = useRef(new Map<string, string>());
+  const baselineGenRef = useRef(0);
+  const pollInFlightRef = useRef(false);
   const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [mod, setMod] = useState<ModSummary | null>(null);
@@ -208,6 +297,134 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, []);
 
+  const syncExternalChanged = useCallback((next: string[]) => {
+    setExternalChangedPathsState((prev) =>
+      prev.length === next.length && prev.every((p, i) => p === next[i]) ? prev : next,
+    );
+  }, []);
+
+  const flattenBaselines = useCallback((): Map<string, string[]> => {
+    const flat = new Map<string, string[]>();
+    for (const byPath of baselinesByOwnerRef.current.values()) {
+      for (const [path, fp] of byPath) {
+        const list = flat.get(path);
+        if (list) list.push(fp);
+        else flat.set(path, [fp]);
+      }
+    }
+    return flat;
+  }, []);
+
+  const registerFileBaseline = useCallback(
+    (owner: string, path: string, content: string) => {
+      const fp = fingerprintText(content);
+      let byPath = baselinesByOwnerRef.current.get(owner);
+      if (!byPath) {
+        byPath = new Map();
+        baselinesByOwnerRef.current.set(owner, byPath);
+      }
+      byPath.set(path, fp);
+      lastSeenDiskRef.current.set(path, fp);
+      baselineGenRef.current++;
+      setExternalChangedPathsState((prev) =>
+        prev.includes(path) ? prev.filter((p) => p !== path) : prev,
+      );
+    },
+    [],
+  );
+
+  const unregisterFileBaselines = useCallback(
+    (owner: string) => {
+      if (!baselinesByOwnerRef.current.delete(owner)) return;
+      baselineGenRef.current++;
+      const watched = new Set<string>();
+      for (const byPath of baselinesByOwnerRef.current.values()) {
+        for (const path of byPath.keys()) watched.add(path);
+      }
+      setExternalChangedPathsState((prev) => {
+        const next = prev.filter((p) => watched.has(p));
+        return next.length === prev.length ? prev : next;
+      });
+    },
+    [],
+  );
+
+  const dismissExternalChange = useCallback(
+    (path: string) => {
+      // Son görülen disk izi yeni başlangıç olur; bilinmiyorsa (tur
+      // tamamlanmadan kaldırıldıysa) yalnız bayrak düşer ve sonraki tur
+      // dürüstçe yeniden bayraklar.
+      const seen = lastSeenDiskRef.current.get(path);
+      if (seen !== undefined) {
+        for (const byPath of baselinesByOwnerRef.current.values()) {
+          if (byPath.has(path)) byPath.set(path, seen);
+        }
+        baselineGenRef.current++;
+      }
+      setExternalChangedPathsState((prev) =>
+        prev.includes(path) ? prev.filter((p) => p !== path) : prev,
+      );
+    },
+    [],
+  );
+
+  const checkExternalChanges = useCallback(async () => {
+    if (!inTauri || pollInFlightRef.current) return;
+    const snapshot = flattenBaselines();
+    if (snapshot.size === 0) {
+      syncExternalChanged([]);
+      return;
+    }
+    pollInFlightRef.current = true;
+    const gen = baselineGenRef.current;
+    try {
+      const currents = new Map<string, string | null>();
+      for (const path of snapshot.keys()) {
+        try {
+          const text = await api.readTextFile(path);
+          currents.set(path, fingerprintText(text));
+        } catch (e) {
+          // Dosya yoksa dış değişikliktir; kilit/yarım yazım gibi geçici
+          // hatalarda bu tur atlanır, sonraki tur tekrar denenir.
+          if (classifyReadFailure(String(e)) === "missing") currents.set(path, null);
+        }
+      }
+      // Yoklama sürerken panel kayıt/yükleme/kaldırma yaptıysa bu turun
+      // anlık görüntüsü bayattır: sonuç çöpe atılır, sonraki tur taze başlar.
+      if (baselineGenRef.current !== gen) return;
+      for (const [path, fp] of currents) {
+        lastSeenDiskRef.current.set(path, fp ?? MISSING_FILE_FINGERPRINT);
+      }
+      syncExternalChanged(changedPathsFromPoll(flattenBaselines(), currents));
+    } finally {
+      pollInFlightRef.current = false;
+    }
+  }, [flattenBaselines, syncExternalChanged]);
+
+  // İzlenen dosya varken yoklama: Aralık + odak/görünürlük (fotoğraf paneli
+  // deseni; metin dosyaları bütün okunduğu için aralık daha seyrektir).
+  // Hiç başlangıç izi yokken turlar boşuna disk okumaz.
+  useEffect(() => {
+    if (!inTauri) return;
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      if (baselinesByOwnerRef.current.size === 0) return;
+      void checkExternalChanges();
+    };
+    const id = window.setInterval(tick, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    const onFocus = () => tick();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [checkExternalChanges]);
+
   // Korumalı mod geçişi: fotoğraf tezgâhından koda dönerken kayıtlı
   // koruyucular (photo-exit) sorulur; biri reddederse mod değişmez.
   // Fotoğraf paneli onayını bu koruyucu üzerinden gösterir ve kendi
@@ -237,6 +454,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
   const clearConsole = useCallback(() => setConsoleLines([]), []);
+
+  const reloadExternalFile = useCallback(
+    async (path: string): Promise<string | null> => {
+      if (!inTauri) return null;
+      let text: string;
+      try {
+        text = await api.readTextFile(path);
+      } catch (e) {
+        if (classifyReadFailure(String(e)) === "missing") {
+          lastSeenDiskRef.current.set(path, MISSING_FILE_FINGERPRINT);
+        }
+        pushConsole(`Dosya dışarıdan yeniden yüklenemedi: ${String(e)}`);
+        return null;
+      }
+      const fp = fingerprintText(text);
+      for (const byPath of baselinesByOwnerRef.current.values()) {
+        if (byPath.has(path)) byPath.set(path, fp);
+      }
+      lastSeenDiskRef.current.set(path, fp);
+      baselineGenRef.current++;
+      setExternalChangedPathsState((prev) =>
+        prev.includes(path) ? prev.filter((p) => p !== path) : prev,
+      );
+      return text;
+    },
+    [pushConsole],
+  );
 
   useEffect(() => {
     if (!inTauri) return;
@@ -589,6 +833,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setDirtyPaths,
       registerGuard,
       consultGuards,
+      externalChangedPaths,
+      registerFileBaseline,
+      unregisterFileBaselines,
+      dismissExternalChange,
+      reloadExternalFile,
+      checkExternalChanges,
       photoPath,
       openPhoto,
       workspace,
@@ -624,6 +874,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setDirtyPaths,
       registerGuard,
       consultGuards,
+      externalChangedPaths,
+      registerFileBaseline,
+      unregisterFileBaselines,
+      dismissExternalChange,
+      reloadExternalFile,
+      checkExternalChanges,
       photoPath,
       openPhoto,
       workspace,

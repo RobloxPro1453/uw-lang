@@ -8,7 +8,8 @@
 //
 // Görünüm: soldan sağa katmanlı yerleşim. Büyük grafiklerde (>60 düğüm)
 // varsayılan "Genel bakış (kümeler)": her aile bir üst düğüm (küme kartı),
-// tıklanınca o küme açılır. Düğüm tıklaması odak modunu açar (komşular parlak,
+// tıklanınca o küme açılır; açık kümede aynı kart başlık olarak kalır ve
+// tıklayınca küme daralır. Düğüm tıklaması odak modunu açar (komşular parlak,
 // gerisi soluk). Sağ panel ham kimlik dump'ı yerine düz Türkçe cümleler kurar.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -51,6 +52,10 @@ type ClusterNodeData = {
   dimmed: boolean;
   matched: boolean;
   expandedHint: boolean;
+  /** true: bu kart, açık kümenin başlığıdır (tıklayınca küme daralır). */
+  expanded: boolean;
+  /** DTO `FlowClusterMeta.kinds` (yoksa üyelerden türetilir). */
+  kinds: string[];
 };
 type ClusterFlowNode = Node<ClusterNodeData, "uwCluster">;
 
@@ -61,6 +66,7 @@ const CLUSTER_PREFIX = "cluster:";
 const MENU_W = 260;
 const MENU_H_EST = 168;
 const CLUSTER_H_EST = 150;
+const CLUSTER_HDR_H_EST = 118;
 const LEVEL_X = 330;
 
 // ---------------------------------------------------------------------------
@@ -198,6 +204,11 @@ interface ClusterInfo {
   internalEdges: number;
   externalEdges: number;
   level: number;
+  /** DTO (`FlowClusterMeta`) alanları; arka uç yoksa üyelerden türetilir / tanımsız kalır. */
+  kinds: string[];
+  minLevel?: number;
+  maxLevel?: number;
+  backendNodeCount?: number;
 }
 
 interface GraphModel {
@@ -312,9 +323,13 @@ function buildModel(data: FlowData): GraphModel {
       if (id) entryIdsBackend.push(id);
     }
   }
+  // Giriş bayrakları da DTO'da var (düğüm `is_entry`); özet listesi yoksa ona bak.
+  const flaggedEntries = nodes.filter((n) => n.is_entry === true).map((n) => n.id);
   const entries = entryIdsBackend.length > 0
     ? dedupeSorted(entryIdsBackend)
-    : nodes.filter((n) => (inMap.get(n.id)?.length ?? 0) === 0).map((n) => n.id);
+    : flaggedEntries.length > 0
+      ? dedupeSorted(flaggedEntries)
+      : nodes.filter((n) => (inMap.get(n.id)?.length ?? 0) === 0).map((n) => n.id);
   const entrySet = new Set(entries);
 
   // Erişilebilirlik + yetimler: girişlerden ulaşılamayanlar ve hiç bağlantısızlar.
@@ -332,22 +347,57 @@ function buildModel(data: FlowData): GraphModel {
   }
   const orphanSet = new Set<string>();
   if (nodes.length > 1) {
-    for (const n of nodes) {
-      const isolated = (inMap.get(n.id)?.length ?? 0) === 0 && (outMap.get(n.id)?.length ?? 0) === 0;
-      if (isolated || !reachable.has(n.id)) orphanSet.add(n.id);
+    // Yetim bilgisi de DTO'da var: özetin `orphans` listesi önce, sonra düğüm
+    // `is_orphan` bayrakları; ikisi de yoksa yukarıdaki erişilebilirlik hesabı.
+    const summaryOrphans: string[] = [];
+    const rawOrphans = sumOrTop(["orphans"]);
+    if (Array.isArray(rawOrphans)) {
+      for (const e of rawOrphans) {
+        const id = resolveRef(e, nodes, byIndex, byIdSet, byBare);
+        if (id) summaryOrphans.push(id);
+      }
+    }
+    const flaggedOrphans = nodes.filter((n) => n.is_orphan === true).map((n) => n.id);
+    const hasBackendOrphanField = nodes.some((n) => n.is_orphan !== undefined);
+    if (summaryOrphans.length > 0) {
+      for (const id of summaryOrphans) orphanSet.add(id);
+    } else if (hasBackendOrphanField && flaggedOrphans.length > 0) {
+      for (const id of flaggedOrphans) orphanSet.add(id);
+    } else {
+      for (const n of nodes) {
+        const isolated = (inMap.get(n.id)?.length ?? 0) === 0 && (outMap.get(n.id)?.length ?? 0) === 0;
+        if (isolated || !reachable.has(n.id)) orphanSet.add(n.id);
+      }
     }
   }
 
-  // Küme başlıkları (arka uç özeti/top-level clusters dizisinden, varsa).
-  const backendClusterTitles = new Map<string, string>();
+  // Küme üst bilgisi (arka uç özeti/top-level `clusters` dizisinden, varsa):
+  // DTO alanları `id/label/node_count/kinds/min_level/max_level` (`FlowClusterMeta`).
+  interface BackendClusterMeta {
+    label?: string;
+    nodeCount?: number;
+    kinds: string[];
+    minLevel?: number;
+    maxLevel?: number;
+  }
+  const backendClusterMetas = new Map<string, BackendClusterMeta>();
   const rawClusters = sumOrTop(["clusters", "families", "groups"]);
   if (Array.isArray(rawClusters)) {
     for (const c of rawClusters) {
       const rec = asRec(c);
       if (!rec) continue;
       const key = strOf(rec.key ?? rec.id ?? rec.name ?? rec.cluster);
-      const title = strOf(rec.title ?? rec.label ?? rec.name);
-      if (key && title) backendClusterTitles.set(key, title);
+      if (!key) continue;
+      const kinds = Array.isArray(rec.kinds)
+        ? rec.kinds.filter((k): k is string => typeof k === "string" && k.length > 0)
+        : [];
+      backendClusterMetas.set(key, {
+        label: strOf(rec.title ?? rec.label ?? rec.name),
+        nodeCount: numOf(rec.node_count ?? rec.nodeCount),
+        kinds,
+        minLevel: numOf(rec.min_level ?? rec.minLevel),
+        maxLevel: numOf(rec.max_level ?? rec.maxLevel),
+      });
     }
   }
 
@@ -382,9 +432,11 @@ function buildModel(data: FlowData): GraphModel {
     clusterOf.set(n.id, k);
   }
   // Tek kişilik aileleri tek "diğer" kümesinde topla (okunabilirlik).
+  // Arka uç küme kimliği verdiyse ona dokunma: DTO'daki küme/etiket/sayı
+  // bilgisi olduğu gibi kullanılsın (sessizce birleştirmek onu bozar).
   const counts = new Map<string, number>();
   for (const k of clusterOf.values()) counts.set(k, (counts.get(k) ?? 0) + 1);
-  if (counts.size > 1) {
+  if (!hasBackendCluster && counts.size > 1) {
     for (const n of nodes) {
       const k = clusterOf.get(n.id) ?? "";
       if ((counts.get(k) ?? 0) <= 1) clusterOf.set(n.id, "__other");
@@ -396,18 +448,40 @@ function buildModel(data: FlowData): GraphModel {
     const key = clusterOf.get(n.id) ?? "__other";
     let c = clusterMap.get(key);
     if (!c) {
+      const meta = backendClusterMetas.get(key);
       c = {
         key,
-        title: backendClusterTitles.get(key) ?? (key === "__other" ? "Diğer düğümler" : humanizeId(key)),
+        title: meta?.label ?? (key === "__other" ? "Diğer düğümler" : humanizeId(key)),
         memberIds: [],
         internalEdges: 0,
         externalEdges: 0,
         level: levelOf.get(n.id) ?? 0,
+        kinds: meta?.kinds ?? [],
+        minLevel: meta?.minLevel,
+        maxLevel: meta?.maxLevel,
+        backendNodeCount: meta?.nodeCount,
       };
       clusterMap.set(key, c);
     }
     c.memberIds.push(n.id);
-    c.level = Math.min(c.level, levelOf.get(n.id) ?? 0);
+    const lv = levelOf.get(n.id) ?? 0;
+    c.level = Math.min(c.level, lv);
+    if (c.minLevel === undefined || lv < c.minLevel) c.minLevel = lv;
+    if (c.maxLevel === undefined || lv > c.maxLevel) c.maxLevel = lv;
+  }
+  // DTO küme üst bilgisi yerleşim düzeyini de belirlesin; tür listesi yoksa üyelerden türet.
+  for (const c of clusterMap.values()) {
+    const meta = backendClusterMetas.get(c.key);
+    if (meta?.minLevel !== undefined) { c.level = meta.minLevel; c.minLevel = meta.minLevel; }
+    if (meta?.maxLevel !== undefined) c.maxLevel = meta.maxLevel;
+    if (c.kinds.length === 0) {
+      const ks = new Set<string>();
+      for (const mid of c.memberIds) {
+        const k = byId.get(mid)?.kind;
+        if (k) ks.add(k);
+      }
+      c.kinds = [...ks].sort((a, b) => a.localeCompare(b));
+    }
   }
   for (const [from, to] of pairs) {
     const cf = clusterOf.get(from);
@@ -604,12 +678,19 @@ function ClusterCard({ data, selected }: NodeProps<ClusterFlowNode>) {
         {data.nodeCount} düğüm · içinde {data.internalEdges} bağlantı
         {data.externalEdges > 0 ? ` · dışarı ${data.externalEdges} bağlantı` : ""}
       </div>
+      {data.kinds.length > 0 && (
+        <div style={{ marginTop: 3, fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
+          {[...new Set(data.kinds.map((k) => kindInfo(k).label))].join(" · ")}
+        </div>
+      )}
       {data.sampleNames.length > 0 && (
         <div style={{ marginTop: 5, fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
           {data.sampleNames.map((s) => truncate(s, 26)).join(" · ")}
         </div>
       )}
-      <div style={{ marginTop: 7, fontSize: 11, fontWeight: 600, color: "var(--link)" }}>Açmak için tıklayın</div>
+      <div style={{ marginTop: 7, fontSize: 11, fontWeight: 600, color: "var(--link)" }}>
+        {data.expanded ? "Daraltmak için tıklayın" : "Açmak için tıklayın"}
+      </div>
       <Handle type="source" position={Position.Right} style={{ background: "var(--syn-type)", border: "none", width: 8, height: 8 }} />
     </div>
   );
@@ -1006,6 +1087,11 @@ function ClusterDetail({
         <div className="mono" style={{ marginTop: 6, fontSize: 11, color: "var(--faint)", lineHeight: 1.7, wordBreak: "break-all" }}>
           <div>cluster: {cluster.key}</div>
           <div>level: {cluster.level}</div>
+          {cluster.backendNodeCount !== undefined && <div>node_count (DTO): {cluster.backendNodeCount}</div>}
+          {cluster.kinds.length > 0 && <div>kinds: {cluster.kinds.join(", ")}</div>}
+          {cluster.minLevel !== undefined && cluster.maxLevel !== undefined && (
+            <div>levels: {cluster.minLevel}–{cluster.maxLevel}</div>
+          )}
           <div>internal edges: {cluster.internalEdges} · external: {cluster.externalEdges}</div>
         </div>
       </details>
@@ -1117,6 +1203,9 @@ function FlowInner(props: IDockviewPanelProps) {
     } else {
       for (const c of model.clusters) {
         if (expandedSet.has(c.key)) {
+          // Açık kümenin başlık kartı: canvas'tan tek tıklamayla daraltılır
+          // (daraltılmış hâldeki tek meta-düğümle aynı kimlik/kart).
+          reps.push({ id: CLUSTER_PREFIX + c.key, kind: "cluster", level: c.level, height: CLUSTER_HDR_H_EST, sortKey: c.title, members: c.memberIds });
           for (const mid of c.memberIds) {
             const n = model.byId.get(mid);
             if (!n) continue;
@@ -1157,8 +1246,14 @@ function FlowInner(props: IDockviewPanelProps) {
         adj.get(e.from)?.push(e.to);
         adj.get(e.to)?.push(e.from);
       }
-      bright = new Set([focusRepId]);
-      let frontier = [focusRepId];
+      // Açık küme başlığı seçiliyse odak, başlık + üyelerinden başlasın
+      // (başlık kartının kendi kenarı yok; üyeler üzerinden komşulara yayılır).
+      const seedMembers = focusRepId.startsWith(CLUSTER_PREFIX)
+        ? (model.clusterByKey.get(focusRepId.slice(CLUSTER_PREFIX.length))?.memberIds ?? [])
+        : [];
+      const seeds = [focusRepId, ...seedMembers.filter((m) => repById.has(m))];
+      bright = new Set(seeds);
+      let frontier = [...seeds];
       for (let d = 0; d < focusDepth; d++) {
         const next: string[] = [];
         for (const cur of frontier) {
@@ -1192,23 +1287,28 @@ function FlowInner(props: IDockviewPanelProps) {
       const dimmed = bright ? !bright.has(r.id) : false;
       const isSel = selectedId === r.id;
       if (r.kind === "cluster") {
-        const c = model.clusterByKey.get(r.id.slice(CLUSTER_PREFIX.length));
+        const clusterKey = r.id.slice(CLUSTER_PREFIX.length);
+        const c = model.clusterByKey.get(clusterKey);
         const matched = r.members.some((m) => matchIds.has(m));
+        // Odakta: başlık kartı, üyeleri parlaksa parlasın (bağlantısız başlık tek başına soluk kalmasın).
+        const clusterDimmed = bright ? !(bright.has(r.id) || r.members.some((m) => bright.has(m))) : false;
         const dn: ClusterFlowNode = {
           id: r.id,
           type: "uwCluster",
           position: base,
           selected: isSel,
           data: {
-            clusterKey: r.id.slice(CLUSTER_PREFIX.length),
-            title: c?.title ?? humanizeId(r.id.slice(CLUSTER_PREFIX.length)),
-            nodeCount: c?.memberIds.length ?? r.members.length,
+            clusterKey,
+            title: c?.title ?? humanizeId(clusterKey),
+            nodeCount: c?.backendNodeCount ?? c?.memberIds.length ?? r.members.length,
             internalEdges: c?.internalEdges ?? 0,
             externalEdges: c?.externalEdges ?? 0,
             sampleNames: (c?.memberIds ?? r.members).slice(0, 4).map((id) => humanizeId(id)),
-            dimmed,
+            dimmed: clusterDimmed,
             matched,
             expandedHint: true,
+            expanded: expandedSet.has(clusterKey),
+            kinds: c?.kinds ?? [],
           },
         };
         return dn;
@@ -1466,8 +1566,9 @@ function FlowInner(props: IDockviewPanelProps) {
             proOptions={{ hideAttribution: false }}
             onNodeClick={(_e, node) => {
               if (node.type === "uwCluster") {
+                // Küme kartı (meta-düğüm / açık küme başlığı) her tıklamada aç/kapa yapar.
                 const key = node.id.slice(CLUSTER_PREFIX.length);
-                setExpanded((prev) => (prev.includes(key) ? prev : [...prev, key]));
+                toggleExpand(key);
                 selectNode(node.id);
               } else {
                 selectNode(node.id);

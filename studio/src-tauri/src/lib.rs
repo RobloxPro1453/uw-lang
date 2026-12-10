@@ -520,7 +520,7 @@ mod tests {
         std::fs::write(&brf_path, &b).unwrap();
         let path = brf_path.to_string_lossy().into_owned();
 
-        let summary = parse_brf_summary(path.clone()).expect("summary");
+        let summary = parse_brf_summary_inner(path.clone(), None).expect("summary");
         assert!(summary.warband);
         assert_eq!(summary.rfver, Some(1));
         assert_eq!(summary.textures, ["uw_test_diffuse"]);
@@ -543,7 +543,8 @@ mod tests {
                 .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
                 .collect()
         };
-        let detail = parse_brf_mesh(path.clone(), "uw_test_tri".to_string()).expect("detail");
+        let detail =
+            parse_brf_mesh_inner(path.clone(), "uw_test_tri".to_string(), None).expect("detail");
         assert_eq!(
             decode_f32s(&detail.positions),
             [0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0, 0.0]
@@ -567,7 +568,7 @@ mod tests {
         );
         assert!(detail.warnings.is_empty(), "{:?}", detail.warnings);
 
-        let err = match parse_brf_mesh(path.clone(), "yok".to_string()) {
+        let err = match parse_brf_mesh_inner(path.clone(), "yok".to_string(), None) {
             Ok(_) => panic!("unknown mesh must fail"),
             Err(e) => e,
         };

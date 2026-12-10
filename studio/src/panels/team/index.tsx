@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { FileText, RefreshCw, Save, Users } from "lucide-react";
+import { Download, FileText, RefreshCw, Save, Users } from "lucide-react";
 import { api, inTauri } from "../../api";
 import { useStudio } from "../../store";
 
@@ -105,6 +105,23 @@ const btnBase: CSSProperties = {
 
 function btnHover(e: MouseEvent<HTMLButtonElement>, on: boolean, hoverBg: string, baseBg: string): void {
   e.currentTarget.style.background = on ? hoverBg : baseBg;
+}
+
+/** Browser download of a JSON payload via a Blob URL (export only — this
+ *  never touches the notes file on disk). */
+function downloadJsonFile(filename: string, payload: unknown): void {
+  const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
+    type: "application/json;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 const sectionLabel: CSSProperties = {
@@ -286,6 +303,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   const [savingNotes, setSavingNotes] = useState(false);
   const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
   const [notesLoaded, setNotesLoaded] = useState(false);
+  const [exportWarning, setExportWarning] = useState<string | null>(null);
   const [diffNote, setDiffNote] = useState("");
 
   const diffToken = useRef(0);
@@ -390,6 +408,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     notesLoadedRef.current = true;
     setNotesLoaded(true);
     setNotesLoadError(null);
+    setExportWarning(null);
     setSavedNotes(baseline);
     const stashed = notesStash.get(target);
     setNotes(stashed !== undefined ? stashed : baseline);
@@ -436,6 +455,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     setNotes("");
     setSavedNotes("");
     setNotesLoadError(null);
+    setExportWarning(null);
     notesLoadedRef.current = false;
     setNotesLoaded(false);
     setChanges([]);
@@ -527,6 +547,61 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
       setSavingNotes(false);
     }
   }, [notesPath, notes, pushConsole]);
+
+  // Export is read-only: it never calls saveNotes/writeTextFile. The guard
+  // decision mirrors saveNotes (notesLoadedRef is the authority, `notes`
+  // is the same snapshot save would write): only a successfully read (or
+  // proven-missing) file exports as the real notes. When the read failed,
+  // a non-empty restored draft may still be rescued, but only as a clearly
+  // labelled backup (filename, payload flags/warning and console line),
+  // because the disk content is unknown and may be missing from it; an
+  // empty draft or a still-pending/unknown load exports nothing and shows
+  // the guard warning instead.
+  const exportNotes = () => {
+    if (!notesPath) return;
+    setExportWarning(null);
+    const snapshot = notes;
+    if (!notesLoadedRef.current) {
+      if (notesLoadError && snapshot !== "") {
+        downloadJsonFile("ekip-notlari-yedek-kopya.json", {
+          format: "uw-studio/team-notes",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          source: ".uw-studio/notlar.md",
+          backup: true,
+          incomplete: true,
+          guardBlocked: true,
+          uyari:
+            "YEDEK KOPYA: Diskteki notlar okunamadı; bu dosya yalnız o anki kaydedilmemiş taslağı içerir ve eksik olabilir — tam notların yerine geçmez.",
+          notes: snapshot,
+        });
+        pushConsole(
+          "Ekip notları yedek kopyası indirildi — diskteki notlar okunamadı, bu dosya eksik olabilir.",
+        );
+        return;
+      }
+      const warning = "Notlar okunmadan indirilemez — önce yeniden deneyin.";
+      setExportWarning(warning);
+      pushConsole(warning);
+      return;
+    }
+    const unsavedChanges = snapshot !== savedNotes;
+    downloadJsonFile("ekip-notlari.json", {
+      format: "uw-studio/team-notes",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      source: ".uw-studio/notlar.md",
+      backup: false,
+      incomplete: false,
+      unsavedChanges,
+      notes: snapshot,
+    });
+    pushConsole(
+      unsavedChanges
+        ? "Ekip notları indiriliyor (kaydedilmemiş değişiklikler dâhil; dosyaya kaydedilmedi)"
+        : "Ekip notları indiriliyor",
+    );
+  };
 
   if (!workspace || !wsNorm) {
     return (
@@ -937,6 +1012,23 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
           <span style={{ flex: 1 }} />
           <button
             type="button"
+            title={
+              notesLoaded
+                ? "Notları JSON olarak indir (kaydetmez)"
+                : notesLoadError && notes !== ""
+                  ? "Disk okunamadı — yalnız taslağın yedek kopyasını indirir"
+                  : "Önce notların okunması gerek"
+            }
+            style={btnBase}
+            onMouseEnter={(e) => btnHover(e, true, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+            onMouseLeave={(e) => btnHover(e, false, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+            onClick={exportNotes}
+          >
+            <Download size={13} />
+            Notları indir
+          </button>
+          <button
+            type="button"
             title={notesLoaded ? "Notları kaydet" : "Önce notların okunması gerek"}
             disabled={savingNotes || !notesLoaded}
             style={{
@@ -982,6 +1074,20 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
               <RefreshCw size={13} />
               Tekrar dene
             </button>
+          </div>
+        ) : null}
+        {exportWarning ? (
+          <div
+            role="alert"
+            style={{
+              flexShrink: 0,
+              padding: "6px 8px",
+              fontSize: 12,
+              color: "var(--warning)",
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            {exportWarning}
           </div>
         ) : null}
         <textarea

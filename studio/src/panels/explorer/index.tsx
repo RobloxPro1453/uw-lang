@@ -14,6 +14,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  History,
   Image as ImageIcon,
   RefreshCw,
   Search,
@@ -74,6 +75,59 @@ async function createDirApi(path: string): Promise<void> {
 
 function normalizePath(p: string): string {
   return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+const RECENT_FOLDERS_KEY = "uw-explorer-recent-folders";
+/** "Son açılanlar" üst sınırı: en yeni en üstte, tekilleştirilmiş yollar. */
+const RECENT_FOLDERS_MAX = 5;
+
+/** localStorage'daki son açılan klasörler (bozuk kayıt → boş liste). */
+function loadRecentFolders(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_FOLDERS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const x of arr) {
+      if (typeof x !== "string") continue;
+      const p = x.trim();
+      if (p === "") continue;
+      const key = normalizePath(p);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+      if (out.length >= RECENT_FOLDERS_MAX) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Yolu başa alır (aynı klasörün yazım biçimi farkları tekilleştirilir),
+ *  kaydeder ve güncel listeyi döner. Yazma başarısızsa liste yine de
+ *  bu oturum için geçerli döner. */
+function rememberRecentFolder(path: string): string[] {
+  const trimmed = path.trim();
+  if (trimmed === "") return loadRecentFolders();
+  const key = normalizePath(trimmed);
+  const next = [trimmed, ...loadRecentFolders().filter((p) => normalizePath(p) !== key)].slice(
+    0,
+    RECENT_FOLDERS_MAX,
+  );
+  try {
+    localStorage.setItem(RECENT_FOLDERS_KEY, JSON.stringify(next));
+  } catch {
+    /* kota/disk reddi: liste bu oturumda bellekten sürer */
+  }
+  return next;
+}
+
+function folderDisplayName(path: string): string {
+  const clean = path.replace(/[\\/]+$/, "");
+  return clean.split(/[\\/]/).pop() || path;
 }
 
 const headerBtnStyle: CSSProperties = {
@@ -187,8 +241,46 @@ function Row({
   );
 }
 
+/** "Son açılanlar" bölümü: en yeni en üstte; tıklayınca store'un
+ *  mevcut openFolder eylemiyle yeniden açılır (state panel-yerel). */
+function RecentFoldersSection({
+  folders,
+  onOpen,
+}: {
+  folders: string[];
+  onOpen: (path: string) => void;
+}) {
+  if (folders.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
+          padding: "0 6px 4px",
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: "0.04em",
+          color: "var(--muted)",
+        }}
+      >
+        <History size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
+        Son açılanlar
+      </div>
+      {folders.map((path) => (
+        <Row key={normalizePath(path)} depth={0} title={path} onClick={() => onOpen(path)}>
+          <Folder size={15} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{folderDisplayName(path)}</span>
+        </Row>
+      ))}
+    </div>
+  );
+}
+
 export default function Explorer() {
-  const { workspace, openFolderDialog, openPanel, openEditor, openPhoto, pushConsole } = useStudio();
+  const { workspace, openFolder, openFolderDialog, openPanel, openEditor, openPhoto, pushConsole } = useStudio();
+  const [recentFolders, setRecentFolders] = useState<string[]>(() => loadRecentFolders());
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -234,6 +326,13 @@ export default function Explorer() {
     setCreateError(null);
     void load();
   }, [workspace, load]);
+
+  // Hangi yoldan açılmış olursa olsun (bu paneldeki düğme, Dosya menüsü,
+  // karşılama ekranı) güncel workspace "son açılanlar"ın başına yazılır.
+  useEffect(() => {
+    if (!workspace) return;
+    setRecentFolders(rememberRecentFolder(workspace));
+  }, [workspace]);
 
   // TitleBar Dosya menüsünden oluşturulan öğeler de ağaçta görünsün.
   useEffect(() => {
@@ -353,6 +452,16 @@ export default function Explorer() {
     }
   };
 
+  // Açık klasör listenin kendisidir; bölümde yalnızca diğer son klasörler
+  // görünür (boşken en fazla RECENT_FOLDERS_MAX öğe).
+  const visibleRecentFolders = recentFolders.filter(
+    (p) => !workspace || normalizePath(p) !== normalizePath(workspace),
+  );
+  const recentSection =
+    visibleRecentFolders.length > 0 ? (
+      <RecentFoldersSection folders={visibleRecentFolders} onOpen={(p) => void openFolder(p)} />
+    ) : null;
+
   if (!workspace) {
     return (
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -376,12 +485,14 @@ export default function Explorer() {
         >
           Mod klasörü aç
         </button>
+        {recentSection}
       </div>
     );
   }
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      {recentSection && <div style={{ padding: "8px 12px 2px", flexShrink: 0 }}>{recentSection}</div>}
       {/* create / refresh affordances */}
       <div
         style={{

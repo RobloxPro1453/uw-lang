@@ -542,7 +542,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [workspace]);
+    // reloadNonce dahil: boş-durumdaki "Yeniden dene" hasTxt/hasUw yoklamasını da tazeler.
+  }, [workspace, reloadNonce]);
 
   // UW projesi yolu: decompile çıktısı yoksa kayıtları .uw kaynaklarından al.
   useEffect(() => {
@@ -834,12 +835,18 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
   if (tableEntries.length === 0) {
     const message = mod
-      ? "Açık modda kayıt içeren tablo görünmüyor. Klasörde .txt dosyaları varsa Decompile et ile decompile çıktısını yenileyebilirsiniz."
+      ? hasTxt === true
+        ? "Açık modda kayıt içeren tablo görünmüyor. Klasörde .txt dosyaları var; Decompile et ile decompile çıktısını yenileyebilirsiniz."
+        : "Açık modda kayıt içeren tablo görünmüyor. Kayıtları olan başka bir klasör açmayı deneyin."
       : projError
         ? `UW proje kayıtları (.uw kaynakları) okunamadı: ${projError}`
         : hasUw
-          ? "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Klasörde .txt varsa Decompile et kullanabilirsiniz."
-          : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız strings burada görünür; .txt modundaysanız Decompile et düğmesiyle başlayın.";
+          ? hasTxt === true
+            ? "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Klasörde .txt de var; Decompile et düğmesiyle decompile çıktısını hazırlayabilirsiniz."
+            : "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Kaydınız .uw dosyalarına eklendikçe burada görünür; Yeniden dene ile tekrar okuyabilirsiniz."
+          : hasTxt === true
+            ? "Bu klasörde UW kaydı bulunamadı. .txt modundaysanız Decompile et düğmesiyle başlayın; UW projesi açarsanız strings doğrudan .uw kaynaklarından okunur."
+            : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız strings burada görünür; kaydı olan bir klasör açın ya da Yeniden dene ile tekrar okuyun.";
     return (
       <TranslateEmptyState
         title="Çeviri"
@@ -1351,7 +1358,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 </button>
                 <button
                   type="button"
-                  title="Tüm metinleri kopyala"
+                  title={
+                    selectedAllText.length === 0
+                      ? "Kopyalanacak çevrilecek metin yok — bu kayıt boş"
+                      : "Tüm metinleri kopyala"
+                  }
                   disabled={selectedAllText.length === 0}
                   onClick={() => void copyToClipboard("text", selectedAllText, selectedRow.id)}
                   style={{
@@ -1492,6 +1503,17 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                             saveBusy === i ||
                             drafts[i] === undefined ||
                             drafts[i] === field.text
+                          }
+                          title={
+                            !isUwSource
+                              ? "Salt görüntüleme kaynağı — kaydetmek için UW projesi (.uw) açın"
+                              : field.field === null
+                                ? "Alan adı tanınmadı — güvenle yazılamaz"
+                                : saveBusy === i
+                                  ? "Kaydediliyor…"
+                                  : drafts[i] === undefined || drafts[i] === field.text
+                                    ? "Önce metni değiştirin; Kaydet etkinleşir"
+                                    : "Değişikliği .uw kaynağına kaydet"
                           }
                           onClick={() => void saveField(i)}
                           style={{

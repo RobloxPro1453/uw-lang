@@ -134,6 +134,12 @@ pub(crate) struct BrfSummaryOut {
     pub(crate) warband: bool,
     pub(crate) rfver: Option<u32>,
     pub(crate) meshes: Vec<BrfMeshSummaryOut>,
+    /// This file's own materials first, then — appended in first-reference
+    /// order — sibling-resolved materials that this file's meshes reference
+    /// but that live in another `.brf` in the same folder (e.g.
+    /// `materials.brf`; lane W6-4). No shape change: the frontend already
+    /// treats this as a plain material list. Unreferenced sibling materials
+    /// are not included; provenance is in `warnings`.
     pub(crate) materials: Vec<BrfMaterialOut>,
     pub(crate) textures: Vec<String>,
     pub(crate) shaders: Vec<String>,
@@ -174,7 +180,9 @@ pub(crate) struct BrfMeshDetailOut {
     pub(crate) tangents: Option<String>,
     /// Per-vertex tangent handedness byte, paired with `tangents`.
     pub(crate) tangent_handedness: Option<String>,
-    /// The mesh material's `diffuse_a` texture name, when resolvable.
+    /// The mesh material's `diffuse_a` texture name, when resolvable —
+    /// including when the material itself was resolved from a sibling
+    /// `.brf` in the same folder (see `warnings` for the source file).
     pub(crate) texture_name: Option<String>,
     /// First existing `<name>.dds` next to the `.brf` (resolution order in
     /// `commands::resolve_brf_texture_path`); `null` when none exists.

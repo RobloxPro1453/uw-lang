@@ -1,10 +1,11 @@
 // Console panel: streamed job output (store.consoleLines) with auto-scroll,
-// prefix colorizing (✔ / ✖ / ▶) and copy/clear actions.
+// prefix colorizing (✔ / ✖ / ▶), copy/clear actions, a substring filter
+// (tr-locale case-insensitive) and a view-only clear (store/backend log kept).
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, UIEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Copy, Loader2, Terminal, Trash2 } from "lucide-react";
+import { Copy, Loader2, Search, Terminal, Trash2 } from "lucide-react";
 import { useStudio } from "../../store";
 
 const headerBtnBase: CSSProperties = {
@@ -100,13 +101,36 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
   const scrollRafRef = useRef<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [filter, setFilter] = useState("");
+  // View-only clear: how many leading store lines are hidden from this panel.
+  // Store lines (and any backend log) are untouched; "Göster" restores them.
+  const [clearedCount, setClearedCount] = useState(0);
   const copiedTimerRef = useRef<number | null>(null);
 
-  const visibleLines = useMemo(
-    () => (showAll ? consoleLines : consoleLines.slice(-RENDER_CAP)),
-    [consoleLines, showAll],
+  // If the store was emptied (header "Temizle") past the hidden prefix, the
+  // count no longer refers to hidden lines — drop it so new lines show.
+  useEffect(() => {
+    if (clearedCount > consoleLines.length) setClearedCount(consoleLines.length);
+  }, [clearedCount, consoleLines.length]);
+
+  const effectiveCleared = Math.min(clearedCount, consoleLines.length);
+  const viewLines = useMemo(
+    () => consoleLines.slice(effectiveCleared),
+    [consoleLines, effectiveCleared],
   );
-  const hiddenCount = consoleLines.length - visibleLines.length;
+  const needle = filter.trim().toLocaleLowerCase("tr");
+  const filteredLines = useMemo(
+    () =>
+      needle
+        ? viewLines.filter((line) => line.toLocaleLowerCase("tr").includes(needle))
+        : viewLines,
+    [viewLines, needle],
+  );
+  const visibleLines = useMemo(
+    () => (showAll ? filteredLines : filteredLines.slice(-RENDER_CAP)),
+    [filteredLines, showAll],
+  );
+  const hiddenCount = filteredLines.length - visibleLines.length;
 
   // Auto-scroll (throttled to one rAF per frame) only when pinned.
   useEffect(() => {
@@ -143,6 +167,11 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
     } catch (e) {
       pushConsole(`Konsol kopyalanamadı: ${String(e)}`);
     }
+  };
+
+  const handleStoreClear = () => {
+    clearConsole();
+    setClearedCount(0);
   };
 
   return (
@@ -214,7 +243,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
           <button
             type="button"
             disabled={consoleLines.length === 0}
-            title="Konsolu temizle"
+            title="Kayıtlı satırları temizle"
             style={{
               ...headerBtnBase,
               opacity: consoleLines.length === 0 ? 0.55 : 1,
@@ -222,11 +251,90 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             }}
             onMouseEnter={(e) => btnHover(e, consoleLines.length === 0, true)}
             onMouseLeave={(e) => btnHover(e, consoleLines.length === 0, false)}
-            onClick={() => clearConsole()}
+            onClick={handleStoreClear}
           >
             <Trash2 size={13} />
             Temizle
           </button>
+        </div>
+
+        <div
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "3px 8px",
+            background: "var(--chrome)",
+            borderBottom: "1px solid var(--border)",
+            fontSize: 12,
+          }}
+        >
+          <Search size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setFilter("");
+            }}
+            placeholder="Filtrele (örn. hata)"
+            aria-label="Konsol filtresi"
+            title="Metin filtresi: içeren satırlar (büyük/küçük harf duyarsız, Esc temizler)"
+            style={{
+              height: 22,
+              width: 220,
+              maxWidth: "45vw",
+              minWidth: 90,
+              padding: "0 8px",
+              borderRadius: 2,
+              background: "var(--input-bg)",
+              border: "1px solid var(--input-border)",
+              color: "var(--text)",
+              outline: "none",
+              fontSize: 12,
+              fontFamily: "inherit",
+              boxSizing: "border-box",
+            }}
+          />
+          {needle ? (
+            <span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>
+              {filteredLines.length}/{viewLines.length} satır
+            </span>
+          ) : null}
+          <span style={{ flex: 1 }} />
+          {effectiveCleared > 0 ? (
+            <>
+              <span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>
+                {effectiveCleared} satır gizli (kayıt silinmedi)
+              </span>
+              <button
+                type="button"
+                title="Gizlenen satırları yeniden göster"
+                style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+                onClick={() => setClearedCount(0)}
+              >
+                Göster
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={consoleLines.length === 0}
+              title="Yalnız görünümü temizle (kayıt silinmez)"
+              style={{
+                ...headerBtnBase,
+                height: 20,
+                fontSize: 11,
+                opacity: consoleLines.length === 0 ? 0.55 : 1,
+                cursor: consoleLines.length === 0 ? "default" : "pointer",
+              }}
+              onMouseEnter={(e) => btnHover(e, consoleLines.length === 0, true)}
+              onMouseLeave={(e) => btnHover(e, consoleLines.length === 0, false)}
+              onClick={() => setClearedCount(consoleLines.length)}
+            >
+              Görünümü temizle
+            </button>
+          )}
         </div>
 
         {hiddenCount > 0 ? (
@@ -243,8 +351,8 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             }}
           >
             <span>
-              İlk {hiddenCount} satır gösterilmiyor (toplam {consoleLines.length} satır; kopyalama
-              tümünü alır).
+              İlk {hiddenCount} eşleşen satır gösterilmiyor (görünümde {filteredLines.length}{" "}
+              satır; kopyalama kayıtlı tüm satırları alır).
             </span>
             <button
               type="button"
@@ -258,7 +366,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               Tümünü göster
             </button>
           </div>
-        ) : showAll && consoleLines.length > RENDER_CAP ? (
+        ) : showAll && filteredLines.length > RENDER_CAP ? (
           <div
             style={{
               flexShrink: 0,
@@ -271,7 +379,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               fontSize: 11.5,
             }}
           >
-            <span>Tüm satırlar gösteriliyor ({consoleLines.length}).</span>
+            <span>Tüm eşleşen satırlar gösteriliyor ({filteredLines.length}).</span>
             <button
               type="button"
               title="Yalnız son satırları göster"
@@ -301,6 +409,48 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
           {consoleLines.length === 0 ? (
             <div style={{ color: "var(--muted)", fontSize: 12, paddingTop: 8 }}>
               Henüz çıktı yok — derleme/kontrol/decompile adımları burada görünür.
+            </div>
+          ) : viewLines.length === 0 ? (
+            <div
+              style={{
+                color: "var(--muted)",
+                fontSize: 12,
+                paddingTop: 8,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <span>Görünüm temizlendi — kayıt silinmedi.</span>
+              <button
+                type="button"
+                title="Gizlenen satırları yeniden göster"
+                style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+                onClick={() => setClearedCount(0)}
+              >
+                Göster
+              </button>
+            </div>
+          ) : filteredLines.length === 0 ? (
+            <div
+              style={{
+                color: "var(--muted)",
+                fontSize: 12,
+                paddingTop: 8,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
+              <span>Filtreyle eşleşen satır yok.</span>
+              <button
+                type="button"
+                title="Filtreyi temizle"
+                style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
+                onClick={() => setFilter("")}
+              >
+                Filtreyi temizle
+              </button>
             </div>
           ) : (
             visibleLines.map((line, i) => (

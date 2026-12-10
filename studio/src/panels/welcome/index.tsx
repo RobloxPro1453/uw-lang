@@ -177,7 +177,7 @@ export default function WelcomePanel() {
             maxWidth: 520,
           }}
         >
-          Warband modları için yaşam alanı — kod, akış, decompile, kayıtlar, banner ve 3B tek pencerede.
+          Warband modları için yaşam alanı — kod, akış, decompile, kayıtlar, banner görselleri ve 3B tek pencerede.
         </p>
 
         {!inTauri && (
@@ -257,7 +257,7 @@ export default function WelcomePanel() {
         )}
         {workspace && !mod && (
           <div style={{ marginTop: 24, textAlign: "center", fontSize: 12, color: "var(--muted)" }}>
-            Bu klasörde decompile çıktısı yok — “Decompile et” ile üretebilirsiniz.
+            Bu klasörde yüklü decompile çıktısı yok — “Decompile et” ile üretebilirsiniz.
           </div>
         )}
         {workspace && (
@@ -281,7 +281,7 @@ export default function WelcomePanel() {
             <kbd style={kbdStyle}>Ctrl+K</kbd> komut paleti • Monaco editör • Flow, decompile ve kayıtlar tek pencerede
           </div>
           <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--faint)" }}>
-            UW Studio açık kaynaklı bir geliştirme aracıdır; Warband dosyalarınız bilgisayarınızda kalır.
+            UW Studio kaynağı açık, ticari olmayan kullanıma ücretsiz bir geliştirme aracıdır (PolyForm Noncommercial); Warband dosyalarınız bilgisayarınızda kalır.
           </div>
         </div>
       </div>

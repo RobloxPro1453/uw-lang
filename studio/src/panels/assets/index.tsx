@@ -21,6 +21,8 @@ import { api, inTauri, opener, type FileEntry } from "../../api";
 import { useStudio } from "../../store";
 
 type GroupKey = "model" | "image" | "audio" | "other";
+/** Tür filtresi: bir grup ya da hepsi. */
+type TypeFilter = GroupKey | "all";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 // gif: Photo paneli (WEB_EXTS) açabiliyor — burada yoksa harici editöre düşerdi.
@@ -63,6 +65,11 @@ function extOf(entry: FileEntry): string {
 
 function cleanRel(rel: string): string {
   return rel.replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+/** Türkçe küçük harf: "I"→"ı", "İ"→"i" eşlemesi için arama iki tarafta da bunu kullanır. */
+function trLower(s: string): string {
+  return s.toLocaleLowerCase("tr-TR");
 }
 
 function groupIcon(key: GroupKey): ReactNode {
@@ -234,6 +241,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [collapsed, setCollapsed] = useState<Set<GroupKey>>(new Set());
   const seqRef = useRef(0);
   const loadedForRef = useRef<string | null>(null);
@@ -286,31 +294,41 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
 
   useEffect(() => {
     setQuery("");
+    setTypeFilter("all");
     setCollapsed(new Set());
   }, [workspace]);
 
   const searching = query.trim().length > 0;
+  const filtering = searching || typeFilter !== "all";
 
   const grouped = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = trLower(query.trim());
     const map: Record<GroupKey, FileEntry[]> = { model: [], image: [], audio: [], other: [] };
     for (const entry of entries) {
       if (entry.kind !== "file") continue;
       const group = groupOf(entry);
       if (!group) continue;
-      if (q && !`${entry.name} ${entry.rel}`.toLowerCase().includes(q)) continue;
+      if (typeFilter !== "all" && group !== typeFilter) continue;
+      if (q && !trLower(`${entry.name} ${entry.rel}`).includes(q)) continue;
       map[group].push(entry);
     }
     (Object.keys(map) as GroupKey[]).forEach((key) => {
       map[key].sort((a, b) => a.rel.toLowerCase().localeCompare(b.rel.toLowerCase()));
     });
     return map;
-  }, [entries, query]);
+  }, [entries, query, typeFilter]);
 
-  const totalAssets = useMemo(
-    () => entries.filter((e) => e.kind === "file" && groupOf(e) !== null).length,
-    [entries],
-  );
+  /** Filtresiz grup sayıları: çipler ve başlık toplamı bunlardan gelir. */
+  const groupCounts = useMemo(() => {
+    const counts: Record<GroupKey, number> = { model: 0, image: 0, audio: 0, other: 0 };
+    for (const entry of entries) {
+      if (entry.kind !== "file") continue;
+      const group = groupOf(entry);
+      if (group) counts[group] += 1;
+    }
+    return counts;
+  }, [entries]);
+  const totalAssets = groupCounts.model + groupCounts.image + groupCounts.audio + groupCounts.other;
   const visibleCount =
     grouped.model.length + grouped.image.length + grouped.audio.length + grouped.other.length;
 
@@ -508,6 +526,74 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
         </div>
       </div>
 
+      {/* type filter */}
+      {totalAssets > 0 && (
+        <div
+          role="group"
+          aria-label="Varlık türü filtresi"
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 6,
+            padding: "4px 12px 2px",
+          }}
+        >
+          {(
+            [
+              { key: "all" as TypeFilter, label: "Tümü", title: "Tüm varlık türleri", count: totalAssets },
+              { key: "model" as TypeFilter, label: "Modeller", title: SECTIONS[0].title, count: groupCounts.model },
+              { key: "image" as TypeFilter, label: "Doku & Görsel", title: SECTIONS[1].title, count: groupCounts.image },
+              { key: "audio" as TypeFilter, label: "Ses", title: SECTIONS[2].title, count: groupCounts.audio },
+              { key: "other" as TypeFilter, label: "Diğer", title: SECTIONS[3].title, count: groupCounts.other },
+            ]
+          ).map((chip) => {
+            const active = typeFilter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                aria-pressed={active}
+                title={`${chip.title}: ${chip.count}`}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  height: 22,
+                  padding: "0 8px",
+                  borderRadius: 2,
+                  border: active ? "1px solid transparent" : "1px solid var(--border)",
+                  background: active ? "var(--accent)" : "var(--btn-secondary)",
+                  color: active ? "#fff" : "var(--text)",
+                  fontSize: 12,
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                }}
+                onMouseEnter={(e) => {
+                  if (!active) e.currentTarget.style.background = "var(--btn-secondary-hover)";
+                }}
+                onMouseLeave={(e) => {
+                  if (!active) e.currentTarget.style.background = "var(--btn-secondary)";
+                }}
+                onClick={() => setTypeFilter(chip.key)}
+              >
+                {chip.label}
+                <span
+                  style={{
+                    fontFamily: "'Cascadia Code', Consolas, monospace",
+                    fontSize: 11,
+                    opacity: 0.85,
+                  }}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* body */}
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 0 8px" }}>
         {loading && entries.length === 0 && (
@@ -520,13 +606,13 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
         )}
         {!loading && !error && visibleCount === 0 && (
           <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--muted)" }}>
-            {searching ? "Eşleşen varlık yok" : "Bu klasörde varlık bulunamadı"}
+            {filtering ? "Eşleşen varlık yok" : "Bu klasörde varlık bulunamadı"}
           </div>
         )}
         {SECTIONS.map((section) => {
           const items = grouped[section.key];
           if (items.length === 0) return null;
-          const isCollapsed = !searching && collapsed.has(section.key);
+          const isCollapsed = !filtering && collapsed.has(section.key);
           return (
             <div key={section.key} style={{ marginTop: 4 }}>
               <button
