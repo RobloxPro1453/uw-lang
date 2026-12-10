@@ -570,7 +570,7 @@ impl<'a> Parser<'a> {
                     return self.talk_item();
                 }
                 "otherwise" => {
-                    self.error(t.span, "`otherwise` must follow the block of a `while`");
+                    self.error(t.span, "`otherwise` has nothing to follow here: an item-level `while … otherwise { … }` is gone; write `every frame { if <condition> { … } else { … } }`");
                     return Err(());
                 }
                 "ui" if self
@@ -925,23 +925,7 @@ impl<'a> Parser<'a> {
         let like = self.path()?;
         let like = like.parts.last().cloned().ok_or(())?;
         let open = self.expect(Tok::LBrace, "'{'")?;
-        let mut body = Vec::new();
-        let close = loop {
-            self.skip_newlines();
-            if self.at(&Tok::RBrace) {
-                break self.bump().span;
-            }
-            if self.at(&Tok::Eof) {
-                self.error(open.span, "this `{` is never closed");
-                return Err(());
-            }
-            let field = self.ident("a field name (`name = \"…\"`)")?;
-            if self.at(&Tok::Assign) {
-                self.bump();
-            }
-            let value = self.record_value()?;
-            body.push((field, value));
-        };
+        let (body, close) = self.record_fields(open.span)?;
         Ok(Item::NewRecord {
             kind,
             id,
@@ -1109,13 +1093,73 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// One field value of a `new` record: a UW expression, or a `[...]` list of them (the kit layout's
-    /// `scene_prop_flags [sokf_moveable, …]`), read as a [`Expr::Tuple`] of its items.
+    /// The fields of one `{ … }` record body (the `new` item's own, or a nested [`Expr::Record`]):
+    /// `field = <value>` (or the older `field <value>`), one after another, with an optional `,`
+    /// between fields (a sub-record inside a list needs none to end, and its fields read naturally
+    /// comma-separated). `open` is the `{`'s span, named if the brace is never closed.
+    fn record_fields(&mut self, open: Span) -> Result<(Vec<(Ident, Expr)>, Span), ()> {
+        let mut fields = Vec::new();
+        let close = loop {
+            self.skip_newlines();
+            if self.at(&Tok::Comma) {
+                self.bump();
+                continue;
+            }
+            if self.at(&Tok::RBrace) {
+                break self.bump().span;
+            }
+            if self.at(&Tok::Eof) {
+                self.error(open, "this `{` is never closed");
+                return Err(());
+            }
+            let field = self.ident("a field name (`name = \"…\"`)")?;
+            // A handler belongs to statements, not to a record field (ROADMAP C5.4): the lowering that
+            // would put an `on`/`every` written here into this record's own trigger list does not exist
+            // yet, so refuse it by name instead of misreading it as a field (no kit record field is
+            // called `on` or `every`).
+            if matches!(field.text.as_str(), "on" | "every") {
+                self.error(
+                    field.span,
+                    format!(
+                        "an `{}` handler inside a `new` record is not built yet (ROADMAP C5.4): \
+                         write the listener at the top level instead (`on mission.agent_hit(a: agent) {{ … }}`)",
+                        field.text
+                    ),
+                );
+                return Err(());
+            }
+            if self.at(&Tok::Assign) {
+                self.bump();
+            }
+            let value = self.record_value()?;
+            fields.push((field, value));
+        };
+        Ok((fields, close))
+    }
+
+    /// One field value of a `new` record: a UW expression, a `{ … }` sub-record ([`Expr::Record`], the
+    /// nest of ROADMAP C5.4), or a `[...]` list of them (the kit layout's `scene_prop_flags
+    /// [sokf_moveable, …]`), read as a [`Expr::Tuple`] of its items.
     fn record_value(&mut self) -> Result<Expr, ()> {
+        if self.at(&Tok::LBrace) {
+            return self.record_literal();
+        }
         if self.at(&Tok::LBracket) {
             return self.record_list();
         }
         self.expr()
+    }
+
+    /// `{ <field> = <value>, … }` as an [`Expr::Record`]: a sub-record of a `new` record (a mission
+    /// template's spawn record). Its fields are read by the same loop as the outer body, so a value
+    /// inside may itself be a record or a list.
+    fn record_literal(&mut self) -> Result<Expr, ()> {
+        let open = self.bump().span;
+        let (fields, close) = self.record_fields(open)?;
+        Ok(Expr::Record {
+            fields,
+            span: join(open, close),
+        })
     }
 
     /// `[<value>, …]` as a [`Expr::Tuple`]: the flag lists of the kit's record layout. An item may itself
@@ -1333,7 +1377,8 @@ impl<'a> Parser<'a> {
                         span,
                     } = self.fn_item(false)?
                     else {
-                        unreachable!("fn_item gives a fn")
+                        self.error(start, "fn_item gives a fn");
+                        return Err(());
                     };
                     if params.first().map(|p| p.text.as_str()) != Some("self") {
                         self.error(
@@ -2005,21 +2050,40 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`
+    /// Item-level `while …` is the old form (C2.4k, finished in W5-4): a parse error now that the
+    /// AST variants are gone. `Stmt::While` inside a body is a different thing and stays. The rest
+    /// of the old item is still read (and thrown away) so the rest of the file parses and its own
+    /// errors are still reported.
     fn while_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         if self.at_word("in") {
             self.bump();
             let context = self.path()?;
-            let body = self.block()?;
-            let end = body.last().map(stmt_span).unwrap_or(context.span);
-            return Ok(Item::WhileIn {
-                context,
-                body,
-                span: join(start, end),
-            });
+            let name: Vec<&str> = context.parts.iter().map(|part| part.text.as_str()).collect();
+            if name != ["mission"] {
+                self.error(
+                    start,
+                    format!(
+                        "`while in {}`: only `while in mission` exists; write `every frame {{ … }}`",
+                        name.join(".")
+                    ),
+                );
+            } else {
+                self.error(
+                    start,
+                    "`while in mission { … }` is the old form: write `every frame { … }`",
+                );
+            }
+            let _ = self.block();
+            // An `otherwise` after the old block belongs to this same error, not to a stray item.
+            self.skip_newlines();
+            if self.at_word("otherwise") {
+                self.bump();
+                let _ = self.block();
+            }
+            return Err(());
         }
-        let cond = self.expr()?;
+        let _ = self.expr()?;
         // `max` belongs to the loop inside a body only (DIL_V1 §6 `while_stmt`); at item level `while` is the
         // old per-frame loop, which has no cap. Say that instead of only asking for the `{`.
         if self.at_word("max") {
@@ -2032,28 +2096,25 @@ impl<'a> Parser<'a> {
             self.bump();
             let _ = self.expr();
             let _ = self.block();
+            self.skip_newlines();
+            if self.at_word("otherwise") {
+                self.bump();
+                let _ = self.block();
+            }
             return Err(());
         }
-        let body = self.block()?;
-        // `otherwise` may sit on the line after the closing `}` of the `while` block.
+        self.error(
+            start,
+            "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); for a key, write `on key.pressed(q) { … }` (or `on key.released(q) { … }`)",
+        );
+        let _ = self.block();
+        // `otherwise` may sit on the line after the closing `}` of the old `while` block.
         self.skip_newlines();
-        let mut otherwise = None;
         if self.at_word("otherwise") {
             self.bump();
-            otherwise = Some(self.block()?);
+            let _ = self.block();
         }
-        let end = otherwise
-            .as_ref()
-            .and_then(|b| b.last())
-            .map(stmt_span)
-            .or_else(|| body.last().map(stmt_span))
-            .unwrap_or(cond.span());
-        Ok(Item::While {
-            cond,
-            body,
-            otherwise,
-            span: join(start, end),
-        })
+        Err(())
     }
 
     /// `ui.<part> <name> { prop = expr … }`
@@ -3530,6 +3591,65 @@ mod tests {
     fn new_record_literal_may_be_empty() {
         assert!(new_record("new troop guard like player {}\n").is_empty());
         assert!(new_record("new troop guard like player {\n}\n").is_empty());
+    }
+
+    #[test]
+    fn new_record_literal_reads_nested_sub_records_and_lists_of_them() {
+        // C5.4: a mission template's spawn records are sub-records in a list; a sub-record's own
+        // fields take the same spellings (commas optional) and its values may be lists again.
+        let body = new_record(
+            "new mission_template grader like town_center {\n  mission_template_flags = mtf_arena_fight\n  spawn_records = [\n    { entry = 0, spawn_flags = mtef_scene_source, equipment = [itm_pilgrim_hood, itm_practice_staff] },\n    { entry = 1 spawn_flags = mtef_visitor_source count = 2 }\n  ]\n  meta = { note = \"first\" }\n}\n",
+        );
+        assert_eq!(
+            field_names(&body),
+            ["mission_template_flags", "spawn_records", "meta"]
+        );
+        let Expr::Tuple { items, .. } = &body[1].1 else {
+            panic!("spawn_records is a list, got {:?}", body[1].1)
+        };
+        assert_eq!(items.len(), 2, "{items:?}");
+        let Expr::Record { fields, .. } = &items[0] else {
+            panic!("a spawn record is a sub-record, got {:?}", items[0])
+        };
+        assert_eq!(
+            fields.iter().map(|(f, _)| f.text.as_str()).collect::<Vec<_>>(),
+            ["entry", "spawn_flags", "equipment"]
+        );
+        assert!(matches!(&fields[0].1, Expr::Number { milli: 0, .. }), "{:?}", fields[0].1);
+        let Expr::Tuple { items: gear, .. } = &fields[2].1 else {
+            panic!("equipment is a list inside the sub-record, got {:?}", fields[2].1)
+        };
+        assert_eq!(gear.len(), 2, "{gear:?}");
+        // a sub-record written without commas reads the same way
+        let Expr::Record { fields, .. } = &items[1] else {
+            panic!("the second spawn record is a sub-record, got {:?}", items[1])
+        };
+        assert_eq!(
+            fields.iter().map(|(f, _)| f.text.as_str()).collect::<Vec<_>>(),
+            ["entry", "spawn_flags", "count"]
+        );
+        // and a sub-record may stand directly as a field value, not only inside a list
+        let Expr::Record { fields, .. } = &body[2].1 else {
+            panic!("meta is a sub-record, got {:?}", body[2].1)
+        };
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].0.text, "note");
+    }
+
+    #[test]
+    fn new_record_literal_refuses_a_handler_inside_the_body() {
+        // C5.4: putting a template's triggers into its own list is the lowering half that does not
+        // exist yet; the parser refuses the handler by name instead of misreading it as a field.
+        let errors = parse(
+            "t",
+            "t.uw",
+            "new mission_template grader like town_center {\n  on agent_hit(a: agent) {\n    v = 2\n  }\n}\n",
+        )
+        .expect_err("a handler inside the body is refused for now");
+        assert!(
+            errors.iter().any(|e| e.message.contains("not built yet")),
+            "{errors:?}"
+        );
     }
 
     #[test]

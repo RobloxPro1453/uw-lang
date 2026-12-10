@@ -1,0 +1,12 @@
+OK
+
+== new mission_template mission_templates uw_match like town_center (mission_template_new:1)
+  
+  mission_template_flags mtf_arena_fight
+  mission_type -1
+  description "UW match"
+  spawn_records [{entry 0, spawn_flags mtef_scene_source, alter_flags af_override_horse, ai_flags 0, count 1, equipment [itm_pilgrim_hood, itm_practice_staff]}, {entry 1, spawn_flags mtef_scene_source, alter_flags 0, ai_flags 0, count 2, equipment []}]
+
+
+== appended
+  mission_templates uw_match

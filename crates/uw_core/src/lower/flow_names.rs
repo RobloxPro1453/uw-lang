@@ -120,6 +120,9 @@ impl Names<'_, '_> {
                 }
             }
             Expr::Tuple { items, .. } => items.iter_mut().for_each(|item| self.expr(item)),
+            Expr::Record { fields, .. } => {
+                fields.iter_mut().for_each(|(_, value)| self.expr(value))
+            }
             Expr::Unary { expr, .. } => self.expr(expr),
             Expr::Binary { left, right, .. } => {
                 self.expr(left);

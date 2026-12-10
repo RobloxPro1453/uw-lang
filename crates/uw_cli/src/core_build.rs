@@ -232,9 +232,7 @@ pub fn imported_files(
                 .iter()
                 .filter_map(|item| match item {
                     uw_core::ast::Item::On { span, .. }
-                    | uw_core::ast::Item::Every { span, .. }
-                    | uw_core::ast::Item::While { span, .. }
-                    | uw_core::ast::Item::WhileIn { span, .. } => Some(span.line),
+                    | uw_core::ast::Item::Every { span, .. } => Some(span.line),
                     _ => None,
                 })
                 .collect();

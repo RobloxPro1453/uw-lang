@@ -58,46 +58,6 @@ impl Ctx<'_> {
                 }
                 self.on_item(event, bound, bound_kind, when, body, *span)
             }
-            Item::WhileIn {
-                context,
-                body,
-                span,
-            } => {
-                let name: Vec<&str> = context
-                    .parts
-                    .iter()
-                    .map(|part| part.text.as_str())
-                    .collect();
-                if name != ["mission"] {
-                    return Err(self.error(
-                        context.span,
-                        &format!(
-                            "`while in {}`: only `while in mission` exists",
-                            name.join(".")
-                        ),
-                    ));
-                }
-                // C2.4k: the old form of `every frame { … }` is an error now that the examples are written anew
-                let _ = body;
-                return Err(self.error(
-                    *span,
-                    "`while in mission { … }` is the old form: write `every frame { … }`; it will become an error",
-                ));
-            }
-            Item::While {
-                cond,
-                body,
-                otherwise,
-                span,
-            } => {
-                // B3.2/C2.4k: the old item-level form is an error now; the new form says the same thing
-                // with the general words
-                let _ = (cond, body, otherwise);
-                return Err(self.error(
-                    *span,
-                    "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error",
-                ));
-            }
             Item::Every {
                 period,
                 when,
@@ -638,16 +598,11 @@ impl Ctx<'_> {
     }
 
     /// `var agent.stamina = 100`: the start value written into the spawned agent's slot, clamped.
+    /// A static-table kind (`var troop.loyalty = 50`, DIL_V1 B4): the clamped value is written
+    /// into every record of the table at `game_start`, enumerated the way a `for t in troop`
+    /// loop is (`stmt.rs::for_head`: the kit's `try_for_<kind>s` when it has one — `party` —
+    /// else `try_for_range` over the atlas table's entry count).
     pub(super) fn init_field(&mut self, kind: &Ident, decl: &VarDecl) -> Result<(), Error> {
-        if kind.text != "agent" {
-            return Err(self.error(
-                decl.span,
-                &format!(
-                    "a start value for `{}` fields is not built yet (agent fields get theirs when the agent spawns); leave it out, a new field starts at 0",
-                    kind.text
-                ),
-            ));
-        }
         let Some(init) = &decl.init else {
             return Ok(());
         };
@@ -662,15 +617,51 @@ impl Ctx<'_> {
             let target = self.temp();
             self.emit("assign", vec![target.clone(), value], decl.span)?;
             self.clamp(&target, range, decl.span)?;
-            self.emit(
-                "agent_set_slot",
-                vec![Arg::Local(AGENT_LOCAL.to_owned()), Arg::Int(slot), target],
+            if kind.text == "agent" {
+                return self.emit(
+                    "agent_set_slot",
+                    vec![Arg::Local(AGENT_LOCAL.to_owned()), Arg::Int(slot), target],
+                    decl.span,
+                );
+            }
+            // a town, castle or village shares the party slot array (and its table/loop)
+            let space = slot_space(&kind.text);
+            let holder = self.temp_for();
+            if let Some(op) = self.loop_op_of_kind(space) {
+                self.emit(&op, vec![holder.clone()], decl.span)?;
+            } else if let Some(table) = self.table_of_kind(space) {
+                let count = table.entries.len() as i64;
+                self.emit(
+                    "try_for_range",
+                    vec![holder.clone(), Arg::Int(0), Arg::Int(count)],
+                    decl.span,
+                )?;
+            } else {
+                return Err(self.error(
+                    decl.span,
+                    &format!(
+                        "a start value for `{}` fields is not built yet (no table of {} to write it into at game start); leave it out, a new field starts at 0",
+                        kind.text, kind.text
+                    ),
+                ));
+            }
+            self.uir_rec.begin_loop(decl.span.line);
+            let set = self.emit(
+                &format!("{space}_set_slot"),
+                vec![holder, Arg::Int(slot), target],
                 decl.span,
-            )
+            );
+            self.uir_rec.end_loop();
+            set?;
+            self.emit("try_end", Vec::new(), decl.span)
         })();
         let ops = self.end_block();
         result?;
-        self.agent_init.extend(ops);
+        if kind.text == "agent" {
+            self.agent_init.extend(ops);
+        } else {
+            self.start.extend(ops);
+        }
         Ok(())
     }
 
@@ -1003,7 +994,6 @@ impl Ctx<'_> {
                 bound_kind.as_ref(),
                 when.as_ref(),
                 body,
-                span,
             );
         }
         if let ["scene_prop", prop, trigger] = name.as_slice() {
@@ -1039,27 +1029,20 @@ impl Ctx<'_> {
         ))
     }
 
-    /// `on game.<hook> (a)? (when …)? { … }` (DIL_V1 §14): a listener of the engine hook script `game_<hook>`,
-    /// one rule for every hook, none named by hand. A kit hook (`kit-meta/hooks.toml`, defined by the kit) gets the
-    /// block at the end of its Native body, after the Native answer; an engine-only hook (`kit-meta/engine_hooks.toml`,
-    /// names from the engine's own log) gets a script of that name made of its listeners. Each listener is its own
-    /// `try_begin … try_end`, so a failing `when` never stops Native's code or another listener; on a hook whose
-    /// answer is `reg0` the register is kept around the block. The bound name gets the hook's first parameter.
-    /// Listeners do not answer: owning the answer is `override script.game_<hook>` (E10).
-    pub(super) fn game_hook_item(
-        &mut self,
+    /// A written `game.<hook>` resolved as `on game.<hook>` resolves it (and as a `wait game.<hook>`
+    /// must, D5k-a): the canonical script name (`game_<hook>` without case), where the script comes
+    /// from (a kit hook the build appends to, or an engine-only one the build makes) and the channels
+    /// it answers through (`kit-meta/hooks.toml`/`engine_hooks.toml`). An unknown hook is the same
+    /// error both ways.
+    pub(super) fn game_hook_resolved(
+        &self,
         hook: &str,
         event: &Path,
-        bound: Option<&Ident>,
-        when: Option<&Expr>,
-        body: &Block,
-        span: Span,
-    ) -> Result<(), Error> {
+    ) -> Result<(String, super::kit::HookSource, Vec<String>), Error> {
         let written = format!("game_{hook}");
         // the hook's canonical name: `on game.Get_Troop_Wage` is `game_get_troop_wage`, so the build names (and
         // finds) the script the engine looks for
         let script = super::kit::engine_hook(&written).map_or(written, |h| h.script.clone());
-        let what = format!("on game.{hook}");
         let source = match super::kit::engine_hook(&script) {
             Some(found)
                 if found.source == super::kit::HookSource::EngineOnly
@@ -1094,12 +1077,33 @@ impl Ctx<'_> {
                 ));
             }
         };
-        if script == "game_start" && bound.is_some() {
-            return Err(self.error(span, "`on game.start` takes no bound object"));
-        }
         let channels = super::kit::engine_hook(&script)
             .map(|h| h.channels.clone())
             .unwrap_or_default();
+        Ok((script, source, channels))
+    }
+
+    /// `on game.<hook> (a)? (when …)? { … }` (DIL_V1 §14): a listener of the engine hook script `game_<hook>`,
+    /// one rule for every hook, none named by hand. A kit hook (`kit-meta/hooks.toml`, defined by the kit) gets the
+    /// block at the end of its Native body, after the Native answer; an engine-only hook (`kit-meta/engine_hooks.toml`,
+    /// names from the engine's own log) gets a script of that name made of its listeners. Each listener is its own
+    /// `try_begin … try_end`, so a failing `when` never stops Native's code or another listener; on a hook whose
+    /// answer is `reg0` the register is kept around the block. The bound name gets the hook's first parameter.
+    /// Listeners do not answer: owning the answer is `override script.game_<hook>` (E10).
+    pub(super) fn game_hook_item(
+        &mut self,
+        hook: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let (script, source, channels) = self.game_hook_resolved(hook, event)?;
+        let what = format!("on game.{hook}");
+        if script == "game_start" && bound.is_some() {
+            return Err(self.error(span, "`on game.start` takes no bound object"));
+        }
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let mut result = Ok(());
@@ -1139,6 +1143,77 @@ impl Ctx<'_> {
             None => list.push((script, ops)),
         }
         Ok(())
+    }
+
+    /// ROADMAP D5k-a (game family): the one forwarding block of a `wait game.<hook>` (per hook): in the
+    /// hook script itself — appended to a kit hook's Native body (`hook_appends`, or `self.start` for
+    /// `game_start`, where `on game.start` goes), or in the script the build makes for an engine-only
+    /// hook (`hook_scripts`) — it reads the hook's first script parameter (`store_script_param …, 1`,
+    /// the value an `on game.<hook>(a)` bound name gets; a `game_*` script has no trigger parameters)
+    /// and calls the synthetic event's dispatch script with it, so every hidden listener of a wait on
+    /// this hook runs in written order (each behind its own flow-state guard -- see `flow.rs`). It is
+    /// one listener block like `on game.<hook>`'s own (`listener_ops`: its own `try_begin … try_end`,
+    /// and `reg0` kept around it when the hook answers in `reg0`), so it never stops Native's answer or
+    /// another listener. Made once; a second wait reuses it.
+    pub(super) fn game_wait_forward(
+        &mut self,
+        script: &str,
+        source: &super::kit::HookSource,
+        channels: &[String],
+        hook: &str,
+    ) {
+        let dispatch = Arg::Name(format!(
+            "script_{}",
+            self.event_script(&("game".to_owned(), hook.to_owned()))
+        ));
+        let calls_dispatch = |ops: &[Op]| {
+            ops.iter()
+                .any(|op| op.name == "call_script" && op.args.first() == Some(&dispatch))
+        };
+        if script == "game_start" {
+            if calls_dispatch(&self.start) {
+                return;
+            }
+        } else {
+            let list = match source {
+                super::kit::HookSource::Kit => &self.hook_appends,
+                super::kit::HookSource::EngineOnly => &self.hook_scripts,
+            };
+            if list.iter().any(|(name, ops)| name == script && calls_dispatch(ops)) {
+                return;
+            }
+        }
+        let plain = |name: &str, args: Vec<Arg>| Op {
+            name: name.to_owned(),
+            args,
+            neg: false,
+            this_or_next: false,
+        };
+        let value = Arg::Local(":uw_game_value".to_owned());
+        let inner = vec![
+            plain(
+                "store_script_param",
+                vec![value.clone(), Arg::Int(1)],
+            ),
+            plain("call_script", vec![dispatch, value]),
+        ];
+        let ops = listener_ops(
+            inner,
+            channels.iter().any(|channel| channel == "reg0"),
+            script,
+        );
+        if script == "game_start" {
+            self.start.extend(ops);
+            return;
+        }
+        let list = match source {
+            super::kit::HookSource::Kit => &mut self.hook_appends,
+            super::kit::HookSource::EngineOnly => &mut self.hook_scripts,
+        };
+        match list.iter_mut().find(|(name, _)| name == script) {
+            Some((_, existing)) => existing.extend(ops),
+            None => list.push((script.to_owned(), ops)),
+        }
     }
 
     /// `on mission.<event> (a: kind)? (when …)? { … }`: a trigger of every mission with the player, on the kit's
@@ -1235,7 +1310,6 @@ impl Ctx<'_> {
         bound_kind: Option<&Ident>,
         when: Option<&Expr>,
         body: &Block,
-        _span: Span,
     ) -> Result<(), Error> {
         let constant = self.mission_trigger_constant(trigger, event)?;
         if let Some(kind) = bound_kind {
@@ -1475,6 +1549,78 @@ impl Ctx<'_> {
             }
         }
         Ok(names)
+    }
+
+    /// A written `scene_prop.<prop>.<trigger>` resolved as `on scene_prop.<prop>.<trigger>` resolves
+    /// it (and as a `wait scene_prop.<prop>.<trigger>` must, D5k-a): the kit constant
+    /// `ti_on_scene_prop_<trigger>` and the prop record's build name without its `spr_` tag.
+    pub(super) fn scene_prop_wait_parts(
+        &self,
+        prop: &str,
+        trigger: &str,
+        event: &Path,
+    ) -> Result<(String, String), Error> {
+        let constant = format!("ti_on_scene_prop_{trigger}");
+        if self.atlas.constant(&constant).is_none() {
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no scene prop event `{constant}`"),
+            ));
+        }
+        let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no scene prop '{prop}' (nor does this project make one)"),
+            ));
+        };
+        let name = reference.strip_prefix("spr_").unwrap_or(&reference).to_owned();
+        Ok((name, constant))
+    }
+
+    /// ROADMAP D5k-a (scene-prop family): the one forwarding block of a
+    /// `wait scene_prop.<prop>.<trigger>` (per prop and trigger): in that prop's own trigger list, on
+    /// the kit's `ti_on_scene_prop_<trigger>`, it reads the trigger's first parameter
+    /// (`store_trigger_param_1` -- for `hit`/`init`/`destroy` the prop instance, for `use` the agent,
+    /// as in `on scene_prop.<prop>.<trigger>(p)`) and calls the synthetic event's dispatch script with
+    /// it, so every hidden listener of a wait on this event runs in written order (each behind its own
+    /// flow-state guard -- see `flow.rs`). Made once; a second wait reuses it.
+    pub(super) fn scene_prop_wait_forward(
+        &mut self,
+        name: &str,
+        constant: &str,
+        prop: &str,
+        trigger: &str,
+    ) {
+        let dispatch = Arg::Name(format!(
+            "script_{}",
+            self.event_script(&(
+                "scene_prop".to_owned(),
+                format!("{prop}_{trigger}"),
+            ))
+        ));
+        if self.scene_prop_triggers.iter().any(|(entry, when, ops)| {
+            entry == name
+                && when == constant
+                && ops.iter()
+                    .any(|op| op.name == "call_script" && op.args.first() == Some(&dispatch))
+        }) {
+            return;
+        }
+        let plain = |op_name: &str, args: Vec<Arg>| Op {
+            name: op_name.to_owned(),
+            args,
+            neg: false,
+            this_or_next: false,
+        };
+        let value = Arg::Local(":uw_scene_prop_value".to_owned());
+        self.scene_prop_triggers.push((
+            name.to_owned(),
+            constant.to_owned(),
+            vec![
+                plain("store_trigger_param_1", vec![value.clone()]),
+                plain("call_script", vec![dispatch, value]),
+            ],
+        ));
     }
 
     /// `on scene_prop.<name>.<event>(p: prop_instance) (when …)? { … }`: a trigger in the scene prop record's own list

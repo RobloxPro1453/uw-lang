@@ -841,6 +841,16 @@ fn record_value_text(source: &str, expr: &Expr) -> String {
             out
         }
         Expr::Path(path) => record_path(path),
+        // A sub-record as the record layer's struct text `{field value, …}` (the shape
+        // `uw_decomp::records` prints and reads back: `write_struct`/`pairs`), so a nested
+        // `{ entry = 0, count = 1 }` comes out as `{entry 0, count 1}`.
+        Expr::Record { fields, .. } => {
+            let pairs: Vec<String> = fields
+                .iter()
+                .map(|(name, value)| format!("{} {}", name.text, record_value_text(source, value)))
+                .collect();
+            format!("{{{}}}", pairs.join(", "))
+        }
         Expr::Tuple { items, span } => {
             let (open, close) = if source.as_bytes().get(span.start) == Some(&b'[') {
                 ("[", "]")
@@ -965,6 +975,7 @@ fn record_milli(milli: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{fid_for_flow, kit_word_on};
+    use crate::ast::{Expr, Ident, Path, Span};
     use crate::flows_lock::FlowsLock;
     use crate::lower::Property;
     use std::collections::BTreeMap;
@@ -982,6 +993,43 @@ mod tests {
             vector: false,
             kit,
         }
+    }
+
+    #[test]
+    fn record_value_text_writes_a_sub_record_as_struct_text() {
+        // C5.4: the nested `{ … }` renders in the record layer's struct shape (`{name value, …}`,
+        // `uw_decomp::records::write_struct`), a list inside it keeping its brackets.
+        let word = |text: &str| Ident {
+            text: text.to_owned(),
+            span: Span::default(),
+        };
+        let path = |text: &str| {
+            Expr::Path(Path {
+                parts: vec![word(text)],
+                span: Span::default(),
+            })
+        };
+        let list = Expr::Tuple {
+            items: vec![path("itm_pilgrim_hood")],
+            span: Span { start: 0, end: 18, line: 1 },
+        };
+        let sub = Expr::Record {
+            fields: vec![
+                (word("entry"), Expr::Number { milli: 0, span: Span::default() }),
+                (word("spawn_flags"), path("mtef_scene_source")),
+                (word("equipment"), list),
+            ],
+            span: Span::default(),
+        };
+        let body = vec![(word("spawn_records"), Expr::Tuple {
+            items: vec![sub],
+            span: Span { start: 0, end: 19, line: 1 },
+        })];
+        let text = super::record_body_text("[itm_pilgrim_hood]", &body);
+        assert_eq!(
+            text,
+            "\n  spawn_records [{entry 0, spawn_flags mtef_scene_source, equipment [itm_pilgrim_hood]}]\n"
+        );
     }
 
     #[test]

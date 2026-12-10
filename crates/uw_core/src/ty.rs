@@ -427,7 +427,9 @@ pub fn type_of_with(expr: &Expr, kit: &KitData) -> Ty {
         }
         // No symbol table in this stage: a list element and a flow handle keep their type in tables
         // `check` does not have yet (later half of B0.4).
-        Expr::Index { .. } | Expr::Start { .. } | Expr::Wait { .. } => Ty::Unknown,
+        Expr::Index { .. } | Expr::Start { .. } | Expr::Wait { .. } | Expr::Record { .. } => {
+            Ty::Unknown
+        }
     }
 }
 

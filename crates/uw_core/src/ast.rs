@@ -85,19 +85,6 @@ pub enum Item {
         body: Block,
         span: Span,
     },
-    /// `while in <context> { … }`
-    WhileIn {
-        context: Path,
-        body: Block,
-        span: Span,
-    },
-    /// `while <cond> { … } otherwise { … }`
-    While {
-        cond: Expr,
-        body: Block,
-        otherwise: Option<Block>,
-        span: Span,
-    },
     /// `ui.<part> <name> { prop = expr … }`
     Ui {
         part: Ident,
@@ -586,6 +573,16 @@ pub enum Expr {
         items: Vec<Expr>,
         span: Span,
     },
+    /// `{ field = <expr>, … }` (ROADMAP C5.4, U7): a sub-record written inside a `new` record's field
+    /// (a mission template's `spawn_records = [ { entry = 0, … }, … ]`). It is a value only there: the
+    /// record layer writes it as the kit layout's `{field value, …}` struct text, and no other part of
+    /// the language computes with it (the checker never types a `new` body, the lowering never evaluates
+    /// one). Fields keep the record body's spellings: `field = expr`, the older `field expr`, an optional
+    /// `,` or `;` between fields, and values that are themselves records or lists.
+    Record {
+        fields: Vec<(Ident, Expr)>,
+        span: Span,
+    },
     Path(Path),
     Call(Call),
     /// `cells[i]`: one element of a list.
@@ -687,6 +684,7 @@ impl Expr {
             | Expr::Text { span, .. }
             | Expr::Bool { span, .. }
             | Expr::Tuple { span, .. }
+            | Expr::Record { span, .. }
             | Expr::Index { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Binary { span, .. }

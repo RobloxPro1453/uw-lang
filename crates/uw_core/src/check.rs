@@ -351,7 +351,6 @@ fn check_item(item: &Item, kit: &KitData, report: &mut CheckReport) {
                 check_type_word(kind, report);
             }
         }
-        Item::WhileIn { body, .. } => check_block(body, kit, report),
         Item::On {
             bound_kind,
             more,
@@ -369,18 +368,6 @@ fn check_item(item: &Item, kit: &KitData, report: &mut CheckReport) {
             }
             check_condition(when.as_ref(), kit, report);
             check_block(body, kit, report);
-        }
-        Item::While {
-            cond,
-            body,
-            otherwise,
-            ..
-        } => {
-            check_condition(Some(cond), kit, report);
-            check_block(body, kit, report);
-            if let Some(otherwise) = otherwise {
-                check_block(otherwise, kit, report);
-            }
         }
         Item::Ui { props, .. } => {
             for (_, value) in props {
@@ -745,6 +732,14 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
             check_expr(iter, kit, report);
             check_condition(filter.as_deref(), kit, report);
         }
+        // A sub-record's fields are field values of a `new` record, never checked as expressions
+        // (the `new` item itself is not walked); descend so nothing inside is silently skipped if
+        // a record ever stands in a checked place.
+        Expr::Record { fields, .. } => {
+            for (_, value) in fields {
+                check_expr(value, kit, report);
+            }
+        }
         Expr::Start { call, .. } | Expr::Wait { call, .. } => check_call(call, kit, report),
         Expr::Number { .. }
         | Expr::Percent { .. }
@@ -976,10 +971,10 @@ mod tests {
         let file = File {
             feature: "t".to_owned(),
             module: "t".to_owned(),
-            items: vec![Item::While {
-                cond: text("hi"),
+            items: vec![Item::Every {
+                period: num(1_000),
+                when: Some(text("hi")),
                 body: vec![],
-                otherwise: None,
                 span: span(),
             }],
             imports: vec![],
