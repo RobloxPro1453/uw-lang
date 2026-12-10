@@ -21,6 +21,7 @@ mod items;
 mod kinds;
 pub mod kit;
 mod lists;
+mod ms;
 mod pos;
 mod props;
 mod purity;
@@ -43,8 +44,8 @@ use serde::Deserialize;
 use uw_atlas::Atlas;
 
 use crate::ast::{
-    AssignOp, BinOp, Block, Call, Clock, Expr, File, Ident, Item, Path, RateUnit, Span, Stmt, TextPart,
-    VarDecl,
+    AssignOp, BinOp, Block, Call, Clock, Expr, File, Ident, Item, Path, RateUnit, Span, Stmt,
+    TextPart, VarDecl,
 };
 use crate::slots::SlotLock;
 use crate::{Arg, Error, Lowered, Op};
@@ -134,12 +135,19 @@ pub struct CoreData {
     /// Native highest occupied slot per slot space (`[[space]]` in `slot_bases.toml`).
     #[serde(skip)]
     pub slot_bases: BTreeMap<String, i64>,
+    /// Slot constant families per slot space (`[families]` in `slot_bases.toml`, F12).
+    #[serde(skip)]
+    pub slot_families: BTreeMap<String, Vec<String>>,
     /// Allowed table for each `ti_*` trigger constant (`[[event]]` in `event_tables.toml`).
     #[serde(skip)]
     pub event_tables: BTreeMap<String, String>,
     /// Measured Native-free register pools (`registers.toml`).
     #[serde(skip)]
     pub registers: RegisterPools,
+    /// The flows lock given in (ROADMAP D6): declaration-time fid allocation reads it, so a
+    /// flow keeps its number across builds. Empty for a first build.
+    #[serde(skip)]
+    pub flows_lock: crate::flows_lock::FlowsLock,
 }
 
 /// One player aspect prefix (`path = ["player", "agent"]`, …).
@@ -200,6 +208,7 @@ impl CoreData {
         let mut data = CoreData::from_toml(PROPERTIES_TOML, PROPERTIES_PATH)?;
         data.aspects = CoreData::aspects_from_toml(ASPECTS_TOML, ASPECTS_PATH)?;
         data.slot_bases = CoreData::slot_bases_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)?;
+        data.slot_families = CoreData::slot_families_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)?;
         data.event_tables = CoreData::event_tables_from_toml(EVENT_TABLES_TOML, EVENT_TABLES_PATH)?;
         data.registers = CoreData::registers_from_toml(REGISTERS_TOML, REGISTERS_PATH)?;
         data.properties.extend(kit::kit_properties(&kit::kit_ops()));
@@ -211,13 +220,17 @@ impl CoreData {
         let mut data = CoreData::from_toml(PROPERTIES_TOML, PROPERTIES_PATH)?;
         data.aspects = CoreData::aspects_from_toml(ASPECTS_TOML, ASPECTS_PATH)?;
         data.slot_bases = CoreData::slot_bases_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)?;
+        data.slot_families = CoreData::slot_families_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)?;
         data.event_tables = CoreData::event_tables_from_toml(EVENT_TABLES_TOML, EVENT_TABLES_PATH)?;
         data.registers = CoreData::registers_from_toml(REGISTERS_TOML, REGISTERS_PATH)?;
         Ok(data)
     }
 
     /// Parses `kit-meta/event_tables.toml` (`[[event]] name = "ti_...", table = "..."`).
-    pub fn event_tables_from_toml(text: &str, origin: &str) -> Result<BTreeMap<String, String>, Error> {
+    pub fn event_tables_from_toml(
+        text: &str,
+        origin: &str,
+    ) -> Result<BTreeMap<String, String>, Error> {
         #[derive(Deserialize)]
         struct EventTablesFile {
             #[serde(default, rename = "event")]
@@ -282,6 +295,30 @@ impl CoreData {
             })
     }
 
+    /// Parses `kit-meta/slot_bases.toml` (`[families] space = ["family", ...]`, F12).
+    pub fn slot_families_from_toml(
+        text: &str,
+        origin: &str,
+    ) -> Result<BTreeMap<String, Vec<String>>, Error> {
+        #[derive(Deserialize)]
+        struct SlotFamiliesFile {
+            #[serde(default)]
+            families: BTreeMap<String, Vec<String>>,
+        }
+        toml::from_str::<SlotFamiliesFile>(text)
+            .map(|f| f.families)
+            .map_err(|error| {
+                let at = error.span().map_or(0, |span| span.start);
+                let before = text.get(..at).unwrap_or("");
+                Error {
+                    file: origin.to_owned(),
+                    line: before.matches('\n').count() as u32 + 1,
+                    message: error.message().to_owned(),
+                    ..Default::default()
+                }
+            })
+    }
+
     /// Parses player aspects TOML (`[[aspect]] path = [...]`).
     pub fn aspects_from_toml(text: &str, origin: &str) -> Result<Vec<Aspect>, Error> {
         #[derive(Deserialize)]
@@ -289,16 +326,18 @@ impl CoreData {
             #[serde(default, rename = "aspect")]
             aspects: Vec<Aspect>,
         }
-        toml::from_str::<AspectsFile>(text).map(|f| f.aspects).map_err(|error| {
-            let at = error.span().map_or(0, |span| span.start);
-            let before = text.get(..at).unwrap_or("");
-            Error {
-                file: origin.to_owned(),
-                line: before.matches('\n').count() as u32 + 1,
-                message: error.message().to_owned(),
-                ..Default::default()
-            }
-        })
+        toml::from_str::<AspectsFile>(text)
+            .map(|f| f.aspects)
+            .map_err(|error| {
+                let at = error.span().map_or(0, |span| span.start);
+                let before = text.get(..at).unwrap_or("");
+                Error {
+                    file: origin.to_owned(),
+                    line: before.matches('\n').count() as u32 + 1,
+                    message: error.message().to_owned(),
+                    ..Default::default()
+                }
+            })
     }
 
     /// Reads a vocabulary file from disk.
@@ -332,8 +371,13 @@ impl CoreData {
         if data.slot_bases.is_empty() {
             data.slot_bases = CoreData::slot_bases_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)?;
         }
+        if data.slot_families.is_empty() {
+            data.slot_families =
+                CoreData::slot_families_from_toml(SLOT_BASES_TOML, SLOT_BASES_PATH)?;
+        }
         if data.event_tables.is_empty() {
-            data.event_tables = CoreData::event_tables_from_toml(EVENT_TABLES_TOML, EVENT_TABLES_PATH)?;
+            data.event_tables =
+                CoreData::event_tables_from_toml(EVENT_TABLES_TOML, EVENT_TABLES_PATH)?;
         }
         if data.registers.string.uw_pool.is_empty() {
             data.registers = CoreData::registers_from_toml(REGISTERS_TOML, REGISTERS_PATH)?;
@@ -352,7 +396,12 @@ pub fn lower(files: &[File], atlas: &Atlas, data: &CoreData) -> Result<Lowered, 
 /// [`lower`] for a project that has been built before: every field already in `lock` keeps its slot,
 /// new fields get numbers above the kit's and the lock's, and [`Lowered::slot_lock`] is the lock to
 /// write back §2).
-pub fn lower_locked(files: &[File], atlas: &Atlas, data: &CoreData, lock: &SlotLock) -> Result<Lowered, Vec<Error>> {
+pub fn lower_locked(
+    files: &[File],
+    atlas: &Atlas,
+    data: &CoreData,
+    lock: &SlotLock,
+) -> Result<Lowered, Vec<Error>> {
     lower_with(files, atlas, data, lock, LowerOptions::default())
 }
 
@@ -392,7 +441,11 @@ pub fn lower_with(
         .iter()
         .flat_map(|file| {
             file.items.iter().filter_map(move |item| match item {
-                Item::Fn { name, inline: false, .. } => Some(format!("uw_{}_{}", file.module, name.text)),
+                Item::Fn {
+                    name,
+                    inline: false,
+                    ..
+                } => Some(format!("uw_{}_{}", file.module, name.text)),
                 _ => None,
             })
         })
@@ -404,8 +457,19 @@ pub fn lower_with(
         for file in &mut all {
             let mut answers: Vec<(String, Vec<Option<Ident>>)> = Vec::new();
             for item in &mut file.items {
-                if let Item::Override { target, params, param_kinds, answer, .. } = item {
-                    let script = target.parts.last().map(|p| p.text.clone()).unwrap_or_default();
+                if let Item::Override {
+                    target,
+                    params,
+                    param_kinds,
+                    answer,
+                    ..
+                } = item
+                {
+                    let script = target
+                        .parts
+                        .last()
+                        .map(|p| p.text.clone())
+                        .unwrap_or_default();
                     *param_kinds = kinds.hook_param_kinds(&script, params, param_kinds);
                     if let Some(answer) = answer {
                         answers.push((answer.text.clone(), param_kinds.clone()));
@@ -413,7 +477,10 @@ pub fn lower_with(
                 }
             }
             for item in &mut file.items {
-                if let Item::Fn { name, param_kinds, .. } = item {
+                if let Item::Fn {
+                    name, param_kinds, ..
+                } = item
+                {
                     if let Some((_, found)) = answers.iter().find(|(n, _)| *n == name.text) {
                         *param_kinds = found.clone();
                     }
@@ -423,11 +490,15 @@ pub fn lower_with(
     }
     let files = all.as_slice();
     let mut ctx = Ctx::new(atlas, data);
-    ctx.prefixes = files.iter().map(|file| (file.feature.clone(), file.module.clone())).collect();
+    ctx.prefixes = files
+        .iter()
+        .map(|file| (file.feature.clone(), file.module.clone()))
+        .collect();
     ctx.lock = lock.clone();
     ctx.debug = options.debug;
     // what the parser found that can never do anything (C2.5)
-    ctx.item_warnings.extend(files.iter().flat_map(|file| file.warnings.iter().cloned()));
+    ctx.item_warnings
+        .extend(files.iter().flat_map(|file| file.warnings.iter().cloned()));
     let mut errors = Vec::new();
     ctx.declare(files, &mut errors);
     // A feature variable starts with its declared value when the game starts (CORE-v0 §4), so every
@@ -444,7 +515,10 @@ pub fn lower_with(
                 continue;
             }
             if decl.kind.is_none() {
-                if let (Some(troop), Some(init)) = (ctx.text_target(std::slice::from_ref(&decl.name.text)), &decl.init) {
+                if let (Some(troop), Some(init)) = (
+                    ctx.text_target(std::slice::from_ref(&decl.name.text)),
+                    &decl.init,
+                ) {
                     ctx.begin_block();
                     let result = ctx.assign_text(Arg::Name(troop), AssignOp::Set, init, decl.span);
                     let ops = ctx.end_block();
@@ -471,14 +545,19 @@ pub fn lower_with(
         for item in &file.items {
             if let Err(error) = ctx.item(item) {
                 match (is_std, item) {
-                    (true, Item::Fn { name, .. }) => std_errors.push((format!("uw_{}_{}", file.module, name.text), error)),
+                    (true, Item::Fn { name, .. }) => {
+                        std_errors.push((format!("uw_{}_{}", file.module, name.text), error))
+                    }
                     _ => errors.push(error),
                 }
             }
         }
     }
     for (feature, name, file, line) in &ctx.cancels {
-        if !ctx.after_names.contains_key(&(feature.clone(), name.clone())) {
+        if !ctx
+            .after_names
+            .contains_key(&(feature.clone(), name.clone()))
+        {
             errors.push(Error {
                 file: file.clone(),
                 line: *line,
@@ -510,7 +589,11 @@ pub fn lower_with(
     let mut lowered = ctx.finish();
     flow::warn_map_starts(&mut lowered, &flows);
     let used = drop_unused_std(&mut lowered, &std_scripts);
-    let failed: Vec<Error> = std_errors.into_iter().filter(|(name, _)| used.contains(name)).map(|(_, error)| error).collect();
+    let failed: Vec<Error> = std_errors
+        .into_iter()
+        .filter(|(name, _)| used.contains(name))
+        .map(|(_, error)| error)
+        .collect();
     if !failed.is_empty() {
         return Err(failed);
     }
@@ -525,8 +608,10 @@ pub fn std_sources() -> &'static [(&'static str, &'static str)] {
 /// The standard library (C1.5, DIL_V1 §9): UW files shipped with the compiler (`crates/uw_core/std/`), lowered
 /// with every project (`import std.math` names one; `math.clamp(…)` works either way). Each is a library file
 /// like `lib/x.uw` (same rules, no word of its own in the compiler); a function nobody calls is left out.
-const STD: &[(&str, &str)] =
-    &[("math", include_str!("../../std/math.uw")), ("ui", include_str!("../../std/ui.uw"))];
+const STD: &[(&str, &str)] = &[
+    ("math", include_str!("../../std/math.uw")),
+    ("ui", include_str!("../../std/ui.uw")),
+];
 
 /// Leaves out every standard-library function (`std_scripts`) no code calls (directly or through another one).
 fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTreeSet<String> {
@@ -539,7 +624,12 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
         }
     };
     let mut used = std::collections::BTreeSet::new();
-    for (_, ops) in lowered.script_appends.iter().chain(&lowered.menu_appends).chain(&lowered.script_prepends) {
+    for (_, ops) in lowered
+        .script_appends
+        .iter()
+        .chain(&lowered.menu_appends)
+        .chain(&lowered.script_prepends)
+    {
         calls(ops, &mut used);
     }
     for trigger in &lowered.mission_triggers {
@@ -606,8 +696,12 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
             break;
         }
     }
-    lowered.scripts.retain(|(name, _)| !is_std(name) || used.contains(name));
-    lowered.script_origins.retain(|o| !is_std(&o.script) || used.contains(&o.script));
+    lowered
+        .scripts
+        .retain(|(name, _)| !is_std(name) || used.contains(name));
+    lowered
+        .script_origins
+        .retain(|o| !is_std(&o.script) || used.contains(&o.script));
     used
 }
 
@@ -620,7 +714,10 @@ enum Scaled {
 /// A declared place that is written with `assign`/`val_*`: a local or a UW global.
 enum Var {
     Local(String),
-    Global { name: String, range: Option<(i64, i64)> },
+    Global {
+        name: String,
+        range: Option<(i64, i64)>,
+    },
 }
 
 /// A declared list (`var cells: list[64]`, `var troop.notes: list[8]`): `len` elements in consecutive slots of
@@ -690,10 +787,13 @@ impl Subst<'_> {
     }
 
     fn text(&self, name: &str) -> Option<&str> {
-        self.args.iter().find(|(key, _)| key == name).and_then(|(_, arg)| match arg {
-            SubArg::Name(text) => Some(text.as_str()),
-            SubArg::Arg(_) => None,
-        })
+        self.args
+            .iter()
+            .find(|(key, _)| key == name)
+            .and_then(|(_, arg)| match arg {
+                SubArg::Name(text) => Some(text.as_str()),
+                SubArg::Arg(_) => None,
+            })
     }
 }
 
@@ -825,6 +925,8 @@ pub struct Ctx<'a> {
     next_slot: BTreeMap<String, i64>,
     /// Slots kept from earlier builds plus the ones given out now (`slots.lock`).
     lock: SlotLock,
+    /// Flow numbers kept from earlier builds plus the ones given out now (`flows.lock`, D6).
+    flows_lock: crate::flows_lock::FlowsLock,
     /// `let`/parameter/`for` locals in scope, innermost last.
     locals: Vec<BTreeMap<String, Local>>,
     /// Constants being expanded, to catch a cycle.
@@ -887,8 +989,8 @@ pub struct Ctx<'a> {
     /// M0 recorder-only UIR trace (B0.6/W2-1): observes blocks, defs/uses and calls
     /// (hooks in `lower/{stmt,text,expr}.rs` and at [`Ctx::emit`]/[`Ctx::push`]) and
     /// never feeds back into emission, so the golden output stays byte-identical.
-    /// `fn` boundaries are the integrator's (`lower/items.rs`); until then the
-    /// recorder lazily records into one anonymous function.
+    /// `fn` boundaries are recorded by `fn_item`/`close_script` (`lower/items.rs`);
+    /// other items record into lazily opened anonymous functions.
     uir_rec: crate::uir::Recorder,
     /// D3k-d: each flow's state structure, captured in `flow_scripts` and
     /// exposed as [`crate::Lowered::flows`] by `finish` (for `flows.lock`).
@@ -1038,6 +1140,7 @@ impl<'a> Ctx<'a> {
             slots: BTreeMap::new(),
             next_slot: BTreeMap::new(),
             lock: SlotLock::new(),
+            flows_lock: data.flows_lock.clone(),
             locals: Vec::new(),
             resolving: Vec::new(),
             scripts: Vec::new(),
@@ -1119,7 +1222,10 @@ impl<'a> Ctx<'a> {
 
     /// A feature's engine-name part (C1.2k): its module path (`sistemler_stamina`), or the feature itself.
     pub(crate) fn pre(&self, feature: &str) -> String {
-        self.prefixes.get(feature).cloned().unwrap_or_else(|| feature.to_owned())
+        self.prefixes
+            .get(feature)
+            .cloned()
+            .unwrap_or_else(|| feature.to_owned())
     }
 
     /// The engine-name part of the feature being lowered.
@@ -1140,14 +1246,22 @@ impl<'a> Ctx<'a> {
             Some(locked) => locked,
             None => {
                 let above_kit = self.highest_slot(kind).saturating_add(1);
-                let above_lock = self.lock.highest(kind).map_or(above_kit, |h| h.saturating_add(1));
+                let above_lock = self
+                    .lock
+                    .highest(kind)
+                    .map_or(above_kit, |h| h.saturating_add(1));
                 let next = self.next_slot.get(kind).copied().unwrap_or(above_kit);
                 let slot = above_kit.max(above_lock).max(next);
                 self.lock.insert(kind, name, slot);
                 slot
             }
         };
-        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(slot.saturating_add(1));
+        let next = self
+            .next_slot
+            .get(kind)
+            .copied()
+            .unwrap_or(i64::MIN)
+            .max(slot.saturating_add(1));
         self.next_slot.insert(kind.to_owned(), next);
         self.slots.insert(key, slot);
         slot
@@ -1159,13 +1273,26 @@ impl<'a> Ctx<'a> {
     /// `<name>_end` entries in `[<kind>]` remain supported. Saved games store slots by number, so a block
     /// never moves: it must lie strictly above the kit's own slot range, may grow only into slots nobody
     /// else holds, and a smaller list keeps its whole block reserved.
-    fn list_block(&mut self, kind: &str, name: &str, len: i64, span: Span, check_native: bool) -> Result<i64, Error> {
+    fn list_block(
+        &mut self,
+        kind: &str,
+        name: &str,
+        len: i64,
+        span: Span,
+        check_native: bool,
+    ) -> Result<i64, Error> {
         let kind = slot_space(kind);
-        let native_top = if check_native { self.highest_slot(kind) } else { -1 };
+        let native_top = if check_native {
+            self.highest_slot(kind)
+        } else {
+            -1
+        };
         let end_table = format!("{LIST_END_LOCK}{kind}");
         let legacy_end_name = format!("{name}_end");
         let new_end = self.lock.get(&end_table, name);
-        let scalar_uses_legacy = self.declared_scalars.contains(&(kind.to_owned(), legacy_end_name.clone()));
+        let scalar_uses_legacy = self
+            .declared_scalars
+            .contains(&(kind.to_owned(), legacy_end_name.clone()));
         let legacy_end = if new_end.is_none() && !scalar_uses_legacy {
             self.lock.get(kind, &legacy_end_name)
         } else {
@@ -1201,7 +1328,9 @@ impl<'a> Ctx<'a> {
                             && !(legacy_end.is_some() && *n == legacy_end_name.as_str())
                     })
                     .any(|(_, other_name, other_slot)| {
-                        let other_is_scalar = self.declared_scalars.contains(&(kind.to_owned(), other_name.to_owned()));
+                        let other_is_scalar = self
+                            .declared_scalars
+                            .contains(&(kind.to_owned(), other_name.to_owned()));
                         let other_end = self
                             .lock
                             .get(&end_table, other_name)
@@ -1232,16 +1361,29 @@ impl<'a> Ctx<'a> {
             } else {
                 end
             };
-            let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(effective_end.saturating_add(1));
+            let next = self
+                .next_slot
+                .get(kind)
+                .copied()
+                .unwrap_or(i64::MIN)
+                .max(effective_end.saturating_add(1));
             self.next_slot.insert(kind.to_owned(), next);
             return Ok(base);
         }
         let base = self.slot_for(kind, name);
         if base <= native_top {
-            return Err(self.error(span, &format!("list '{name}' is below the kit's own slot_{kind}_* numbers")));
+            return Err(self.error(
+                span,
+                &format!("list '{name}' is below the kit's own slot_{kind}_* numbers"),
+            ));
         }
         self.lock.insert(&end_table, name, base.saturating_add(len));
-        let next = self.next_slot.get(kind).copied().unwrap_or(i64::MIN).max(base.saturating_add(len).saturating_add(1));
+        let next = self
+            .next_slot
+            .get(kind)
+            .copied()
+            .unwrap_or(i64::MIN)
+            .max(base.saturating_add(len).saturating_add(1));
         self.next_slot.insert(kind.to_owned(), next);
         Ok(base)
     }
@@ -1252,18 +1394,33 @@ impl<'a> Ctx<'a> {
     /// `slots.lock` (`[text]`) so old saves find their texts where they left them.
     fn declare_text(&mut self, decl: &VarDecl) -> Result<(), Error> {
         if decl.range.is_some() {
-            return Err(self.error(decl.span, "a text has no range (`in lo..hi` is for numbers)"));
+            return Err(self.error(
+                decl.span,
+                "a text has no range (`in lo..hi` is for numbers)",
+            ));
         }
         let key = (self.feature.clone(), decl.name.text.clone());
-        if self.texts.contains_key(&key) || self.globals.contains_key(&key) || self.global_lists.contains_key(&key) {
-            return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
+        if self.texts.contains_key(&key)
+            || self.globals.contains_key(&key)
+            || self.global_lists.contains_key(&key)
+        {
+            return Err(self.error(
+                decl.span,
+                &format!("'{}' is declared twice", decl.name.text),
+            ));
         }
         if self.text_lists.contains_key(&key) {
-            return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
+            return Err(self.error(
+                decl.span,
+                &format!("'{}' is declared twice", decl.name.text),
+            ));
         }
         let id = text_record(&format!("{}_{}", self.here(), decl.name.text));
         if !self.text_records.insert(id.clone()) {
-            return Err(self.error(decl.span, &format!("the hidden troop '{id}' is already another text's; pick another name")));
+            return Err(self.error(
+                decl.span,
+                &format!("the hidden troop '{id}' is already another text's; pick another name"),
+            ));
         }
         self.lock_appended("troops", &id);
         self.texts.insert(key, format!("trp_{id}"));
@@ -1292,7 +1449,10 @@ impl<'a> Ctx<'a> {
 
     /// [`Ctx::end_block`] with the UW source line of every operation.
     fn end_block_lines(&mut self) -> (Vec<Op>, Vec<u32>) {
-        (self.blocks.pop().unwrap_or_default(), self.block_lines.pop().unwrap_or_default())
+        (
+            self.blocks.pop().unwrap_or_default(),
+            self.block_lines.pop().unwrap_or_default(),
+        )
     }
 
     fn finish(mut self) -> Lowered {
@@ -1305,7 +1465,11 @@ impl<'a> Ctx<'a> {
             .map(|((feature, name), structure)| crate::FlowMeta {
                 feature: feature.clone(),
                 name: name.clone(),
-                fid: self.flows.get(&(feature.clone(), name.clone())).map(|info| info.fid).unwrap_or(0),
+                fid: self
+                    .flows
+                    .get(&(feature.clone(), name.clone()))
+                    .map(|info| info.fid)
+                    .unwrap_or(0),
                 fingerprint: structure.fingerprint,
                 states: structure.state_count,
             })
@@ -1314,7 +1478,10 @@ impl<'a> Ctx<'a> {
         lowered.flows = flows;
         self.flow_dispatch();
         if let Some(call) = self.flow_map_trigger.take() {
-            lowered.simple_triggers.push(crate::SimpleTrigger { interval: 0.0, body: vec![call] });
+            lowered.simple_triggers.push(crate::SimpleTrigger {
+                interval: 0.0,
+                body: vec![call],
+            });
         }
         if !self.agent_init.is_empty() {
             // CORE-v0 §5.2: one `ti_on_agent_spawn` trigger per mission template gives every new agent
@@ -1351,21 +1518,42 @@ impl<'a> Ctx<'a> {
         lowered.scene_prop_triggers = std::mem::take(&mut self.scene_prop_triggers);
         lowered.script_origins = std::mem::take(&mut self.script_origins);
         lowered.mission_triggers.append(&mut self.mission_events);
-        time::build(&mut lowered, &self.timed, frame, &self.frame_items, self.mission_clock);
+        time::build(
+            &mut lowered,
+            &self.timed,
+            frame,
+            &self.frame_items,
+            self.mission_clock,
+        );
         let declared_lists: Vec<(String, String)> = self
             .field_lists
             .keys()
             .map(|(k, n)| (slot_space(k).to_owned(), n.clone()))
-            .chain(self.global_lists.keys().map(|(feature, name)| ("troop".to_owned(), format!("uwlist_{}_{name}", self.pre(feature)))))
-            .chain(self.class_columns.iter().map(|name| ("troop".to_owned(), name.clone())))
+            .chain(self.global_lists.keys().map(|(feature, name)| {
+                (
+                    "troop".to_owned(),
+                    format!("uwlist_{}_{name}", self.pre(feature)),
+                )
+            }))
+            .chain(
+                self.class_columns
+                    .iter()
+                    .map(|name| ("troop".to_owned(), name.clone())),
+            )
             .collect();
         let list_names: Vec<(String, String)> = declared_lists
             .iter()
             .flat_map(|(kind, name)| {
                 let mut entries = vec![(kind.clone(), name.clone())];
                 let legacy_end = format!("{name}_end");
-                let has_new_end = self.lock.get(&format!("{LIST_END_LOCK}{kind}"), name).is_some();
-                let is_scalar = self.fields.keys().any(|(fk, fn_)| slot_space(fk) == kind && fn_ == &legacy_end);
+                let has_new_end = self
+                    .lock
+                    .get(&format!("{LIST_END_LOCK}{kind}"), name)
+                    .is_some();
+                let is_scalar = self
+                    .fields
+                    .keys()
+                    .any(|(fk, fn_)| slot_space(fk) == kind && fn_ == &legacy_end);
                 if !has_new_end && !is_scalar && self.lock.get(kind, &legacy_end).is_some() {
                     entries.push((kind.clone(), legacy_end));
                 }
@@ -1380,8 +1568,14 @@ impl<'a> Ctx<'a> {
             if let Some(table) = kind.strip_prefix(APPENDED_LOCK) {
                 appended.push((table.to_owned(), slot, name.to_owned()));
                 let text = self.text_records.contains(name)
-                    || (table == "troops" && name == LIST_STORE && !(self.global_lists.is_empty() && self.class_columns.is_empty()));
-                let record = self.new_records.iter().chain(&lowered.new_records).any(|r| r.table == table && r.id == name);
+                    || (table == "troops"
+                        && name == LIST_STORE
+                        && !(self.global_lists.is_empty() && self.class_columns.is_empty()));
+                let record = self
+                    .new_records
+                    .iter()
+                    .chain(&lowered.new_records)
+                    .any(|r| r.table == table && r.id == name);
                 if !text && !record {
                     lowered.warnings.push(Error {
                         file: "slots.lock".to_owned(),
@@ -1409,8 +1603,12 @@ impl<'a> Ctx<'a> {
             }
         }
         appended.sort();
-        lowered.appended = appended.into_iter().map(|(table, _, id)| (table, id)).collect();
+        lowered.appended = appended
+            .into_iter()
+            .map(|(table, _, id)| (table, id))
+            .collect();
         lowered.slot_lock = self.lock.clone();
+        lowered.flows_lock = self.flows_lock.clone();
         lowered.warnings.append(&mut self.debug_notes);
         lowered.menu_appends = std::mem::take(&mut self.menu_appends);
         let mut scripts = std::mem::take(&mut self.scripts);
@@ -1423,11 +1621,18 @@ impl<'a> Ctx<'a> {
         }
         lowered.script_appends.append(&mut self.hook_appends);
         lowered.script_prepends = std::mem::take(&mut self.native_prepends);
-        lowered
-            .overrides
-            .extend(self.native_replaced.drain(..).map(|(script, ops)| ("scripts".to_owned(), script, Some(ops))));
+        lowered.overrides.extend(
+            self.native_replaced
+                .drain(..)
+                .map(|(script, ops)| ("scripts".to_owned(), script, Some(ops))),
+        );
         lowered.native_edits = std::mem::take(&mut self.native_edits);
         lowered.scripts.append(&mut self.hook_scripts);
+        // B0.6 M1 (report-only): the static register-window plan over the recorded
+        // functions; it rewrites no operation, it only adds warnings.
+        let pools = crate::regalloc::Pools::builtin(&self.data.registers);
+        let plan = crate::regalloc::plan(self.uir_rec.fns(), &lowered.scripts, &pools);
+        lowered.warnings.extend(plan.warnings(&lowered.script_origins));
         lowered
     }
 
@@ -1442,13 +1647,25 @@ impl<'a> Ctx<'a> {
     }
 
     fn error(&self, span: Span, message: &str) -> Error {
-        Error { file: self.file.clone(), line: span.line, message: message.to_owned(), span: Some((span.start, span.end)) }
+        Error {
+            file: self.file.clone(),
+            line: span.line,
+            message: message.to_owned(),
+            span: Some((span.start, span.end)),
+        }
     }
 
     /// An operation built outside [`Ctx::emit`] (a `this_or_next|` flag, a `neg|` spelling, or a hand-built
     /// vector of operations) with the same `lt`/`neq`/`le` normalization and atlas check `emit` applies:
     /// a name the atlas lacks is an error here too, so a direct `Op { name: … }` can never bypass them (F9).
-    fn checked_op(&self, name: &str, args: Vec<Arg>, neg: bool, this_or_next: bool, span: Span) -> Result<Op, Error> {
+    fn checked_op(
+        &self,
+        name: &str,
+        args: Vec<Arg>,
+        neg: bool,
+        this_or_next: bool,
+        span: Span,
+    ) -> Result<Op, Error> {
         let alias = match name {
             "lt" => Some("ge"),
             "neq" => Some("eq"),
@@ -1459,12 +1676,22 @@ impl<'a> Ctx<'a> {
             if self.atlas.op(base).is_none() {
                 return Err(self.error(span, &format!("the atlas has no operation '{base}'")));
             }
-            return Ok(Op { name: base.to_owned(), args, neg: !neg, this_or_next });
+            return Ok(Op {
+                name: base.to_owned(),
+                args,
+                neg: !neg,
+                this_or_next,
+            });
         }
         if self.atlas.op(name).is_none() {
             return Err(self.error(span, &format!("the atlas has no operation '{name}'")));
         }
-        Ok(Op { name: name.to_owned(), args, neg, this_or_next })
+        Ok(Op {
+            name: name.to_owned(),
+            args,
+            neg,
+            this_or_next,
+        })
     }
 
     /// [`Ctx::checked_op`] for the builders that finish a lowering (`finish`, the `cf_` copies, the flow
@@ -1480,10 +1707,20 @@ impl<'a> Ctx<'a> {
         };
         if let Some(base) = alias.filter(|_| self.atlas.op(name).is_none()) {
             if self.atlas.op(base).is_some() {
-                return Op { name: base.to_owned(), args, neg: !neg, this_or_next };
+                return Op {
+                    name: base.to_owned(),
+                    args,
+                    neg: !neg,
+                    this_or_next,
+                };
             }
         }
-        Op { name: name.to_owned(), args, neg, this_or_next }
+        Op {
+            name: name.to_owned(),
+            args,
+            neg,
+            this_or_next,
+        }
     }
 
     fn emit(&mut self, name: &str, mut args: Vec<Arg>, span: Span) -> Result<(), Error> {
@@ -1502,7 +1739,10 @@ impl<'a> Ctx<'a> {
         if args.iter().any(is_empty) {
             let reg = self.str_reg(span)?;
             self.emit("str_clear", vec![reg.clone()], span)?;
-            args = args.into_iter().map(|arg| if is_empty(&arg) { reg.clone() } else { arg }).collect();
+            args = args
+                .into_iter()
+                .map(|arg| if is_empty(&arg) { reg.clone() } else { arg })
+                .collect();
         }
         // The kit reads `call_script`'s script as a text (`statement[1].startswith("cf_", 7)`,
         // process_operations.py:446) and stops with a Python error on a bare number or register
@@ -1513,7 +1753,12 @@ impl<'a> Ctx<'a> {
             // UIR (M0, recorder-only): observe the call at this emit chokepoint; the
             // operation itself is pushed below and counted there (see `Recorder`).
             let callee = match args.first() {
-                Some(Arg::Name(callee) | Arg::Local(callee) | Arg::Global(callee) | Arg::Text(callee)) => callee.clone(),
+                Some(
+                    Arg::Name(callee)
+                    | Arg::Local(callee)
+                    | Arg::Global(callee)
+                    | Arg::Text(callee),
+                ) => callee.clone(),
                 Some(Arg::Reg(n)) => format!("reg{n}"),
                 Some(Arg::Int(n)) => n.to_string(),
                 None => String::new(),
@@ -1627,10 +1872,18 @@ const LIST_STORE: &str = "uwstore";
 /// `data.slot_bases` (`kit-meta/slot_bases.toml`, which includes `slot_troop_relations_begin + trp_heroes_end`).
 pub fn kit_highest_slot(atlas: &Atlas, data: &CoreData, kind: &str) -> i64 {
     let space = slot_space(kind);
-    let families = slot_families(space);
-    let in_family = |name: &str| families.iter().any(|family| name.starts_with(&format!("slot_{family}_")));
+    let families = slot_families(data, space);
+    let in_family = |name: &str| {
+        families
+            .iter()
+            .any(|family| name.starts_with(&format!("slot_{family}_")))
+    };
     let constant = |name: &str| {
-        atlas.constants.iter().find(|c| c.name == name).and_then(|c| c.value.as_i64())
+        atlas
+            .constants
+            .iter()
+            .find(|c| c.name == name)
+            .and_then(|c| c.value.as_i64())
     };
     let mut top = atlas
         .constants
@@ -1642,7 +1895,8 @@ pub fn kit_highest_slot(atlas: &Atlas, data: &CoreData, kind: &str) -> i64 {
     let mut has_family_range = false;
     for range in atlas.ranges.iter().filter(|r| in_family(&r.name)) {
         has_family_range = true;
-        let (Some(stem), Some(begin)) = (range.name.strip_suffix("_begin"), range.value.as_i64()) else {
+        let (Some(stem), Some(begin)) = (range.name.strip_suffix("_begin"), range.value.as_i64())
+        else {
             continue;
         };
         if constant(&format!("{stem}_end")).is_some() {
@@ -1654,7 +1908,9 @@ pub fn kit_highest_slot(atlas: &Atlas, data: &CoreData, kind: &str) -> i64 {
             .filter_map(|c| {
                 let things = c.name.strip_prefix("num_")?;
                 let thing = things.strip_suffix('s').unwrap_or(things);
-                (thing.len() > 3 && stem.contains(thing)).then(|| c.value.as_i64()).flatten()
+                (thing.len() > 3 && stem.contains(thing))
+                    .then(|| c.value.as_i64())
+                    .flatten()
             })
             .max()
             .or_else(|| {
@@ -1724,8 +1980,7 @@ struct FnParams {
     scalars: Vec<Option<String>>,
 }
 
-const FOR_HELP: &str =
-    "`for` goes over a range (`for i in 0..10`) or every object of a kind (`for a in agent`, `for t in troop`), filtered with `where`";
+const FOR_HELP: &str = "`for` goes over a range (`for i in 0..10`) or every object of a kind (`for a in agent`, `for t in troop`), filtered with `where`";
 
 /// The kind word of an atlas table: its singular (`parties` → `party`, `meshes` → `mesh`, `troops` → `troop`).
 pub fn singular(table: &str) -> String {
@@ -1747,12 +2002,21 @@ mod op_names {
     /// Lowers `src` (one feature `f`) against the stripped kit atlas, whose vocabulary has no `lt`/`neq`/`le`
     /// operations of their own (the kit spells them `neg|ge`/`neg|eq`/`neg|gt`).
     fn lower_kit(src: &str, debug: bool) -> Lowered {
-        let atlas = Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json"))
-            .expect("the kit atlas fixture");
+        let atlas = Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("the kit atlas fixture");
         let data = CoreData::builtin().expect("the committed properties.toml is valid");
         let file = crate::parse::parse("f", "features/f.uw", src).expect("the source parses");
-        lower_with(&[file], &atlas, &data, &SlotLock::new(), LowerOptions { debug })
-            .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
+        lower_with(
+            &[file],
+            &atlas,
+            &data,
+            &SlotLock::new(),
+            LowerOptions { debug },
+        )
+        .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
     }
 
     /// Every operation of the lowering, wherever the build writes it.
@@ -1761,7 +2025,12 @@ mod op_names {
         let groups: Vec<&[Op]> = lowered
             .scripts
             .iter()
-            .chain(lowered.script_appends.iter().chain(lowered.script_prepends.iter()))
+            .chain(
+                lowered
+                    .script_appends
+                    .iter()
+                    .chain(lowered.script_prepends.iter()),
+            )
             .map(|(_, body)| body.as_slice())
             .collect();
         ops.extend(groups.into_iter().flatten());
@@ -1781,7 +2050,12 @@ mod op_names {
             ops.extend(line.condition.iter().chain(line.consequence.iter()));
         }
         for presentation in &lowered.presentations {
-            ops.extend(presentation.on_load.iter().chain(presentation.on_run.iter()));
+            ops.extend(
+                presentation
+                    .on_load
+                    .iter()
+                    .chain(presentation.on_run.iter()),
+            );
             for (_, body) in &presentation.others {
                 ops.extend(body.iter());
             }
@@ -1799,15 +2073,31 @@ mod op_names {
                    on mission.agent_hit(a: agent) when a.is_alive and v > 1 {\n  v = 2\n}\n";
         let lowered = lower_kit(src, true);
         let ops = all_ops(&lowered);
-        let bare: Vec<&str> = ops.iter().map(|op| op.name.as_str()).filter(|name| matches!(*name, "lt" | "neq" | "le")).collect();
-        assert!(bare.is_empty(), "the kit has no lt/neq/le operations, yet the output holds {bare:?}: {ops:?}");
+        let bare: Vec<&str> = ops
+            .iter()
+            .map(|op| op.name.as_str())
+            .filter(|name| matches!(*name, "lt" | "neq" | "le"))
+            .collect();
+        assert!(
+            bare.is_empty(),
+            "the kit has no lt/neq/le operations, yet the output holds {bare:?}: {ops:?}"
+        );
         // the `cf_` copy's check: `neg|eq reg0, 0` — fails the block while the answer is false
-        let cf = lowered.scripts.iter().find(|(name, _)| name.starts_with("cf_")).expect("the cf_ copy of ok");
+        let cf = lowered
+            .scripts
+            .iter()
+            .find(|(name, _)| name.starts_with("cf_"))
+            .expect("the cf_ copy of ok");
         let check = cf.1.last().expect("the cf_ copy ends in its check");
         assert_eq!((check.name.as_str(), check.neg), ("eq", true), "{:?}", cf.1);
         assert_eq!(check.args, vec![Arg::Reg(0), Arg::Int(0)], "{:?}", cf.1);
         // the `--debug` throttle's `lt gap, 0` joined to the `ge` after it: `this_or_next|neg|ge`
-        let throttled = ops.iter().any(|op| op.name == "ge" && op.neg && op.this_or_next);
-        assert!(throttled, "the debug throttle keeps its joined neg|ge: {ops:?}");
+        let throttled = ops
+            .iter()
+            .any(|op| op.name == "ge" && op.neg && op.this_or_next);
+        assert!(
+            throttled,
+            "the debug throttle keeps its joined neg|ge: {ops:?}"
+        );
     }
 }

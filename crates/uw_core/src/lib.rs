@@ -16,6 +16,7 @@ pub mod lower;
 pub mod modules;
 pub mod native_lock;
 pub mod parse;
+pub mod regalloc;
 pub mod slots;
 pub mod ty;
 pub mod uir;
@@ -125,6 +126,14 @@ pub struct Presentation {
 pub struct Menu {
     pub name: String,
     pub text: String,
+    /// The kit's packed menu-flags word (menu record field 1, `kit-meta/records/menus.toml`: the `mnf_*`
+    /// flags in the low 32 bits and the text colour in the high 32 bits, the kit's `menu_text_color(c) = c << 32`).
+    /// `0` when the menu writes no `flags` field.
+    pub flags: u64,
+    /// The kit record's mesh-name field (field 3): the mesh's reference (`mesh_pic_camp`), or `"none"` — the
+    /// kit's own unused value (`module_game_menus.py`: "Must be the string \"none\"") — when the menu writes
+    /// no `mesh_name` field.
+    pub mesh: String,
     pub enter: Vec<Op>,
     pub options: Vec<MenuOpt>,
 }
@@ -196,13 +205,22 @@ pub enum EditAt {
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditChange {
     /// The operation block at `path` replaced, or `ops` put in front of / after it (`native()` wrap).
-    Ops { path: Vec<usize>, how: BlockEdit, ops: Vec<Op> },
+    Ops {
+        path: Vec<usize>,
+        how: BlockEdit,
+        ops: Vec<Op>,
+    },
     /// `override … when c { … }`: runs `body` when `cond` holds, else Native's own block at `path`
     /// (`try_begin, <cond>, try_begin, <body>, try_end, else_try, <Native>, try_end`). Applied before wraps
     /// (`Prepend`/`Append`) and listeners so wraps run around both branches; locked by `native.lock`. When
     /// `keep_reg0` is true (the condition calls a UW function, which writes `reg0`), `reg0` is saved
     /// before `try_begin` and restored before both `body` and Native's block.
-    Conditional { path: Vec<usize>, cond: Vec<Op>, body: Vec<Op>, keep_reg0: bool },
+    Conditional {
+        path: Vec<usize>,
+        cond: Vec<Op>,
+        body: Vec<Op>,
+        keep_reg0: bool,
+    },
     /// The text field at `path` set.
     Text { path: Vec<usize>, text: String },
     /// A whole record replaced in place: `body` is the record layout as written (kit-meta/records), checked and
@@ -284,6 +302,9 @@ pub struct Lowered {
     pub native_edits: Vec<NativeEdit>,
     /// The slot lock after this build: the one given in plus every new field (write it back).
     pub slot_lock: slots::SlotLock,
+    /// The flows lock after this build: the one given in (via `CoreData`) plus every fid
+    /// allocated now (write it back, grown with the fingerprints in `flows`).
+    pub flows_lock: flows_lock::FlowsLock,
     /// Every flow (`fn` used with `wait`/`start`) with its state structure, in fid order.
     pub flows: Vec<FlowMeta>,
     /// Every record the build appends to a kit table, as (table, id without its tag), in `slots.lock` order

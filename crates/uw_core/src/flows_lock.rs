@@ -176,6 +176,11 @@ impl FlowsLock {
                         "flows.lock: `{feature}.{name}` has no `fingerprint = \"…\"`"
                     ));
                 };
+                if fingerprint.is_empty() {
+                    return Err(format!(
+                        "flows.lock: `{feature}.{name}` has an empty fingerprint (placeholders exist only in memory during a build)"
+                    ));
+                }
                 let retired = match entry.get("retired") {
                     None => false,
                     Some(v) => v.as_bool().ok_or_else(|| {
@@ -326,8 +331,16 @@ impl FlowsLock {
                             new_fingerprint: fingerprint.clone(),
                         });
                     } else if entry.fingerprint.is_empty() {
-                        // Allocated by fid_for and not yet fingerprinted: fill in, no bump.
+                        // Allocated by `fid_for` during this build's lowering and not yet
+                        // fingerprinted (a placeholder cannot come from a file: `parse`
+                        // rejects empty fingerprints): filling it in is the flow's start.
                         entry.fingerprint.clone_from(fingerprint);
+                        changes.push(FlowChange::Started {
+                            feature: feature.clone(),
+                            name: name.clone(),
+                            fid,
+                            r#gen: entry.r#gen,
+                        });
                     } else if entry.fingerprint != *fingerprint {
                         entry.r#gen += 1;
                         entry.fingerprint.clone_from(fingerprint);
@@ -588,12 +601,12 @@ mod tests {
         assert_eq!(lock.fid_for("f", "new"), 8);
         assert_eq!(lock.fid_for("f", "new"), 8);
         assert_eq!(lock.fid_for("g", "other"), 9);
-        // The placeholder fingerprint is filled in by grow without a bump or a report.
-        assert!(
-            lock.grow(&[("f", "new", B), ("f", "old", A), ("g", "other", C)])
-                .iter()
-                .all(|c| c.path() == "f.old")
-        );
+        // Placeholder fingerprints (allocated by `fid_for` this build) are filled in by grow
+        // and reported as starts; the retired flow coming back reports its reuse.
+        let changes = lock.grow(&[("f", "new", B), ("f", "old", A), ("g", "other", C)]);
+        let paths: Vec<String> = changes.iter().map(FlowChange::path).collect();
+        assert_eq!(paths, ["f.new", "f.old", "g.other"], "{changes:?}");
+        assert!(matches!(changes[0], FlowChange::Started { fid: 8, .. }), "{changes:?}");
         let entry = lock.get("f", "new").unwrap();
         assert_eq!(
             (entry.r#gen, entry.fingerprint.as_str(), entry.retired),

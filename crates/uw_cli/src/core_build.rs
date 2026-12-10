@@ -7,6 +7,8 @@
 //!
 //! `slots.lock` (the slot number of every object field, saved games depend on it) is read from the
 //! project folder and written back only when the lowering succeeded and something was added.
+//! `flows.lock` (the fid and generation of every flow that waits, ROADMAP D6) is read beside it
+//! and grown the same way after a successful lowering.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,14 +16,17 @@ use std::sync::Arc;
 
 use uw_atlas::Atlas;
 use uw_check::{Action, Checked, NewTrigger, Patch, Value};
+use uw_core::flows_lock::{FlowChange, FlowsLock};
 use uw_core::lower::{lower_with, time, CoreData, LowerOptions};
 use uw_core::slots::SlotLock;
-use uw_core::{Arg, BlockEdit, EditAt, EditChange, Lowered, MissionTarget, TriggerWhen};
+use uw_core::{Arg, BlockEdit, EditAt, EditChange, FlowMeta, Lowered, MissionTarget, TriggerWhen};
 
 use crate::build;
 
 /// The slot lock's file name in the project folder.
 pub const LOCK_FILE: &str = "slots.lock";
+/// The flows lock's file name in the project folder (ROADMAP D6).
+pub const FLOWS_LOCK_FILE: &str = "flows.lock";
 /// The trigger list of a mission template (module_mission_templates.py: id, flags, type, text,
 /// groups, triggers).
 const TEMPLATE_TRIGGERS_FIELD: usize = 5;
@@ -429,7 +434,20 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) ->
     let built_before = if lock.is_legacy() { sourcemap_files(&sourcemap_path(dir, &mod_name(dir))) } else { Vec::new() };
     assign_modules(&mut parsed, &every_path, &built_before, &mut lock)
         .map_err(|errs| errs.into_iter().map(|(path, message)| Problem::from_error(&uw_core::Error { file: path.clone(), message, ..Default::default() }, path.clone(), text_of(&path))).collect::<Vec<_>>())?;
-    let data = CoreData::builtin().map_err(|e| vec![Problem::plain(e.to_string())])?;
+    let mut data = CoreData::builtin().map_err(|e| vec![Problem::plain(e.to_string())])?;
+    // D6: declaration-time fid allocation reads the flows lock from the build folder, so a
+    // flow keeps its number (and handle) across builds. A corrupt lock stops the build here;
+    // a missing one is a first build (the relay guard in `update_flows_lock` still protects
+    // an existing staging folder whose lock was deleted).
+    let flows_path = dir.join(FLOWS_LOCK_FILE);
+    match fs::read_to_string(&flows_path) {
+        Ok(text) => {
+            data.flows_lock =
+                uw_core::flows_lock::FlowsLock::parse(&text).map_err(|e| vec![Problem::plain(e)])?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(vec![Problem::plain(format!("{}: {e}", flows_path.display()))]),
+    }
     let mut lowered = lower_with(&parsed, atlas, &data, &lock, LowerOptions { debug }).map_err(|errs| {
         errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>()
     })?;
@@ -1155,7 +1173,9 @@ pub fn to_patches_with(
     };
     for menu in &lowered.menus {
         let action = Action::NewMenu {
+            flags: menu.flags,
             text: menu.text.clone(),
+            mesh: menu.mesh.clone(),
             enter: ops(atlas, &menu.enter),
             options: menu.options.iter().map(|o| menu_option(atlas, o)).collect(),
         };
@@ -1270,6 +1290,128 @@ fn check_missing_lock(lock_exists: bool, staging_dir: &Path, relock_native: bool
         ));
     }
     Ok(())
+}
+
+/// R15-style guard for `flows.lock`, mirroring [`check_missing_lock`]: a previous build exists
+/// (its staging folder) and this is not the project's first build, but the lock that keeps every
+/// flow's fid for saved games is gone. Regenerating it would renumber flows.
+fn check_missing_flows_lock(
+    flows_exists: bool,
+    has_flows: bool,
+    staging_dir: &Path,
+    first_build: bool,
+) -> Result<(), String> {
+    if !flows_exists && has_flows && !first_build && staging_dir.is_dir() {
+        return Err(format!(
+            "{FLOWS_LOCK_FILE} is missing, but a previous build exists at {} — regenerating {FLOWS_LOCK_FILE} from scratch \
+             can renumber the flows saved games carry (SAVE-BREAKING). Restore {FLOWS_LOCK_FILE} (e.g. `git checkout {FLOWS_LOCK_FILE}`), \
+             or delete that build folder to intentionally start its numbers fresh.",
+            staging_dir.display()
+        ));
+    }
+    Ok(())
+}
+
+/// What one [`update_flows_lock`] did, for the build's report lines.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct FlowsLockOutcome {
+    /// Flows seen for the first time.
+    pub started: usize,
+    /// Flows whose shape (fingerprint) changed and whose gen went up.
+    pub gen_bumped: usize,
+    /// Flows no longer in the build (their fids stay locked).
+    pub retired: usize,
+    /// Retired flows that are in the build again, keeping their fid.
+    pub reused: usize,
+    /// `<feature>.<flow>` paths a `--relock` actually accepted (the entry changed).
+    pub relocked: Vec<String>,
+    /// `flows.lock` was (re)written.
+    pub wrote: bool,
+}
+
+/// Splits `--relock` paths between the two locks: a path naming a flow of this build
+/// (`<feature>.<flow>`) that is not also a Native entry this build changes (`native_paths`,
+/// `<table>.<id>`) is a `flows.lock` relock; everything else (including `all`) stays Native's,
+/// exactly as before.
+fn split_relock(
+    relock: &[String],
+    flows: &[FlowMeta],
+    native_paths: &std::collections::BTreeSet<String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut flow_relocks = Vec::new();
+    let mut native_relocks = Vec::new();
+    for path in relock {
+        let is_flow = flows.iter().any(|f| format!("{}.{}", f.feature, f.name) == *path);
+        if is_flow && !native_paths.contains(path) {
+            flow_relocks.push(path.clone());
+        } else {
+            native_relocks.push(path.clone());
+        }
+    }
+    (flow_relocks, native_relocks)
+}
+
+/// Grows `<dir>/flows.lock` to this build's flows (`lowered.flows`, fingerprints as 16-digit
+/// hex) and writes it back when it changed — or on the first build, even empty, like
+/// `slots.lock`. `relock` paths (`<feature>.<flow>`, see [`split_relock`]) are accepted after
+/// the grow: their gen resets to the initial one. `staging_dir`/`first_build` feed the
+/// missing-lock guard ([`check_missing_flows_lock`]).
+///
+/// Note: lowering allocates fids from this same lock (`lower_project` reads the file into
+/// `CoreData`, `declare` allocates through it), so handle numbers and the lock stay in step.
+pub fn update_flows_lock(
+    dir: &Path,
+    given: FlowsLock,
+    flows: &[FlowMeta],
+    relock: &[String],
+    staging_dir: &Path,
+    first_build: bool,
+) -> Result<FlowsLockOutcome, String> {
+    let lock_path = dir.join(FLOWS_LOCK_FILE);
+    let old_text = fs::read_to_string(&lock_path).ok();
+    check_missing_flows_lock(old_text.is_some(), !flows.is_empty(), staging_dir, first_build)?;
+    // The lock lowering itself allocated fids from (`Lowered::flows_lock`, read by
+    // `lower_project` from this same file): growing it keeps handle numbers and the
+    // lock in step, instead of renumbering after the fact.
+    let mut lock = given;
+    let original = lock.clone();
+    let fingerprints: Vec<String> = flows.iter().map(|f| format!("{:016x}", f.fingerprint)).collect();
+    let current: Vec<(&str, &str, &str)> = flows
+        .iter()
+        .zip(&fingerprints)
+        .map(|(f, fp)| (f.feature.as_str(), f.name.as_str(), fp.as_str()))
+        .collect();
+    let mut outcome = FlowsLockOutcome::default();
+    for change in lock.grow(&current) {
+        match change {
+            FlowChange::Started { .. } => outcome.started += 1,
+            FlowChange::GenBumped { .. } => outcome.gen_bumped += 1,
+            FlowChange::Retired { .. } => outcome.retired += 1,
+            FlowChange::ReusedAfterRetire { .. } => outcome.reused += 1,
+        }
+    }
+    for path in relock {
+        let Some(flow) = flows.iter().find(|f| format!("{}.{}", f.feature, f.name) == *path) else {
+            return Err(format!(
+                "--relock {path}: no such flow in this build (flows: {})",
+                if flows.is_empty() {
+                    "none".to_owned()
+                } else {
+                    flows.iter().map(|f| format!("{}.{}", f.feature, f.name)).collect::<Vec<_>>().join(", ")
+                }
+            ));
+        };
+        let before = lock.get(&flow.feature, &flow.name).cloned();
+        lock.relock(&flow.feature, &flow.name, &format!("{:016x}", flow.fingerprint))?;
+        if lock.get(&flow.feature, &flow.name) != before.as_ref() {
+            outcome.relocked.push(path.clone());
+        }
+    }
+    if lock != original || old_text.is_none() {
+        fs::write(&lock_path, lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+        outcome.wrote = true;
+    }
+    Ok(outcome)
 }
 
 /// Removes locked entries that overlap Native kit slot ranges (`<= kit_highest_slot`) so lowering
@@ -1434,6 +1576,52 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         println!("debug     every `when` of an option, a talk line and an `on` event prints its parts in game (yes/NO)");
     }
 
+    // E8: the Native entries the mod changes are fingerprinted by the kit and checked against `native.lock`
+    // after the kit ran and before anything is installed. Listed here (before the kit run) so a
+    // `--relock <feature>.<flow>` can be told apart from a Native relock path below.
+    let entries = crate::native_guard::locked_entries(&lowered, &atlas);
+    // `flows.lock` (D6) grows like `slots.lock`: after a successful lowering and before the slot
+    // lock under it is written, so a bad flows.lock stops the build with neither lock half-updated.
+    let native_paths: std::collections::BTreeSet<String> =
+        entries.iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
+    let (flow_relocks, native_relocks) = split_relock(&opts.relock, &lowered.flows, &native_paths);
+    let flows_outcome =
+        update_flows_lock(&dir, lowered.flows_lock.clone(), &lowered.flows, &flow_relocks, &staging_dir, old_lock_text.is_none())?;
+    for path in &flows_outcome.relocked {
+        if opts.json {
+            crate::build::json_event(
+                serde_json::json!({"event": "relocked", "file": FLOWS_LOCK_FILE, "path": path}),
+            );
+        } else {
+            println!("relocked  {path} (flows.lock now holds this shape at gen 1)");
+        }
+    }
+    if flows_outcome.wrote {
+        if opts.json {
+            crate::build::json_event(serde_json::json!({
+                "event": "wrote", "file": FLOWS_LOCK_FILE,
+                "started": flows_outcome.started, "gen_bumped": flows_outcome.gen_bumped,
+                "retired": flows_outcome.retired, "reused": flows_outcome.reused,
+            }));
+        } else {
+            println!("wrote     {FLOWS_LOCK_FILE} (commit it: saved flow copies carry these numbers)");
+            let counts = flows_outcome.started
+                + flows_outcome.gen_bumped
+                + flows_outcome.retired
+                + flows_outcome.reused;
+            if counts > 0 {
+                let mut line = format!(
+                    "flows     {} started, {} gen bumped, {} retired",
+                    flows_outcome.started, flows_outcome.gen_bumped, flows_outcome.retired
+                );
+                if flows_outcome.reused > 0 {
+                    line.push_str(&format!(", {} reused", flows_outcome.reused));
+                }
+                println!("{line}");
+            }
+        }
+    }
+
     // The lock only grows (uw_core::slots); write it when this build added or re-locked a field, and on the
     // first build even when it is empty: the next build refuses to run without it once staging exists.
     if lowered.slot_lock != original_lock || old_lock_text.is_none() {
@@ -1455,10 +1643,8 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         None => crate::embedded_meta::load_builtin_schemas()?,
     };
     let checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
-    // E8: the Native entries the mod changes are fingerprinted by the kit and checked against `native.lock`
-    // after the kit ran and before anything is installed.
-    let entries = crate::native_guard::locked_entries(&lowered, &atlas);
-    let relock = opts.relock.clone();
+    // (entries were listed above, before the flows grow split `--relock`; only the Native paths go on)
+    let relock = native_relocks;
     let project = dir.clone();
     let lowered_for_report = lowered.clone();
     let atlas_for_report = atlas.clone();
@@ -2352,5 +2538,130 @@ fn f() {
         let restore = "(assign, reg0, \":_uw_cond_reg0_game_get_troop_wage\")";
         assert!(text[..else_at].contains(restore), "must restore reg0 before new body:\n{text}");
         assert!(text[else_at..].contains(restore), "must restore reg0 before Native body:\n{text}");
+    }
+
+    /// A project with one flow (`escort.follow`, started by `go`) for the `flows.lock` tests (D6).
+    fn flow_project() -> std::path::PathBuf {
+        project(&[
+            ("main.uw", "import escort\n"),
+            (
+                "features/escort.uw",
+                "var ticks = 0\nfn follow() {\n    wait 1 second\n    ticks += 1\n}\nfn go() {\n    start follow()\n}\n",
+            ),
+        ])
+    }
+
+    #[test]
+    fn flows_lock_is_byte_identical_on_the_second_build() {
+        let dir = flow_project();
+        let staging = dir.join("no-build-yet");
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        assert_eq!(first.flows.len(), 1, "the escort flow lowers");
+        assert_eq!((first.flows[0].feature.as_str(), first.flows[0].name.as_str()), ("escort", "follow"));
+        let outcome = update_flows_lock(&dir, first.flows_lock.clone(), &first.flows, &[], &staging, true).unwrap();
+        assert!(outcome.wrote && outcome.started == 1, "{outcome:?}");
+        let text = fs::read_to_string(dir.join(FLOWS_LOCK_FILE)).unwrap();
+        assert!(text.contains("follow = { fid = 1, gen = 1, fingerprint = \""), "{text}");
+        // second build, same sources: nothing grows, nothing is rewritten, same bytes
+        let again = lower_project(&dir, kit_atlas(), &first.slot_lock, false).unwrap();
+        let outcome = update_flows_lock(&dir, again.flows_lock.clone(), &again.flows, &[], &staging, false).unwrap();
+        assert!(!outcome.wrote, "{outcome:?}");
+        assert_eq!(
+            (outcome.started, outcome.gen_bumped, outcome.retired, outcome.reused),
+            (0, 0, 0, 0),
+            "{outcome:?}"
+        );
+        assert_eq!(fs::read_to_string(dir.join(FLOWS_LOCK_FILE)).unwrap(), text);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn renaming_a_flow_retires_its_fid_and_starts_the_new_name_above_it() {
+        let dir = flow_project();
+        let staging = dir.join("no-build-yet");
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        update_flows_lock(&dir, first.flows_lock.clone(), &first.flows, &[], &staging, true).unwrap();
+        fs::write(
+            dir.join("features/escort.uw"),
+            "var ticks = 0\nfn follow_me() {\n    wait 1 second\n    ticks += 1\n}\nfn go() {\n    start follow_me()\n}\n",
+        )
+        .unwrap();
+        let renamed = lower_project(&dir, kit_atlas(), &first.slot_lock, false).unwrap();
+        let outcome = update_flows_lock(&dir, renamed.flows_lock.clone(), &renamed.flows, &[], &staging, false).unwrap();
+        assert_eq!((outcome.started, outcome.retired), (1, 1), "{outcome:?}");
+        let lock = FlowsLock::parse(&fs::read_to_string(dir.join(FLOWS_LOCK_FILE)).unwrap()).unwrap();
+        let old = lock.get("escort", "follow").unwrap();
+        assert!(old.retired && old.fid == 1, "{old:?}");
+        let new = lock.get("escort", "follow_me").unwrap();
+        assert!(!new.retired && new.fid == 2, "{new:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_flows_lock_after_a_previous_build_is_refused() {
+        let dir = flow_project();
+        let staging = dir.join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let lowered = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        let refused = update_flows_lock(&dir, lowered.flows_lock.clone(), &lowered.flows, &[], &staging, false).unwrap_err();
+        assert!(
+            refused.contains("flows.lock is missing") && refused.contains("SAVE-BREAKING"),
+            "{refused}"
+        );
+        assert!(!dir.join(FLOWS_LOCK_FILE).exists(), "nothing was written");
+        // the first build is not refused, and neither is a build without any flow
+        assert!(update_flows_lock(&dir, lowered.flows_lock.clone(), &lowered.flows, &[], &staging, true).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+        let dir = project(&[("main.uw", "var a = 1\n")]);
+        fs::create_dir_all(dir.join("staging")).unwrap();
+        let outcome = update_flows_lock(&dir, FlowsLock::new(), &[], &[], &dir.join("staging"), false).unwrap();
+        assert!(outcome.wrote && outcome.started == 0, "first build writes even an empty lock: {outcome:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relock_paths_split_between_the_flows_and_native_locks() {
+        let flow = FlowMeta {
+            feature: "escort".to_owned(),
+            name: "follow".to_owned(),
+            fid: 1,
+            fingerprint: 0xaa11,
+            states: 2,
+        };
+        let native_paths: std::collections::BTreeSet<String> = ["scripts.game_start".to_owned()].into_iter().collect();
+        let (flows, natives) = split_relock(
+            &["escort.follow".to_owned(), "scripts.game_start".to_owned(), "all".to_owned()],
+            &[flow],
+            &native_paths,
+        );
+        assert_eq!(flows, ["escort.follow"]);
+        assert_eq!(natives, ["scripts.game_start", "all"], "`all` stays Native's");
+
+        // a flows relock through the same update the build runs resets the gen
+        let dir = flow_project();
+        let staging = dir.join("no-build-yet");
+        let lowered = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        update_flows_lock(&dir, lowered.flows_lock.clone(), &lowered.flows, &[], &staging, true).unwrap();
+        let mut lock = FlowsLock::parse(&fs::read_to_string(dir.join(FLOWS_LOCK_FILE)).unwrap()).unwrap();
+        lock.grow(&[("escort", "follow", "00000000000000ff")]); // a shape change: gen 2
+        fs::write(dir.join(FLOWS_LOCK_FILE), lock.to_text()).unwrap();
+        // a fresh lowering reads the gen-2 lock back in (D6 wiring), so the relock below
+        // acts on the entry the file actually carries
+        let relowered = lower_project(&dir, kit_atlas(), &lowered.slot_lock, false).unwrap();
+        let outcome = update_flows_lock(
+            &dir,
+            relowered.flows_lock.clone(),
+            &relowered.flows,
+            &["escort.follow".to_owned()],
+            &staging,
+            false,
+        )
+        .unwrap();
+        assert_eq!(outcome.relocked, ["escort.follow"], "{outcome:?}");
+        let lock = FlowsLock::parse(&fs::read_to_string(dir.join(FLOWS_LOCK_FILE)).unwrap()).unwrap();
+        let entry = lock.get("escort", "follow").unwrap();
+        assert_eq!(entry.r#gen, 1, "relock resets the gen");
+        assert_eq!(entry.fingerprint, format!("{:016x}", lowered.flows[0].fingerprint));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

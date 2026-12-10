@@ -22,8 +22,21 @@ impl Ctx<'_> {
                             });
                         }
                     }
-                    Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span } => {
-                        if let Some(error) = self.declare_flow(file, *inline, name, params, max.as_ref(), body) {
+                    Item::Fn {
+                        inline,
+                        name,
+                        params,
+                        param_kinds,
+                        param_defaults,
+                        ret_kind,
+                        ret_tuple,
+                        max,
+                        body,
+                        span,
+                    } => {
+                        if let Some(error) =
+                            self.declare_flow(file, *inline, name, params, max.as_ref(), body)
+                        {
                             errors.push(error);
                         }
                         if *inline {
@@ -42,7 +55,8 @@ impl Ctx<'_> {
                                     });
                                 }
                             }
-                            let inferred = matches!(self.fn_tuple(&name.text, ret_tuple, body), Ok(Some(_)));
+                            let inferred =
+                                matches!(self.fn_tuple(&name.text, ret_tuple, body), Ok(Some(_)));
                             let problem = if inferred && ret_tuple.is_empty() {
                                 Some("an inline function cannot give a tuple; write a plain `fn`")
                             } else {
@@ -63,9 +77,9 @@ impl Ctx<'_> {
                                     kinds: param_kinds
                                         .iter()
                                         .map(|k| {
-                                            k.as_ref()
-                                                .map(|k| k.text.clone())
-                                                .filter(|k| !matches!(k.as_str(), "number" | "bool"))
+                                            k.as_ref().map(|k| k.text.clone()).filter(|k| {
+                                                !matches!(k.as_str(), "number" | "bool")
+                                            })
                                         })
                                         .collect(),
                                     body: body.clone(),
@@ -141,7 +155,8 @@ impl Ctx<'_> {
                         );
                         match self.fn_tuple(&name.text, ret_tuple, body) {
                             Ok(Some(kinds)) => {
-                                self.fn_tuples.insert((file.feature.clone(), name.text.clone()), kinds);
+                                self.fn_tuples
+                                    .insert((file.feature.clone(), name.text.clone()), kinds);
                             }
                             Ok(None) => {}
                             Err((at, message)) => errors.push(Error {
@@ -169,7 +184,9 @@ impl Ctx<'_> {
                             self.pure_fns.insert(key.clone());
                         }
                         let gives = block_returns_value(body)
-                            || ret_kind.as_ref().is_some_and(|k| matches!(k.text.as_str(), "bool" | "number"));
+                            || ret_kind
+                                .as_ref()
+                                .is_some_and(|k| matches!(k.text.as_str(), "bool" | "number"));
                         if self.fns.insert(key, (params.len(), gives)).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -179,31 +196,54 @@ impl Ctx<'_> {
                             });
                         }
                     }
-                    Item::NewRecord { kind, id, like, body, span } => {
+                    Item::NewRecord {
+                        kind,
+                        id,
+                        like,
+                        body,
+                        span,
+                    } => {
                         let tag = self
                             .atlas
                             .tables
                             .iter()
-                            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == kind.text)
+                            .find(|(table_name, table)| {
+                                table.ref_tag.is_some() && singular(table_name) == kind.text
+                            })
                             .and_then(|(_, table)| table.ref_tag.clone());
                         // `town`, `castle`, `village` are parties: their reference takes the parties' tag
-                        let tag = tag.or_else(|| matches!(kind.text.as_str(), "town" | "castle" | "village").then(|| "p".to_owned()));
+                        let tag = tag.or_else(|| {
+                            matches!(kind.text.as_str(), "town" | "castle" | "village")
+                                .then(|| "p".to_owned())
+                        });
                         let table = self
                             .atlas
                             .tables
                             .iter()
-                            .find(|(table_name, table)| table.ref_tag.is_some() && singular(table_name) == kind.text)
+                            .find(|(table_name, table)| {
+                                table.ref_tag.is_some() && singular(table_name) == kind.text
+                            })
                             .map(|(table_name, _)| table_name.clone())
-                            .or_else(|| matches!(kind.text.as_str(), "town" | "castle" | "village").then(|| "parties".to_owned()));
+                            .or_else(|| {
+                                matches!(kind.text.as_str(), "town" | "castle" | "village")
+                                    .then(|| "parties".to_owned())
+                            });
                         match (tag, table) {
                             (Some(tag), Some(table)) => {
                                 self.lock_appended(&table, &id.text);
                                 let key = (kind.text.clone(), id.text.clone());
-                                if self.new_refs.insert(key, format!("{tag}_{}", id.text)).is_some() {
+                                if self
+                                    .new_refs
+                                    .insert(key, format!("{tag}_{}", id.text))
+                                    .is_some()
+                                {
                                     errors.push(Error {
                                         file: file.feature.clone(),
                                         line: span.line,
-                                        message: format!("{} '{}' is made twice", kind.text, id.text),
+                                        message: format!(
+                                            "{} '{}' is made twice",
+                                            kind.text, id.text
+                                        ),
                                         ..Default::default()
                                     });
                                 }
@@ -223,7 +263,10 @@ impl Ctx<'_> {
                             _ => errors.push(Error {
                                 file: file.feature.clone(),
                                 line: kind.span.line,
-                                message: format!("'{}' is not a kind of record the kit has", kind.text),
+                                message: format!(
+                                    "'{}' is not a kind of record the kit has",
+                                    kind.text
+                                ),
                                 ..Default::default()
                             }),
                         }
@@ -265,13 +308,16 @@ impl Ctx<'_> {
                 let Some(kind) = &decl.kind else { continue };
                 match &decl.ty {
                     None => {
-                        self.declared_scalars.insert((slot_space(&kind.text).to_owned(), decl.name.text.clone()));
+                        self.declared_scalars
+                            .insert((slot_space(&kind.text).to_owned(), decl.name.text.clone()));
                     }
                     // `var troop.home: pos` is four scalar fields (`home__x` … `home__rot_z`)
                     Some(ty) if ty.name.text == "pos" && ty.size.is_none() && ty.of.is_none() => {
                         for column in ["x", "y", "z", "rot_z"] {
-                            self.declared_scalars
-                                .insert((slot_space(&kind.text).to_owned(), format!("{}__{column}", decl.name.text)));
+                            self.declared_scalars.insert((
+                                slot_space(&kind.text).to_owned(),
+                                format!("{}__{column}", decl.name.text),
+                            ));
                         }
                     }
                     Some(_) => {}
@@ -281,7 +327,13 @@ impl Ctx<'_> {
         for file in files {
             self.enter(file);
             for item in &file.items {
-                if let Item::Class { name, max, fields, span } = item {
+                if let Item::Class {
+                    name,
+                    max,
+                    fields,
+                    span,
+                } = item
+                {
                     if let Err(error) = self.declare_class(name, max, fields, *span) {
                         errors.push(error);
                     }
@@ -289,7 +341,12 @@ impl Ctx<'_> {
                 }
                 let Item::Var(decl) = item else { continue };
                 let is_text = match &decl.ty {
-                    Some(ty) => ty.name.text == "text" && ty.size.is_none() && ty.of.is_none() && ty.max.is_none(),
+                    Some(ty) => {
+                        ty.name.text == "text"
+                            && ty.size.is_none()
+                            && ty.of.is_none()
+                            && ty.max.is_none()
+                    }
                     None => matches!(decl.init, Some(Expr::Text { .. })),
                 };
                 if is_text && decl.kind.is_none() {
@@ -300,14 +357,19 @@ impl Ctx<'_> {
                 }
                 if let Some(ty) = &decl.ty {
                     // kept texts in numbers (B2.3): `list[N] of text`, `var party.nick: text max N`
-                    let text_list = ty.name.text == "list" && ty.of.as_ref().is_some_and(|of| of.text == "text");
+                    let text_list = ty.name.text == "list"
+                        && ty.of.as_ref().is_some_and(|of| of.text == "text");
                     let text_field = ty.name.text == "text" && ty.size.is_none() && ty.of.is_none();
                     let result = if text_list {
-                        self.text_list_len(ty).and_then(|len| self.declare_text_list(decl, len))
+                        self.text_list_len(ty)
+                            .and_then(|len| self.declare_text_list(decl, len))
                     } else if let (true, Some(kind)) = (text_field, &decl.kind) {
                         self.declare_text_field(decl, kind, ty)
                     } else if let (true, Some(max)) = (text_field, &ty.max) {
-                        Err(self.error(max.span(), "one text needs no `max`: write `var title: text`"))
+                        Err(self.error(
+                            max.span(),
+                            "one text needs no `max`: write `var title: text`",
+                        ))
                     } else if let Some(max) = &ty.max {
                         Err(self.error(max.span(), "`max` here is for a text on every object (`var party.nick: text max 256`)"))
                     } else {
@@ -347,18 +409,24 @@ impl Ctx<'_> {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: decl.span.line,
-                                message: format!("'{}.{}' is already declared as a list", kind.text, decl.name.text),
+                                message: format!(
+                                    "'{}.{}' is already declared as a list",
+                                    kind.text, decl.name.text
+                                ),
                                 ..Default::default()
                             });
                             continue;
                         }
                         let space = slot_space(&kind.text);
                         let end_table = format!("{LIST_END_LOCK}{space}");
-                        let clashes_legacy_end = decl.name.text.strip_suffix("_end").is_some_and(|stem| {
-                            self.field_lists.keys().any(|(lk, ln)| slot_space(lk) == space && ln == stem)
-                                && self.lock.get(&end_table, stem).is_none()
-                                && self.lock.get(space, &decl.name.text).is_some()
-                        });
+                        let clashes_legacy_end =
+                            decl.name.text.strip_suffix("_end").is_some_and(|stem| {
+                                self.field_lists
+                                    .keys()
+                                    .any(|(lk, ln)| slot_space(lk) == space && ln == stem)
+                                    && self.lock.get(&end_table, stem).is_none()
+                                    && self.lock.get(space, &decl.name.text).is_some()
+                            });
                         if clashes_legacy_end {
                             errors.push(Error {
                                 file: file.feature.clone(),
@@ -387,12 +455,17 @@ impl Ctx<'_> {
                             });
                             continue;
                         }
-                        let field =
-                            Field { slot, range, file: file.feature.clone(), line: decl.span.line };
+                        let field = Field {
+                            slot,
+                            range,
+                            file: file.feature.clone(),
+                            line: decl.span.line,
+                        };
                         self.fields.insert(key, field);
                     }
                     None => {
-                        if let Some(message) = self.pos_column_clash(&file.feature, &decl.name.text) {
+                        if let Some(message) = self.pos_column_clash(&file.feature, &decl.name.text)
+                        {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: decl.span.line,
@@ -401,10 +474,12 @@ impl Ctx<'_> {
                             });
                             continue;
                         }
-                        self.globals.insert((file.feature.clone(), decl.name.text.clone()), range);
+                        self.globals
+                            .insert((file.feature.clone(), decl.name.text.clone()), range);
                         // `var on = false` / `var on: bool`: only true/false (or a condition) goes in (B1.3)
                         if matches!(decl.init, Some(Expr::Bool { .. })) {
-                            self.bool_vars.insert(self.global_for(&file.feature, &decl.name.text));
+                            self.bool_vars
+                                .insert(self.global_for(&file.feature, &decl.name.text));
                         }
                     }
                 }
@@ -423,16 +498,29 @@ impl Ctx<'_> {
         body: &Block,
     ) -> Option<Error> {
         let error = |span: Span, message: String| {
-            Some(Error { file: file.feature.clone(), line: span.line, message, span: Some((span.start, span.end)) })
+            Some(Error {
+                file: file.feature.clone(),
+                line: span.line,
+                message,
+                span: Some((span.start, span.end)),
+            })
         };
         let waits = flow::block_waits(body);
         let Some(_) = waits else {
             return max.and_then(|max| {
-                error(max.span(), format!("`max` limits the copies of a flow, and '{}' has no `wait`", name.text))
+                error(
+                    max.span(),
+                    format!(
+                        "`max` limits the copies of a flow, and '{}' has no `wait`",
+                        name.text
+                    ),
+                )
             });
         };
-        // known as a flow even when its signature has an error below, so its body gives no second error
-        let fid = self.flows.len() as i64 + 1;
+        // known as a flow even when its signature has an error below, so its body gives no second error.
+        // The fid comes from the flows lock (D6, wired 2026-12-11): a flow keeps its number across
+        // builds and reorders, and a retired fid is never reused.
+        let fid = fid_for_flow(&mut self.flows_lock, &file.feature, &name.text);
         let def = flow::FlowDef {
             span: name.span,
             path: file.path.clone(),
@@ -440,7 +528,13 @@ impl Ctx<'_> {
             params: params.iter().map(|p| p.text.clone()).collect(),
             body: body.clone(),
         };
-        self.flows.insert((file.feature.clone(), name.text.clone()), flow::FlowInfo { fid, def: Rc::new(def) });
+        self.flows.insert(
+            (file.feature.clone(), name.text.clone()),
+            flow::FlowInfo {
+                fid,
+                def: Rc::new(def),
+            },
+        );
         // E-M1-02: an answer to the engine is wanted now, not after a `wait`
         if let (Some(hook), Some(at)) = (name.text.strip_prefix("override__"), waits) {
             return error(
@@ -451,11 +545,24 @@ impl Ctx<'_> {
                 ),
             );
         }
-        if fid == flow::FLOWS_MAX + 1 {
-            return error(name.span, format!("a mod has at most {} functions that `wait`; '{}' is one more", flow::FLOWS_MAX, name.text));
+        if fid > flow::FLOWS_MAX {
+            return error(
+                name.span,
+                format!(
+                    "a mod has at most {} functions that `wait`; '{}' is one more",
+                    flow::FLOWS_MAX,
+                    name.text
+                ),
+            );
         }
         if inline {
-            return error(name.span, format!("inline fn '{}' cannot `wait`: make it a plain `fn`", name.text));
+            return error(
+                name.span,
+                format!(
+                    "inline fn '{}' cannot `wait`: make it a plain `fn`",
+                    name.text
+                ),
+            );
         }
         if let Some(max) = max {
             let count = match max {
@@ -463,12 +570,17 @@ impl Ctx<'_> {
                 _ => return error(max.span(), "`max` takes a whole number: `max 8`".to_owned()),
             };
             if !(1..=255).contains(&count) {
-                return error(max.span(), format!("`max {count}`: a flow keeps at most 255 copies at once"));
+                return error(
+                    max.span(),
+                    format!("`max {count}`: a flow keeps at most 255 copies at once"),
+                );
             }
             if count > 1 {
                 return error(
                     max.span(),
-                    format!("`max {count}`: more than one copy of a flow at once is not built yet (D3k); write no `max`"),
+                    format!(
+                        "`max {count}`: more than one copy of a flow at once is not built yet (D3k); write no `max`"
+                    ),
                 );
             }
         }
@@ -476,30 +588,67 @@ impl Ctx<'_> {
     }
 }
 
+/// The fid a flow locks in `flows.lock` (ROADMAP D6): the locked one if it has one (retired
+/// included — looking a fid up never resurrects it; that is `grow`'s job), otherwise the next
+/// above every locked fid, recorded with the initial gen for the build's `grow` to fingerprint.
+/// `declare_flow` calls this (the `Ctx::slot_for` idiom for `slots.lock`).
+pub(super) fn fid_for_flow(
+    lock: &mut crate::flows_lock::FlowsLock,
+    feature: &str,
+    name: &str,
+) -> i64 {
+    lock.fid_for(feature, name)
+}
+
 /// How many engine parameters a signature takes: a list takes three (holder, first slot, size), a pos four; a text
 /// none (it arrives in its string register, B2.1).
 pub(super) fn engine_params(params: &[Ident], kinds: &[Option<Ident>]) -> usize {
     params.len() - kinds.iter().flatten().filter(|k| k.text == "text").count()
-        + 2 * kinds.iter().flatten().filter(|k| is_list_kind(&k.text)).count()
+        + 2 * kinds
+            .iter()
+            .flatten()
+            .filter(|k| is_list_kind(&k.text))
+            .count()
         + 3 * kinds.iter().flatten().filter(|k| k.text == "pos").count()
 }
 
 impl FnParams {
     /// What a call needs to know of a written signature (a `fn`'s or an `event`'s).
-    pub(super) fn new(params: &[Ident], param_kinds: &[Option<Ident>], param_defaults: &[Option<Expr>]) -> FnParams {
+    pub(super) fn new(
+        params: &[Ident],
+        param_kinds: &[Option<Ident>],
+        param_defaults: &[Option<Expr>],
+    ) -> FnParams {
         FnParams {
             names: params.iter().map(|p| p.text.clone()).collect(),
             defaults: param_defaults.to_vec(),
             lists: param_kinds
                 .iter()
-                .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| is_list_kind(k)))
+                .map(|k| {
+                    k.as_ref()
+                        .map(|k| k.text.clone())
+                        .filter(|k| is_list_kind(k))
+                })
                 .collect(),
-            positions: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "pos")).collect(),
-            texts: param_kinds.iter().map(|k| k.as_ref().is_some_and(|k| k.text == "text")).collect(),
-            kinds: param_kinds.iter().map(|k| k.as_ref().map(|k| k.text.clone())).collect(),
+            positions: param_kinds
+                .iter()
+                .map(|k| k.as_ref().is_some_and(|k| k.text == "pos"))
+                .collect(),
+            texts: param_kinds
+                .iter()
+                .map(|k| k.as_ref().is_some_and(|k| k.text == "text"))
+                .collect(),
+            kinds: param_kinds
+                .iter()
+                .map(|k| k.as_ref().map(|k| k.text.clone()))
+                .collect(),
             scalars: param_kinds
                 .iter()
-                .map(|k| k.as_ref().map(|k| k.text.clone()).filter(|k| matches!(k.as_str(), "number" | "bool")))
+                .map(|k| {
+                    k.as_ref()
+                        .map(|k| k.text.clone())
+                        .filter(|k| matches!(k.as_str(), "number" | "bool"))
+                })
                 .collect(),
         }
     }
@@ -538,7 +687,13 @@ fn record_value_text(source: &str, expr: &Expr) -> String {
         }
         Expr::Duration { milli, unit, .. } => format!("{} {}", record_milli(*milli), unit.word()),
         Expr::Color { rgb, .. } => format!("#{rgb:06X}"),
-        Expr::Bool { value, .. } => if *value { "true".to_owned() } else { "false".to_owned() },
+        Expr::Bool { value, .. } => {
+            if *value {
+                "true".to_owned()
+            } else {
+                "false".to_owned()
+            }
+        }
         Expr::Text { parts, .. } => {
             let mut out = String::from("\"");
             for part in parts {
@@ -567,15 +722,31 @@ fn record_value_text(source: &str, expr: &Expr) -> String {
         }
         Expr::Path(path) => record_path(path),
         Expr::Tuple { items, span } => {
-            let (open, close) = if source.as_bytes().get(span.start) == Some(&b'[') { ("[", "]") } else { ("(", ")") };
-            let items: Vec<String> = items.iter().map(|item| record_value_text(source, item)).collect();
+            let (open, close) = if source.as_bytes().get(span.start) == Some(&b'[') {
+                ("[", "]")
+            } else {
+                ("(", ")")
+            };
+            let items: Vec<String> = items
+                .iter()
+                .map(|item| record_value_text(source, item))
+                .collect();
             format!("{open}{}{close}", items.join(", "))
         }
-        Expr::Index { list, index, .. } => format!("{}[{}]", record_path(list), record_value_text(source, index)),
+        Expr::Index { list, index, .. } => format!(
+            "{}[{}]",
+            record_path(list),
+            record_value_text(source, index)
+        ),
         Expr::Call(call) => {
             // `rest 123` is one pair in the kit layout, written without parentheses.
-            let written = source.get(call.span.start..call.span.end).unwrap_or_default();
-            if call.callee.parts.len() == 1 && call.callee.parts[0].text == "rest" && !written.contains('(') {
+            let written = source
+                .get(call.span.start..call.span.end)
+                .unwrap_or_default();
+            if call.callee.parts.len() == 1
+                && call.callee.parts[0].text == "rest"
+                && !written.contains('(')
+            {
                 if let [arg] = call.args.as_slice() {
                     return format!("rest {}", record_value_text(source, arg));
                 }
@@ -583,7 +754,11 @@ fn record_value_text(source: &str, expr: &Expr) -> String {
             let mut args = Vec::new();
             for (arg, name) in call.args.iter().zip(&call.names) {
                 match name {
-                    Some(name) => args.push(format!("{} = {}", name.text, record_value_text(source, arg))),
+                    Some(name) => args.push(format!(
+                        "{} = {}",
+                        name.text,
+                        record_value_text(source, arg)
+                    )),
                     None => args.push(record_value_text(source, arg)),
                 }
             }
@@ -596,14 +771,22 @@ fn record_value_text(source: &str, expr: &Expr) -> String {
                 format!("not {}", record_value_text(source, expr))
             }
         }
-        Expr::Binary { op, left, right, .. } => {
-            format!("{} {} {}", record_operand(source, left), record_op(*op), record_operand(source, right))
+        Expr::Binary {
+            op, left, right, ..
+        } => {
+            format!(
+                "{} {} {}",
+                record_operand(source, left),
+                record_op(*op),
+                record_operand(source, right)
+            )
         }
         // A fold or a flow cannot be a record value yet (fields are typed from the schema in C5.3's
         // later half): keep the written words so nothing is silently dropped.
-        Expr::Aggregate { span, .. } | Expr::Start { span, .. } | Expr::Wait { span, .. } => {
-            source.get(span.start..span.end).unwrap_or_default().to_owned()
-        }
+        Expr::Aggregate { span, .. } | Expr::Start { span, .. } | Expr::Wait { span, .. } => source
+            .get(span.start..span.end)
+            .unwrap_or_default()
+            .to_owned(),
     }
 }
 
@@ -618,7 +801,11 @@ fn record_operand(source: &str, expr: &Expr) -> String {
 }
 
 fn record_path(path: &Path) -> String {
-    path.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(".")
+    path.parts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 fn record_op(op: BinOp) -> &'static str {
@@ -653,4 +840,41 @@ fn record_milli(milli: i64) -> String {
     let abs = milli.unsigned_abs();
     let frac = format!("{:03}", abs % 1000);
     format!("{sign}{}.{}", abs / 1000, frac.trim_end_matches('0'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fid_for_flow;
+    use crate::flows_lock::FlowsLock;
+
+    #[test]
+    fn declare_fid_for_flow_starts_at_one_and_is_stable() {
+        let mut lock = FlowsLock::new();
+        assert_eq!(fid_for_flow(&mut lock, "escort", "follow"), 1);
+        assert_eq!(fid_for_flow(&mut lock, "escort", "follow"), 1, "asking twice renumbers nothing");
+        assert_eq!(fid_for_flow(&mut lock, "escort", "guard"), 2);
+    }
+
+    #[test]
+    fn declare_fid_for_flow_reuses_a_retired_fid_without_resurrecting_it() {
+        let mut lock = FlowsLock::parse(
+            "[escort]\nfollow = { fid = 7, gen = 3, fingerprint = \"aa11\", retired = true }\n",
+        )
+        .unwrap();
+        assert_eq!(fid_for_flow(&mut lock, "escort", "follow"), 7);
+        assert!(
+            lock.get("escort", "follow").unwrap().retired,
+            "a fid lookup alone does not bring a retired flow back"
+        );
+    }
+
+    #[test]
+    fn declare_fid_for_flow_allocates_above_every_locked_fid() {
+        let mut lock = FlowsLock::parse(
+            "[escort]\nfollow = { fid = 7, gen = 1, fingerprint = \"aa11\", retired = true }\n",
+        )
+        .unwrap();
+        assert_eq!(fid_for_flow(&mut lock, "escort", "guard"), 8, "the retired fid 7 stays taken");
+        assert_eq!(fid_for_flow(&mut lock, "sistemler", "stamina"), 9);
+    }
 }
