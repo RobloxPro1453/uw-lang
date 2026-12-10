@@ -59,29 +59,21 @@ Ekran açıldı; yazılar ve düğmeler iç içe giriyor, açılır liste çalı
 
 ### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-07, büyük birleştirme; oyunda denenecek bir şey yok)
 
-- `lower/events.rs`: ilk `wait`'inden önce kendini iptal edip (`f.cancel_all()`) kendini başlatan olayı yayan akış sonsuza dek kendini çağırır; döngü denetimi akışları atladığı için derleme hatası çıkmaz.
-- `lower/expr.rs`: `const RENK = #FF0000` bit işleminde (`RENK | x`) ham renk değil UW sayısı sayılır.
-- `lower/class.rs`: `--debug` serbest örnek uyarısı metin ve liste alanlarında yok; konum alanında dört kez basar.
-- `lower/items.rs`: `override script.Game_X` büyük harfle yazılırsa parametre türleri kitten gelmez.
-- `native_guard.rs`: `ad#x` gibi sayı olmayan ek (`uw view menu.camp#x`) hata yerine ilk kaydı gösterir.
-- `uw_check`: `override` ya da kopya kayıtta bir listenin eleman sayısı değiştirilemez (`same_shape`); hata verir, bozmaz.
-- CodeRabbit'in ikinci turu (düzeltme commit'leri) depo bağlamı bulunamadığı için yarım kaldı; `uw_decomp` ve `merchant` sonucu beklenmedi.
-- `uw build-project --atlas`: verilen atlasın kitle aynı olduğu denetlenmez.
+Düzeltilenler (2026-12-10 gece uzlaştırması, git kanıtlı): kendini `wait` öncesi başlatan akış reddi + renk sabiti (`1c6e1b3`); `--debug` serbest örnek notu (`663c7cb`); büyük harfli `override script` eşleşmesi (`2edece6`); `uw view …#x` sayı olmayan ek reddi (`47e675d`); atlas-kit denetimi (`47e675d`, kit hash yoksa yalnız raporlar). Kalanlar:
+- `uw_check`: `override` ya da kopya kayıtta bir listenin eleman sayısı değiştirilemez (`same_shape`, `crates/uw_check/src/lib.rs:316-344`); hata verir, bozmaz. **Açık.**
+- CodeRabbit'in ikinci turu yarım kaldı; `uw_decomp` elle incelendi (DEVIR), `merchant` sonucu hâlâ doğrulanmadı. **Açık (merchant kısmı).**
 
 ### Derleyici: CodeRabbit'in ertelenen bulguları (2026-12-06, C1.4 / C3.3 düzeltme turu; oyunda denenecek bir şey yok)
 
-Düzeltilenler: `uw rename module` başka dosyanın üstüne yazmıyor, geçici kilit yalnız yeni dosya olarak açılıyor, eski kilitte elle yeniden adlandırma derlemeyi durduruyor, `Camp(a(), b())` metinleri birbirini ezmiyor. 2 inceleme turu doldu, kalanlar:
-- `uw rename module` taşımasında, dosya bağlandıktan sonra bir editör aynı anda kaynağı kaydederse çok kısa bir an kalıyor (içerik karşılaştırılıyor ama silme ile arasında an var). Tam çözüm: işletim sisteminin "üstüne yazmadan taşı" çağrısı (Windows MoveFileEx bayraksız, Linux renameat2).
-- Aynı anda iki `uw rename module` çalışırsa ikincisi birincinin kaydını düşürebilir: kilidi okumadan önce süreçler arası kilit gerekiyor.
-- Eski kilitte `features/a_b.uw` → `features/a.uw` adlandırması kaçabilir: `uwlist_a_b_…` adı `a` dosyasına da uyuyor (dosya adında `_` belirsizliği).
-- Kurucu: satır artık değerlerden önce alınıyor. Bir değer eski bir tutamaçla aynı satırın metnini okursa yeni metni görür (`Camp(label = "yeni", copy = eski.label)`); bir değer satır boşaltırsa (`max 1` doluyken) kurucu yine `none` verir. İkisi de seyrek; metinleri satır yerine geçici bir yerde tutmak çözer.
+Düzeltilenler: `uw rename module` başka dosyanın üstüne yazmıyor, geçici kilit yalnız yeni dosya olarak açılıyor, eski kilitte elle yeniden adlandırma derlemeyi durduruyor, `Camp(a(), b())` metinleri birbirini ezmiyor. Ayrıca (2026-12-10 gece uzlaştırması, `f508523`): atomik taşıma (OS tek adım), süreçler arası kilit ve adlandırmada en uzun eşleşme — aşağıdaki üç rename maddesi kodda kapalı. Kalan:
+- Kurucu: satır artık değerlerden önce alınıyor. Bir değer eski bir tutamaçla aynı satırın metnini okursa yeni metni görür (`Camp(label = "yeni", copy = eski.label)`); bir değer satır boşaltırsa (`max 1` doluyken) kurucu yine `none` verir. İkisi de seyrek; metinleri satır yerine geçici bir yerde tutmak çözer. **Açık (doğrulanmadı).**
 
 
 ### Derleyici: CodeRabbit'in bıraktığı küçük bulgular (2026-12-05; oyunda denenecek bir şey yok)
 
-- `inline fn` gövdesindeki bir hata, fonksiyonun yazıldığı dosya yerine çağıran dosyanın adıyla gösteriliyor (satır doğru).
-- `every count when …` gibi süre adı `count` olan bir sabitle `when` birleşince toplama ifadesi (`count x in …`) sanılabilir.
-- `when` içinde iç içe `when` testi iki koşulun da aynı dinleyiciyi koruduğunu ayrı ayrı denetlemiyor (yalnız ikisinin var olduğunu).
+- `inline fn` gövdesindeki bir hata, fonksiyonun yazıldığı dosya yerine çağıran dosyanın adıyla gösteriliyor (satır doğru). **Açık (doğrulanmadı).**
+- ~~`every count when …` toplama sanılabilir~~ — düzeldi (`c0d6989`, ayrıştırıcı kenarları turu).
+- ~~İç içe `when` testi iki koşulu ayrı ayrı denetlemiyor~~ — düzeldi (`2edece6`, test kanıtlı).
 - (`call.script(<sayı>)` kit çökmesi 2026-12-05'te düzeldi: sayı önce bir yerele konuyor.)
 
 ### Derleyici: kitin `global.current_town` gibi değerleri türsüz (2026-12-05, README örneği yazılırken bulundu)
@@ -95,10 +87,10 @@ Düzeltilenler: `uw rename module` başka dosyanın üstüne yazmıyor, geçici 
 
 Düzeltilenler: `sum - 1` artık çıkarma; iç içe `let t` dış `t`'yi ezmiyor; `while` içindeki `return (a, b)`. Kalanlar (kenar durum ya da eskiden beri var):
 
-- `for i` sayacı `:i_n` adını alıyor; modcu `i_n` adlı bir değişken de yazarsa ikisi çakışır (eskiden beri, B3 öncesi).
-- Demet döndüren bir fonksiyonun her yolu demet döndürmeli denetimi yok (tek değerli fonksiyonlarda da yok); `return (troop, 2)` türleri bildirilen türle karşılaştırılmıyor.
-- Bit işlemleri ve `+ - * /`: sol taraf, sağ taraftaki bir fonksiyon çağrısı onu değiştirirse yeni değeri okur (eskiden beri, tüm aritmetikte).
-- `count i in 0..3 << 1`, `sum (i+1) * 2 for …`, `50% for`, `while count max …` gibi ayrıştırma kenarları; `<<` taşma denetimi; doğru/yanlış değerin `sum`'a girmesi; kit'in konum sonucu bulunamazsa tanımsız kalması.
+- ~~`for i` sayacı `:i_n` çakışması~~ — düzeldi (`2edece6`, `:_uwforN`).
+- Demet döndüren bir fonksiyonun her yolu demet döndürmeli denetimi yok (tek değerli fonksiyonlarda da yok); `return (troop, 2)` türleri bildirilen türle karşılaştırılmıyor. **Açık (doğrulanmadı).**
+- ~~Bit işlemleri ve `+ - * /`: sol taraf çağrıdan önce okunur~~ — düzeldi (`a2a3b45`; CHANGELOG: "x + f() reads x before f runs").
+- `count i in 0..3 << 1`, `sum (i+1) * 2 for …`, `50% for`, `while count max …` ayrıştırma kenarları ve `<<` taşma denetimi düzeldi (`c0d6989`). Doğru/yanlış değerin `sum`'a girmesi ve kit konum sonucu bulunamazsa tanımsız kalma: **doğrulanmadı — açık sayılır.**
 
 ### 3. tur sonucu (2026-12-05): #1–#7 ve değirmen seçeneği çalışıyor. Ertelenen mikro hatalar
 
@@ -119,6 +111,53 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 4. Kamp menüsünden yeniden dinlenince parti birkaç adım yürüyor ve dinlenme 8 saat dolmadan dönüyor. Neden bilinmiyor.
 5. Ağaç yalnız belli açılardan vuruluyor, devrilince altı açık görünüyor (seçilen ağaç modeli).
 6. Konuşma kutusundaki ve günlükteki kafa (portre) küçük, ayarlanamıyor [makro adayı].
+
+## Sahibi sayfaları — gece hazırlandı (2026-12-10), oynanması sabah
+
+### S0 — `uw_sim` oyunda karşılaştırması (2 dk)
+
+**Ne değişti:** Oyunsuz simülatör (`uw_sim`, 75+ işlem) ile aynı hesabı oyun içinde yapıp karşılaştıracağız.
+
+1. Beş işlemlik zincir (`assign`, `store_add`, `store_mul`, `store_div`, `display_message`): oyun içinde küçük bir deneme betiği `:x = 7`, `:x += 5`, `:x *= 3`, `:x /= 2` yapıp sonucu ekrana yazsın. Ekranda **18** görünmeli.
+2. Aynı zincir `uw_sim` ile hesaplanır, sayı aynı mı bak.
+
+**Beklenen:** Ekrandaki sayı 18. Fark çıkarsa simülatörün o işleminin anlamı yanlıştır.
+- **Sonuç:**
+
+### A6 — Deney turu (20 madde, her biri ≤5 dk)
+
+**Ne değişti:** A6 deney turu tanımlı ama henüz oynanmadı; ham yama yükleyici isteyen maddeler (aşağıda işaretli) o araç yoksa atlanır.
+
+1. **Native belleği** (alex): yoldaş ilişkisi + liste + köy fiyatı doğru kalıyor mu? Sonuç:
+2. **`s68`/`pos64` yaz-oku** (çekirdek): olumluysa havuz üst bölgeye taşınır. Sonuç:
+3. **`troop_set_slot <depo> 5000`, kayıt boyu, yükleme** (çekirdek): Sonuç:
+4. **Köy büyüğü hitap + `{s64}` metni, sonra "my Lord"** (çekirdek): Sonuç:
+5. **`set_player_troop` + `change_screen_map`** (çekirdek): Sonuç:
+6. **Haritada aralık 0 basit tetik sayacı** (çekirdek): duraklamada/menüde sayıyor mu? Sonuç:
+7. **Görevde 60 sn sonra `store_current_hours`** (çekirdek): saat ilerliyor mu? Sonuç:
+8. **Aralık 0 haritada 16×5 durum, FPS düşüşü** (çekirdek): düşüş >%2 ise iş saatlik dağıtıcıya katlanır. Sonuç:
+9. **`wait`'li kayıt** (ham yama): haritada 2 gün / görevde 30 sn bekleyip kaydet-yükle. Sonuç:
+10. **`start_background_presentation` + `start_presentation`** (çekirdek): HUD menü ekranında kalıyor mu? Sonuç:
+11. **`game_get_troop_wage` kanalları** (ham yama): yalnız `reg0` / yalnız `trigger_result` / ikisi / iki kez. Sonuç:
+12. **Yeni `"@…"` metni öne ekle, eski kaydı yükle** (çekirdek): Sonuç:
+13. **Eski tip `triggers` `ti_once`, kaydet, kaydır, yükle** (ham yama): Sonuç:
+14. **`menu_demo` görünüm eşitliği** (eski ön yüz): Sonuç:
+15. **`try_for_range 0..N` N=1e5/1e6/1e7 donma süresi** (çekirdek): Sonuç:
+16. **Derle-kaydet-ekle-derle-eski kayıt** (çekirdek): alan+liste+asker ekleyip eski kaydı yükle. Sonuç:
+17. **Boş gövdeli `game_*` ya da eksik betik; kit kaydı elle değişti** (ham yama): parmak izi çıkıyor mu? Sonuç:
+18. **Kodsuz başlangıç** (ham yama, kit boş modül): yeni oyun, savaş, kasaba, ücret. Sonuç:
+19. **Menü seçenek sınırı**: `village` menüsüne 25. seçenek (değirmen hipotezi). Sonuç:
+20. **Eski alex kuyruğu**: telefon, notlar, kamp, sinematik, dost selamı, yeni asker, ağaç, hesap makinesi, envanter, Esc. Sonuç:
+
+### D8 — Akış (wait/start) oyun deneyleri W1–W5
+
+**Ne değişti:** `wait`/`start` oyunda kısmen çalıştı; `wait 1 day`'in 6 saat erken bitmesi düzeltildi, oyunda doğrulanması hâlâ açık.
+
+1. **W1 Görevde oyun saati:** 60 sn bekle, saat ilerliyor mu? Sonuç:
+2. **W2 Haritada basit tetik:** aralık 0 tetik sayacı duraklamada/menüde sayıyor mu? Sonuç:
+3. **W3 Kare maliyeti:** aralık 0, 16×5 durumla FPS düşüşü >%2 mi? Sonuç:
+4. **W4 Kayıt/kalan süre:** `wait 2 days` bekleyen kaydı (a) aynı derlemeyle (b) değişmiş derlemeyle aç. Sonuç:
+5. **W5 Baştan oynama:** köyde sahne başında `numpad_6` "Babayla veda" → görevden çık-gir, baştan oynar mı? Sonuç:
 
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce
