@@ -430,8 +430,8 @@ metin/konum değer üretimini kapsar (sayı yerelleri bugünkü `:_tN` kalır); 
 yalnız döngü), U4 (`break`/`continue`/erken `return`), U9 (bellek), U12 (kapalı liste) · `E2/1` §2.2 (zincir karşılaştırma hata, `%`/bit), §2.3 (`inline fn`, `-> bool` koşul fn, fn değeri).
 
 **B1 — Sayı, bool ve kit türü verisi**
-- [ ] **B1.1 Tür verisi.** `crates/uw_easy` `uw easy` yeni çıktılar: `kit-meta/easy/scales.toml` (`*_fixed_point` adlı 46 parametre → Milli; `duration-in-1/1000-seconds` → zaman birimi; gerisi Raw) ve `kit-meta/easy/types.toml` (getter sonuç türü: doc + ad kuralı + `manual.toml`;
-      `koşul işlemi → -> bool`, 104 işlem). Rust'ta liste yok. Test: `crates/uw_easy/tests/scales.rs` (46 işlem Milli; `_id`/`_no` sezgisi `grep` = 0), bayt-aynı yeniden üretim.
+- [x] **B1.1 Tür verisi.** `crates/uw_easy` `uw easy` yeni çıktılar: `kit-meta/easy/scales.toml` (`*_fixed_point` adlı **46 işlemde 70 parametre** → Milli; `duration-in-1/1000-seconds` → zaman birimi; gerisi Raw) ve `kit-meta/easy/types.toml` (getter sonuç türü: doc + ad kuralı + `manual.toml`;
+      `koşul işlemi → -> bool`, 104 işlem). Rust'ta liste yok. Test: `crates/uw_easy/tests/scales.rs` (46 işlem Milli; `_id`/`_no` sezgisi `grep` = 0), bayt-aynı yeniden üretim. **Bitti (2026-12-11 devrim dalgası):** scales 2029 satır (milli 96, 55 işlem), types 1060 satır (122 unknown, B1.2'ye kaldı); anlam kaynağı baskın, 5 tur/birim çakışması başlıkta listeli.
 - [ ] **B1.2 Ölçek çıkarımı.** `check.rs` (B0.4): Raw = tamsayı literal/Raw getter/sayaç/`.length`/bit işlemi; Milli = kesirli literal, `/`, `*_fixed_point`, karışım; sınır dönüşümü derleyicinin (Milli→Raw kesme; kesirli sabit Raw parametreye = W2 uyarısı; `--debug` kayıp günlüğü);
       `int` kelimesi E3 hatası; kit blok başına `set_fixed_point_multiplier 1000` (Native betiği çarpanı 100'de bırakabilir, E1/02). Test: golden `scale_*` (raw+milli, `agent.speed`, `%` Raw), `uw_sim` `hp * 0.5` senaryosu, E3/W2 metinleri.
 - [x] **B1.3k Kalan (B1.3):** `none` üstünden `var agent.x` alan okuması 0 / yazması etkisiz koruması (`--debug` günlüğüyle); sınıf alanında günlük var. **Bitti (2026-12-07):** nesne alanı, `pos` alanı ve liste alanı `none`da 0 okur, yazmaz; `for a in agent` değişkeni korumasız (bedelsiz); `--debug` satırı. Test: `kinds.rs`, `values_kit.rs`.
@@ -450,7 +450,7 @@ yalnız döngü), U4 (`break`/`continue`/erken `return`), U9 (bellek), U12 (kapa
 - [ ] **B2.8 Deneyler (oyunda).** **B1.8/Deney 6:** 500 gizli asker adı yaz, kaydet-yükle: *kalıyorsa* B2.2-2.3 kesin; *kalmıyorsa* kalıcı metin `[DENEY]` etiketiyle yalnız görev-içi, B-1/B-2 sınavı "ad kayıtta kalır" maddesi düşer. **Deney 13** (`troop_set_slot uwstore_0 5000 7` → kaydet-yükle): geçerse `slots = 4096`, değilse 1024 + çok depo.
 
 **B3 — Fonksiyon, akış, işleç, toplama**
-- [ ] **B3.3k Kalan (B3.3):** tür uyuşmazlığı ve "did you mean" iletileri için birim testleri (kod 2026-12-05 gece birleşti, test yok).
+- [x] **B3.3k Kalan (B3.3):** tür uyuşmazlığı ve "did you mean" iletileri için birim testleri. **Bitti:** mismatch testleri `uw_core::check`'te (2026-12-10/11), did-you-mean sınır testleri `uw_diag`'ta (2026-12-11).
       Test: `crates/uw_core/tests/logic.rs` genişler, golden `fn_*`, `error_args_15`.
 - [ ] **B3.6 Fonksiyon değeri `fn(T) -> U`.** **Deney B-fnv:** `call_script` işlenenine yazmaçtaki betik numarası motorda çalışır mı. *Çalışırsa* dolaylı `call_script` (N13); *çalışmazsa* değer parametresi `inline`/derleme zamanı açılır (yalnız `const` fn değerleri; çalışma zamanı seçimi
       `try_begin` zinciri ile üretilir). Test: golden `fn_value_*`.
