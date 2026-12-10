@@ -202,6 +202,141 @@ fn wait_for_a_mission_event_forwards_the_trigger_param_to_a_hidden_listener() {
 }
 
 #[test]
+fn wait_for_a_game_hook_forwards_the_script_param_to_a_hidden_listener() {
+    // D5k-a (game family): `wait game.event_party_encounter(p) when p > 0` is a state like a
+    // user-event wait. One forwarding block appended to the kit hook's script
+    // (`game_event_party_encounter`) reads the hook's first script parameter and calls the synthetic
+    // event's dispatch (`uw_game_event_party_encounter`); its hidden listener stores `p` in the same
+    // pending global a user event would (`$uw_a__uw_ev_a_f_1_p0`, behind the `state == 1 && flag == 0`
+    // guard), and the step branch resumes from it.
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait game.event_party_encounter(p) when p > 0\n  n = p\n}\n")]);
+    let (_, appends) = lowered
+        .script_appends
+        .iter()
+        .find(|(script, _)| script == "game_event_party_encounter")
+        .expect("the forwarding block appended to the kit hook");
+    let at = appends
+        .iter()
+        .position(|op| op.name == "store_script_param")
+        .expect("the hook's first script parameter is read");
+    assert_eq!(appends[at].args, vec![Arg::Local(":uw_game_value".into()), Arg::Int(1)], "{appends:?}");
+    let call = appends[at + 1].clone();
+    assert_eq!(call.name, "call_script", "{appends:?}");
+    assert_eq!(
+        call.args,
+        vec![Arg::Name("script_uw_game_event_party_encounter".into()), Arg::Local(":uw_game_value".into())],
+        "{appends:?}"
+    );
+    let dispatch = script(&lowered, "uw_game_event_party_encounter");
+    assert_eq!(dispatch[0].name, "store_script_param", "{dispatch:?}");
+    assert!(dispatch.iter().any(|op| op.args.first() == Some(&Arg::Name("script_uwon_game_event_party_encounter_1".into()))), "{dispatch:?}");
+    let flag = "$uw_a__uw_ev_a_f_1";
+    let pending = "$uw_a__uw_ev_a_f_1_p0";
+    let listener = script(&lowered, "uwon_game_event_party_encounter_1");
+    let writes = |ops: &[Op], global: &str, value: &Arg| {
+        ops.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global(global.into()), value.clone()])
+    };
+    assert!(writes(listener, pending, &Arg::Local(":p".into())), "{listener:?}");
+    assert!(writes(listener, flag, &Arg::Int(1000)), "{listener:?}");
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global("$uw_a_f__state".into()), Arg::Int(1)]),
+        "only a hook call while `f` waits counts: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "busy rule: a second call while one is pending is dropped: {listener:?}"
+    );
+    let step = script(&lowered, "uw_a_f__step");
+    assert!(
+        step.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Local(":p".into()), Arg::Global(pending.into())]),
+        "`p` is filled from the stored hook parameter: {step:?}"
+    );
+    assert!(writes(step, flag, &Arg::Int(0)), "the flag is consumed on resume: {step:?}");
+    // an engine-only hook forwards from the script the build makes for it, not from appends
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait game.character_screen_requested(p)\n  n = p\n}\n")]);
+    let hook = script(&lowered, "game_character_screen_requested");
+    assert!(
+        hook.iter().any(|op| op.name == "call_script" && op.args.first() == Some(&Arg::Name("script_uw_game_character_screen_requested".into()))),
+        "the forwarding block is in the engine-only hook's own script: {hook:?}"
+    );
+    assert!(!lowered.script_appends.iter().any(|(s, _)| s == "game_character_screen_requested"), "not appended anywhere");
+    // a hook answering in reg0 keeps reg0 around the forwarding block, as around an `on` listener
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait game.get_multiplayer_game_type_enum(p)\n  n = p\n}\n")]);
+    let (_, appends) = lowered
+        .script_appends
+        .iter()
+        .find(|(script, _)| script == "game_get_multiplayer_game_type_enum")
+        .expect("appended");
+    assert_eq!(appends.first().map(|op| (op.name.as_str(), op.args.get(1))), Some(("assign", Some(&Arg::Reg(0)))), "{appends:?}");
+    assert_eq!(appends.last().map(|op| (op.name.as_str(), op.args.first())), Some(("assign", Some(&Arg::Reg(0)))), "{appends:?}");
+    // errors: the wait as a value, a wrong name count, an unknown hook, and a bound `game.start`
+    let message = lower_err(&[("a", "fn f() {\n  let x = wait game.event_party_encounter(p)\n}\n")]);
+    assert!(message.contains("is an event, and waiting for it gives no value"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait game.event_party_encounter(p, q)\n}\n")]);
+    assert!(message.contains("gives 1 value(s) (value), but 2 name(s)"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait game.dragon_flies(p)\n}\n")]);
+    assert!(message.contains("`game.dragon_flies` is not an engine hook"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait game.start(p)\n}\n")]);
+    assert!(message.contains("`game.start` takes no bound object"), "{message}");
+}
+
+#[test]
+fn wait_for_a_scene_prop_event_forwards_the_trigger_param_to_a_hidden_listener() {
+    // D5k-a (scene-prop family): `wait scene_prop.cuttable_tree.hit(p)` is a state like a user-event
+    // wait. One forwarding block in that prop's trigger list, on `ti_on_scene_prop_hit`, reads the
+    // trigger's first parameter and calls the synthetic event's dispatch
+    // (`uw_scene_prop_cuttable_tree_hit`); its hidden listener stores `p` in the same pending global
+    // a user event would, behind the `state == 1 && flag == 0` guard.
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait scene_prop.cuttable_tree.hit(p) when p > 0\n  n = p\n}\n")]);
+    let (_, _, ops) = lowered
+        .scene_prop_triggers
+        .iter()
+        .find(|(prop, constant, _)| prop == "cuttable_tree" && constant == "ti_on_scene_prop_hit")
+        .expect("the forwarding block in the prop's trigger list");
+    assert_eq!(ops.len(), 2, "{ops:?}");
+    assert_eq!(ops[0].name, "store_trigger_param_1", "{ops:?}");
+    assert_eq!(ops[0].args, vec![Arg::Local(":uw_scene_prop_value".into())], "{ops:?}");
+    assert_eq!(ops[1].name, "call_script", "{ops:?}");
+    assert_eq!(
+        ops[1].args,
+        vec![Arg::Name("script_uw_scene_prop_cuttable_tree_hit".into()), Arg::Local(":uw_scene_prop_value".into())],
+        "{ops:?}"
+    );
+    let dispatch = script(&lowered, "uw_scene_prop_cuttable_tree_hit");
+    assert_eq!(dispatch[0].name, "store_script_param", "{dispatch:?}");
+    assert!(dispatch.iter().any(|op| op.args.first() == Some(&Arg::Name("script_uwon_scene_prop_cuttable_tree_hit_1".into()))), "{dispatch:?}");
+    let flag = "$uw_a__uw_ev_a_f_1";
+    let pending = "$uw_a__uw_ev_a_f_1_p0";
+    let listener = script(&lowered, "uwon_scene_prop_cuttable_tree_hit_1");
+    let writes = |ops: &[Op], global: &str, value: &Arg| {
+        ops.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global(global.into()), value.clone()])
+    };
+    assert!(writes(listener, pending, &Arg::Local(":p".into())), "{listener:?}");
+    assert!(writes(listener, flag, &Arg::Int(1000)), "{listener:?}");
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global("$uw_a_f__state".into()), Arg::Int(1)]),
+        "only a trigger while `f` waits counts: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "busy rule: a second trigger while one is pending is dropped: {listener:?}"
+    );
+    let step = script(&lowered, "uw_a_f__step");
+    assert!(
+        step.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Local(":p".into()), Arg::Global(pending.into())]),
+        "`p` is filled from the stored trigger parameter: {step:?}"
+    );
+    assert!(writes(step, flag, &Arg::Int(0)), "the flag is consumed on resume: {step:?}");
+    // errors: an unknown trigger, an unknown prop, and the wait as a value
+    let message = lower_err(&[("a", "fn f() {\n  wait scene_prop.cuttable_tree.explodes(p)\n}\n")]);
+    assert!(message.contains("the kit has no scene prop event `ti_on_scene_prop_explodes`"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait scene_prop.no_such_prop.hit(p)\n}\n")]);
+    assert!(message.contains("the kit has no scene prop 'no_such_prop'"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  let x = wait scene_prop.cuttable_tree.hit(p)\n}\n")]);
+    assert!(message.contains("is an event, and waiting for it gives no value"), "{message}");
+}
+
+#[test]
 fn kept_locals_never_touch_the_control_globals() {
     // a parameter called `state` or `due` must not overwrite the flow's own state or deadline (CodeRabbit)
     let lowered = lower_ok(&[("a", "var n = 0\nfn job(state: number, due: number) {\n  wait 1 second\n  n = state + due\n}\nfn g() {\n  start job(7, 8)\n}\n")]);

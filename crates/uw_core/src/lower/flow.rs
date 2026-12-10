@@ -1238,7 +1238,7 @@ impl Ctx<'_> {
         let params = self.fn_params[&key].clone();
         for (index, arg) in call.args.iter().enumerate() {
             let Expr::Path(path) = arg else {
-                unreachable!("the planner checked it is a name")
+                return Err(self.error(at, "the planner checked it is a name"));
             };
             let bound = &path.parts[0].text;
             if bound != "_" {
@@ -1286,16 +1286,13 @@ impl Ctx<'_> {
             let frame_feature = plan.frames[place.frame].flow.0.clone();
             let outer_feature = run.feature.clone();
             // the bound names, as the listener's parameters (all of the event's values, or none)
-            let bound: Vec<(Ident, Option<Ident>)> = call
-                .args
-                .iter()
-                .map(|arg| {
-                    let Expr::Path(path) = arg else {
-                        unreachable!("the planner checked it is a name")
-                    };
-                    (path.parts[0].clone(), None)
-                })
-                .collect();
+            let mut bound: Vec<(Ident, Option<Ident>)> = Vec::with_capacity(call.args.len());
+            for arg in &call.args {
+                let Expr::Path(path) = arg else {
+                    return Err(self.error(at, "the planner checked it is a name"));
+                };
+                bound.push((path.parts[0].clone(), None));
+            }
             let flag_var = self.ev_flag_var(&outer_feature, &run.name, k);
             let state_var = format!("{}__state", run.name);
             let path_of = |names: &[String]| Path {

@@ -22,7 +22,14 @@
 //! forwarding trigger per kit `ti_*` event reads the trigger's first parameter and calls that event's
 //! dispatch script (`Ctx::mission_wait_forward` in `items.rs`), so the hidden listener, its guard and the
 //! pending globals are shared with the user-event machinery. A `mission.template == …` conjunct in its
-//! `when` places the forwarding trigger on that template alone, as in `on mission.*`.
+//! `when` places the forwarding trigger on that template alone, as in `on mission.*`. A `game.<hook>`
+//! wait is the same state heard through a synthetic event keyed by the hook's canonical bare name: one
+//! forwarding block in the hook script (`Ctx::game_wait_forward` in `items.rs`) reads the hook's first
+//! script parameter and calls that event's dispatch. A `scene_prop.<prop>.<trigger>` wait likewise,
+//! through a synthetic event keyed `<prop>_<trigger>` and a forwarding block in that prop's trigger
+//! list (`Ctx::scene_prop_wait_forward`). A `key.*` wait is not built: a key edge has no event or hook
+//! script to forward from -- `on key.*` is a block in the mission dispatcher that polls the key every
+//! frame (`Ctx::key_item`), so hearing it inside a flow needs dispatcher edge state, not a forward.
 
 use super::events::is_engine_event;
 use super::flow::{block_waits, waited_value, FlowDef, FlowStructure};
@@ -59,6 +66,14 @@ pub(super) struct Caller {
 
 /// A local of one frame.
 pub(super) type Name = (usize, String);
+
+/// An engine event a flow can wait for (D5k-a), as written: the trigger/hook/prop names before any
+/// canonicalisation (the hook's canonical script name is resolved where it is forwarded, in `items.rs`).
+enum EngineWait {
+    Mission(String),
+    Game(String),
+    SceneProp(String, String),
+}
 
 impl Plan {
     /// The frames whose names are alive in `frame`, outermost first, with the block structure of each (`scopes` is
@@ -523,7 +538,7 @@ impl<'c, 'a> Planner<'c, 'a> {
         if when.is_none() && self.ctx.flows.contains_key(&key) {
             return Ok(key);
         }
-        if self.ctx.event_key(&parts).is_some() || self.mission_wait_target(call).is_some() {
+        if self.ctx.event_key(&parts).is_some() || self.engine_wait_target(call).is_some() {
             return Err(self.ctx.error(
                 call.span,
                 &format!(
@@ -560,12 +575,19 @@ impl<'c, 'a> Planner<'c, 'a> {
         self.ctx.event_key(&parts)
     }
 
-    /// `mission.<trigger>`: the one engine family a flow can wait for so far (D5k-a). The other engine
-    /// events (`game.*`, `key.*`, `menu.*`, `scene_prop.*`) still get the planner's "not built" error.
-    fn mission_wait_target(&self, call: &Call) -> Option<String> {
+    /// The engine family a flow can wait for (D5k-a): `mission.<trigger>`, `game.<hook>` and
+    /// `scene_prop.<prop>.<trigger>`, each heard through a synthetic event and a forwarding block (see
+    /// the module doc). The other engine events (`key.*`, `menu.*`) still get the planner's
+    /// "not built" error: `key.*` needs dispatcher edge state to hear inside a flow, and `menu.*`
+    /// has no forwarding block of its own yet.
+    fn engine_wait_target(&self, call: &Call) -> Option<EngineWait> {
         let parts: Vec<&str> = call.callee.parts.iter().map(|p| p.text.as_str()).collect();
         match parts.as_slice() {
-            ["mission", trigger] => Some((*trigger).to_owned()),
+            ["mission", trigger] => Some(EngineWait::Mission((*trigger).to_owned())),
+            ["game", hook] => Some(EngineWait::Game((*hook).to_owned())),
+            ["scene_prop", prop, trigger] => {
+                Some(EngineWait::SceneProp((*prop).to_owned(), (*trigger).to_owned()))
+            }
             _ => None,
         }
     }
@@ -581,7 +603,16 @@ impl<'c, 'a> Planner<'c, 'a> {
     /// as in `on mission.*`, a `mission.template == …` conjunct of the `when` is split off (it places the
     /// forwarding trigger, and the rest stays the listener's condition), the synthetic event is declared
     /// (`declare_mission_wait_event`) and its forwarding trigger made (`mission_wait_forward`), so from here
-    /// it is an ordinary event wait with the one value `value` (the trigger's first parameter).
+    /// it is an ordinary event wait with the one value `value` (the trigger's first parameter). A
+    /// `game.<hook>` wait is checked as in `on game.<hook>` (`game_hook_resolved`: the canonical hook
+    /// script, kit or engine-only) and forwarded from the hook script itself (`game_wait_forward`,
+    /// the hook's first script parameter) into the synthetic event `declare_game_wait_event` declares;
+    /// `game.start` takes no bound name, as `on game.start` takes none. A
+    /// `scene_prop.<prop>.<trigger>` wait is checked as in `on scene_prop.…` (`scene_prop_wait_parts`)
+    /// and forwarded from that prop's trigger list (`scene_prop_wait_forward`, the trigger's first
+    /// parameter) into the synthetic event `declare_scene_prop_wait_event` declares. The engine case
+    /// is taken before the mod's own events, so a wait written after another wait declared the
+    /// synthetic event still makes (once) its forwarding block.
     fn event_wait(
         &mut self,
         call: &Call,
@@ -593,16 +624,46 @@ impl<'c, 'a> Planner<'c, 'a> {
         scopes: Scopes,
     ) -> Result<Term, Error> {
         let mut when = when.clone();
-        let key = if let Some(trigger) = self.mission_wait_target(call) {
-            let (target, rest_when) = match &when {
-                Some(cond) => self.ctx.template_target(cond)?,
-                None => (crate::MissionTarget::WithPlayer, None),
-            };
-            let constant = self.ctx.mission_trigger_constant(&trigger, &call.callee)?;
-            when = rest_when;
-            let key = self.ctx.declare_mission_wait_event(&trigger, &call.callee, span);
-            self.ctx.mission_wait_forward(&trigger, &constant, &target);
-            key
+        let key = if let Some(engine) = self.engine_wait_target(call) {
+            match engine {
+                EngineWait::Mission(trigger) => {
+                    let (target, rest_when) = match &when {
+                        Some(cond) => self.ctx.template_target(cond)?,
+                        None => (crate::MissionTarget::WithPlayer, None),
+                    };
+                    let constant = self.ctx.mission_trigger_constant(&trigger, &call.callee)?;
+                    when = rest_when;
+                    let key = self.ctx.declare_mission_wait_event(&trigger, &call.callee, span);
+                    self.ctx.mission_wait_forward(&trigger, &constant, &target);
+                    key
+                }
+                EngineWait::Game(hook) => {
+                    let (script, source, channels) =
+                        self.ctx.game_hook_resolved(&hook, &call.callee)?;
+                    if script == "game_start" && !call.args.is_empty() {
+                        return Err(self.ctx.error(
+                            call.span,
+                            "`wait game.start(..)`: `game.start` takes no bound object: write \
+                             `wait game.start()`",
+                        ));
+                    }
+                    let bare = script
+                        .strip_prefix("game_")
+                        .unwrap_or(&script)
+                        .to_owned();
+                    let key = self.ctx.declare_game_wait_event(&bare, &call.callee, span);
+                    self.ctx.game_wait_forward(&script, &source, &channels, &bare);
+                    key
+                }
+                EngineWait::SceneProp(prop, trigger) => {
+                    let (name, constant) =
+                        self.ctx.scene_prop_wait_parts(&prop, &trigger, &call.callee)?;
+                    let key =
+                        self.ctx.declare_scene_prop_wait_event(&prop, &trigger, &call.callee, span);
+                    self.ctx.scene_prop_wait_forward(&name, &constant, &prop, &trigger);
+                    key
+                }
+            }
         } else {
             self.event_target(call)
                 .expect("the caller checked it is an event")
@@ -879,7 +940,7 @@ impl<'c, 'a> Planner<'c, 'a> {
                     what: Wait::On { call, when },
                     span,
                 } => {
-                    if self.event_target(call).is_some() || self.mission_wait_target(call).is_some() {
+                    if self.event_target(call).is_some() || self.engine_wait_target(call).is_some() {
                         self.event_wait(call, when, *span, rest, next, jumps, scopes)
                     } else if is_engine_event(&call.callee) {
                         Err(self.ctx.error(
@@ -916,12 +977,13 @@ impl<'c, 'a> Planner<'c, 'a> {
                         value: Some(value), ..
                     }) = &mut line
                     else {
-                        unreachable!("`waited_value` knows these three")
+                        return Err(self.ctx.error(stmt_span(stmt), "`waited_value` knows these three"));
                     };
                     let span = value.span();
                     let waited = std::mem::replace(value, Expr::Path(name_path(&hidden, span)));
+                    let waited_span = waited.span();
                     let Expr::Wait { call, .. } = waited else {
-                        unreachable!("`waited_value` saw it")
+                        return Err(self.ctx.error(waited_span, "`waited_value` saw it"));
                     };
                     if let Some(scope) = scopes.last_mut() {
                         scope.push(hidden.clone());

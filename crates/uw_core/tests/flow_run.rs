@@ -756,3 +756,78 @@ fn a_flow_waits_for_a_mission_event() {
     assert!(!m.running());
     assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&0), "the flag is consumed on resume");
 }
+
+/// Calls the game hook `script` of `lowered` with the given script parameters, as the engine would:
+/// a kit hook runs its appends (the forwarding block among them, reading through
+/// `store_script_param`), an engine-only hook runs the script the build made for it.
+fn fire_game(m: &mut Machine, lowered: &Lowered, script: &str, params: &[i64]) {
+    if let Some((_, ops)) = lowered.script_appends.iter().find(|(s, _)| s == script) {
+        let mut locals = Locals::new();
+        m.block(&ops.clone(), &mut locals, params);
+    } else {
+        m.call(script, params);
+    }
+}
+
+/// Fires the scene-prop trigger `constant` for `prop` of `lowered` with the given trigger
+/// parameters, as the engine would (its forwarding block among the prop's triggers).
+fn fire_scene_prop(m: &mut Machine, lowered: &Lowered, prop: &str, constant: &str, params: &[i64]) {
+    m.trigger_params = params.to_vec();
+    let (_, _, ops) = lowered
+        .scene_prop_triggers
+        .iter()
+        .find(|(entry, when, _)| entry == prop && when == constant)
+        .unwrap_or_else(|| panic!("no {constant} trigger for {prop}"));
+    let mut locals = Locals::new();
+    m.block(&ops.clone(), &mut locals, &[]);
+}
+
+#[test]
+fn a_flow_waits_for_a_game_hook() {
+    // D5k-a (game family): a hook call captured while `f` waits at that state resumes it at the next
+    // step (never inside the call itself); a call while `f` is not waiting, and a second one while
+    // the first is still pending, are dropped (busy -> none, as for a user event).
+    let source = format!("{NOTE}fn f() {{\n  wait game.event_party_encounter(p) when p > 0\n  note(1)\n}}\n");
+    let files = [("m", source.as_str())];
+    let lowered = lower_ok(&files);
+    let mut m = Machine::of(&files);
+    fire_game(&mut m, &lowered, "game_event_party_encounter", &[5]);
+    assert_eq!(m.var("seen"), 0, "a call while the flow is not waiting is dropped");
+    m.go();
+    m.frame(1000);
+    assert_eq!(m.var("seen"), 0, "the dropped call does not resume the flow later");
+    fire_game(&mut m, &lowered, "game_event_party_encounter", &[5]);
+    assert_eq!(m.var("seen"), 0, "the continuation runs at the next step, not inside the call");
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&1000), "the pending flag is set");
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&5), "the hook's first parameter is stored");
+    fire_game(&mut m, &lowered, "game_event_party_encounter", &[9]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&5), "a second call while one is pending is dropped");
+    m.frame(1000);
+    assert_eq!(m.var("seen"), 1, "the flow resumed with the captured call");
+    assert!(!m.running());
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&0), "the flag is consumed on resume");
+}
+
+#[test]
+fn a_flow_waits_for_a_scene_prop_event() {
+    // D5k-a (scene-prop family): the same capture through the prop's trigger list.
+    let source = format!("{NOTE}fn f() {{\n  wait scene_prop.cuttable_tree.hit(p) when p > 0\n  note(1)\n}}\n");
+    let files = [("m", source.as_str())];
+    let lowered = lower_ok(&files);
+    let mut m = Machine::of(&files);
+    fire_scene_prop(&mut m, &lowered, "cuttable_tree", "ti_on_scene_prop_hit", &[5]);
+    assert_eq!(m.var("seen"), 0, "a trigger while the flow is not waiting is dropped");
+    m.go();
+    m.frame(1000);
+    assert_eq!(m.var("seen"), 0, "the dropped trigger does not resume the flow later");
+    fire_scene_prop(&mut m, &lowered, "cuttable_tree", "ti_on_scene_prop_hit", &[5]);
+    assert_eq!(m.var("seen"), 0, "the continuation runs at the next step, not inside the trigger");
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&1000), "the pending flag is set");
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&5), "the trigger parameter is stored");
+    fire_scene_prop(&mut m, &lowered, "cuttable_tree", "ti_on_scene_prop_hit", &[9]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&5), "a second trigger while one is pending is dropped");
+    m.frame(1000);
+    assert_eq!(m.var("seen"), 1, "the flow resumed with the captured trigger");
+    assert!(!m.running());
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&0), "the flag is consumed on resume");
+}

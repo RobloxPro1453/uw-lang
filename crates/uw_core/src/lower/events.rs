@@ -112,10 +112,25 @@ impl Ctx<'_> {
     }
 
     /// The (feature, name) of the event `parts` names (`quest_done`, `mill.quest_done`), if it names one.
+    /// The engine waits (D5k-a) name their synthetic event too: `game.<hook>` by the hook's canonical bare
+    /// name (so `game.Character_Screen_Requested` finds the one `game.character_screen_requested` wait
+    /// declared, as its forwarding script is `game_character_screen_requested`), and
+    /// `scene_prop.<prop>.<trigger>` as (`scene_prop`, `<prop>_<trigger>`). Only a key a wait declared is
+    /// found, so no other lookup changes meaning.
     pub(super) fn event_key(&self, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
+            [feature, name] if feature == "game" => match super::kit::engine_hook(&format!("game_{name}")) {
+                Some(hook) => (
+                    "game".to_owned(),
+                    hook.script.strip_prefix("game_").unwrap_or(&hook.script).to_owned(),
+                ),
+                None => (feature.clone(), name.clone()),
+            },
             [feature, name] => (feature.clone(), name.clone()),
+            [feature, prop, trigger] if feature == "scene_prop" => {
+                ("scene_prop".to_owned(), format!("{prop}_{trigger}"))
+            }
             _ => return None,
         };
         self.events.contains_key(&key).then_some(key)
@@ -140,7 +155,50 @@ impl Ctx<'_> {
         event: &Path,
         span: Span,
     ) -> (String, String) {
-        let key = ("mission".to_owned(), trigger.to_owned());
+        self.declare_synthetic_wait_event(("mission".to_owned(), trigger.to_owned()), event, span)
+    }
+
+    /// ROADMAP D5k-a (game family): the synthetic event a `wait game.<hook>(…)` is heard through, keyed
+    /// (`game`, bare hook) so [`Ctx::event_key`] finds it for the written `game.<hook>` too. The hook's
+    /// first script parameter is forwarded into its dispatch (`Ctx::game_wait_forward` in `items.rs`);
+    /// there is no trigger parameter on a `game_*` script, and `hooks.toml`'s channels name only what the
+    /// hook answers, so the capture is the one kindless value, as for `mission.*`.
+    pub(super) fn declare_game_wait_event(
+        &mut self,
+        hook: &str,
+        event: &Path,
+        span: Span,
+    ) -> (String, String) {
+        self.declare_synthetic_wait_event(("game".to_owned(), hook.to_owned()), event, span)
+    }
+
+    /// ROADMAP D5k-a (scene-prop family): the synthetic event a `wait scene_prop.<prop>.<trigger>(…)`
+    /// is heard through, keyed (`scene_prop`, `<prop>_<trigger>`). The prop trigger's first parameter is
+    /// forwarded into its dispatch (`Ctx::scene_prop_wait_forward` in `items.rs`), one kindless value.
+    pub(super) fn declare_scene_prop_wait_event(
+        &mut self,
+        prop: &str,
+        trigger: &str,
+        event: &Path,
+        span: Span,
+    ) -> (String, String) {
+        self.declare_synthetic_wait_event(
+            ("scene_prop".to_owned(), format!("{prop}_{trigger}")),
+            event,
+            span,
+        )
+    }
+
+    /// One synthetic wait event under `key`, if the first wait on it has not made it yet: one untyped
+    /// value named `value`, in `fn_params` like any event, so the flow machinery treats the wait exactly
+    /// like a user-event wait (hidden listener and pending globals shared, see
+    /// `declare_mission_wait_event`).
+    fn declare_synthetic_wait_event(
+        &mut self,
+        key: (String, String),
+        event: &Path,
+        span: Span,
+    ) -> (String, String) {
         if !self.events.contains_key(&key) {
             let param = Ident {
                 text: "value".to_owned(),

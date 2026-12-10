@@ -187,6 +187,7 @@ pub fn atlas() -> Atlas {
     {{"name": "ti_on_presentation_event_state_change", "value": -62, "module": "header_triggers.py", "line": null}},
     {{"name": "key_escape", "value": 1, "module": "header_triggers.py", "line": null}},
     {{"name": "ti_on_agent_hit", "value": -28, "module": "header_triggers.py", "line": null}},
+    {{"name": "ti_on_scene_prop_hit", "value": -42, "module": "header_triggers.py", "line": null}},
     {{"name": "prsntf_read_only", "value": 1, "module": "header_presentations.py", "line": null}}
   ],
   "globals": ["current_town", "g_cheat_mode"],
@@ -202,6 +203,10 @@ pub fn atlas() -> Atlas {
     "scenes": {{
       "module": "module_scenes.py", "var": "scenes", "id_file": null, "id_prefix": "scn", "ref_tag": "scn",
       "entries": [{{"index": 0, "name": "town_6_center", "id": "scn_town_6_center", "dup": null, "line": null, "value": "scn_town_6_center"}}]
+    }},
+    "scene_props": {{
+      "module": "module_scene_props.py", "var": "scene_props", "id_file": null, "id_prefix": "spr_", "ref_tag": "spr",
+      "entries": [{{"index": 0, "name": "cuttable_tree", "id": "spr_cuttable_tree", "dup": null, "line": null, "value": "spr_cuttable_tree"}}]
     }},
     "mission_templates": {{
       "module": "module_mission_templates.py", "var": "mission_templates", "id_file": null, "id_prefix": "mt", "ref_tag": "mt",
