@@ -370,6 +370,7 @@ fn cmd_build(args: &[String]) -> ExitCode {
         relock_native: false,
         relock: Vec::new(),
         json: false,
+        experiment: None,
     };
     let mut dir = None;
     let mut it = args.iter();
@@ -390,6 +391,13 @@ fn cmd_build(args: &[String]) -> ExitCode {
                     Ok(())
                 }
                 None => Err("--relock needs <table>.<id> (e.g. scripts.game_start) or `all`".to_owned()),
+            },
+            "--experiment" => match it.next() {
+                Some(path) => {
+                    opts.experiment = Some(PathBuf::from(path));
+                    Ok(())
+                }
+                None => Err("--experiment needs a file (or - for stdin)".to_owned()),
             },
             "--no-install" => {
                 opts.install = false;
@@ -433,7 +441,7 @@ fn has_json_flag(args: &[String]) -> bool {
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--atlas" | "--kit" | "--python" | "--modules" | "--relock" => {
+            "--atlas" | "--kit" | "--python" | "--modules" | "--relock" | "--experiment" => {
                 it.next();
             }
             "--json" => return true,
@@ -780,18 +788,7 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
     }
     let mut rest: Vec<String> = args.to_vec();
     // The folder is the first word that is not a flag nor a flag's value.
-    let mut given = None;
-    let mut i = 0;
-    while i < rest.len() {
-        match rest[i].as_str() {
-            "--atlas" | "--kit" | "--python" | "--modules" => i += 2,
-            flag if flag.starts_with('-') => i += 1,
-            _ => {
-                given = Some(i);
-                break;
-            }
-        }
-    }
+    let given = build_folder_index(&rest);
     let dir = match given {
         Some(i) => PathBuf::from(rest.remove(i)),
         None => PathBuf::from("."),
@@ -819,9 +816,32 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
     let mut forwarded = vec![dir_text];
     forwarded.extend(rest);
     match kind {
+        // The A6.0 hook lives in the core/legacy overlay sequence (`build::build_checked_with`);
+        // a whole-table build writes its modules by another route, so refuse the flag there
+        // with a clear message instead of letting it fall through as an unknown argument.
+        ProjectKind::WholeTable if forwarded.iter().any(|a| a == "--experiment") => early_fail(
+            "--experiment is supported for core and legacy `uw build` projects only; this is a \
+             whole-table (uw.lock) project (its overlay is written by `uw build-project`): \
+             remove --experiment, or run `uw experiment` on a built folder instead",
+        ),
         ProjectKind::WholeTable => build_project::cmd(&forwarded),
         ProjectKind::Core | ProjectKind::LegacyFolder => cmd_build(&forwarded),
     }
+}
+
+/// Index of the folder argument in `uw build` args: the first word that is not a flag nor a
+/// flag's value. `--experiment <file|->` is a value flag (`-` counts as its value), so its
+/// argument is never mistaken for the folder; value-less flags take one step.
+fn build_folder_index(args: &[String]) -> Option<usize> {
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--atlas" | "--kit" | "--python" | "--modules" | "--experiment" => i += 2,
+            flag if flag.starts_with('-') => i += 1,
+            _ => return Some(i),
+        }
+    }
+    None
 }
 
 pub(crate) fn find_atlas() -> Option<PathBuf> {
@@ -875,5 +895,18 @@ mod tests {
         assert_eq!(resolve_mod_dir_in(&base, Path::new("company")), mod_root);
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn experiment_flag_value_is_never_the_folder_or_a_json_flag() {
+        let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        // `--experiment <file|->` consumes its value wherever it stands, so the folder search
+        // (and the `--json` scan) skip it — `-` is a value, never the folder.
+        assert_eq!(build_folder_index(&args(&["--experiment", "deney.py", "proj"])), Some(2));
+        assert_eq!(build_folder_index(&args(&["--experiment", "-", "proj"])), Some(2));
+        assert_eq!(build_folder_index(&args(&["proj", "--experiment", "deney.py"])), Some(0));
+        assert_eq!(build_folder_index(&args(&["--json", "--experiment", "-"])), None);
+        assert!(!has_json_flag(&args(&["--experiment", "--json"])));
+        assert!(has_json_flag(&args(&["--experiment", "deney.py", "--json"])));
     }
 }

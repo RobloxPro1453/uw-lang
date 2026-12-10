@@ -33,6 +33,11 @@ pub struct Options {
     /// `--json`: NDJSON events on stdout (`start`, `checked`, `generated`, `building`, `built`,
     /// `installed`/`output`, `error`, and a closing `done`); human progress stays off stdout.
     pub json: bool,
+    /// `--experiment <file.py|->` (ROADMAP A6.0): a raw `uw_runtime` patch appended to the fresh
+    /// overlay after UW's own wrappers are emitted and before the kit runs (see
+    /// [`crate::patchload::append_experiment_to_staging`]). `-` reads the patch from stdin.
+    /// `None` (the production default) leaves the build byte-for-byte unchanged.
+    pub experiment: Option<PathBuf>,
 }
 
 /// `--json` diagnostic counts for the closing `done` line (a CLI run is one build, one thread).
@@ -275,6 +280,45 @@ pub fn build_checked_with(
         json_event(serde_json::json!({"event": "generated", "dir": overlay.display().to_string(), "files": emitted.files.len()}));
     } else {
         println!("generated {}", overlay.display());
+    }
+
+    // 3b. A6.0 `--experiment <dosya.py|->`: append the raw `uw_runtime` patch to the fresh overlay
+    // (in place, per the patchload contract: the overlay is this build's disposable staging copy,
+    // the kit and the project are never written) after UW's wrappers exist and before the kit
+    // runs. This is before the Python lookup too, so an unknown op is refused before kitrun (and
+    // a bogus Python still shows the applied patch in the overlay). No flag, no work at all.
+    if let Some(experiment) = opts.experiment.clone() {
+        let (source, label) = if experiment == Path::new("-") {
+            use std::io::Read as _;
+            let mut text = String::new();
+            std::io::stdin().read_to_string(&mut text).map_err(|e| format!("stdin: {e}"))?;
+            (text, "-".to_owned())
+        } else {
+            let text = fs::read_to_string(&experiment)
+                .map_err(|e| format!("{}: {e}", experiment.display()))?;
+            (text, experiment.display().to_string())
+        };
+        let atlas = crate::atlas_path(opts.atlas.clone())
+            .ok()
+            .and_then(|path| uw_atlas::Atlas::from_path(&path).ok());
+        let applied = crate::patchload::append_experiment_to_staging(
+            &overlay,
+            &source,
+            &label,
+            atlas.as_ref(),
+            Some(&kit),
+        )?;
+        if opts.json {
+            json_event(serde_json::json!({
+                "event": "experiment",
+                "file": label,
+                "report": applied.report,
+                "ops": applied.ops,
+                "files": applied.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
+            }));
+        } else {
+            println!("{}", applied.report);
+        }
     }
 
     // 4. Run the kit.
@@ -852,6 +896,154 @@ mod tests {
         reset_dir(&ours, OVERLAY_MARKER).unwrap();
         assert!(!ours.join("old.py").exists() && ours.join(OVERLAY_MARKER).is_file());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    // --- A6.0 `uw build --experiment <dosya.py>` hook (W5-11) ---
+    //
+    // Same deterministic stop as the `build_json` integration test: a bogus explicit Python 2.7
+    // stops the build after emit, so the fresh overlay is where the hook's effect is observed
+    // (and where a refused patch must leave no trace). The fixture plants
+    // `target/uw-staging/atlas.json` in the project so `build_work_dir` keeps the whole build
+    // inside the temp project.
+
+    struct ExperimentFixture {
+        root: PathBuf,
+        proj: PathBuf,
+        kit: PathBuf,
+        atlas: PathBuf,
+        experiment: PathBuf,
+        mod_name: String,
+    }
+
+    fn experiment_fixture(name: &str, experiment_text: &str) -> ExperimentFixture {
+        let root = temp(&format!("exp-{name}"));
+        let proj = root.join("proj");
+        let atlas_dir = proj.join("target").join("uw-staging");
+        fs::create_dir_all(&atlas_dir).unwrap();
+        let atlas_src = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_golden.json"));
+        fs::copy(atlas_src, atlas_dir.join("atlas.json")).unwrap();
+        let kit = root.join("kit");
+        fs::create_dir_all(&kit).unwrap();
+        fs::write(kit.join("module_scripts.py"), "scripts = []\n").unwrap();
+        let experiment = root.join("deney.py");
+        fs::write(&experiment, experiment_text).unwrap();
+        ExperimentFixture {
+            root,
+            proj,
+            kit,
+            atlas: atlas_src.to_path_buf(),
+            experiment,
+            mod_name: format!("expmod_{name}"),
+        }
+    }
+
+    fn experiment_checked(mod_name: &str) -> uw_check::Checked {
+        uw_check::Checked {
+            name: mod_name.to_owned(),
+            patches: vec![uw_check::Patch {
+                module: "module_scripts".into(),
+                var: "scripts".into(),
+                entry: "game_start".into(),
+                path: vec![1],
+                action: uw_check::Action::ReplaceBody,
+                ops: Vec::new(),
+                origin: "test.uw:1".into(),
+            }],
+        }
+    }
+
+    fn experiment_options(fx: &ExperimentFixture, experiment: Option<PathBuf>) -> Options {
+        Options {
+            dir: fx.proj.clone(),
+            atlas: Some(fx.atlas.clone()),
+            kit: Some(fx.kit.clone()),
+            // Bogus on purpose: the build stops deterministically right after emit (the
+            // `build_json` pattern), before the kit could run.
+            python: Some(fx.root.join("no-python.exe")),
+            modules: None,
+            install: false,
+            debug: false,
+            relock_native: false,
+            relock: Vec::new(),
+            json: false,
+            experiment,
+        }
+    }
+
+    fn experiment_overlay(fx: &ExperimentFixture) -> PathBuf {
+        crate::setup::build_work_dir(&fx.proj, &fx.mod_name).join("overlay")
+    }
+
+    #[test]
+    fn experiment_patch_lands_in_fresh_overlay_and_no_flag_build_is_unchanged() {
+        let snippet = "scripts = _uw.append_ops(scripts, \"game_start\", 1, [\n    (assign, reg0, reg0),\n    (display_message, \"@deney\"),\n])\n";
+        let fx = experiment_fixture("applied", snippet);
+        let kit_before = fs::read_to_string(fx.kit.join("module_scripts.py")).unwrap();
+        let experiment_before = fs::read_to_string(&fx.experiment).unwrap();
+        let atlas_before = fs::read(fx.proj.join("target/uw-staging/atlas.json")).unwrap();
+
+        let err = build_checked(
+            &fx.proj,
+            &experiment_checked(&fx.mod_name),
+            experiment_options(&fx, Some(fx.experiment.clone())),
+        )
+        .unwrap_err();
+        // The bogus Python is what stops the build: the experiment hook already ran before it.
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+
+        let overlay = experiment_overlay(&fx);
+        let patched = fs::read_to_string(overlay.join("module_scripts.py")).unwrap();
+        assert!(
+            patched.contains("DENEY YAMASI") && patched.contains("(display_message, \"@deney\")"),
+            "{patched}"
+        );
+        let marker = overlay.join(crate::patchload::EXPERIMENT_MARKER);
+        assert!(marker.is_file());
+        assert!(fs::read_to_string(&marker).unwrap().contains("DENEY YAMASI"));
+        // Patchload contract: only the fresh overlay (this build's disposable staging copy) is
+        // written; the kit, the project atlas and the experiment file itself are untouched.
+        assert_eq!(fs::read_to_string(fx.kit.join("module_scripts.py")).unwrap(), kit_before);
+        assert_eq!(fs::read_to_string(&fx.experiment).unwrap(), experiment_before);
+        assert_eq!(fs::read(fx.proj.join("target/uw-staging/atlas.json")).unwrap(), atlas_before);
+
+        // No flag: the rebuilt overlay carries no experiment at all (production build unchanged).
+        let err = build_checked(
+            &fx.proj,
+            &experiment_checked(&fx.mod_name),
+            experiment_options(&fx, None),
+        )
+        .unwrap_err();
+        assert!(err.contains("Python 2.7 not found"), "{err}");
+        let plain = fs::read_to_string(overlay.join("module_scripts.py")).unwrap();
+        assert!(!plain.contains("DENEY YAMASI"), "{plain}");
+        assert!(!overlay.join(crate::patchload::EXPERIMENT_MARKER).exists());
+
+        let _ = fs::remove_dir_all(&fx.root);
+    }
+
+    #[test]
+    fn experiment_unknown_op_is_refused_before_the_kit_and_leaves_no_trace() {
+        let bad = "scripts = _uw.append_ops(scripts, \"game_start\", 1, [(uw_no_such_op_xyz, reg0)])\n";
+        let fx = experiment_fixture("badop", bad);
+        let kit_before = fs::read_to_string(fx.kit.join("module_scripts.py")).unwrap();
+
+        let err = build_checked(
+            &fx.proj,
+            &experiment_checked(&fx.mod_name),
+            experiment_options(&fx, Some(fx.experiment.clone())),
+        )
+        .unwrap_err();
+        assert!(err.contains("unknown op") && err.contains("uw_no_such_op_xyz"), "{err}");
+        // Refused before kitrun — indeed before the Python lookup that would stop the build next.
+        assert!(!err.contains("Python 2.7 not found"), "{err}");
+
+        let overlay = experiment_overlay(&fx);
+        let plain = fs::read_to_string(overlay.join("module_scripts.py")).unwrap();
+        assert!(!plain.contains("DENEY YAMASI"), "{plain}");
+        assert!(!overlay.join(crate::patchload::EXPERIMENT_MARKER).exists());
+        assert_eq!(fs::read_to_string(fx.kit.join("module_scripts.py")).unwrap(), kit_before);
+
+        let _ = fs::remove_dir_all(&fx.root);
     }
 }
 
