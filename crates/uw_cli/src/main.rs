@@ -5,7 +5,9 @@ mod build;
 mod core_build;
 mod check;
 mod corpus;
+mod report;
 mod sim;
+mod tries;
 mod why;
 mod coverage;
 mod decompile;
@@ -57,6 +59,12 @@ const USAGE: &str = "usage:
   uw why \"<error text>\"
       explain a pasted error with the kit trap notes for the names in it (incl. OPCODE <n> mentions);
       `uw why <folder>` runs `uw check` (its diagnostics carry the same notes)
+  uw tries \"<error text>\"
+      like `uw why`, but per matching kit trap prints the summary then the fix to try
+  uw report [folder] [--atlas <p>] [--no-check] [--out <file>]
+      one-block mod report (kind, .uw files, locks, tables touched, check summary; no personal paths)
+  uw llm [folder] [--out <file>] [--atlas <p>] [--no-check]
+      an LLM-facing markdown summary of the project (layout, vocabulary pointers, kit trap list)
   uw sim <scenario.json>
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
       NDJSON out (start, message, state{globals,trigger_result,steps}, done); exit 1 on any sim error
@@ -149,6 +157,9 @@ fn main() -> ExitCode {
         Some("check") => check::cmd(&args[1..]),
         Some("sim") => sim::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
+        Some("tries") => tries::cmd(&args[1..]),
+        Some("report") => report::cmd(&args[1..]),
+        Some("llm") => report::llm_cmd(&args[1..]),
         Some("build") => cmd_build_any(&args[1..]),
         Some("graph") => cmd_graph(&args[1..]),
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
