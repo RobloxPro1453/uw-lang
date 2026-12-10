@@ -271,8 +271,11 @@ impl Report {
         let existing = std::fs::read_to_string(dir.join("manual.toml"))
             .map(|text| manual_easy(&text))
             .unwrap_or_default();
-        std::fs::write(dir.join("ops.json"), self.ops_json_with(&self.named_by_hand(&existing)))?;
+        let hand = self.named_by_hand(&existing);
+        std::fs::write(dir.join("ops.json"), self.ops_json_with(&hand))?;
         std::fs::write(dir.join("manual.toml"), self.manual_toml(&existing))?;
+        // B1.1: the parameter scales and result types next to the vocabulary.
+        crate::typemeta::write_into(self, &hand, dir)?;
         Ok(())
     }
 }
@@ -297,7 +300,7 @@ fn manual_easy(text: &str) -> BTreeMap<String, String> {
     file.op.into_iter().filter(|e| !e.easy.is_empty()).map(|e| (e.native, e.easy)).collect()
 }
 
-fn toml_string(text: &str) -> String {
+pub(crate) fn toml_string(text: &str) -> String {
     let mut out = String::from("\"");
     for ch in text.chars() {
         match ch {

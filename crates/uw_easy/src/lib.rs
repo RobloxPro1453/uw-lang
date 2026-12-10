@@ -546,3 +546,6 @@ fn write_json<T: Serialize>(path: impl AsRef<Path>, value: &T) -> Result<()> {
 
 /// Easy names for kit operations (T-130): the operation dictionary behind the easy command.
 pub mod ops;
+
+/// B1.1 type data (scales.toml / types.toml): generated alongside the operation dictionary.
+pub mod typemeta;
