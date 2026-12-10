@@ -5,6 +5,7 @@ mod build;
 mod core_build;
 mod check;
 mod corpus;
+mod sim;
 mod coverage;
 mod decompile;
 mod view;
@@ -52,6 +53,9 @@ const USAGE: &str = "usage:
       diagnostics carry the `uw check --json` fields, the last line is {\"event\":\"done\",\"status\":\"ok|error\",\"summary\":{\"errors\":N,\"warnings\":M}}
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
+  uw sim <scenario.json>
+      run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
+      NDJSON out (start, message, state{globals,trigger_result,steps}, done); exit 1 on any sim error
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)
@@ -139,6 +143,7 @@ fn main() -> ExitCode {
         Some("browse") => cmd_browse(&args[1..]),
         Some("create") => cmd_create(&args[1..]),
         Some("check") => check::cmd(&args[1..]),
+        Some("sim") => sim::cmd(&args[1..]),
         Some("build") => cmd_build_any(&args[1..]),
         Some("graph") => cmd_graph(&args[1..]),
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
