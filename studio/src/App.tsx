@@ -138,7 +138,18 @@ export default function App() {
         // propagation) — do not also exit photo mode on the same press.
         if (paletteOpen) return;
         setPaletteOpen(false);
-        if (workMode === "photo") setWorkMode("code"); // photo bench'ten Esc ile koda dön
+        if (workMode === "photo") {
+          // photo bench'ten Esc ile koda dön; tezgâh kirliyken koruyucusu
+          // sorar, vazgeçilirse burada kalınır (kaydedilmemiş iş silinmez).
+          let allowed = true;
+          try {
+            const guard = (window as unknown as Record<string, unknown>).__uwPhotoExitGuard;
+            if (typeof guard === "function") allowed = (guard as () => boolean)();
+          } catch {
+            allowed = true;
+          }
+          if (allowed) setWorkMode("code");
+        }
       }
     };
     window.addEventListener("keydown", onKey);

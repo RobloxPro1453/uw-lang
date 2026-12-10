@@ -30,6 +30,64 @@ interface GitChange {
 
 const DIFF_LINE_CAP = 600;
 
+// Unsaved team notes keyed by notes file path. Module-level (NOT a useRef)
+// so a typed-but-unsaved note survives this panel unmounting and remounting
+// in the same session (dockview close/reopen). store.tsx is out of scope for
+// this lane, so the stash cannot outlive an app restart — after a restart
+// the note starts from disk again (and a failed load still blocks saving).
+const notesStash = new Map<string, string>();
+
+/** Best-effort text of a readTextFile rejection. The Tauri backend returns
+ *  Result<String, String> (studio/src-tauri/src/commands.rs read_text_file),
+ *  so invoke() rejects with a plain string; handle Error-shaped values too. */
+function readErrorText(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === "object") {
+    const o = e as { message?: unknown; code?: unknown };
+    if (typeof o.message === "string") return o.message;
+    if (typeof o.code === "number" || typeof o.code === "string") return String(o.code);
+  }
+  return String(e);
+}
+
+/** The backend surfaces IO failures as `"<path>: <std::io::Error>"`
+ *  (commands.rs: `format!("{path}: {e}")`), so the OS message — including
+ *  its locale-independent `(os error N)` suffix when present — is what the
+ *  frontend sees. Strip the path prefix before phrase matching so a folder
+ *  name that happens to contain e.g. "notfound" cannot false-positive. */
+function errorDetailText(e: unknown, path?: string | null): string {
+  let text = readErrorText(e);
+  if (path) {
+    const prefix = `${path}: `;
+    if (text.startsWith(prefix)) text = text.slice(prefix.length);
+  }
+  return text;
+}
+
+/** True only for missing-file/missing-parent errors (os error 2/3:
+ *  ERROR_FILE_NOT_FOUND / ERROR_PATH_NOT_FOUND) — the only read failures
+ *  where starting from an empty note cannot overwrite unread content.
+ *  Permission, lock and size-limit errors are NOT matched. */
+function isMissingFileError(e: unknown, path?: string | null): boolean {
+  if (e && typeof e === "object") {
+    const o = e as { code?: unknown; kind?: unknown };
+    if (o.code === 2 || o.code === 3 || o.code === "2" || o.code === "3") return true;
+    if (typeof o.kind === "string" && o.kind.toLowerCase() === "notfound") return true;
+  }
+  const full = readErrorText(e).toLowerCase();
+  if (/\(os error (2|3)\)/.test(full)) return true;
+  const m = errorDetailText(e, path).toLowerCase();
+  if (m.includes("no such file") || m.includes("file not found") || m.includes("path not found")) return true;
+  if (m.includes("cannot find the file") || m.includes("cannot find the path")) return true;
+  if (m.includes("error_file_not_found") || m.includes("error_path_not_found")) return true;
+  // Localized Windows wording (e.g. Turkish) for the same OS errors; the
+  // "(os error N)" check above is the locale-independent primary signal.
+  if (m.includes("belirtilen") && m.includes("bul")) return true;
+  if (m.includes("dosya bulunam") || m.includes("yol bulunam")) return true;
+  return false;
+}
+
 const btnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -226,6 +284,8 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   const [notes, setNotes] = useState("");
   const [savedNotes, setSavedNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
+  const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
+  const [notesLoaded, setNotesLoaded] = useState(false);
   const [diffNote, setDiffNote] = useState("");
 
   const diffToken = useRef(0);
@@ -238,9 +298,11 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     notes: "",
     savedNotes: "",
   });
-  // Unsaved notes per workspace path, so switching folders and back does
-  // not silently discard typed-but-unsaved notes.
-  const notesStashRef = useRef<Map<string, string>>(new Map());
+  // Unsaved notes per workspace path live in the module-level notesStash
+  // (above): a useRef here would die with the panel on unmount. Saving is
+  // blocked until notesLoadedRef says the current file was really read
+  // (or proven missing) — never overwrite content we failed to load.
+  const notesLoadedRef = useRef(false);
   const prevWorkspaceRef = useRef<string | null>(null);
 
   const wsNorm = workspace ? workspace.replace(/\\/g, "/").replace(/\/+$/, "") : null;
@@ -293,29 +355,57 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   }, [workspace]);
 
   const loadNotes = useCallback(async () => {
-    if (!notesPath || !inTauri) return;
+    if (!notesPath) return;
+    if (!inTauri) {
+      notesLoadedRef.current = false;
+      setNotesLoaded(false);
+      setNotesLoadError("notlar okunamadı: tarayıcı modunda dosyalar okunamaz");
+      return;
+    }
     const token = ++notesToken.current;
     const target = notesPath;
-    let baseline = "";
+    // Block saving until this load succeeds (or proves the file missing):
+    // a failed read must never let a later save overwrite unread content.
+    notesLoadedRef.current = false;
+    setNotesLoaded(false);
+    setNotesLoadError(null);
+    let baseline: string;
     try {
       baseline = await api.readTextFile(target);
-    } catch {
-      // Missing file is normal on first run: empty note, placeholder shows.
+    } catch (e) {
+      if (token !== notesToken.current) return; // workspace moved on
+      if (!isMissingFileError(e, target)) {
+        setNotesLoadError(`notlar okunamadı: ${errorDetailText(e, target)}`);
+        // Keep any stashed draft visible (save stays disabled); savedNotes
+        // is left untouched so stash logic cannot discard the draft.
+        const stashedFail = notesStash.get(target);
+        setNotes(stashedFail !== undefined ? stashedFail : "");
+        return;
+      }
+      // File (or its .uw-studio parent) really is missing: empty note,
+      // first save creates it — this cannot overwrite existing content.
       baseline = "";
     }
     if (token !== notesToken.current) return; // workspace moved on
+    notesLoadedRef.current = true;
+    setNotesLoaded(true);
+    setNotesLoadError(null);
     setSavedNotes(baseline);
-    const stashed = notesStashRef.current.get(target);
+    const stashed = notesStash.get(target);
     setNotes(stashed !== undefined ? stashed : baseline);
   }, [notesPath]);
 
-  // Stash dirty notes when the panel unmounts.
+  // Stash dirty notes when the panel unmounts. The module-level map
+  // survives unmount (a useRef would die with this component); restore
+  // happens in loadNotes on the next mount. Skipped while the current
+  // file was never successfully loaded, so a still-pending/failed load
+  // cannot delete a previously stashed draft.
   useEffect(
     () => () => {
       const cur = notesRef.current;
-      if (cur.path) {
-        if (cur.notes !== cur.savedNotes) notesStashRef.current.set(cur.path, cur.notes);
-        else notesStashRef.current.delete(cur.path);
+      if (cur.path && notesLoadedRef.current) {
+        if (cur.notes !== cur.savedNotes) notesStash.set(cur.path, cur.notes);
+        else notesStash.delete(cur.path);
       }
     },
     [],
@@ -331,8 +421,12 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     if (prevWs && prevWs !== workspace) {
       const prevPath = `${prevWs.replace(/\\/g, "/").replace(/\/+$/, "")}/.uw-studio/notlar.md`;
       const cur = notesRef.current;
-      if (cur.notes !== cur.savedNotes) notesStashRef.current.set(prevPath, cur.notes);
-      else notesStashRef.current.delete(prevPath);
+      // notesLoadedRef still describes the workspace being left here; skip
+      // stash replacement when its notes were never (successfully) read.
+      if (notesLoadedRef.current) {
+        if (cur.notes !== cur.savedNotes) notesStash.set(prevPath, cur.notes);
+        else notesStash.delete(prevPath);
+      }
     }
     setSelected(null);
     setDiffText("");
@@ -341,6 +435,9 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     setDiffNote("");
     setNotes("");
     setSavedNotes("");
+    setNotesLoadError(null);
+    notesLoadedRef.current = false;
+    setNotesLoaded(false);
     setChanges([]);
     setStatusError(null);
     if (!workspace) return;
@@ -399,6 +496,12 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
 
   const saveNotes = useCallback(async () => {
     if (!notesPath || savingRef.current) return;
+    if (!notesLoadedRef.current) {
+      // The current notes file was never successfully read (or proven
+      // missing this session): refuse so unread content is not overwritten.
+      pushConsole("Notlar okunmadan kaydedilemez — önce yeniden deneyin.");
+      return;
+    }
     savingRef.current = true;
     setSavingNotes(true);
     const target = notesPath;
@@ -406,7 +509,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     const token = notesToken.current;
     try {
       await api.writeTextFile(target, snapshot);
-      notesStashRef.current.delete(target);
+      notesStash.delete(target);
       if (notesPathRef.current === target && notesToken.current === token) {
         // Only the snapshot becomes "saved": edits typed while the write
         // was in flight stay dirty instead of being falsely marked saved.
@@ -834,13 +937,13 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
           <span style={{ flex: 1 }} />
           <button
             type="button"
-            title="Notları kaydet"
-            disabled={savingNotes}
+            title={notesLoaded ? "Notları kaydet" : "Önce notların okunması gerek"}
+            disabled={savingNotes || !notesLoaded}
             style={{
               ...btnBase,
               background: "var(--accent)",
               color: "#fff",
-              opacity: savingNotes ? 0.5 : 1,
+              opacity: savingNotes || !notesLoaded ? 0.5 : 1,
             }}
             onMouseEnter={(e) => btnHover(e, true, "var(--accent-hover)", "var(--accent)")}
             onMouseLeave={(e) => btnHover(e, false, "var(--accent-hover)", "var(--accent)")}
@@ -850,8 +953,40 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             Notları kaydet
           </button>
         </div>
+        {notesLoadError ? (
+          <div
+            role="alert"
+            style={{
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "6px 8px",
+              fontSize: 12,
+              color: "var(--error)",
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {notesLoadError}
+            </span>
+            <span style={{ flex: 1 }} />
+            <button
+              type="button"
+              title="Notları yeniden okumayı dene"
+              style={btnBase}
+              onMouseEnter={(e) => btnHover(e, true, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+              onMouseLeave={(e) => btnHover(e, false, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+              onClick={() => void loadNotes()}
+            >
+              <RefreshCw size={13} />
+              Tekrar dene
+            </button>
+          </div>
+        ) : null}
         <textarea
           value={notes}
+          disabled={!notesLoaded}
           placeholder="Ekip notları için buraya yazın (dosya yoksa ilk kaydetmede oluşur)."
           style={{
             flex: 1,

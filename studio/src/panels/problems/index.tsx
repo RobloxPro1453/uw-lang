@@ -84,7 +84,7 @@ function splitPath(p: string): { name: string; dir: string } {
 }
 
 export default function ProblemsPanel(_props: IDockviewPanelProps) {
-  const { diagnostics, openEditor, runCheck, workspace } = useStudio();
+  const { diagnostics, checkState, openEditor, runCheck, workspace } = useStudio();
   const [filter, setFilter] = useState<SeverityFilter>("all");
 
   const errorCount = diagnostics.filter((d) => severityOf(d) === "error").length;
@@ -237,7 +237,72 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
           </span>
         </div>
       ) : diagnostics.length === 0 ? (
-        workspace ? (
+        checkState.status === "running" ? (
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              padding: 16,
+              textAlign: "center",
+            }}
+          >
+            <Info size={20} color="var(--muted)" />
+            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+              Kontrol ediliyor…
+            </span>
+            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+              Sonuçlar geldiğinde burada listelenir.
+            </span>
+          </div>
+        ) : checkState.status === "failed" ? (
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              padding: 16,
+              textAlign: "center",
+            }}
+          >
+            <XCircle size={20} color="var(--error)" />
+            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+              Kontrol yapılamadı
+            </span>
+            <span
+              style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360, wordBreak: "break-word" }}
+            >
+              {checkState.message}
+            </span>
+          </div>
+        ) : !workspace ? (
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              padding: 16,
+              textAlign: "center",
+            }}
+          >
+            <Info size={20} color="var(--muted)" />
+            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+              Önce bir klasör açın
+            </span>
+            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+              Kontrol, açık proje kökünde çalışır. Klasörü açıp “Kontrol et”e basın.
+            </span>
+          </div>
+        ) : checkState.status === "clean" ? (
           <div
             style={{
               flex: 1,
@@ -273,10 +338,10 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
           >
             <Info size={20} color="var(--muted)" />
             <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
-              Önce bir klasör açın
+              Henüz kontrol edilmedi
             </span>
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Kontrol, açık proje kökünde çalışır. Klasörü açıp “Kontrol et”e basın.
+              Kontrol etmek için yukarıdaki “Kontrol et”e basın.
             </span>
           </div>
         )

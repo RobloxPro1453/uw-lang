@@ -37,6 +37,17 @@ export interface OpenPanelOpts {
 
 export type WorkMode = "code" | "photo";
 
+/** Outcome of the last `uw check` run. The Problems panel must never read
+ *  "temiz" for idle/running/failed, so this is tracked separately from the
+ *  diagnostics list (which is cleared while a check runs). "clean" means
+ *  the last check finished; the panel only calls an empty result clean and
+ *  lists any findings instead. */
+export type CheckState =
+  | { status: "idle" }
+  | { status: "running" }
+  | { status: "clean" }
+  | { status: "failed"; message: string };
+
 export interface StudioStore {
   /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
   workMode: WorkMode;
@@ -48,6 +59,7 @@ export interface StudioStore {
   workspace: string | null;
   mod: ModSummary | null;
   diagnostics: Diagnostic[];
+  checkState: CheckState;
   consoleLines: string[];
   jobLabel: string | null;
   theme: "dark" | "light";
@@ -114,6 +126,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [mod, setMod] = useState<ModSummary | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
   const [consoleLines, setConsoleLines] = useState<string[]>([]);
   const [jobLabel, setJobLabel] = useState<string | null>(null);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
@@ -125,6 +138,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // finishing after folder B was opened would overwrite B's mod/diagnostics.
   const folderSeqRef = useRef(0);
   const checkSeqRef = useRef(0);
+  // Panel opens requested before the dock is ready (early clicks) are queued
+  // and replayed once setDock lands, instead of silently vanishing.
+  const pendingPanelsRef = useRef<Array<{ kind: PanelKind; opts?: OpenPanelOpts }>>([]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -162,15 +178,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setWorkMode("photo");
   }, []);
 
-  const openPanel = useCallback(
+  // Actual dock operation; requires a live dock handle (see the queuing
+  // wrapper below, which is what callers use).
+  const openPanelInDock = useCallback(
     (kind: PanelKind, opts?: OpenPanelOpts) => {
-      if (kind !== "photo") setWorkMode("code");
-      else {
-        const p = opts?.params?.path;
-        if (typeof p === "string") setPhotoPath(p);
-        setWorkMode("photo");
-        return;
-      }
       if (!dock) return;
       const id = opts?.id ?? kind;
       const applyParams = (panel: NonNullable<ReturnType<DockviewApi["getPanel"]>>) => {
@@ -271,6 +282,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [dock],
   );
 
+  const openPanel = useCallback(
+    (kind: PanelKind, opts?: OpenPanelOpts) => {
+      if (kind === "photo") {
+        const p = opts?.params?.path;
+        if (typeof p === "string") setPhotoPath(p);
+        setWorkMode("photo");
+        return;
+      }
+      setWorkMode("code");
+      if (!dock) {
+        // Dock not mounted yet: queue the open so the click is not lost;
+        // the drain effect below replays it once setDock arrives.
+        pendingPanelsRef.current.push({ kind, opts });
+        return;
+      }
+      openPanelInDock(kind, opts);
+    },
+    [dock, openPanelInDock],
+  );
+
+  useEffect(() => {
+    if (!dock) return;
+    const queued = pendingPanelsRef.current;
+    if (queued.length === 0) return;
+    pendingPanelsRef.current = [];
+    for (const q of queued) openPanelInDock(q.kind, q.opts);
+  }, [dock, openPanelInDock]);
+
   const openEditor = useCallback(
     (path: string, line?: number) => {
       openPanel("editor", {
@@ -327,8 +366,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Diagnostics/selection belong to the previous folder; showing them
       // under the new one (status bar counts, Decompile selection) is stale.
       setDiagnostics([]);
+      // The new folder has not been checked yet — an empty Problems list
+      // here must read as "not checked", never as "clean".
+      setCheckState({ status: "idle" });
       setSelectedBlock(null);
-      if (!inTauri) return;
+      if (!inTauri) {
+        pushConsole("Klasör açıldı; decompile çıktısı yalnızca masaüstü uygulamasında yüklenir — masaüstü uygulamasında açın.");
+        return;
+      }
       // A compiled mod has <folder>/uw/rawops.json next to its .txt files.
       // load_mod fails cleanly for plain UW projects; then just show files.
       try {
@@ -348,30 +393,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         openPanel("decompile", { params: {} });
         openPanel("flow", { params: {} });
-      } catch {
+      } catch (e) {
         if (folderSeqRef.current !== seq) return;
-        pushConsole(`Klasör açıldı (decompile çıktısı yok): ${path}`);
+        const message = e instanceof Error ? e.message : String(e);
+        // "Missing decompile output" is only the backend's not-found read of
+        // rawops.json (its message ends with the `uw decompile` hint). Every
+        // other failure — corrupt JSON, newer format, permission denied —
+        // is a real error and must surface with its own message instead of
+        // being misreported as a plain folder.
+        const permissionDenied =
+          /access is denied|permission denied|os error 5\b|os error 13\b/i.test(message);
+        const isMissingOutput =
+          !permissionDenied &&
+          /rawops\.json/.test(message) &&
+          (/no such file|cannot find|os error 2\b/i.test(message) ||
+            /run `uw decompile/i.test(message));
+        if (isMissingOutput) {
+          pushConsole(`Klasör açıldı (decompile çıktısı yok): ${path}`);
+        } else {
+          pushConsole(`✖ Decompile çıktısı yüklenemedi: ${message}`);
+          openPanel("console");
+        }
       }
     },
     [openPanel, pushConsole],
   );
 
   const openFolderDialog = useCallback(async () => {
-    if (!inTauri) return;
+    if (!inTauri) {
+      pushConsole("Klasör seçimi masaüstü uygulamasında çalışır — masaüstü uygulamasında açın.");
+      return;
+    }
     const picked = await dialogs.pickFolder();
     if (picked) await openFolder(picked);
-  }, [openFolder]);
+  }, [openFolder, pushConsole]);
 
   const runCheck = useCallback(async () => {
     if (!workspace) {
-      pushConsole("Önce bir klasör açın (kontrol için proje kökü gerekir).");
+      const message = "Önce bir klasör açın (kontrol için proje kökü gerekir).";
+      setCheckState({ status: "failed", message });
+      pushConsole(message);
       return;
     }
     openPanel("problems");
-    if (!inTauri) return;
+    if (!inTauri) {
+      const message = "Kontrol tarayıcı modunda çalışmaz — masaüstü uygulamasında açın.";
+      setCheckState({ status: "failed", message });
+      pushConsole(message);
+      return;
+    }
     const seq = ++checkSeqRef.current;
     const folderSeq = folderSeqRef.current;
     const root = workspace;
+    // Mark running before clearing, so the empty list that follows can
+    // never be misread as a clean result.
+    setCheckState({ status: "running" });
     setDiagnostics([]);
     try {
       const diags = await api.runCheck(root);
@@ -379,10 +455,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // this check was running — its diagnostics belong to the old root.
       if (checkSeqRef.current !== seq || folderSeqRef.current !== folderSeq) return;
       setDiagnostics(diags);
+      // Finished: the panel lists any findings and only calls an empty
+      // result "temiz".
+      setCheckState({ status: "clean" });
       pushConsole(`Kontrol bitti: ${diags.length} sorun`);
     } catch (e) {
       if (checkSeqRef.current !== seq || folderSeqRef.current !== folderSeq) return;
-      pushConsole(`Kontrol başlatılamadı: ${String(e)}`);
+      const message = String(e);
+      setCheckState({ status: "failed", message });
+      pushConsole(`Kontrol başlatılamadı: ${message}`);
     }
   }, [workspace, openPanel, pushConsole]);
 
@@ -420,6 +501,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       workspace,
       mod,
       diagnostics,
+      checkState,
       consoleLines,
       jobLabel,
       theme,
@@ -450,6 +532,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       workspace,
       mod,
       diagnostics,
+      checkState,
       consoleLines,
       jobLabel,
       theme,

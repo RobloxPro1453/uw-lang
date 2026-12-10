@@ -446,8 +446,15 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
   // Panel zaten açıkken dışarıdan yeni path gelirse (setParameters) senkronla.
   // Koşulsuz yaz: params temizlenirse (path undefined) eski görsel takılı kalmasın.
+  // Ama başka dosya kaydedilmemiş iş varken açılıyorsa önce sorulur; vazgeçilirse
+  // store'daki yol mevcut görsele geri alınır, tuval hiç yeniden yüklenmez.
   useEffect(() => {
+    if (paramPath !== pathRef.current && !confirmDiscard(true)) {
+      if (pathRef.current) store.openPhoto(pathRef.current);
+      return;
+    }
     setPath(paramPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramPath]);
 
   useEffect(() => {
@@ -833,6 +840,73 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       return null;
     }
   };
+
+  // ---------------------------------------------------------- kaydedilmemiş iş koruması
+  // Kalıcı bir "dirty" bayrağı yok; açılışta ve her başarılı kayıtta tuvalin
+  // parmak izi saklanır, kirli = canlı parmak izi kayıtlı izden farklı.
+  // Parmak izi captureSnapshot'ı (geçmiş anlık görüntüsüyle aynı JSON) kullanır;
+  // tuval boyutu + arka plan da eklenir ki kırpma/döndürme/arka plan değişimi de yakalansın.
+  // Canlı ölçüm, 300ms gecikmeli geçmiş anlık görüntüsünden önce yapılan işi de görür.
+  const savedFingerprintRef = useRef<string | null>(null);
+
+  const canvasFingerprint = (): string | null => {
+    const cnv = canvasRef.current;
+    if (!cnv) return null;
+    const snap = captureSnapshot();
+    if (!snap) return null;
+    try {
+      return JSON.stringify([
+        cnv.getWidth(),
+        cnv.getHeight(),
+        String(cnv.backgroundColor ?? ""),
+        snap,
+      ]);
+    } catch {
+      return null;
+    }
+  };
+
+  const isPhotoDirty = (): boolean => {
+    const cur = canvasFingerprint();
+    // Tuval yoksa ya da parmak izi alınamıyorsa kaybedilecek iş de yok sayılır.
+    if (!cur || !savedFingerprintRef.current) return false;
+    return cur !== savedFingerprintRef.current;
+  };
+
+  // Not: Uygulamada hazır bir onay penceresi deseni yok (confirm/modal bileşeni
+  // bulunmadı); bu yüzden dürüst en küçük koruma window.confirm'dir.
+  // Temizse hiç sorulmaz (soru yorgunluğu olmasın), direkt true döner.
+  const confirmDiscard = (openAnother: boolean): boolean => {
+    if (!isPhotoDirty()) return true;
+    const msg = openAnother
+      ? "Kaydedilmemiş değişikliklerin var.\nBaşka bir görsel açarsan bu değişiklikler silinecek. Yine de devam etmek istiyor musun?"
+      : "Kaydedilmemiş değişikliklerin var.\nTezgâhtan çıkarsan bu değişiklikler silinecek. Yine de çıkmak istiyor musun?";
+    return window.confirm(msg);
+  };
+
+  const returnToCode = () => {
+    if (confirmDiscard(false)) store.setWorkMode("code");
+  };
+
+  const openAnotherPhoto = (p: string) => {
+    if (p === path) return; // aynı dosya: yeniden yükleme yok, iş kaybı yok
+    if (!confirmDiscard(true)) return;
+    setPath(p);
+    store.openPhoto(p);
+  };
+
+  // Kabuk (App.tsx) Esc ile koda dönerken bu koruyucuyu çağırır: kirliyken
+  // kullanıcı vazgeçerse çıkış olmaz. Panel kapanırken kayıt kaldırılır;
+  // yoksa kapalı panel yanlışlıkla soru sormaya devam ederdi.
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const guard = () => confirmDiscard(false);
+    w.__uwPhotoExitGuard = guard;
+    return () => {
+      if (w.__uwPhotoExitGuard === guard) w.__uwPhotoExitGuard = undefined;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pushSnapshotNow = () => {
     if (restoringRef.current) return;
@@ -1238,6 +1312,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         }
         c.requestRenderAll();
         resetHistory();
+        // Açılış hâli "kaydedildi" sayılır; sonrasındaki her fark kirli demektir.
+        savedFingerprintRef.current = canvasFingerprint();
         refreshLayers(c);
         syncPropsFromObject(toolRef.current === "select" ? img : null);
       } catch (e) {
@@ -1303,8 +1379,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         { name: "Resimler", extensions: ["png", "jpg", "jpeg", "dds", "tga", "bmp", "webp", "gif"] },
       ]);
       if (picked) {
-        setPath(picked);
-        store.openPhoto(picked);
+        openAnotherPhoto(picked);
       }
     } catch (e) {
       store.pushConsole(`Dosya seçilemedi: ${String(e)}`);
@@ -1590,6 +1665,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       );
       if (!chosen) return;
       await api.writeImageFile(chosen, dataUrl, format);
+      // Kayıt yazıldı: o anki tuval temiz sayılır, soru sorulmadan çıkılabilir.
+      savedFingerprintRef.current = canvasFingerprint();
       store.pushConsole(`Kaydedildi: ${chosen}`);
     } catch (e) {
       store.pushConsole(`Kaydedilemedi: ${String(e)}`);
@@ -1920,7 +1997,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         className="uw-photo-btn-secondary"
         style={btnSecondary}
         title="Kod çalışma alanına dön (Esc)"
-        onClick={() => store.setWorkMode("code")}
+        onClick={() => returnToCode()}
       >
         <Code size={14} />
         Koda dön
@@ -1965,10 +2042,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             type="button"
             className="uw-photo-layer"
             title={p}
-            onClick={() => {
-              setPath(p);
-              store.openPhoto(p);
-            }}
+            onClick={() => openAnotherPhoto(p)}
             style={{
               display: "flex",
               alignItems: "center",
@@ -2475,7 +2549,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           className="uw-photo-btn-secondary"
           style={btnSecondary}
           title="Kod çalışma alanına dön (Esc)"
-          onClick={() => store.setWorkMode("code")}
+          onClick={() => returnToCode()}
         >
           <Code size={14} />
           Koda dön

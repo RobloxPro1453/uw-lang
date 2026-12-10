@@ -356,6 +356,21 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       if (key) dirtyByKeyRef.current.set(key, true);
       setDirty(true);
     });
+    // Window-close guard: warn before the window/browser closes with
+    // unsaved edits in ANY target of this panel (not just the visible
+    // one). This covers browser reload/navigation; a Tauri window close
+    // (X button) is decided outside the webview and may bypass
+    // beforeunload, and dockview 4.2 has no panel-close veto event — a
+    // real confirm-on-close for both cases needs an App/store hook
+    // (see the lane report's k-item). Do not claim more than this does.
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const anyDirty =
+        dirtyRef.current || [...dirtyByKeyRef.current.values()].some(Boolean);
+      if (!anyDirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
     editor.addCommand(
       monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
       () => {
@@ -366,6 +381,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     setEditorReady(true);
     requestAnimationFrame(() => editor.layout());
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
       focusSub?.dispose();
       contentSub.dispose();
       const model = editor.getModel();

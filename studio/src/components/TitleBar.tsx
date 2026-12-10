@@ -251,7 +251,15 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
 
   const win = () => (inTauri ? getCurrentWindow() : null);
   const act = (p: Promise<void> | undefined) => {
-    void p?.catch((e) => console.error("pencere komutu başarısız:", e));
+    if (!p) {
+      // No window handle outside Tauri (vite dev / browser): say so in the
+      // console instead of letting the click look dead.
+      if (!inTauri) {
+        pushConsole("Pencere denetimi masaüstü uygulamasında çalışır — masaüstü uygulamasında açın.");
+      }
+      return;
+    }
+    void p.catch((e) => pushConsole(`✖ Pencere komutu başarısız: ${String(e)}`));
   };
 
   // Menu/dialog dismissal: click outside the menu bar closes the dropdown,

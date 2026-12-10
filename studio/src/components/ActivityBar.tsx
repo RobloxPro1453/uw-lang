@@ -164,7 +164,9 @@ export default function ActivityBar({
       | "assets",
     title: string,
   ) => {
-    setDockActive(kind);
+    // Dock not ready yet: the store queues the open and dockview's active
+    // panel syncs this highlight once it lands — don't light it falsely now.
+    if (dock) setDockActive(kind);
     openPanel(kind, { title });
   };
 
