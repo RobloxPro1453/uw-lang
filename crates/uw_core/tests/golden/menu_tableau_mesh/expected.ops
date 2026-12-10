@@ -1,0 +1,15 @@
+OK
+
+== menu uw_menu_tableau_mesh_site "A note beside the road."
+  enter:
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 0
+    position_set_y pos53, 0
+    position_set_z pos53, 0
+    set_game_menu_tableau_mesh tableau_center_note_mesh, 0, pos53
+  option uw_menu_tableau_mesh_leave "Leave"
+    condition:
+      (none)
+    consequence:
+      change_screen_return

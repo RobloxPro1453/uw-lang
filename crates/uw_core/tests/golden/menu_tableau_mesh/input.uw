@@ -1,0 +1,9 @@
+menu site {
+  text = "A note beside the road."
+  on enter {
+    game.game_menu_tableau_mesh(tableau_material.center_note_mesh, 0, (0, 0, 0))
+  }
+  option leave "Leave" {
+    screen.return()
+  }
+}

@@ -100,6 +100,10 @@ pub fn supported_ops() -> &'static [&'static str] {
         "position_get_rotation_around_z",
         "position_rotate_z",
         "get_distance_between_positions",
+        // Menus & screens
+        "jump_to_menu",
+        "change_screen_return",
+        "set_game_menu_tableau_mesh",
         // Time & messages
         "display_message",
         "store_current_hours",
@@ -978,6 +982,34 @@ impl Vm {
                 Ok(None)
             }
 
+            // === Menus & screens ===
+            // header_operations.py:1100 (jump_to_menu,<menu_id>)
+            "jump_to_menu" => {
+                require_arity(op, 1)?;
+                self.current_menu = Some(self.read_val(locals, &op.args[0]));
+                self.screen_returned = false;
+                Ok(None)
+            }
+            // header_operations.py:1080 (change_screen_return),
+            "change_screen_return" => {
+                require_arity(op, 0)?;
+                self.current_menu = None;
+                self.screen_returned = true;
+                Ok(None)
+            }
+            // header_operations.py:1076 (set_game_menu_tableau_mesh, <tableau_material_id>, <value>, <position_register_no>), #value is passed to tableau_material
+            "set_game_menu_tableau_mesh" => {
+                require_arity(op, 3)?;
+                let material = self.read_val(locals, &op.args[0]);
+                let value = self.read_val(locals, &op.args[1]);
+                let preg = self.read_pos_reg(locals, &op.args[2], name)?;
+                self.menu_tableau_material = material;
+                self.menu_tableau_value = value;
+                self.menu_tableau_position = self.positions[preg];
+                self.menu_tableau_position_register = preg as i64;
+                Ok(None)
+            }
+
             // === Time & messages ===
             // header_operations.py:482 (display_message, <string_id>, [color])
             "display_message" => {
@@ -1439,5 +1471,84 @@ mod tests {
         assert_eq!(vm.regs[0], 30, "past the first day the hour count itself is the clock");
         assert_eq!((vm.current_hours, vm.time_of_day), (30, 12), "30 hours on, 6 am + 30 h wraps to noon");
         assert_eq!(vm.mission_timer_c_msec, 0, "the game clock never moves a mission timer");
+    }
+
+    #[test]
+    fn jump_to_menu_records_the_menu_and_change_screen_return_closes_it() {
+        let mut vm = Vm::new();
+        assert_eq!(vm.current_menu, None, "no menu has been opened yet");
+        assert!(!vm.screen_returned);
+        // a symbolic menu id, followed later by a numeric one
+        assert!(vm.run_ops(&[o("jump_to_menu", vec![Arg::Name("mnu_uw_camp_site".into())])]).unwrap());
+        let site_id = vm.resolve_name("mnu_uw_camp_site");
+        assert_eq!(vm.current_menu, Some(site_id));
+        assert!(!vm.screen_returned, "jumping to a menu is not a return");
+        assert!(vm
+            .run_ops(&[
+                o("assign", vec![l("next"), Arg::Int(3)]),
+                o("jump_to_menu", vec![l("next")]),
+            ])
+            .unwrap());
+        assert_eq!(vm.current_menu, Some(3), "the id a variable holds is the menu opened");
+        // returning closes the menu screen and raises the return marker
+        assert!(vm.run_ops(&[Op::new("change_screen_return", vec![])]).unwrap());
+        assert_eq!(vm.current_menu, None, "the menu closed");
+        assert!(vm.screen_returned);
+        // a fresh jump clears the marker again; and `change_screen_return` takes no argument
+        assert!(vm.run_ops(&[o("jump_to_menu", vec![Arg::Int(1)])]).unwrap());
+        assert_eq!((vm.current_menu, vm.screen_returned), (Some(1), false));
+        assert_eq!(
+            vm.run_ops(&[o("change_screen_return", vec![Arg::Int(0)])]),
+            Err(SimError::BadArity { op: "change_screen_return".into(), expected: "exact", got: 1 })
+        );
+        assert_eq!(
+            vm.run_ops(&[Op::new("jump_to_menu", vec![])]),
+            Err(SimError::BadArity { op: "jump_to_menu".into(), expected: "1", got: 0 })
+        );
+        assert!(supported_ops().contains(&"jump_to_menu"));
+        assert!(supported_ops().contains(&"change_screen_return"));
+    }
+
+    #[test]
+    fn set_game_menu_tableau_mesh_stores_material_value_and_position_snapshot() {
+        let mut vm = Vm::new();
+        vm.positions[3] = Pos { x_um: 65_000_000, y_um: 30_000_000, z_um: 170_000_000, rot_z_deg: 90 };
+        // the lowered shape: a symbolic tableau id, a value, and a position register
+        assert!(vm
+            .run_ops(&[o(
+                "set_game_menu_tableau_mesh",
+                vec![Arg::Name("tableau_center_note_mesh".into()), Arg::Int(42), Arg::Name("pos3".into())],
+            )])
+            .unwrap());
+        let center_note = vm.resolve_name("tableau_center_note_mesh");
+        assert_eq!(vm.menu_tableau_material, center_note);
+        assert_eq!(vm.menu_tableau_value, 42);
+        assert_eq!(vm.menu_tableau_position_register, 3);
+        assert_eq!(
+            vm.menu_tableau_position,
+            Pos { x_um: 65_000_000, y_um: 30_000_000, z_um: 170_000_000, rot_z_deg: 90 },
+            "a snapshot of pos3 at call time"
+        );
+        // moving the register afterwards does not rewrite the stored snapshot
+        vm.positions[3].x_um = 0;
+        assert_eq!(vm.menu_tableau_position.x_um, 65_000_000);
+        // a second call replaces all three stored values, position register included
+        vm.positions[0] = Pos::default();
+        assert!(vm
+            .run_ops(&[o(
+                "set_game_menu_tableau_mesh",
+                vec![Arg::Name("tableau_faction_note_mesh_banner".into()), Arg::Int(7), Arg::Int(0)],
+            )])
+            .unwrap());
+        let banner = vm.resolve_name("tableau_faction_note_mesh_banner");
+        assert_eq!(vm.menu_tableau_material, banner);
+        assert_eq!((vm.menu_tableau_value, vm.menu_tableau_position_register), (7, 0));
+        assert_eq!(vm.menu_tableau_position, Pos::default());
+        // wrong arities are refused rather than passed over
+        assert_eq!(
+            vm.run_ops(&[o("set_game_menu_tableau_mesh", vec![Arg::Int(0), Arg::Int(0)])]),
+            Err(SimError::BadArity { op: "set_game_menu_tableau_mesh".into(), expected: "3", got: 2 })
+        );
+        assert!(supported_ops().contains(&"set_game_menu_tableau_mesh"));
     }
 }

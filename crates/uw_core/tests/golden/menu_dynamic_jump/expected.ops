@@ -1,0 +1,17 @@
+OK
+
+== script uw_menu_dynamic_jump_open
+  assign $uw_menu_dynamic_jump_next_menu, mnu_uw_menu_dynamic_jump_site
+  jump_to_menu $uw_menu_dynamic_jump_next_menu
+
+== menu uw_menu_dynamic_jump_site "A camp beside the road."
+  enter:
+    (none)
+  option uw_menu_dynamic_jump_rest "Rest"
+    condition:
+      (none)
+    consequence:
+      jump_to_menu $uw_menu_dynamic_jump_next_menu
+
+== script_origins
+  uw_menu_dynamic_jump_open features/menu_dynamic_jump.uw:10 [assign:11 jump_to_menu:12]

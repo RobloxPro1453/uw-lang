@@ -139,6 +139,19 @@ pub struct Vm {
     pub mission_timer_b_msec: i64,
     pub mission_timer_c_msec: i64,
     pub messages: Vec<(String, i64)>,
+    /// The menu the last `jump_to_menu` opened (`None` until the first jump, and
+    /// again after `change_screen_return` closes the menu screen).
+    pub current_menu: Option<i64>,
+    /// Set by `change_screen_return`: the menu screen asked to return to the
+    /// previous screen. A later `jump_to_menu` clears it again.
+    pub screen_returned: bool,
+    /// The last `set_game_menu_tableau_mesh` call: tableau material id, the value
+    /// passed to it, a snapshot of the position register it read, and that
+    /// register's number. All zero/`Pos::default()` until the first call.
+    pub menu_tableau_material: i64,
+    pub menu_tableau_value: i64,
+    pub menu_tableau_position: Pos,
+    pub menu_tableau_position_register: i64,
     pub step_limit: usize,
     pub call_depth_limit: usize,
     pub steps: usize,
@@ -179,6 +192,12 @@ impl Vm {
             mission_timer_b_msec: 0,
             mission_timer_c_msec: 0,
             messages: Vec::new(),
+            current_menu: None,
+            screen_returned: false,
+            menu_tableau_material: 0,
+            menu_tableau_value: 0,
+            menu_tableau_position: Pos::default(),
+            menu_tableau_position_register: 0,
             step_limit: 200_000,
             call_depth_limit: 64,
             steps: 0,
