@@ -1,0 +1,98 @@
+OK
+
+== script uw_for_text_list_written
+  str_store_string s27, "@one"
+  troop_set_name trp_uwtext_for_text_list_log_0, s27
+  str_store_string s28, "@two"
+  troop_set_name trp_uwtext_for_text_list_log_1, s28
+  try_for_range :_uwfor0, 0, 3
+    str_clear s29
+    try_begin
+      is_between :_uwfor0, 0, 3
+      store_add :_uw0, :_uwfor0, trp_uwtext_for_text_list_log_0
+      str_store_troop_name s29, :_uw0
+    try_end
+    display_message s29
+  try_end
+
+== script uw_for_text_list_camp
+  assign :_uw1, -1
+  try_for_range :_uw2, 0, 2
+    eq :_uw1, -1
+    store_add :_uw3, :_uw2, 6
+    troop_get_slot :_uw4, trp_uwstore, :_uw3
+    eq :_uw4, 0
+    troop_set_slot trp_uwstore, :_uw3, 2
+    assign :_uw1, :_uw2
+  try_end
+  assign :_uw5, 0
+  try_begin
+    ge :_uw1, 0
+    str_clear s36
+    try_for_range :_uw6, 0, 2
+      store_mul :_uw7, :_uw1, 2
+      val_add :_uw7, :_uw6
+      store_add :_uw8, :_uw7, trp_uwtext_for_text_list_4Camp_log__list_0
+      troop_set_name :_uw8, s36
+    try_end
+  try_end
+  try_begin
+    ge :_uw1, 0
+    store_add :_uw3, :_uw1, 6
+    troop_set_slot trp_uwstore, :_uw3, 1
+    store_add :_uw3, :_uw1, 3
+    troop_set_slot trp_uwstore, :_uw3, :_uw5
+  try_end
+  assign :c, :_uw1
+  assign :_uw9, :c
+  assign :_uw10, -1
+  try_begin
+    is_between :_uw9, 0, 2
+    store_mul :_uw10, :_uw9, 2
+    val_add :_uw10, 1
+  try_end
+  try_begin
+    is_between :_uw10, 0, 4
+    store_add :_uw11, :_uw10, trp_uwtext_for_text_list_4Camp_log__list_0
+    str_store_string s37, "@tent"
+    troop_set_name :_uw11, s37
+  try_end
+  try_for_range :_uwfor1, 0, 2
+    assign :_uw12, :c
+    assign :_uw13, -1
+    try_begin
+      is_between :_uw12, 0, 2
+      try_begin
+        is_between :_uwfor1, 0, 2
+        store_mul :_uw13, :_uw12, 2
+        val_add :_uw13, :_uwfor1
+      try_end
+    try_end
+    str_clear s27
+    try_begin
+      is_between :_uw13, 0, 4
+      store_add :_uw14, :_uw13, trp_uwtext_for_text_list_4Camp_log__list_0
+      str_store_troop_name s27, :_uw14
+    try_end
+    display_message s27
+  try_end
+  try_begin
+    is_between :c, 0, 2
+    store_add :_uw15, :c, 3
+    assign :_uw16, 3000
+    troop_set_slot trp_uwstore, :_uw15, :_uw16
+  try_end
+
+== appended
+  troops uwtext_for_text_list_log_0
+  troops uwtext_for_text_list_log_1
+  troops uwtext_for_text_list_log_2
+  troops uwstore
+  troops uwtext_for_text_list_4Camp_log__list_0
+  troops uwtext_for_text_list_4Camp_log__list_1
+  troops uwtext_for_text_list_4Camp_log__list_2
+  troops uwtext_for_text_list_4Camp_log__list_3
+
+== script_origins
+  uw_for_text_list_written features/for_text_list.uw:10 [str_store_string:11 troop_set_name:11 str_store_string:12 troop_set_name:12 try_for_range:13 str_clear:13 try_begin:13 is_between:13 store_add:13 str_store_troop_name:13 try_end:13 display_message:14 try_end:13]
+  uw_for_text_list_camp features/for_text_list.uw:18 [assign:19 try_for_range:19 eq:19 store_add:19 troop_get_slot:19 eq:19 troop_set_slot:19 assign:19 try_end:19 assign:19 try_begin:19 ge:19 str_clear:19 try_for_range:19 store_mul:19 val_add:19 store_add:19 troop_set_name:19 try_end:19 try_end:19 try_begin:19 ge:19 store_add:19 troop_set_slot:19 store_add:19 troop_set_slot:19 try_end:19 assign:19 assign:20 assign:20 try_begin:20 is_between:20 store_mul:20 val_add:20 try_end:20 try_begin:20 is_between:20 store_add:20 str_store_string:20 troop_set_name:20 try_end:20 try_for_range:21 assign:21 assign:21 try_begin:21 is_between:21 try_begin:21 is_between:21 store_mul:21 val_add:21 try_end:21 try_end:21 str_clear:21 try_begin:21 is_between:21 store_add:21 str_store_troop_name:21 try_end:21 display_message:22 try_end:21 try_begin:24 is_between:24 store_add:24 assign:24 troop_set_slot:24 try_end:24]

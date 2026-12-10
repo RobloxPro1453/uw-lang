@@ -267,4 +267,94 @@ impl Ctx<'_> {
         self.with_text_element(&run, Ok(held), span, |ctx, troop| ctx.assign_text(troop, op, value, span))?;
         Ok(Some(()))
     }
+
+    /// The loop variable of `for s in <text list>`: `Some(reg)` when `iter` names a list of texts (a feature list
+    /// `log`/`other.log`, or a class list `c.log`), with a fresh string register for it. The caller passes that
+    /// register as the loop's local, so the variable is declared as the text it is (B2.1) instead of a Native local.
+    pub(super) fn text_iter_reg(&mut self, iter: &Expr, span: Span) -> Result<Option<String>, Error> {
+        let Expr::Path(path) = iter else { return Ok(None) };
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        if self.text_list_target(&parts).is_none() && self.class_text_list(&parts, path.span).is_none() {
+            return Ok(None);
+        }
+        let Arg::Name(reg) = self.str_reg(span)? else { unreachable!("str_reg gives a register") };
+        Ok(Some(reg))
+    }
+
+    /// Binds the loop variable of a text-list `for` (its register was allocated by [`Ctx::text_iter_reg`]).
+    /// The head re-reads the element into the register on every turn, so the variable counts as made at the
+    /// head, inside the loop: a call later in the body does not stop the next turn's read (B2.1), while a read
+    /// after a call in the same turn is refused like every text-local read.
+    pub(super) fn bind_text_loop_var(&mut self, name: &str, reg: &str) {
+        self.bind_text(name, reg);
+        if let Some(born) = self.text_born.get_mut(reg) {
+            born.1 = self.text_serial;
+        }
+    }
+
+    /// `for s in <text list>`: the loop head. Every turn re-reads the element's text into the loop variable's
+    /// string register (`local`, a register from [`Ctx::text_iter_reg`]), guarded like every element read, so a
+    /// turn outside the run (a class instance that is `none`) gives an empty text. `None` when `path` is not a
+    /// list of texts. The counter is a `try_for_range` counter like every list loop's, so `break` works.
+    pub(super) fn text_for_head(
+        &mut self,
+        local: &str,
+        path: &Path,
+        span: Span,
+        end: Option<&str>,
+    ) -> Result<Option<(Option<String>, Option<String>)>, Error> {
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        let feature = self.text_list_target(&parts);
+        let class = if feature.is_none() { self.class_text_list(&parts, path.span) } else { None };
+        if feature.is_none() && class.is_none() {
+            return Ok(None);
+        }
+        if !is_str_reg(local) {
+            return Err(self.error(
+                span,
+                "a loop over a list of texts keeps its variable in a string register, and this loop form has none for it yet: \
+                 write the `for` as a loop (`for s in log { … }`)",
+            ));
+        }
+        // the turns: a feature list's elements; a class list's `N` elements of this instance (the run holds
+        // every reserved row's, `reserved * N`, and the flat element picks this instance's slice of it)
+        let (run, len) = match (&feature, &class) {
+            (Some(run), _) => (run.clone(), run.len),
+            (None, Some((_, _, run, n, _))) => (run.clone(), *n),
+            (None, None) => unreachable!("checked above"),
+        };
+        let Arg::Local(counter) = self.temp_for() else { unreachable!("temp_for gives a local") };
+        let hi = self.loop_bound(Arg::Int(len), end, span)?;
+        self.emit("try_for_range", vec![Arg::Local(counter.clone()), Arg::Int(0), hi], span)?;
+        // the element this turn names: the counter itself for a feature list; for a class list the flat
+        // element `row * N + counter`, worked out again every turn (like `class_text_flat`; its `--debug`
+        // note stays with the index reads, the loop reads each element once per turn anyway)
+        let at = if let Some((name, _index, _run, n, object)) = &class {
+            let held = self.expr(&Expr::Path(object.clone()))?;
+            let row = self.temp();
+            self.emit("assign", vec![row.clone(), held], span)?;
+            let flat = self.temp();
+            self.emit("assign", vec![flat.clone(), Arg::Int(-1)], span)?;
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("is_between", vec![row.clone(), Arg::Int(0), Arg::Int(self.classes[name].max)], span)?;
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("is_between", vec![Arg::Local(counter.clone()), Arg::Int(0), Arg::Int(*n)], span)?;
+            self.emit("store_mul", vec![flat.clone(), row, Arg::Int(*n)], span)?;
+            self.emit("val_add", vec![flat.clone(), Arg::Local(counter.clone())], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+            self.emit("try_end", Vec::new(), span)?;
+            flat
+        } else {
+            Arg::Local(counter.clone())
+        };
+        // pinned while the guard and the element's troop are worked out, like every element read
+        self.str_pins.push(local.to_owned());
+        self.emit("str_clear", vec![Arg::Name(local.to_owned())], span)?;
+        let head = self.with_text_element(&run, Ok(at), span, |ctx, troop| {
+            ctx.troop_name_steps(troop, Arg::Name(local.to_owned()), false, span)
+        });
+        self.str_pins.pop();
+        head?;
+        Ok(Some((Some(TEXT_KIND.to_owned()), end.map(|_| counter))))
+    }
 }

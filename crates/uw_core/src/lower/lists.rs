@@ -119,6 +119,13 @@ impl Ctx<'_> {
             if let Some(list) = self.global_lists.get(&key).copied() {
                 return Ok(Some((fixed(list), "troop".to_owned(), self.list_holder(path.span)?)));
             }
+            // a list of texts (`var log: list[3] of text`): its elements are texts in hidden troops, never
+            // slots, so element reads/writes and loop heads take the text paths before ever reaching slots.
+            // This shape only answers size questions (`log.length`, a flow loop's counting) with the run's size.
+            if let Some(run) = self.text_list_target(&parts) {
+                let list = List { base: 0, len: run.len };
+                return Ok(Some((fixed(list), "troop".to_owned(), self.list_holder(path.span)?)));
+            }
         }
         if parts.len() >= 2 {
             if let Some(found) = self.class_list(path, &parts)? {
@@ -181,9 +188,9 @@ impl Ctx<'_> {
             _ => None,
         };
         if let Expr::Path(path) = arg {
-            // a class's list of texts lives in hidden troops, not slots: it cannot travel as three parameters
+            // a list of texts lives in hidden troops, not slots: it cannot travel as three parameters
             let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
-            if self.class_text_list(&parts, span).is_some() {
+            if self.class_text_list(&parts, span).is_some() || self.text_list_target(&parts).is_some() {
                 return Err(self.error(
                     span,
                     &format!(

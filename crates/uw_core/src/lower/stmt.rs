@@ -260,8 +260,12 @@ impl Ctx<'_> {
                     self.uir_rec.end_if();
                 }
                 Stmt::For { var, iter, filter, body, span } => {
-                    // its block opens after the loop head
-                    let local = self.new_native(&var.text, self.locals.len());
+                    // its block opens after the loop head; over a list of texts the variable is a text,
+                    // kept in a string register of its own (B2.1), not in a Native local
+                    let local = match self.text_iter_reg(iter, *span)? {
+                        Some(reg) => reg,
+                        None => self.new_native(&var.text, self.locals.len()),
+                    };
                     let jumps = block_jumps(body, false);
                     let names = jumps.then(|| self.loop_names());
                     if let (Some(names), true) = (&names, block_jumps(body, true)) {
@@ -271,7 +275,12 @@ impl Ctx<'_> {
                     let end = names.as_ref().map(|n| n.end.clone());
                     let (kind, counter) = self.for_head(&local, iter, *span, end.as_deref())?;
                     self.locals.push(BTreeMap::new());
-                    self.declare_local(&var.text, &local, kind);
+                    if kind.as_deref() == Some(TEXT_KIND) {
+                        // re-read every turn by the head, so it counts as made inside the loop (B2.1)
+                        self.bind_text_loop_var(&var.text, &local);
+                    } else {
+                        self.declare_local(&var.text, &local, kind);
+                    }
                     self.mark_loop_object(&var.text, iter, body);
                     let mut result = Ok(());
                     if let (Some(names), None, true) = (&names, &counter, block_jumps(body, true)) {
@@ -772,6 +781,12 @@ impl Ctx<'_> {
                 self.emit("try_for_range", vec![Arg::Local(counter.clone()), lo, hi], span)?;
                 self.emit("store_mul", vec![Arg::Local(local.to_owned()), Arg::Local(counter.clone()), Arg::Int(1000)], span)?;
                 return Ok((None, range_counter(&counter)));
+            }
+        }
+        // `for s in log`: every text of a list of texts, re-read into `s`'s register each turn.
+        if let Expr::Path(path) = iter {
+            if let Some(head) = self.text_for_head(local, path, span, end)? {
+                return Ok(head);
             }
         }
         // `for x in cells`: every element of a list, in order.
