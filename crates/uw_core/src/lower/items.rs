@@ -359,7 +359,18 @@ impl Ctx<'_> {
             self.locals.pop();
             let consequence = self.end_block();
             result?;
-            out.push(crate::MenuOpt { id, text, condition, consequence });
+            // The placement the option was written with (`new menu.<m>.<o> before …`, E4): the anchor
+            // path's last part is the existing option's bare name. Ordinary `option`s carry `End`.
+            let place = match &option.place {
+                crate::ast::OptionPlace::End => crate::OptionPlace::End,
+                crate::ast::OptionPlace::After(anchor) => {
+                    crate::OptionPlace::After(anchor.parts.last().map(|p| p.text.clone()).unwrap_or_default())
+                }
+                crate::ast::OptionPlace::Before(anchor) => {
+                    crate::OptionPlace::Before(anchor.parts.last().map(|p| p.text.clone()).unwrap_or_default())
+                }
+            };
+            out.push(crate::MenuOpt { id, text, condition, consequence, place });
         }
         Ok(out)
     }
@@ -1532,9 +1543,9 @@ impl Ctx<'_> {
                 let value = ops[at].args.first().cloned().unwrap_or(Arg::Int(0));
                 if channels == ["reg0"] {
                     // a reg0-only hook (`OUTPUT: reg0 = …`): the whole number goes to reg0 alone
-                    ops[at] = Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false };
+                    ops[at] = self.checked_op("assign", vec![Arg::Reg(0), value], false, false, span)?;
                 } else {
-                    ops.push(Op { name: "assign".into(), args: vec![Arg::Reg(0), value], neg: false, this_or_next: false });
+                    ops.push(self.checked_op("assign", vec![Arg::Reg(0), value], false, false, span)?);
                 }
             }
             return self.place_override(script, ops, engine_only, params, param_kinds, when, span);

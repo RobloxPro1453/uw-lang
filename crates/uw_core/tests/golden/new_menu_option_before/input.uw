@@ -1,0 +1,22 @@
+// `new menu.<menu>.<option> before|after <anchor>` (ROADMAP E4, DIL_V1 §12.1): options placed inside
+// the kit camp menu's own list instead of appended after it. No `before`/`after` means the end.
+new menu.camp.ride before menu.camp.camp_action {
+  text = "Ride out"
+  on pick {
+    display.message("riding")
+  }
+}
+
+new menu.camp.ride_after after menu.camp.camp_wait_here {
+  text = "Ride later"
+  on pick {
+    display.message("later")
+  }
+}
+
+new menu.camp.ride_end {
+  text = "Ride at the end"
+  on pick {
+    display.message("end")
+  }
+}

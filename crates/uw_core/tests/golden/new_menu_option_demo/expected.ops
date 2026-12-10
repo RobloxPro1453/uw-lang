@@ -1,0 +1,13 @@
+OK
+
+== script_append game_start
+  assign $uw_new_menu_option_demo_rich_done, 0
+
+== extend menu start_phase_2
+  option uw_new_menu_option_demo_uw_rich "Start rich: 1000 denars, next to Praven." after town_1
+    condition:
+      eq $uw_new_menu_option_demo_rich_done, 0
+    consequence:
+      assign $uw_new_menu_option_demo_rich_done, 1000
+      str_store_string s27, "@rich"
+      display_message s27

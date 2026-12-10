@@ -1162,7 +1162,13 @@ pub fn to_patches_with(
         patches.push(patch("module_game_menus", "game_menus", &menu.name, vec![], action, Vec::new()));
     }
     for (menu, option) in &lowered.menu_options {
-        let action = Action::InsertOption { option: menu_option(atlas, option), place: uw_check::OptionPlace::End };
+        // E4: the placement `new menu.<m>.<o> before|after <anchor>` was written with (absent = end).
+        let place = match &option.place {
+            uw_core::OptionPlace::End => uw_check::OptionPlace::End,
+            uw_core::OptionPlace::After(id) => uw_check::OptionPlace::After(id.clone()),
+            uw_core::OptionPlace::Before(id) => uw_check::OptionPlace::Before(id.clone()),
+        };
+        let action = Action::InsertOption { option: menu_option(atlas, option), place };
         patches.push(patch("module_game_menus", "game_menus", menu, vec![MENU_OPTIONS_FIELD], action, Vec::new()));
     }
     // Dialog lines go in front of the kit's lines of their state; the lines of one state stay in source order.

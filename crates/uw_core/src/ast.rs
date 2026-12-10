@@ -91,7 +91,10 @@ pub enum Item {
     /// `menu NAME { text = "…" on enter { … } option ID "Text" when <cond> { … } }`: a game menu (the kit's
     /// `game_menus` record), opened with `NAME.jump()`.
     Menu { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, options: Vec<MenuOption>, span: Span },
-    /// `extend menu.camp { option … }`: options added to a kit menu, after its own.
+    /// `extend menu.camp { option … }`: options added to a kit menu, after its own, unless an option's
+    /// [`MenuOption::place`] says otherwise. The top-level `new menu.<menu>.<option> before …` form
+    /// (ROADMAP E4) lowers to this same item with one option, so the checker and the lowering treat both
+    /// spellings alike.
     Extend { target: Path, options: Vec<MenuOption>, span: Span },
     /// `talk <from> -> <to> "Text" (when <cond>)? { … }` (the other side says it) or `reply …` (the player picks it):
     /// one line of the kit's dialog table, put in front of the kit's own lines of state `<from>`.
@@ -149,7 +152,23 @@ pub struct MenuOption {
     pub text: Expr,
     pub when: Option<Expr>,
     pub body: Block,
+    /// Where the option goes in its (kit) menu's list: the end, unless `new menu.<m>.<o> before|after …`
+    /// said otherwise (ROADMAP E4). The anchor is the written path (`menu.<m>.<anchor>` or DIL_V1's
+    /// `menu.<m>.option.<anchor>`); the lowering keeps its last part, the anchor option's bare name.
+    pub place: OptionPlace,
     pub span: Span,
+}
+
+/// Where a new menu option is placed in the existing list (DIL_V1 §12.1: written `before <path>`, absent
+/// means the end). `After` is the same word the grammar-2 surface already uses (`after town_1`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OptionPlace {
+    /// No `before`/`after` written: appended after the menu's own options.
+    End,
+    /// `after <anchor>`: right behind the anchor option.
+    After(Path),
+    /// `before <anchor>`: right in front of the anchor option.
+    Before(Path),
 }
 
 /// One event of a screen: `on <event> (<bound>)? { … }`; the bound name gets the event's overlay.

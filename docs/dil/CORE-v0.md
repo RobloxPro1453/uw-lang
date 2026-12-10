@@ -327,7 +327,8 @@ when_block  = "when" expr "{" { on | every | when_block } "}" ;
 while_item  = "while" ( "in" path block | expr block [ "otherwise" block ] ) ;    (* old: write when *)
 
 (* the kit's tables *)
-new         = "new" NAME NAME "like" path "{" fields "}" ;
+new         = "new" ( NAME NAME "like" path "{" fields "}"
+                    | path [ ( "before" | "after" ) path ] [ "when" expr ] "{" { setting | on } "}" ) ;
 override    = "override" path ( "{" fields "}" | [ "[" NUMBER "]" ] [ signature ] [ TEXT ] [ "when" expr ] [ block ] ) ;
 screen      = "screen" NAME "{" { setting | on } "}" ;
 menu        = "menu" NAME "{" { setting | on | option } "}" ;

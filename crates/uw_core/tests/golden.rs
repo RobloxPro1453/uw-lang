@@ -268,7 +268,14 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
 }
 
 fn menu_option(out: &mut String, o: &uw_core::MenuOpt) {
-    let _ = writeln!(out, "  option {} {:?}", o.id, o.text);
+    // A placed option (`new menu.<m>.<o> before|after <anchor>`, E4) shows its placement; an ordinary
+    // end-placed one prints nothing extra, so the older cases keep their exact text.
+    let place = match &o.place {
+        uw_core::OptionPlace::End => String::new(),
+        uw_core::OptionPlace::After(id) => format!(" after {id}"),
+        uw_core::OptionPlace::Before(id) => format!(" before {id}"),
+    };
+    let _ = writeln!(out, "  option {} {:?}{}", o.id, o.text, place);
     out.push_str("    condition:\n");
     ops(out, 6, &o.condition);
     out.push_str("    consequence:\n");

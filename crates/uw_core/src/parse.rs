@@ -452,7 +452,11 @@ impl<'a> Parser<'a> {
                 }
                 "extend" => return self.extend_item(),
                 "new" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
-                    return self.new_record_item()
+                    // `new menu.<menu>.<option> …` (E4) is a placed menu option; every other `new`
+                    // keeps the record form `new <kind> <id> like <record> { … }`.
+                    let is_menu_option = matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "menu")
+                        && matches!(self.toks.get(self.pos + 2).map(|n| &n.tok), Some(Tok::Dot));
+                    return if is_menu_option { self.new_menu_option_item() } else { self.new_record_item() };
                 }
                 "talk" | "reply" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
                     return self.talk_item()
@@ -692,6 +696,111 @@ impl<'a> Parser<'a> {
         Ok(Item::NewRecord { kind, id, like, body, span: join(start, close) })
     }
 
+    /// `new menu.<menu>.<option> (before|after <anchor>)? (when <cond>)? { text = "…" on pick { … } }`
+    /// (ROADMAP E4, DIL_V1 §12.1): one new option placed in an existing (kit) menu's list. DIL_V1 writes
+    /// the paths with an `option.` segment (`new menu.town.option.ride before menu.town.option.town_leave`);
+    /// the implemented `override` path has none (`override menu.camp.camp_action`), so the bare spelling
+    /// `menu.<menu>.<option>` is the primary one here and the `option.` spelling is accepted as the same
+    /// path. Without `before`/`after` the option goes at the end (the `extend` behaviour). The item built
+    /// is an [`Item::Extend`] of one option carrying its [`ast::OptionPlace`], so checking and lowering
+    /// see one shape whichever spelling was written.
+    fn new_menu_option_item(&mut self) -> Result<Item, ()> {
+        let start = self.bump().span;
+        let target = self.path()?;
+        let (menu, id) = self.menu_option_path(&target, "a new option: `new menu.camp.ride { text = \"…\" on pick { … } }`")?;
+        let mut place = ast::OptionPlace::End;
+        if self.at_word("before") || self.at_word("after") {
+            let before = self.at_word("before");
+            self.bump();
+            let anchor = self.path()?;
+            let (_, anchor_id) = self.menu_option_path(&anchor, "the option it goes before/after: `before menu.camp.camp_action`")?;
+            if anchor.parts[1].text != menu.text {
+                self.error(
+                    anchor.span,
+                    format!(
+                        "this option goes in menu '{}', so its anchor must be an option of that menu too: `before menu.{}.{}`",
+                        menu.text, menu.text, anchor_id.text
+                    ),
+                );
+                return Err(());
+            }
+            place = if before { ast::OptionPlace::Before(anchor) } else { ast::OptionPlace::After(anchor) };
+        }
+        let mut when = None;
+        if self.at_word("when") {
+            self.bump();
+            when = Some(self.expr()?);
+        }
+        let open = self.expect(Tok::LBrace, "'{'")?;
+        let (mut text, mut body) = (None::<Expr>, None::<Block>);
+        let close = loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                break self.bump().span;
+            }
+            if self.at(&Tok::Eof) {
+                self.error(open.span, "this `{` is never closed");
+                return Err(());
+            }
+            // `text` is a field name here (a context word, as in a `menu` block), not a keyword.
+            if matches!(&self.peek().tok, Tok::Word(w) if w == "text") && matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Assign)) {
+                let field = self.bump();
+                self.bump();
+                if text.is_some() {
+                    self.error(field.span, "an option's `text` is written once");
+                    return Err(());
+                }
+                text = Some(self.expr()?);
+                continue;
+            }
+            if self.at_word("on") {
+                let at = self.peek().span;
+                match self.on_item()? {
+                    Item::On { event, bound, more, when: on_when, body: pick, .. }
+                        if event.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>() == ["pick"]
+                            && bound.is_none()
+                            && more.is_empty()
+                            && on_when.is_none() =>
+                    {
+                        if body.replace(pick).is_some() {
+                            self.error(at, "`on pick` is written twice in this option");
+                            return Err(());
+                        }
+                    }
+                    _ => {
+                        self.error(at, "a new option holds its `text` and one `on pick { … }`");
+                        return Err(());
+                    }
+                }
+                continue;
+            }
+            self.expected("`text = \"…\"`, `on pick { … }` or '}' (what a new option holds)");
+            return Err(());
+        };
+        let Some(text) = text else {
+            self.error(start, "a new option needs its text: `text = \"Ride out\"`");
+            return Err(());
+        };
+        let option = ast::MenuOption { id, text, when, body: body.unwrap_or_default(), place, span: join(start, close) };
+        // The menu path alone (`menu.<menu>`) is the `extend` target; the option part stays in the option.
+        let target = Path { parts: target.parts[..2].to_vec(), span: join(target.parts[0].span, target.parts[1].span) };
+        Ok(Item::Extend { target, options: vec![option], span: join(start, close) })
+    }
+
+    /// Splits a written option path into its menu and its option: the primary spelling
+    /// `menu.<menu>.<option>` (as `override menu.camp.camp_action` is written) and DIL_V1's
+    /// `menu.<menu>.option.<option>`. Anything else is refused at the path.
+    fn menu_option_path(&mut self, path: &Path, what: &str) -> Result<(Ident, Ident), ()> {
+        let texts: Vec<&str> = path.parts.iter().map(|p| p.text.as_str()).collect();
+        match texts.as_slice() {
+            ["menu", _, _] | ["menu", _, "option", _] => Ok((path.parts[1].clone(), path.parts.last().cloned().unwrap())),
+            _ => {
+                self.error(path.span, format!("expected {what}, found `{}`", texts.join(".")));
+                Err(())
+            }
+        }
+    }
+
     /// One field value of a `new` record: a UW expression, or a `[...]` list of them (the kit layout's
     /// `scene_prop_flags [sokf_moveable, …]`), read as a [`Expr::Tuple`] of its items.
     fn record_value(&mut self) -> Result<Expr, ()> {
@@ -817,7 +926,7 @@ impl<'a> Parser<'a> {
         };
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(text.span());
-        Ok(ast::MenuOption { id, text, when, body, span: join(start, end) })
+        Ok(ast::MenuOption { id, text, when, body, place: ast::OptionPlace::End, span: join(start, end) })
     }
 
     /// `every <duration> { … }`
@@ -2495,5 +2604,75 @@ mod tests {
         // a field with nothing after its `=`
         let errors = parse("t", "t.uw", "new troop guard like player {\n  name =\n}\n").expect_err("a field needs a value");
         assert!(errors.iter().any(|e| e.message.contains("expected a value")), "{errors:?}");
+    }
+
+    /// The one option of a `new menu.…` item, with its `extend` target's parts.
+    fn new_menu_option(text: &str) -> (Vec<String>, ast::MenuOption) {
+        let file = parse("t", "t.uw", text).unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
+        let [Item::Extend { target, options, .. }] = file.items.as_slice() else {
+            panic!("expected one placed menu option, got {:?}", file.items);
+        };
+        let [option] = options.as_slice() else { panic!("expected exactly one option, got {options:?}") };
+        (target.parts.iter().map(|p| p.text.clone()).collect(), option.clone())
+    }
+
+    fn anchor_text(place: &ast::OptionPlace) -> Option<String> {
+        match place {
+            ast::OptionPlace::End => None,
+            ast::OptionPlace::After(path) | ast::OptionPlace::Before(path) => {
+                Some(path.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("."))
+            }
+        }
+    }
+
+    #[test]
+    fn new_menu_option_before_when_and_pick() {
+        let (target, option) = new_menu_option(
+            "new menu.camp.ride before menu.camp.camp_action when ready {\n  text = \"Ride out\"\n  on pick {\n    display.message(\"riding\")\n  }\n}\n",
+        );
+        assert_eq!(target, ["menu", "camp"]);
+        assert_eq!(option.id.text, "ride");
+        assert_eq!(anchor_text(&option.place).as_deref(), Some("menu.camp.camp_action"));
+        assert!(matches!(&option.place, ast::OptionPlace::Before(_)));
+        assert!(option.when.is_some(), "the header `when` is the option's condition");
+        assert!(matches!(&option.text, Expr::Text { parts, .. } if matches!(&parts[..], [TextPart::Literal(t)] if t == "Ride out")));
+        assert_eq!(option.body.len(), 1, "the `on pick` block is the consequence");
+    }
+
+    #[test]
+    fn new_menu_option_after_and_dil_v1_option_spelling() {
+        // DIL_V1 §12.1 writes `menu.<m>.option.<o>`; the implemented override spelling has no `option.`
+        // segment. Both name the same option here (after town_1, the menu_demo shape).
+        let (target, option) = new_menu_option(
+            "new menu.start_phase_2.option.uw_rich after menu.start_phase_2.option.town_1 {\n  text = \"Start rich\"\n  on pick { display.message(\"rich\") }\n}\n",
+        );
+        assert_eq!(target, ["menu", "start_phase_2"]);
+        assert_eq!(option.id.text, "uw_rich");
+        assert!(matches!(&option.place, ast::OptionPlace::After(_)));
+        assert_eq!(anchor_text(&option.place).as_deref(), Some("menu.start_phase_2.option.town_1"));
+    }
+
+    #[test]
+    fn new_menu_option_without_before_goes_at_the_end() {
+        let (_, option) = new_menu_option("new menu.camp.ride {\n  text = \"Ride\"\n  on pick {}\n}\n");
+        assert_eq!(option.place, ast::OptionPlace::End);
+        assert!(option.when.is_none());
+    }
+
+    #[test]
+    fn new_menu_option_refuses_an_anchor_in_another_menu_and_a_missing_text() {
+        let errors = parse(
+            "t",
+            "t.uw",
+            "new menu.camp.ride before menu.town.town_leave {\n  text = \"Ride\"\n  on pick {}\n}\n",
+        )
+        .expect_err("an anchor of another menu is refused");
+        assert!(errors.iter().any(|e| e.message.contains("must be an option of that menu")), "{errors:?}");
+
+        let errors = parse("t", "t.uw", "new menu.camp.ride {\n  on pick {}\n}\n").expect_err("a new option needs its text");
+        assert!(errors.iter().any(|e| e.message.contains("needs its text")), "{errors:?}");
+
+        let errors = parse("t", "t.uw", "new menu.camp {\n  text = \"Camp\"\n}\n").expect_err("a menu path alone is no option");
+        assert!(errors.iter().any(|e| e.message.contains("expected a new option")), "{errors:?}");
     }
 }
