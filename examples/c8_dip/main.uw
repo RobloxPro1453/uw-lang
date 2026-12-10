@@ -1,0 +1,15 @@
+// main.uw - ROADMAP C8 Diplomacy slice: a playable shell for the notice
+// queue in features/deny_terms.uw. The shell only skips character creation
+// (the alex/company pattern); the system under test is the feature file:
+// a queued refusal notice pops up within the first hour of game time.
+// The golden twin of the feature is crates/uw_core/tests/golden/c8_deny_terms/.
+
+// No game.start here: the feature queues its sample refusal itself.
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    screen.map()
+}
