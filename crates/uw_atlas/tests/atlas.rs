@@ -56,6 +56,65 @@ fn entry_by_dup_suffix() {
     assert!(atlas.entry_by_id("").is_none());
 }
 
+/// A plain `id` carried by several entries (real kit: dialogs in `module_dialogs.py` share
+/// `dlga_start:bandit_introduce` at entries 2611..2615 -- the kit reuses the auto-id when the
+/// text matches, see `create_auto_id2` in the kit's `process_dialogs.py`). Plain lookup stays
+/// last-wins, but no occurrence may be unreachable: each answers to `id#n`, like named dups.
+#[test]
+fn repeated_plain_ids_answer_to_occurrence_keys() {
+    let text = r#"{
+      "schema": 1, "kit_hash": "dialog-dups",
+      "ops": [], "hooks": [], "ranges": [],
+      "tables": {
+        "dialogs": {"module":"module_dialogs","var":"dialogs","id_file":null,"id_prefix":null,"ref_tag":null,
+          "entries": [
+            {"index":0,"name":null,"id":"dlga_start:bandit_introduce","dup":null,"line":24972,"value":{"list":[]}},
+            {"index":1,"name":null,"id":"dlga_start:bandit_introduce","dup":null,"line":24974,"value":{"list":[]}},
+            {"index":2,"name":null,"id":"dlga_start:bandit_introduce","dup":null,"line":24976,"value":{"list":[]}},
+            {"index":3,"name":null,"id":"dlga_unique:elsewhere","dup":null,"line":25000,"value":{"list":[]}}
+          ]}
+      }
+    }"#;
+    let atlas = Atlas::from_str(text).expect("dialog-dup fixture loads");
+    assert_eq!(
+        atlas.entry_by_id("dlga_start:bandit_introduce").expect("plain").1.index,
+        2,
+        "plain id stays last-wins"
+    );
+    for (n, index) in [(1, 0), (2, 1), (3, 2)] {
+        let key = format!("dlga_start:bandit_introduce#{n}");
+        assert_eq!(atlas.entry_by_id(&key).expect(&key).1.index, index, "{key}");
+    }
+    assert!(atlas.entry_by_id("dlga_start:bandit_introduce#4").is_none());
+    // An id carried once gains no occurrence key.
+    assert!(atlas.entry_by_id("dlga_unique:elsewhere#1").is_none());
+    assert_eq!(atlas.entry_by_id("dlga_unique:elsewhere").expect("unique").1.index, 3);
+}
+
+/// The dump counts duplicate names by lowercased identifier (`convert_to_identifier(name)
+/// .lower()` in `py/atlas_dump.py`), and key printers lowercase too (`uw_cli` model/flow).
+/// So `Camp` (dup 1, shadowed) and `camp` (dup 2, carries the id) are ONE group: the
+/// shadowed entry must answer to `menu_camp#1`, not to a case-preserved `menu_Camp#1`.
+#[test]
+fn dup_groups_merge_names_differing_only_by_case() {
+    let text = r#"{
+      "schema": 1, "kit_hash": "case-dups",
+      "ops": [], "hooks": [], "ranges": [],
+      "tables": {
+        "menus": {"module":"module_game_menus","var":"game_menus","id_file":"ID_menus","id_prefix":"menu_","ref_tag":"mnu",
+          "entries": [
+            {"index":0,"name":"Camp","id":null,"dup":1,"line":10,"value":["Camp",0,"A",{"list":[]}]},
+            {"index":1,"name":"camp","id":"menu_camp","dup":2,"line":20,"value":["camp",0,"B",{"list":[]}]}
+          ]}
+      }
+    }"#;
+    let atlas = Atlas::from_str(text).expect("case-dup fixture loads");
+    assert_eq!(atlas.entry_by_id("menu_camp#1").expect("menu_camp#1").1.index, 0);
+    assert_eq!(atlas.entry_by_id("menu_camp#2").expect("menu_camp#2").1.index, 1);
+    assert_eq!(atlas.entry_by_id("menu_camp").expect("menu_camp").1.index, 1);
+    assert!(atlas.entry_by_id("menu_Camp#1").is_none(), "no case-preserved phantom key");
+}
+
 #[test]
 fn entries_named_lists_duplicates() {
     let atlas = fixture();

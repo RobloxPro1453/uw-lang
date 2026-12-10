@@ -1,0 +1,11 @@
+fn tally(n: number) {
+  let attempts: list[4] of number = [10, 20]
+  attempts[2] = n
+  attempts[1] += 5
+  return attempts[0] + attempts[2] + attempts.length
+}
+fn latest(i: number) {
+  let seen: list[3]
+  seen[i] = 9
+  return seen[i]
+}

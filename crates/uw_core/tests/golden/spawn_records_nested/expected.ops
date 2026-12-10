@@ -1,0 +1,31 @@
+OK
+
+== script_append game_start
+  assign $uw_spawn_records_nested_hits, 0
+
+== mission_trigger 0 (event ti_on_agent_hit) -> nested_spawn
+  conditions:
+    store_trigger_param_1 :a
+    agent_is_alive :a
+  body:
+    store_trigger_param_1 :a
+    store_agent_hit_points :_uw0, :a
+    val_mul :_uw0, 1000
+    val_add $uw_spawn_records_nested_hits, :_uw0
+
+== mission_trigger 1 (every 7) -> nested_spawn
+  conditions:
+    (none)
+  body:
+    val_add $uw_spawn_records_nested_hits, 1000
+
+== new mission_template mission_templates nested_spawn like town_center (spawn_records_nested:2)
+  
+  mission_template_flags mtf_arena_fight
+  mission_type -1
+  description "UW nested spawn check"
+  spawn_records [{entry 0, spawn_flags mtef_scene_source, alter_flags af_override_horse, ai_flags 0, count 3, equipment [itm_pilgrim_hood, itm_practice_staff]}, {entry 1, spawn_flags mtef_scene_source, alter_flags 0, ai_flags 0, count 4, equipment []}]
+
+
+== appended
+  mission_templates nested_spawn

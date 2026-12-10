@@ -913,10 +913,23 @@ impl<'a> Parser<'a> {
     /// `new <kind> <id> like <record> { <field> = <expr> … }` (U6, ROADMAP C5.3): each written field is a
     /// name with a UW expression, one field per line. The kit-layout spelling `field value` (no `=`) is read
     /// as the same field, so files written in the layout `uw new --from native` produces keep parsing.
+    /// The `new <kind>.<id>` spelling (C5.4 follow-up:
+    /// `new mission_template.uw_match like town_center { … }`) is the same item: the `.` between the kind
+    /// and the id is read and dropped, so the [`Item::NewRecord`] carries the very same `kind` and `id`
+    /// idents as the undotted spelling and everything downstream (the record's generated name, e.g.
+    /// `mst_uw_match` in `declare`) is identical whichever spelling was written.
     fn new_record_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let kind = self.ident("a kind of record (`troop`, `item`, `town`, `scene_prop`, …)")?;
-        let id = self.ident("the new record's id")?;
+        let dotted = self.at(&Tok::Dot);
+        if dotted {
+            self.bump();
+        }
+        let id = self.ident(if dotted {
+            "the new record's id after '.'"
+        } else {
+            "the new record's id"
+        })?;
         if !self.at_word("like") {
             self.expected("`like <record>`: a new record is a copy of one of the kit's");
             return Err(());
@@ -925,12 +938,13 @@ impl<'a> Parser<'a> {
         let like = self.path()?;
         let like = like.parts.last().cloned().ok_or(())?;
         let open = self.expect(Tok::LBrace, "'{'")?;
-        let (body, close) = self.record_fields(open.span)?;
+        let (body, handlers, close) = self.record_body(open.span)?;
         Ok(Item::NewRecord {
             kind,
             id,
             like,
             body,
+            handlers,
             span: join(start, close),
         })
     }
@@ -1093,6 +1107,96 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// The `new` item's own body: the [`record_fields`](Parser::record_fields) loop plus the handlers
+    /// (ROADMAP C5.4) written between the fields — `on <event> (…)? (when …)? { … }` and
+    /// `every <period> (when …)? { … }`, read by the top level's own readers and kept apart from the
+    /// fields (a handler is a statement block, never a record field, so it cannot leak into the
+    /// kit-layout text the record layer reads). A nested sub-record's fields ([`record_fields`]) still
+    /// refuse handlers: a spawn record has no trigger list of its own.
+    fn record_body(
+        &mut self,
+        open: Span,
+    ) -> Result<(Vec<(Ident, Expr)>, Vec<ast::RecordHandler>, Span), ()> {
+        let mut fields = Vec::new();
+        let mut handlers = Vec::new();
+        let close = loop {
+            self.skip_newlines();
+            if self.at(&Tok::Comma) {
+                self.bump();
+                continue;
+            }
+            if self.at(&Tok::RBrace) {
+                break self.bump().span;
+            }
+            if self.at(&Tok::Eof) {
+                self.error(open, "this `{` is never closed");
+                return Err(());
+            }
+            if self.at_word("on") {
+                let Item::On {
+                    event,
+                    bound,
+                    bound_kind,
+                    more,
+                    when,
+                    max,
+                    body,
+                    span,
+                } = self.on_item()?
+                else {
+                    return Err(());
+                };
+                if let Some(max) = max {
+                    self.error(
+                        max.span(),
+                        "a handler inside a `new` record takes no `max`: its block runs as one of the \
+                         record's own triggers and cannot `wait` for a second copy; start a flow from \
+                         it instead, or hear the event at the top level with `on mission.<event>(…) max 1 { … }`",
+                    );
+                    return Err(());
+                }
+                if let Some((extra, _)) = more.first() {
+                    self.error(
+                        extra.span,
+                        "a handler inside a `new` record binds one name: its other values are `trigger.param_2` …",
+                    );
+                    return Err(());
+                }
+                handlers.push(ast::RecordHandler::On {
+                    event,
+                    bound,
+                    bound_kind,
+                    when,
+                    body,
+                    span,
+                });
+                continue;
+            }
+            if self.at_word("every") {
+                let Item::Every {
+                    period, when, body, span,
+                } = self.every_item()?
+                else {
+                    return Err(());
+                };
+                handlers.push(ast::RecordHandler::Every {
+                    period,
+                    when,
+                    body,
+                    span,
+                });
+                continue;
+            }
+            let field = self.ident("a field name (`name = \"…\"`), `on` or `every`")?;
+            if self.at(&Tok::Assign) {
+                self.bump();
+            }
+            let value = self.record_value()?;
+            fields.push((field, value));
+        };
+        Ok((fields, handlers, close))
+    }
+
     /// The fields of one `{ … }` record body (the `new` item's own, or a nested [`Expr::Record`]):
     /// `field = <value>` (or the older `field <value>`), one after another, with an optional `,`
     /// between fields (a sub-record inside a list needs none to end, and its fields read naturally
@@ -1113,16 +1217,18 @@ impl<'a> Parser<'a> {
                 return Err(());
             }
             let field = self.ident("a field name (`name = \"…\"`)")?;
-            // A handler belongs to statements, not to a record field (ROADMAP C5.4): the lowering that
-            // would put an `on`/`every` written here into this record's own trigger list does not exist
-            // yet, so refuse it by name instead of misreading it as a field (no kit record field is
-            // called `on` or `every`).
+            // A handler belongs to statements, not to a record field (ROADMAP C5.4), and a nested
+            // sub-record (a spawn record) has no trigger list of its own: refuse it by name instead of
+            // misreading it as a field (no kit record field is called `on` or `every`). The `new`
+            // item's own body reads handlers through `record_body`, never reaching this loop.
             if matches!(field.text.as_str(), "on" | "every") {
                 self.error(
                     field.span,
                     format!(
-                        "an `{}` handler inside a `new` record is not built yet (ROADMAP C5.4): \
-                         write the listener at the top level instead (`on mission.agent_hit(a: agent) {{ … }}`)",
+                        "an `{}` handler does not belong inside a sub-record: write it directly in the \
+                         `new` body (`new mission_template.x {{ … on agent_hit(a: agent) {{ … }} }}`), \
+                         where it becomes that record's own trigger, or at the top level \
+                         (`on mission.agent_hit(a: agent) {{ … }}`)",
                         field.text
                     ),
                 );
@@ -1586,6 +1692,42 @@ impl<'a> Parser<'a> {
     }
 
     /// `var target ("=" expr)? ("in" expr ".." expr)?`, `target := NAME | KIND "." NAME`
+    /// The written type after a `:` (already consumed): `list[10]`, `list[5] of agent`, `text max 256`.
+    /// Shared by `var` declarations and a typed `let` (`let l: list[8] of number`).
+    fn written_type(&mut self) -> Result<ast::TypeExpr, ()> {
+        let type_name = self.type_name("a type after ':' (list[N])")?;
+        let mut size = None;
+        let mut end = type_name.span;
+        if self.at(&Tok::LBracket) {
+            self.bump();
+            size = Some(self.expr()?);
+            end = self.expect(Tok::RBracket, "']'")?.span;
+        }
+        let mut of = None;
+        if self.at_word("of") {
+            self.bump();
+            let kind = self.type_name("a kind after `of` (ui, agent, troop, …)")?;
+            end = kind.span;
+            // `list[5] of number` is the plain list (DIL_V1 §4.5)
+            of = (type_name.text != "list" || kind.text != "number").then_some(kind);
+        }
+        // `var party.nick: text max 256` (B2.3)
+        let mut max = None;
+        if self.at_word("max") {
+            self.bump();
+            let count = self.expr()?;
+            end = count.span();
+            max = Some(count);
+        }
+        Ok(ast::TypeExpr {
+            span: join(type_name.span, end),
+            name: type_name,
+            size,
+            of,
+            max,
+        })
+    }
+
     fn var_item(&mut self) -> Result<VarDecl, ()> {
         let start = self.bump().span;
         let first = self.ident("a variable name")?;
@@ -1600,37 +1742,7 @@ impl<'a> Parser<'a> {
         if self.at(&Tok::Colon) {
             // `: list[10]`
             self.bump();
-            let type_name = self.type_name("a type after ':' (list[N])")?;
-            let mut size = None;
-            let mut end = type_name.span;
-            if self.at(&Tok::LBracket) {
-                self.bump();
-                size = Some(self.expr()?);
-                end = self.expect(Tok::RBracket, "']'")?.span;
-            }
-            let mut of = None;
-            if self.at_word("of") {
-                self.bump();
-                let kind = self.type_name("a kind after `of` (ui, agent, troop, …)")?;
-                end = kind.span;
-                // `list[5] of number` is the plain list (DIL_V1 §4.5)
-                of = (type_name.text != "list" || kind.text != "number").then_some(kind);
-            }
-            // `var party.nick: text max 256` (B2.3)
-            let mut max = None;
-            if self.at_word("max") {
-                self.bump();
-                let count = self.expr()?;
-                end = count.span();
-                max = Some(count);
-            }
-            ty = Some(ast::TypeExpr {
-                span: join(type_name.span, end),
-                name: type_name,
-                size,
-                of,
-                max,
-            });
+            ty = Some(self.written_type()?);
         }
         let mut init = None;
         if self.at(&Tok::Assign) {
@@ -2210,6 +2322,51 @@ impl<'a> Parser<'a> {
                         return Ok(Stmt::LetTuple { names, value, span });
                     }
                     let name = self.ident("a name")?;
+                    if self.at(&Tok::Colon) {
+                        // `let l: list[8] of number` (DIL_V1 §22 B1): a function-local list. A written
+                        // type on a `let` names a list here; other values take their type from the value.
+                        self.bump();
+                        let ty = self.written_type()?;
+                        if ty.name.text != "list" {
+                            self.error(
+                                ty.span,
+                                "a type after `let` is for a list (`let l: list[8] of number`); \
+                                 another value's type is inferred from what it is (`let x = 5`)",
+                            );
+                            return Err(());
+                        }
+                        let mut init = None;
+                        let mut end = ty.span;
+                        if self.at(&Tok::Assign) {
+                            self.bump();
+                            if self.at(&Tok::LBracket) {
+                                // `= [1, 2]`: the starting elements, kept as a tuple for the lowering
+                                let open = self.bump().span;
+                                let mut items = Vec::new();
+                                if !self.at(&Tok::RBracket) {
+                                    loop {
+                                        items.push(self.expr()?);
+                                        if !self.at(&Tok::Comma) {
+                                            break;
+                                        }
+                                        self.bump();
+                                    }
+                                }
+                                let close = self.expect(Tok::RBracket, "']' after the list's starting elements")?;
+                                end = close.span;
+                                init = Some(Expr::Tuple {
+                                    items,
+                                    span: join(open, close.span),
+                                });
+                            } else {
+                                let value = self.expr()?;
+                                end = value.span();
+                                init = Some(value);
+                            }
+                        }
+                        let span = join(start, end);
+                        return Ok(Stmt::LetList { name, ty, init, span });
+                    }
                     self.expect(Tok::Assign, "'='")?;
                     let value = self.expr()?;
                     let span = join(start, value.span());
@@ -3466,6 +3623,7 @@ fn stmt_span(stmt: &Stmt) -> Span {
     match stmt {
         Stmt::Let { span, .. }
         | Stmt::LetTuple { span, .. }
+        | Stmt::LetList { span, .. }
         | Stmt::Assign { span, .. }
         | Stmt::SetIndex { span, .. }
         | Stmt::If { span, .. }
@@ -3637,17 +3795,55 @@ mod tests {
     }
 
     #[test]
-    fn new_record_literal_refuses_a_handler_inside_the_body() {
-        // C5.4: putting a template's triggers into its own list is the lowering half that does not
-        // exist yet; the parser refuses the handler by name instead of misreading it as a field.
+    fn new_record_body_reads_handlers_apart_from_the_fields() {
+        // C5.4: `on`/`every` between the fields of the `new` body are the record's own handlers, kept
+        // apart from the fields (never record text); the fields around them stay fields.
+        let file = parse(
+            "t",
+            "t.uw",
+            "new mission_template grader like town_center {\n  mission_type = -1\n  on agent_hit(a: agent) when a {\n    v = 2\n  }\n  every 5 seconds {\n    v = 3\n  }\n}\n",
+        )
+        .unwrap_or_else(|errors| panic!("must parse, got {errors:?}"));
+        let [Item::NewRecord {
+            body, handlers, ..
+        }] = file.items.as_slice()
+        else {
+            panic!("expected one `new` record, got {:?}", file.items);
+        };
+        assert_eq!(field_names(body), ["mission_type"]);
+        assert_eq!(handlers.len(), 2, "{handlers:?}");
+        let ast::RecordHandler::On {
+            event,
+            bound,
+            bound_kind,
+            when,
+            ..
+        } = &handlers[0]
+        else {
+            panic!("the first handler is an `on`, got {:?}", handlers[0]);
+        };
+        assert_eq!(
+            event.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(),
+            ["agent_hit"]
+        );
+        assert_eq!(bound.as_ref().map(|b| b.text.as_str()), Some("a"));
+        assert_eq!(bound_kind.as_ref().map(|k| k.text.as_str()), Some("agent"));
+        assert!(when.is_some(), "the handler's `when` is kept: {when:?}");
+        assert!(
+            matches!(&handlers[1], ast::RecordHandler::Every { .. }),
+            "the second handler is an `every`, got {:?}",
+            handlers[1]
+        );
+        // a handler inside a nested sub-record is still refused by name (a spawn record has no
+        // trigger list of its own)
         let errors = parse(
             "t",
             "t.uw",
-            "new mission_template grader like town_center {\n  on agent_hit(a: agent) {\n    v = 2\n  }\n}\n",
+            "new mission_template grader like town_center {\n  spawn_records = [{ on agent_hit { v = 2 } }]\n}\n",
         )
-        .expect_err("a handler inside the body is refused for now");
+        .expect_err("a handler inside a sub-record is refused");
         assert!(
-            errors.iter().any(|e| e.message.contains("not built yet")),
+            errors.iter().any(|e| e.message.contains("does not belong inside a sub-record")),
             "{errors:?}"
         );
     }
@@ -3675,6 +3871,130 @@ mod tests {
             errors
                 .iter()
                 .any(|e| e.message.contains("expected a value")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn new_record_dotted_kind_and_id_is_the_undotted_item() {
+        // C5.4 follow-up: `new mission_template.uw_match like town_center { … }` is the same
+        // `NewRecord` as the undotted spelling — same kind, id, like, fields and handlers — so
+        // `declare` mints the same generated name (`mst_uw_match`) for either spelling. Spans are
+        // the only difference (the dotted id sits one column later), so the summary compares texts.
+        fn summary(text: &str) -> (String, String, String, Vec<String>, Vec<String>) {
+            let file = parse("t", "t.uw", text)
+                .unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
+            let [
+                Item::NewRecord {
+                    kind,
+                    id,
+                    like,
+                    body,
+                    handlers,
+                    ..
+                },
+            ] = file.items.as_slice()
+            else {
+                panic!("expected one `new` record, got {:?}", file.items);
+            };
+            let handlers = handlers
+                .iter()
+                .map(|handler| match handler {
+                    ast::RecordHandler::On { event, .. } => format!(
+                        "on {}",
+                        event
+                            .parts
+                            .iter()
+                            .map(|p| p.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join(".")
+                    ),
+                    ast::RecordHandler::Every { .. } => "every".to_owned(),
+                })
+                .collect();
+            (
+                kind.text.clone(),
+                id.text.clone(),
+                like.text.clone(),
+                field_names(body)
+                    .into_iter()
+                    .map(ToOwned::to_owned)
+                    .collect(),
+                handlers,
+            )
+        }
+
+        let dotted = summary(
+            "new mission_template.uw_match like town_center {\n  mission_type = -1\n  on agent_hit(a: agent) {\n    v = 2\n  }\n  every 5 seconds {\n    v = 3\n  }\n}\n",
+        );
+        let undotted = summary(
+            "new mission_template uw_match like town_center {\n  mission_type = -1\n  on agent_hit(a: agent) {\n    v = 2\n  }\n  every 5 seconds {\n    v = 3\n  }\n}\n",
+        );
+        assert_eq!(dotted, undotted);
+        assert_eq!(
+            dotted,
+            (
+                "mission_template".to_owned(),
+                "uw_match".to_owned(),
+                "town_center".to_owned(),
+                vec!["mission_type".to_owned()],
+                vec!["on agent_hit".to_owned(), "every".to_owned()],
+            )
+        );
+        // the dotted spelling is general for record kinds, not a mission-template special case,
+        // and spaces around the dot read the same way
+        let troop = summary("new troop.guard like swadian_recruit { level = 2 }\n");
+        assert_eq!(
+            troop,
+            summary("new troop guard like swadian_recruit { level = 2 }\n")
+        );
+        assert_eq!(
+            troop,
+            summary("new troop . guard like swadian_recruit { level = 2 }\n")
+        );
+        assert_eq!(troop.1, "guard");
+    }
+
+    #[test]
+    fn new_record_dotted_spelling_still_needs_one_id() {
+        // `..` is one token, not two dots: there is no id after the kind
+        let errors =
+            parse("t", "t.uw", "new mission_template..uw_match like town_center {}\n")
+                .expect_err("`..` is not the dotted spelling");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("expected the new record's id")),
+            "{errors:?}"
+        );
+        assert!(
+            errors.iter().any(|e| e.message.contains("found '..'")),
+            "{errors:?}"
+        );
+        // a dot with no id after it names the place after the dot
+        let errors = parse("t", "t.uw", "new troop. {}\n")
+            .expect_err("a dot with nothing after it is no id");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("expected the new record's id after '.'")),
+            "{errors:?}"
+        );
+        assert!(
+            errors.iter().any(|e| e.message.contains("found '{'")),
+            "{errors:?}"
+        );
+        // exactly one dotted segment: after `<kind>.<id>`, `like` is what comes next
+        let errors = parse(
+            "t",
+            "t.uw",
+            "new mission_template.uw_match.extra like town_center {}\n",
+        )
+        .expect_err("a second dotted segment is not read as part of the id");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("expected `like <record>`")),
             "{errors:?}"
         );
     }

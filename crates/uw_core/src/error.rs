@@ -1,27 +1,33 @@
 //! The B0.5 error-model skeleton for the core checker (ROADMAP B0.5, M4 §3).
 //!
 //! Code catalog (M4 §3, `docs/arsiv/meclis-v2-calisma/E4/M4-tur.md:114-124`): the short
-//! `E1`…`E8` / `W1` / `W2` strings below are the stable codes the diagnostics print in
-//! `error[Exxx]:` / `warning[Wxxx]:`. The full texts are filled in during B1–B3; this stage
-//! only fixes the codes, the shape (severity word + code + file:line:col + source frame +
-//! `help:`/`note:` lines) and the emission sites in `check.rs`.
+//! `E1`…`E8` / `W1`…`W3` strings below are the stable *meanings*; the diagnostics print
+//! the canonical long four-digit token in `error[Exxxx]:` / `warning[Wxxxx]:`
+//! ([`canonical_code`]: `E2` → `E0302`, `W2` → `W0302`; the `03` family is the `uw_core`
+//! checker range, suffix = the short number, so no meaning is renumbered). The full
+//! texts are filled in during B1–B3.
 //!
-//! Why this file mirrors `uw_diag` instead of using it: `uw_core` does not depend on
-//! `uw_diag` yet (adding the dependency and `pub mod error;` in `lib.rs` is the integrator's
-//! wiring step, see the lane-C1 report). The fields and the rendering here deliberately match
-//! `uw_diag::Diagnostic`/`Span`/`SourceFile` one-to-one — `code`, `message`, byte range,
-//! `notes`, `help`, and the rustc-style frame — so the integrator can swap the mirror for the
-//! real type without touching the emission sites or the golden strings. One real difference:
-//! `uw_diag::Diagnostic` has no severity and its `render` always prints `error`, so warnings
-//! need the [`Severity`] word here; when the types are unified, `uw_diag` needs severity
-//! support (or the integrator swaps the prefix) — flagged as a k-item.
+//! One catalog, owned by `uw_diag`: `uw_diag::CATALOG` is the single source of truth
+//! (short + long + severity per code, including the legacy `E0001`/`E01xx`/`E02xx`
+//! long codes). `uw_diag` is a leaf crate (no dependencies), so `uw_core` depending on
+//! it is one-way and acyclic; the reverse (catalog in `uw_core`, `uw_diag` depending
+//! here) would drag the whole core into every `uw_diag` consumer and cycle as soon as
+//! `uw_core` adopts `uw_diag` rendering — hence the catalog lives in `uw_diag`.
+//!
+//! This file mirrors that catalog until the dependency is wired: the short constants
+//! keep their values (read-only consumers such as `check.rs` store them in
+//! `DiagKind::code()`), [`canonical_code`]/[`short_code`]/[`Severity::of_code`] below
+//! repeat the `uw_diag` mapping, and [`render_diagnostic`] canonicalizes the printed
+//! token. Every rendered string is byte-identical to the pre-unification output except
+//! the code token itself (`E2` → `E0302`, `W3` → `W0303`, …).
 //!
 //! Integrator wiring (out of this lane's scope):
 //! 1. `crates/uw_core/Cargo.toml`: add `uw_diag = { path = "../uw_diag" }`.
-//! 2. `crates/uw_core/src/lib.rs`: add `pub mod error;`, drop the `#[path]` declaration in
-//!    `check.rs`, and convert `crate::Error` to the `uw_diag` type (the B0.5 main step).
-//! 3. Replace [`render_diagnostic`]'s body with `uw_diag::Diagnostic::render` (prefix swap
-//!    for warnings until `uw_diag` learns severity).
+//! 2. Replace the mirror below with `pub use uw_diag::{canonical_code, short_code,
+//!    severity_of, Severity, CATALOG}` (and long/short constants), and
+//!    [`render_diagnostic`]'s body with `uw_diag::Diagnostic::render`.
+//! 3. Convert `check.rs`'s mirror `Diagnostic` to the `uw_diag` type (the B0.5 main
+//!    step); its stored short codes render long through the catalog unchanged.
 
 /// E1 (M4 §3): a `class` without a size — `class 'Camp' needs a size: write 'class Camp max 16 { … }'`.
 /// Not emitted by `check.rs` yet (parse/lower territory); skeleton only.
@@ -54,8 +60,74 @@ pub const W2_FRACTION_TO_WHOLE: &str = "W2";
 /// B1.1's `types.toml` is meant to make it disappear; the integrator/council ratifies it or
 /// folds it into the W-family then. Stable within this stage so goldens can lock onto it.
 pub const W_ASSUMED_NUMBER: &str = "W3";
+/// [`W_ASSUMED_NUMBER`] under its numbered name.
+pub const W3_ASSUMED_NUMBER: &str = W_ASSUMED_NUMBER;
 
-/// How bad a diagnostic is. `uw_diag::Diagnostic` cannot say this today (see module docs).
+/// Long (canonical rendered) spellings of the short codes above — the same constants
+/// `uw_diag` exports (mirror until the dependency is wired; see module docs).
+pub const E0301_CLASS_NEEDS_SIZE: &str = "E0301";
+pub const E0302_TYPE_MISUSE: &str = "E0302";
+pub const E0303_NOT_A_TYPE: &str = "E0303";
+pub const E0304_OLD_WORD: &str = "E0304";
+pub const E0305_REGISTER_LIFETIME: &str = "E0305";
+pub const E0306_AMBIGUOUS_NAME: &str = "E0306";
+pub const E0307_SAVE_BREAK: &str = "E0307";
+pub const E0308_CLASS_GREW: &str = "E0308";
+pub const W0301_SAVED_POS: &str = "W0301";
+pub const W0302_FRACTION_TO_WHOLE: &str = "W0302";
+pub const W0303_ASSUMED_NUMBER: &str = "W0303";
+
+/// The canonical long spelling of a short M4 code (`E2` → `E0302`); a code already
+/// long, a legacy long code (`E0001`, `E0100`…), an unknown code and the empty code
+/// pass through unchanged. Mirrors `uw_diag::canonical_code` (see module docs).
+pub fn canonical_code(code: &str) -> &str {
+    match code {
+        E1_CLASS_NEEDS_SIZE => E0301_CLASS_NEEDS_SIZE,
+        E2_TYPE_MISUSE => E0302_TYPE_MISUSE,
+        E3_NOT_A_TYPE => E0303_NOT_A_TYPE,
+        E4_OLD_WORD => E0304_OLD_WORD,
+        E5_REGISTER_LIFETIME => E0305_REGISTER_LIFETIME,
+        E6_AMBIGUOUS_NAME => E0306_AMBIGUOUS_NAME,
+        E7_SAVE_BREAK => E0307_SAVE_BREAK,
+        E8_CLASS_GREW => E0308_CLASS_GREW,
+        W1_SAVED_POS => W0301_SAVED_POS,
+        W2_FRACTION_TO_WHOLE => W0302_FRACTION_TO_WHOLE,
+        W_ASSUMED_NUMBER => W0303_ASSUMED_NUMBER,
+        _ => code,
+    }
+}
+
+/// The short spelling of a long M4 code (`E0302` → `Some("E2")`); legacy long codes
+/// and unknown codes have none. Mirrors `uw_diag::short_code`.
+pub fn short_code(code: &str) -> Option<&'static str> {
+    match code {
+        E0301_CLASS_NEEDS_SIZE => Some(E1_CLASS_NEEDS_SIZE),
+        E0302_TYPE_MISUSE => Some(E2_TYPE_MISUSE),
+        E0303_NOT_A_TYPE => Some(E3_NOT_A_TYPE),
+        E0304_OLD_WORD => Some(E4_OLD_WORD),
+        E0305_REGISTER_LIFETIME => Some(E5_REGISTER_LIFETIME),
+        E0306_AMBIGUOUS_NAME => Some(E6_AMBIGUOUS_NAME),
+        E0307_SAVE_BREAK => Some(E7_SAVE_BREAK),
+        E0308_CLASS_GREW => Some(E8_CLASS_GREW),
+        W0301_SAVED_POS => Some(W1_SAVED_POS),
+        W0302_FRACTION_TO_WHOLE => Some(W2_FRACTION_TO_WHOLE),
+        W0303_ASSUMED_NUMBER => Some(W_ASSUMED_NUMBER),
+        E1_CLASS_NEEDS_SIZE => Some(E1_CLASS_NEEDS_SIZE),
+        E2_TYPE_MISUSE => Some(E2_TYPE_MISUSE),
+        E3_NOT_A_TYPE => Some(E3_NOT_A_TYPE),
+        E4_OLD_WORD => Some(E4_OLD_WORD),
+        E5_REGISTER_LIFETIME => Some(E5_REGISTER_LIFETIME),
+        E6_AMBIGUOUS_NAME => Some(E6_AMBIGUOUS_NAME),
+        E7_SAVE_BREAK => Some(E7_SAVE_BREAK),
+        E8_CLASS_GREW => Some(E8_CLASS_GREW),
+        W1_SAVED_POS => Some(W1_SAVED_POS),
+        W2_FRACTION_TO_WHOLE => Some(W2_FRACTION_TO_WHOLE),
+        W_ASSUMED_NUMBER => Some(W_ASSUMED_NUMBER),
+        _ => None,
+    }
+}
+
+/// How bad a diagnostic is (mirrors `uw_diag::Severity`; see module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Error,
@@ -73,6 +145,25 @@ impl Severity {
 
     pub fn is_error(self) -> bool {
         matches!(self, Severity::Error)
+    }
+
+    pub fn is_warning(self) -> bool {
+        matches!(self, Severity::Warning)
+    }
+
+    /// The severity a code carries (mirrors `uw_diag::severity_of`): the warning
+    /// codes `W1`…`W3` / `W0301`…`W0303` warn, everything else is an error.
+    pub fn of_code(code: &str) -> Severity {
+        severity_of(code)
+    }
+}
+
+/// The severity a code carries, in either spelling (see [`Severity::of_code`]).
+pub fn severity_of(code: &str) -> Severity {
+    match canonical_code(code) {
+        W0301_SAVED_POS | W0302_FRACTION_TO_WHOLE | W0303_ASSUMED_NUMBER => Severity::Warning,
+        _ if code.starts_with('W') => Severity::Warning,
+        _ => Severity::Error,
     }
 }
 
@@ -107,7 +198,7 @@ fn line_text(text: &str, line: usize) -> &str {
 /// Render one diagnostic in the `uw_diag` / M4 §3 shape (no trailing newline):
 ///
 /// ```text
-/// error[E2]: arithmetic needs numbers: text and number
+/// error[E0302]: arithmetic needs numbers: text and number
 ///  --> features/mill.uw:3:14
 ///   |
 /// 3 |   gold + "hi"
@@ -139,7 +230,8 @@ pub fn render_diagnostic(
     if code.is_empty() {
         out.push(format!("{}: {}", severity.word(), message));
     } else {
-        out.push(format!("{}[{}]: {}", severity.word(), code, message));
+        // Canonical long token (short codes print long; see module docs).
+        out.push(format!("{}[{}]: {}", severity.word(), canonical_code(code), message));
     }
     out.push(format!(
         "{:w$}--> {}:{}:{}",
@@ -235,7 +327,7 @@ mod tests {
             text,
         );
         let expected = "\
-error[E2]: arithmetic needs numbers: text and number
+error[E0302]: arithmetic needs numbers: text and number
  --> features/mill.uw:1:11
   |
 1 | const x = \"hi\" + 1
@@ -260,12 +352,53 @@ error[E2]: arithmetic needs numbers: text and number
             text,
         );
         assert!(
-            rendered.starts_with("warning[W3]: assumed number"),
+            rendered.starts_with("warning[W0303]: assumed number"),
             "{rendered}"
         );
         assert!(rendered.contains(" --> features/mill.uw:1:1"), "{rendered}");
         assert!(rendered.contains("= help: it is treated as a number"), "{rendered}");
         assert_eq!(rendered.matches("error").count(), 0, "{rendered}");
+    }
+
+    #[test]
+    fn short_codes_map_to_stable_long_codes() {
+        // The unified mapping (mirrors `uw_diag::CATALOG`): short -> long, suffix kept.
+        let pairs = [
+            (E1_CLASS_NEEDS_SIZE, E0301_CLASS_NEEDS_SIZE),
+            (E2_TYPE_MISUSE, E0302_TYPE_MISUSE),
+            (E3_NOT_A_TYPE, E0303_NOT_A_TYPE),
+            (E4_OLD_WORD, E0304_OLD_WORD),
+            (E5_REGISTER_LIFETIME, E0305_REGISTER_LIFETIME),
+            (E6_AMBIGUOUS_NAME, E0306_AMBIGUOUS_NAME),
+            (E7_SAVE_BREAK, E0307_SAVE_BREAK),
+            (E8_CLASS_GREW, E0308_CLASS_GREW),
+            (W1_SAVED_POS, W0301_SAVED_POS),
+            (W2_FRACTION_TO_WHOLE, W0302_FRACTION_TO_WHOLE),
+            (W_ASSUMED_NUMBER, W0303_ASSUMED_NUMBER),
+        ];
+        for (short, long) in pairs {
+            assert_eq!(canonical_code(short), long, "{short}");
+            assert_eq!(canonical_code(long), long, "{long}");
+            assert_eq!(short_code(long), Some(short), "{long}");
+            assert_eq!(short_code(short), Some(short), "{short}");
+        }
+        // Legacy long codes and unknown codes pass through unchanged.
+        for code in ["E0001", "E0100", "E0221", "E9999", ""] {
+            assert_eq!(canonical_code(code), code, "{code}");
+            assert_eq!(short_code(code), None, "{code}");
+        }
+    }
+
+    #[test]
+    fn severity_follows_the_code_in_either_spelling() {
+        for code in ["E1", "E2", "E8", "E0301", "E0308", "E0001", ""] {
+            assert_eq!(severity_of(code), Severity::Error, "{code}");
+            assert_eq!(Severity::of_code(code), Severity::Error, "{code}");
+        }
+        for code in ["W1", "W2", "W3", "W0301", "W0302", "W0303"] {
+            assert_eq!(severity_of(code), Severity::Warning, "{code}");
+            assert!(severity_of(code).is_warning(), "{code}");
+        }
     }
 
     #[test]

@@ -149,6 +149,13 @@ pub enum Item {
         id: Ident,
         like: Ident,
         body: Vec<(Ident, Expr)>,
+        /// `on <event> { … }` / `every <period> { … }` written between the fields (ROADMAP C5.4): the
+        /// record's own handlers. They are not fields — the record layer never sees them (the declaration
+        /// renders `body` alone, so no handler code can leak into the kit-layout text) — and only a
+        /// `mission_template` record makes sense of them: the lowering turns each into a trigger of that
+        /// template alone. Kept apart from `body` because a handler is a statement block, which no
+        /// [`Expr`] can carry; the parser reads them with the same `on`/`every` readers as the top level.
+        handlers: Vec<RecordHandler>,
         span: Span,
     },
     /// `class Camp max 16 { nights = 0; owner: troop }` (DIL_V1 §8): a kind of the modder's own. Its methods
@@ -222,6 +229,28 @@ pub enum OptionPlace {
     Before(Path),
 }
 
+/// One handler written inside a `new` record's body (ROADMAP C5.4): `on <event> (<bound>: <kind>)?
+/// (when …)? { … }` or `every <period> (when …)? { … }`, the same shapes as the top-level items of
+/// those names (the parser reuses their readers and rejects `max` and extra bound names, as a screen's
+/// events do). A mission template's `on` names the bare trigger (`agent_hit`, or `mission.agent_hit`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum RecordHandler {
+    On {
+        event: Path,
+        bound: Option<Ident>,
+        bound_kind: Option<Ident>,
+        when: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
+    Every {
+        period: Expr,
+        when: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
+}
+
 /// One event of a screen: `on <event> (<bound>)? { … }`; the bound name gets the event's overlay.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScreenOn {
@@ -293,6 +322,15 @@ pub enum Stmt {
     LetTuple {
         names: Vec<Ident>,
         value: Expr,
+        span: Span,
+    },
+    /// `let l: list[8] of number` (DIL_V1 §22 B1): a function-local list in static per-function storage,
+    /// starting at 0. `init` is the `[…]` elements written as an [`Expr::Tuple`] when an initializer was
+    /// written (`let l: list[8] of number = [1, 2]`); any other written initializer is refused at lowering.
+    LetList {
+        name: Ident,
+        ty: TypeExpr,
+        init: Option<Expr>,
         span: Span,
     },
     Assign {

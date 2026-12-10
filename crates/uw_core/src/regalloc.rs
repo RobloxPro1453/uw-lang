@@ -4,10 +4,31 @@
 //! graph (`call_script` arguments, `script_`/`cf_` stripped as in `lower::purity`),
 //! finds the recursive sets (strongly connected components: a loop of calls, or a
 //! function calling itself), and gives every recorded `fn` a static window: a slice
-//! of the measured text/position pools (`kit-meta/registers.toml`, [`Pools`]) sized
-//! by the function's own text/pos locals. A callee's window starts after its
-//! callers' windows end (longest call chain), so a caller and a callee never share a
-//! register of the plan — the disjointness register minting (M2) builds on.
+//! of the measured text/position pools (`kit-meta/registers.toml`, [`Pools`]).
+//!
+//! Needs are *liveness*, not lifetime counts (B0.6 M2 retry). A value occupies a
+//! register only while it is live, so a function's need is the largest number of
+//! its counted values live at one program point:
+//!
+//! - Named locals: each counted def's interval `[def, last use]` is read from the
+//!   UIR body (`Def`/`Use`, branches flattened in order, a use before its def — a
+//!   loop-carried read — stretched to the end of the function). Sequential locals
+//!   that never overlap therefore share the need of one.
+//! - Ephemeral mints: the recorder reports mints only as counts
+//!   (`extra_mints`, no position, no use), so their liveness is bounded from the
+//!   lowered ops the plan already receives: a pool register is live from its
+//!   first to its last mention in the script (arguments and `{reg}` interpolations
+//!   in text). That mention-segment bound never under-counts a mentioned value,
+//!   but it merges sequential reuses of one register, so it over-counts (safe).
+//!   `text_mints`/`pos_mints` stay as the lifetime diagnostic count and are *not*
+//!   summed into the need any more.
+//!
+//! The call chain is likewise live-across, not whole-window: a callee's window
+//! starts at the largest number of ancestor values live across the calls into it
+//! (per call site, longest path over the call graph's condensation), so a caller
+//! value that is dead at the call — or dead before the callee runs — reserves
+//! nothing. At any moment the live registers are ancestors live across the calls
+//! plus the callee's own live values plus its channels.
 //!
 //! Param/return channels are excluded from a window's need: text parameters travel
 //! in the pool's tail registers (`lower::text`: the `k`-th parameter in the `k`-th
@@ -16,16 +37,16 @@
 //! records that build as a real head def (K2), and a head synthetic `pos` def — a
 //! parameter read in a recording made before that hook — still counts as a param
 //! need. Channel registers therefore never count towards a slice, and (K4) a
-//! function's own slice is clamped to the pool prefix left after its own text
-//! channels: with the real pool `s27 s28 s29 s36 s37`, a third text parameter
-//! travels in `s29`, so a window of such a function may mint only `s27`/`s28` —
-//! never `s29`, `s36` or `s37`. Fns with fewer text parameters reserve fewer tail
-//! registers (a 1-parameter fn may use `s29` and `s36`, just not `s37`).
+//! function's own slice is checked against the pool prefix left after its own text
+//! channels: entry (ancestors live across) + own need must fit that prefix — with
+//! the real pool `s27 s28 s29 s36 s37`, a third text parameter travels in `s29`, so
+//! such a function's entry + need may use only `s27`/`s28`, while a caller whose
+//! texts are all dead at the call contributes an entry of 0 and fits.
 //!
 //! Validation is report-only in this step: a recursive function keeping a text/pos
-//! local gets an E5-shaped warning, and a window (or call chain) that does not fit
-//! its pool gets a pool-full-shaped warning. Nothing here mints a register or
-//! rewrites an operation; `lower` surfaces the warnings in `finish` and M2 mints.
+//! local gets an E5-shaped warning, and a window (entry + own need) that does not
+//! fit its pool prefix gets a pool-full-shaped warning. Nothing here mints a
+//! register or rewrites an operation; `lower` surfaces the warnings in `finish`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -95,28 +116,29 @@ impl Pools {
 /// One function's slice of the pools: where its text/pos locals may live.
 ///
 /// `text_range`/`pos_range` are indices into [`Pools::text`]/[`Pools::pos`]; the
-/// range end is the call-chain total (ancestors' windows plus this function's own
-/// need), which is what pool capacity is checked against. For text the capacity
-/// is this function's own [`FnWindow::text_limit`] (K4: the pool minus its text
-/// channels), not the whole pool. `text_regs`/`pos_regs` are the Native names
-/// inside the pool (empty past its end, when the chain already overflowed — the
-/// warning says so); `text_regs` is additionally clamped to the prefix below
-/// `text_limit`, so it never contains one of this function's channel registers.
-/// M2 mints a virtual register to the register at the same offset in these lists.
+/// range starts at this function's *entry* (the largest number of ancestor values
+/// live across the calls into it) and ends at entry + its own need, which is what
+/// pool capacity is checked against. For text the capacity is this function's own
+/// [`FnWindow::text_limit`] (K4: the pool minus its text channels), not the whole
+/// pool. `text_regs`/`pos_regs` are the Native names inside the pool (empty past
+/// its end, when the chain already overflowed — the warning says so); `text_regs`
+/// is additionally clamped to the prefix below `text_limit`, so it never contains
+/// one of this function's channel registers. M2 mints a virtual register to the
+/// register at the same offset in these lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FnWindow {
     /// The plain script name (`uw_<module>_<name>`, no `script_`/`cf_` prefix).
     pub script: String,
     /// UW source line of the `fn`, 0 when unknown.
     pub line: u32,
-    /// Text/pos locals of its own (channels excluded): the slice sizes. Each is
-    /// the distinct recorded defs (head synthetic `pos` params included, K2)
-    /// plus the recorded mint count of the kind (see `mint_counts`).
+    /// Text/pos values of its own (channels excluded) live *simultaneously* at
+    /// the busiest program point: the UIR named-interval bound, raised to the
+    /// ops mention-segment bound that covers ephemeral mints (see module doc).
     pub text_need: usize,
     pub pos_need: usize,
     /// This function's own text parameters (distinct head channel defs, 0..=3
-    /// on the real pool) and the temporary-register mint counts its needs
-    /// include (the recorder's `extra_mints`, lane W5-2 — see `mint_counts`).
+    /// on the real pool), and the recorder's lifetime `extra_mints` counts
+    /// (lane W5-2 — diagnostic only; needs are liveness bounds, not sums).
     pub text_channels: usize,
     pub text_mints: usize,
     pub pos_mints: usize,
@@ -195,17 +217,13 @@ impl Plan {
                     });
                 }
             }
-            // K4: warn when this function's own slice actually reaches into its
-            // channel tail (the pool indices at/after `text_limit`), or past the
-            // pool altogether. A slice that is empty (a callee holding only its
-            // parameters, placed past the prefix by its callers' windows) mints
-            // no channel register and does not warn.
-            let overlaps_channels = w.text_channels > 0
-                && w.text_range.end > w.text_range.start
-                && w.text_range.start < self.pool_lens.0
-                && w.text_range.end > w.text_limit;
-            let past_pool = w.text_range.end > self.pool_lens.0;
-            if overlaps_channels || past_pool {
+            // K4/liveness: warn when entry (ancestors live across the calls into
+            // this fn) + this fn's own simultaneous need exceeds the pool prefix
+            // its channels leave free. A fn minting nothing of its own (a callee
+            // holding only its parameters) does not warn: it occupies no prefix
+            // register, whatever its entry is.
+            let overlaps_channels = w.text_channels > 0 && w.text_range.end > w.text_limit;
+            if w.text_need > 0 && w.text_range.end > w.text_limit {
                 let message = if overlaps_channels {
                     format!(
                         "E5: `{}` needs {} text registers in its window (its call chain needs {}), but the \
@@ -232,7 +250,7 @@ impl Plan {
                 };
                 out.push(Error { file: file.clone(), line, message, ..Default::default() });
             }
-            if w.pos_range.end > self.pool_lens.1 {
+            if w.pos_need > 0 && w.pos_range.end > self.pool_lens.1 {
                 out.push(Error {
                     file,
                     line,
@@ -258,14 +276,20 @@ impl Plan {
 #[derive(Debug, Clone, Default)]
 struct FnInfo {
     line: u32,
+    /// Simultaneous-live maxima: UIR intervals first, raised in `plan` by the
+    /// ops mention-segment bound (mints).
     text_need: usize,
     pos_need: usize,
     /// Distinct head text channel defs (its text parameters, 0..=3).
     text_channels: usize,
-    /// Recorded temporary-register mints per kind (lane W5-2 `extra_mints`,
-    /// see `mint_counts`): needs are the counted defs plus these.
+    /// Lifetime recorded mints per kind (lane W5-2 `extra_mints`, diagnostic
+    /// only — never summed into a need; see `mint_counts`).
     text_mints: usize,
     pos_mints: usize,
+    /// Plain callee → most of this fn's counted values live across a call to it
+    /// (UIR intervals, raised in `plan` by the ops segments).
+    text_across: BTreeMap<String, usize>,
+    pos_across: BTreeMap<String, usize>,
     held: Option<String>,
 }
 
@@ -310,11 +334,11 @@ fn defs_at_head(block: &UirBlock, head: &mut bool, at_head: &mut BTreeMap<VReg, 
     }
 }
 
-/// The temporary text/pos register mints recorded for `fun` (lane W5-2): the
-/// recorder's `extra_mints` — mints no bind def consumed (`str_reg`/`pos_reg`
-/// temporaries that never became a named local, so they never appear as defs
-/// in `fun.regs` yet M2 must give them window registers too). Needs are the
-/// counted defs plus these extras (the recorder's mint invariant).
+/// The lifetime temporary-register mints recorded for `fun` (lane W5-2): the
+/// recorder's `extra_mints` — mints no bind def consumed. Diagnostic only:
+/// the recorder keeps no mint position or use, so a lifetime sum would charge
+/// sequential temporaries as if simultaneous (the `alex_story` E5). Mint
+/// pressure enters the need through the ops mention segments in `plan`.
 fn mint_counts(fun: &UirFn) -> (usize, usize) {
     (
         fun.extra_mint_count(RegKind::Text) as usize,
@@ -322,17 +346,70 @@ fn mint_counts(fun: &UirFn) -> (usize, usize) {
     )
 }
 
-/// One recorded function's needs: its distinct text/pos defs (channels excluded,
-/// K2 head synthetic `pos` params included) plus its mint counts, and its first
-/// held text/pos for messages.
-fn fn_info(fun: &UirFn, pools: &Pools) -> FnInfo {
-    let (text_mints, pos_mints) = mint_counts(fun);
-    fn_info_with_mints(fun, pools, text_mints, pos_mints)
+/// Flattens a UIR body into program points in execution order (branches in
+/// order, loops once): each `Def`/`Use`/`Call`/`Leaf`/`Return` takes one point.
+/// Records first-def and last-use points per register and every call site's
+/// plain callee, for the interval computation in [`fn_info`].
+fn collect_points(
+    block: &UirBlock,
+    next: &mut usize,
+    def_at: &mut BTreeMap<VReg, usize>,
+    last_use: &mut BTreeMap<VReg, usize>,
+    calls: &mut Vec<(usize, String)>,
+) {
+    for stmt in &block.stmts {
+        match stmt {
+            UirStmt::Def { reg } => {
+                def_at.entry(*reg).or_insert(*next);
+                *next += 1;
+            }
+            UirStmt::Use { reg } => {
+                last_use.insert(*reg, *next);
+                *next += 1;
+            }
+            UirStmt::Call { callee, .. } => {
+                calls.push((*next, plain_script(callee)));
+                *next += 1;
+            }
+            UirStmt::Block(inner) => collect_points(inner, next, def_at, last_use, calls),
+            UirStmt::If { then, otherwise, .. } => {
+                collect_points(then, next, def_at, last_use, calls);
+                if let Some(otherwise) = otherwise {
+                    collect_points(otherwise, next, def_at, last_use, calls);
+                }
+            }
+            UirStmt::Loop { body, .. } => collect_points(body, next, def_at, last_use, calls),
+            UirStmt::Leaf(_) | UirStmt::Return { .. } => *next += 1,
+        }
+    }
 }
 
-/// [`fn_info`] with explicit mint counts (kept separate so a test can pin the
-/// defs + mints arithmetic without a recorder).
-fn fn_info_with_mints(fun: &UirFn, pools: &Pools, text_mints: usize, pos_mints: usize) -> FnInfo {
+/// The largest number of `[start, end]` intervals (inclusive) covering one
+/// point — the simultaneous-live maximum for a set of values.
+fn sweep_max(intervals: &[(usize, usize)]) -> usize {
+    let mut events: BTreeMap<usize, i64> = BTreeMap::new();
+    for &(start, end) in intervals {
+        *events.entry(start).or_insert(0) += 1;
+        *events.entry(end.saturating_add(1)).or_insert(0) -= 1;
+    }
+    let (mut cur, mut best) = (0i64, 0usize);
+    for (_, delta) in events {
+        cur += delta;
+        best = best.max(cur.max(0) as usize);
+    }
+    best
+}
+
+/// How many `[start, end]` intervals cover `at`.
+fn covering_count(intervals: &[(usize, usize)], at: usize) -> usize {
+    intervals.iter().filter(|&&(a, b)| a <= at && at <= b).count()
+}
+
+/// One recorded function's UIR needs: simultaneous-live maxima of its counted
+/// intervals (channels excluded, K2 head synthetic `pos` params included),
+/// its live-across-call counts per callee, and its first held text/pos.
+fn fn_info(fun: &UirFn, pools: &Pools) -> FnInfo {
+    let (text_mints, pos_mints) = mint_counts(fun);
     let channels = pools.text_channel_regs();
     let mut at_head: BTreeMap<VReg, bool> = BTreeMap::new();
     let mut head = true;
@@ -382,9 +459,125 @@ fn fn_info_with_mints(fun: &UirFn, pools: &Pools, text_mints: usize, pos_mints: 
         }
     }
     info.text_channels = channel_defs.len();
-    info.text_need = text_defs.len() + text_mints;
-    info.pos_need = pos_defs.len() + pos_mints;
+    // Liveness: each counted def is live on [def, last use] (a def with no
+    // recorded use dies at its def point; a use before the def in flattened
+    // order is a loop-carried read, stretched to the function's end). The
+    // need is the simultaneous maximum, not the distinct-def count.
+    let (mut def_at, mut last_use, mut calls) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
+    let mut next = 0usize;
+    collect_points(&fun.body, &mut next, &mut def_at, &mut last_use, &mut calls);
+    let interval = |reg: &VReg| -> (usize, usize) {
+        let start = def_at.get(reg).copied().unwrap_or(0);
+        let end = match last_use.get(reg) {
+            Some(&u) if u >= start => u,
+            Some(_) => next,
+            None => start,
+        };
+        (start, end)
+    };
+    let text_intervals: Vec<(usize, usize)> = text_defs.iter().map(interval).collect();
+    let pos_intervals: Vec<(usize, usize)> = pos_defs.iter().map(interval).collect();
+    info.text_need = sweep_max(&text_intervals);
+    info.pos_need = sweep_max(&pos_intervals);
+    for (at, callee) in &calls {
+        let across_text = covering_count(&text_intervals, *at);
+        let slot = info.text_across.entry(callee.clone()).or_insert(0);
+        *slot = (*slot).max(across_text);
+        let across_pos = covering_count(&pos_intervals, *at);
+        let slot = info.pos_across.entry(callee.clone()).or_insert(0);
+        *slot = (*slot).max(across_pos);
+    }
     info
+}
+
+/// Whether `text` mentions the pool register `reg` as a whole word (an
+/// interpolation `"{s27}"`), not as part of a longer name or number.
+fn text_mentions(text: &str, reg: &str) -> bool {
+    if reg.is_empty() || text.len() < reg.len() {
+        return false;
+    }
+    let (hay, needle) = (text.as_bytes(), reg.as_bytes());
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    (0..=hay.len() - needle.len()).any(|i| {
+        &hay[i..i + needle.len()] == needle
+            && (i == 0 || !word(hay[i - 1]))
+            && (i + needle.len() >= hay.len() || !word(hay[i + needle.len()]))
+    })
+}
+
+/// Mention segments of one pool in one script: each register (channels
+/// excluded) is live from its first to its last mention — a named argument or
+/// a `{reg}` interpolation inside a text argument. This is the liveness bound
+/// available for ephemeral mints, whose recorder data carries no position;
+/// merging sequential reuses of a register only over-counts (safe).
+fn mention_segments(ops: &[Op], pool_names: &[String], excluded: &BTreeSet<String>) -> Vec<(usize, usize)> {
+    let pool: BTreeSet<&str> = pool_names.iter().map(String::as_str).collect();
+    let (mut first, mut last): (BTreeMap<String, usize>, BTreeMap<String, usize>) =
+        (BTreeMap::new(), BTreeMap::new());
+    for (i, op) in ops.iter().enumerate() {
+        let mut hit: BTreeSet<&str> = BTreeSet::new();
+        for arg in &op.args {
+            match arg {
+                Arg::Name(name) if pool.contains(name.as_str()) => {
+                    hit.insert(name.as_str());
+                }
+                Arg::Text(text) => {
+                    for reg in pool_names {
+                        if text_mentions(text, reg) {
+                            hit.insert(reg.as_str());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for reg in hit {
+            if excluded.contains(reg) {
+                continue;
+            }
+            first.entry(reg.to_owned()).or_insert(i);
+            last.insert(reg.to_owned(), i);
+        }
+    }
+    first.iter().map(|(reg, &f)| (f, last[reg])).collect()
+}
+
+/// The ops-side liveness pressure of one script: simultaneous mention-segment
+/// maxima per kind and, per `call_script` target, the segments live across it.
+#[derive(Debug, Default)]
+struct OpsPressure {
+    text_need: usize,
+    pos_need: usize,
+    text_across: BTreeMap<String, usize>,
+    pos_across: BTreeMap<String, usize>,
+}
+
+fn ops_pressure(ops: &[Op], pools: &Pools, text_channels: usize) -> OpsPressure {
+    let text_names: Vec<String> = pools.text.iter().map(|n| format!("s{n}")).collect();
+    let pos_names: Vec<String> = pools.pos.iter().map(|n| format!("pos{n}")).collect();
+    let channels = text_channels.min(text_names.len());
+    let excluded: BTreeSet<String> =
+        text_names[text_names.len() - channels..].iter().cloned().collect();
+    let text_segs = mention_segments(ops, &text_names, &excluded);
+    let pos_segs = mention_segments(ops, &pos_names, &BTreeSet::new());
+    let mut out = OpsPressure::default();
+    for i in 0..ops.len() {
+        out.text_need = out.text_need.max(covering_count(&text_segs, i));
+        out.pos_need = out.pos_need.max(covering_count(&pos_segs, i));
+    }
+    for (i, op) in ops.iter().enumerate() {
+        if op.name != "call_script" {
+            continue;
+        }
+        if let Some(Arg::Name(target)) = op.args.first() {
+            let callee = plain_script(target);
+            let slot = out.text_across.entry(callee.clone()).or_insert(0);
+            *slot = (*slot).max(covering_count(&text_segs, i));
+            let slot = out.pos_across.entry(callee).or_insert(0);
+            *slot = (*slot).max(covering_count(&pos_segs, i));
+        }
+    }
+    out
 }
 
 /// Strongly connected components (Kosaraju, iterative) over `nodes`; each
@@ -467,12 +660,47 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
                 old.text_channels = old.text_channels.max(got.text_channels);
                 old.text_mints = old.text_mints.max(got.text_mints);
                 old.pos_mints = old.pos_mints.max(got.pos_mints);
+                for (callee, n) in &got.text_across {
+                    let slot = old.text_across.entry(callee.clone()).or_insert(0);
+                    *slot = (*slot).max(*n);
+                }
+                for (callee, n) in &got.pos_across {
+                    let slot = old.pos_across.entry(callee.clone()).or_insert(0);
+                    *slot = (*slot).max(*n);
+                }
                 if old.held.is_none() {
                     old.held = got.held;
                 }
             }
             None => {
                 infos.insert(fun.name.clone(), got);
+            }
+        }
+    }
+    // Raise the UIR needs with the ops mention-segment bound: ephemeral mints
+    // (and any value the recorder missed) are only visible as pool-register
+    // mentions in the lowered ops. Duplicate script entries (`cf_` copies)
+    // merge by the same largest-wins rule as recordings.
+    {
+        let mut ops_by_plain: BTreeMap<String, Vec<&Vec<Op>>> = BTreeMap::new();
+        for (name, ops) in scripts {
+            ops_by_plain.entry(plain_script(name)).or_default().push(ops);
+        }
+        for (script, info) in infos.iter_mut() {
+            if let Some(entries) = ops_by_plain.get(script) {
+                for ops in entries {
+                    let pressure = ops_pressure(ops, pools, info.text_channels);
+                    info.text_need = info.text_need.max(pressure.text_need);
+                    info.pos_need = info.pos_need.max(pressure.pos_need);
+                    for (callee, n) in &pressure.text_across {
+                        let slot = info.text_across.entry(callee.clone()).or_insert(0);
+                        *slot = (*slot).max(*n);
+                    }
+                    for (callee, n) in &pressure.pos_across {
+                        let slot = info.pos_across.entry(callee.clone()).or_insert(0);
+                        *slot = (*slot).max(*n);
+                    }
+                }
             }
         }
     }
@@ -508,14 +736,10 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
             recursive.extend(comp.iter().cloned());
         }
     }
-    // Window offsets over the condensation: a component's offset is past every
-    // caller's window, so ancestor and descendant windows never overlap.
-    let need_of = |comp: &[String], text: bool| -> usize {
-        comp.iter()
-            .map(|n| infos.get(n).map_or(0, |info| if text { info.text_need } else { info.pos_need }))
-            .max()
-            .unwrap_or(0)
-    };
+    // Window entries over the condensation: a component's entry is the most
+    // ancestor values live across the calls into it (longest path of per-edge
+    // live-across weights), so only values actually held across a call reserve
+    // registers against the callee.
     let mut preds: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); comps.len()];
     let mut succs: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); comps.len()];
     for (from, tos) in &edges {
@@ -549,19 +773,42 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
         }
         order
     };
-    let offsets = |text: bool| -> Vec<usize> {
-        let mut offset = vec![0usize; comps.len()];
+    // Per-edge live-across weights between components (intra-component edges
+    // are the recursive sets, warned separately; their entry stays shared).
+    let comp_edges = |text: bool| -> BTreeMap<(usize, usize), usize> {
+        let mut weights: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for (from, tos) in &edges {
+            let Some(&a) = comp_of.get(from) else { continue };
+            for to in tos {
+                let Some(&b) = comp_of.get(to) else { continue };
+                if a != b {
+                    let w = infos
+                        .get(from)
+                        .and_then(|info| {
+                            (if text { &info.text_across } else { &info.pos_across }).get(to)
+                        })
+                        .copied()
+                        .unwrap_or(0);
+                    let slot = weights.entry((a, b)).or_insert(0);
+                    *slot = (*slot).max(w);
+                }
+            }
+        }
+        weights
+    };
+    let entries = |weights: &BTreeMap<(usize, usize), usize>| -> Vec<usize> {
+        let mut entry = vec![0usize; comps.len()];
         for &comp in &topo {
-            offset[comp] = preds[comp]
+            entry[comp] = preds[comp]
                 .iter()
-                .map(|&p| offset[p] + need_of(&comps[p], text))
+                .filter_map(|p| weights.get(&(*p, comp)).map(|w| entry[*p] + w))
                 .max()
                 .unwrap_or(0);
         }
-        offset
+        entry
     };
-    let text_offsets = offsets(true);
-    let pos_offsets = offsets(false);
+    let text_offsets = entries(&comp_edges(true));
+    let pos_offsets = entries(&comp_edges(false));
     let slice = |range: &std::ops::Range<usize>, pos: bool| -> Vec<String> {
         range
             .clone()
@@ -581,7 +828,7 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
             // end keeps the chain total, so the overflow warning still fires).
             let text_limit = pools.text_limit(info.text_channels);
             let text_free_end = text_range.end.min(text_limit);
-            let text_slice = text_range.start..text_free_end;
+            let text_slice = text_range.start.min(text_free_end)..text_free_end;
             FnWindow {
                 script: script.clone(),
                 line: info.line,
@@ -625,6 +872,10 @@ mod tests {
         (name.to_owned(), callees.iter().map(|c| call_op(c)).collect())
     }
 
+    fn raw_op(name: &str, args: Vec<Arg>) -> Op {
+        Op { name: name.to_owned(), args, neg: false, this_or_next: false }
+    }
+
     /// Records one function through the real recorder hooks.
     fn recorded(name: &str, build: impl FnOnce(&mut Recorder)) -> Vec<UirFn> {
         let mut rec = Recorder::new();
@@ -636,9 +887,14 @@ mod tests {
 
     #[test]
     fn caller_and_callee_windows_are_disjoint() {
+        // Both caller texts are still live at the call (read after it), so
+        // both reserve a register against the callee: disjoint windows.
         let mut fns = recorded("uw_m_caller", |r| {
-            r.def_text("a", "s27", 2);
-            r.def_text("b", "s28", 3);
+            let a = r.def_text("a", "s27", 2);
+            let b = r.def_text("b", "s28", 3);
+            r.record_call("script_uw_m_callee", 4);
+            r.record_use_reg(a);
+            r.record_use_reg(b);
         });
         fns.extend(recorded("uw_m_callee", |r| {
             r.def_text("c", "s27", 2);
@@ -696,10 +952,14 @@ mod tests {
     #[test]
     fn overflow_is_detected_on_a_pool_of_one() {
         let fns = recorded("uw_m_wide", |r| {
-            r.def_text("a", "s27", 2);
-            r.def_text("b", "s28", 3);
-            r.def_pos("p", "pos53", 4);
-            r.def_pos("q", "pos54", 5);
+            let a = r.def_text("a", "s27", 2);
+            let b = r.def_text("b", "s28", 3);
+            r.record_use_reg(a);
+            r.record_use_reg(b);
+            let p = r.def_pos("p", "pos53", 4);
+            let q = r.def_pos("q", "pos54", 5);
+            r.record_use_reg(p);
+            r.record_use_reg(q);
         });
         let scripts = vec![script("uw_m_wide", &[])];
         let tiny = Pools::new(vec![27], vec![53]);
@@ -716,12 +976,16 @@ mod tests {
             warnings.iter().any(|w| w.message.contains("pos pool") && w.message.contains("pool is full")),
             "{warnings:?}"
         );
-        // A chain can overflow a pool no single function does.
+        // A chain can overflow a pool no single function does: the outer text
+        // is live across the call, the inner needs one of its own.
         let mut fns = recorded("uw_m_outer", |r| {
-            r.def_text("a", "s27", 2);
+            let a = r.def_text("a", "s27", 2);
+            r.record_call("script_uw_m_inner", 3);
+            r.record_use_reg(a);
         });
         fns.extend(recorded("uw_m_inner", |r| {
-            r.def_text("b", "s28", 2);
+            let b = r.def_text("b", "s28", 2);
+            r.record_use_reg(b);
         }));
         let scripts = vec![script("uw_m_outer", &["uw_m_inner"]), script("uw_m_inner", &[])];
         let chain = plan(&fns, &scripts, &tiny);
@@ -753,9 +1017,10 @@ mod tests {
         // K2 hook shape: `pos_param` records a real head def for the parameter
         // it builds in its own register; the parameter and a `let` pos both count.
         let fns = recorded("uw_m_fn", |r| {
-            r.def_pos("p", "pos53", 2);
-            r.record_use(RegKind::Pos, "pos53", "p", 3);
-            r.def_pos("q", "pos54", 4);
+            let p = r.def_pos("p", "pos53", 2);
+            let q = r.def_pos("q", "pos54", 4);
+            r.record_use_reg(p);
+            r.record_use_reg(q);
         });
         let scripts = vec![script("uw_m_fn", &[])];
         let first_plan = plan(&fns, &scripts, &pools());
@@ -799,9 +1064,12 @@ mod tests {
             r.def_text("b", "s36", 2);
             r.def_text("c", "s29", 2);
             r.record_call("script_uw_m_other", 3);
-            r.def_text("t1", "s27", 4);
-            r.def_text("t2", "s28", 5);
-            r.def_text("t3", "s27", 6); // distinct def, register reused later
+            let t1 = r.def_text("t1", "s27", 4);
+            let t2 = r.def_text("t2", "s28", 5);
+            let t3 = r.def_text("t3", "s27", 6); // distinct def, register reused later
+            r.record_use_reg(t1);
+            r.record_use_reg(t2);
+            r.record_use_reg(t3);
         });
         let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
         let plan = plan(&fns, &scripts, &pools());
@@ -828,8 +1096,10 @@ mod tests {
             r.def_text("b", "s36", 2);
             r.def_text("c", "s29", 2);
             r.record_call("script_uw_m_other", 3);
-            r.def_text("t1", "s27", 4);
-            r.def_text("t2", "s28", 5);
+            let t1 = r.def_text("t1", "s27", 4);
+            let t2 = r.def_text("t2", "s28", 5);
+            r.record_use_reg(t1);
+            r.record_use_reg(t2);
         });
         let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
         let plan = plan(&fns, &scripts, &pools());
@@ -846,10 +1116,14 @@ mod tests {
         let fns = recorded("uw_m_fn", |r| {
             r.def_text("a", "s37", 2);
             r.record_call("script_uw_m_other", 3);
-            r.def_text("t1", "s27", 4);
-            r.def_text("t2", "s28", 5);
-            r.def_text("t3", "s29", 6);
-            r.def_text("t4", "s36", 7);
+            let t1 = r.def_text("t1", "s27", 4);
+            let t2 = r.def_text("t2", "s28", 5);
+            let t3 = r.def_text("t3", "s29", 6);
+            let t4 = r.def_text("t4", "s36", 7);
+            r.record_use_reg(t1);
+            r.record_use_reg(t2);
+            r.record_use_reg(t3);
+            r.record_use_reg(t4);
         });
         let scripts = vec![script("uw_m_fn", &["uw_m_other"])];
         let plan = plan(&fns, &scripts, &pools());
@@ -862,16 +1136,22 @@ mod tests {
 
     #[test]
     fn callee_with_no_text_locals_is_not_warned_for_its_channels() {
-        // The caller's window fills the pool, so the callee's (empty) slice sits
-        // past its channel-free prefix — but it mints nothing, so no K4 warning:
-        // only a slice reaching into its own channel tail warns.
+        // The caller makes five simultaneous texts, but only *after* its call:
+        // nothing is live across the call, so the callee's entry is 0. The
+        // callee mints nothing of its own anyway — only a slice reaching into
+        // its own channel tail warns, and an empty slice does not.
         let mut fns = recorded("uw_m_outer", |r| {
             r.record_call("script_uw_m_inner", 2);
-            r.def_text("a", "s27", 3);
-            r.def_text("b", "s28", 3);
-            r.def_text("c", "s29", 3);
-            r.def_text("d", "s36", 3);
-            r.def_text("e", "s37", 3);
+            let a = r.def_text("a", "s27", 3);
+            let b = r.def_text("b", "s28", 3);
+            let c = r.def_text("c", "s29", 3);
+            let d = r.def_text("d", "s36", 3);
+            let e = r.def_text("e", "s37", 3);
+            r.record_use_reg(a);
+            r.record_use_reg(b);
+            r.record_use_reg(c);
+            r.record_use_reg(d);
+            r.record_use_reg(e);
         });
         fns.extend(recorded("uw_m_inner", |r| {
             r.def_text("p", "s37", 2);
@@ -881,16 +1161,16 @@ mod tests {
         let plan = plan(&fns, &scripts, &pools());
         let inner = plan.window("uw_m_inner").expect("inner window");
         assert_eq!((inner.text_channels, inner.text_need), (2, 0));
-        assert_eq!(inner.text_range, 5..5, "placed past the caller's full window");
+        assert_eq!(inner.text_range, 0..0, "entry counts only values live across the call (none here)");
         assert!(inner.text_regs.is_empty());
         assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
     }
 
     #[test]
-    fn needs_include_mint_counts() {
-        // W5-2 (landed): needs are distinct recorded defs + the recorder's
-        // unconsumed mints (`extra_mints`). An ephemeral mint no bind def
-        // consumed is an extra register the window must hold.
+    fn extra_mints_are_diagnostic_not_lifetime_need() {
+        // W5-2 recorder counts stay visible on the window, but a need is a
+        // simultaneous-live maximum: an unconsumed mint is not summed over the
+        // defs (its pressure arrives via the ops segments when ops exist).
         let fns = recorded("uw_m_fn", |r| {
             r.note_mint(RegKind::Text, "s28");
             r.note_mint(RegKind::Pos, "pos54");
@@ -901,9 +1181,9 @@ mod tests {
         let plan = plan(&fns, &scripts, &pools());
         let window = plan.window("uw_m_fn").expect("window");
         assert_eq!((window.text_mints, window.pos_mints), (1, 1), "{window:?}");
-        assert_eq!((window.text_need, window.pos_need), (2, 2), "1 def + 1 extra mint each kind");
+        assert_eq!((window.text_need, window.pos_need), (1, 1), "one live def each kind, got {window:?}");
 
-        // A mint its bind def consumes is counted once, as the def (no double).
+        // A mint its bind def consumes stays consumed: no extra, need is the def.
         let fns = recorded("uw_m_bound", |r| {
             r.note_mint(RegKind::Text, "s27");
             r.def_text("t", "s27", 2);
@@ -912,14 +1192,167 @@ mod tests {
         assert_eq!(fun.extra_mint_count(RegKind::Text), 0);
         let info = fn_info(fun, &pools());
         assert_eq!((info.text_mints, info.text_need), (0, 1));
+    }
 
-        // And the arithmetic itself, mints fed in explicitly.
-        let with_mints = fn_info_with_mints(&fns[0], &pools(), 2, 3);
-        assert_eq!(
-            (with_mints.text_need, with_mints.pos_need),
-            (3, 3),
-            "1 text def + 2 mints, 0 pos defs + 3 mints"
-        );
+    #[test]
+    fn sequential_locals_do_not_sum() {
+        // Two distinct defs that never overlap are a need of one, not two.
+        let fns = recorded("uw_m_seq", |r| {
+            let a = r.def_text("a", "s27", 2);
+            r.record_use_reg(a);
+            let b = r.def_text("b", "s28", 3);
+            r.record_use_reg(b);
+        });
+        let scripts = vec![script("uw_m_seq", &[])];
+        let plan = plan(&fns, &scripts, &pools());
+        assert_eq!(plan.window("uw_m_seq").expect("window").text_need, 1);
+    }
+
+    #[test]
+    fn a_local_live_around_a_loop_body_overlaps_the_bodies_local() {
+        let fns = recorded("uw_m_loop", |r| {
+            let a = r.def_text("a", "s27", 2);
+            r.begin_loop(3);
+            let b = r.def_text("b", "s28", 4);
+            r.record_use_reg(a);
+            r.record_use_reg(b);
+            r.end_loop();
+            r.record_use_reg(a);
+        });
+        let scripts = vec![script("uw_m_loop", &[])];
+        let plan = plan(&fns, &scripts, &pools());
+        assert_eq!(plan.window("uw_m_loop").expect("window").text_need, 2, "a spans the loop, b lives inside it");
+    }
+
+    #[test]
+    fn sequential_ephemeral_mints_do_not_sum() {
+        // The `alex_story` shape (W6-1 evidence): one `fn` mints eleven
+        // ephemeral texts one after another, each consumed at once. Lifetime
+        // counting charged 11 against a pool of 5; liveness charges only what
+        // is simultaneously open — here the five mention segments that the
+        // rotating reuse keeps open at the busiest point (conservative bound).
+        let mut ops = Vec::new();
+        for i in 0..11 {
+            let reg = ["s27", "s28", "s29", "s36", "s37"][i % 5];
+            ops.push(raw_op("str_store_string", vec![Arg::Name(reg.to_owned()), Arg::Text("\"@x\"".to_owned())]));
+            ops.push(raw_op("overlay_set_text", vec![Arg::Local(":line".to_owned()), Arg::Name(reg.to_owned())]));
+        }
+        let fns = recorded("uw_m_show", |r| {
+            for _ in 0..11 {
+                r.note_mint(RegKind::Text, "s27");
+            }
+        });
+        let scripts = vec![("uw_m_show".to_owned(), ops)];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_show").expect("window");
+        assert_eq!(window.text_mints, 11, "lifetime diagnostic stays, got {window:?}");
+        assert_eq!(window.text_need, 5, "five registers' mention segments open at once, got {window:?}");
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn simultaneous_ephemeral_mints_from_ops_count() {
+        // Two staging texts alive together (then copied into channel regs)
+        // plus the first copy destination: three mention segments overlap.
+        let mut fns = recorded("uw_m_fn", |r| {
+            r.note_mint(RegKind::Text, "s27");
+            r.note_mint(RegKind::Text, "s28");
+        });
+        fns.extend(recorded("uw_m_callee", |_r| {}));
+        let ops = vec![
+            raw_op("str_store_string", vec![Arg::Name("s27".to_owned()), Arg::Text("\"@left\"".to_owned())]),
+            raw_op("str_store_string", vec![Arg::Name("s28".to_owned()), Arg::Text("\"@right\"".to_owned())]),
+            raw_op("str_store_string_reg", vec![Arg::Name("s37".to_owned()), Arg::Name("s27".to_owned())]),
+            raw_op("str_store_string_reg", vec![Arg::Name("s36".to_owned()), Arg::Name("s28".to_owned())]),
+            call_op("uw_m_callee"),
+        ];
+        let scripts = vec![("uw_m_fn".to_owned(), ops), script("uw_m_callee", &[])];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!(window.text_mints, 2, "{window:?}");
+        assert_eq!(window.text_need, 3, "s27 + s28 + first copy dest s37 overlap, got {window:?}");
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn live_across_chain_fits_the_callee_channels() {
+        // The `text_temp_calls` shape (W6-1 evidence): `show` (need 4 by ops
+        // segments) calls `flip` (2 text params, limit 3, one scratch mint),
+        // which calls `both` (2 params, one temp). The old chain charged the
+        // caller's whole window against the callee: 4 + 1 > 3 warned on flip.
+        // Live-across charges only what is held at the call — show's texts are
+        // all dead (staged into the channels) by then, so flip's entry is 0.
+        let mut fns = recorded("uw_m_greet", |r| {
+            r.def_text("who", "s37", 4);
+            r.note_mint(RegKind::Text, "s37");
+        });
+        fns.extend(recorded("uw_m_both", |r| {
+            r.def_text("a", "s37", 8);
+            r.def_text("b", "s36", 8);
+            r.note_mint(RegKind::Text, "s27");
+        }));
+        fns.extend(recorded("uw_m_flip", |r| {
+            r.def_text("a", "s37", 12);
+            r.def_text("b", "s36", 12);
+            r.note_mint(RegKind::Text, "s28");
+            r.record_call("script_uw_m_both", 13);
+        }));
+        fns.extend(recorded("uw_m_show", |r| {
+            let line = r.def_text("line", "s27", 17);
+            r.record_use_reg(line);
+            r.note_mint(RegKind::Text, "s36");
+            r.note_mint(RegKind::Text, "s37");
+            r.record_call("script_uw_m_greet", 20);
+            let g = r.def_text("g", "s37", 21);
+            r.record_use_reg(g);
+            r.record_call("script_uw_m_flip", 22);
+        }));
+        let text_op = |dest: &str, body: &str| {
+            raw_op("str_store_string", vec![Arg::Name(dest.to_owned()), Arg::Text(body.to_owned())])
+        };
+        let copy_op = |dst: &str, src: &str| {
+            raw_op("str_store_string_reg", vec![Arg::Name(dst.to_owned()), Arg::Name(src.to_owned())])
+        };
+        let scripts = vec![
+            ("uw_m_greet".to_owned(), vec![text_op("s37", "\"@Hello {s37} x{reg52}\"")]),
+            (
+                "uw_m_both".to_owned(),
+                vec![
+                    text_op("s27", "\"@{s37} / {s36}\""),
+                    raw_op("display_message", vec![Arg::Name("s27".to_owned())]),
+                ],
+            ),
+            (
+                "uw_m_flip".to_owned(),
+                vec![copy_op("s28", "s36"), copy_op("s36", "s37"), copy_op("s37", "s28"), call_op("uw_m_both")],
+            ),
+            (
+                "uw_m_show".to_owned(),
+                vec![
+                    text_op("s27", "\"@Gold\""),
+                    text_op("s27", "\"@{s27}!\""),
+                    raw_op("display_message", vec![Arg::Name("s27".to_owned())]),
+                    raw_op("str_store_troop_name", vec![Arg::Name("s36".to_owned()), Arg::Name("trp_player".to_owned())]),
+                    text_op("s37", "\"@{s36}\""),
+                    raw_op("call_script", vec![Arg::Name("script_uw_m_greet".to_owned()), Arg::Int(2000)]),
+                    raw_op("display_message", vec![Arg::Name("s37".to_owned())]),
+                    text_op("s27", "\"@left\""),
+                    text_op("s28", "\"@right\""),
+                    copy_op("s37", "s27"),
+                    copy_op("s36", "s28"),
+                    call_op("uw_m_flip"),
+                ],
+            ),
+        ];
+        let plan = plan(&fns, &scripts, &pools());
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+        let show = plan.window("uw_m_show").expect("show window");
+        assert_eq!(show.text_need, 4, "ops segments peak at the flip staging, got {show:?}");
+        let flip = plan.window("uw_m_flip").expect("flip window");
+        assert_eq!((flip.text_channels, flip.text_limit, flip.text_need), (2, 3, 1), "{flip:?}");
+        assert_eq!(flip.text_range, 0..1, "entry 0: show holds nothing across the flip call, got {flip:?}");
+        let both = plan.window("uw_m_both").expect("both window");
+        assert_eq!((both.text_need, both.text_range.clone()), (1, 0..1), "{both:?}");
     }
 
     #[test]

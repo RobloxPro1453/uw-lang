@@ -55,7 +55,11 @@
 //!
 //! A locked scale (or base) that a later build wants to change is a save break: saved values were
 //! written at the locked scale, so [`SlotLock::set_scale`] and [`SlotLock::set_base`] refuse the
-//! change with a `KAYIT KIRAR` error instead of overwriting it (M4 §4).
+//! change with a `KAYIT KIRAR` error instead of overwriting it (M4 §4). A `[base]` sitting above
+//! an existing placement is refused the same way (by the reader too), the two scale sources
+//! (`[scale]` and a `[store]` column's `scale`) may not disagree about one field, and locking
+//! format-2 data into a format-1 lock whose kind tables borrow the section names is refused
+//! rather than reinterpreted on the next read.
 
 use std::collections::BTreeMap;
 
@@ -223,6 +227,15 @@ impl SlotLock {
                 }
                 save_schema = n;
             }
+            // `save_schema` is a format-2 line: under `format = 1` it would flip the
+            // writer to format 2 (see `is_v2`) while `[base]`/`[scale]`/`[store]` were
+            // read as ordinary kinds, silently reinterpreting them on the next read.
+            if given == 1 && save_schema != 0 {
+                return Err(format!(
+                    "slots.lock: `[schema] format = 1` cannot carry `save_schema = {save_schema}`; \
+                     save_schema is a format-2 line — write `format = 2` with it or drop it"
+                ));
+            }
         }
         let v2 = format == 2;
         // In a format-1 file [base]/[scale]/[store] are ordinary kind tables, exactly as the
@@ -292,6 +305,8 @@ impl SlotLock {
                 lock.kinds.entry(kind.clone()).or_default().insert(name, slot);
             }
         }
+        lock.check_bases()?;
+        lock.check_scale_sources()?;
         lock.check_store_overlaps()?;
         Ok(lock)
     }
@@ -348,6 +363,42 @@ impl SlotLock {
         Ok(())
     }
 
+    /// A placement below its kind's `[base]` contradicts the floor ("saved fields were
+    /// numbered above the base"): a format-2 lock stating both must state them consistently.
+    fn check_bases(&self) -> Result<(), String> {
+        for (kind, base) in &self.bases {
+            if let Some(fields) = self.kinds.get(kind) {
+                for (name, slot) in fields {
+                    if slot < base {
+                        return Err(format!(
+                            "slots.lock: `{kind}.{name}` has slot {slot}, but `[base] {kind}` is {base}: \
+                             saved fields were numbered above the base; delete the field's line or fix the base"
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `[scale]` and a `[store]` column's `scale` lock the same field's scale; a lock
+    /// stating both must state the same one.
+    fn check_scale_sources(&self) -> Result<(), String> {
+        for (name, scale) in &self.scales {
+            if let Some(column_scale) = self.store_columns.get(name).and_then(|c| c.scale) {
+                if column_scale != *scale {
+                    return Err(format!(
+                        "slots.lock: `[scale]` \"{name}\" is \"{}\" but `[store]` \"{name}\" carries scale \"{}\": \
+                         one field cannot have two locked scales",
+                        scale_word(*scale),
+                        scale_word(column_scale)
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Two store columns of one store troop may not claim the same slots (`base..base+len`).
     fn check_store_overlaps(&self) -> Result<(), String> {
         let columns: Vec<(&String, &StoreColumn)> = self.store_columns.iter().collect();
@@ -388,6 +439,22 @@ impl SlotLock {
             || !self.scales.is_empty()
             || self.store_slots.is_some()
             || !self.store_columns.is_empty()
+    }
+
+    /// Refuses to lock format-2 data while a format-1 kind table still carries a
+    /// format-2 section name (`[base]`, `[scale]`, `[store]`, `[schema]`): writing
+    /// format 2 would reinterpret that table as the section on the next read,
+    /// silently changing what its lines mean (a placement becoming a base).
+    fn ensure_upgradable(&self) -> Result<(), String> {
+        for reserved in [SCHEMA, BASE, SCALE, STORE] {
+            if self.kinds.contains_key(reserved) {
+                return Err(format!(
+                    "slots.lock: cannot lock format-2 data while a format-1 `[{reserved}]` kind table exists: \
+                     format 2 would reinterpret it as the `[{reserved}]` section; rename that kind or remove its lines"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The format-1 text: a header, then one sorted table per kind (and `[modules]` last).
@@ -482,7 +549,9 @@ impl SlotLock {
     }
 
     /// Upgrades the lock to format 2 in place (one-way; every placement keeps its number).
-    /// Locking any format-2 data through the setters below does this too.
+    /// Locking any format-2 data through the setters below does this too, and those setters
+    /// refuse first when a format-1 kind table still borrows a format-2 section name (it
+    /// would be reinterpreted); direct callers must not call this switch on such a lock.
     pub fn upgrade_to_v2(&mut self) {
         self.format = 2;
     }
@@ -496,6 +565,9 @@ impl SlotLock {
     pub fn set_save_schema(&mut self, n: i64) -> Result<(), String> {
         if n < 0 {
             return Err(format!("slots.lock: save_schema is {n}, but it starts at 0"));
+        }
+        if n > 0 {
+            self.ensure_upgradable()?;
         }
         self.save_schema = n;
         if n > 0 {
@@ -520,6 +592,7 @@ impl SlotLock {
         if base < 0 {
             return Err(format!("slots.lock: `[base] {kind}` has {base}, but slot numbers start at 0"));
         }
+        self.ensure_upgradable()?;
         if let Some(locked) = self.bases.get(kind) {
             if *locked == base {
                 return Ok(());
@@ -527,6 +600,22 @@ impl SlotLock {
             return Err(format!(
                 "slots.lock: `{kind}` base was {locked} and is now {base} (KAYIT KIRAR): \
                  saved fields were numbered above {locked}; keep the base or give the fields new names"
+            ));
+        }
+        // A new base above an already-locked placement contradicts the floor the
+        // same way a moved base does: that field was numbered below it.
+        let mut lowest: Option<(&String, i64)> = None;
+        if let Some(fields) = self.kinds.get(kind) {
+            for (name, slot) in fields {
+                if *slot < base && lowest.is_none_or(|(_, s)| *slot < s) {
+                    lowest = Some((name, *slot));
+                }
+            }
+        }
+        if let Some((name, slot)) = lowest {
+            return Err(format!(
+                "slots.lock: `{kind}` base {base} sits above locked field `{kind}.{name}` = {slot} (KAYIT KIRAR): \
+                 saved fields were numbered above the base; keep the base at or below {slot} or give the field a new name"
             ));
         }
         self.bases.insert(kind.to_owned(), base);
@@ -548,6 +637,7 @@ impl SlotLock {
     /// saved values were written at the locked scale and would be read back at the wrong one.
     /// Locking the same scale again is fine.
     pub fn set_scale(&mut self, kind: &str, name: &str, scale: Scale) -> Result<(), String> {
+        self.ensure_upgradable()?;
         let name_key = dotted(kind, name);
         if let Some(locked) = self.scales.get(&name_key) {
             if *locked == scale {
@@ -559,6 +649,17 @@ impl SlotLock {
                 scale_word(*locked),
                 scale_word(scale)
             ));
+        }
+        // A `[store]` column's scale locks the same field from the other section.
+        if let Some(column_scale) = self.store_columns.get(&name_key).and_then(|c| c.scale) {
+            if column_scale != scale {
+                return Err(format!(
+                    "slots.lock: field '{name_key}' was \"{}\" in slots.lock `[store]` and is now \"{}\" (KAYIT KIRAR): \
+                     old saves hold its values at the locked scale; keep its scale or give the field a new name",
+                    scale_word(column_scale),
+                    scale_word(scale)
+                ));
+            }
         }
         self.scales.insert(name_key, scale);
         self.upgrade_to_v2();
@@ -575,6 +676,7 @@ impl SlotLock {
         if slots <= 0 {
             return Err(format!("slots.lock: `[store] slots` is {slots}, but a store troop holds at least 1 slot"));
         }
+        self.ensure_upgradable()?;
         self.store_slots = Some(slots);
         self.upgrade_to_v2();
         Ok(())
@@ -592,10 +694,32 @@ impl SlotLock {
 
     /// Locks (or grows) one `[store]` column. The placement must not overlap another column of
     /// the same store troop; re-locking the same name with a wider `len` (inside its `reserved`)
-    /// moves nobody.
+    /// moves nobody. A locked scale (this column's own, or the field's `[scale]` entry) cannot
+    /// be re-locked away either: that is `KAYIT KIRAR`, as in [`SlotLock::set_scale`].
     pub fn set_store_column(&mut self, name: &str, column: StoreColumn) -> Result<(), String> {
+        self.ensure_upgradable()?;
         check_dotted_key(STORE, name)?;
         validate_store_column(name, &column)?;
+        let scale_conflict = |locked: Scale| -> String {
+            format!(
+                "slots.lock: `[store]` \"{name}\" was \"{}\" in slots.lock and is now {} (KAYIT KIRAR): \
+                 old saves hold its values at the locked scale; keep its scale or give the field a new name",
+                scale_word(locked),
+                column.scale.map_or_else(|| "scaleless".to_owned(), |s| format!("\"{}\"", scale_word(s)))
+            )
+        };
+        if let Some(old_scale) = self.store_columns.get(name).and_then(|c| c.scale) {
+            if column.scale != Some(old_scale) {
+                return Err(scale_conflict(old_scale));
+            }
+        }
+        if let Some(new_scale) = column.scale {
+            if let Some(locked) = self.scales.get(name) {
+                if *locked != new_scale {
+                    return Err(scale_conflict(*locked));
+                }
+            }
+        }
         for (other_name, other) in &self.store_columns {
             if other_name == name || other.store != column.store {
                 continue;
@@ -692,6 +816,12 @@ fn validate_store_column(name: &str, column: &StoreColumn) -> Result<(), String>
     if column.len == 0 {
         return Err(format!("slots.lock: `[store]` \"{name}\" has len 0; a column holds at least 1 slot"));
     }
+    if column.scale.is_some() && column.kind.is_some() {
+        return Err(format!(
+            "slots.lock: `[store]` \"{name}\" carries both `scale` and `kind`; a column holds numbers \
+             (`scale`) or records (`kind`), not both"
+        ));
+    }
     if column.reserved < column.len {
         return Err(format!(
             "slots.lock: `[store]` \"{name}\" reserves {} slots but is {} long; reserved must cover len",
@@ -762,5 +892,246 @@ mod tests {
         assert!(text.contains("[schema]\nformat = 2\n"), "{text}");
         assert!(text.contains("[agent]\nstamina = 29\n"), "the placement is untouched:\n{text}");
         assert_eq!(SlotLock::parse(&text).unwrap(), lock);
+    }
+
+    #[test]
+    fn v1_reserved_section_names_stay_ordinary_kinds() {
+        // (a) A format-1 lock (no `[schema]`) carrying `[base]`/`[scale]`/`[store]`
+        // tables: those names are ordinary kind tables there — no floor, locked
+        // scale or store column may be invented, and the bytes write back unchanged.
+        let text = format!(
+            "{HEADER}\n[base]\ntroop = 520\n\n[scale]\nx = 3\n\n[store]\ny = 4\n\n[troop]\nloyalty = 520\n"
+        );
+        let lock = SlotLock::parse(&text).unwrap();
+        assert_eq!(lock.lock_format(), 1);
+        assert_eq!(lock.base("troop"), None, "no floor is invented from a v1 [base] table");
+        assert_eq!(lock.bases().count(), 0);
+        assert_eq!(lock.scales().count(), 0);
+        assert_eq!(lock.store_column("store.y"), None);
+        assert_eq!(lock.get("base", "troop"), Some(520));
+        assert_eq!(lock.get("scale", "x"), Some(3));
+        assert_eq!(lock.get("store", "y"), Some(4));
+        assert_eq!(lock.to_text(), text, "format-1 bytes are byte-identical");
+
+        // An explicit `format = 1` head says the same thing (and writes no `[schema]` back).
+        let headed = SlotLock::parse("[schema]\nformat = 1\nsave_schema = 0\n\n[base]\ntroop = 520\n").unwrap();
+        assert_eq!(headed.lock_format(), 1);
+        assert_eq!(headed.base("troop"), None);
+        assert_eq!(headed.get("base", "troop"), Some(520));
+        let again = SlotLock::parse(&headed.to_text()).unwrap();
+        assert_eq!(again.get("base", "troop"), Some(520));
+        assert_eq!(again.base("troop"), None);
+    }
+
+    #[test]
+    fn format1_reserved_kind_cannot_be_upgraded_into_a_floor() {
+        // Locking format-2 data into the lock above would rewrite its v1 `[base]`
+        // kind table as the format-2 floor section, silently turning a placement
+        // into a base (and losing the field). Refuse; the lock stays untouched.
+        let text = format!("{HEADER}\n[base]\ntroop = 520\n\n[troop]\nloyalty = 520\n");
+        let mut lock = SlotLock::parse(&text).unwrap();
+        let err = lock.set_scale("troop", "loyalty", Scale::Raw).unwrap_err();
+        assert!(err.contains("[base]"), "{err}");
+        assert!(lock.set_base("agent", 10).is_err());
+        assert!(lock.set_save_schema(1).is_err());
+        assert!(lock.set_store_slots(1024).is_err());
+        assert_eq!(lock.lock_format(), 1);
+        assert_eq!(lock.scale("troop", "loyalty"), None);
+        assert_eq!(lock.base("agent"), None);
+        assert_eq!(lock.get("base", "troop"), Some(520));
+        assert_eq!(lock.to_text(), text);
+    }
+
+    #[test]
+    fn explicit_format1_with_save_schema_is_refused() {
+        // `save_schema` is a format-2 line; under `format = 1` it would flip the
+        // writer to format 2 while `[base]` was read as a kind, reinterpreting it.
+        let err = SlotLock::parse("[schema]\nformat = 1\nsave_schema = 2\n\n[base]\ntroop = 520\n").unwrap_err();
+        assert!(err.contains("save_schema"), "{err}");
+        assert!(SlotLock::parse("[schema]\nformat = 1\nsave_schema = 2\n").is_err());
+    }
+
+    #[test]
+    fn v2_base_sitting_above_a_placement_is_a_conflict() {
+        // (b) A placement below its kind's locked base contradicts "saved fields
+        // were numbered above the base": the reader refuses the lock.
+        let err = SlotLock::parse("[schema]\nformat = 2\n\n[base]\ntroop = 520\n\n[troop]\nloyalty = 519\n").unwrap_err();
+        assert!(err.contains("troop") && err.contains("519") && err.contains("520"), "{err}");
+        // At the base itself is the first field; above it is every later field. Both fine.
+        let at = SlotLock::parse("[schema]\nformat = 2\n\n[base]\ntroop = 520\n\n[troop]\nloyalty = 520\nrank = 521\n").unwrap();
+        assert_eq!(at.base("troop"), Some(520));
+        assert_eq!(at.get("troop", "rank"), Some(521));
+        // A base below an explicit placement (520 < 530) is just a floor: no conflict,
+        // and a base for a kind with no placements yet is fine too.
+        let above = SlotLock::parse("[schema]\nformat = 2\n\n[base]\nagent = 999\ntroop = 520\n\n[troop]\nrank = 530\n").unwrap();
+        assert_eq!(above.get("troop", "rank"), Some(530));
+        assert_eq!(above.base("agent"), Some(999));
+        // The setter keeps the same invariant in memory, before anything is written.
+        let mut lock = SlotLock::parse("[troop]\nloyalty = 520\n").unwrap();
+        let err = lock.set_base("troop", 521).unwrap_err();
+        assert!(err.contains("520") && err.contains("521"), "{err}");
+        assert_eq!(lock.base("troop"), None);
+        assert_eq!(lock.lock_format(), 1);
+        lock.set_base("troop", 520).unwrap();
+        assert_eq!(lock.base("troop"), Some(520));
+        // Locking a base below the lowest placement is allowed (a floor with a gap).
+        let mut gapped = SlotLock::parse("[troop]\nrank = 530\n").unwrap();
+        gapped.set_base("troop", 520).unwrap();
+        assert_eq!(gapped.base("troop"), Some(520));
+    }
+
+    #[test]
+    fn corrupt_schema_heads_are_refused() {
+        // uw-rawops/1-style strictness: the format head is an exact allowlist;
+        // lookalikes and misplaced/mistyped keys are refused loudly, never guessed.
+        let cases: &[(&str, &str)] = &[
+            ("[schema]\nformat = 3\n", "unsupported format 3"),
+            ("[schema]\nformat = 0\n", "unsupported format 0"),
+            ("[schema]\nformat = -1\n", "unsupported format -1"),
+            ("[schema]\nformat = 99\n", "unsupported format 99"),
+            ("[schema]\nformat = \"2\"\n", "format = 1"),
+            ("[schema]\nformat = 2.0\n", "format = 1"),
+            ("[schema]\nsave_schema = 1\n", "format = 1"),
+            ("[schema]\n", "format = 1"),
+            ("schema = 2\n", "schema"),
+            ("format = 2\n", "format"),
+            ("[schema]\nFormat = 2\n", "Format"),
+            ("[schema]\nformat = 2\nbogus = 1\n", "bogus"),
+            ("[schema]\nformat = 1\nbogus = 1\n", "bogus"),
+            ("[schema]\nformat = 2\nformat = 2\n", "duplicate"),
+            ("[schema]\nformat = 2\nsave_schema = -1\n", "save_schema"),
+            ("[schema]\nformat = 2\nsave_schema = \"2\"\n", "save_schema"),
+            ("[schema]\nformat = 2\nsave_schema = 1.5\n", "save_schema"),
+        ];
+        for (text, needle) in cases {
+            let err = SlotLock::parse(text).unwrap_err();
+            assert!(err.contains(needle), "{text:?} -> {err} (want {needle:?})");
+        }
+    }
+
+    #[test]
+    fn corrupt_format2_sections_are_refused() {
+        let cases: &[(&str, &str)] = &[
+            ("[schema]\nformat = 2\n\n[base]\ntroop = \"520\"\n", "[base] troop"),
+            ("[schema]\nformat = 2\n\n[base]\ntroop = 1.5\n", "[base] troop"),
+            ("[schema]\nformat = 2\n\n[scale]\n\"troop.loyalty\" = \"RAW\"\n", "RAW"),
+            ("[schema]\nformat = 2\n\n[scale]\nloyalty = \"raw\"\n", "kind.field"),
+            ("[schema]\nformat = 2\n\n[store]\nslots = 0\n", "slots"),
+            (
+                "[schema]\nformat = 2\n\n[store]\n\"a.b\" = { store = 0, base = 0, len = 5, reserved = 8, bogus = 1 }\n",
+                "bogus",
+            ),
+            (
+                "[schema]\nformat = 2\n\n[store]\n\"a.b\" = { store = 0, base = 0, reserved = 8 }\n",
+                "len",
+            ),
+            (
+                "[schema]\nformat = 2\n\n[store]\n\"a.b\" = { store = 0, base = -1, len = 5, reserved = 8 }\n",
+                "base",
+            ),
+            // A column is a number column (`scale`) or an object column (`kind`), not both.
+            (
+                "[schema]\nformat = 2\n\n[store]\n\"a.b\" = { store = 0, base = 0, len = 5, reserved = 8, scale = \"raw\", kind = \"troop\" }\n",
+                "both",
+            ),
+            // One field, two locked scales ([scale] vs [store]) contradict each other.
+            (
+                "[schema]\nformat = 2\n\n[scale]\n\"race.best\" = \"raw\"\n\n[store]\n\"race.best\" = { store = 0, base = 0, len = 5, reserved = 8, scale = \"milli\" }\n",
+                "race.best",
+            ),
+        ];
+        for (text, needle) in cases {
+            let err = SlotLock::parse(text).unwrap_err();
+            assert!(err.contains(needle), "{text:?} -> {err} (want {needle:?})");
+        }
+    }
+
+    #[test]
+    fn v1_to_v2_upgrade_preserves_every_placement_byte_value() {
+        // (d) Every placement (kinds, list ends, new_troops order, modules) keeps
+        // its exact number through the one-way upgrade, by setters and bare switch.
+        let v1 = format!(
+            "{HEADER}\n[agent]\n\"a.b\" = 7\nstamina = 29\n\n[list_end_troop]\nvisits = 530\n\n\
+             [new_troops]\nuwstore = 1\nuwtext_x_title = 0\n\n[troop]\nloyalty = 520\nvisits = 525\n\n\
+             [modules]\n\"features/x.uw\" = \"x\"\n"
+        );
+        let owned = |lock: &SlotLock| -> Vec<(String, String, i64)> {
+            lock.fields().map(|(k, n, s)| (k.to_owned(), n.to_owned(), s)).collect()
+        };
+        let mut lock = SlotLock::parse(&v1).unwrap();
+        assert_eq!(lock.to_text(), v1, "the fixture is canonical format-1 bytes");
+        let before = owned(&lock);
+        let modules_before: Vec<(String, String)> =
+            lock.modules().map(|(p, part)| (p.to_owned(), part.to_owned())).collect();
+
+        lock.set_base("troop", 520).unwrap();
+        lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
+        lock.set_save_schema(3).unwrap();
+        let text = lock.to_text();
+        assert_eq!(lock.lock_format(), 2);
+        for line in [
+            "\"a.b\" = 7\n",
+            "stamina = 29\n",
+            "visits = 530\n",
+            "uwstore = 1\n",
+            "uwtext_x_title = 0\n",
+            "loyalty = 520\n",
+            "visits = 525\n",
+        ] {
+            assert!(text.contains(line), "{line:?} lost or renumbered in upgrade:\n{text}");
+        }
+        let again = SlotLock::parse(&text).unwrap();
+        assert_eq!(owned(&again), before, "every placement survives the upgrade");
+        let modules_after: Vec<(String, String)> =
+            again.modules().map(|(p, part)| (p.to_owned(), part.to_owned())).collect();
+        assert_eq!(modules_after, modules_before);
+        assert_eq!(again.base("troop"), Some(520));
+        assert_eq!(again.scale("troop", "loyalty"), Some(Scale::Raw));
+        assert_eq!(again.save_schema(), 3);
+
+        let mut bare = SlotLock::parse(&v1).unwrap();
+        bare.upgrade_to_v2();
+        let bare_again = SlotLock::parse(&bare.to_text()).unwrap();
+        assert_eq!(owned(&bare_again), before, "the bare switch renumbers nothing");
+        assert_eq!(bare_again.lock_format(), 2);
+    }
+
+    #[test]
+    fn scale_guard_fires_on_every_declared_change_path() {
+        // (e) A declared scale that differs from the locked one is KAYIT KIRAR on
+        // every path that could lock it, and a refused change rewrites nothing.
+        let mut lock = SlotLock::parse("[troop]\nloyalty = 520\n").unwrap();
+        lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
+        let locked_text = lock.to_text();
+        let err = lock.set_scale("troop", "loyalty", Scale::Milli).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
+        assert_eq!(lock.to_text(), locked_text, "a refused scale change rewrites nothing");
+        lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
+
+        // The other direction (milli locked first, raw declared) is guarded too.
+        let mut other = SlotLock::new();
+        other.set_scale("agent", "stamina", Scale::Milli).unwrap();
+        assert!(other.set_scale("agent", "stamina", Scale::Raw).unwrap_err().contains("KAYIT KIRAR"));
+
+        // Store-column path: a locked column scale cannot be re-locked away...
+        let mut stored = SlotLock::parse(
+            "[schema]\nformat = 2\n\n[store]\n\"race.best\" = { store = 0, base = 0, len = 5, reserved = 8, scale = \"milli\" }\n",
+        )
+        .unwrap();
+        let column = |scale: Option<Scale>| StoreColumn { store: 0, base: 0, len: 5, reserved: 8, scale, kind: None };
+        let err = stored.set_store_column("race.best", column(Some(Scale::Raw))).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert_eq!(stored.store_column("race.best").unwrap().scale, Some(Scale::Milli));
+        // ...but growing inside the reserved room at the same scale moves nobody:
+        stored.set_store_column("race.best", StoreColumn { len: 8, ..column(Some(Scale::Milli)) }).unwrap();
+        assert_eq!(stored.store_column("race.best").unwrap().len, 8);
+        // ...and the two scale sources may not disagree about one field, either way round:
+        let err = stored.set_scale("race", "best", Scale::Raw).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        stored.set_scale("race", "best", Scale::Milli).unwrap();
+        let err = stored.set_store_column("race.best", StoreColumn { len: 8, ..column(Some(Scale::Raw)) }).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert_eq!(stored.scale("race", "best"), Some(Scale::Milli));
     }
 }

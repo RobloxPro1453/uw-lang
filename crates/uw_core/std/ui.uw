@@ -110,3 +110,18 @@ fn button_at(label: text, x, y): ui {
 fn show(p: ui, on: bool) {
     p.display = on
 }
+
+// Keep a screen that must stay up (a HUD screen) up: call it every frame from the feature that owns the
+// screen — `every frame { ui.keep_alive(hud) }` — and it starts the screen again whenever the screen is
+// not up (another full-screen window wiping it, the engine closing it). The engine shows ONE presentation
+// at a time, and `game.is_presentation_active(...)` only ever answers for the one id it is given, so
+// deferring to everything else cannot be written inside this helper: while another screen must win,
+// guard the call where it is made — `if not game.is_presentation_active(calc) { ui.keep_alive(hud) }`.
+// The compiler's own HUD (`prsnt_uw_hud`, `lower/ui.rs`) needs no such call: the mission dispatcher
+// restarts it every frame and defers to every user screen in the build and every Native presentation in
+// the atlas, because the compiler knows that whole list and a feature file does not.
+fn keep_alive(p: presentation) {
+    if not game.is_presentation_active(p) {
+        p.start()
+    }
+}

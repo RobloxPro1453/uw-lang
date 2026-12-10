@@ -20,6 +20,8 @@
 //! Pasted code is welcome: tabs, CRLF, no-break spaces and curly quotes read the same as the plain
 //! ones. Errors never say only "unexpected end of file": an unclosed `{` is reported at its own line.
 
+use std::collections::{HashMap, HashSet};
+
 use uw_diag::{Diagnostic, Span};
 
 /// Syntax error codes (messages are English).
@@ -346,6 +348,13 @@ fn is_ident(c: char) -> bool {
 }
 
 fn lex(text: &str) -> Result<Vec<Token>, Diagnostic> {
+    // A NUL byte is never UW text, wherever it hides: bare it fell into the
+    // bad-token arm below, but inside a string or a comment it was silently
+    // swallowed as content. Reject it up front, at its own byte.
+    if let Some(at) = text.find('\0') {
+        return Err(err(E0103_BAD_TOKEN, "a NUL byte is not part of UW text", Span { start: at, end: at + 1 })
+            .with_help("remove the NUL byte; a .uw file is plain text"));
+    }
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let end_of = |i: usize| chars.get(i).map_or(text.len(), |&(o, _)| o);
     let mut out: Vec<Token> = Vec::new();
@@ -601,6 +610,19 @@ const MAX_DEPTH: usize = 100;
 /// Longest `a + b + …` chain: the tree it builds is as deep as the chain, but reading
 /// that tree back (`uw_check` / `uw_lower`) uses far smaller frames than the parser.
 const MAX_CHAIN_TERMS: usize = 512;
+
+/// Deepest `Expr` tree (root-to-leaf `Bin`/`Neg` spine) the parser will build.
+/// A per-invocation chain bound alone is not enough: the chain counter resets
+/// per `expr`/`mul` call, so parenthesised levels each holding a legal
+/// 400-term chain composed into a ~36k-deep tree whose drop/walk recursed
+/// off the stack (STATUS_STACK_OVERFLOW at the default stack). The parser
+/// therefore tracks the built tree's depth as it goes (see `expr`/`mul`) and
+/// refuses past this bound *before* wrapping one level deeper, so no tree
+/// deeper than the bound ever exists to be dropped. 1024 = two full
+/// MAX_CHAIN_TERMS chains (one `*`, one `+`) on a single spine, which plain
+/// precedence already allows; dropping a 1024-deep tree is a few hundred
+/// KiB of small frames, safe well under the 2 MiB threads MAX_DEPTH assumes.
+const MAX_EXPR_DEPTH: usize = 1024;
 
 fn describe(tok: &Tok) -> String {
     match tok {
@@ -1308,8 +1330,11 @@ impl Parser {
         let mut handlers = Vec::new();
         let mut members = Vec::new();
         // The option ids written so far in this menu: a text-derived id (`option "Text"`) has to be
-        // unique next to them, so it gets `_2`, `_3` … (T-091).
-        let mut used: Vec<String> = Vec::new();
+        // unique next to them, so it gets `_2`, `_3` … (T-091). A set plus a per-base next
+        // suffix, not a Vec scan: with a Vec, k id-less options sharing one slug cost
+        // O(k^3) string comparisons (each new option rescans every taken suffix).
+        let mut used: HashSet<String> = HashSet::new();
+        let mut suffixes: HashMap<String, usize> = HashMap::new();
         loop {
             self.skip_separators();
             let t = self.peek().clone();
@@ -1338,7 +1363,7 @@ impl Parser {
                     handlers.push(Handler { event, body });
                 }
                 Tok::Ident(kw) if matches!(kw.as_str(), "text" | "option" | "change" | "remove") => {
-                    members.push(self.member(&mut used)?);
+                    members.push(self.member(&mut used, &mut suffixes)?);
                 }
                 // A record field in an `override <kind> <record> { … }` body (T-118): `agility 18`,
                 // `name "…"`. Menus take no fields; the check says so with a clear message.
@@ -1513,8 +1538,13 @@ impl Parser {
 
     /// One menu line of an `override` / `new` body: `text`, `option`, `change option` or
     /// `remove option` (§4). The keyword is not read yet. `used` holds the option ids already
-    /// written in this menu (see [`option_slug`]).
-    fn member(&mut self, used: &mut Vec<String>) -> Result<Member, Diagnostic> {
+    /// written in this menu and `suffixes` the next `_N` to try per slug base (see
+    /// [`option_slug`]); `used` only grows, so a stored suffix never needs rescanning.
+    fn member(
+        &mut self,
+        used: &mut HashSet<String>,
+        suffixes: &mut HashMap<String, usize>,
+    ) -> Result<Member, Diagnostic> {
         let kw_tok = self.bump();
         let kw = match &kw_tok.tok {
             Tok::Ident(kw) => kw.clone(),
@@ -1540,18 +1570,23 @@ impl Parser {
                 let (text, text_span) = self.text_lit(&what)?;
                 let id = match given {
                     Some(id) => {
-                        used.push(id.text.clone());
+                        used.insert(id.text.clone());
                         id
                     }
                     None => {
                         let base = option_slug(&text).unwrap_or_else(|| "uw_option".to_string());
                         let mut id = base.clone();
-                        let mut n = 2;
-                        while used.contains(&id) {
-                            id = format!("{base}_{n}");
-                            n += 1;
+                        if used.contains(&id) {
+                            let n = suffixes.entry(base.clone()).or_insert(2);
+                            loop {
+                                id = format!("{base}_{n}");
+                                *n += 1;
+                                if !used.contains(&id) {
+                                    break;
+                                }
+                            }
                         }
-                        used.push(id.clone());
+                        used.insert(id.clone());
                         Ident { text: id, span: text_span }
                     }
                 };
@@ -1890,7 +1925,7 @@ impl Parser {
         self.bump();
         // A line that ends with `=` continues on the next one (§7.5).
         self.skip_newlines();
-        let value = self.expr()?;
+        let (value, _) = self.expr()?;
         let span = Span { start: target.span().start, end: expr_span(&value).end };
         self.end_of_stmt("this assignment")?;
         Ok(Stmt::Assign { target, op, value, span })
@@ -2141,7 +2176,7 @@ impl Parser {
                 };
                 self.bump();
                 self.skip_newlines();
-                let right = self.expr()?;
+                let (right, _) = self.expr()?;
                 let span = Span { start: expr_span(&left).start, end: expr_span(&right).end };
                 Ok(Cond::Cmp { op, left, right, span })
             }
@@ -2168,21 +2203,23 @@ impl Parser {
             }
             self.pos = saved;
         }
-        Ok(CondOperand::Expr(self.expr()?))
+        Ok(CondOperand::Expr(self.expr()?.0))
     }
 
     /// An integer expression: `+ -` lowest, then `* / %`, then unary `-`.
-    fn expr(&mut self) -> Result<Expr, Diagnostic> {
-        let mut left = self.mul()?;
+    /// The `usize` is the built tree's depth (longest `Bin`/`Neg` spine, a
+    /// leaf is 0), tracked so composed nesting — a legal chain inside each
+    /// parenthesis level — is refused past [`MAX_EXPR_DEPTH`] before the
+    /// next wrapper is built (see the constant).
+    fn expr(&mut self) -> Result<(Expr, usize), Diagnostic> {
+        let (mut left, mut left_depth) = self.mul()?;
         // A long `a + b + …` chain builds a left-nested tree as deep as its length; the
         // readers of that tree (and its drop) recurse, so bound the chain like nesting.
         let mut terms = 0usize;
         loop {
             terms += 1;
             if terms > MAX_CHAIN_TERMS {
-                let span = self.peek().span;
-                return Err(err(E0100_UNEXPECTED, "this expression is nested too deeply", span)
-                    .with_help("split it into smaller expressions"));
+                return Err(expr_too_deep(self.peek().span));
             }
             let op = match self.peek().tok {
                 Tok::Bin(BinOp::Add) => BinOp::Add,
@@ -2191,22 +2228,25 @@ impl Parser {
             };
             self.bump();
             self.skip_newlines();
-            let right = self.mul()?;
+            let (right, right_depth) = self.mul()?;
             let span = Span { start: expr_span(&left).start, end: expr_span(&right).end };
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return Err(expr_too_deep(span));
+            }
+            left_depth = depth;
             left = Expr::Bin { op, left: Box::new(left), right: Box::new(right), span };
         }
-        Ok(left)
+        Ok((left, left_depth))
     }
 
-    fn mul(&mut self) -> Result<Expr, Diagnostic> {
-        let mut left = self.unary()?;
+    fn mul(&mut self) -> Result<(Expr, usize), Diagnostic> {
+        let (mut left, mut left_depth) = self.unary()?;
         let mut terms = 0usize;
         loop {
             terms += 1;
             if terms > MAX_CHAIN_TERMS {
-                let span = self.peek().span;
-                return Err(err(E0100_UNEXPECTED, "this expression is nested too deeply", span)
-                    .with_help("split it into smaller expressions"));
+                return Err(expr_too_deep(self.peek().span));
             }
             let op = match self.peek().tok {
                 Tok::Bin(BinOp::Mul) => BinOp::Mul,
@@ -2216,46 +2256,57 @@ impl Parser {
             };
             self.bump();
             self.skip_newlines();
-            let right = self.unary()?;
+            let (right, right_depth) = self.unary()?;
             let span = Span { start: expr_span(&left).start, end: expr_span(&right).end };
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return Err(expr_too_deep(span));
+            }
+            left_depth = depth;
             left = Expr::Bin { op, left: Box::new(left), right: Box::new(right), span };
         }
-        Ok(left)
+        Ok((left, left_depth))
     }
 
-    fn unary(&mut self) -> Result<Expr, Diagnostic> {
+    fn unary(&mut self) -> Result<(Expr, usize), Diagnostic> {
         self.enter()?;
         let result = self.unary_inner();
         self.depth -= 1;
         result
     }
 
-    fn unary_inner(&mut self) -> Result<Expr, Diagnostic> {
+    fn unary_inner(&mut self) -> Result<(Expr, usize), Diagnostic> {
         if self.peek().tok == Tok::Bin(BinOp::Sub) {
             let start = self.bump().span.start;
             self.skip_newlines();
-            let inner = self.unary()?;
+            let (inner, inner_depth) = self.unary()?;
             let end = expr_span(&inner).end;
             return Ok(match inner {
                 // `-(-9223372036854775808)` does not fit an i64: keep the negation explicit
                 // instead of overflowing (the lowering writes it as `0 - value`).
                 Expr::Value(Arg::Int(n, span)) => match n.checked_neg() {
-                    Some(m) => Expr::Value(Arg::Int(m, Span { start, end })),
-                    None => Expr::Neg(Box::new(Expr::Value(Arg::Int(n, span))), Span { start, end }),
+                    Some(m) => (Expr::Value(Arg::Int(m, Span { start, end })), 0),
+                    None => (Expr::Neg(Box::new(Expr::Value(Arg::Int(n, span))), Span { start, end }), 1),
                 },
-                other => Expr::Neg(Box::new(other), Span { start, end }),
+                other => {
+                    let depth = inner_depth + 1;
+                    if depth > MAX_EXPR_DEPTH {
+                        return Err(expr_too_deep(Span { start, end }));
+                    }
+                    (Expr::Neg(Box::new(other), Span { start, end }), depth)
+                }
             });
         }
         self.primary()
     }
 
-    fn primary(&mut self) -> Result<Expr, Diagnostic> {
+    fn primary(&mut self) -> Result<(Expr, usize), Diagnostic> {
         let t = self.peek().clone();
         // `player.gold`: a dotted word is one value (T-082).
         if let Tok::Ident(text) = &t.tok {
             self.bump();
             let name = self.dotted_after(Ident { text: text.clone(), span: t.span })?;
-            return Ok(Expr::Value(Arg::Name(name)));
+            return Ok((Expr::Value(Arg::Name(name)), 0));
         }
         let value = match t.tok {
             Tok::Int(n) => Arg::Int(n, t.span),
@@ -2288,8 +2339,15 @@ impl Parser {
             }
         };
         self.bump();
-        Ok(Expr::Value(value))
+        Ok((Expr::Value(value), 0))
     }
+}
+
+/// The refusal for an expression tree past [`MAX_EXPR_DEPTH`] (or a single
+/// chain past [`MAX_CHAIN_TERMS`]): an error, never a deeper tree to drop.
+fn expr_too_deep(span: Span) -> Diagnostic {
+    err(E0100_UNEXPECTED, "this expression is nested too deeply", span)
+        .with_help("split it into smaller expressions")
 }
 
 /// One side of a condition, before the comparison operator (if any) is known.

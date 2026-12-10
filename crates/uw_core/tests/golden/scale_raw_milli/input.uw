@@ -1,0 +1,14 @@
+// B1.2 scale inference (check): a whole literal stays Raw, a fractional literal and any
+// division are Milli, and one Milli side promotes a mix. The `== scales` section of the dump
+// (this case carries the `scale_dump` marker) lists the checker's scale per expression; the
+// ops above it show the same values at the engine's fixed point.
+var whole = 3
+var frac = 1.5
+var total = 0
+
+on game.start {
+  total = 2 + 3
+  total = 2 + 1.5
+  total = 6 / 2
+  total = 2 * 1.5
+}

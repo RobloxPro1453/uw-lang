@@ -25,6 +25,26 @@ fn full_native_atlas_loads_and_resolves() {
             assert_eq!(found.index, e.index, "{key}");
         }
     }
+    // Dialogs repeat a plain `dlga_...` id (the kit reuses it for equal texts, e.g.
+    // `dlga_start:bandit_introduce` at module_dialogs.py entries 2611..2615): every
+    // occurrence resolves as `id#n`, and the plain id keeps the last one.
+    let dialogs = &atlas.tables["dialogs"];
+    let mut by_id: std::collections::BTreeMap<&str, Vec<usize>> = std::collections::BTreeMap::new();
+    for e in &dialogs.entries {
+        if let Some(id) = e.id.as_deref() {
+            by_id.entry(id).or_default().push(e.index);
+        }
+    }
+    let repeated: Vec<(&str, &Vec<usize>)> =
+        by_id.iter().filter(|(_, v)| v.len() > 1).map(|(id, v)| (*id, v)).collect();
+    assert_eq!(repeated.len(), 7, "seven dialog ids repeat in the Native atlas");
+    for (id, indexes) in repeated {
+        assert_eq!(atlas.entry_by_id(id).expect("plain dialog id").1.index, *indexes.last().unwrap(), "{id}");
+        for (n, index) in indexes.iter().enumerate() {
+            let key = format!("{id}#{}", n + 1);
+            assert_eq!(atlas.entry_by_id(&key).expect(&key).1.index, *index, "{key}");
+        }
+    }
 }
 
 /// kit-meta/hooks.toml (py/hooks_meta.py) must list exactly the atlas' hooks, in kit order.

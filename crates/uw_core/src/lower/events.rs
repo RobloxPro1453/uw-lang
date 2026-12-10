@@ -114,9 +114,9 @@ impl Ctx<'_> {
     /// The (feature, name) of the event `parts` names (`quest_done`, `mill.quest_done`), if it names one.
     /// The engine waits (D5k-a) name their synthetic event too: `game.<hook>` by the hook's canonical bare
     /// name (so `game.Character_Screen_Requested` finds the one `game.character_screen_requested` wait
-    /// declared, as its forwarding script is `game_character_screen_requested`), and
-    /// `scene_prop.<prop>.<trigger>` as (`scene_prop`, `<prop>_<trigger>`). Only a key a wait declared is
-    /// found, so no other lookup changes meaning.
+    /// declared, as its forwarding script is `game_character_screen_requested`),
+    /// `scene_prop.<prop>.<trigger>` as (`scene_prop`, `<prop>_<trigger>`), and `key.<edge>` as
+    /// (`key`, `<edge>`). Only a key a wait declared is found, so no other lookup changes meaning.
     pub(super) fn event_key(&self, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
@@ -127,6 +127,9 @@ impl Ctx<'_> {
                 ),
                 None => (feature.clone(), name.clone()),
             },
+            [feature, edge] if feature == "key" && matches!(edge.as_str(), "pressed" | "released") => {
+                ("key".to_owned(), edge.clone())
+            }
             [feature, name] => (feature.clone(), name.clone()),
             [feature, prop, trigger] if feature == "scene_prop" => {
                 ("scene_prop".to_owned(), format!("{prop}_{trigger}"))
@@ -187,6 +190,24 @@ impl Ctx<'_> {
             event,
             span,
         )
+    }
+
+    /// ROADMAP D5k-a (key family): the synthetic event one edge of a `wait key.<edge>(…)` is heard
+    /// through, keyed (`key`, `pressed`/`released`) so [`Ctx::event_key`] finds it for the written
+    /// `key.<edge>`. There is no trigger or hook script to forward from: the mission dispatcher's
+    /// polling block (`Ctx::key_wait_forward` in `items.rs`) detects the edge and calls this event's
+    /// dispatch with the key constant's number (the raw kit value, like a mission trigger's first
+    /// parameter -- an id, not a UW thousandths number), so the hidden listener, its guard and the
+    /// pending globals are shared with the user-event machinery. Both edges share one prev-state
+    /// global per key, so the planner declares both events on the first wait for a key.
+    pub(super) fn declare_key_wait_event(
+        &mut self,
+        pressed: bool,
+        event: &Path,
+        span: Span,
+    ) -> (String, String) {
+        let edge = if pressed { "pressed" } else { "released" };
+        self.declare_synthetic_wait_event(("key".to_owned(), edge.to_owned()), event, span)
     }
 
     /// One synthetic wait event under `key`, if the first wait on it has not made it yet: one untyped

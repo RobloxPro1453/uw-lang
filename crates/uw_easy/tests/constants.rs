@@ -114,6 +114,32 @@ fn fixture_prefixes_and_flags() {
     assert!(first.alias_of.is_some() || second.alias_of.is_some());
 }
 
+/// A malformed prefix dictionary row is a loud error, never a silent skip:
+/// dropping a rule would rename a whole family without anyone noticing.
+#[test]
+fn malformed_prefix_dictionary_is_loud() {
+    assert!(Prefixes::from_toml("[[prefix]\n").is_err(), "broken TOML syntax");
+    assert!(Prefixes::from_toml("prefix = 1\n").is_err(), "wrong top-level shape");
+    assert!(
+        Prefixes::from_toml("[[prefix]]\nprefix = 1\nfamily = \"key\"\nevidence = \"e\"\n").is_err(),
+        "prefix is not a string"
+    );
+    assert!(
+        Prefixes::from_toml("[[prefix]]\nprefix = \"\"\nfamily = \"key\"\nevidence = \"e\"\n").is_err(),
+        "empty prefix"
+    );
+    assert!(
+        Prefixes::from_toml("[[prefix]]\nprefix = \"key_\"\nfamily = \"\"\nevidence = \"e\"\n").is_err(),
+        "empty family"
+    );
+    assert!(
+        Prefixes::from_toml("[[prefix]]\nprefix = \"key_\"\nfamily = \"key\"\n").is_err(),
+        "missing evidence"
+    );
+    // The well-formed twin still parses, so the errors above are about the rows, not the parser.
+    assert!(Prefixes::from_toml("[[prefix]]\nprefix = \"key_\"\nfamily = \"key\"\nevidence = \"e\"\n").is_ok());
+}
+
 #[test]
 fn committed_json_contains_easy_names() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kit-meta/easy");

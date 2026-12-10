@@ -5,8 +5,20 @@
 //!   globals), placed once; `presentation_set_duration 999999` keeps it up.
 //! - run (every frame): each part's bound values (`value`, `max`, `visible`) are read again and the overlays
 //!   updated.
-//! - start: the mission dispatcher (`script_uw_mission_frame`) starts it whenever it is not active, which
-//!   also brings it back after a full-screen window wiped it (maden ui-presentations, pattern 12).
+//! - start (keep-alive): the mission dispatcher (`script_uw_mission_frame`) starts it whenever it is not
+//!   active, which also brings it back after a full-screen window wiped it (maden ui-presentations,
+//!   pattern 12). The engine shows ONE presentation at a time and has no "is any presentation active"
+//!   question — only `is_presentation_active <id>` per id — so the restarter defers to an id list derived
+//!   here, never written by the modder: every user `screen` in the build (`Ctx::defer_ids`: the declared
+//!   `self.screens`, in their deterministic map order), then every Native presentation in the atlas'
+//!   `presentations` table (`native_presentation_ids`, in kit order, deduplicated), the target itself
+//!   excluded. Enumerating the kit table instead of hand-picking the Native screens a mission can show is
+//!   the point: a hand list would guess at names and miss one (fighting it closes it), while the table is
+//!   the kit's own list — 49 ids in MS 1.171, so a HUD build pays one `is_presentation_active` per id per
+//!   frame while nothing is up (the block is skipped as soon as one guard fails). A plain `screen { … }`
+//!   has no such automatic restarter (closing one on purpose must stay closed); its UW spelling is
+//!   `ui.keep_alive` in `std/ui.uw`, called from `every frame`, with the owning feature guarding the call
+//!   while another screen must win. `keep_up_ops` is the shared builder both spellings mirror.
 //!
 //! Screen units: x 0..1000, y 0..750 (Native presentations put the top edge at 750). A `mesh_white_plane`
 //! overlay is 1/50 of a screen unit at size 1 (Native scales it by 50 per unit: `16500` → 330 units wide,
@@ -18,6 +30,10 @@
 //! `LABEL_GAP` 4 → 0.004), `text_at`/`button_at` (`text_part`; the `image`/`button`/`panel` items above
 //! stay unlowered here) and `show` (`visibility`). The declarative items keep lowering here — one HUD
 //! presentation, byte-identical — until C6.3 removes them; the std spellings are the replacement.
+
+use std::collections::BTreeSet;
+
+use uw_atlas::Atlas;
 
 use crate::ast::{Expr, Ident, Span, TextPart};
 use crate::{Arg, Error, Op};
@@ -58,6 +74,65 @@ fn op(name: &str, args: Vec<Arg>) -> Op {
 
 fn pos1() -> Arg {
     Arg::Name("pos1".to_owned())
+}
+
+/// Every Native presentation id in the atlas' `presentations` table, in kit order, deduplicated: the
+/// restarter's "never fight these" set. The table is found by its ref tag (`prsnt`), falling back to its
+/// name; an entry without an id is rebuilt from the table's prefix and its name, and one with neither
+/// cannot be named, so it is skipped. An atlas with no such table (the small test atlases) gives an
+/// empty list: nothing Native is known to fight.
+fn native_presentation_ids(atlas: &Atlas) -> Vec<String> {
+    let Some(table) = atlas
+        .table_for_tag("prsnt")
+        .and_then(|name| atlas.tables.get(name))
+        .or_else(|| atlas.tables.get("presentations"))
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for entry in &table.entries {
+        let id = entry.id.clone().or_else(|| match (&table.id_prefix, &entry.name) {
+            (Some(prefix), Some(name)) => Some(format!("{prefix}{name}")),
+            _ => None,
+        });
+        if let Some(id) = id {
+            if seen.insert(id.clone()) {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
+/// The ids a restarter for `target` (a full `prsnt_…` name) waits for, in check order: `user` first —
+/// the modder's own screens, the likeliest to be up during a mission — then the Native `native` ones;
+/// the target itself and repeats are dropped, so the result is the order the guards are emitted in.
+fn defer_ids_from(target: &str, user: &[String], native: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    seen.insert(target.to_owned());
+    for id in user.iter().chain(native) {
+        if seen.insert(id.clone()) {
+            out.push(id.clone());
+        }
+    }
+    out
+}
+
+/// The keep-alive block for one presentation: start it when it is not active and none of `defer` is
+/// (starting a presentation while another is up would close that one). `target` is a full `prsnt_…`
+/// name; with an empty `defer` this is the original four operations.
+fn keep_up_ops(target: &str, defer: &[String]) -> Vec<Op> {
+    fn not_active(id: &str) -> Op {
+        let (name, neg) = normalize_op_name("is_presentation_active", true);
+        Op { name, args: vec![Arg::Name(id.to_owned())], neg, this_or_next: false }
+    }
+    let mut ops = vec![op("try_begin", vec![]), not_active(target)];
+    ops.extend(defer.iter().map(|id| not_active(id)));
+    ops.push(op("start_presentation", vec![Arg::Name(target.to_owned())]));
+    ops.push(op("try_end", vec![]));
+    ops
 }
 
 /// `overlay_set_position`/`overlay_set_size` through `pos1` (screen units are the fixed-point values).
@@ -327,6 +402,16 @@ impl Ctx<'_> {
         self.emit("overlay_set_text", vec![overlay.clone(), text], span)
     }
 
+    /// The presentation ids a keep-alive restarter for `target` (a full `prsnt_…` name) defers to:
+    /// every user screen declared in the build (`self.screens`, collected by `declare` before any item
+    /// is lowered, so the set is complete however the files are ordered), then every Native presentation
+    /// in the atlas. See the module doc for why the Native list is enumerated whole.
+    fn defer_ids(&self, target: &str) -> Vec<String> {
+        let user: Vec<String> = self.screens.values().cloned().collect();
+        let native = native_presentation_ids(self.atlas);
+        defer_ids_from(target, &user, &native)
+    }
+
     /// The HUD presentation and the ops that keep it up, or `None` when no feature declares a part.
     pub(crate) fn hud_presentation(&self) -> Option<(crate::Presentation, Vec<Op>)> {
         if self.hud.is_empty() {
@@ -347,16 +432,191 @@ impl Ctx<'_> {
             on_run,
             others: Vec::new(),
         };
-        let prsnt = Arg::Name(format!("prsnt_{HUD}"));
-        let not_active = |id: Arg| self.plain_op("is_presentation_active", vec![id], true, false);
-        let mut keep_up = vec![op("try_begin", vec![]), not_active(prsnt.clone())];
-        // The engine shows one presentation at a time: while one of the modder's screens is up, the HUD waits
-        // (starting it would close the screen) and comes back the frame after the screen closes.
-        for id in self.screens.values() {
-            keep_up.push(not_active(Arg::Name(id.clone())));
-        }
-        keep_up.push(op("start_presentation", vec![prsnt]));
-        keep_up.push(op("try_end", vec![]));
+        // The engine shows one presentation at a time: while any other presentation is up, the HUD waits
+        // (starting it would close that one) and comes back the frame after it closes. Which ids those
+        // are is derived in `defer_ids`, not written by the modder.
+        let prsnt = format!("prsnt_{HUD}");
+        let keep_up = keep_up_ops(&prsnt, &self.defer_ids(&prsnt));
         Some((presentation, keep_up))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lower::{lower, CoreData};
+    use crate::Lowered;
+
+    fn names(ops: &[Op]) -> Vec<&str> {
+        ops.iter().map(|op| op.name.as_str()).collect()
+    }
+
+    #[test]
+    fn keep_up_with_no_defer_is_the_original_four_ops() {
+        let ops = keep_up_ops("prsnt_uw_hud", &[]);
+        assert_eq!(names(&ops), ["try_begin", "is_presentation_active", "start_presentation", "try_end"]);
+        assert!(ops[1].neg && ops[1].args == [Arg::Name("prsnt_uw_hud".to_owned())], "{ops:?}");
+        assert!(!ops[2].neg && ops[2].args == [Arg::Name("prsnt_uw_hud".to_owned())], "{ops:?}");
+    }
+
+    #[test]
+    fn keep_up_guards_target_then_every_defer_in_order() {
+        let defer = ["prsnt_uw_c_calc".to_owned(), "prsnt_battle".to_owned()];
+        let ops = keep_up_ops("prsnt_uw_hud", &defer);
+        let guards: Vec<&Arg> = ops
+            .iter()
+            .filter(|op| op.name == "is_presentation_active")
+            .map(|op| &op.args[0])
+            .collect();
+        assert_eq!(
+            guards,
+            [
+                &Arg::Name("prsnt_uw_hud".to_owned()),
+                &Arg::Name("prsnt_uw_c_calc".to_owned()),
+                &Arg::Name("prsnt_battle".to_owned())
+            ],
+            "{ops:?}"
+        );
+        assert!(ops.iter().filter(|op| op.name == "is_presentation_active").all(|op| op.neg), "{ops:?}");
+        assert!(ops.iter().any(|op| op.name == "start_presentation" && !op.neg), "{ops:?}");
+    }
+
+    #[test]
+    fn defer_ids_are_user_first_without_the_target_or_repeats() {
+        let user = ["prsnt_uw_c_calc".to_owned(), "prsnt_uw_hud".to_owned()];
+        let native = ["prsnt_battle".to_owned(), "prsnt_uw_c_calc".to_owned(), "prsnt_battle".to_owned()];
+        assert_eq!(
+            defer_ids_from("prsnt_uw_hud", &user, &native),
+            ["prsnt_uw_c_calc".to_owned(), "prsnt_battle".to_owned()]
+        );
+    }
+
+    fn atlas_with_presentations(ref_tag: Option<&str>) -> Atlas {
+        let tag = ref_tag.map_or("null".to_owned(), |tag| format!("\"{tag}\""));
+        let json = format!(
+            r#"{{
+  "schema": 1, "ops": [], "hooks": [], "ranges": [], "constants": [], "globals": [],
+  "tables": {{ "presentations": {{
+    "module": "module_presentations.py", "var": "presentations", "id_file": null,
+    "id_prefix": "prsnt_", "ref_tag": {tag},
+    "entries": [
+      {{"index": 0, "name": "battle", "id": "prsnt_battle", "dup": null, "line": null, "value": "prsnt_battle"}},
+      {{"index": 1, "name": "sliders", "id": null, "dup": null, "line": null, "value": null}},
+      {{"index": 2, "name": "battle", "id": "prsnt_battle", "dup": null, "line": null, "value": null}},
+      {{"index": 3, "name": null, "id": null, "dup": null, "line": null, "value": null}}
+    ]
+  }} }}
+}}"#
+        );
+        Atlas::from_str(&json).expect("the small atlas is valid")
+    }
+
+    #[test]
+    fn native_presentations_come_from_the_atlas_table_in_kit_order() {
+        // By the table's ref tag, as in the kit dump, and by its name when a dump has no tag.
+        for tag in [Some("prsnt"), None] {
+            assert_eq!(
+                native_presentation_ids(&atlas_with_presentations(tag)),
+                ["prsnt_battle".to_owned(), "prsnt_sliders".to_owned()],
+                "ref_tag {tag:?}"
+            );
+        }
+        let bare = Atlas::from_str(
+            r#"{"schema": 1, "ops": [], "hooks": [], "ranges": [], "constants": [], "globals": [], "tables": {}}"#,
+        )
+        .expect("the bare atlas is valid");
+        assert!(native_presentation_ids(&bare).is_empty(), "no presentations table, nothing to fight");
+    }
+
+    fn kit_atlas() -> Atlas {
+        Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json"))
+            .expect("atlas_kit fixture")
+    }
+
+    fn lower_kit(source: &str) -> Lowered {
+        let file = crate::parse("c", "features/c.uw", source).expect("parses");
+        let data = CoreData::builtin().expect("builtin CoreData");
+        lower(&[file], &kit_atlas(), &data).unwrap_or_else(|e| panic!("lower failed: {e:?}"))
+    }
+
+    #[test]
+    fn hud_keep_up_defers_to_user_screens_then_every_native_presentation() {
+        let lowered = lower_kit(
+            "screen calc {\n  on load {\n    let a = 1\n  }\n}\nui.text hp {\n  label = \"x\"\n  position = top_left\n}\n",
+        );
+        let frame = &lowered
+            .scripts
+            .iter()
+            .find(|(name, _)| name == "uw_mission_frame")
+            .expect("mission frame")
+            .1;
+        let guards: Vec<String> = frame
+            .iter()
+            .filter(|op| op.name == "is_presentation_active" && op.neg)
+            .map(|op| match &op.args[0] {
+                Arg::Name(id) => id.clone(),
+                other => panic!("a guard names a presentation, not {other:?}"),
+            })
+            .collect();
+        assert_eq!(guards[0], "prsnt_uw_hud", "the target first: {guards:?}");
+        assert_eq!(guards[1], "prsnt_uw_c_calc", "then the user's own screen: {guards:?}");
+        assert_eq!(guards[2], "prsnt_game_credits", "then the kit table in kit order: {guards:?}");
+        let unique: BTreeSet<&String> = guards.iter().collect();
+        assert_eq!(unique.len(), guards.len(), "no id guarded twice: {guards:?}");
+        // MS 1.171's 49 Native presentations, each once, after the target and the user screen.
+        assert_eq!(guards.len(), 51, "{guards:?}");
+        for native in ["prsnt_battle", "prsnt_sliders", "prsnt_multiplayer_ccoop_victory_message"] {
+            assert!(guards.iter().any(|id| id == native), "{native} guarded: {guards:?}");
+        }
+        let first = frame.iter().position(|op| op.name == "is_presentation_active").expect("guard");
+        assert_eq!(frame[first - 1].name, "try_begin", "{frame:?}");
+        let start = first + guards.len();
+        assert_eq!(frame[start].name, "start_presentation", "{frame:?}");
+        assert_eq!(frame[start].args, [Arg::Name("prsnt_uw_hud".to_owned())]);
+        assert_eq!(frame[start + 1].name, "try_end", "{frame:?}");
+    }
+
+    #[test]
+    fn std_keep_alive_restarts_a_plain_screen_from_every_frame() {
+        let source = "screen hud {\n  on load {\n    let a = 1\n  }\n}\nscreen calc {\n  on load {\n    let b = 2\n  }\n}\n\
+                      every frame {\n  ui.keep_alive(hud)\n}\n";
+        let lowered = lower_kit(source);
+        let keep_alive = &lowered
+            .scripts
+            .iter()
+            .find(|(name, _)| name == "uw_ui_keep_alive")
+            .expect("used std keep_alive is built")
+            .1;
+        let guard = keep_alive
+            .iter()
+            .find(|op| op.name == "is_presentation_active")
+            .expect("keep_alive asks whether the screen is up");
+        assert!(guard.neg, "{keep_alive:?}");
+        assert_eq!(guard.args, [Arg::Local(":p".to_owned())], "{keep_alive:?}");
+        let start = keep_alive
+            .iter()
+            .find(|op| op.name == "start_presentation")
+            .expect("keep_alive starts the screen");
+        assert_eq!(start.args, [Arg::Local(":p".to_owned())], "{keep_alive:?}");
+        let frame = &lowered
+            .scripts
+            .iter()
+            .find(|(name, _)| name == "uw_mission_frame")
+            .expect("mission frame")
+            .1;
+        assert!(
+            frame.iter().any(|op| op.name == "call_script"
+                && op.args == [Arg::Name("script_uw_ui_keep_alive".to_owned()), Arg::Name("prsnt_uw_c_hud".to_owned())]),
+            "every frame keeps the hud screen up: {frame:?}"
+        );
+    }
+
+    #[test]
+    fn std_keep_alive_is_left_out_when_nobody_calls_it() {
+        let lowered = lower_kit("screen hud {\n  on load {\n    let a = 1\n  }\n}\n");
+        assert!(
+            !lowered.scripts.iter().any(|(name, _)| name == "uw_ui_keep_alive"),
+            "an unused std function is not built"
+        );
     }
 }

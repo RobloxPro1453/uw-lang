@@ -23,7 +23,9 @@
 //! is the pure bridge to `slots.lock`: it locks each declared field's inferred scale through
 //! [`SlotLock::set_scale`], whose `KAYIT KIRAR` refusal is the save-break guard.
 
-use crate::ast::{AssignOp, Block, Call, Expr, ExprId, File, Ident, Item, Stmt, TextPart, Wait};
+use crate::ast::{
+    AssignOp, Block, Call, Expr, ExprId, File, Ident, Item, RecordHandler, Stmt, TextPart, Wait,
+};
 use crate::slots::SlotLock;
 use crate::ty::{is_fractional_literal, type_of_with, KitData, Scale, Ty};
 
@@ -423,7 +425,11 @@ fn check_item(item: &Item, kit: &KitData, report: &mut CheckReport) {
             check_condition(when.as_ref(), kit, report);
             check_block(body, kit, report);
         }
-        Item::NewRecord { .. } => {}
+        Item::NewRecord { handlers, .. } => {
+            for handler in handlers {
+                check_record_handler(handler, kit, report);
+            }
+        }
         Item::Class { max, fields, .. } => {
             check_expr(max, kit, report);
             for field in fields {
@@ -462,6 +468,36 @@ fn check_item(item: &Item, kit: &KitData, report: &mut CheckReport) {
     }
 }
 
+/// One `on`/`every` inside a `new` record (C5.4), checked exactly like its top-level namesake
+/// above: the written bound kind (`int` is E3), the `when` condition, and the body statements —
+/// so unknown values (W3), known type mismatches (E2) and fractional constants into Raw kit
+/// parameters (W2) inside a record handler report just as they do in a top-level mission event.
+/// This checker keeps no scope table, so the bound name types as unknown here exactly as it does
+/// at the top level; the record's written fields (`body` of `NewRecord`) stay unwalked, as before.
+fn check_record_handler(handler: &RecordHandler, kit: &KitData, report: &mut CheckReport) {
+    match handler {
+        RecordHandler::On {
+            bound_kind,
+            when,
+            body,
+            ..
+        } => {
+            if let Some(kind) = bound_kind {
+                check_type_word(kind, report);
+            }
+            check_condition(when.as_ref(), kit, report);
+            check_block(body, kit, report);
+        }
+        RecordHandler::Every {
+            period, when, body, ..
+        } => {
+            check_expr(period, kit, report);
+            check_condition(when.as_ref(), kit, report);
+            check_block(body, kit, report);
+        }
+    }
+}
+
 fn check_block(block: &Block, kit: &KitData, report: &mut CheckReport) {
     for stmt in block {
         check_stmt(stmt, kit, report);
@@ -472,6 +508,14 @@ fn check_stmt(stmt: &Stmt, kit: &KitData, report: &mut CheckReport) {
     match stmt {
         Stmt::Let { value, .. } => check_expr(value, kit, report),
         Stmt::LetTuple { value, .. } => check_expr(value, kit, report),
+        Stmt::LetList { ty, init, .. } => {
+            if let Some(size) = &ty.size {
+                check_expr(size, kit, report);
+            }
+            if let Some(init) = init {
+                check_expr(init, kit, report);
+            }
+        }
         Stmt::Assign {
             place, op, value, ..
         } => {
@@ -853,7 +897,7 @@ fn check_index(index: &Expr, kit: &KitData, report: &mut CheckReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::{BinOp, Ident, Path, Span};
+    use crate::ast::{BinOp, Ident, Path, RecordHandler, Span};
 
     fn span() -> Span {
         Span {
@@ -1069,7 +1113,7 @@ mod tests {
 
     #[test]
     fn rendered_mismatch_matches_the_m4_shape() {
-        // error[E2]: msg / --> file:line:col / frame + carets / = help: — the uw_diag frame.
+        // error[E0302]: msg / --> file:line:col / frame + carets / = help: — the uw_diag frame.
         let span = Span {
             start: 10,
             end: 18,
@@ -1087,7 +1131,7 @@ mod tests {
         let report = check_file(&file);
         let diag = report.mismatches().next().expect("one mismatch");
         let expected = "\
-error[E2]: arithmetic needs numbers: text and number
+error[E0302]: arithmetic needs numbers: text and number
  --> t.uw:1:11
   |
 1 | const x = \"hi\" + 1
@@ -1106,7 +1150,7 @@ error[E2]: arithmetic needs numbers: text and number
         let diag = report.assumed_numbers().next().expect("one assumed number");
         let rendered = diag.render_in(&file);
         assert!(
-            rendered.starts_with("warning[W3]: assumed number:"),
+            rendered.starts_with("warning[W0303]: assumed number:"),
             "{rendered}"
         );
         assert!(rendered.contains(" --> t.uw:1:1"), "{rendered}");
@@ -1406,5 +1450,110 @@ error[E2]: arithmetic needs numbers: text and number
         let whole = field(num(42_000));
         lock_declared_scales(&mut lock, &[&whole]).unwrap();
         assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
+    }
+
+    // ---- `new` record handlers (C5.4): walked like top-level `on` / `every` ----
+
+    fn file_with_record_handlers(handlers: Vec<RecordHandler>) -> File {
+        let mut file = file_with(num(0));
+        file.items = vec![Item::NewRecord {
+            kind: ident("mission_template"),
+            id: ident("uw_match"),
+            like: ident("town_center"),
+            body: vec![],
+            handlers,
+            span: span(),
+        }];
+        file
+    }
+
+    fn on_handler(body: Vec<Stmt>) -> RecordHandler {
+        RecordHandler::On {
+            event: Path {
+                parts: vec![ident("agent_hit")],
+                span: span(),
+            },
+            bound: Some(ident("a")),
+            bound_kind: Some(ident("agent")),
+            when: None,
+            body,
+            span: span(),
+        }
+    }
+
+    fn let_stmt(value: Expr) -> Stmt {
+        Stmt::Let {
+            name: ident("x"),
+            value,
+            span: span(),
+        }
+    }
+
+    #[test]
+    fn valid_record_on_handler_body_passes() {
+        let file = file_with_record_handlers(vec![on_handler(vec![let_stmt(binary(
+            BinOp::Add,
+            num(1_000),
+            num(2_000),
+        ))])]);
+        let report = check_file(&file);
+        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+        assert_eq!(report.errors().count(), 0, "{:?}", report.diagnostics);
+    }
+
+    #[test]
+    fn record_on_handler_type_error_reports_the_body_span() {
+        // `text + number` inside the handler: the mismatch points at that expression's own
+        // span (distinct from every other span here), exactly as at the top level.
+        let bad = Span {
+            start: 42,
+            end: 57,
+            line: 7,
+        };
+        let value = Expr::Binary {
+            op: BinOp::Add,
+            left: Box::new(text("hi")),
+            right: Box::new(num(1_000)),
+            span: bad,
+        };
+        let file = file_with_record_handlers(vec![on_handler(vec![let_stmt(value)])]);
+        let report = check_file(&file);
+        let mismatches: Vec<_> = report.mismatches().collect();
+        assert_eq!(mismatches.len(), 1, "{:?}", report.diagnostics);
+        assert_eq!(mismatches[0].span, bad);
+        assert_eq!(mismatches[0].range(), (42, 57));
+        assert_eq!(mismatches[0].code, error::E2_TYPE_MISUSE);
+    }
+
+    #[test]
+    fn record_every_handler_body_is_checked() {
+        // The `every` body carries both a type error and a W2 scale error (a fractional
+        // constant into the Raw `speed_modifier` setter); both must surface.
+        let bad = binary(BinOp::Add, text("hi"), num(1_000));
+        let file = file_with_record_handlers(vec![RecordHandler::Every {
+            period: num(5_000),
+            when: None,
+            body: vec![let_stmt(bad), assign(&["a", "speed_modifier"], num(1_500))],
+            span: span(),
+        }]);
+        let report = check_file(&file);
+        assert_eq!(report.mismatches().count(), 1, "{:?}", report.diagnostics);
+        let warnings: Vec<_> = report.fraction_to_whole().collect();
+        assert_eq!(warnings.len(), 1, "{:?}", report.diagnostics);
+        assert_eq!(warnings[0].code, error::W2_FRACTION_TO_WHOLE);
+    }
+
+    #[test]
+    fn record_on_handler_int_bound_kind_is_e3() {
+        // The bound kind is a written type word, so `int` is E3 here as on a top-level `on`.
+        let mut handler = on_handler(vec![]);
+        if let RecordHandler::On { bound_kind, .. } = &mut handler {
+            *bound_kind = Some(ident("int"));
+        }
+        let file = file_with_record_handlers(vec![handler]);
+        let report = check_file(&file);
+        let errors: Vec<_> = report.not_a_type().collect();
+        assert_eq!(errors.len(), 1, "{:?}", report.diagnostics);
+        assert_eq!(errors[0].code, error::E3_NOT_A_TYPE);
     }
 }

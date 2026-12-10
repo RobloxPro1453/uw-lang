@@ -159,6 +159,15 @@ impl Names<'_, '_> {
                 self.expr(value);
                 names.iter_mut().for_each(|name| self.bind(name));
             }
+            Stmt::LetList { name, ty, init, .. } => {
+                if let Some(size) = &mut ty.size {
+                    self.expr(size);
+                }
+                if let Some(init) = init {
+                    self.expr(init);
+                }
+                self.bind(name);
+            }
             Stmt::Assign { place, value, .. } => {
                 self.path(place);
                 self.expr(value);
@@ -205,7 +214,32 @@ impl Names<'_, '_> {
                 Wait::Time(_) => {} // a constant
                 Wait::Until(cond) => self.expr(cond),
                 Wait::On { call, when } => {
-                    self.args(call);
+                    // In an event wait the names in the parentheses are bindings, like a `let`'s:
+                    // each gets a name of its own when it shadows a visible one, so the event's
+                    // value (filled into the bound name on resume) cannot overwrite the outer
+                    // binding that shares the written name. `when` is read after binding, over
+                    // the bound names. A waited flow's arguments are values worked out at the
+                    // call, not bindings, so they are renamed as ordinary reads; an event wait is
+                    // recognised here as the planner recognises it (`Planner::event_wait`: the
+                    // mod's events, and the engine families by shape, since a synthetic engine
+                    // event is declared only while planning). A key wait's first name is the key
+                    // selector, not a binding.
+                    let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+                    let texts: Vec<&str> = parts.iter().map(|p| p.as_str()).collect();
+                    let key_selector = matches!(texts.as_slice(), ["key", "pressed" | "released"]);
+                    let binds = key_selector
+                        || self.ctx.event_key(&parts).is_some()
+                        || matches!(texts.as_slice(), ["mission", _] | ["game", _] | ["scene_prop", _, _]);
+                    for (index, arg) in call.args.iter_mut().enumerate() {
+                        let named = call.names.get(index).is_some_and(|name| name.is_some());
+                        let bindable = binds && !(key_selector && index == 0);
+                        match arg {
+                            Expr::Path(path) if !named && bindable && path.parts.len() == 1 => {
+                                self.bind(&mut path.parts[0]);
+                            }
+                            _ => self.expr(arg),
+                        }
+                    }
                     if let Some(when) = when {
                         self.expr(when);
                     }

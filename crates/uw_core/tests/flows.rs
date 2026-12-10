@@ -197,8 +197,7 @@ fn wait_for_a_mission_event_forwards_the_trigger_param_to_a_hidden_listener() {
     assert!(message.contains("gives 1 value(s) (value), but 2 name(s)"), "{message}");
     let message = lower_err(&[("a", "fn f() {\n  wait mission.dragon_flies(a)\n}\n")]);
     assert!(message.contains("the kit has no mission event `ti_on_dragon_flies`"), "{message}");
-    let message = lower_err(&[("a", "fn f() {\n  wait key.pressed(q)\n}\n")]);
-    assert!(message.contains("waiting for an engine event is not built yet"), "{message}");
+    // `wait key.pressed(q)` is built now (the key family has its own test below)
 }
 
 #[test]
@@ -333,6 +332,124 @@ fn wait_for_a_scene_prop_event_forwards_the_trigger_param_to_a_hidden_listener()
     let message = lower_err(&[("a", "fn f() {\n  wait scene_prop.no_such_prop.hit(p)\n}\n")]);
     assert!(message.contains("the kit has no scene prop 'no_such_prop'"), "{message}");
     let message = lower_err(&[("a", "fn f() {\n  let x = wait scene_prop.cuttable_tree.hit(p)\n}\n")]);
+    assert!(message.contains("is an event, and waiting for it gives no value"), "{message}");
+}
+
+#[test]
+fn wait_for_a_key_edge_polls_the_dispatcher_and_forwards_to_a_hidden_listener() {
+    // D5k-a (key family): a key edge has no trigger to forward from, so one polling block in the
+    // mission dispatcher (`uw_mission_frame`, ahead of the flow-step call) reads the key's held
+    // state every frame, keeps it in the key's one prev-state global, and on the rising/falling
+    // edge calls that edge's synthetic dispatch (`uw_key_pressed`/`uw_key_released`) with the key
+    // constant's number. `wait key.pressed(q, k)`: `q` is the selector (as in `on key.pressed(q)`),
+    // the optional second name `k` is the binding and gets that number through the same hidden
+    // listener a user-event wait has (pending global behind the `state == 1 && flag == 0` guard,
+    // `when` tested there at the dispatch).
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait key.pressed(q, k) when k > 0\n  n = k\n}\n")]);
+    let frame = script(&lowered, MISSION_FRAME);
+    let previous = "$uw_key__uw_keyprev_key_q";
+    assert!(
+        frame.iter().any(|op| op.name == "key_is_down" && op.args == vec![Arg::Name("key_q".into())]),
+        "the key is polled held, every frame: {frame:?}"
+    );
+    let saved = frame
+        .iter()
+        .position(|op| op.name == "assign" && op.args == vec![Arg::Global(previous.into()), Arg::Local(":uw_key_down".into())])
+        .expect("this frame's state is remembered in the prev-state global");
+    let pressed = frame
+        .iter()
+        .position(|op| {
+            op.name == "call_script"
+                && op.args == vec![Arg::Name("script_uw_key_pressed".into()), Arg::Int(16)]
+        })
+        .expect("the rising edge dispatches `key.pressed` with `key_q`'s number (16)");
+    let released = frame
+        .iter()
+        .position(|op| {
+            op.name == "call_script"
+                && op.args == vec![Arg::Name("script_uw_key_released".into()), Arg::Int(16)]
+        })
+        .expect("the falling edge dispatches `key.released` with the same number");
+    assert!(saved < pressed && pressed < released, "state first, then pressed, then released: {frame:?}");
+    let steps = frame
+        .iter()
+        .position(|op| op.name == "call_script" && op.args == vec![Arg::Name("script_uw_flow_step".into())])
+        .expect("the dispatcher ends by stepping the flows");
+    assert!(released < steps, "the poll runs ahead of the flow steps in the same frame: {frame:?}");
+    assert!(
+        lowered.schedule.iter().any(|s| s.what == "wait key edge poll (q)"),
+        "the poll is one scheduled dispatcher item: {:?}",
+        lowered.schedule
+    );
+    let dispatch = script(&lowered, "uw_key_pressed");
+    assert_eq!(dispatch[0].name, "store_script_param", "{dispatch:?}");
+    assert!(dispatch.iter().any(|op| op.args.first() == Some(&Arg::Name("script_uwon_key_pressed_1".into()))), "{dispatch:?}");
+    let flag = "$uw_a__uw_ev_a_f_1";
+    let pending = "$uw_a__uw_ev_a_f_1_p0";
+    let listener = script(&lowered, "uwon_key_pressed_1");
+    let writes = |ops: &[Op], global: &str, value: &Arg| {
+        ops.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global(global.into()), value.clone()])
+    };
+    assert!(writes(listener, pending, &Arg::Local(":k".into())), "the selector `q` is dropped, `k` binds: {listener:?}");
+    assert!(writes(listener, flag, &Arg::Int(1000)), "{listener:?}");
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global("$uw_a_f__state".into()), Arg::Int(1)]),
+        "only an edge while `f` waits counts: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "busy rule: a second edge while one is pending is dropped: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| op.name == "gt" && op.args == vec![Arg::Local(":k".into()), Arg::Int(0)]),
+        "the `when` is tested in the listener at the dispatch, over the bound name: {listener:?}"
+    );
+    let step = script(&lowered, "uw_a_f__step");
+    assert!(
+        step.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Local(":k".into()), Arg::Global(pending.into())]),
+        "`k` is filled from the stored key number: {step:?}"
+    );
+    assert!(writes(step, flag, &Arg::Int(0)), "the flag is consumed on resume: {step:?}");
+    // no bound name: the selector alone waits (`n` is never the event's value)
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait key.released(alt)\n  n = 1\n}\n")]);
+    let frame = script(&lowered, MISSION_FRAME);
+    assert!(
+        frame.iter().any(|op| op.name == "key_is_down" && op.args == vec![Arg::Name("key_left_alt".into())]),
+        "the `alt` alias resolves as in `on key.*`: {frame:?}"
+    );
+    assert!(
+        frame.iter().any(|op| op.name == "assign" && op.args.first() == Some(&Arg::Global("$uw_key__uw_keyprev_key_left_alt".into()))),
+        "one prev-state global per key: {frame:?}"
+    );
+    // a game control (`gk_*`) polls through `game_key_is_down` and carries its constant (38)
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait key.pressed(kick, k)\n  n = k\n}\n")]);
+    let frame = script(&lowered, MISSION_FRAME);
+    assert!(
+        frame.iter().any(|op| op.name == "game_key_is_down" && op.args == vec![Arg::Name("gk_kick".into())]),
+        "a rebindable control: {frame:?}"
+    );
+    assert!(
+        frame.iter().any(|op| op.name == "call_script" && op.args == vec![Arg::Name("script_uw_key_pressed".into()), Arg::Int(38)]),
+        "the control's constant is the dispatched value: {frame:?}"
+    );
+    // both edges of one key share the single poll block (one prev-state global, polled once)
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait key.pressed(q)\n  wait key.released(q)\n  n = 1\n}\n")]);
+    let frame = script(&lowered, MISSION_FRAME);
+    assert_eq!(
+        frame.iter().filter(|op| op.name == "key_is_down").count(),
+        1,
+        "one poll for both edges: {frame:?}"
+    );
+    // errors: no key, an unknown key, too many names, a path as the key, and the wait as a value
+    let message = lower_err(&[("a", "fn f() {\n  wait key.pressed()\n}\n")]);
+    assert!(message.contains("which key?"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait key.pressed(nothing)\n}\n")]);
+    assert!(message.contains("neither `key_nothing` nor `gk_nothing`"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait key.pressed(q, k, extra)\n}\n")]);
+    assert!(message.contains("one key and at most one bound name"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait key.pressed(some.key)\n}\n")]);
+    assert!(message.contains("is not a key name: write the key plain"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  let x = wait key.pressed(q)\n}\n")]);
     assert!(message.contains("is an event, and waiting for it gives no value"), "{message}");
 }
 

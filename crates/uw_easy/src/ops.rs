@@ -266,11 +266,20 @@ impl Report {
     }
 
     /// Writes both files into `dir`, keeping hand-filled `easy` names of an existing `manual.toml`.
+    /// A malformed existing `manual.toml` fails loudly before anything is written: silently
+    /// treating it as empty would erase the hand-filled names when the file is rewritten.
     pub fn write(&self, dir: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
-        let existing = std::fs::read_to_string(dir.join("manual.toml"))
-            .map(|text| manual_easy(&text))
-            .unwrap_or_default();
+        let existing = match std::fs::read_to_string(dir.join("manual.toml")) {
+            Ok(text) => manual_easy(&text).map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("manual.toml in {} is malformed: {e}", dir.display()),
+                )
+            })?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(e) => return Err(e),
+        };
         let hand = self.named_by_hand(&existing);
         std::fs::write(dir.join("ops.json"), self.ops_json_with(&hand))?;
         std::fs::write(dir.join("manual.toml"), self.manual_toml(&existing))?;
@@ -284,7 +293,7 @@ impl Report {
 ///
 /// Read as real TOML: in each `[[op]]` block `easy` comes before `native`, so a line-by-line reader
 /// would give a name to the previous block's operation.
-fn manual_easy(text: &str) -> BTreeMap<String, String> {
+fn manual_easy(text: &str) -> Result<BTreeMap<String, String>, toml::de::Error> {
     #[derive(Deserialize)]
     struct Entry {
         #[serde(default)]
@@ -296,8 +305,8 @@ fn manual_easy(text: &str) -> BTreeMap<String, String> {
         #[serde(default)]
         op: Vec<Entry>,
     }
-    let Ok(file) = toml::from_str::<File>(text) else { return BTreeMap::new() };
-    file.op.into_iter().filter(|e| !e.easy.is_empty()).map(|e| (e.native, e.easy)).collect()
+    let file = toml::from_str::<File>(text)?;
+    Ok(file.op.into_iter().filter(|e| !e.easy.is_empty()).map(|e| (e.native, e.easy)).collect())
 }
 
 pub(crate) fn toml_string(text: &str) -> String {

@@ -97,7 +97,14 @@ impl Ctx<'_> {
                 body,
                 span,
             } => self.talk_item(*player, from, to, text, when.as_ref(), body, *span),
-            Item::NewRecord { .. } => Ok(()), // collected by `declare`; the record layer builds it
+            // The record itself is collected by `declare` and built by the record layer; its body's
+            // handlers (C5.4) are lowered here, into that record's own trigger list.
+            Item::NewRecord {
+                kind,
+                id,
+                handlers,
+                ..
+            } => self.new_record_handlers(kind, id, handlers),
             Item::Override {
                 target,
                 index,
@@ -994,6 +1001,7 @@ impl Ctx<'_> {
                 bound_kind.as_ref(),
                 when.as_ref(),
                 body,
+                None,
             );
         }
         if let ["scene_prop", prop, trigger] = name.as_slice() {
@@ -1301,6 +1309,11 @@ impl Ctx<'_> {
         });
     }
 
+    /// `new_record_handlers`' per-handler door: the same lowering as a top-level `on mission.<event>`
+    /// ([`mission_event_item`](Self::mission_event_item) with the target forced), so the event
+    /// validation ([`mission_trigger_constant`](Self::mission_trigger_constant): the kit constant
+    /// exists and runs in mission templates), the bound name's kind check and the `when` split are
+    /// one rule, written once.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn mission_event_item(
         &mut self,
@@ -1310,6 +1323,7 @@ impl Ctx<'_> {
         bound_kind: Option<&Ident>,
         when: Option<&Expr>,
         body: &Block,
+        forced: Option<&crate::MissionTarget>,
     ) -> Result<(), Error> {
         let constant = self.mission_trigger_constant(trigger, event)?;
         if let Some(kind) = bound_kind {
@@ -1327,6 +1341,33 @@ impl Ctx<'_> {
         let (target, condition) = match when {
             Some(when) => self.template_target(when)?,
             None => (crate::MissionTarget::WithPlayer, None),
+        };
+        // A handler written inside a `new mission_template` body (C5.4) already belongs to that
+        // template: the forced target wins, and a `when` conjunct naming a different template is an
+        // error rather than a trigger that silently never runs (the same rule as two conjuncts).
+        let target = match forced {
+            None => target,
+            Some(forced) => {
+                if target != crate::MissionTarget::WithPlayer && &target != forced {
+                    let here = match forced {
+                        crate::MissionTarget::Named(names) => names.join("`, `mission_template."),
+                        crate::MissionTarget::WithPlayer => String::new(),
+                    };
+                    let there = match &target {
+                        crate::MissionTarget::Named(names) => names.join("`, `mission_template."),
+                        crate::MissionTarget::WithPlayer => unreachable!(),
+                    };
+                    return Err(self.error(
+                        event.span,
+                        &format!(
+                            "this handler is inside `mission_template.{here}`, but its `when` names \
+                             `mission_template.{there}`: write the handler in that template, or drop \
+                             the conjunct (inside its own template it needs no placement)"
+                        ),
+                    ));
+                }
+                forced.clone()
+            }
         };
         // The `when` goes into the trigger's conditions: when it fails the trigger does not fire at all, so the
         // engine does what it does without it (an `escape_pressed` with a failing `when` leaves Esc to the game).
@@ -1370,6 +1411,164 @@ impl Ctx<'_> {
             } else {
                 self.mission_events.push(crate::MissionTrigger {
                     when: crate::TriggerWhen::Event(constant.clone()),
+                    conditions: std::mem::take(&mut conditions),
+                    body: ops,
+                    target: target.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// The handlers written inside a `new` record's body (ROADMAP C5.4, U7): `on <event> { … }` and
+    /// `every <period> { … }` between the fields become triggers of that record alone — the scene-prop
+    /// precedent (`on scene_prop.<name>.<event>` goes into the prop record's own list) applied to a
+    /// mission template, whose triggers are its last field. Only a `mission_template` has such a list
+    /// to receive them; on any other record the handler is refused, with the top-level spelling named.
+    /// The target is the template's written name (as a top-level `when mission.template ==
+    /// mission_template.<name>` over a `new` template resolves it, [`template_names`](Self::template_names)),
+    /// so the build's `AppendTriggers` patch lands on the record the `new` patch just made.
+    pub(super) fn new_record_handlers(
+        &mut self,
+        kind: &Ident,
+        id: &Ident,
+        handlers: &[crate::ast::RecordHandler],
+    ) -> Result<(), Error> {
+        if handlers.is_empty() {
+            return Ok(());
+        }
+        if kind.text != "mission_template" {
+            let span = match &handlers[0] {
+                crate::ast::RecordHandler::On { span, .. } => *span,
+                crate::ast::RecordHandler::Every { span, .. } => *span,
+            };
+            return Err(self.error(
+                span,
+                &format!(
+                    "`on`/`every` inside a `new {}` record would go into that record's own trigger \
+                     list, and only a `mission_template` has one: write the handler at the top level \
+                     (`on mission.agent_hit(a: agent) {{ … }}` / `every 5 seconds {{ … }}`), or make \
+                     the record a mission template",
+                    kind.text
+                ),
+            ));
+        }
+        let target = crate::MissionTarget::Named(vec![id.text.clone()]);
+        for handler in handlers {
+            match handler {
+                crate::ast::RecordHandler::On {
+                    event,
+                    bound,
+                    bound_kind,
+                    when,
+                    body,
+                    ..
+                } => {
+                    // Inside the template the event is the bare trigger name (`agent_hit`); the
+                    // top-level `mission.agent_hit` spelling is the same trigger and also accepted.
+                    let parts: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
+                    let trigger = match parts.as_slice() {
+                        [one] => *one,
+                        ["mission", one] => *one,
+                        _ => {
+                            return Err(self.error(
+                                event.span,
+                                &format!(
+                                    "`on {}` inside a mission template takes a mission event name \
+                                     alone (`on agent_hit(a: agent) {{ … }}`), not a path",
+                                    dotted(event)
+                                ),
+                            ))
+                        }
+                    };
+                    if trigger.starts_with("scene_prop_") {
+                        return Err(self.error(
+                            event.span,
+                            &format!("the kit runs `ti_on_{trigger}` only in a scene prop's own triggers: write `on scene_prop.<name>.{}`", trigger.trim_start_matches("scene_prop_")),
+                        ));
+                    }
+                    self.mission_event_item(
+                        trigger,
+                        event,
+                        bound.as_ref(),
+                        bound_kind.as_ref(),
+                        when.as_ref(),
+                        body,
+                        Some(&target),
+                    )?;
+                }
+                crate::ast::RecordHandler::Every {
+                    period,
+                    when,
+                    body,
+                    span,
+                } => self.template_every_item(period, when.as_ref(), body, *span, &target)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// `every <period> (when …)? { … }` inside a `new mission_template` body (C5.4): an interval
+    /// trigger of that template alone. A mission template's intervals are mission time (the kit's
+    /// trigger interval is in seconds, `0` every frame), so a game-clock period (`6 hours`) is
+    /// refused here — top-level `every` on the game clock runs in every mission through the campaign
+    /// dispatcher, which is a different promise than "in this template only".
+    pub(super) fn template_every_item(
+        &mut self,
+        period: &Expr,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+        target: &crate::MissionTarget,
+    ) -> Result<(), Error> {
+        let frame_const = self
+            .consts
+            .contains_key(&(self.feature.clone(), "frame".to_owned()));
+        let seconds = if !frame_const
+            && matches!(period, Expr::Path(p) if p.parts.len() == 1 && p.parts[0].text == "frame")
+        {
+            0.0
+        } else {
+            let (clock, ticks, text) = self.duration_ticks(period, "every")?;
+            if clock != Clock::Mission {
+                return Err(self.error(
+                    span,
+                    &format!(
+                        "`every {text}` inside a mission template is mission time only (`every 5 seconds`): \
+                         a game-clock period belongs to a top-level `every`, which runs in every mission"
+                    ),
+                ));
+            }
+            ticks as f64 / 1000.0
+        };
+        // The `when` goes into the trigger's conditions, as in `mission_event_item`: conditions and
+        // body run apart in the engine, so each part is lowered in its own block.
+        let mut conditions = Vec::new();
+        let mut result = Ok(());
+        for part in 0..2 {
+            if part == 0 && when.is_none() {
+                continue;
+            }
+            self.begin_block();
+            self.locals.push(BTreeMap::new());
+            if result.is_ok() {
+                result = match (part, when) {
+                    (0, Some(condition)) => {
+                        let what = "every (in a mission template)".to_owned();
+                        self.debug_when(condition, &what, false)
+                            .and_then(|()| self.when_cond(condition, &what))
+                    }
+                    _ => self.stmts(body),
+                };
+            }
+            self.locals.pop();
+            let ops = self.end_block();
+            result.clone()?;
+            if part == 0 {
+                conditions = ops;
+            } else {
+                self.mission_events.push(crate::MissionTrigger {
+                    when: crate::TriggerWhen::Interval(seconds),
                     conditions: std::mem::take(&mut conditions),
                     body: ops,
                     target: target.clone(),
@@ -2190,6 +2389,95 @@ impl Ctx<'_> {
             args: vec![(placeholder, SubArg::Name(name.to_owned()))],
         };
         self.emit_steps(&prop.cond, &subst, span)
+    }
+
+    /// The key constant (`key_q`, `gk_kick`) as the value a `wait key.*` dispatch carries: its raw
+    /// kit number when the atlas holds one (the usual case), else the constant's name for the engine
+    /// to resolve. Raw on purpose, like a mission trigger's first parameter: an id, not a UW
+    /// thousandths number.
+    pub(super) fn key_constant_arg(&self, constant: &str) -> Arg {
+        match self.atlas.constant(constant).and_then(|found| found.value.as_i64()) {
+            Some(value) => Arg::Int(value),
+            None => Arg::Name(constant.to_owned()),
+        }
+    }
+
+    /// ROADMAP D5k-a (key family): the one polling block of a waited key, in the mission dispatcher
+    /// next to the `on key.*` blocks (`key_item` above; a wait-only program has no `key_item` call to
+    /// hang it on, so the planner makes it, as the mission/game/scene-prop forwards are made). Every
+    /// frame it reads whether the key is down -- the family's `held` property test from
+    /// `properties.toml`, through `key_cond` exactly as `key_item`'s released edge does -- keeps
+    /// that state in the key's one prev-state global (`$uw_key__uw_keyprev_<family>_<name>`,
+    /// updated before any dispatch so a dispatched listener cannot skip it), and on the rising edge
+    /// calls the `key.pressed` synthetic dispatch, on the falling edge the `key.released` one, each
+    /// with the key constant's number -- so a flow's bound name (the optional second name of
+    /// `wait key.pressed(q, k)`) gets that number, the `when` is tested in the hidden listener at
+    /// the dispatch, and an edge that arrives while no flow waits at that state is dropped by the
+    /// listener's guard (the prev state still moves on, so holding the key is one edge, never a
+    /// level). Made once per key: both edges share the prev global and this block (the planner
+    /// declares both synthetic events), and a later wait for either edge of the same key finds the
+    /// global already polled in `self.frame` and reuses the block.
+    pub(super) fn key_wait_forward(
+        &mut self,
+        family: &str,
+        name: &str,
+        value: &Arg,
+        span: Span,
+    ) -> Result<(), Error> {
+        let var = format!("_uw_keyprev_{family}_{name}");
+        let previous = Arg::Global(self.global_for("key", &var));
+        if self.frame.iter().any(|op| op.args.contains(&previous)) {
+            return Ok(());
+        }
+        // The held test, made in a block of its own (as a probe in a waited loop is) so its
+        // operations land in the dispatcher block below, not in the script the planner is
+        // building around this call.
+        self.begin_block();
+        let held = self.key_cond(family, "held", name, span);
+        let held_ops = self.end_block();
+        held?;
+        let plain = |op_name: &str, args: Vec<Arg>| Op {
+            name: op_name.to_owned(),
+            args,
+            neg: false,
+            this_or_next: false,
+        };
+        let down = Arg::Local(":uw_key_down".to_owned());
+        let was = Arg::Local(":uw_key_was".to_owned());
+        let dispatch = |edge: &str| {
+            Arg::Name(format!(
+                "script_{}",
+                self.event_script(&("key".to_owned(), edge.to_owned()))
+            ))
+        };
+        let mut ops = vec![
+            plain("assign", vec![down.clone(), Arg::Int(0)]),
+            plain("try_begin", Vec::new()),
+        ];
+        ops.extend(held_ops);
+        ops.extend([
+            plain("assign", vec![down.clone(), Arg::Int(1)]),
+            plain("try_end", Vec::new()),
+            plain("assign", vec![was.clone(), previous.clone()]),
+            plain("assign", vec![previous, down.clone()]),
+        ]);
+        for (edge, was_down, is_down) in [("pressed", 0, 1), ("released", 1, 0)] {
+            ops.extend([
+                plain("try_begin", Vec::new()),
+                plain("eq", vec![was.clone(), Arg::Int(was_down)]),
+                plain("eq", vec![down.clone(), Arg::Int(is_down)]),
+                plain("call_script", vec![dispatch(edge), value.clone()]),
+                plain("try_end", Vec::new()),
+            ]);
+        }
+        self.frame_items.push(time::FrameItem {
+            file: self.file.clone(),
+            line: span.line,
+            what: format!("wait key edge poll ({name})"),
+            ops: ops.len(),
+        });
+        self.frame.extend(ops);
+        Ok(())
     }
 }
 

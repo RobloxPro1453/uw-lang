@@ -40,6 +40,3 @@ OK
   uw_text_temp_calls_both features/text_temp_calls.uw:8 [str_store_string:9 display_message:9]
   uw_text_temp_calls_flip features/text_temp_calls.uw:12 [str_store_string_reg:13 str_store_string_reg:13 str_store_string_reg:13 call_script:13]
   uw_text_temp_calls_show features/text_temp_calls.uw:16 [store_div:17 assign:17 str_store_string:17 str_store_string:18 display_message:19 str_store_troop_name:20 str_store_string:20 call_script:20 display_message:21 str_store_string:22 str_store_string:22 str_store_string_reg:22 str_store_string_reg:22 call_script:22]
-
-== warnings
-  features/text_temp_calls.uw:12: E5: `uw_text_temp_calls_flip` needs 1 text registers in its window (its call chain needs 5), but the text pool has only 3 of its 5 string registers free for its own texts (2 carry its text parameters): the pool is full for it; keep fewer texts alive across calls, or keep one in a `var … : text`

@@ -73,6 +73,12 @@ impl Ctx<'_> {
             if self.local_kind(name).as_deref() == Some(TEXT_KIND) {
                 return self.assign_text_local(name, op, value, span);
             }
+            if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
+                return Err(self.error(
+                    span,
+                    &format!("'{name}' is a list: it cannot be assigned whole; write its elements (`{name}[i] = v`)"),
+                ));
+            }
         }
         if let Some(result) = self.tuple_place_set(&parts, op, value, span) {
             return result;
@@ -178,6 +184,9 @@ impl Ctx<'_> {
                     self.let_tuple_local(name, value, *span)?
                 }
                 Stmt::LetTuple { names, value, span } => self.let_tuple(names, value, *span)?,
+                Stmt::LetList { name, ty, init, span } => {
+                    self.declare_fn_list(name, ty, init.as_ref(), *span)?
+                }
                 Stmt::SetIndex { value, field, .. } if field.is_empty() && self.is_tuple_value(value) => {
                     return Err(self.tuple_in_list(value))
                 }

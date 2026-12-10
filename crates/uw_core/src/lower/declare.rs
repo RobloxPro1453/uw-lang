@@ -230,6 +230,10 @@ impl Ctx<'_> {
                         id,
                         like,
                         body,
+                        // C5.4: the body's `on`/`every` handlers are not fields — `body` alone is
+                        // rendered below, so no handler code reaches the kit-layout text; the
+                        // lowering (`items.rs`) turns them into this record's own triggers.
+                        handlers: _,
                         span,
                     } => {
                         let tag = self

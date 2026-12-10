@@ -13,6 +13,7 @@ OK
     get_player_agent_no :_uw2
     agent_set_no_dynamics :_uw2, 0
     assign $uw_cinema_playing, 0
+    presentation_set_duration 0
   try_end
   try_begin
     neg|ge $uw_cinema_shot__state, 0
@@ -39,6 +40,7 @@ OK
       get_player_agent_no :_uw1
       agent_set_no_dynamics :_uw1, 1
       assign $uw_cinema_playing, 1000
+      start_presentation prsnt_uw_cinema_chapter_title
       try_begin
         eq $uw_cinema_shot__state, -2
         assign $uw_cinema_shot__state, 1
@@ -54,6 +56,30 @@ OK
     assign reg0, -1
   try_end
 
+== script uw_ui_top_center
+  store_script_param :w, 1
+  store_script_param :h, 2
+  store_sub :_uw38, 1000, :w
+  store_mul :_uw39, :_uw38, 1000
+  val_div :_uw39, 2000
+  assign :_uw40, :_uw39
+  store_sub :_uw41, 730, :h
+  assign :_uw42, :_uw41
+  assign reg52, :_uw40
+  assign reg53, :_uw42
+
+== script uw_ui_text_at
+  store_script_param :x, 1
+  store_script_param :y, 2
+  create_text_overlay :_uw69, s37
+  assign :t, :_uw69
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :t, pos53
+  assign reg0, :t
+
 == script uw_flow_step
   call_script script_uw_cinema_shot__step
 
@@ -67,10 +93,6 @@ OK
   try_end
   assign $uw_frame_last, :uw_timer
   val_add $uw_clock_ms, :uw_frame_ms
-  try_begin
-    neg|is_presentation_active prsnt_uw_hud
-    start_presentation prsnt_uw_hud
-  try_end
   try_begin
     key_clicked key_numpad_3
     eq $uw_cinema_playing, 0
@@ -93,35 +115,35 @@ OK
 == simple_trigger 0 (every 0)
   call_script script_uw_flow_step
 
-== scheduled (hud):0 Mission keep prsnt_uw_hud up (1 parts; it runs 7 ops per frame itself)
-  kind Continuous phase 0 ops 4
-
 == scheduled cinema:10 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 5
 
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
   kind Continuous phase 0 ops 2
 
-== presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+== presentation uw_cinema_chapter_title flags [] mesh None
   on_load:
-    set_fixed_point_multiplier 1000
-    create_text_overlay $uw_hud_chapter_title_text, "@Chapter I - The Road to Praven"
-    overlay_set_color $uw_hud_chapter_title_text, 16777215
-    position_set_x pos1, 400
-    position_set_y pos1, 710
-    overlay_set_position $uw_hud_chapter_title_text, pos1
-    position_set_x pos1, 1500
-    position_set_y pos1, 1500
-    overlay_set_size $uw_hud_chapter_title_text, pos1
     presentation_set_duration 999999
-  on_run:
+    call_script script_uw_ui_top_center, 200, 20
+    assign :_uw3, reg52
+    assign :_uw4, reg53
+    assign :x, :_uw3
+    assign :y, :_uw4
+    str_store_string s27, "@Chapter I - The Road to Praven"
+    str_store_string_reg s37, s27
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw5, reg0
+    assign :t, :_uw5
+    overlay_set_color :t, 16777215
+    init_position pos54
     set_fixed_point_multiplier 1000
-    assign :_uw3, 0
-    try_begin
-      eq $uw_cinema_playing, 1000
-      assign :_uw3, 1000
-    try_end
-    overlay_set_display $uw_hud_chapter_title_text, :_uw3
+    position_set_x pos54, 1500
+    position_set_y pos54, 1500
+    overlay_set_size :t, pos54
+  on_run:
+    (none)
 
 == script_origins
-  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
+  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]

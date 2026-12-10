@@ -15,6 +15,7 @@ OK
     get_player_agent_no :_uw7
     agent_set_no_dynamics :_uw7, 0
     assign $uw_cinema_playing, 0
+    presentation_set_duration 0
   try_end
   try_begin
     neg|ge $uw_cinema_shot__state, 0
@@ -41,6 +42,7 @@ OK
       get_player_agent_no :_uw6
       agent_set_no_dynamics :_uw6, 1
       assign $uw_cinema_playing, 1000
+      start_presentation prsnt_uw_cinema_chapter_title
       try_begin
         eq $uw_cinema_shot__state, -2
         assign $uw_cinema_shot__state, 1
@@ -55,6 +57,30 @@ OK
   else_try
     assign reg0, -1
   try_end
+
+== script uw_ui_top_center
+  store_script_param :w, 1
+  store_script_param :h, 2
+  store_sub :_uw43, 1000, :w
+  store_mul :_uw44, :_uw43, 1000
+  val_div :_uw44, 2000
+  assign :_uw45, :_uw44
+  store_sub :_uw46, 730, :h
+  assign :_uw47, :_uw46
+  assign reg52, :_uw45
+  assign reg53, :_uw47
+
+== script uw_ui_text_at
+  store_script_param :x, 1
+  store_script_param :y, 2
+  create_text_overlay :_uw74, s37
+  assign :t, :_uw74
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :t, pos53
+  assign reg0, :t
 
 == script uw_flow_step
   call_script script_uw_cinema_shot__step
@@ -93,6 +119,56 @@ OK
   try_end
   try_begin
     neg|is_presentation_active prsnt_uw_hud
+    neg|is_presentation_active prsnt_uw_cinema_chapter_title
+    neg|is_presentation_active prsnt_game_credits
+    neg|is_presentation_active prsnt_game_profile_banner_selection
+    neg|is_presentation_active prsnt_game_custom_battle_designer
+    neg|is_presentation_active prsnt_game_multiplayer_admin_panel
+    neg|is_presentation_active prsnt_multiplayer_welcome_message
+    neg|is_presentation_active prsnt_multiplayer_team_select
+    neg|is_presentation_active prsnt_multiplayer_troop_select
+    neg|is_presentation_active prsnt_multiplayer_item_select
+    neg|is_presentation_active prsnt_multiplayer_message_1
+    neg|is_presentation_active prsnt_multiplayer_message_2
+    neg|is_presentation_active prsnt_multiplayer_message_3
+    neg|is_presentation_active prsnt_multiplayer_round_time_counter
+    neg|is_presentation_active prsnt_multiplayer_team_score_display
+    neg|is_presentation_active prsnt_multiplayer_flag_projection_display
+    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_bt
+    neg|is_presentation_active prsnt_multiplayer_destructible_targets_display
+    neg|is_presentation_active prsnt_multiplayer_respawn_time_counter
+    neg|is_presentation_active prsnt_multiplayer_stats_chart
+    neg|is_presentation_active prsnt_multiplayer_stats_chart_deathmatch
+    neg|is_presentation_active prsnt_multiplayer_escape_menu
+    neg|is_presentation_active prsnt_multiplayer_poll_menu
+    neg|is_presentation_active prsnt_multiplayer_show_players_list
+    neg|is_presentation_active prsnt_multiplayer_show_maps_list
+    neg|is_presentation_active prsnt_multiplayer_show_factions_list
+    neg|is_presentation_active prsnt_multiplayer_show_number_of_bots_list
+    neg|is_presentation_active prsnt_multiplayer_poll
+    neg|is_presentation_active prsnt_tutorial_show_mouse_movement
+    neg|is_presentation_active prsnt_name_kingdom
+    neg|is_presentation_active prsnt_banner_selection
+    neg|is_presentation_active prsnt_custom_banner
+    neg|is_presentation_active prsnt_banner_charge_positioning
+    neg|is_presentation_active prsnt_banner_charge_selection
+    neg|is_presentation_active prsnt_banner_background_selection
+    neg|is_presentation_active prsnt_banner_flag_type_selection
+    neg|is_presentation_active prsnt_banner_flag_map_type_selection
+    neg|is_presentation_active prsnt_color_selection
+    neg|is_presentation_active prsnt_marshall_selection
+    neg|is_presentation_active prsnt_battle
+    neg|is_presentation_active prsnt_sliders
+    neg|is_presentation_active prsnt_arena_training
+    neg|is_presentation_active prsnt_retirement
+    neg|is_presentation_active prsnt_budget_report
+    neg|is_presentation_active prsnt_game_before_quit
+    neg|is_presentation_active prsnt_multiplayer_duel_start_counter
+    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_ccoop
+    neg|is_presentation_active prsnt_multiplayer_flag_projection_display_ccoop_wave
+    neg|is_presentation_active prsnt_coop_assign_drop_to_group_member
+    neg|is_presentation_active prsnt_multiplayer_ccoop_next_wave_time_counter
+    neg|is_presentation_active prsnt_multiplayer_ccoop_victory_message
     start_presentation prsnt_uw_hud
   try_end
   try_begin
@@ -120,8 +196,8 @@ OK
 == scheduled headcount:8 Mission every 1 seconds
   kind Every { period: 1000 } phase 0 ops 22
 
-== scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 18 ops per frame itself)
-  kind Continuous phase 0 ops 4
+== scheduled (hud):0 Mission keep prsnt_uw_hud up (1 parts; it runs 12 ops per frame itself)
+  kind Continuous phase 0 ops 54
 
 == scheduled cinema:10 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 5
@@ -141,14 +217,6 @@ OK
     position_set_x pos1, 20
     position_set_y pos1, 710
     overlay_set_position $uw_hud_headcount_text, pos1
-    create_text_overlay $uw_hud_chapter_title_text, "@Chapter I - The Road to Praven"
-    overlay_set_color $uw_hud_chapter_title_text, 16777215
-    position_set_x pos1, 400
-    position_set_y pos1, 710
-    overlay_set_position $uw_hud_chapter_title_text, pos1
-    position_set_x pos1, 1500
-    position_set_y pos1, 1500
-    overlay_set_size $uw_hud_chapter_title_text, pos1
     presentation_set_duration 999999
   on_run:
     set_fixed_point_multiplier 1000
@@ -163,12 +231,30 @@ OK
     assign reg54, :_uw3
     assign reg55, :_uw4
     overlay_set_text $uw_hud_headcount_text, "@Friends: {reg54}   Foes: {reg55}"
-    assign :_uw8, 0
-    try_begin
-      eq $uw_cinema_playing, 1000
-      assign :_uw8, 1000
-    try_end
-    overlay_set_display $uw_hud_chapter_title_text, :_uw8
+
+== presentation uw_cinema_chapter_title flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_top_center, 200, 20
+    assign :_uw8, reg52
+    assign :_uw9, reg53
+    assign :x, :_uw8
+    assign :y, :_uw9
+    str_store_string s27, "@Chapter I - The Road to Praven"
+    str_store_string_reg s37, s27
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw10, reg0
+    assign :t, :_uw10
+    overlay_set_color :t, 16777215
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 1500
+    position_set_y pos54, 1500
+    overlay_set_size :t, pos54
+  on_run:
+    (none)
 
 == script_origins
-  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
+  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]

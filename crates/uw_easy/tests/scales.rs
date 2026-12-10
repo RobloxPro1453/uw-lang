@@ -13,8 +13,8 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use uw_atlas::Atlas;
-use uw_easy::ops::{Kind, Manual, Record};
-use uw_easy::typemeta::{scales_toml, types_toml, AnlamMap, AnlamOp, AnlamParam};
+use uw_easy::ops::{Kind, Manual, Record, Report};
+use uw_easy::typemeta::{load_anlam_from, scales_toml, types_toml, AnlamMap, AnlamOp, AnlamParam};
 
 #[derive(Debug, Deserialize)]
 struct ScalesFile {
@@ -343,4 +343,306 @@ fn committed_scales_and_types_regenerate_byte_identical() {
         assert_eq!(committed, fresh, "kit-meta/easy/{name} is stale; regenerate it with `uw easy`");
     }
     std::fs::remove_dir_all(&dir).expect("clean up");
+}
+
+fn temp_case(tag: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("uw-easy-{tag}-{}", std::process::id()))
+}
+
+/// The five committed conflict rows, each asserted present with its correct sides,
+/// cross-checked against the anlam source they were derived from (not just mirrored).
+#[test]
+fn committed_conflict_rows_are_the_five_tur_birim_clashes_with_correct_sides() {
+    let dir = root().join("kit-meta/easy");
+    let scales_text = std::fs::read_to_string(dir.join("scales.toml")).expect("committed scales.toml");
+    let conflict_lines: Vec<&str> = scales_text
+        .lines()
+        .filter(|line| line.starts_with("# CONFLICT ") && *line != "# CONFLICT none")
+        .collect();
+    assert_eq!(
+        conflict_lines,
+        vec![
+            "# CONFLICT store_asin param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)",
+            "# CONFLICT store_acos param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)",
+            "# CONFLICT store_atan param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)",
+            "# CONFLICT store_atan2 param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)",
+            "# CONFLICT store_atan2 param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)",
+        ],
+        "exactly the five tur/birim clashes, in file order (store_atan2 lists both of its value_fixed_point parameters)"
+    );
+    assert!(scales_text.contains("# conflicts: name_vs_anlam=0 tur_vs_birim=5"), "{scales_text}");
+    assert!(!scales_text.contains("name=milli anlam=raw"), "no cross name-vs-anlam conflict in the committed data");
+
+    // Independent source check: the anlam rows behind each conflict really say
+    // tur=fixed_point / birim=raw for `value_fixed_point`, and agree on the destination.
+    let anlam_dir = root().join("kit-meta/anlam/islemler");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&anlam_dir)
+        .expect("anlam dir")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    files.sort();
+    let mut params_by_native: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("anlam file");
+        let parsed: serde_json::Value = serde_json::from_str(&text).expect("anlam file is JSON");
+        for (native, op) in parsed.as_object().expect("anlam object") {
+            let params = op["params"].as_array().expect("anlam params").clone();
+            params_by_native.entry(native.clone()).or_insert(params);
+        }
+    }
+    let expected_clash_params: &[(&str, usize)] = &[
+        ("store_asin", 1),
+        ("store_acos", 1),
+        ("store_atan", 1),
+        ("store_atan2", 2),
+    ];
+    for (native, expected) in expected_clash_params {
+        let params = &params_by_native[*native];
+        let clashes = params
+            .iter()
+            .filter(|param| {
+                param["ad"] == "value_fixed_point" && param["tur"] == "fixed_point" && param["birim"] == "raw"
+            })
+            .count();
+        assert_eq!(clashes, *expected, "{native}: anlam tur/birim clash parameters");
+        let destination = params
+            .iter()
+            .find(|param| param["ad"] == "destination_fixed_point")
+            .unwrap_or_else(|| panic!("{native} destination_fixed_point in anlam"));
+        assert_eq!(destination["tur"], "fixed_point", "{native} destination tur");
+        assert_eq!(destination["birim"], "fixed_point", "{native} destination birim agrees, so no conflict");
+        let listed = conflict_lines.iter().filter(|line| line.contains(&format!("CONFLICT {native} "))).count();
+        assert_eq!(listed, *expected, "{native}: one conflict line per clashing parameter");
+        assert!(
+            conflict_lines
+                .iter()
+                .filter(|line| line.contains(&format!("CONFLICT {native} ")))
+                .all(|line| line.contains("param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)")),
+            "{native}: conflict sides are tur=fixed_point birim=raw(raw) -> milli"
+        );
+    }
+
+    // The tur wins in the rows too: every parameter of the four operations is milli.
+    let rows = parse_scales(&scales_text);
+    let mut milli_rows = 0usize;
+    for (native, _) in expected_clash_params {
+        let op_rows: Vec<&ScaleRow> = rows.iter().filter(|row| row.native == *native).collect();
+        assert!(!op_rows.is_empty(), "{native} has scale rows");
+        assert!(op_rows.iter().all(|row| row.scale == "milli"), "{native}: tur wins, milli rows: {op_rows:?}");
+        milli_rows += op_rows.len();
+    }
+    assert_eq!(milli_rows, 9, "asin/acos/atan: destination+value; atan2: destination+value+value");
+}
+
+/// Same fixture input -> same output bytes, however the records/manual/anlam entries are ordered.
+#[test]
+fn scales_and_types_toml_are_byte_deterministic_on_a_fixture_subset() {
+    let records = vec![
+        rec("widget_get_charge", 3, Kind::PropertyGet, &["destination_fixed_point", "value_fixed_point"], ""),
+        rec("widget_wait", 1, Kind::Method, &["duration-in-1/1000-seconds"], ""),
+        rec("widget_set_charge", 4, Kind::PropertySet, &["value_fixed_point"], ""),
+        rec("widget_is_ready", 2, Kind::Condition, &["destination"], ""),
+    ];
+    let manual = vec![Manual {
+        native: "frobnicate_thing".into(),
+        code: 5,
+        kind: Kind::Function,
+        note: String::new(),
+        doc: "(frobnicate_thing,<thing_id>),".into(),
+        line: None,
+    }];
+    let anlam_entries: &[(&str, Vec<AnlamParam>)] = &[
+        (
+            "widget_get_charge",
+            vec![
+                aparam("destination_fixed_point", "fixed_point", "fixed_point", true),
+                aparam("value_fixed_point", "fixed_point", "raw", false),
+            ],
+        ),
+        ("widget_set_charge", vec![aparam("value_fixed_point", "number", "raw", false)]),
+    ];
+    let anlam = anlam_of(anlam_entries);
+
+    let scales_first = scales_toml(&records, &manual, &anlam);
+    let types_first = types_toml(&records, &manual, &anlam);
+    assert_eq!(scales_toml(&records, &manual, &anlam).as_bytes(), scales_first.as_bytes(), "scales regenerate byte-identically");
+    assert_eq!(types_toml(&records, &manual, &anlam).as_bytes(), types_first.as_bytes(), "types regenerate byte-identically");
+
+    // Input order must not matter: rows are sorted by operation code, then native name.
+    let mut reversed_records = records.clone();
+    reversed_records.reverse();
+    let mut reversed_manual = manual.clone();
+    reversed_manual.reverse();
+    let mut reversed_entries: Vec<(&str, Vec<AnlamParam>)> = anlam_entries.to_vec();
+    reversed_entries.reverse();
+    let reversed_anlam = anlam_of(&reversed_entries);
+    assert_eq!(
+        scales_toml(&reversed_records, &reversed_manual, &reversed_anlam).as_bytes(),
+        scales_first.as_bytes(),
+        "scales bytes are independent of input order"
+    );
+    assert_eq!(
+        types_toml(&reversed_records, &reversed_manual, &reversed_anlam).as_bytes(),
+        types_first.as_bytes(),
+        "types bytes are independent of input order"
+    );
+    // The fixture really exercises both conflict kinds and every output file shape.
+    assert!(scales_first.contains("# CONFLICT widget_get_charge param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)"));
+    assert!(scales_first.contains("# CONFLICT widget_set_charge param=value_fixed_point name=milli anlam=raw -> raw (anlam wins)"));
+    assert!(types_first.contains("native = \"widget_is_ready\""));
+    assert!(types_first.contains("result = \"bool\""));
+}
+
+const DET_FIXTURE: &str = r#"{
+ "schema": 1,
+ "kit_hash": "fixture",
+ "ops": [
+  {"name": "agent_get_position", "code": 1, "line": 770, "signature": "(agent_get_position,<position_no>,<agent_id>),", "lhs": true, "can_fail": false, "global_lhs": false},
+  {"name": "store_sqrt", "code": 2140, "line": 1190, "signature": "(store_sqrt,<destination_fixed_point>,<value_fixed_point>),", "lhs": true, "can_fail": false, "global_lhs": false},
+  {"name": "key_is_down", "code": 3, "line": 70, "signature": "(key_is_down, <key_id>),", "lhs": false, "can_fail": true, "global_lhs": false},
+  {"name": "frobnicate_thing", "code": 14, "line": 999, "signature": "does something the rules do not know", "lhs": false, "can_fail": false, "global_lhs": false}
+ ],
+ "hooks": [],
+ "ranges": [],
+ "tables": {}
+}"#;
+
+/// The whole `Report::write` path (ops.json, manual.toml, scales.toml, types.toml) is
+/// byte-deterministic for the same fixture atlas, written to two different temp folders.
+#[test]
+fn report_write_is_byte_deterministic_on_a_fixture_atlas() {
+    let atlas = Atlas::from_str(DET_FIXTURE).expect("fixture atlas");
+    let first = Report::generate(&atlas);
+    let second = Report::generate(&atlas);
+    assert_eq!(first, second, "Report::generate is deterministic for the same atlas");
+
+    let dir_a = temp_case("det43-a");
+    let dir_b = temp_case("det43-b");
+    for dir in [&dir_a, &dir_b] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    first.write(&dir_a).expect("write to A");
+    second.write(&dir_b).expect("write to B");
+    for name in ["ops.json", "manual.toml", "scales.toml", "types.toml"] {
+        let bytes_a = std::fs::read(dir_a.join(name)).unwrap_or_else(|_| panic!("{name} in A"));
+        let bytes_b = std::fs::read(dir_b.join(name)).unwrap_or_else(|_| panic!("{name} in B"));
+        assert_eq!(bytes_a, bytes_b, "{name} bytes differ between two writes of the same atlas");
+    }
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
+}
+
+/// A malformed anlam row (or file) must fail the generation loudly: the current silent
+/// skip drops the whole file and quietly falls back to the repository anlam data
+/// (or to no anlam at all), producing wrong scales/types with no error.
+#[test]
+fn malformed_anlam_fails_loudly_instead_of_silently_falling_back() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "missing-ad",
+            r#"{"widget_get_charge": {"params": [
+             {"ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": true},
+             {"tur": "number", "birim": "raw", "yazilir": false}
+            ]}}"#,
+        ),
+        (
+            "yazilir-not-bool",
+            r#"{"widget_get_charge": {"params": [
+             {"ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": "yes"}
+            ]}}"#,
+        ),
+        ("truncated", r#"{"widget_get_charge": {"params": [{"ad": "#),
+        ("top-level-array", "[]"),
+    ];
+    for (tag, bad_json) in cases {
+        let base = temp_case(&format!("bad43-{tag}"));
+        let _ = std::fs::remove_dir_all(&base);
+        let out = base.join("out");
+        // Candidate for out dir: <out>/../anlam/islemler.
+        let anlam_dir = base.join("anlam/islemler");
+        std::fs::create_dir_all(&anlam_dir).expect("anlam temp dir");
+        std::fs::write(anlam_dir.join("bad.json"), bad_json).expect("malformed anlam file");
+
+        let err = Report::default()
+            .write(&out)
+            .expect_err(&format!("{tag}: malformed anlam must fail loudly, but Report::write succeeded (silent skip)"));
+        assert!(err.to_string().contains("bad.json"), "{tag}: error names the malformed file: {err}");
+        assert!(!out.join("scales.toml").exists(), "{tag}: no scales.toml is written from malformed anlam");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+/// A malformed hand-written `manual.toml` must fail loudly and must not be overwritten:
+/// silently discarding it erases the hand-filled names on the next write.
+#[test]
+fn malformed_manual_toml_fails_loudly_and_is_not_overwritten() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "native-not-a-string",
+            "[[op]]\neasy = \"thing.frobnicate\"\nnative = 5\nkind = \"function\"\ncode = 14\ndoc = \"x\"\n",
+        ),
+        ("missing-native", "[[op]]\neasy = \"thing.frobnicate\"\n"),
+        ("syntax-broken", "[[op]\neasy = \"thing.frobnicate\"\n"),
+    ];
+    for (tag, bad_toml) in cases {
+        let out = temp_case(&format!("badmanual43-{tag}"));
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::create_dir_all(&out).expect("temp dir");
+        let manual_path = out.join("manual.toml");
+        std::fs::write(&manual_path, bad_toml).expect("malformed manual.toml");
+
+        let err = Report::default()
+            .write(&out)
+            .expect_err(&format!("{tag}: malformed manual.toml must fail loudly, but Report::write succeeded (silent skip)"));
+        assert!(err.to_string().contains("manual.toml"), "{tag}: error names manual.toml: {err}");
+        assert_eq!(
+            std::fs::read_to_string(&manual_path).expect("manual.toml still there"),
+            *bad_toml,
+            "{tag}: the malformed manual.toml is not overwritten"
+        );
+        let _ = std::fs::remove_dir_all(&out);
+    }
+}
+
+/// `load_anlam_from` on a fixture folder: same files -> same map (first entry per
+/// operation wins, files in name order), and one malformed file fails the whole load
+/// with the file named instead of dropping just that file's rows.
+#[test]
+fn load_anlam_from_is_deterministic_and_loud_on_malformed_files() {
+    let dir = temp_case("load43");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("fixture anlam dir");
+    std::fs::write(
+        dir.join("a.json"),
+        r#"{"widget_get_charge": {"params": [{"ad": "destination_fixed_point", "tur": "fixed_point", "birim": "fixed_point", "yazilir": true}]},
+            "widget_wait": {"params": [{"ad": "duration", "tur": "number", "birim": "ms", "yazilir": false}]}}"#,
+    )
+    .expect("a.json");
+    std::fs::write(
+        dir.join("b.json"),
+        r#"{"widget_get_charge": {"params": [{"ad": "other", "tur": "number", "birim": "raw", "yazilir": false}]},
+            "widget_is_ready": {"params": []}}"#,
+    )
+    .expect("b.json");
+    std::fs::write(dir.join("notes.txt"), "not json, not an anlam file").expect("notes.txt");
+
+    let first = load_anlam_from(&dir).expect("fixture anlam loads");
+    let second = load_anlam_from(&dir).expect("fixture anlam loads again");
+    assert_eq!(first, second, "same folder -> same map");
+    assert_eq!(first.len(), 3);
+    // a.json sorts before b.json, so its widget_get_charge entry wins.
+    assert_eq!(first["widget_get_charge"].params.len(), 1);
+    assert_eq!(first["widget_get_charge"].params[0].ad, "destination_fixed_point");
+
+    std::fs::write(dir.join("b.json"), r#"{"widget_is_ready": {"params": [{"tur": "bool"}]}}"#)
+        .expect("malformed b.json");
+    let err = load_anlam_from(&dir).expect_err("one malformed row (missing ad) fails the whole load");
+    assert!(err.to_string().contains("b.json"), "error names the malformed file: {err}");
+
+    let missing = load_anlam_from(&dir.join("does-not-exist"));
+    assert!(missing.is_err(), "a missing anlam folder is an error for the direct loader, not an empty map");
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

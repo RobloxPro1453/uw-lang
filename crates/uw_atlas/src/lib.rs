@@ -173,19 +173,40 @@ impl Atlas {
             op_index.entry(op.name.clone()).or_insert(pos);
         }
         let mut id_index = HashMap::new();
+        // A plain `id` can be carried by several entries (dialogs: the kit reuses one
+        // `dlga_<in>:<out>` auto-id for every entry with the same text, e.g.
+        // `dlga_start:bandit_introduce` five times in `module_dialogs.py`). The plain key
+        // keeps the last occurrence (insert just overwrites, as before), but every occurrence
+        // also answers to `id#n` (1-based, in encounter order) so none is unreachable.
+        let mut id_totals: HashMap<&str, usize> = HashMap::new();
+        for table in self.tables.values() {
+            for entry in &table.entries {
+                if let Some(id) = &entry.id {
+                    *id_totals.entry(id.as_str()).or_insert(0) += 1;
+                }
+            }
+        }
+        let mut id_seen: HashMap<&str, usize> = HashMap::new();
         for (table_name, table) in &self.tables {
             for (pos, entry) in table.entries.iter().enumerate() {
                 if let Some(id) = &entry.id {
+                    if id_totals.get(id.as_str()).copied().unwrap_or(0) > 1 {
+                        let occurrence = id_seen.entry(id.as_str()).or_insert(0);
+                        *occurrence += 1;
+                        id_index.insert(format!("{id}#{occurrence}"), (table_name.clone(), pos));
+                    }
                     id_index.insert(id.clone(), (table_name.clone(), pos));
                 }
             }
             // A repeated name loses its `id` on the shadowed (earlier) occurrences, so the
             // `id#dup` keys are recovered per name group: one member carries the identifier,
-            // every member answers to `<that id>#<its dup>`.
-            let mut groups: HashMap<&str, Vec<usize>> = HashMap::new();
+            // every member answers to `<that id>#<its dup>`. Groups are keyed by the
+            // lowercased name, matching the dump (`convert_to_identifier(name).lower()`):
+            // `Camp` and `camp` are one duplicate group there, and key printers lowercase too.
+            let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
             for (pos, entry) in table.entries.iter().enumerate() {
                 if let (Some(name), Some(_)) = (&entry.name, entry.dup) {
-                    groups.entry(name.as_str()).or_default().push(pos);
+                    groups.entry(name.to_lowercase()).or_default().push(pos);
                 }
             }
             for (name, positions) in groups {
@@ -277,7 +298,9 @@ impl Atlas {
     }
 
     /// Looks up a table entry by identifier. Accepts a plain `id` (the entry whose `id` field
-    /// matches) and `id#n`, where `n` is the 1-based duplicate occurrence.
+    /// matches; when several entries carry the same plain `id`, as dialogs do, the last one)
+    /// and `id#n`, where `n` is the 1-based duplicate occurrence -- of the name for named
+    /// tables (their shadowed entries carry no `id`), of the plain `id` itself elsewhere.
     pub fn entry_by_id(&self, id: &str) -> Option<(&str, &Entry)> {
         let (table, pos) = self.id_index.get(id)?;
         let entry = self.tables.get(table)?.entries.get(*pos)?;

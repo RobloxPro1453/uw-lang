@@ -84,6 +84,110 @@ impl Ctx<'_> {
         Ok(())
     }
 
+    /// `let l: list[8] of number` (DIL_V1 §22 B1, ROADMAP B2.4k): a function-local list. It lives in static
+    /// per-function storage — a block of the hidden store troop's slots, allocated like a feature list's
+    /// (`list_block` on `trp_uwstore`) — so its elements start at 0 and keep their values between calls,
+    /// unlike a `let` copy. The name is bound as a list descriptor (holder/base/len locals, the shape a list
+    /// parameter arrives in), so indexing, `.length`, `for` and passing it on read it through the same paths
+    /// a parameter list does. Its lock name is keyed by feature, name and the declaration's line: there is
+    /// no current-function name in the lowering context to key it by (k-item: a `cur_fn` field in `mod.rs`
+    /// would keep the block's place when lines above the declaration move).
+    pub(super) fn declare_fn_list(
+        &mut self,
+        name: &Ident,
+        ty: &crate::ast::TypeExpr,
+        init: Option<&Expr>,
+        span: Span,
+    ) -> Result<(), Error> {
+        if ty.max.is_some() {
+            return Err(self.error(
+                ty.span,
+                "`max` here is for a text on every object (`var party.nick: text max 256`), not for a list",
+            ));
+        }
+        let Some(size) = &ty.size else {
+            return Err(self.error(ty.span, "a list needs its number of elements: `list[10]`"));
+        };
+        let milli = self.const_value(size)?;
+        if milli % 1000 != 0 || !(1_000..=4_096_000).contains(&milli) {
+            return Err(self.error(ty.span, "a list has a whole number of elements, 1 to 4096"));
+        }
+        let len = milli / 1000;
+        let kind = match &ty.of {
+            None => "list".to_owned(),
+            Some(of) if of.text == "text" => {
+                return Err(self.error(
+                    of.span,
+                    &format!(
+                        "a function-local list of texts is not there yet: keep them in a feature list \
+                         (`var log: list[{len}] of text`) and work with their elements here"
+                    ),
+                ));
+            }
+            Some(of) if of.text == "pos" => {
+                return Err(self.error(
+                    of.span,
+                    "a function-local list of positions is not there yet: keep one position in a local \
+                     (`let p = a.position`) and the numbers in a `list[N] of number`",
+                ));
+            }
+            Some(of) => {
+                if !self.is_kind(&of.text) {
+                    return Err(self.error(of.span, &format!("'{}' is not a kind of object", of.text)));
+                }
+                format!("list:{}", of.text)
+            }
+        };
+        let holder = self.list_holder(span)?;
+        self.lock_appended("troops", LIST_STORE);
+        let lock_name = format!("uwfn_{}_{}_{}", self.here(), name.text, span.line);
+        let base = self.list_block("troop", &lock_name, len, span, false)?;
+        // declared like a feature list's block, so the store troop and the block are kept without warnings
+        self.class_columns.insert(lock_name);
+        // the descriptor a list parameter arrives in (holder, first slot, size), filled with this list's own
+        let native = self.list_local();
+        for (part, value) in [
+            ("holder", holder.clone()),
+            ("base", Arg::Int(base)),
+            ("len", Arg::Int(len)),
+        ] {
+            self.emit("assign", vec![Arg::Local(format!("{native}_{part}")), value], span)?;
+        }
+        self.declare_local(&name.text, &native, Some(kind));
+        // static storage is shared by every call: a function that can call itself again would find the inner
+        // call's elements where its own were (the text/pos rule of `declare_local`, through `check_recursion`)
+        if self.cur_fn_reg.is_none() {
+            self.cur_fn_reg = Some((
+                format!("the list '{}' in storage every call shares", name.text),
+                span.line,
+            ));
+        }
+        if let Some(init) = init {
+            let Expr::Tuple { items, span: init_span } = init else {
+                return Err(self.error(
+                    init.span(),
+                    &format!(
+                        "'{0}' starts with every element 0: give starting elements as `= [1, 2]` or write them \
+                         with `{0}[i] = v`",
+                        name.text
+                    ),
+                ));
+            };
+            if items.len() as i64 > len {
+                return Err(self.error(
+                    *init_span,
+                    &format!("this gives {} starting elements, but the list holds {len}", items.len()),
+                ));
+            }
+            let list = Path { parts: vec![Ident { text: name.text.clone(), span }], span };
+            for (at, item) in items.iter().enumerate() {
+                let index = Expr::Number { milli: at as i64 * 1000, span };
+                self.index_set(&list, &index, AssignOp::Set, item, span)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The object that holds feature lists: a hidden troop of the mod's own (`trp_uwstore`, appended like a text
     /// variable's troop), so no list ever writes into a slot the kit uses on its own troops (A0.3; the kit's first
     /// troop is the player, whose slots hold Native data). The modder never sees it.

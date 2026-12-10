@@ -22,15 +22,19 @@ fn shot() { let p = player.agent.position
     pos.move_y(p, -800) pos.move_z(p, 400)                    // 8 m behind, 4 m up (the kit counts centimetres)
     mission.cam_set_mode(1, 0, 0) mission.cam_set_position(p) // camera mode 1: the script moves the camera
     pos.move_y(p, 1600) mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
-    player.agent.no_dynamics = 1 playing = 1                  // freeze the player during the shot (Native's wedding scene)
+    player.agent.no_dynamics = 1 playing = 1 chapter_title.start()   // freeze the player; the title screen comes up with the shot
     wait 6 seconds
-    mission.cam_set_mode(0, 500, 0) player.agent.no_dynamics = 0 playing = 0   // back to the normal camera
+    mission.cam_set_mode(0, 500, 0) player.agent.no_dynamics = 0 playing = 0 presentation.duration = 0   // back to the normal camera, title away
 }
 on key.pressed(numpad_3) when playing == 0 { start shot() }
-ui.text chapter_title {
-    label     = "Chapter I - The Road to Praven"
-    position  = top_center
-    color     = #FFFFFF
-    font_size = 150%
-    visible   = playing == 1
+// The chapter title is a one-shot screen, not an always-on HUD line: `shot()` starts it and
+// closes it when the camera hands back, so the std text helper at the HUD's old top-center
+// anchor is the whole of it (the `ui.text` item's position, colour and 150% size).
+screen chapter_title {
+    on load {
+        let (x, y) = ui.top_center(0.2, 0.02)
+        let t = ui.text_at("Chapter I - The Road to Praven", x, y)
+        t.color = #FFFFFF
+        t.size = (1.5, 1.5)
+    }
 }

@@ -12,6 +12,16 @@
 //!
 //! Every case is also lowered twice: the two dumps must be byte-identical (U14 determinism).
 //!
+//! The parsed files are also run through the checker (`check_file_with` over the embedded kit
+//! data, B1.2) and their findings join the dump (W6-9): a `== diagnostics` section appears only
+//! when a case has a diagnostic other than the provisional assumed-number note (`W3`, U15 —
+//! hundreds of those sit in ordinary cases, so dumping them would bury the real findings; a
+//! census over the existing cases found zero others, which keeps their text byte-identical),
+//! rendered in the `uw_diag` frame. A case with a `scale_dump` marker file additionally gets a
+//! `== scales` section: every expression the checker walks, in written order, with the scale
+//! `type_of_with` infers for it (the inference behind the checker's `Types` side table, which
+//! stores no spans, so the harness pairs snippet and scale by walking the tree itself).
+//!
 //! After a deliberate change to the lowering, `UW_BLESS=1 cargo test -p uw_core --test golden`
 //! rewrites the expected files from the current output. Blessing is not a way to make a test pass:
 //! always read the diff it wrote (`git diff crates/uw_core/tests/golden`).
@@ -24,8 +34,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use uw_atlas::Atlas;
+use uw_core::ast::{Block, Expr, File, Item, Span, Stmt, TextPart, Wait};
+use uw_core::check::{DiagKind, check_file_with};
 use uw_core::lower::{CoreData, lower_locked};
 use uw_core::slots::SlotLock;
+use uw_core::ty::{KitData, type_of_with};
 use uw_core::{Arg, Lowered, MissionTarget, Op, TriggerWhen};
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
@@ -162,8 +175,9 @@ fn section(out: &mut String, title: &str) {
     let _ = writeln!(out, "\n== {title}");
 }
 
-/// The text dump of a lowering: stable, one operation per line.
-fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
+/// The text dump of a lowering: stable, one operation per line. `check_text` is the checker's
+/// `== diagnostics` / `== scales` sections (see [`check_sections`]); empty for most cases.
+fn dump(result: &Result<Lowered, Vec<String>>, check_text: &str) -> (String, String) {
     let lowered = match result {
         Ok(lowered) => lowered,
         Err(errors) => {
@@ -171,6 +185,7 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
             for e in errors {
                 let _ = writeln!(out, "{e}");
             }
+            out.push_str(check_text);
             return (out, String::new());
         }
     };
@@ -322,7 +337,312 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
             let _ = writeln!(out, "  {w}");
         }
     }
+    out.push_str(check_text);
     (out, lowered.slot_lock.to_text())
+}
+
+/// The checker's sections of the dump (W6-9, B1.2): the parsed files are checked with
+/// [`check_file_with`] over the embedded kit data, after (and independently of) the lowering.
+/// A file that does not parse contributes nothing — its parse errors are already the dump's
+/// `ERRORS` lines. The `== diagnostics` section (rendered `uw_diag` frames) appears only when
+/// a diagnostic other than the provisional assumed-number note (`W3`, U15) exists: a census of
+/// the cases that predate this section found zero such diagnostics but hundreds of `W3`s, so
+/// the older goldens stay byte-identical while a real finding (a W2 truncation, an E3 type
+/// word, a type mismatch) still lands in the dump. The `== scales` section appears only for
+/// cases carrying a `scale_dump` marker file and lists, in written order, the scale
+/// [`type_of_with`] infers for every expression the checker walks — the same inference that
+/// fills the checker's `Types` side table, which stores no spans, hence this walk pairing
+/// each snippet with its scale. It mirrors the expression positions `check` visits.
+fn check_sections(case: &Path, sources: &[(String, String)]) -> String {
+    let kit = KitData::embedded();
+    let want_scales = case.join("scale_dump").is_file();
+    let mut frames: Vec<String> = Vec::new();
+    let mut scales = String::new();
+    for (feature, text) in sources {
+        let Ok(file) = uw_core::parse(feature, &format!("features/{feature}.uw"), text) else {
+            continue;
+        };
+        let report = check_file_with(&file, kit);
+        for d in &report.diagnostics {
+            if d.kind != DiagKind::AssumedNumber {
+                frames.push(d.render_in(&file).trim_end().to_owned());
+            }
+        }
+        if want_scales {
+            for item in &file.items {
+                walk_item(item, &file, kit, &mut scales);
+            }
+        }
+    }
+    let mut out = String::new();
+    if !frames.is_empty() {
+        section(&mut out, "diagnostics");
+        out.push_str(&frames.join("\n\n"));
+        out.push('\n');
+    }
+    if want_scales && !scales.is_empty() {
+        section(&mut out, "scales");
+        out.push_str(&scales);
+    }
+    out
+}
+
+/// One expression's source words with whitespace folded, for a `== scales` line.
+fn snippet(file: &File, span: Span) -> String {
+    let raw = file.source.get(span.start..span.end).unwrap_or("");
+    raw.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn walk_call(call: &uw_core::ast::Call, file: &File, kit: &KitData, out: &mut String) {
+    for arg in &call.args {
+        walk_expr(arg, file, kit, out);
+    }
+}
+
+fn walk_expr(expr: &Expr, file: &File, kit: &KitData, out: &mut String) {
+    let scale = type_of_with(expr, kit)
+        .scale()
+        .map(|s| s.word().to_owned())
+        .unwrap_or_else(|| "-".to_owned());
+    let span = expr.span();
+    let _ = writeln!(out, "  {}:{} {:?} {scale}", file.path, span.line, snippet(file, span));
+    match expr {
+        Expr::Text { parts, .. } => {
+            for part in parts {
+                if let TextPart::Expr(inner) = part {
+                    walk_expr(inner, file, kit, out);
+                }
+            }
+        }
+        Expr::Tuple { items, .. } => {
+            for item in items {
+                walk_expr(item, file, kit, out);
+            }
+        }
+        Expr::Call(call) => walk_call(call, file, kit, out),
+        Expr::Index { index, .. } => walk_expr(index, file, kit, out),
+        Expr::Unary { expr: inner, .. } => walk_expr(inner, file, kit, out),
+        Expr::Binary { left, right, .. } => {
+            walk_expr(left, file, kit, out);
+            walk_expr(right, file, kit, out);
+        }
+        Expr::Aggregate { value, iter, filter, .. } => {
+            if let Some(value) = value {
+                walk_expr(value, file, kit, out);
+            }
+            walk_expr(iter, file, kit, out);
+            if let Some(filter) = filter {
+                walk_expr(filter, file, kit, out);
+            }
+        }
+        Expr::Record { fields, .. } => {
+            for (_, value) in fields {
+                walk_expr(value, file, kit, out);
+            }
+        }
+        Expr::Start { call, .. } | Expr::Wait { call, .. } => walk_call(call, file, kit, out),
+        Expr::Number { .. }
+        | Expr::Percent { .. }
+        | Expr::Rate { .. }
+        | Expr::Duration { .. }
+        | Expr::Color { .. }
+        | Expr::Bool { .. }
+        | Expr::Path(_) => {}
+    }
+}
+
+fn walk_block(block: &Block, file: &File, kit: &KitData, out: &mut String) {
+    for stmt in block {
+        walk_stmt(stmt, file, kit, out);
+    }
+}
+
+fn walk_stmt(stmt: &Stmt, file: &File, kit: &KitData, out: &mut String) {
+    match stmt {
+        Stmt::Let { value, .. } | Stmt::LetTuple { value, .. } => {
+            walk_expr(value, file, kit, out)
+        }
+        Stmt::LetList { ty, init, .. } => {
+            if let Some(size) = &ty.size {
+                walk_expr(size, file, kit, out);
+            }
+            if let Some(max) = &ty.max {
+                walk_expr(max, file, kit, out);
+            }
+            if let Some(init) = init {
+                walk_expr(init, file, kit, out);
+            }
+        }
+        Stmt::Assign { value, .. } => walk_expr(value, file, kit, out),
+        Stmt::SetIndex { index, value, .. } => {
+            walk_expr(index, file, kit, out);
+            walk_expr(value, file, kit, out);
+        }
+        Stmt::Call(call) => walk_call(call, file, kit, out),
+        Stmt::If { cond, then, otherwise, .. } => {
+            walk_expr(cond, file, kit, out);
+            walk_block(then, file, kit, out);
+            if let Some(otherwise) = otherwise {
+                walk_block(otherwise, file, kit, out);
+            }
+        }
+        Stmt::For { iter, filter, body, .. } => {
+            walk_expr(iter, file, kit, out);
+            if let Some(filter) = filter {
+                walk_expr(filter, file, kit, out);
+            }
+            walk_block(body, file, kit, out);
+        }
+        Stmt::While { cond, max, body, .. } => {
+            walk_expr(cond, file, kit, out);
+            if let Some(max) = max {
+                walk_expr(max, file, kit, out);
+            }
+            walk_block(body, file, kit, out);
+        }
+        Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+        Stmt::Return { value, .. } => {
+            if let Some(value) = value {
+                walk_expr(value, file, kit, out);
+            }
+        }
+        Stmt::After { delay, body, .. } => {
+            walk_expr(delay, file, kit, out);
+            walk_block(body, file, kit, out);
+        }
+        Stmt::Wait { what, .. } => match what {
+            Wait::Time(expr) | Wait::Until(expr) => walk_expr(expr, file, kit, out),
+            Wait::On { call, when } => {
+                walk_call(call, file, kit, out);
+                if let Some(when) = when {
+                    walk_expr(when, file, kit, out);
+                }
+            }
+        },
+        Stmt::Start { call, .. } | Stmt::Emit { call, .. } => walk_call(call, file, kit, out),
+        Stmt::Ms { ops, .. } => {
+            for op in ops {
+                for arg in &op.args {
+                    if let uw_core::ast::MsArg::Expr(e) = arg {
+                        walk_expr(e, file, kit, out);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn walk_item(item: &Item, file: &File, kit: &KitData, out: &mut String) {
+    match item {
+        Item::Const { value, .. } => walk_expr(value, file, kit, out),
+        Item::Var(decl) => {
+            if let Some(init) = &decl.init {
+                walk_expr(init, file, kit, out);
+            }
+            if let Some((lo, hi)) = &decl.range {
+                walk_expr(lo, file, kit, out);
+                walk_expr(hi, file, kit, out);
+            }
+            if let Some(ty) = &decl.ty {
+                if let Some(size) = &ty.size {
+                    walk_expr(size, file, kit, out);
+                }
+                if let Some(max) = &ty.max {
+                    walk_expr(max, file, kit, out);
+                }
+            }
+        }
+        Item::Fn { param_defaults, max, body, .. } => {
+            for default in param_defaults.iter().flatten() {
+                walk_expr(default, file, kit, out);
+            }
+            if let Some(max) = max {
+                walk_expr(max, file, kit, out);
+            }
+            walk_block(body, file, kit, out);
+        }
+        Item::Event { .. } => {}
+        Item::On { when, body, .. } => {
+            if let Some(when) = when {
+                walk_expr(when, file, kit, out);
+            }
+            walk_block(body, file, kit, out);
+        }
+        Item::Ui { props, .. } => {
+            for (_, value) in props {
+                walk_expr(value, file, kit, out);
+            }
+        }
+        Item::Every { period, when, body, .. } => {
+            walk_expr(period, file, kit, out);
+            if let Some(when) = when {
+                walk_expr(when, file, kit, out);
+            }
+            walk_block(body, file, kit, out);
+        }
+        Item::Screen { fields, handlers, .. } => {
+            for (_, value) in fields {
+                walk_expr(value, file, kit, out);
+            }
+            for handler in handlers {
+                walk_block(&handler.body, file, kit, out);
+            }
+        }
+        Item::Menu { fields, handlers, options, .. } => {
+            for (_, value) in fields {
+                walk_expr(value, file, kit, out);
+            }
+            for handler in handlers {
+                walk_block(&handler.body, file, kit, out);
+            }
+            for option in options {
+                walk_expr(&option.text, file, kit, out);
+                if let Some(when) = &option.when {
+                    walk_expr(when, file, kit, out);
+                }
+                walk_block(&option.body, file, kit, out);
+            }
+        }
+        Item::Extend { options, .. } => {
+            for option in options {
+                walk_expr(&option.text, file, kit, out);
+                if let Some(when) = &option.when {
+                    walk_expr(when, file, kit, out);
+                }
+                walk_block(&option.body, file, kit, out);
+            }
+        }
+        Item::Talk { text, when, body, .. } => {
+            walk_expr(text, file, kit, out);
+            if let Some(when) = when {
+                walk_expr(when, file, kit, out);
+            }
+            walk_block(body, file, kit, out);
+        }
+        Item::NewRecord { .. } => {}
+        Item::Class { max, fields, .. } => {
+            walk_expr(max, file, kit, out);
+            for field in fields {
+                if let Some(size) = &field.size {
+                    walk_expr(size, file, kit, out);
+                }
+                if let Some(default) = &field.default {
+                    walk_expr(default, file, kit, out);
+                }
+            }
+        }
+        Item::Override { text, when, body, .. } => {
+            if let Some(text) = text {
+                walk_expr(text, file, kit, out);
+            }
+            if let Some(when) = when {
+                walk_expr(when, file, kit, out);
+            }
+            if let Some(body) = body {
+                walk_block(body, file, kit, out);
+            }
+        }
+    }
 }
 
 fn menu_option(out: &mut String, o: &uw_core::MenuOpt) {
@@ -387,8 +707,9 @@ fn run_case(case: &Path) -> Vec<String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => SlotLock::new(),
         Err(e) => panic!("{}/input.lock: {e}", case.display()),
     };
-    let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock));
-    let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock));
+    let check_text = check_sections(case, &sources);
+    let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock), &check_text);
+    let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock), &check_text);
     if ops_text != again_ops || lock_text != again_lock {
         failures.push(format!(
             "{name}: lowering twice gives different output\n{}",

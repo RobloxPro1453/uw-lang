@@ -27,9 +27,13 @@
 //! forwarding block in the hook script (`Ctx::game_wait_forward` in `items.rs`) reads the hook's first
 //! script parameter and calls that event's dispatch. A `scene_prop.<prop>.<trigger>` wait likewise,
 //! through a synthetic event keyed `<prop>_<trigger>` and a forwarding block in that prop's trigger
-//! list (`Ctx::scene_prop_wait_forward`). A `key.*` wait is not built: a key edge has no event or hook
-//! script to forward from -- `on key.*` is a block in the mission dispatcher that polls the key every
-//! frame (`Ctx::key_item`), so hearing it inside a flow needs dispatcher edge state, not a forward.
+//! list (`Ctx::scene_prop_wait_forward`). A `key.*` wait is likewise a synthetic event per edge
+//! (`key.pressed`/`key.released`, `Ctx::declare_key_wait_event` in `events.rs`), but a key edge has
+//! no trigger or hook script to forward from: `on key.*` is a block in the mission dispatcher that
+//! polls the key every frame (`Ctx::key_item`), so hearing it inside a flow needs dispatcher edge
+//! state, not a forward -- one polling block per waited key (`Ctx::key_wait_forward` in `items.rs`)
+//! keeps the key's previous-frame state in one global, updates it every frame, and on the rising
+//! (pressed) or falling (released) edge calls that edge's dispatch with the key constant's number.
 
 use super::events::is_engine_event;
 use super::flow::{block_waits, waited_value, FlowDef, FlowStructure};
@@ -73,6 +77,9 @@ enum EngineWait {
     Mission(String),
     Game(String),
     SceneProp(String, String),
+    /// `key.pressed` (`true`) or `key.released` (`false`): the key itself is the wait's first
+    /// written argument (a selector, as in `on key.*`), not the enum's business.
+    Key(bool),
 }
 
 impl Plan {
@@ -575,11 +582,11 @@ impl<'c, 'a> Planner<'c, 'a> {
         self.ctx.event_key(&parts)
     }
 
-    /// The engine family a flow can wait for (D5k-a): `mission.<trigger>`, `game.<hook>` and
-    /// `scene_prop.<prop>.<trigger>`, each heard through a synthetic event and a forwarding block (see
-    /// the module doc). The other engine events (`key.*`, `menu.*`) still get the planner's
-    /// "not built" error: `key.*` needs dispatcher edge state to hear inside a flow, and `menu.*`
-    /// has no forwarding block of its own yet.
+    /// The engine family a flow can wait for (D5k-a): `mission.<trigger>`, `game.<hook>`,
+    /// `scene_prop.<prop>.<trigger>` and `key.<edge>`, each heard through a synthetic event (see the
+    /// module doc; the key family's forward is a dispatcher polling block, the others forward from a
+    /// trigger or hook script). The remaining engine event (`menu.*`) still gets the planner's
+    /// "not built" error: it has no forwarding block of its own yet.
     fn engine_wait_target(&self, call: &Call) -> Option<EngineWait> {
         let parts: Vec<&str> = call.callee.parts.iter().map(|p| p.text.as_str()).collect();
         match parts.as_slice() {
@@ -588,6 +595,7 @@ impl<'c, 'a> Planner<'c, 'a> {
             ["scene_prop", prop, trigger] => {
                 Some(EngineWait::SceneProp((*prop).to_owned(), (*trigger).to_owned()))
             }
+            ["key", edge @ ("pressed" | "released")] => Some(EngineWait::Key(*edge == "pressed")),
             _ => None,
         }
     }
@@ -610,7 +618,16 @@ impl<'c, 'a> Planner<'c, 'a> {
     /// `game.start` takes no bound name, as `on game.start` takes none. A
     /// `scene_prop.<prop>.<trigger>` wait is checked as in `on scene_prop.…` (`scene_prop_wait_parts`)
     /// and forwarded from that prop's trigger list (`scene_prop_wait_forward`, the trigger's first
-    /// parameter) into the synthetic event `declare_scene_prop_wait_event` declares. The engine case
+    /// parameter) into the synthetic event `declare_scene_prop_wait_event` declares. A
+    /// `key.<edge>` wait is written differently, and is rewritten below before the shared checks: as
+    /// in `on key.pressed(q)` (DIL_V1 §10) its first name is the key selector, resolved like
+    /// `on key.*` (`resolve_key`, aliases and `gk_*` controls included), and an optional second name
+    /// is the bound name, which gets the key constant's number -- the one value the synthetic event
+    /// `declare_key_wait_event` declares carries, dispatched by the polling block
+    /// `key_wait_forward` makes. DIL_V1 §11's `wait <event>(<names>) when …` gives no key-specific
+    /// binding, so the two-name reading is the disambiguation: one name selects the key (and binds
+    /// nothing), two names select and bind -- never one name doing both. The stored wait's call
+    /// therefore drops the selector, and from there it is an ordinary event wait. The engine case
     /// is taken before the mod's own events, so a wait written after another wait declared the
     /// synthetic event still makes (once) its forwarding block.
     fn event_wait(
@@ -624,6 +641,10 @@ impl<'c, 'a> Planner<'c, 'a> {
         scopes: Scopes,
     ) -> Result<Term, Error> {
         let mut when = when.clone();
+        // A key wait's written call carries the key selector first (see the doc above): the arm
+        // below replaces it with a call holding only the bound name, and the shared checks, the
+        // stored wait and the hidden listener all read that rewritten call.
+        let mut rewritten: Option<Call> = None;
         let key = if let Some(engine) = self.engine_wait_target(call) {
             match engine {
                 EngineWait::Mission(trigger) => {
@@ -663,11 +684,81 @@ impl<'c, 'a> Planner<'c, 'a> {
                     self.ctx.scene_prop_wait_forward(&name, &constant, &prop, &trigger);
                     key
                 }
+                EngineWait::Key(pressed) => {
+                    let edge = if pressed { "pressed" } else { "released" };
+                    if call.names.iter().any(|name| name.is_some()) {
+                        return Err(self.ctx.error(
+                            call.span,
+                            &format!(
+                                "`wait key.{edge}(..)`: the names in the parentheses are not arguments with \
+                                 values: write them plain, as in `wait key.{edge}(q)` or \
+                                 `wait key.{edge}(q, key_id)`"
+                            ),
+                        ));
+                    }
+                    let Some(selector) = call.args.first() else {
+                        return Err(self.ctx.error(
+                            call.span,
+                            &format!(
+                                "`wait key.{edge}(..)`: which key? the name in the parentheses is the key, \
+                                 as in `on key.{edge}(q)`: write `wait key.{edge}(q)`, or with a second name \
+                                 for the key's number, `wait key.{edge}(q, key_id)`"
+                            ),
+                        ));
+                    };
+                    if call.args.len() > 2 {
+                        return Err(self.ctx.error(
+                            call.span,
+                            &format!(
+                                "`wait key.{edge}(..)`: one key and at most one bound name: write \
+                                 `wait key.{edge}(q)` or `wait key.{edge}(q, key_id)`"
+                            ),
+                        ));
+                    }
+                    let Expr::Path(path) = selector else {
+                        return Err(self.ctx.error(
+                            selector.span(),
+                            &format!(
+                                "`wait key.{edge}(..)`: this is not a key name: write the key plain, as in \
+                                 `on key.{edge}(q)`"
+                            ),
+                        ));
+                    };
+                    let [selector] = path.parts.as_slice() else {
+                        return Err(self.ctx.error(
+                            selector.span(),
+                            &format!(
+                                "`wait key.{edge}(..)`: '{}' is not a key name: write the key plain, as in \
+                                 `on key.{edge}(q)`",
+                                dotted(path)
+                            ),
+                        ));
+                    };
+                    let selector = selector.clone();
+                    let (family, resolved) = self.ctx.resolve_key(&selector)?;
+                    let constant = if family == "control" {
+                        format!("gk_{resolved}")
+                    } else {
+                        format!("key_{resolved}")
+                    };
+                    let value = self.ctx.key_constant_arg(&constant);
+                    let key = self.ctx.declare_key_wait_event(pressed, &call.callee, span);
+                    // Both edges share the one prev-state poll block, so the other edge's synthetic
+                    // event is declared (and dispatched by that block) with it.
+                    self.ctx.declare_key_wait_event(!pressed, &call.callee, span);
+                    self.ctx.key_wait_forward(family, &resolved, &value, span)?;
+                    let mut bound_call = call.clone();
+                    bound_call.args = call.args.iter().skip(1).cloned().collect();
+                    bound_call.names = vec![None; bound_call.args.len()];
+                    rewritten = Some(bound_call);
+                    key
+                }
             }
         } else {
             self.event_target(call)
                 .expect("the caller checked it is an event")
         };
+        let call: &Call = rewritten.as_ref().unwrap_or(call);
         let shown = dotted(&call.callee);
         let params = self.ctx.fn_params[&key].clone();
         if call.names.iter().any(|name| name.is_some()) {
@@ -1496,6 +1587,15 @@ fn stmt_reads(stmt: &Stmt, names: &mut BTreeSet<String>) {
                 names.remove(&name.text);
             }
             expr_names(value, names);
+        }
+        Stmt::LetList { name, ty, init, .. } => {
+            names.remove(&name.text);
+            if let Some(size) = &ty.size {
+                expr_names(size, names);
+            }
+            if let Some(init) = init {
+                expr_names(init, names);
+            }
         }
         Stmt::Assign { place, value, .. } => {
             names.insert(place.parts[0].text.clone());

@@ -1,0 +1,33 @@
+// D4k slice of examples/company's timed delays, in today's spelling
+// (`after <duration> as NAME` + `cancel NAME`): a game-clock deadline one
+// function sets and another settles (contracts.uw, world.uw), a
+// mission-clock echo cancelled before it is re-armed (battle.uw), and a
+// constant duration (contracts.uw HUNT_DEADLINE / hud.uw NOTE_SPAN). The
+// D4k target spelling (`var NAME: flow`, `NAME = after <duration> { … }`,
+// `NAME.cancel()`) does not parse yet.
+const DRILL_SPAN = 1 day
+
+var drilling = 0
+var note = 0
+var echo = 0
+
+fn start_drill() {
+    drilling = 1
+    after DRILL_SPAN as drill {
+        drilling = 0
+        note += 1
+    }
+}
+
+fn call_off_drill() {
+    cancel drill
+    drilling = 0
+}
+
+fn cry() {
+    cancel cry_echo
+    echo += 1
+    after 3 seconds as cry_echo {
+        note += 2
+    }
+}

@@ -725,6 +725,32 @@ mod tests {
     }
 
     #[test]
+    fn new_menu_flags_are_emitted_verbatim_not_repacked() {
+        // `uw_emit` receives the packed flags as a number (`Action::NewMenu.flags`) and prints it
+        // as-is: the colour packing (and any alpha rule) lives where the colour literal is read,
+        // not here. An explicit alpha byte in the packed value (0x80…) must therefore survive
+        // emit untouched, and `0` (no colour, the kit's common case) stays `0`.
+        for (flags, printed) in [
+            (0u64, "    0,\n"),
+            (0x8011_2233_0000_0200u64, "    9228194713897533952,\n"),
+        ] {
+            let text = emitted(menu_patch(
+                "uw_report",
+                vec![],
+                Action::NewMenu {
+                    flags,
+                    text: "The council waits.".into(),
+                    mesh: "none".into(),
+                    enter: vec![],
+                    options: vec![],
+                },
+                "x.uw:8",
+            ));
+            assert!(text.contains(printed), "{text}");
+        }
+    }
+
+    #[test]
     fn text_with_cr_tab_and_control_bytes_is_escaped_for_python() {
         // A raw CR (CRLF text) ended the generated Python line inside the literal,
         // and raw tab/control bytes went in verbatim.

@@ -3,7 +3,7 @@
 //! engine's rules: a failed condition leaves its `try` block (to `else_try` if there is one), `try_for_range` reads
 //! its upper bound again every turn.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uw_core::{Arg, Lowered, Op, TriggerWhen};
 
@@ -23,6 +23,13 @@ struct Machine {
     hours: i64,
     /// `store_time_of_day`, where it does not fit `hours` (the start of a new game).
     of_day: Option<i64>,
+    /// The kit key/control constants (`key_q`, `gk_kick`) held down right now, as the test sets
+    /// them between dispatcher frames (`key_is_down` reads this, `key_clicked` this minus the
+    /// previous frame's set, as the engine's own edge does).
+    keys_down: BTreeSet<String>,
+    keys_down_last: BTreeSet<String>,
+    /// `store_mission_timer_c_msec`: the mission clock the dispatcher header reads.
+    mission_timer: i64,
     ops: usize,
 }
 
@@ -41,6 +48,9 @@ impl Machine {
             trigger_params: Vec::new(),
             hours: 0,
             of_day: None,
+            keys_down: BTreeSet::new(),
+            keys_down_last: BTreeSet::new(),
+            mission_timer: 0,
             ops: 0,
         };
         for (_, ops) in lowered.script_appends.iter().filter(|(script, _)| script == "game_start") {
@@ -132,6 +142,26 @@ impl Machine {
                     self.set(&op.args[0], value, locals);
                 }
                 "store_current_hours" => self.set(&op.args[0], self.hours, locals),
+                "store_mission_timer_c_msec" => self.set(&op.args[0], self.mission_timer, locals),
+                "val_clamp" => {
+                    // in place: `val_clamp <dest>, <lo>, <hi-exclusive>` clamps dest itself
+                    let value = self.get(&op.args[0], locals);
+                    let lo = self.get(&op.args[1], locals);
+                    let hi = self.get(&op.args[2], locals);
+                    let value = if hi > lo { value.clamp(lo, hi - 1) } else { lo };
+                    self.set(&op.args[0], value, locals);
+                }
+                name @ ("key_is_down" | "game_key_is_down" | "key_clicked" | "game_key_clicked") => {
+                    let Arg::Name(key) = &op.args[0] else { panic!("{op:?}") };
+                    let holds = if name.contains("clicked") {
+                        self.keys_down.contains(key) && !self.keys_down_last.contains(key)
+                    } else {
+                        self.keys_down.contains(key)
+                    };
+                    if holds == op.neg {
+                        return false;
+                    }
+                }
                 "store_time_of_day" => self.set(&op.args[0], self.of_day.unwrap_or(self.hours % 24), locals),
                 "troop_get_slot" | "troop_set_slot" | "party_get_slot" | "party_set_slot" => {
                     let set = op.name.ends_with("_set_slot");
@@ -206,6 +236,24 @@ impl Machine {
     fn frame(&mut self, ms: i64) {
         *self.globals.entry("$uw_clock_ms".into()).or_insert(0) += ms;
         self.call("uw_flow_step", &[]);
+    }
+
+    /// One mission-dispatcher frame (`uw_mission_frame`): the header measures the frame, the
+    /// key polls and `on key.*` blocks run, then the flow steps are called -- so a key edge
+    /// detected this frame resumes a waiting flow this frame. The held-key set is the test's
+    /// (`press`/`release`); it becomes the previous frame's set when the frame is done.
+    fn key_frame(&mut self, ms: i64) {
+        self.mission_timer += ms;
+        self.call("uw_mission_frame", &[]);
+        self.keys_down_last = self.keys_down.clone();
+    }
+
+    fn press(&mut self, key: &str) {
+        self.keys_down.insert(key.to_owned());
+    }
+
+    fn release(&mut self, key: &str) {
+        self.keys_down.remove(key);
     }
 
     /// The whole number in the mod's variable `name`.
@@ -830,4 +878,237 @@ fn a_flow_waits_for_a_scene_prop_event() {
     assert_eq!(m.var("seen"), 1, "the flow resumed with the captured trigger");
     assert!(!m.running());
     assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&0), "the flag is consumed on resume");
+}
+
+#[test]
+fn a_flow_waits_for_a_key_pressed_edge() {
+    // D5k-a (key family): the dispatcher polls `q` every frame into its prev-state global
+    // (`$uw_key__uw_keyprev_key_q`); the rising edge dispatches `key.pressed` with `key_q`'s
+    // number (16, raw), the hidden listener stores it for the bound name `k` (its `when k > 0`
+    // tested there), and the flow steps later in the same dispatcher frame resume `f`. Holding
+    // the key is one edge, not a level; the falling edge answers the `key.released` wait.
+    let source = format!("var got = 0\n{NOTE}fn f() {{\n  wait key.pressed(q, k) when k > 0\n  got = k\n  note(1)\n  wait key.released(q)\n  note(2)\n}}\n");
+    let mut m = Machine::new(&source);
+    m.go();
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 0, "no edge while `q` is up");
+    assert_eq!(m.globals.get("$uw_key__uw_keyprev_key_q"), Some(&0), "the prev state is tracked every frame");
+    m.press("key_q");
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 1, "the rising edge resumes `f` in the same dispatcher frame");
+    assert_eq!(m.globals.get("$uw_m_got"), Some(&16), "the bound name gets the key constant's number, raw");
+    assert_eq!(m.globals.get("$uw_key__uw_keyprev_key_q"), Some(&1));
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 1, "still held: no second edge");
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 1, "still held: the pressed wait is not a level");
+    m.release("key_q");
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 12, "the falling edge resumes the released wait");
+    assert!(!m.running());
+    assert_eq!(m.globals.get("$uw_key__uw_keyprev_key_q"), Some(&0));
+    m.press("key_q");
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 12, "an edge after the flow ended is dropped by the listener's guard");
+}
+
+#[test]
+fn a_key_wait_when_filter_drops_the_edge_at_the_dispatch() {
+    // The prev state moves on whether or not a flow is waiting, and a `when` that fails at the
+    // dispatch drops that edge for good (busy -> none, as for every event wait): holding the key
+    // afterwards does not latch it, only a fresh press while the `when` holds resumes the flow.
+    let source = format!("var gate = 0\n{NOTE}fn f() {{\n  wait key.pressed(q) when gate == 1\n  note(1)\n}}\n");
+    let mut m = Machine::new(&source);
+    m.press("key_q");
+    m.key_frame(16);
+    assert_eq!(m.globals.get("$uw_key__uw_keyprev_key_q"), Some(&1), "the poll tracks `q` before any flow waits");
+    m.go();
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 0, "held since before the wait began: no rising edge");
+    m.release("key_q");
+    m.key_frame(16);
+    m.press("key_q");
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 0, "`when gate == 1` fails at the dispatch: the edge is dropped");
+    assert_eq!(m.globals.get("$uw_key__uw_keyprev_key_q"), Some(&1), "the dropped edge still moved the prev state");
+    m.globals.insert("$uw_m_gate".into(), 1000);
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 0, "still held with the gate open: the dropped edge is not latched");
+    m.release("key_q");
+    m.key_frame(16);
+    m.press("key_q");
+    m.key_frame(16);
+    assert_eq!(m.var("seen"), 1, "a fresh press while the `when` holds resumes the flow");
+    assert!(!m.running());
+}
+
+/// D3k-a snapshot semantics, pinned per value kind (what is captured at flow/wait/loop entry
+/// vs read live later):
+/// - captured at entry: `start`/`wait f(..)` arguments (copied at the call, left to right), a
+///   kept local's value at the wait it crosses, `for` bounds and `while ... max` (worked out
+///   once at loop entry; an inner loop reworks them out at each entry), a list loop's element
+///   (taken at the turn, before its wait), and an event wait's values and `when` (captured by
+///   the hidden listener at the emit, never latched).
+/// - read live: `var`s after a wait, and the `wait until` condition (re-read at every step).
+/// - a flow runs synchronously from `start` to its first `wait`.
+#[test]
+fn start_args_are_copied_at_start() {
+    let source = "var seen = 0\nfn f(n: number) {\n  wait 1 second\n  seen = n\n}\nfn go() {\n  let x = 3\n  start f(x)\n  x = 9\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(1), [3], "the parameter keeps the value worked out at `start`, not the caller's later write");
+}
+
+#[test]
+fn vars_are_read_live_after_a_wait() {
+    let source = "var seen = 0\nvar g = 1\nfn f() {\n  wait 1 second\n  seen = g\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    m.globals.insert("$uw_m_g".into(), 7000);
+    assert_eq!(m.seen(1), [7], "a `var` read after the wait sees the value it has then, not at flow start");
+}
+
+#[test]
+fn wait_until_rereads_its_condition_each_step() {
+    let source = "var seen = 0\nvar g = 0\nfn f() {\n  wait until g == 1\n  seen = 7\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(1), [0]);
+    m.globals.insert("$uw_m_g".into(), 1000);
+    assert_eq!(m.seen(1), [7], "`wait until` is not a snapshot: the condition is read at every step");
+}
+
+#[test]
+fn start_runs_to_the_first_wait_at_once() {
+    let source = "var seen = 0\nfn f() {\n  seen = 1\n  wait 1 second\n  seen = 2\n}\nfn go() {\n  start f()\n  seen = seen * 10 + 5\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.var("seen"), 15, "the steps before the first `wait` ran inside the `start` call");
+    assert_eq!(m.seen(1), [2]);
+}
+
+#[test]
+fn for_lo_is_worked_out_at_loop_entry() {
+    let mut m = machine("var lo = 1\nfn f() {\n  for i in lo..3 {\n    note(i)\n    lo = 0\n    wait 1 second\n  }\n}\n");
+    assert_eq!(m.seen(3), [12, 12, 12], "the counter starts at the `lo` worked out at loop entry");
+}
+
+#[test]
+fn an_event_bound_name_shadows_the_outer_local() {
+    let source = "var seen = 0\nevent done(q: number)\nfn f() {\n  let q = 1\n  if seen == 0 {\n    wait done(q)\n    seen = q\n  }\n  wait 1 second\n  seen = seen * 10 + q\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    m.call("uwon_m_done_1", &[7000]);
+    assert_eq!(m.seen(2), [7, 71], "inside the block `q` is the event's value; after it, the outer `q` is 1 again");
+}
+
+#[test]
+fn a_when_over_a_pre_wait_let_is_an_error() {
+    // the hidden listener runs at the emit over the bound names and `var`s only: a `let` from
+    // before the wait is not in its scope, and that is an error, not a silent default
+    let message = lower_err(&[("a", "event done(q: number)\nfn f() {\n  let gate = 1\n  wait done(q) when gate == 1\n}\n")]);
+    assert!(message.contains("unknown name 'gate'"), "{message}");
+}
+
+#[test]
+fn for_bounds_from_a_parameter_are_worked_out_once() {
+    let source = "var seen = 0\nfn f(top: number) {\n  for i in 1..top {\n    seen = seen * 10 + i\n    top = 9\n    wait 1 second\n  }\n}\nfn go() {\n  start f(3)\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(3), [12, 12, 12], "the bound is worked out at loop entry; writing the parameter in the body does not extend the loop");
+    assert!(!m.running());
+}
+
+#[test]
+fn for_bound_expressions_run_once_at_loop_entry() {
+    let source = "var seen = 0\nvar calls = 0\nvar top = 3\nfn topfn() -> number {\n  calls += 1\n  return top\n}\nfn f() {\n  for i in 1..topfn() {\n    seen = seen * 10 + i\n    top = 9\n    wait 1 second\n  }\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(3), [12, 12, 12]);
+    assert_eq!(m.var("calls"), 1, "the bound expression is evaluated once at loop entry, not per turn or per resume");
+}
+
+#[test]
+fn list_element_is_taken_at_the_turn() {
+    let source = "var seen = 0\nvar row: list[2] of number\nfn poke() {\n  row[0] = 9\n}\nfn go() {\n  row[0] = 4\n  row[1] = 5\n  start f()\n}\nfn f() {\n  for x in row {\n    wait 1 second\n    seen = seen * 10 + x\n  }\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    m.call("uw_m_poke", &[]);
+    assert_eq!(m.seen(2), [4, 45], "the turn's element was taken before the wait; changing the list during the wait does not rewrite it");
+    assert!(!m.running());
+}
+
+#[test]
+fn while_max_is_read_once_at_loop_entry() {
+    let source = "var seen = 0\nvar cap = 2\nfn f() {\n  while seen >= 0 max cap {\n    seen = seen * 10 + 1\n    cap = 9\n    wait 1 second\n  }\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(3), [11, 11, 11], "`max` is read at loop entry, not re-read per turn");
+    assert!(!m.running());
+}
+
+#[test]
+fn inner_loop_bounds_are_reworked_out_each_outer_turn() {
+    let source = "var seen = 0\nvar top = 2\nfn f() {\n  for i in 0..2 {\n    for j in 0..top {\n      seen = seen * 10 + j\n      wait 1 second\n    }\n    top = 1\n  }\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(3), [1, 10, 10], "first outer turn: j=0,1; second: j=0 only (bounds snapshot at each inner-loop entry)");
+}
+
+#[test]
+fn local_written_on_one_path_keeps_its_value_over_a_wait() {
+    let mut m = machine("var c = 0\nfn f() {\n  let x = 1\n  if c == 1 {\n    x = 2\n  }\n  wait 1 second\n  note(x)\n}\n");
+    assert_eq!(m.seen(1), [1]);
+    m.globals.insert("$uw_m_c".into(), 1000);
+    m.globals.insert("$uw_m_seen".into(), 0);
+    m.go();
+    assert_eq!(m.seen(1), [2]);
+}
+
+#[test]
+fn event_values_and_when_are_captured_at_the_emit() {
+    let source = "var seen = 0\nvar gate = 1\nevent done(q: number)\nfn f() {\n  wait done(q) when gate == 1\n  seen = q\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    m.call("uwon_m_done_1", &[7000]);
+    m.globals.insert("$uw_m_gate".into(), 0);
+    assert_eq!(m.seen(1), [7], "captured at the emit: closing the gate before the next step does not drop it");
+    assert!(!m.running());
+    // a fresh run: an event emitted while the gate is shut is dropped for good
+    m.go();
+    m.call("uwon_m_done_1", &[8000]);
+    m.globals.insert("$uw_m_gate".into(), 1000);
+    assert_eq!(m.seen(1), [7], "not latched: opening the gate later does not resume from the dropped event");
+    m.call("uwon_m_done_1", &[8000]);
+    assert_eq!(m.seen(1), [8]);
+}
+
+#[test]
+fn event_bound_name_replaces_an_outer_local_in_its_scope() {
+    let source = "var seen = 0\nevent done(q: number)\nfn f() {\n  let q = 1\n  wait done(q)\n  seen = q\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    m.call("uwon_m_done_1", &[7000]);
+    assert_eq!(m.seen(1), [7], "the bound name gets the event's value, overwriting the outer local");
+}
+
+#[test]
+fn a_new_event_bound_name_is_filled_on_resume() {
+    let source = "var seen = 0\nevent done(q: number)\nfn f() {\n  wait done(q)\n  seen = q\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.globals.get("$uw_m_f__state"), Some(&1), "at the wait state after go: {:?}", m.globals);
+    // a user event's number parameter travels in thousandths, as `emit done(7)` would send it
+    m.call("uwon_m_done_1", &[7000]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&1000), "pending flag set by the listener: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&7000), "pending value stored: {:?}", m.globals);
+    assert_eq!(m.seen(1), [7]);
+}
+
+#[test]
+fn waited_flow_args_are_worked_out_left_to_right_at_the_call() {
+    let source = "var seen = 0\nvar x = 3\nfn bump() -> number {\n  x = 9\n  return 1\n}\nfn g(a: number, b: number) {\n  wait 1 second\n  seen = a * 10 + b\n}\nfn f() {\n  wait g(bump(), x)\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(1), [19], "args evaluated in order at the call: bump() runs before `x` is read, and both values are the callee's own");
 }

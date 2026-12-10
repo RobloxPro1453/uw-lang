@@ -73,39 +73,48 @@ fn anlam_candidates(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The anlam data from the first candidate folder that parses to a non-empty map;
-/// an empty map when none is found (generation then falls back to name/doc rules only,
-/// and the file header says so).
-pub fn load_anlam(dir: &Path) -> AnlamMap {
+/// an empty map when no candidate folder exists (generation then falls back to name/doc
+/// rules only, and the file header says so). A candidate folder that exists but holds a
+/// malformed file is a loud error, never a silent fall-through to the next candidate:
+/// quietly using other anlam data would produce wrong scales/types with no sign.
+pub fn load_anlam(dir: &Path) -> crate::Result<AnlamMap> {
     for candidate in anlam_candidates(dir) {
         if candidate.is_dir() {
-            let map = load_anlam_from(&candidate);
+            let map = load_anlam_from(&candidate)?;
             if !map.is_empty() {
-                return map;
+                return Ok(map);
             }
         }
     }
-    AnlamMap::new()
+    Ok(AnlamMap::new())
 }
 
 /// The anlam data of one folder: every `*.json` file in name order, first entry per
-/// operation wins; unreadable files are skipped rather than failing the generation.
-pub fn load_anlam_from(dir: &Path) -> AnlamMap {
+/// operation wins. An unreadable or malformed file (bad JSON, a row with the wrong
+/// field types, a missing `ad`) fails loudly with the file named, rather than being
+/// skipped: one dropped file would silently drop every scale/result it carries.
+pub fn load_anlam_from(dir: &Path) -> crate::Result<AnlamMap> {
     let mut map = AnlamMap::new();
-    let Ok(entries) = std::fs::read_dir(dir) else { return map };
-    let mut files: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-        .collect();
+    let entries = std::fs::read_dir(dir)?;
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "json") {
+            files.push(path);
+        }
+    }
     files.sort();
     for file in files {
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        let Ok(raw) = serde_json::from_str::<BTreeMap<String, AnlamOpRaw>>(&text) else { continue };
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| format!("anlam file {}: {e}", file.display()))?;
+        let raw: BTreeMap<String, AnlamOpRaw> = serde_json::from_str(&text)
+            .map_err(|e| format!("anlam file {}: {e}", file.display()))?;
         for (native, op) in raw {
             map.entry(native).or_insert_with(|| AnlamOp { params: op.params });
         }
     }
-    map
+    Ok(map)
 }
 
 /// The anlam parameters matched to the vocabulary parameters of one operation, in vocabulary
@@ -487,7 +496,9 @@ pub fn write_into(report: &Report, hand: &[Record], dir: &Path) -> std::io::Resu
         .filter(|entry| !hand_natives.contains(entry.native.as_str()))
         .cloned()
         .collect();
-    let anlam = load_anlam(dir);
+    let anlam = load_anlam(dir).map_err(|e| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
+    })?;
     std::fs::write(dir.join("scales.toml"), scales_toml(&records, &manual, &anlam))?;
     std::fs::write(dir.join("types.toml"), types_toml(&records, &manual, &anlam))?;
     Ok(())
