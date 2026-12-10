@@ -24,12 +24,15 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 2. Ekranda **"UW override: the camp menu opened (after Native)"** yazısı çıkmalı.
 3. **"Wait here for some time."** seçeneği olmamalı.
 4. **"Resume travelling."** yerine **"UW override: break camp and ride on."** yazmalı; ona basınca yolculuk sürmeli ve **"UW override: Native's resume ran (after Native)"** yazısı çıkmalı.
-- **Sonuç:**
+
+- **Sonuç: the camp menu opened afet narive gibibieşy yazdı kampa basınca, ama yolculuga devam et yerine dediğin şey yazmadı**
 
 ## Override metin cevabı ve uw log notu denemesi (2026-12-06, oyunda henüz denenmedi)
 
 1. **Override metin cevabı denemesi:** `override_probe` kurulu. Launcher'da `override_probe`'u seç, yeni oyun aç, **I** tuşuyla envanteri aç. Altınını **"N UW denars"** diye görmelisin. Tüccarda 100'den ucuz bir eşyanın fiyatı hâlâ **"N denars"** yazmalı.
-- **Sonuç:**
+
+- **Sonuç: hayır normal kendi paramızı yazıyo hala dukkanda da aynı fiyatlar n uw filan yazmıyo**
+
 2. **`uw log` tuzak notu denemesi:** Bir oyun oturumundan sonra `uw log` çalıştır. SCRIPT ERROR satırlarının altında **"kit trap"** notu çıkıyor mu, işlem adı doğru mu bak (opcode çözümü gerçek günlükte henüz doğrulanmadı).
 - **Sonuç:**
 
@@ -39,12 +42,14 @@ Oyunda çalıştı (sahibi): sahnede 2 saniye arayla sayma; K ile durdurma; hari
 
 **`wait 1 day` 6 saat erken bitti → düzeltildi, oyunda doğrulanacak.** Ölçüm (sahibi, yeni oyun): "starts at hour 0, time of day 6" → "24 hours passed, time of day 0". Derleyici artık sayaç ile günün saatinin büyüğünü alıyor (KNOWLEDGE "Saat sayacı").
 1. `wait_probe`'u yeniden kur, yeni oyun aç, bir sahnede **K**, sonra kampta bekle. İki satırda da **time of day 6** yazmalı. ("hours passed" 30 yazabilir: o satır motorun ham sayacını gösterir.)
-- **Sonuç:**
+
+- **Sonuç: ilk başta hours 0 of day 6 filan dedi soonra kamp kuru bekledimsonrasabaha doru hourspassed 30day of 6 dedi (fazlademişolbilr)**
 
 ## Tüccar modu denemesi (2026-12-07, oyunda henüz denenmedi)
 
 1. `cargo run -q -p uw_cli --bin uw -- build examples/merchant` ile kur, yeni oyun aç, Praven'in şehir menüsünde **"Lonca defteri ve mühürlü seferler"** seçeneğine bas. Defter açılmalı ve **"Praven → Suno: yağ testisi (40 dinar)"** seçeneği görünmeli.
-- **Sonuç:**
+
+- **Sonuç: çalıştı**
 
 ## Henüz düzelmeyenler (tekrar deneme gerekmez)
 
@@ -158,6 +163,21 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 3. **W3 Kare maliyeti:** aralık 0, 16×5 durumla FPS düşüşü >%2 mi? Sonuç:
 4. **W4 Kayıt/kalan süre:** `wait 2 days` bekleyen kaydı (a) aynı derlemeyle (b) değişmiş derlemeyle aç. Sonuç:
 5. **W5 Baştan oynama:** köyde sahne başında `numpad_6` "Babayla veda" → görevden çık-gir, baştan oynar mı? Sonuç:
+
+### B3.6 — Betik numarası değişkende: dolaylı çağrı deneyi (B-fnv, 2 dk)
+
+**Ne değişti:** Bir fonksiyonu "değer" olarak saklayıp değişken üzerinden çağırabilmek için motorun şu soruya cevabı lazım: betik numarası bir değişkenin içinde durursa motor onu çağrıda kabul ediyor mu? Küçük deneme modu bunu soruyor. Kurmak için proje klasöründe bir kez şunu çalıştır: `cargo run -q -p uw_cli --bin uw -- build examples/probes/fn_value`, sonra launcher'da **fn_value** modunu seçip **yeni oyun** aç.
+
+1. Praven sokağı gibi bir sahneye gir (haritada değil, sokakta/denizde), **Q** tuşuna bas. Ekranda üst üste beş satır çıkmalı:
+   1. `UW B-fnv: starting`
+   2. `UW B-fnv: target ran, 21 doubled is 42` (kontrol çağrısı: hedef adıyla çağrıldı)
+   3. `UW B-fnv: direct call returned 42 (expected 42)`
+   4. `UW B-fnv: target ran, 21 doubled is 42` (**aynı satır ikinci kez** — değişkendeki numarayla çağrı hedefe ulaştı)
+   5. `UW B-fnv: indirect call finished`
+
+**Beklenen:** 4. satır da çıkarsa motor değişkendeki betik numarasını kabul ediyor → fonksiyon değeri dolaylı çağrıyla yapılabilecek. 1–3 ve 5 çıkıp 4. satır çıkmazsa (ya da oyun tam o anda script hatasıyla durursa) motor kabul etmiyor → fonksiyon değeri yalnız `inline`/derleme zamanı `const` olabilecek. Hiçbir satır çıkmazsa sahnede değilsin ya da mod seçili değil; sokakta tekrar dene.
+
+- **Sonuç:**
 
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce

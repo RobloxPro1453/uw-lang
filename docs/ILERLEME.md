@@ -1,5 +1,10 @@
 # İlerleme standardı (yüzde nasıl hesaplanır)
 
+> **2026-12-11 güncellemesi:** Bu sayfa eski (betik-temelli) standardın kaydıdır.
+> Geçerli standart [`docs/bilgi/ilerleme-yuzdesi.md`](bilgi/ilerleme-yuzdesi.md)'dir
+> (ağırlıklı durak payı + kanıt merdiveni; başlık %32,9 @ 2026-12-11 dalga-5 birleşimi).
+> Betik (`progress.cmd`) ham kutu sayımı için yaşamaya devam eder.
+
 Yüzdeyi **kimse tahmin etmez**: ne Claude, ne başka bir yapay zekâ. Tek kaynak `docs/ROADMAP.md`'deki kutulardır;
 hesabı bir betik yapar, herkes aynı sayıyı görür.
 

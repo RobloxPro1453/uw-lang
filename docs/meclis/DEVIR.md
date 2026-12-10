@@ -1,27 +1,27 @@
-# Devir (2026-12-11 gece maratonu sonrası)
+# Devir (2026-12-11 devrim dalgaları sonrası)
 
-Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Gece bilançosu: `GECE-ROADMAP.md` > SABAH RAPORU.
+Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (başlık **%32,9**, çekirdek %61,3; ham kutu 43/119).
 
 ## Nerede ne var
-- Depo: `gemini/buyuk-tur` ≡ `origin/main`, HEAD `79b32c6` üstü gece commit'leri (10 iş commit'i + rapor). Yerel `master` geri (claude-tur worktree'sinde checkout'lu, 7b21b75) — sabah ff ilerletme sahibi işi.
-- **Gece maratonu (2026-12-11, tek koşu):** Paket T (hızlı kapı scripti `py/hizli_kapi.ps1`; golden paralelleştirildi 84,8→7,5 sn, `uw_core` 164,5→67,3 sn), Paket W (Wave 3 = B0.4 ilk aşama: `crates/uw_core/src/ty.rs` + `check.rs` iskeleti, 10 test, derleme yoluna BAĞLI DEĞİL), Paket B (`uw build --json` NDJSON, `uw sim` başsız kapı, `uw why` trap açıklayıcı + eski cwd panic düzeltmesi), Paket UX (motion jetonları; Photocraft embed bozuk bulundu → ayrı-pencere + parmak iziyle otomatik tazeleme), Paket X (VC bayt kapısı koşulamaz — VC'de .py yok; item_kinds kökü KNOWLEDGE'da), Paket D/E2/S (CHECKUP uzlaştırması + S0/A6/D8 sayfaları), Paket C (B3.3k did-you-mean testleri).
-- **Doğrulama:** tam workspace 1392 passed, 1 failed — tek kırmızı önceden bilinen `kit_identity` (sahibi `UW_BLESS=1` + diff incelemesi bekler). Studio tsc+vite yeşil. Denetim dalgası: uw_check/uw_syntax/uw_diag/uw_easy üretim `expect`'lerinin hepsi korumalı (kanıt rapora).
-- Decompile X5+X3c geçti (2026-12-10): Native 31/34 EQUAL; kayıtlar 12.815/27. Rapor `docs/bilgi/decompile-x5-rapor.md`.
+- Depo: `gemini/buyuk-tur` ≡ `origin/main`. Son güvenli nokta dalga-5 birleşim commit'i (bu yazının commit'i). Yerel `master` geri (claude-tur worktree'sinde) — sabah ff ilerletme sahibi işi.
+- **Devrim dalgaları 1–5 (2026-12-11, 75 şerit):** B0.4 iskelet + B0.5 hata modeli (E1–E8/W1–W3) + B0.6 M0/M1 (UIR kaydedici + regalloc planı; M2 minting önkoşulları K1–K4 içeride, minting'in kendisi sonraki dalga) · B1.1 tür verisi (scales/types üretildi) · B1.2 ölçek çıkarımı checker'da (derleme hattına bağlı değil) · B1.4 slots.lock biçim 2 (v1 bayt-aynı) · C2.3 Named görev hedefi · C2.4k eski `while` göçü + hata + AST kaldırma · C4.1 [base] zeminli alanlar + C4.2 verisi · C5.2 şema default'ları (22 alan) · C5.3 kayıt literali + C5.4 iç içe alt kayıt · D5k-c import sırası · D5k-b `on … max N` · D5k-a olay bekleme (kullanıcı + mission + game + scene_prop; key.* açık) · D6 flows.lock uçtan uca (fid kilitten, gen/fingerprint) · E4 `new … before/after` · E6 kanal inişi · E13 menu_demo göçü · F9/F11/F12 düzeltmeleri · G çekirdeği `ms{}` · L5/L6/L7 araçlar (`why`, `tries`, `report`, `llm`, `graph --project`) · C8 Diplomacy dilimi (deny + alliance) · O0.1 kapsama (28 hücre, game ızgarası). Studio: motion, veri-kaybı korumaları, dirty register + kapatma vetosu, Çeviri/Forge yazma geri, BRF görüntüleyici (parser gerçek 386 dosyada doğrulandı; bayrak kuralı düzeltildi).
+- **Doğrulama:** workspace kapıları dalga birleşimlerinde yeşil (tek kırmızı bilinen `kit_identity` — sahibi bless bekler). Golden sayısı 111+ vaka.
+- Decompile X5/X3c (2026-12-10): Native 31/34 EQUAL; rapor `docs/bilgi/decompile-x5-rapor.md`.
 
 ## Önce sahibinin cevabı / sabah işleri
-- CHECKUP'taki yeni sayfalar: S0 (2 dk), A6 (20 deney), D8 W1–W5; Photocraft 2-dk kontrolü (aç→kaydet→dön→önizleme yenilendi mi?).
-- `kit_identity` mühürleme: `UW_BLESS=1 cargo test -p uw_cli --test kit_identity` + diff'i oku (kitsiz bless yasak kuralı sürüyor — kit bu makinede var ama bless sahibi kararı).
-- Yerel `master`'ı güncel HEAD'e ff ilerletme (claude-tur worktree kapanınca).
-- Kararlar: UX k2 (ölü embed backend komutlarını silmek mi), `.gitignore` wishlist (sahibi), `yeniduzen-tasari/` akıbeti (T13).
+- CHECKUP: S0, A6 (20), D8 W1–W5, **B3.6 B-fnv probu** (`examples/probes/fn_value`, Q tuşu sokakta), Photocraft 2dk kontrolü, BRF'de bir `.brf` açıp görsel deneme (UV yönü kararı görsele bakıyor).
+- `kit_identity` mühürleme (sahibi `UW_BLESS=1` + diff; menu_demo çekirdeğe geçtiği için özeti de değişecek).
+- Yerel `master` ff ilerletme (claude-tur kapanınca).
+- Flagship (tüccarlık modu): dil "yeterli" bulunca 10 şeritli yazım deneyi sahibiyle — compiler tarafı ana hatlarıyla hazır, kalanlar aşağıda.
 
-## Açık maddeler (gece `k` listesi, ayrıntı GECE-ROADMAP sabah raporunda)
-- Tk2 (uw_decomp atlas binary'leri), Tk1b (kit subprocess'li yavaş binary'ler), B1k (kitli done-ok testi), why folder-form faktörü, mtime backend komutu, dockview tokenları.
-- Wave 3 B0.5/B0.6 zinciri (sahibi onayı gece için yalnız B0.4'tü); B1.1–B1.4, A6/A8 oyun deneyleri, C6, E14/G9 meclis kapılı.
-- VC bayt kapısı (atlasız harness yok), item_kinds boş-token parserı (ayrı, tam X5 kapılı iş).
-- Yapısal taşıma kalanı: T6/T7/T8/T11/T13 (`yeniduzen-tasari/09-tasima-plani.md`).
+## Açık maddeler (büyük başlıklar)
+- B0.6 M2 minting (K1–K4 içeride, iki-pass kablolama deseni hazır) · B1.2'nin derleme hattına bağlanması (check hâlâ hattın dışında) · B1.5 O1 deneyi · B2.1k/B2.3k/B2.4k kalanları (fn-yerel liste, kind metin listesi) · B3.6 B-fnv sonucu → fn değeri tasarımı.
+- C4.1 init'in kayıt-oluşunca yarısı · C4.2 tüketimi (expr `AspectSource` okuması) · C5.2 kalan 181 alanın default'u (kit ifadesi gerekir) · C5.4 handler indirmesi + `new mission_template.x` noktası biçimi · C6.3 UI parser kaldırma (C6.1 oyun deneyi bekler).
+- D3k-a/b/c snapshot+kopya+görev-bağı · D4k after-şeker → D1k (company göçüyle) · D5k key.* · D7 `flow_*.rs` + özellik testi.
+- E14/G emeklilik (uw_patch çıkarımı → LegacyFolder → silme; migrate_locks kapısı yeşil) · G yazıcıları çekirdek biçime · H kalan op/kanca kanıtları (kapsama altın 0) · I/J/K/M/N/O/P/R durakları.
+- Yapısal: T6/T7/T8/T11/T13 (`yeniduzen-tasari/09-tasima-plani.md`); `.gitignore` wishlist (sahibi).
 
 ## Kurallar (kısa)
-- Tek fren 5 saatlik pencere (~%90) — GECE maratonu sahibi beyanıyla bu koşuda kaldırıldı; kalıcı kural sürer.
-- Push ajanın işi, test yeşilken (tek kırmızı `kit_identity` bilinen istisna). Commit mesajları İngilizce.
-- Worktree'lerin `target`'ı dal birleşince silinir; salt okur ajana worktree açılmaz.
-- Dokunma: `examples/alex/*.uw`, `examples/merchant/`, `docs/VISION.md`, `.evrim/config.json`, `Module_system 1.171/`, `crates/uw_lsp/`, `editors/`.
+- Commit mesajları İngilizce. Push ajanın işi, test yeşilken (tek kırmızı `kit_identity` bilinen istisna).
+- İlerleme yüzdesi yalnız `docs/bilgi/ilerleme-yuzdesi.md` standardıyla; tarihsiz yüzde bayattır.
+- Dokunma: `docs/VISION.md`, `.evrim/config.json`, `Module_system 1.171/`, `crates/uw_lsp/`, `editors/`. (Bu dalgada sahip alex/company düzenlemelerini açıkça onayladı.)

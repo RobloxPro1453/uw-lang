@@ -15,7 +15,8 @@
 |---|---|---|
 | `docs/meclis/DEVIR.md` | Şu an neredeyiz, sıradaki 3-4 adım, haftanın tuzakları | Oturum sonunda baştan yazılır, ~50 satır |
 | `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O, P (mühürlü v1 ile kör sınav, çok mod), Q (kök neden meclisi), R (kalıcı mühür + Codex = v1 bitişi) (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
-| `docs/ILERLEME.md` | İlerleme standardı: yüzde yalnız ROADMAP kutularından ve durak ağırlıklarından hesaplanır (`progress.cmd`) | Yüzde sorulunca, durak eklerken okunur; kural değişirse sahibinin onayıyla |
+| `docs/bilgi/ilerleme-yuzdesi.md` | İlerleme standardı (2026-12-11): ağırlıklı durak payı (toplam 100) + kanıt merdiveni (audit→oyun), ölçüm günlüğü, kararname metni | Yüzde sorulunca; her dalga birleşiminde yeniden ölçüm |
+| `docs/ILERLEME.md` | Eski betik-temelli ilerleme standardının kaydı (yerine yukarıdaki dosya geçerli) | Tarihçe |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
 | `docs/BILGI_DIZINI.md` | **Bilgi dizini:** projede neyin nerede olduğu (komutlar, kit-meta, docs/bilgi, dersler, deney döngüsü); her oturum işe başlamadan okur | Oturum başı; "bu zaten biliniyor mu?" |
@@ -34,6 +35,7 @@
 | `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
 | `docs/guide.md` | Halka açık İngilizce dil rehberi (bugünkü derleyici) | Dil değişince; v1 yazımına durak durak geçer |
+| `docs/LLM.md` | `uw llm` üretimi LLM özet belgesi (proje düzeni + kelime işaretçileri + tuzak listesi) | `uw llm --out docs/LLM.md` ile yeniden üretilir |
 | `docs/ARCHITECTURE.md` | Sistemin parçaları (13 crate, Assembly → Python ilkesi, staging, `slots.lock`, dağıtıcılar) | Mimari değişince |
 | `.evrim/otonom/KARARNAMELER.md` | Kalıcı yöntem/mimari kuralları | Yeni kural eklenir; geçersizleşen "(yerini aldı: …)" işareti alır |
 
