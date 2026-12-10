@@ -341,7 +341,7 @@ setting     = NAME "=" expr ;
 (* statements *)
 block       = "{" { stmt } "}" ;
 stmt        = let | assign | call | if | for | while | "break" | "continue" | return
-            | wait | start | emit | after | cancel ;
+            | wait | start | emit | after | cancel | ms ;
 let         = "let" ( NAME | "(" NAME { "," NAME } ")" ) "=" expr ;
 assign      = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr ;
 place       = path [ "[" expr "]" { "." NAME } ] ;
@@ -354,6 +354,10 @@ start       = "start" call ;
 emit        = "emit" call ;
 after       = "after" expr [ "as" NAME ] block ;
 cancel      = "cancel" NAME ;
+ms          = "ms" "{" { ms_op } "}" ;
+ms_op       = "(" ms_head "," [ ms_arg { "," ms_arg } ] ")" | ms_head "(" [ ms_arg { "," ms_arg } ] ")" ;
+ms_head     = [ "this_or_next" "|" ] [ "neg" "|" ] NAME ;
+ms_arg      = ":" NAME | "$" NAME | expr ;
 
 (* expressions, loosest first *)
 expr        = and_expr { "or" and_expr } ;

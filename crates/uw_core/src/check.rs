@@ -563,6 +563,17 @@ fn check_stmt(stmt: &Stmt, kit: &KitData, report: &mut CheckReport) {
         },
         Stmt::Start { call, .. } => check_call(call, kit, report),
         Stmt::Emit { call, .. } => check_call(call, kit, report),
+        // `ms { … }` (G2): the raw operations are checked against the atlas at lowering; here only
+        // their expression arguments are walked like any other value.
+        Stmt::Ms { ops, .. } => {
+            for op in ops {
+                for arg in &op.args {
+                    if let crate::ast::MsArg::Expr(e) = arg {
+                        check_expr(e, kit, report);
+                    }
+                }
+            }
+        }
     }
 }
 

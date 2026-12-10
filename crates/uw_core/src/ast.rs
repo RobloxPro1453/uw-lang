@@ -38,7 +38,11 @@ pub struct File {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
-    Const { name: Ident, value: Expr, span: Span },
+    Const {
+        name: Ident,
+        value: Expr,
+        span: Span,
+    },
     Var(VarDecl),
     /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.
     /// `ret_kind` is the kind written after the parameters (`fn panel(…): ui`): the function returns an object.
@@ -60,7 +64,12 @@ pub enum Item {
         span: Span,
     },
     /// `event quest_done(q: number)` (DIL_V1 §10): an event of the modder's own, raised with `emit`, heard with `on`.
-    Event { name: Ident, params: Vec<Ident>, param_kinds: Vec<Option<Ident>>, span: Span },
+    Event {
+        name: Ident,
+        params: Vec<Ident>,
+        param_kinds: Vec<Option<Ident>>,
+        span: Span,
+    },
     /// `on <event> (<bound>)? (when <cond>)? { … }`
     /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
     /// `more` are the names after the first: an event of the modder's own may give several values
@@ -75,39 +84,92 @@ pub enum Item {
         span: Span,
     },
     /// `while in <context> { … }`
-    WhileIn { context: Path, body: Block, span: Span },
+    WhileIn {
+        context: Path,
+        body: Block,
+        span: Span,
+    },
     /// `while <cond> { … } otherwise { … }`
-    While { cond: Expr, body: Block, otherwise: Option<Block>, span: Span },
+    While {
+        cond: Expr,
+        body: Block,
+        otherwise: Option<Block>,
+        span: Span,
+    },
     /// `ui.<part> <name> { prop = expr … }`
-    Ui { part: Ident, name: Ident, props: Vec<(Ident, Expr)>, span: Span },
+    Ui {
+        part: Ident,
+        name: Ident,
+        props: Vec<(Ident, Expr)>,
+        span: Span,
+    },
     /// `every <duration> { … }`: runs again and again on the game clock (hours, days, weeks) or the
     /// mission clock (seconds, minutes), CORE-v0 §4 "Time".
     /// `every <period> (when c)? { … }`; `when` is also the condition of a `when c { }` block around it.
-    Every { period: Expr, when: Option<Expr>, body: Block, span: Span },
+    Every {
+        period: Expr,
+        when: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
     /// `screen NAME { on load { … } on event_state_change(o) { … } }`: a presentation the modder builds with
     /// the kit's overlay operations; opened with `presentation.start(NAME)`.
     /// `fields` are the presentation record's own fields by their kit names (`background_mesh = mesh.load_window`).
-    Screen { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, span: Span },
+    Screen {
+        name: Ident,
+        fields: Vec<(Ident, Expr)>,
+        handlers: Vec<ScreenOn>,
+        span: Span,
+    },
     /// `menu NAME { text = "…" on enter { … } option ID "Text" when <cond> { … } }`: a game menu (the kit's
     /// `game_menus` record), opened with `NAME.jump()`.
-    Menu { name: Ident, fields: Vec<(Ident, Expr)>, handlers: Vec<ScreenOn>, options: Vec<MenuOption>, span: Span },
+    Menu {
+        name: Ident,
+        fields: Vec<(Ident, Expr)>,
+        handlers: Vec<ScreenOn>,
+        options: Vec<MenuOption>,
+        span: Span,
+    },
     /// `extend menu.camp { option … }`: options added to a kit menu, after its own, unless an option's
     /// [`MenuOption::place`] says otherwise. The top-level `new menu.<menu>.<option> before …` form
     /// (ROADMAP E4) lowers to this same item with one option, so the checker and the lowering treat both
     /// spellings alike.
-    Extend { target: Path, options: Vec<MenuOption>, span: Span },
+    Extend {
+        target: Path,
+        options: Vec<MenuOption>,
+        span: Span,
+    },
     /// `talk <from> -> <to> "Text" (when <cond>)? { … }` (the other side says it) or `reply …` (the player picks it):
     /// one line of the kit's dialog table, put in front of the kit's own lines of state `<from>`.
-    Talk { player: bool, from: Ident, to: Ident, text: Expr, when: Option<Expr>, body: Block, span: Span },
+    Talk {
+        player: bool,
+        from: Ident,
+        to: Ident,
+        text: Expr,
+        when: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
     /// `new troop river_guard like swadian_recruit { name = "River Guard" … }`: a new record of a kit table, a copy of
     /// one of its records with the written fields changed (U6, ROADMAP C5.3). `body` is the written fields, each a
     /// field name with its UW expression. The older kit-layout spelling `field value` (each field on its own line,
     /// as `uw new --from native` writes and kit-meta/records describes) is read as the same field with that value,
     /// so existing files keep their meaning; a `[...]` value is a [`Expr::Tuple`] of its items.
-    NewRecord { kind: Ident, id: Ident, like: Ident, body: Vec<(Ident, Expr)>, span: Span },
+    NewRecord {
+        kind: Ident,
+        id: Ident,
+        like: Ident,
+        body: Vec<(Ident, Expr)>,
+        span: Span,
+    },
     /// `class Camp max 16 { nights = 0; owner: troop }` (DIL_V1 §8): a kind of the modder's own. Its methods
     /// (`fn rest(self) { … }`) are written out as plain functions `Camp__rest(self: Camp, …)` next to it.
-    Class { name: Ident, max: Expr, fields: Vec<ClassField>, span: Span },
+    Class {
+        name: Ident,
+        max: Expr,
+        fields: Vec<ClassField>,
+        span: Span,
+    },
     /// `override script.x { … }`, `override script.x when false`, `override script.game_x(a) -> number { … }`
     /// (DIL_V1 §14): a Native entry changed by its name. `answer` names the plain function the parser made of a
     /// `-> kind` body (`override__game_x`); `disable` is `when false`.
@@ -233,35 +295,137 @@ pub enum AssignOp {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
-    Let { name: Ident, value: Expr, span: Span },
+    Let {
+        name: Ident,
+        value: Expr,
+        span: Span,
+    },
     /// `let (a, b) = f()`: one name per value of a tuple (DIL_V1 §4.5).
-    LetTuple { names: Vec<Ident>, value: Expr, span: Span },
-    Assign { place: Path, op: AssignOp, value: Expr, span: Span },
+    LetTuple {
+        names: Vec<Ident>,
+        value: Expr,
+        span: Span,
+    },
+    Assign {
+        place: Path,
+        op: AssignOp,
+        value: Expr,
+        span: Span,
+    },
     /// `cells[i] = v` (also `+=` …): one element of a list.
     /// `list[i] = v`, or `list[i].position = v` (`field` holds the names after the element).
-    SetIndex { list: Path, index: Expr, field: Vec<Ident>, op: AssignOp, value: Expr, span: Span },
+    SetIndex {
+        list: Path,
+        index: Expr,
+        field: Vec<Ident>,
+        op: AssignOp,
+        value: Expr,
+        span: Span,
+    },
     Call(Call),
-    If { cond: Expr, then: Block, otherwise: Option<Block>, span: Span },
+    If {
+        cond: Expr,
+        then: Block,
+        otherwise: Option<Block>,
+        span: Span,
+    },
     /// `for x in <what> (where <cond>)? { … }`. `<what>` is a range (`0..10`, kept as a two-item tuple) or a kind
     /// (`agent`, `troop`, `prop_instance(scene_prop.x)`): every object of that kind.
-    For { var: Ident, iter: Expr, filter: Option<Expr>, body: Block, span: Span },
+    For {
+        var: Ident,
+        iter: Expr,
+        filter: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
     /// `while <cond> (max <count>)? { … }` inside a block: a loop of at most `max` turns (a default cap without it).
-    While { cond: Expr, max: Option<Expr>, body: Block, span: Span },
+    While {
+        cond: Expr,
+        max: Option<Expr>,
+        body: Block,
+        span: Span,
+    },
     /// `break`: leaves the innermost `for`/`while`.
-    Break { span: Span },
+    Break {
+        span: Span,
+    },
     /// `continue`: ends this turn of the innermost `for`/`while`.
-    Continue { span: Span },
-    Return { value: Option<Expr>, span: Span },
+    Continue {
+        span: Span,
+    },
+    Return {
+        value: Option<Expr>,
+        span: Span,
+    },
     /// `after <duration> (as NAME)? { … }`: runs the block once, that long from now.
-    After { delay: Expr, name: Option<Ident>, body: Block, span: Span },
+    After {
+        delay: Expr,
+        name: Option<Ident>,
+        body: Block,
+        span: Span,
+    },
     /// `cancel NAME`: a pending `after … as NAME` does not run.
-    Cancel { name: Ident, span: Span },
+    Cancel {
+        name: Ident,
+        span: Span,
+    },
     /// `wait …` (DIL_V1 §11): the function around it is a flow; it goes on from here later.
-    Wait { what: Wait, span: Span },
+    Wait {
+        what: Wait,
+        span: Span,
+    },
     /// `start f(x)` on its own line: the flow runs alongside, its handle is not kept.
-    Start { call: Call, span: Span },
+    Start {
+        call: Call,
+        span: Span,
+    },
     /// `emit quest_done(3)`: every listener of the modder's own event runs now, in import order.
-    Emit { call: Call, span: Span },
+    Emit {
+        call: Call,
+        span: Span,
+    },
+    /// `ms { … }` (DIL_V1 §18, ROADMAP G2): the raw escape hatch — Module System operation tuples written
+    /// verbatim, lowered to the kit operations as written (the zero-ceiling guarantee). Statement position
+    /// only; the parser keeps each written operation as an [`MsOp`] and `lower/ms.rs` emits it.
+    Ms {
+        ops: Vec<MsOp>,
+        span: Span,
+    },
+}
+
+/// One raw Module System operation inside an `ms { … }` block, as written: the kit operation name
+/// (`agent_set_speed_modifier`), its `neg|` / `this_or_next|` flags, and its arguments. The two written
+/// shapes — the spec's tuple `(op, args…)` and the call-shaped `op(args…)` — parse to this same node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MsOp {
+    /// The kit operation name (no flag prefixes; those are `neg` / `this_or_next`).
+    pub name: String,
+    pub neg: bool,
+    pub this_or_next: bool,
+    pub args: Vec<MsArg>,
+    pub span: Span,
+}
+
+/// One argument of an [`MsOp`], in the shapes a raw operation takes. The parser classifies the literal
+/// prefix spellings (`:local`, `$global`, `regN`, `sN`, `posN`) here, so the lowering never re-reads text;
+/// everything name- or value-shaped stays an [`Expr`] and the lowering (G2 core) accepts only the raw
+/// value forms there — a number, a percent, a colour, a bool, a literal-only text, or a path (a UW name,
+/// resolved as the engine's value). Richer expressions are refused in `lower/ms.rs` (compute into a `let`
+/// first); binding/warning for those is the H2 completion.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MsArg {
+    /// A UW expression: a number/percent/colour/bool/text literal or a path (see the type note above).
+    Expr(Expr),
+    /// `:name`: a Native local, verbatim (the name without the colon).
+    Local(String),
+    /// `$name`: a kit global variable, verbatim (the name without the dollar).
+    Global(String),
+    /// `regN` (N ≤ 255): a numeric register.
+    Reg(u8),
+    /// `sN`: a string register (`s60`), kept by its text like the rest of the lowering (`Arg::Name`).
+    StrReg(String),
+    /// `posN`: a position register (`pos61`), kept by its text (`Arg::Name`).
+    PosReg(String),
 }
 
 /// What a `wait` waits for.
@@ -381,33 +545,86 @@ pub enum BinOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     /// Integer or decimal, kept as thousandths (`0.5` → 500, `12` → 12000): UW numbers are fixed-point.
-    Number { milli: i64, span: Span },
+    Number {
+        milli: i64,
+        span: Span,
+    },
     /// `150%` → 150.
-    Percent { value: i64, span: Span },
+    Percent {
+        value: i64,
+        span: Span,
+    },
     /// `15 per second`: amount in thousandths per unit.
-    Rate { milli: i64, unit: RateUnit, span: Span },
+    Rate {
+        milli: i64,
+        unit: RateUnit,
+        span: Span,
+    },
     /// `6 hours`, `0.5 seconds`: amount in thousandths of the unit.
-    Duration { milli: i64, unit: TimeUnit, span: Span },
+    Duration {
+        milli: i64,
+        unit: TimeUnit,
+        span: Span,
+    },
     /// `#3FA34D` → 0x3FA34D.
-    Color { rgb: u32, span: Span },
+    Color {
+        rgb: u32,
+        span: Span,
+    },
     /// String with `{expr}` parts kept as source text pieces: literal text and expressions alternate.
-    Text { parts: Vec<TextPart>, span: Span },
-    Bool { value: bool, span: Span },
-    Tuple { items: Vec<Expr>, span: Span },
+    Text {
+        parts: Vec<TextPart>,
+        span: Span,
+    },
+    Bool {
+        value: bool,
+        span: Span,
+    },
+    Tuple {
+        items: Vec<Expr>,
+        span: Span,
+    },
     Path(Path),
     Call(Call),
     /// `cells[i]`: one element of a list.
-    Index { list: Path, index: Box<Expr>, span: Span },
-    Unary { neg: bool, not: bool, expr: Box<Expr>, span: Span },
-    Binary { op: BinOp, left: Box<Expr>, right: Box<Expr>, span: Span },
+    Index {
+        list: Path,
+        index: Box<Expr>,
+        span: Span,
+    },
+    Unary {
+        neg: bool,
+        not: bool,
+        expr: Box<Expr>,
+        span: Span,
+    },
+    Binary {
+        op: BinOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+        span: Span,
+    },
     /// `count v in S where c`, `any …`, `all …`, `sum e for v in S where c`, `min …`, `max …` (DIL_V1 §4.5):
     /// one value folded over the same objects a `for v in S where c` visits. `value` is the `e` of
     /// `sum`/`min`/`max` (`None` for `count`/`any`/`all`); `iter` is what `for` takes (a range is a 2-tuple).
-    Aggregate { kind: AggKind, value: Option<Box<Expr>>, var: Ident, iter: Box<Expr>, filter: Option<Box<Expr>>, span: Span },
+    Aggregate {
+        kind: AggKind,
+        value: Option<Box<Expr>>,
+        var: Ident,
+        iter: Box<Expr>,
+        filter: Option<Box<Expr>>,
+        span: Span,
+    },
     /// `start f(x)` (DIL_V1 §11): runs the flow `f` alongside until its first `wait`; the value is its `flow` handle.
-    Start { call: Call, span: Span },
+    Start {
+        call: Call,
+        span: Span,
+    },
     /// `wait f(x)` as a value (`let x = wait f()`): what the flow `f` returned when it has run to its end.
-    Wait { call: Call, span: Span },
+    Wait {
+        call: Call,
+        span: Span,
+    },
 }
 
 /// Which fold an [`Expr::Aggregate`] makes.

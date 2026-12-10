@@ -4,41 +4,79 @@
 //! ends (`return` takes a value only on its own line). Errors are collected per file: a broken item is
 //! reported and skipped, so one file can show several messages.
 
-use crate::ast::{self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, Path, Span, Stmt, TextPart, VarDecl, Wait};
-use crate::lex::{line_at, lex_from, Tok, Token};
 use crate::Error;
+use crate::ast::{
+    self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, MsArg, MsOp, Path,
+    Span, Stmt, TextPart, VarDecl, Wait,
+};
+use crate::lex::{Tok, Token, lex_from, line_at};
 
 /// Parses one core file. `feature` is the file's feature name (`main` for `main.uw`), `file` the path used
 /// in messages. `Err` carries every error found, in source order.
 pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Error>> {
     let (toks, errors) = crate::lex::lex(file, text);
-    let mut p = Parser { file, src: text, toks, pos: 0, errors, warnings: Vec::new(), imports: Vec::new(), aliases: Vec::new(), nesting: 0, spine: 0, blocks: 0 };
+    let mut p = Parser {
+        file,
+        src: text,
+        toks,
+        pos: 0,
+        errors,
+        warnings: Vec::new(),
+        imports: Vec::new(),
+        aliases: Vec::new(),
+        nesting: 0,
+        spine: 0,
+        blocks: 0,
+    };
     let items = p.file();
     let imports = std::mem::take(&mut p.imports);
     let warnings = std::mem::take(&mut p.warnings)
         .into_iter()
-        .map(|w| Error { file: feature.to_string(), ..w })
+        .map(|w| Error {
+            file: feature.to_string(),
+            ..w
+        })
         .collect();
     if p.errors.is_empty() {
-        Ok(ast::File { feature: feature.to_string(), module: feature.to_string(), items, imports, path: file.to_string(), source: text.to_string(), warnings })
+        Ok(ast::File {
+            feature: feature.to_string(),
+            module: feature.to_string(),
+            items,
+            imports,
+            path: file.to_string(),
+            source: text.to_string(),
+            warnings,
+        })
     } else {
         Err(p.errors)
     }
 }
 
 fn join(a: Span, b: Span) -> Span {
-    Span { start: a.start.min(b.start), end: a.end.max(b.end), line: a.line }
+    Span {
+        start: a.start.min(b.start),
+        end: a.end.max(b.end),
+        line: a.line,
+    }
 }
 
 fn binary(op: BinOp, left: Expr, right: Expr) -> Expr {
     let span = join(left.span(), right.span());
-    Expr::Binary { op, left: Box::new(left), right: Box::new(right), span }
+    Expr::Binary {
+        op,
+        left: Box::new(left),
+        right: Box::new(right),
+        span,
+    }
 }
 
 /// Words that close a value where an aggregate word may also be a plain name: `x = count otherwise …`,
 /// `return count in …`. None of them can be the name or the value a fold starts with.
 fn ends_value_word(word: &str) -> bool {
-    matches!(word, "and" | "or" | "in" | "where" | "for" | "per" | "as" | "else" | "otherwise")
+    matches!(
+        word,
+        "and" | "or" | "in" | "where" | "for" | "per" | "as" | "else" | "otherwise"
+    )
 }
 
 /// Words that open a clause right after a value, so `count`/`any`/`all` before one of them name something
@@ -54,7 +92,12 @@ fn opens_clause(word: &str) -> bool {
 fn whole_number(expr: &Expr) -> Option<i64> {
     match expr {
         Expr::Number { milli, .. } if milli % 1000 == 0 => Some(*milli),
-        Expr::Unary { neg: true, not: false, expr, .. } => match &**expr {
+        Expr::Unary {
+            neg: true,
+            not: false,
+            expr,
+            ..
+        } => match &**expr {
             Expr::Number { milli, .. } if milli % 1000 == 0 => Some(-milli),
             _ => None,
         },
@@ -134,9 +177,14 @@ fn old_word(word: &str, at: &str) -> Option<&'static str> {
     static WORDS: std::sync::OnceLock<Vec<Old>> = std::sync::OnceLock::new();
     let words = WORDS.get_or_init(|| {
         let text = include_str!("../../../kit-meta/core/words.toml");
-        toml::from_str::<Words>(text).expect("the committed words.toml is valid").old_word
+        toml::from_str::<Words>(text)
+            .expect("the committed words.toml is valid")
+            .old_word
     });
-    words.iter().find(|old| old.name == word && old.at == at).map(|old| old.r#use.as_str())
+    words
+        .iter()
+        .find(|old| old.name == word && old.at == at)
+        .map(|old| old.r#use.as_str())
 }
 
 struct Parser<'a> {
@@ -252,12 +300,22 @@ impl<'a> Parser<'a> {
     }
 
     fn error(&mut self, span: Span, message: impl Into<String>) {
-        self.errors.push(Error { file: self.file.to_string(), line: span.line, message: message.into(), span: Some((span.start, span.end)) });
+        self.errors.push(Error {
+            file: self.file.to_string(),
+            line: span.line,
+            message: message.into(),
+            span: Some((span.start, span.end)),
+        });
     }
 
     /// A warning: the code builds, but part of it can never do anything (C2.5).
     fn warn(&mut self, span: Span, message: &str) {
-        self.warnings.push(Error { file: self.file.to_string(), line: span.line, message: message.to_owned(), span: Some((span.start, span.end)) });
+        self.warnings.push(Error {
+            file: self.file.to_string(),
+            line: span.line,
+            message: message.to_owned(),
+            span: Some((span.start, span.end)),
+        });
     }
 
     /// Reports `expected <what>, found <token>` at the current token.
@@ -306,16 +364,25 @@ impl<'a> Parser<'a> {
             if let Tok::Num(milli) = self.peek().tok {
                 let t = self.bump();
                 if milli % 1000 != 0 || milli < 0 {
-                    self.error(t.span, "a value of a tuple is read by its place: `t.0`, `t.1`, …");
+                    self.error(
+                        t.span,
+                        "a value of a tuple is read by its place: `t.0`, `t.1`, …",
+                    );
                     return Err(());
                 }
-                parts.push(Ident { text: (milli / 1000).to_string(), span: t.span });
+                parts.push(Ident {
+                    text: (milli / 1000).to_string(),
+                    span: t.span,
+                });
                 continue;
             }
             parts.push(self.ident("a name after '.'")?);
         }
         let end = parts.last().map(|p| p.span).unwrap_or(start);
-        Ok(Path { parts, span: join(start, end) })
+        Ok(Path {
+            parts,
+            span: join(start, end),
+        })
     }
 
     /// Skips a broken item or statement: to the end of the line, past any braces it opened.
@@ -367,9 +434,19 @@ impl<'a> Parser<'a> {
                             self.bump();
                             match self.ident("a short name after `as`") {
                                 Ok(alias) => {
-                                    let feature = path.parts.last().map(|p| p.text.clone()).unwrap_or_default();
+                                    let feature = path
+                                        .parts
+                                        .last()
+                                        .map(|p| p.text.clone())
+                                        .unwrap_or_default();
                                     if self.aliases.iter().any(|(a, _)| *a == alias.text) {
-                                        self.error(alias.span, &format!("`{}` already names another import", alias.text));
+                                        self.error(
+                                            alias.span,
+                                            &format!(
+                                                "`{}` already names another import",
+                                                alias.text
+                                            ),
+                                        );
                                     } else {
                                         self.aliases.push((alias.text, feature));
                                     }
@@ -385,7 +462,10 @@ impl<'a> Parser<'a> {
             }
             // `class Camp max 16 { … }`: the class and its methods as plain functions (DIL_V1 §8, C3.1)
             if matches!(&self.peek().tok, Tok::Word(word) if word == "class")
-                && matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_)))
+                && matches!(
+                    self.toks.get(self.pos + 1).map(|n| &n.tok),
+                    Some(Tok::Word(_))
+                )
             {
                 match self.class_item() {
                     Ok(inner) => items.extend(inner),
@@ -395,7 +475,10 @@ impl<'a> Parser<'a> {
             }
             // `override script.x { … }`: a Native entry changed by its name (DIL_V1 §14)
             if matches!(&self.peek().tok, Tok::Word(word) if word == "override")
-                && matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_)))
+                && matches!(
+                    self.toks.get(self.pos + 1).map(|n| &n.tok),
+                    Some(Tok::Word(_))
+                )
             {
                 match self.override_item() {
                     Ok(inner) => items.extend(inner),
@@ -435,7 +518,8 @@ impl<'a> Parser<'a> {
                 "let" => return self.const_item(),
                 "var" => return self.var_item().map(Item::Var),
                 "fn" => return self.fn_item(false),
-                "inline" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "fn") => {
+                "inline" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "fn") =>
+                {
                     self.bump();
                     return self.fn_item(true);
                 }
@@ -444,33 +528,66 @@ impl<'a> Parser<'a> {
                 "event" if self.path_then_paren(self.pos + 1) => return self.event_item(),
                 "while" => return self.while_item(),
                 "every" => return self.every_item(),
-                "screen" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
-                    return self.screen_item()
+                "screen"
+                    if matches!(
+                        self.toks.get(self.pos + 1).map(|n| &n.tok),
+                        Some(Tok::Word(_))
+                    ) =>
+                {
+                    return self.screen_item();
                 }
-                "menu" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
-                    return self.menu_item()
+                "menu"
+                    if matches!(
+                        self.toks.get(self.pos + 1).map(|n| &n.tok),
+                        Some(Tok::Word(_))
+                    ) =>
+                {
+                    return self.menu_item();
                 }
                 "extend" => return self.extend_item(),
-                "new" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
+                "new"
+                    if matches!(
+                        self.toks.get(self.pos + 1).map(|n| &n.tok),
+                        Some(Tok::Word(_))
+                    ) =>
+                {
                     // `new menu.<menu>.<option> …` (E4) is a placed menu option; every other `new`
                     // keeps the record form `new <kind> <id> like <record> { … }`.
                     let is_menu_option = matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "menu")
                         && matches!(self.toks.get(self.pos + 2).map(|n| &n.tok), Some(Tok::Dot));
-                    return if is_menu_option { self.new_menu_option_item() } else { self.new_record_item() };
+                    return if is_menu_option {
+                        self.new_menu_option_item()
+                    } else {
+                        self.new_record_item()
+                    };
                 }
-                "talk" | "reply" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(_))) => {
-                    return self.talk_item()
+                "talk" | "reply"
+                    if matches!(
+                        self.toks.get(self.pos + 1).map(|n| &n.tok),
+                        Some(Tok::Word(_))
+                    ) =>
+                {
+                    return self.talk_item();
                 }
                 "otherwise" => {
                     self.error(t.span, "`otherwise` must follow the block of a `while`");
                     return Err(());
                 }
-                "ui" if self.toks.get(self.pos + 1).is_some_and(|n| n.tok == Tok::Dot) => return self.ui_item(),
+                "ui" if self
+                    .toks
+                    .get(self.pos + 1)
+                    .is_some_and(|n| n.tok == Tok::Dot) =>
+                {
+                    return self.ui_item();
+                }
                 "migrate" => return self.migrate_item(),
                 _ => {}
             }
             if let Some(today) = old_word(word, "item") {
-                self.error(t.span, format!("`{word}` is an earlier spelling\nhelp: {today}"));
+                self.error(
+                    t.span,
+                    format!("`{word}` is an earlier spelling\nhelp: {today}"),
+                );
                 return Err(());
             }
         }
@@ -489,7 +606,10 @@ impl<'a> Parser<'a> {
         self.bump();
         let version = self.bump();
         if !matches!(version.tok, Tok::Num(milli) if milli >= 1000 && milli % 1000 == 0) {
-            self.error(version.span, "the save version is a whole number from 1: `migrate to 2 { … }`");
+            self.error(
+                version.span,
+                "the save version is a whole number from 1: `migrate to 2 { … }`",
+            );
             return Err(());
         }
         self.block()?;
@@ -505,7 +625,13 @@ impl<'a> Parser<'a> {
     fn type_name(&mut self, what: &str) -> Result<Ident, ()> {
         let name = self.ident(what)?;
         if let Some(today) = old_word(&name.text, "type") {
-            self.error(name.span, format!("`{}` is an earlier spelling\nhelp: write `{today}`", name.text));
+            self.error(
+                name.span,
+                format!(
+                    "`{}` is an earlier spelling\nhelp: write `{today}`",
+                    name.text
+                ),
+            );
             return Err(());
         }
         Ok(name)
@@ -517,14 +643,25 @@ impl<'a> Parser<'a> {
         let name = self.ident("the event's name")?;
         let (params, param_kinds, defaults, ret_kind, ret_tuple, close) = self.fn_signature()?;
         if let Some(default) = defaults.iter().flatten().next() {
-            self.error(default.span(), "an event's value has no default: every `emit` gives all of them");
+            self.error(
+                default.span(),
+                "an event's value has no default: every `emit` gives all of them",
+            );
             return Err(());
         }
         if let Some(ret) = ret_kind.as_ref().or(ret_tuple.first()) {
-            self.error(ret.span, "an event gives nothing back (any number of listeners may hear it): leave out `->`");
+            self.error(
+                ret.span,
+                "an event gives nothing back (any number of listeners may hear it): leave out `->`",
+            );
             return Err(());
         }
-        Ok(Item::Event { name, params, param_kinds, span: join(start, close) })
+        Ok(Item::Event {
+            name,
+            params,
+            param_kinds,
+            span: join(start, close),
+        })
     }
 
     /// `on <event> (<bound>, …)? (when <cond>)? { … }`
@@ -563,7 +700,15 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(event.span);
-        Ok(Item::On { event, bound, bound_kind, more, when, body, span: join(start, end) })
+        Ok(Item::On {
+            event,
+            bound,
+            bound_kind,
+            more,
+            when,
+            body,
+            span: join(start, end),
+        })
     }
 
     /// `screen NAME { (on EVENT (NAME)? { … })* }`: a presentation; its events are the kit's
@@ -579,7 +724,12 @@ impl<'a> Parser<'a> {
             if self.at(&Tok::RBrace) {
                 break;
             }
-            if !self.at_word("on") && self.toks.get(self.pos + 1).is_some_and(|n| n.tok == Tok::Assign) {
+            if !self.at_word("on")
+                && self
+                    .toks
+                    .get(self.pos + 1)
+                    .is_some_and(|n| n.tok == Tok::Assign)
+            {
                 let field = self.ident("a field name")?;
                 self.bump();
                 fields.push((field, self.expr()?));
@@ -589,19 +739,46 @@ impl<'a> Parser<'a> {
                 self.expected("`on <event> { … }` or '}' (a screen holds its events)");
                 return Err(());
             }
-            let Item::On { event, bound, more, when, body, span, .. } = self.on_item()? else { return Err(()) };
+            let Item::On {
+                event,
+                bound,
+                more,
+                when,
+                body,
+                span,
+                ..
+            } = self.on_item()?
+            else {
+                return Err(());
+            };
             if let Some((extra, _)) = more.first() {
-                self.error(extra.span, "a screen event binds one name: its other values are `trigger.param_2` …");
+                self.error(
+                    extra.span,
+                    "a screen event binds one name: its other values are `trigger.param_2` …",
+                );
                 return Err(());
             }
             if let Some(when) = when {
-                self.error(when.span(), "a screen event takes no `when`: test inside its block");
+                self.error(
+                    when.span(),
+                    "a screen event takes no `when`: test inside its block",
+                );
                 return Err(());
             }
-            handlers.push(ast::ScreenOn { event, bound, body, span });
+            handlers.push(ast::ScreenOn {
+                event,
+                bound,
+                body,
+                span,
+            });
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
-        Ok(Item::Screen { name, fields, handlers, span: join(start, close.span) })
+        Ok(Item::Screen {
+            name,
+            fields,
+            handlers,
+            span: join(start, close.span),
+        })
     }
 
     /// `menu NAME { field = expr | on enter { … } | option … }`
@@ -619,25 +796,56 @@ impl<'a> Parser<'a> {
                 options.push(self.menu_option()?);
                 continue;
             }
-            if !self.at_word("on") && self.toks.get(self.pos + 1).is_some_and(|n| n.tok == Tok::Assign) {
+            if !self.at_word("on")
+                && self
+                    .toks
+                    .get(self.pos + 1)
+                    .is_some_and(|n| n.tok == Tok::Assign)
+            {
                 let field = self.ident("a field name")?;
                 self.bump();
                 fields.push((field, self.expr()?));
                 continue;
             }
             if !self.at_word("on") {
-                self.expected("`text = \"…\"`, `on enter { … }`, `option …` or '}' (what a menu holds)");
+                self.expected(
+                    "`text = \"…\"`, `on enter { … }`, `option …` or '}' (what a menu holds)",
+                );
                 return Err(());
             }
-            let Item::On { event, bound, when, body, span, .. } = self.on_item()? else { return Err(()) };
+            let Item::On {
+                event,
+                bound,
+                when,
+                body,
+                span,
+                ..
+            } = self.on_item()?
+            else {
+                return Err(());
+            };
             if let Some(when) = when {
-                self.error(when.span(), "a menu event takes no `when`: test inside its block");
+                self.error(
+                    when.span(),
+                    "a menu event takes no `when`: test inside its block",
+                );
                 return Err(());
             }
-            handlers.push(ast::ScreenOn { event, bound, body, span });
+            handlers.push(ast::ScreenOn {
+                event,
+                bound,
+                body,
+                span,
+            });
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
-        Ok(Item::Menu { name, fields, handlers, options, span: join(start, close.span) })
+        Ok(Item::Menu {
+            name,
+            fields,
+            handlers,
+            options,
+            span: join(start, close.span),
+        })
     }
 
     /// `extend <kind>.<name> { option … }`
@@ -658,7 +866,11 @@ impl<'a> Parser<'a> {
             options.push(self.menu_option()?);
         }
         let close = self.expect(Tok::RBrace, "'}'")?;
-        Ok(Item::Extend { target, options, span: join(start, close.span) })
+        Ok(Item::Extend {
+            target,
+            options,
+            span: join(start, close.span),
+        })
     }
 
     /// `new <kind> <id> like <record> { <field> = <expr> … }` (U6, ROADMAP C5.3): each written field is a
@@ -693,7 +905,13 @@ impl<'a> Parser<'a> {
             let value = self.record_value()?;
             body.push((field, value));
         };
-        Ok(Item::NewRecord { kind, id, like, body, span: join(start, close) })
+        Ok(Item::NewRecord {
+            kind,
+            id,
+            like,
+            body,
+            span: join(start, close),
+        })
     }
 
     /// `new menu.<menu>.<option> (before|after <anchor>)? (when <cond>)? { text = "…" on pick { … } }`
@@ -707,13 +925,19 @@ impl<'a> Parser<'a> {
     fn new_menu_option_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let target = self.path()?;
-        let (menu, id) = self.menu_option_path(&target, "a new option: `new menu.camp.ride { text = \"…\" on pick { … } }`")?;
+        let (menu, id) = self.menu_option_path(
+            &target,
+            "a new option: `new menu.camp.ride { text = \"…\" on pick { … } }`",
+        )?;
         let mut place = ast::OptionPlace::End;
         if self.at_word("before") || self.at_word("after") {
             let before = self.at_word("before");
             self.bump();
             let anchor = self.path()?;
-            let (_, anchor_id) = self.menu_option_path(&anchor, "the option it goes before/after: `before menu.camp.camp_action`")?;
+            let (_, anchor_id) = self.menu_option_path(
+                &anchor,
+                "the option it goes before/after: `before menu.camp.camp_action`",
+            )?;
             if anchor.parts[1].text != menu.text {
                 self.error(
                     anchor.span,
@@ -724,7 +948,11 @@ impl<'a> Parser<'a> {
                 );
                 return Err(());
             }
-            place = if before { ast::OptionPlace::Before(anchor) } else { ast::OptionPlace::After(anchor) };
+            place = if before {
+                ast::OptionPlace::Before(anchor)
+            } else {
+                ast::OptionPlace::After(anchor)
+            };
         }
         let mut when = None;
         if self.at_word("when") {
@@ -743,7 +971,12 @@ impl<'a> Parser<'a> {
                 return Err(());
             }
             // `text` is a field name here (a context word, as in a `menu` block), not a keyword.
-            if matches!(&self.peek().tok, Tok::Word(w) if w == "text") && matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Assign)) {
+            if matches!(&self.peek().tok, Tok::Word(w) if w == "text")
+                && matches!(
+                    self.toks.get(self.pos + 1).map(|n| &n.tok),
+                    Some(Tok::Assign)
+                )
+            {
                 let field = self.bump();
                 self.bump();
                 if text.is_some() {
@@ -756,11 +989,22 @@ impl<'a> Parser<'a> {
             if self.at_word("on") {
                 let at = self.peek().span;
                 match self.on_item()? {
-                    Item::On { event, bound, more, when: on_when, body: pick, .. }
-                        if event.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>() == ["pick"]
-                            && bound.is_none()
-                            && more.is_empty()
-                            && on_when.is_none() =>
+                    Item::On {
+                        event,
+                        bound,
+                        more,
+                        when: on_when,
+                        body: pick,
+                        ..
+                    } if event
+                        .parts
+                        .iter()
+                        .map(|p| p.text.as_str())
+                        .collect::<Vec<_>>()
+                        == ["pick"]
+                        && bound.is_none()
+                        && more.is_empty()
+                        && on_when.is_none() =>
                     {
                         if body.replace(pick).is_some() {
                             self.error(at, "`on pick` is written twice in this option");
@@ -781,10 +1025,24 @@ impl<'a> Parser<'a> {
             self.error(start, "a new option needs its text: `text = \"Ride out\"`");
             return Err(());
         };
-        let option = ast::MenuOption { id, text, when, body: body.unwrap_or_default(), place, span: join(start, close) };
+        let option = ast::MenuOption {
+            id,
+            text,
+            when,
+            body: body.unwrap_or_default(),
+            place,
+            span: join(start, close),
+        };
         // The menu path alone (`menu.<menu>`) is the `extend` target; the option part stays in the option.
-        let target = Path { parts: target.parts[..2].to_vec(), span: join(target.parts[0].span, target.parts[1].span) };
-        Ok(Item::Extend { target, options: vec![option], span: join(start, close) })
+        let target = Path {
+            parts: target.parts[..2].to_vec(),
+            span: join(target.parts[0].span, target.parts[1].span),
+        };
+        Ok(Item::Extend {
+            target,
+            options: vec![option],
+            span: join(start, close),
+        })
     }
 
     /// Splits a written option path into its menu and its option: the primary spelling
@@ -793,9 +1051,14 @@ impl<'a> Parser<'a> {
     fn menu_option_path(&mut self, path: &Path, what: &str) -> Result<(Ident, Ident), ()> {
         let texts: Vec<&str> = path.parts.iter().map(|p| p.text.as_str()).collect();
         match texts.as_slice() {
-            ["menu", _, _] | ["menu", _, "option", _] => Ok((path.parts[1].clone(), path.parts.last().cloned().unwrap())),
+            ["menu", _, _] | ["menu", _, "option", _] => {
+                Ok((path.parts[1].clone(), path.parts.last().cloned().unwrap()))
+            }
             _ => {
-                self.error(path.span, format!("expected {what}, found `{}`", texts.join(".")));
+                self.error(
+                    path.span,
+                    format!("expected {what}, found `{}`", texts.join(".")),
+                );
                 Err(())
             }
         }
@@ -820,7 +1083,10 @@ impl<'a> Parser<'a> {
             self.skip_newlines();
             if self.at(&Tok::RBracket) {
                 let close = self.bump().span;
-                return Ok(Expr::Tuple { items, span: join(open, close) });
+                return Ok(Expr::Tuple {
+                    items,
+                    span: join(open, close),
+                });
             }
             if self.at(&Tok::Eof) {
                 self.error(open, "this `[` is never closed");
@@ -829,7 +1095,9 @@ impl<'a> Parser<'a> {
             let mut item = self.record_value()?;
             // `rest 123`: a bare `rest` followed on its line by its value is the kit layout's one pair.
             let rest = match &item {
-                Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "rest" => Some(path.clone()),
+                Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "rest" => {
+                    Some(path.clone())
+                }
                 _ => None,
             };
             if let Some(callee) = rest {
@@ -850,7 +1118,12 @@ impl<'a> Parser<'a> {
                 if starts_value && next.span.line == callee.span.line {
                     let value = self.record_value()?;
                     let span = join(callee.span, value.span());
-                    item = Expr::Call(Call { callee, args: vec![value], names: vec![None], span });
+                    item = Expr::Call(Call {
+                        callee,
+                        args: vec![value],
+                        names: vec![None],
+                        span,
+                    });
                 }
             }
             items.push(item);
@@ -861,7 +1134,10 @@ impl<'a> Parser<'a> {
             }
             if self.at(&Tok::RBracket) {
                 let close = self.bump().span;
-                return Ok(Expr::Tuple { items, span: join(open, close) });
+                return Ok(Expr::Tuple {
+                    items,
+                    span: join(open, close),
+                });
             }
             self.expected("',' or ']' in a record field's list");
             return Err(());
@@ -889,7 +1165,11 @@ impl<'a> Parser<'a> {
                 _ => {}
             }
         };
-        let body = self.src.get(open.span.end..close.span.start).unwrap_or_default().to_owned();
+        let body = self
+            .src
+            .get(open.span.end..close.span.start)
+            .unwrap_or_default()
+            .to_owned();
         Ok((body, close.span))
     }
 
@@ -908,9 +1188,21 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
-        let body = if self.at(&Tok::LBrace) { self.block()? } else { Vec::new() };
+        let body = if self.at(&Tok::LBrace) {
+            self.block()?
+        } else {
+            Vec::new()
+        };
         let end = body.last().map(stmt_span).unwrap_or(text.span());
-        Ok(Item::Talk { player, from, to, text, when, body, span: join(start, end) })
+        Ok(Item::Talk {
+            player,
+            from,
+            to,
+            text,
+            when,
+            body,
+            span: join(start, end),
+        })
     }
 
     /// `option ID "Text" (when <cond>)? { … }`
@@ -926,7 +1218,14 @@ impl<'a> Parser<'a> {
         };
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(text.span());
-        Ok(ast::MenuOption { id, text, when, body, place: ast::OptionPlace::End, span: join(start, end) })
+        Ok(ast::MenuOption {
+            id,
+            text,
+            when,
+            body,
+            place: ast::OptionPlace::End,
+            span: join(start, end),
+        })
     }
 
     /// `every <duration> { … }`
@@ -941,7 +1240,12 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(period.span());
-        Ok(Item::Every { period, when, body, span: join(start, end) })
+        Ok(Item::Every {
+            period,
+            when,
+            body,
+            span: join(start, end),
+        })
     }
 
     /// `class NAME max N { field (: type)? (= value)?  …  fn m(self, …) { … } … }` → the class item, then each method
@@ -971,25 +1275,61 @@ impl<'a> Parser<'a> {
                     return Err(());
                 }
                 Tok::Word(w) if w == "fn" => {
-                    let Item::Fn { inline, name: m, mut params, mut param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span } =
-                        self.fn_item(false)?
+                    let Item::Fn {
+                        inline,
+                        name: m,
+                        mut params,
+                        mut param_kinds,
+                        param_defaults,
+                        ret_kind,
+                        ret_tuple,
+                        max,
+                        body,
+                        span,
+                    } = self.fn_item(false)?
                     else {
                         unreachable!("fn_item gives a fn")
                     };
                     if params.first().map(|p| p.text.as_str()) != Some("self") {
-                        self.error(m.span, "a method's first parameter is `self`: `fn rest(self) { … }`");
+                        self.error(
+                            m.span,
+                            "a method's first parameter is `self`: `fn rest(self) { … }`",
+                        );
                         continue;
                     }
                     if let Some(kind) = param_kinds.first().cloned().flatten() {
                         if kind.text != name.text {
-                            self.error(kind.span, &format!("a method's `self` is a {}: write `self` alone", name.text));
+                            self.error(
+                                kind.span,
+                                &format!(
+                                    "a method's `self` is a {}: write `self` alone",
+                                    name.text
+                                ),
+                            );
                             continue;
                         }
                     }
-                    param_kinds[0] = Some(Ident { text: name.text.clone(), span: params[0].span });
+                    param_kinds[0] = Some(Ident {
+                        text: name.text.clone(),
+                        span: params[0].span,
+                    });
                     params[0].text = "self".to_owned();
-                    let m = Ident { text: format!("{}__{}", name.text, m.text), span: m.span };
-                    methods.push(Item::Fn { inline, name: m, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span });
+                    let m = Ident {
+                        text: format!("{}__{}", name.text, m.text),
+                        span: m.span,
+                    };
+                    methods.push(Item::Fn {
+                        inline,
+                        name: m,
+                        params,
+                        param_kinds,
+                        param_defaults,
+                        ret_kind,
+                        ret_tuple,
+                        max,
+                        body,
+                        span,
+                    });
                 }
                 Tok::Word(_) => {
                     let field = self.ident("a field name")?;
@@ -999,7 +1339,9 @@ impl<'a> Parser<'a> {
                     let mut end = field.span;
                     if self.at(&Tok::Colon) {
                         self.bump();
-                        let t = self.ident("the field's type (number, bool, text, pos, list[N], troop, …)")?;
+                        let t = self.ident(
+                            "the field's type (number, bool, text, pos, list[N], troop, …)",
+                        )?;
                         end = t.span;
                         // `items: list[4] (of troop)`
                         if self.at(&Tok::LBracket) {
@@ -1021,8 +1363,18 @@ impl<'a> Parser<'a> {
                         self.bump();
                         default = Some(self.expr()?);
                     }
-                    let span = join(field.span, default.as_ref().map(|d| d.span()).unwrap_or(end));
-                    fields.push(ClassField { name: field, ty, size, of, default, span });
+                    let span = join(
+                        field.span,
+                        default.as_ref().map(|d| d.span()).unwrap_or(end),
+                    );
+                    fields.push(ClassField {
+                        name: field,
+                        ty,
+                        size,
+                        of,
+                        default,
+                        span,
+                    });
                 }
                 _ => {
                     let at = self.peek().span;
@@ -1032,7 +1384,12 @@ impl<'a> Parser<'a> {
             }
         }
         let span = join(start, name.span);
-        let mut out = vec![Item::Class { name, max, fields, span }];
+        let mut out = vec![Item::Class {
+            name,
+            max,
+            fields,
+            span,
+        }];
         out.extend(methods);
         Ok(out)
     }
@@ -1098,8 +1455,14 @@ impl<'a> Parser<'a> {
         }
         if out.is_empty() {
             self.warn(start, "this `when` block has nothing inside: write the `on`/`every` it turns on and off, or remove it");
-        } else if matches!(cond, Expr::Bool { value: false, .. } | Expr::Number { milli: 0, .. }) {
-            self.warn(start, "`when` with a condition that is always false: nothing inside it can ever run");
+        } else if matches!(
+            cond,
+            Expr::Bool { value: false, .. } | Expr::Number { milli: 0, .. }
+        ) {
+            self.warn(
+                start,
+                "`when` with a condition that is always false: nothing inside it can ever run",
+            );
         }
         // the block's condition goes in front of each listener's own
         for item in &mut out {
@@ -1171,7 +1534,13 @@ impl<'a> Parser<'a> {
                 end = count.span();
                 max = Some(count);
             }
-            ty = Some(ast::TypeExpr { span: join(type_name.span, end), name: type_name, size, of, max });
+            ty = Some(ast::TypeExpr {
+                span: join(type_name.span, end),
+                name: type_name,
+                size,
+                of,
+                max,
+            });
         }
         let mut init = None;
         if self.at(&Tok::Assign) {
@@ -1179,14 +1548,30 @@ impl<'a> Parser<'a> {
             init = Some(self.expr()?);
         }
         // `var on: bool` is `var on = false` (B1.3): a feature bool is known by its true/false start value
-        if let Some(max) = ty.as_ref().filter(|ty| ty.name.text != "text").and_then(|ty| ty.max.as_ref()) {
-            self.error(max.span(), "`max` here is for a text on every object (`var party.nick: text max 256`)");
+        if let Some(max) = ty
+            .as_ref()
+            .filter(|ty| ty.name.text != "text")
+            .and_then(|ty| ty.max.as_ref())
+        {
+            self.error(
+                max.span(),
+                "`max` here is for a text on every object (`var party.nick: text max 256`)",
+            );
             return Err(());
         }
-        if kind.is_none() && ty.as_ref().is_some_and(|ty| ty.name.text == "bool" && ty.size.is_none() && ty.of.is_none()) {
+        if kind.is_none()
+            && ty
+                .as_ref()
+                .is_some_and(|ty| ty.name.text == "bool" && ty.size.is_none() && ty.of.is_none())
+        {
             let at = ty.take().map(|ty| ty.span).unwrap_or(name.span);
             match &init {
-                None => init = Some(Expr::Bool { value: false, span: at }),
+                None => {
+                    init = Some(Expr::Bool {
+                        value: false,
+                        span: at,
+                    })
+                }
                 Some(Expr::Bool { .. }) => {}
                 Some(other) => {
                     self.error(other.span(), "a `bool` variable starts `true` or `false`");
@@ -1207,8 +1592,17 @@ impl<'a> Parser<'a> {
             .map(|(_, hi)| hi.span())
             .or_else(|| init.as_ref().map(|e| e.span()))
             .unwrap_or(name.span);
-        let end = ty.as_ref().map_or(end, |ty| if ty.span.end > end.end { ty.span } else { end });
-        Ok(VarDecl { kind, name, init, range, ty, span: join(start, end) })
+        let end = ty
+            .as_ref()
+            .map_or(end, |ty| if ty.span.end > end.end { ty.span } else { end });
+        Ok(VarDecl {
+            kind,
+            name,
+            init,
+            range,
+            ty,
+            span: join(start, end),
+        })
     }
 
     /// `fn NAME (NAME (":" KIND)?, …) { … }`
@@ -1217,7 +1611,17 @@ impl<'a> Parser<'a> {
     #[allow(clippy::type_complexity)]
     fn fn_signature(
         &mut self,
-    ) -> Result<(Vec<Ident>, Vec<Option<Ident>>, Vec<Option<Expr>>, Option<Ident>, Vec<Ident>, Span), ()> {
+    ) -> Result<
+        (
+            Vec<Ident>,
+            Vec<Option<Ident>>,
+            Vec<Option<Expr>>,
+            Option<Ident>,
+            Vec<Ident>,
+            Span,
+        ),
+        (),
+    > {
         self.expect(Tok::LParen, "'('")?;
         let mut params = Vec::new();
         let mut param_kinds = Vec::new();
@@ -1228,7 +1632,8 @@ impl<'a> Parser<'a> {
                 params.push(self.ident("a parameter name")?);
                 if self.at(&Tok::Colon) {
                     self.bump();
-                    let mut kind = self.type_name("a type after ':' (number, bool, agent, troop, list of …)")?;
+                    let mut kind =
+                        self.type_name("a type after ':' (number, bool, agent, troop, list of …)")?;
                     // `l: list of troop`: the list is passed, not copied (DIL_V1 K14); kept as `list:troop`
                     if kind.text == "list" && self.at_word("of") {
                         self.bump();
@@ -1261,7 +1666,8 @@ impl<'a> Parser<'a> {
         let mut ret_kind = None;
         let mut ret_tuple = Vec::new();
         // `-> number` (DIL_V1 §4.6) or the older `: ui`: what the function gives back
-        let arrow = self.at(&Tok::Minus) && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt));
+        let arrow = self.at(&Tok::Minus)
+            && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt));
         if arrow {
             self.bump();
         }
@@ -1280,10 +1686,18 @@ impl<'a> Parser<'a> {
                 }
                 self.expect(Tok::RParen, "')' after the tuple's kinds")?;
             } else {
-                ret_kind = Some(self.type_name("the type the function returns (number, bool, agent, …)")?);
+                ret_kind =
+                    Some(self.type_name("the type the function returns (number, bool, agent, …)")?);
             }
         }
-        Ok((params, param_kinds, param_defaults, ret_kind, ret_tuple, close.span))
+        Ok((
+            params,
+            param_kinds,
+            param_defaults,
+            ret_kind,
+            ret_tuple,
+            close.span,
+        ))
     }
 
     /// `override <path>(params)? (-> kind)? (when false)? { … }` (DIL_V1 §14, ROADMAP E): a Native entry changed by
@@ -1309,15 +1723,25 @@ impl<'a> Parser<'a> {
                 return Err(());
             };
             if milli % 1000 != 0 || milli < 0 {
-                self.error(t.span, "a line's place is a whole number from 0: `dialog.start[0]`");
+                self.error(
+                    t.span,
+                    "a line's place is a whole number from 0: `dialog.start[0]`",
+                );
                 return Err(());
             }
             end = self.expect(Tok::RBracket, "']'")?.span;
             index = Some((milli / 1000, t.span));
         }
-        let kind = target.parts.first().map(|p| p.text.as_str()).unwrap_or_default();
-        let is_code_override = matches!(kind, "script" | "menu" | "dialog" | "trigger" | "simple_trigger")
-            || (matches!(kind, "mission_template" | "presentation") && index.is_some());
+        let kind = target
+            .parts
+            .first()
+            .map(|p| p.text.as_str())
+            .unwrap_or_default();
+        let is_code_override = matches!(
+            kind,
+            "script" | "menu" | "dialog" | "trigger" | "simple_trigger"
+        ) || (matches!(kind, "mission_template" | "presentation")
+            && index.is_some());
         if !is_code_override {
             // a record: `override troop.x { <record layout> }`, as `new` writes it
             if !self.at(&Tok::LBrace) {
@@ -1347,7 +1771,10 @@ impl<'a> Parser<'a> {
         let mut param_kinds = Vec::new();
         let mut ret_kind = None;
         let mut ret_tuple = Vec::new();
-        if self.at(&Tok::LParen) || (self.at(&Tok::Minus) && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt))) {
+        if self.at(&Tok::LParen)
+            || (self.at(&Tok::Minus)
+                && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt)))
+        {
             let sig = if self.at(&Tok::LParen) {
                 self.fn_signature()?
             } else {
@@ -1370,16 +1797,31 @@ impl<'a> Parser<'a> {
                     (Vec::new(), Vec::new(), Vec::new(), None, kinds, close.span)
                 } else {
                     let kind = self.ident("the type the hook gives back (number, text, …)")?;
-                    (Vec::new(), Vec::new(), Vec::new(), Some(kind), Vec::new(), here)
+                    (
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        Some(kind),
+                        Vec::new(),
+                        here,
+                    )
                 }
             };
             if sig.2.iter().any(Option::is_some) {
                 let span = sig.5;
-                self.error(span, "an override takes the Native script's parameters as they come: no defaults");
+                self.error(
+                    span,
+                    "an override takes the Native script's parameters as they come: no defaults",
+                );
                 return Err(());
             }
             if (sig.3.is_some() || !sig.4.is_empty()) && kind != "script" {
-                let bad_span = sig.3.as_ref().map(|k| k.span).or_else(|| sig.4.first().map(|k| k.span)).unwrap_or(sig.5);
+                let bad_span = sig
+                    .3
+                    .as_ref()
+                    .map(|k| k.span)
+                    .or_else(|| sig.4.first().map(|k| k.span))
+                    .unwrap_or(sig.5);
                 self.error(
                     bad_span,
                     "`-> kind` answers an engine hook (`override script.game_x(p) -> number { … }`): a menu, dialog line or trigger gives back nothing",
@@ -1410,17 +1852,27 @@ impl<'a> Parser<'a> {
                 when = Some(cond);
             }
         }
-        let body = if self.at(&Tok::LBrace) { Some(self.block()?) } else { None };
+        let body = if self.at(&Tok::LBrace) {
+            Some(self.block()?)
+        } else {
+            None
+        };
         if let Some(last) = body.as_ref().and_then(|b| b.last()) {
             end = stmt_span(last);
         }
         let span = join(start, end);
         if disable && body.is_some() {
-            self.error(span, "`override … when false` turns the entry off: it takes no body");
+            self.error(
+                span,
+                "`override … when false` turns the entry off: it takes no body",
+            );
             return Err(());
         }
         if !disable && body.is_none() && text.is_none() && when.is_none() {
-            self.error(span, "an override needs a body `{ … }` (or `when false` to turn the entry off)");
+            self.error(
+                span,
+                "an override needs a body `{ … }` (or `when false` to turn the entry off)",
+            );
             return Err(());
         }
         if ret_kind.is_none() && ret_tuple.is_empty() {
@@ -1440,8 +1892,15 @@ impl<'a> Parser<'a> {
         };
         // the answer's body is a plain function (its `return`s and paths are the function's), the hook calls it.
         // `when false` empties the script: there is no body to answer, so no function is made.
-        let last = target.parts.last().map(|p| p.text.clone()).unwrap_or_default();
-        let name = Ident { text: format!("override__{last}"), span: target.span };
+        let last = target
+            .parts
+            .last()
+            .map(|p| p.text.clone())
+            .unwrap_or_default();
+        let name = Ident {
+            text: format!("override__{last}"),
+            span: target.span,
+        };
         let over = Item::Override {
             target,
             index,
@@ -1477,7 +1936,8 @@ impl<'a> Parser<'a> {
     fn fn_item(&mut self, inline: bool) -> Result<Item, ()> {
         let start = self.bump().span;
         let name = self.ident("a function name")?;
-        let (params, param_kinds, param_defaults, ret_kind, ret_tuple, close_span) = self.fn_signature()?;
+        let (params, param_kinds, param_defaults, ret_kind, ret_tuple, close_span) =
+            self.fn_signature()?;
         // `max 8`: how many copies of this flow may run at once (DIL_V1 §11)
         let mut max = None;
         if self.at_word("max") {
@@ -1486,7 +1946,18 @@ impl<'a> Parser<'a> {
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(close_span);
-        Ok(Item::Fn { inline, name, params, param_kinds, param_defaults, ret_kind, ret_tuple, max, body, span: join(start, end) })
+        Ok(Item::Fn {
+            inline,
+            name,
+            params,
+            param_kinds,
+            param_defaults,
+            ret_kind,
+            ret_tuple,
+            max,
+            body,
+            span: join(start, end),
+        })
     }
 
     /// `while in <context> { … }` | `while <cond> { … } (otherwise { … })?`
@@ -1497,7 +1968,11 @@ impl<'a> Parser<'a> {
             let context = self.path()?;
             let body = self.block()?;
             let end = body.last().map(stmt_span).unwrap_or(context.span);
-            return Ok(Item::WhileIn { context, body, span: join(start, end) });
+            return Ok(Item::WhileIn {
+                context,
+                body,
+                span: join(start, end),
+            });
         }
         let cond = self.expr()?;
         // `max` belongs to the loop inside a body only (DIL_V1 §6 `while_stmt`); at item level `while` is the
@@ -1528,7 +2003,12 @@ impl<'a> Parser<'a> {
             .map(stmt_span)
             .or_else(|| body.last().map(stmt_span))
             .unwrap_or(cond.span());
-        Ok(Item::While { cond, body, otherwise, span: join(start, end) })
+        Ok(Item::While {
+            cond,
+            body,
+            otherwise,
+            span: join(start, end),
+        })
     }
 
     /// `ui.<part> <name> { prop = expr … }`
@@ -1544,10 +2024,18 @@ impl<'a> Parser<'a> {
             match self.peek().tok {
                 Tok::RBrace => {
                     let close = self.bump().span;
-                    return Ok(Item::Ui { part, name, props, span: join(start, close) });
+                    return Ok(Item::Ui {
+                        part,
+                        name,
+                        props,
+                        span: join(start, close),
+                    });
                 }
                 Tok::Eof => {
-                    self.error(open.span, "this `{` is never closed: expected '}' for the ui part");
+                    self.error(
+                        open.span,
+                        "this `{` is never closed: expected '}' for the ui part",
+                    );
                     return Err(());
                 }
                 _ => {}
@@ -1634,7 +2122,12 @@ impl<'a> Parser<'a> {
                     }
                     let body = self.block()?;
                     let end = body.last().map(stmt_span).unwrap_or(delay.span());
-                    return Ok(Stmt::After { delay, name, body, span: join(start, end) });
+                    return Ok(Stmt::After {
+                        delay,
+                        name,
+                        body,
+                        span: join(start, end),
+                    });
                 }
                 // `wait …` (DIL_V1 §11); a variable may still be called `wait`
                 "wait" if !self.next_is_place_op() => return self.wait_stmt(),
@@ -1660,6 +2153,12 @@ impl<'a> Parser<'a> {
                     let span = join(start, name.span);
                     return Ok(Stmt::Cancel { name, span });
                 }
+                // `ms { … }` (DIL_V1 §18, ROADMAP G2): the raw escape hatch, statement position only.
+                // A variable may still be called `ms` (`ms = 3`, `ms.x`, `ms(…)`) — only a `{` after it
+                // opens the block.
+                "ms" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::LBrace)) => {
+                    return self.ms_stmt()
+                }
                 "for" => return self.for_stmt(),
                 "while" => return self.while_stmt(),
                 // `break` / `continue` end a turn of the loop around them; a variable may still be called so.
@@ -1673,7 +2172,8 @@ impl<'a> Parser<'a> {
                 "return" => {
                     let start = self.bump().span;
                     // `return` takes a value only on its own line: the next line starts a new statement.
-                    let value = if matches!(self.peek().tok, Tok::Newline | Tok::RBrace | Tok::Eof) {
+                    let value = if matches!(self.peek().tok, Tok::Newline | Tok::RBrace | Tok::Eof)
+                    {
                         None
                     } else {
                         Some(self.expr()?)
@@ -1715,9 +2215,21 @@ impl<'a> Parser<'a> {
             let value = self.expr()?;
             let span = join(place.span, value.span());
             if let Some(index) = index {
-                return Ok(Stmt::SetIndex { list: place, index, field, op, value, span });
+                return Ok(Stmt::SetIndex {
+                    list: place,
+                    index,
+                    field,
+                    op,
+                    value,
+                    span,
+                });
             }
-            return Ok(Stmt::Assign { place, op, value, span });
+            return Ok(Stmt::Assign {
+                place,
+                op,
+                value,
+                span,
+            });
         }
         if index.is_some() {
             self.expected("'=', '+=', '-=', '*=' or '/=' after the element");
@@ -1737,7 +2249,10 @@ impl<'a> Parser<'a> {
             self.bump();
             let cond = self.expr()?;
             let span = join(start, cond.span());
-            return Ok(Stmt::Wait { what: Wait::Until(cond), span });
+            return Ok(Stmt::Wait {
+                what: Wait::Until(cond),
+                span,
+            });
         }
         if self.path_then_paren(self.pos) {
             let callee = self.path()?;
@@ -1748,7 +2263,10 @@ impl<'a> Parser<'a> {
                 when = Some(self.expr()?);
             }
             let end = when.as_ref().map(Expr::span).unwrap_or(call.span);
-            return Ok(Stmt::Wait { what: Wait::On { call, when }, span: join(start, end) });
+            return Ok(Stmt::Wait {
+                what: Wait::On { call, when },
+                span: join(start, end),
+            });
         }
         if matches!(self.peek().tok, Tok::Newline | Tok::RBrace | Tok::Eof) {
             self.expected("what to wait for: `wait 2 seconds`, `wait until c`, `wait f()` or `wait event(x) when c`");
@@ -1756,7 +2274,219 @@ impl<'a> Parser<'a> {
         }
         let time = self.expr()?;
         let span = join(start, time.span());
-        Ok(Stmt::Wait { what: Wait::Time(time), span })
+        Ok(Stmt::Wait {
+            what: Wait::Time(time),
+            span,
+        })
+    }
+
+    /// `ms { … }` (DIL_V1 §18, ROADMAP G2): raw Module System operations, written verbatim. Each line
+    /// inside is one operation — the spec's tuple shape `(op, args…)` (what the decompiler writes, so a
+    /// dumped Native block round-trips) or the call-shaped `op(args…)`; both parse to the same
+    /// [`ast::MsOp`]. `neg|` / `this_or_next|` before the operation name become its flags
+    /// (`lower/ms.rs` validates the name against the atlas and errors on an unknown operation).
+    fn ms_stmt(&mut self) -> Result<Stmt, ()> {
+        let start = self.bump().span; // `ms`
+        let open = self.expect(Tok::LBrace, "'{' after `ms`")?;
+        self.descend_block(open.span)?;
+        let mut ops = Vec::new();
+        let close = loop {
+            self.skip_newlines();
+            match &self.peek().tok {
+                Tok::RBrace => break self.bump().span,
+                Tok::Eof => {
+                    self.error(open.span, "this `ms {` is never closed: expected '}'");
+                    self.ascend_block();
+                    return Err(());
+                }
+                _ => {}
+            }
+            match self.ms_op() {
+                Ok(op) => ops.push(op),
+                Err(()) => {
+                    self.ascend_block();
+                    return Err(());
+                }
+            }
+        };
+        self.ascend_block();
+        if ops.is_empty() {
+            self.warn(
+                start,
+                "this `ms { }` holds no operations: write the raw operations inside it, or remove it",
+            );
+        }
+        Ok(Stmt::Ms {
+            ops,
+            span: join(start, close),
+        })
+    }
+
+    /// One raw operation inside `ms { … }`: `(op, args…)` or `op(args…)`, with optional
+    /// `neg|` / `this_or_next|` prefixes on the operation name (in either order, as the kit spells
+    /// `this_or_next|neg|op`).
+    fn ms_op(&mut self) -> Result<MsOp, ()> {
+        let start = self.peek().span;
+        let tuple = self.at(&Tok::LParen);
+        if tuple {
+            self.bump();
+        }
+        let (name, neg, this_or_next, _name_span) = self.ms_op_head()?;
+        let mut args = Vec::new();
+        let close = if tuple {
+            // `(name, arg, …)`: the name is separated from its arguments by a comma.
+            if self.at(&Tok::RParen) {
+                self.bump().span
+            } else {
+                self.expect(Tok::Comma, "',' after the operation name")?;
+                loop {
+                    self.skip_newlines();
+                    if self.at(&Tok::RParen) {
+                        break self.bump().span;
+                    }
+                    args.push(self.ms_arg()?);
+                    self.skip_newlines();
+                    if self.at(&Tok::Comma) {
+                        self.bump();
+                        continue;
+                    }
+                    if self.at(&Tok::RParen) {
+                        break self.bump().span;
+                    }
+                    self.expected("',' or ')' after an `ms { }` argument");
+                    return Err(());
+                }
+            }
+        } else {
+            // `name(arg, …)`: the call-shaped spelling of the same tuple.
+            self.expect(Tok::LParen, "'(' after the operation name")?;
+            loop {
+                self.skip_newlines();
+                if self.at(&Tok::RParen) {
+                    break self.bump().span;
+                }
+                args.push(self.ms_arg()?);
+                self.skip_newlines();
+                if self.at(&Tok::Comma) {
+                    self.bump();
+                    continue;
+                }
+                if self.at(&Tok::RParen) {
+                    break self.bump().span;
+                }
+                self.expected("',' or ')' after an `ms { }` argument");
+                return Err(());
+            }
+        };
+        Ok(MsOp {
+            name,
+            neg,
+            this_or_next,
+            args,
+            span: join(start, close),
+        })
+    }
+
+    /// The head of a raw operation: `[neg|] [this_or_next|] op_name`. A prefix segment that is neither
+    /// is an error here; the operation name itself is checked against the atlas at lowering.
+    fn ms_op_head(&mut self) -> Result<(String, bool, bool, Span), ()> {
+        let mut neg = false;
+        let mut this_or_next = false;
+        let mut segment = self.ident("an operation name")?;
+        let start = segment.span;
+        let mut end = segment.span;
+        while self.at(&Tok::Pipe) {
+            match segment.text.as_str() {
+                "neg" => neg = true,
+                "this_or_next" => this_or_next = true,
+                other => {
+                    self.error(
+                        segment.span,
+                        format!(
+                            "unknown `ms {{ }}` prefix '{other}|': the only prefixes are `neg|` and `this_or_next|`"
+                        ),
+                    );
+                    return Err(());
+                }
+            }
+            self.bump(); // `|`
+            segment = self.ident("an operation name after '|'")?;
+            end = segment.span;
+        }
+        if self.at(&Tok::Dot) {
+            self.error(
+                segment.span,
+                "an `ms { }` operation is a kit name (`agent_set_speed_modifier`), not a dotted path",
+            );
+            return Err(());
+        }
+        Ok((segment.text, neg, this_or_next, join(start, end)))
+    }
+
+    /// One argument of a raw operation. The prefix spellings are classified here (`:local`,
+    /// `$global`, `regN`, `sN`, `posN` — inside `ms { }` those words are registers even if a UW local
+    /// shares the name: this block is the kit's own spelling); anything else is parsed as an
+    /// expression and classified at lowering (`lower/ms.rs` accepts the raw value forms and paths,
+    /// and refuses richer expressions with a "compute it into a `let` first" error).
+    fn ms_arg(&mut self) -> Result<MsArg, ()> {
+        if self.at(&Tok::Colon) {
+            self.bump();
+            let name = self.ident("a local name after ':' (`:dest`)")?;
+            return Ok(MsArg::Local(name.text));
+        }
+        let t = self.peek().clone();
+        if let Tok::Word(word) = &t.tok {
+            // `$name`: the lexer has no `$` token yet (lex.rs is another lane's file), so the `$` was
+            // dropped as an unknown character and the word stands alone. When the byte right before
+            // this word is that `$`, this is a verbatim global: take it, and drop its lex error.
+            // K-item: give the lexer a `$name` token and delete this rescue.
+            if self.src[..t.span.start].ends_with('$') {
+                self.bump();
+                self.drop_dollar_lex_error(t.span.line);
+                return Ok(MsArg::Global(word.clone()));
+            }
+        }
+        let e = self.expr()?;
+        if let Expr::Path(path) = &e {
+            if path.parts.len() == 1 {
+                let text = &path.parts[0].text;
+                let digits = |prefix: &str| -> Option<&str> {
+                    text.strip_prefix(prefix)
+                        .filter(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+                };
+                if let Some(rest) = digits("reg") {
+                    return match rest.parse::<u32>() {
+                        Ok(n) if n <= u8::MAX as u32 => Ok(MsArg::Reg(n as u8)),
+                        _ => {
+                            self.error(
+                                path.span,
+                                format!("'{text}' is not a register: numeric registers are reg0..reg255"),
+                            );
+                            Err(())
+                        }
+                    };
+                }
+                if digits("s").is_some() {
+                    return Ok(MsArg::StrReg(text.clone()));
+                }
+                if digits("pos").is_some() {
+                    return Ok(MsArg::PosReg(text.clone()));
+                }
+            }
+        }
+        Ok(MsArg::Expr(e))
+    }
+
+    /// Drops the one lexer error for a `$` on `line` that [`Parser::ms_arg`] just consumed as a
+    /// global's `$` (see the note there).
+    fn drop_dollar_lex_error(&mut self, line: u32) {
+        if let Some(at) = self
+            .errors
+            .iter()
+            .position(|e| e.line == line && e.message == "unknown character '$'")
+        {
+            self.errors.remove(at);
+        }
     }
 
     /// True when a dotted name followed by `(` starts at token `at` (`f(`, `mission.agent_killed(`).
@@ -1793,7 +2523,12 @@ impl<'a> Parser<'a> {
             .map(stmt_span)
             .or_else(|| then.last().map(stmt_span))
             .unwrap_or(cond.span());
-        Ok(Stmt::If { cond, then, otherwise, span: join(start, end) })
+        Ok(Stmt::If {
+            cond,
+            then,
+            otherwise,
+            span: join(start, end),
+        })
     }
 
     fn for_stmt(&mut self) -> Result<Stmt, ()> {
@@ -1810,7 +2545,10 @@ impl<'a> Parser<'a> {
             self.bump();
             let hi = self.expr()?;
             let span = join(iter.span(), hi.span());
-            iter = Expr::Tuple { items: vec![iter, hi], span };
+            iter = Expr::Tuple {
+                items: vec![iter, hi],
+                span,
+            };
         }
         let filter = if self.at_word("where") {
             self.bump();
@@ -1820,7 +2558,13 @@ impl<'a> Parser<'a> {
         };
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(iter.span());
-        Ok(Stmt::For { var, iter, filter, body, span: join(start, end) })
+        Ok(Stmt::For {
+            var,
+            iter,
+            filter,
+            body,
+            span: join(start, end),
+        })
     }
 
     /// `while <cond> (max <count>)? { … }` inside a block: a loop that runs while the condition holds, at most
@@ -1836,7 +2580,12 @@ impl<'a> Parser<'a> {
         };
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(cond.span());
-        Ok(Stmt::While { cond, max, body, span: join(start, end) })
+        Ok(Stmt::While {
+            cond,
+            max,
+            body,
+            span: join(start, end),
+        })
     }
 
     // ------------------------------------------------------------ expressions
@@ -1921,7 +2670,12 @@ impl<'a> Parser<'a> {
             self.ascend();
             let expr = inner?;
             let span = join(start, expr.span());
-            return Ok(Expr::Unary { neg: false, not: true, expr: Box::new(expr), span });
+            return Ok(Expr::Unary {
+                neg: false,
+                not: true,
+                expr: Box::new(expr),
+                span,
+            });
         }
         self.cmp_expr()
     }
@@ -1929,7 +2683,9 @@ impl<'a> Parser<'a> {
     /// One comparison at most (DIL_V1 §3 `cmp_expr`): `a < b < c` is an error, not `(a < b) < c`.
     fn cmp_expr(&mut self) -> Result<Expr, ()> {
         let left = self.bit_expr()?;
-        let Some(op) = cmp_op(&self.peek().tok) else { return Ok(left) };
+        let Some(op) = cmp_op(&self.peek().tok) else {
+            return Ok(left);
+        };
         self.bump();
         self.skip_newlines();
         let right = self.bit_expr()?;
@@ -1994,7 +2750,9 @@ write `a < b and b < c`",
     /// lowerer only folds when both sides are constants, and `0 << 70` there is 0. The rules are the lowerer's:
     /// a shift moves 0 to 62 places, and its result must fit the engine's 64-bit number (in thousandths).
     fn check_shift(&mut self, left: Option<i64>, right: Option<i64>, op: BinOp, span: Span) {
-        let (Some(a), Some(n)) = (left, right) else { return };
+        let (Some(a), Some(n)) = (left, right) else {
+            return;
+        };
         let (a, n) = (a / 1000, n / 1000);
         if !(0..63).contains(&n) {
             self.error(span, &format!("a shift moves 0 to 62 places, not {n}"));
@@ -2089,7 +2847,12 @@ write `a < b and b < c`",
             self.ascend();
             let expr = inner?;
             let span = join(start, expr.span());
-            return Ok(Expr::Unary { neg: true, not: false, expr: Box::new(expr), span });
+            return Ok(Expr::Unary {
+                neg: true,
+                not: false,
+                expr: Box::new(expr),
+                span,
+            });
         }
         let expr = self.primary()?;
         if self.at(&Tok::LBracket) {
@@ -2101,7 +2864,11 @@ write `a < b and b < c`",
             let index = self.expr()?;
             let close = self.expect(Tok::RBracket, "']'")?;
             let span = join(list.span, close.span);
-            return Ok(Expr::Index { list, index: Box::new(index), span });
+            return Ok(Expr::Index {
+                list,
+                index: Box::new(index),
+                span,
+            });
         }
         if self.at(&Tok::LParen) {
             let callee = match expr {
@@ -2122,19 +2889,33 @@ write `a < b and b < c`",
         match t.tok {
             Tok::Num(milli) => {
                 self.bump();
-                Ok(Expr::Number { milli, span: t.span })
+                Ok(Expr::Number {
+                    milli,
+                    span: t.span,
+                })
             }
             Tok::Percent(value) => {
                 self.bump();
-                Ok(Expr::Percent { value, span: t.span })
+                Ok(Expr::Percent {
+                    value,
+                    span: t.span,
+                })
             }
             Tok::Rate { milli, unit } => {
                 self.bump();
-                Ok(Expr::Rate { milli, unit, span: t.span })
+                Ok(Expr::Rate {
+                    milli,
+                    unit,
+                    span: t.span,
+                })
             }
             Tok::Duration { milli, unit } => {
                 self.bump();
-                Ok(Expr::Duration { milli, unit, span: t.span })
+                Ok(Expr::Duration {
+                    milli,
+                    unit,
+                    span: t.span,
+                })
             }
             Tok::Color(rgb) => {
                 self.bump();
@@ -2147,11 +2928,17 @@ write `a < b and b < c`",
             Tok::Word(word) => match word.as_str() {
                 "true" => {
                     self.bump();
-                    Ok(Expr::Bool { value: true, span: t.span })
+                    Ok(Expr::Bool {
+                        value: true,
+                        span: t.span,
+                    })
                 }
                 "false" => {
                     self.bump();
-                    Ok(Expr::Bool { value: false, span: t.span })
+                    Ok(Expr::Bool {
+                        value: false,
+                        span: t.span,
+                    })
                 }
                 // `start f(x)`: only when a call follows, so a variable may still be called `start`
                 "start" if self.path_then_paren(self.pos + 1) => {
@@ -2188,17 +2975,24 @@ write `a < b and b < c`",
     /// that is not an operator or a call/field of the word itself (`max(a, b)`, `max.x`, `sum > 0`). The value
     /// may go on after a parenthesis (`sum (i+1) * 2 for i in …`), so a `for` later on the line decides.
     fn starts_aggregate(&self, kind: AggKind) -> bool {
-        let Some(next) = self.toks.get(self.pos + 1) else { return false };
+        let Some(next) = self.toks.get(self.pos + 1) else {
+            return false;
+        };
         let starts_value = match &next.tok {
             // `let count = 0`: a name follows that is clearly not a value (`count and …`, `count in …`).
             // A clause word (`while count max 10`, `every count when sneaking`) also means a plain name,
             // unless a value-taking word can fold it (`sum max for i in …`).
             Tok::Word(w) => {
-                !ends_value_word(w) && (!opens_clause(w) || (kind.takes_value() && self.for_later_on_line(self.pos + 1)))
+                !ends_value_word(w)
+                    && (!opens_clause(w)
+                        || (kind.takes_value() && self.for_later_on_line(self.pos + 1)))
             }
-            Tok::Num(_) | Tok::Percent(_) | Tok::Rate { .. } | Tok::Duration { .. } | Tok::Color(_) | Tok::Str { .. } => {
-                kind.takes_value()
-            }
+            Tok::Num(_)
+            | Tok::Percent(_)
+            | Tok::Rate { .. }
+            | Tok::Duration { .. }
+            | Tok::Color(_)
+            | Tok::Str { .. } => kind.takes_value(),
             // `sum -i for i in …` folds; `sum - 1` is a name minus one (no `for` on the line)
             Tok::Minus => kind.takes_value() && self.for_later_on_line(self.pos + 1),
             // `sum (i+1) * 2 for i in …` is a fold, `max(a, b)` a call: the `for` decides
@@ -2264,7 +3058,13 @@ write `a < b and b < c`",
             } else {
                 format!("{word} {} in agent where …", var.text)
             };
-            self.error(t.span, format!("expected 'in' after `{word} … {}`, found {found}: write `{example}`", var.text));
+            self.error(
+                t.span,
+                format!(
+                    "expected 'in' after `{word} … {}`, found {found}: write `{example}`",
+                    var.text
+                ),
+            );
             return Err(());
         }
         self.bump();
@@ -2278,7 +3078,10 @@ write `a < b and b < c`",
             self.bump();
             let hi = self.bit_expr()?;
             let span = join(iter.span(), hi.span());
-            iter = Expr::Tuple { items: vec![iter, hi], span };
+            iter = Expr::Tuple {
+                items: vec![iter, hi],
+                span,
+            };
         }
         let mut end = iter.span();
         let filter = if self.at_word("where") {
@@ -2291,7 +3094,14 @@ write `a < b and b < c`",
         } else {
             None
         };
-        Ok(Expr::Aggregate { kind, value, var, iter: Box::new(iter), filter, span: join(start, end) })
+        Ok(Expr::Aggregate {
+            kind,
+            value,
+            var,
+            iter: Box::new(iter),
+            filter,
+            span: join(start, end),
+        })
     }
 
     /// `(expr)` is just that expression; `(expr, expr, …)` is a tuple.
@@ -2300,7 +3110,10 @@ write `a < b and b < c`",
         self.skip_newlines();
         if self.at(&Tok::RParen) {
             let close = self.bump().span;
-            return Ok(Expr::Tuple { items: Vec::new(), span: join(open, close) });
+            return Ok(Expr::Tuple {
+                items: Vec::new(),
+                span: join(open, close),
+            });
         }
         let first = self.expr()?;
         self.skip_newlines();
@@ -2316,7 +3129,10 @@ write `a < b and b < c`",
             self.skip_newlines();
         }
         let close = self.expect(Tok::RParen, "')' or ','")?;
-        Ok(Expr::Tuple { items, span: join(open, close.span) })
+        Ok(Expr::Tuple {
+            items,
+            span: join(open, close.span),
+        })
     }
 
     /// `path "(" (expr ("," expr)*)? ")"`
@@ -2329,7 +3145,10 @@ write `a < b and b < c`",
             loop {
                 // `mult = 2`: a named argument (DIL_V1 §2 `arg`)
                 let named = matches!(self.toks.get(self.pos).map(|t| &t.tok), Some(Tok::Word(_)))
-                    && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Assign));
+                    && matches!(
+                        self.toks.get(self.pos + 1).map(|t| &t.tok),
+                        Some(Tok::Assign)
+                    );
                 if named {
                     names.push(Some(self.ident("an argument name")?));
                     self.bump();
@@ -2348,7 +3167,12 @@ write `a < b and b < c`",
         }
         let close = self.expect(Tok::RParen, "')' after the arguments")?;
         let span = join(join(callee.span, open.span), close.span);
-        Ok(Call { callee, args, names, span })
+        Ok(Call {
+            callee,
+            args,
+            names,
+            span,
+        })
     }
 
     // ------------------------------------------------------------ text with `{expr}`
@@ -2365,7 +3189,14 @@ write `a < b and b < c`",
                     let esc_at = i;
                     let next_at = i + 1;
                     let Some(esc) = self.src[next_at..end].chars().next() else {
-                        self.error(Span { start: esc_at, end: next_at, line: line_at(self.src, esc_at) }, "'\\' at the end of a text");
+                        self.error(
+                            Span {
+                                start: esc_at,
+                                end: next_at,
+                                line: line_at(self.src, esc_at),
+                            },
+                            "'\\' at the end of a text",
+                        );
                         i = next_at;
                         continue;
                     };
@@ -2383,8 +3214,14 @@ write `a < b and b < c`",
                         None => {
                             let line = line_at(self.src, esc_at);
                             self.error(
-                                Span { start: esc_at, end: next_at + esc.len_utf8(), line },
-                                format!("unknown escape '\\{esc}': use \\n, \\t, \\\", \\\\ or \\{{"),
+                                Span {
+                                    start: esc_at,
+                                    end: next_at + esc.len_utf8(),
+                                    line,
+                                },
+                                format!(
+                                    "unknown escape '\\{esc}': use \\n, \\t, \\\", \\\\ or \\{{"
+                                ),
                             );
                             literal.push(esc);
                         }
@@ -2397,7 +3234,11 @@ write `a < b and b < c`",
                     }
                     let Some(close) = matching_brace(self.src, i) else {
                         self.error(
-                            Span { start: i, end: i + 1, line: line_at(self.src, i) },
+                            Span {
+                                start: i,
+                                end: i + 1,
+                                line: line_at(self.src, i),
+                            },
                             "this '{' in a text is never closed: expected '}'",
                         );
                         i = end;
@@ -2425,7 +3266,12 @@ write `a < b and b < c`",
                             if !sub.at(&Tok::Eof) {
                                 let t = sub.peek().clone();
                                 let found = describe(&t.tok);
-                                sub.error(t.span, format!("expected '}}' after this value in the text, found {found}"));
+                                sub.error(
+                                    t.span,
+                                    format!(
+                                        "expected '}}' after this value in the text, found {found}"
+                                    ),
+                                );
                             }
                             parts.push(TextPart::Expr(expr));
                         }
@@ -2444,7 +3290,11 @@ write `a < b and b < c`",
             parts.push(TextPart::Literal(literal));
         }
         // The span covers the quotes too, like the other literals (`start` is just after the opening one).
-        let span = Span { start: start.saturating_sub(1), end: end + 1, line: line_at(self.src, start) };
+        let span = Span {
+            start: start.saturating_sub(1),
+            end: end + 1,
+            line: line_at(self.src, start),
+        };
         Ok(Expr::Text { parts, span })
     }
 }
@@ -2522,6 +3372,7 @@ fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::Cancel { span, .. }
         | Stmt::Wait { span, .. }
         | Stmt::Start { span, .. }
+        | Stmt::Ms { span, .. }
         | Stmt::Emit { span, .. } => *span,
         Stmt::Call(call) => call.span,
     }
@@ -2530,7 +3381,12 @@ fn stmt_span(stmt: &Stmt) -> Span {
 /// `a and b`.
 fn and(left: Expr, right: Expr) -> Expr {
     let span = join(left.span(), right.span());
-    Expr::Binary { op: BinOp::And, left: Box::new(left), right: Box::new(right), span }
+    Expr::Binary {
+        op: BinOp::And,
+        left: Box::new(left),
+        right: Box::new(right),
+        span,
+    }
 }
 
 #[cfg(test)]
@@ -2538,7 +3394,8 @@ mod tests {
     use super::*;
 
     fn new_record(text: &str) -> Vec<(Ident, Expr)> {
-        let file = parse("t", "t.uw", text).unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
+        let file = parse("t", "t.uw", text)
+            .unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
         let [Item::NewRecord { body, .. }] = file.items.as_slice() else {
             panic!("expected one `new` record, got {:?}", file.items);
         };
@@ -2550,7 +3407,12 @@ mod tests {
     }
 
     fn callee_text(call: &Call) -> String {
-        call.callee.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(".")
+        call.callee
+            .parts
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join(".")
     }
 
     #[test]
@@ -2558,32 +3420,63 @@ mod tests {
         let body = new_record(
             "new troop guard like swadian_recruit {\n  name = \"Guard {1 + 2}\"\n  level = 12\n  wage = compute(2, 3 + 4)\n  pair = (1, f(2))\n  flags = [sokf_a, rest 7]\n  plain \"Legacy\"\n}\n",
         );
-        assert_eq!(field_names(&body), ["name", "level", "wage", "pair", "flags", "plain"]);
+        assert_eq!(
+            field_names(&body),
+            ["name", "level", "wage", "pair", "flags", "plain"]
+        );
         // a text with a written expression inside it
-        let Expr::Text { parts, .. } = &body[0].1 else { panic!("name is a text, got {:?}", body[0].1) };
+        let Expr::Text { parts, .. } = &body[0].1 else {
+            panic!("name is a text, got {:?}", body[0].1)
+        };
         assert!(matches!(&parts[0], TextPart::Literal(text) if text == "Guard "));
-        assert!(matches!(&parts[1], TextPart::Expr(Expr::Binary { op: BinOp::Add, .. })));
+        assert!(matches!(
+            &parts[1],
+            TextPart::Expr(Expr::Binary { op: BinOp::Add, .. })
+        ));
         // a plain number, in thousandths
-        assert!(matches!(&body[1].1, Expr::Number { milli: 12000, .. }), "{:?}", body[1].1);
+        assert!(
+            matches!(&body[1].1, Expr::Number { milli: 12000, .. }),
+            "{:?}",
+            body[1].1
+        );
         // a call whose argument is a binary expression
-        let Expr::Call(call) = &body[2].1 else { panic!("wage is a call, got {:?}", body[2].1) };
+        let Expr::Call(call) = &body[2].1 else {
+            panic!("wage is a call, got {:?}", body[2].1)
+        };
         assert_eq!(callee_text(call), "compute");
-        assert!(matches!(&call.args[1], Expr::Binary { op: BinOp::Add, .. }), "{:?}", call.args[1]);
+        assert!(
+            matches!(&call.args[1], Expr::Binary { op: BinOp::Add, .. }),
+            "{:?}",
+            call.args[1]
+        );
         // a tuple holding a nested call
-        let Expr::Tuple { items, .. } = &body[3].1 else { panic!("pair is a tuple, got {:?}", body[3].1) };
+        let Expr::Tuple { items, .. } = &body[3].1 else {
+            panic!("pair is a tuple, got {:?}", body[3].1)
+        };
         assert!(matches!(&items[0], Expr::Number { milli: 1000, .. }));
-        let Expr::Call(inner) = &items[1] else { panic!("the tuple's second item is a call, got {:?}", items[1]) };
+        let Expr::Call(inner) = &items[1] else {
+            panic!("the tuple's second item is a call, got {:?}", items[1])
+        };
         assert_eq!(callee_text(inner), "f");
         // a bracket list: a plain flag and the kit layout's `rest 7` pair as one call-shaped item
-        let Expr::Tuple { items, .. } = &body[4].1 else { panic!("flags is a list, got {:?}", body[4].1) };
-        assert!(matches!(&items[0], Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "sokf_a"));
-        let Expr::Call(rest) = &items[1] else { panic!("`rest 7` is one item, got {:?}", items[1]) };
+        let Expr::Tuple { items, .. } = &body[4].1 else {
+            panic!("flags is a list, got {:?}", body[4].1)
+        };
+        assert!(
+            matches!(&items[0], Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "sokf_a")
+        );
+        let Expr::Call(rest) = &items[1] else {
+            panic!("`rest 7` is one item, got {:?}", items[1])
+        };
         assert_eq!(callee_text(rest), "rest");
         assert!(matches!(&rest.args[..], [Expr::Number { milli: 7000, .. }]));
         // the older kit-layout spelling (`field value`, no `=`) is the same field with that value
-        assert!(matches!(&body[5].1, Expr::Text { parts, .. } if matches!(&parts[..], [TextPart::Literal(text)] if text == "Legacy")));
+        assert!(
+            matches!(&body[5].1, Expr::Text { parts, .. } if matches!(&parts[..], [TextPart::Literal(text)] if text == "Legacy"))
+        );
         // fields side by side on one line read the same way
-        let body = new_record("new item sword like practice_sword { name = \"Sword\" price = 200 }\n");
+        let body =
+            new_record("new item sword like practice_sword { name = \"Sword\" price = 200 }\n");
         assert_eq!(field_names(&body), ["name", "price"]);
         assert!(matches!(&body[1].1, Expr::Number { milli: 200_000, .. }));
     }
@@ -2597,31 +3490,61 @@ mod tests {
     #[test]
     fn new_record_literal_bad_field_syntax_is_a_field_error() {
         // a number where a field name belongs: the error names the place and the line
-        let errors = parse("t", "t.uw", "new troop guard like player {\n  12\n}\n").expect_err("a number is no field");
+        let errors = parse("t", "t.uw", "new troop guard like player {\n  12\n}\n")
+            .expect_err("a number is no field");
         assert_eq!(errors[0].line, 2, "{errors:?}");
-        assert!(errors[0].message.contains("expected a field name"), "{}", errors[0].message);
-        assert!(errors[0].message.contains("found number 12"), "{}", errors[0].message);
+        assert!(
+            errors[0].message.contains("expected a field name"),
+            "{}",
+            errors[0].message
+        );
+        assert!(
+            errors[0].message.contains("found number 12"),
+            "{}",
+            errors[0].message
+        );
         // a field with nothing after its `=`
-        let errors = parse("t", "t.uw", "new troop guard like player {\n  name =\n}\n").expect_err("a field needs a value");
-        assert!(errors.iter().any(|e| e.message.contains("expected a value")), "{errors:?}");
+        let errors = parse("t", "t.uw", "new troop guard like player {\n  name =\n}\n")
+            .expect_err("a field needs a value");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("expected a value")),
+            "{errors:?}"
+        );
     }
 
     /// The one option of a `new menu.…` item, with its `extend` target's parts.
     fn new_menu_option(text: &str) -> (Vec<String>, ast::MenuOption) {
-        let file = parse("t", "t.uw", text).unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
-        let [Item::Extend { target, options, .. }] = file.items.as_slice() else {
+        let file = parse("t", "t.uw", text)
+            .unwrap_or_else(|errors| panic!("{text:?} must parse, got {errors:?}"));
+        let [
+            Item::Extend {
+                target, options, ..
+            },
+        ] = file.items.as_slice()
+        else {
             panic!("expected one placed menu option, got {:?}", file.items);
         };
-        let [option] = options.as_slice() else { panic!("expected exactly one option, got {options:?}") };
-        (target.parts.iter().map(|p| p.text.clone()).collect(), option.clone())
+        let [option] = options.as_slice() else {
+            panic!("expected exactly one option, got {options:?}")
+        };
+        (
+            target.parts.iter().map(|p| p.text.clone()).collect(),
+            option.clone(),
+        )
     }
 
     fn anchor_text(place: &ast::OptionPlace) -> Option<String> {
         match place {
             ast::OptionPlace::End => None,
-            ast::OptionPlace::After(path) | ast::OptionPlace::Before(path) => {
-                Some(path.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("."))
-            }
+            ast::OptionPlace::After(path) | ast::OptionPlace::Before(path) => Some(
+                path.parts
+                    .iter()
+                    .map(|p| p.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("."),
+            ),
         }
     }
 
@@ -2632,11 +3555,23 @@ mod tests {
         );
         assert_eq!(target, ["menu", "camp"]);
         assert_eq!(option.id.text, "ride");
-        assert_eq!(anchor_text(&option.place).as_deref(), Some("menu.camp.camp_action"));
+        assert_eq!(
+            anchor_text(&option.place).as_deref(),
+            Some("menu.camp.camp_action")
+        );
         assert!(matches!(&option.place, ast::OptionPlace::Before(_)));
-        assert!(option.when.is_some(), "the header `when` is the option's condition");
-        assert!(matches!(&option.text, Expr::Text { parts, .. } if matches!(&parts[..], [TextPart::Literal(t)] if t == "Ride out")));
-        assert_eq!(option.body.len(), 1, "the `on pick` block is the consequence");
+        assert!(
+            option.when.is_some(),
+            "the header `when` is the option's condition"
+        );
+        assert!(
+            matches!(&option.text, Expr::Text { parts, .. } if matches!(&parts[..], [TextPart::Literal(t)] if t == "Ride out"))
+        );
+        assert_eq!(
+            option.body.len(),
+            1,
+            "the `on pick` block is the consequence"
+        );
     }
 
     #[test]
@@ -2649,12 +3584,16 @@ mod tests {
         assert_eq!(target, ["menu", "start_phase_2"]);
         assert_eq!(option.id.text, "uw_rich");
         assert!(matches!(&option.place, ast::OptionPlace::After(_)));
-        assert_eq!(anchor_text(&option.place).as_deref(), Some("menu.start_phase_2.option.town_1"));
+        assert_eq!(
+            anchor_text(&option.place).as_deref(),
+            Some("menu.start_phase_2.option.town_1")
+        );
     }
 
     #[test]
     fn new_menu_option_without_before_goes_at_the_end() {
-        let (_, option) = new_menu_option("new menu.camp.ride {\n  text = \"Ride\"\n  on pick {}\n}\n");
+        let (_, option) =
+            new_menu_option("new menu.camp.ride {\n  text = \"Ride\"\n  on pick {}\n}\n");
         assert_eq!(option.place, ast::OptionPlace::End);
         assert!(option.when.is_none());
     }
@@ -2667,12 +3606,27 @@ mod tests {
             "new menu.camp.ride before menu.town.town_leave {\n  text = \"Ride\"\n  on pick {}\n}\n",
         )
         .expect_err("an anchor of another menu is refused");
-        assert!(errors.iter().any(|e| e.message.contains("must be an option of that menu")), "{errors:?}");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("must be an option of that menu")),
+            "{errors:?}"
+        );
 
-        let errors = parse("t", "t.uw", "new menu.camp.ride {\n  on pick {}\n}\n").expect_err("a new option needs its text");
-        assert!(errors.iter().any(|e| e.message.contains("needs its text")), "{errors:?}");
+        let errors = parse("t", "t.uw", "new menu.camp.ride {\n  on pick {}\n}\n")
+            .expect_err("a new option needs its text");
+        assert!(
+            errors.iter().any(|e| e.message.contains("needs its text")),
+            "{errors:?}"
+        );
 
-        let errors = parse("t", "t.uw", "new menu.camp {\n  text = \"Camp\"\n}\n").expect_err("a menu path alone is no option");
-        assert!(errors.iter().any(|e| e.message.contains("expected a new option")), "{errors:?}");
+        let errors = parse("t", "t.uw", "new menu.camp {\n  text = \"Camp\"\n}\n")
+            .expect_err("a menu path alone is no option");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.message.contains("expected a new option")),
+            "{errors:?}"
+        );
     }
 }

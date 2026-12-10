@@ -209,6 +209,16 @@ impl Names<'_, '_> {
                 }
             },
             Stmt::Return { value: None, .. } | Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+            // `ms { … }` (G2): a raw operation reads the names in its expression arguments.
+            Stmt::Ms { ops, .. } => {
+                for op in ops {
+                    for arg in &mut op.args {
+                        if let crate::ast::MsArg::Expr(e) = arg {
+                            self.expr(e);
+                        }
+                    }
+                }
+            }
         }
     }
 }

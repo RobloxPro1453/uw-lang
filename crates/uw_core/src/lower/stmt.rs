@@ -326,6 +326,7 @@ impl Ctx<'_> {
                     ));
                 }
                 Stmt::Emit { call, .. } => self.emit_stmt(call)?,
+                Stmt::Ms { ops, .. } => self.ms_block(ops)?,
                 Stmt::Cancel { name, span } => {
                     let global = format!("$uw_{}_after_{}", self.here(), name.text);
                     self.emit("assign", vec![Arg::Global(global), Arg::Int(0)], *span)?;

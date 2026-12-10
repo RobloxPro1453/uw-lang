@@ -109,6 +109,11 @@ role = "time"
 status = "core"
 
 [[word]]
+name = "ms"
+role = "escape"
+status = "core"
+
+[[word]]
 name = "as"
 role = "clause"
 status = "core"
@@ -354,6 +359,10 @@ role = "unit"
 [[context_word]]
 name = "weeks"
 role = "unit"
+
+[[context_word]]
+name = "neg"
+role = "ms_prefix"
 
 # Spellings of earlier drafts (DIL_V1 section 2, "Kalkanlar"). They are ordinary names: the parser never branches on
 # them, it only looks here after a line has already failed to parse, to say what to write today.

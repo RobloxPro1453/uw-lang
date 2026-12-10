@@ -1,0 +1,17 @@
+// G2 `ms { }` core: raw Module System operations lowered verbatim. Both written shapes —
+// the tuple `(op, args…)` and the call-shaped `op(args…)` — and both flag prefixes, a UW
+// name (`a`), and every raw argument form (`:local`, `$global`, `regN`, `sN`, `posN`, number,
+// "text"). `set_fixed_point_multiplier` is free only inside this block.
+fn probe(a: agent) {
+    ms {
+        (agent_set_speed_modifier, a, 120)
+        set_fixed_point_multiplier(1000)
+        neg|eq(a, 0)
+        (assign, reg0, 7)
+        (assign, :dest, reg0)
+        (assign, $g_cheat_mode, 1)
+        (position_set_x, pos61, 5)
+        (str_store_string, s60, "ready")
+        display_message(s60)
+    }
+}
