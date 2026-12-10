@@ -317,11 +317,11 @@ fn records_a_strings_and_skills_parse_all() {
 
     // The lightweight id scans, in file order.
     assert_eq!(
-        records_a::ids_strings(strings),
+        records_a::ids_strings(strings).expect("strings ids scan"),
         ["str_hello", "str_goodbye"]
     );
     assert_eq!(
-        records_a::ids_skills(skills),
+        records_a::ids_skills(skills).expect("skills ids scan"),
         ["skl_trade", "skl_ironflesh"]
     );
 

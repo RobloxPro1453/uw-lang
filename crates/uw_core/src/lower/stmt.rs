@@ -25,11 +25,30 @@ impl Ctx<'_> {
                     let joined = self.str_reg(span).unwrap_or_else(|_| Arg::Name(piece.clone()));
                     Ok((old, joined))
                 });
-                self.str_pins.truncate(pins);
+                let drained: Vec<String> = self.str_pins.split_off(pins);
                 let (old, joined) = joined?;
                 let Arg::Name(old_name) = &old else { return Err(self.error(span, "str_reg gives a register")) };
                 let text = format!("@{{{old_name}}}{{{piece}}}");
                 self.emit("str_store_string", vec![joined.clone(), Arg::Text(text)], span)?;
+                // Mint liveness (W8-2 pin hook): the piece and the old words
+                // were read by the join just emitted, so their mints die here —
+                // unless the join fell back to the piece's own register, which
+                // then carries the joined text onward and is not dead yet.
+                let joined_name = match &joined {
+                    Arg::Name(name) => Some(name.clone()),
+                    _ => None,
+                };
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for name in &drained {
+                    if joined_name.as_deref() == Some(name.as_str()) {
+                        continue;
+                    }
+                    if seen.insert(name.as_str()) {
+                        if let Some(mint) = self.uir_rec.latest_mint(RegKind::Text, name) {
+                            self.uir_rec.record_mint_dead(mint);
+                        }
+                    }
+                }
                 joined
             }
             _ => return Err(self.error(span, "a text only takes `=` and `+=` (add text at its end)")),

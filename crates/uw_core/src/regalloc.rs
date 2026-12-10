@@ -16,15 +16,23 @@
 //!   that never overlap therefore share the need of one.
 //! - Ephemeral mints: the recorder writes a `Mint` statement per mint (W8-2:
 //!   fresh vreg, kind, Native register, at the mint point) and counts them
-//!   (`extra_mints`), but no mint death is recorded yet (the pin-truncate
-//!   hook in `lower/expr.rs` is a later lane), so the plan keeps `Mint`
-//!   diagnostic-only — a program point, no interval — and their liveness is
-//!   bounded from the lowered ops the plan already receives: a pool register is live from its
-//!   first to its last mention in the script (arguments and `{reg}` interpolations
-//!   in text). That mention-segment bound never under-counts a mentioned value,
-//!   but it merges sequential reuses of one register, so it over-counts (safe).
-//!   `text_mints`/`pos_mints` stay as the lifetime diagnostic count and are *not*
-//!   summed into the need any more.
+//!   (`extra_mints`). Mint deaths are recorded as a `Use` of the mint's vreg
+//!   by the pin-truncate hooks in `lower` (W9-6): the drained pin segment is
+//!   ended at the emit that consumed it. A mint a bind def consumed (token
+//!   pairing: a later non-synthetic `Def` of the same `(kind, native)` takes
+//!   the most recent unmatched mint, mirroring the recorder) is that def,
+//!   counted once as a named interval — never as def + mint. Every other
+//!   mint with a recorded death gets an exact interval `[mint, death]` in
+//!   the same sweep as the named defs; a mint whose death is unknown (no
+//!   death recorded, or a same-register reuse inside its span demotes it)
+//!   keeps the ops mention-segment bound for its register: a pool register
+//!   is live from its first to its last mention in the script (arguments and
+//!   `{reg}` interpolations in text). That bound never under-counts a
+//!   mentioned value, but it merges sequential reuses of one register, so it
+//!   over-counts (safe). A register whose every unconsumed mint has an exact
+//!   death (and no synthetic def) drops its segment — the exact intervals
+//!   replace it. `text_mints`/`pos_mints` stay the lifetime diagnostic count
+//!   and are *not* summed into the need.
 //!
 //! The call chain is likewise live-across, not whole-window: a callee's window
 //! starts at the largest number of ancestor values live across the calls into it
@@ -135,8 +143,9 @@ pub struct FnWindow {
     /// UW source line of the `fn`, 0 when unknown.
     pub line: u32,
     /// Text/pos values of its own (channels excluded) live *simultaneously* at
-    /// the busiest program point: the UIR named-interval bound, raised to the
-    /// ops mention-segment bound that covers ephemeral mints (see module doc).
+    /// the busiest program point: the UIR named + exact-mint interval bound,
+    /// raised to the ops mention-segment bound that covers mints whose death
+    /// is unknown (see module doc).
     pub text_need: usize,
     pub pos_need: usize,
     /// This function's own text parameters (distinct head channel defs, 0..=3
@@ -279,10 +288,15 @@ impl Plan {
 #[derive(Debug, Clone, Default)]
 struct FnInfo {
     line: u32,
-    /// Simultaneous-live maxima: UIR intervals first, raised in `plan` by the
-    /// ops mention-segment bound (mints).
+    /// Simultaneous-live maxima: UIR named + exact-mint intervals first,
+    /// raised in `plan` by the ops mention-segment bound (unknown-death mints).
     text_need: usize,
     pos_need: usize,
+    /// Pool registers whose ops mention segment is replaced by exact mint
+    /// intervals (every unconsumed mint of the register has a trusted death
+    /// and no synthetic def shares the register); see module doc.
+    text_exact_regs: BTreeSet<String>,
+    pos_exact_regs: BTreeSet<String>,
     /// Distinct head text channel defs (its text parameters, 0..=3).
     text_channels: usize,
     /// Lifetime recorded mints per kind (lane W5-2 `extra_mints`, diagnostic
@@ -290,7 +304,7 @@ struct FnInfo {
     text_mints: usize,
     pos_mints: usize,
     /// Plain callee → most of this fn's counted values live across a call to it
-    /// (UIR intervals, raised in `plan` by the ops segments).
+    /// (UIR named + exact-mint intervals, raised in `plan` by the ops segments).
     text_across: BTreeMap<String, usize>,
     pos_across: BTreeMap<String, usize>,
     held: Option<String>,
@@ -341,11 +355,12 @@ fn defs_at_head(block: &UirBlock, head: &mut bool, at_head: &mut BTreeMap<VReg, 
 }
 
 /// The lifetime temporary-register mints recorded for `fun` (lane W5-2): the
-/// recorder's `extra_mints` — mints no bind def consumed. Diagnostic only:
-/// no mint death is recorded yet, so a lifetime sum (or a live-to-end
-/// interval, tried and reverted in W8-2) would charge sequential
-/// temporaries as if simultaneous (the `alex_story` E5). Mint
-/// pressure enters the need through the ops mention segments in `plan`.
+/// recorder's `extra_mints` — mints no bind def consumed. Diagnostic only: a
+/// lifetime sum (or a live-to-end interval, tried and reverted in W8-2) would
+/// charge sequential temporaries as if simultaneous (the `alex_story` E5).
+/// Mint pressure enters the need through exact `[mint, death]` intervals
+/// where a death is recorded, and through the ops mention segments in `plan`
+/// where it is not (see [`fn_info`]).
 fn mint_counts(fun: &UirFn) -> (usize, usize) {
     (
         fun.extra_mint_count(RegKind::Text) as usize,
@@ -353,29 +368,40 @@ fn mint_counts(fun: &UirFn) -> (usize, usize) {
     )
 }
 
+/// One `Mint` statement flattened to its program point (W9-6 mint liveness).
+struct MintPoint {
+    vreg: VReg,
+    kind: RegKind,
+    native: String,
+    at: usize,
+}
+
 /// Flattens a UIR body into program points in execution order (branches in
 /// order, loops once): each `Def`/`Use`/`Call`/`Leaf`/`Return`/`Mint` takes one point.
-/// Records first-def and last-use points per register and every call site's
-/// plain callee, for the interval computation in [`fn_info`].
+/// Records first-def and last-use points per register, every mint, and every
+/// call site's plain callee, for the interval computation in [`fn_info`].
+/// A mint's death (recorded by the pin hooks as a `Use` of its vreg) lands in
+/// `last_use` like any other use.
 fn collect_points(
     block: &UirBlock,
     next: &mut usize,
     def_at: &mut BTreeMap<VReg, usize>,
     last_use: &mut BTreeMap<VReg, usize>,
+    mints: &mut Vec<MintPoint>,
+    defs_in_order: &mut Vec<(VReg, usize)>,
     calls: &mut Vec<(usize, String)>,
 ) {
     for stmt in &block.stmts {
         match stmt {
             UirStmt::Def { reg } => {
                 def_at.entry(*reg).or_insert(*next);
+                defs_in_order.push((*reg, *next));
                 *next += 1;
             }
-            // Diagnostic only (W8-2 STOP): a mint takes a program point
-            // like a `Leaf` but opens no interval — counting it live to
-            // the function end changed needs (sequential ephemeral mints
-            // summed again), so ephemeral pressure stays with the ops
-            // mention segments until mint deaths are recorded.
-            UirStmt::Mint { .. } => *next += 1,
+            UirStmt::Mint { vreg, kind, native } => {
+                mints.push(MintPoint { vreg: *vreg, kind: *kind, native: native.clone(), at: *next });
+                *next += 1;
+            }
             UirStmt::Use { reg } => {
                 last_use.insert(*reg, *next);
                 *next += 1;
@@ -384,14 +410,18 @@ fn collect_points(
                 calls.push((*next, plain_script(callee)));
                 *next += 1;
             }
-            UirStmt::Block(inner) => collect_points(inner, next, def_at, last_use, calls),
+            UirStmt::Block(inner) => {
+                collect_points(inner, next, def_at, last_use, mints, defs_in_order, calls)
+            }
             UirStmt::If { then, otherwise, .. } => {
-                collect_points(then, next, def_at, last_use, calls);
+                collect_points(then, next, def_at, last_use, mints, defs_in_order, calls);
                 if let Some(otherwise) = otherwise {
-                    collect_points(otherwise, next, def_at, last_use, calls);
+                    collect_points(otherwise, next, def_at, last_use, mints, defs_in_order, calls);
                 }
             }
-            UirStmt::Loop { body, .. } => collect_points(body, next, def_at, last_use, calls),
+            UirStmt::Loop { body, .. } => {
+                collect_points(body, next, def_at, last_use, mints, defs_in_order, calls)
+            }
             UirStmt::Leaf(_) | UirStmt::Return { .. } => *next += 1,
         }
     }
@@ -476,9 +506,19 @@ fn fn_info(fun: &UirFn, pools: &Pools) -> FnInfo {
     // recorded use dies at its def point; a use before the def in flattened
     // order is a loop-carried read, stretched to the function's end). The
     // need is the simultaneous maximum, not the distinct-def count.
-    let (mut def_at, mut last_use, mut calls) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
+    let (mut def_at, mut last_use, mut calls) =
+        (BTreeMap::new(), BTreeMap::new(), Vec::new());
+    let (mut mints, mut defs_in_order) = (Vec::new(), Vec::new());
     let mut next = 0usize;
-    collect_points(&fun.body, &mut next, &mut def_at, &mut last_use, &mut calls);
+    collect_points(
+        &fun.body,
+        &mut next,
+        &mut def_at,
+        &mut last_use,
+        &mut mints,
+        &mut defs_in_order,
+        &mut calls,
+    );
     let interval = |reg: &VReg| -> (usize, usize) {
         let start = def_at.get(reg).copied().unwrap_or(0);
         let end = match last_use.get(reg) {
@@ -488,8 +528,99 @@ fn fn_info(fun: &UirFn, pools: &Pools) -> FnInfo {
         };
         (start, end)
     };
-    let text_intervals: Vec<(usize, usize)> = text_defs.iter().map(interval).collect();
-    let pos_intervals: Vec<(usize, usize)> = pos_defs.iter().map(interval).collect();
+    // Exact ephemeral-mint intervals (W9-6). Bound mints are excluded: token
+    // pairing mirrors the recorder — a non-synthetic def consumes the most
+    // recent earlier unmatched mint of its `(kind, native)`, and that def's
+    // named interval already carries the value. A remaining mint with a
+    // recorded death (`Use` of its vreg) is live on `[mint, death]`, unless
+    // the register was reused inside that span (another mint/def of the same
+    // `(kind, native)`), which demotes it to unknown: the death then ended a
+    // stale stack entry, not this value. Mints in this fn's own text channel
+    // registers are skipped outright (the ops bound excludes them likewise).
+    let info_by_reg: BTreeMap<VReg, &crate::uir::VRegInfo> =
+        fun.regs.iter().map(|r| (r.reg, r)).collect();
+    let mut bound_mint = vec![false; mints.len()];
+    {
+        let mut stacks: BTreeMap<(RegKind, String), Vec<usize>> = BTreeMap::new();
+        let mut seen = 0usize;
+        for (reg, at) in &defs_in_order {
+            while seen < mints.len() && mints[seen].at < *at {
+                let m = &mints[seen];
+                stacks.entry((m.kind, m.native.clone())).or_default().push(seen);
+                seen += 1;
+            }
+            let Some(def) = info_by_reg.get(reg) else { continue };
+            if def.synthetic {
+                continue;
+            }
+            if let Some(stack) = stacks.get_mut(&(def.kind, def.native.clone())) {
+                if let Some(i) = stack.pop() {
+                    bound_mint[i] = true;
+                }
+            }
+        }
+    }
+    let mut reuse_at: BTreeMap<(RegKind, String), Vec<usize>> = BTreeMap::new();
+    for m in &mints {
+        reuse_at.entry((m.kind, m.native.clone())).or_default().push(m.at);
+    }
+    for (reg, at) in &defs_in_order {
+        if let Some(def) = info_by_reg.get(reg) {
+            reuse_at.entry((def.kind, def.native.clone())).or_default().push(*at);
+        }
+    }
+    let fn_channel_regs: BTreeSet<String> = {
+        let n = info.text_channels.min(pools.text.len());
+        pools.text[pools.text.len() - n..].iter().map(|r| format!("s{r}")).collect()
+    };
+    let synthetic_natives: BTreeSet<(RegKind, String)> = fun
+        .regs
+        .iter()
+        .filter(|r| r.synthetic)
+        .map(|r| (r.kind, r.native.clone()))
+        .collect();
+    let (mut exact_text, mut exact_pos): (Vec<(usize, usize)>, Vec<(usize, usize)>) =
+        (Vec::new(), Vec::new());
+    // Per `(kind, native)`: every unconsumed mint seen so far had a trusted death.
+    let mut native_exact: BTreeMap<(RegKind, String), bool> = BTreeMap::new();
+    for (i, m) in mints.iter().enumerate() {
+        if bound_mint[i] {
+            continue;
+        }
+        if m.kind == RegKind::Text && fn_channel_regs.contains(&m.native) {
+            continue;
+        }
+        let exact = last_use.get(&m.vreg).and_then(|&death| {
+            let reused = reuse_at.get(&(m.kind, m.native.clone())).is_some_and(|points| {
+                points.iter().any(|&p| m.at < p && p <= death)
+            });
+            (death >= m.at && !reused).then_some((m.at, death))
+        });
+        let slot = native_exact.entry((m.kind, m.native.clone())).or_insert(true);
+        match exact {
+            Some(iv) => match m.kind {
+                RegKind::Text => exact_text.push(iv),
+                RegKind::Pos => exact_pos.push(iv),
+            },
+            None => *slot = false,
+        }
+    }
+    for ((kind, native), all_exact) in &native_exact {
+        if *all_exact && !synthetic_natives.contains(&(*kind, native.clone())) {
+            match kind {
+                RegKind::Text => {
+                    info.text_exact_regs.insert(native.clone());
+                }
+                RegKind::Pos => {
+                    info.pos_exact_regs.insert(native.clone());
+                }
+            }
+        }
+    }
+    let mut text_intervals: Vec<(usize, usize)> = text_defs.iter().map(interval).collect();
+    text_intervals.extend(exact_text);
+    let mut pos_intervals: Vec<(usize, usize)> = pos_defs.iter().map(interval).collect();
+    pos_intervals.extend(exact_pos);
     info.text_need = sweep_max(&text_intervals);
     info.pos_need = sweep_max(&pos_intervals);
     for (at, callee) in &calls {
@@ -518,11 +649,13 @@ fn text_mentions(text: &str, reg: &str) -> bool {
     })
 }
 
-/// Mention segments of one pool in one script: each register (channels
-/// excluded) is live from its first to its last mention — a named argument or
-/// a `{reg}` interpolation inside a text argument. This is the liveness bound
-/// available for ephemeral mints, whose recorder data carries no position;
-/// merging sequential reuses of a register only over-counts (safe).
+/// Mention segments of one pool in one script: each register (excluded ones
+/// aside) is live from its first to its last mention — a named argument or a
+/// `{reg}` interpolation inside a text argument. This is the fallback bound
+/// for ephemeral mints whose death is unknown (and for values the recorder
+/// missed); merging sequential reuses of a register only over-counts (safe).
+/// Registers in `exact_regs` are excluded too: their mints carry exact
+/// intervals in [`fn_info`], which replace the segment.
 fn mention_segments(ops: &[Op], pool_names: &[String], excluded: &BTreeSet<String>) -> Vec<(usize, usize)> {
     let pool: BTreeSet<&str> = pool_names.iter().map(String::as_str).collect();
     let (mut first, mut last): (BTreeMap<String, usize>, BTreeMap<String, usize>) =
@@ -565,14 +698,21 @@ struct OpsPressure {
     pos_across: BTreeMap<String, usize>,
 }
 
-fn ops_pressure(ops: &[Op], pools: &Pools, text_channels: usize) -> OpsPressure {
+fn ops_pressure(
+    ops: &[Op],
+    pools: &Pools,
+    text_channels: usize,
+    text_exact_regs: &BTreeSet<String>,
+    pos_exact_regs: &BTreeSet<String>,
+) -> OpsPressure {
     let text_names: Vec<String> = pools.text.iter().map(|n| format!("s{n}")).collect();
     let pos_names: Vec<String> = pools.pos.iter().map(|n| format!("pos{n}")).collect();
     let channels = text_channels.min(text_names.len());
-    let excluded: BTreeSet<String> =
+    let mut excluded: BTreeSet<String> =
         text_names[text_names.len() - channels..].iter().cloned().collect();
+    excluded.extend(text_exact_regs.iter().cloned());
     let text_segs = mention_segments(ops, &text_names, &excluded);
-    let pos_segs = mention_segments(ops, &pos_names, &BTreeSet::new());
+    let pos_segs = mention_segments(ops, &pos_names, pos_exact_regs);
     let mut out = OpsPressure::default();
     for i in 0..ops.len() {
         out.text_need = out.text_need.max(covering_count(&text_segs, i));
@@ -670,6 +810,10 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
                 old.text_need = old.text_need.max(got.text_need);
                 old.pos_need = old.pos_need.max(got.pos_need);
                 // K4 reserve and the mint seam merge conservatively (largest wins).
+                // Exact-mint registers merge by union (a register exact in any
+                // recording of this script reads exact; needs merge by max).
+                old.text_exact_regs.extend(got.text_exact_regs.iter().cloned());
+                old.pos_exact_regs.extend(got.pos_exact_regs.iter().cloned());
                 old.text_channels = old.text_channels.max(got.text_channels);
                 old.text_mints = old.text_mints.max(got.text_mints);
                 old.pos_mints = old.pos_mints.max(got.pos_mints);
@@ -690,10 +834,12 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
             }
         }
     }
-    // Raise the UIR needs with the ops mention-segment bound: ephemeral mints
-    // (and any value the recorder missed) are only visible as pool-register
-    // mentions in the lowered ops. Duplicate script entries (`cf_` copies)
-    // merge by the same largest-wins rule as recordings.
+    // Raise the UIR needs with the ops mention-segment bound: mints whose
+    // death is unknown (and any value the recorder missed) are only visible
+    // as pool-register mentions in the lowered ops; registers with exact
+    // mint intervals are excluded there (their segment is replaced, never
+    // added to). Duplicate script entries (`cf_` copies) merge by the same
+    // largest-wins rule as recordings.
     {
         let mut ops_by_plain: BTreeMap<String, Vec<&Vec<Op>>> = BTreeMap::new();
         for (name, ops) in scripts {
@@ -702,7 +848,13 @@ pub fn plan(fns: &[UirFn], scripts: &[(String, Vec<Op>)], pools: &Pools) -> Plan
         for (script, info) in infos.iter_mut() {
             if let Some(entries) = ops_by_plain.get(script) {
                 for ops in entries {
-                    let pressure = ops_pressure(ops, pools, info.text_channels);
+                    let pressure = ops_pressure(
+                        ops,
+                        pools,
+                        info.text_channels,
+                        &info.text_exact_regs,
+                        &info.pos_exact_regs,
+                    );
                     info.text_need = info.text_need.max(pressure.text_need);
                     info.pos_need = info.pos_need.max(pressure.pos_need);
                     for (callee, n) in &pressure.text_across {
@@ -1261,6 +1413,98 @@ mod tests {
         assert_eq!(window.text_mints, 11, "lifetime diagnostic stays, got {window:?}");
         assert_eq!(window.text_need, 5, "five registers' mention segments open at once, got {window:?}");
         assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn exact_mint_deaths_replace_mention_segments() {
+        // W9-6: two sequential ephemeral texts, each dead before the next is
+        // minted. Their ops mention segments overlap (peak 2, the old bound),
+        // but the exact intervals never do — and with exact deaths on both
+        // registers the segments are replaced, so the need is 1.
+        let fns = recorded("uw_m_fn", |r| {
+            let a = r.note_mint(RegKind::Text, "s27");
+            r.record_mint_dead(a);
+            let b = r.note_mint(RegKind::Text, "s28");
+            r.record_mint_dead(b);
+        });
+        let mention = |reg: &str| raw_op("display_message", vec![Arg::Name(reg.to_owned())]);
+        let scripts = vec![(
+            "uw_m_fn".to_owned(),
+            vec![mention("s27"), mention("s28"), mention("s27"), mention("s28")],
+        )];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!(window.text_mints, 2, "{window:?}");
+        assert_eq!(window.text_need, 1, "exact sequential deaths, not the segment peak, got {window:?}");
+        assert!(plan.warnings(&[]).is_empty(), "{:?}", plan.warnings(&[]));
+    }
+
+    #[test]
+    fn overlapping_exact_mints_count_and_a_bound_mint_does_not() {
+        // Two mints live at once (both dead after the second opens) are a
+        // need of two even when no ops carry the pressure.
+        let fns = recorded("uw_m_fn", |r| {
+            let a = r.note_mint(RegKind::Text, "s27");
+            let b = r.note_mint(RegKind::Text, "s28");
+            r.record_mint_dead(b);
+            r.record_mint_dead(a);
+        });
+        let scripts = vec![("uw_m_fn".to_owned(), Vec::new())];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!((window.text_mints, window.text_need), (2, 2), "{window:?}");
+
+        // K1: a mint its bind def consumes is the def — counted once, as the
+        // named interval, never as def + mint.
+        let fns = recorded("uw_m_bound", |r| {
+            r.note_mint(RegKind::Text, "s27");
+            let t = r.def_text("t", "s27", 2);
+            r.record_use_reg(t);
+        });
+        let info = fn_info(&fns[0], &pools());
+        assert_eq!((info.text_mints, info.text_need), (0, 1), "{info:?}");
+    }
+
+    #[test]
+    fn exact_mint_live_across_a_call_reserves_against_the_callee() {
+        // The mint opens before the call and dies after it, so it is live
+        // across: the callee's window starts one register in.
+        let mut fns = recorded("uw_m_caller", |r| {
+            let a = r.note_mint(RegKind::Pos, "pos53");
+            r.record_call("script_uw_m_callee", 3);
+            r.record_mint_dead(a);
+        });
+        fns.extend(recorded("uw_m_callee", |_r| {}));
+        let scripts = vec![script("uw_m_caller", &["uw_m_callee"]), script("uw_m_callee", &[])];
+        let plan = plan(&fns, &scripts, &pools());
+        assert_eq!(plan.window("uw_m_caller").expect("caller").pos_range, 0..1);
+        assert_eq!(
+            plan.window("uw_m_callee").expect("callee").pos_range,
+            1..1,
+            "entry counts the exact mint live across the call"
+        );
+    }
+
+    #[test]
+    fn a_reused_register_demotes_a_stale_mint_death_to_the_fallback() {
+        // Both mints name s27: the second mint reused the register inside
+        // the first mint's span, so the first death ended a stale stack
+        // entry — it is demoted to the ops segment bound (peak 1) instead
+        // of an exact interval overlapping the second mint (would read 2).
+        let fns = recorded("uw_m_fn", |r| {
+            let a = r.note_mint(RegKind::Text, "s27");
+            let b = r.note_mint(RegKind::Text, "s27");
+            r.record_mint_dead(a);
+            r.record_mint_dead(b);
+        });
+        let scripts = vec![(
+            "uw_m_fn".to_owned(),
+            vec![raw_op("display_message", vec![Arg::Name("s27".to_owned())])],
+        )];
+        let plan = plan(&fns, &scripts, &pools());
+        let window = plan.window("uw_m_fn").expect("window");
+        assert_eq!(window.text_mints, 2, "{window:?}");
+        assert_eq!(window.text_need, 1, "fallback segment, not the stale exact overlap, got {window:?}");
     }
 
     #[test]

@@ -452,10 +452,21 @@ write it inside the `new … { … }` body whose field takes it",
                     }
                 }
                 let pos = self.pos_reg(resolved.span);
-                self.pos_pins.truncate(prev_pins);
+                let drained: Vec<String> = self.pos_pins.split_off(prev_pins);
                 let pos = pos?;
                 let subst = Subst { object: Some(&resolved.callee), value: Some(pos.clone()), args };
                 self.emit_steps(&prop.get, &subst, resolved.span)?;
+                // Mint liveness (W8-2 pin hook): the pinned argument positions
+                // were consumed by the getter steps just emitted, so their
+                // mints die here (the result position escapes and is not drained).
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for name in &drained {
+                    if seen.insert(name.as_str()) {
+                        if let Some(mint) = self.uir_rec.latest_mint(RegKind::Pos, name) {
+                            self.uir_rec.record_mint_dead(mint);
+                        }
+                    }
+                }
                 return Ok(pos);
             }
         }
@@ -859,11 +870,21 @@ write it inside the `new … { … }` body whose field takes it",
                     self.pos_pins.push(reg.clone());
                 }
                 let origin = self.pos_reg(span);
-                self.pos_pins.truncate(prev_pins);
+                let drained: Vec<String> = self.pos_pins.split_off(prev_pins);
                 let origin = origin?;
                 self.emit("init_position", vec![origin.clone()], span)?;
                 let dest = self.temp();
                 self.emit("get_distance_between_positions", vec![dest.clone(), pos, origin], span)?;
+                // Mint liveness (W8-2 pin hook): the pinned position was read
+                // by the distance operation just emitted, so its mint dies here.
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for name in &drained {
+                    if seen.insert(name.as_str()) {
+                        if let Some(mint) = self.uir_rec.latest_mint(RegKind::Pos, name) {
+                            self.uir_rec.record_mint_dead(mint);
+                        }
+                    }
+                }
                 self.emit("val_mul", vec![dest.clone(), Arg::Int(10)], span)?; // centimetres → thousandths of a metre
                 return Ok(Scaled::Lang(dest));
             }
@@ -990,7 +1011,17 @@ write it inside the `new … { … }` body whose field takes it",
         // the string registers this text reads stay pinned until it is whole, so a later part never gets one
         let pins = self.str_pins.len();
         let result = self.text_value_parts(parts, pins, span);
-        self.str_pins.truncate(pins);
+        let drained: Vec<String> = self.str_pins.split_off(pins);
+        // Mint liveness (W8-2 pin hook): the text is whole now — its parts are
+        // embedded in the returned literal — so the pinned string mints die here.
+        let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for name in &drained {
+            if seen.insert(name.as_str()) {
+                if let Some(mint) = self.uir_rec.latest_mint(RegKind::Text, name) {
+                    self.uir_rec.record_mint_dead(mint);
+                }
+            }
+        }
         result
     }
 

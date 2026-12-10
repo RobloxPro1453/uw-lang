@@ -5,48 +5,51 @@ OK
   assign $uw_flow_wait_start_stage, 0
 
 == script uw_flow_wait_start_farewell__step
-  assign :_uw_flow_state, $uw_flow_wait_start_farewell__state
   try_begin
-    eq :_uw_flow_state, 1
-    assign :gift, $uw_flow_wait_start_farewell__l_gift
-    assign :left, $uw_flow_wait_start_farewell__l_left
-    ge $uw_clock_ms, $uw_flow_wait_start_farewell__due
-    assign $uw_flow_wait_start_farewell__state, -1
-    assign $uw_flow_wait_start_stage, :left
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_flow_wait_start_farewell__state
     try_begin
-      eq $uw_flow_wait_start_farewell__state, -1
-      assign $uw_flow_wait_start_farewell__state, 2
-      assign $uw_flow_wait_start_farewell__l_gift, :gift
+      eq :_uw_flow_state, 1
+      assign :gift, $uw_flow_wait_start_farewell__l_gift
+      assign :left, $uw_flow_wait_start_farewell__l_left
+      ge $uw_clock_ms, $uw_flow_wait_start_farewell__due
+      assign $uw_flow_wait_start_farewell__state, -1
+      assign $uw_flow_wait_start_stage, :left
+      try_begin
+        eq $uw_flow_wait_start_farewell__state, -1
+        assign $uw_flow_wait_start_farewell__state, 2
+        assign $uw_flow_wait_start_farewell__l_gift, :gift
+      try_end
     try_end
-  try_end
-  try_begin
-    eq :_uw_flow_state, 2
-    assign :gift, $uw_flow_wait_start_farewell__l_gift
-    eq $uw_flow_wait_start_stage, 0
-    assign $uw_flow_wait_start_farewell__state, -2
     try_begin
-      eq $uw_flow_wait_start_farewell__state, -2
-      assign $uw_flow_wait_start_farewell__state, 3
-      store_current_hours :_uw1
-      store_time_of_day :_uw2
-      val_max :_uw1, :_uw2
-      store_add $uw_flow_wait_start_farewell__due, :_uw1, 48
-      assign $uw_flow_wait_start_farewell__l_gift, :gift
+      eq :_uw_flow_state, 2
+      assign :gift, $uw_flow_wait_start_farewell__l_gift
+      eq $uw_flow_wait_start_stage, 0
+      assign $uw_flow_wait_start_farewell__state, -2
+      try_begin
+        eq $uw_flow_wait_start_farewell__state, -2
+        assign $uw_flow_wait_start_farewell__state, 3
+        store_current_hours :_uw1
+        store_time_of_day :_uw2
+        val_max :_uw1, :_uw2
+        store_add $uw_flow_wait_start_farewell__due, :_uw1, 48
+        assign $uw_flow_wait_start_farewell__l_gift, :gift
+      try_end
     try_end
-  try_end
-  try_begin
-    eq :_uw_flow_state, 3
-    assign :gift, $uw_flow_wait_start_farewell__l_gift
-    store_current_hours :_uw3
-    store_time_of_day :_uw4
-    val_max :_uw3, :_uw4
-    ge :_uw3, $uw_flow_wait_start_farewell__due
-    assign $uw_flow_wait_start_farewell__state, -3
-    assign $uw_flow_wait_start_stage, :gift
-  try_end
-  try_begin
-    lt $uw_flow_wait_start_farewell__state, 0
-    assign $uw_flow_wait_start_farewell__state, 0
+    try_begin
+      eq :_uw_flow_state, 3
+      assign :gift, $uw_flow_wait_start_farewell__l_gift
+      store_current_hours :_uw3
+      store_time_of_day :_uw4
+      val_max :_uw3, :_uw4
+      ge :_uw3, $uw_flow_wait_start_farewell__due
+      assign $uw_flow_wait_start_farewell__state, -3
+      assign $uw_flow_wait_start_stage, :gift
+    try_end
+    try_begin
+      lt $uw_flow_wait_start_farewell__state, 0
+      assign $uw_flow_wait_start_farewell__state, 0
+    try_end
   try_end
 
 == script uw_flow_wait_start_farewell
@@ -116,6 +119,14 @@ OK
 == script uw_flow_step
   call_script script_uw_flow_wait_start_farewell__step
 
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_flow_wait_start_farewell__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
   assign :uw_frame_ms, 0
@@ -126,6 +137,7 @@ OK
   try_end
   assign $uw_frame_last, :uw_timer
   val_add $uw_clock_ms, :uw_frame_ms
+  assign $uw_in_mission, 1
   call_script script_uw_flow_step
 
 == mission_trigger 0 (every 0) -> with_player
@@ -141,10 +153,10 @@ OK
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)
-  call_script script_uw_flow_step
+  call_script script_uw_flow_map
 
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
-  kind Continuous phase 0 ops 2
+  kind Continuous phase 0 ops 3
 
 == script_origins
   uw_flow_wait_start_farewell features/flow_wait_start.uw:4 [store_script_param:4 try_begin:4 eq:4 assign:4 val_add:4 val_mod:4 store_mul:4 val_add:4 try_begin:4 assign:5 store_mul:6 val_div:6 assign:6 try_begin:7 eq:7 assign:7 store_add:7 assign:7 assign:7 try_end:7 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]

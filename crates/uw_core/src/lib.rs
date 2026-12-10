@@ -273,6 +273,8 @@ pub struct FlowMeta {
     pub fid: i64,
     pub fingerprint: u64,
     pub states: usize,
+    /// The clocks this flow's time waits run on (empty for event/condition-only flows).
+    pub clocks: std::collections::BTreeSet<crate::ast::Clock>,
 }
 
 /// Everything a set of UW core files turns into.

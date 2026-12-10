@@ -1,0 +1,60 @@
+// std/list.uw — small helpers for a list of numbers, written in UW like any library file (no compiler word).
+// Every project may call them (`list.sum(scores)`, `list.reverse(scores)`); one nobody calls is left out of
+// the build. A list always has at least one element (`var scores: list[1]` is the smallest), so `max` and
+// `min` always have an answer, and the size itself is the list's own `.length` (`scores.length`), not a helper.
+
+fn sum(l: list) -> number {
+    let total = 0
+    for x in l {
+        total += x
+    }
+    return total
+}
+
+fn max(l: list) -> number {
+    let best = l[0]
+    for x in l {
+        if x > best {
+            best = x
+        }
+    }
+    return best
+}
+
+fn min(l: list) -> number {
+    let best = l[0]
+    for x in l {
+        if x < best {
+            best = x
+        }
+    }
+    return best
+}
+
+fn contains(l: list, x: number) -> bool {
+    for v in l {
+        if v == x {
+            return true
+        }
+    }
+    return false
+}
+
+// The position of the first `x`, or -1 when the list holds no `x`.
+fn index_of(l: list, x: number) -> number {
+    for i in 0..l.length {
+        if l[i] == x {
+            return i
+        }
+    }
+    return -1
+}
+
+// Turns the list around in place: the caller's list holds the same elements backwards afterwards.
+fn reverse(l: list) {
+    for i in 0..l.length / 2 {
+        let t = l[i]
+        l[i] = l[l.length - 1 - i]
+        l[l.length - 1 - i] = t
+    }
+}

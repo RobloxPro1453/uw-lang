@@ -1175,6 +1175,7 @@ dependencies = [
  "uw_diag",
  "uw_lower",
  "uw_patch",
+ "uw_record_patch",
  "uw_syntax",
 ]
 
@@ -1195,6 +1196,7 @@ dependencies = [
  "uw_emit",
  "uw_kitrun",
  "uw_sim",
+ "uw_studio",
  "uw_syntax",
  "zip",
 ]
@@ -1270,6 +1272,17 @@ version = "0.2.0"
 dependencies = [
  "serde_json",
  "uw_diag",
+]
+
+[[package]]
+name = "uw_record_patch"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "uw_atlas",
+ "uw_decomp",
+ "uw_diag",
+ "uw_patch",
 ]
 
 [[package]]

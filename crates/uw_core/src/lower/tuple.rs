@@ -13,6 +13,7 @@
 use super::kit::{self, MultiOp};
 use super::{Ctx, Local, Scaled, Var, POSITION_KIND, TEXT_KIND};
 use crate::ast::{AssignOp, Block, Call, Expr, Ident, Span, Stmt};
+use crate::uir::RegKind;
 use crate::{Arg, Error};
 
 /// Color kind inside a tuple (`-> (text, color)` for `game_get_item_extra_text`).
@@ -382,7 +383,31 @@ impl Ctx<'_> {
         }
         let pins = self.pos_pins.len();
         let result = self.kit_parts_pinned(op, call);
-        self.pos_pins.truncate(pins);
+        let drained: Vec<String> = self.pos_pins.split_off(pins);
+        // Mint liveness (W8-2 pin hook): the pinned inputs were consumed by
+        // the operation emitted inside `kit_parts_pinned`, so their mints die
+        // here; pinned outputs escape as tuple elements and are not drained.
+        if let Ok(out) = &result {
+            let out_regs: std::collections::BTreeSet<&str> = out
+                .iter()
+                .filter(|(_, kind)| kind.as_deref() == Some(POSITION_KIND))
+                .filter_map(|(holder, _)| match holder {
+                    Arg::Name(reg) => Some(reg.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+            for name in &drained {
+                if out_regs.contains(name.as_str()) {
+                    continue;
+                }
+                if seen.insert(name.as_str()) {
+                    if let Some(mint) = self.uir_rec.latest_mint(RegKind::Pos, name) {
+                        self.uir_rec.record_mint_dead(mint);
+                    }
+                }
+            }
+        }
         result
     }
 

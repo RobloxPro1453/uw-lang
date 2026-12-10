@@ -95,6 +95,9 @@ impl Machine {
         for (_, ops) in lowered.script_appends.iter().filter(|(script, _)| script == "game_start") {
             machine.block(ops, &mut Locals::new(), &[]);
         }
+        // Mission context, as in flow_run's machine: `$uw_in_mission` already reads 1, so a
+        // mission-bound flow's steps run inside its start call and in `frame`.
+        machine.globals.insert("$uw_in_mission".into(), 1);
         machine
     }
 
@@ -247,9 +250,10 @@ impl Machine {
         self.block(&ops, &mut Locals::new(), args)
     }
 
-    /// One frame of the flows, `ms` later.
+    /// One mission frame of the flows, `ms` later.
     fn frame(&mut self, ms: i64) {
         *self.globals.entry("$uw_clock_ms".into()).or_insert(0) += ms;
+        self.globals.insert("$uw_in_mission".into(), 1);
         self.call("uw_flow_step", &[]);
     }
 
@@ -641,6 +645,21 @@ fn a_waiting_listener_resumes_after_its_wait_and_drops_a_second_emit_while_it_ru
 }
 
 #[test]
+fn a_waiting_listener_with_max_two_runs_two_copies() {
+    // D3k-b: `max 2` on a waiting listener is a two-copy unnamed flow: two emits start two
+    // copies, the third finds both busy and is dropped, and both resume after the wait.
+    let source = format!(
+        "{NOTE}event done(q: number)\non done(q) max 2 {{\n  note(q)\n  wait 1 second\n  note(9)\n}}\n\
+         fn go() {{\n  emit done(3)\n  emit done(4)\n  emit done(5)\n}}\n"
+    );
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 34, "two copies started, the third emit dropped");
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 3499, "both copies resumed after their wait");
+}
+
+#[test]
 fn a_waiting_listeners_when_is_tested_before_the_running_mark_is_taken() {
     // `done(4)` fails the `when`, so it does not start (and does not burn the one copy); `done(3)` starts it.
     let source = format!(
@@ -673,17 +692,15 @@ fn a_listeners_max_is_checked_like_an_fns() {
     assert!(message.contains("`max` takes a whole number"), "{message}");
     let message = on("done(q) max 1.5", waiting);
     assert!(message.contains("`max` takes a whole number"), "{message}");
-    // more than one copy at once needs a stored frame per copy, which is not built (D3k-b)
-    let message = on("done(q) max 2", waiting);
-    assert!(message.contains("`max 2`") && message.contains("D3k-b"), "{message}");
+    // D3k-b: a listener with `max 2` and a `wait` lowers (one global set per copy).
+    lower_ok(&[("m", "event done(q: number)\non done(q) max 2 {\n  wait 1 second\n}\n")]);
     // without a `wait` there is no second copy to limit: an error, as on an `fn`
     let message = on("done(q) max 1", "  note(q)\n");
     assert!(message.contains("has no `wait`"), "{message}");
     // an `fn`'s own `max` is unchanged
     let message = lower_err(&[("m", "fn f() max 1 {\n}\n")]);
     assert!(message.contains("has no `wait`"), "{message}");
-    let message = lower_err(&[("m", "fn f() max 2 {\n  wait 1 second\n}\n")]);
-    assert!(message.contains("more than one copy"), "{message}");
+    lower_ok(&[("m", "fn f() max 2 {\n  wait 1 second\n}\n")]);
     // an engine listener cannot wait, so it takes no `max`
     let message = lower_err(&[("m", "var n = 0\non mission.agent_hit(a: agent) max 1 {\n  n = 1\n}\n")]);
     assert!(message.contains("takes no `max`") || message.contains("is for a listener of an event of your own"), "{message}");

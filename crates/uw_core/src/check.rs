@@ -4,10 +4,12 @@
 //! is unknown (U15). Diagnostics-only in this stage: nothing in the build calls it yet, so it cannot
 //! break a compile path; the lowering picks the table up in the later half of B0.4/B1.2.
 //!
-//! B0.5 first slice: every diagnostic carries the error-model shape of [`error`] — a stable
-//! `E`/`W` code ([`DiagKind::code`]), a [`Severity`], the byte range it points at and a `help`
-//! line — and renders in the M4 §3 / `uw_diag` frame (`error[Exxx]: …`, `--> file:line:col`,
-//! source line + carets, `= help: …`). The texts stay generic where B1–B3 will fill them.
+//! B0.5 first slice: every diagnostic *is* a [`uw_diag::Diagnostic`] (W8-29 step 3): a stable
+//! catalog `E`/`W` code ([`DiagKind::code`]), the byte range it points at and a `help` line, rendered
+//! in the M4 §3 / `uw_diag` frame (`error[Exxx]: …`, `--> file:line:col`, source line + carets,
+//! `= help: …`). Severity is derived from the code (the catalog entry, via
+//! `uw_diag::Diagnostic::severity`) and the checker's kind from the code too
+//! ([`DiagKind::from_code`]), so neither is stored. The texts stay generic where B1–B3 fill them.
 //!
 //! B1.2 scale extraction: every expression also gets a scale side-channel ([`Types::scale`]) from
 //! its type ([`crate::ty::type_of_with`] over [`KitData`]) — whole literals, Raw getters, counters
@@ -62,75 +64,58 @@ impl DiagKind {
     }
 
     /// Type mismatches fail the build; an assumed number is a warning (today's behaviour —
-    /// treated as a number — is kept, the guess is only written down).
+    /// treated as a number — is kept, the guess is only written down). Derived from the code's
+    /// catalog entry, exactly as `uw_diag::Diagnostic::severity` derives it for a stored
+    /// diagnostic, so a kind and its diagnostic can never disagree.
     pub fn severity(self) -> Severity {
-        match self {
-            DiagKind::TypeMismatch => Severity::Error,
-            DiagKind::AssumedNumber => Severity::Warning,
-            DiagKind::FractionToWhole => Severity::Warning,
-            DiagKind::NotAType => Severity::Error,
+        error::severity_of(self.code())
+    }
+
+    /// The kind a stored diagnostic's code means, in either spelling (short `E2` or long
+    /// `E0302`): the code→kind map is injective over the four checker codes, so a
+    /// `uw_diag::Diagnostic` needs no stored `kind` field. `None` for any other code.
+    pub fn from_code(code: &str) -> Option<DiagKind> {
+        // `short_code` normalises the long spelling to the short one; an uncatalogued
+        // code keeps its own spelling and simply matches nothing below.
+        match error::short_code(code).unwrap_or(code) {
+            c if c == error::E2_TYPE_MISUSE => Some(DiagKind::TypeMismatch),
+            c if c == error::W_ASSUMED_NUMBER => Some(DiagKind::AssumedNumber),
+            c if c == error::W2_FRACTION_TO_WHOLE => Some(DiagKind::FractionToWhole),
+            c if c == error::E3_NOT_A_TYPE => Some(DiagKind::NotAType),
+            _ => None,
         }
     }
 }
 
-/// One finding, with the expression it points at. Field-for-field the `uw_diag::Diagnostic`
-/// shape (`code`, `message`, range, `notes`, `help`) plus the checker's own `kind`/`severity`;
-/// the integrator swaps the mirror for the real `uw_diag` type when wiring the dependency.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Diagnostic {
-    pub kind: DiagKind,
-    pub span: crate::ast::Span,
-    pub message: String,
-    /// Stable catalog code (`E2`, `W3`, …; [`DiagKind::code`]).
-    pub code: &'static str,
-    pub severity: Severity,
-    /// What to do instead, printed as the `= help:` line(s); generic where B1–B3 fill the text.
-    pub help: Option<String>,
-    /// Extra `= note:` lines (empty in this stage).
-    pub notes: Vec<String>,
-}
+/// One finding, with the expression it points at: exactly `uw_diag::Diagnostic`
+/// (`code`, `message`, `span`, `notes`, `help`) — there is no mirror type any more
+/// (W8-29 step 3). Severity is the catalog severity of `code`
+/// ([`uw_diag::Diagnostic::severity`]) and the checker's kind is
+/// [`DiagKind::from_code`]`(code)`, so neither is stored; render with
+/// `diagnostic.render(&uw_diag::SourceFile::new(file.path, file.source))`.
+pub use uw_diag::Diagnostic;
 
-impl Diagnostic {
-    pub fn new(
-        kind: DiagKind,
-        span: crate::ast::Span,
-        message: String,
-        help: Option<String>,
-    ) -> Diagnostic {
-        Diagnostic {
-            kind,
-            span,
-            message,
-            code: kind.code(),
-            severity: kind.severity(),
-            help,
-            notes: Vec::new(),
-        }
-    }
-
-    /// The byte range in the file's text this finding points at (`uw_diag::Span` when unified).
-    pub fn range(&self) -> (usize, usize) {
-        (self.span.start, self.span.end)
-    }
-
-    /// Render in the M4 §3 / `uw_diag` frame against a file name and its text.
-    pub fn render(&self, file_name: &str, source_text: &str) -> String {
-        error::render_diagnostic(
-            self.severity,
-            self.code,
-            &self.message,
-            &self.notes,
-            self.help.as_deref(),
-            self.span.start,
-            self.span.end,
-            file_name,
-            source_text,
-        )
-    }
-
-    /// [`Diagnostic::render`] against the parsed file the diagnostic came from.
-    pub fn render_in(&self, file: &File) -> String {
-        self.render(&file.path, &file.source)
+/// Build one finding of `kind` at an AST `span` (the AST span's `line` is dropped: the
+/// `uw_diag` span is the byte range only, and the line is recomputed from the text at
+/// render time). This free constructor stands in for the old inherent `Diagnostic::new`:
+/// an inherent impl on the foreign `uw_diag` type cannot be added from `uw_core`.
+/// The stored `code` is the kind's catalog constant, so the derived severity and kind
+/// always match the kind it was built from.
+fn new_diagnostic(
+    kind: DiagKind,
+    span: crate::ast::Span,
+    message: String,
+    help: Option<String>,
+) -> Diagnostic {
+    Diagnostic {
+        code: kind.code(),
+        message,
+        span: uw_diag::Span {
+            start: span.start,
+            end: span.end,
+        },
+        notes: Vec::new(),
+        help,
     }
 }
 
@@ -176,44 +161,48 @@ pub struct CheckReport {
 }
 
 impl CheckReport {
+    // The kind filters compare the stored catalog code (injective with the kind,
+    // see `DiagKind::from_code`); the severity filters compare the derived severity.
     pub fn mismatches(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics
             .iter()
-            .filter(|d| d.kind == DiagKind::TypeMismatch)
+            .filter(|d| d.code == DiagKind::TypeMismatch.code())
     }
 
     pub fn assumed_numbers(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics
             .iter()
-            .filter(|d| d.kind == DiagKind::AssumedNumber)
+            .filter(|d| d.code == DiagKind::AssumedNumber.code())
     }
 
     /// The B1.2 W2 warnings: a fractional constant into a known whole-number parameter.
     pub fn fraction_to_whole(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics
             .iter()
-            .filter(|d| d.kind == DiagKind::FractionToWhole)
+            .filter(|d| d.code == DiagKind::FractionToWhole.code())
     }
 
     /// The B1.2 E3 errors: the `int` type word where a type is written.
     pub fn not_a_type(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics
             .iter()
-            .filter(|d| d.kind == DiagKind::NotAType)
+            .filter(|d| d.code == DiagKind::NotAType.code())
     }
 
     /// The findings that fail the build ([`Severity::Error`]).
     pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
-        self.diagnostics.iter().filter(|d| d.severity.is_error())
+        self.diagnostics.iter().filter(|d| d.severity().is_error())
     }
 
     /// The findings that only warn ([`Severity::Warning`]: assumed numbers today).
     pub fn warnings(&self) -> impl Iterator<Item = &Diagnostic> {
-        self.diagnostics.iter().filter(|d| !d.severity.is_error())
+        self.diagnostics
+            .iter()
+            .filter(|d| d.severity().is_warning())
     }
 
     fn mismatch(&mut self, span: crate::ast::Span, message: String, help: &str) {
-        self.diagnostics.push(Diagnostic::new(
+        self.diagnostics.push(new_diagnostic(
             DiagKind::TypeMismatch,
             span,
             message,
@@ -222,7 +211,7 @@ impl CheckReport {
     }
 
     fn push_fraction_to_whole(&mut self, span: crate::ast::Span, message: String) {
-        self.diagnostics.push(Diagnostic::new(
+        self.diagnostics.push(new_diagnostic(
             DiagKind::FractionToWhole,
             span,
             message,
@@ -231,7 +220,7 @@ impl CheckReport {
     }
 
     fn push_not_a_type(&mut self, word: &Ident) {
-        self.diagnostics.push(Diagnostic::new(
+        self.diagnostics.push(new_diagnostic(
             DiagKind::NotAType,
             word.span,
             "'int' is not a UW type; every number is 'number'".to_owned(),
@@ -701,7 +690,7 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
     let ty = type_of_with(expr, kit);
     report.types.push(ty.clone());
     if let Some(assumed) = ty.assumed_number(expr.span()) {
-        report.diagnostics.push(Diagnostic::new(
+        report.diagnostics.push(new_diagnostic(
             DiagKind::AssumedNumber,
             assumed.span,
             "assumed number: the type of this value is not known yet \
@@ -1081,6 +1070,20 @@ mod tests {
         assert_eq!(error::E8_CLASS_GREW, "E8");
         assert_eq!(error::W1_SAVED_POS, "W1");
         assert_eq!(error::W2_FRACTION_TO_WHOLE, "W2");
+        // The stored code derives the kind back, in either spelling (W8-29 step 3).
+        for (kind, short, long) in [
+            (DiagKind::TypeMismatch, "E2", "E0302"),
+            (DiagKind::AssumedNumber, "W3", "W0303"),
+            (DiagKind::FractionToWhole, "W2", "W0302"),
+            (DiagKind::NotAType, "E3", "E0303"),
+        ] {
+            assert_eq!(kind.code(), short);
+            assert_eq!(DiagKind::from_code(short), Some(kind), "{short}");
+            assert_eq!(DiagKind::from_code(long), Some(kind), "{long}");
+            assert_eq!(kind.severity(), error::severity_of(short), "{short}");
+        }
+        assert_eq!(DiagKind::from_code("E1"), None);
+        assert_eq!(DiagKind::from_code(""), None);
     }
 
     #[test]
@@ -1088,7 +1091,8 @@ mod tests {
         let report = check_file(&file_with(binary(BinOp::Add, text("hi"), num(1_000))));
         let diag = report.mismatches().next().expect("one mismatch");
         assert_eq!(diag.code, error::E2_TYPE_MISUSE);
-        assert_eq!(diag.severity, Severity::Error);
+        assert_eq!(diag.severity(), Severity::Error);
+        assert_eq!(DiagKind::from_code(diag.code), Some(DiagKind::TypeMismatch));
         assert!(
             diag.message.contains("arithmetic needs numbers"),
             "{diag:?}"
@@ -1097,7 +1101,8 @@ mod tests {
             diag.help.as_deref(),
             Some("both sides of arithmetic must be numbers")
         );
-        assert_eq!(diag.range(), (diag.span.start, diag.span.end));
+        // The stored span is the byte range only (the AST span's `line` is dropped).
+        assert_eq!((diag.span.start, diag.span.end), (0, 0));
         assert_eq!(report.errors().count(), 1);
         // The `text + number` node itself also types as Unknown, so it earns one
         // assumed-number warning alongside the mismatch error.
@@ -1109,7 +1114,11 @@ mod tests {
         let report = check_file(&file_with(path("gold")));
         let diag = report.assumed_numbers().next().expect("one assumed number");
         assert_eq!(diag.code, error::W_ASSUMED_NUMBER);
-        assert_eq!(diag.severity, Severity::Warning);
+        assert_eq!(diag.severity(), Severity::Warning);
+        assert_eq!(
+            DiagKind::from_code(diag.code),
+            Some(DiagKind::AssumedNumber)
+        );
         assert!(
             diag.help
                 .as_deref()
@@ -1147,7 +1156,8 @@ error[E0302]: arithmetic needs numbers: text and number
   |           ^^^^^^^^
   |
   = help: both sides of arithmetic must be numbers";
-        assert_eq!(diag.render_in(&file), expected);
+        let source = uw_diag::SourceFile::new(file.path.clone(), file.source.clone());
+        assert_eq!(diag.render(&source), expected);
     }
 
     #[test]
@@ -1157,7 +1167,8 @@ error[E0302]: arithmetic needs numbers: text and number
         file.source = "gold\n".to_owned();
         let report = check_file(&file);
         let diag = report.assumed_numbers().next().expect("one assumed number");
-        let rendered = diag.render_in(&file);
+        let source = uw_diag::SourceFile::new(file.path.clone(), file.source.clone());
+        let rendered = diag.render(&source);
         assert!(
             rendered.starts_with("warning[W0303]: assumed number:"),
             "{rendered}"
@@ -1279,7 +1290,7 @@ error[E0302]: arithmetic needs numbers: text and number
         let warnings: Vec<_> = report.fraction_to_whole().collect();
         assert_eq!(warnings.len(), 1, "{:?}", report.diagnostics);
         assert_eq!(warnings[0].code, error::W2_FRACTION_TO_WHOLE);
-        assert_eq!(warnings[0].severity, Severity::Warning);
+        assert_eq!(warnings[0].severity(), Severity::Warning);
         assert!(
             warnings[0].message.contains("speed_modifier"),
             "{:?}",
@@ -1400,7 +1411,7 @@ error[E0302]: arithmetic needs numbers: text and number
         let errors: Vec<_> = report.not_a_type().collect();
         assert_eq!(errors.len(), 1, "{:?}", report.diagnostics);
         assert_eq!(errors[0].code, error::E3_NOT_A_TYPE);
-        assert_eq!(errors[0].severity, Severity::Error);
+        assert_eq!(errors[0].severity(), Severity::Error);
         assert!(
             errors[0].message.contains("every number is 'number'"),
             "{:?}",
@@ -1529,8 +1540,11 @@ error[E0302]: arithmetic needs numbers: text and number
         let report = check_file(&file);
         let mismatches: Vec<_> = report.mismatches().collect();
         assert_eq!(mismatches.len(), 1, "{:?}", report.diagnostics);
-        assert_eq!(mismatches[0].span, bad);
-        assert_eq!(mismatches[0].range(), (42, 57));
+        assert_eq!(
+            (mismatches[0].span.start, mismatches[0].span.end),
+            (bad.start, bad.end)
+        );
+        assert_eq!((mismatches[0].span.start, mismatches[0].span.end), (42, 57));
         assert_eq!(mismatches[0].code, error::E2_TYPE_MISUSE);
     }
 
@@ -1605,8 +1619,19 @@ error[E0302]: arithmetic needs numbers: text and number
             vec![let_stmt(bad_at(body_span))],
         ))]);
         let report = check_file(&file);
-        let spans: Vec<_> = report.mismatches().map(|d| d.span).collect();
-        assert_eq!(spans, vec![delay_span, body_span], "{:?}", report.diagnostics);
+        let spans: Vec<_> = report
+            .mismatches()
+            .map(|d| (d.span.start, d.span.end))
+            .collect();
+        assert_eq!(
+            spans,
+            vec![
+                (delay_span.start, delay_span.end),
+                (body_span.start, body_span.end)
+            ],
+            "{:?}",
+            report.diagnostics
+        );
     }
 
     #[test]

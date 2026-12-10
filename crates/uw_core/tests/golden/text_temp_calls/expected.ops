@@ -26,14 +26,14 @@ OK
   str_store_string s27, "@{s27}!"
   display_message s27
   str_store_troop_name s28, trp_player
-  str_store_string s29, "@{s28}"
-  str_store_string_reg s37, s29
+  str_store_string s28, "@{s28}"
+  str_store_string_reg s37, s28
   call_script script_uw_text_temp_calls_greet, 2000
   display_message s37
-  str_store_string s29, "@left"
-  str_store_string s28, "@right"
-  str_store_string_reg s37, s29
-  str_store_string_reg s36, s28
+  str_store_string s28, "@left"
+  str_store_string s29, "@right"
+  str_store_string_reg s37, s28
+  str_store_string_reg s36, s29
   call_script script_uw_text_temp_calls_flip
 
 == script_origins

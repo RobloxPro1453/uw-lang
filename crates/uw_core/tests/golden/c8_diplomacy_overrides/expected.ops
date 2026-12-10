@@ -314,8 +314,8 @@ OK
     eq :initializing, 1000
     str_store_faction_name s27, :a
     str_store_faction_name s28, :b
-    str_store_string s29, "@{s27} and {s28} have entered into an alliance with each other."
-    display_log_message s29
+    str_store_string s28, "@{s27} and {s28} have entered into an alliance with each other."
+    display_log_message s28
     call_script script_uw_deny_terms_notify, mnu_uw_alliance_alliance_declared, :a, :b
     call_script script_event_kingdom_make_peace_with_kingdom, :a, :b
     call_script script_event_kingdom_make_peace_with_kingdom, :b, :a

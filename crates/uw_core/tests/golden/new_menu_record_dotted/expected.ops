@@ -1,0 +1,15 @@
+OK
+
+== new menu menus uw_dotted_camp like camp (new_menu_record_dotted:4)
+  
+  text "Dotted camp"
+
+
+== new menu menus uw_plain_camp like camp (new_menu_record_dotted:8)
+  
+  text "Plain camp"
+
+
+== appended
+  menus uw_dotted_camp
+  menus uw_plain_camp

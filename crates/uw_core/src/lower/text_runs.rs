@@ -36,7 +36,8 @@ impl Ctx<'_> {
             if !self.text_records.insert(record.clone()) {
                 return Err(self.error(span, &format!("the hidden troop '{record}' is already another text's; pick another name")));
             }
-            self.lock_appended("troops", &record);
+            self.lock_appended_result("troops", &record)
+                .map_err(|m| self.error(span, &m))?;
             let place = self.lock.get(&format!("{APPENDED_LOCK}troops"), &record).expect("just locked");
             match (segments.last_mut(), last) {
                 (Some(segment), Some(prev)) if place == prev + 1 => segment.1 += 1,

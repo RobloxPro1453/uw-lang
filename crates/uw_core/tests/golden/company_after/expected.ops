@@ -42,10 +42,10 @@ OK
   assign :_uw_flow_state, $uw_company_after___after_17_537__state
   try_begin
     eq :_uw_flow_state, 1
-    store_current_hours :_uw74
-    store_time_of_day :_uw75
-    val_max :_uw74, :_uw75
-    ge :_uw74, $uw_company_after___after_17_537__due
+    store_current_hours :_uw135
+    store_time_of_day :_uw136
+    val_max :_uw135, :_uw136
+    ge :_uw135, $uw_company_after___after_17_537__due
     assign $uw_company_after___after_17_537__state, -1
     assign $uw_company_after_drilling, 0
     val_add $uw_company_after_note, 1000
@@ -67,10 +67,10 @@ OK
       try_begin
         eq $uw_company_after___after_17_537__state, -2
         assign $uw_company_after___after_17_537__state, 1
-        store_current_hours :_uw72
-        store_time_of_day :_uw73
-        val_max :_uw72, :_uw73
-        store_add $uw_company_after___after_17_537__due, :_uw72, 24
+        store_current_hours :_uw133
+        store_time_of_day :_uw134
+        val_max :_uw133, :_uw134
+        store_add $uw_company_after___after_17_537__due, :_uw133, 24
       try_end
     try_end
     try_begin
@@ -83,16 +83,19 @@ OK
   try_end
 
 == script uw_company_after___after_31_727__step
-  assign :_uw_flow_state, $uw_company_after___after_31_727__state
   try_begin
-    eq :_uw_flow_state, 1
-    ge $uw_clock_ms, $uw_company_after___after_31_727__due
-    assign $uw_company_after___after_31_727__state, -1
-    val_add $uw_company_after_note, 2000
-  try_end
-  try_begin
-    lt $uw_company_after___after_31_727__state, 0
-    assign $uw_company_after___after_31_727__state, 0
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_company_after___after_31_727__state
+    try_begin
+      eq :_uw_flow_state, 1
+      ge $uw_clock_ms, $uw_company_after___after_31_727__due
+      assign $uw_company_after___after_31_727__state, -1
+      val_add $uw_company_after_note, 2000
+    try_end
+    try_begin
+      lt $uw_company_after___after_31_727__state, 0
+      assign $uw_company_after___after_31_727__state, 0
+    try_end
   try_end
 
 == script script_uw_company_after___after_31_727
@@ -123,6 +126,14 @@ OK
   call_script script_uw_company_after___after_17_537__step
   call_script script_uw_company_after___after_31_727__step
 
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_company_after___after_31_727__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
   assign :uw_frame_ms, 0
@@ -133,6 +144,7 @@ OK
   try_end
   assign $uw_frame_last, :uw_timer
   val_add $uw_clock_ms, :uw_frame_ms
+  assign $uw_in_mission, 1
   call_script script_uw_flow_step
 
 == mission_trigger 0 (every 0) -> with_player
@@ -148,10 +160,10 @@ OK
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)
-  call_script script_uw_flow_step
+  call_script script_uw_flow_map
 
 == scheduled (flows):0 Mission flow steps (2 flow(s); also every map frame)
-  kind Continuous phase 0 ops 3
+  kind Continuous phase 0 ops 4
 
 == script_origins
   uw_company_after_start_drill features/company_after.uw:15 [assign:16 assign:17 call_script:17 assign:17 assign:17]

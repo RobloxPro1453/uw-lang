@@ -11,18 +11,21 @@ OK
   try_end
 
 == script uw_quests_finish__step
-  assign :_uw_flow_state, $uw_quests_finish__state
   try_begin
-    eq :_uw_flow_state, 1
-    assign :q, $uw_quests_finish__l_q
-    ge $uw_clock_ms, $uw_quests_finish__due
-    assign $uw_quests_finish__state, -1
-    store_add :_uw0, :q, 1000
-    call_script script_uw_quests_quest_done, :_uw0, trp_player
-  try_end
-  try_begin
-    lt $uw_quests_finish__state, 0
-    assign $uw_quests_finish__state, 0
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_quests_finish__state
+    try_begin
+      eq :_uw_flow_state, 1
+      assign :q, $uw_quests_finish__l_q
+      ge $uw_clock_ms, $uw_quests_finish__due
+      assign $uw_quests_finish__state, -1
+      store_add :_uw0, :q, 1000
+      call_script script_uw_quests_quest_done, :_uw0, trp_player
+    try_end
+    try_begin
+      lt $uw_quests_finish__state, 0
+      assign $uw_quests_finish__state, 0
+    try_end
   try_end
 
 == script uw_quests_finish
@@ -86,6 +89,14 @@ OK
 == script uw_flow_step
   call_script script_uw_quests_finish__step
 
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_quests_finish__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
   assign :uw_frame_ms, 0
@@ -100,6 +111,7 @@ OK
     key_clicked key_q
     call_script script_uw_quests_finish, 3000
   try_end
+  assign $uw_in_mission, 1
   call_script script_uw_flow_step
 
 == mission_trigger 0 (every 0) -> with_player
@@ -115,13 +127,13 @@ OK
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)
-  call_script script_uw_flow_step
+  call_script script_uw_flow_map
 
 == scheduled quests:15 Mission on key.pressed(q)
   kind Continuous phase 0 ops 4
 
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
-  kind Continuous phase 0 ops 2
+  kind Continuous phase 0 ops 3
 
 == script_origins
   uwon_quests_quest_done_1 features/quests.uw:5 [store_script_param:5 try_begin:5 eq:5 val_add:6 try_end:6]

@@ -125,3 +125,71 @@ fn keep_alive(p: presentation) {
         p.start()
     }
 }
+
+// Screen components built only from the parts above (`panel`) and the kit's own overlay makers (`ui.text`,
+// `ui.check_box`): `table_row` (one row of a table), `checkbox` (a tick box with its label) and
+// `slider_at` (a track and knob showing a fraction). There is deliberately no list view here: the kit
+// does have a list-box overlay and a scrollable text part, but no built screen proves their size or
+// selection value yet, and a standard helper must not claim scrolling it cannot show — a caller who
+// needs rows loops `table_row` (the roster/ranking pattern) and keeps the row count on the screen
+// himself. There is also no settings row: a settings line is a `checkbox` or `slider_at` plus a
+// `button_at` written where it is used, and a helper returning those three parts would fix the spacing
+// callers actually tune per screen.
+
+// One row of a table at `(x, y)`: three text parts, the second column `w1` screen units right of the
+// first and the third `w2` right of the second (the third runs on as far as its text does). A header
+// row is just a row (`ui.table_row(x, y, w1, w2, "Name", "Count", "Note")`); data rows are a loop that
+// steps `y` down per row — 0.033 is the roster screen's step, 0.05 the ranking screen's. Returns the
+// three parts (`let (name, count, note) = ui.table_row(…)`) so a caller that refreshes a row keeps
+// them, exactly as the ranking screen keeps its row texts in a `list of ui`. Pass `""` for a column a
+// row does not use. Nothing scrolls: the caller creates as many rows as fit, which is the same honesty
+// as the loops this replaces. The columns are made with `ui.text` and a position, not `text_at`: a
+// script call between columns would reuse the string register holding the next column's text (and the
+// compiler refuses to read it after such a call), while the kit's overlay creation is inline, so each
+// text parameter is still alive when it is used.
+fn table_row(x, y, w1, w2, c1: text, c2: text, c3: text) -> (ui, ui, ui) {
+    let a = ui.text(c1)
+    a.position = (x, y)
+    let b = ui.text(c2)
+    b.position = (x + w1, y)
+    let c = ui.text(c3)
+    c.position = (x + w1 + w2, y)
+    return (a, b, c)
+}
+
+// A tick box at `(x, y)` with its label text just right of it: the kit's own check-box overlay
+// (`create_check_box_overlay` with `mesh.checkbox_off`/`mesh.checkbox_on`, the pair the kit's admin
+// panel uses), its label 0.023 right of the box (the kit puts the box at 7 and its label at 30 of
+// 1000). `checked` sets the starting tick (`overlay_set_val` 1 or 0). Returns the box only — the label
+// is load-time text, created in place — so the caller keeps the box to compare in `on
+// event_state_change(o) { if o == box { … } }`, where the changed value arrives as `trigger.param_2`
+// (the widget gallery's pattern). Colour, alpha and display stay ordinary overlay words on the box.
+fn checkbox(x, y, label: text, checked: bool): ui {
+    let t = ui.text(label)
+    t.position = (x + 0.023, y)
+    let b = ui.check_box(mesh.checkbox_off, mesh.checkbox_on)
+    b.position = (x, y)
+    if checked {
+        b.val = 1
+    } else {
+        b.val = 0
+    }
+    return b
+}
+
+// A slider's display half at `(x, y)`: a track `w` screen units wide and 0.01 high with a knob 0.01
+// wide and 0.02 high sitting on it at `value01` of the way along (the fraction is clamped to 0..1 by
+// `math.clamp`, so the knob never leaves the track). Both parts are `panel`s, coloured by the caller
+// (`track.color = #000000`, `knob.color = #FFFFFF`); returns `(track, knob)` like `bar` returns its
+// pair. To move the knob later, set its position again: its left edge is
+// `x + value01 * (w - 0.01)`. This is display only — it never reads a drag. It is named `slider_at`,
+// not `slider`, because the kit's interactive slider overlay already answers to `ui.slider(min, max)`
+// (its changed value arrives as `trigger.param_2`, like the tick box above); a settings screen that
+// wants dragging uses that one, and one whose −/+ buttons step a value uses this track with
+// `button_at` keys beside it.
+fn slider_at(x, y, w, value01) -> (ui, ui) {
+    let frac = math.clamp(value01, 0, 1)
+    let track = panel(x, y, x + w, y + 0.01)
+    let knob = panel(x + frac * (w - 0.01), y - 0.005, x + frac * (w - 0.01) + 0.01, y + 0.015)
+    return (track, knob)
+}

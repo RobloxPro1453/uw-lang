@@ -1,0 +1,42 @@
+// std/list.uw and std/text.uw in use: every shipped helper called once on a feature list of numbers and
+// on kept texts. `list.reverse` turns `scores` around in place (first_after reads the old last element),
+// and the kit's own empty-text test (`note == ""`, the `str_is_empty` operation) still answers beside the
+// standard `text.` helpers.
+var scores: list[4]
+var title: text = "Notes"
+var note: text = ""
+var total = 0
+var best = 0
+var worst = 0
+var at = 0
+var first_after = 0
+
+fn demo() {
+  scores[0] = 3
+  scores[1] = 7
+  scores[2] = 7
+  scores[3] = 1
+  total = list.sum(scores)
+  best = list.max(scores)
+  worst = list.min(scores)
+  at = list.index_of(scores, 7)
+  list.reverse(scores)
+  first_after = scores[0]
+  if list.contains(scores, 9) {
+    at = 99
+  }
+  if list.contains(scores, 1) {
+    first_after = list.index_of(scores, 1)
+  }
+  display.message("total {total}, best {best}, at {at}")
+}
+
+fn labels() {
+  let a = text.join(title, "!")
+  display.message(a)
+  let b = text.fallback(note, "no note")
+  display.message(b)
+  if note == "" {
+    display.message("no note yet")
+  }
+}

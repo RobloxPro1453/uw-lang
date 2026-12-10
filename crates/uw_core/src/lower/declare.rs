@@ -236,6 +236,9 @@ impl Ctx<'_> {
                         handlers: _,
                         span,
                     } => {
+                        // W8-21: a partial `spawn_records` entry must fail here — the field is
+                        // `raw`, so nothing downstream checks the kit tuple's completeness.
+                        errors.extend(spawn_records_completeness_errors(file, body));
                         let tag = self
                             .atlas
                             .tables
@@ -263,7 +266,14 @@ impl Ctx<'_> {
                             });
                         match (tag, table) {
                             (Some(tag), Some(table)) => {
-                                self.lock_appended(&table, &id.text);
+                                if let Err(message) = self.lock_appended_result(&table, &id.text) {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: span.line,
+                                        message,
+                                        span: Some((span.start, span.end)),
+                                    });
+                                }
                                 let key = (kind.text.clone(), id.text.clone());
                                 if self
                                     .new_refs
@@ -514,7 +524,17 @@ impl Ctx<'_> {
                             let next = self.next_slot.get(space).copied().unwrap_or(above_kit);
                             let desired = above_kit.max(above_lock).max(next);
                             if let Some(base) = self.lock.base(space) {
-                                self.lock.insert(space, &decl.name.text, desired.max(base));
+                                if let Err(message) =
+                                    self.lock.insert(space, &decl.name.text, desired.max(base))
+                                {
+                                    errors.push(Error {
+                                        file: file.feature.clone(),
+                                        line: decl.span.line,
+                                        message,
+                                        span: Some((decl.span.start, decl.span.end)),
+                                    });
+                                    continue;
+                                }
                             } else if self.lock.lock_format() == 2 {
                                 let first = self
                                     .lock
@@ -534,7 +554,18 @@ impl Ctx<'_> {
                                 }
                             }
                         }
-                        let slot = self.slot_for(&kind.text, &decl.name.text);
+                        let slot = match self.slot_for_result(&kind.text, &decl.name.text) {
+                            Ok(slot) => slot,
+                            Err(message) => {
+                                errors.push(Error {
+                                    file: file.feature.clone(),
+                                    line: decl.span.line,
+                                    message,
+                                    span: Some((decl.span.start, decl.span.end)),
+                                });
+                                continue;
+                            }
+                        };
                         if let Some(base) = self.lock.base(space) {
                             if slot < base {
                                 errors.push(Error {
@@ -633,6 +664,15 @@ impl Ctx<'_> {
         // The fid comes from the flows lock (D6, wired 2026-12-11): a flow keeps its number across
         // builds and reorders, and a retired fid is never reused.
         let fid = fid_for_flow(&mut self.flows_lock, &file.feature, &name.text);
+        // D3k-b: the written `max` (when it is a whole number in range; the checks below report
+        // anything else) is the copies count the lock carries, so codegen and the next build agree.
+        let copies = match max {
+            Some(Expr::Number { milli, .. }) if *milli % 1000 == 0 && (1..=255).contains(&(*milli / 1000)) => {
+                *milli / 1000
+            }
+            _ => 1,
+        };
+        self.flows_lock.set_copies(&file.feature, &name.text, copies);
         let def = flow::FlowDef {
             span: name.span,
             path: file.path.clone(),
@@ -687,14 +727,7 @@ impl Ctx<'_> {
                     format!("`max {count}`: a flow keeps at most 255 copies at once"),
                 );
             }
-            if count > 1 {
-                return error(
-                    max.span(),
-                    format!(
-                        "`max {count}`: more than one copy of a flow at once is not built yet (D3k); write no `max`"
-                    ),
-                );
-            }
+            // D3k-b: every count in 1..=255 is built (one global set per copy).
         }
         None
     }
@@ -776,6 +809,70 @@ impl FnParams {
                 .collect(),
         }
     }
+}
+
+/// The six fields of one kit spawn record, in kit-tuple order (`module_mission_templates.py:21-27`
+/// fields 5.1–5.6; `process_mission_tmps.py:27-35` writes `entry[0]..entry[5]` unconditionally). A
+/// constant, not `[[fields.parts]]` in `kit-meta/records/mission_templates.toml`: the schema parts
+/// shape is packed bits (`BitPart { shift, width }`) and `spawn_records` is `ty = "raw"` — a
+/// positional tuple, not packed bits — and `uw_atlas::FieldSchema` carries no parts at all. Same
+/// unnamed-inner-tuple gap `items.rs` keeps as its `MENU_OPTION_*` constants.
+const SPAWN_RECORD_FIELDS: [&str; 6] =
+    ["entry", "spawn_flags", "alter_flags", "ai_flags", "count", "equipment"];
+
+/// Completeness errors for a written `spawn_records` value (W8-21): each literal entry must carry
+/// all six kit-tuple fields. A partial entry used to render a truncated struct tuple
+/// (`[{entry 0, count 3}, …]`) with no error, because the field is `raw` and nothing downstream
+/// checks it (the typed `bits` fields, by contrast, fail to encode when a part is unseen). A
+/// non-literal value (a name, a call) cannot be checked and is left alone.
+fn spawn_records_completeness_errors(file: &File, body: &[(Ident, Expr)]) -> Vec<Error> {
+    let mut errors = Vec::new();
+    for (field, value) in body {
+        if field.text != "spawn_records" {
+            continue;
+        }
+        let items: Vec<&Expr> = match value {
+            Expr::Tuple { items, .. } => items.iter().collect(),
+            other if matches!(other, Expr::Record { .. }) => vec![other],
+            _ => continue,
+        };
+        for (index, item) in items.iter().enumerate() {
+            let problem = match item {
+                Expr::Record { fields, .. } => {
+                    let missing: Vec<&str> = SPAWN_RECORD_FIELDS
+                        .iter()
+                        .copied()
+                        .filter(|want| !fields.iter().any(|(name, _)| name.text == *want))
+                        .collect();
+                    (!missing.is_empty()).then(|| {
+                        format!(
+                            "spawn_records[{index}] is missing field(s): {} (the kit tuple needs all six: {})",
+                            missing.join(", "),
+                            SPAWN_RECORD_FIELDS.join(", ")
+                        )
+                    })
+                }
+                Expr::Tuple { items, .. } if items.len() != SPAWN_RECORD_FIELDS.len() => {
+                    Some(format!(
+                        "spawn_records[{index}] has {} item(s) (the kit tuple needs all six: {})",
+                        items.len(),
+                        SPAWN_RECORD_FIELDS.join(", ")
+                    ))
+                }
+                _ => None,
+            };
+            if let Some(message) = problem {
+                let at = item.span();
+                errors.push(Error {
+                    file: file.feature.clone(),
+                    line: at.line,
+                    message,
+                    span: (at.end > at.start).then_some((at.start, at.end)),
+                });
+            }
+        }
+    }
+    errors
 }
 
 /// The kit-layout text of a `new` record's written fields (`lib.rs`'s `NewRecord.body`): one field per
@@ -982,7 +1079,7 @@ fn record_milli(milli: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::{fid_for_flow, kit_word_on};
-    use crate::ast::{Expr, Ident, Path, Span};
+    use crate::ast::{Expr, File, Ident, Path, Span};
     use crate::flows_lock::FlowsLock;
     use crate::lower::Property;
     use std::collections::BTreeMap;
@@ -1037,6 +1134,116 @@ mod tests {
             text,
             "\n  spawn_records [{entry 0, spawn_flags mtef_scene_source, equipment [itm_pilgrim_hood]}]\n"
         );
+    }
+
+    fn probe_file() -> File {
+        File {
+            feature: "probe".to_owned(),
+            module: String::new(),
+            items: Vec::new(),
+            imports: Vec::new(),
+            path: String::new(),
+            source: String::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    fn probe_record(names: &[&str], span: Span) -> Expr {
+        Expr::Record {
+            fields: names
+                .iter()
+                .map(|name| {
+                    (
+                        Ident { text: (*name).to_owned(), span },
+                        Expr::Number { milli: 0, span },
+                    )
+                })
+                .collect(),
+            span,
+        }
+    }
+
+    #[test]
+    fn declare_spawn_records_partial_entry_is_an_error_naming_the_missing_fields() {
+        // W8-21: `{ entry = 0, count = 3 }` used to render a truncated kit tuple with no error.
+        let at = Span { start: 10, end: 40, line: 7 };
+        let body = vec![(
+            Ident { text: "spawn_records".to_owned(), span: Span::default() },
+            Expr::Tuple {
+                items: vec![
+                    probe_record(&["entry", "count"], at),
+                    probe_record(
+                        &["entry", "spawn_flags", "alter_flags", "ai_flags", "count", "equipment"],
+                        Span { start: 50, end: 90, line: 8 },
+                    ),
+                ],
+                span: Span::default(),
+            },
+        )];
+        let errors = super::spawn_records_completeness_errors(&probe_file(), &body);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(
+            errors[0].message,
+            "spawn_records[0] is missing field(s): spawn_flags, alter_flags, ai_flags, equipment \
+             (the kit tuple needs all six: entry, spawn_flags, alter_flags, ai_flags, count, equipment)"
+        );
+        assert_eq!(errors[0].file, "probe");
+        assert_eq!(errors[0].line, 7);
+        assert_eq!(errors[0].span, Some((10, 40)));
+    }
+
+    #[test]
+    fn declare_spawn_records_second_partial_and_positional_entries_are_checked() {
+        let full = &["entry", "spawn_flags", "alter_flags", "ai_flags", "count", "equipment"];
+        let span = |line| Span { start: 0, end: 9, line };
+        let list = |items: Vec<Expr>| {
+            vec![(
+                Ident { text: "spawn_records".to_owned(), span: Span::default() },
+                Expr::Tuple { items, span: Span::default() },
+            )]
+        };
+        // all six written: no error (the `mission_template_new` golden shape)
+        let body = list(vec![probe_record(full, span(1))]);
+        assert!(super::spawn_records_completeness_errors(&probe_file(), &body).is_empty());
+        // the second entry is the partial one: the index names it
+        let body = list(vec![probe_record(full, span(1)), probe_record(&["entry"], span(2))]);
+        let errors = super::spawn_records_completeness_errors(&probe_file(), &body);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].message.starts_with("spawn_records[1] is missing field(s): "), "{}", errors[0].message);
+        assert_eq!(errors[0].line, 2);
+        // a positional tuple of six is complete; of two it is the same truncation written positionally
+        let six: Vec<Expr> = (0..6).map(|_| Expr::Number { milli: 0, span: span(1) }).collect();
+        let two: Vec<Expr> = (0..2).map(|_| Expr::Number { milli: 0, span: span(3) }).collect();
+        assert!(super::spawn_records_completeness_errors(&probe_file(), &list(vec![Expr::Tuple { items: six, span: span(1) }])).is_empty());
+        let errors =
+            super::spawn_records_completeness_errors(&probe_file(), &list(vec![Expr::Tuple { items: two, span: span(3) }]));
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(
+            errors[0].message,
+            "spawn_records[0] has 2 item(s) (the kit tuple needs all six: entry, spawn_flags, alter_flags, ai_flags, count, equipment)"
+        );
+    }
+
+    #[test]
+    fn declare_spawn_check_leaves_typed_bits_fields_to_the_downstream_encoder() {
+        // Boundary (W8-21 check): troop `attributes = { strength = 12 }` is partial too, but its
+        // field is typed `bits` — the downstream encoder refuses unseen parts and the record apply
+        // reports the shape error, so `declare` must not duplicate that check here. A non-literal
+        // `spawn_records` value likewise cannot be checked statically.
+        let span = Span { start: 0, end: 9, line: 1 };
+        let body = vec![(
+            Ident { text: "attributes".to_owned(), span },
+            probe_record(&["strength"], span),
+        )];
+        assert!(super::spawn_records_completeness_errors(&probe_file(), &body).is_empty());
+        let body = vec![(
+            Ident { text: "spawn_records".to_owned(), span },
+            Expr::Path(Path {
+                parts: vec![Ident { text: "mine".to_owned(), span }],
+                span,
+            }),
+        )];
+        assert!(super::spawn_records_completeness_errors(&probe_file(), &body).is_empty());
     }
 
     #[test]

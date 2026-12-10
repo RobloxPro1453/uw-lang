@@ -14,3 +14,4 @@ toml = "0.8"
 
 [dev-dependencies]
 uw_sim = { path = "../uw_sim" }
+uw_diag = { path = "../uw_diag" }

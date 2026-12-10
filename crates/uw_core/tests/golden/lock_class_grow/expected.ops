@@ -37,9 +37,9 @@ OK
     is_between :_uw9, 0, 8
     store_add :_uw10, :_uw9, trp_uwtext_lock_class_grow_4Camp_name_0
     str_store_string s28, "@ camp"
-    str_store_troop_name s29, :_uw10
-    str_store_string s36, "@{s29}{s28}"
-    troop_set_name :_uw10, s36
+    str_store_troop_name s27, :_uw10
+    str_store_string s29, "@{s27}{s28}"
+    troop_set_name :_uw10, s29
   try_end
   assign :_uw12, 0
   assign :_uw11, 473
@@ -71,14 +71,14 @@ OK
   try_end
   assign :n, :_uw18
   assign :_uw19, :c
-  str_clear s36
+  str_clear s28
   try_begin
     is_between :_uw19, 0, 8
     store_add :_uw20, :_uw19, trp_uwtext_lock_class_grow_4Camp_name_0
-    str_store_troop_name s36, :_uw20
+    str_store_troop_name s28, :_uw20
   try_end
-  str_store_string s36, "@{s36}"
-  display_message s36
+  str_store_string s28, "@{s28}"
+  display_message s28
 
 == appended
   troops uwstore

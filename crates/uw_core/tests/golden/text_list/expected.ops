@@ -16,8 +16,8 @@ OK
     store_add :_uw3, :_uw2, trp_uwtext_text_list_log_0
     str_store_string s28, "@ and more"
     str_store_troop_name s29, :_uw3
-    str_store_string s36, "@{s29}{s28}"
-    troop_set_name :_uw3, s36
+    str_store_string s27, "@{s29}{s28}"
+    troop_set_name :_uw3, s27
   try_end
   assign :_uw4, :p
   try_begin
@@ -25,18 +25,18 @@ OK
     store_add :_uw5, :_uw4, trp_uwtextof_party_nick_0
     store_div :_uw6, $uw_text_list_day, 1000
     assign reg53, :_uw6
-    str_store_string s37, "@Camp {reg53}"
-    troop_set_name :_uw5, s37
+    str_store_string s29, "@Camp {reg53}"
+    troop_set_name :_uw5, s29
   try_end
   store_div :_uw7, $uw_text_list_day, 1000
   assign :_uw8, :_uw7
-  str_clear s37
+  str_clear s29
   try_begin
     is_between :_uw8, 0, 3
     store_add :_uw9, :_uw8, trp_uwtext_text_list_log_0
-    str_store_troop_name s37, :_uw9
+    str_store_troop_name s29, :_uw9
   try_end
-  display_message s37
+  display_message s29
   assign :_uw10, :p
   str_clear s27
   try_begin

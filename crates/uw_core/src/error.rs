@@ -26,16 +26,14 @@
 //! code token itself (`E2` → `E0302`, `W3` → `W0303`, …): the mappings above are
 //! exactly the old mirror's (catalog lookup, else `W…` warns, else error).
 //!
-//! Remaining (W7-11 K1 step 3, the `check.rs` lane): convert `check.rs`'s mirror
-//! `Diagnostic` to `uw_diag::Diagnostic` and only then delegate
-//! [`render_diagnostic`] to `uw_diag::Diagnostic::render`. Delegating here,
-//! without that conversion, cannot stay byte-identical for arbitrary inputs:
-//! `uw_diag::Diagnostic` requires a `&'static str` code and derives its severity
-//! word from the catalog, while this function's legacy signature takes `&str` plus
-//! an explicit severity (a mismatched pair, or an empty code with `Warning`, prints
-//! the explicit word here but the catalog word there; an uncatalogued code has no
-//! `&'static` source). Those mismatches vanish at the conversion site, where the
-//! code is a catalog constant and the severity is that code's.
+//! Converted (W8-29 step 3, the `check.rs` lane): `check.rs` now stores
+//! `uw_diag::Diagnostic` directly (catalog-constant code, severity derived from
+//! the code), so this module's legacy `render_diagnostic` mirror renderer is
+//! deleted — its only caller was `check.rs`, which renders through
+//! `uw_diag::Diagnostic::render` now, byte-identically (the checker's
+//! `rendered_*` tests pin the frames). [`line_col`] stays as a free function
+//! over `&str`: `uw_cli`'s checker reporting calls it without owning a
+//! `SourceFile`, and the `uw_diag` equivalent is a method on that owned type.
 
 // The M4 §3 short codes (`E1`…`E8`, `W1`…`W3`), their long canonical spellings, the
 // catalog lookups and `CATALOG`: re-exported from `uw_diag` (the single source of
@@ -72,109 +70,6 @@ pub fn line_col(text: &str, offset: usize) -> (usize, usize) {
     (line, col)
 }
 
-fn line_text(text: &str, line: usize) -> &str {
-    text.split('\n')
-        .nth(line.saturating_sub(1))
-        .unwrap_or("")
-        .trim_end_matches('\r')
-}
-
-/// Render one diagnostic in the `uw_diag` / M4 §3 shape (no trailing newline):
-///
-/// ```text
-/// error[E0302]: arithmetic needs numbers: text and number
-///  --> features/mill.uw:3:14
-///   |
-/// 3 |   gold + "hi"
-///   |        ^^^^
-///   |
-///   = help: both sides of arithmetic must be numbers
-/// ```
-///
-/// `start`/`end` are the byte range in `text` the diagnostic points at; the caret run is
-/// clamped to the span's first line and is at least one caret. An empty `code` prints the
-/// bare severity word (`error: …`), mirroring `uw_diag`.
-///
-/// Not yet delegated to `uw_diag::Diagnostic::render` (see module docs): that type
-/// requires a `&'static str` code and derives the severity word from the catalog,
-/// while this legacy signature takes `&str` plus an explicit `severity`; delegation
-/// becomes exact when `check.rs`'s mirror `Diagnostic` converts to the `uw_diag` type.
-#[allow(clippy::too_many_arguments)]
-pub fn render_diagnostic(
-    severity: Severity,
-    code: &str,
-    message: &str,
-    notes: &[String],
-    help: Option<&str>,
-    start: usize,
-    end: usize,
-    file_name: &str,
-    text: &str,
-) -> String {
-    let (line, col) = line_col(text, start);
-    let source_line = line_text(text, line);
-    let gutter = line.to_string().len();
-
-    let mut out = Vec::new();
-    if code.is_empty() {
-        out.push(format!("{}: {}", severity.word(), message));
-    } else {
-        // Canonical long token (short codes print long; see module docs).
-        out.push(format!(
-            "{}[{}]: {}",
-            severity.word(),
-            canonical_code(code),
-            message
-        ));
-    }
-    out.push(format!(
-        "{:w$}--> {}:{}:{}",
-        "",
-        file_name,
-        line,
-        col,
-        w = gutter
-    ));
-    out.push(format!("{:w$} |", "", w = gutter));
-    out.push(format!("{:>w$} | {}", line, source_line, w = gutter));
-
-    let (end_line, end_col) = line_col(text, end);
-    let chars_in_line = source_line.chars().count();
-    let mut carets = if end_line == line {
-        end_col.saturating_sub(col)
-    } else {
-        chars_in_line.saturating_sub(col - 1)
-    };
-    if carets == 0 {
-        carets = 1;
-    }
-    out.push(format!(
-        "{:w$} | {}{}",
-        "",
-        " ".repeat(col - 1),
-        "^".repeat(carets),
-        w = gutter
-    ));
-
-    if help.is_some() || !notes.is_empty() {
-        out.push(format!("{:w$} |", "", w = gutter));
-    }
-    // One `help:` line per line of help (several suggestions read as a list).
-    for help_line in help
-        .iter()
-        .flat_map(|h| h.lines())
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-    {
-        out.push(format!("{:w$} = help: {}", "", help_line, w = gutter));
-    }
-    for note in notes {
-        out.push(format!("{:w$} = note: {}", "", note, w = gutter));
-    }
-
-    out.join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,58 +98,6 @@ mod tests {
         let mut sorted: Vec<&str> = catalog.iter().map(|(code, _)| *code).collect();
         sorted.dedup();
         assert_eq!(sorted.len(), catalog.len());
-    }
-
-    #[test]
-    fn render_matches_the_error_shape() {
-        let text = "const x = \"hi\" + 1\n";
-        let start = text.find("\"hi\"").unwrap();
-        let rendered = render_diagnostic(
-            Severity::Error,
-            E2_TYPE_MISUSE,
-            "arithmetic needs numbers: text and number",
-            &[],
-            Some("both sides of arithmetic must be numbers"),
-            start,
-            start + "\"hi\"".len(),
-            "features/mill.uw",
-            text,
-        );
-        let expected = "\
-error[E0302]: arithmetic needs numbers: text and number
- --> features/mill.uw:1:11
-  |
-1 | const x = \"hi\" + 1
-  |           ^^^^
-  |
-  = help: both sides of arithmetic must be numbers";
-        assert_eq!(rendered, expected);
-    }
-
-    #[test]
-    fn render_says_warning_for_warnings() {
-        let text = "gold\n";
-        let rendered = render_diagnostic(
-            Severity::Warning,
-            W_ASSUMED_NUMBER,
-            "assumed number: the type of this value is not known yet",
-            &[],
-            Some("it is treated as a number for now"),
-            0,
-            4,
-            "features/mill.uw",
-            text,
-        );
-        assert!(
-            rendered.starts_with("warning[W0303]: assumed number"),
-            "{rendered}"
-        );
-        assert!(rendered.contains(" --> features/mill.uw:1:1"), "{rendered}");
-        assert!(
-            rendered.contains("= help: it is treated as a number"),
-            "{rendered}"
-        );
-        assert_eq!(rendered.matches("error").count(), 0, "{rendered}");
     }
 
     #[test]

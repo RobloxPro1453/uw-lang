@@ -780,41 +780,46 @@ impl SlotLock {
         }
     }
 
-    /// Records a newly given slot.
+    /// Records a newly given slot, or refuses the placement with `Err`
+    /// (nothing is mutated on `Err`).
     ///
-    /// Internal-invariant guard (W7-18 K2): `insert` has no error channel — it
-    /// returns `()`, and every caller in `lower` already maxes its slot with the
-    /// kind's `[base]` floor before calling (`slot_for` in `lower/mod.rs`, the
-    /// declare pre-seed in `lower/declare.rs`), so a placement below the floor
-    /// or into a reserved section name can only mean a caller bug. Those are
-    /// refused loudly (panic, nothing mutated) instead of being written to
-    /// `slots.lock` — where `check_bases` would reject the file on the next
-    /// build, and a reserved name would be silently reinterpreted as a section.
-    /// A silent clamp or skip would hide the bug and risk save integrity, so
-    /// neither is done; wiring a `Result` channel through `slot_for`
-    /// (infallible today) is the integrator's follow-up.
+    /// The refusals are the internal invariant of W7-18 K2, now on a proper
+    /// error channel instead of a panic (W9-29): every caller in `lower`
+    /// already maxes its slot with the kind's `[base]` floor before calling
+    /// (`slot_for_result` in `lower/mod.rs`, the declare pre-seed in
+    /// `lower/declare.rs`), so a placement below the floor or into a reserved
+    /// section name should never arrive — but if one does, it is refused here
+    /// rather than written to `slots.lock`, where `check_bases` would reject
+    /// the file on the next build and a reserved name would be silently
+    /// reinterpreted as a section. Callers surface the `Err` as a lowering
+    /// error (with a span where they have one); a silent clamp or skip would
+    /// hide the bug and risk save integrity, so neither is done.
     ///
     /// The floor rule mirrors the reader's `check_bases` exactly: a locked
     /// `[base]` floors its exact kind table. `schema`/`modules` are section
     /// names in every format; `base`/`scale`/`store` are reserved only in a
     /// format-2 lock (in format 1 they stay ordinary kind tables, exactly as
     /// `parse` reads them).
-    pub(crate) fn insert(&mut self, kind: &str, name: &str, slot: i64) {
-        assert!(
-            kind != SCHEMA
-                && kind != MODULES
-                && !(self.is_v2() && (kind == BASE || kind == SCALE || kind == STORE)),
-            "slots.lock: insert `{kind}.{name}` = {slot} refused: `[{kind}]` is a reserved \
-             section name, not a kind table (KAYIT KIRAR)"
-        );
+    pub(crate) fn insert(&mut self, kind: &str, name: &str, slot: i64) -> Result<(), String> {
+        if kind == SCHEMA
+            || kind == MODULES
+            || (self.is_v2() && (kind == BASE || kind == SCALE || kind == STORE))
+        {
+            return Err(format!(
+                "slots.lock: insert `{kind}.{name}` = {slot} refused: `[{kind}]` is a reserved \
+                 section name, not a kind table (KAYIT KIRAR)"
+            ));
+        }
         if let Some(base) = self.bases.get(kind) {
-            assert!(
-                slot >= *base,
-                "slots.lock: insert `{kind}.{name}` = {slot} refused: below `[base] {kind}` \
-                 = {base} (KAYIT KIRAR): saved fields were numbered above the base"
-            );
+            if slot < *base {
+                return Err(format!(
+                    "slots.lock: insert `{kind}.{name}` = {slot} refused: below `[base] {kind}` \
+                     = {base} (KAYIT KIRAR): saved fields were numbered above the base"
+                ));
+            }
         }
         self.kinds.entry(kind.to_owned()).or_default().insert(name.to_owned(), slot);
+        Ok(())
     }
 
     /// Removes one locked entry, returning its previous slot number if present (used by `--relock-native`).
@@ -873,9 +878,9 @@ mod tests {
     #[test]
     fn text_round_trips_sorted() {
         let mut lock = SlotLock::new();
-        lock.insert("troop", "rank", 40);
-        lock.insert("agent", "stamina", 34);
-        lock.insert("agent", "rage", 35);
+        lock.insert("troop", "rank", 40).unwrap();
+        lock.insert("agent", "stamina", 34).unwrap();
+        lock.insert("agent", "rage", 35).unwrap();
         let text = lock.to_text();
         assert!(text.find("[agent]").unwrap() < text.find("[troop]").unwrap());
         assert!(text.find("rage = 35").unwrap() < text.find("stamina = 34").unwrap());
@@ -909,7 +914,7 @@ mod tests {
     #[test]
     fn a_lock_with_only_format1_data_never_gains_a_schema_section() {
         let mut lock = SlotLock::new();
-        lock.insert("agent", "a", 3);
+        lock.insert("agent", "a", 3).unwrap();
         lock.set_module("x.uw", "x");
         let text = lock.to_text();
         assert!(!text.contains("[schema]"), "no format-2 data, no format-2 bytes:\n{text}");
@@ -1167,18 +1172,9 @@ mod tests {
         assert_eq!(stored.scale("race", "best"), Some(Scale::Milli));
     }
 
-    /// The message of a refused `insert` (it has no error channel; see `insert`).
+    /// The message of a refused `insert` (see `insert`).
     fn insert_refused(lock: &mut SlotLock, kind: &str, name: &str, slot: i64) -> String {
-        let outcome =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lock.insert(kind, name, slot)));
-        let payload = outcome.expect_err("insert must refuse this placement");
-        if let Some(message) = payload.downcast_ref::<String>() {
-            message.clone()
-        } else if let Some(message) = payload.downcast_ref::<&str>() {
-            (*message).to_owned()
-        } else {
-            String::new()
-        }
+        lock.insert(kind, name, slot).expect_err("insert must refuse this placement")
     }
 
     #[test]
@@ -1194,10 +1190,10 @@ mod tests {
     #[test]
     fn insert_at_and_above_base_floor_is_unchanged() {
         let mut lock = SlotLock::parse("[schema]\nformat = 2\n\n[base]\ntroop = 520\n").unwrap();
-        lock.insert("troop", "rank", 520);
-        lock.insert("troop", "visits", 521);
-        lock.insert("agent", "stamina", 3);
-        lock.insert("new_troops", "uwstore", 0);
+        lock.insert("troop", "rank", 520).unwrap();
+        lock.insert("troop", "visits", 521).unwrap();
+        lock.insert("agent", "stamina", 3).unwrap();
+        lock.insert("new_troops", "uwstore", 0).unwrap();
         assert_eq!(lock.get("troop", "rank"), Some(520));
         assert_eq!(lock.get("troop", "visits"), Some(521));
         assert_eq!(lock.get("agent", "stamina"), Some(3), "the floor is per-kind, exactly as in check_bases");
@@ -1227,9 +1223,9 @@ mod tests {
             assert!(insert_refused(&mut v1, kind, "x", 1).contains("reserved"), "{kind}");
             assert_eq!(v1.get(kind, "x"), None, "{kind} gained a placement");
         }
-        v1.insert("base", "troop", 520);
-        v1.insert("scale", "x", 3);
-        v1.insert("agent", "a", 4);
+        v1.insert("base", "troop", 520).unwrap();
+        v1.insert("scale", "x", 3).unwrap();
+        v1.insert("agent", "a", 4).unwrap();
         assert_eq!(v1.get("base", "troop"), Some(520));
         let again = SlotLock::parse(&v1.to_text()).unwrap();
         assert_eq!(again.get("base", "troop"), Some(520));

@@ -4,16 +4,19 @@ OK
   assign $uw_flow_map_seconds_n, 0
 
 == script uw_flow_map_seconds_job__step
-  assign :_uw_flow_state, $uw_flow_map_seconds_job__state
   try_begin
-    eq :_uw_flow_state, 1
-    ge $uw_clock_ms, $uw_flow_map_seconds_job__due
-    assign $uw_flow_map_seconds_job__state, -1
-    assign $uw_flow_map_seconds_n, 1000
-  try_end
-  try_begin
-    lt $uw_flow_map_seconds_job__state, 0
-    assign $uw_flow_map_seconds_job__state, 0
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_flow_map_seconds_job__state
+    try_begin
+      eq :_uw_flow_state, 1
+      ge $uw_clock_ms, $uw_flow_map_seconds_job__due
+      assign $uw_flow_map_seconds_job__state, -1
+      assign $uw_flow_map_seconds_n, 1000
+    try_end
+    try_begin
+      lt $uw_flow_map_seconds_job__state, 0
+      assign $uw_flow_map_seconds_job__state, 0
+    try_end
   try_end
 
 == script uw_flow_map_seconds_job
@@ -46,6 +49,14 @@ OK
 == script uw_flow_step
   call_script script_uw_flow_map_seconds_job__step
 
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_flow_map_seconds_job__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
 == script uw_game_clock
   store_current_hours :uw_now
   try_begin
@@ -68,6 +79,7 @@ OK
   try_end
   assign $uw_frame_last, :uw_timer
   val_add $uw_clock_ms, :uw_frame_ms
+  assign $uw_in_mission, 1
   call_script script_uw_flow_step
 
 == mission_trigger 0 (every 0) -> with_player
@@ -83,7 +95,7 @@ OK
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)
-  call_script script_uw_flow_step
+  call_script script_uw_flow_map
 
 == simple_trigger 1 (every 1)
   call_script script_uw_game_clock
@@ -92,7 +104,7 @@ OK
   kind Every { period: 2 } phase 0 ops 9
 
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
-  kind Continuous phase 0 ops 2
+  kind Continuous phase 0 ops 3
 
 == script_origins
   uw_flow_map_seconds_job features/flow_map_seconds.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 try_begin:3 eq:3 assign:3 store_add:3 try_end:3 try_end:2 try_begin:2 lt:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]

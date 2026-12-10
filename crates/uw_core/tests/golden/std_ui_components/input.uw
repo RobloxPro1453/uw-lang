@@ -1,0 +1,56 @@
+// features/std_ui_components.uw — the std/ui.uw components exam: a settings-and-table screen built only
+// from the standard components (`ui.table_row`, `ui.checkbox`, `ui.slider_at`) over the usual `ui.panel`,
+// `ui.text` and `ui.button` parts. A header row and two data rows (the loop steps down per row), one tick
+// box, and a slider track whose knob the −/+ buttons move — the knob is display only, the buttons are
+// the input. Esc closes it; any key press opens it.
+var close: ui
+var sound: ui
+var knob: ui
+var level = 40
+var tick_seen = 0
+
+screen settings {
+    on load {
+        let bg = ui.panel(0.18, 0.12, 0.82, 0.72)
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.78, 0.67)
+        let title = ui.text("Settings")
+        title.position = (0.24, 0.66)
+        let (h1, h2, h3) = ui.table_row(0.24, 0.60, 0.20, 0.10, "Name", "Count", "Note")
+        h1.color = #E8D9A0
+        h2.color = #E8D9A0
+        h3.color = #E8D9A0
+        for i in 0..2 {
+            let (a, b, c) = ui.table_row(0.24, 0.55 - i * 0.04, 0.20, 0.10, "Sword", "{i + 1}", "fine")
+            a.color = #FFFFFF
+            b.color = #FFFFFF
+            c.color = #FFFFFF
+        }
+        sound = ui.checkbox(0.24, 0.40, "Sound on", true)
+        let (track, k) = ui.slider_at(0.24, 0.32, 0.30, level / 100)
+        track.color = #000000
+        track.alpha = 200
+        k.color = #FFFFFF
+        knob = k
+        let plus = ui.button_at("+", 0.57, 0.32)
+        plus.color = #FFFFFF
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+        if o == sound {
+            tick_seen = trigger.param_2
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(settings) {
+    presentation.duration = 0
+}
+
+on key.pressed(k) {
+    settings.start()
+}

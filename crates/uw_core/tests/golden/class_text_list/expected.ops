@@ -54,9 +54,9 @@ OK
     is_between :_uw12, 0, 12
     store_add :_uw13, :_uw12, trp_uwtext_class_text_list_4Camp_log__list_0
     str_store_string s29, "@!"
-    str_store_troop_name s36, :_uw13
-    str_store_string s27, "@{s36}{s29}"
-    troop_set_name :_uw13, s27
+    str_store_troop_name s27, :_uw13
+    str_store_string s28, "@{s27}{s29}"
+    troop_set_name :_uw13, s28
   try_end
   store_div :_uw14, :i, 1000
   assign :_uw15, :c
@@ -72,8 +72,8 @@ OK
   try_begin
     is_between :_uw16, 0, 12
     store_add :_uw17, :_uw16, trp_uwtext_class_text_list_4Camp_log__list_0
-    str_store_string s36, "@yo"
-    troop_set_name :_uw17, s36
+    str_store_string s29, "@yo"
+    troop_set_name :_uw17, s29
   try_end
   assign :_uw18, :c
   assign :_uw19, -1
@@ -82,11 +82,11 @@ OK
     store_mul :_uw19, :_uw18, 3
     val_add :_uw19, 1
   try_end
-  str_clear s36
+  str_clear s29
   try_begin
     is_between :_uw19, 0, 12
     store_add :_uw20, :_uw19, trp_uwtext_class_text_list_4Camp_log__list_0
-    str_store_troop_name s36, :_uw20
+    str_store_troop_name s29, :_uw20
   try_end
   store_div :_uw21, :i, 1000
   assign :_uw22, :c
@@ -115,7 +115,7 @@ OK
   try_begin
     is_between :_uw26, 0, 12
     store_add :_uw27, :_uw26, trp_uwtext_class_text_list_4Camp_log__list_0
-    troop_set_name :_uw27, s36
+    troop_set_name :_uw27, s29
   try_end
   assign :_uw28, :c
   assign :_uw29, -1

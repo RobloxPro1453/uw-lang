@@ -2147,6 +2147,7 @@ impl Ctx<'_> {
         }
         self.after_due(global.clone(), clock, ticks, span)?;
         let body = self.detached_block(body, None)?;
+        self.legacy_after_clear(&global);
         self.timed.push(time::Timed {
             clock,
             kind: time::TimedKind::After,
@@ -2157,6 +2158,34 @@ impl Ctx<'_> {
             what,
         });
         Ok(())
+    }
+
+    /// D4k-c: a statement `after`'s due global (`$uw_<feature>_after_<name>` named, `$uw_<feature>_after<k>`
+    /// anonymous — the names [`after_stmt`](Self::after_stmt) mints) gets an `assign …, 0` at the front of the
+    /// `game_start` appends, so a due time saved by an older build cannot fire at its stale hour/millisecond
+    /// after the save is loaded with this build (`0` = nothing pending, the dispatcher's own cancel).
+    /// Enumeration is the [`Ctx::timed`] registry itself: the distinct `After` globals already registered are
+    /// exactly the clears already spliced into `self.start`, and every other writer of `self.start` only
+    /// appends, so the clears stay a prefix of it — in front of the variable initializers and of any
+    /// `on game.start` listener that re-arms the same timer in the same run. Called just before the new entry
+    /// is pushed, so the entry itself is not counted yet. An `every` global is never cleared here.
+    fn legacy_after_clear(&mut self, global: &str) {
+        let at = self
+            .timed
+            .iter()
+            .filter(|block| matches!(block.kind, time::TimedKind::After))
+            .map(|block| block.global.as_str())
+            .collect::<BTreeSet<_>>()
+            .len();
+        self.start.insert(
+            at,
+            Op {
+                name: "assign".to_owned(),
+                args: vec![Arg::Global(global.to_owned()), Arg::Int(0)],
+                neg: false,
+                this_or_next: false,
+            },
+        );
     }
 
     /// Sets the timer of an `after`.
@@ -4284,5 +4313,209 @@ mod override_layout_tests {
         assert_eq!(schema_field_index(PRESENTATIONS_TOML, "triggers"), Some(f.pres_triggers));
 
         assert_eq!(override_layouts(), f);
+    }
+}
+
+#[cfg(test)]
+mod legacy_after_clear_tests {
+    use super::*;
+    use crate::ast::TimeUnit;
+    use crate::{Arg, Lowered, Op};
+
+    fn lower_file(file: crate::ast::File) -> Lowered {
+        let atlas = uw_atlas::Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("the kit atlas fixture");
+        let data = crate::lower::CoreData::builtin().expect("the committed properties.toml is valid");
+        crate::lower::lower(&[file], &atlas, &data).expect("the file lowers")
+    }
+
+    fn lower_src(src: &str) -> Lowered {
+        let file = crate::parse::parse("a", "features/a.uw", src).expect("the source parses");
+        lower_file(file)
+    }
+
+    /// The `game_start` appends, or empty when the build made none.
+    fn game_start(lowered: &Lowered) -> Vec<Op> {
+        lowered
+            .script_appends
+            .iter()
+            .find(|(name, _)| name == "game_start")
+            .map(|(_, ops)| ops.clone())
+            .unwrap_or_default()
+    }
+
+    fn clear(global: &str) -> Op {
+        Op {
+            name: "assign".to_owned(),
+            args: vec![Arg::Global(global.to_owned()), Arg::Int(0)],
+            neg: false,
+            this_or_next: false,
+        }
+    }
+
+    /// The `assign $uw_…_after…, 0` clears among `ops`, in order.
+    fn clears(ops: &[Op]) -> Vec<Op> {
+        ops.iter()
+            .filter(|op| {
+                op.name == "assign"
+                    && op.args.len() == 2
+                    && matches!(&op.args[0], Arg::Global(g) if g.contains("_after"))
+                    && op.args[1] == Arg::Int(0)
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn ident(text: &str) -> Ident {
+        Ident {
+            text: text.to_owned(),
+            span: Span::default(),
+        }
+    }
+
+    fn duration(milli: i64, unit: TimeUnit) -> Expr {
+        Expr::Duration {
+            milli,
+            unit,
+            span: Span::default(),
+        }
+    }
+
+    /// `after <delay> (as <name>)? { n = 1 }`, built by hand: the parser refuses the named spelling
+    /// today (E-M1-07), so a named legacy timer only reaches the lowering as an old AST — exactly the
+    /// shape a save made by an older build still holds.
+    fn after_stmt(at: usize, delay: Expr, name: Option<&str>) -> Stmt {
+        // `at` differs per statement: the lowering keys a timer by its place (`after_built`), so three
+        // statements sharing one span start would dedup into the first one's global.
+        let span = Span {
+            start: at,
+            end: at + 1,
+            line: 1,
+        };
+        Stmt::After {
+            delay,
+            name: name.map(ident),
+            body: vec![Stmt::Assign {
+                place: crate::ast::Path {
+                    parts: vec![ident("n")],
+                    span,
+                },
+                op: AssignOp::Set,
+                value: Expr::Number {
+                    milli: 1000,
+                    span,
+                },
+                span,
+            }],
+            span,
+        }
+    }
+
+    fn fn_f(body: Vec<Stmt>) -> Item {
+        Item::Fn {
+            inline: false,
+            name: ident("f"),
+            params: Vec::new(),
+            param_kinds: Vec::new(),
+            param_defaults: Vec::new(),
+            ret_kind: None,
+            ret_tuple: Vec::new(),
+            max: None,
+            body,
+            span: Span::default(),
+        }
+    }
+
+    fn var_n() -> Item {
+        Item::Var(VarDecl {
+            kind: None,
+            name: ident("n"),
+            init: Some(Expr::Number {
+                milli: 0,
+                span: Span::default(),
+            }),
+            range: None,
+            ty: None,
+            span: Span::default(),
+        })
+    }
+
+    fn file(items: Vec<Item>) -> crate::ast::File {
+        crate::ast::File {
+            feature: "a".to_owned(),
+            module: "a".to_owned(),
+            items,
+            imports: Vec::new(),
+            path: "features/a.uw".to_owned(),
+            source: String::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    /// D4k-c: anonymous statement `after`s on both clocks leave an `assign …, 0` clear of their due
+    /// global at the front of the `game_start` appends — before the variable initializer and before an
+    /// `on game.start` listener that re-arms them — and an `every` global is never cleared.
+    #[test]
+    fn anonymous_afters_both_clocks_are_cleared_first() {
+        let lowered = lower_src(
+            "var n = 0\nevery 6 hours {\n  n += 1\n}\nfn f() {\n  after 1 day {\n    n = 1\n  }\n  after 2 seconds {\n    n = 2\n  }\n}\n\
+             on game.start {\n  f()\n}\n",
+        );
+        let start = game_start(&lowered);
+        // game clock first (`after0`), then mission clock (`after1`), in registration order.
+        assert_eq!(start[0], clear("$uw_a_after0"), "{start:?}");
+        assert_eq!(start[1], clear("$uw_a_after1"), "{start:?}");
+        assert_eq!(clears(&start).len(), 2, "{start:?}");
+        assert!(
+            !start.iter().any(|op| op.args.first() == Some(&Arg::Global("$uw_a_every0".to_owned()))),
+            "an `every` due global is not cleared: {start:?}"
+        );
+        // the clears precede everything re-arming them: the `n` initializer and the listener's call.
+        let call_at = start
+            .iter()
+            .position(|op| op.name == "call_script")
+            .expect("the start listener calls f");
+        assert!(call_at > 1, "clears come before the listener: {start:?}");
+    }
+
+    /// D4k-c: named legacy timers (`$uw_<feature>_after_<name>`) clear like anonymous ones, on both
+    /// clocks, and naming does not consume an anonymous number.
+    #[test]
+    fn named_legacy_afters_both_clocks_are_cleared() {
+        let lowered = lower_file(file(vec![
+            var_n(),
+            fn_f(vec![
+                after_stmt(10, duration(3000, TimeUnit::Day), Some("truce")),
+                after_stmt(20, duration(2000, TimeUnit::Second), Some("boom")),
+                after_stmt(30, duration(6_000, TimeUnit::Hour), None),
+            ]),
+        ]));
+        let start = game_start(&lowered);
+        assert_eq!(start[0], clear("$uw_a_after_truce"), "{start:?}");
+        assert_eq!(start[1], clear("$uw_a_after_boom"), "{start:?}");
+        assert_eq!(start[2], clear("$uw_a_after0"), "{start:?}");
+        assert_eq!(clears(&start).len(), 3, "{start:?}");
+    }
+
+    /// D4k-c: a mod with no statement `after` gains no operations at all — the `game_start` appends are
+    /// exactly the variable initializer it already had.
+    #[test]
+    fn no_statement_after_no_ops_added() {
+        let lowered = lower_src("var n = 1\nfn f() {\n  n = 2\n}\n");
+        let start = game_start(&lowered);
+        assert!(clears(&start).is_empty(), "{start:?}");
+        assert_eq!(
+            start,
+            vec![Op {
+                name: "assign".to_owned(),
+                args: vec![Arg::Global("$uw_a_n".to_owned()), Arg::Int(1000)],
+                neg: false,
+                this_or_next: false,
+            }],
+            "{start:?}"
+        );
     }
 }

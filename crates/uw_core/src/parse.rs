@@ -24,9 +24,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         warnings: Vec::new(),
         imports: Vec::new(),
         aliases: Vec::new(),
-        nesting: 0,
-        spine: 0,
-        blocks: 0,
+        depth: 0,
     };
     let items = p.file();
     let imports = std::mem::take(&mut p.imports);
@@ -200,27 +198,56 @@ struct Parser<'a> {
     /// `import lib.building as mill`: (`mill`, `building`). A name written `mill.x` is read as `building.x`
     /// (C1.2; the file's own name is its namespace, so the alias is only another name for it).
     aliases: Vec<(String, String)>,
-    /// How deep the parser currently is inside nested expressions (see [`MAX_NESTING`]).
-    nesting: usize,
-    /// How deep the expression tree on the current path is through binary operators alone: a chain
-    /// `a + b + c + …` builds a left-deep tree without recursing, and dropping such a tree recurses, so
-    /// the chain length is limited separately (see [`MAX_SPINE`]).
-    spine: usize,
-    /// How deep inside nested statement blocks (`{ … }`, `when … { … }`): those recurse through the big
-    /// statement parser, so their limit is lower (see [`MAX_BLOCK_NESTING`]).
-    blocks: usize,
+    /// How deep the parser currently is inside nested expressions *and* nested statement blocks
+    /// together (see [`MAX_DEPTH`]): one shared budget, because the two nest inside each other
+    /// (`if` blocks around a parenthesised condition, `after … { … }` around a call chain), and
+    /// the stack holds the sum of both, not each alone.
+    depth: usize,
 }
 
-/// The deepest nesting of expressions the parser follows by recursion. Past it the parser reports an error
-/// instead of recursing until the stack overflows: a file the compiler cannot hold is refused, not crashed on.
-const MAX_NESTING: usize = 80;
+/// The deepest combined nesting (expression descent + block descent) the parser follows by
+/// recursion. Past it the parser reports an error instead of recursing until the stack
+/// overflows: a file the compiler cannot hold is refused, not crashed on.
+///
+/// Calibrated for a debug build on a 2 MiB thread (the test harness and worker threads):
+/// measured there, parenthesised expressions overflowed the stack at ~76 levels and nested
+/// `if` blocks at ~64 levels, so the old separate limits (80 expression / 64 block levels,
+/// each reachable *while the other was also deep*) sat past the edge. One budget of 48 —
+/// comfortably above anything written by hand (the regression tests nest 40 parentheses and
+/// 20 blocks) — keeps even the worst composition (48 block levels with an expression inside
+/// the deepest, and vice versa) well inside the stack; verified by tests on a spawned
+/// 2 MiB thread, composed nesting included.
+const MAX_DEPTH: usize = 48;
 
-/// The longest binary-operator chain on one path of an expression tree (see `spine`).
+/// The longest binary-operator chain counted within one precedence-level loop invocation
+/// (`a + b + …` in `add_expr`, `a and b and …` in `and_expr`, …), mirroring `uw_syntax`'s
+/// `MAX_CHAIN_TERMS`. On its own this is *not* a bound on the built tree — see
+/// [`MAX_EXPR_DEPTH`], which is: a legal chain inside the leftmost term of the next level's
+/// chain composes past any per-invocation count.
 const MAX_SPINE: usize = 512;
 
-/// The deepest nesting of statement blocks, lower because each level carries the whole statement parser's
-/// frame. Still far beyond anything written by hand.
-const MAX_BLOCK_NESTING: usize = 64;
+/// The deepest expression tree (root-to-leaf spine of `Binary`/`Unary`/`Call`/… wrappers,
+/// a leaf is 0) the parser will build, tracked as the built tree's own depth by the
+/// expression readers and refused past this bound *before* wrapping one level deeper, so
+/// no tree deeper than the bound ever exists to be dropped or walked. A binary chain builds
+/// its tree by looping, not recursing, so a recursion limit alone misses the composed
+/// case: a 400-term chain inside each of ~40 parenthesis levels (`((((1*1*…)+1)+1)…`)
+/// builds a ~16k-deep tree whose drop (and the lowering's walk of it) recurses off the
+/// stack — the `uw_syntax` hole this mirrors. 1024 is two full [`MAX_SPINE`] chains on one
+/// spine (one `*` chain as the first term of a `+` chain, which plain precedence already
+/// allows), so no expression the per-level chain limit admits on a single spine is refused
+/// here; what is refused is chains composed *through nesting* past that. Dropping a
+/// 1024-deep tree was verified on a spawned 2 MiB thread (and the checker's walk of one
+/// too); the *lowering's* walk is the known remainder: measured on a 2 MiB debug thread
+/// it overflows between depth 350 and 400 standing alone, and at far less composed inside
+/// nested blocks (depth 250 inside 30 `if` blocks already overflows; its statement-walk
+/// frames are large). `uw_syntax`'s readers use far smaller frames, which is why it can
+/// accept this same bound there. Making the lowering walk 2 MiB-safe is a lowering-side
+/// frame problem outside this parser (shrinking one bound enough for the composed case
+/// would refuse single chains well inside what the language has always admitted — a
+/// 200-term `and` chain is in the regression tests), so it is recorded as a follow-up for
+/// the lowering, and this bound matches `uw_syntax`'s legality envelope in the meantime.
+const MAX_EXPR_DEPTH: usize = 1024;
 
 impl<'a> Parser<'a> {
     // ------------------------------------------------------------ token stream
@@ -288,34 +315,44 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// One level deeper into a nested expression or block; refused past [`MAX_NESTING`].
+    /// One level deeper into a nested expression; refused past the shared [`MAX_DEPTH`]
+    /// budget (see the field). On refusal the level is handed back here, so a caller that
+    /// propagates with `?` owes no `ascend`.
     fn descend(&mut self, span: Span) -> Result<(), ()> {
-        self.nesting += 1;
-        if self.nesting > MAX_NESTING {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
             self.error(span, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
-            self.nesting -= 1;
+            self.depth -= 1;
             return Err(());
         }
         Ok(())
     }
 
     fn ascend(&mut self) {
-        self.nesting = self.nesting.saturating_sub(1);
+        self.depth = self.depth.saturating_sub(1);
     }
 
-    /// One level deeper into nested statement blocks; refused past [`MAX_BLOCK_NESTING`].
+    /// One level deeper into nested statement blocks — the same shared [`MAX_DEPTH`] budget
+    /// as expressions (see [`Parser::depth`]), with a block's own message.
     fn descend_block(&mut self, span: Span) -> Result<(), ()> {
-        self.blocks += 1;
-        if self.blocks > MAX_BLOCK_NESTING {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
             self.error(span, "these blocks are nested too deeply: break the inner ones into a function of their own");
-            self.blocks -= 1;
+            self.depth -= 1;
             return Err(());
         }
         Ok(())
     }
 
     fn ascend_block(&mut self) {
-        self.blocks = self.blocks.saturating_sub(1);
+        self.ascend();
+    }
+
+    /// The refusal for a built expression tree past [`MAX_EXPR_DEPTH`]: the next wrapper
+    /// is never built, so the caller drops only trees the bound already holds.
+    fn refuse_too_deep<T>(&mut self, span: Span) -> Result<T, ()> {
+        self.error(span, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
+        Err(())
     }
 
     fn error(&mut self, span: Span, message: impl Into<String>) {
@@ -1220,7 +1257,7 @@ impl<'a> Parser<'a> {
             if self.at(&Tok::Assign) {
                 self.bump();
             }
-            let value = self.record_value()?;
+            let (value, _) = self.record_value()?;
             fields.push((field, value));
         };
         Ok((fields, handlers, close))
@@ -1230,8 +1267,9 @@ impl<'a> Parser<'a> {
     /// `field = <value>` (or the older `field <value>`), one after another, with an optional `,`
     /// between fields (a sub-record inside a list needs none to end, and its fields read naturally
     /// comma-separated). `open` is the `{`'s span, named if the brace is never closed.
-    fn record_fields(&mut self, open: Span) -> Result<(Vec<(Ident, Expr)>, Span), ()> {
+    fn record_fields(&mut self, open: Span) -> Result<(Vec<(Ident, Expr)>, Span, usize), ()> {
         let mut fields = Vec::new();
+        let mut deepest = 0usize;
         let close = loop {
             self.skip_newlines();
             if self.at(&Tok::Comma) {
@@ -1266,57 +1304,87 @@ impl<'a> Parser<'a> {
             if self.at(&Tok::Assign) {
                 self.bump();
             }
-            let value = self.record_value()?;
+            let (value, value_depth) = self.record_value()?;
+            deepest = deepest.max(value_depth);
             fields.push((field, value));
         };
-        Ok((fields, close))
+        Ok((fields, close, deepest))
     }
 
     /// One field value of a `new` record: a UW expression, a `{ … }` sub-record ([`Expr::Record`], the
     /// nest of ROADMAP C5.4), or a `[...]` list of them (the kit layout's `scene_prop_flags
     /// [sokf_moveable, …]`), read as a [`Expr::Tuple`] of its items.
-    fn record_value(&mut self) -> Result<Expr, ()> {
+    fn record_value(&mut self) -> Result<(Expr, usize), ()> {
         if self.at(&Tok::LBrace) {
             return self.record_literal();
         }
         if self.at(&Tok::LBracket) {
             return self.record_list();
         }
-        self.expr()
+        self.expr_d()
     }
 
     /// `{ <field> = <value>, … }` as an [`Expr::Record`]: a sub-record of a `new` record (a mission
     /// template's spawn record). Its fields are read by the same loop as the outer body, so a value
     /// inside may itself be a record or a list.
-    fn record_literal(&mut self) -> Result<Expr, ()> {
+    fn record_literal(&mut self) -> Result<(Expr, usize), ()> {
         let open = self.bump().span;
-        let (fields, close) = self.record_fields(open)?;
-        Ok(Expr::Record {
-            fields,
-            span: join(open, close),
-        })
+        // A sub-record inside a sub-record recursed here with no guard at all (`{ a = { a = … } }`);
+        // it takes a level of the shared depth budget like every other nesting, and its built
+        // depth is one wrapper over its deepest field value.
+        self.descend(open)?;
+        let read = self.record_fields(open);
+        self.ascend();
+        let (fields, close, deepest) = read?;
+        let depth = deepest + 1;
+        let span = join(open, close);
+        if depth > MAX_EXPR_DEPTH {
+            return self.refuse_too_deep(span);
+        }
+        Ok((Expr::Record { fields, span }, depth))
     }
 
     /// `[<value>, …]` as a [`Expr::Tuple`]: the flag lists of the kit's record layout. An item may itself
     /// be a list; the kit's `rest 123` pair (a flag `rest` with its value, no comma or parentheses) is one
     /// call-shaped item carrying that value.
-    fn record_list(&mut self) -> Result<Expr, ()> {
+    fn record_list(&mut self) -> Result<(Expr, usize), ()> {
         let open = self.bump().span;
+        // A list inside a list recursed here unguarded (`[[[[…]]]]`); it takes a level of the
+        // shared depth budget like every other nesting.
+        self.descend(open)?;
+        let read = self.record_list_body(open);
+        self.ascend();
+        read
+    }
+
+    fn record_list_body(&mut self, open: Span) -> Result<(Expr, usize), ()> {
         let mut items = Vec::new();
+        let mut deepest = 0usize;
+        // The tuple this builds, checked against MAX_EXPR_DEPTH at each `]` that closes it.
+        let tuple = |items: Vec<Expr>, deepest: usize, close: Span| {
+            Ok((
+                Expr::Tuple {
+                    items,
+                    span: join(open, close),
+                },
+                deepest + 1,
+            ))
+        };
         loop {
             self.skip_newlines();
             if self.at(&Tok::RBracket) {
                 let close = self.bump().span;
-                return Ok(Expr::Tuple {
-                    items,
-                    span: join(open, close),
-                });
+                let (expr, depth) = tuple(items, deepest, close)?;
+                if depth > MAX_EXPR_DEPTH {
+                    return self.refuse_too_deep(expr.span());
+                }
+                return Ok((expr, depth));
             }
             if self.at(&Tok::Eof) {
                 self.error(open, "this `[` is never closed");
                 return Err(());
             }
-            let mut item = self.record_value()?;
+            let (mut item, mut item_depth) = self.record_value()?;
             // `rest 123`: a bare `rest` followed on its line by its value is the kit layout's one pair.
             let rest = match &item {
                 Expr::Path(path) if path.parts.len() == 1 && path.parts[0].text == "rest" => {
@@ -1340,8 +1408,9 @@ impl<'a> Parser<'a> {
                         | Tok::LBracket
                 );
                 if starts_value && next.span.line == callee.span.line {
-                    let value = self.record_value()?;
+                    let (value, value_depth) = self.record_value()?;
                     let span = join(callee.span, value.span());
+                    item_depth = value_depth + 1;
                     item = Expr::Call(Call {
                         callee,
                         args: vec![value],
@@ -1350,6 +1419,7 @@ impl<'a> Parser<'a> {
                     });
                 }
             }
+            deepest = deepest.max(item_depth);
             items.push(item);
             self.skip_newlines();
             if self.at(&Tok::Comma) {
@@ -1358,10 +1428,11 @@ impl<'a> Parser<'a> {
             }
             if self.at(&Tok::RBracket) {
                 let close = self.bump().span;
-                return Ok(Expr::Tuple {
-                    items,
-                    span: join(open, close),
-                });
+                let (expr, depth) = tuple(items, deepest, close)?;
+                if depth > MAX_EXPR_DEPTH {
+                    return self.refuse_too_deep(expr.span());
+                }
+                return Ok((expr, depth));
             }
             self.expected("',' or ']' in a record field's list");
             return Err(());
@@ -2440,7 +2511,7 @@ impl<'a> Parser<'a> {
                 "start" if self.path_then_paren(self.pos + 1) => {
                     let start = self.bump().span;
                     let callee = self.path()?;
-                    let call = self.call(callee)?;
+                    let call = self.call(callee)?.0;
                     let span = join(start, call.span);
                     return Ok(Stmt::Start { call, span });
                 }
@@ -2448,7 +2519,7 @@ impl<'a> Parser<'a> {
                 "emit" if self.path_then_paren(self.pos + 1) => {
                     let start = self.bump().span;
                     let name = self.path()?;
-                    let call = self.call(name)?;
+                    let call = self.call(name)?.0;
                     let span = join(start, call.span);
                     return Ok(Stmt::Emit { call, span });
                 }
@@ -2551,7 +2622,7 @@ impl<'a> Parser<'a> {
             return Err(());
         }
         if self.at(&Tok::LParen) {
-            return Ok(Stmt::Call(self.call(place)?));
+            return Ok(Stmt::Call(self.call(place)?.0));
         }
         self.expected("'=', '+=', '-=', '*=', '/=' or '(' after this name");
         Err(())
@@ -2571,7 +2642,7 @@ impl<'a> Parser<'a> {
         }
         if self.path_then_paren(self.pos) {
             let callee = self.path()?;
-            let call = self.call(callee)?;
+            let call = self.call(callee)?.0;
             let mut when = None;
             if self.at_word("when") {
                 self.bump();
@@ -2827,7 +2898,15 @@ impl<'a> Parser<'a> {
         if self.at_word("else") {
             self.bump();
             if self.at_word("if") {
-                otherwise = Some(vec![self.if_stmt()?]);
+                // An `else if` chain recurses straight through `if_stmt` (no block in
+                // between), so it takes a level of the shared depth budget per link:
+                // unguarded, a 20k-link chain built a 20k-deep `otherwise` nest no
+                // stack could drop or walk.
+                let at = self.peek().span;
+                self.descend_block(at)?;
+                let nested = self.if_stmt();
+                self.ascend_block();
+                otherwise = Some(vec![nested?]);
             } else {
                 otherwise = Some(self.block()?);
             }
@@ -2906,6 +2985,16 @@ impl<'a> Parser<'a> {
     // ------------------------------------------------------------ expressions
 
     fn expr(&mut self) -> Result<Expr, ()> {
+        Ok(self.expr_d()?.0)
+    }
+
+    /// One whole expression and the depth of the tree it built (a leaf is 0, each wrapper
+    /// node — `Binary`, `Unary`, `Call`, tuple, … — adds one over its deepest child); see
+    /// [`MAX_EXPR_DEPTH`]. The precedence readers below all return this pair, so a deep
+    /// subtree composed through parentheses refutes the next wrapper *before* it is built,
+    /// at whatever level the composition crosses. Callers that only need the tree use
+    /// [`Parser::expr`], which discards the depth the readers already checked.
+    fn expr_d(&mut self) -> Result<(Expr, usize), ()> {
         let span = self.peek().span;
         self.descend(span)?;
         let expr = self.or_expr();
@@ -2913,97 +3002,88 @@ impl<'a> Parser<'a> {
         expr
     }
 
-    fn or_expr(&mut self) -> Result<Expr, ()> {
-        // Each `or` makes the value one level deeper (the left spine), so the loop counts them the same way
-        // recursion does: a chain of thousands must be refused, not built into a tree nobody can drop.
-        let saved = self.spine;
-        let mut left = match self.and_expr() {
-            Ok(left) => left,
-            Err(()) => {
-                self.spine = saved;
-                return Err(());
-            }
-        };
+    fn or_expr(&mut self) -> Result<(Expr, usize), ()> {
+        // Each `or` makes the value one level deeper (the left spine): the loop counts its
+        // own chain (`MAX_SPINE`), and every wrap is checked against the composed tree
+        // depth (`MAX_EXPR_DEPTH`) before it is built — a chain of thousands must be
+        // refused, not built into a tree nobody can drop.
+        let (mut left, mut left_depth) = self.and_expr()?;
+        let mut terms = 0usize;
         while self.at_word("or") {
             let at = self.peek().span;
             self.bump();
             self.skip_newlines();
-            self.spine += 1;
-            if self.spine > MAX_SPINE {
-                self.error(at, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
-                self.spine = saved;
-                return Err(());
+            terms += 1;
+            if terms > MAX_SPINE {
+                return self.refuse_too_deep(at);
             }
-            match self.and_expr() {
-                Ok(right) => left = binary(BinOp::Or, left, right),
-                Err(()) => {
-                    self.spine = saved;
-                    return Err(());
-                }
+            let (right, right_depth) = self.and_expr()?;
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(join(left.span(), right.span()));
             }
+            left_depth = depth;
+            left = binary(BinOp::Or, left, right);
         }
-        self.spine = saved;
-        Ok(left)
+        Ok((left, left_depth))
     }
 
-    fn and_expr(&mut self) -> Result<Expr, ()> {
-        let saved = self.spine;
-        let mut left = match self.not_expr() {
-            Ok(left) => left,
-            Err(()) => {
-                self.spine = saved;
-                return Err(());
-            }
-        };
+    fn and_expr(&mut self) -> Result<(Expr, usize), ()> {
+        let (mut left, mut left_depth) = self.not_expr()?;
+        let mut terms = 0usize;
         while self.at_word("and") {
             let at = self.peek().span;
             self.bump();
             self.skip_newlines();
-            self.spine += 1;
-            if self.spine > MAX_SPINE {
-                self.error(at, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
-                self.spine = saved;
-                return Err(());
+            terms += 1;
+            if terms > MAX_SPINE {
+                return self.refuse_too_deep(at);
             }
-            match self.not_expr() {
-                Ok(right) => left = binary(BinOp::And, left, right),
-                Err(()) => {
-                    self.spine = saved;
-                    return Err(());
-                }
+            let (right, right_depth) = self.not_expr()?;
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(join(left.span(), right.span()));
             }
+            left_depth = depth;
+            left = binary(BinOp::And, left, right);
         }
-        self.spine = saved;
-        Ok(left)
+        Ok((left, left_depth))
     }
 
-    fn not_expr(&mut self) -> Result<Expr, ()> {
+    fn not_expr(&mut self) -> Result<(Expr, usize), ()> {
         if self.at_word("not") {
             let start = self.bump().span;
             self.descend(start)?;
             let inner = self.not_expr();
             self.ascend();
-            let expr = inner?;
+            let (expr, inner_depth) = inner?;
             let span = join(start, expr.span());
-            return Ok(Expr::Unary {
-                neg: false,
-                not: true,
-                expr: Box::new(expr),
-                span,
-            });
+            let depth = inner_depth + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(span);
+            }
+            return Ok((
+                Expr::Unary {
+                    neg: false,
+                    not: true,
+                    expr: Box::new(expr),
+                    span,
+                },
+                depth,
+            ));
         }
         self.cmp_expr()
     }
 
     /// One comparison at most (DIL_V1 §3 `cmp_expr`): `a < b < c` is an error, not `(a < b) < c`.
-    fn cmp_expr(&mut self) -> Result<Expr, ()> {
-        let left = self.bit_expr()?;
+    fn cmp_expr(&mut self) -> Result<(Expr, usize), ()> {
+        let (left, left_depth) = self.bit_expr()?;
         let Some(op) = cmp_op(&self.peek().tok) else {
-            return Ok(left);
+            return Ok((left, left_depth));
         };
         self.bump();
         self.skip_newlines();
-        let right = self.bit_expr()?;
+        let (right, right_depth) = self.bit_expr()?;
         if cmp_op(&self.peek().tok).is_some() {
             let span = self.peek().span;
             self.error(
@@ -3013,19 +3093,17 @@ write `a < b and b < c`",
             );
             return Err(());
         }
-        Ok(binary(op, left, right))
+        let depth = left_depth.max(right_depth) + 1;
+        if depth > MAX_EXPR_DEPTH {
+            return self.refuse_too_deep(join(left.span(), right.span()));
+        }
+        Ok((binary(op, left, right), depth))
     }
 
     /// `&`, `|`, `^`, `<<`, `>>` on whole numbers, all one level between comparison and `+`/`-` (DIL_V1 §3).
-    fn bit_expr(&mut self) -> Result<Expr, ()> {
-        let saved = self.spine;
-        let mut left = match self.add_expr() {
-            Ok(left) => left,
-            Err(()) => {
-                self.spine = saved;
-                return Err(());
-            }
-        };
+    fn bit_expr(&mut self) -> Result<(Expr, usize), ()> {
+        let (mut left, mut left_depth) = self.add_expr()?;
+        let mut terms = 0usize;
         loop {
             let op = match self.peek().tok {
                 Tok::Amp => BinOp::BitAnd,
@@ -3033,30 +3111,24 @@ write `a < b and b < c`",
                 Tok::Caret => BinOp::BitXor,
                 Tok::Shl => BinOp::Shl,
                 Tok::Shr => BinOp::Shr,
-                _ => {
-                    self.spine = saved;
-                    return Ok(left);
-                }
+                _ => return Ok((left, left_depth)),
             };
             let op_span = self.peek().span;
             self.bump();
             self.skip_newlines();
-            self.spine += 1;
-            if self.spine > MAX_SPINE {
-                self.error(op_span, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
-                self.spine = saved;
-                return Err(());
+            terms += 1;
+            if terms > MAX_SPINE {
+                return self.refuse_too_deep(op_span);
             }
-            let right = match self.add_expr() {
-                Ok(right) => right,
-                Err(()) => {
-                    self.spine = saved;
-                    return Err(());
-                }
-            };
+            let (right, right_depth) = self.add_expr()?;
             if matches!(op, BinOp::Shl | BinOp::Shr) {
                 self.check_shift(whole_number(&left), whole_number(&right), op, op_span);
             }
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(join(left.span(), right.span()));
+            }
+            left_depth = depth;
             left = binary(op, left, right);
         }
     }
@@ -3079,111 +3151,103 @@ write `a < b and b < c`",
         }
     }
 
-    fn add_expr(&mut self) -> Result<Expr, ()> {
-        let saved = self.spine;
-        let mut left = match self.mul_expr() {
-            Ok(left) => left,
-            Err(()) => {
-                self.spine = saved;
-                return Err(());
-            }
-        };
+    fn add_expr(&mut self) -> Result<(Expr, usize), ()> {
+        let (mut left, mut left_depth) = self.mul_expr()?;
+        let mut terms = 0usize;
         loop {
             let op = match self.peek().tok {
                 Tok::Plus => BinOp::Add,
                 Tok::Minus => BinOp::Sub,
-                _ => {
-                    self.spine = saved;
-                    return Ok(left);
-                }
+                _ => return Ok((left, left_depth)),
             };
             let at = self.peek().span;
             self.bump();
             self.skip_newlines();
-            self.spine += 1;
-            if self.spine > MAX_SPINE {
-                self.error(at, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
-                self.spine = saved;
-                return Err(());
+            terms += 1;
+            if terms > MAX_SPINE {
+                return self.refuse_too_deep(at);
             }
-            match self.mul_expr() {
-                Ok(right) => left = binary(op, left, right),
-                Err(()) => {
-                    self.spine = saved;
-                    return Err(());
-                }
+            let (right, right_depth) = self.mul_expr()?;
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(join(left.span(), right.span()));
             }
+            left_depth = depth;
+            left = binary(op, left, right);
         }
     }
 
-    fn mul_expr(&mut self) -> Result<Expr, ()> {
-        let saved = self.spine;
-        let mut left = match self.unary_expr() {
-            Ok(left) => left,
-            Err(()) => {
-                self.spine = saved;
-                return Err(());
-            }
-        };
+    fn mul_expr(&mut self) -> Result<(Expr, usize), ()> {
+        let (mut left, mut left_depth) = self.unary_expr()?;
+        let mut terms = 0usize;
         loop {
             let op = match self.peek().tok {
                 Tok::Star => BinOp::Mul,
                 Tok::Slash => BinOp::Div,
                 Tok::Rem => BinOp::Rem,
-                _ => {
-                    self.spine = saved;
-                    return Ok(left);
-                }
+                _ => return Ok((left, left_depth)),
             };
             let at = self.peek().span;
             self.bump();
             self.skip_newlines();
-            self.spine += 1;
-            if self.spine > MAX_SPINE {
-                self.error(at, "this is nested too deeply: break it into smaller pieces, with a name or a function for the inner part");
-                self.spine = saved;
-                return Err(());
+            terms += 1;
+            if terms > MAX_SPINE {
+                return self.refuse_too_deep(at);
             }
-            match self.unary_expr() {
-                Ok(right) => left = binary(op, left, right),
-                Err(()) => {
-                    self.spine = saved;
-                    return Err(());
-                }
+            let (right, right_depth) = self.unary_expr()?;
+            let depth = left_depth.max(right_depth) + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(join(left.span(), right.span()));
             }
+            left_depth = depth;
+            left = binary(op, left, right);
         }
     }
 
-    fn unary_expr(&mut self) -> Result<Expr, ()> {
+    fn unary_expr(&mut self) -> Result<(Expr, usize), ()> {
         if self.at(&Tok::Minus) {
             let start = self.bump().span;
             self.descend(start)?;
             let inner = self.unary_expr();
             self.ascend();
-            let expr = inner?;
+            let (expr, inner_depth) = inner?;
             let span = join(start, expr.span());
-            return Ok(Expr::Unary {
-                neg: true,
-                not: false,
-                expr: Box::new(expr),
-                span,
-            });
+            let depth = inner_depth + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(span);
+            }
+            return Ok((
+                Expr::Unary {
+                    neg: true,
+                    not: false,
+                    expr: Box::new(expr),
+                    span,
+                },
+                depth,
+            ));
         }
-        let expr = self.primary()?;
+        let (expr, depth) = self.primary()?;
         if self.at(&Tok::LBracket) {
             let Expr::Path(list) = expr else {
                 self.error(expr.span(), "only a list's name can take `[…]`");
                 return Err(());
             };
             self.bump();
-            let index = self.expr()?;
+            let (index, index_depth) = self.expr_d()?;
             let close = self.expect(Tok::RBracket, "']'")?;
             let span = join(list.span, close.span);
-            return Ok(Expr::Index {
-                list,
-                index: Box::new(index),
-                span,
-            });
+            let depth = index_depth + 1;
+            if depth > MAX_EXPR_DEPTH {
+                return self.refuse_too_deep(span);
+            }
+            return Ok((
+                Expr::Index {
+                    list,
+                    index: Box::new(index),
+                    span,
+                },
+                depth,
+            ));
         }
         if self.at(&Tok::LParen) {
             let callee = match expr {
@@ -3194,47 +3258,60 @@ write `a < b and b < c`",
                     return Err(());
                 }
             };
-            return Ok(Expr::Call(self.call(callee)?));
+            let (call, depth) = self.call(callee)?;
+            return Ok((Expr::Call(call), depth));
         }
-        Ok(expr)
+        Ok((expr, depth))
     }
 
-    fn primary(&mut self) -> Result<Expr, ()> {
+    fn primary(&mut self) -> Result<(Expr, usize), ()> {
         let t = self.peek().clone();
         match t.tok {
             Tok::Num(milli) => {
                 self.bump();
-                Ok(Expr::Number {
-                    milli,
-                    span: t.span,
-                })
+                Ok((
+                    Expr::Number {
+                        milli,
+                        span: t.span,
+                    },
+                    0,
+                ))
             }
             Tok::Percent(value) => {
                 self.bump();
-                Ok(Expr::Percent {
-                    value,
-                    span: t.span,
-                })
+                Ok((
+                    Expr::Percent {
+                        value,
+                        span: t.span,
+                    },
+                    0,
+                ))
             }
             Tok::Rate { milli, unit } => {
                 self.bump();
-                Ok(Expr::Rate {
-                    milli,
-                    unit,
-                    span: t.span,
-                })
+                Ok((
+                    Expr::Rate {
+                        milli,
+                        unit,
+                        span: t.span,
+                    },
+                    0,
+                ))
             }
             Tok::Duration { milli, unit } => {
                 self.bump();
-                Ok(Expr::Duration {
-                    milli,
-                    unit,
-                    span: t.span,
-                })
+                Ok((
+                    Expr::Duration {
+                        milli,
+                        unit,
+                        span: t.span,
+                    },
+                    0,
+                ))
             }
             Tok::Color(rgb) => {
                 self.bump();
-                Ok(Expr::Color { rgb, span: t.span })
+                Ok((Expr::Color { rgb, span: t.span }, 0))
             }
             Tok::Str { start, end } => {
                 self.bump();
@@ -3243,33 +3320,47 @@ write `a < b and b < c`",
             Tok::Word(word) => match word.as_str() {
                 "true" => {
                     self.bump();
-                    Ok(Expr::Bool {
-                        value: true,
-                        span: t.span,
-                    })
+                    Ok((
+                        Expr::Bool {
+                            value: true,
+                            span: t.span,
+                        },
+                        0,
+                    ))
                 }
                 "false" => {
                     self.bump();
-                    Ok(Expr::Bool {
-                        value: false,
-                        span: t.span,
-                    })
+                    Ok((
+                        Expr::Bool {
+                            value: false,
+                            span: t.span,
+                        },
+                        0,
+                    ))
                 }
                 // `start f(x)`: only when a call follows, so a variable may still be called `start`
                 "start" if self.path_then_paren(self.pos + 1) => {
                     self.bump();
                     let callee = self.path()?;
-                    let call = self.call(callee)?;
+                    let (call, call_depth) = self.call(callee)?;
                     let span = join(t.span, call.span);
-                    Ok(Expr::Start { call, span })
+                    let depth = call_depth + 1;
+                    if depth > MAX_EXPR_DEPTH {
+                        return self.refuse_too_deep(span);
+                    }
+                    Ok((Expr::Start { call, span }, depth))
                 }
                 // `wait f(x)`: likewise
                 "wait" if self.path_then_paren(self.pos + 1) => {
                     self.bump();
                     let callee = self.path()?;
-                    let call = self.call(callee)?;
+                    let (call, call_depth) = self.call(callee)?;
                     let span = join(t.span, call.span);
-                    Ok(Expr::Wait { call, span })
+                    let depth = call_depth + 1;
+                    if depth > MAX_EXPR_DEPTH {
+                        return self.refuse_too_deep(span);
+                    }
+                    Ok((Expr::Wait { call, span }, depth))
                 }
                 // `after <delay> { … }` as a value (D4k sugar): only in the guarded shapes of
                 // `starts_after_expr` — a literal duration or one bare name, then the block — so
@@ -3277,18 +3368,29 @@ write `a < b and b < c`",
                 // Statement position is not this arm: `stmt` reads a leading `after` itself.
                 "after" if self.starts_after_expr() => {
                     self.bump();
-                    let delay = self.expr()?;
+                    let (delay, delay_depth) = self.expr_d()?;
                     let body = self.block()?;
                     let end = body.last().map(stmt_span).unwrap_or_else(|| delay.span());
-                    Ok(Expr::After {
-                        delay: Box::new(delay),
-                        body,
-                        span: join(t.span, end),
-                    })
+                    let span = join(t.span, end);
+                    // The body's own expressions were each depth-checked at their own
+                    // root and its blocks took shared-budget levels, so this node's
+                    // contribution over the delay is the one wrapper counted here.
+                    let depth = delay_depth + 1;
+                    if depth > MAX_EXPR_DEPTH {
+                        return self.refuse_too_deep(span);
+                    }
+                    Ok((
+                        Expr::After {
+                            delay: Box::new(delay),
+                            body,
+                            span,
+                        },
+                        depth,
+                    ))
                 }
                 _ => match AggKind::from_word(&word) {
                     Some(kind) if self.starts_aggregate(kind) => self.aggregate(kind),
-                    _ => Ok(Expr::Path(self.path()?)),
+                    _ => Ok((Expr::Path(self.path()?), 0)),
                 },
             },
             Tok::LParen => self.tuple_or_paren(),
@@ -3352,7 +3454,7 @@ write `a < b and b < c`",
     }
 
     /// `count v in S [where c]` / `sum e for v in S [where c]` (DIL_V1 §3 `aggregate`). `S` is what `for` takes.
-    fn aggregate(&mut self, kind: AggKind) -> Result<Expr, ()> {
+    fn aggregate(&mut self, kind: AggKind) -> Result<(Expr, usize), ()> {
         let span = self.peek().span;
         self.descend(span)?;
         let expr = self.aggregate_inner(kind);
@@ -3360,11 +3462,13 @@ write `a < b and b < c`",
         expr
     }
 
-    fn aggregate_inner(&mut self, kind: AggKind) -> Result<Expr, ()> {
+    fn aggregate_inner(&mut self, kind: AggKind) -> Result<(Expr, usize), ()> {
         let start = self.bump().span;
         let word = kind.word();
+        let mut deepest = 0usize;
         let value = if kind.takes_value() {
-            let value = self.add_expr()?;
+            let (value, value_depth) = self.add_expr()?;
+            deepest = deepest.max(value_depth);
             if !self.at_word("for") {
                 let t = self.peek().clone();
                 let found = describe(&t.tok);
@@ -3402,73 +3506,98 @@ write `a < b and b < c`",
         // `count i in 0..3 << 1` counts over `0..(3 << 1)`, exactly as `for i in 0..3 << 1` does. It is
         // not `(count i in 0..3) << 1`; write the parentheses when the count itself must be shifted.
         // The level stops at comparisons, so `count i in 0..3 > 1` still compares the count.
-        let mut iter = self.bit_expr()?;
+        let (mut iter, mut iter_depth) = self.bit_expr()?;
         if self.at(&Tok::DotDot) {
             // `lo..hi`: the same range as `for i in lo..hi`, upper bound excluded.
             self.bump();
-            let hi = self.bit_expr()?;
+            let (hi, hi_depth) = self.bit_expr()?;
             let span = join(iter.span(), hi.span());
+            iter_depth = iter_depth.max(hi_depth) + 1;
             iter = Expr::Tuple {
                 items: vec![iter, hi],
                 span,
             };
         }
+        deepest = deepest.max(iter_depth);
         let mut end = iter.span();
         let filter = if self.at_word("where") {
             self.bump();
             // the condition takes `and`/`or`/`not` and comparisons, as after `for … where`; so it runs to the end
             // of the expression: `(count a in agent where a.is_alive) > 3` compares the count
-            let filter = self.expr()?;
+            let (filter, filter_depth) = self.expr_d()?;
+            deepest = deepest.max(filter_depth);
             end = filter.span();
             Some(Box::new(filter))
         } else {
             None
         };
-        Ok(Expr::Aggregate {
-            kind,
-            value,
-            var,
-            iter: Box::new(iter),
-            filter,
-            span: join(start, end),
-        })
+        let span = join(start, end);
+        let depth = deepest + 1;
+        if depth > MAX_EXPR_DEPTH {
+            return self.refuse_too_deep(span);
+        }
+        Ok((
+            Expr::Aggregate {
+                kind,
+                value,
+                var,
+                iter: Box::new(iter),
+                filter,
+                span,
+            },
+            depth,
+        ))
     }
 
     /// `(expr)` is just that expression; `(expr, expr, …)` is a tuple.
-    fn tuple_or_paren(&mut self) -> Result<Expr, ()> {
+    fn tuple_or_paren(&mut self) -> Result<(Expr, usize), ()> {
         let open = self.bump().span;
         self.skip_newlines();
         if self.at(&Tok::RParen) {
             let close = self.bump().span;
-            return Ok(Expr::Tuple {
-                items: Vec::new(),
-                span: join(open, close),
-            });
+            return Ok((
+                Expr::Tuple {
+                    items: Vec::new(),
+                    span: join(open, close),
+                },
+                0,
+            ));
         }
-        let first = self.expr()?;
+        let (first, first_depth) = self.expr_d()?;
         self.skip_newlines();
         if !self.at(&Tok::Comma) {
             self.expect(Tok::RParen, "')'")?;
-            return Ok(first);
+            // A parenthesised expression adds no node, so it adds no depth either:
+            // the depth that composes through parentheses is the inner tree's own,
+            // carried out by these pairs.
+            return Ok((first, first_depth));
         }
         let mut items = vec![first];
+        let mut deepest = first_depth;
         while self.at(&Tok::Comma) {
             self.bump();
             self.skip_newlines();
-            items.push(self.expr()?);
+            let (item, item_depth) = self.expr_d()?;
+            deepest = deepest.max(item_depth);
+            items.push(item);
             self.skip_newlines();
         }
         let close = self.expect(Tok::RParen, "')' or ','")?;
-        Ok(Expr::Tuple {
-            items,
-            span: join(open, close.span),
-        })
+        let span = join(open, close.span);
+        let depth = deepest + 1;
+        if depth > MAX_EXPR_DEPTH {
+            return self.refuse_too_deep(span);
+        }
+        Ok((Expr::Tuple { items, span }, depth))
     }
 
-    /// `path "(" (expr ("," expr)*)? ")"`
-    fn call(&mut self, callee: Path) -> Result<Call, ()> {
+    /// `path "(" (expr ("," expr)*)? ")"`. Returns the call and its built depth (one
+    /// wrapper over its deepest argument); statement-position callers discard the depth,
+    /// which this reader has already checked against [`MAX_EXPR_DEPTH`].
+    fn call(&mut self, callee: Path) -> Result<(Call, usize), ()> {
         let open = self.expect(Tok::LParen, "'('")?;
         let mut args = Vec::new();
+        let mut deepest = 0usize;
         let mut names = Vec::new();
         self.skip_newlines();
         if !self.at(&Tok::RParen) {
@@ -3485,7 +3614,9 @@ write `a < b and b < c`",
                 } else {
                     names.push(None);
                 }
-                args.push(self.expr()?);
+                let (arg, arg_depth) = self.expr_d()?;
+                deepest = deepest.max(arg_depth);
+                args.push(arg);
                 self.skip_newlines();
                 if self.at(&Tok::Comma) {
                     self.bump();
@@ -3497,19 +3628,28 @@ write `a < b and b < c`",
         }
         let close = self.expect(Tok::RParen, "')' after the arguments")?;
         let span = join(join(callee.span, open.span), close.span);
-        Ok(Call {
-            callee,
-            args,
-            names,
-            span,
-        })
+        let depth = if args.is_empty() { 0 } else { deepest + 1 };
+        if depth > MAX_EXPR_DEPTH {
+            return self.refuse_too_deep(span);
+        }
+        Ok((
+            Call {
+                callee,
+                args,
+                names,
+                span,
+            },
+            depth,
+        ))
     }
 
     // ------------------------------------------------------------ text with `{expr}`
 
     /// `"a {expr} b"` → [`TextPart`]s: literal text and expressions alternate (§2).
-    fn text(&mut self, start: usize, end: usize) -> Result<Expr, ()> {
+    fn text(&mut self, start: usize, end: usize) -> Result<(Expr, usize), ()> {
         let mut parts: Vec<TextPart> = Vec::new();
+        let mut deepest = 0usize;
+        let mut has_expr = false;
         let mut literal = String::new();
         let mut i = start;
         while i < end {
@@ -3587,12 +3727,12 @@ write `a < b and b < c`",
                         imports: Vec::new(),
                         aliases: self.aliases.clone(),
                         // A text inside a text's `{…}` continues the same nesting, so the depth limit holds there too.
-                        nesting: self.nesting,
-                        spine: self.spine,
-                        blocks: self.blocks,
+                        depth: self.depth,
                     };
-                    match sub.expr() {
-                        Ok(expr) => {
+                    match sub.expr_d() {
+                        Ok((expr, expr_depth)) => {
+                            has_expr = true;
+                            deepest = deepest.max(expr_depth);
                             if !sub.at(&Tok::Eof) {
                                 let t = sub.peek().clone();
                                 let found = describe(&t.tok);
@@ -3625,7 +3765,11 @@ write `a < b and b < c`",
             end: end + 1,
             line: line_at(self.src, start),
         };
-        Ok(Expr::Text { parts, span })
+        let depth = if has_expr { deepest + 1 } else { 0 };
+        if depth > MAX_EXPR_DEPTH {
+            return self.refuse_too_deep(span);
+        }
+        Ok((Expr::Text { parts, span }, depth))
     }
 }
 

@@ -75,7 +75,8 @@ impl Ctx<'_> {
         let max_at = max.span();
         let max = milli / 1000;
         self.list_holder(span)?;
-        self.lock_appended("troops", LIST_STORE);
+        self.lock_appended_result("troops", LIST_STORE)
+            .map_err(|m| self.error(span, &m))?;
         // the class name's length keeps the key one-to-one (`A_b` + `c` and `A` + `b_c` would meet otherwise)
         let prefix = format!("uwclass_{}_{}{}", self.here(), name.text.len(), name.text);
         let lock = |field: &str| format!("{prefix}_{field}");

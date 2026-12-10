@@ -1,0 +1,10 @@
+// `new menu.<id> like <menu>` (W8-3 dispatch): two segments then `like` is a new menu RECORD,
+// not a placed option (`new menu.<menu>.<option>`). It lowers exactly like the undotted spelling
+// below (same kind, same fields; only the id and text differ).
+new menu.uw_dotted_camp like camp {
+  text = "Dotted camp"
+}
+
+new menu uw_plain_camp like camp {
+  text = "Plain camp"
+}

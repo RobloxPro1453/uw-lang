@@ -16,8 +16,23 @@
 //! and one `$uw_F_f__l_<name>` per local a later state reads. A step goes on at most one `wait` per call ("the rest
 //! goes on at the next step").
 //!
+//! With `max N > 1` (D3k-b) every copy has its own set of those globals, addressed by a per-copy suffix:
+//! `$uw_F_f__copy<i>__state`/`__due`/`__gen` and kept locals `$uw_F_f__copy<i>__l_<name>` for `i` in `0..N`
+//! (the count lives in `flows.lock`, see `flows_lock::FlowsLock::set_copies`). A flow with `max 1` (the default)
+//! keeps the unsuffixed names byte-identically. The start script tries the copies in order and runs into the
+//! first empty one; the step script has one branch set per copy. `f.count` counts the running copies,
+//! `f.cancel_all()` clears every copy, and an event wait's pending globals are per copy (the hidden listener
+//! wakes the first copy waiting at that state).
+//!
 //! A handle names one run: `((generation * 256) + copy) * 256 + flow number`, `none` = -1. `$uw_F_f__gen` counts the
-//! starts of `f`, so a handle of an earlier run finds another number there. The copy is 0 as long as `max` is 1.
+//! starts of `f`, so a handle of an earlier run finds another number there. The copy byte carries the copy index
+//! (`0` as long as `max` is 1, so a single-copy handle is unchanged): `h.cancel()`/`h.running` decode it and test
+//! that one copy's generation, which keeps two copies started equally often from naming the same run.
+//!
+//! A flow is *mission-bound* (D3k-c, M1-wait §1) when a plan state waits on the mission clock or a kept local
+//! is an `agent`/`scene_prop`: its step script then only steps while `$uw_in_mission` is 1 (written every
+//! frame by the mission dispatcher), and the map stepper (`script_uw_flow_map`) cancels its copies the first
+//! map turn after a mission — the flag still reads 1 from the last mission frame — and clears the flag.
 //!
 //! `wait f(x)` inside a flow has the steps of `f` written into it (a frame of the plan): they run with the names of
 //! the file `f` is in, and their locals are `:_uw_call<n>_<name>`, kept in `$uw_F_f__c<n>_<name>`.
@@ -43,8 +58,12 @@ use crate::ast::Wait;
 
 /// The script that calls every flow's step script.
 pub const FLOW_STEP: &str = "uw_flow_step";
+/// The map side's step caller (D3k-c): cancels mission-bound copies after a mission, then steps.
+const FLOW_MAP: &str = "uw_flow_map";
 /// The local holding the state whose branch of the step script runs next.
 const STATE_NOW: &str = ":_uw_flow_state";
+/// In a multi-copy start script: set once a copy has taken the run, so later copies stay empty.
+const COPY_FOUND: &str = ":_uw_flow_found";
 /// The counter and the bound of the step script's loop (only in a flow with a loop that waits).
 // the kit warns about a local nobody reads unless its name starts with `unused` (process_operations.py:456)
 const TURN: &str = ":unused_uw_flow_turn";
@@ -296,6 +315,9 @@ struct FlowRun {
     frame: usize,
     /// The names of the frames that wait for it.
     outer: BTreeMap<usize, Scopes>,
+    /// The copy whose steps are being written: `None` for the single-copy shape (the unsuffixed
+    /// global names, byte-identical), `Some(i)` for copy `i` of a `max N > 1` flow (D3k-b).
+    copy: Option<i64>,
 }
 
 type Scopes = Vec<BTreeMap<String, Local>>;
@@ -411,16 +433,35 @@ impl Ctx<'_> {
         Arg::Global(format!("$uw_{}_{name}__{part}", self.pre(feature)))
     }
 
+    /// How many copies of a flow may run at once (`max N`, D3k-b): the count `flows.lock` carries
+    /// for it (recorded at declaration), 1 when it has none.
+    fn flow_copies(&self, feature: &str, name: &str) -> i64 {
+        self.flows_lock.copies_of(feature, name)
+    }
+
+    /// A flow global for one copy of a `max N > 1` flow: `$uw_F_f__copy<i>__<part>`. `None` is the
+    /// single-copy shape and gives the plain [`Ctx::flow_global`] name, so `max 1` output never moves.
+    fn flow_global_c(&self, feature: &str, name: &str, part: &str, copy: Option<i64>) -> Arg {
+        match copy {
+            None => self.flow_global(feature, name, part),
+            Some(i) => Arg::Global(format!("$uw_{}_{name}__copy{i}__{part}", self.pre(feature))),
+        }
+    }
+
     /// The pending flag of an event wait at state `k`: a written name in the wait's own file, so the hidden
     /// listener can assign it as a `var` (its global is [`Ctx::global_for`] of the name in that file) and this
-    /// flow can poll the same global. `outer` is the flow whose plan holds the state.
-    fn ev_flag_var(&self, outer: &str, name: &str, k: i64) -> String {
-        format!("_uw_ev_{}_{name}_{k}", self.pre(outer))
+    /// flow can poll the same global. `outer` is the flow whose plan holds the state. A multi-copy flow
+    /// (`copy = Some(i)`, D3k-b) pends each copy separately, under a `__copy<i>` suffix.
+    fn ev_flag_var(&self, outer: &str, name: &str, k: i64, copy: Option<i64>) -> String {
+        match copy {
+            None => format!("_uw_ev_{}_{name}_{k}", self.pre(outer)),
+            Some(i) => format!("_uw_ev_{}_{name}_{k}__copy{i}", self.pre(outer)),
+        }
     }
 
     /// The pending global of the `i`-th value of the event wait at state `k` (see [`Ctx::ev_flag_var`]).
-    fn ev_param_var(&self, outer: &str, name: &str, k: i64, i: usize) -> String {
-        format!("{}_p{i}", self.ev_flag_var(outer, name, k))
+    fn ev_param_var(&self, outer: &str, name: &str, k: i64, i: usize, copy: Option<i64>) -> String {
+        format!("{}_p{i}", self.ev_flag_var(outer, name, k, copy))
     }
 
     /// The global a pending flag or value lives in: `$uw_<file of the wait>_<var>`.
@@ -487,23 +528,37 @@ impl Ctx<'_> {
         result
     }
 
-    /// `f.count` (0 or 1 with `max 1`) as a UW number.
+    /// `f.count` (the running copies, D3k-b) as a UW number.
     pub(super) fn flow_count(
         &mut self,
         feature: &str,
         name: &str,
         span: Span,
     ) -> Result<Arg, Error> {
+        let copies = self.flow_copies(feature, name);
         let dest = self.temp();
         self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
-        self.emit("try_begin", Vec::new(), span)?;
-        self.emit(
-            "neq",
-            vec![self.flow_global(feature, name, "state"), Arg::Int(0)],
-            span,
-        )?;
-        self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
-        self.emit("try_end", Vec::new(), span)?;
+        if copies <= 1 {
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit(
+                "neq",
+                vec![self.flow_global(feature, name, "state"), Arg::Int(0)],
+                span,
+            )?;
+            self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+            return Ok(dest);
+        }
+        for i in 0..copies {
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit(
+                "neq",
+                vec![self.flow_global_c(feature, name, "state", Some(i)), Arg::Int(0)],
+                span,
+            )?;
+            self.emit("val_add", vec![dest.clone(), Arg::Int(1000)], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+        }
         Ok(dest)
     }
 
@@ -514,11 +569,22 @@ impl Ctx<'_> {
         name: &str,
         span: Span,
     ) -> Result<(), Error> {
-        self.emit(
-            "assign",
-            vec![self.flow_global(feature, name, "state"), Arg::Int(0)],
-            span,
-        )
+        let copies = self.flow_copies(feature, name);
+        if copies <= 1 {
+            return self.emit(
+                "assign",
+                vec![self.flow_global(feature, name, "state"), Arg::Int(0)],
+                span,
+            );
+        }
+        for i in 0..copies {
+            self.emit(
+                "assign",
+                vec![self.flow_global_c(feature, name, "state", Some(i)), Arg::Int(0)],
+                span,
+            )?;
+        }
+        Ok(())
     }
 
     /// `h.running` (true while the run the handle names goes on) or `h.cancel()` on a handle: one test per flow
@@ -529,19 +595,65 @@ impl Ctx<'_> {
         cancel: bool,
         span: Span,
     ) -> Result<Option<Arg>, Error> {
-        let flows: Vec<(String, String, i64)> = self
+        let flows: Vec<(String, String, i64, i64)> = self
             .flows
             .iter()
-            .map(|((feature, name), info)| (feature.clone(), name.clone(), info.fid))
+            .map(|((feature, name), info)| {
+                (feature.clone(), name.clone(), info.fid, self.flow_copies(feature, name))
+            })
             .collect();
         let dest = if cancel { None } else { Some(self.temp()) };
         if let Some(dest) = &dest {
             self.emit("assign", vec![dest.clone(), Arg::Int(0)], span)?;
         }
-        let (number, generation) = (self.temp(), self.temp());
+        // Only a mod with a multi-copy flow decodes the copy byte (a single-copy run's byte is 0,
+        // and a mod without one must lower handle ops exactly as before, D3k-b).
+        if !flows.iter().any(|flow| flow.3 > 1) {
+            let (number, generation) = (self.temp(), self.temp());
+            self.emit(
+                "store_mod",
+                vec![number.clone(), handle.clone(), Arg::Int(GENERATION)],
+                span,
+            )?;
+            self.emit(
+                "store_div",
+                vec![generation.clone(), handle, Arg::Int(GENERATION)],
+                span,
+            )?;
+            for (feature, name, fid, _) in flows {
+                let state = self.flow_global(&feature, &name, "state");
+                self.emit("try_begin", Vec::new(), span)?;
+                self.emit("eq", vec![number.clone(), Arg::Int(fid)], span)?;
+                self.emit(
+                    "eq",
+                    vec![generation.clone(), self.flow_global(&feature, &name, "gen")],
+                    span,
+                )?;
+                match &dest {
+                    Some(dest) => {
+                        self.emit("neq", vec![state, Arg::Int(0)], span)?;
+                        self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
+                    }
+                    None => self.emit("assign", vec![state, Arg::Int(0)], span)?,
+                }
+                self.emit("try_end", Vec::new(), span)?;
+            }
+            return Ok(dest);
+        }
+        let (number, generation, copy_index) = (self.temp(), self.temp(), self.temp());
         self.emit(
             "store_mod",
-            vec![number.clone(), handle.clone(), Arg::Int(GENERATION)],
+            vec![number.clone(), handle.clone(), Arg::Int(256)],
+            span,
+        )?;
+        self.emit(
+            "store_div",
+            vec![copy_index.clone(), handle.clone(), Arg::Int(256)],
+            span,
+        )?;
+        self.emit(
+            "store_mod",
+            vec![copy_index.clone(), copy_index.clone(), Arg::Int(256)],
             span,
         )?;
         self.emit(
@@ -549,23 +661,29 @@ impl Ctx<'_> {
             vec![generation.clone(), handle, Arg::Int(GENERATION)],
             span,
         )?;
-        for (feature, name, fid) in flows {
-            let state = self.flow_global(&feature, &name, "state");
-            self.emit("try_begin", Vec::new(), span)?;
-            self.emit("eq", vec![number.clone(), Arg::Int(fid)], span)?;
-            self.emit(
-                "eq",
-                vec![generation.clone(), self.flow_global(&feature, &name, "gen")],
-                span,
-            )?;
-            match &dest {
-                Some(dest) => {
-                    self.emit("neq", vec![state, Arg::Int(0)], span)?;
-                    self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
+        for (feature, name, fid, copies) in flows {
+            // One branch per copy (copy 0 alone for a single-copy flow): the copy byte must name
+            // it and that copy's generation must match, so a stale handle touches nothing.
+            for i in 0..copies.max(1) {
+                let copy = if copies <= 1 { None } else { Some(i) };
+                let state = self.flow_global_c(&feature, &name, "state", copy);
+                self.emit("try_begin", Vec::new(), span)?;
+                self.emit("eq", vec![number.clone(), Arg::Int(fid)], span)?;
+                self.emit("eq", vec![copy_index.clone(), Arg::Int(i)], span)?;
+                self.emit(
+                    "eq",
+                    vec![generation.clone(), self.flow_global_c(&feature, &name, "gen", copy)],
+                    span,
+                )?;
+                match &dest {
+                    Some(dest) => {
+                        self.emit("neq", vec![state, Arg::Int(0)], span)?;
+                        self.emit("assign", vec![dest.clone(), Arg::Int(1000)], span)?;
+                    }
+                    None => self.emit("assign", vec![state, Arg::Int(0)], span)?,
                 }
-                None => self.emit("assign", vec![state, Arg::Int(0)], span)?,
+                self.emit("try_end", Vec::new(), span)?;
             }
-            self.emit("try_end", Vec::new(), span)?;
         }
         Ok(dest)
     }
@@ -686,70 +804,202 @@ impl Ctx<'_> {
             }
         }
         self.flow_place(back);
+        // D3k-b: the copies count is part of the saved-state shape (a different count, a different
+        // set of globals), so it is mixed into the fingerprint: changing `max` bumps the gen in
+        // `flows.lock` (`grow`) exactly like a state-structure change, and saved copies of the old
+        // shape are cancelled on load. `max 1` mixes nothing and keeps its fingerprint.
+        let copies = self.flow_copies(&feature, &name.text);
+        if copies > 1 {
+            structure.fingerprint ^= (copies as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+        let multi = copies > 1;
         self.flow_structures
             .insert((feature.clone(), name.text.clone()), structure);
         let state = self.flow_global(&feature, &name.text, "state");
         let span = name.span;
         let step = format!("uw_{}_{}__step", self.pre(&feature), name.text);
         let mut run = FlowRun {
-            feature,
+            feature: feature.clone(),
             name: name.text.clone(),
             step: step.clone(),
             kinds: BTreeMap::new(),
             frame: 0,
             outer: BTreeMap::new(),
+            copy: None,
         };
+        let feature = run.feature.clone();
 
         // the start script: runs only when no copy is running (max 1). Its steps have the number after the last state
         let entry = plan.states.len() as i64 + 1;
-        self.emit("try_begin", Vec::new(), span)?;
-        self.emit("eq", vec![state.clone(), Arg::Int(0)], span)?;
-        self.emit("assign", vec![state.clone(), Arg::Int(-entry)], span)?;
-        // worked out before the steps: they may cancel this run and start the next one
-        let (generation, handle) = (
-            self.flow_global(&run.feature, &run.name, "gen"),
-            Arg::Local(HANDLE.to_owned()),
-        );
-        self.emit("val_add", vec![generation.clone(), Arg::Int(1)], span)?;
-        self.emit(
-            "val_mod",
-            vec![generation.clone(), Arg::Int(GENERATIONS)],
-            span,
-        )?;
-        self.emit(
-            "store_mul",
-            vec![handle.clone(), generation, Arg::Int(GENERATION)],
-            span,
-        )?;
-        self.emit("val_add", vec![handle.clone(), Arg::Int(info.fid)], span)?;
-        // in a block of its own: a step that fails must not fall into the `else_try` below
-        self.emit("try_begin", Vec::new(), span)?;
-        self.flow_code(&mut run, &plan, &plan.entry, entry)?;
-        self.emit("try_end", Vec::new(), span)?;
-        self.flow_over(&state, span)?;
-        self.emit("assign", vec![Arg::Reg(0), handle], span)?;
-        self.emit("else_try", Vec::new(), span)?;
-        if self.debug {
-            let line = format!("[uw] {}: already running (max 1), start ignored", name.text);
-            self.emit("display_message", vec![Arg::Text(line)], span)?;
+        if !multi {
+            self.emit("try_begin", Vec::new(), span)?;
+            self.emit("eq", vec![state.clone(), Arg::Int(0)], span)?;
+            self.emit("assign", vec![state.clone(), Arg::Int(-entry)], span)?;
+            // worked out before the steps: they may cancel this run and start the next one
+            let (generation, handle) = (
+                self.flow_global(&run.feature, &run.name, "gen"),
+                Arg::Local(HANDLE.to_owned()),
+            );
+            self.emit("val_add", vec![generation.clone(), Arg::Int(1)], span)?;
+            self.emit(
+                "val_mod",
+                vec![generation.clone(), Arg::Int(GENERATIONS)],
+                span,
+            )?;
+            self.emit(
+                "store_mul",
+                vec![handle.clone(), generation, Arg::Int(GENERATION)],
+                span,
+            )?;
+            self.emit("val_add", vec![handle.clone(), Arg::Int(info.fid)], span)?;
+            // in a block of its own: a step that fails must not fall into the `else_try` below
+            self.emit("try_begin", Vec::new(), span)?;
+            self.flow_code(&mut run, &plan, &plan.entry, entry)?;
+            self.emit("try_end", Vec::new(), span)?;
+            self.flow_over(&state, span)?;
+            self.emit("assign", vec![Arg::Reg(0), handle], span)?;
+            self.emit("else_try", Vec::new(), span)?;
+            if self.debug {
+                let line = format!("[uw] {}: already running (max 1), start ignored", name.text);
+                self.emit("display_message", vec![Arg::Text(line)], span)?;
+            }
+            self.emit("assign", vec![Arg::Reg(0), Arg::Int(-1)], span)?;
+            self.emit("try_end", Vec::new(), span)?;
+        } else {
+            // D3k-b: try the copies in order; the first empty one takes the run (the found local
+            // keeps later copies out once one has). Each copy's steps are written out with that
+            // copy's globals, and its handle carries the copy in the middle byte.
+            let found = Arg::Local(COPY_FOUND.to_owned());
+            let handle = Arg::Local(HANDLE.to_owned());
+            self.emit("assign", vec![found.clone(), Arg::Int(0)], span)?;
+            for i in 0..copies {
+                run.copy = Some(i);
+                let copy_state = self.flow_global_c(&feature, &name.text, "state", Some(i));
+                let generation = self.flow_global_c(&feature, &name.text, "gen", Some(i));
+                self.emit("try_begin", Vec::new(), span)?;
+                self.emit("eq", vec![found.clone(), Arg::Int(0)], span)?;
+                self.emit("eq", vec![copy_state.clone(), Arg::Int(0)], span)?;
+                self.emit("assign", vec![found.clone(), Arg::Int(1000)], span)?;
+                self.emit("assign", vec![copy_state.clone(), Arg::Int(-entry)], span)?;
+                self.emit("val_add", vec![generation.clone(), Arg::Int(1)], span)?;
+                self.emit(
+                    "val_mod",
+                    vec![generation.clone(), Arg::Int(GENERATIONS)],
+                    span,
+                )?;
+                self.emit(
+                    "store_mul",
+                    vec![handle.clone(), generation, Arg::Int(GENERATION)],
+                    span,
+                )?;
+                if i > 0 {
+                    self.emit("val_add", vec![handle.clone(), Arg::Int(i * 256)], span)?;
+                }
+                self.emit("val_add", vec![handle.clone(), Arg::Int(info.fid)], span)?;
+                self.emit("try_begin", Vec::new(), span)?;
+                self.flow_code(&mut run, &plan, &plan.entry, entry)?;
+                self.emit("try_end", Vec::new(), span)?;
+                self.flow_over(&copy_state, span)?;
+                self.emit("assign", vec![Arg::Reg(0), handle.clone()], span)?;
+                self.emit("else_try", Vec::new(), span)?;
+            }
+            run.copy = None;
+            if self.debug {
+                let line = format!(
+                    "[uw] {}: already running (max {copies}), all copies busy, start ignored",
+                    name.text
+                );
+                self.emit("display_message", vec![Arg::Text(line)], span)?;
+            }
+            self.emit("assign", vec![Arg::Reg(0), Arg::Int(-1)], span)?;
+            for _ in 0..copies {
+                self.emit("try_end", Vec::new(), span)?;
+            }
         }
-        self.emit("assign", vec![Arg::Reg(0), Arg::Int(-1)], span)?;
-        self.emit("try_end", Vec::new(), span)?;
 
-        // the step script: one branch per state
+        // the step script: one branch per state (per copy, D3k-b: one branch set per copy, each
+        // reading and writing that copy's globals; a single-copy flow keeps the one set)
         let outer_locals = std::mem::take(&mut self.locals);
         let outer_bools = self.bool_vars.clone();
         self.begin_block();
-        let result = self.flow_step_body(&mut run, &plan, &state, span);
-        let ops = self.end_block();
+        let result = if multi {
+            let mut result = Ok(());
+            for i in 0..copies {
+                run.copy = Some(i);
+                let copy_state = self.flow_global_c(&feature, &name.text, "state", Some(i));
+                result = self.flow_step_body(&mut run, &plan, &copy_state, span);
+                if result.is_err() {
+                    break;
+                }
+            }
+            run.copy = None;
+            result
+        } else {
+            self.flow_step_body(&mut run, &plan, &state, span)
+        };
+        let mut ops = self.end_block();
         self.locals = outer_locals;
         self.bool_vars = outer_bools;
         result?;
+        // D3k-c: a mission-bound flow's step script steps only inside a mission. The guard wraps
+        // the whole branch set (one test at step entry); the map stepper additionally cancels the
+        // copies (see `flow_dispatch`), so a skipped step never leaves a run half-advanced there.
+        if self.plan_mission_bound(&plan, &run) {
+            self.flows_lock
+                .set_mission_bound(&feature, &name.text, true);
+            let mut guarded = vec![
+                self.plain_op("try_begin", Vec::new(), false, false),
+                self.plain_op(
+                    "eq",
+                    vec![Arg::Global(time::IN_MISSION.to_owned()), Arg::Int(1)],
+                    false,
+                    false,
+                ),
+            ];
+            guarded.append(&mut ops);
+            guarded.push(self.plain_op("try_end", Vec::new(), false, false));
+            ops = guarded;
+        }
         self.flow_steps.push(step.clone());
         self.scripts.push((step, ops));
         // D5k-a: one hidden listener per event wait of this plan, registered with the event's own listeners
         // before `build_events` runs (it is called after every item), so an `emit` reaches it like any `on`.
         self.flow_event_listeners(&run, &plan)
+    }
+
+    /// D3k-c: is this plan mission-bound (M1-wait §1)? Conservatively: any state waits on the
+    /// mission clock (a literal `seconds`/`minutes`/`frame` duration, or a constant resolving to
+    /// one in its frame's file), or any kept local's kind is `agent`/`scene_prop` (an engine
+    /// object that dies with the mission). `run.kinds` is complete by the time this runs (the
+    /// start and step scripts are generated); a wait that does not resolve here simply does not
+    /// bind (its own lowering reports it, as before).
+    fn plan_mission_bound(&mut self, plan: &Plan, run: &FlowRun) -> bool {
+        for ((_, _), (kind, _)) in &run.kinds {
+            if matches!(kind.as_deref(), Some("agent") | Some("scene_prop")) {
+                return true;
+            }
+        }
+        let back = self.flow_enter(&plan.frames[0], 0);
+        let mut bound = false;
+        for place in &plan.states {
+            let Some(Wait::Time(delay)) = &place.wait else { continue };
+            let mission = match delay {
+                Expr::Duration { unit, .. } => unit.clock() == Clock::Mission,
+                Expr::Path(_) => {
+                    self.flow_enter(&plan.frames[place.frame], place.frame);
+                    self.duration_ticks(delay, "wait")
+                        .map(|(clock, _, _)| clock == Clock::Mission)
+                        .unwrap_or(false)
+                }
+                _ => false,
+            };
+            if mission {
+                bound = true;
+                break;
+            }
+        }
+        self.flow_place(back);
+        bound
     }
 
     fn flow_step_body(
@@ -843,12 +1093,17 @@ impl Ctx<'_> {
         self.flow_over(state, span)
     }
 
-    /// The global a local is kept in between two states.
+    /// The global a local is kept in between two states (per copy for a `max N > 1` flow:
+    /// `$uw_F_f__copy<i>__l_<name>`, see [`Ctx::flow_global_c`]).
     fn flow_kept(&self, run: &FlowRun, (frame, name): &Name) -> Arg {
-        let part = if *frame == 0 {
+        let inside = if *frame == 0 {
             format!("l_{name}")
         } else {
             format!("c{frame}_{name}")
+        };
+        let part = match run.copy {
+            None => inside,
+            Some(i) => format!("copy{i}__{inside}"),
         };
         self.flow_global(&run.feature, &run.name, &part)
     }
@@ -1140,7 +1395,7 @@ impl Ctx<'_> {
         let target = &plan.states[to];
         let k = to as i64 + 1;
         let at = target.span;
-        let state = self.flow_global(&run.feature, &run.name, "state");
+        let state = self.flow_global_c(&run.feature, &run.name, "state", run.copy);
         self.emit("try_begin", Vec::new(), at)?;
         self.emit("eq", vec![state.clone(), Arg::Int(-from)], at)?;
         self.emit("assign", vec![state, Arg::Int(k)], at)?;
@@ -1148,7 +1403,7 @@ impl Ctx<'_> {
             Some(Wait::Time(delay)) => {
                 let (clock, ticks, _) = self.duration_ticks(delay, "wait")?;
                 let now = self.clock_now(clock, at)?;
-                let due = self.flow_global(&run.feature, &run.name, "due");
+                let due = self.flow_global_c(&run.feature, &run.name, "due", run.copy);
                 self.emit("store_add", vec![due, now, Arg::Int(ticks)], at)?;
             }
             Some(Wait::Until(_)) | None => {}
@@ -1156,7 +1411,7 @@ impl Ctx<'_> {
                 // an event wait starts empty: an event stored by an earlier visit to this state (a cancelled or
                 // restarted run, a loop turn) must not resume it -- only one that arrives while it waits counts
                 let frame_feature = &plan.frames[target.frame].flow.0;
-                let flag = self.ev_flag_var(&run.feature, &run.name, k);
+                let flag = self.ev_flag_var(&run.feature, &run.name, k, run.copy);
                 self.emit(
                     "assign",
                     vec![self.ev_global(frame_feature, &flag), Arg::Int(0)],
@@ -1262,7 +1517,7 @@ impl Ctx<'_> {
                 let now = self.clock_now(clock, at)?;
                 self.emit(
                     "ge",
-                    vec![now, self.flow_global(&run.feature, &run.name, "due")],
+                    vec![now, self.flow_global_c(&run.feature, &run.name, "due", run.copy)],
                     at,
                 )
             }
@@ -1285,7 +1540,7 @@ impl Ctx<'_> {
         at: Span,
     ) -> Result<(), Error> {
         let frame_feature = &plan.frames[frame].flow.0;
-        let flag = self.ev_flag_var(&run.feature, &run.name, k);
+        let flag = self.ev_flag_var(&run.feature, &run.name, k, run.copy);
         let flag_global = self.ev_global(frame_feature, &flag);
         self.emit("neq", vec![flag_global.clone(), Arg::Int(0)], at)?;
         let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
@@ -1299,7 +1554,7 @@ impl Ctx<'_> {
             };
             let bound = &path.parts[0].text;
             if bound != "_" {
-                let var = self.ev_param_var(&run.feature, &run.name, k, index);
+                let var = self.ev_param_var(&run.feature, &run.name, k, index, run.copy);
                 let native = format!(":{}{bound}", frame_prefix(frame));
                 self.emit(
                     "assign",
@@ -1350,8 +1605,6 @@ impl Ctx<'_> {
                 };
                 bound.push((path.parts[0].clone(), None));
             }
-            let flag_var = self.ev_flag_var(&outer_feature, &run.name, k);
-            let state_var = format!("{}__state", run.name);
             let path_of = |names: &[String]| Path {
                 parts: names
                     .iter()
@@ -1362,13 +1615,6 @@ impl Ctx<'_> {
                     .collect(),
                 span: at,
             };
-            let flag_path = path_of(&[flag_var.clone()]);
-            // the flow's state, read in the wait's file: its own name there, or `feature.name` from another file
-            let state_path = if frame_feature == outer_feature {
-                path_of(&[state_var.clone()])
-            } else {
-                path_of(&[outer_feature.clone(), state_var.clone()])
-            };
             let number = |milli: i64| Expr::Number { milli, span: at };
             let is = |left: Path, right: Expr| Expr::Binary {
                 op: BinOp::Eq,
@@ -1376,51 +1622,72 @@ impl Ctx<'_> {
                 right: Box::new(right),
                 span: at,
             };
-            let mut inner: Block = bound
-                .iter()
-                .enumerate()
-                .map(|(index, (name, _))| {
-                    let var = self.ev_param_var(&outer_feature, &run.name, k, index);
-                    Stmt::Assign {
-                        place: path_of(&[var]),
-                        op: AssignOp::Set,
-                        value: Expr::Path(path_of(&[name.text.clone()])),
-                        span: at,
-                    }
-                })
-                .collect();
-            inner.push(Stmt::Assign {
-                place: flag_path.clone(),
-                op: AssignOp::Set,
-                value: number(1000),
-                span: at,
-            });
-            // the state global holds the plain state number (`k`), not a UW thousandths value, so the synthetic
-            // comparison uses that many thousandths (`k` milli): a written `== k` would compare against `k * 1000`
-            let cond = Expr::Binary {
-                op: BinOp::And,
-                left: Box::new(is(state_path, number(k))),
-                right: Box::new(is(flag_path, number(0))),
-                span: at,
-            };
-            let body: Block = vec![Stmt::If {
-                cond,
-                then: inner,
-                otherwise: None,
-                span: at,
-            }];
+            // D3k-b: one guard per copy, chained else-if so an event wakes only the first copy
+            // waiting at this state (the rest keep waiting; a second event wakes the next). A
+            // single-copy flow builds exactly the one guard it always did.
+            let copies = self.flow_copies(&outer_feature, &run.name);
+            let copy_of = |i: i64| if copies <= 1 { None } else { Some(i) };
+            let mut otherwise: Option<Block> = None;
+            let mut names: Vec<(String, String)> = Vec::new();
+            for i in (0..copies.max(1)).rev() {
+                let copy = copy_of(i);
+                let flag_var = self.ev_flag_var(&outer_feature, &run.name, k, copy);
+                let state_var = match copy {
+                    None => format!("{}__state", run.name),
+                    Some(i) => format!("{}__copy{i}__state", run.name),
+                };
+                let flag_path = path_of(&[flag_var.clone()]);
+                // the flow's state, read in the wait's file: its own name there, or `feature.name` from another file
+                let state_path = if frame_feature == outer_feature {
+                    path_of(&[state_var.clone()])
+                } else {
+                    path_of(&[outer_feature.clone(), state_var.clone()])
+                };
+                let mut inner: Block = bound
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (name, _))| {
+                        let var = self.ev_param_var(&outer_feature, &run.name, k, index, copy);
+                        Stmt::Assign {
+                            place: path_of(&[var]),
+                            op: AssignOp::Set,
+                            value: Expr::Path(path_of(&[name.text.clone()])),
+                            span: at,
+                        }
+                    })
+                    .collect();
+                inner.push(Stmt::Assign {
+                    place: flag_path.clone(),
+                    op: AssignOp::Set,
+                    value: number(1000),
+                    span: at,
+                });
+                // the state global holds the plain state number (`k`), not a UW thousandths value, so the synthetic
+                // comparison uses that many thousandths (`k` milli): a written `== k` would compare against `k * 1000`
+                let cond = Expr::Binary {
+                    op: BinOp::And,
+                    left: Box::new(is(state_path, number(k))),
+                    right: Box::new(is(flag_path, number(0))),
+                    span: at,
+                };
+                otherwise = Some(vec![Stmt::If {
+                    cond,
+                    then: inner,
+                    otherwise,
+                    span: at,
+                }]);
+                names.push((frame_feature.clone(), flag_var));
+                names.push((outer_feature.clone(), state_var));
+                for index in 0..bound.len() {
+                    names.push((
+                        frame_feature.clone(),
+                        self.ev_param_var(&outer_feature, &run.name, k, index, copy),
+                    ));
+                }
+            }
+            let body: Block = otherwise.unwrap_or_default();
             // let the synthetic body name the pending and state globals, in the wait's file
             let mut entered: Vec<(String, String)> = Vec::new();
-            let mut names: Vec<(String, String)> = vec![
-                (frame_feature.clone(), flag_var.clone()),
-                (outer_feature.clone(), state_var.clone()),
-            ];
-            for index in 0..bound.len() {
-                names.push((
-                    frame_feature.clone(),
-                    self.ev_param_var(&outer_feature, &run.name, k, index),
-                ));
-            }
             for key in names {
                 if !self.globals.contains_key(&key) {
                     self.globals.insert(key.clone(), None);
@@ -1443,7 +1710,10 @@ impl Ctx<'_> {
     }
 
     /// `script_uw_flow_step` and its two callers: the mission dispatcher (every frame) and an interval-0 simple
-    /// trigger (the map).
+    /// trigger (the map). D3k-c: when a mission-bound flow exists, the mission side first writes
+    /// `$uw_in_mission = 1` (every frame, in this dispatcher part) and the map side calls
+    /// `script_uw_flow_map` instead, which cancels the mission-bound copies when the flag still
+    /// reads 1 from the last mission frame (the kit has no mission-end trigger) and clears it.
     pub(super) fn flow_dispatch(&mut self) {
         if self.flow_steps.is_empty() {
             return;
@@ -1462,6 +1732,25 @@ impl Ctx<'_> {
             .collect();
         let count = ops.len();
         self.scripts.push((FLOW_STEP.to_owned(), ops));
+        let bound: Vec<(String, String, i64)> = self
+            .flows
+            .keys()
+            .filter(|(feature, name)| {
+                self.flows_lock
+                    .get(feature, name)
+                    .is_some_and(|entry| entry.mission_bound)
+            })
+            .map(|(feature, name)| (feature.clone(), name.clone(), self.flow_copies(feature, name)))
+            .collect();
+        let any_bound = !bound.is_empty();
+        if any_bound {
+            self.frame.push(self.plain_op(
+                "assign",
+                vec![Arg::Global(time::IN_MISSION.to_owned()), Arg::Int(1)],
+                false,
+                false,
+            ));
+        }
         self.frame.push(self.plain_op(
             "call_script",
             vec![Arg::Name(format!("script_{FLOW_STEP}"))],
@@ -1472,13 +1761,59 @@ impl Ctx<'_> {
             file: "(flows)".to_owned(),
             line: 0,
             what: format!("flow steps ({count} flow(s); also every map frame)"),
-            ops: 1 + count,
+            ops: if any_bound { 2 + count } else { 1 + count },
         });
-        self.flow_map_trigger = Some(self.plain_op(
-            "call_script",
-            vec![Arg::Name(format!("script_{FLOW_STEP}"))],
-            false,
-            false,
-        ));
+        if any_bound {
+            let mut map = vec![
+                self.plain_op("try_begin", Vec::new(), false, false),
+                self.plain_op(
+                    "eq",
+                    vec![Arg::Global(time::IN_MISSION.to_owned()), Arg::Int(1)],
+                    false,
+                    false,
+                ),
+            ];
+            for (feature, name, copies) in &bound {
+                for i in 0..*copies {
+                    let copy = if *copies <= 1 { None } else { Some(i) };
+                    map.push(self.plain_op(
+                        "assign",
+                        vec![
+                            self.flow_global_c(feature, name, "state", copy),
+                            Arg::Int(0),
+                        ],
+                        false,
+                        false,
+                    ));
+                }
+            }
+            map.push(self.plain_op(
+                "assign",
+                vec![Arg::Global(time::IN_MISSION.to_owned()), Arg::Int(0)],
+                false,
+                false,
+            ));
+            map.push(self.plain_op("try_end", Vec::new(), false, false));
+            map.push(self.plain_op(
+                "call_script",
+                vec![Arg::Name(format!("script_{FLOW_STEP}"))],
+                false,
+                false,
+            ));
+            self.scripts.push((FLOW_MAP.to_owned(), map));
+            self.flow_map_trigger = Some(self.plain_op(
+                "call_script",
+                vec![Arg::Name(format!("script_{FLOW_MAP}"))],
+                false,
+                false,
+            ));
+        } else {
+            self.flow_map_trigger = Some(self.plain_op(
+                "call_script",
+                vec![Arg::Name(format!("script_{FLOW_STEP}"))],
+                false,
+                false,
+            ));
+        }
     }
 }

@@ -53,6 +53,10 @@ impl Machine {
             mission_timer: 0,
             ops: 0,
         };
+        // These programs start their flows from a mission context (`go()` as a mission listener
+        // would): the dispatcher's `$uw_in_mission = 1` is already written, so a mission-bound
+        // flow's synchronous first steps run inside its `start` call, as they always did.
+        machine.globals.insert("$uw_in_mission".into(), 1);
         for (_, ops) in lowered.script_appends.iter().filter(|(script, _)| script == "game_start") {
             machine.block(ops, &mut Locals::new(), &[]);
         }
@@ -232,10 +236,23 @@ impl Machine {
         self.call("uw_m_go", &[]);
     }
 
-    /// One frame, `ms` later.
+    /// One frame, `ms` later. This is a mission frame (the mission clock moves, and D3k-c's
+    /// `$uw_in_mission` reads 1 as the mission dispatcher writes it), so mission-bound flows step.
     fn frame(&mut self, ms: i64) {
         *self.globals.entry("$uw_clock_ms".into()).or_insert(0) += ms;
+        self.globals.insert("$uw_in_mission".into(), 1);
         self.call("uw_flow_step", &[]);
+    }
+
+    /// One map frame: the interval-0 simple trigger's script (`uw_flow_map` when mission-bound
+    /// flows exist — it cancels them if the flag still reads 1 from the last mission frame —
+    /// else `uw_flow_step` itself).
+    fn map_frame(&mut self) {
+        if self.scripts.contains_key("uw_flow_map") {
+            self.call("uw_flow_map", &[]);
+        } else {
+            self.call("uw_flow_step", &[]);
+        }
     }
 
     /// One mission-dispatcher frame (`uw_mission_frame`): the header measures the frame, the
@@ -1117,9 +1134,94 @@ fn a_new_event_bound_name_is_filled_on_resume() {
 }
 
 #[test]
+fn a_mission_bound_flow_is_cancelled_on_the_map_after_the_mission() {
+    // D3k-c: `wait 1 second` is the mission clock, so the flow is mission-bound. The mission
+    // dispatcher wrote `$uw_in_mission = 1`; the first map frame after the mission still reads
+    // 1, cancels the copy and clears the flag — the run never resumes ("baştan oynar").
+    let source = "var seen = 0\nfn f() {\n  seen = 1\n  wait 1 second\n  seen = 2\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.var("seen"), 1);
+    assert!(m.scripts.contains_key("uw_flow_map"), "a mission-bound flow gets the map prelude");
+    m.map_frame();
+    assert_eq!(m.globals.get("$uw_in_mission"), Some(&0), "the map stepper cleared the flag");
+    assert_eq!(m.globals.get("$uw_m_f__state"), Some(&0), "the mission-bound copy was cancelled");
+    assert_eq!(m.seen(1), [1], "cancelled: the steps after the wait never ran");
+}
+
+#[test]
+fn a_game_clock_flow_survives_the_mission_end_and_steps_on_the_map() {
+    // Not mission-bound (no mission-clock wait, no agent kept): no map prelude script is made,
+    // and the flow steps on the map as before.
+    let source = "var seen = 0\nvar open = 1\nfn f() {\n  wait until open == 0\n  seen = 2\n}\nfn go() {\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert!(!m.scripts.contains_key("uw_flow_map"), "no mission-bound flow, no map prelude: {:?}", m.scripts.keys().collect::<Vec<_>>());
+    m.globals.insert("$uw_in_mission".into(), 1);
+    m.globals.insert("$uw_m_open".into(), 0);
+    m.map_frame();
+    assert_eq!(m.var("seen"), 2, "the until-wait flow resumed on the map");
+}
+
+#[test]
 fn waited_flow_args_are_worked_out_left_to_right_at_the_call() {
     let source = "var seen = 0\nvar x = 3\nfn bump() -> number {\n  x = 9\n  return 1\n}\nfn g(a: number, b: number) {\n  wait 1 second\n  seen = a * 10 + b\n}\nfn f() {\n  wait g(bump(), x)\n}\nfn go() {\n  start f()\n}\n";
     let mut m = Machine::new(source);
     m.go();
     assert_eq!(m.seen(1), [19], "args evaluated in order at the call: bump() runs before `x` is read, and both values are the callee's own");
+}
+
+#[test]
+fn max_two_copies_run_side_by_side_with_their_own_kept_locals() {
+    // D3k-b: `max 2` keeps one global set per copy. The third start finds both copies busy and
+    // gives none; `f.count` counts the running copies; each copy resumes with its own parameter.
+    let source = "var seen = 0\nvar cnt = 0\nvar third: flow\nfn note(n: number) {\n  seen = seen * 10 + n\n}\nfn f(n: number) max 2 {\n  note(1)\n  wait 1 second\n  note(n)\n}\nfn go() {\n  start f(7)\n  start f(8)\n  third = start f(9)\n  cnt = f.count\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.var("seen"), 11, "both copies ran to their first wait: {:?}", m.globals);
+    assert_eq!(m.var("cnt"), 2, "f.count counts running copies");
+    assert_eq!(m.globals.get("$uw_m_third"), Some(&-1), "a third start while both copies run gives none: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&1));
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&1));
+    assert_eq!(m.seen(1), [1178], "copy 0 resumes with 7, copy 1 with 8, in copy order");
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&0));
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&0));
+}
+
+#[test]
+fn an_event_wakes_one_waiting_copy_at_a_time() {
+    // D3k-b: two copies wait on the same event; the first emit wakes copy 0 (its pending globals
+    // are per copy), the second emit wakes copy 1.
+    let source = "var seen = 0\nevent done(q: number)\nfn f() max 2 {\n  wait done(q)\n  seen = seen * 10 + q\n}\nfn go() {\n  start f()\n  start f()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&1));
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&1));
+    m.call("uwon_m_done_1", &[7000]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy0"), Some(&1000), "copy 0 pended: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy1"), Some(&0), "copy 1 still waiting (its flag was cleared on entry, not set)");
+    assert_eq!(m.seen(1), [7]);
+    m.call("uwon_m_done_1", &[8000]);
+    assert_eq!(m.seen(1), [78], "the second emit wakes copy 1");
+}
+
+#[test]
+fn cancelling_one_handle_leaves_the_other_copy_running() {
+    let source = "var seen = 0\nvar first: flow\nfn note(n: number) {\n  seen = seen * 10 + n\n}\nfn f(n: number) max 2 {\n  note(1)\n  wait 1 second\n  note(n)\n}\nfn go() {\n  first = start f(7)\n  start f(8)\n  first.cancel()\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.var("seen"), 11);
+    assert_eq!(m.seen(1), [118], "only the second copy resumes after its handle was cancelled");
+}
+
+#[test]
+fn stale_copy_handle_does_not_touch_the_new_run() {
+    // The second run of copy 0 bumps its generation: the first run's handle (same copy byte,
+    // older generation) must not cancel or see it.
+    let source = "var seen = 0\nvar old: flow\nvar fresh: flow\nvar runme = 0\nfn f() max 2 {\n  wait 1 second\n  seen += 1\n}\nfn go() {\n  if runme == 0 {\n    old = start f()\n    old.cancel()\n    fresh = start f()\n    runme = 1\n  } else {\n    old.cancel()\n  }\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.seen(1), [1], "the fresh run finishes");
+    m.go();
+    assert_eq!(m.seen(1), [1], "the stale handle can neither cancel nor revive anything");
 }

@@ -58,8 +58,23 @@ fn a_flow_runs_from_both_clocks() {
     let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait 1 second\n  n = 1\n}\nfn g() {\n  start f()\n}\n")]);
     let step = Op { name: "call_script".into(), args: vec![Arg::Name("script_uw_flow_step".into())], neg: false, this_or_next: false };
     assert!(script(&lowered, MISSION_FRAME).contains(&step), "the mission dispatcher steps the flows");
-    assert!(lowered.simple_triggers.iter().any(|t| t.interval == 0.0 && t.body == vec![step.clone()]), "and the map");
+    // D3k-c: `wait 1 second` is mission-bound, so the map trigger calls `uw_flow_map` (which
+    // cancels mission-bound copies after a mission, then steps) rather than the stepper itself.
+    let map_step = Op { name: "call_script".into(), args: vec![Arg::Name("script_uw_flow_map".into())], neg: false, this_or_next: false };
+    assert!(lowered.simple_triggers.iter().any(|t| t.interval == 0.0 && t.body == vec![map_step.clone()]), "and the map");
+    assert!(script(&lowered, "uw_flow_map").contains(&step), "the map prelude then steps the flows");
     assert!(script(&lowered, "uw_flow_step").iter().any(|op| op.args == vec![Arg::Name("script_uw_a_f__step".into())]));
+}
+
+#[test]
+fn a_flow_keeping_an_agent_is_mission_bound() {
+    // D3k-c: no mission-clock wait here, but the kept local is an `agent`, which dies with the
+    // mission — so the step script is still guarded by `$uw_in_mission` and the map prelude cancels it.
+    let lowered = lower_ok(&[("a", "var n = 0\nvar done = 0\nfn f(who: agent) {\n  wait until done == 1\n  if who == player.agent {\n    n = 1\n  }\n}\nfn g() {\n  start f(player.agent)\n}\n")]);
+    let step_ops = script(&lowered, "uw_a_f__step");
+    assert_eq!(step_ops.first().map(|op| op.name.as_str()), Some("try_begin"));
+    assert!(step_ops.iter().any(|op| op.args == vec![Arg::Global("$uw_in_mission".into()), Arg::Int(1)]), "the step entry tests $uw_in_mission: {step_ops:?}");
+    assert!(lowered.scripts.iter().any(|(name, _)| name == "uw_flow_map"), "and the map prelude exists");
 }
 
 #[test]
@@ -92,8 +107,8 @@ fn text_does_not_cross_a_wait() {
 fn max_is_checked() {
     let message = lower_err(&[("a", "fn f() max 300 {\n  wait 1 second\n}\n")]);
     assert!(message.contains("at most 255 copies"), "{message}");
-    let message = lower_err(&[("a", "fn f() max 2 {\n  wait 1 second\n}\n")]);
-    assert!(message.contains("not built yet"), "{message}");
+    // D3k-b: `max 2` is built (one global set per copy); only the range is refused.
+    lower_ok(&[("a", "fn f() max 2 {\n  wait 1 second\n}\n")]);
     let message = lower_err(&[("a", "var n = 0\nfn f() max 1 {\n  n = 1\n}\n")]);
     assert!(message.contains("has no `wait`"), "{message}");
 }

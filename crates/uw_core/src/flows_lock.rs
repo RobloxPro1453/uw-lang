@@ -38,6 +38,16 @@ pub struct FlowEntry {
     pub fingerprint: String,
     /// The flow is no longer in the build (its line stays, so its fid is never given away).
     pub retired: bool,
+    /// How many copies of the flow may run at once (`max N`, D3k-b; 1 when no `max` was written).
+    /// Recorded by declaration during lowering ([`FlowsLock::set_copies`]); [`FlowsLock::grow`] never
+    /// resets it. Written to the file only when it is not 1 (like `retired = false`), so a lock of
+    /// only single-copy flows is byte-identical to the pre-`max` format. A copies change is part of
+    /// the saved-state shape: the flow's fingerprint mixes it in (in `flow_scripts`), so `grow`
+    /// bumps the gen exactly as for a fingerprint change.
+    pub copies: i64,
+    /// Build-local only (never written to the file): the flow is mission-bound (D3k-c), set by
+    /// `flow_scripts` while lowering and read by the map stepper's cancellation prelude.
+    pub mission_bound: bool,
 }
 
 /// What one [`FlowsLock::grow`] did to one flow (at most one change per flow per grow).
@@ -142,7 +152,12 @@ impl FlowsLock {
                 };
                 if let Some(other) = entry
                     .keys()
-                    .find(|k| !matches!(k.as_str(), "fid" | "gen" | "fingerprint" | "retired"))
+                    .find(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "fid" | "gen" | "fingerprint" | "retired" | "copies"
+                        )
+                    })
                 {
                     return Err(format!(
                         "flows.lock: `{feature}.{name}` has an unknown key `{other}`"
@@ -187,6 +202,21 @@ impl FlowsLock {
                         format!("flows.lock: `{feature}.{name}` `retired` must be true or false")
                     })?,
                 };
+                // Old locks have no `copies` key: a single copy (the pre-`max` shape).
+                let copies = match entry.get("copies") {
+                    None => 1,
+                    Some(v) => {
+                        let copies = v.as_integer().ok_or_else(|| {
+                            format!("flows.lock: `{feature}.{name}` `copies` must be a number")
+                        })?;
+                        if !(1..=255).contains(&copies) {
+                            return Err(format!(
+                                "flows.lock: `{feature}.{name}` has copies {copies}, but a flow keeps 1..=255 copies"
+                            ));
+                        }
+                        copies
+                    }
+                };
                 if let Some(other) = seen.insert(fid, format!("{feature}.{name}")) {
                     return Err(format!(
                         "flows.lock: `{other}` and `{feature}.{name}` both have fid {fid}"
@@ -199,6 +229,8 @@ impl FlowsLock {
                         r#gen: generation,
                         fingerprint: fingerprint.to_owned(),
                         retired,
+                        copies,
+                        mission_bound: false,
                     },
                 );
             }
@@ -214,23 +246,21 @@ impl FlowsLock {
         for (feature, flows) in &self.flows {
             out.push_str(&format!("\n[{}]\n", key(feature)));
             for (name, entry) in flows {
-                if entry.retired {
-                    out.push_str(&format!(
-                        "{} = {{ fid = {}, gen = {}, fingerprint = {}, retired = true }}\n",
-                        key(name),
-                        entry.fid,
-                        entry.r#gen,
-                        toml::Value::from(entry.fingerprint.as_str())
-                    ));
+                // `copies = 1` and `retired = false` are the defaults and stay unwritten, so a
+                // single-copy, live flow's line is byte-identical to the pre-`copies` format.
+                let copies = if entry.copies != 1 {
+                    format!(", copies = {}", entry.copies)
                 } else {
-                    out.push_str(&format!(
-                        "{} = {{ fid = {}, gen = {}, fingerprint = {} }}\n",
-                        key(name),
-                        entry.fid,
-                        entry.r#gen,
-                        toml::Value::from(entry.fingerprint.as_str())
-                    ));
-                }
+                    String::new()
+                };
+                let retired = if entry.retired { ", retired = true" } else { "" };
+                out.push_str(&format!(
+                    "{} = {{ fid = {}, gen = {}, fingerprint = {}{copies}{retired} }}\n",
+                    key(name),
+                    entry.fid,
+                    entry.r#gen,
+                    toml::Value::from(entry.fingerprint.as_str())
+                ));
             }
         }
         out
@@ -266,9 +296,38 @@ impl FlowsLock {
                 r#gen: INITIAL_GEN,
                 fingerprint: String::new(),
                 retired: false,
+                copies: 1,
+                mission_bound: false,
             },
         );
         fid
+    }
+
+    /// Records the written `max` of `feature.name` (D3k-b): the copies count declaration found,
+    /// called by `declare_flow`/the listener lowering right after the fid is allocated. It only
+    /// sets the count (1..=255; anything else is the declaration error's business and leaves the
+    /// count alone): the gen bump for a changed count rides the fingerprint (`flow_scripts` mixes
+    /// the count into it), so `grow` reports it once, exactly like a shape change.
+    pub fn set_copies(&mut self, feature: &str, name: &str, copies: i64) {
+        if !(1..=255).contains(&copies) {
+            return;
+        }
+        if let Some(entry) = self.flows.get_mut(feature).and_then(|flows| flows.get_mut(name)) {
+            entry.copies = copies;
+        }
+    }
+
+    /// How many copies of `feature.name` may run at once: the recorded count, or 1 when the flow
+    /// has no entry yet (an old lock line, or a flow allocated outside declaration).
+    pub fn copies_of(&self, feature: &str, name: &str) -> i64 {
+        self.get(feature, name).map_or(1, |entry| entry.copies.max(1))
+    }
+
+    /// Marks `feature.name` mission-bound for this build (D3k-c; build-local, see the field).
+    pub fn set_mission_bound(&mut self, feature: &str, name: &str, bound: bool) {
+        if let Some(entry) = self.flows.get_mut(feature).and_then(|flows| flows.get_mut(name)) {
+            entry.mission_bound = bound;
+        }
     }
 
     /// The lock after a build whose flows are `current` (`(feature, name, fingerprint)` per flow;
@@ -300,6 +359,8 @@ impl FlowsLock {
                             r#gen: INITIAL_GEN,
                             fingerprint: fingerprint.clone(),
                             retired: false,
+                            copies: 1,
+                            mission_bound: false,
                         },
                     );
                     changes.push(FlowChange::Started {
@@ -642,6 +703,38 @@ mod tests {
         assert!(matches!(changes[0], FlowChange::Started { fid: 4, .. }));
         assert!(matches!(changes[1], FlowChange::GenBumped { .. }));
         assert!(matches!(changes[2], FlowChange::Retired { .. }));
+    }
+
+    #[test]
+    fn copies_default_to_one_are_omitted_and_round_trip_when_written() {
+        let mut lock = FlowsLock::new();
+        lock.grow(&[("f", "one", A), ("f", "many", B)]);
+        lock.set_copies("f", "many", 4);
+        let text = lock.to_text();
+        // The default is unwritten: a single-copy line keeps the pre-`copies` bytes.
+        assert!(text.contains("one = { fid = 2, gen = 1, fingerprint = \"aa11\" }"), "{text}");
+        assert!(
+            text.contains("many = { fid = 1, gen = 1, fingerprint = \"bb22\", copies = 4 }"),
+            "{text}"
+        );
+        let again = FlowsLock::parse(&text).unwrap();
+        assert_eq!(again, lock);
+        assert_eq!(again.to_text(), text);
+        // An old line without the key reads as one copy; grow keeps a recorded count.
+        let mut old = FlowsLock::parse("[f]\nx = { fid = 1, gen = 2, fingerprint = \"aa11\" }\n").unwrap();
+        assert_eq!(old.copies_of("f", "x"), 1);
+        old.set_copies("f", "x", 3);
+        old.grow(&[("f", "x", A)]);
+        assert_eq!(old.copies_of("f", "x"), 3, "grow must not reset the recorded count");
+        assert_eq!(old.copies_of("f", "absent"), 1);
+        for text in [
+            "[f]\nx = { fid = 1, gen = 1, fingerprint = \"aa11\", copies = 0 }\n",
+            "[f]\nx = { fid = 1, gen = 1, fingerprint = \"aa11\", copies = 256 }\n",
+            "[f]\nx = { fid = 1, gen = 1, fingerprint = \"aa11\", copies = \"4\" }\n",
+        ] {
+            let err = FlowsLock::parse(text).unwrap_err();
+            assert!(err.starts_with("flows.lock: ") && err.contains("copies"), "{err} <- {text}");
+        }
     }
 
     #[test]

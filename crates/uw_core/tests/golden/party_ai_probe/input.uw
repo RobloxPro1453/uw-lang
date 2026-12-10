@@ -1,0 +1,213 @@
+// party_ai_probe golden (W9-1, flagship L1 probe): autonomous companion-party
+// dispatch. Input is the probe feature verbatim under the //== feature marker
+// (examples/probes/party_ai/features/dispatch.uw); the probe main.uw start
+// flow is not part of the lowering claim. kit_atlas: the slice names kit
+// records (party.town_4, party_template.hero_party, troop.swadian_recruit)
+// and ai.* constants the mini inline atlas does not carry — same marker the
+// c8 diplomacy goldens use.
+// Evidence the lowering must show: new party record with ai_behavior/ai_target
+// fields; enable/disable/relocate_near_party/add_leader/add_members methods;
+// party.ai_behavior / party.ai_object property sets (1640/1641);
+// party.store_distance_to_party destination method (2281);
+// game.party_ai_current_behavior/object (2293/2294); item.weight (2700).
+//== feature dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1).
+//
+// QUESTION: can a party UW creates walk to a target town by itself, with no
+// player accompaniment? The player-accompanied version is examples/merchant
+// (the player carries the cargo). Here the player never moves.
+//
+// VERDICT SHAPE (lowering-proven, in-game walk still [DENEY GEREK]):
+// the engine party AI is fully reachable with kit words, but the natural
+// runtime spawn is not: `town.spawn_around(template)` lowers as an ACTION
+// with no value (checker: "'party.spawn_around({party_template_id})' is an
+// action: write it as a statement of its own, it has no value"), so the
+// spawned party id in reg0 (spawn_around_party 1100) cannot be captured as a
+// UW value. That is SINAVLAR's old "a spawn op's result as a value (B3)" gap,
+// still open. Two workarounds exist:
+//   (1) this probe: define the companion party as a record (`new party`
+//       below). Its id is known by name, so reg0 is never needed. It stands
+//       disabled on the map until dispatch, then enable + AI setters run it.
+//   (2) the `ms { }` raw block (examples/c8_dip, golden ms_raw_block) could
+//       run (spawn_around_party,...) and (assign, reg0, :x) verbatim — but
+//       that is the raw escape hatch, not language words, so this probe does
+//       not use it. K-item: give spawn_around a value form (or a reg0 word).
+//
+// THE DISPATCH SEQUENCE (op codes kit-meta/easy/ops.json, behaviours
+// kit-meta/easy/constants.json, record fields kit-meta/records/parties.toml):
+//   new party.pai_courier_party { ... ai_behavior = ai.bhvr_hold ... }
+//       parties.ai_behavior (flags ai_bhvr_, 0 = hold) + ai_target (ref party)
+//   party.enable()                    enable_party (1231) — defined party wakes up
+//   c.relocate_near_party(town, 1)    party_relocate_near_party (1623)
+//   c.add_leader(leader, 1)           party_add_leader (1612)
+//   c.add_members(troop, n)           party_add_members (1610)
+//   c.icon = map_icon.town            party_set_icon (1676), property_set
+//   c.ai_behavior = ai.bhvr_travel_to_party   party_set_ai_behavior (1640), = 1
+//   c.ai_object = target              party_set_ai_object (1641), party id param
+//   (hourly) c.store_distance_to_party(target)  store_distance_to_party_from_party (2281)
+//   c.ai_behavior = ai.bhvr_hold      park on arrival; re-aim ai_object to come home
+//   c.disable()                       disable_party (1230) — the defined-party
+//                                     stand-down; remove_party (1232) is only for
+//                                     spawned parties (ops.json doc says so), and
+//                                     a defined party must be disabled, not removed.
+// Native usage of the behaviour trio: docs/bilgi/anlam/hareket-ve-harita.md §4
+// (module_simple_triggers.py:2909-2913, module_dialogs.py:15277-15283).
+// Alternative point-target form: ai.bhvr_travel_to_point (6) +
+// party.ai_target_position (1642) with a position from party.position (1625).
+// This probe aims at a town party, the travel_to_party/ai_object form.
+//
+// UNPROVEN UNTIL PLAYED (2-minute CHECKUP run):
+//   * that the engine actually walks the party after the setters (lowering
+//     green here; walking is engine behaviour, [DENEY GEREK]);
+//   * defined-party lifecycle: does disable_party hide it cleanly and does
+//     enable_party put it back at its record position before the relocate?
+//   * travel_to_party stopping at the town + the hourly distance (<30,
+//     Native's own map threshold, module_simple_triggers.py:2906) ordering.
+//
+// WEIGHT / SPEED — ops evidence only, no engine formula claimed:
+//   * item.weight (item_get_weight, 2700) only STORES an item kind's weight
+//     (fixed point; scale "milli", kit-meta/easy/scales.toml). No op turns
+//     carried weight into party speed; there is no get_party_speed op at all.
+//   * The only named speed channel is the engine hook
+//     game_get_party_speed_multiplier (kit-meta/engine_hooks.toml) with
+//     channels = [] — unknown until a game experiment shows them.
+//   * So this probe weighs its cargo (pai_cargo_weight, printed on dispatch)
+//     but claims no slowdown. A weight rule would be mod code on that hook,
+//     once its channel is known by experiment.
+
+// The courier leader (company `new troop ... like` pattern, world.uw:15-18).
+new troop pai_courier like swadian_recruit {
+  name "Courier Joren"
+  plural_name "Courier Joren"
+}
+
+// The courier party as a defined record: `new` needs a kit base to copy
+// (checker: "expected `like <record>`"), and the kit's one mobile defined
+// party is p_main_party — towns/castles are static. The copy's fields are
+// overridden (parties.toml: name, party_template, faction, ai_behavior,
+// ai_target, initial_coordinates). Praven (party.town_6) sits at
+// (-96, 26.4) — docs/bilgi/anlam/hareket-ve-harita.md §0; dispatch relocates
+// it there anyway.
+new party pai_courier_party like party.main_party {
+  name = "Courier Joren"
+  party_template = party_template.hero_party
+  faction = faction.kingdom_1
+  ai_behavior = ai.bhvr_hold
+  ai_target = party.town_6
+  initial_coordinates = (-95, 25)
+}
+
+var pai_origin: party        // home town (set at dispatch)
+var pai_target: party        // town the courier is walking to
+var pai_outbound = 0         // 0 = stood down, 1 = travelling to target, 2 = travelling home
+var pai_trips = 0            // completed arrivals reported to the player
+var pai_manned = 0           // 1 once leader+escort were added (add once)
+
+// The cargo: weighed with item.weight (item_get_weight 2700). See header:
+// the weight is read and printed, but no kit op converts it to party speed.
+fn pai_cargo_weight() {
+    return item.oil.weight
+}
+
+// Wake the defined courier party at `from_town` and point its AI at `to_town`.
+fn pai_dispatch(from_town: party, to_town: party) {
+    if pai_outbound != 0 {
+        display.message("The courier is already on the road.")
+        return
+    }
+    pai_origin = from_town
+    pai_target = to_town
+    party.pai_courier_party.enable()
+    party.pai_courier_party.relocate_near_party(from_town, 1)
+    if pai_manned == 0 {
+        party.pai_courier_party.add_leader(troop.pai_courier, 1)
+        party.pai_courier_party.add_members(troop.swadian_recruit, 5)
+        pai_manned = 1
+    }
+    party.pai_courier_party.icon = map_icon.town
+    party.pai_courier_party.ai_behavior = ai.bhvr_travel_to_party
+    party.pai_courier_party.ai_object = to_town
+    pai_outbound = 1
+    let cargo_w = pai_cargo_weight()
+    display.message("Courier Joren leaves {from_town.name} for {to_town.name}, carrying oil weighing {cargo_w}. Watch the map: he travels alone.")
+}
+
+// Park the courier where it stands (ai_bhvr_hold = 0).
+fn pai_hold() {
+    party.pai_courier_party.ai_behavior = ai.bhvr_hold
+}
+
+// Turn the courier around: travel home to the origin town.
+fn pai_send_home() {
+    party.pai_courier_party.ai_behavior = ai.bhvr_travel_to_party
+    party.pai_courier_party.ai_object = pai_origin
+    pai_outbound = 2
+    display.message("Courier Joren turns for home: {pai_origin.name}.")
+}
+
+// Stand the courier down: hold, then disable the defined party. (remove_party
+// would corrupt a defined party — it is for spawned parties only.)
+fn pai_stand_down() {
+    pai_hold()
+    party.pai_courier_party.disable()
+    pai_outbound = 0
+}
+
+// At game start the defined party would otherwise sit on the map from turn 1:
+// stand it down until the player dispatches it.
+on game.start {
+    party.pai_courier_party.disable()
+}
+
+// Hourly arrival check: distance is the map amount Native thresholds at 30
+// (module_simple_triggers.py:2906). The engine AI does the walking; this is
+// only the mod's bookkeeping (report, send home, stand down).
+every 1 hour {
+    if pai_outbound == 1 {
+        let d = party.pai_courier_party.store_distance_to_party(pai_target)
+        if d < 30 {
+            pai_hold()
+            pai_trips += 1
+            display.message("Courier Joren reached {pai_target.name} on his own (distance {d}). Trips completed: {pai_trips}. Sending him home now.")
+            pai_send_home()
+        }
+    } else if pai_outbound == 2 {
+        let d = party.pai_courier_party.store_distance_to_party(pai_origin)
+        if d < 30 {
+            pai_stand_down()
+            display.message("Courier Joren is home in {pai_origin.name} and stood down (party disabled).")
+        }
+    }
+}
+
+// Read back what the AI was told (game.party_ai_current_behavior 2293 /
+// game.party_ai_current_object 2294): the verify half of the dispatch.
+fn pai_ai_report() {
+    let b = game.party_ai_current_behavior(party.pai_courier_party)
+    let o = game.party_ai_current_object(party.pai_courier_party)
+    display.message("Courier AI now: current behaviour {b}, current object party {o}.")
+}
+
+menu pai_courier_menu {
+    text = "Courier Joren. Trips completed: {pai_trips}."
+
+    option pai_send "Send Joren from Praven to Suno (alone)" when pai_outbound == 0 {
+        pai_dispatch(party.town_6, party.town_4)
+        pai_ai_report()
+    }
+    option pai_recall "Call Joren home" when pai_outbound == 1 {
+        pai_send_home()
+    }
+    option pai_stop "Stand Joren down here" when pai_outbound != 0 {
+        pai_stand_down()
+        display.message("Joren stood down; his party is off the map.")
+    }
+    option pai_close "Close" {
+        menu.camp.jump()
+    }
+}
+
+extend menu.camp {
+    option pai_open "Send a courier somewhere (probe)" {
+        pai_courier_menu.jump()
+    }
+}

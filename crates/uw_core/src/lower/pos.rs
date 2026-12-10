@@ -84,7 +84,9 @@ impl Ctx<'_> {
         let native_top = self.highest_slot(&kind.text);
         for column in COLUMNS {
             let hidden = format!("{name}__{column}");
-            let slot = self.slot_for(&kind.text, &hidden);
+            let slot = self
+                .slot_for_result(&kind.text, &hidden)
+                .map_err(|m| self.error(decl.span, &m))?;
             if slot <= native_top {
                 return Err(self.error(
                     decl.span,
@@ -475,9 +477,19 @@ impl Ctx<'_> {
             self.pos_pins.push(reg.clone());
         }
         let own = self.pos_reg(span);
-        self.pos_pins.truncate(prev);
+        let drained: Vec<String> = self.pos_pins.split_off(prev);
         let own = own?;
         self.emit("copy_position", vec![own.clone(), value], span)?;
+        // Mint liveness (W8-2 pin hook): the source position was consumed by
+        // the copy just emitted, so its mint dies here (the copy escapes).
+        let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for name in &drained {
+            if seen.insert(name.as_str()) {
+                if let Some(mint) = self.uir_rec.latest_mint(RegKind::Pos, name) {
+                    self.uir_rec.record_mint_dead(mint);
+                }
+            }
+        }
         let Arg::Name(reg) = own else {
             return Err(self.error(span, "a position is held in a position register"));
         };

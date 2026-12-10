@@ -26,6 +26,12 @@ pub const MISSION_FRAME: &str = "uw_mission_frame";
 pub const CLOCK_MS: &str = "$uw_clock_ms";
 /// Mission timer at the previous frame; -1 on the first frame of a mission.
 pub const FRAME_LAST: &str = "$uw_frame_last";
+/// Whether the player is in a mission right now (D3k-c): the mission dispatcher writes 1 every
+/// frame (in `flow_dispatch`'s frame part, so a mod without mission-bound flows keeps its
+/// dispatcher byte-identical) and the map stepper clears it after cancelling mission-bound
+/// flows. Like the other `$uw_` globals it needs no declaration here: staging appends it to
+/// `variables.txt` by first use.
+pub const IN_MISSION: &str = "$uw_in_mission";
 /// Milliseconds since the previous frame, inside `script_uw_mission_frame`.
 pub const FRAME_MS: &str = ":uw_frame_ms";
 /// Current hour, inside `script_uw_game_clock`.

@@ -65,7 +65,8 @@ impl Ctx<'_> {
             }
             None => {
                 self.list_holder(decl.span)?;
-                self.lock_appended("troops", LIST_STORE);
+                self.lock_appended_result("troops", LIST_STORE)
+                    .map_err(|m| self.error(decl.span, &m))?;
                 let key = (self.feature.clone(), decl.name.text.clone());
                 if self.global_lists.contains_key(&key) || self.globals.contains_key(&key) {
                     return Err(self.error(decl.span, &format!("'{}' is declared twice", decl.name.text)));
@@ -139,7 +140,8 @@ impl Ctx<'_> {
             }
         };
         let holder = self.list_holder(span)?;
-        self.lock_appended("troops", LIST_STORE);
+        self.lock_appended_result("troops", LIST_STORE)
+            .map_err(|m| self.error(span, &m))?;
         let lock_name = format!("uwfn_{}_{}_{}", self.here(), name.text, span.line);
         let base = self.list_block("troop", &lock_name, len, span, false)?;
         // declared like a feature list's block, so the store troop and the block are kept without warnings

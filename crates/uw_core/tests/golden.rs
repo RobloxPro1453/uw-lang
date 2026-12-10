@@ -364,8 +364,15 @@ fn check_sections(case: &Path, sources: &[(String, String)]) -> String {
         };
         let report = check_file_with(&file, kit);
         for d in &report.diagnostics {
-            if d.kind != DiagKind::AssumedNumber {
-                frames.push(d.render_in(&file).trim_end().to_owned());
+            if DiagKind::from_code(d.code) != Some(DiagKind::AssumedNumber) {
+                frames.push(
+                    d.render(&uw_diag::SourceFile::new(
+                        file.path.clone(),
+                        file.source.clone(),
+                    ))
+                    .trim_end()
+                    .to_owned(),
+                );
             }
         }
         if want_scales {

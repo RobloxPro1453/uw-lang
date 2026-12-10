@@ -96,7 +96,22 @@ impl Ctx<'_> {
                 reg
             }
         };
+        let src_name = match &value {
+            Arg::Name(src) => Some(src.clone()),
+            _ => None,
+        };
         self.store_text(&reg, value, span)?;
+        // Mint liveness (W8-2 pin hook): the source register was pinned only
+        // while the new register was minted (`let_text` above) and is consumed
+        // by the store just emitted, so its mint dies here — unless it became
+        // the bound register itself, whose def then tracks the value.
+        if let Some(src) = src_name {
+            if src != reg {
+                if let Some(mint) = self.uir_rec.latest_mint(RegKind::Text, &src) {
+                    self.uir_rec.record_mint_dead(mint);
+                }
+            }
+        }
         self.bind_text(name, &reg);
         Ok(())
     }
@@ -176,7 +191,19 @@ impl Ctx<'_> {
             }
             Ok(())
         })();
-        self.str_pins.truncate(pins);
+        let drained: Vec<String> = self.str_pins.split_off(pins);
+        // Mint liveness (W8-2 pin hook): every move copy has been emitted, so
+        // the pinned source (and overwritten destination) mints die here.
+        if result.is_ok() {
+            let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+            for name in &drained {
+                if seen.insert(name.as_str()) {
+                    if let Some(mint) = self.uir_rec.latest_mint(RegKind::Text, name) {
+                        self.uir_rec.record_mint_dead(mint);
+                    }
+                }
+            }
+        }
         result
     }
 }

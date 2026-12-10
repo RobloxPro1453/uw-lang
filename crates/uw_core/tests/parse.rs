@@ -100,7 +100,7 @@ fn main_uw_parses_game_start() {
 fn stamina_uw_field_every_frame_and_ui() {
     let file = parse_alex("features/stamina.uw", "stamina");
     assert_eq!(file.feature, "stamina");
-    assert_eq!(file.items.len(), 3, "var, every frame, ui — got {:?}", file.items);
+    assert_eq!(file.items.len(), 6, "var, three ui vars, every frame, screen — got {:?}", file.items);
 
     // `var agent.stamina = 100 in 0..100`: a field on the agent kind, clamped into 0..100.
     let Item::Var(decl) = &file.items[0] else { panic!("first item is the var, got {:?}", file.items[0]) };
@@ -111,45 +111,48 @@ fn stamina_uw_field_every_frame_and_ui() {
     assert_eq!(number(lo), 0);
     assert_eq!(number(hi), 100_000, "100 is 100000 thousandths");
 
-    let Item::Every { period, body, .. } = &file.items[1] else {
-        panic!("second item is `every frame`, got {:?}", file.items[1])
+    let Some((every_period, every_body)) = file.items.iter().find_map(|item| {
+        if let Item::Every { period, body, .. } = item {
+            Some((period, body))
+        } else {
+            None
+        }
+    }) else {
+        panic!("an `every frame` item, got {:?}", file.items)
     };
-    assert_eq!(path_text(as_path(period)), "frame");
-    let [Stmt::Assign { place, op, value, .. }] = body.as_slice() else {
-        panic!("one assignment in the loop, got {body:?}")
+    assert_eq!(path_text(as_path(every_period)), "frame");
+    let [Stmt::Assign { place, op, value, .. }, ..] = every_body.as_slice() else {
+        panic!("the loop's first statement is the stamina assignment, got {every_body:?}")
     };
     assert_eq!(path_text(place), "player.agent.stamina");
     assert_eq!(*op, AssignOp::Add);
     let Expr::Rate { milli, unit, .. } = value else { panic!("15 per second, got {value:?}") };
     assert_eq!((*milli, *unit), (15_000, RateUnit::Second));
 
-    // `ui.bar stamina_bar { … }`: six properties, one color and one tuple.
-    let Item::Ui { part, name, props, .. } = &file.items[2] else {
-        panic!("third item is the ui bar, got {:?}", file.items[2])
+    // `screen stamina_hud { … }` (the migrated bar): the old HUD's flags, and a
+    // `ui.bar` call in `on load`.
+    let Some(Item::Screen { name, fields, handlers, .. }) =
+        file.items.iter().find(|i| matches!(i, Item::Screen { .. }))
+    else {
+        panic!("a screen item, got {:?}", file.items)
     };
-    assert_eq!(identical(part), "bar");
-    assert_eq!(identical(name), "stamina_bar");
-    assert_eq!(props.len(), 6, "six properties, got {props:?}");
-    let prop = |want: &str| -> &Expr {
-        props
-            .iter()
-            .find(|(key, _)| key.text == want)
-            .map(|(_, value)| value)
-            .unwrap_or_else(|| panic!("property {want} is missing, got {props:?}"))
-    };
-    assert_eq!(number(prop("max")), 100_000);
-    match prop("color") {
-        Expr::Color { rgb, .. } => assert_eq!(*rgb, 0x3F_A3_4D),
-        other => panic!("color = #3FA34D, got {other:?}"),
-    }
-    match prop("size") {
-        Expr::Tuple { items, .. } => {
-            assert_eq!(items.len(), 2, "size is (width, height)");
-            assert_eq!((number(&items[0]), number(&items[1])), (220_000, 14_000));
-        }
-        other => panic!("size = (220, 14), got {other:?}"),
-    }
-    assert_eq!(path_text(as_path(prop("value"))), "player.agent.stamina");
+    assert_eq!(identical(name), "stamina_hud");
+    assert!(
+        fields.iter().any(|(k, _)| k.text == "presentation_flags"),
+        "screen flags, got {fields:?}"
+    );
+    let on_load = handlers
+        .iter()
+        .find(|h| path_text(&h.event) == "load")
+        .expect("an on-load handler");
+    assert!(
+        on_load.body.iter().any(|stmt| matches!(
+            stmt,
+            Stmt::LetTuple { value: Expr::Call(call), .. } if path_text(&call.callee) == "ui.bar"
+        )),
+        "on load builds the bar, got {:?}",
+        on_load.body
+    );
 }
 
 #[test]

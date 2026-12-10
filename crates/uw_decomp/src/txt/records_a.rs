@@ -2,7 +2,8 @@
 //! strings, skills, factions, info_pages, map_icons, quests, music, skins, postfx_params, sounds.
 //!
 //! Each `parse_<table>` returns the table's records as `(id, atlas value)` pairs in file order;
-//! each `ids_<table>` returns just the ordered ids (the lightweight scan the CLI runs first).
+//! each `ids_<table>` returns just the ordered ids (the lightweight scan the CLI runs first)
+//! or the parse error, so a malformed file never masquerades as an empty table.
 //!
 //! The id of a pair is the atlas-style reference name the kit's id headers define
 //! (`str_…`, `skl_…`, `fac_…`, `ip_…`, `qst_…`, `pfx_…`, `snd_…` — the first token of the
@@ -156,11 +157,15 @@ fn bare_id<'a>(token: &'a str, prefix: &str) -> &'a str {
     token.strip_prefix(prefix).unwrap_or(token)
 }
 
-fn ids_of(text: &str, parse: fn(&str) -> Result<Vec<(String, Value)>, String>) -> Vec<String> {
-    match parse(text) {
-        Ok(records) => records.into_iter().map(|(id, _)| id).collect(),
-        Err(_) => Vec::new(),
-    }
+/// Ids of one already-parsed table, or the parse error naming the table/record. A present
+/// but malformed file must surface here (W8-31 K2): returning an empty list instead let
+/// callers install it as the table's ids and mass-placeholder every operand of that table
+/// with no hint that the file itself was the cause.
+fn ids_of(
+    text: &str,
+    parse: fn(&str) -> Result<Vec<(String, Value)>, String>,
+) -> Result<Vec<String>, String> {
+    parse(text).map(|records| records.into_iter().map(|(id, _)| id).collect())
 }
 
 // ---------- token cursor ----------
@@ -291,7 +296,7 @@ fn rec_label(i: usize) -> String {
 
 // ---------- strings ----------
 
-pub fn ids_strings(text: &str) -> Vec<String> {
+pub fn ids_strings(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_strings)
 }
 
@@ -353,7 +358,7 @@ pub fn parse_strings(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- skills ----------
 
-pub fn ids_skills(text: &str) -> Vec<String> {
+pub fn ids_skills(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_skills)
 }
 
@@ -389,7 +394,7 @@ pub fn parse_skills(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- factions ----------
 
-pub fn ids_factions(text: &str) -> Vec<String> {
+pub fn ids_factions(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_factions)
 }
 
@@ -468,7 +473,7 @@ pub fn parse_factions(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- info pages ----------
 
-pub fn ids_info_pages(text: &str) -> Vec<String> {
+pub fn ids_info_pages(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_info_pages)
 }
 
@@ -495,7 +500,7 @@ pub fn parse_info_pages(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- map icons ----------
 
-pub fn ids_map_icons(text: &str) -> Vec<String> {
+pub fn ids_map_icons(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_map_icons)
 }
 
@@ -569,7 +574,7 @@ pub fn parse_map_icons(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- quests ----------
 
-pub fn ids_quests(text: &str) -> Vec<String> {
+pub fn ids_quests(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_quests)
 }
 
@@ -602,7 +607,7 @@ pub fn parse_quests(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- music ----------
 
-pub fn ids_music(text: &str) -> Vec<String> {
+pub fn ids_music(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_music)
 }
 
@@ -650,7 +655,7 @@ pub fn parse_music(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- skins ----------
 
-pub fn ids_skins(text: &str) -> Vec<String> {
+pub fn ids_skins(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_skins)
 }
 
@@ -786,7 +791,7 @@ pub fn parse_skins(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- postfx params ----------
 
-pub fn ids_postfx_params(text: &str) -> Vec<String> {
+pub fn ids_postfx_params(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_postfx_params)
 }
 
@@ -818,7 +823,7 @@ pub fn parse_postfx_params(text: &str) -> Result<Vec<(String, Value)>, String> {
 
 // ---------- sounds ----------
 
-pub fn ids_sounds(text: &str) -> Vec<String> {
+pub fn ids_sounds(text: &str) -> Result<Vec<String>, String> {
     ids_of(text, parse_sounds)
 }
 
@@ -887,7 +892,7 @@ mod tests {
     fn strings_two_records() {
         let text = "stringsfile version 1\n2\nstr_hello Hello_World\nstr_empty _\n";
         let got = parse_strings(text).expect("synthetic strings.txt parses");
-        assert_eq!(ids_strings(text), vec!["str_hello", "str_empty"]);
+        assert_eq!(ids_strings(text).expect("strings ids scan"), vec!["str_hello", "str_empty"]);
         assert_eq!(
             got,
             vec![
@@ -901,7 +906,7 @@ mod tests {
     fn skills_two_records() {
         let text = "2\nskl_trade Trade 19 10 Every_level_of_it.\nskl_leadership Leadership 3 10 Lead_the_way.\n";
         let got = parse_skills(text).expect("synthetic skills.txt parses");
-        assert_eq!(ids_skills(text), vec!["skl_trade", "skl_leadership"]);
+        assert_eq!(ids_skills(text).expect("skills ids scan"), vec!["skl_trade", "skl_leadership"]);
         assert_eq!(
             got,
             vec![
@@ -921,7 +926,7 @@ mod tests {
     fn factions_two_records() {
         let text = "factionsfile version 1\n2\nfac_a Alpha_Faction 0 11184810 \n 0.900000 0.100000 \n1 Ruler_One fac_b Beta 33280 8947848 \n 0.100000 0.500000 \n0 ";
         let got = parse_factions(text).expect("synthetic factions.txt parses");
-        assert_eq!(ids_factions(text), vec!["fac_a", "fac_b"]);
+        assert_eq!(ids_factions(text).expect("factions ids scan"), vec!["fac_a", "fac_b"]);
         assert_eq!(
             got,
             vec![
@@ -941,7 +946,7 @@ mod tests {
     fn info_pages_two_records() {
         let text = "infopagesfile version 1\n2\nip_morale Morale Morale_text_here.\nip_military Military_Campaigns Military_text.\n";
         let got = parse_info_pages(text).expect("synthetic info_pages.txt parses");
-        assert_eq!(ids_info_pages(text), vec!["ip_morale", "ip_military"]);
+        assert_eq!(ids_info_pages(text).expect("info_pages ids scan"), vec!["ip_morale", "ip_military"]);
         assert_eq!(
             got,
             vec![
@@ -961,7 +966,7 @@ mod tests {
     fn map_icons_two_records() {
         let text = "map_icons_file version 1\n2\nplayer 0 player 0.150000 17 0.150000 0.173000 0.000000 0\ntown 1 map_town_a 0.350000 0 0 0 0 0\n";
         let got = parse_map_icons(text).expect("synthetic map_icons.txt parses");
-        assert_eq!(ids_map_icons(text), vec!["icon_player", "icon_town"]);
+        assert_eq!(ids_map_icons(text).expect("map_icons ids scan"), vec!["icon_player", "icon_town"]);
         assert_eq!(
             got,
             vec![
@@ -981,7 +986,7 @@ mod tests {
     fn quests_two_records() {
         let text = "questsfile version 1\n2\nqst_deliver_message Deliver_Message 2 First_desc.\nqst_other Other_Quest 0 Second_desc.\n";
         let got = parse_quests(text).expect("synthetic quests.txt parses");
-        assert_eq!(ids_quests(text), vec!["qst_deliver_message", "qst_other"]);
+        assert_eq!(ids_quests(text).expect("quests ids scan"), vec!["qst_deliver_message", "qst_other"]);
         assert_eq!(
             got,
             vec![
@@ -1003,7 +1008,7 @@ mod tests {
         // flags gain the culture bit the track flags already held (3131 -> 3135).
         let text = "2\nfirst.ogg 0 0\nsecond.ogg 266244 269375\n";
         let got = parse_music(text).expect("synthetic music.txt parses");
-        assert_eq!(ids_music(text), vec!["track_first", "track_second"]);
+        assert_eq!(ids_music(text).expect("music ids scan"), vec!["track_first", "track_second"]);
         assert_eq!(
             got,
             vec![
@@ -1027,7 +1032,7 @@ man 0 body calf hand head 1 skinkey_chin 20 0 0.700000 -0.600000 Chin_Size \
 1 0 snd_die skel_human 1.000000 2 3 1 1.700000 1 1 1.000000 26\n\
 woman 1 wbody wcalf whand whead 0 0 0 0 0 0 0 skel_human 1.000000 0 0 0\n";
         let got = parse_skins(text).expect("synthetic skins.txt parses");
-        assert_eq!(ids_skins(text), vec!["man", "woman"]);
+        assert_eq!(ids_skins(text).expect("skins ids scan"), vec!["man", "woman"]);
         assert_eq!(
             got,
             vec![
@@ -1056,7 +1061,7 @@ woman 1 wbody wcalf whand whead 0 0 0 0 0 0 0 skel_human 1.000000 0 0 0\n";
 pfx_default 0 0 1.000000 2.000000 3.000000 4.000000 5.000000 6.000000 7.000000 8.000000 9.000000 10.000000 11.000000 12.000000\n\
 pfx_map 0 3 128.000000 1.040000 1.294100 10.000000 2.372500 2.156900 1.843100 0.486300 1.000000 1.000000 1.050000 1.000000\n";
         let got = parse_postfx_params(text).expect("synthetic postfx.txt parses");
-        assert_eq!(ids_postfx_params(text), vec!["pfx_default", "pfx_map"]);
+        assert_eq!(ids_postfx_params(text).expect("postfx ids scan"), vec!["pfx_default", "pfx_map"]);
         assert_eq!(
             got,
             vec![
@@ -1082,7 +1087,7 @@ pfx_map 0 3 128.000000 1.040000 1.294100 10.000000 2.372500 2.156900 1.843100 0.
     fn sounds_two_records() {
         let text = "soundsfile version 3\n2\n drum.ogg 769\n other.ogg 100\n2\nsnd_click 769 1 0 0\nsnd_multi 100 2 1 0 0 0\n";
         let got = parse_sounds(text).expect("synthetic sounds.txt parses");
-        assert_eq!(ids_sounds(text), vec!["snd_click", "snd_multi"]);
+        assert_eq!(ids_sounds(text).expect("sounds ids scan"), vec!["snd_click", "snd_multi"]);
         assert_eq!(
             got,
             vec![
@@ -1127,5 +1132,25 @@ pfx_map 0 3 128.000000 1.040000 1.294100 10.000000 2.372500 2.156900 1.843100 0.
         assert!(err.contains("stringsfile version 1"), "{err}");
         // The bare-count shape (no header line) still parses.
         assert!(parse_factions("0\n").expect("bare count parses").is_empty());
+    }
+
+    #[test]
+    fn malformed_ids_scan_is_an_error_not_an_empty_list() {
+        // W8-31 K2: a present-but-malformed file must not scan as zero ids — callers
+        // install the returned list, and an empty one mass-placeholders every operand
+        // of the table with the file's own error swallowed.
+        let err = ids_skills("2\nskl_trade Trade 19\n").expect_err("truncated skills scan must fail");
+        assert!(err.contains("skills"), "error names the table: {err}");
+        assert!(
+            err.contains("record 1 (skl_trade)"),
+            "error names the record: {err}"
+        );
+        let err = ids_strings("stringsfile version 2\n0\n").expect_err("strings v2 scan must fail");
+        assert!(err.contains("stringsfile version 1"), "{err}");
+        let err = ids_sounds("soundsfile version 3\n1\n a.ogg 1\n1\nsnd_x 1 1 5 0\n")
+            .expect_err("out-of-range sample scan must fail");
+        assert!(err.contains("record 1 (snd_x)"), "{err}");
+        // A genuinely empty table still scans to an empty list, not an error.
+        assert_eq!(ids_strings("stringsfile version 1\n0\n").expect("empty strings scan"), Vec::<String>::new());
     }
 }

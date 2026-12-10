@@ -317,8 +317,8 @@ impl Ctx<'_> {
     /// (`flow_scripts`) is the `max 1` rule -- an `emit` that arrives while a copy runs is dropped, never
     /// queued -- and whose steps resume `after` the `wait` from `uw_flow_step`. With no `wait` the listener
     /// stays the plain script below. `max` is validated like an `fn`'s (E-M1-06): a whole number in
-    /// 1..=255; without a `wait` it is an error (there is no second copy to limit), and more than one copy
-    /// at once is not built yet (D3k-b: copies need per-copy stored frames).
+    /// 1..=255; without a `wait` it is an error (there is no second copy to limit). With `max N`
+    /// the synthetic flow runs as N copies (D3k-b, one global set per copy).
     pub(super) fn listener_item_max(
         &mut self,
         event: &Path,
@@ -360,7 +360,7 @@ impl Ctx<'_> {
         }
         // D5k-b: `max` is checked like an `fn`'s (E-M1-06, `declare_flow`). Without a `wait` there is no
         // second copy to limit, so it is an error, as on an `fn`; without `max` a waiting listener is
-        // `max 1` (DIL_V1 §11). More than one copy at once needs a stored frame per copy (D3k-b).
+        // `max 1` (DIL_V1 §11); with `max N` it is a flow of N copies (D3k-b).
         let waits = flow::block_waits(body);
         let max_count = match max {
             None => None,
@@ -386,17 +386,9 @@ impl Ctx<'_> {
                  help: remove `max`, or add the `wait` it is meant to bound",
             ));
         }
-        if let Some(count) = max_count.filter(|count| *count > 1) {
-            return Err(self.error(
-                max.expect("counted above").span(),
-                &format!(
-                    "`max {count}`: more than one copy of a listener at once is not built yet (D3k-b: each copy \
-                     needs its own stored frame, and the per-copy store is not built); write `max 1` or no `max`"
-                ),
-            ));
-        }
+        // D3k-b: every count in 1..=255 is built (one global set per copy, as for an `fn` flow).
         if waits.is_some() {
-            return self.flow_listener(&key, &shown, &names, &info, when, body, span);
+            return self.flow_listener(&key, &shown, &names, &info, when, body, span, max_count.unwrap_or(1));
         }
         let script = format!("uwon_{}_{}_{}", self.pre(&key.0), key.1, info.listeners.len() + 1);
         let what = format!("on {shown}");
@@ -442,6 +434,7 @@ impl Ctx<'_> {
         when: Option<&Expr>,
         body: &Block,
         span: Span,
+        copies: i64,
     ) -> Result<(), Error> {
         let listener_feature = self.feature.clone();
         let mut synth = format!("on_{}_{}", key.1, info.listeners.len() + 1);
@@ -451,6 +444,8 @@ impl Ctx<'_> {
             synth.push('_');
         }
         let fid = fid_for_flow(&mut self.flows_lock, &key.0, &synth);
+        // D3k-b: the listener's written `max` is its synthetic flow's copies count in the lock.
+        self.flows_lock.set_copies(&key.0, &synth, copies);
         if fid > flow::FLOWS_MAX {
             return Err(self.error(
                 span,

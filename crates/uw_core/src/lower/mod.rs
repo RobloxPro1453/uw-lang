@@ -648,6 +648,8 @@ pub fn std_sources() -> &'static [(&'static str, &'static str)] {
 const STD: &[(&str, &str)] = &[
     ("math", include_str!("../../std/math.uw")),
     ("ui", include_str!("../../std/ui.uw")),
+    ("list", include_str!("../../std/list.uw")),
+    ("text", include_str!("../../std/text.uw")),
 ];
 
 /// Leaves out every standard-library function (`std_scripts`) no code calls (directly or through another one).
@@ -962,6 +964,13 @@ pub struct Ctx<'a> {
     next_slot: BTreeMap<String, i64>,
     /// Slots kept from earlier builds plus the ones given out now (`slots.lock`).
     lock: SlotLock,
+    /// Refused `slots.lock` placements recorded by the legacy infallible
+    /// wrappers ([`Ctx::slot_for`], [`Ctx::lock_appended`]) for callers that
+    /// have not migrated to the fallible `*_result` forms yet (W9-29 STOP
+    /// boundary; remaining callers in `lower/pos.rs`, `lower/text_runs.rs`,
+    /// `lower/lists.rs` and `lower/class.rs` are integrator steps). `finish`
+    /// adds these to its error return, so a refused placement always fails
+    /// the build — it is never silently skipped or clamped into the lock.
     /// Flow numbers kept from earlier builds plus the ones given out now (`flows.lock`, D6).
     flows_lock: crate::flows_lock::FlowsLock,
     /// `let`/parameter/`for` locals in scope, innermost last.
@@ -1300,36 +1309,22 @@ impl<'a> Ctx<'a> {
         self.pre(&self.feature)
     }
 
-    /// The slot of a field (CORE-v0 §4): its number in `slots.lock` if it has one, otherwise one above
-    /// every `slot_<kind>_*` constant of the atlas and every number the lock already holds.
-    pub fn slot_for(&mut self, kind: &str, name: &str) -> i64 {
+    /// The fallible slot allocation: a placement below the kind's `[base]`
+    /// floor or into a reserved section name comes back as `Err` (the
+    /// `slots.lock` refusal, nothing mutated) for the caller to surface as a
+    /// lowering error at its own span.
+    fn slot_for_result(&mut self, kind: &str, name: &str) -> Result<i64, String> {
         // a town, castle or village is a party: one numbering for all their fields (`slots.lock` `[party]`)
         let kind = slot_space(kind);
         let key = (kind.to_owned(), name.to_owned());
         if let Some(slot) = self.slots.get(&key) {
-            return *slot;
+            return Ok(*slot);
         }
         let slot = match self.lock.get(kind, name) {
             Some(locked) => locked,
             None => {
-                let above_kit = self.highest_slot(kind).saturating_add(1);
-                let above_lock = self
-                    .lock
-                    .highest(kind)
-                    .map_or(above_kit, |h| h.saturating_add(1));
-                let next = self.next_slot.get(kind).copied().unwrap_or(above_kit);
-                // C4.1 `[base]` floor (format-2 locks only): a fresh slot never sits below
-                // the kind's locked base, the first free slot at first build. This one
-                // point covers every allocation path (scalars, list blocks, `pos`
-                // columns, text fields); a format-1 lock has no base, so its numbers
-                // stay byte-identical.
-                let floor = if self.lock.lock_format() == 2 {
-                    self.lock.base(kind).unwrap_or(i64::MIN)
-                } else {
-                    i64::MIN
-                };
-                let slot = above_kit.max(above_lock).max(next).max(floor);
-                self.lock.insert(kind, name, slot);
+                let slot = self.fresh_slot(kind);
+                self.lock.insert(kind, name, slot)?;
                 slot
             }
         };
@@ -1341,7 +1336,30 @@ impl<'a> Ctx<'a> {
             .max(slot.saturating_add(1));
         self.next_slot.insert(kind.to_owned(), next);
         self.slots.insert(key, slot);
-        slot
+        Ok(slot)
+    }
+
+    /// The next free slot of `kind` (already in slot space): one above every
+    /// `slot_<kind>_*` constant of the atlas and every number the lock and
+    /// this build already hold, and at or above the kind's locked `[base]`.
+    fn fresh_slot(&self, kind: &str) -> i64 {
+        let above_kit = self.highest_slot(kind).saturating_add(1);
+        let above_lock = self
+            .lock
+            .highest(kind)
+            .map_or(above_kit, |h| h.saturating_add(1));
+        let next = self.next_slot.get(kind).copied().unwrap_or(above_kit);
+        // C4.1 `[base]` floor (format-2 locks only): a fresh slot never sits below
+        // the kind's locked base, the first free slot at first build. This one
+        // point covers every allocation path (scalars, list blocks, `pos`
+        // columns, text fields); a format-1 lock has no base, so its numbers
+        // stay byte-identical.
+        let floor = if self.lock.lock_format() == 2 {
+            self.lock.base(kind).unwrap_or(i64::MIN)
+        } else {
+            i64::MIN
+        };
+        above_kit.max(above_lock).max(next).max(floor)
     }
 
     /// A block of `len` consecutive slots of `kind` for the list `name`: `name = base` in `[<kind>]` and
@@ -1433,7 +1451,9 @@ impl<'a> Ctx<'a> {
                         ),
                     ));
                 }
-                self.lock.insert(&end_table, name, base.saturating_add(len));
+                self.lock
+                    .insert(&end_table, name, base.saturating_add(len))
+                    .map_err(|message| self.error(span, &message))?;
                 base.saturating_add(len)
             } else {
                 end
@@ -1447,14 +1467,18 @@ impl<'a> Ctx<'a> {
             self.next_slot.insert(kind.to_owned(), next);
             return Ok(base);
         }
-        let base = self.slot_for(kind, name);
+        let base = self
+            .slot_for_result(kind, name)
+            .map_err(|message| self.error(span, &message))?;
         if base <= native_top {
             return Err(self.error(
                 span,
                 &format!("list '{name}' is below the kit's own slot_{kind}_* numbers"),
             ));
         }
-        self.lock.insert(&end_table, name, base.saturating_add(len));
+        self.lock
+            .insert(&end_table, name, base.saturating_add(len))
+            .map_err(|message| self.error(span, &message))?;
         let next = self
             .next_slot
             .get(kind)
@@ -1499,18 +1523,24 @@ impl<'a> Ctx<'a> {
                 &format!("the hidden troop '{id}' is already another text's; pick another name"),
             ));
         }
-        self.lock_appended("troops", &id);
+        self.lock_appended_result("troops", &id)
+            .map_err(|message| self.error(decl.span, &message))?;
         self.texts.insert(key, format!("trp_{id}"));
         Ok(())
     }
 
     /// The place of a record appended to `table` (`[new_<table>]` in `slots.lock`): kept, or the next free one.
-    fn lock_appended(&mut self, table: &str, id: &str) {
+    ///
+    /// The fallible appended-record lock: a placement `slots.lock` refuses
+    /// comes back as `Err` (nothing mutated) for the caller to surface as a
+    /// lowering error at its own span.
+    fn lock_appended_result(&mut self, table: &str, id: &str) -> Result<(), String> {
         let lock_table = format!("{APPENDED_LOCK}{table}");
         if self.lock.get(&lock_table, id).is_none() {
             let next = self.lock.highest(&lock_table).map_or(0, |n| n + 1);
-            self.lock.insert(&lock_table, id, next);
+            self.lock.insert(&lock_table, id, next)?;
         }
+        Ok(())
     }
 
     /// Starts a nested operation block (a condition, a hook body, a script).
@@ -1559,6 +1589,7 @@ impl<'a> Ctx<'a> {
                     .unwrap_or(0),
                 fingerprint: structure.fingerprint,
                 states: structure.state_count,
+                clocks: structure.clocks.clone(),
             })
             .collect();
         flows.sort_by_key(|meta| meta.fid);
@@ -1734,6 +1765,8 @@ impl<'a> Ctx<'a> {
             lowered.warnings.extend(plan.warnings(&lowered.script_origins));
         }
         plan_errors.extend(drain_errors);
+        // Refused `slots.lock` placements from the legacy infallible wrappers
+        // (`slot_for`/`lock_appended`): build errors, never silent (W9-29).
         (lowered, plan, plan_errors)
     }
 

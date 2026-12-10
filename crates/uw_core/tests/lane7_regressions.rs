@@ -89,6 +89,93 @@ fn ordinary_nesting_still_parses() {
 }
 
 #[test]
+fn composed_chains_through_parentheses_are_refused_not_built() {
+    // The composed-depth hole (the `uw_syntax` W8 fix, mirrored here): one parenthesis level holds a
+    // legal 400-operator chain and the *next* level wraps that whole tree again, so the built tree is
+    // ~90 * 400 deep while every single chain and every parenthesis level is legal on its own. Parsing
+    // succeeded before; dropping or walking that tree recursed off the stack.
+    let mul = format!("fn f() {{ let x = {}1{} }}", "(".repeat(90), ("*1".repeat(400) + ")").repeat(90));
+    assert!(parse_err(&mul).contains("nested too deeply"), "composed `*` chains");
+
+    let add = format!("fn f() {{ let x = {}1{} }}", "(".repeat(90), ("+1".repeat(400) + ")").repeat(90));
+    assert!(parse_err(&add).contains("nested too deeply"), "composed `+` chains");
+
+    // Negation composed the same way: -( -( ...(1 * 1...) * 1...) ).
+    let neg = format!("fn f() {{ let x = {}1{} }}", "-(".repeat(40), ("*1".repeat(400) + ")").repeat(40));
+    assert!(parse_err(&neg).contains("nested too deeply"), "composed `-`/chain nesting");
+
+    // Legal composed depth still parses: two levels of 200 muls, and one full chain under another
+    // (a 511-`*` first term inside 511 `+` wraps is a 1022-deep spine — the bound is two full
+    // 512-chains, so plain precedence compositions stay legal).
+    let ok = format!("fn f() {{ let x = {}1{} }}", "(".repeat(2), ("*1".repeat(200) + ")").repeat(2));
+    assert!(parse("main", "t.uw", &ok).is_ok(), "composed depth 400 parses");
+    let flat = format!("fn f() {{ let x = 1{}+1{} }}", "*1".repeat(511), "+1".repeat(511));
+    assert!(parse("main", "t.uw", &flat).is_ok(), "one full `*` chain under a full `+` chain parses");
+    let past = format!("fn f() {{ let x = 1{} }}", "*1".repeat(600));
+    assert!(parse_err(&past).contains("nested too deeply"), "a single chain past the spine limit");
+}
+
+#[test]
+fn deeply_nested_records_and_else_if_chains_are_refused_not_a_crash() {
+    // A sub-record inside a sub-record recursed through `record_literal` with no guard at all.
+    let mut record = String::from("new troop x like y {\n  level = ");
+    for _ in 0..200 {
+        record.push_str("{ level = ");
+    }
+    record.push('1');
+    for _ in 0..200 {
+        record.push_str(" }");
+    }
+    record.push_str("\n}\n");
+    assert!(parse_err(&record).contains("nested too deeply"), "nested sub-records");
+
+    // An `else if` chain recurses straight through `if_stmt` with no block in between.
+    let mut chain = String::from("fn f() { if true { }");
+    for _ in 0..200 {
+        chain.push_str(" else if true { }");
+    }
+    chain.push_str(" }\n");
+    assert!(parse_err(&chain).contains("nested too deeply"), "else-if chain");
+}
+
+#[test]
+fn adversarial_inputs_are_refused_on_a_two_mib_thread() {
+    // The test harness thread is not the only stack UW parses on: worker threads run on 2 MiB.
+    // Every adversarial shape (deep recursion, composed chains, deep blocks — and the worst
+    // composition, deep blocks around a legal-looking deep expression) inside one.
+    let parens = format!("fn f() {{ let x = {}1{} }}", "(".repeat(2000), ")".repeat(2000));
+    let composed = format!("fn f() {{ let x = {}1{} }}", "(".repeat(90), ("*1".repeat(400) + ")").repeat(90));
+    let mut blocks = String::from("fn f() {\n");
+    for _ in 0..200 {
+        blocks.push_str("if true {\n");
+    }
+    blocks.push_str("let x = ");
+    blocks.push_str(&"(".repeat(200));
+    blocks.push('1');
+    blocks.push_str(&")".repeat(200));
+    blocks.push('\n');
+    for _ in 0..200 {
+        blocks.push_str("}\n");
+    }
+    blocks.push_str("}\n");
+    let legal_deep = format!("fn f() {{ let x = 1{}+1{} }}", "*1".repeat(511), "+1".repeat(511));
+    let inputs = [parens, composed, blocks, legal_deep];
+    let expected_ok = [false, false, false, true];
+    let joined = std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(move || {
+            inputs
+                .iter()
+                .map(|src| parse("main", "t.uw", src).is_ok())
+                .collect::<Vec<_>>()
+        })
+        .expect("spawn the 2 MiB probe thread")
+        .join()
+        .expect("the 2 MiB thread finished (it did not overflow)");
+    assert_eq!(joined, expected_ok);
+}
+
+#[test]
 fn slot_lock_refuses_negative_slots_and_round_trips_quoted_names() {
     assert!(SlotLock::parse("[agent]\na = -5\n").is_err());
 
