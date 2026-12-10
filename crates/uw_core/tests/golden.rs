@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use uw_atlas::Atlas;
-use uw_core::lower::{lower_locked, CoreData};
+use uw_core::lower::{CoreData, lower_locked};
 use uw_core::slots::SlotLock;
 use uw_core::{Arg, Lowered, MissionTarget, Op, TriggerWhen};
 
@@ -53,7 +53,10 @@ fn cases() -> Vec<PathBuf> {
 /// The case's features as (feature, text).
 fn sources(case: &Path) -> Vec<(String, String)> {
     let name = case.file_name().unwrap().to_string_lossy().into_owned();
-    let text = norm(&fs::read_to_string(case.join("input.uw")).unwrap_or_else(|e| panic!("{name}/input.uw: {e}")));
+    let text = norm(
+        &fs::read_to_string(case.join("input.uw"))
+            .unwrap_or_else(|e| panic!("{name}/input.uw: {e}")),
+    );
     if !text.lines().any(|line| line.starts_with(MARKER)) {
         return vec![(name, text)];
     }
@@ -65,7 +68,10 @@ fn sources(case: &Path) -> Vec<(String, String)> {
             body.push_str(line);
             body.push('\n');
         } else {
-            assert!(line.trim().is_empty() || line.trim_start().starts_with("//"), "{name}: text before the first `{MARKER}` line");
+            assert!(
+                line.trim().is_empty() || line.trim_start().starts_with("//"),
+                "{name}: text before the first `{MARKER}` line"
+            );
         }
     }
     out
@@ -81,13 +87,19 @@ fn atlas_for(case: &Path) -> &'static Atlas {
     static KIT: OnceLock<Atlas> = OnceLock::new();
     static INLINE: OnceLock<Atlas> = OnceLock::new();
     if case.join("kit_atlas").is_file() {
-        KIT.get_or_init(|| Atlas::from_path(KIT_ATLAS).unwrap_or_else(|e| panic!("{KIT_ATLAS}: {e}")))
+        KIT.get_or_init(|| {
+            Atlas::from_path(KIT_ATLAS).unwrap_or_else(|e| panic!("{KIT_ATLAS}: {e}"))
+        })
     } else {
         INLINE.get_or_init(common::atlas)
     }
 }
 
-fn lower_case(sources: &[(String, String)], atlas: &Atlas, lock: &SlotLock) -> Result<Lowered, Vec<String>> {
+fn lower_case(
+    sources: &[(String, String)],
+    atlas: &Atlas,
+    lock: &SlotLock,
+) -> Result<Lowered, Vec<String>> {
     let mut files = Vec::new();
     let mut errors = Vec::new();
     for (feature, text) in sources {
@@ -100,7 +112,8 @@ fn lower_case(sources: &[(String, String)], atlas: &Atlas, lock: &SlotLock) -> R
         return Err(errors);
     }
     let data = CoreData::builtin().expect("the committed properties.toml is valid");
-    lower_locked(&files, atlas, &data, lock).map_err(|errs| errs.iter().map(|e| e.to_string()).collect())
+    lower_locked(&files, atlas, &data, lock)
+        .map_err(|errs| errs.iter().map(|e| e.to_string()).collect())
 }
 
 fn arg(a: &Arg) -> String {
@@ -183,22 +196,39 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
             MissionTarget::WithPlayer => "with_player".to_owned(),
             MissionTarget::Named(names) => names.join(" "),
         };
-        section(&mut out, &format!("mission_trigger {i} ({when}) -> {target}"));
+        section(
+            &mut out,
+            &format!("mission_trigger {i} ({when}) -> {target}"),
+        );
         out.push_str("  conditions:\n");
         ops(&mut out, 4, &t.conditions);
         out.push_str("  body:\n");
         ops(&mut out, 4, &t.body);
     }
     for (i, t) in lowered.simple_triggers.iter().enumerate() {
-        section(&mut out, &format!("simple_trigger {i} (every {})", t.interval));
+        section(
+            &mut out,
+            &format!("simple_trigger {i} (every {})", t.interval),
+        );
         ops(&mut out, 2, &t.body);
     }
     for s in &lowered.schedule {
-        section(&mut out, &format!("scheduled {}:{} {:?} {}", s.file, s.line, s.clock, s.what));
+        section(
+            &mut out,
+            &format!("scheduled {}:{} {:?} {}", s.file, s.line, s.clock, s.what),
+        );
         let _ = writeln!(out, "  kind {:?} phase {} ops {}", s.kind, s.phase, s.ops);
     }
     for p in &lowered.presentations {
-        section(&mut out, &format!("presentation {} flags [{}] mesh {:?}", p.name, p.flags.join(", "), p.mesh));
+        section(
+            &mut out,
+            &format!(
+                "presentation {} flags [{}] mesh {:?}",
+                p.name,
+                p.flags.join(", "),
+                p.mesh
+            ),
+        );
         out.push_str("  on_load:\n");
         ops(&mut out, 4, &p.on_load);
         out.push_str("  on_run:\n");
@@ -216,7 +246,11 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
         }
     }
     for m in &lowered.menus {
-        section(&mut out, &format!("menu {} {:?}", m.name, m.text));
+        // A menu's packed flags and mesh print only when written (non-default), so the older cases keep
+        // their exact text (the `menu_option` placement rule above).
+        let flags = if m.flags != 0 { format!(" flags={}", m.flags) } else { String::new() };
+        let mesh = if m.mesh != "none" { format!(" mesh={:?}", m.mesh) } else { String::new() };
+        section(&mut out, &format!("menu {} {:?}{}{}", m.name, m.text, flags, mesh));
         out.push_str("  enter:\n");
         ops(&mut out, 4, &m.enter);
         for o in &m.options {
@@ -230,7 +264,14 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
     for (i, d) in lowered.dialog_lines.iter().enumerate() {
         section(
             &mut out,
-            &format!("dialog {i} {} {} -> {} {:?} ({})", if d.player { "player" } else { "npc" }, d.from, d.to, d.text, d.origin),
+            &format!(
+                "dialog {i} {} {} -> {} {:?} ({})",
+                if d.player { "player" } else { "npc" },
+                d.from,
+                d.to,
+                d.text,
+                d.origin
+            ),
         );
         out.push_str("  condition:\n");
         ops(&mut out, 4, &d.condition);
@@ -238,7 +279,13 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
         ops(&mut out, 4, &d.consequence);
     }
     for r in &lowered.new_records {
-        section(&mut out, &format!("new {} {} {} like {} ({})", r.kind, r.table, r.id, r.like, r.origin));
+        section(
+            &mut out,
+            &format!(
+                "new {} {} {} like {} ({})",
+                r.kind, r.table, r.id, r.like, r.origin
+            ),
+        );
         let _ = writeln!(out, "  {}", r.body);
     }
     for (prop, event, list) in &lowered.scene_prop_triggers {
@@ -254,8 +301,19 @@ fn dump(result: &Result<Lowered, Vec<String>>) -> (String, String) {
     if !lowered.script_origins.is_empty() {
         section(&mut out, "script_origins");
         for o in &lowered.script_origins {
-            let lines: Vec<String> = o.ops.iter().map(|(file, line)| format!("{file}:{line}")).collect();
-            let _ = writeln!(out, "  {} {}:{} [{}]", o.script, o.file, o.line, lines.join(" "));
+            let lines: Vec<String> = o
+                .ops
+                .iter()
+                .map(|(file, line)| format!("{file}:{line}"))
+                .collect();
+            let _ = writeln!(
+                out,
+                "  {} {}:{} [{}]",
+                o.script,
+                o.file,
+                o.line,
+                lines.join(" ")
+            );
         }
     }
     if !lowered.warnings.is_empty() {
@@ -291,7 +349,13 @@ fn diff(expected: &str, actual: &str) -> String {
     for i in 0..e.len().max(a.len()) {
         let (x, y) = (e.get(i), a.get(i));
         if x != y {
-            let _ = writeln!(out, "  line {}:\n    - {}\n    + {}", i + 1, x.unwrap_or(&"<end>"), y.unwrap_or(&"<end>"));
+            let _ = writeln!(
+                out,
+                "  line {}:\n    - {}\n    + {}",
+                i + 1,
+                x.unwrap_or(&"<end>"),
+                y.unwrap_or(&"<end>")
+            );
             shown += 1;
             if shown == 12 {
                 out.push_str("  … (more differences)\n");
@@ -299,7 +363,12 @@ fn diff(expected: &str, actual: &str) -> String {
             }
         }
     }
-    let _ = writeln!(out, "  ({} expected lines, {} actual lines)", e.len(), a.len());
+    let _ = writeln!(
+        out,
+        "  ({} expected lines, {} actual lines)",
+        e.len(),
+        a.len()
+    );
     out
 }
 
@@ -313,14 +382,18 @@ fn run_case(case: &Path) -> Vec<String> {
     let sources = sources(case);
     let atlas = atlas_for(case);
     let lock = match fs::read_to_string(case.join("input.lock")) {
-        Ok(text) => SlotLock::parse(&norm(&text)).unwrap_or_else(|e| panic!("{}/input.lock: {e}", case.display())),
+        Ok(text) => SlotLock::parse(&norm(&text))
+            .unwrap_or_else(|e| panic!("{}/input.lock: {e}", case.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => SlotLock::new(),
         Err(e) => panic!("{}/input.lock: {e}", case.display()),
     };
     let (ops_text, lock_text) = dump(&lower_case(&sources, atlas, &lock));
     let (again_ops, again_lock) = dump(&lower_case(&sources, atlas, &lock));
     if ops_text != again_ops || lock_text != again_lock {
-        failures.push(format!("{name}: lowering twice gives different output\n{}", diff(&ops_text, &again_ops)));
+        failures.push(format!(
+            "{name}: lowering twice gives different output\n{}",
+            diff(&ops_text, &again_ops)
+        ));
         return failures;
     }
     for (file, actual) in [("expected.ops", &ops_text), ("expected.lock", &lock_text)] {
@@ -337,7 +410,10 @@ fn run_case(case: &Path) -> Vec<String> {
             }
         };
         if &expected != actual {
-            failures.push(format!("{name}/{file} differs:\n{}", diff(&expected, actual)));
+            failures.push(format!(
+                "{name}/{file} differs:\n{}",
+                diff(&expected, actual)
+            ));
         }
     }
     failures
@@ -346,10 +422,18 @@ fn run_case(case: &Path) -> Vec<String> {
 #[test]
 fn golden_lowering() {
     let cases = cases();
-    assert!(cases.len() >= 40, "the golden net needs at least 40 cases (ROADMAP B0.1), found {}", cases.len());
+    assert!(
+        cases.len() >= 40,
+        "the golden net needs at least 40 cases (ROADMAP B0.1), found {}",
+        cases.len()
+    );
     // Parallel driver: each worker takes the next case index; results are
     // collected by index so the failure report keeps the sorted case order.
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(cases.len()).max(1);
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(cases.len())
+        .max(1);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let results: Vec<Vec<String>> = std::thread::scope(|scope| {
         let mut handles = Vec::new();

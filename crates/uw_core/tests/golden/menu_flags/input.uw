@@ -1,0 +1,7 @@
+menu report {
+  text = "The council waits."
+  flags = (mnf.disable_all_keys, text_color(#000000))
+  mesh_name = mesh.pic_camp
+  option leave "Leave" {
+  }
+}

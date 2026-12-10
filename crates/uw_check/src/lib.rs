@@ -96,7 +96,9 @@ pub enum Action {
     /// Remove an existing option (`remove option …`).
     RemoveOption(String),
     /// A new menu appended to the list (`new menu_x …`); `entry` holds its bare name.
-    NewMenu { text: String, enter: Vec<Op>, options: Vec<NewOption> },
+    /// `flags` is the kit's packed menu-flags word (menu record field 1: `mnf_*` low, text colour high);
+    /// `mesh` is field 3's mesh-name string (`"none"` when unused, as the kit requires).
+    NewMenu { flags: u64, text: String, mesh: String, enter: Vec<Op>, options: Vec<NewOption> },
     /// A new simple trigger appended to the list (`every …`, `on enter …`): an entry
     /// `(interval, ops)` with no name, checked every `interval` game hours
     /// (module_simple_triggers.py:15-17). `comment` is a note written above it (`on enter`, T-109).
@@ -3019,7 +3021,7 @@ pub fn check_with_schemas(
                         var: "game_menus".into(),
                         entry: menu_name,
                         path: Vec::new(),
-                        action: Action::NewMenu { text: menu_text, enter, options },
+                        action: Action::NewMenu { flags: 0, text: menu_text, mesh: "none".into(), enter, options },
                         ops: Vec::new(),
                         origin: ctx.origin(*span),
                     });
@@ -3997,7 +3999,9 @@ mod tests {
             ("module_game_menus", "game_menus", "uw_ask", &[][..])
         );
         match &patch.action {
-            Action::NewMenu { text, enter, options } => {
+            Action::NewMenu { flags, text, mesh, enter, options } => {
+                assert_eq!(*flags, 0);
+                assert_eq!(mesh, "none");
                 assert_eq!(text, "Where from?");
                 assert_eq!(enter.len(), 1);
                 assert_eq!(enter[0].name, "display_message");

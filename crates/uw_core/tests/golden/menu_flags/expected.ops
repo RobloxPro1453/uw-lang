@@ -1,0 +1,10 @@
+OK
+
+== menu uw_menu_flags_report "The council waits." flags=18374686479671624192 mesh="mesh_pic_camp"
+  enter:
+    (none)
+  option uw_menu_flags_leave "Leave"
+    condition:
+      (none)
+    consequence:
+      (none)

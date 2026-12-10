@@ -248,12 +248,12 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
                     id = py_str(id)
                 );
             }
-            Action::NewMenu { text, enter, options } => {
+            Action::NewMenu { flags, text, mesh, enter, options } => {
                 let _ = writeln!(out, "{var} = _uw.add_entry({var}, (", var = patch.var);
                 let _ = writeln!(out, "    {},", py_str(&patch.entry));
-                let _ = writeln!(out, "    0,");
+                let _ = writeln!(out, "    {flags},");
                 let _ = writeln!(out, "    {},", py_str(text));
-                let _ = writeln!(out, "    \"none\",");
+                let _ = writeln!(out, "    {},", py_str(mesh));
                 let _ = writeln!(out, "    {},", op_list(enter, 4));
                 if options.is_empty() {
                     let _ = writeln!(out, "    [],");
@@ -664,7 +664,9 @@ mod tests {
             "uw_ask",
             vec![],
             Action::NewMenu {
+                flags: 0,
                 text: "Where from?".into(),
+                mesh: "none".into(),
                 enter: vec![op("change_screen_map", vec![], "x.uw:9")],
                 options: vec![NewOption {
                     id: "north".into(),
@@ -701,6 +703,25 @@ mod tests {
         .join("\n")
             + "\n";
         assert!(text.ends_with(expected.as_str()), "{text}");
+    }
+
+    #[test]
+    fn new_menu_emits_its_packed_flags_and_mesh() {
+        // (0xFF000000 << 32) | mnf_disable_all_keys (0x200): the kit's `menu_text_color(0xFF000000)|mnf_disable_all_keys`.
+        let text = emitted(menu_patch(
+            "uw_report",
+            vec![],
+            Action::NewMenu {
+                flags: 0xFF00_0000_0000_0200,
+                text: "The council waits.".into(),
+                mesh: "mesh_pic_camp".into(),
+                enter: vec![],
+                options: vec![],
+            },
+            "x.uw:8",
+        ));
+        assert!(text.contains("    18374686479671624192,\n"), "{text}");
+        assert!(text.contains("    \"mesh_pic_camp\",\n"), "{text}");
     }
 
     #[test]
