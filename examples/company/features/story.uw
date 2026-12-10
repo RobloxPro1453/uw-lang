@@ -317,22 +317,23 @@ every 1 second {
 }
 
 // The banner flies when the company carries it (chapter one closed) and at least one of the men stands at your
-// shoulder; the oath fills at a rate, which only a continuous block may write. `otherwise` is the lonely hour:
+// shoulder; the oath fills at a rate, which only a continuous block may write. The else branch is the lonely hour:
 // the oath cools down again. A new fight starts cold (see the mission event below).
-while stage >= 1 and guards > 0 {
-    banner_up = 1
-    oath += OATH_RATE
-    if oath >= OATH_FULL and heart_given == 0 {
-        heart_given = 1
-        company.add_morale(OATH_HEART)
-        display.message("The banner is up and the lads are with you: the men take heart. Morale +{OATH_HEART}.")
-    }
-}
-otherwise {
-    banner_up = 0
-    oath -= OATH_RATE
-    if oath <= 0 {
-        heart_given = 0
+every frame {
+    if stage >= 1 and guards > 0 {
+        banner_up = 1
+        oath += OATH_RATE
+        if oath >= OATH_FULL and heart_given == 0 {
+            heart_given = 1
+            company.add_morale(OATH_HEART)
+            display.message("The banner is up and the lads are with you: the men take heart. Morale +{OATH_HEART}.")
+        }
+    } else {
+        banner_up = 0
+        oath -= OATH_RATE
+        if oath <= 0 {
+            heart_given = 0
+        }
     }
 }
 

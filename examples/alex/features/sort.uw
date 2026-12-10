@@ -25,7 +25,7 @@ fn show() {
     display.message("   ... {nums[5]} {nums[6]} {nums[7]} {nums[8]} {nums[9]}")
 }
 
-while key.pressed(j) {
+on key.pressed(j) {
     fill()
     display.message("Random:")
     show()

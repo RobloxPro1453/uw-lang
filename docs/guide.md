@@ -143,13 +143,14 @@ fn manage_caravans() -> number {
 ### 3.2 Time and continuous blocks
 
 ```uw
-// Runs every frame while the condition holds; `otherwise` runs when it does not
-while key.held(alt) and player.agent.speed > 0.5 and player.agent.stamina > 0 {
-    player.agent.speed_modifier = 150%
-    player.agent.stamina -= 35 per second
-}
-otherwise {
-    player.agent.speed_modifier = 100%
+// Runs every frame; the if branch runs while the condition holds, the else branch when it does not
+every frame {
+    if key.held(alt) and player.agent.speed > 0.5 and player.agent.stamina > 0 {
+        player.agent.speed_modifier = 150%
+        player.agent.stamina -= 35 per second
+    } else {
+        player.agent.speed_modifier = 100%
+    }
 }
 
 // On the campaign map, every 6 game hours

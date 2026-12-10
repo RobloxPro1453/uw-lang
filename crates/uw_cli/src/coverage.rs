@@ -412,17 +412,17 @@ fn probe(prop: &Property) -> Option<String> {
     let mut text = String::new();
     if !prop.get.is_empty() {
         let _ = writeln!(text, "var agent.uw_probe = 0");
-        let _ = writeln!(text, "while in mission {{\n  player.agent.uw_probe = {expr}\n}}");
+        let _ = writeln!(text, "every frame {{\n  player.agent.uw_probe = {expr}\n}}");
     }
     if !prop.set.is_empty() {
         let value = if prop.unit.as_deref() == Some("position") { "(1, 1)" } else { "1" };
-        let _ = writeln!(text, "while in mission {{\n  {expr} = {value}\n}}");
+        let _ = writeln!(text, "every frame {{\n  {expr} = {value}\n}}");
     }
     if !prop.cond.is_empty() {
-        let _ = writeln!(text, "while {expr} {{\n}}");
+        let _ = writeln!(text, "when {expr} {{\n  every frame {{\n  }}\n}}");
     }
     if !prop.run.is_empty() {
-        let _ = writeln!(text, "while in mission {{\n  {expr}\n}}");
+        let _ = writeln!(text, "every frame {{\n  {expr}\n}}");
     }
     Some(text)
 }
@@ -796,23 +796,23 @@ mod tests {
         let getter = word("agent.hit_points", &[("store_agent_hit_points", &["{dest}", "{object}"])], &[], &[]);
         assert_eq!(
             probe(&getter).expect("an agent getter is probeable"),
-            "var agent.uw_probe = 0\nwhile in mission {\n  player.agent.uw_probe = player.agent.hit_points\n}\n"
+            "var agent.uw_probe = 0\nevery frame {\n  player.agent.uw_probe = player.agent.hit_points\n}\n"
         );
 
         let setter = word("agent.speed_modifier", &[], &[("agent_set_speed_modifier", &["{object}", "{value}"])], &[]);
         assert_eq!(
             probe(&setter).expect("an agent setter is probeable"),
-            "while in mission {\n  player.agent.speed_modifier = 1\n}\n"
+            "every frame {\n  player.agent.speed_modifier = 1\n}\n"
         );
 
         let condition = word("agent.is_alive", &[], &[], &[("agent_is_alive", &["{object}"])]);
-        assert_eq!(probe(&condition).expect("an agent condition is probeable"), "while player.agent.is_alive {\n}\n");
+        assert_eq!(probe(&condition).expect("an agent condition is probeable"), "when player.agent.is_alive {\n  every frame {\n  }\n}\n");
 
         // No `{object}`: the path stands for itself, whatever its subject.
         let global = word("mission.timer_c_msec", &[("store_mission_timer_c_msec", &["{dest}"])], &[], &[]);
         assert_eq!(
             probe(&global).expect("a subjectless getter is probeable"),
-            "var agent.uw_probe = 0\nwhile in mission {\n  player.agent.uw_probe = mission.timer_c_msec\n}\n"
+            "var agent.uw_probe = 0\nevery frame {\n  player.agent.uw_probe = mission.timer_c_msec\n}\n"
         );
 
         // Another subject with an `{object}` cannot be written in a probe.

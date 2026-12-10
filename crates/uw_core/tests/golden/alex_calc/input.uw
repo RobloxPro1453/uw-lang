@@ -99,6 +99,6 @@ on mission.escape_pressed when game.is_presentation_active(calc) {
     presentation.duration = 0
 }
 
-while key.pressed(k) {
+on key.pressed(k) {
     calc.start()
 }

@@ -90,7 +90,7 @@ screen chapter {
     }
 }
 
-while key.pressed(numpad_3) and playing == 0 {
+on key.pressed(numpad_3) when playing == 0 {
     let p = player.agent.position
     pos.move_y(p, -800)                    // 8 m behind you (the kit counts centimetres)
     pos.move_z(p, 400)                     // 4 m up
@@ -103,11 +103,11 @@ while key.pressed(numpad_3) and playing == 0 {
     playing = 1
 }
 
-while playing == 1 and mission.time > started + 6 seconds {
+when playing == 1 and mission.time > started + 6 seconds { every frame {
     mission.cam_set_mode(0, 500, 0)        // back to the normal camera in half a second
     player.agent.no_dynamics = 0
     playing = 0
-}
+} }
 
 // The chapter title on the HUD while the shot plays (the `chapter` screen above stays for the K-RENK retest).
 ui.text chapter_title {

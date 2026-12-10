@@ -319,14 +319,16 @@ every 1 week {
 }
 
 // The men's mood is a state, not an event: this runs every frame while it holds, so it only says the
-// warning once, and `otherwise` clears the flag the moment they are paid.
-while company.morale < UNREST and company.founded == 1 {
-    if grumbling == 0 {
-        grumbling = 1
-        display.message("Your men are grumbling about their pay. Find the chest before they find the road.")
+// warning once, and the else branch clears the flag the moment they are paid.
+every frame {
+    if company.morale < UNREST and company.founded == 1 {
+        if grumbling == 0 {
+            grumbling = 1
+            display.message("Your men are grumbling about their pay. Find the chest before they find the road.")
+        }
+    } else {
+        grumbling = 0
     }
-} otherwise {
-    grumbling = 0
 }
 
 // ---- the book as a screen ---------------------------------------------------------------------

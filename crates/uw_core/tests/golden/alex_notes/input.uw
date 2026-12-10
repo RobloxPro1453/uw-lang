@@ -9,7 +9,7 @@ on game.start {
     title = "Notes of {player.name}"
 }
 
-while key.pressed(numpad_2) {
+on key.pressed(numpad_2) {
     presses += 1
     if log == "" {
         log = "first"

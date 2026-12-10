@@ -1,4 +1,4 @@
-// C2.4: the old item-level `while` still builds (the owner's examples use it) but says the new form
+// C2.4k: the old item-level `while` is an error now; the new form says the same thing
 var n = 0
 
 while n < 3 {
@@ -12,7 +12,7 @@ while in mission {
     n += 1
 }
 
-// the new form: no warning
+// the new form: no error
 when n < 3 {
     every frame {
         n += 1

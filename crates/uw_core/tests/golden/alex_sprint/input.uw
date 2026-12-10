@@ -9,16 +9,15 @@ const MOVING = 0.5   // metres per second: slower than this counts as standing
 
 var agent.rested_at = 0   // mission.time when the player may run again
 
-while key.held(alt) and cinema.playing == 0 and player.agent.horse < 0 and player.speed > MOVING and player.stamina > 0 and mission.time >= player.rested_at {
+every frame { if key.held(alt) and cinema.playing == 0 and player.agent.horse < 0 and player.speed > MOVING and player.stamina > 0 and mission.time >= player.rested_at {
     player.speed_modifier = SPEED
     player.stamina -= COST
     if player.stamina <= 0 {
         player.rested_at = mission.time + 2 seconds
     }
-}
-otherwise {
+} else {
     player.speed_modifier = 100%
-}
+} }
 //== feature cinema
 // features/cinema.uw — the cinematic exam: press numpad 3 in a scene; the camera rises behind you and glides
 // forward for six seconds under a chapter title, then hands the view back.
@@ -38,7 +37,7 @@ screen chapter {
     }
 }
 
-while key.pressed(numpad_3) and playing == 0 {
+on key.pressed(numpad_3) when playing == 0 {
     let p = player.agent.position
     pos.move_y(p, -800)                    // 8 m behind you (the kit counts centimetres)
     pos.move_z(p, 400)                     // 4 m up
@@ -51,11 +50,11 @@ while key.pressed(numpad_3) and playing == 0 {
     playing = 1
 }
 
-while playing == 1 and mission.time > started + 6 seconds {
+when playing == 1 and mission.time > started + 6 seconds { every frame {
     mission.cam_set_mode(0, 500, 0)        // back to the normal camera in half a second
     player.agent.no_dynamics = 0
     playing = 0
-}
+} }
 
 // The chapter title on the HUD while the shot plays (the `chapter` screen above stays for the K-RENK retest).
 ui.text chapter_title {
@@ -70,7 +69,7 @@ ui.text chapter_title {
 import cinema   // the bar hides while a cinematic plays
 var agent.stamina = 100 in 0..100
 
-while in mission {
+every frame {
     player.stamina += 15 per second
 }
 

@@ -21,7 +21,7 @@ on scene_prop.cuttable_tree.destroy(p: prop) {
     display.message("Timber! +5 wood ({wood} in all).")
 }
 
-while key.pressed(numpad_7) {
+on key.pressed(numpad_7) {
     let here = player.agent.position
     pos.move_y(here, 300)                    // 3 m ahead
     pos.spawn = here
@@ -39,7 +39,7 @@ on scene_prop.cuttable_tree.hit(p: prop) {
     display.message("Tree hit for {damage}: {left} hit points left.")
 }
 
-while key.pressed(numpad_8) {
+on key.pressed(numpad_8) {
     let here = player.agent.position
     pos.move_y(here, 300)
     pos.spawn = here

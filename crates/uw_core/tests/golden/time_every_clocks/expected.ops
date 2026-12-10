@@ -83,8 +83,5 @@ OK
 == scheduled time_every_clocks:14 Mission every 0.5 seconds
   kind Every { period: 500 } phase 0 ops 9
 
-== scheduled time_every_clocks:11 Mission while in mission
+== scheduled time_every_clocks:11 Mission every frame
   kind Continuous phase 0 ops 3
-
-== warnings
-  time_every_clocks:11: `while in mission { … }` is the old form: write `every frame { … }`; it will become an error

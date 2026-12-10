@@ -41,10 +41,10 @@ OK
   body:
     assign $uw_frame_last, -1
 
-== scheduled tree:24 Mission while …
+== scheduled tree:24 Mission on key.pressed(numpad_7)
   kind Continuous phase 0 ops 8
 
-== scheduled tree:42 Mission while …
+== scheduled tree:42 Mission on key.pressed(numpad_8)
   kind Continuous phase 0 ops 8
 
 == new scene_prop scene_props cuttable_tree like tree_a01 (tree:5)
@@ -95,7 +95,3 @@ OK
 
 == appended
   scene_props cuttable_tree
-
-== warnings
-  tree:24: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error
-  tree:42: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error

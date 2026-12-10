@@ -97,10 +97,10 @@ fn main_uw_parses_game_start() {
 }
 
 #[test]
-fn stamina_uw_field_while_and_ui() {
+fn stamina_uw_field_every_frame_and_ui() {
     let file = parse_alex("features/stamina.uw", "stamina");
     assert_eq!(file.feature, "stamina");
-    assert_eq!(file.items.len(), 3, "var, while in, ui — got {:?}", file.items);
+    assert_eq!(file.items.len(), 3, "var, every frame, ui — got {:?}", file.items);
 
     // `var agent.stamina = 100 in 0..100`: a field on the agent kind, clamped into 0..100.
     let Item::Var(decl) = &file.items[0] else { panic!("first item is the var, got {:?}", file.items[0]) };
@@ -111,10 +111,10 @@ fn stamina_uw_field_while_and_ui() {
     assert_eq!(number(lo), 0);
     assert_eq!(number(hi), 100_000, "100 is 100000 thousandths");
 
-    let Item::WhileIn { context, body, .. } = &file.items[1] else {
-        panic!("second item is `while in mission`, got {:?}", file.items[1])
+    let Item::Every { period, body, .. } = &file.items[1] else {
+        panic!("second item is `every frame`, got {:?}", file.items[1])
     };
-    assert_eq!(path_text(context), "mission");
+    assert_eq!(path_text(as_path(period)), "frame");
     let [Stmt::Assign { place, op, value, .. }] = body.as_slice() else {
         panic!("one assignment in the loop, got {body:?}")
     };
@@ -153,10 +153,10 @@ fn stamina_uw_field_while_and_ui() {
 }
 
 #[test]
-fn sprint_uw_constants_while_and_otherwise() {
+fn sprint_uw_constants_every_frame_if_else() {
     let file = parse_alex("features/sprint.uw", "sprint");
     assert_eq!(file.feature, "sprint");
-    assert_eq!(file.items.len(), 3, "const, const, while — got {:?}", file.items);
+    assert_eq!(file.items.len(), 3, "const, const, every frame — got {:?}", file.items);
 
     let Item::Const { name, value, .. } = &file.items[0] else {
         panic!("SPEED is a const, got {:?}", file.items[0])
@@ -174,10 +174,15 @@ fn sprint_uw_constants_while_and_otherwise() {
     let Expr::Rate { milli, unit, .. } = value else { panic!("35 per second, got {value:?}") };
     assert_eq!((*milli, *unit), (35_000, RateUnit::Second));
 
-    // `while key.held(alt) and player.agent.stamina > 0 { … } otherwise { … }`
-    let Item::While { cond, body, otherwise, .. } = &file.items[2] else {
-        panic!("third item is the while, got {:?}", file.items[2])
+    // `every frame { if key.held(alt) and player.agent.stamina > 0 { … } else { … } }`
+    let Item::Every { period, body, .. } = &file.items[2] else {
+        panic!("third item is the every frame, got {:?}", file.items[2])
     };
+    assert_eq!(path_text(as_path(period)), "frame");
+    let [Stmt::If { cond, then, otherwise, .. }] = body.as_slice() else {
+        panic!("one if statement in the every frame, got {body:?}")
+    };
+    let body = then;
     let Expr::Binary { op, left, right, .. } = cond else { panic!("`and` condition, got {cond:?}") };
     assert_eq!(*op, BinOp::And);
     let Expr::Call(call) = &**left else { panic!("key.held(alt), got {left:?}") };
@@ -189,10 +194,10 @@ fn sprint_uw_constants_while_and_otherwise() {
     assert_eq!(path_text(as_path(left)), "player.agent.stamina");
     assert_eq!(number(right), 0);
 
-    assert_eq!(body.len(), 2, "two statements in the loop, got {body:?}");
-    let Some(otherwise) = otherwise else { panic!("sprint.uw has an `otherwise` block") };
+    assert_eq!(body.len(), 2, "two statements in the if branch, got {body:?}");
+    let Some(otherwise) = otherwise else { panic!("sprint.uw has an else branch") };
     let [Stmt::Assign { place, value, .. }] = otherwise.as_slice() else {
-        panic!("one statement in `otherwise`, got {otherwise:?}")
+        panic!("one statement in the else branch, got {otherwise:?}")
     };
     assert_eq!(path_text(place), "player.agent.speed_modifier");
     match value {

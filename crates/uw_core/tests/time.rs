@@ -33,9 +33,9 @@ fn hidden_trigger_count_does_not_grow_with_blocks() {
         (
             "a",
             "var n = 0\nevery 6 hours {\n  n += 1\n}\nevery 1 day {\n  n += 2\n}\nevery 1 week {\n  n = 0\n}\n\
-             while in mission {\n  n += 1\n}\nevery 0.5 seconds {\n  n -= 1\n}\n",
+             every frame {\n  n += 1\n}\nevery 0.5 seconds {\n  n -= 1\n}\n",
         ),
-        ("b", "var m = 0\nevery 6 hours {\n  m += 1\n}\nevery 2 minutes {\n  m = 1\n}\nwhile m > 3 {\n  m = 0\n}\n"),
+        ("b", "var m = 0\nevery 6 hours {\n  m += 1\n}\nevery 2 minutes {\n  m = 1\n}\nwhen m > 3 {\n  every frame {\n    m = 0\n  }\n}\n"),
     ]);
     assert_eq!(one.simple_triggers.len(), 1);
     assert!(one.mission_triggers.is_empty(), "no mission block, no mission trigger");
@@ -137,7 +137,7 @@ fn after_schedules_and_cancel_clears() {
     assert!(msg.contains("this feature has no `after … as nothing`"), "{msg}");
     let msg = lower_err(&[("a", "fn f() {\n  after 1 hour as x {\n  }\n  after 2 hours as x {\n  }\n}\n")]);
     assert!(msg.contains("already used at line 2"), "{msg}");
-    let msg = lower_err(&[("a", "while in mission {\n  after 2 seconds {\n  }\n}\n")]);
+    let msg = lower_err(&[("a", "every frame {\n  after 2 seconds {\n  }\n}\n")]);
     assert!(msg.contains("would start again on every frame"), "{msg}");
     // A body cannot see the locals around it: it runs later, from the dispatcher.
     let msg = lower_err(&[("a", "var n = 0\nfn f() {\n  let x = 2\n  after 1 hour {\n    n = x\n  }\n}\n")]);
@@ -158,7 +158,7 @@ fn mission_time_after_uses_the_saved_clock() {
 
 #[test]
 fn mission_frame_measures_and_caps_the_frame_time() {
-    let lowered = lower_ok(&[("a", "var n = 0\nwhile in mission {\n  n += 2 per second\n}\n")]);
+    let lowered = lower_ok(&[("a", "var n = 0\nevery frame {\n  n += 2 per second\n}\n")]);
     let frame = script(&lowered, MISSION_FRAME);
     let elapsed = local(FRAME_MS);
     let last = global("$uw_frame_last");
@@ -179,11 +179,13 @@ fn mission_frame_measures_and_caps_the_frame_time() {
     assert!(msg.contains("only makes sense in a continuous block"), "{msg}");
     let msg = lower_err(&[("a", "while in battle {\n}\n")]);
     assert!(msg.contains("only `while in mission` exists"), "{msg}");
+    let msg = lower_err(&[("a", "while in mission {\n}\n")]);
+    assert!(msg.contains("`while in mission { … }` is the old form: write `every frame { … }`"), "{msg}");
 }
 
 #[test]
 fn alex_stamina_and_sprint_lower_into_one_frame() {
-    let stamina = "var agent.stamina = 100 in 0..100\n\nwhile in mission {\n    player.agent.stamina += 15 per second\n}\n";
+    let stamina = "var agent.stamina = 100 in 0..100\n\nevery frame {\n    player.agent.stamina += 15 per second\n}\n";
     let sprint = std::fs::read_to_string(format!("{}/tests/alex/features/sprint.uw", env!("CARGO_MANIFEST_DIR")))
         .expect("the Alex sprint feature");
     let lowered = lower_ok(&[("stamina", stamina), ("sprint", &sprint)]);
@@ -196,7 +198,7 @@ fn alex_stamina_and_sprint_lower_into_one_frame() {
     let ends = frame.iter().filter(|op| op.name == "try_end").count();
     assert_eq!(begins, ends);
     let whats: Vec<&str> = lowered.schedule.iter().map(|s| s.what.as_str()).collect();
-    assert_eq!(whats, vec!["while in mission", "while … otherwise"]);
+    assert_eq!(whats, vec!["every frame", "every frame"]);
     let text = report(&lowered);
     assert!(text.contains("Mission clock: 1 hidden trigger every frame + 1 at mission start"), "{text}");
     assert!(text.contains("(every frame)"), "{text}");
@@ -207,7 +209,7 @@ fn a_ready_time_is_written_with_the_clock() {
     // no `cooldown` word; the modder keeps a ready time.
     let lowered = lower_ok(&[(
         "dash",
-        "var agent.dash_at = 0\nwhile in mission {\n  if mission.time >= player.agent.dash_at {\n    \
+        "var agent.dash_at = 0\nevery frame {\n  if mission.time >= player.agent.dash_at {\n    \
          player.agent.dash_at = mission.time + 5 seconds\n  }\n}\n",
     )]);
     let frame = script(&lowered, MISSION_FRAME);

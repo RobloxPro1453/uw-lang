@@ -64,7 +64,7 @@ on mission.escape_pressed when game.is_presentation_active(talk) {
     presentation.duration = 0
 }
 
-while key.pressed(numpad_6) {
+on key.pressed(numpad_6) {
     step = 0
     talk.start()
 }

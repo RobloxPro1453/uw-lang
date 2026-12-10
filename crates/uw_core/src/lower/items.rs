@@ -27,6 +27,7 @@ impl Ctx<'_> {
                 bound_kind,
                 more,
                 when,
+                max,
                 body,
                 span,
             } => {
@@ -36,7 +37,18 @@ impl Ctx<'_> {
                         .map(|b| (b.clone(), bound_kind.clone()))
                         .chain(more.iter().cloned())
                         .collect();
-                    return self.listener_item(event, &bound, when.as_ref(), body, *span);
+                    return self.listener_item_max(event, &bound, when.as_ref(), max.as_ref(), body, *span);
+                }
+                if let Some(max) = max {
+                    return Err(self.error(
+                        max.span(),
+                        &format!(
+                            "`max` is for a listener of an event of your own (`on <event>(…) max 1 {{ … }}`): \
+                             `on {}` runs inside the engine's own code, so it cannot `wait` for a second copy; \
+                             start a flow from it instead (`start f()`)",
+                            dotted(event)
+                        ),
+                    ));
                 }
                 if let Some((extra, _)) = more.first() {
                     return Err(self.error(
@@ -65,15 +77,12 @@ impl Ctx<'_> {
                         ),
                     ));
                 }
-                // C2.4: the old form of `every frame { … }`; an error once the owner's examples are written anew
-                self.item_warnings.push(Error {
-                    file: self.feature.clone(),
-                    line: span.line,
-                    message: "`while in mission { … }` is the old form: write `every frame { … }`; it will become an error"
-                        .to_owned(),
-                    span: None,
-                });
-                self.continuous_item(None, body, None, "while in mission".to_owned(), *span)
+                // C2.4k: the old form of `every frame { … }` is an error now that the examples are written anew
+                let _ = body;
+                return Err(self.error(
+                    *span,
+                    "`while in mission { … }` is the old form: write `every frame { … }`; it will become an error",
+                ));
             }
             Item::While {
                 cond,
@@ -81,21 +90,13 @@ impl Ctx<'_> {
                 otherwise,
                 span,
             } => {
-                // B3.2/C2.4: still built as before (the owner's examples use it; no silent change of meaning); the
-                // new form says the same thing with the general words
-                self.item_warnings.push(Error {
-                    file: self.feature.clone(),
-                    line: span.line,
-                    message: "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error"
-                        .to_owned(),
-                    span: None,
-                });
-                let what = if otherwise.is_some() {
-                    "while … otherwise"
-                } else {
-                    "while …"
-                };
-                self.continuous_item(Some(cond), body, otherwise.as_ref(), what.to_owned(), *span)
+                // B3.2/C2.4k: the old item-level form is an error now; the new form says the same thing
+                // with the general words
+                let _ = (cond, body, otherwise);
+                return Err(self.error(
+                    *span,
+                    "an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error",
+                ));
             }
             Item::Every {
                 period,
@@ -701,6 +702,16 @@ impl Ctx<'_> {
         param_kinds: &[Option<Ident>],
         body: &Block,
     ) -> Result<(), Error> {
+        // Wrap/copy distinction (ROADMAP E6): the parser turns an answer override's body into a plain function
+        // (`override__<script>`), so a copy-form `native(…)` there is refused here by name; in any other fn,
+        // `native(…)` as a value is refused too (`native()` keeps Native's body only inside an `override`).
+        if let Some(at) = block_native_copy_span(body, false) {
+            let message = match name.text.strip_prefix("override__") {
+                Some(script) => format!("`native(…)` used as a value is the copy form, which is not built yet (ROADMAP E6): Native's body is not copied into the override. Write the wrap form instead — `native()` alone on its own line (`override script.{script} {{ …; native(); … }}`) — or a body that answers itself (`override script.{script} -> number {{ return … }}`)"),
+                None => "`native(…)` gives no value: `native()` keeps Native's own body only as a line of its own inside an `override` (the wrap form, ROADMAP E6); used as a value it would be the copy form, which is not built yet".to_owned(),
+            };
+            return Err(self.error(at, &message));
+        }
         let script = format!("uw_{}_{}", self.here(), name.text);
         self.ret_tuple = self
             .fn_tuples
@@ -1135,17 +1146,10 @@ impl Ctx<'_> {
     /// events (`agent_hit`, `agent_killed_or_wounded`, `item_picked_up`, …), none named by hand. The bound name
     /// gets the event's first value (`store_trigger_param_1`), typed with the written kind; the others are the
     /// kit's `trigger.param_2` …, and `game.trigger_result = v` answers events that take one.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn mission_event_item(
-        &mut self,
-        trigger: &str,
-        event: &Path,
-        bound: Option<&Ident>,
-        bound_kind: Option<&Ident>,
-        when: Option<&Expr>,
-        body: &Block,
-        _span: Span,
-    ) -> Result<(), Error> {
+    /// The kit trigger constant of `mission.<trigger>` (`ti_on_<trigger>`, or `ti_<trigger>`), with the
+    /// same checks `on mission.*` makes: it exists, the kit runs it in mission templates (not scene props,
+    /// presentations or another record), and the atlas defines it. Shared with `wait mission.*` (D5k-a).
+    pub(super) fn mission_trigger_constant(&self, trigger: &str, event: &Path) -> Result<String, Error> {
         let constant = [format!("ti_on_{trigger}"), format!("ti_{trigger}")]
             .into_iter()
             .find(|name| {
@@ -1181,6 +1185,59 @@ impl Ctx<'_> {
                 &format!("the atlas does not define `{constant}`"),
             ));
         }
+        Ok(constant)
+    }
+
+    /// ROADMAP D5k-a: the one forwarding trigger of a `wait mission.<trigger>` (per trigger and placement):
+    /// on the kit's `ti_*` event it reads the trigger's first parameter and calls the synthetic event's
+    /// dispatch script with it, so every hidden listener of a wait on this event runs in written order
+    /// (each behind its own flow-state guard -- see `flow.rs`). Made once; a second wait (or the same wait
+    /// written into a flow by `wait f()` and again in `f` itself) reuses it.
+    pub(super) fn mission_wait_forward(&mut self, trigger: &str, constant: &str, target: &crate::MissionTarget) {
+        let dispatch = Arg::Name(format!(
+            "script_{}",
+            self.event_script(&("mission".to_owned(), trigger.to_owned()))
+        ));
+        let forwarded = self.mission_events.iter().any(|t| {
+            t.when == crate::TriggerWhen::Event(constant.to_owned())
+                && &t.target == target
+                && t.body
+                    .iter()
+                    .any(|op| op.name == "call_script" && op.args.first() == Some(&dispatch))
+        });
+        if forwarded {
+            return;
+        }
+        let plain = |name: &str, args: Vec<Arg>| Op {
+            name: name.to_owned(),
+            args,
+            neg: false,
+            this_or_next: false,
+        };
+        let value = Arg::Local(":uw_mission_value".to_owned());
+        self.mission_events.push(crate::MissionTrigger {
+            when: crate::TriggerWhen::Event(constant.to_owned()),
+            conditions: Vec::new(),
+            body: vec![
+                plain("store_trigger_param_1", vec![value.clone()]),
+                plain("call_script", vec![dispatch, value]),
+            ],
+            target: target.clone(),
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn mission_event_item(
+        &mut self,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+        _span: Span,
+    ) -> Result<(), Error> {
+        let constant = self.mission_trigger_constant(trigger, event)?;
         if let Some(kind) = bound_kind {
             if !self.is_kind(&kind.text) {
                 return Err(self.error(
@@ -1253,7 +1310,7 @@ impl Ctx<'_> {
     /// (either side, the name also through a `const`) becomes [`MissionTarget::Named`]; the conjuncts left
     /// over are rejoined with `and` into the runtime condition. Two conjuncts naming different templates can
     /// never hold together, so they are an error rather than a trigger that silently never runs.
-    fn template_target(
+    pub(super) fn template_target(
         &mut self,
         when: &Expr,
     ) -> Result<(crate::MissionTarget, Option<Expr>), Error> {
@@ -2088,6 +2145,22 @@ impl Ctx<'_> {
             .as_ref()
             .map(|(_, b)| *b)
             .or_else(|| body.map(Vec::as_slice));
+        // Wrap/copy distinction (ROADMAP E6, DIL_V1 §12.2): `native()` alone on its own line wraps (Native's body
+        // stays in place); `native(…)` used as a value is the copy form (Native's body copied under a name),
+        // which is not built yet — it is named and refused here, never lowered into a wrong shape.
+        let copy_span = if let Some((cond, new_body)) = &cond_native {
+            expr_native_copy_span(cond).or_else(|| block_native_copy_span(new_body, false))
+        } else if answer.is_some() {
+            body.and_then(|b| block_native_copy_span(b, false))
+        } else {
+            body.and_then(|b| block_native_copy_span(b, true))
+        };
+        if let Some(at) = copy_span {
+            return Err(self.error(
+                at,
+                &format!("`native(…)` used as a value is the copy form, which is not built yet (ROADMAP E6): Native's body is not copied into the override. Write the wrap form instead — `native()` alone on its own line (`override script.{script} {{ …; native(); … }}`) — or a body that answers itself (`override script.{script} -> number {{ return … }}`)"),
+            ));
+        }
         if let Some(cond) = effective_when.as_ref() {
             if effective_body.is_none() && answer.is_none() {
                 return Err(self.error(
@@ -2402,21 +2475,85 @@ impl Ctx<'_> {
         if engine_only {
             return Err(self.error(span, &format!("'{script}' has no Native body to keep: write `on game.{}` or a body without `native()`", script.trim_start_matches("game_"))));
         }
-        let keep_reg0 = super::kit::engine_hook(&script)
-            .is_some_and(|h| h.channels.iter().any(|c| c == "reg0"));
+        let channels: Vec<String> = super::kit::engine_hook(&script)
+            .map(|h| h.channels.clone())
+            .unwrap_or_default();
+        // K5 channel descent (ROADMAP E6): Native's answer must reach the engine through the hook's channel
+        // (`kit-meta/hooks.toml`). A call in the after part answers in `reg0`, so `reg0` is kept across it also
+        // on a `trigger_result` hook (Native scripts read a hook's answer from `reg0` — see the `-> number` form
+        // above), and `reg1` on a register hook. A trailing `return v` after `native()` answers the hook itself:
+        // it descends to the channel instead (see `wrap_hook_descent`) and nothing is kept.
+        let descent = self.wrap_hook_descent(&script, &channels, &body[..at], &body[at + 1..])?;
+        let keep_reg0 = descent.is_none()
+            && !block_sets_trigger_result(&body[at + 1..])
+            && channels.iter().any(|c| c == "reg0" || c == "trigger_result");
+        let keep_reg1 = descent.is_none() && channels.iter().any(|c| c == "reg1");
         // one scope for both halves: a name made before `native()` is read after it (`let saved = …; native();
         // player.gold = saved`); each half is still its own block below
         self.locals.push(BTreeMap::new());
         let before = self.override_block(params, param_kinds, &body[..at]);
-        let after = before
-            .as_ref()
-            .ok()
-            .map(|_| self.override_block(params, param_kinds, &body[at + 1..]));
+        let after = before.as_ref().ok().map(|_| {
+            let mut stmts: Vec<Stmt> = body[at + 1..].to_vec();
+            if let Some((kind, value, ret_span)) = &descent {
+                stmts.pop();
+                match kind {
+                    HookDescent::Trigger | HookDescent::Reg0 => {
+                        self.declare_local("_uw_hook_ret", ":_uw_hook_ret", None);
+                        self.declare_local("_uw_hook_whole", ":_uw_hook_whole", None);
+                    }
+                    HookDescent::S0 | HookDescent::ResultString => {
+                        let reg = self.text_param_reg(0);
+                        self.declare_local("_uw_hook_ret", &reg, Some(TEXT_KIND.to_owned()));
+                    }
+                }
+                stmts.push(Stmt::Assign {
+                    place: Path {
+                        parts: vec![Ident { text: "_uw_hook_ret".to_owned(), span: *ret_span }],
+                        span: *ret_span,
+                    },
+                    op: AssignOp::Set,
+                    value: value.clone(),
+                    span: *ret_span,
+                });
+            }
+            self.override_block(params, param_kinds, &stmts)
+        });
         self.locals.pop();
         let before = before?;
-        let after = after.unwrap_or_else(|| Ok(Vec::new()))?;
+        let mut after = after.unwrap_or_else(|| Ok(Vec::new()))?;
+        if let Some((kind, _, _)) = &descent {
+            let plain = |name: &str, args: Vec<Arg>| Op {
+                name: name.to_owned(),
+                args,
+                neg: false,
+                this_or_next: false,
+            };
+            let ret = Arg::Local(":_uw_hook_ret".into());
+            let whole = Arg::Local(":_uw_hook_whole".into());
+            match kind {
+                HookDescent::Trigger => {
+                    after.push(plain("store_div", vec![whole.clone(), ret, Arg::Int(1000)]));
+                    after.push(plain("set_trigger_result", vec![whole.clone()]));
+                    after.push(plain("assign", vec![Arg::Reg(0), whole]));
+                }
+                HookDescent::Reg0 => {
+                    after.push(plain("store_div", vec![Arg::Reg(0), ret, Arg::Int(1000)]))
+                }
+                HookDescent::S0 => {
+                    let reg = Arg::Name(self.text_param_reg(0));
+                    after.push(plain("str_store_string_reg", vec![Arg::Name("s0".into()), reg]));
+                }
+                HookDescent::ResultString => {
+                    let reg = Arg::Name(self.text_param_reg(0));
+                    after.push(plain("set_result_string", vec![reg]));
+                }
+            }
+        }
         let before = listener_ops(before, false, &script);
-        let after = listener_ops(after, keep_reg0, &script);
+        let mut after = listener_ops(after, keep_reg0, &script);
+        if keep_reg1 {
+            after = keep_reg_around(after, 1, &script);
+        }
         if !before.is_empty() {
             match self.native_prepends.iter_mut().find(|(n, _)| *n == script) {
                 // a later wrap runs outside an earlier one: its `before` comes first
@@ -2435,6 +2572,88 @@ impl Ctx<'_> {
             }
         }
         Ok(())
+    }
+
+    /// K5 descent of a wrap's own `return` (ROADMAP E6): on a hook with a channel, a `return <value>` in the
+    /// after part descends to that channel only as the after part's last line (a `return` before `native()`, or
+    /// one nested in a branch, would be lost when Native's body answers after it — those are refused by name).
+    /// A multi-channel hook takes no single `return`. No `return` at all: `Ok(None)`, Native's channel stands.
+    fn wrap_hook_descent(
+        &self,
+        script: &str,
+        channels: &[String],
+        before: &[Stmt],
+        after: &[Stmt],
+    ) -> Result<Option<(HookDescent, Expr, Span)>, Error> {
+        if channels.is_empty() {
+            return Ok(None);
+        }
+        let shown = channels.join(" + ");
+        if let Some(span) = block_value_return_span(before) {
+            return Err(self.error(span, &format!("`return …` before `native()` in a wrap of '{script}' never reaches the engine: Native's body runs after it and answers through {shown}; put the `return` after `native()` as its last line, or write the answer form `override script.{script} -> … {{ return … }}`")));
+        }
+        let trailing = match after.last() {
+            Some(Stmt::Return { value: Some(value), span }) => Some((value.clone(), *span)),
+            _ => None,
+        };
+        let prefix: &[Stmt] = if trailing.is_some() { &after[..after.len() - 1] } else { after };
+        if let Some(span) = block_value_return_span(prefix) {
+            return Err(self.error(span, &format!("a `return` inside a wrap of '{script}' after `native()` descends only as its last line (`{{ …; native(); …; return v }}`): write the answer here, or the answer form `override script.{script} -> … {{ return … }}`")));
+        }
+        let Some((value, span)) = trailing else {
+            return Ok(None);
+        };
+        let refs: Vec<&str> = channels.iter().map(String::as_str).collect();
+        let number_word = format!("'{script}' answers through {shown}, a number: write a number after `native()` (`return 5`), or the answer form `override script.{script} -> number {{ return … }}`");
+        let text_word = format!("'{script}' answers through {shown}, a text: write a text after `native()` (`return \"…\"`), or the answer form `override script.{script} -> text {{ return … }}`");
+        let kind = match refs.as_slice() {
+            ["trigger_result"] => {
+                if matches!(value, Expr::Text { .. } | Expr::Tuple { .. }) {
+                    return Err(self.error(span, &number_word));
+                }
+                HookDescent::Trigger
+            }
+            ["reg0"] => {
+                if matches!(value, Expr::Text { .. } | Expr::Tuple { .. }) {
+                    return Err(self.error(span, &number_word));
+                }
+                HookDescent::Reg0
+            }
+            ["s0"] => {
+                if matches!(
+                    value,
+                    Expr::Number { .. }
+                        | Expr::Bool { .. }
+                        | Expr::Color { .. }
+                        | Expr::Percent { .. }
+                        | Expr::Rate { .. }
+                        | Expr::Duration { .. }
+                        | Expr::Tuple { .. }
+                ) {
+                    return Err(self.error(span, &text_word));
+                }
+                HookDescent::S0
+            }
+            ["result_string"] => {
+                if matches!(
+                    value,
+                    Expr::Number { .. }
+                        | Expr::Bool { .. }
+                        | Expr::Color { .. }
+                        | Expr::Percent { .. }
+                        | Expr::Rate { .. }
+                        | Expr::Duration { .. }
+                        | Expr::Tuple { .. }
+                ) {
+                    return Err(self.error(span, &text_word));
+                }
+                HookDescent::ResultString
+            }
+            _ => {
+                return Err(self.error(span, &format!("'{script}' answers through {shown}: a single `return` cannot fill every channel; write the answer form `override script.{script} -> … {{ return … }}`")));
+            }
+        };
+        Ok(Some((kind, value, span)))
     }
 
     /// The kinds of an override's parameters: the written one, else the kit's comment of the hook
@@ -2603,6 +2822,151 @@ impl Ctx<'_> {
 /// `native()` on its own line: where an override keeps Native's own body.
 fn is_native_call(stmt: &Stmt) -> bool {
     matches!(stmt, Stmt::Call(call) if call.args.is_empty() && call.callee.parts.len() == 1 && call.callee.parts[0].text == "native")
+}
+
+/// Whether `path` is the bare word `native` (the wrap/copy marker of DIL_V1 §12.2, never a fn of the mod's).
+fn is_native_callee(path: &Path) -> bool {
+    path.parts.len() == 1 && path.parts[0].text == "native"
+}
+
+/// The span of a copy-form `native(…)` in `expr` (ROADMAP E6): `native(…)` used as a value (`return native(t, p)`,
+/// `let x = native()`, `native(args)` as a statement) asks for Native's body copied under a name, which is not
+/// built yet; only `native()` alone on its own line (the wrap) and the sole `if … else { native() }` keep it.
+fn expr_native_copy_span(expr: &Expr) -> Option<Span> {
+    match expr {
+        Expr::Call(call) => call_native_copy_span(call),
+        Expr::Text { parts, .. } => parts.iter().find_map(|part| match part {
+            TextPart::Expr(e) => expr_native_copy_span(e),
+            TextPart::Literal(_) => None,
+        }),
+        Expr::Tuple { items, .. } => items.iter().find_map(expr_native_copy_span),
+        Expr::Index { index, .. } => expr_native_copy_span(index),
+        Expr::Unary { expr, .. } => expr_native_copy_span(expr),
+        Expr::Binary { left, right, .. } => {
+            expr_native_copy_span(left).or_else(|| expr_native_copy_span(right))
+        }
+        Expr::Aggregate { value, iter, filter, .. } => value
+            .as_deref()
+            .and_then(expr_native_copy_span)
+            .or_else(|| expr_native_copy_span(iter))
+            .or_else(|| filter.as_ref().and_then(|e| expr_native_copy_span(e))),
+        Expr::Start { call, .. } | Expr::Wait { call, .. } => call_native_copy_span(call),
+        _ => None,
+    }
+}
+
+fn call_native_copy_span(call: &Call) -> Option<Span> {
+    if is_native_callee(&call.callee) {
+        return Some(call.span);
+    }
+    call.args.iter().find_map(expr_native_copy_span)
+}
+
+/// The span of a copy-form `native(…)` in `stmt` (see [`expr_native_copy_span`]). `wrap_line` is true only for
+/// the override block's own statements: a bare `native()` there is the wrap and is left alone.
+fn stmt_native_copy_span(stmt: &Stmt, wrap_line: bool) -> Option<Span> {
+    match stmt {
+        Stmt::Call(call) => {
+            if wrap_line && is_native_call(stmt) {
+                None
+            } else {
+                call_native_copy_span(call)
+            }
+        }
+        Stmt::Let { value, .. } | Stmt::LetTuple { value, .. } | Stmt::Return { value: Some(value), .. } => {
+            expr_native_copy_span(value)
+        }
+        Stmt::Assign { value, .. } => expr_native_copy_span(value),
+        Stmt::SetIndex { index, value, .. } => {
+            expr_native_copy_span(index).or_else(|| expr_native_copy_span(value))
+        }
+        Stmt::If { cond, then, otherwise, .. } => expr_native_copy_span(cond)
+            .or_else(|| block_native_copy_span(then, false))
+            .or_else(|| otherwise.as_ref().and_then(|b| block_native_copy_span(b, false))),
+        Stmt::For { iter, filter, body, .. } => expr_native_copy_span(iter)
+            .or_else(|| filter.as_ref().and_then(expr_native_copy_span))
+            .or_else(|| block_native_copy_span(body, false)),
+        Stmt::While { cond, max, body, .. } => expr_native_copy_span(cond)
+            .or_else(|| max.as_ref().and_then(expr_native_copy_span))
+            .or_else(|| block_native_copy_span(body, false)),
+        Stmt::After { delay, body, .. } => expr_native_copy_span(delay)
+            .or_else(|| block_native_copy_span(body, false)),
+        Stmt::Start { call, .. } | Stmt::Emit { call, .. } => call_native_copy_span(call),
+        Stmt::Wait { what, .. } => match what {
+            crate::ast::Wait::Time(e) | crate::ast::Wait::Until(e) => expr_native_copy_span(e),
+            crate::ast::Wait::On { call, when } => call_native_copy_span(call)
+                .or_else(|| when.as_ref().and_then(expr_native_copy_span)),
+        },
+        _ => None,
+    }
+}
+
+fn block_native_copy_span(stmts: &[Stmt], wrap_line: bool) -> Option<Span> {
+    stmts.iter().find_map(|s| stmt_native_copy_span(s, wrap_line))
+}
+
+/// The span of the first `return <value>` in `stmts`, looking into nested blocks (an `if`/`for`/`while` an
+/// `after`): a bare `return` gives nothing back and is not counted.
+fn block_value_return_span(stmts: &[Stmt]) -> Option<Span> {
+    stmts.iter().find_map(|stmt| match stmt {
+        Stmt::Return { value: Some(_), span } => Some(*span),
+        Stmt::If { then, otherwise, .. } => block_value_return_span(then)
+            .or_else(|| otherwise.as_ref().and_then(|b| block_value_return_span(b))),
+        Stmt::For { body, .. } | Stmt::While { body, .. } | Stmt::After { body, .. } => {
+            block_value_return_span(body)
+        }
+        _ => None,
+    })
+}
+
+/// How a wrap's trailing `return` descends to a hook's channel (K5, `kit-meta/hooks.toml`): one kind per
+/// single-channel hook; a multi-channel hook takes no single `return` (the tuple answer form owns it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HookDescent {
+    Trigger,
+    Reg0,
+    S0,
+    ResultString,
+}
+
+/// Whether `stmts` answers a `trigger_result` channel itself (`game.trigger_result = …`, or the raw op in an
+/// `ms { … }`): then the part's own answer stands and the kept `reg0` is not restored over it (K5).
+fn block_sets_trigger_result(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        Stmt::Assign { place, .. } => {
+            place.parts.len() == 2
+                && place.parts[0].text == "game"
+                && place.parts[1].text == "trigger_result"
+        }
+        Stmt::Ms { ops, .. } => ops.iter().any(|op| op.name == "set_trigger_result"),
+        Stmt::If { then, otherwise, .. } => block_sets_trigger_result(then)
+            || otherwise.as_ref().is_some_and(|b| block_sets_trigger_result(b)),
+        Stmt::For { body, .. } | Stmt::While { body, .. } | Stmt::After { body, .. } => {
+            block_sets_trigger_result(body)
+        }
+        _ => false,
+    })
+}
+
+/// Keeps numeric register `reg` across an appended part (the `listener_ops` reg0 pattern for one more register):
+/// saved before the part's `try_begin` and restored after it, so a call inside the part (answers in `reg0`, a kit
+/// script may write `reg1`) cannot lose what Native's body left for the engine.
+fn keep_reg_around(ops: Vec<Op>, reg: u8, owner: &str) -> Vec<Op> {
+    if ops.is_empty() {
+        return ops;
+    }
+    let plain = |name: &str, args: Vec<Arg>| Op {
+        name: name.to_owned(),
+        args,
+        neg: false,
+        this_or_next: false,
+    };
+    let keep = Arg::Local(format!(":_uw_keep_reg{reg}_{owner}"));
+    let mut out = Vec::with_capacity(ops.len() + 2);
+    out.push(plain("assign", vec![keep.clone(), Arg::Reg(reg)]));
+    out.extend(ops);
+    out.push(plain("assign", vec![Arg::Reg(reg), keep]));
+    out
 }
 
 /// `if c { <new> } else { native() }` or `if c { native() } else { <new> }` as the sole statement of an
@@ -2876,6 +3240,19 @@ impl Ctx<'_> {
         }
         let cond_native = what.body.and_then(|b| split_conditional_native(b));
         let wraps = what.body.is_some_and(|b| b.iter().any(is_native_call));
+        // Wrap/copy distinction (ROADMAP E6): `native()` alone on its own line wraps the block; `native(…)` used
+        // as a value is the copy form, which is not built yet (see `override_item`).
+        let copy_span = if let Some((cond, new_body)) = &cond_native {
+            expr_native_copy_span(cond).or_else(|| block_native_copy_span(new_body, false))
+        } else {
+            what.body.and_then(|b| block_native_copy_span(b, true))
+        };
+        if let Some(at) = copy_span {
+            return Err(self.error(
+                at,
+                &format!("`native(…)` used as a value is the copy form, which is not built yet (ROADMAP E6): Native's block is not copied into the override. Write the wrap form instead — `native()` alone on its own line (`override {shown} {{ …; native(); … }}`)"),
+            ));
+        }
         // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
         let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
         if owns {
@@ -3044,6 +3421,12 @@ impl Ctx<'_> {
             return Err(self.error(
                 when.span(),
                 "`when c { … }` already keeps Native's block for when `c` fails: it takes no `native()` (write the wrap as its own override)",
+            ));
+        }
+        if let Some(at) = block_native_copy_span(body, false) {
+            return Err(self.error(
+                at,
+                &format!("`native(…)` used as a value is the copy form, which is not built yet (ROADMAP E6): Native's block is not copied into the override. Write the wrap form instead — `native()` alone on its own line (`override {shown} {{ …; native(); … }}`)"),
             ));
         }
         if let Some((file, line)) = self.override_owners.get(key) {

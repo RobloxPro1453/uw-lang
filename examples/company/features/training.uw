@@ -361,7 +361,7 @@ fn reset_records() {
 }
 
 // The training ground in the field: the company hub (K) starts the course, the company hub (K) opens the ledger.
-// `while key.pressed` is the kit's `key_is_down` test once per frame (race.uw, notes.uw).
+// `on key.pressed` is the kit's `key_clicked` edge test (race.uw, notes.uw).
 fn open_board() {
     if game.is_presentation_active(trn_board) == 0 {
         trn_board.start()
@@ -378,28 +378,32 @@ on mission.before_mission_start {
 }
 
 // The course itself: the runner is within 3 m of the flag he is heading for (race.uw's squared distance).
-while active == 1 {
-    let q = player.agent.position
-    let dx = q.x - gate_x[next]
-    let dy = q.y - gate_y[next]
-    if dx * dx + dy * dy < 9 {
-        next += 1
-        if next >= GATES {
-            finish_course()
-        } else {
-            display.message("Flag {next} of {GATES} passed — {deadline - mission.time} seconds left.")
+when active == 1 {
+    every frame {
+        let q = player.agent.position
+        let dx = q.x - gate_x[next]
+        let dy = q.y - gate_y[next]
+        if dx * dx + dy * dy < 9 {
+            next += 1
+            if next >= GATES {
+                finish_course()
+            } else {
+                display.message("Flag {next} of {GATES} passed — {deadline - mission.time} seconds left.")
+            }
         }
     }
 }
 
 // The archery drill: an arrow in the butt is the prop's own `hit` event, so the loop here only watches
 // the shooter. Wandering off the butts ends the drill instead of leaving a timer running for ever.
-while active == 2 {
-    let q = player.agent.position
-    let dx = q.x - home_x
-    let dy = q.y - home_y
-    if dx * dx + dy * dy > AWAY {
-        abandon()
+when active == 2 {
+    every frame {
+        let q = player.agent.position
+        let dx = q.x - home_x
+        let dy = q.y - home_y
+        if dx * dx + dy * dy > AWAY {
+            abandon()
+        }
     }
 }
 

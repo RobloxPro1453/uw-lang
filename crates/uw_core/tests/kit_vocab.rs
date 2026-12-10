@@ -56,7 +56,7 @@ fn a_hand_made_entry_never_reuses_a_kit_name_or_holds_a_number() {
 
 #[test]
 fn a_vector_as_a_number_is_its_length_in_metres() {
-    let ops = ops_of("while player.agent.speed > 0.5 {\n  player.agent.speed_modifier = 150%\n}\n");
+    let ops = ops_of("when player.agent.speed > 0.5 {\n  every frame {\n    player.agent.speed_modifier = 150%\n  }\n}\n");
     let speed = find(&ops, "agent_get_speed");
     assert!(matches!(&speed.args[0], Arg::Name(reg) if reg.starts_with("pos")), "{speed:?}");
     let distance = find(&ops, "get_distance_between_positions");
@@ -69,13 +69,13 @@ fn a_vector_as_a_number_is_its_length_in_metres() {
 
 #[test]
 fn the_owner_sketch_speed_not_zero_compiles() {
-    let ops = ops_of("while player.agent.speed != 0 {\n  player.agent.speed_modifier = 150%\n}\n");
+    let ops = ops_of("when player.agent.speed != 0 {\n  every frame {\n    player.agent.speed_modifier = 150%\n  }\n}\n");
     assert!(names(&ops).contains(&"agent_get_speed"));
 }
 
 #[test]
 fn a_component_is_read_in_metres() {
-    let ops = ops_of("var agent.forward = 0\nwhile in mission {\n  player.agent.forward = player.agent.speed.y\n}\n");
+    let ops = ops_of("var agent.forward = 0\nevery frame {\n  player.agent.forward = player.agent.speed.y\n}\n");
     let names = names(&ops);
     let at = names.iter().position(|n| *n == "position_get_y").expect("position_get_y");
     assert_eq!(names[at - 1], "set_fixed_point_multiplier");
@@ -84,7 +84,7 @@ fn a_component_is_read_in_metres() {
 
 #[test]
 fn a_kit_value_is_scaled_and_an_object_is_not() {
-    let ops = ops_of("var agent.hp = 0\nwhile in mission {\n  player.agent.hp = player.agent.hit_points\n}\n");
+    let ops = ops_of("var agent.hp = 0\nevery frame {\n  player.agent.hp = player.agent.hit_points\n}\n");
     let names = names(&ops);
     let read = names.iter().position(|n| *n == "store_agent_hit_points").expect("store_agent_hit_points");
     let agent = &ops[read].args[1];
@@ -97,7 +97,7 @@ fn a_kit_value_is_scaled_and_an_object_is_not() {
 
 #[test]
 fn a_kit_condition_is_a_bare_condition() {
-    let ops = ops_of("while player.agent.is_alive {\n  player.agent.speed_modifier = 100%\n}\n");
+    let ops = ops_of("when player.agent.is_alive {\n  every frame {\n    player.agent.speed_modifier = 100%\n  }\n}\n");
     let alive = find(&ops, "agent_is_alive");
     assert!(matches!(&alive.args[0], Arg::Local(_)));
     assert!(!names(&ops).contains(&"neq"), "a condition, not a value compared with 0");
@@ -105,7 +105,7 @@ fn a_kit_condition_is_a_bare_condition() {
 
 #[test]
 fn alex_sprint_is_written_with_kit_words_only() {
-    let stamina = "var agent.stamina = 100 in 0..100\nwhile in mission {\n  player.agent.stamina += 15 per second\n}\n";
+    let stamina = "var agent.stamina = 100 in 0..100\nevery frame {\n  player.agent.stamina += 15 per second\n}\n";
     let sprint = std::fs::read_to_string(format!("{}/../../examples/alex/features/sprint.uw", env!("CARGO_MANIFEST_DIR")))
         .expect("the Alex sprint example");
     // `sprint` imports `cinema` for its `playing` flag; the stand-in holds only that variable

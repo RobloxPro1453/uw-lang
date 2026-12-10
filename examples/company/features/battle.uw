@@ -13,7 +13,7 @@
 //
 // Design notes, because the language has no battle word at all:
 // - Wind is a field on the agent (`agent.bat_stamina`, 0..100), so every agent has one and the player's is
-//   read as `player.agent.bat_stamina`. A rate inside a continuous `while` is what makes it drip back.
+//   read as `player.agent.bat_stamina`. A rate inside an `every frame` block is what makes it drip back.
 // - A cooldown is not a word: it is `mission.time` kept in a variable, exactly as CORE-v0 says.
 // - The streak and the battle are counted here (our own kill counter), not read from the company: the
 //   company only takes renown and morale as the fight goes.
@@ -186,19 +186,20 @@ ui.text bat_rallied_hud {
 
 // ---- sprinting: the kit's "kick" control spends the wind, standing still gives it back -------------
 
-while control.held(kick) and player.agent.is_alive and player.agent.horse < 0 and player.speed > MOVING and player.agent.bat_stamina > 0 {
-    player.speed_modifier = RUN_SPEED
-    player.agent.bat_stamina -= 34 per second
-    if player.agent.bat_stamina <= 0 {
-        display.message("You are blown: the company will not wait for you.")
-        bat_tired = 1
+every frame {
+    if control.held(kick) and player.agent.is_alive and player.agent.horse < 0 and player.speed > MOVING and player.agent.bat_stamina > 0 {
+        player.speed_modifier = RUN_SPEED
+        player.agent.bat_stamina -= 34 per second
+        if player.agent.bat_stamina <= 0 {
+            display.message("You are blown: the company will not wait for you.")
+            bat_tired = 1
+        }
+    } else {
+        player.speed_modifier = 100%
     }
 }
-otherwise {
-    player.speed_modifier = 100%
-}
 
-while in mission {
+every frame {
     player.agent.bat_stamina += 12 per second
 }
 

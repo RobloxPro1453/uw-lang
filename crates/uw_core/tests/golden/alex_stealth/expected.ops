@@ -135,10 +135,10 @@ OK
 == scheduled (hud):0 Mission keep prsnt_uw_hud up (5 parts; it runs 51 ops per frame itself)
   kind Continuous phase 0 ops 5
 
-== scheduled cinema:19 Mission while …
+== scheduled cinema:19 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 17
 
-== scheduled cinema:32 Mission while …
+== scheduled cinema:32 Mission every frame
   kind Continuous phase 0 ops 10
 
 == presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
@@ -259,7 +259,3 @@ OK
 
 == script_origins
   uw_stealth_sight_range features/stealth.uw:13 [assign:14 try_begin:14 get_player_agent_no:14 agent_get_crouch_mode:14 val_mul:14 eq:14 assign:15 assign:15 try_end:14 try_begin:14 eq:14 assign:17 try_end:17]
-
-== warnings
-  cinema:19: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error
-  cinema:32: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error

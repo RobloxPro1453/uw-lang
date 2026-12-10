@@ -20,71 +20,73 @@ OK
     start_presentation prsnt_uw_hud
   try_end
   try_begin
-    key_is_down key_left_alt
-    eq $uw_cinema_playing, 0
-    get_player_agent_no :_uw3
-    agent_get_horse :_uw2, :_uw3
-    val_mul :_uw2, 1000
-    neg|ge :_uw2, 0
-    get_player_agent_no :_uw4
-    agent_get_speed pos53, :_uw4
-    init_position pos54
-    get_distance_between_positions :_uw5, pos53, pos54
-    val_mul :_uw5, 10
-    gt :_uw5, 500
-    get_player_agent_no :_uw6
-    assign :_uw7, 0
     try_begin
-      ge :_uw6, 0
-      agent_get_slot :_uw7, :_uw6, 30
-    try_end
-    gt :_uw7, 0
-    assign :_uw8, $uw_clock_ms
-    get_player_agent_no :_uw9
-    assign :_uw10, 0
-    try_begin
-      ge :_uw9, 0
-      agent_get_slot :_uw10, :_uw9, 29
-    try_end
-    ge :_uw8, :_uw10
-    try_begin
-      get_player_agent_no :_uw11
-      agent_set_speed_modifier :_uw11, 150
-      get_player_agent_no :_uw12
-      assign :_uw13, 0
+      key_is_down key_left_alt
+      eq $uw_cinema_playing, 0
+      get_player_agent_no :_uw3
+      agent_get_horse :_uw2, :_uw3
+      val_mul :_uw2, 1000
+      neg|ge :_uw2, 0
+      get_player_agent_no :_uw4
+      agent_get_speed pos53, :_uw4
+      init_position pos54
+      get_distance_between_positions :_uw5, pos53, pos54
+      val_mul :_uw5, 10
+      gt :_uw5, 500
+      get_player_agent_no :_uw6
+      assign :_uw7, 0
       try_begin
-        ge :_uw12, 0
-        agent_get_slot :_uw13, :_uw12, 30
+        ge :_uw6, 0
+        agent_get_slot :_uw7, :_uw6, 30
       try_end
-      store_mul :_uw14, 35000, :uw_frame_ms
-      val_div :_uw14, 1000
-      val_sub :_uw13, :_uw14
-      val_clamp :_uw13, 0, 100001
+      gt :_uw7, 0
+      assign :_uw8, $uw_clock_ms
+      get_player_agent_no :_uw9
+      assign :_uw10, 0
       try_begin
-        ge :_uw12, 0
-        agent_set_slot :_uw12, 30, :_uw13
+        ge :_uw9, 0
+        agent_get_slot :_uw10, :_uw9, 29
       try_end
+      ge :_uw8, :_uw10
       try_begin
-        get_player_agent_no :_uw15
-        assign :_uw16, 0
+        get_player_agent_no :_uw11
+        agent_set_speed_modifier :_uw11, 150
+        get_player_agent_no :_uw12
+        assign :_uw13, 0
         try_begin
-          ge :_uw15, 0
-          agent_get_slot :_uw16, :_uw15, 30
+          ge :_uw12, 0
+          agent_get_slot :_uw13, :_uw12, 30
         try_end
-        neg|gt :_uw16, 0
-        get_player_agent_no :_uw17
-        assign :_uw19, $uw_clock_ms
-        store_add :_uw20, :_uw19, 2000
-        assign :_uw18, :_uw20
+        store_mul :_uw14, 35000, :uw_frame_ms
+        val_div :_uw14, 1000
+        val_sub :_uw13, :_uw14
+        val_clamp :_uw13, 0, 100001
         try_begin
-          ge :_uw17, 0
-          agent_set_slot :_uw17, 29, :_uw18
+          ge :_uw12, 0
+          agent_set_slot :_uw12, 30, :_uw13
+        try_end
+        try_begin
+          get_player_agent_no :_uw15
+          assign :_uw16, 0
+          try_begin
+            ge :_uw15, 0
+            agent_get_slot :_uw16, :_uw15, 30
+          try_end
+          neg|gt :_uw16, 0
+          get_player_agent_no :_uw17
+          assign :_uw19, $uw_clock_ms
+          store_add :_uw20, :_uw19, 2000
+          assign :_uw18, :_uw20
+          try_begin
+            ge :_uw17, 0
+            agent_set_slot :_uw17, 29, :_uw18
+          try_end
         try_end
       try_end
+    else_try
+      get_player_agent_no :_uw21
+      agent_set_speed_modifier :_uw21, 100
     try_end
-  else_try
-    get_player_agent_no :_uw21
-    agent_set_speed_modifier :_uw21, 100
   try_end
   try_begin
     key_clicked key_numpad_3
@@ -156,16 +158,16 @@ OK
 == scheduled (hud):0 Mission keep prsnt_uw_hud up (2 parts; it runs 43 ops per frame itself)
   kind Continuous phase 0 ops 5
 
-== scheduled sprint:11 Mission while … otherwise
-  kind Continuous phase 0 ops 67
+== scheduled sprint:11 Mission every frame
+  kind Continuous phase 0 ops 69
 
-== scheduled cinema:19 Mission while …
+== scheduled cinema:19 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 17
 
-== scheduled cinema:32 Mission while …
+== scheduled cinema:32 Mission every frame
   kind Continuous phase 0 ops 10
 
-== scheduled stamina:5 Mission while in mission
+== scheduled stamina:5 Mission every frame
   kind Continuous phase 0 ops 16
 
 == presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
@@ -271,9 +273,3 @@ OK
       gt :_uw23, :_uw24
       presentation_set_duration 0
     try_end
-
-== warnings
-  sprint:11: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error
-  cinema:19: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error
-  cinema:32: an item-level `while c { … }` is the old form: write `when c { every frame { … } }` (with an `otherwise`, write `every frame { if c { … } else { … } }` so `c` is read once and one branch runs); it will become an error
-  stamina:5: `while in mission { … }` is the old form: write `every frame { … }`; it will become an error

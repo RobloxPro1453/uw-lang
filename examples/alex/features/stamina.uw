@@ -2,7 +2,7 @@
 import cinema   // the bar hides while a cinematic plays
 var agent.stamina = 100 in 0..100
 
-while in mission {
+every frame {
     player.stamina += 15 per second
 }
 

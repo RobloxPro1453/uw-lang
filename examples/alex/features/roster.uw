@@ -33,6 +33,6 @@ on mission.escape_pressed when game.is_presentation_active(roster) {
     presentation.duration = 0
 }
 
-while key.pressed(r) {
+on key.pressed(r) {
     roster.start()
 }

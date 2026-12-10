@@ -201,7 +201,7 @@ every 1 second {
 
 // Time afield, in mission time (seconds of real time spent in scenes). The rate is only legal in a continuous
 // block; the sheet divides it down to minutes.
-while in mission {
+every frame {
     afield += 1 per second
 }
 

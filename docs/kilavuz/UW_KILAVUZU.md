@@ -169,13 +169,14 @@ fn kervan_yonet() -> number {
 ### 3.2. Zaman ve Sürekli Bloklar (`while`, `every`, `after`)
 
 ```uw
-// Sahnede koşul sağlandığı sürece her kare çalışır; bozulduğunda otherwise çalışır
-while key.held(alt) and player.agent.speed > 0.5 and player.agent.stamina > 0 {
-    player.agent.speed_modifier = 150%
-    player.agent.stamina -= 35 per second
-}
-otherwise {
-    player.agent.speed_modifier = 100%
+// Her kare çalışır; koşul sağlandıkça if kolu, sağlanmadığında else kolu çalışır
+every frame {
+    if key.held(alt) and player.agent.speed > 0.5 and player.agent.stamina > 0 {
+        player.agent.speed_modifier = 150%
+        player.agent.stamina -= 35 per second
+    } else {
+        player.agent.speed_modifier = 100%
+    }
 }
 
 // Kampanya haritasında her 6 oyun saatinde bir

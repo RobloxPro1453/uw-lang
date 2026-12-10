@@ -50,6 +50,6 @@ on mission.escape_pressed when game.is_presentation_active(phone) {
     presentation.duration = 0
 }
 
-while key.pressed(numpad_1) {   // numpad 1: P is one of the game's own keys
+on key.pressed(numpad_1) {   // numpad 1: P is one of the game's own keys
     phone.start()
 }

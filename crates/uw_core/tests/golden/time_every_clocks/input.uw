@@ -8,7 +8,7 @@ every 1 day {
 every 1 week {
   n = 0
 }
-while in mission {
+every frame {
   n += 1
 }
 every 0.5 seconds {
