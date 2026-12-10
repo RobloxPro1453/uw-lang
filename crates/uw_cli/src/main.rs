@@ -43,11 +43,13 @@ const USAGE: &str = "usage:
   uw check [folder] [--json] [--atlas <atlas.json>]
       parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}
-  uw build [folder] [--no-install] ...
+  uw build [folder] [--no-install] [--json] ...
       no folder = this folder; builds a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`)
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
       --debug: in game every menu prints its id, so you see what to override
+      --json: NDJSON events on stdout ({\"event\":\"start|checked|generated|building|built|installed|output|wrote|error|done\", ...});
+      diagnostics carry the `uw check --json` fields, the last line is {\"event\":\"done\",\"status\":\"ok|error\",\"summary\":{\"errors\":N,\"warnings\":M}}
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
@@ -324,6 +326,11 @@ fn cmd_browse(args: &[String]) -> ExitCode {
 }
 
 fn cmd_build(args: &[String]) -> ExitCode {
+    let json = has_json_flag(args);
+    if json {
+        build::json_begin();
+        setup::progress_to_stderr();
+    }
     let mut opts = build::Options {
         dir: PathBuf::new(),
         atlas: None,
@@ -334,6 +341,7 @@ fn cmd_build(args: &[String]) -> ExitCode {
         debug: false,
         relock_native: false,
         relock: Vec::new(),
+        json: false,
     };
     let mut dir = None;
     let mut it = args.iter();
@@ -359,6 +367,10 @@ fn cmd_build(args: &[String]) -> ExitCode {
                 opts.install = false;
                 Ok(())
             }
+            "--json" => {
+                opts.json = true;
+                Ok(())
+            }
             "--atlas" => value("--atlas").map(|p| opts.atlas = Some(p)),
             "--kit" => value("--kit").map(|p| opts.kit = Some(p)),
             "--python" => value("--python").map(|p| opts.python = Some(p)),
@@ -370,18 +382,37 @@ fn cmd_build(args: &[String]) -> ExitCode {
             _ => Err(format!("unexpected argument '{arg}'\n{USAGE}")),
         };
         if let Err(message) = result {
-            return fail(&message);
+            return if json { build::json_finish(false, Some(&message)) } else { fail(&message) };
         }
     }
     let Some(dir) = dir else {
-        return fail(&format!("which mod folder should I build?\n{USAGE}"));
+        let message = format!("which mod folder should I build?\n{USAGE}");
+        return if json { build::json_finish(false, Some(&message)) } else { fail(&message) };
     };
     opts.dir = dir;
+    if json {
+        build::json_event(serde_json::json!({"event": "start", "dir": opts.dir.display().to_string()}));
+    }
     let result = if core_build::is_core_project(&opts.dir) { core_build::run(opts) } else { build::run(opts) };
     match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => fail(&message),
+        Ok(()) => if json { build::json_finish(true, None) } else { ExitCode::SUCCESS },
+        Err(message) => if json { build::json_finish(false, Some(&message)) } else { fail(&message) },
     }
+}
+
+/// True when `--json` is among `args` as a flag (not swallowed as another flag's value).
+fn has_json_flag(args: &[String]) -> bool {
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--atlas" | "--kit" | "--python" | "--modules" | "--relock" => {
+                it.next();
+            }
+            "--json" => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn cmd_graph(args: &[String]) -> ExitCode {
@@ -633,6 +664,10 @@ fn cmd_create(args: &[String]) -> ExitCode {
 /// `uw build [dir] [flags]`: no folder = this folder. Uses [`detect_project`] so `uw check` and
 /// `uw build` always choose the same project mode (or report the exact same error).
 fn cmd_build_any(args: &[String]) -> ExitCode {
+    let json = has_json_flag(args);
+    if json {
+        setup::progress_to_stderr();
+    }
     let mut rest: Vec<String> = args.to_vec();
     // The folder is the first word that is not a flag nor a flag's value.
     let mut given = None;
@@ -651,9 +686,17 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
         Some(i) => PathBuf::from(rest.remove(i)),
         None => PathBuf::from("."),
     };
+    let early_fail = |message: &str| -> ExitCode {
+        if json {
+            build::json_begin();
+            build::json_finish(false, Some(message))
+        } else {
+            fail(message)
+        }
+    };
     let dir = match enter_home(&dir) {
         Ok(dir) => dir,
-        Err(message) => return fail(&message),
+        Err(message) => return early_fail(&message),
     };
     let dir = dir.canonicalize().unwrap_or(dir);
     let dir_text = dir.display().to_string();
@@ -661,7 +704,7 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
     let dir = PathBuf::from(&dir_text);
     let kind = match detect_project(&dir) {
         Ok(kind) => kind,
-        Err(message) => return fail(&message),
+        Err(message) => return early_fail(&message),
     };
     let mut forwarded = vec![dir_text];
     forwarded.extend(rest);

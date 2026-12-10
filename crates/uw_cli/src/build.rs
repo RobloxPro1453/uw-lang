@@ -7,6 +7,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use uw_diag::{Diagnostic, SourceFile};
 
@@ -28,6 +30,56 @@ pub struct Options {
     /// `--relock <table>.<id>` / `--relock all`: accept the kit's new fingerprint of a Native entry in
     /// `native.lock` (E8, core projects).
     pub relock: Vec<String>,
+    /// `--json`: NDJSON events on stdout (`start`, `checked`, `generated`, `building`, `built`,
+    /// `installed`/`output`, `error`, and a closing `done`); human progress stays off stdout.
+    pub json: bool,
+}
+
+/// `--json` diagnostic counts for the closing `done` line (a CLI run is one build, one thread).
+static JSON_ERRORS: AtomicUsize = AtomicUsize::new(0);
+static JSON_WARNINGS: AtomicUsize = AtomicUsize::new(0);
+static JSON_DIAG_REPORTED: AtomicBool = AtomicBool::new(false);
+
+/// Resets the `--json` counters; called once when a build starts.
+pub(crate) fn json_begin() {
+    JSON_ERRORS.store(0, Ordering::Relaxed);
+    JSON_WARNINGS.store(0, Ordering::Relaxed);
+    JSON_DIAG_REPORTED.store(false, Ordering::Relaxed);
+}
+
+/// One NDJSON line on stdout.
+pub(crate) fn json_event(value: serde_json::Value) {
+    println!("{value}");
+}
+
+/// One diagnostic object (the `uw check --json` fields plus `event`), counted for the closing line.
+pub(crate) fn json_diag(value: serde_json::Value) {
+    JSON_DIAG_REPORTED.store(true, Ordering::Relaxed);
+    if value.get("severity").and_then(|s| s.as_str()) == Some("warning") {
+        JSON_WARNINGS.fetch_add(1, Ordering::Relaxed);
+    } else {
+        JSON_ERRORS.fetch_add(1, Ordering::Relaxed);
+    }
+    json_event(value);
+}
+
+/// Closes a `--json` build: a generic `error` line when no diagnostic was printed, then the final
+/// `done` line (check's summary shape under `summary`). Returns the process exit code.
+pub(crate) fn json_finish(ok: bool, message: Option<&str>) -> ExitCode {
+    let mut errors = JSON_ERRORS.load(Ordering::Relaxed);
+    if !ok && !JSON_DIAG_REPORTED.load(Ordering::Relaxed) {
+        if let Some(message) = message {
+            json_event(serde_json::json!({"event": "error", "message": message}));
+        }
+        errors = errors.max(1);
+    }
+    let warnings = JSON_WARNINGS.load(Ordering::Relaxed);
+    json_event(serde_json::json!({
+        "event": "done",
+        "status": if ok { "ok" } else { "error" },
+        "summary": {"errors": errors, "warnings": warnings},
+    }));
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// One source error, with the file and the diagnostic span `uw check --json` needs.
@@ -86,6 +138,9 @@ pub fn check_sources(dir: &Path, paths: &[PathBuf], atlas: Option<PathBuf>) -> R
         let builtin = SourceFile::new("core.uw".to_owned(), crate::embedded_meta::BUILTIN_LIB_CORE.to_owned());
         if let Ok(tree) = uw_syntax::parse(&builtin.text) {
             sources.insert(0, uw_check::Source { file: builtin, tree });
+            // Error mapping below indexes `entries` with a `sources` index, so the builtin needs its
+            // entry too; without it a check error in a mod file panics when no `lib/` is on disk.
+            entries.insert(0, (PathBuf::from("core.uw"), true));
         }
     }
 
@@ -124,11 +179,19 @@ pub fn run(opts: Options) -> Result<(), String> {
         Ok(checked) => checked,
         Err(CheckFailure::Message(message)) => return Err(message),
         Err(CheckFailure::Parse(problems)) => {
-            crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
+            if opts.json {
+                json_problems(&problems);
+            } else {
+                crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
+            }
             return Err("fix the errors above and run `uw build` again".into());
         }
         Err(CheckFailure::Errors(problems)) => {
-            crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
+            if opts.json {
+                json_problems(&problems);
+            } else {
+                crate::anlam::eprint_noted(problems.iter().map(|p| p.diag.render(&p.file)));
+            }
             return Err(format!(
                 "{} {} found; nothing was built",
                 problems.len(),
@@ -139,12 +202,42 @@ pub fn run(opts: Options) -> Result<(), String> {
     if !checked.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || checked.name.is_empty() {
         return Err(format!("mod name '{}' may only use letters, digits and _", checked.name));
     }
-    println!("checked   {} file(s), {} change(s) to Native", sources.len(), checked.patches.len());
+    if opts.json {
+        json_event(serde_json::json!({"event": "checked", "files": sources.len(), "changes": checked.patches.len()}));
+    } else {
+        println!("checked   {} file(s), {} change(s) to Native", sources.len(), checked.patches.len());
+    }
     let report = impact_report(&model, &checked);
     if !report.is_empty() {
-        print!("{report}");
+        if opts.json {
+            eprint!("{report}");
+        } else {
+            print!("{report}");
+        }
     }
     build_checked(&dir, &checked, opts)
+}
+
+/// Legacy problems as `--json` diagnostic objects (the `uw check --json` fields, plus `event`).
+fn json_problems(problems: &[Problem]) {
+    let mut notes = crate::anlam::TrapNotes::default();
+    for p in problems {
+        let (line, column) = p.file.line_col(p.diag.span.start);
+        let (end_line, end_column) = p.file.line_col(p.diag.span.end);
+        let help = crate::check::help_with_notes(&mut notes, &p.diag.message, p.diag.help.clone().unwrap_or_default());
+        json_diag(serde_json::json!({
+            "event": "error",
+            "file": p.path.display().to_string(),
+            "line": line,
+            "column": column,
+            "end_line": end_line,
+            "end_column": end_column,
+            "severity": "error",
+            "code": p.diag.code.to_string(),
+            "message": p.diag.message,
+            "help": help,
+        }));
+    }
 }
 
 /// Steps 3-5 of `uw build` for checked patches, whatever made them (a `.uw` mod folder, or a core
@@ -168,7 +261,7 @@ pub fn build_checked_with(
     let overlay = work.join("overlay");
     reset_dir(&overlay, OVERLAY_MARKER)?;
     let emitted = uw_emit::emit(checked, opts.debug);
-    if opts.debug {
+    if opts.debug && !opts.json {
         println!("debug     every menu will print its id in game (uw: menu-...)");
     }
     for file in &emitted.files {
@@ -178,7 +271,11 @@ pub fn build_checked_with(
         let from = kit.join(format!("{module}.py"));
         fs::copy(&from, overlay.join(format!("native_{module}.py"))).map_err(|e| format!("{}: {e}", from.display()))?;
     }
-    println!("generated {}", overlay.display());
+    if opts.json {
+        json_event(serde_json::json!({"event": "generated", "dir": overlay.display().to_string(), "files": emitted.files.len()}));
+    } else {
+        println!("generated {}", overlay.display());
+    }
 
     // 4. Run the kit.
     let python = crate::setup::find_python27(opts.python).ok_or_else(|| {
@@ -187,7 +284,11 @@ pub fn build_checked_with(
             uw_kitrun::DEFAULT_PYTHON27
         )
     })?;
-    println!("building  with the kit (about 30 seconds)...");
+    if opts.json {
+        json_event(serde_json::json!({"event": "building"}));
+    } else {
+        println!("building  with the kit (about 30 seconds)...");
+    }
     let python_used = python.clone();
     let stage = uw_kitrun::StageOptions {
         kit,
@@ -212,21 +313,33 @@ pub fn build_checked_with(
         eprintln!("{}", crate::anlam::with_trap_notes(format!("kit warning: {line}")));
     }
     let out = work.join("staging").join("out");
-    println!("built     {} files in {:.0} s", report.outputs.len(), report.total_seconds);
-    save_kept_order(&dir, &out)?;
+    if opts.json {
+        json_event(serde_json::json!({"event": "built", "files": report.outputs.len(), "seconds": report.total_seconds}));
+    } else {
+        println!("built     {} files in {:.0} s", report.outputs.len(), report.total_seconds);
+    }
+    save_kept_order(&dir, &out, opts.json)?;
     before_install(&work, &work.join("staging"), &python_used)?;
 
     // 5. Install.
     if !opts.install {
-        println!("done      output in {} (not installed: --no-install)", out.display());
+        if opts.json {
+            json_event(serde_json::json!({"event": "output", "dir": out.display().to_string(), "installed": false}));
+        } else {
+            println!("done      output in {} (not installed: --no-install)", out.display());
+        }
         return Ok(());
     }
     let modules = opts.modules.or_else(find_modules).ok_or(
         "Warband's Modules folder not found; pass --modules <folder> or --no-install",
     )?;
     let dest = install(&out, &modules, &checked.name)?;
-    println!("installed {}", dest.display());
-    println!("done      pick '{}' in the Warband launcher", checked.name);
+    if opts.json {
+        json_event(serde_json::json!({"event": "installed", "dest": dest.display().to_string()}));
+    } else {
+        println!("installed {}", dest.display());
+        println!("done      pick '{}' in the Warband launcher", checked.name);
+    }
     Ok(())
 }
 
@@ -244,13 +357,17 @@ pub fn kept_order(dir: &Path) -> uw_kitrun::Kept {
 }
 
 /// Copies the kit's new lists from `out` into the project when they changed.
-pub fn save_kept_order(dir: &Path, out: &Path) -> Result<(), String> {
+pub fn save_kept_order(dir: &Path, out: &Path, json: bool) -> Result<(), String> {
     for (lock, kit_file) in KEPT_FILES {
         let Some(text) = uw_kitrun::read_latin1(&out.join(kit_file)) else { continue };
         let path = dir.join(lock);
         if uw_kitrun::read_latin1(&path).as_deref() != Some(text.as_str()) {
             uw_kitrun::write_latin1(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
-            println!("wrote     {lock} (commit it: saved games depend on this order)");
+            if json {
+                json_event(serde_json::json!({"event": "wrote", "file": lock}));
+            } else {
+                println!("wrote     {lock} (commit it: saved games depend on this order)");
+            }
         }
     }
     Ok(())

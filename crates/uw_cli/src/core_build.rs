@@ -1329,6 +1329,44 @@ pub fn sourcemap_json(name: &str, lowered: &Lowered, atlas: &Atlas) -> String {
     serde_json::to_string(&map).unwrap_or_default()
 }
 
+/// Core problems as `--json` diagnostic objects: the `uw check --json` fields (file as a plain path
+/// under `dir`, exact columns, trap notes in `help`), plus `event`.
+fn json_problems(dir: &Path, problems: &[Problem], severity: &str) {
+    let mut notes = crate::anlam::TrapNotes::default();
+    for problem in problems {
+        let (file, line, column, end_line, end_column, message) = match &problem.path {
+            Some(path) => {
+                let (line, column, end_line, end_column) = problem.columns();
+                (dir.join(path).display().to_string(), line, column, end_line, end_column, problem.message.clone())
+            }
+            None => {
+                let text = &problem.message;
+                let mut parts = text.splitn(3, ':');
+                match (parts.next(), parts.next(), parts.next()) {
+                    (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
+                        let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
+                        (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
+                    }
+                    _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
+                }
+            }
+        };
+        let help = crate::check::help_with_notes(&mut notes, &message, problem.help.clone().unwrap_or_default());
+        crate::build::json_diag(serde_json::json!({
+            "event": severity,
+            "file": file,
+            "line": line,
+            "column": column,
+            "end_line": end_line,
+            "end_column": end_column,
+            "severity": severity,
+            "code": "uw",
+            "message": message,
+            "help": help,
+        }));
+    }
+}
+
 /// `uw build <core project>`.
 pub fn run(opts: build::Options) -> Result<(), String> {
     let dir = project_dir(&opts.dir)?;
@@ -1359,7 +1397,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let lowered = match lower_project(&dir, &atlas, &lock, opts.debug) {
         Ok(lowered) => lowered,
         Err(errors) => {
-            crate::anlam::eprint_noted(errors.iter().map(Problem::render));
+            if opts.json {
+                json_problems(&dir, &errors, "error");
+            } else {
+                crate::anlam::eprint_noted(errors.iter().map(Problem::render));
+            }
             return Err(format!(
                 "{} {} found; nothing was built",
                 errors.len(),
@@ -1367,12 +1409,22 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             ));
         }
     };
-    for warning in &lowered.warnings {
-        eprintln!("warning: {warning}");
+    if opts.json {
+        let warnings: Vec<Problem> =
+            lowered.warnings.iter().map(|w| Problem::plain(w.to_string())).collect();
+        json_problems(&dir, &warnings, "warning");
+    } else {
+        for warning in &lowered.warnings {
+            eprintln!("warning: {warning}");
+        }
     }
     let files = read_project(&dir)?.len();
-    println!("checked   {files} file(s) of core project '{name}'");
-    if opts.debug {
+    if opts.json {
+        crate::build::json_event(serde_json::json!({"event": "checked", "files": files, "name": name}));
+    } else {
+        println!("checked   {files} file(s) of core project '{name}'");
+    }
+    if opts.debug && !opts.json {
         println!("debug     every `when` of an option, a talk line and an `on` event prints its parts in game (yes/NO)");
     }
 
@@ -1380,9 +1432,17 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     // first build even when it is empty: the next build refuses to run without it once staging exists.
     if lowered.slot_lock != original_lock || old_lock_text.is_none() {
         fs::write(&lock_path, lowered.slot_lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
+        if opts.json {
+            crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
+        } else {
+            println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
+        }
     }
-    print!("{}", time::report(&lowered));
+    if opts.json {
+        eprint!("{}", time::report(&lowered));
+    } else {
+        print!("{}", time::report(&lowered));
+    }
 
     let schemas = match crate::roundtrip::find_schemas_from(&dir) {
         Some(found) => crate::roundtrip::load_schemas(&found)?,
@@ -1397,23 +1457,38 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let lowered_for_report = lowered.clone();
     let atlas_for_report = atlas.clone();
     let entries_for_report = entries.clone();
+    let json = opts.json;
     build::build_checked_with(&dir, &checked, opts, &mut |work, staging, python| {
         let current = crate::native_guard::take_fingerprints(work, staging, python, &entries)?;
         let applied = crate::native_guard::apply(&project, work, &current, &relock)?;
         for path in &applied.relocked {
-            println!("relocked  {path} (native.lock now holds the kit's new version)");
+            if json {
+                crate::build::json_event(serde_json::json!({"event": "relocked", "path": path}));
+            } else {
+                println!("relocked  {path} (native.lock now holds the kit's new version)");
+            }
         }
         if applied.wrote {
-            println!(
-                "wrote     {} ({} Native entr{} the mod changes; commit it)",
-                crate::native_guard::NATIVE_LOCK_FILE,
-                current.len(),
-                if current.len() == 1 { "y" } else { "ies" }
-            );
+            if json {
+                crate::build::json_event(
+                    serde_json::json!({"event": "wrote", "file": crate::native_guard::NATIVE_LOCK_FILE, "entries": current.len()}),
+                );
+            } else {
+                println!(
+                    "wrote     {} ({} Native entr{} the mod changes; commit it)",
+                    crate::native_guard::NATIVE_LOCK_FILE,
+                    current.len(),
+                    if current.len() == 1 { "y" } else { "ies" }
+                );
+            }
         }
         let report = build::override_report(&lowered_for_report, &atlas_for_report, &entries_for_report, Some(&applied));
         if !report.is_empty() {
-            print!("{report}");
+            if json {
+                eprint!("{report}");
+            } else {
+                print!("{report}");
+            }
             let _ = fs::write(work.join("report.txt"), &report);
         }
         Ok(())

@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Official TaleWorlds Module System 1.171 download URL (direct HTTPS, ~1.32 MB).
 pub const KIT_URL: &str = "https://download.taleworlds.com/mb_warband_module_system_1171.zip";
@@ -26,6 +27,22 @@ const USAGE: &str = "usage:
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
       download the official TaleWorlds Module System 1.171 (if missing), verify its SHA-256,
       and generate atlas.json using the bundled or installed Python 2.7.";
+
+/// `uw build --json`: first-run setup progress goes to stderr so stdout stays NDJSON.
+static PROGRESS_TO_STDERR: AtomicBool = AtomicBool::new(false);
+
+/// Sends setup progress to stderr (set by `uw build --json` before any automatic setup runs).
+pub fn progress_to_stderr() {
+    PROGRESS_TO_STDERR.store(true, Ordering::Relaxed);
+}
+
+fn progress(text: String) {
+    if PROGRESS_TO_STDERR.load(Ordering::Relaxed) {
+        eprintln!("{text}");
+    } else {
+        println!("{text}");
+    }
+}
 
 /// Directory containing the running `uw` executable.
 pub fn exe_dir() -> Option<PathBuf> {
@@ -247,7 +264,7 @@ fn download_and_extract_kit(dest_root: &Path) -> Result<PathBuf, String> {
     let _ = fs::remove_file(&zip_path);
     let _ = fs::remove_dir_all(&unpack_dir);
 
-    println!("setup     downloading official TaleWorlds Module System 1.171 (1.3 MB)...");
+    progress("setup     downloading official TaleWorlds Module System 1.171 (1.3 MB)...".to_owned());
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
     let status = Command::new(curl)
         .args(["-fsSL", "--retry", "2", "--max-time", "120", KIT_URL, "-o"])
@@ -288,7 +305,7 @@ fn download_and_extract_kit(dest_root: &Path) -> Result<PathBuf, String> {
     }
     fs::rename(&extracted_kit, &target).map_err(|e| format!("{} -> {}: {e}", extracted_kit.display(), target.display()))?;
     let _ = fs::remove_dir_all(&unpack_dir);
-    println!("setup     Module System 1.171 ready at {}", target.display());
+    progress(format!("setup     Module System 1.171 ready at {}", target.display()));
     Ok(target)
 }
 
@@ -352,7 +369,7 @@ pub fn generate_atlas(kit: &Path, python: &Path, out_atlas: &Path) -> Result<(),
         overlay: None,
         kept: uw_kitrun::Kept::default(),
     };
-    println!("setup     generating Native atlas from Module System 1.171...");
+    progress("setup     generating Native atlas from Module System 1.171...".to_owned());
     let kit_hash = uw_kitrun::kit_hash(kit).map_err(|e| e.to_string())?;
     uw_kitrun::stage(&stage).map_err(|e| e.to_string())?;
     let script = staging.join("_uw_atlas_dump.py");
@@ -376,7 +393,7 @@ pub fn generate_atlas(kit: &Path, python: &Path, out_atlas: &Path) -> Result<(),
         let _ = fs::remove_file(out_atlas);
     }
     fs::rename(&tmp_atlas, out_atlas).map_err(|e| format!("{} -> {}: {e}", tmp_atlas.display(), out_atlas.display()))?;
-    println!("setup     atlas ready at {}", out_atlas.display());
+    progress(format!("setup     atlas ready at {}", out_atlas.display()));
     Ok(())
 }
 

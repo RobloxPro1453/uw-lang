@@ -18,10 +18,11 @@ use uw_decomp::records::{self, Schema};
 
 const OVERLAY_MARKER: &str = ".uw-overlay";
 const USAGE: &str = "usage:
-  uw build-project <dir> [--compare-native] [--no-install] [--verbose]
+  uw build-project <dir> [--compare-native] [--no-install] [--verbose] [--json]
       write the project folder's whole tables, build them with the kit and install the mod;
       --compare-native: say how many output files are byte-identical to Native;
-      --verbose: print every translation line a strip_suffix/add_suffix rule changed
+      --verbose: print every translation line a strip_suffix/add_suffix rule changed;
+      --json: NDJSON events on stdout (same schema as `uw build --json`)
   uw build-project --native-check
       the same, but the modules come from the atlas values themselves (no project folder)";
 
@@ -220,6 +221,8 @@ pub struct Args {
     pub verbose: bool,
     /// Optional explicit atlas path (`--atlas <path>`).
     pub atlas: Option<PathBuf>,
+    /// `--json`: NDJSON events on stdout instead of human progress.
+    pub json: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -230,6 +233,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         install: true,
         verbose: false,
         atlas: None,
+        json: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -238,6 +242,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--compare-native" => parsed.compare_native = true,
             "--no-install" => parsed.install = false,
             "--verbose" => parsed.verbose = true,
+            "--json" => parsed.json = true,
             "--atlas" => match it.next() {
                 Some(path) if !path.starts_with("--") => parsed.atlas = Some(PathBuf::from(path)),
                 _ => return Err(format!("--atlas needs a path\n{USAGE}")),
@@ -259,32 +264,51 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     Ok(parsed)
 }
 
+/// A build failure's exit code: in `--json` mode the `error` + `done` lines, else `error: ...` on stderr.
+fn fail(json: bool, message: &str) -> ExitCode {
+    if json {
+        crate::build::json_finish(false, Some(message))
+    } else {
+        crate::fail(message)
+    }
+}
+
 pub fn cmd(args: &[String]) -> ExitCode {
+    // A parse failure still owes `--json` callers their closing lines.
+    let json = args.iter().any(|a| a == "--json");
     let args = match parse_args(args) {
         Ok(args) => args,
-        Err(message) => return crate::fail(&message),
+        Err(message) => return fail(json, &message),
     };
+    if args.json {
+        crate::build::json_begin();
+        crate::setup::progress_to_stderr();
+        crate::build::json_event(serde_json::json!({
+            "event": "start",
+            "dir": args.dir.as_ref().map(|d| d.display().to_string()),
+        }));
+    }
     if args.native_check {
-        return native_check();
+        return native_check(args.json);
     }
     let Some(dir) = args.dir.as_deref() else {
-        return crate::fail(&format!("which project folder should I build?\n{USAGE}"));
+        return fail(args.json, &format!("which project folder should I build?\n{USAGE}"));
     };
     build_project(dir, &args)
 }
 
 /// `uw build-project --native-check`: the modules are the atlas values themselves.
-fn native_check() -> ExitCode {
+fn native_check(json: bool) -> ExitCode {
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let model = match crate::load(None) {
         Ok(model) => model,
-        Err(message) => return crate::fail(&message),
+        Err(message) => return fail(json, &message),
     };
     let Some(kit) = crate::setup::find_existing_kit(&root, None) else {
-        return crate::fail("Module System kit not found (run `uw setup`)");
+        return fail(json, "Module System kit not found (run `uw setup`)");
     };
     let Some(python) = crate::setup::find_python27(None) else {
-        return crate::fail("Python 2.7 not found");
+        return fail(json, "Python 2.7 not found");
     };
     let records: BTreeMap<String, Vec<Json>> = model
         .atlas
@@ -293,15 +317,27 @@ fn native_check() -> ExitCode {
         .map(|(name, table)| (name.clone(), table.entries.iter().map(|e| e.value.clone()).collect()))
         .collect();
     let modules = modules(&model.atlas, &records);
-    println!("modules  {} written from the atlas", modules.len());
+    if json {
+        crate::build::json_event(serde_json::json!({"event": "checked", "modules": modules.len()}));
+    } else {
+        println!("modules  {} written from the atlas", modules.len());
+    }
     match build_and_compare(&root, &kit, &python, "_native_check", &modules) {
         Ok((lines, ok)) => {
-            for line in lines {
-                println!("{line}");
+            if json {
+                if ok {
+                    crate::build::json_finish(true, None)
+                } else {
+                    fail(true, "the native-check build did not pass")
+                }
+            } else {
+                for line in lines {
+                    println!("{line}");
+                }
+                if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
             }
-            if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
-        Err(message) => crate::fail(&message),
+        Err(message) => fail(json, &message),
     }
 }
 
@@ -872,7 +908,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let (atlas, schemas) = match project_atlas(dir, args.atlas.clone()) {
         Ok(found) => found,
-        Err(message) => return crate::fail(&message),
+        Err(message) => return fail(args.json, &message),
     };
     // An atlas handed in with `--atlas` must be of the kit this build runs: another kit's atlas carries other
     // record values and operation codes, so using it would write the wrong tables without a word. Check it
@@ -883,21 +919,21 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         match check_atlas_kit(&atlas, given, kit) {
             Ok(None) => {}
             Ok(Some(skipped)) => {
-                if args.verbose {
+                if args.verbose && !args.json {
                     println!("atlas     {skipped}");
                 }
             }
-            Err(message) => return crate::fail(&message),
+            Err(message) => return fail(args.json, &message),
         }
     }
     let (mut records, owners, names, lords) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
         Ok(records) => records,
-        Err(LoadFailure::Words(message)) => return crate::fail(&message),
+        Err(LoadFailure::Words(message)) => return fail(args.json, &message),
         Err(LoadFailure::Records(errors)) => {
             for line in &errors {
                 eprintln!("  {line}");
             }
-            return crate::fail(&format!(
+            return fail(args.json, &format!(
                 "{} problem{} in {}; nothing was built",
                 errors.len(),
                 if errors.len() == 1 { "" } else { "s" },
@@ -911,7 +947,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             for line in &errors {
                 eprintln!("  {line}");
             }
-            return crate::fail(&format!(
+            return fail(args.json, &format!(
                 "{} sahip sorunu in {}; hiçbir şey derlenmedi",
                 errors.len(),
                 dir.display()
@@ -924,7 +960,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             for line in &errors {
                 eprintln!("  {line}");
             }
-            return crate::fail(&format!(
+            return fail(args.json, &format!(
                 "{} lord sorunu in {}; hiçbir şey derlenmedi",
                 errors.len(),
                 dir.display()
@@ -948,19 +984,23 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     }
     // The mod name is the project folder's name, checked like `uw build` checks it.
     let Some(name) = dir.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-        return crate::fail(&format!("{} has no folder name to use as the mod name", dir.display()));
+        return fail(args.json, &format!("{} has no folder name to use as the mod name", dir.display()));
     };
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return crate::fail(&format!("mod name '{name}' may only use letters, digits and _"));
+        return fail(args.json, &format!("mod name '{name}' may only use letters, digits and _"));
     }
     let modules = match modules_with_items(&atlas, &schemas, dir, &name, &records) {
         Ok(modules) => modules,
-        Err(message) => return crate::fail(&message),
+        Err(message) => return fail(args.json, &message),
     };
-    println!("modules  {} written from {}", modules.len(), dir.display());
+    if args.json {
+        crate::build::json_event(serde_json::json!({"event": "checked", "modules": modules.len()}));
+    } else {
+        println!("modules  {} written from {}", modules.len(), dir.display());
+    }
     let kit = match crate::setup::ensure_kit(dir, None, false) {
         Ok(kit) => kit,
-        Err(message) => return crate::fail(&message),
+        Err(message) => return fail(args.json, &message),
     };
     // The check the earlier block skipped because this machine had no kit yet: now the kit exists, and it is
     // the one the build will run. (Both blocks cannot fire: the first only runs with a kit already found.)
@@ -968,19 +1008,19 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         match check_atlas_kit(&atlas, given, &kit) {
             Ok(None) => {}
             Ok(Some(skipped)) => {
-                if args.verbose {
+                if args.verbose && !args.json {
                     println!("atlas     {skipped}");
                 }
             }
-            Err(message) => return crate::fail(&message),
+            Err(message) => return fail(args.json, &message),
         }
     }
     let Some(python) = crate::setup::find_python27(None) else {
-        return crate::fail("Python 2.7 not found");
+        return fail(args.json, "Python 2.7 not found");
     };
     let built = match build(&root, &kit, &python, &name, &modules, crate::build::kept_order(dir)) {
         Ok(built) => built,
-        Err(message) => return crate::fail(&message),
+        Err(message) => return fail(args.json, &message),
     };
     for line in failure_lines(&built.report) {
         eprintln!("{line}");
@@ -988,52 +1028,75 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     for problem in built.report.steps.iter().flat_map(|s| &s.problems) {
         eprintln!("{}", crate::anlam::with_trap_notes(format!("kit warning: {problem}")));
     }
-    println!("built     {} files in {:.0} s", built.report.outputs.len(), built.report.total_seconds);
+    if args.json {
+        crate::build::json_event(
+            serde_json::json!({"event": "built", "files": built.report.outputs.len(), "seconds": built.report.total_seconds}),
+        );
+    } else {
+        println!("built     {} files in {:.0} s", built.report.outputs.len(), built.report.total_seconds);
+    }
     let mut ok = built.report.failed_steps.is_empty();
     if args.compare_native {
         match compare(&root, &built.report) {
             Ok((lines, same, want)) => {
-                println!("{}", outputs_line(same, want, built.report.total_seconds));
-                for line in lines {
-                    println!("{line}");
+                if args.json {
+                    crate::build::json_event(serde_json::json!({"event": "compared", "same": same, "want": want}));
+                } else {
+                    println!("{}", outputs_line(same, want, built.report.total_seconds));
+                    for line in lines {
+                        println!("{line}");
+                    }
                 }
                 ok = ok && same == want && built.report.outputs.len() == want;
             }
-            Err(message) => return crate::fail(&message),
+            Err(message) => return fail(args.json, &message),
         }
     }
     if !ok {
-        return crate::fail("the build did not pass (see above); nothing was installed");
+        return fail(args.json, "the build did not pass (see above); nothing was installed");
     }
-    if let Err(message) = crate::build::save_kept_order(dir, &built.out) {
-        return crate::fail(&message);
+    if let Err(message) = crate::build::save_kept_order(dir, &built.out, args.json) {
+        return fail(args.json, &message);
     }
     if !args.install {
+        if args.json {
+            crate::build::json_event(
+                serde_json::json!({"event": "output", "dir": built.out.display().to_string(), "installed": false}),
+            );
+            return crate::build::json_finish(true, None);
+        }
         println!("done      output in {} (not installed: --no-install)", built.out.display());
         return ExitCode::SUCCESS;
     }
     let Some(modules_dir) = crate::build::find_modules() else {
-        return crate::fail("Warband's Modules folder not found; pass --no-install");
+        return fail(args.json, "Warband's Modules folder not found; pass --no-install");
     };
     match crate::build::install(&built.out, &modules_dir, &name) {
         Ok(dest) => {
             let rules = match language_rules(&atlas, &schemas, &records, &names, args.verbose, dir) {
                 Ok(rules) => rules,
-                Err(message) => return crate::fail(&message),
+                Err(message) => return fail(args.json, &message),
             };
             match install_languages(dir, &dest, &rules) {
                 Ok(lines) => {
-                    for line in lines {
-                        println!("{line}");
+                    if !args.json {
+                        for line in lines {
+                            println!("{line}");
+                        }
                     }
                 }
-                Err(message) => return crate::fail(&message),
+                Err(message) => return fail(args.json, &message),
             }
-            println!("installed {}", dest.display());
-            println!("done      pick '{}' in the Warband launcher", name);
-            ExitCode::SUCCESS
+            if args.json {
+                crate::build::json_event(serde_json::json!({"event": "installed", "dest": dest.display().to_string()}));
+                crate::build::json_finish(true, None)
+            } else {
+                println!("installed {}", dest.display());
+                println!("done      pick '{}' in the Warband launcher", name);
+                ExitCode::SUCCESS
+            }
         }
-        Err(message) => crate::fail(&message),
+        Err(message) => fail(args.json, &message),
     }
 }
 

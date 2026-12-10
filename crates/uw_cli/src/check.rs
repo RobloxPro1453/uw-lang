@@ -222,7 +222,7 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
 
 /// `help` with the kit's trap notes for `message` and `help` added as lines: the editor shows `help`
 /// under the squiggle (`uw check --json`).
-fn help_with_notes(notes: &mut crate::anlam::TrapNotes, message: &str, mut help: String) -> String {
+pub(crate) fn help_with_notes(notes: &mut crate::anlam::TrapNotes, message: &str, mut help: String) -> String {
     let noted = notes.attach(format!("{message}\n{help}"));
     for note in noted.lines().filter_map(|l| l.trim().strip_prefix("= note: ")) {
         if !help.is_empty() {
