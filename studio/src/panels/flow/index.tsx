@@ -176,6 +176,20 @@ function edgeEnds(raw: unknown): [unknown, unknown] | null {
   return null;
 }
 
+/** Kenar bir koşul bloğundan mı geliyor (`via_condition`, uw-flow/1 eklenti alanı)?
+ *  Tuple kenarlarda üçüncü öğeye, nesne kenarlarda alanın kendisine bakılır;
+ *  alan yoksa (eski arka uç) kenar koşul-dışı sayılır. */
+function edgeViaCondition(raw: unknown): boolean {
+  if (Array.isArray(raw)) {
+    const third = raw[2];
+    return !!third && typeof third === "object" && (third as Record<string, unknown>).via_condition === true;
+  }
+  if (raw && typeof raw === "object") {
+    return (raw as Record<string, unknown>).via_condition === true;
+  }
+  return false;
+}
+
 function asRec(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
@@ -219,6 +233,8 @@ interface GraphModel {
   byId: Map<string, FlowNodeData>;
   byBare: Map<string, string>;
   pairs: Array<[string, string]>;
+  /** Çift başına: kenarlardan en az biri koşul bloğundan mı (`via_condition`). */
+  pairViaCondition: Map<string, boolean>;
   outMap: Map<string, string[]>;
   inMap: Map<string, string[]>;
   levelOf: Map<string, number>;
@@ -255,9 +271,11 @@ function buildModel(data: FlowData): GraphModel {
     if (!byBare.has(b)) byBare.set(b, n.id);
   }
 
-  // Kenarlar (çiftler, paraleller tekilleştirilmiş).
+  // Kenarlar (çiftler, paraleller tekilleştirilmiş). Koşul bilgisi tekilleştirmede
+  // kaybolmaz: aynı çift için koşuldan gelen tek kenar bile çifti koşullu yapar.
   const seenPair = new Set<string>();
   const pairs: Array<[string, string]> = [];
+  const pairViaCondition = new Map<string, boolean>();
   for (const raw of Array.isArray(data.edges) ? data.edges : []) {
     const ends = edgeEnds(raw);
     if (!ends) continue;
@@ -265,9 +283,14 @@ function buildModel(data: FlowData): GraphModel {
     const to = resolveRef(ends[1], nodes, byIndex, byIdSet, byBare);
     if (!from || !to) continue;
     const key = `${from}→${to}`;
-    if (seenPair.has(key)) continue;
+    const viaCondition = edgeViaCondition(raw);
+    if (seenPair.has(key)) {
+      if (viaCondition) pairViaCondition.set(key, true);
+      continue;
+    }
     seenPair.add(key);
     pairs.push([from, to]);
+    pairViaCondition.set(key, viaCondition);
   }
 
   const outMap = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
@@ -511,6 +534,7 @@ function buildModel(data: FlowData): GraphModel {
     byId,
     byBare,
     pairs,
+    pairViaCondition,
     outMap,
     inMap,
     levelOf,
@@ -762,6 +786,8 @@ interface OutRow {
   targetRaw: string;
   optionId?: string;
   conditional?: boolean;
+  /** Hedef kenar koşul bloğundan mı geliyor (`via_condition`). */
+  viaCondition?: boolean;
 }
 
 function NodeDetail({
@@ -829,6 +855,7 @@ function NodeDetail({
         targetRaw: g.to,
         optionId: opt.id,
         conditional: opt.conditional,
+        viaCondition: tid ? model.pairViaCondition.get(`${node.id}→${tid}`) === true : false,
       });
     }
   });
@@ -930,6 +957,9 @@ function NodeDetail({
                   <div style={{ flex: 1, minWidth: 0, ...sentenceStyle }}>{row.sentence}</div>
                   {row.conditional && (
                     <span title="Bu seçenek her zaman görünmez; belirli koşullarda belirir" style={{ ...chipStyle, flexShrink: 0 }}>koşullu</span>
+                  )}
+                  {row.viaCondition && (
+                    <span title="Bu bağlantı sonucun kendisinden değil, koşul bloğundan geliyor (kesikli çizgiyle aynı anlam)" style={{ ...chipStyle, flexShrink: 0, borderStyle: "dashed" }}>koşuldan</span>
                   )}
                 </div>
                 <div style={{ marginTop: 5, display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
@@ -1233,15 +1263,19 @@ function FlowInner(props: IDockviewPanelProps) {
     const repById = new Map(reps.map((r) => [r.id, r]));
 
     // Küme kenarları: uçları temsilciye çevir, aynı çifti tekilleştir (sayı saklı).
-    const agg = new Map<string, { from: string; to: string; count: number }>();
+    // Küme kenarı, altındaki kenarlardan biri koşulluysa kesikli çizilir.
+    const agg = new Map<string, { from: string; to: string; count: number; viaCondition: boolean }>();
     for (const [from, to] of model.pairs) {
       const rfId = repIdFor(from, model, expandedSet);
       const rtId = repIdFor(to, model, expandedSet);
       if (rfId === rtId) continue;
       const key = `${rfId}→${rtId}`;
+      const viaCondition = model.pairViaCondition.get(`${from}→${to}`) === true;
       const prev = agg.get(key);
-      if (prev) prev.count += 1;
-      else agg.set(key, { from: rfId, to: rtId, count: 1 });
+      if (prev) {
+        prev.count += 1;
+        if (viaCondition) prev.viaCondition = true;
+      } else agg.set(key, { from: rfId, to: rtId, count: 1, viaCondition });
     }
 
     // Odak komşuluğu (temsilci grafi üzerinde, yönsüz BFS).
@@ -1364,6 +1398,9 @@ function FlowInner(props: IDockviewPanelProps) {
           stroke: inBright ? "var(--accent)" : "var(--muted)",
           strokeWidth: inBright ? 2 : 1.2,
           opacity: dimmed ? 0.07 : inBright ? 1 : 0.75,
+          // Koşul bloğundan gelen kenar kesikli: sonucun kendisinden değil,
+          // "yalnız şu koşulda görünür/konuşulur" hazırlığından geliyor.
+          ...(e.viaCondition ? { strokeDasharray: "6 4" } : {}),
         },
       };
     });
@@ -1478,6 +1515,9 @@ function FlowInner(props: IDockviewPanelProps) {
   const statsText = model && model.stats.nodes > 0
     ? `${model.stats.nodes} ${model.nodeWord} · ${model.stats.edges} bağlantı · ${model.stats.entries} başlangıç noktası · ${model.stats.orphans} yetim düğüm`
     : "";
+
+  // Grafikte koşuldan gelen kenar var mı (varsa açıklaması (legend) gösterilir)?
+  const hasConditionEdges = model ? [...model.pairViaCondition.values()].some(Boolean) : false;
 
   const emptyNoMod = !demo && !hasMod;
   const openBlock = useCallback((label: string) => store.openDecompileBlock(label), [store]);
@@ -1594,6 +1634,23 @@ function FlowInner(props: IDockviewPanelProps) {
           >
             <Controls showInteractive={false} />
           </ReactFlow>
+
+          {/* Kenar açıklaması: kesikli çizgi = koşuldan gelen bağlantı */}
+          {!loading && !error && hasConditionEdges && (
+            <div
+              title="Kesikli çizgi: bağlantı bir koşul bloğundan geliyor — seçenek/diyalog satırı ancak o koşul tutarsa görünür/söylenir (ör. koşulun çağırdığı betik). Düz çizgi: sonuç / otomatik geçiş bağlantısı."
+              style={{ position: "absolute", left: 54, bottom: 12, zIndex: 6, display: "flex", flexDirection: "column", gap: 4, background: "var(--surface)", border: "1px solid var(--widget-border)", borderRadius: 4, padding: "6px 9px", boxShadow: "0 2px 8px var(--shadow)", fontSize: 11, color: "var(--muted)" }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                <span style={{ width: 26, borderTop: "2px dashed var(--muted)", flexShrink: 0 }} />
+                koşuldan (yalnız koşul tutarsa)
+              </span>
+              <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                <span style={{ width: 26, borderTop: "2px solid var(--muted)", flexShrink: 0 }} />
+                sonuç / otomatik geçiş
+              </span>
+            </div>
+          )}
 
           {/* Sol üst araçlar: arama + odak */}
           {!loading && !error && model && model.stats.nodes > 0 && (

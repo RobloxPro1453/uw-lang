@@ -14,11 +14,16 @@
 // PHOTOCRAFT AKIŞI (sahibi doğruladı: HWND gömme onda çalışmıyor, ayrı
 // pencere açılıyor — embed geri alındı, birincil yol artık ayrı pencere):
 // "Photocraft'ta aç" api.launchExe ile tespit edilen exe'yi ayrı pencerede
-// açar; panel ardından dosyayı izler (odak/görünürlük + aralık kontrolü),
-// dosyadaki değişiklik önizlemeye otomatik yansır. Backend'de stat/mtime
-// komutu yoktur; değişim sinyali mevcut convert/read komutlarıyla alınan
-// içerik parmak izidir. Gömme komutları (photocraft_embed/place/close)
-// backend'de durur ama bu panelden artık çağrılmaz.
+// açar. Panel, açık ana görsel yolunu panel durduğu sürece izler (odak/
+// görünürlük + 2.5 sn aralık kontrolü) — dış editörün panelden başlatılıp
+// başlatılmadığına bakmaz; Photocraft ayrı pencerede kaydettikçe önizleme
+// tazelenir. Backend'de stat/mtime komutu yoktur (api.ts'te metadata çağrısı
+// yok); değişim sinyali mevcut convert/read komutlarıyla alınan içerik
+// parmak izidir. Hızlı tuval temizse kendiliğinden yeniden yüklenir (DDS
+// yükleme bildirimiyle); kirliyken tuval ezilmez, "Yeniden yükle/Kaldır"
+// mini-bar'ı çıkar. Hızlı editörün kendi kaydı (aynı ana yola) dış değişim
+// sayılmaz. Gömme komutları (photocraft_embed/place/close) backend'de durur
+// ama bu panelden artık çağrılmaz.
 // ---------------------------------------------------------------------------
 // VAR (fabric.js eşdeğeri):
 //  [x] Katmanlar: liste, seç, sil, çoğalt, gizle/göster, kilitle, öne/arkaya
@@ -190,6 +195,12 @@ function baseNoExt(path: string): string {
   const { name } = splitPath(path);
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/** Aynı dosya mı? Windows yol farklarını (büyük/küçük harf, ayraç) yoksayar. */
+function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  return norm(a) === norm(b);
 }
 
 /** Web'de açılabilenleri doğrudan oku; dds/tga (ve bilinmeyenleri) backend'de PNG'ye çevir. */
@@ -537,11 +548,15 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   const [recentImages, setRecentImages] = useState<string[]>(() => loadRecentImages());
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [launchBusy, setLaunchBusy] = useState(false);
-  // Ayrı-pencere dış editör takibi: açılan dosyanın içerik parmak izi izlenir;
-  // dışarıda kaydedilen değişiklik önizlemeye yansır. Gömme (HWND) yolu geri
-  // alındı — sahibinde ayrı pencere açılıyordu, bkz. dosya başlığı.
-  const [externalWatch, setExternalWatch] = useState<string | null>(null);
+  // Ana görselin dış değişim takibi (W9-18): panelde açık ana yol, panel
+  // durduğu sürece içerik parmak iziyle izlenir — Photocraft ya da başka bir
+  // dış editör ayrı pencerede kaydetse de. Kirliyken yalnız yerel mini-bar;
+  // store'un externalChangedPaths'i metin editörlerinindir, buraya girmez.
   const externalFingerprintRef = useRef<string | null>(null);
+  const [externalChangedPath, setExternalChangedPath] = useState<string | null>(null);
+  // Hızlı editörün kendi kaydı (aynı ana yola) dış değişim sayılmaz: kayıt
+  // uçuşundaki hedef yol; parmak izi kayıt sonrası taze içerikle güncellenir.
+  const selfSavePathRef = useRef<string | null>(null);
   const [editorReloadNonce, setEditorReloadNonce] = useState(0);
   const loadedHiddenRef = useRef(false);
 
@@ -625,21 +640,31 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     });
   }, [path]);
 
-  // Dış editör (Photocraft / varsayılan) takibi: pencere odağı + görünürlük +
-  // aralıklı kontrol. İçerik parmak izi değiştiyse önizlemeyi tazele — böylece
-  // "dışarıda düzenle, Studio'ya dön, taze görseli gör" akışı kendiliğinden
-  // çalışır, kullanıcıya "yeniden yükle" düğmesi gerekmez. Hızlı editörün
-  // tuvali bilinçli olarak yeniden yüklenmez (yarım iş kaybolmasın); yenileme
-  // yalnız Photocraft ana ekranındaki önizlemedir.
+  // Ana görselin dış değişim takibi: pencere odağı + görünürlük + 2.5 sn
+  // aralık kontrolü, panelde açık ana yol için (yalnız o yol). Backend'de
+  // stat/mtime komutu yoktur; sinyal mevcut convert/read komutlarıyla alınan
+  // içerik parmak izidir (previewDataUrl). Değişimde hızlı tuval temizse
+  // önizleme + tuval kendiliğinden yeniden yüklenir (DDS yükleme bildirimi
+  // de tazelenir); kirliyken tuvale dokunulmaz, mini-bar kullanıcıya sorar
+  // (Yeniden yükle/Kaldır). Kendi kaydımız (aynı ana yola) değişim sayılmaz.
   useEffect(() => {
-    if (!externalWatch || !inTauri) return undefined;
+    if (!path || !inTauri) {
+      externalFingerprintRef.current = null;
+      selfSavePathRef.current = null;
+      setExternalChangedPath(null);
+      return undefined;
+    }
+    // Yeni ana yolda ilk kontrol parmak izini kurar; eski dosyanın izi taşınmaz.
+    externalFingerprintRef.current = null;
+    selfSavePathRef.current = null;
+    setExternalChangedPath(null);
     let alive = true;
     let busy = false;
     const check = async () => {
       if (busy || !alive) return;
       busy = true;
       try {
-        const data = await previewDataUrl(externalWatch);
+        const data = await previewDataUrl(path);
         if (!alive) return;
         const prev = externalFingerprintRef.current;
         if (prev === null) {
@@ -648,10 +673,35 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         }
         if (data === prev) return;
         externalFingerprintRef.current = data;
-        // Kullanıcı başka dosyaya geçtiyse önizleme onundur; ona dokunma.
-        if (pathRef.current !== externalWatch) return;
+        const fileName = splitPath(path).name;
+        // Kendi kaydımız: parmak izi zaten güncel; tuvali/katmanları silme,
+        // yalnız önizlemeyi tazele ve eski bir mini-bar'ı düşür.
+        if (selfSavePathRef.current && samePath(selfSavePathRef.current, path)) {
+          selfSavePathRef.current = null;
+          setThumbUrl(data);
+          setExternalChangedPath(null);
+          return;
+        }
+        // Önizleme diskteki gerçeği gösterir (Photocraft ana ekranı).
         setThumbUrl(data);
-        const msg = `Photocraft'ta kaydedilen değişiklik önizlemeye yansıdı: ${splitPath(externalWatch).name}`;
+        if (isPhotoDirty()) {
+          // Kirli tuval sessizce ezilmez: mini-bar kullanıcıya sorar.
+          setExternalChangedPath(path);
+          store.pushConsole(
+            `Dosya dışarıdan değişti: ${fileName} — hızlı düzeltmedeki değişikliklerin korunuyor.`,
+          );
+          return;
+        }
+        setExternalChangedPath(null);
+        if (extOf(path) === "dds") {
+          // Aynı açılışta kapatılmış yükleme bildirimi yeni içerik için tazelenir.
+          if (ddsNoticeDismissedRef.current === `load:${path}`) {
+            ddsNoticeDismissedRef.current = null;
+          }
+          showDdsNotice("load", `load:${path}`);
+        }
+        setEditorReloadNonce((n) => n + 1);
+        const msg = `Dışarıda kaydedilen değişiklik önizlemeye yansıdı: ${fileName}`;
         setLaunchStatus(msg);
         store.pushConsole(msg);
       } catch {
@@ -674,9 +724,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
     };
-    // store bilerek dışarıda: takip yalnız izlenen dosyaya bağlıdır.
+    // isPhotoDirty/showDdsNotice ref-tabanlı çalışır; store bilerek dışarıda:
+    // takip yalnız izlenen ana yola bağlıdır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalWatch]);
+  }, [path]);
 
   /** Sekme değişimi. Gizliyken yüklenen tuval ilk görünür oluşta doğru boyutta yeniden yüklenir. */
   const switchMode = (m: "photocraft" | "quick") => {
@@ -1425,12 +1476,43 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   };
 
   /** Açılış öncesi içerik parmak izi (mümkünse); takip ilk kontrolde de kurar. */
-  const captureFingerprint = async (p: string): Promise<void> => {
+  const captureFingerprint = async (p: string): Promise<string | null> => {
     try {
-      externalFingerprintRef.current = await previewDataUrl(p);
+      const data = await previewDataUrl(p);
+      externalFingerprintRef.current = data;
+      return data;
     } catch {
       externalFingerprintRef.current = null;
+      return null;
     }
+  };
+
+  /** Mini-bar "Yeniden yükle": kirli tuval yalnız açık onayla silinir (metin editörü semantiği). */
+  const reloadExternalPhoto = () => {
+    const target = externalChangedPath ?? pathRef.current;
+    if (!target || !pathRef.current || !samePath(target, pathRef.current)) return;
+    if (isPhotoDirty()) {
+      const ok = window.confirm(
+        `“${splitPath(target).name}” dosyasında kaydedilmemiş değişiklikler var.\nDiskteki yeni içerik yüklenirse bu değişiklikler silinecek. Yine de yeniden yüklemek istiyor musun?`,
+      );
+      if (!ok) return;
+    }
+    setExternalChangedPath(null);
+    if (extOf(target) === "dds") {
+      if (ddsNoticeDismissedRef.current === `load:${target}`) {
+        ddsNoticeDismissedRef.current = null;
+      }
+      showDdsNotice("load", `load:${target}`);
+    }
+    setEditorReloadNonce((n) => n + 1);
+    const msg = `Dışarıdan değişen dosya yeniden yüklendi: ${splitPath(target).name}`;
+    setLaunchStatus(msg);
+    store.pushConsole(msg);
+  };
+
+  /** Mini-bar "Kaldır": diskteki son içerik yeni başlangıç; tuval olduğu gibi kalır. */
+  const dismissExternalPhoto = () => {
+    setExternalChangedPath(null);
   };
 
   /**
@@ -1456,7 +1538,6 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       }
       if (path) await captureFingerprint(path);
       await api.launchExe(exe, path ? [path] : []);
-      setExternalWatch(path ?? null);
       if (path) {
         const fileName = splitPath(path).name;
         setLaunchStatus(
@@ -1491,7 +1572,6 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     try {
       await captureFingerprint(path);
       await opener.open(path);
-      setExternalWatch(path);
       setLaunchStatus(
         `Varsayılan editörde açıldı: ${fileName} — kaydedince önizleme burada kendiliğinden yenilenir`,
       );
@@ -1691,6 +1771,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       return;
     }
     setSaving(format);
+    let mainPathWritten = false;
     try {
       const nat = naturalRef.current;
       const multiplier = nat && cnv.getWidth() > 0 ? nat.w / cnv.getWidth() : 1;
@@ -1707,13 +1788,30 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       // aşağıdaki kayıt-sonrası bildirimi onay olarak kalır. chosen bilindiği için
       // anahtar kayıt sonrasıyla aynıdır; kapatma semantiği değişmez.
       if (format === "dds") showDdsNotice("save", `save:${chosen}`);
+      // Aynı ana yola kayıt: poll bunu dış değişim sanıp tuvali (katmanlarıyla)
+      // düz dosyadan yeniden yüklemesin — parmak izi kayıt sonrası tazelenir.
+      const watchedPath = pathRef.current;
+      const isMainPath = !!watchedPath && samePath(chosen, watchedPath);
+      if (isMainPath) selfSavePathRef.current = chosen;
       await api.writeImageFile(chosen, dataUrl, format);
+      mainPathWritten = true;
       // Kayıt yazıldı: o anki tuval temiz sayılır, soru sorulmadan çıkılabilir.
       savedFingerprintRef.current = canvasFingerprint();
+      if (isMainPath) {
+        const fresh = await captureFingerprint(chosen);
+        if (fresh !== null) {
+          setThumbUrl(fresh);
+          selfSavePathRef.current = null;
+        }
+        // Taze okuma olmasa bile ref kalır; sonraki poll kendini yutup izi günceller.
+        setExternalChangedPath(null);
+      }
       if (format === "dds") showDdsNotice("save", `save:${chosen}`);
       else setDdsNotice((prev) => (prev?.kind === "save" ? null : prev));
       store.pushConsole(`Kaydedildi: ${chosen}`);
     } catch (e) {
+      // Yazım olmadıysa baskılama da kalmasın; yazıldıysa poll'un yutması sürsün.
+      if (!mainPathWritten) selfSavePathRef.current = null;
       store.pushConsole(`Kaydedilemedi: ${String(e)}`);
     } finally {
       setSaving(null);
@@ -2547,12 +2645,64 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     </div>
   ) : null;
 
+  const externalChangedBar =
+    externalChangedPath && path && samePath(externalChangedPath, path) ? (
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "6px 8px",
+          background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
+          borderBottom: "1px solid var(--border)",
+          borderLeft: "3px solid var(--warning)",
+          fontSize: 12,
+          color: "var(--text)",
+          flexShrink: 0,
+        }}
+      >
+        <AlertTriangle size={13} color="var(--warning)" style={{ flexShrink: 0 }} />
+        <span
+          role="status"
+          style={{
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            minWidth: 0,
+          }}
+        >
+          Bu dosya dışarıdan değişti — kaydedilmemiş hızlı düzeltme değişikliklerin korunuyor.
+        </span>
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="uw-photo-btn-secondary"
+          style={{ ...btnSecondary, padding: "3px 10px", fontSize: 12 }}
+          title="Diskteki yeni içeriği yükle (kaydedilmemiş değişiklikler silinir)"
+          onClick={reloadExternalPhoto}
+        >
+          Yeniden yükle
+        </button>
+        <button
+          type="button"
+          className="uw-photo-btn-secondary"
+          style={{ ...btnSecondary, padding: "3px 10px", fontSize: 12 }}
+          title="Değişiklik bildirimini kaldır — tuval olduğu gibi kalır"
+          onClick={dismissExternalPhoto}
+        >
+          Kaldır
+        </button>
+      </div>
+    ) : null;
+
   return (
     <div className="uw-panel-fade-in" style={rootStyle}>
       {styleTag}
       {panelTabs}
       {/* DDS bildirimi sekme içeriğinin üstünde: Photocraft ana ekranında da görünür (W7-28 K2). */}
       {ddsNoticeRow}
+      {/* Dış değişim mini-bar'ı: iki sekmede de görünür, engellemez; kirli tuval korunur. */}
+      {externalChangedBar}
       {panelMode === "photocraft" && photocraftHome}
       {/* Yerleşik editör DOM'da kalır (canvas/history korunur); Photocraft sekmesinde gizlenir. */}
       <div style={{ display: panelMode === "quick" ? "contents" : "none" }}>

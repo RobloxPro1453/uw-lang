@@ -2577,29 +2577,59 @@ pub(crate) fn parse_brf_summary_with_parser(
             materials.push(brf_material_out(mat));
         }
     }
+    // Per-mesh texture fields, resolved exactly like mesh detail
+    // (`parse_brf_mesh_with_parser`): the local material's `diffuse_a`
+    // first, else the material this summary pass already resolved from
+    // a sibling (`resolution.found`) — no extra sibling scan — filtered
+    // to `None` when empty, then `resolve_brf_texture_path` against the
+    // origin `.brf` path (same helper/order as detail). The path lookup
+    // is memoised per texture name within this call, so meshes sharing
+    // a material do not repeat the same filesystem probes.
+    let brf_path = Path::new(&path);
+    let mut texture_path_cache: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut mesh_summaries: Vec<BrfMeshSummaryOut> = Vec::with_capacity(parsed.meshes.len());
+    for m in &parsed.meshes {
+        let texture_name = if m.material_name.is_empty() {
+            None
+        } else if let Some(mat) = parsed.material(&m.material_name) {
+            Some(mat.diffuse_a.clone()).filter(|s| !s.is_empty())
+        } else if let Some((mat, _source)) = resolution.found.get(&m.material_name) {
+            Some(mat.diffuse_a.clone()).filter(|s| !s.is_empty())
+        } else {
+            None
+        };
+        let texture_path = texture_name.as_ref().and_then(|name| {
+            texture_path_cache
+                .entry(name.clone())
+                .or_insert_with(|| {
+                    resolve_brf_texture_path(brf_path, name)
+                        .map(|p| p.to_string_lossy().into_owned())
+                })
+                .clone()
+        });
+        mesh_summaries.push(BrfMeshSummaryOut {
+            name: m.name.clone(),
+            material_name: m.material_name.clone(),
+            flags: m.flags,
+            vertex_count: m.vertices.len(),
+            position_count: m.positions.len(),
+            triangle_count: m.triangles.len(),
+            extra_frames: m.extra_frames,
+            bone_groups: m.bone_groups,
+            bbox: brf_bbox_out(&m.bbox()),
+            has_tangents: m.has_tangents(),
+            warband_format: m.warband_format(),
+            texture_name,
+            texture_path,
+        });
+    }
     Ok(BrfSummaryOut {
         path: path.clone(),
         file_name,
         size_bytes,
         warband: parsed.warband(),
         rfver: parsed.rfver,
-        meshes: parsed
-            .meshes
-            .iter()
-            .map(|m| BrfMeshSummaryOut {
-                name: m.name.clone(),
-                material_name: m.material_name.clone(),
-                flags: m.flags,
-                vertex_count: m.vertices.len(),
-                position_count: m.positions.len(),
-                triangle_count: m.triangles.len(),
-                extra_frames: m.extra_frames,
-                bone_groups: m.bone_groups,
-                bbox: brf_bbox_out(&m.bbox()),
-                has_tangents: m.has_tangents(),
-                warband_format: m.warband_format(),
-            })
-            .collect(),
+        meshes: mesh_summaries,
         materials,
         textures: parsed.textures.iter().map(|t| t.name.clone()).collect(),
         shaders: parsed.shaders.iter().map(|s| s.name.clone()).collect(),
@@ -3312,6 +3342,119 @@ mod brf_sibling_material_tests {
             detail.warnings
         );
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn summary_mesh_texture_fields_match_detail_resolution() {
+        // Lane W9-23 (W8-21 K4): summary meshes carry the same
+        // texture_name/texture_path detail resolves, so the panel can
+        // badge a missing texture before detail loads. Three cases:
+        // local material + present file, sibling material + absent
+        // file (name present, path null), and unknown material (both
+        // null) — with the JSON shape checked in each.
+        // Local material, texture present in ../Textures.
+        let (root, resource, textures) = layout("summary_tex_local");
+        std::fs::write(textures.join("uw_local_diffuse.dds"), b"DDS ").expect("texture");
+        std::fs::write(
+            resource.join("only.brf"),
+            mesh_brf("uw_local_mat", Some(("uw_local_mat", "uw_local_diffuse"))),
+        )
+        .expect("mesh file");
+        let path = resource.join("only.brf").to_string_lossy().into_owned();
+        let summary = parse_brf_summary_inner(path.clone(), None).expect("summary");
+        assert_eq!(summary.meshes.len(), 1);
+        assert_eq!(
+            summary.meshes[0].texture_name.as_deref(),
+            Some("uw_local_diffuse")
+        );
+        let tex_path = summary.meshes[0]
+            .texture_path
+            .clone()
+            .expect("summary texture path resolves");
+        assert!(
+            tex_path.replace('\\', "/").ends_with("Textures/uw_local_diffuse.dds"),
+            "got {tex_path}"
+        );
+        let detail = parse_brf_mesh_inner(path, "uw_cross_tri".to_string(), None).expect("detail");
+        assert_eq!(detail.texture_name, summary.meshes[0].texture_name);
+        assert_eq!(detail.texture_path, summary.meshes[0].texture_path);
+        let value = serde_json::to_value(&summary).expect("summary serializes");
+        let mesh_json = &value["meshes"][0];
+        assert_eq!(
+            mesh_json.get("textureName").expect("textureName key present"),
+            &serde_json::json!("uw_local_diffuse")
+        );
+        assert_eq!(
+            mesh_json.get("texturePath").expect("texturePath key present"),
+            &serde_json::json!(tex_path)
+        );
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Sibling-resolved material, texture file absent: name without a
+        // path — the pre-detail missing-texture badge case.
+        let (root, resource, _textures) = layout("summary_tex_sibling_missing_file");
+        std::fs::write(
+            resource.join("meshes.brf"),
+            mesh_brf("uw_cross_mat", None),
+        )
+        .expect("mesh file");
+        std::fs::write(
+            resource.join("materials.brf"),
+            materials_brf("uw_cross_mat", "uw_cross_diffuse"),
+        )
+        .expect("materials file");
+        let path = resource.join("meshes.brf").to_string_lossy().into_owned();
+        let summary = parse_brf_summary_inner(path.clone(), None).expect("summary");
+        assert_eq!(
+            summary.meshes[0].texture_name.as_deref(),
+            Some("uw_cross_diffuse"),
+            "sibling diffuse_a reaches the summary mesh: {:?}",
+            summary.warnings
+        );
+        assert!(summary.meshes[0].texture_path.is_none());
+        let detail = parse_brf_mesh_inner(path, "uw_cross_tri".to_string(), None).expect("detail");
+        assert_eq!(detail.texture_name, summary.meshes[0].texture_name);
+        assert_eq!(detail.texture_path, summary.meshes[0].texture_path);
+        let value = serde_json::to_value(&summary).expect("summary serializes");
+        let mesh_json = &value["meshes"][0];
+        assert_eq!(
+            mesh_json.get("textureName").expect("textureName key present"),
+            &serde_json::json!("uw_cross_diffuse")
+        );
+        assert!(
+            mesh_json
+                .get("texturePath")
+                .expect("texturePath key present")
+                .is_null(),
+            "absent texture file must serialize as texturePath null: {mesh_json}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Unknown material: both fields null, keys still present.
+        let (root, resource, _textures) = layout("summary_tex_missing_mat");
+        std::fs::write(
+            resource.join("meshes.brf"),
+            mesh_brf("uw_absent_mat", None),
+        )
+        .expect("mesh file");
+        std::fs::write(
+            resource.join("materials.brf"),
+            materials_brf("uw_other_mat", "uw_other_diffuse"),
+        )
+        .expect("materials file");
+        let path = resource.join("meshes.brf").to_string_lossy().into_owned();
+        let summary = parse_brf_summary_inner(path, None).expect("summary");
+        assert!(summary.meshes[0].texture_name.is_none());
+        assert!(summary.meshes[0].texture_path.is_none());
+        let value = serde_json::to_value(&summary).expect("summary serializes");
+        let mesh_json = &value["meshes"][0];
+        for key in ["textureName", "texturePath"] {
+            assert!(
+                mesh_json.get(key).expect("key present").is_null(),
+                "{key} must be null for an unknown material: {mesh_json}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

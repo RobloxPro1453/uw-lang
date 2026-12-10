@@ -355,23 +355,38 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     return summary.materials.find((m) => m.name === matName) ?? null;
   }, [summary, detail, selectedMesh]);
 
-  // Doku bulunamadı (türetilmiş durum; ayrıca useState tutulmaz, detail
-  // değişince kendiliğinden güncellenir): backend textureName verip
-  // texturePath'i null bıraktıysa beklenen doku çözülememiştir — düz renk
-  // sessizce kalmasın. textureName yoksa beklenen doku da yoktur, rozet yok.
+  // Doku kaynağı: seçili mesh'in ayrıntısı geldiyse o baskındır (detail
+  // arrival overrides); gelmeden önce summary'nin aynı mesh için taşıdığı
+  // textureName/texturePath (W9-23) kullanılır — rozet ayrıntı yüklenirken
+  // de görünür. Ayrıntısı başka meshe ait eski `detail`, seçili mesh'in
+  // yerine geçmez.
+  const detailForSelected =
+    detail && selectedMesh && detail.name === selectedMesh.name ? detail : null;
+  const effectiveTextureName = detailForSelected
+    ? detailForSelected.textureName
+    : (selectedMesh?.textureName ?? null);
+  const effectiveTexturePath = detailForSelected
+    ? detailForSelected.texturePath
+    : (selectedMesh?.texturePath ?? null);
+
+  // Doku bulunamadı (türetilmiş durum; ayrıca useState tutulmaz, effective
+  // kaynaktaki textureName/texturePath değişince kendiliğinden güncellenir):
+  // backend textureName verip texturePath'i null bıraktıysa beklenen doku
+  // çözülememiştir — düz renk sessizce kalmasın. textureName yoksa beklenen
+  // doku da yoktur, rozet yok.
   // Etiket önce textureName; boşsa malzeme adına düşülür (sözleşme gereği
   // textureName doluyken ilk dal alınır, yedek ileriye dönük güvencedir).
   const textureMissingText = useMemo<string | null>(() => {
-    if (!detail || detail.texturePath) return null;
-    const textureName = detail.textureName?.trim();
+    if (effectiveTexturePath) return null;
+    const textureName = effectiveTextureName?.trim();
     if (!textureName) return null;
     const label =
       textureName ||
-      detail.materialName?.trim() ||
+      detailForSelected?.materialName?.trim() ||
       selectedMaterial?.name?.trim() ||
       selectedMesh?.materialName?.trim();
     return label ? `doku bulunamadı: ${label}` : "doku bulunamadı";
-  }, [detail, selectedMaterial, selectedMesh]);
+  }, [detailForSelected, effectiveTextureName, effectiveTexturePath, selectedMaterial, selectedMesh]);
 
   // Tek gösterim metni: bulunamadı (texturePath yokken yükleme hiç denenmez)
   // ile yükleme/dönüştürme hatası (textureWarning) pratikte çakışmaz; çakışsa
@@ -398,16 +413,16 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     // de gösterilir. DTO'da yoksa (eski backend vb.) liste de boş kalmasın.
     if (textureMissingText) {
       const backendHasMissing =
-        detail?.textureName != null &&
+        effectiveTextureName != null &&
         list.some(
           (w) =>
             w.toLowerCase().includes("not found") &&
-            w.includes(detail.textureName as string),
+            w.includes(effectiveTextureName as string),
         );
       if (!backendHasMissing) list.push(textureMissingText);
     }
     return [...new Set(list)];
-  }, [summary, detail, selectedMaterial, selectedMesh, textureWarning, textureMissingText]);
+  }, [summary, detail, selectedMaterial, selectedMesh, textureWarning, textureMissingText, effectiveTextureName]);
 
   const flagWarnings = allWarnings.filter((w) => w.includes("not the standard"));
 
@@ -899,6 +914,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               const active = selectedMesh?.name === m.name;
               const flagBase = m.flags & ~0x30000;
               const flagBad = flagBase !== 0 && flagBase !== 1;
+              // Summary'den doku ipucu (W9-23): ayrıntı gelmeden de mesh
+              // listesinde görünür; beklenen doku adı var, çözülen yol yok.
+              const textureMissing = !!m.textureName?.trim() && !m.texturePath;
               return (
                 <button
                   key={m.name}
@@ -945,6 +963,22 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                         }}
                       >
                         iskelet
+                      </span>
+                    )}
+                    {textureMissing && (
+                      <span
+                        className="mono"
+                        title={`doku bulunamadı: ${m.textureName}`}
+                        style={{
+                          marginLeft: 6,
+                          fontSize: 10,
+                          color: "var(--warning)",
+                          border: "1px solid var(--warning)",
+                          borderRadius: 999,
+                          padding: "0 5px",
+                        }}
+                      >
+                        doku yok
                       </span>
                     )}
                   </span>
@@ -1145,8 +1179,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           )}
 
           <SectionTitle>Doku</SectionTitle>
-          <Row label="Ad" value={detail?.textureName ?? "—"} />
-          <Row label="Yol" value={detail?.texturePath ?? "—"} />
+          {/* Ayrıntı gelmeden summary değerleri, gelince ayrıntınınkiler (effective). */}
+          <Row label="Ad" value={effectiveTextureName ?? "—"} />
+          <Row label="Yol" value={effectiveTexturePath ?? "—"} />
           {textureIssueText && (
             <div style={{ marginTop: 8 }}>
               <TextureIssueBadge text={textureIssueText} />

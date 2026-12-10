@@ -91,6 +91,19 @@ export interface FlowSummary {
   clusters: FlowClusterMeta[];
 }
 
+/** One `uw-flow/1` edge (object form). `via_condition` is additive: true when the
+ *  arrow was found in a condition block (a menu option's or dialog line's "when"),
+ *  false/absent for consequence, on-enter, transition and one-hop stub edges. */
+export interface FlowEdge {
+  from?: string | number;
+  to?: string | number;
+  op?: string;
+  via_option?: string | null;
+  option_index?: number | null;
+  via_condition?: boolean;
+  [k: string]: unknown;
+}
+
 /** Flow graph in the `uw-flow/1` shape serialized by the Rust `data::Flow`
  *  (nodes/edges with options, on_enter hooks, statements). Treat loosely. */
 export type FlowData = {
@@ -116,7 +129,7 @@ export type FlowData = {
     is_orphan?: boolean;
     [k: string]: unknown;
   }>;
-  edges: Array<[number, number, unknown?] | { [k: string]: unknown }>;
+  edges: Array<[number, number, FlowEdge?] | FlowEdge>;
   summary?: FlowSummary;
   clusters?: FlowClusterMeta[];
   [k: string]: unknown;
@@ -140,6 +153,13 @@ export interface BrfMeshSummary {
   bbox: BrfBbox | null;
   hasTangents: boolean;
   warbandFormat: boolean;
+  /** Mesh material's `diffuse_a`, when resolvable (local material first,
+   *  then sibling-resolved — same resolution as mesh detail); `null`
+   *  when the material is unknown/empty. Present before detail loads. */
+  textureName: string | null;
+  /** First existing `<name>.dds` next to the origin `.brf`; `null` when
+   *  none exists — the pre-detail missing-texture badge signal. */
+  texturePath: string | null;
 }
 
 export interface BrfMaterial {

@@ -8,6 +8,11 @@
 //   module.ini). Modül kurulu değil ama açık klasör bir UW projesi ise
 //   "Derleyip kur" adım adım anlatır ve `uw build`'i (store.runBuild) çalıştırır;
 //   build çıktıyı oyunun Modules klasörü altına kendi kurar.
+// - Listenin en üstündeki "Kontrol:" satırı son `uw check` sonucunun özetidir
+//   (store.diagnostics + checkState; yalnız okunur). Bu preflight build/check
+//   çalıştırmaz — build yalnız açık "Derleyip kur" düğmesiyle çalışır — o yüzden
+//   özet başlatmayı ne engeller ne de kendiliğinden yeni kontrol başlatır;
+//   satıra tıklamak Sorunlar panelini açar.
 // - Log: api.readLogTail(logPath, 300) — 1,5 saniyede bir yoklanır, yalnız son
 //   çalıştırmanın satırları gösterilir (açılış işareti: "Starting new log file."),
 //   satırlar mono 12px, otomatik kaydırılır. error/assert/failed kırmızı,
@@ -334,7 +339,7 @@ function lineStyle(line: string): CSSProperties {
 }
 
 export default function PlayPanel(_props: IDockviewPanelProps) {
-  const { workspace, pushConsole, runBuild } = useStudio();
+  const { workspace, pushConsole, runBuild, diagnostics, checkState, openPanel } = useStudio();
 
   const [exePath, setExePath] = useState<string>(() => loadStoredExe());
   const [moduleName, setModuleName] = useState<string>(() => baseName(workspace));
@@ -747,6 +752,63 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     },
   ];
 
+  // Son `uw check` özeti (yalnız okunur; bkz. dosya başındaki karar notu).
+  // Sayımlar Problems panelindeki severityOf ile aynıdır (aynı eş anlamlılar).
+  // running/failed durumunda sayı gösterilmez: o sırada diagnostics boştur ve
+  // boş liste "temiz" sanılırdı. failed mesajı ipucunda aynen gösterilir.
+  const sevOf = (d: (typeof diagnostics)[number]) => {
+    const s = (d.severity ?? "").trim().toLowerCase();
+    return s === "error" || s === "err" || s === "fatal" || s === "critical"
+      ? "error"
+      : s === "warning" || s === "warn"
+        ? "warning"
+        : "info";
+  };
+  const checkerErrors = diagnostics.filter((d) => sevOf(d) === "error").length;
+  const checkerWarnings = diagnostics.filter((d) => sevOf(d) === "warning").length;
+  const checkerInfos = diagnostics.length - checkerErrors - checkerWarnings;
+
+  let checkerGlyph = "…";
+  let checkerColor: string = "var(--faint)";
+  let checkerLabel: string;
+  let checkerHint: string;
+  let checkerTitle = "Sorunlar panelini aç";
+  if (checkState.status === "running") {
+    checkerLabel = "Kontrol: kontrol ediliyor…";
+    checkerHint = "Son kontrol sürüyor; bitince sayılar burada güncellenir.";
+  } else if (checkState.status === "failed") {
+    checkerGlyph = "✗";
+    checkerColor = "var(--error)";
+    checkerLabel = "Kontrol: son kontrol yapılamadı";
+    checkerHint = checkState.message;
+    checkerTitle = `${checkState.message} — Sorunlar panelini aç`;
+  } else if (diagnostics.length > 0) {
+    checkerLabel =
+      `Kontrol: ${checkerErrors} hata, ${checkerWarnings} uyarı (son kontrol)` +
+      (checkerInfos > 0 ? `, ${checkerInfos} bilgi` : "");
+    if (checkerErrors > 0) {
+      checkerGlyph = "✗";
+      checkerColor = "var(--error)";
+      checkerHint = "Oyun yine de başlatılabilir; önce sorunlara bakmanız önerilir.";
+    } else if (checkerWarnings > 0) {
+      checkerGlyph = "!";
+      checkerColor = "var(--warning)";
+      checkerHint = "Oyun başlatılabilir; ayrıntı Sorunlar panelinde.";
+    } else {
+      checkerGlyph = "✓";
+      checkerColor = "var(--success)";
+      checkerHint = "Hata ya da uyarı yok; ayrıntı Sorunlar panelinde.";
+    }
+  } else if (checkState.status === "clean") {
+    checkerGlyph = "✓";
+    checkerColor = "var(--success)";
+    checkerLabel = "Kontrol: 0 hata, 0 uyarı (son kontrol)";
+    checkerHint = "Son kontrolde sorun bulunmadı.";
+  } else {
+    checkerLabel = "Kontrol: henüz kontrol edilmedi";
+    checkerHint = "Oyun başlatma kendiliğinden kontrol çalıştırmaz — Sorunlar panelinden “Kontrol et”e basın.";
+  }
+
   const launchDisabled = exePath.trim().length === 0 || launching;
 
   return (
@@ -907,6 +969,49 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                 {preflight.checking ? "Kontrol ediliyor…" : "Yeniden kontrol et"}
               </button>
             </div>
+            {/* Son kontrol özeti: tıklanınca Sorunlar paneli açılır (salt okunur). */}
+            <button
+              type="button"
+              className="uw-play-btn"
+              title={checkerTitle}
+              onClick={() => openPanel("problems", { title: "Sorunlar" })}
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 7,
+                width: "100%",
+                textAlign: "left",
+                background: "transparent",
+                border: "none",
+                borderBottom: "1px solid var(--border)",
+                padding: "2px 2px 7px",
+                marginBottom: 6,
+                cursor: "pointer",
+                fontFamily: "inherit",
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{ color: checkerColor, fontWeight: 700, flexShrink: 0, fontSize: 12.5 }}
+              >
+                {checkerGlyph}
+              </span>
+              <span style={{ minWidth: 0 }}>
+                <span
+                  style={{
+                    display: "block",
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: checkerColor === "var(--faint)" ? "var(--text)" : checkerColor,
+                  }}
+                >
+                  {checkerLabel}
+                </span>
+                <span style={{ display: "block", fontSize: 11.5, color: "var(--muted)" }}>
+                  {checkerHint}
+                </span>
+              </span>
+            </button>
             {preflightRows.map((row) => (
               <div key={row.label} style={{ padding: "2px 0" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5 }}>

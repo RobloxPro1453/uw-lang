@@ -108,6 +108,17 @@ pub(crate) struct BrfMeshSummaryOut {
     pub(crate) bbox: Option<BrfBboxOut>,
     pub(crate) has_tangents: bool,
     pub(crate) warband_format: bool,
+    /// The mesh material's `diffuse_a` texture name, when resolvable —
+    /// local material first, then the summary's sibling resolution
+    /// (`resolution.found`), exactly as in mesh detail; `null` when the
+    /// mesh has no material, the material is unknown, or `diffuse_a`
+    /// is empty.
+    pub(crate) texture_name: Option<String>,
+    /// First existing `<name>.dds` next to the origin `.brf`
+    /// (resolution order in `commands::resolve_brf_texture_path`);
+    /// `null` when none exists (or `texture_name` is `null`). Lets the
+    /// panel badge a missing texture before mesh detail loads.
+    pub(crate) texture_path: Option<String>,
 }
 
 #[derive(Serialize)]

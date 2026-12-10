@@ -58,6 +58,14 @@ const SECTIONS: Section[] = [
   },
 ];
 
+/** Kısa tür etiketi (proje varlıkları satırlarında ve alt grup başlıklarında). */
+const KIND_LABELS: Record<GroupKey, string> = {
+  model: "Model",
+  image: "Doku & Görsel",
+  audio: "Ses",
+  other: "Diğer",
+};
+
 function extOf(entry: FileEntry): string {
   const raw = entry.ext || entry.name.split(".").pop() || "";
   return raw.toLowerCase().replace(/^\./, "");
@@ -87,6 +95,11 @@ function groupOf(entry: FileEntry): GroupKey | null {
   const parts = rel.split("/");
   if (parts.includes("textures") || parts.includes("resources")) return "other";
   return null;
+}
+
+/** Proje varlığı mı: çalışma alanına göreli yol `assets/` ile başlar (büyük/küçük harf duyarsız). */
+function isProjectAsset(entry: FileEntry): boolean {
+  return cleanRel(entry.rel || "").toLowerCase().startsWith("assets/");
 }
 
 function relDir(entry: FileEntry): string {
@@ -130,11 +143,17 @@ function AssetRow({
   group,
   onOpen,
   onExternal,
+  kindLabel,
+  fullRel,
 }: {
   entry: FileEntry;
   group: GroupKey;
   onOpen: () => void;
   onExternal: () => void;
+  /** Verilirse satırda tür etiketi rozeti gösterilir (proje varlıkları bölümü). */
+  kindLabel?: string;
+  /** true ise ana satır dosya adı yerine tam rel yolu gösterir. */
+  fullRel?: boolean;
 }) {
   const [hover, setHover] = useState(false);
   const dir = relDir(entry);
@@ -176,9 +195,9 @@ function AssetRow({
             textOverflow: "ellipsis",
           }}
         >
-          {entry.name}
+          {fullRel ? cleanRel(entry.rel) : entry.name}
         </span>
-        {dir && (
+        {!fullRel && dir && (
           <span
             style={{
               fontSize: 11,
@@ -193,6 +212,23 @@ function AssetRow({
         )}
       </span>
       <span style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+        {kindLabel && (
+          <span
+            style={{
+              fontSize: 10.5,
+              lineHeight: "16px",
+              color: "var(--muted)",
+              background: "var(--btn-secondary)",
+              border: "1px solid var(--widget-border)",
+              borderRadius: 8,
+              padding: "0 6px",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            {kindLabel}
+          </span>
+        )}
         <button
           type="button"
           title="Aç"
@@ -243,6 +279,8 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [collapsed, setCollapsed] = useState<Set<GroupKey>>(new Set());
+  // Proje varlıkları bölümünün elle aç/kapa seçimi; null = otomatik (20'den çok kayıtta kapalı).
+  const [projectOverride, setProjectOverride] = useState<boolean | null>(null);
   const seqRef = useRef(0);
   const loadedForRef = useRef<string | null>(null);
 
@@ -296,6 +334,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
     setQuery("");
     setTypeFilter("all");
     setCollapsed(new Set());
+    setProjectOverride(null);
   }, [workspace]);
 
   const searching = query.trim().length > 0;
@@ -318,6 +357,34 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
     return map;
   }, [entries, query, typeFilter]);
 
+  // Proje varlıkları (assets/): aynı liste, aynı arama + tür filtresi; tür groupOf'tan,
+  // sınıflandırılamayanlar "other"a düşer (assets/ altındaki her dosya listelenir).
+  const projectGrouped = useMemo(() => {
+    const q = trLower(query.trim());
+    const map: Record<GroupKey, FileEntry[]> = { model: [], image: [], audio: [], other: [] };
+    for (const entry of entries) {
+      if (entry.kind !== "file") continue;
+      if (!isProjectAsset(entry)) continue;
+      const group = groupOf(entry) ?? "other";
+      if (typeFilter !== "all" && group !== typeFilter) continue;
+      if (q && !trLower(`${entry.name} ${entry.rel}`).includes(q)) continue;
+      map[group].push(entry);
+    }
+    (Object.keys(map) as GroupKey[]).forEach((key) => {
+      map[key].sort((a, b) => a.rel.toLowerCase().localeCompare(b.rel.toLowerCase()));
+    });
+    return map;
+  }, [entries, query, typeFilter]);
+  const projectVisibleCount =
+    projectGrouped.model.length +
+    projectGrouped.image.length +
+    projectGrouped.audio.length +
+    projectGrouped.other.length;
+  // Mevcut bölümler varsayılan açık başlar; bu bölüm 20'den çok kayıtla kapalı gelir
+  // (elle açılırsa seçim kalır, filtre/arama varken zorla açık — diğer bölümlerle aynı).
+  const projectAutoCollapsed = projectVisibleCount > 20;
+  const projectIsCollapsed = !filtering && (projectOverride ?? projectAutoCollapsed);
+
   /** Filtresiz grup sayıları: çipler ve başlık toplamı bunlardan gelir. */
   const groupCounts = useMemo(() => {
     const counts: Record<GroupKey, number> = { model: 0, image: 0, audio: 0, other: 0 };
@@ -339,6 +406,10 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
       else next.add(key);
       return next;
     });
+  };
+
+  const toggleProjectSection = () => {
+    setProjectOverride(!(projectOverride ?? projectAutoCollapsed));
   };
 
   const openExternal = useCallback(
@@ -604,7 +675,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
             {error}
           </div>
         )}
-        {!loading && !error && visibleCount === 0 && (
+        {!loading && !error && visibleCount === 0 && projectVisibleCount === 0 && (
           <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--muted)" }}>
             {filtering ? "Eşleşen varlık yok" : "Bu klasörde varlık bulunamadı"}
           </div>
@@ -688,6 +759,93 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
             </div>
           );
         })}
+        {projectVisibleCount > 0 && (
+          <div style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              aria-expanded={!projectIsCollapsed}
+              title="Proje varlıkları (assets/)"
+              onClick={toggleProjectSection}
+              style={{
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "6px 12px",
+                border: "none",
+                background: "transparent",
+                color: "var(--text)",
+                fontSize: 12,
+                fontWeight: 500,
+                textAlign: "left",
+                cursor: "pointer",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "var(--surface-hover)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "transparent";
+              }}
+            >
+              {projectIsCollapsed ? (
+                <ChevronRight size={14} style={{ color: "var(--faint)", flexShrink: 0 }} />
+              ) : (
+                <ChevronDown size={14} style={{ color: "var(--faint)", flexShrink: 0 }} />
+              )}
+              <FolderOpen size={15} strokeWidth={1.7} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  color: "var(--text-strong)",
+                }}
+              >
+                Proje varlıkları (assets/)
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  lineHeight: "16px",
+                  color: "var(--muted)",
+                  background: "var(--btn-secondary)",
+                  border: "1px solid var(--widget-border)",
+                  borderRadius: 8,
+                  padding: "0 6px",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                }}
+              >
+                {projectVisibleCount}
+              </span>
+            </button>
+            {!projectIsCollapsed &&
+              SECTIONS.map((sub) => {
+                const items = projectGrouped[sub.key];
+                if (items.length === 0) return null;
+                return (
+                  <div key={sub.key}>
+                    <div style={{ padding: "6px 12px 2px", fontSize: 11.5, fontWeight: 500, color: "var(--muted)" }}>
+                      {KIND_LABELS[sub.key]} ({items.length})
+                    </div>
+                    {items.map((entry) => (
+                      <AssetRow
+                        key={entry.path}
+                        entry={entry}
+                        group={sub.key}
+                        fullRel
+                        kindLabel={KIND_LABELS[sub.key]}
+                        onOpen={() => openEntry(entry, sub.key)}
+                        onExternal={() => void openExternal(entry, "Harici uygulamada açılıyor")}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+          </div>
+        )}
       </div>
 
       {/* footer */}
