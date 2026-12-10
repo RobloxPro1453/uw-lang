@@ -1,0 +1,20 @@
+OK
+
+== script_append game_start
+  assign :_uw0, 50000
+  val_clamp :_uw0, 0, 100001
+  try_for_range :_uwfor0, 0, 1
+    troop_set_slot :_uwfor0, 15, :_uw0
+  try_end
+
+== script uw_var_troop_field_init_loyalty_of
+  store_script_param :t, 1
+  assign :_uw1, 0
+  try_begin
+    ge :t, 0
+    troop_get_slot :_uw1, :t, 15
+  try_end
+  assign reg0, :_uw1
+
+== script_origins
+  uw_var_troop_field_init_loyalty_of features/var_troop_field_init.uw:3 [store_script_param:3 assign:4 try_begin:4 ge:4 troop_get_slot:4 try_end:4 assign:4]

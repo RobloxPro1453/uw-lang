@@ -6,7 +6,7 @@ impl Ctx<'_> {
     /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
     pub(super) fn declare_list(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
         if ty.name.text == "pos" && ty.size.is_none() && ty.of.is_none() {
-            return self.declare_pos_var(decl, ty);
+            return self.declare_pos_var(decl);
         }
         if ty.name.text == "flow" && ty.size.is_none() && ty.of.is_none() && decl.kind.is_none() {
             // `var h: flow`: a flow's handle, `none` until a `start` is kept in it (DIL_V1 §11)

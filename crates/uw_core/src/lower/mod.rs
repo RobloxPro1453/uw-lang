@@ -1266,7 +1266,17 @@ impl<'a> Ctx<'a> {
                     .highest(kind)
                     .map_or(above_kit, |h| h.saturating_add(1));
                 let next = self.next_slot.get(kind).copied().unwrap_or(above_kit);
-                let slot = above_kit.max(above_lock).max(next);
+                // C4.1 `[base]` floor (format-2 locks only): a fresh slot never sits below
+                // the kind's locked base, the first free slot at first build. This one
+                // point covers every allocation path (scalars, list blocks, `pos`
+                // columns, text fields); a format-1 lock has no base, so its numbers
+                // stay byte-identical.
+                let floor = if self.lock.lock_format() == 2 {
+                    self.lock.base(kind).unwrap_or(i64::MIN)
+                } else {
+                    i64::MIN
+                };
+                let slot = above_kit.max(above_lock).max(next).max(floor);
                 self.lock.insert(kind, name, slot);
                 slot
             }
