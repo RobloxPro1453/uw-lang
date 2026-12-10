@@ -180,6 +180,7 @@ fn on_start(body: Block) -> Item {
         bound_kind: None,
         more: Vec::new(),
         when: None,
+        max: None,
         body,
         span: span(1),
     }
