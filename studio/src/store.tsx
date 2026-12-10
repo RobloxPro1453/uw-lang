@@ -42,10 +42,11 @@ export type WorkMode = "code" | "photo";
 export type ExitReason = "photo-exit" | "window-close" | "tab-close" | "panel-open";
 
 /** Çıkışı engelleyebilen genel koruyucu: `false` dönerse çıkış yapılmaz.
- *  Koruyucular yan etkisiz öngörü (predicate) olmalı — aynı çıkışta birden
- *  çok kez sorulabilirler (örn. App önce `consultGuards` sorup sonra
- *  `setWorkMode` çağırır). Onay penceresi göstermek koruyucunun işi değildir;
- *  o iş çağıran taraftadır (pencere kapatma / sekme kapatma). */
+ *  Aynı çıkış denemesinde bir koruyucu birden çok kez sorulabilir (örn.
+ *  çağıran önce `consultGuards` sonra `setWorkMode` çağırırsa); bu yüzden
+ *  koruyucular aynı deneme içinde aynı cevabı vermeli, onay penceresi
+ *  gösteren koruyucular (fotoğraf koruyucusu gibi) aynı iş için ikinci kez
+ *  sormamalıdır. */
 export type ExitGuard = (reason: ExitReason) => boolean;
 
 /** Outcome of the last `uw check` run. The Problems panel must never read
@@ -72,9 +73,8 @@ export interface StudioStore {
   setDirtyPaths(owner: string, paths: string[]): void;
   /** Genel çıkış koruyucusu kaydeder; dönen işlev kaydı kaldırır. */
   registerGuard(guard: ExitGuard): () => void;
-  /** Kayıtlı koruyucuları (ve fotoğraf→kod / pencere kapatma sebeplerinde
-   *  eski `window.__uwPhotoExitGuard` uyumluluk koruyucusunu) sorar.
-   *  Hepsi izin verirse `true`. Koruyucu hata fırlatırsa çıkış engellenmez
+  /** Kayıtlı koruyucuları sorar. Hepsi izin verirse `true`.
+   *  Koruyucu hata fırlatırsa çıkış engellenmez
    *  (kullanıcı sonsuza dek kilitlenmesin). */
   consultGuards(reason: ExitReason): boolean;
   /** Last photo opened in the bench (kept across mode switches). */
@@ -205,27 +205,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (!ok) return false;
     }
-    // Eski uyumluluk: fotoğraf paneli (dokunulmaz) koruyucusunu hâlâ
-    // window.__uwPhotoExitGuard ile yayınlıyor. Yalnız tezgâhtan çıkış ve
-    // pencere kapatma sebeplerinde sorulur — kod sekmesi kapatılırken
-    // fotoğraf sorusu gösterilmez.
-    if (reason === "photo-exit" || reason === "window-close") {
-      try {
-        const legacy = (window as unknown as Record<string, unknown>).__uwPhotoExitGuard;
-        if (typeof legacy === "function" && !(legacy as () => boolean)()) return false;
-      } catch {
-        /* eski davranış: hata olursa çıkış engellenmez */
-      }
-    }
     return true;
   }, []);
 
   // Korumalı mod geçişi: fotoğraf tezgâhından koda dönerken kayıtlı
-  // koruyucular sorulur. Eski __uwPhotoExitGuard burada BİLEREK sorulmaz:
-  // fotoğraf paneli kendi "koda dön" düğmesinde zaten onay soruyor, burada
-  // tekrar sormak çift onay penceresi çıkarırdı. Eski koruyucu, paneli
-  // fotoğraf panelinin kendisinin açmadığı yollar üzerinden sorulur:
-  // openPanel (aşağıda), App Esc ve TitleBar "Kod görünümüne dön".
+  // koruyucular (photo-exit) sorulur; biri reddederse mod değişmez.
+  // Fotoğraf paneli onayını bu koruyucu üzerinden gösterir ve kendi
+  // "koda dön" düğmeleri de yalnız setWorkMode çağırır — çift onay
+  // olmaması için çağıranlar ayrıca consultGuards sormaz.
   const setWorkMode = useCallback((m: WorkMode) => {
     const from = workModeRef.current;
     if (from === "photo" && m === "code") {
@@ -387,11 +374,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setWorkMode("photo");
         return;
       }
-      // Fotoğraf tezgâhındayken kod paneli açmak tezgâhtan çıkıştır: eski
-      // koruyucu dahil tüm çıkış koruyucuları sorulur, vazgeçilirse panel
-      // açılmaz ve tezgâhta kalınır (kaydedilmemiş fotoğraf işi silinmez).
-      if (workModeRef.current === "photo" && !consultGuards("photo-exit")) return;
+      // Fotoğraf tezgâhındayken kod paneli açmak tezgâhtan çıkıştır:
+      // setWorkMode photo-exit koruyucularını tek kez sorar. Reddedilirse
+      // mod photo kalır; panel açılmaz ve tezgâhta kalınır (kaydedilmemiş
+      // fotoğraf işi silinmez). Ayrıca consultGuards sormak çift onay olurdu.
       setWorkMode("code");
+      if (workModeRef.current === "photo") return;
       if (!dock) {
         // Dock not mounted yet: queue the open so the click is not lost;
         // the drain effect below replays it once setDock arrives.
@@ -400,7 +388,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       openPanelInDock(kind, opts);
     },
-    [dock, openPanelInDock, setWorkMode, consultGuards],
+    [dock, openPanelInDock, setWorkMode],
   );
 
   useEffect(() => {

@@ -114,7 +114,7 @@ import {
   type FabricObject,
 } from "fabric";
 import { api, dialogs, inTauri, opener } from "../../api";
-import { useStudio } from "../../store";
+import { useStudio, type ExitGuard } from "../../store";
 
 const WEB_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
 const DEFAULT_FILL = "#0078d4";
@@ -848,6 +848,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   // tuval boyutu + arka plan da eklenir ki kırpma/döndürme/arka plan değişimi de yakalansın.
   // Canlı ölçüm, 300ms gecikmeli geçmiş anlık görüntüsünden önce yapılan işi de görür.
   const savedFingerprintRef = useRef<string | null>(null);
+  // Aynı çıkış denemesinde onay tekrarı koruması: koruyucu `photo-exit`
+  // için "evet" aldıysa parmak izi + zaman saklanır; aynı denemenin senkron
+  // ikinci danışması (örn. TitleBar'ın consult+setWorkMode ikilisi) yeniden
+  // sormadan izin verir ve kaydı tüketir. Pencere kapatma bu kaydı ne okur
+  // ne yazar — orada her deneme taze sorulur.
+  const exitApprovalRef = useRef<{ fingerprint: string; at: number } | null>(null);
 
   const canvasFingerprint = (): string | null => {
     const cnv = canvasRef.current;
@@ -885,7 +891,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   };
 
   const returnToCode = () => {
-    if (confirmDiscard(false)) store.setWorkMode("code");
+    // Onay tek kaynaktan sorulur: setWorkMode("code") photo-exit
+    // koruyucularını danışır (aşağıdaki kayıtlı koruyucu kirliyken
+    // confirmDiscard'ı gösterir). Burada ayrıca sormak çift onay olurdu.
+    store.setWorkMode("code");
   };
 
   const openAnotherPhoto = (p: string) => {
@@ -895,16 +904,31 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     store.openPhoto(p);
   };
 
-  // Kabuk (App.tsx) Esc ile koda dönerken bu koruyucuyu çağırır: kirliyken
-  // kullanıcı vazgeçerse çıkış olmaz. Panel kapanırken kayıt kaldırılır;
-  // yoksa kapalı panel yanlışlıkla soru sormaya devam ederdi.
+  // Çıkış koruması merkezî koruyucu kaydında: tezgâhtan koda dönüşte
+  // (photo-exit) ve pencere kapatmada (window-close) kirliyken tek onay
+  // sorulur; diğer sebeplerde (tab-close/panel-open) tezgâh silinmez,
+  // sessizce izin verilir. Panel kapanırken kayıt kaldırılır; yoksa kapalı
+  // panel yanlışlıkla soru sormaya devam ederdi.
   useEffect(() => {
-    const w = window as unknown as Record<string, unknown>;
-    const guard = () => confirmDiscard(false);
-    w.__uwPhotoExitGuard = guard;
-    return () => {
-      if (w.__uwPhotoExitGuard === guard) w.__uwPhotoExitGuard = undefined;
+    const guard: ExitGuard = (reason) => {
+      if (reason !== "photo-exit" && reason !== "window-close") return true;
+      if (reason === "window-close") return confirmDiscard(false);
+      const cur = canvasFingerprint();
+      if (!cur) return confirmDiscard(false);
+      const approved = exitApprovalRef.current;
+      if (
+        approved &&
+        approved.fingerprint === cur &&
+        Date.now() - approved.at <= 5000
+      ) {
+        exitApprovalRef.current = null; // tek kullanımlık: aynı çıkışın ikinci danışması
+        return true;
+      }
+      const ok = confirmDiscard(false);
+      exitApprovalRef.current = ok ? { fingerprint: cur, at: Date.now() } : null;
+      return ok;
     };
+    return store.registerGuard(guard);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

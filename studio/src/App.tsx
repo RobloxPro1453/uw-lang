@@ -76,8 +76,8 @@ const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?
  *  (4.13.1) `DockviewDefaultTab`'in `closeActionOverride` desteğini veriyor:
  *  görünüm/sürükleme bire bir varsayılanla aynı kalır, yalnızca ×/orta-tık
  *  davranışı değişir. Bu panelin dosyası kirliyse önce sorulur; kayıtlı çıkış
- *  koruyucuları da ("tab-close") sorulur. Eski fotoğraf koruyucusu burada
- *  BİLEREK sorulmaz (tezgâh dock'ta değildir, sekme kapatmak onu silmez).
+ *  koruyucuları da ("tab-close") sorulur. Fotoğraf koruyucusu burada
+ *  BİLEREK sormaz (tezgâh dock'ta değildir, sekme kapatmak onu silmez).
  *
  *  Kalan kaçışlar (dürüst sınır): programatik panel kaldırma
  *  (removePanel/fromJSON düzen geri yükleme) ve popout kapatma bu vetodan
@@ -185,20 +185,21 @@ export default function App() {
         if (paletteOpen) return;
         setPaletteOpen(false);
         if (workMode === "photo") {
-          // Fotoğraf tezgâhından Esc ile koda dön; kayıtlı koruyucular ve
-          // eski __uwPhotoExitGuard sorulur (store.consultGuards),
-          // vazgeçilirse burada kalınır (kaydedilmemiş iş silinmez).
-          if (consultGuards("photo-exit")) setWorkMode("code");
+          // Fotoğraf tezgâhından Esc ile koda dön: setWorkMode photo-exit
+          // koruyucularını tek kez sorar (kirliyken onay orada gösterilir),
+          // reddederse burada kalınır. Ayrıca consultGuards sormak çift
+          // onay çıkarırdı.
+          setWorkMode("code");
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, workMode, setWorkMode, consultGuards]);
+  }, [paletteOpen, workMode, setWorkMode]);
 
   // Tauri pencere kapatma koruması: × düğmesi ve Dosya → Çıkış, webview
   // dışından pencereyi kapatmaya çalışır; beforeunload bunu göremez.
-  // onCloseRequested'ta önce çıkış koruyucuları (eski fotoğraf koruyucusu
+  // onCloseRequested'ta önce çıkış koruyucuları (fotoğraf koruyucusu
   // dahil) sorulur, sonra kirli editör dosyaları tek onayda listelenir.
   // İki taraf da kirliyse kullanıcı en fazla iki onay görür (güvenli yön).
   // Tarayıcı modunda bu etki yoktur; orada editör panelinin kendi
