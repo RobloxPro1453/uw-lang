@@ -108,6 +108,58 @@ export function changedPathsFromPoll(
   return changed;
 }
 
+export function normalizePath(p: string): string {
+  return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+export const RECENT_FOLDERS_KEY = "uw-explorer-recent-folders";
+/** "Son açılanlar" üst sınırı: en yeni en üstte, tekilleştirilmiş yollar. */
+export const RECENT_FOLDERS_MAX = 5;
+
+/** localStorage'daki son açılan klasörler (bozuk kayıt → boş liste). */
+export function loadRecentFolders(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_FOLDERS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const x of arr) {
+      if (typeof x !== "string") continue;
+      const p = x.trim();
+      if (p === "") continue;
+      const key = normalizePath(p);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(p);
+      if (out.length >= RECENT_FOLDERS_MAX) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Yolu başa alır (aynı klasörün yazım biçimi farkları tekilleştirilir),
+ *  kaydeder ve güncel listeyi döner. Yazma başarısızsa liste yine de
+ *  bu oturum için geçerli döner. */
+export function rememberRecentFolder(path: string): string[] {
+  const trimmed = path.trim();
+  if (trimmed === "") return loadRecentFolders();
+  const key = normalizePath(trimmed);
+  const next = [trimmed, ...loadRecentFolders().filter((p) => normalizePath(p) !== key)].slice(
+    0,
+    RECENT_FOLDERS_MAX,
+  );
+  try {
+    localStorage.setItem(RECENT_FOLDERS_KEY, JSON.stringify(next));
+  } catch {
+    /* kota/disk reddi: liste bu oturumda bellekten sürer */
+  }
+  return next;
+}
+
 export interface StudioStore {
   /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
   workMode: WorkMode;
@@ -695,6 +747,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (path: string) => {
       const seq = ++folderSeqRef.current;
       setWorkspace(path);
+      // Yetkili "son açılanlar" kaydı burada: panel kapalıyken açılan ve
+      // hemen yerini yenisine bırakan klasör de buraya yazılır (panelin
+      // workspace useEffect'ine bağımlı değil). Kurallar paneldekiyle
+      // aynı tek kaynaktan (`rememberRecentFolder`): normalize + dedup,
+      // en yeni başta, en çok 5, bozuk kayıt → boş liste.
+      rememberRecentFolder(path);
       setMod(null);
       // Diagnostics/selection belong to the previous folder; showing them
       // under the new one (status bar counts, Decompile selection) is stale.

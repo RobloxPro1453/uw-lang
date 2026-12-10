@@ -1703,6 +1703,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         defaultPath,
       );
       if (!chosen) return;
+      // K3: DDS yazımından ÖNCE de uyar (aynı satır, kind=save, engelleyici değil);
+      // aşağıdaki kayıt-sonrası bildirimi onay olarak kalır. chosen bilindiği için
+      // anahtar kayıt sonrasıyla aynıdır; kapatma semantiği değişmez.
+      if (format === "dds") showDdsNotice("save", `save:${chosen}`);
       await api.writeImageFile(chosen, dataUrl, format);
       // Kayıt yazıldı: o anki tuval temiz sayılır, soru sorulmadan çıkılabilir.
       savedFingerprintRef.current = canvasFingerprint();
@@ -2547,6 +2551,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     <div className="uw-panel-fade-in" style={rootStyle}>
       {styleTag}
       {panelTabs}
+      {/* DDS bildirimi sekme içeriğinin üstünde: Photocraft ana ekranında da görünür (W7-28 K2). */}
+      {ddsNoticeRow}
       {panelMode === "photocraft" && photocraftHome}
       {/* Yerleşik editör DOM'da kalır (canvas/history korunur); Photocraft sekmesinde gizlenir. */}
       <div style={{ display: panelMode === "quick" ? "contents" : "none" }}>
@@ -2656,8 +2662,6 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           {saving === "png" ? "Kaydediliyor…" : "Kaydet (PNG)"}
         </button>
       </div>
-
-      {ddsNoticeRow}
 
       {/* Kırpma satırı */}
       {tool === "crop" && (

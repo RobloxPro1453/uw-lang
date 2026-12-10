@@ -313,6 +313,8 @@ function TranslateEmptyState(props: {
   path?: string | null;
   showDecompile: boolean;
   showRetry: boolean;
+  /** Varsayılan true; tarayıcı modunda klasör seçimi çalışmadığından gizlenir (Forge deseni, W7-41). */
+  showOpenFolder?: boolean;
   onOpenFolder: () => void;
   onDecompile: () => void;
   onRetry: () => void;
@@ -382,13 +384,15 @@ function TranslateEmptyState(props: {
               Decompile et
             </button>
           )}
-          <button
-            type="button"
-            onClick={props.onOpenFolder}
-            style={props.showDecompile ? copyBtnStyle : primaryStyle}
-          >
-            Mod klasörü aç
-          </button>
+          {props.showOpenFolder !== false && (
+            <button
+              type="button"
+              onClick={props.onOpenFolder}
+              style={props.showDecompile ? copyBtnStyle : primaryStyle}
+            >
+              Mod klasörü aç
+            </button>
+          )}
           {props.showRetry && (
             <button type="button" onClick={props.onRetry} style={copyBtnStyle}>
               Yeniden dene
@@ -437,6 +441,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [projError, setProjError] = useState<string | null>(null);
   const [hasTxt, setHasTxt] = useState<boolean | null>(null);
   const [hasUw, setHasUw] = useState<boolean | null>(null);
+  // Kökte değil alt klasörde .txt var mı? Yalnız dürüst kopya için; düğme ölçütü değil (aşağıdaki nota bakın).
+  const [hasNestedTxt, setHasNestedTxt] = useState(false);
 
   useEffect(() => {
     return () => window.clearTimeout(copiedTimer.current);
@@ -505,15 +511,26 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   }, [mod, projData]);
 
   // Workspace kökünde .txt / .uw var mı? (boş-durum düğmeleri için tek yoklama)
+  // W7-29 K3 kararı: hasTxt bilerek yalnız kökteki .txt'yi sayar. Kanıt: `runDecompile`,
+  // `uw decompile <workspace>` çağırır; backend (uw_cli decompile.rs: EXPECTED_FILES +
+  // TxtMod::load) yalnız kökteki strings.txt/variables.txt/... ve kökteki
+  // item_kinds<N>.txt dosyalarını okur, alt klasörleri taramaz. Alt klasördeki .txt'ye
+  // düğme göstermek köke çalışan boş bir decompile demek olurdu. Bu yüzden düğme ölçütü
+  // değişmez; hasNestedTxt yalnız dürüst kopyada ("alt klasörü kök olarak açın") kullanılır.
+  // Spec (backend ileride): decompile alt klasörlerdeki bilinen tablo .txt'lerini de
+  // bulacak şekilde genişlerse, hasTxt `rel` üzerinden herhangi derinlikteki .txt'yi
+  // sayacak biçimde genişletilmeli ve bu not güncellenmelidir.
   useEffect(() => {
     if (!workspace || !inTauri) {
       setHasTxt(false);
       setHasUw(false);
+      setHasNestedTxt(false);
       return;
     }
     let cancelled = false;
     setHasTxt(null);
     setHasUw(null);
+    setHasNestedTxt(false);
     api
       .listFiles(workspace)
       .then((list) => {
@@ -521,22 +538,19 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         const arr = Array.isArray(list) ? list : [];
         const extOf = (name: string, ext: string) =>
           (ext || name.split(".").pop() || "").toLowerCase().replace(/^\./, "");
+        const isTxtFile = (e: (typeof arr)[number]) =>
+          e.kind === "file" && extOf(e.name, e.ext) === "txt";
         const isTopLevel = (rel: string) =>
           !rel.replace(/\\/g, "/").replace(/\/$/, "").includes("/");
-        setHasTxt(
-          arr.some(
-            (e) =>
-              e.kind === "file" &&
-              extOf(e.name, e.ext) === "txt" &&
-              isTopLevel(e.rel || e.name),
-          ),
-        );
+        setHasTxt(arr.some((e) => isTxtFile(e) && isTopLevel(e.rel || e.name)));
+        setHasNestedTxt(arr.some((e) => isTxtFile(e) && !isTopLevel(e.rel || e.name)));
         setHasUw(arr.some((e) => e.kind === "file" && extOf(e.name, e.ext) === "uw"));
       })
       .catch(() => {
         if (!cancelled) {
           setHasTxt(false);
           setHasUw(false);
+          setHasNestedTxt(false);
         }
       });
     return () => {
@@ -792,10 +806,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     return (
       <TranslateEmptyState
         title="Tarayıcı modu"
-        message="Çeviri tablosu masaüstü uygulamasında açılır — kayıtlar tarayıcı modunda yüklenemez."
+        message="Çeviri tablosu masaüstü uygulamasında açılır — kayıtlar tarayıcı modunda yüklenemez ve klasör seçimi de tarayıcıda çalışmaz; bu yüzden 'Mod klasörü aç' düğmesi burada gösterilmez."
         showRetry={false}
         {...emptyStateProps}
         showDecompile={false}
+        showOpenFolder={false}
       />
     );
   }
@@ -804,7 +819,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     return (
       <TranslateEmptyState
         title="Çeviri"
-        message="Önce bir proje/mod klasörü açın. UW projesi (.uw) açarsanız strings doğrudan kaynaklardan okunur; .txt modunda Decompile et düğmesi decompile çıktısını hazırlar."
+        message="Önce bir proje/mod klasörü açın. UW projesi (.uw) açarsanız strings doğrudan kaynaklardan okunur; .txt modunda, kökte .txt dosyaları varsa Decompile et düğmesi decompile çıktısını hazırlar."
         showRetry={false}
         {...emptyStateProps}
       />
@@ -836,17 +851,23 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   if (tableEntries.length === 0) {
     const message = mod
       ? hasTxt === true
-        ? "Açık modda kayıt içeren tablo görünmüyor. Klasörde .txt dosyaları var; Decompile et ile decompile çıktısını yenileyebilirsiniz."
-        : "Açık modda kayıt içeren tablo görünmüyor. Kayıtları olan başka bir klasör açmayı deneyin."
+        ? "Açık modda kayıt içeren tablo görünmüyor. Kökte .txt dosyaları var; Decompile et ile decompile çıktısını yenileyebilirsiniz."
+        : hasNestedTxt
+          ? "Açık modda kayıt içeren tablo görünmüyor. .txt dosyaları yalnızca alt klasörlerde var; kökte .txt olmadığı için Decompile et düğmesi gösterilmez (uw decompile yalnızca kökteki module_*.txt dosyalarını okur). .txt'lerin bulunduğu alt klasörü mod klasörü olarak açarsanız düğme görünür."
+          : "Açık modda kayıt içeren tablo görünmüyor. Kayıtları olan başka bir klasör açmayı deneyin."
       : projError
         ? `UW proje kayıtları (.uw kaynakları) okunamadı: ${projError}`
         : hasUw
           ? hasTxt === true
-            ? "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Klasörde .txt de var; Decompile et düğmesiyle decompile çıktısını hazırlayabilirsiniz."
-            : "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Kaydınız .uw dosyalarına eklendikçe burada görünür; Yeniden dene ile tekrar okuyabilirsiniz."
+            ? "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Kökte .txt de var; Decompile et düğmesiyle decompile çıktısını hazırlayabilirsiniz."
+            : hasNestedTxt
+              ? "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. .txt dosyaları yalnızca alt klasörlerde var; kökte .txt olmadığı için Decompile et düğmesi gösterilmez (uw decompile yalnızca kökteki module_*.txt dosyalarını okur). Gerekirse .txt'lerin bulunduğu alt klasörü açın ya da kaydınızı .uw dosyalarına ekleyin; Yeniden dene ile tekrar okuyabilirsiniz."
+              : "Bu UW projesinde strings/kayıt bulunamadı — .uw dosyalarında tablo kaydı görünmüyor. Kaydınız .uw dosyalarına eklendikçe burada görünür; Yeniden dene ile tekrar okuyabilirsiniz."
           : hasTxt === true
-            ? "Bu klasörde UW kaydı bulunamadı. .txt modundaysanız Decompile et düğmesiyle başlayın; UW projesi açarsanız strings doğrudan .uw kaynaklarından okunur."
-            : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız strings burada görünür; kaydı olan bir klasör açın ya da Yeniden dene ile tekrar okuyun.";
+            ? "Bu klasörde UW kaydı bulunamadı. Kökte .txt modundaysanız Decompile et düğmesiyle başlayın; UW projesi açarsanız strings doğrudan .uw kaynaklarından okunur."
+            : hasNestedTxt
+              ? "Bu klasörde UW kaydı bulunamadı. .txt dosyaları yalnızca alt klasörlerde var; kökte .txt olmadığı için Decompile et düğmesi gösterilmez (uw decompile yalnızca kökteki module_*.txt dosyalarını okur). .txt'lerin bulunduğu alt klasörü açarsanız düğme görünür; ya da Yeniden dene ile tekrar okuyabilirsiniz."
+              : "Bu klasörde UW kaydı bulunamadı. .uw projesi açtıysanız strings burada görünür; kaydı olan bir klasör açın ya da Yeniden dene ile tekrar okuyun.";
     return (
       <TranslateEmptyState
         title="Çeviri"

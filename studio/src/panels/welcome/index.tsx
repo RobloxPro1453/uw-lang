@@ -246,6 +246,8 @@ export default function WelcomePanel() {
             title="Flow demosunu aç"
             desc="Örnek akışı şemada gezin — klasör gerekmez"
             onClick={() => openPanel("flow", { title: "Flow", params: { demo: true } })}
+            disabled={!inTauri}
+            disabledHint={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
             wide
           />
         </div>

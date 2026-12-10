@@ -8,6 +8,7 @@ use image::{DynamicImage, ImageFormat, RgbaImage};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 
 use tauri::{Emitter, State};
 
@@ -2072,6 +2073,76 @@ pub(crate) fn parse_brf_file(path: &str) -> Result<(uw_studio::brf::BrfFile, u64
     Ok((parsed, size))
 }
 
+/// --- Origin-file cache (lane W8-39) ---------------------------------------
+///
+/// The sibling-material cache (below) removes repeat parses of the
+/// *other* `.brf` files in the folder; this removes repeat parses of
+/// the origin file itself, which both `parse_brf_summary` and
+/// `parse_brf_mesh` used to re-read and re-parse on every call. The
+/// parsed file is cached whole as `Arc<BrfFile>` in
+/// `AppState::brf_origin_files` (see `crate::state` for the choice and
+/// the memory bound: at most 4 entries and 128 MiB of on-disk size
+/// retained, clear-all on overflow).
+///
+/// Cache key: canonical path + (mtime, size) from a fresh stat, built
+/// by [`brf_origin_cache_key`]. A stat failure (file gone, mtime
+/// unavailable) bypasses the cache entirely — no lookup, no store —
+/// and the file is parsed exactly as before the cache existed (so a
+/// deleted file still errors from the read instead of being served
+/// stale). A successful parse is stored only if a post-parse stat
+/// shows the file unchanged since the pre-parse fingerprint (a
+/// mid-parse rewrite is served for this call but re-parsed next
+/// time). Parse failures are never cached: no entry is written, so
+/// the next call retries (and re-errors) as before.
+
+/// Cache key for the origin `.brf` as it exists *right now*: canonical
+/// path plus (mtime, size) from a fresh stat. `None` when the file
+/// cannot be statted or its mtime is unavailable — callers then
+/// bypass the cache (parse, never store).
+pub(crate) fn brf_origin_cache_key(path: &Path) -> Option<crate::state::BrfOriginCacheKey> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta.modified().ok()?;
+    // Canonical path makes the key stable across `./`-style spellings
+    // of the same path between calls; fall back to the raw path.
+    let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    Some(crate::state::BrfOriginCacheKey {
+        path: canonical,
+        mtime,
+        size: meta.len(),
+    })
+}
+
+/// Load the parsed origin `.brf` at `path`, serving the cross-call
+/// cache when the file's (canonical path, mtime, size) fingerprint is
+/// unchanged. Returns the parsed file plus its on-disk size in bytes
+/// (the key's size on a hit, the bytes read on a miss — the summary's
+/// `size_bytes` either way). `cache` is the cross-call `AppState`
+/// cache in production (`None` = parse fresh, the pre-W8-39
+/// behaviour). Parse failures propagate and are never cached.
+pub(crate) fn load_brf_origin_with_parser(
+    path: &str,
+    cache: Option<&crate::state::BrfOriginCache>,
+    parse_origin: &dyn Fn(&str) -> Result<(uw_studio::brf::BrfFile, u64), String>,
+) -> Result<(Arc<uw_studio::brf::BrfFile>, u64), String> {
+    let fingerprint = brf_origin_cache_key(Path::new(path));
+    if let (Some(cache), Some(key)) = (cache, &fingerprint) {
+        if let Some(hit) = cache.get(key) {
+            return Ok((hit, key.size));
+        }
+    }
+    let (parsed, size) = parse_origin(path)?;
+    let parsed = Arc::new(parsed);
+    // Cache only if the file is unchanged since the stat that produced
+    // the fingerprint; a file rewritten mid-parse is served now but
+    // re-parsed next call.
+    if let (Some(cache), Some(key)) = (cache, &fingerprint) {
+        if brf_origin_cache_key(Path::new(path)).as_ref() == Some(key) {
+            cache.put(key.clone(), Arc::clone(&parsed));
+        }
+    }
+    Ok((parsed, size))
+}
+
 pub(crate) fn brf_bbox_out(bbox: &Option<uw_studio::brf::BrfBbox>) -> Option<BrfBboxOut> {
     bbox.map(|b| BrfBboxOut {
         min: b.min,
@@ -2229,6 +2300,27 @@ pub(crate) fn brf_sibling_materials_of(
     materials
 }
 
+/// Materials of one sibling file: the materials-only fast scan first
+/// (`parse_brf_materials_fast`, W8-13 — mesh bodies are skipped, not
+/// decoded); on any fast-scan error, the full parse, so a sibling the
+/// full parser rejects still warns and skips exactly as before. The
+/// conscious behaviour change: a sibling whose only fault lies in mesh
+/// bodies (e.g. an out-of-range vertex index) now yields its materials
+/// instead of being skipped — its materials section is sound.
+pub(crate) fn parse_brf_sibling_materials(
+    path: &str,
+) -> Result<crate::state::BrfSiblingMaterials, String> {
+    let bytes = read_brf_bytes(path)?;
+    match uw_studio::brf::parse_brf_materials_fast(&bytes) {
+        Ok(materials) => Ok(materials),
+        Err(_) => {
+            let parsed =
+                uw_studio::brf::parse_brf(&bytes).map_err(|e| format!("{path}: {e}"))?;
+            Ok(brf_sibling_materials_of(&parsed))
+        }
+    }
+}
+
 /// Resolve `wanted` material names from sibling `.brf` files of `brf_path`
 /// (see the algorithm note above). Parse failures become warnings.
 /// `cache` is the cross-call `AppState` cache in production (`None` in
@@ -2239,19 +2331,22 @@ pub(crate) fn resolve_brf_sibling_materials(
     wanted: &BTreeSet<String>,
     cache: Option<&crate::state::BrfMaterialCache>,
 ) -> BrfSiblingResolution {
-    resolve_brf_sibling_materials_with_parser(brf_path, wanted, cache, &|p| parse_brf_file(p))
+    resolve_brf_sibling_materials_with_parser(brf_path, wanted, cache, &|p| {
+        parse_brf_sibling_materials(p)
+    })
 }
 
 /// [`resolve_brf_sibling_materials`] with an injectable sibling parser.
-/// Production passes the real `parse_brf_file` (via the wrapper above);
-/// tests pass a counting delegate around it so a cache hit is observable
-/// as "the parser was not called again" — the honest way to prove no
-/// re-parse happened without faking file mtimes.
+/// Production passes [`parse_brf_sibling_materials`] (fast scan with
+/// full-parse fallback, via the wrapper above); tests pass a counting
+/// delegate around it so a cache hit is observable as "the parser was
+/// not called again" — the honest way to prove no re-parse happened
+/// without faking file mtimes.
 pub(crate) fn resolve_brf_sibling_materials_with_parser(
     brf_path: &Path,
     wanted: &BTreeSet<String>,
     cache: Option<&crate::state::BrfMaterialCache>,
-    parse_sibling: &dyn Fn(&str) -> Result<(uw_studio::brf::BrfFile, u64), String>,
+    parse_sibling: &dyn Fn(&str) -> Result<crate::state::BrfSiblingMaterials, String>,
 ) -> BrfSiblingResolution {
     let mut resolution = BrfSiblingResolution {
         dir: brf_path
@@ -2284,8 +2379,7 @@ pub(crate) fn resolve_brf_sibling_materials_with_parser(
         let materials = match cached {
             Some(materials) => materials,
             None => match parse_sibling(&sibling.to_string_lossy()) {
-                Ok((parsed, _size)) => {
-                    let materials = brf_sibling_materials_of(&parsed);
+                Ok(materials) => {
                     // Cache only if the file is unchanged since the stat
                     // that produced the fingerprint; a file rewritten
                     // mid-read is served now but re-parsed next call.
@@ -2412,17 +2506,41 @@ pub(crate) fn parse_brf_summary(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<BrfSummaryOut, String> {
-    parse_brf_summary_inner(path, Some(&state.brf_sibling_materials))
+    parse_brf_summary_with_parser(
+        path,
+        Some(&state.brf_sibling_materials),
+        Some(&state.brf_origin_files),
+        &parse_brf_file,
+    )
 }
 
 /// [`parse_brf_summary`] without Tauri state: `cache` is the cross-call
 /// sibling-material cache (`None` = parse siblings fresh, the pre-W7-8
-/// behaviour). Tests call this directly with a local cache.
+/// behaviour). The origin file itself is parsed fresh, as before
+/// lane W8-39; tests that want the origin cache call
+/// [`parse_brf_summary_with_parser`] with a local origin cache.
+/// Tests call this directly with a local cache.
 pub(crate) fn parse_brf_summary_inner(
     path: String,
     cache: Option<&crate::state::BrfMaterialCache>,
 ) -> Result<BrfSummaryOut, String> {
-    let (parsed, size_bytes) = parse_brf_file(&path)?;
+    parse_brf_summary_with_parser(path, cache, None, &parse_brf_file)
+}
+
+/// [`parse_brf_summary`] with both cross-call caches and an injectable
+/// origin parser. `origin_cache` is the W8-39 origin-file cache
+/// (`None` = parse the origin fresh). Production passes the real
+/// `parse_brf_file`; tests pass a counting delegate around it so an
+/// origin-cache hit is observable as "the parser was not called
+/// again" — the honest way to prove no re-parse happened without
+/// faking file mtimes (same seam shape as the sibling cache's tests).
+pub(crate) fn parse_brf_summary_with_parser(
+    path: String,
+    cache: Option<&crate::state::BrfMaterialCache>,
+    origin_cache: Option<&crate::state::BrfOriginCache>,
+    parse_origin: &dyn Fn(&str) -> Result<(uw_studio::brf::BrfFile, u64), String>,
+) -> Result<BrfSummaryOut, String> {
+    let (parsed, size_bytes) = load_brf_origin_with_parser(&path, origin_cache, parse_origin)?;
     let file_name = Path::new(&path)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -2535,18 +2653,39 @@ pub(crate) fn parse_brf_mesh(
     mesh_name: String,
     state: State<'_, AppState>,
 ) -> Result<BrfMeshDetailOut, String> {
-    parse_brf_mesh_inner(path, mesh_name, Some(&state.brf_sibling_materials))
+    parse_brf_mesh_with_parser(
+        path,
+        mesh_name,
+        Some(&state.brf_sibling_materials),
+        Some(&state.brf_origin_files),
+        &parse_brf_file,
+    )
 }
 
 /// [`parse_brf_mesh`] without Tauri state: `cache` is the cross-call
 /// sibling-material cache (`None` = parse siblings fresh, the pre-W7-8
-/// behaviour). Tests call this directly with a local cache.
+/// behaviour). The origin file itself is parsed fresh, as before
+/// lane W8-39; tests that want the origin cache call
+/// [`parse_brf_mesh_with_parser`] with a local origin cache.
+/// Tests call this directly with a local cache.
 pub(crate) fn parse_brf_mesh_inner(
     path: String,
     mesh_name: String,
     cache: Option<&crate::state::BrfMaterialCache>,
 ) -> Result<BrfMeshDetailOut, String> {
-    let (parsed, _size) = parse_brf_file(&path)?;
+    parse_brf_mesh_with_parser(path, mesh_name, cache, None, &parse_brf_file)
+}
+
+/// [`parse_brf_mesh`] with both cross-call caches and an injectable
+/// origin parser (see [`parse_brf_summary_with_parser`] for the seam).
+pub(crate) fn parse_brf_mesh_with_parser(
+    path: String,
+    mesh_name: String,
+    cache: Option<&crate::state::BrfMaterialCache>,
+    origin_cache: Option<&crate::state::BrfOriginCache>,
+    parse_origin: &dyn Fn(&str) -> Result<(uw_studio::brf::BrfFile, u64), String>,
+) -> Result<BrfMeshDetailOut, String> {
+    let (parsed, _size) = load_brf_origin_with_parser(&path, origin_cache, parse_origin)?;
     let mesh = parsed.mesh(&mesh_name).ok_or_else(|| {
         let names: Vec<&str> = parsed.meshes.iter().map(|m| m.name.as_str()).collect();
         format!(
@@ -2850,10 +2989,11 @@ mod save_record_text_tests {
 #[cfg(test)]
 mod brf_sibling_material_tests {
     use super::{
-        parse_brf_mesh_inner, parse_brf_summary_inner, resolve_brf_sibling_materials_with_parser,
-        sibling_brf_files,
+        load_brf_origin_with_parser, parse_brf_mesh_inner, parse_brf_mesh_with_parser,
+        parse_brf_summary_inner, parse_brf_summary_with_parser,
+        resolve_brf_sibling_materials_with_parser, sibling_brf_files,
     };
-    use crate::state::BrfMaterialCache;
+    use crate::state::{BrfMaterialCache, BrfOriginCache};
     use std::collections::BTreeSet;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::path::PathBuf;
@@ -3210,7 +3350,7 @@ mod brf_sibling_material_tests {
         let parses = AtomicUsize::new(0);
         let counting = |p: &str| {
             parses.fetch_add(1, Ordering::SeqCst);
-            super::parse_brf_file(p)
+            super::parse_brf_sibling_materials(p)
         };
         let cache = BrfMaterialCache::new();
         let wanted = |n: &str| BTreeSet::from([n.to_string()]);
@@ -3257,7 +3397,7 @@ mod brf_sibling_material_tests {
         let parses = AtomicUsize::new(0);
         let counting = |p: &str| {
             parses.fetch_add(1, Ordering::SeqCst);
-            super::parse_brf_file(p)
+            super::parse_brf_sibling_materials(p)
         };
         let cache = BrfMaterialCache::new();
         let wanted = BTreeSet::from(["uw_cache_mat".to_string()]);
@@ -3316,7 +3456,7 @@ mod brf_sibling_material_tests {
         let parses = AtomicUsize::new(0);
         let counting = |p: &str| {
             parses.fetch_add(1, Ordering::SeqCst);
-            super::parse_brf_file(p)
+            super::parse_brf_sibling_materials(p)
         };
         let cache = BrfMaterialCache::new();
         let wanted = BTreeSet::from(["uw_cache_mat".to_string()]);
@@ -3404,6 +3544,214 @@ mod brf_sibling_material_tests {
         };
         assert_eq!(names(&summary2), names(&summary));
         assert_eq!(summary2.warnings, summary.warnings);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // -- Origin-file cache (lane W8-39) ------------------------------------
+    //
+    // Same observability trick as the sibling cache tests above: a
+    // counting delegate around the real parser, so a hit is proven by
+    // the parser NOT being called again, against real files with real
+    // stats. Invalidation is proven with a size change.
+
+    #[test]
+    fn origin_cache_is_shared_by_summary_and_detail_with_one_parse() {
+        let (root, resource, textures) = layout("origin_hit");
+        std::fs::write(textures.join("uw_local_diffuse.dds"), b"DDS ").expect("texture");
+        // Local material: no sibling scan, so the counting parser sees
+        // origin parses only.
+        let origin_path = resource.join("only.brf");
+        std::fs::write(
+            &origin_path,
+            mesh_brf("uw_local_mat", Some(("uw_local_mat", "uw_local_diffuse"))),
+        )
+        .expect("origin file");
+        let path = origin_path.to_string_lossy().into_owned();
+
+        let parses = AtomicUsize::new(0);
+        let counting = |p: &str| {
+            parses.fetch_add(1, Ordering::SeqCst);
+            super::parse_brf_file(p)
+        };
+        let origin_cache = BrfOriginCache::new();
+
+        let summary = parse_brf_summary_with_parser(path.clone(), None, Some(&origin_cache), &counting)
+            .expect("summary");
+        assert_eq!(parses.load(Ordering::SeqCst), 1, "first call parses the origin");
+        assert_eq!(summary.materials[0].diffuse_a, "uw_local_diffuse");
+        assert_eq!(summary.meshes.len(), 1);
+
+        let detail = parse_brf_mesh_with_parser(
+            path.clone(),
+            "uw_cross_tri".to_string(),
+            None,
+            Some(&origin_cache),
+            &counting,
+        )
+        .expect("detail");
+        assert_eq!(
+            parses.load(Ordering::SeqCst),
+            1,
+            "mesh detail must reuse the summary's origin parse"
+        );
+        assert_eq!(detail.texture_name.as_deref(), Some("uw_local_diffuse"));
+        assert!(detail.texture_path.is_some(), "{:?}", detail.warnings);
+
+        let summary2 =
+            parse_brf_summary_with_parser(path, None, Some(&origin_cache), &counting)
+                .expect("summary again");
+        assert_eq!(parses.load(Ordering::SeqCst), 1, "repeat summary must hit the cache");
+        assert_eq!(summary2.size_bytes, summary.size_bytes);
+        assert_eq!(summary2.warnings, summary.warnings);
+        assert_eq!(
+            summary2
+                .materials
+                .iter()
+                .map(|m| (m.name.clone(), m.diffuse_a.clone()))
+                .collect::<Vec<_>>(),
+            summary
+                .materials
+                .iter()
+                .map(|m| (m.name.clone(), m.diffuse_a.clone()))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(origin_cache.len(), 1, "one cached origin entry");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn origin_size_change_invalidates_the_cache_entry_and_reparses() {
+        let (root, resource, _textures) = layout("origin_invalidate");
+        let origin_path = resource.join("only.brf");
+        std::fs::write(
+            &origin_path,
+            mesh_brf("uw_origin_mat", Some(("uw_origin_mat", "uw_old_diffuse"))),
+        )
+        .expect("origin v1");
+        let path = origin_path.to_string_lossy().into_owned();
+
+        let parses = AtomicUsize::new(0);
+        let counting = |p: &str| {
+            parses.fetch_add(1, Ordering::SeqCst);
+            super::parse_brf_file(p)
+        };
+        let origin_cache = BrfOriginCache::new();
+
+        let first =
+            parse_brf_summary_with_parser(path.clone(), None, Some(&origin_cache), &counting)
+                .expect("summary v1");
+        assert_eq!(first.materials[0].diffuse_a, "uw_old_diffuse");
+        assert_eq!(parses.load(Ordering::SeqCst), 1);
+
+        // Same material/mesh names, longer diffuse name -> the file's
+        // size (and almost certainly mtime) changed, so the old key
+        // must miss.
+        std::fs::write(
+            &origin_path,
+            mesh_brf("uw_origin_mat", Some(("uw_origin_mat", "uw_new_diffuse_much_longer"))),
+        )
+        .expect("origin v2");
+        let second =
+            parse_brf_summary_with_parser(path.clone(), None, Some(&origin_cache), &counting)
+                .expect("summary v2");
+        assert_eq!(parses.load(Ordering::SeqCst), 2, "changed origin must be re-parsed");
+        assert_eq!(
+            second.materials[0].diffuse_a,
+            "uw_new_diffuse_much_longer",
+            "stale cached origin must not be served"
+        );
+
+        let third =
+            parse_brf_summary_with_parser(path, None, Some(&origin_cache), &counting)
+                .expect("summary v2 again");
+        assert_eq!(parses.load(Ordering::SeqCst), 2, "new fingerprint must hit");
+        assert_eq!(third.materials[0].diffuse_a, "uw_new_diffuse_much_longer");
+        assert_eq!(origin_cache.len(), 1, "stale entry replaced, not accumulated");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn origin_parse_failures_are_never_cached() {
+        let (root, resource, _textures) = layout("origin_failure");
+        let origin_path = resource.join("bad.brf");
+        std::fs::write(&origin_path, b"not a brf at all").expect("bad origin");
+        let path = origin_path.to_string_lossy().into_owned();
+
+        let parses = AtomicUsize::new(0);
+        let counting = |p: &str| {
+            parses.fetch_add(1, Ordering::SeqCst);
+            super::parse_brf_file(p)
+        };
+        let origin_cache = BrfOriginCache::new();
+
+        for call in 1..=2 {
+            let res = load_brf_origin_with_parser(&path, Some(&origin_cache), &counting);
+            assert!(res.is_err(), "call {call}: a bad origin must error");
+            assert_eq!(
+                parses.load(Ordering::SeqCst),
+                call,
+                "call {call}: a failure must be retried, never served from a negative cache entry"
+            );
+        }
+        assert_eq!(origin_cache.len(), 0, "failures leave no cache entry");
+
+        // Fixing the file is picked up on the very next call, and the
+        // successful parse is then cached.
+        std::fs::write(
+            &origin_path,
+            mesh_brf("uw_local_mat", Some(("uw_local_mat", "uw_local_diffuse"))),
+        )
+        .expect("fixed origin");
+        let fixed = load_brf_origin_with_parser(&path, Some(&origin_cache), &counting)
+            .expect("fixed origin must parse");
+        assert_eq!(fixed.0.meshes.len(), 1);
+        assert_eq!(parses.load(Ordering::SeqCst), 3);
+        let again = load_brf_origin_with_parser(&path, Some(&origin_cache), &counting)
+            .expect("cached origin");
+        assert_eq!(parses.load(Ordering::SeqCst), 3, "successful parse must be cached");
+        assert_eq!(again.1, fixed.1, "hit reports the same on-disk size");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stat_fail_bypasses_the_cache_a_deleted_file_is_not_served_stale() {
+        let (root, resource, _textures) = layout("origin_deleted");
+        let origin_path = resource.join("only.brf");
+        std::fs::write(
+            &origin_path,
+            mesh_brf("uw_local_mat", Some(("uw_local_mat", "uw_local_diffuse"))),
+        )
+        .expect("origin file");
+        let path = origin_path.to_string_lossy().into_owned();
+
+        let parses = AtomicUsize::new(0);
+        let counting = |p: &str| {
+            parses.fetch_add(1, Ordering::SeqCst);
+            super::parse_brf_file(p)
+        };
+        let origin_cache = BrfOriginCache::new();
+
+        load_brf_origin_with_parser(&path, Some(&origin_cache), &counting).expect("first load");
+        assert_eq!(parses.load(Ordering::SeqCst), 1);
+        assert_eq!(origin_cache.len(), 1);
+
+        std::fs::remove_file(&origin_path).expect("delete origin");
+        // The stat now fails, so the cache is bypassed: the parse is
+        // attempted (and fails on the missing file) instead of the
+        // stale cached copy being served. Same on every retry.
+        for call in 2..=3 {
+            let res = load_brf_origin_with_parser(&path, Some(&origin_cache), &counting);
+            assert!(res.is_err(), "call {call}: a deleted origin must error, not serve stale");
+            assert_eq!(
+                parses.load(Ordering::SeqCst),
+                call,
+                "call {call}: stat-fail must bypass the cache and attempt the parse"
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&root);
     }

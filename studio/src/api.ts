@@ -352,6 +352,24 @@ export interface CaptureResult {
   stderr: string;
 }
 
+/**
+ * One `uw words --json` NDJSON line (crates/uw_cli/src/words.rs), as returned
+ * (raw stdout text) by `atlasWords()` / `runCapture`.
+ *
+ * `table` is the structured facet added for the Atlas panel: the RAW atlas
+ * table name of a game-name entry (`kind === "name"`, e.g. `"parties"`,
+ * `"troops"` — the atlas key, not the readable kind in `detail`), and
+ * `null` for `word`/`field`/`keyword` entries. It is additive: older `uw`
+ * binaries omit the field entirely, so consumers must treat a missing
+ * `table` exactly like `null` (`table?: string | null`).
+ */
+export interface AtlasEntry {
+  label: string;
+  kind: string; // "name" | "word" | "field" | "keyword"
+  detail: string;
+  table?: string | null;
+}
+
 export const dialogs = {
   pickFolder(title?: string): Promise<string | null> {
     return openDialog({

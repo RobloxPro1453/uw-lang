@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Download, FileText, RefreshCw, Save, Users } from "lucide-react";
+import { Download, FileText, RefreshCw, Save, Upload, Users } from "lucide-react";
 import { api, inTauri } from "../../api";
 import { useStudio } from "../../store";
 
@@ -122,6 +122,42 @@ function downloadJsonFile(filename: string, payload: unknown): void {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+interface TeamNotesImportPayload {
+  notes: string;
+  backup: boolean;
+  incomplete: boolean;
+  exportedAt: string | null;
+}
+
+/** Validate an imported team-notes JSON file (the shape `downloadJsonFile`
+ *  exports through exportNotes): a JSON object whose `format` matches and
+ *  whose `notes` is a string. Throws a user-facing Turkish message on any
+ *  mismatch; callers must leave the current notes untouched in that case. */
+function parseTeamNotesImport(text: string): TeamNotesImportPayload {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`geçerli JSON değil (${readErrorText(e)})`);
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("ekip notları çıktısı değil (JSON nesnesi bekleniyor)");
+  }
+  const o = data as Record<string, unknown>;
+  if (o.format !== "uw-studio/team-notes") {
+    throw new Error("ekip notları çıktısı değil (format alanı uyuşmuyor)");
+  }
+  if (typeof o.notes !== "string") {
+    throw new Error("ekip notları çıktısı değil (notes alanı metin olmalı)");
+  }
+  return {
+    notes: o.notes,
+    backup: o.backup === true,
+    incomplete: o.incomplete === true,
+    exportedAt: typeof o.exportedAt === "string" ? o.exportedAt : null,
+  };
 }
 
 const sectionLabel: CSSProperties = {
@@ -304,6 +340,8 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   const [notesLoadError, setNotesLoadError] = useState<string | null>(null);
   const [notesLoaded, setNotesLoaded] = useState(false);
   const [exportWarning, setExportWarning] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importWarning, setImportWarning] = useState<string | null>(null);
   const [diffNote, setDiffNote] = useState("");
 
   const diffToken = useRef(0);
@@ -321,6 +359,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   // blocked until notesLoadedRef says the current file was really read
   // (or proven missing) — never overwrite content we failed to load.
   const notesLoadedRef = useRef(false);
+  const notesImportRef = useRef<HTMLInputElement | null>(null);
   const prevWorkspaceRef = useRef<string | null>(null);
 
   const wsNorm = workspace ? workspace.replace(/\\/g, "/").replace(/\/+$/, "") : null;
@@ -409,6 +448,8 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     setNotesLoaded(true);
     setNotesLoadError(null);
     setExportWarning(null);
+    setImportError(null);
+    setImportWarning(null);
     setSavedNotes(baseline);
     const stashed = notesStash.get(target);
     setNotes(stashed !== undefined ? stashed : baseline);
@@ -456,6 +497,8 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     setSavedNotes("");
     setNotesLoadError(null);
     setExportWarning(null);
+    setImportError(null);
+    setImportWarning(null);
     notesLoadedRef.current = false;
     setNotesLoaded(false);
     setChanges([]);
@@ -601,6 +644,106 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
         ? "Ekip notları indiriliyor (kaydedilmemiş değişiklikler dâhil; dosyaya kaydedilmedi)"
         : "Ekip notları indiriliyor",
     );
+  };
+
+  // Import is the export's counterpart and obeys the exact same guard:
+  // it NEVER writes the notes file (no writeTextFile, no saveNotes call) —
+  // a successful import only calls setNotes, the same state path as typing,
+  // so the dirty dot, the stash-on-unmount/switch logic and the saveNotes
+  // refusal all apply unchanged. `savedNotes` is never touched here, so an
+  // import that differs from disk stays dirty until the user saves it.
+  //
+  // Guard-blocked case (mirrors export's backup semantics): while
+  // notesLoadedRef is false the disk content is unknown (notesLoadError set
+  // or load still pending), so the file may only be shown as a rescue
+  // display — notesLoadError/notesLoaded/notesLoadedRef/savedNotes and the
+  // stash are all left alone, the textarea stays disabled, saving stays
+  // refused, and nothing claims the imported text is the saved state.
+  // The user can still rescue it onwards via the backup export.
+  const importNotesFile = async (file: File) => {
+    if (!notesPath) return;
+    const target = notesPath;
+    const token = notesToken.current;
+    setImportError(null);
+    let payload: TeamNotesImportPayload;
+    try {
+      const text = await file.text();
+      if (notesPathRef.current !== target || notesToken.current !== token) return;
+      payload = parseTeamNotesImport(text);
+    } catch (e) {
+      if (notesPathRef.current !== target || notesToken.current !== token) return;
+      const msg = `Notlar yüklenemedi: ${readErrorText(e)}`;
+      setImportError(msg);
+      pushConsole(msg);
+      return;
+    }
+    // Re-read live state after the async read: a load may have settled (or
+    // failed) while the file was being read, and notesRef is kept in sync
+    // by the effect above, unlike this closure's notes/savedNotes snapshot.
+    const cur = notesRef.current;
+    if (cur.path !== target) return;
+    const blocked = !notesLoadedRef.current;
+    const rescueCopy = payload.backup || payload.incomplete;
+    if (
+      rescueCopy &&
+      !window.confirm(
+        "Bu dosya eksik bir yedek kopya: diskteki ekip notlarının tamamı olmayabilir.\n" +
+          "Yine de bu içeriği editöre yüklemek istiyor musun?",
+      )
+    ) {
+      pushConsole("Notlar yüklenmedi (kullanıcı iptal etti)");
+      return;
+    }
+    if (
+      blocked &&
+      !window.confirm(
+        "Diskteki ekip notları okunamadı; bu dosya yalnız kurtarma gösterimi olarak yüklenir.\n" +
+          "İçerik kaydedilmiş sayılmaz ve kaydetme, notlar başarıyla yeniden okunana kadar kapalı kalır.\n" +
+          "Yine de yüklemek istiyor musun?",
+      )
+    ) {
+      pushConsole("Notlar yüklenmedi (kullanıcı iptal etti)");
+      return;
+    }
+    const overwritesDraft = cur.notes !== cur.savedNotes && cur.notes !== payload.notes;
+    if (
+      overwritesDraft &&
+      !window.confirm(
+        "Kaydedilmemiş ekip notlarınız var.\n" +
+          "Yüklenen dosya bu değişikliklerin üzerine yazacak. Yine de yüklemek istiyor musun?",
+      )
+    ) {
+      pushConsole("Notlar yüklenmedi (kullanıcı iptal etti)");
+      return;
+    }
+    if (notesPathRef.current !== target || notesToken.current !== token) return;
+    // A still-pending load must not land after this apply and silently
+    // overwrite the rescue display (its token check makes it return).
+    if (blocked) notesToken.current += 1;
+    setNotes(payload.notes);
+    setImportError(null);
+    const provenance = `"${file.name}"${payload.exportedAt ? ` (dışarı aktarma: ${payload.exportedAt})` : ""}`;
+    if (blocked) {
+      setImportWarning(
+        "Kurtarma gösterimi: bu içerik dosyadan yüklendi ama diskteki notlar okunamadığı için kaydedilmedi — kaydetmek için notları yeniden okuyun.",
+      );
+      pushConsole(
+        `Ekip notları dosyadan yüklendi — kurtarma gösterimi (${provenance}): diskteki notlar okunamadı, içerik kaydedilmedi.${
+          rescueCopy ? " Dosya eksik bir yedek kopyadır." : ""
+        }`,
+      );
+    } else {
+      setImportWarning(
+        rescueCopy
+          ? "Eksik yedek kopya yüklendi: bu içerik diskteki notların tamamı olmayabilir — kaydetmeden önce gözden geçirin."
+          : null,
+      );
+      pushConsole(
+        `Ekip notları dosyadan yüklendi (${provenance}) — henüz kaydedilmedi; kaydetmek için "Notları kaydet"e basın.${
+          rescueCopy ? " UYARI: dosya eksik bir yedek kopyadır." : ""
+        }`,
+      );
+    }
   };
 
   if (!workspace || !wsNorm) {
@@ -1010,6 +1153,34 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             .uw-studio/notlar.md
           </span>
           <span style={{ flex: 1 }} />
+          <input
+            ref={notesImportRef}
+            type="file"
+            accept="application/json,.json"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              // Reset so re-picking the same file (after an error or a
+              // cancelled confirm) fires onChange again.
+              e.target.value = "";
+              if (f) void importNotesFile(f);
+            }}
+          />
+          <button
+            type="button"
+            title={
+              notesLoaded
+                ? "Notları JSON dosyasından yükle (henüz kaydetmez)"
+                : "Disk okunamadı — dosyayı yalnız kurtarma gösterimi olarak yükler (kaydetmez)"
+            }
+            style={btnBase}
+            onMouseEnter={(e) => btnHover(e, true, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+            onMouseLeave={(e) => btnHover(e, false, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+            onClick={() => notesImportRef.current?.click()}
+          >
+            <Upload size={13} />
+            Notları yükle
+          </button>
           <button
             type="button"
             title={
@@ -1088,6 +1259,34 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             }}
           >
             {exportWarning}
+          </div>
+        ) : null}
+        {importError ? (
+          <div
+            role="alert"
+            style={{
+              flexShrink: 0,
+              padding: "6px 8px",
+              fontSize: 12,
+              color: "var(--error)",
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            {importError}
+          </div>
+        ) : null}
+        {importWarning ? (
+          <div
+            role="alert"
+            style={{
+              flexShrink: 0,
+              padding: "6px 8px",
+              fontSize: 12,
+              color: "var(--warning)",
+              borderTop: "1px solid var(--border)",
+            }}
+          >
+            {importWarning}
           </div>
         ) : null}
         <textarea

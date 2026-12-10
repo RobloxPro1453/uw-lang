@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Check, FileCode, Minus, Play, Plus, Save, WrapText } from "lucide-react";
+import { AlertTriangle, Check, FileCode, Minus, Play, Plus, Save, WrapText } from "lucide-react";
 import { api, inTauri } from "../../api";
 import { useStudio } from "../../store";
 import { ensureMonaco, UW_LANG } from "../../monacoSetup";
@@ -159,6 +159,11 @@ export function CodeView({
   const initialContentRef = useRef(content);
   const initialLanguageRef = useRef(language);
   const initialReadOnlyRef = useRef(readOnly);
+  // Shared persisted view options ("uw-editor-view", same loader EditorPanel
+  // uses): read once at mount so this preview honors the editor's word-wrap
+  // and font size instead of hardcoding 13px/no-wrap.
+  const [initialViewOpts] = useState<EditorViewOptions>(loadEditorViewOptions);
+  const initialViewOptsRef = useRef(initialViewOpts);
 
   // Create editor + model exactly once for this mount.
   useEffect(() => {
@@ -179,7 +184,8 @@ export function CodeView({
       readOnly: initialReadOnlyRef.current,
       domReadOnly: initialReadOnlyRef.current,
       fontFamily: FONT_FAMILY,
-      fontSize: 13,
+      fontSize: initialViewOptsRef.current.fontSize,
+      wordWrap: initialViewOptsRef.current.wordWrap ? "on" : "off",
       lineHeight: 1.45,
       minimap: { enabled: false },
       padding: { top: 8 },
@@ -234,6 +240,22 @@ export function CodeView({
       renderLineHighlight: readOnly ? "none" : "all",
     });
   }, [readOnly]);
+
+  // Follow shared view-option changes made in another window/tab (the
+  // `storage` event does not fire for same-tab writes, so an EditorPanel
+  // toggle in this tab applies here on next mount).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== EDITOR_VIEW_KEY) return;
+      const opts = loadEditorViewOptions();
+      editorRef.current?.updateOptions({
+        wordWrap: opts.wordWrap ? "on" : "off",
+        fontSize: opts.fontSize,
+      });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   // Follow the app theme (CodeView stays provider-independent).
   useEffect(() => {
@@ -290,7 +312,18 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const line = params.line;
 
   const store = useStudio();
-  const { theme, diagnostics, pushConsole, runCheck } = store;
+  const {
+    theme,
+    diagnostics,
+    pushConsole,
+    runCheck,
+    externalChangedPaths,
+    registerFileBaseline,
+    unregisterFileBaselines,
+    dismissExternalChange,
+    reloadExternalFile,
+    checkExternalChanges,
+  } = store;
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
@@ -324,6 +357,21 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [truncatedReadOnly, setTruncatedReadOnly] = useState(false);
+  // External-change UI state: banner visibility is derived from the store
+  // list; saveBlocked remembers that a save attempt was stopped by the
+  // guard so the banner also offers the explicit overwrite choice.
+  const [saveBlockedExternal, setSaveBlockedExternal] = useState(false);
+  const [reloadingExternal, setReloadingExternal] = useState(false);
+  // Mirror of the store list for the save guard: after awaiting
+  // checkExternalChanges() the render-time value captured by handleSave is
+  // stale, while this ref is updated on every render (and synchronously by
+  // this panel's own dismiss/overwrite actions below).
+  const externalChangedPathsRef = useRef(externalChangedPaths);
+  externalChangedPathsRef.current = externalChangedPaths;
+  // One-shot bypass set only by the explicit "Üzerine yaz" choice, consumed
+  // at the very top of handleSave so an early return can never leak it into
+  // a later ordinary save.
+  const bypassExternalGuardRef = useRef(false);
 
   // Store-level dirty registry: this panel instance (stable owner id)
   // reports ALL its dirty targets (not just the visible one) so App's
@@ -333,6 +381,10 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const dirtyOwnerId = useId();
   const setStoreDirtyPathsRef = useRef(store.setDirtyPaths);
   setStoreDirtyPathsRef.current = store.setDirtyPaths;
+  // Same ref pattern for the mount-once cleanup: unregister must be callable
+  // from the creation effect's teardown without re-subscribing it.
+  const unregisterFileBaselinesRef = useRef(store.unregisterFileBaselines);
+  unregisterFileBaselinesRef.current = store.unregisterFileBaselines;
   const syncDirtyToStore = useCallback(() => {
     const paths: string[] = [];
     for (const [k, v] of dirtyByKeyRef.current) {
@@ -352,17 +404,111 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     [syncDirtyToStore],
   );
 
+  // "Kaldır": accept the last-seen disk content as the new baseline. The
+  // editor content is untouched; a later save is then the user's explicit
+  // choice, never a silent overwrite. The ref mirror is filtered
+  // synchronously so a save in the same tick does not see the stale flag.
+  const handleDismissExternal = useCallback(() => {
+    if (!path) return;
+    externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
+    dismissExternalChange(path);
+    setSaveBlockedExternal(false);
+  }, [path, dismissExternalChange]);
+
+  // "Yeniden yükle": discard local edits only after an explicit confirm
+  // (window.confirm pattern as in App's tab/window guards), then pour the
+  // fresh disk text into the model with dirty tracking suppressed. The
+  // store's reloadExternalFile already refreshed every owner's baseline
+  // and cleared the flag; a null result leaves the flag (and edits) alone.
+  const handleReloadExternal = useCallback(async () => {
+    if (!path || reloadingExternal || saving) return;
+    const targetDirty = dirtyByKeyRef.current.get(path) ?? dirtyRef.current;
+    if (targetDirty) {
+      const name = splitPath(path).name;
+      const ok = window.confirm(
+        `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nDiskteki yeni içerik yüklenirse bu değişiklikler silinecek. Yine de yeniden yüklemek istiyor musun?`,
+      );
+      if (!ok) return;
+    }
+    setReloadingExternal(true);
+    try {
+      const text = await reloadExternalFile(path);
+      if (text === null) return;
+      // Never pour binary bytes into the text editor (same guard as load).
+      if (text.includes("\u0000")) {
+        setError("Bu dosya ikili (binary) görünüyor — metin editöründe açılamaz.");
+        return;
+      }
+      // Large-file guard mirrors apply(): cap the preview, never register
+      // or pour a truncated editable model over the full disk text.
+      const MAX_CHARS = 2_000_000;
+      const truncated = text.length > MAX_CHARS;
+      const value = truncated ? text.slice(0, MAX_CHARS) : text;
+      const target = modelsRef.current.get(path) ?? modelRef.current;
+      if (!target) return;
+      suppressDirtyRef.current = true;
+      try {
+        target.setValue(value);
+      } finally {
+        suppressDirtyRef.current = false;
+      }
+      setTruncatedReadOnly(truncated);
+      setNotice(
+        truncated
+          ? `Büyük dosya (${(text.length / 1_000_000).toFixed(1)} MB): yalnızca ilk 2 MB salt-okur gösteriliyor.`
+          : null,
+      );
+      setError(null);
+      setSaveBlockedExternal(false);
+      externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
+      if (currentKeyRef.current === path) {
+        setDirtyBoth(false);
+      } else {
+        dirtyByKeyRef.current.set(path, false);
+        syncDirtyToStore();
+      }
+    } finally {
+      setReloadingExternal(false);
+    }
+  }, [path, reloadingExternal, saving, reloadExternalFile, setDirtyBoth, syncDirtyToStore]);
+
   const handleSave = useCallback(async () => {
+    // Consume the one-shot overwrite bypass first, whatever happens next.
+    const bypassExternalGuard = bypassExternalGuardRef.current;
+    bypassExternalGuardRef.current = false;
     const model = modelRef.current;
     if (!model || !path || readOnly || saving || !dirty) return;
     if (!inTauri) {
       pushConsole("Tarayıcı modunda dosya kaydedilemez — masaüstü uygulamasında açın.");
       return;
     }
-    const value = model.getValue();
     setSaving(true);
     try {
+      // SAVE GUARD (data-loss fix): re-check the disk once before writing.
+      // If the file changed externally since load/last save, stop and let
+      // the user choose in the banner (reload / dismiss / overwrite). Never
+      // write while flagged without that explicit choice. The ref mirror
+      // is read after the await because the render-time list is stale.
+      // Known limit: checkExternalChanges is a no-op while a poll round is
+      // already in flight, so a change found only by that round can still
+      // race a save started in the same instant.
+      if (!bypassExternalGuard) {
+        await checkExternalChanges();
+        if (externalChangedPathsRef.current.includes(path)) {
+          setSaveBlockedExternal(true);
+          pushConsole(
+            `Kaydetme durduruldu: “${splitPath(path).name}” dosyası dışarıdan değişti — önce dosyayı yeniden yükleyin, bildirimi kaldırın ya da üzerine yazmayı bilinçli seçin.`,
+          );
+          return;
+        }
+      }
+      const value = modelRef.current?.getValue() ?? model.getValue();
       await api.writeTextFile(path, value);
+      // The written text is the new disk baseline, registered immediately
+      // so the next poll compares against what we just saved.
+      registerFileBaseline(dirtyOwnerId, path, value);
+      externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
+      setSaveBlockedExternal(false);
       // Only clear dirty when nothing changed while the write was in flight.
       if (modelRef.current?.getValue() === value) setDirtyBoth(false);
       pushConsole(`Kaydedildi: ${path}`);
@@ -371,7 +517,28 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     } finally {
       setSaving(false);
     }
-  }, [path, readOnly, saving, dirty, pushConsole, setDirtyBoth]);
+  }, [
+    path,
+    readOnly,
+    saving,
+    dirty,
+    pushConsole,
+    setDirtyBoth,
+    checkExternalChanges,
+    registerFileBaseline,
+    dirtyOwnerId,
+  ]);
+
+  // "Üzerine yaz" (offered after a guard-stopped save): dismiss first, then
+  // save through the normal path with the guard bypassed exactly once.
+  const handleOverwriteExternal = useCallback(() => {
+    if (!path) return;
+    externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
+    dismissExternalChange(path);
+    setSaveBlockedExternal(false);
+    bypassExternalGuardRef.current = true;
+    void handleSave();
+  }, [path, dismissExternalChange, handleSave]);
 
   // Keep the (once-registered) Ctrl+S command pointing at the latest save.
   useEffect(() => {
@@ -466,6 +633,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       // Panel kapanıyor: kirli kayıt store'dan düşürülür (yoksa pencere
       // kapatma onayı hayalet dosyalar için sormaya devam ederdi).
       setStoreDirtyPathsRef.current(dirtyOwnerId, []);
+      // Dış-değişiklik başlangıç izleri de düşürülür; izlenmeyen yolların
+      // bayrakları store tarafında temizlenir.
+      unregisterFileBaselinesRef.current(dirtyOwnerId);
       focusSub?.dispose();
       contentSub.dispose();
       const model = editor.getModel();
@@ -564,6 +734,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           : null,
       );
       setDirtyBoth(resultDirty);
+      // Disk baseline for external-change detection: only successful loads
+      // of a real file path register — never inline/untitled targets and
+      // never truncated (read-only-capped) or binary-error ones, which
+      // return above / take the truncated branch here.
+      if (path && contentParam === undefined && !truncated) {
+        registerFileBaseline(dirtyOwnerId, path, text);
+      }
+      setSaveBlockedExternal(false);
       setModelKey(key);
       setLoading(false);
       setError(null);
@@ -599,7 +777,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [editorReady, path, contentParam]);
+  }, [editorReady, path, contentParam, registerFileBaseline, dirtyOwnerId, setDirtyBoth]);
 
   // Theme.
   useEffect(() => {
@@ -697,6 +875,13 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     ? splitPath(path)
     : { name: "Başlıksız", dir: "" };
   const saveDisabled = !path || readOnly || truncatedReadOnly || !dirty || saving;
+  // Non-blocking external-change banner for the visible file only.
+  const externallyChanged = !!path && externalChangedPaths.includes(path);
+  // A stopped-save choice must not outlive its flag (dismissed or reloaded
+  // elsewhere): forget it as soon as this file is no longer flagged.
+  useEffect(() => {
+    if (!externallyChanged) setSaveBlockedExternal(false);
+  }, [externallyChanged]);
 
   return (
     <div
@@ -874,6 +1059,99 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           Kontrol et
         </button>
       </div>
+
+      {/* External-change banner: non-blocking strip under the toolbar.
+          Editing continues; only saving is held until the user picks
+          reload, dismiss, or (after a stopped save) explicit overwrite. */}
+      {externallyChanged ? (
+        <div
+          role="alert"
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 8px",
+            background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
+            borderBottom: "1px solid var(--border)",
+            borderLeft: "3px solid var(--warning)",
+            fontSize: 12,
+            color: "var(--text)",
+            minWidth: 0,
+          }}
+        >
+          <AlertTriangle size={13} color="var(--warning)" style={{ flexShrink: 0 }} />
+          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+            Bu dosya dışarıdan değişti
+            {saveBlockedExternal ? " — kaydetme durduruldu" : ""}.
+          </span>
+          <span style={{ flex: 1 }} />
+          <button
+            type="button"
+            disabled={reloadingExternal || saving}
+            title="Diskteki yeni içeriği yükle"
+            style={{
+              ...primaryBtnBase,
+              opacity: reloadingExternal || saving ? 0.55 : 1,
+              cursor: reloadingExternal || saving ? "default" : "pointer",
+            }}
+            onMouseEnter={(e) => primaryHover(e, reloadingExternal || saving, true)}
+            onMouseLeave={(e) => primaryHover(e, reloadingExternal || saving, false)}
+            onClick={() => void handleReloadExternal()}
+          >
+            {reloadingExternal ? "Yükleniyor…" : "Yeniden yükle"}
+          </button>
+          <button
+            type="button"
+            disabled={reloadingExternal || saving}
+            title="Değişiklik bildirimini kaldır"
+            style={{
+              ...secondaryBtnBase,
+              opacity: reloadingExternal || saving ? 0.55 : 1,
+              cursor: reloadingExternal || saving ? "default" : "pointer",
+            }}
+            onMouseEnter={(e) => secondaryHover(e, reloadingExternal || saving, true)}
+            onMouseLeave={(e) => secondaryHover(e, reloadingExternal || saving, false)}
+            onClick={handleDismissExternal}
+          >
+            Kaldır
+          </button>
+          {saveBlockedExternal ? (
+            <>
+              <button
+                type="button"
+                disabled={reloadingExternal || saving || !dirty}
+                title="Dış değişiklikleri yok sayıp üzerine yaz"
+                style={{
+                  ...secondaryBtnBase,
+                  opacity: reloadingExternal || saving || !dirty ? 0.55 : 1,
+                  cursor: reloadingExternal || saving || !dirty ? "default" : "pointer",
+                }}
+                onMouseEnter={(e) => secondaryHover(e, reloadingExternal || saving || !dirty, true)}
+                onMouseLeave={(e) => secondaryHover(e, reloadingExternal || saving || !dirty, false)}
+                onClick={handleOverwriteExternal}
+              >
+                Üzerine yaz
+              </button>
+              <button
+                type="button"
+                disabled={reloadingExternal || saving}
+                title="Kaydetmeden vazgeç"
+                style={{
+                  ...secondaryBtnBase,
+                  opacity: reloadingExternal || saving ? 0.55 : 1,
+                  cursor: reloadingExternal || saving ? "default" : "pointer",
+                }}
+                onMouseEnter={(e) => secondaryHover(e, reloadingExternal || saving, true)}
+                onMouseLeave={(e) => secondaryHover(e, reloadingExternal || saving, false)}
+                onClick={() => setSaveBlockedExternal(false)}
+              >
+                Vazgeç
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Editor surface */}
       <div style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>

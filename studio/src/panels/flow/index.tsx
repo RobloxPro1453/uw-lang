@@ -66,7 +66,10 @@ const CLUSTER_PREFIX = "cluster:";
 const MENU_W = 260;
 const MENU_H_EST = 168;
 const CLUSTER_H_EST = 150;
-const CLUSTER_HDR_H_EST = 118;
+// Açık küme başlığı da aynı ClusterCard'dır (ipucu metni dışında birebir);
+// 118, kartın asgari gerçek boyunun (dolgu+başlık+istatistik+örnek adlar+
+// ipucu) altında kalıyordu ve alttaki düğüme taşabiliyordu.
+const CLUSTER_HDR_H_EST = 150;
 const LEVEL_X = 330;
 
 // ---------------------------------------------------------------------------
@@ -534,6 +537,8 @@ interface RepInfo {
   height: number;
   sortKey: string;
   members: string[];
+  /** Açık kümenin başlık kartı: kendi sütununun en üstüne sabitlenir. */
+  header?: boolean;
 }
 
 function layoutReps(reps: RepInfo[]): Map<string, { x: number; y: number }> {
@@ -545,11 +550,19 @@ function layoutReps(reps: RepInfo[]): Map<string, { x: number; y: number }> {
     byLevel.set(r.level, arr);
   }
   for (const [level, arr] of [...byLevel.entries()].sort((a, b) => a[0] - b[0])) {
-    arr.sort((a, b) => a.sortKey.localeCompare(b.sortKey, "tr"));
+    // Açık küme başlığı başlığa göre sıralanmaz: sütunun en üstünde,
+    // üyelerden (ve o sütundaki her şeyden) önce durur; kenarsız kart
+    // üye düğümlerin arasında kaybolmaz.
+    arr.sort((a, b) => {
+      if (!!a.header !== !!b.header) return a.header ? -1 : 1;
+      return a.sortKey.localeCompare(b.sortKey, "tr");
+    });
     let y = 0;
     for (const r of arr) {
       pos.set(r.id, { x: level * LEVEL_X, y });
-      y += r.height + 26;
+      // Başlıktan sonraki sıradan boşluğa ek bir 26: kart metni sararsa
+      // (örnek adlar / türler) bile alttaki düğüme taşma payı kalsın.
+      y += r.height + 26 + (r.header ? 26 : 0);
     }
   }
   return pos;
@@ -1205,7 +1218,7 @@ function FlowInner(props: IDockviewPanelProps) {
         if (expandedSet.has(c.key)) {
           // Açık kümenin başlık kartı: canvas'tan tek tıklamayla daraltılır
           // (daraltılmış hâldeki tek meta-düğümle aynı kimlik/kart).
-          reps.push({ id: CLUSTER_PREFIX + c.key, kind: "cluster", level: c.level, height: CLUSTER_HDR_H_EST, sortKey: c.title, members: c.memberIds });
+          reps.push({ id: CLUSTER_PREFIX + c.key, kind: "cluster", level: c.level, height: CLUSTER_HDR_H_EST, sortKey: c.title, members: c.memberIds, header: true });
           for (const mid of c.memberIds) {
             const n = model.byId.get(mid);
             if (!n) continue;

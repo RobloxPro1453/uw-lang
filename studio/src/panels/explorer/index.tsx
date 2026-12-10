@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api, inTauri, type FileEntry } from "../../api";
-import { useStudio } from "../../store";
+import { loadRecentFolders, normalizePath, rememberRecentFolder, useStudio } from "../../store";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
@@ -71,58 +71,6 @@ async function createDirApi(path: string): Promise<void> {
     throw new Error("Klasör oluşturma bu sürümde henüz bağlı değil.");
   }
   await fn.call(api, path);
-}
-
-function normalizePath(p: string): string {
-  return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
-
-const RECENT_FOLDERS_KEY = "uw-explorer-recent-folders";
-/** "Son açılanlar" üst sınırı: en yeni en üstte, tekilleştirilmiş yollar. */
-const RECENT_FOLDERS_MAX = 5;
-
-/** localStorage'daki son açılan klasörler (bozuk kayıt → boş liste). */
-function loadRecentFolders(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_FOLDERS_KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw) as unknown;
-    if (!Array.isArray(arr)) return [];
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const x of arr) {
-      if (typeof x !== "string") continue;
-      const p = x.trim();
-      if (p === "") continue;
-      const key = normalizePath(p);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(p);
-      if (out.length >= RECENT_FOLDERS_MAX) break;
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-/** Yolu başa alır (aynı klasörün yazım biçimi farkları tekilleştirilir),
- *  kaydeder ve güncel listeyi döner. Yazma başarısızsa liste yine de
- *  bu oturum için geçerli döner. */
-function rememberRecentFolder(path: string): string[] {
-  const trimmed = path.trim();
-  if (trimmed === "") return loadRecentFolders();
-  const key = normalizePath(trimmed);
-  const next = [trimmed, ...loadRecentFolders().filter((p) => normalizePath(p) !== key)].slice(
-    0,
-    RECENT_FOLDERS_MAX,
-  );
-  try {
-    localStorage.setItem(RECENT_FOLDERS_KEY, JSON.stringify(next));
-  } catch {
-    /* kota/disk reddi: liste bu oturumda bellekten sürer */
-  }
-  return next;
 }
 
 function folderDisplayName(path: string): string {

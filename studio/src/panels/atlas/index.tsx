@@ -7,27 +7,35 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
-import { api, inTauri } from "../../api";
+import { api, inTauri, type AtlasEntry as AtlasWordEntry } from "../../api";
 import { useStudio } from "../../store";
 
 const MONO = "'Cascadia Code', Consolas, monospace";
 const ROW_CAP = 400;
 const RAW_LINE_CAP = 800;
 
-interface AtlasEntry {
+interface AtlasPanelEntry {
   name: string;
   detail: string;
   kind: string;
+  /**
+   * Structured atlas table facet (wire: `AtlasEntry.table` in api.ts): the
+   * raw atlas table of a game-name entry (e.g. "parties"), or null when the
+   * payload carries no table (word/field/keyword, older `uw` binaries).
+   * The table chips are hidden entirely when every entry has null here.
+   */
+  table: NonNullable<AtlasWordEntry["table"]> | null;
   raw: unknown;
   rawText: string;
 }
 
-// `uw words --json` emits one {"label","kind","detail"} object per line with
-// kind in {name, word, field, keyword} (crates/uw_cli/src/words.rs). There is
-// no structured op/table field in that payload — the game-name detail text
-// carries a readable table kind ("oyun adı: … (party)"), but that is display
-// text, not a field, so the filter groups only by the real `kind` value and
-// stays searchable over detail via the text search.
+// `uw words --json` emits one {"label","kind","detail","table"} object per
+// line with kind in {name, word, field, keyword} (crates/uw_cli/src/words.rs).
+// `table` is the structured table facet: the raw atlas table of a game-name
+// entry ("parties", ...), null for word/field/keyword. Older binaries omit
+// it, which the panel treats exactly like null (table chips stay hidden).
+// The readable kind in the detail text ("oyun adı: … (party)") is display
+// text only and is never parsed for the facet.
 const KIND_ORDER: Record<string, number> = { name: 0, word: 1, field: 2, keyword: 3 };
 const KIND_LABELS: Record<string, string> = {
   name: "Oyun adı",
@@ -95,13 +103,13 @@ function pickText(rec: Record<string, unknown>, keys: string[]): string | undefi
 }
 
 /** Normalize one raw value to an entry; null when it carries no usable name. */
-function normalizeOne(v: unknown): AtlasEntry | null {
+function normalizeOne(v: unknown): AtlasPanelEntry | null {
   if (typeof v === "string") {
     const name = v.trim();
-    return name === "" ? null : { name, detail: "", kind: "", raw: v, rawText: v };
+    return name === "" ? null : { name, detail: "", kind: "", table: null, raw: v, rawText: v };
   }
   if (typeof v === "number" || typeof v === "boolean") {
-    return { name: String(v), detail: "", kind: "", raw: v, rawText: String(v) };
+    return { name: String(v), detail: "", kind: "", table: null, raw: v, rawText: String(v) };
   }
   const rec = asRecord(v);
   if (!rec) return null;
@@ -114,7 +122,11 @@ function normalizeOne(v: unknown): AtlasEntry | null {
     pickText(rec, ["description", "detail", "help", "summary", "note", "long"]) ??
     truncate(safeJson(v), 240);
   const kind = pickText(rec, ["kind", "type", "subject"]) ?? "";
-  return { name, detail, kind, raw: v, rawText: safeJson(v) };
+  // Structured table facet: only a non-empty string `table` counts; null,
+  // absent (older `uw`) and any other shape degrade to "no table".
+  const rawTable = rec["table"];
+  const table = typeof rawTable === "string" && rawTable.trim() !== "" ? rawTable.trim() : null;
+  return { name, detail, kind, table, raw: v, rawText: safeJson(v) };
 }
 
 function pickName(rec: Record<string, unknown>): string | undefined {
@@ -128,8 +140,8 @@ function pickName(rec: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function normalizeList(list: unknown[]): AtlasEntry[] {
-  const out: AtlasEntry[] = [];
+function normalizeList(list: unknown[]): AtlasPanelEntry[] {
+  const out: AtlasPanelEntry[] = [];
   for (const item of list) {
     const e = normalizeOne(item);
     if (e) out.push(e);
@@ -138,7 +150,7 @@ function normalizeList(list: unknown[]): AtlasEntry[] {
 }
 
 interface ParsedStdout {
-  entries: AtlasEntry[];
+  entries: AtlasPanelEntry[];
   /** True when nothing parsed but stdout was non-empty (caller shows raw). */
   rawMode: boolean;
 }
@@ -165,7 +177,9 @@ function parseStdout(stdout: string): ParsedStdout {
         if (single) return { entries: [single], rawMode: false };
       } else if (typeof parsed === "string" && parsed.trim() !== "") {
         return {
-          entries: [{ name: parsed.trim(), detail: "", kind: "", raw: parsed, rawText: parsed }],
+          entries: [
+            { name: parsed.trim(), detail: "", kind: "", table: null, raw: parsed, rawText: parsed },
+          ],
           rawMode: false,
         };
       }
@@ -175,7 +189,7 @@ function parseStdout(stdout: string): ParsedStdout {
   }
 
   // 2) NDJSON: parse each non-empty line (`uw words --json` emits one
-  //    {"label","kind","detail"} object per line).
+  //    {"label","kind","detail","table"} object per line).
   const collected: unknown[] = [];
   for (const line of text.split(/\r?\n/)) {
     const t = line.trim();
@@ -246,11 +260,13 @@ async function copyText(text: string): Promise<void> {
 export default function AtlasPanel(_props: IDockviewPanelProps) {
   const { pushConsole } = useStudio();
   const [loading, setLoading] = useState<boolean>(inTauri);
-  const [entries, setEntries] = useState<AtlasEntry[]>([]);
+  const [entries, setEntries] = useState<AtlasPanelEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [query, setQuery] = useState<string>("");
   // null = all kinds; "" is a real selection (entries without a kind).
   const [kindFilter, setKindFilter] = useState<string | null>(null);
+  // null = all tables; a table name selects only entries with that table.
+  const [tableFilter, setTableFilter] = useState<string | null>(null);
   const [error, setError] = useState<{ code: number; text: string } | null>(null);
   const [rawText, setRawText] = useState<string | null>(null);
   const requestRef = useRef<number>(0);
@@ -272,11 +288,13 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
         setEntries([]);
         setSelectedIdx(null);
         setKindFilter(null);
+        setTableFilter(null);
       } else {
         setRawText(null);
         setEntries(parsed.entries);
         setSelectedIdx(parsed.entries.length > 0 ? 0 : null);
         setKindFilter(null);
+        setTableFilter(null);
         pushConsole(`Atlas yüklendi: ${parsed.entries.length} kayıt`);
       }
     } catch (e) {
@@ -287,6 +305,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
       setRawText(null);
       setSelectedIdx(null);
       setKindFilter(null);
+      setTableFilter(null);
       pushConsole(`Atlas yüklenemedi: ${truncate(text, 300)}`);
     } finally {
       if (requestRef.current === req) setLoading(false);
@@ -310,6 +329,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           ...foldVariants(e.name),
           ...foldVariants(e.detail),
           ...foldVariants(e.kind),
+          ...(e.table !== null ? foldVariants(e.table) : []),
           ...foldVariants(e.rawText),
         ],
       })),
@@ -334,13 +354,32 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
   const activeKindFilter =
     kindFilter !== null && kindFacets.some((f) => f.kind === kindFilter) ? kindFilter : null;
 
+  // Distinct raw atlas tables actually present (entries with a table), with
+  // counts over the loaded set — same counting basis as the kind facets.
+  // Empty when the payload carries no table (older `uw`, non-name entries
+  // only): the table chip row is then not rendered at all.
+  const tableFacets = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of entries) {
+      if (e.table !== null) counts.set(e.table, (counts.get(e.table) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([table, count]) => ({ table, count }))
+      .sort((a, b) => a.table.localeCompare(b.table));
+  }, [entries]);
+
+  // A table filter whose table vanished after reload falls back to "all".
+  const activeTableFilter =
+    tableFilter !== null && tableFacets.some((f) => f.table === tableFilter) ? tableFilter : null;
+
   const filtered = useMemo(() => {
     return foldedEntries.filter(({ e, hay }) => {
       if (activeKindFilter !== null && e.kind !== activeKindFilter) return false;
+      if (activeTableFilter !== null && e.table !== activeTableFilter) return false;
       if (qTrim === "") return true;
       return foldsMatch(hay, qVars);
     });
-  }, [foldedEntries, qTrim, qVars, activeKindFilter]);
+  }, [foldedEntries, qTrim, qVars, activeKindFilter, activeTableFilter]);
 
   const visible = filtered.slice(0, ROW_CAP);
   const hiddenCount = filtered.length - visible.length;
@@ -353,7 +392,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
     filtered.some(({ i }) => i === selectedIdx)
       ? selectedIdx
       : (filtered[0]?.i ?? null);
-  const selected: AtlasEntry | null =
+  const selected: AtlasPanelEntry | null =
     effectiveSelectedIdx !== null ? (entries[effectiveSelectedIdx] ?? null) : null;
 
   const rawLines = useMemo(() => {
@@ -363,7 +402,14 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
     return lines.filter((l) => foldsMatch(foldVariants(l), qVars));
   }, [rawText, qTrim, qVars]);
 
-  const filterActive = qTrim !== "" || activeKindFilter !== null;
+  const filterActive = qTrim !== "" || activeKindFilter !== null || activeTableFilter !== null;
+  // Human-readable active facet set for the empty-result message ("" = none).
+  const activeFilterText = [
+    activeKindFilter !== null ? kindLabel(activeKindFilter) : null,
+    activeTableFilter !== null ? `${activeTableFilter} tablosu` : null,
+  ]
+    .filter((s) => s !== null)
+    .join(" + ");
   const chipText =
     rawText !== null
       ? `${rawLines.length}`
@@ -504,7 +550,10 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 }}
               />
             </div>
-            {rawText === null && kindFacets.some((f) => f.kind !== "") ? (
+            {rawText === null &&
+            (kindFacets.some((f) => f.kind !== "") || tableFacets.length > 0) ? (
+              <>
+                {kindFacets.some((f) => f.kind !== "") ? (
               <div
                 style={{
                   display: "flex",
@@ -571,6 +620,53 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   );
                 })}
               </div>
+                ) : null}
+                {tableFacets.length > 0 ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      gap: 5,
+                      marginTop: 6,
+                    }}
+                  >
+                    <span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>
+                      Tablo:
+                    </span>
+                    {tableFacets.map((f) => {
+                      const active = activeTableFilter === f.table;
+                      return (
+                        <button
+                          key={f.table}
+                          type="button"
+                          aria-pressed={active}
+                          title={`Tablo ${f.table}: ${f.count} kayıt`}
+                          onClick={() => setTableFilter(active ? null : f.table)}
+                          style={{
+                            height: 20,
+                            padding: "0 7px",
+                            borderRadius: 10,
+                            border: active
+                              ? "1px solid var(--accent)"
+                              : "1px solid var(--border)",
+                            background: active ? "var(--list-selected)" : "var(--surface)",
+                            color: active ? "var(--text-strong)" : "var(--muted)",
+                            fontSize: 11,
+                            fontWeight: active ? 600 : 400,
+                            cursor: "pointer",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <span style={{ fontFamily: MONO }}>{f.table}</span>{" "}
+                          <span style={{ fontFamily: MONO, fontSize: 10 }}>{f.count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </>
             ) : null}
           </div>
         ) : null}
@@ -729,9 +825,9 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           >
             <span style={{ color: "var(--muted)", fontSize: 12 }}>
               {qTrim !== ""
-                ? `“${qTrim}” aramanıza${activeKindFilter !== null ? ` + ${kindLabel(activeKindFilter)} filtresiyle` : ""} uygun kayıt yok.`
-                : activeKindFilter !== null
-                  ? `${kindLabel(activeKindFilter)} filtresine uygun kayıt yok.`
+                ? `“${qTrim}” aramanıza${activeFilterText !== "" ? ` + ${activeFilterText}` : ""} uygun kayıt yok.`
+                : activeFilterText !== ""
+                  ? `${activeFilterText} filtresine uygun kayıt yok.`
                   : "Aramanıza uygun kayıt yok."}
             </span>
           </div>
@@ -859,21 +955,39 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 >
                   {selected.name}
                 </div>
-                {selected.kind ? (
-                  <div style={{ marginTop: 6 }}>
-                    <span
-                      style={{
-                        fontFamily: MONO,
-                        fontSize: 11,
-                        color: "var(--muted)",
-                        background: "var(--surface)",
-                        border: "1px solid var(--border)",
-                        borderRadius: 2,
-                        padding: "1px 6px",
-                      }}
-                    >
-                      {selected.kind}
-                    </span>
+                {selected.kind || selected.table !== null ? (
+                  <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 5 }}>
+                    {selected.kind ? (
+                      <span
+                        style={{
+                          fontFamily: MONO,
+                          fontSize: 11,
+                          color: "var(--muted)",
+                          background: "var(--surface)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 2,
+                          padding: "1px 6px",
+                        }}
+                      >
+                        {selected.kind}
+                      </span>
+                    ) : null}
+                    {selected.table !== null ? (
+                      <span
+                        title="Atlas tablosu"
+                        style={{
+                          fontFamily: MONO,
+                          fontSize: 11,
+                          color: "var(--muted)",
+                          background: "var(--surface)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 2,
+                          padding: "1px 6px",
+                        }}
+                      >
+                        {selected.table}
+                      </span>
+                    ) : null}
                   </div>
                 ) : null}
                 <button

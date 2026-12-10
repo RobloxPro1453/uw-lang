@@ -1,7 +1,7 @@
 // Problems panel: store diagnostics grouped by severity filter; clicking a
 // row opens the file at that line via store.openEditor.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
@@ -90,16 +90,25 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
   const errorCount = diagnostics.filter((d) => severityOf(d) === "error").length;
   const warningCount = diagnostics.filter((d) => severityOf(d) === "warning").length;
   const infoCount = diagnostics.length - errorCount - warningCount;
+  // Hide the Bilgi chip entirely when there are no info diagnostics (incl.
+  // ""/unknown severities, which severityOf counts as info when present).
+  // Derived effective filter applies in the same render; the effect persists
+  // the reset to Tümü so a stale "info" filter cannot resurrect later.
+  const effectiveFilter: SeverityFilter =
+    filter === "info" && infoCount === 0 ? "all" : filter;
+  useEffect(() => {
+    if (filter === "info" && infoCount === 0) setFilter("all");
+  }, [filter, infoCount]);
   const filtered =
-    filter === "all"
+    effectiveFilter === "all"
       ? diagnostics
-      : diagnostics.filter((d) => severityOf(d) === filter);
+      : diagnostics.filter((d) => severityOf(d) === effectiveFilter);
 
   const chips: Array<{ key: SeverityFilter; label: string; count: number }> = [
     { key: "all", label: "Tümü", count: diagnostics.length },
     { key: "error", label: "Hata", count: errorCount },
     { key: "warning", label: "Uyarı", count: warningCount },
-    { key: "info", label: "Bilgi", count: infoCount },
+    ...(infoCount > 0 ? [{ key: "info" as const, label: "Bilgi", count: infoCount }] : []),
   ];
 
   const open = (d: Diagnostic) => {
@@ -173,7 +182,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
           }}
         >
           {chips.map((chip) => {
-            const active = filter === chip.key;
+            const active = effectiveFilter === chip.key;
             return (
               <button
                 key={chip.key}
