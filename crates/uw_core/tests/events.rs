@@ -608,3 +608,89 @@ fn an_event_raised_from_its_own_listener_is_an_error() {
     // raised later, it is no circle
     lower_ok(&[("m", "event done()\non done {\n  after 1 hour {\n    emit done()\n  }\n}\n")]);
 }
+
+// ---- a listener that waits: an unnamed flow, `max 1` (D5k-b, DIL_V1 §11) --------------------------
+
+#[test]
+fn a_waiting_listener_resumes_after_its_wait_and_drops_a_second_emit_while_it_runs() {
+    // `max 1` written: the second `emit` finds the copy running (its state is not 0) and is dropped;
+    // after the `wait` the first copy notes 9, and a later `emit` starts it again.
+    let source = format!(
+        "{NOTE}event done(q: number)\non done(q) max 1 {{\n  note(q)\n  wait 1 second\n  note(9)\n}}\n\
+         fn go() {{\n  emit done(3)\n  emit done(4)\n}}\n"
+    );
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 3, "the entry steps run at the emit; the second emit is dropped (`max 1`)");
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 39, "the copy resumes after its wait");
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 393, "finished, the listener starts again");
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 3939);
+    // no `max` written: the same unnamed flow (`max 1` by default, DIL_V1 §11)
+    let source = format!(
+        "{NOTE}event done(q: number)\non done(q) {{\n  note(q)\n  wait 1 second\n  note(9)\n}}\n\
+         fn go() {{\n  emit done(3)\n  emit done(4)\n}}\n"
+    );
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 3);
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 39);
+}
+
+#[test]
+fn a_waiting_listeners_when_is_tested_before_the_running_mark_is_taken() {
+    // `done(4)` fails the `when`, so it does not start (and does not burn the one copy); `done(3)` starts it.
+    let source = format!(
+        "{NOTE}event done(q: number)\non done(q) when q == 3 max 1 {{\n  note(q)\n  wait 1 second\n  note(9)\n}}\n\
+         fn go() {{\n  emit done(4)\n  emit done(3)\n}}\n"
+    );
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 3);
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 39);
+    // `max` before the `when` is the same listener
+    let source = source.replace("when q == 3 max 1", "max 1 when q == 3");
+    let mut machine = Machine::new(&[("m", &source)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 3);
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 39);
+}
+
+#[test]
+fn a_listeners_max_is_checked_like_an_fns() {
+    let on = |head: &str, body: &str| lower_err(&[("m", &format!("event done(q: number)\non {head} {{\n{body}}}\n"))]);
+    let waiting = "  wait 1 second\n";
+    let message = on("done(q) max 0", waiting);
+    assert!(message.contains("`max 0`") && message.contains("at most 255 copies"), "{message}");
+    let message = on("done(q) max 256", waiting);
+    assert!(message.contains("`max 256`") && message.contains("at most 255 copies"), "{message}");
+    let message = on("done(q) max q", waiting);
+    assert!(message.contains("`max` takes a whole number"), "{message}");
+    let message = on("done(q) max 1.5", waiting);
+    assert!(message.contains("`max` takes a whole number"), "{message}");
+    // more than one copy at once needs a stored frame per copy, which is not built (D3k-b)
+    let message = on("done(q) max 2", waiting);
+    assert!(message.contains("`max 2`") && message.contains("D3k-b"), "{message}");
+    // without a `wait` there is no second copy to limit: an error, as on an `fn`
+    let message = on("done(q) max 1", "  note(q)\n");
+    assert!(message.contains("has no `wait`"), "{message}");
+    // an `fn`'s own `max` is unchanged
+    let message = lower_err(&[("m", "fn f() max 1 {\n}\n")]);
+    assert!(message.contains("has no `wait`"), "{message}");
+    let message = lower_err(&[("m", "fn f() max 2 {\n  wait 1 second\n}\n")]);
+    assert!(message.contains("more than one copy"), "{message}");
+    // an engine listener cannot wait, so it takes no `max`
+    let message = lower_err(&[("m", "var n = 0\non mission.agent_hit(a: agent) max 1 {\n  n = 1\n}\n")]);
+    assert!(message.contains("takes no `max`") || message.contains("is for a listener of an event of your own"), "{message}");
+    // `max` twice is a parse error
+    let errors = uw_core::parse("m", "features/m.uw", "event done(q: number)\non done(q) max 1 when true max 1 {\n  wait 1 second\n}\n").expect_err("an error");
+    assert!(errors.iter().any(|e| e.message.contains("`max` is written twice")), "{errors:?}");
+    // a screen event takes no `max` either
+    let errors = uw_core::parse("m", "features/m.uw", "screen s {\n  on load max 1 {\n  }\n}\n").expect_err("an error");
+    assert!(errors.iter().any(|e| e.message.contains("takes no `max`")), "{errors:?}");
+}

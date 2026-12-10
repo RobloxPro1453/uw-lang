@@ -13,7 +13,7 @@
 
 use std::collections::VecDeque;
 
-use super::declare::engine_params;
+use super::declare::{engine_params, fid_for_flow};
 use super::*;
 
 /// A declared event and who hears it.
@@ -121,8 +121,48 @@ impl Ctx<'_> {
         self.events.contains_key(&key).then_some(key)
     }
 
-    fn event_script(&self, key: &(String, String)) -> String {
+    pub(super) fn event_script(&self, key: &(String, String)) -> String {
         format!("uw_{}_{}", self.pre(&key.0), key.1)
+    }
+
+    /// ROADMAP D5k-a: the synthetic event a `wait mission.<trigger>(…)` is heard through. The engine event
+    /// itself has no `emit` and no script of its own, so the planner registers it here as an event of the
+    /// (pretend) file `mission` with the one value each `on mission.*` listener can bind -- the trigger's
+    /// first parameter (`store_trigger_param_1`, forwarded by the trigger `Ctx::mission_wait_forward` makes
+    /// in `items.rs`). With the values in `fn_params` like any event, the flow machinery in `flow.rs` treats
+    /// the wait exactly like a user-event wait: its hidden listener (`flow_event_listeners`) is a listener of
+    /// this synthetic event, and `build_events` makes its dispatch script, which the forwarding trigger
+    /// calls. Only the first wait on a trigger registers it; later waits reuse it. The bound name is untyped
+    /// (the wait grammar takes no kind, unlike `on mission.<event>(a: agent)`), so the value is a plain number.
+    pub(super) fn declare_mission_wait_event(
+        &mut self,
+        trigger: &str,
+        event: &Path,
+        span: Span,
+    ) -> (String, String) {
+        let key = ("mission".to_owned(), trigger.to_owned());
+        if !self.events.contains_key(&key) {
+            let param = Ident {
+                text: "value".to_owned(),
+                span: event.span,
+            };
+            let kinds: Vec<Option<Ident>> = vec![None];
+            self.events.insert(
+                key.clone(),
+                EventInfo {
+                    params: vec![param.clone()],
+                    kinds: kinds.clone(),
+                    path: self.path.clone(),
+                    line: span.line,
+                    listeners: Vec::new(),
+                },
+            );
+            self.fn_params.insert(
+                key.clone(),
+                FnParams::new(std::slice::from_ref(&param), &kinds, &vec![None]),
+            );
+        }
+        key
     }
 
     /// The event whose script this is, as `feature.name`.
@@ -189,6 +229,26 @@ impl Ctx<'_> {
         body: &Block,
         span: Span,
     ) -> Result<(), Error> {
+        self.listener_item_max(event, bound, when, None, body, span)
+    }
+
+    /// As [`Ctx::listener_item`], with the written `max <n>` (D5k-b, DIL_V1 §11): a listener whose body
+    /// `wait`s is an unnamed flow (`max 1` by default). It is lowered by the flow machinery as the synthetic
+    /// flow `on_<event>_<n>` of its file: the event script calls its start script, whose `state == 0` gate
+    /// (`flow_scripts`) is the `max 1` rule -- an `emit` that arrives while a copy runs is dropped, never
+    /// queued -- and whose steps resume `after` the `wait` from `uw_flow_step`. With no `wait` the listener
+    /// stays the plain script below. `max` is validated like an `fn`'s (E-M1-06): a whole number in
+    /// 1..=255; without a `wait` it is an error (there is no second copy to limit), and more than one copy
+    /// at once is not built yet (D3k-b: copies need per-copy stored frames).
+    pub(super) fn listener_item_max(
+        &mut self,
+        event: &Path,
+        bound: &[(Ident, Option<Ident>)],
+        when: Option<&Expr>,
+        max: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
         let parts: Vec<String> = event.parts.iter().map(|part| part.text.clone()).collect();
         let Some(key) = self.event_key(&parts) else { return Err(self.unknown_event(event, "on")) };
         let info = self.events[&key].clone();
@@ -219,6 +279,46 @@ impl Ctx<'_> {
         if let Some(twice) = repeated(&names) {
             return Err(self.error(twice.span, &format!("'{}' is written twice in this listener", twice.text)));
         }
+        // D5k-b: `max` is checked like an `fn`'s (E-M1-06, `declare_flow`). Without a `wait` there is no
+        // second copy to limit, so it is an error, as on an `fn`; without `max` a waiting listener is
+        // `max 1` (DIL_V1 §11). More than one copy at once needs a stored frame per copy (D3k-b).
+        let waits = flow::block_waits(body);
+        let max_count = match max {
+            None => None,
+            Some(max) => {
+                let count = match max {
+                    Expr::Number { milli, .. } if *milli % 1000 == 0 => *milli / 1000,
+                    _ => return Err(self.error(max.span(), "`max` takes a whole number: `max 1`")),
+                };
+                if !(1..=255).contains(&count) {
+                    return Err(self.error(
+                        max.span(),
+                        &format!("`max {count}`: a listener keeps at most 255 copies at once"),
+                    ));
+                }
+                Some(count)
+            }
+        };
+        if let (Some(max), None) = (max, waits) {
+            return Err(self.error(
+                max.span(),
+                "`max` limits the copies of a flow, and this listener has no `wait`: nothing in it runs \
+                 alongside the `emit`, so no second copy can overlap the first\n  \
+                 help: remove `max`, or add the `wait` it is meant to bound",
+            ));
+        }
+        if let Some(count) = max_count.filter(|count| *count > 1) {
+            return Err(self.error(
+                max.expect("counted above").span(),
+                &format!(
+                    "`max {count}`: more than one copy of a listener at once is not built yet (D3k-b: each copy \
+                     needs its own stored frame, and the per-copy store is not built); write `max 1` or no `max`"
+                ),
+            ));
+        }
+        if waits.is_some() {
+            return self.flow_listener(&key, &shown, &names, &info, when, body, span);
+        }
         let script = format!("uwon_{}_{}_{}", self.pre(&key.0), key.1, info.listeners.len() + 1);
         let what = format!("on {shown}");
         self.begin_block();
@@ -240,6 +340,82 @@ impl Ctx<'_> {
         let feature = self.feature.clone();
         if let Some(info) = self.events.get_mut(&key) {
             info.listeners.push((script, feature));
+        }
+        Ok(())
+    }
+
+    /// D5k-b: a listener whose body `wait`s, as an unnamed flow (DIL_V1 §11). The synthetic flow
+    /// `on_<event>_<n>` of the listener's file is registered in `flows` (with its own fid, so its state
+    /// globals and [`crate::Lowered::flows`] entry are stable like any flow's) and its start script is
+    /// registered as the listener instead of an `uwon_…` script: the event script calls it with the
+    /// values, the parameters are taken as an `fn`'s, the `when` is tested in the usual `try_begin`
+    /// around the start (a failing `when` never engages the running mark), and [`Ctx::flow_body`] writes
+    /// the start body -- whose first `try_begin`/`eq state, 0` is the `max 1` gate: a second `emit`
+    /// while the state is not 0 falls into its `else_try` and is dropped -- plus the step script that
+    /// `uw_flow_step` calls to resume after each `wait`. No `fn` can be called or started by the
+    /// synthetic name (it is in `flows`, not in `fns`); a written name that collides is stepped around.
+    fn flow_listener(
+        &mut self,
+        key: &(String, String),
+        shown: &str,
+        names: &[Ident],
+        info: &EventInfo,
+        when: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let listener_feature = self.feature.clone();
+        let mut synth = format!("on_{}_{}", key.1, info.listeners.len() + 1);
+        while self.flows.contains_key(&(key.0.clone(), synth.clone()))
+            || self.fns.contains_key(&(key.0.clone(), synth.clone()))
+        {
+            synth.push('_');
+        }
+        let fid = fid_for_flow(&mut self.flows_lock, &key.0, &synth);
+        if fid > flow::FLOWS_MAX {
+            return Err(self.error(
+                span,
+                &format!(
+                    "a mod has at most {} functions that `wait`; this listener is one more",
+                    flow::FLOWS_MAX
+                ),
+            ));
+        }
+        let synth_ident = Ident { text: synth.clone(), span };
+        let def = flow::FlowDef {
+            span,
+            path: self.path.clone(),
+            source: self.source.clone(),
+            params: names.iter().map(|name| name.text.clone()).collect(),
+            body: body.clone(),
+        };
+        self.flows.insert(
+            (key.0.clone(), synth.clone()),
+            flow::FlowInfo { fid, def: Rc::new(def) },
+        );
+        let kinds: Vec<Option<Ident>> = (0..names.len()).map(|index| info.kinds.get(index).cloned().flatten()).collect();
+        self.fn_params
+            .insert((key.0.clone(), synth.clone()), FnParams::new(names, &kinds, &vec![None; names.len()]));
+        let script = format!("uw_{}_{}", self.pre(&key.0), synth);
+        let what = format!("on {shown}");
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        self.cur_fn_reg = None;
+        self.cur_line = span.line;
+        let result = (|| {
+            self.take_params(names, &info.kinds)?;
+            self.emit("try_begin", Vec::new(), span)?;
+            if let Some(when) = when {
+                self.debug_when(when, &what, false)?;
+                self.when_cond(when, &what)?;
+            }
+            self.flow_body(&synth_ident)?;
+            self.emit("try_end", Vec::new(), Span::default())
+        })();
+        self.drop_unread_values();
+        self.close_script(script.clone(), span.line, result)?;
+        if let Some(info) = self.events.get_mut(key) {
+            info.listeners.push((script, listener_feature));
         }
         Ok(())
     }

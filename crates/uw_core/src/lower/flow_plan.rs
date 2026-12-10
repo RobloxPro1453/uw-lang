@@ -17,7 +17,12 @@
 //! event's values and its `when` is tested there, at the `emit`. The names in the parentheses are bindings: they
 //! enter the scope of what follows the `wait` (as a `let` would), and the step branch fills them from the stored
 //! values when it resumes. An event that arrives while the flow is not at this state, or while an earlier event
-//! is still pending for it, is dropped (the ROADMAP "busy → none" rule; see `flow.rs`).
+//! is still pending for it, is dropped (the ROADMAP "busy → none" rule; see `flow.rs`). A `mission.*` wait is
+//! the same state heard through a synthetic event (`Ctx::declare_mission_wait_event` in `events.rs`): one
+//! forwarding trigger per kit `ti_*` event reads the trigger's first parameter and calls that event's
+//! dispatch script (`Ctx::mission_wait_forward` in `items.rs`), so the hidden listener, its guard and the
+//! pending globals are shared with the user-event machinery. A `mission.template == …` conjunct in its
+//! `when` places the forwarding trigger on that template alone, as in `on mission.*`.
 
 use super::events::is_engine_event;
 use super::flow::{block_waits, waited_value, FlowDef, FlowStructure};
@@ -518,7 +523,7 @@ impl<'c, 'a> Planner<'c, 'a> {
         if when.is_none() && self.ctx.flows.contains_key(&key) {
             return Ok(key);
         }
-        if self.ctx.event_key(&parts).is_some() {
+        if self.ctx.event_key(&parts).is_some() || self.mission_wait_target(call).is_some() {
             return Err(self.ctx.error(
                 call.span,
                 &format!(
@@ -555,12 +560,28 @@ impl<'c, 'a> Planner<'c, 'a> {
         self.ctx.event_key(&parts)
     }
 
+    /// `mission.<trigger>`: the one engine family a flow can wait for so far (D5k-a). The other engine
+    /// events (`game.*`, `key.*`, `menu.*`, `scene_prop.*`) still get the planner's "not built" error.
+    fn mission_wait_target(&self, call: &Call) -> Option<String> {
+        let parts: Vec<&str> = call.callee.parts.iter().map(|p| p.text.as_str()).collect();
+        match parts.as_slice() {
+            ["mission", trigger] => Some((*trigger).to_owned()),
+            _ => None,
+        }
+    }
+
     /// `wait <event>(<names>) when <cond>`: a state whose hidden listener (made in `flow_scripts`) stores the
     /// event's values; the step branch resumes from the stored flag. The parenthesised names are bindings, like a
     /// `let`'s: they join the innermost scope for what follows, but not the state's own scopes, so their old
     /// value (if a name was already in scope) is not kept across the wait -- the event overwrites it on resume.
     /// All of the event's values or none (`wait <event>()`), each a bare name; a list, a position or a text value
     /// cannot cross a `wait` (as for any carried local), so such an event cannot be waited for in v1.
+    ///
+    /// A `mission.<trigger>` wait (D5k-a) has no event of the mod's own to hear: the kit constant is checked
+    /// as in `on mission.*`, a `mission.template == …` conjunct of the `when` is split off (it places the
+    /// forwarding trigger, and the rest stays the listener's condition), the synthetic event is declared
+    /// (`declare_mission_wait_event`) and its forwarding trigger made (`mission_wait_forward`), so from here
+    /// it is an ordinary event wait with the one value `value` (the trigger's first parameter).
     fn event_wait(
         &mut self,
         call: &Call,
@@ -571,9 +592,21 @@ impl<'c, 'a> Planner<'c, 'a> {
         jumps: Option<&Jumps>,
         scopes: Scopes,
     ) -> Result<Term, Error> {
-        let key = self
-            .event_target(call)
-            .expect("the caller checked it is an event");
+        let mut when = when.clone();
+        let key = if let Some(trigger) = self.mission_wait_target(call) {
+            let (target, rest_when) = match &when {
+                Some(cond) => self.ctx.template_target(cond)?,
+                None => (crate::MissionTarget::WithPlayer, None),
+            };
+            let constant = self.ctx.mission_trigger_constant(&trigger, &call.callee)?;
+            when = rest_when;
+            let key = self.ctx.declare_mission_wait_event(&trigger, &call.callee, span);
+            self.ctx.mission_wait_forward(&trigger, &constant, &target);
+            key
+        } else {
+            self.event_target(call)
+                .expect("the caller checked it is an event")
+        };
         let shown = dotted(&call.callee);
         let params = self.ctx.fn_params[&key].clone();
         if call.names.iter().any(|name| name.is_some()) {
@@ -846,7 +879,7 @@ impl<'c, 'a> Planner<'c, 'a> {
                     what: Wait::On { call, when },
                     span,
                 } => {
-                    if self.event_target(call).is_some() {
+                    if self.event_target(call).is_some() || self.mission_wait_target(call).is_some() {
                         self.event_wait(call, when, *span, rest, next, jumps, scopes)
                     } else if is_engine_event(&call.callee) {
                         Err(self.ctx.error(

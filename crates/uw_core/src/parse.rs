@@ -664,7 +664,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// `on <event> (<bound>, …)? (when <cond>)? { … }`
+    /// `on <event> (<bound>, …)? (when <cond>)? (max <n>)? { … }` (`max` also read before `when`, D5k-b)
     fn on_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let event = self.path()?;
@@ -693,10 +693,28 @@ impl<'a> Parser<'a> {
             }
             self.expect(Tok::RParen, "')'")?;
         }
+        // `max <n>`: how many copies of this listener may run at once (D5k-b, as on an `fn` flow); read on
+        // either side of the `when`, so `on done(q) max 1 when q == 3 { … }` and `… when q == 3 max 1 { … }`
+        // are the same listener. The count itself (whole, 1..=255) is checked while lowering, like an `fn`'s.
+        let mut max = None;
+        if self.at_word("max") {
+            self.bump();
+            max = Some(self.expr()?);
+        }
         let mut when = None;
         if self.at_word("when") {
             self.bump();
             when = Some(self.expr()?);
+        }
+        if self.at_word("max") {
+            let at = self.peek().span;
+            self.bump();
+            let second = self.expr()?;
+            if max.is_some() {
+                self.error(at, "`max` is written twice on this listener");
+                return Err(());
+            }
+            max = Some(second);
         }
         let body = self.block()?;
         let end = body.last().map(stmt_span).unwrap_or(event.span);
@@ -706,6 +724,7 @@ impl<'a> Parser<'a> {
             bound_kind,
             more,
             when,
+            max,
             body,
             span: join(start, end),
         })
@@ -744,6 +763,7 @@ impl<'a> Parser<'a> {
                 bound,
                 more,
                 when,
+                max,
                 body,
                 span,
                 ..
@@ -751,6 +771,14 @@ impl<'a> Parser<'a> {
             else {
                 return Err(());
             };
+            if let Some(max) = max {
+                self.error(
+                    max.span(),
+                    "a screen event takes no `max`: its block runs inside the presentation and cannot `wait`; \
+                     start a flow from it instead (`start f()`), or hear an event of your own with `on <event>(…) max 1 { … }`",
+                );
+                return Err(());
+            }
             if let Some((extra, _)) = more.first() {
                 self.error(
                     extra.span,
@@ -817,6 +845,7 @@ impl<'a> Parser<'a> {
                 event,
                 bound,
                 when,
+                max,
                 body,
                 span,
                 ..
@@ -824,6 +853,14 @@ impl<'a> Parser<'a> {
             else {
                 return Err(());
             };
+            if let Some(max) = max {
+                self.error(
+                    max.span(),
+                    "a menu event takes no `max`: its block runs inside the menu and cannot `wait`; \
+                     start a flow from it instead (`start f()`), or hear an event of your own with `on <event>(…) max 1 { … }`",
+                );
+                return Err(());
+            }
             if let Some(when) = when {
                 self.error(
                     when.span(),
@@ -989,6 +1026,14 @@ impl<'a> Parser<'a> {
             if self.at_word("on") {
                 let at = self.peek().span;
                 match self.on_item()? {
+                    Item::On { max: Some(max), .. } => {
+                        self.error(
+                            max.span(),
+                            "an option's `on pick` takes no `max`: its block runs inside the menu and cannot `wait`; \
+                                start a flow from it instead (`start f()`), or hear an event of your own with `on <event>(…) max 1 { … }`",
+                        );
+                        return Err(());
+                    }
                     Item::On {
                         event,
                         bound,

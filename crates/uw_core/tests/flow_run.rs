@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use uw_core::{Arg, Lowered, Op};
+use uw_core::{Arg, Lowered, Op, TriggerWhen};
 
 mod common;
 use common::{lower_err, lower_ok, try_lower};
@@ -18,6 +18,8 @@ struct Machine {
     /// By kind of holder, holder and slot.
     slots: BTreeMap<(bool, i64, i64), i64>,
     regs: BTreeMap<i64, i64>,
+    /// The current mission trigger's parameters (`store_trigger_param_N`), set by the test firing an event.
+    trigger_params: Vec<i64>,
     hours: i64,
     /// `store_time_of_day`, where it does not fit `hours` (the start of a new game).
     of_day: Option<i64>,
@@ -36,6 +38,7 @@ impl Machine {
             globals: BTreeMap::new(),
             slots: BTreeMap::new(),
             regs: BTreeMap::new(),
+            trigger_params: Vec::new(),
             hours: 0,
             of_day: None,
             ops: 0,
@@ -121,6 +124,11 @@ impl Machine {
                 }
                 "store_script_param" => {
                     let value = params[self.get(&op.args[1], locals) as usize - 1];
+                    self.set(&op.args[0], value, locals);
+                }
+                "store_trigger_param_1" | "store_trigger_param_2" | "store_trigger_param_3" => {
+                    let n: usize = op.name.rsplit('_').next().unwrap().parse().unwrap();
+                    let value = self.trigger_params[n - 1];
                     self.set(&op.args[0], value, locals);
                 }
                 "store_current_hours" => self.set(&op.args[0], self.hours, locals),
@@ -708,4 +716,43 @@ fn the_left_side_is_read_before_a_call_that_changes_it() {
     let mut m = Machine::new(source);
     m.go();
     assert_eq!(m.var("seen"), 3);
+}
+
+/// Fires the mission trigger `constant` of `lowered` with the given trigger parameters, as the engine
+/// would: its body runs now (capturing through `store_trigger_param_N` into the wait's hidden listener).
+fn fire(m: &mut Machine, lowered: &Lowered, constant: &str, params: &[i64]) {
+    m.trigger_params = params.to_vec();
+    let trigger = lowered
+        .mission_triggers
+        .iter()
+        .find(|t| t.when == TriggerWhen::Event(constant.to_owned()))
+        .unwrap_or_else(|| panic!("no {constant} trigger"));
+    let mut locals = Locals::new();
+    m.block(&trigger.body.clone(), &mut locals, &[]);
+}
+
+#[test]
+fn a_flow_waits_for_a_mission_event() {
+    // D5k-a (engine waits): the event captured while `f` waits at that state resumes it at the next step
+    // (never inside the firing itself); an event fired while `f` is not waiting, and a second one fired
+    // while the first is still pending, are dropped (busy -> none, as for a user event).
+    let source = format!("{NOTE}fn f() {{\n  wait mission.agent_hit(a) when a > 0\n  note(1)\n}}\n");
+    let files = [("m", source.as_str())];
+    let lowered = lower_ok(&files);
+    let mut m = Machine::of(&files);
+    fire(&mut m, &lowered, "ti_on_agent_hit", &[5]);
+    assert_eq!(m.var("seen"), 0, "an event while the flow is not waiting is dropped");
+    m.go();
+    m.frame(1000);
+    assert_eq!(m.var("seen"), 0, "the dropped event does not resume the flow later");
+    fire(&mut m, &lowered, "ti_on_agent_hit", &[5]);
+    assert_eq!(m.var("seen"), 0, "the continuation runs at the next step, not inside the firing");
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&1000), "the pending flag is set");
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&5), "the trigger parameter is stored");
+    fire(&mut m, &lowered, "ti_on_agent_hit", &[9]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1_p0"), Some(&5), "a second event while one is pending is dropped");
+    m.frame(1000);
+    assert_eq!(m.var("seen"), 1, "the flow resumed with the captured event");
+    assert!(!m.running());
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1"), Some(&0), "the flag is consumed on resume");
 }

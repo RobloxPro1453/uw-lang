@@ -144,6 +144,64 @@ fn wait_for_an_event_gets_a_hidden_listener_and_resumes_with_its_value() {
 }
 
 #[test]
+fn wait_for_a_mission_event_forwards_the_trigger_param_to_a_hidden_listener() {
+    // D5k-a (engine waits): `wait mission.agent_hit(a) when a == 7` is a state like a user-event wait. One
+    // forwarding trigger on the kit's `ti_on_agent_hit` reads the trigger's first parameter and calls the
+    // synthetic event's dispatch script (`uw_mission_agent_hit`); its hidden listener stores `a` in the same
+    // pending global a user event would (`$uw_a__uw_ev_a_f_1_p0`, behind the `state == 1 && flag == 0`
+    // guard), and the step branch resumes from it. A flow that waits for nothing else keeps the trigger.
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  wait mission.agent_hit(a) when a == 7\n  n = a\n}\n")]);
+    let trigger = lowered
+        .mission_triggers
+        .iter()
+        .find(|t| t.when == uw_core::TriggerWhen::Event("ti_on_agent_hit".to_owned()))
+        .expect("the forwarding trigger");
+    assert_eq!(trigger.body.len(), 2, "{trigger:?}");
+    assert_eq!(trigger.body[0].name, "store_trigger_param_1");
+    assert_eq!(trigger.body[1].name, "call_script");
+    assert_eq!(trigger.body[1].args[0], Arg::Name("script_uw_mission_agent_hit".into()));
+    let dispatch = script(&lowered, "uw_mission_agent_hit");
+    assert_eq!(dispatch[0].name, "store_script_param", "{dispatch:?}");
+    assert!(dispatch.iter().any(|op| op.args.first() == Some(&Arg::Name("script_uwon_mission_agent_hit_1".into()))), "{dispatch:?}");
+    let flag = "$uw_a__uw_ev_a_f_1";
+    let pending = "$uw_a__uw_ev_a_f_1_p0";
+    let listener = script(&lowered, "uwon_mission_agent_hit_1");
+    let writes = |ops: &[Op], global: &str, value: &Arg| {
+        ops.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Global(global.into()), value.clone()])
+    };
+    assert!(writes(listener, pending, &Arg::Local(":a".into())), "{listener:?}");
+    assert!(writes(listener, flag, &Arg::Int(1000)), "{listener:?}");
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global("$uw_a_f__state".into()), Arg::Int(1)]),
+        "only an event that arrives while `f` waits counts: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "busy rule: a second event while one is pending is dropped: {listener:?}"
+    );
+    let step = script(&lowered, "uw_a_f__step");
+    assert!(
+        step.iter().any(|op| op.name == "neq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]),
+        "the step branch polls the flag: {step:?}"
+    );
+    assert!(
+        step.iter().any(|op| op.name == "assign" && op.args == vec![Arg::Local(":a".into()), Arg::Global(pending.into())]),
+        "`a` is filled from the stored trigger parameter: {step:?}"
+    );
+    assert!(writes(step, flag, &Arg::Int(0)), "the flag is consumed on resume: {step:?}");
+    // no value: the wait as a value, a wrong name count, an unknown trigger and a non-mission engine
+    // event are errors (the last still with the old workaround)
+    let message = lower_err(&[("a", "fn f() {\n  let x = wait mission.agent_hit(a)\n}\n")]);
+    assert!(message.contains("is an event, and waiting for it gives no value"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait mission.agent_hit(a, b)\n}\n")]);
+    assert!(message.contains("gives 1 value(s) (value), but 2 name(s)"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait mission.dragon_flies(a)\n}\n")]);
+    assert!(message.contains("the kit has no mission event `ti_on_dragon_flies`"), "{message}");
+    let message = lower_err(&[("a", "fn f() {\n  wait key.pressed(q)\n}\n")]);
+    assert!(message.contains("waiting for an engine event is not built yet"), "{message}");
+}
+
+#[test]
 fn kept_locals_never_touch_the_control_globals() {
     // a parameter called `state` or `due` must not overwrite the flow's own state or deadline (CodeRabbit)
     let lowered = lower_ok(&[("a", "var n = 0\nfn job(state: number, due: number) {\n  wait 1 second\n  n = state + due\n}\nfn g() {\n  start job(7, 8)\n}\n")]);

@@ -70,16 +70,18 @@ pub enum Item {
         param_kinds: Vec<Option<Ident>>,
         span: Span,
     },
-    /// `on <event> (<bound>)? (when <cond>)? { … }`
+    /// `on <event> (<bound>)? (when <cond>)? (max <n>)? { … }` (`max` also read before `when`)
     /// `bound_kind` is the kind written after the bound name (`on mission.agent_hit(a: agent)`).
     /// `more` are the names after the first: an event of the modder's own may give several values
-    /// (`on quest_done(q, giver)`).
+    /// (`on quest_done(q, giver)`). `max` (D5k-b): how many copies of this listener may run at once
+    /// when its body `wait`s (the listener is then an unnamed flow, DIL_V1 §11; 1 when not written).
     On {
         event: Path,
         bound: Option<Ident>,
         bound_kind: Option<Ident>,
         more: Vec<(Ident, Option<Ident>)>,
         when: Option<Expr>,
+        max: Option<Expr>,
         body: Block,
         span: Span,
     },
