@@ -10,6 +10,7 @@
 pub mod ast;
 pub mod check;
 pub mod error;
+pub mod flows_lock;
 pub mod lex;
 pub mod lower;
 pub mod modules;
@@ -17,6 +18,7 @@ pub mod native_lock;
 pub mod parse;
 pub mod slots;
 pub mod ty;
+pub mod uir;
 pub mod view;
 
 pub use parse::parse;
@@ -134,6 +136,24 @@ pub struct MenuOpt {
     pub text: String,
     pub condition: Vec<Op>,
     pub consequence: Vec<Op>,
+    /// Where the option goes in a kit menu's list (ROADMAP E4); [`OptionPlace::End`] for the always-end
+    /// spellings (`extend`, an option of one's own `menu`). Meaningful only for options added to a kit
+    /// menu (`Lowered::menu_options`); the build maps it to `uw_check::OptionPlace` unchanged.
+    pub place: OptionPlace,
+}
+
+/// Where an option added to a kit menu goes: the end, or after/before the named existing option (the
+/// anchor's bare name, as the kit writes it, e.g. `camp_action`). The lowered twin of
+/// `ast::OptionPlace` (which still carries the written path) and of `uw_check::OptionPlace`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum OptionPlace {
+    /// Appended after the menu's own options (nothing written).
+    #[default]
+    End,
+    /// Right behind the anchor option.
+    After(String),
+    /// Right in front of the anchor option.
+    Before(String),
 }
 
 /// One dialog line the build adds (`talk`/`reply`), in front of the kit's lines of state `from`.
@@ -223,6 +243,20 @@ pub struct ScriptOrigin {
     pub ops: Vec<(String, u32)>,
 }
 
+/// One lowered flow's structure (ROADMAP D3k-d/D4k-d): the state-structure
+/// fingerprint the save lock (`flows.lock`) keys generations on, plus the
+/// shape facts the per-flow report line needs. Body-only edits keep the
+/// fingerprint; structural edits change it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlowMeta {
+    pub feature: String,
+    pub name: String,
+    /// The handle's flow number in this build (declaration order).
+    pub fid: i64,
+    pub fingerprint: u64,
+    pub states: usize,
+}
+
 /// Everything a set of UW core files turns into.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lowered {
@@ -250,6 +284,8 @@ pub struct Lowered {
     pub native_edits: Vec<NativeEdit>,
     /// The slot lock after this build: the one given in plus every new field (write it back).
     pub slot_lock: slots::SlotLock,
+    /// Every flow (`fn` used with `wait`/`start`) with its state structure, in fid order.
+    pub flows: Vec<FlowMeta>,
     /// Every record the build appends to a kit table, as (table, id without its tag), in `slots.lock` order
     /// (`[new_<table>]`): the hidden troops of text variables (`uwtext_<feature>_<name>`) and the `new` records.
     /// Records are numbered by place and a saved game keeps those numbers, so a table only grows at its end and

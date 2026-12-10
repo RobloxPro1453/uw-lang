@@ -299,6 +299,14 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
     /// on screen, or metres in a scene.
     pub(super) fn position_value(&mut self, e: &Expr, span: Span) -> Result<Arg, Error> {
         if let Some(reg) = self.position_local(e) {
+            // UIR (M0, recorder-only): an actual position-local read, recorded at
+            // this consumption site — `position_local` itself stays a pure `&self`
+            // query (it is also used speculatively by `is_position_expr`).
+            let name = match e {
+                Expr::Path(path) => path.parts.first().map(|part| part.text.as_str()).unwrap_or_default(),
+                _ => "",
+            };
+            self.uir_rec.record_use(RegKind::Pos, &reg, name, e.span().line);
             return Ok(Arg::Name(reg));
         }
         // A feature `pos` variable (`var home: pos`): built again from the four numbers it keeps.
@@ -462,6 +470,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
             ));
         }
         self.text_reads.push((reg.clone(), serial, span, name.to_owned()));
+        // UIR (M0, recorder-only): a successful text-local read.
+        self.uir_rec.record_use(RegKind::Text, &reg, name, span.line);
         Ok(Some(Arg::Name(reg)))
     }
 
@@ -665,6 +675,8 @@ unpack it with `let (a, b) = …`, or read one value: `t.0`",
                 // `p.x` of a position local (`let p = player.agent.position`)
                 let named = Expr::Path(Path { parts: path.parts[..1].to_vec(), span });
                 if let Some(reg) = self.position_local(&named) {
+                    // UIR (M0, recorder-only): `p.x` is an actual position-local read.
+                    self.uir_rec.record_use(RegKind::Pos, &reg, &parts[0], span.line);
                     self.emit("set_fixed_point_multiplier", vec![Arg::Int(1000)], span)?;
                     let dest = self.temp();
                     self.emit(&format!("position_get_{axis}"), vec![dest.clone(), Arg::Name(reg)], span)?;

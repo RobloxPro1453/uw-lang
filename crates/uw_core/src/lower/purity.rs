@@ -329,12 +329,13 @@ impl Ctx<'_> {
         for plain in std::mem::take(&mut self.cf_used) {
             let Some((_, ops)) = self.scripts.iter().find(|(name, _)| *name == plain) else { continue };
             let mut ops = ops.clone();
-            ops.push(Op { name: "neq".to_owned(), args: vec![Arg::Reg(0), Arg::Int(0)], neg: false, this_or_next: false });
+            let check = self.plain_op("neq", vec![Arg::Reg(0), Arg::Int(0)], false, false);
+            ops.push(check.clone());
             let cf = format!("cf_{plain}");
             if let Some(origin) = self.script_origins.iter().find(|origin| origin.script == plain) {
                 let mut origin = origin.clone();
                 let last = origin.ops.last().map_or(origin.line, |(_, line)| *line);
-                origin.ops.push(("neq".to_owned(), last));
+                origin.ops.push((check.name.clone(), last));
                 origin.script = cf.clone();
                 self.script_origins.push(origin);
             }

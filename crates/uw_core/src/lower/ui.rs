@@ -15,7 +15,7 @@
 use crate::ast::{Expr, Ident, Span, TextPart};
 use crate::{Arg, Error, Op};
 
-use super::Ctx;
+use super::{normalize_op_name, Ctx};
 
 /// The HUD presentation (without the `prsnt_` prefix).
 pub const HUD: &str = "uw_hud";
@@ -41,8 +41,12 @@ pub(crate) struct HudPart {
 const BAR_PROPS: &[&str] = &["value", "max", "position", "size", "color", "alpha", "background", "label", "visible"];
 const TEXT_PROPS: &[&str] = &["position", "color", "alpha", "label", "font_size", "visible"];
 
+/// A part's load/run operations are built into plain vectors here, ahead of any `Ctx` block, and the HUD
+/// presentation is finished in `hud_presentation` (no span, no error to return): no atlas is reachable on
+/// this path, so the name gets the shared `lt`/`neq`/`le` normalization and nothing more (F9).
 fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op { name: name.to_owned(), args, neg: false, this_or_next: false }
+    let (name, neg) = normalize_op_name(name, false);
+    Op { name, args, neg, this_or_next: false }
 }
 
 fn pos1() -> Arg {
@@ -337,8 +341,7 @@ impl Ctx<'_> {
             others: Vec::new(),
         };
         let prsnt = Arg::Name(format!("prsnt_{HUD}"));
-        let not_active =
-            |id: Arg| Op { name: "is_presentation_active".to_owned(), args: vec![id], neg: true, this_or_next: false };
+        let not_active = |id: Arg| self.plain_op("is_presentation_active", vec![id], true, false);
         let mut keep_up = vec![op("try_begin", vec![]), not_active(prsnt.clone())];
         // The engine shows one presentation at a time: while one of the modder's screens is up, the HUD waits
         // (starting it would close the screen) and comes back the frame after the screen closes.

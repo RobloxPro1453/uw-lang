@@ -61,6 +61,8 @@ impl Ctx<'_> {
         self.text_serial += 1;
         self.text_born.insert(reg.to_owned(), (self.text_clobbers, serial, self.stmts_depth));
         self.declare_local(name, reg, Some(TEXT_KIND.to_owned()));
+        // UIR (M0, recorder-only): a text def (covers `let` texts and `text` params).
+        self.uir_rec.def_text(name, reg, self.cur_line);
     }
 
     /// `let t = <text>`: the text goes into a string register of its own, held while `t` is in scope.

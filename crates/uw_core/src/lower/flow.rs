@@ -60,6 +60,23 @@ pub(super) struct FlowInfo {
     pub def: Rc<FlowDef>,
 }
 
+/// ROADMAP D3k-d/D4k-d: a flow's state structure, computed from its numbered [`super::flow_plan::Plan`] in
+/// `flow_scripts` (where a plan exists) and carried out of lowering for the report. Sibling of [`FlowInfo`]
+/// (which is built at declaration time, before any plan exists): the integrator stores one per flow on `Ctx`
+/// (mod.rs) and exposes them as `Lowered::flows` (lib.rs). See `Plan::structure` for the fingerprint encoding.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct FlowStructure {
+    /// FNV-1a (64-bit) over the canonical state-structure encoding (`Plan::structure`): waits (kind and literal
+    /// clock), keeps (count and frame per state), code-item shapes, graph edges and state numbering. Body text,
+    /// spans and names never enter it, so a body-only edit keeps the fingerprint and a structural edit changes it.
+    pub fingerprint: u64,
+    /// How many states the numbered plan has (`Plan::states.len()`).
+    pub state_count: usize,
+    /// The clocks of the plan's time waits: literal durations from the plan, constant-path waits resolved in
+    /// `flow_scripts` (in their own frame's feature). Empty for a flow with no time wait.
+    pub clocks: BTreeSet<Clock>,
+}
+
 /// A flow as written, and the file it is in.
 #[derive(Debug)]
 pub(super) struct FlowDef {
@@ -427,6 +444,22 @@ impl Ctx<'_> {
     fn flow_scripts(&mut self, name: &Ident, info: &FlowInfo) -> Result<(), Error> {
         let feature = self.feature.clone();
         let plan = Planner::new(self).plan((feature.clone(), name.text.clone()), info.def.clone())?;
+        // D3k-d/D4k-d capture point: the plan's structure (fingerprint, state count, clocks). Constant-path time
+        // waits are resolved to their clock in their frame's feature; one that does not resolve stays unknown
+        // here and errors where it always did (nothing is propagated). The integrator stores `structure` on
+        // `Ctx` (mod.rs) and exposes it as `Lowered::flows` (lib.rs).
+        let mut structure = plan.structure();
+        let back = self.flow_enter(&plan.frames[0], 0);
+        for place in &plan.states {
+            if let Some(Wait::Time(delay @ Expr::Path(_))) = &place.wait {
+                self.flow_enter(&plan.frames[place.frame], place.frame);
+                if let Ok((clock, _, _)) = self.duration_ticks(delay, "wait") {
+                    structure.clocks.insert(clock);
+                }
+            }
+        }
+        self.flow_place(back);
+        self.flow_structures.insert((feature.clone(), name.text.clone()), structure);
         let state = self.flow_global(&feature, &name.text, "state");
         let span = name.span;
         let step = format!("uw_{}_{}__step", self.pre(&feature), name.text);
@@ -828,22 +861,20 @@ impl Ctx<'_> {
         if self.flow_steps.is_empty() {
             return;
         }
-        let call = |script: &str| Op {
-            name: "call_script".to_owned(),
-            args: vec![Arg::Name(format!("script_{script}"))],
-            neg: false,
-            this_or_next: false,
-        };
-        let ops: Vec<Op> = self.flow_steps.iter().map(|step| call(step)).collect();
+        let ops: Vec<Op> = self
+            .flow_steps
+            .iter()
+            .map(|step| self.plain_op("call_script", vec![Arg::Name(format!("script_{step}"))], false, false))
+            .collect();
         let count = ops.len();
         self.scripts.push((FLOW_STEP.to_owned(), ops));
-        self.frame.push(call(FLOW_STEP));
+        self.frame.push(self.plain_op("call_script", vec![Arg::Name(format!("script_{FLOW_STEP}"))], false, false));
         self.frame_items.push(time::FrameItem {
             file: "(flows)".to_owned(),
             line: 0,
             what: format!("flow steps ({count} flow(s); also every map frame)"),
             ops: 1 + count,
         });
-        self.flow_map_trigger = Some(call(FLOW_STEP));
+        self.flow_map_trigger = Some(self.plain_op("call_script", vec![Arg::Name(format!("script_{FLOW_STEP}"))], false, false));
     }
 }

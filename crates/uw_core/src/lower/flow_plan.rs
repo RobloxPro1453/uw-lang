@@ -12,7 +12,7 @@
 //! to be free. Each such call is a [`Frame`]: its names are its own (`(frame, name)` everywhere below) and are looked
 //! up in the file `f` is written in. `return` inside it goes on after the call.
 
-use super::flow::{block_waits, waited_value, FlowDef};
+use super::flow::{block_waits, waited_value, FlowDef, FlowStructure};
 use super::*;
 use crate::ast::Wait;
 
@@ -53,6 +53,116 @@ impl Plan {
     pub fn chain<'p>(&'p self, frame: usize, scopes: &'p Scopes) -> Vec<(usize, &'p Scopes)> {
         chain(&self.frames, frame, scopes)
     }
+
+    /// ROADMAP D3k-d: this plan's canonical state-structure fingerprint and kin ([`FlowStructure`]).
+    ///
+    /// The fingerprint is FNV-1a (64-bit; offset `0xcbf2_9ce484222325`, prime `0x1000_000001b3`) over this byte
+    /// encoding (version first; every integer a `u64` little-endian, no padding):
+    ///
+    /// 1. `u8` encoding version (1), `u8` `turns` (0/1), `u64` frame count;
+    /// 2. the entry [`Code`], then states in numbered order from [`number`] (this plan's order) — each state:
+    ///    its `u64` index; its wait (`u8` tag 0 none, 1 time, 2 until, 3 on; a time wait also a `u8` clock tag:
+    ///    0 game, 1 mission, 2 unknown for a non-literal duration — the amount and any other expression are
+    ///    never hashed); its `u64` frame index; its keeps (`u64` count, then each keep's frame index — the
+    ///    kept names are not hashed); its [`Code`];
+    /// 3. a [`Code`] is: `u64` item count, per item a `u8` shape tag (0 do, 1 enter, 2 leave, 3 call + `u64`
+    ///    frame, 4 give, 5 bounds — a do's statement, a give's value and a bounds' expressions are not hashed),
+    ///    then its [`Term`];
+    /// 4. a [`Term`] is recursive: `u8` 0 end, 1 to a state (`u64` target index, the graph edge), 2 if (then-[`Code`],
+    ///    otherwise-[`Code`], each as in 3; the condition is not hashed).
+    ///
+    /// Spans, state/scopes names, kept names, item bodies and wait expressions never enter the encoding, so a
+    /// body-only edit (a statement's text, a wait amount in the same unit, a renamed local kept in the same
+    /// frame) keeps the fingerprint, while adding/removing/reordering a wait or state, changing a wait's kind
+    /// or literal clock, a kept count, or an edge changes it. [`FlowStructure::clocks`] holds the literal time
+    /// waits' clocks; constant-path waits contribute no clock here (resolved in `flow_scripts`).
+    pub fn structure(&self) -> FlowStructure {
+        let mut enc: Vec<u8> = vec![1, self.turns as u8];
+        push_u64(&mut enc, self.frames.len() as u64);
+        let mut clocks = BTreeSet::new();
+        encode_code(&mut enc, &self.entry);
+        push_u64(&mut enc, self.states.len() as u64);
+        for (index, state) in self.states.iter().enumerate() {
+            push_u64(&mut enc, index as u64);
+            match &state.wait {
+                None => enc.push(0),
+                Some(Wait::Time(delay)) => {
+                    enc.push(1);
+                    match delay {
+                        Expr::Duration { unit, .. } => {
+                            clocks.insert(unit.clock());
+                            enc.push(match unit.clock() {
+                                Clock::Game => 0,
+                                Clock::Mission => 1,
+                            });
+                        }
+                        _ => enc.push(2),
+                    }
+                }
+                Some(Wait::Until(_)) => enc.push(2),
+                Some(Wait::On { .. }) => enc.push(3),
+            }
+            push_u64(&mut enc, state.frame as u64);
+            push_u64(&mut enc, state.keeps.len() as u64);
+            for (frame, _) in &state.keeps {
+                push_u64(&mut enc, *frame as u64);
+            }
+            encode_code(&mut enc, &state.code);
+        }
+        FlowStructure { fingerprint: fnv1a(&enc), state_count: self.states.len(), clocks }
+    }
+
+    /// Just the fingerprint of [`Plan::structure`].
+    pub fn fingerprint(&self) -> u64 {
+        self.structure().fingerprint
+    }
+}
+
+fn push_u64(enc: &mut Vec<u8>, value: u64) {
+    enc.extend_from_slice(&value.to_le_bytes());
+}
+
+fn encode_code(enc: &mut Vec<u8>, code: &Code) {
+    push_u64(enc, code.items.len() as u64);
+    for item in &code.items {
+        match item {
+            Item::Do(_) => enc.push(0),
+            Item::Enter => enc.push(1),
+            Item::Leave => enc.push(2),
+            Item::Call { frame, .. } => {
+                enc.push(3);
+                push_u64(enc, *frame as u64);
+            }
+            Item::Give { .. } => enc.push(4),
+            Item::Bounds { .. } => enc.push(5),
+        }
+    }
+    encode_term(enc, &code.term);
+}
+
+fn encode_term(enc: &mut Vec<u8>, term: &Term) {
+    match term {
+        Term::End => enc.push(0),
+        Term::To(target) => {
+            enc.push(1);
+            push_u64(enc, *target as u64);
+        }
+        Term::If { then, otherwise, .. } => {
+            enc.push(2);
+            encode_code(enc, then);
+            encode_code(enc, otherwise);
+        }
+    }
+}
+
+/// FNV-1a, 64-bit: stable across runs and platforms (no `DefaultHasher`, whose output may vary by Rust version).
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x1000_0000_01b3);
+    }
+    hash
 }
 
 fn chain<'p>(frames: &'p [Frame], frame: usize, scopes: &'p Scopes) -> Vec<(usize, &'p Scopes)> {
@@ -834,5 +944,109 @@ fn wait_names(what: &Wait, out: &mut BTreeSet<String>) {
                 expr_names(when, out);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::TimeUnit;
+
+    fn at(n: usize) -> Span {
+        Span { start: n, end: n + 1, line: 3 }
+    }
+
+    fn frame() -> Frame {
+        Frame {
+            flow: ("f".to_owned(), "g".to_owned()),
+            def: Rc::new(FlowDef { span: Span::default(), path: String::new(), source: String::new(), params: Vec::new(), body: Vec::new() }),
+            caller: None,
+        }
+    }
+
+    /// A statement whose body text (and span) is the only thing the tests vary.
+    fn said(word: &str, span: Span) -> Stmt {
+        Stmt::Emit {
+            call: Call {
+                callee: Path { parts: vec![Ident { text: word.to_owned(), span }], span },
+                args: Vec::new(),
+                names: Vec::new(),
+                span,
+            },
+            span,
+        }
+    }
+
+    fn state(wait: Option<Wait>) -> State {
+        State { wait, span: Span::default(), frame: 0, scopes: vec![vec!["x".to_owned()]], keeps: Vec::new(), code: Code::default() }
+    }
+
+    fn seconds(milli: i64) -> Wait {
+        Wait::Time(Expr::Duration { milli, unit: TimeUnit::Second, span: Span::default() })
+    }
+
+    /// One timed state, entered from the entry; its code says `word` at `span`.
+    fn timed_plan(word: &str, span: Span) -> Plan {
+        let mut state = state(Some(seconds(5_000)));
+        state.code.items = vec![Item::Do(said(word, span))];
+        Plan { entry: Code { items: Vec::new(), term: Term::To(0) }, states: vec![state], turns: false, frames: vec![frame()] }
+    }
+
+    #[test]
+    fn body_only_change_keeps_fingerprint() {
+        let mut a = timed_plan("hello", at(10));
+        let mut b = timed_plan("goodbye", at(99));
+        // a renamed kept local, a different wait amount (same unit/clock) and different spans: still body-only
+        a.states[0].keeps = vec![(0, "x".to_owned())];
+        b.states[0].keeps = vec![(0, "renamed".to_owned())];
+        b.states[0].wait = Some(seconds(42_000));
+        b.states[0].span = at(55);
+        assert_eq!(a.fingerprint(), b.fingerprint());
+        assert_eq!(a.structure(), b.structure());
+    }
+
+    #[test]
+    fn structure_change_changes_fingerprint() {
+        let base = timed_plan("hello", at(10));
+        // one more wait/state, wired from the first
+        let mut more = timed_plan("hello", at(10));
+        more.states[0].code.term = Term::To(1);
+        more.states.push(state(None));
+        assert_ne!(base.fingerprint(), more.fingerprint());
+        assert_eq!(more.structure().state_count, 2);
+        // a different wait kind
+        let mut kind = timed_plan("hello", at(10));
+        kind.states[0].wait = Some(Wait::Until(Expr::Bool { value: true, span: Span::default() }));
+        assert_ne!(base.fingerprint(), kind.fingerprint());
+        // a different literal clock (seconds -> hours)
+        let mut clock = timed_plan("hello", at(10));
+        clock.states[0].wait = Some(Wait::Time(Expr::Duration { milli: 1_000, unit: TimeUnit::Hour, span: Span::default() }));
+        assert_ne!(base.fingerprint(), clock.fingerprint());
+        // one more kept local
+        let mut kept = timed_plan("hello", at(10));
+        kept.states[0].keeps = vec![(0, "x".to_owned())];
+        assert_ne!(base.fingerprint(), kept.fingerprint());
+        // a different edge: the entry goes nowhere
+        let mut edge = timed_plan("hello", at(10));
+        edge.entry.term = Term::End;
+        assert_ne!(base.fingerprint(), edge.fingerprint());
+    }
+
+    #[test]
+    fn fingerprint_is_deterministic() {
+        let a = timed_plan("hello", at(10)).structure();
+        let b = timed_plan("hello", at(10)).structure();
+        assert_eq!(a, b);
+        assert_eq!(a.state_count, 1);
+        assert_eq!(a.clocks, BTreeSet::from([Clock::Mission]));
+    }
+
+    #[test]
+    fn clocks_collect_literal_time_waits() {
+        let mut plan = timed_plan("hello", at(10));
+        plan.states.push(state(Some(Wait::Time(Expr::Duration { milli: 1_000, unit: TimeUnit::Hour, span: Span::default() }))));
+        plan.states.push(state(Some(Wait::Until(Expr::Bool { value: false, span: Span::default() }))));
+        assert_eq!(plan.structure().clocks, BTreeSet::from([Clock::Game, Clock::Mission]));
+        assert_eq!(plan.structure().state_count, 3);
     }
 }

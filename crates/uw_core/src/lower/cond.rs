@@ -51,7 +51,7 @@ impl Ctx<'_> {
             let gap = self.temp();
             self.emit("try_begin", Vec::new(), span)?;
             self.emit("store_sub", vec![gap.clone(), now.clone(), last.clone()], span)?;
-            self.push(Op { name: "lt".into(), args: vec![gap.clone(), Arg::Int(0)], neg: false, this_or_next: true });
+            self.push(self.checked_op("lt", vec![gap.clone(), Arg::Int(0)], false, true, span)?);
             self.emit("ge", vec![gap, Arg::Int(2000)], span)?;
             self.emit("assign", vec![last, now], span)?;
         }
@@ -288,7 +288,7 @@ impl Ctx<'_> {
                 _ => return Err(self.error(span, "a text only takes `==` and `!=` (with \"\")")),
             };
             let reg = self.text_reg(other, span)?;
-            self.push(Op { name: "str_is_empty".into(), args: vec![reg], neg, this_or_next: false });
+            self.push(self.checked_op("str_is_empty", vec![reg], neg, false, span)?);
             return Ok(());
         }
         self.emit(name, vec![left, right], span)

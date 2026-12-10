@@ -68,8 +68,11 @@ pub(crate) struct FrameItem {
     pub ops: usize,
 }
 
+/// The dispatchers are built from a finished `Lowered` alone (`build` below): no atlas and no span is
+/// reachable on this path, so the name gets the shared `lt`/`neq`/`le` normalization and nothing more (F9).
 fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op { name: name.to_owned(), args, neg: false, this_or_next: false }
+    let (name, neg) = super::normalize_op_name(name, false);
+    Op { name, args, neg, this_or_next: false }
 }
 
 /// The first-run offset of each timed block: the `every` blocks of one clock and cadence are spread

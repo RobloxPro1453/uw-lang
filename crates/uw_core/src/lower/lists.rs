@@ -17,7 +17,8 @@ impl Ctx<'_> {
             self.globals.insert(key.clone(), None);
             self.global_kinds.insert(key, "flow".to_owned());
             let global = self.global_for(&self.feature, &decl.name.text);
-            self.start.push(Op { name: "assign".to_owned(), args: vec![Arg::Global(global), Arg::Int(-1)], neg: false, this_or_next: false });
+            let flow_none = self.checked_op("assign", vec![Arg::Global(global), Arg::Int(-1)], false, false, decl.span)?;
+            self.start.push(flow_none);
             return Ok(());
         }
         if ty.name.text != "list" && ty.size.is_none() && decl.kind.is_none() && self.is_kind(&ty.name.text) {

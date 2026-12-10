@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use super::{is_text_arg, Ctx};
 use crate::ast::{AggKind, Expr, Ident, Span};
-use crate::{Arg, Error, Op};
+use crate::{Arg, Error};
 
 impl Ctx<'_> {
     /// The value of `count v in S where c` (and the other five forms) in a fresh local.
@@ -103,7 +103,7 @@ impl Ctx<'_> {
                 let better = if kind == AggKind::Min { "lt" } else { "gt" };
                 self.emit("try_begin", Vec::new(), span)?;
                 // the first value, or one below (above) the best so far
-                self.push(Op { name: "eq".into(), args: vec![seen.clone(), Arg::Int(0)], neg: false, this_or_next: true });
+                self.push(self.checked_op("eq", vec![seen.clone(), Arg::Int(0)], false, true, span)?);
                 self.emit(better, vec![number.clone(), acc.clone()], span)?;
                 self.emit("assign", vec![acc.clone(), number], span)?;
                 self.emit("assign", vec![seen.clone(), Arg::Int(1)], span)?;

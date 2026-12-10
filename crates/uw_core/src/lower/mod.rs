@@ -32,6 +32,9 @@ mod tuple;
 pub mod ui;
 mod util;
 
+/// Re-exported so `lower/*` hooks name registers through `super::*` alone.
+pub use crate::uir::RegKind;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path as FsPath;
 use std::rc::Rc;
@@ -881,6 +884,15 @@ pub struct Ctx<'a> {
     /// Calls written so far: a call runs other UW code that reuses the string registers, so a `let` text
     /// made before one no longer holds its words after it (B2.1).
     text_clobbers: usize,
+    /// M0 recorder-only UIR trace (B0.6/W2-1): observes blocks, defs/uses and calls
+    /// (hooks in `lower/{stmt,text,expr}.rs` and at [`Ctx::emit`]/[`Ctx::push`]) and
+    /// never feeds back into emission, so the golden output stays byte-identical.
+    /// `fn` boundaries are the integrator's (`lower/items.rs`); until then the
+    /// recorder lazily records into one anonymous function.
+    uir_rec: crate::uir::Recorder,
+    /// D3k-d: each flow's state structure, captured in `flow_scripts` and
+    /// exposed as [`crate::Lowered::flows`] by `finish` (for `flows.lock`).
+    flow_structures: BTreeMap<(String, String), flow::FlowStructure>,
     /// `when` conditions as lowered, checked for side effects once every function is built (C2.2).
     when_checks: Vec<purity::WhenCheck>,
     /// `-> bool` functions called in condition position: each gets a `cf_` copy that fails instead of answering (B3.4).
@@ -951,6 +963,19 @@ struct LoopCtx {
 /// Turns of a `while` written without `max`: a loop whose condition never fails stops here instead of freezing
 /// the game (DIL_V1 §6 leaves the number to an experiment; 10 000 short turns are still well under a frame).
 const WHILE_DEFAULT_MAX: i64 = 10_000;
+
+/// `lt`, `neq` and `le` are not operations of their own: the kit defines them as `neg|ge`, `neg|eq` and
+/// `neg|gt` (header_operations.py:444-446), so the real atlas has no entry for them. The atlas spelling of
+/// an operation name, and whether `neg` flips to keep the meaning: the one alias table every operation
+/// construction goes through, so no path can write a bare `lt`/`neq`/`le` into the output (F9).
+pub(crate) fn normalize_op_name(name: &str, neg: bool) -> (String, bool) {
+    match name {
+        "lt" => ("ge".to_owned(), !neg),
+        "neq" => ("eq".to_owned(), !neg),
+        "le" => ("gt".to_owned(), !neg),
+        _ => (name.to_owned(), neg),
+    }
+}
 
 impl<'a> Ctx<'a> {
     pub fn new(atlas: &'a Atlas, data: &'a CoreData) -> Ctx<'a> {
@@ -1042,6 +1067,8 @@ impl<'a> Ctx<'a> {
             next_str: 0,
             str_pins: Vec::new(),
             text_clobbers: 0,
+            uir_rec: crate::uir::Recorder::new(),
+            flow_structures: BTreeMap::new(),
             when_checks: Vec::new(),
             cf_used: BTreeSet::new(),
             fn_regs: BTreeMap::new(),
@@ -1271,6 +1298,20 @@ impl<'a> Ctx<'a> {
     fn finish(mut self) -> Lowered {
         let mut lowered = Lowered::default();
         lowered.warnings.append(&mut self.item_warnings);
+        // D3k-d: expose each flow's structure with its declaration-order fid.
+        let mut flows: Vec<crate::FlowMeta> = self
+            .flow_structures
+            .iter()
+            .map(|((feature, name), structure)| crate::FlowMeta {
+                feature: feature.clone(),
+                name: name.clone(),
+                fid: self.flows.get(&(feature.clone(), name.clone())).map(|info| info.fid).unwrap_or(0),
+                fingerprint: structure.fingerprint,
+                states: structure.state_count,
+            })
+            .collect();
+        flows.sort_by_key(|meta| meta.fid);
+        lowered.flows = flows;
         self.flow_dispatch();
         if let Some(call) = self.flow_map_trigger.take() {
             lowered.simple_triggers.push(crate::SimpleTrigger { interval: 0.0, body: vec![call] });
@@ -1279,7 +1320,7 @@ impl<'a> Ctx<'a> {
             // CORE-v0 §5.2: one `ti_on_agent_spawn` trigger per mission template gives every new agent
             // the start values of the agent fields.
             let agent = Arg::Local(AGENT_LOCAL.to_owned());
-            let mut body = vec![Op { name: "store_trigger_param_1".into(), args: vec![agent], neg: false, this_or_next: false }];
+            let mut body = vec![self.plain_op("store_trigger_param_1", vec![agent], false, false)];
             body.append(&mut self.agent_init);
             lowered.mission_triggers.push(crate::MissionTrigger {
                 when: crate::TriggerWhen::Event("ti_on_agent_spawn".to_owned()),
@@ -1404,6 +1445,47 @@ impl<'a> Ctx<'a> {
         Error { file: self.file.clone(), line: span.line, message: message.to_owned(), span: Some((span.start, span.end)) }
     }
 
+    /// An operation built outside [`Ctx::emit`] (a `this_or_next|` flag, a `neg|` spelling, or a hand-built
+    /// vector of operations) with the same `lt`/`neq`/`le` normalization and atlas check `emit` applies:
+    /// a name the atlas lacks is an error here too, so a direct `Op { name: … }` can never bypass them (F9).
+    fn checked_op(&self, name: &str, args: Vec<Arg>, neg: bool, this_or_next: bool, span: Span) -> Result<Op, Error> {
+        let alias = match name {
+            "lt" => Some("ge"),
+            "neq" => Some("eq"),
+            "le" => Some("gt"),
+            _ => None,
+        };
+        if let Some(base) = alias.filter(|_| self.atlas.op(name).is_none()) {
+            if self.atlas.op(base).is_none() {
+                return Err(self.error(span, &format!("the atlas has no operation '{base}'")));
+            }
+            return Ok(Op { name: base.to_owned(), args, neg: !neg, this_or_next });
+        }
+        if self.atlas.op(name).is_none() {
+            return Err(self.error(span, &format!("the atlas has no operation '{name}'")));
+        }
+        Ok(Op { name: name.to_owned(), args, neg, this_or_next })
+    }
+
+    /// [`Ctx::checked_op`] for the builders that finish a lowering (`finish`, the `cf_` copies, the flow
+    /// dispatcher): they run after the program proper, with no span and no error to return, so only the
+    /// atlas-aware alias normalization of `checked_op` can run here — the names they emit are the fixed
+    /// vocabulary of those builders, and a short atlas in a test must not turn them into a panic (F9).
+    fn plain_op(&self, name: &str, args: Vec<Arg>, neg: bool, this_or_next: bool) -> Op {
+        let alias = match name {
+            "lt" => Some("ge"),
+            "neq" => Some("eq"),
+            "le" => Some("gt"),
+            _ => None,
+        };
+        if let Some(base) = alias.filter(|_| self.atlas.op(name).is_none()) {
+            if self.atlas.op(base).is_some() {
+                return Op { name: base.to_owned(), args, neg: !neg, this_or_next };
+            }
+        }
+        Op { name: name.to_owned(), args, neg, this_or_next }
+    }
+
     fn emit(&mut self, name: &str, mut args: Vec<Arg>, span: Span) -> Result<(), Error> {
         if span.line > 0 {
             self.cur_line = span.line;
@@ -1428,31 +1510,25 @@ impl<'a> Ctx<'a> {
         if name == "call_script" {
             // the called code reuses the string registers: a `let` text made before this no longer holds
             self.text_clobbers += 1;
+            // UIR (M0, recorder-only): observe the call at this emit chokepoint; the
+            // operation itself is pushed below and counted there (see `Recorder`).
+            let callee = match args.first() {
+                Some(Arg::Name(callee) | Arg::Local(callee) | Arg::Global(callee) | Arg::Text(callee)) => callee.clone(),
+                Some(Arg::Reg(n)) => format!("reg{n}"),
+                Some(Arg::Int(n)) => n.to_string(),
+                None => String::new(),
+            };
+            self.uir_rec.record_call(&callee, span.line);
         }
         if name == "call_script" && matches!(args.first(), Some(Arg::Int(_) | Arg::Reg(_))) {
             let holder = self.temp();
             let script = std::mem::replace(&mut args[0], holder.clone());
             self.emit("assign", vec![holder, script], span)?;
         }
-        // `lt`, `neq`, `le` are not operations of their own: the kit defines them as `neg|ge`,
-        // `neg|eq`, `neg|gt` (header_operations.py:444-446), so the atlas has no entry for them.
-        let alias = match name {
-            "lt" => Some("ge"),
-            "neq" => Some("eq"),
-            "le" => Some("gt"),
-            _ => None,
-        };
-        if let Some(base) = alias.filter(|_| self.atlas.op(name).is_none()) {
-            if self.atlas.op(base).is_none() {
-                return Err(self.error(span, &format!("the atlas has no operation '{base}'")));
-            }
-            self.push(Op { name: base.to_owned(), args, neg: true, this_or_next: false });
-            return Ok(());
-        }
-        if self.atlas.op(name).is_none() {
-            return Err(self.error(span, &format!("the atlas has no operation '{name}'")));
-        }
-        self.push(Op { name: name.to_owned(), args, neg: false, this_or_next: false });
+        // the `lt`/`neq`/`le` normalization and the atlas check live in `checked_op`, shared with the
+        // operations built outside `emit` (F9), so the two paths can never drift apart
+        let op = self.checked_op(name, args, false, false, span)?;
+        self.push(op);
         Ok(())
     }
 
@@ -1464,6 +1540,8 @@ impl<'a> Ctx<'a> {
     }
 
     fn push(&mut self, op: Op) {
+        // UIR (M0, recorder-only): count every appended operation for `Leaf` ranges.
+        self.uir_rec.note_op();
         match self.blocks.last_mut() {
             Some(block) => block.push(op),
             None => self.blocks.push(vec![op]),
@@ -1660,4 +1738,76 @@ pub fn singular(table: &str) -> String {
         }
     }
     table.strip_suffix('s').unwrap_or(table).to_owned()
+}
+
+#[cfg(test)]
+mod op_names {
+    use super::*;
+
+    /// Lowers `src` (one feature `f`) against the stripped kit atlas, whose vocabulary has no `lt`/`neq`/`le`
+    /// operations of their own (the kit spells them `neg|ge`/`neg|eq`/`neg|gt`).
+    fn lower_kit(src: &str, debug: bool) -> Lowered {
+        let atlas = Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json"))
+            .expect("the kit atlas fixture");
+        let data = CoreData::builtin().expect("the committed properties.toml is valid");
+        let file = crate::parse::parse("f", "features/f.uw", src).expect("the source parses");
+        lower_with(&[file], &atlas, &data, &SlotLock::new(), LowerOptions { debug })
+            .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
+    }
+
+    /// Every operation of the lowering, wherever the build writes it.
+    fn all_ops(lowered: &Lowered) -> Vec<&Op> {
+        let mut ops: Vec<&Op> = Vec::new();
+        let groups: Vec<&[Op]> = lowered
+            .scripts
+            .iter()
+            .chain(lowered.script_appends.iter().chain(lowered.script_prepends.iter()))
+            .map(|(_, body)| body.as_slice())
+            .collect();
+        ops.extend(groups.into_iter().flatten());
+        for trigger in &lowered.mission_triggers {
+            ops.extend(trigger.conditions.iter().chain(trigger.body.iter()));
+        }
+        for trigger in &lowered.simple_triggers {
+            ops.extend(trigger.body.iter());
+        }
+        for menu in &lowered.menus {
+            ops.extend(menu.enter.iter());
+            for option in &menu.options {
+                ops.extend(option.condition.iter().chain(option.consequence.iter()));
+            }
+        }
+        for line in &lowered.dialog_lines {
+            ops.extend(line.condition.iter().chain(line.consequence.iter()));
+        }
+        for presentation in &lowered.presentations {
+            ops.extend(presentation.on_load.iter().chain(presentation.on_run.iter()));
+            for (_, body) in &presentation.others {
+                ops.extend(body.iter());
+            }
+        }
+        ops
+    }
+
+    #[test]
+    fn no_bare_lt_neq_le_reaches_the_output() {
+        // `ok() -> bool` used as a condition gets a `cf_` copy ending in the check built directly in
+        // `add_cf_scripts` (was a bare `neq`); the comparisons go through `emit`; `--debug` on a mission
+        // event adds the throttled `lt` built directly in `debug_when`. Against the kit atlas every one of
+        // them must come out in the atlas spelling (`neg|ge`, `neg|eq`, `neg|gt`), never bare (F9).
+        let src = "var v = 0\nfn ok() -> bool {\n  return true\n}\nfn f() {\n  if ok() and v < 3 and v <= 4 and v != 5 {\n    v = 1\n  }\n}\n\
+                   on mission.agent_hit(a: agent) when a.is_alive and v > 1 {\n  v = 2\n}\n";
+        let lowered = lower_kit(src, true);
+        let ops = all_ops(&lowered);
+        let bare: Vec<&str> = ops.iter().map(|op| op.name.as_str()).filter(|name| matches!(*name, "lt" | "neq" | "le")).collect();
+        assert!(bare.is_empty(), "the kit has no lt/neq/le operations, yet the output holds {bare:?}: {ops:?}");
+        // the `cf_` copy's check: `neg|eq reg0, 0` — fails the block while the answer is false
+        let cf = lowered.scripts.iter().find(|(name, _)| name.starts_with("cf_")).expect("the cf_ copy of ok");
+        let check = cf.1.last().expect("the cf_ copy ends in its check");
+        assert_eq!((check.name.as_str(), check.neg), ("eq", true), "{:?}", cf.1);
+        assert_eq!(check.args, vec![Arg::Reg(0), Arg::Int(0)], "{:?}", cf.1);
+        // the `--debug` throttle's `lt gap, 0` joined to the `ge` after it: `this_or_next|neg|ge`
+        let throttled = ops.iter().any(|op| op.name == "ge" && op.neg && op.this_or_next);
+        assert!(throttled, "the debug throttle keeps its joined neg|ge: {ops:?}");
+    }
 }

@@ -190,6 +190,8 @@ impl Ctx<'_> {
                         return Err(self.error(*span, "a position is held in a position register"));
                     };
                     self.declare_local(&name.text, &reg, Some(POSITION_KIND.to_owned()));
+                    // UIR (M0, recorder-only): a position def (`let p = …`).
+                    self.uir_rec.def_pos(&name.text, &reg, span.line);
                 }
                 Stmt::Let { name, value, span } => {
                     let kind = self.expr_kind(value);
@@ -242,14 +244,20 @@ impl Ctx<'_> {
                 }
                 Stmt::Call(call) => self.call_stmt(call)?,
                 Stmt::If { cond, then, otherwise, span } => {
+                    // UIR (M0, recorder-only): an `If` frame around the arms. On an
+                    // error below the frame is left open (lowering aborts that item);
+                    // the recorder never panics on the mismatch.
+                    self.uir_rec.begin_if(span.line);
                     self.emit("try_begin", Vec::new(), *span)?;
                     self.cond(cond)?;
                     self.guarded_body(then, otherwise.is_some(), *span)?;
                     if let Some(otherwise) = otherwise {
+                        self.uir_rec.begin_else();
                         self.emit("else_try", Vec::new(), *span)?;
                         self.block(otherwise)?;
                     }
                     self.emit("try_end", Vec::new(), *span)?;
+                    self.uir_rec.end_if();
                 }
                 Stmt::For { var, iter, filter, body, span } => {
                     // its block opens after the loop head
@@ -330,6 +338,9 @@ impl Ctx<'_> {
                             "`return` must end its block (a Native script cannot stop early)",
                         ));
                     }
+                    // UIR (M0, recorder-only): recorded at the head of the arm (the
+                    // sub-paths below `continue` past any single later point).
+                    self.uir_rec.record_return(span.line);
                     if self.ret_tuple.is_some() {
                         self.return_tuple(value.as_ref(), *span)?;
                     } else if self.ret_pos {
@@ -385,7 +396,11 @@ impl Ctx<'_> {
 
     pub(super) fn block(&mut self, body: &Block) -> Result<(), Error> {
         self.locals.push(BTreeMap::new());
+        // UIR (M0, recorder-only): nested block open/close, closed even on error so
+        // the recorder stack stays balanced while the error propagates unchanged.
+        self.uir_rec.begin_block();
         let result = self.stmts(body);
+        self.uir_rec.end_block();
         self.locals.pop();
         result
     }
@@ -407,14 +422,21 @@ impl Ctx<'_> {
     /// `try_for_range` loop whose bound sits in `names.end`.
     pub(super) fn loop_body(&mut self, names: Option<LoopNames>, counter: Option<String>, body: &Block, span: Span) -> Result<(), Error> {
         let (serial, reads, calls) = (self.text_serial, self.text_reads.len(), self.text_clobbers);
+        // UIR (M0, recorder-only): one `Loop` frame per loop-body lowering (both
+        // `for` and `while` come through here), closed before the error propagates.
         let Some(names) = names else {
-            self.stmts(body)?;
+            self.uir_rec.begin_loop(span.line);
+            let result = self.stmts(body);
+            self.uir_rec.end_loop();
+            result?;
             return self.text_loop_check(serial, reads, calls);
         };
         self.emit("assign", vec![Arg::Local(names.skip.clone()), Arg::Int(0)], span)?;
         let range = counter.map(|counter| (names.end.clone(), counter));
         self.loops.push(LoopCtx { skip: names.skip, range, brk: names.brk });
+        self.uir_rec.begin_loop(span.line);
         let result = self.stmts(body);
+        self.uir_rec.end_loop();
         self.loops.pop();
         result?;
         self.text_loop_check(serial, reads, calls)
