@@ -1,0 +1,8 @@
+// fn_value probe (ROADMAP B3.6, Deney B-fnv): does the engine accept a script
+// number held in a variable as the `call_script` operand?
+// Press Q anywhere in the game: the probe runs once and prints three lines.
+// See docs/CHECKUP.md for the expected lines (PASS vs FAIL).
+
+on key.pressed(q) {
+    probe.run()
+}

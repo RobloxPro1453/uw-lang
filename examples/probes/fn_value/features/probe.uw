@@ -1,0 +1,42 @@
+// probe.uw — the target script and the B-fnv experiment (ROADMAP B3.6).
+//
+// Question: if a script's NUMBER sits in a local variable, will the engine's
+// `call_script` take it from there? If yes, B3.6 can build function values on
+// an indirect call; if no, a function-value parameter can only be inlined or
+// opened at compile time (constant functions only).
+//
+// Run order (one Q press):
+//   1. control: a plain UW call of `double` — proves the target itself works.
+//   2. the experiment: the raw `ms { }` hatch assigns the target script's
+//      number to a local and calls it through that local:
+//      `(call_script, :target_id, 21)`. No compiler holder logic is involved —
+//      these are the engine's own operations, byte for byte.
+// The target prints its own line and returns {n * 2}, so an indirect call that
+// reaches it is visible on screen; a call that does not reach it prints
+// nothing between the "starting" line and the "finished" line (or the game
+// stops with a script error — either way the result is unambiguous).
+//
+// The number in the raw `assign` below is the target script's index in
+// scripts.txt for THIS mod built on the kit (Native's 610 scripts keep their
+// places, UW scripts are appended: `double` is 610, `run` is 611). It was
+// read from the generated scripts.txt of this probe's own build and checked
+// stable across a rebuild; if you add or remove a `fn` in this mod, recount
+// it there (the target must stay the first UW script).
+
+// The target: prints a line of its own, then answers through the return
+// channel like any UW function.
+fn double(n: number) -> number {
+    display.message("UW B-fnv: target ran, {n} doubled is {n * 2}")
+    return n * 2
+}
+
+fn run() {
+    display.message("UW B-fnv: starting")
+    let direct = double(21)
+    display.message("UW B-fnv: direct call returned {direct} (expected 42)")
+    ms {
+        (assign, :target_id, 610)
+        (call_script, :target_id, 21)
+    }
+    display.message("UW B-fnv: indirect call finished")
+}
