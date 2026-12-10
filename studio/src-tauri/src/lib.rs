@@ -472,7 +472,7 @@ mod tests {
         tag(&mut b, "mesh");
         u32w(&mut b, 1);
         tag(&mut b, "uw_test_tri");
-        u32w(&mut b, 30000 | 0x2_0000);
+        u32w(&mut b, 0x2_0000); // standard base 0 + Warband layout bit
         tag(&mut b, "uw_test_mat");
         u32w(&mut b, 3);
         for p in [[0.0f32, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 3.0, 0.0]] {

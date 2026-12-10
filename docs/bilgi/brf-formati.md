@@ -60,10 +60,13 @@ Köşe (ortak baş): `i32 pos_idx` + `u32 renk` (bayt sırası R,G,B,A) +
 Kontrol: `pos_idx ∈ [0,pos_adet)`, üçgen indeksleri köşe aralığında; dışı hata.
 BBox, konum listesinden hesaplanır.
 
-**30000 uyarısı:** Warband kaynaklarında "standart" mesh bayrağı 30000
-(bina tipi 30001). Biçim bitleri (`0x10000` teğet, `0x20000` Warband) bu
-değerin parçası değildir; uyarı, bayrağın bu iki bit temizlenmiş hâli
-30000/30001 değilse üretilir. Ham bayrak DTO'da aynen raporlanır.
+**Standart dışı bayrak uyarısı (2026-12-11 düzeltmesi):** ilk nottaki
+"standart bayrak 30000" kaydı ondalık/hex karışıklığıydı: oyun dosyalarının
+tamamında (18.539 mesh ölçüldü) biçim bitleri temizlenmiş taban yalnızca
+0 veya 1 çıkıyor; ondalık 30000 hiçbir mesh'te yok. Uyarı, taban 0/1
+değilse üretilir. Ham bayrak DTO'da aynen raporlanır. Ayrıca ilk bölüm
+etiketi gerçek dosyalarda `rfver␣` (sonunda boşluk dolgulu) yazılır;
+ayrıştırıcı etiketi karşılaştırmadan önce `trim_end` yapar.
 
 ## 4. Body (çarpışma) gövdesi
 

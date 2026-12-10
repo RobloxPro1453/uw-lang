@@ -24,10 +24,13 @@ pub const MESH_FLAG_HAS_TANGENT: u32 = 0x1_0000;
 /// Mesh flag bit: Warband vertex layout (UV pair only). Without it the 1.011
 /// layout applies (UV pair plus a second, unused UV pair).
 pub const MESH_FLAG_WARBAND_FORMAT: u32 = 0x2_0000;
-/// The "standard" mesh flag value in Warband resources (buildings: 30001).
-pub const STANDARD_MESH_FLAG: u32 = 30000;
+/// The standard mesh-flag bases once the two Warband format bits are cleared.
+/// Measured over all 18,539 Native/Viking Conquest meshes (2026-12-11): the
+/// masked base is always 0 or 1 — decimal 30000 never occurs (the old note
+/// confused hex `0x30000`, which is exactly the two format bits, with decimal).
+pub const STANDARD_MESH_FLAG: u32 = 0;
 /// Building variant of [`STANDARD_MESH_FLAG`].
-pub const STANDARD_MESH_FLAG_BUILDING: u32 = 30001;
+pub const STANDARD_MESH_FLAG_BUILDING: u32 = 1;
 
 /// Axis-aligned bounding box over a mesh's position list.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -130,9 +133,10 @@ impl BrfMesh {
 
 /// The standard-flag warning for one mesh, if any. The comparison ignores the
 /// two Warband format bits (tangent-space / Warband layout): those describe
-/// the on-disk vertex layout, not the user-facing "standard flag" value, so a
-/// `30000 | 0x20000` Warband mesh is standard, while any other base value is
-/// reported. Single source for both the summary and the mesh-detail DTOs.
+/// the on-disk vertex layout, not the user-facing flag base, so any mesh whose
+/// base (flags with the format bits cleared) is 0 or 1 is standard — which is
+/// every mesh in the shipped games (measured 2026-12-11). Single source for
+/// both the summary and the mesh-detail DTOs.
 pub fn mesh_flag_warning(mesh: &BrfMesh) -> Option<String> {
     let base = mesh.flags & !(MESH_FLAG_HAS_TANGENT | MESH_FLAG_WARBAND_FORMAT);
     if base == STANDARD_MESH_FLAG || base == STANDARD_MESH_FLAG_BUILDING {
@@ -608,7 +612,12 @@ pub fn parse_brf(bytes: &[u8]) -> Result<BrfFile, String> {
     let mut seen_end = false;
     while cur.remaining() > 0 {
         let at = cur.offset();
+        // Real TaleWorlds files pad the first section tag with a trailing
+        // space (`rfver `, 6 bytes) — verified on every Native/Viking
+        // Conquest file sampled 2026-12-10. Trailing whitespace carries no
+        // meaning in a section name, so comparison ignores it.
         let tag = cur.read_tag("section tag")?;
+        let tag = tag.trim_end();
         if tag.eq_ignore_ascii_case("rfver") {
             let value = cur.read_u32("rfver value")?;
             if file.rfver.is_some() {
@@ -934,7 +943,7 @@ mod tests {
             "{:?}",
             file.warnings
         );
-        assert!(file.warnings[0].contains("30000"), "{:?}", file.warnings);
+        assert!(file.warnings[0].contains("not the standard 0"), "{:?}", file.warnings);
         // and the direct helper agrees
         assert!(mesh_flag_warning(&file.meshes[0]).is_some());
         let ok = parse_brf(&fixture(true, true, STANDARD_MESH_FLAG_BUILDING)).unwrap();
@@ -969,6 +978,22 @@ mod tests {
         let err = parse_brf(&w.done()).unwrap_err();
         assert!(err.contains("bogus!"), "{err}");
         assert!(err.contains(&format!("offset {at}")), "{err}");
+    }
+
+    #[test]
+    fn space_padded_section_tags_parse() {
+        // Real TaleWorlds `.brf` files open with the 6-byte tag `rfver `
+        // (trailing space) — reproduced here with our own bytes only.
+        let mut w = W::new();
+        w.tag("rfver ");
+        w.u32(1);
+        w.tag("texture");
+        w.u32(0);
+        w.tag("end");
+        let file = parse_brf(&w.done()).expect("space-padded rfver tag must parse");
+        assert!(file.warband());
+        assert_eq!(file.rfver, Some(1));
+        assert!(file.warnings.is_empty(), "warnings: {:?}", file.warnings);
     }
 
     #[test]

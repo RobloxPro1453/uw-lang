@@ -1,6 +1,6 @@
 // Model3d — BRF görüntüleyici (Faz 1 ön yüz).
 // Sol: summary'den mesh listesi · Orta: three.js kanvası (OrbitControls)
-// Sağ: malzeme / doku / uyarı kartı (flag 30000 uyarısı dahil).
+// Sağ: malzeme / doku / uyarı kartı (standart dışı bayrak uyarısı dahil).
 // Backend: api.parseBrfSummary / api.parseBrfMesh (studio/src/api.ts).
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -8,57 +8,10 @@ import type { IDockviewPanelProps } from "dockview-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { AlertTriangle, Box, ExternalLink, FolderOpen, Info } from "lucide-react";
-import { api, dialogs, inTauri, opener } from "../../api";
+import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary } from "../../api";
 import { useStudio } from "../../store";
 
-// --- Backend sözleşmesi (W4-6a ile birebir; api.ts'e taşınacak) ---
-
-interface BrfMeshSummary {
-  name: string;
-  material: string;
-  flags: number;
-  vertexCount: number;
-  triangleCount: number;
-  hasBones: boolean;
-  bbox: [[number, number, number], [number, number, number]];
-}
-
-interface BrfMaterialSummary {
-  name: string;
-  shader: string;
-  flags: number;
-  diffuseA: string | null;
-  diffuseB: string | null;
-  bump: string | null;
-  specular: string | null;
-  environ: string | null;
-  warnings: string[];
-}
-
-interface BrfSummary {
-  meshes: BrfMeshSummary[];
-  materials: BrfMaterialSummary[];
-  textures: string[];
-  skeletons: string[];
-  warnings: string[];
-}
-
-interface BrfMeshDetail {
-  name: string;
-  flags: number;
-  material: string;
-  /** base64, little-endian Float32 (positions/normals/uvs/colors/tangents). */
-  positions: string;
-  normals?: string | null;
-  uvs?: string | null;
-  colors?: string | null;
-  /** base64, little-endian Uint32. */
-  indices?: string | null;
-  tangents?: string | null;
-  textureName: string | null;
-  texturePath: string | null;
-  warnings: string[];
-}
+// --- Backend sözleşmesi: tipler api.ts'ten (parseBrfSummary/parseBrfMesh DTO'ları) ---
 
 // Backend sarmalayıcıları (api.ts): özet + seçili mesh detayı.
 const fetchBrfSummary = (path: string): Promise<BrfSummary> => api.parseBrfSummary(path);
@@ -327,9 +280,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     };
   }, [scenePath, selectedMesh]);
 
-  const selectedMaterial = useMemo<BrfMaterialSummary | null>(() => {
+  const selectedMaterial = useMemo<BrfMaterial | null>(() => {
     if (!summary) return null;
-    const matName = detail?.material ?? selectedMesh?.material;
+    const matName = detail?.materialName ?? selectedMesh?.materialName;
     if (!matName) return null;
     return summary.materials.find((m) => m.name === matName) ?? null;
   }, [summary, detail, selectedMesh]);
@@ -338,20 +291,21 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     const list: string[] = [
       ...(summary?.warnings ?? []),
       ...(detail?.warnings ?? []),
-      ...(selectedMaterial?.warnings ?? []),
     ];
-    // Flag 30000 ayrıca kartta öne çıkarılır (backend uyarısı yoksa bile).
+    // Standart dışı bayrak ayrıca kartta öne çıkarılır (backend uyarısı yoksa bile):
+    // format bitleri (0x10000/0x20000) temizlendikten sonra taban 0 veya 1 olmalı.
     const flagOf = detail?.flags ?? selectedMesh?.flags;
-    if (flagOf === 30000) {
+    const flagBase = flagOf === undefined ? undefined : flagOf & ~0x30000;
+    if (flagBase !== undefined && flagBase !== 0 && flagBase !== 1) {
       list.push(
-        `Seçili mesh bayrağı 30000 (0x${(30000).toString(16)}) — yazma öncesi BRF bayrak kuralını denetleyin.`,
+        `Seçili mesh bayrağı standart dışı (taban ${flagBase}) — yazma öncesi BRF bayrak kuralını denetleyin.`,
       );
     }
     if (textureWarning) list.push(textureWarning);
     return [...new Set(list)];
   }, [summary, detail, selectedMaterial, selectedMesh, textureWarning]);
 
-  const flag30000Warnings = allWarnings.filter((w) => w.includes("30000"));
+  const flagWarnings = allWarnings.filter((w) => w.includes("not the standard"));
 
   // --- three.js: sahne kurulumu (yol başına bir renderer) ---
 
@@ -795,7 +749,8 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {(summary?.meshes ?? []).map((m) => {
               const active = selectedMesh?.name === m.name;
-              const is30000 = m.flags === 30000;
+              const flagBase = m.flags & ~0x30000;
+              const flagBad = flagBase !== 0 && flagBase !== 1;
               return (
                 <button
                   key={m.name}
@@ -829,7 +784,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                     }}
                   >
                     {m.name}
-                    {m.hasBones && (
+                    {m.boneGroups > 0 && (
                       <span
                         className="mono"
                         style={{
@@ -850,7 +805,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                     style={{
                       display: "block",
                       fontSize: 10.5,
-                      color: is30000 ? "var(--warning)" : "var(--faint)",
+                      color: flagBad ? "var(--warning)" : "var(--faint)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
@@ -926,7 +881,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             padding: "12px 14px",
           }}
         >
-          {flag30000Warnings.length > 0 && (
+          {flagWarnings.length > 0 && (
             <div
               style={{
                 display: "flex",
@@ -947,7 +902,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }}
               />
               <span>
-                {flag30000Warnings.map((w) => (
+                {flagWarnings.map((w) => (
                   <span key={w} style={{ display: "block" }}>
                     {w}
                   </span>
@@ -960,21 +915,21 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             <>
               <SectionTitle>Seçili mesh</SectionTitle>
               <Row label="Ad" value={selectedMesh.name} />
-              <Row label="Malzeme" value={selectedMesh.material || "—"} />
+              <Row label="Malzeme" value={selectedMesh.materialName || "—"} />
               <Row
                 label="Bayrak"
                 value={`${selectedMesh.flags} (0x${selectedMesh.flags.toString(16)})`}
               />
               <Row label="Köşe" value={String(selectedMesh.vertexCount)} />
               <Row label="Üçgen" value={String(selectedMesh.triangleCount)} />
-              <Row label="İskelet" value={selectedMesh.hasBones ? "var" : "yok"} />
+              <Row label="İskelet" value={selectedMesh.boneGroups > 0 ? "var" : "yok"} />
               <Row
                 label="Min"
-                value={selectedMesh.bbox?.[0]?.map(fmt).join(", ") ?? "—"}
+                value={selectedMesh.bbox?.min?.map(fmt).join(", ") ?? "—"}
               />
               <Row
                 label="Max"
-                value={selectedMesh.bbox?.[1]?.map(fmt).join(", ") ?? "—"}
+                value={selectedMesh.bbox?.max?.map(fmt).join(", ") ?? "—"}
               />
             </>
           ) : (
@@ -987,7 +942,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           {selectedMaterial ? (
             <>
               <Row label="Ad" value={selectedMaterial.name} />
-              <Row label="Gölgelendirici" value={selectedMaterial.shader || "—"} />
+              <Row label="Gölgelendirici" value={selectedMaterial.shaderName || "—"} />
               <Row
                 label="Bayrak"
                 value={`${selectedMaterial.flags} (0x${selectedMaterial.flags.toString(16)})`}
@@ -1023,7 +978,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                     alignItems: "flex-start",
                     fontSize: 12,
                     lineHeight: 1.6,
-                    color: w.includes("30000") ? "var(--warning)" : "var(--muted)",
+                    color: w.includes("not the standard") ? "var(--warning)" : "var(--muted)",
                   }}
                 >
                   <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />
