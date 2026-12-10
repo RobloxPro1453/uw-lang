@@ -1,0 +1,4 @@
+override script.game_get_scene_name(s) {
+  native()
+  return "X field"
+}

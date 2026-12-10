@@ -1,0 +1,3 @@
+override script.game_get_troop_wage(t, p) -> number {
+  return native(t, p) * 2
+}

@@ -1,0 +1,4 @@
+override script.game_get_money_text(a) {
+  native()
+  return "5 coins"
+}

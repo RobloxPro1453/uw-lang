@@ -1,0 +1,2 @@
+ERRORS
+copy_native_menu_rejected:2: `native(…)` used as a value is the copy form, which is not built yet (ROADMAP E6): Native's block is not copied into the override. Write the wrap form instead — `native()` alone on its own line (`override menu.camp { …; native(); … }`)

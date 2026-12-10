@@ -1,0 +1,2 @@
+ERRORS
+wrap_hook_multi_return_rejected:3: 'game_get_multiplayer_game_type_enum' answers through reg0 + reg1: a single `return` cannot fill every channel; write the answer form `override script.game_get_multiplayer_game_type_enum -> … { return … }`

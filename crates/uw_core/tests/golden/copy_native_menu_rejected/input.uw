@@ -1,0 +1,3 @@
+override menu.camp {
+  native(1)
+}

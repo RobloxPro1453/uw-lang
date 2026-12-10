@@ -1,0 +1,20 @@
+OK
+
+== script_append game_start
+  assign $uw_wrap_hook_trigger_self_answer_n, 0
+
+== script_append game_get_troop_wage
+  try_begin
+    store_script_param :t, 1
+    store_script_param :p, 2
+    call_script script_uw_wrap_hook_trigger_self_answer_bump
+    assign :_uw0, reg0
+    assign $uw_wrap_hook_trigger_self_answer_n, :_uw0
+    set_trigger_result 7
+  try_end
+
+== script uw_wrap_hook_trigger_self_answer_bump
+  assign reg0, 3000
+
+== script_origins
+  uw_wrap_hook_trigger_self_answer_bump features/wrap_hook_trigger_self_answer.uw:2 [assign:3]
