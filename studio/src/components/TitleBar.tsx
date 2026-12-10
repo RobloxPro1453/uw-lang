@@ -236,6 +236,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
     openPhoto,
     openEditor,
     setWorkMode,
+    consultGuards,
     workMode,
     pushConsole,
   } = useStudio();
@@ -404,7 +405,14 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
           ? [
               {
                 label: "Kod görünümüne dön",
-                onSelect: () => setWorkMode("code"),
+                // Aynı çıkış koruması: fotoğraf tezgâhı kirliyken koruyucular
+                // sorulur (eski __uwPhotoExitGuard dahil), vazgeçilirse
+                // tezgâhta kalınır. Doğrudan setWorkMode eski koruyucuyu
+                // bilerek sormaz (fotoğraf panelinin kendi düğmesiyle çift
+                // onay olmasın diye) — bu menü yolu consultGuards'tan geçer.
+                onSelect: () => {
+                  if (consultGuards("photo-exit")) setWorkMode("code");
+                },
               } satisfies MenuItem,
             ]
           : []),

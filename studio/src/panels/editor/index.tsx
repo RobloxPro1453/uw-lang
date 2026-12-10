@@ -4,7 +4,7 @@
 // controlled, toolbar-less variant used by read-only previews (Decompile).
 // Diagnostics from the store become Monaco markers for the open file.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -265,12 +265,32 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [truncatedReadOnly, setTruncatedReadOnly] = useState(false);
 
-  const setDirtyBoth = useCallback((v: boolean) => {
-    dirtyRef.current = v;
-    const key = currentKeyRef.current;
-    if (key) dirtyByKeyRef.current.set(key, v);
-    setDirty(v);
-  }, []);
+  // Store-level dirty registry: this panel instance (stable owner id)
+  // reports ALL its dirty targets (not just the visible one) so App's
+  // window-close and tab-close guards can ask before anything is lost.
+  // The setter is read through a ref so the mount-once effects below can
+  // call the sync without re-subscribing.
+  const dirtyOwnerId = useId();
+  const setStoreDirtyPathsRef = useRef(store.setDirtyPaths);
+  setStoreDirtyPathsRef.current = store.setDirtyPaths;
+  const syncDirtyToStore = useCallback(() => {
+    const paths: string[] = [];
+    for (const [k, v] of dirtyByKeyRef.current) {
+      if (v) paths.push(k);
+    }
+    setStoreDirtyPathsRef.current(dirtyOwnerId, paths);
+  }, [dirtyOwnerId]);
+
+  const setDirtyBoth = useCallback(
+    (v: boolean) => {
+      dirtyRef.current = v;
+      const key = currentKeyRef.current;
+      if (key) dirtyByKeyRef.current.set(key, v);
+      syncDirtyToStore();
+      setDirty(v);
+    },
+    [syncDirtyToStore],
+  );
 
   const handleSave = useCallback(async () => {
     const model = modelRef.current;
@@ -354,15 +374,15 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       dirtyRef.current = true;
       const key = currentKeyRef.current;
       if (key) dirtyByKeyRef.current.set(key, true);
+      syncDirtyToStore();
       setDirty(true);
     });
     // Window-close guard: warn before the window/browser closes with
     // unsaved edits in ANY target of this panel (not just the visible
-    // one). This covers browser reload/navigation; a Tauri window close
-    // (X button) is decided outside the webview and may bypass
-    // beforeunload, and dockview 4.2 has no panel-close veto event — a
-    // real confirm-on-close for both cases needs an App/store hook
-    // (see the lane report's k-item). Do not claim more than this does.
+    // one). This covers browser reload/navigation. The Tauri window X and
+    // the tab X are guarded separately at the App/store level via the
+    // dirty registry above (syncDirtyToStore) — this listener stays as the
+    // browser-tab/reload safety net. Do not claim more than this does.
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const anyDirty =
         dirtyRef.current || [...dirtyByKeyRef.current.values()].some(Boolean);
@@ -382,6 +402,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     requestAnimationFrame(() => editor.layout());
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
+      // Panel kapanıyor: kirli kayıt store'dan düşürülür (yoksa pencere
+      // kapatma onayı hayalet dosyalar için sormaya devam ederdi).
+      setStoreDirtyPathsRef.current(dirtyOwnerId, []);
       focusSub?.dispose();
       contentSub.dispose();
       const model = editor.getModel();

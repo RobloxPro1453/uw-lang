@@ -37,6 +37,17 @@ export interface OpenPanelOpts {
 
 export type WorkMode = "code" | "photo";
 
+/** Nedenle çıkış koruyucusu soruluyor: fotoğraf tezgâhından koda dönüş,
+ *  uygulama penceresi kapatma, sekme kapatma ya da kod paneli açma. */
+export type ExitReason = "photo-exit" | "window-close" | "tab-close" | "panel-open";
+
+/** Çıkışı engelleyebilen genel koruyucu: `false` dönerse çıkış yapılmaz.
+ *  Koruyucular yan etkisiz öngörü (predicate) olmalı — aynı çıkışta birden
+ *  çok kez sorulabilirler (örn. App önce `consultGuards` sorup sonra
+ *  `setWorkMode` çağırır). Onay penceresi göstermek koruyucunun işi değildir;
+ *  o iş çağıran taraftadır (pencere kapatma / sekme kapatma). */
+export type ExitGuard = (reason: ExitReason) => boolean;
+
 /** Outcome of the last `uw check` run. The Problems panel must never read
  *  "temiz" for idle/running/failed, so this is tracked separately from the
  *  diagnostics list (which is cleared while a check runs). "clean" means
@@ -52,6 +63,20 @@ export interface StudioStore {
   /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
   workMode: WorkMode;
   setWorkMode(m: WorkMode): void;
+  /** Kaydedilmemiş değişikliği olan dosyaların yolları (editör panelleri
+   *  `setDirtyPaths` ile bildirir; bu liste pencere/sekme kapatma
+   *  onaylarında kullanılır). */
+  dirtyPaths: string[];
+  /** Sahibin (panel örneği gibi) kirli yollarını toplu bildirir; boş liste
+   *  sahibin kaydını kaldırır. Panel kapanışında boş listeyle çağrılmalı. */
+  setDirtyPaths(owner: string, paths: string[]): void;
+  /** Genel çıkış koruyucusu kaydeder; dönen işlev kaydı kaldırır. */
+  registerGuard(guard: ExitGuard): () => void;
+  /** Kayıtlı koruyucuları (ve fotoğraf→kod / pencere kapatma sebeplerinde
+   *  eski `window.__uwPhotoExitGuard` uyumluluk koruyucusunu) sorar.
+   *  Hepsi izin verirse `true`. Koruyucu hata fırlatırsa çıkış engellenmez
+   *  (kullanıcı sonsuza dek kilitlenmesin). */
+  consultGuards(reason: ExitReason): boolean;
   /** Last photo opened in the bench (kept across mode switches). */
   photoPath: string | null;
   /** Enter the photo bench (optionally on a file). Code layout stays untouched. */
@@ -121,7 +146,14 @@ export function useStudio(): StudioStore {
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [workMode, setWorkMode] = useState<WorkMode>("code");
+  const [workMode, setWorkModeState] = useState<WorkMode>("code");
+  // workMode'un ref kopyası: kararlı (deps'siz) geri çağrıların güncel modu
+  // okuması için. Tek yazarı aşağıdaki korumalı setWorkMode.
+  const workModeRef = useRef<WorkMode>("code");
+  // Kirli yol kaydı: sahip başına yollar + dışa açık birleşim listesi.
+  const [dirtyPaths, setDirtyPathsState] = useState<string[]>([]);
+  const dirtyByOwnerRef = useRef(new Map<string, string[]>());
+  const guardsRef = useRef(new Set<ExitGuard>());
   const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [mod, setMod] = useState<ModSummary | null>(null);
@@ -145,6 +177,71 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  const setDirtyPaths = useCallback((owner: string, paths: string[]) => {
+    const byOwner = dirtyByOwnerRef.current;
+    if (paths.length === 0) byOwner.delete(owner);
+    else byOwner.set(owner, [...new Set(paths)]);
+    const union = [...new Set([...byOwner.values()].flat())];
+    setDirtyPathsState((prev) =>
+      prev.length === union.length && prev.every((p, i) => p === union[i]) ? prev : union,
+    );
+  }, []);
+
+  const registerGuard = useCallback((guard: ExitGuard) => {
+    guardsRef.current.add(guard);
+    return () => {
+      guardsRef.current.delete(guard);
+    };
+  }, []);
+
+  const consultGuards = useCallback((reason: ExitReason): boolean => {
+    for (const g of guardsRef.current) {
+      let ok = true;
+      try {
+        ok = g(reason);
+      } catch {
+        ok = true; // koruyucu hatası çıkışı sonsuza dek kilitlemesin
+      }
+      if (!ok) return false;
+    }
+    // Eski uyumluluk: fotoğraf paneli (dokunulmaz) koruyucusunu hâlâ
+    // window.__uwPhotoExitGuard ile yayınlıyor. Yalnız tezgâhtan çıkış ve
+    // pencere kapatma sebeplerinde sorulur — kod sekmesi kapatılırken
+    // fotoğraf sorusu gösterilmez.
+    if (reason === "photo-exit" || reason === "window-close") {
+      try {
+        const legacy = (window as unknown as Record<string, unknown>).__uwPhotoExitGuard;
+        if (typeof legacy === "function" && !(legacy as () => boolean)()) return false;
+      } catch {
+        /* eski davranış: hata olursa çıkış engellenmez */
+      }
+    }
+    return true;
+  }, []);
+
+  // Korumalı mod geçişi: fotoğraf tezgâhından koda dönerken kayıtlı
+  // koruyucular sorulur. Eski __uwPhotoExitGuard burada BİLEREK sorulmaz:
+  // fotoğraf paneli kendi "koda dön" düğmesinde zaten onay soruyor, burada
+  // tekrar sormak çift onay penceresi çıkarırdı. Eski koruyucu, paneli
+  // fotoğraf panelinin kendisinin açmadığı yollar üzerinden sorulur:
+  // openPanel (aşağıda), App Esc ve TitleBar "Kod görünümüne dön".
+  const setWorkMode = useCallback((m: WorkMode) => {
+    const from = workModeRef.current;
+    if (from === "photo" && m === "code") {
+      for (const g of guardsRef.current) {
+        let ok = true;
+        try {
+          ok = g("photo-exit");
+        } catch {
+          ok = true;
+        }
+        if (!ok) return;
+      }
+    }
+    workModeRef.current = m;
+    setWorkModeState(m);
+  }, []);
 
   const pushConsole = useCallback((line: string) => {
     setConsoleLines((prev) => {
@@ -290,6 +387,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setWorkMode("photo");
         return;
       }
+      // Fotoğraf tezgâhındayken kod paneli açmak tezgâhtan çıkıştır: eski
+      // koruyucu dahil tüm çıkış koruyucuları sorulur, vazgeçilirse panel
+      // açılmaz ve tezgâhta kalınır (kaydedilmemiş fotoğraf işi silinmez).
+      if (workModeRef.current === "photo" && !consultGuards("photo-exit")) return;
       setWorkMode("code");
       if (!dock) {
         // Dock not mounted yet: queue the open so the click is not lost;
@@ -299,7 +400,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       openPanelInDock(kind, opts);
     },
-    [dock, openPanelInDock],
+    [dock, openPanelInDock, setWorkMode, consultGuards],
   );
 
   useEffect(() => {
@@ -496,6 +597,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       workMode,
       setWorkMode,
+      dirtyPaths,
+      setDirtyPaths,
+      registerGuard,
+      consultGuards,
       photoPath,
       openPhoto,
       workspace,
@@ -527,6 +632,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       workMode,
+      dirtyPaths,
+      setDirtyPaths,
+      registerGuard,
+      consultGuards,
       photoPath,
       openPhoto,
       workspace,

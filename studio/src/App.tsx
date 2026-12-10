@@ -2,7 +2,13 @@
 // Panels talk to the shell only through the store + dockview api (store.tsx).
 
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
-import { DockviewReact, type DockviewApi } from "dockview-react";
+import {
+  DockviewDefaultTab,
+  DockviewReact,
+  type DockviewApi,
+  type IDockviewPanelHeaderProps,
+} from "dockview-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
 import ActivityBar from "./components/ActivityBar";
@@ -64,9 +70,49 @@ const components = {
 
 const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;
 
+/** Sekme kapatma vetosu: dockview'de panel kapatmayı engelleyen olay yoktur;
+ *  tek gerçek veto noktası, varsayılan sekmenin kapatma düğmesini (ve orta
+ *  tıkla kapatmayı) kendi denetimimizden geçirmektir. Kurulu dockview-react
+ *  (4.13.1) `DockviewDefaultTab`'in `closeActionOverride` desteğini veriyor:
+ *  görünüm/sürükleme bire bir varsayılanla aynı kalır, yalnızca ×/orta-tık
+ *  davranışı değişir. Bu panelin dosyası kirliyse önce sorulur; kayıtlı çıkış
+ *  koruyucuları da ("tab-close") sorulur. Eski fotoğraf koruyucusu burada
+ *  BİLEREK sorulmaz (tezgâh dock'ta değildir, sekme kapatmak onu silmez).
+ *
+ *  Kalan kaçışlar (dürüst sınır): programatik panel kaldırma
+ *  (removePanel/fromJSON düzen geri yükleme) ve popout kapatma bu vetodan
+ *  geçmez — uygulamada bu yollar kullanılmıyor. */
+function GuardedTab(props: IDockviewPanelHeaderProps) {
+  const { dirtyPaths, consultGuards } = useStudio();
+  const closeActionOverride = useCallback(() => {
+    const paramsPath = (props.params as { path?: unknown } | undefined)?.path;
+    const fromId = props.api.id.startsWith("editor:") ? props.api.id.slice("editor:".length) : undefined;
+    const path = typeof paramsPath === "string" ? paramsPath : fromId;
+    if (path && dirtyPaths.includes(path)) {
+      const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+      const ok = window.confirm(
+        `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nSekme kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
+      );
+      if (!ok) return;
+    }
+    if (!consultGuards("tab-close")) return;
+    props.api.close();
+  }, [props.api, props.params, dirtyPaths, consultGuards]);
+  return <DockviewDefaultTab {...props} closeActionOverride={closeActionOverride} />;
+}
+
 export default function App() {
-  const { workspace, setDock, openFolder, pushConsole, workMode, photoPath, setWorkMode } =
-    useStudio();
+  const {
+    workspace,
+    setDock,
+    openFolder,
+    pushConsole,
+    workMode,
+    photoPath,
+    setWorkMode,
+    dirtyPaths,
+    consultGuards,
+  } = useStudio();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -139,22 +185,59 @@ export default function App() {
         if (paletteOpen) return;
         setPaletteOpen(false);
         if (workMode === "photo") {
-          // photo bench'ten Esc ile koda dön; tezgâh kirliyken koruyucusu
-          // sorar, vazgeçilirse burada kalınır (kaydedilmemiş iş silinmez).
-          let allowed = true;
-          try {
-            const guard = (window as unknown as Record<string, unknown>).__uwPhotoExitGuard;
-            if (typeof guard === "function") allowed = (guard as () => boolean)();
-          } catch {
-            allowed = true;
-          }
-          if (allowed) setWorkMode("code");
+          // Fotoğraf tezgâhından Esc ile koda dön; kayıtlı koruyucular ve
+          // eski __uwPhotoExitGuard sorulur (store.consultGuards),
+          // vazgeçilirse burada kalınır (kaydedilmemiş iş silinmez).
+          if (consultGuards("photo-exit")) setWorkMode("code");
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, workMode, setWorkMode]);
+  }, [paletteOpen, workMode, setWorkMode, consultGuards]);
+
+  // Tauri pencere kapatma koruması: × düğmesi ve Dosya → Çıkış, webview
+  // dışından pencereyi kapatmaya çalışır; beforeunload bunu göremez.
+  // onCloseRequested'ta önce çıkış koruyucuları (eski fotoğraf koruyucusu
+  // dahil) sorulur, sonra kirli editör dosyaları tek onayda listelenir.
+  // İki taraf da kirliyse kullanıcı en fazla iki onay görür (güvenli yön).
+  // Tarayıcı modunda bu etki yoktur; orada editör panelinin kendi
+  // beforeunload koruyucusu sekme/yoklama kapatmayı korur.
+  const dirtyPathsRef = useRef(dirtyPaths);
+  dirtyPathsRef.current = dirtyPaths;
+  const canCloseWindow = useCallback((): boolean => {
+    if (!consultGuards("window-close")) return false;
+    const dirty = dirtyPathsRef.current;
+    if (dirty.length === 0) return true;
+    const names = dirty.slice(0, 8).map((p) => {
+      if (p.startsWith("inline:")) return "Başlıksız belge";
+      return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+    });
+    const list = names.map((n) => `• ${n}`).join("\n");
+    const extra = dirty.length > 8 ? `\n• …ve ${dirty.length - 8} dosya daha` : "";
+    return window.confirm(
+      `Kaydedilmemiş değişikliklerin var:\n${list}${extra}\nPencere kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
+    );
+  }, [consultGuards]);
+
+  useEffect(() => {
+    if (!inTauri) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    getCurrentWindow()
+      .onCloseRequested((event) => {
+        if (!canCloseWindow()) event.preventDefault();
+      })
+      .then((u) => {
+        if (cancelled) u();
+        else unlisten = u;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [canCloseWindow]);
 
   const handleReady = useCallback(
     (event: { api: DockviewApi }) => {
@@ -273,6 +356,7 @@ export default function App() {
             <div style={{ position: "absolute", inset: 0 }}>
               <DockviewReact
                 components={components}
+                defaultTabComponent={GuardedTab}
                 theme={{ name: "uw", className: "dockview-theme-dark" }}
                 onReady={handleReady}
               />
