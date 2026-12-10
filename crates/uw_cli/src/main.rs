@@ -6,6 +6,7 @@ mod core_build;
 mod check;
 mod corpus;
 mod sim;
+mod why;
 mod coverage;
 mod decompile;
 mod view;
@@ -53,6 +54,9 @@ const USAGE: &str = "usage:
       diagnostics carry the `uw check --json` fields, the last line is {\"event\":\"done\",\"status\":\"ok|error\",\"summary\":{\"errors\":N,\"warnings\":M}}
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
+  uw why \"<error text>\"
+      explain a pasted error with the kit trap notes for the names in it (incl. OPCODE <n> mentions);
+      `uw why <folder>` runs `uw check` (its diagnostics carry the same notes)
   uw sim <scenario.json>
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
       NDJSON out (start, message, state{globals,trigger_result,steps}, done); exit 1 on any sim error
@@ -144,6 +148,7 @@ fn main() -> ExitCode {
         Some("create") => cmd_create(&args[1..]),
         Some("check") => check::cmd(&args[1..]),
         Some("sim") => sim::cmd(&args[1..]),
+        Some("why") => why::cmd(&args[1..]),
         Some("build") => cmd_build_any(&args[1..]),
         Some("graph") => cmd_graph(&args[1..]),
         Some("roundtrip") => roundtrip::cmd(&args[1..]),
