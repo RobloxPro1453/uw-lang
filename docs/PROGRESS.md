@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-10 · Devrim dalgası 9 (32 şerit) birleşti
+L1 kervan probu OLUMLU (otonom yoldaş partisi lowering'de kanıtlı; yürümesi oyun deneyi bekliyor, runtime spawn reg0 boşluğu belgeli). D3k-b (`max N>1` kopyalar) + D3k-c (görev-bağı iptali, `$uw_in_mission`) uçtan uca; max-1 altınları bayt-aynı. Legacy checker dönüştürücüsü faz-0 (55/55 varyant, E2-only getiri dürüstçe belgeli). uw_core parse derinlik koruması: lane7 taşması varsayılan stack'te de geçiyor. Mint-death tüketimi, gate atomikliği (hata kilit yazmadan durduruyor), E14 `uw_record_patch` crate'i, sim 148 op + Seed NDJSON, J-lite varlık tarama+kopyalama, K-lite std list/text/UI bileşenleri. Doğrulama: uw_core tam koşu yeşil (lane7 dahil), uw_cli bin 248, src-tauri 53, tsc temiz; tek bilinen kırmızı `kit_identity`. Başlık %34,6 korundu (kanıt-seviyesi yeniden denetimi borcu açık). Sıradaki: L1 oyun deneyi (sahibi), legacy dönüştürücü faz-1, D3k oyun deneyleri (W2), sim parti op'ları tamamlama.
+
 ## 2026-12-10 · Devrim dalgası 8 (41 şerit) birleşti
 B0.6 minting 3. denemede TUTTU (0 OK→ERRORS; canlılık tabanlı plan + iki-pass). D4k `after` şekeri uçtan uca: parser guard + E-M1-07 sert hataları, gizli-akış desugar (`finish()` drain ile), company göçü tamam (11 handle + 18 cancel). alex HUD tamamen `screen`+keep-alive'e geçti (çapraz-feature screen adı kanıtlı yok). Kanıt yeniden denetimi: başlık **%32,9→%34,6** (çekirdek %64,1). Amiral gemisi denetimi: ALMOST (dikey dilim evet, tam şartname hayır; L1 kervan probu önerildi). Doğrulama: uw_core lib 142 + golden yeşil, uw_cli bin 217, src-tauri 52, tsc temiz; lane7 default-stack taşması tabanda da var (16MiB'de yeşil), `kit_identity` bless sahibi kararı bekliyor. Sıradaki: L1 kervan probu, D3k-b/c şeritleri, legacy checker dönüştürücüsü.
 

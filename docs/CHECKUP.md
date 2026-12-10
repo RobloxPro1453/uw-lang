@@ -196,6 +196,40 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 1. **Mesh ve doku görünmesi:** (a) Mesh ekranda görünüyor mu? (b) Doku mesh'e kaplanmış görünüyor mu? Sonuç:
 2. **Dikey doku yönü:** Dikey doku yönü doğru mu (`1−v` flip)? Ekran görüntüsüyle (screenshot) doğrula: doku ters/yukarı-aşağı dönmüş görünüyor mu? Sonuç:
 
+### Yoldaş partisi tek başına yürüyor mu — prob denemesi (prob henüz yazılmadı) (2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** UW ile gönderilen yoldaş partisinin oyuncusuz yürümesi denenecek (W8-38 L1 tasarımı). Prob henüz yazılmadı; maddeler amaçlanan tasarıma göre. Prob gelince kurulum komutu ve tuşlar başlığa eklenecek.
+
+1. **Gönderme ve yürüme:** (a) Yoldaş partisi tek başına hedefe doğru yürüyor mu? (b) Oyuncu yanında değilken de yürümeye devam ediyor mu? (c) Parti durup takılıyor mu, yoksa yolu buluyor mu? Sonuç:
+2. **Varış tespiti:** (a) Parti hedefe varınca duruyor mu? (b) Varış ekranda bir yazıyla belli oluyor mu? (c) Varış hiç belli olmadan parti hedefi geçip gidiyor mu? Sonuç:
+3. **Geri dönüş:** (a) Varıştan sonra parti geri dönüyor mu? (b) Oyuncunun yanına mı, başlangıç yerine mi dönüyor? Sonuç:
+4. **Yükün hıza etkisi:** (a) Parti ağır yük taşıyınca belirgin yavaşlıyor mu? (b) Yük hafifleyince hızı eski hâline dönüyor mu? Sonuç:
+5. **Yolculuk ortasında kaydet/yükle:** (a) Parti yoldayken kaydedip yükleyince yolculuk kaldığı yerden sürüyor mu? (b) Parti kayboluyor mu, yanlış yere mi gidiyor? (c) Varış durumu bozuluyor mu (örn. varmamışken varmış gibi sayıyor mu)? Sonuç:
+
+### Şirket talimi ve sözleşme son tarihi — kaydet/yükle sonrası zamanlı akış (2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** `company` modunda zamanlı `after` akışları (kamp talimi, sözleşme son tarihleri) artık akış tutamacı (`flow`) ile tutuluyor ve `.cancel()` ile iptal edilebiliyor. Kaydet-yükle sonrası bekleyen sürenin ne yaptığı oyunda doğrulanacak: doğru zamanda ateşlemesi de, belgeli bir iptal de olabilir; hangisi olursa Sonuç satırına olduğu gibi yaz.
+
+1. **Bekleyen talim kaydet/yükle:** (a) Talim sürerken kaydet-yükle yapınca talim doğru zamanda bitiyor mu? (b) Yoksa hiç bitmiyor mu, ya da yükler yüklemez hemen mi bitiyor? Sonuç:
+2. **Sözleşme son tarihi kaydet/yükle:** (a) Son tarih dolmadan önce kaydet-yükle yapınca süre dolunca sözleşme doğru zamanda düşüyor mu (örn. son tarih yazısı ve bedeli çıkıyor mu)? (b) Süre hiç dolmuyor mu, ya da kaybolup sözleşme sonsuza kadar açık mı kalıyor? Sonuç:
+3. **Yükleme sonrası iptal:** (a) Kaydet-yükle sonrası iptal (talimi vazgeçirme, sözleşmeyi yırtma) yine çalışıyor mu? (b) İptal hem ekran yazısını hem bekleyen süreyi durduruyor mu? Sonuç:
+
+### alex ekran yazıları hayatta kalıyor mu — envanter/diyalog ve sinematik başlığı (2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** alex'te dayanıklılık çubuğu (stamina) ve gizlilik (stealth) yazıları artık Native sunumuyla canlı tutuluyor (keep-alive). Envanter/diyalog açılıp kapanınca geri gelmeleri ve sinematik (cinema) bölüm başlığının çekimin üstünde görünmesi denenecek.
+
+1. **Envanter aç/kapa:** (a) Envanter açıkken dayanıklılık çubuğu ve gizlilik yazısı ekranda kalıyor mu? (b) Envanter kapanınca ikisi de geri geliyor mu? (c) Çubuk kapanış sonrası doğru sayıyı gösteriyor mu, yoksa eski değerde takılı mı kalıyor? Sonuç:
+2. **Diyalog aç/kapa:** (a) Diyalog sırasında çubuk ve yazılar ekranda kalıyor mu? (b) Diyalog bitince geri geliyorlar mı? (c) Aynı yazı iki kez üst üste çıkıyor mu? Sonuç:
+3. **Sinematik bölüm başlığı:** Sahnede numpad 3 ile sinematiği başlat. (a) Bölüm başlığı çekimin üstünde görünüyor mu? (b) Başlık okunacak kadar durup çekim bitince kayboluyor mu? (c) Çekim bitince dayanıklılık çubuğu ve gizlilik yazıları geri geliyor mu? Sonuç:
+
+### Kayıt numaraları ekranda doğru mu — alex hikaye ve hesap makinesi görsel kontrolü (2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** Derleyicinin yazmaç (register) numaraları yeniden numaralandırıldı (27 altın örnekte sayı değişti). Bu numaralar pencerelere yazılırken yazılar bozuluyor mu diye alex hikaye yazı ekranlarında ve hesap makinesinde gözle kontrol edilecek.
+
+1. **Hikaye yazı ekranları:** (a) Yazılarda bozuk ya da eksik karakter, yanlış yerde sayı veya kaymış metin var mı? (b) Sayıların göründüğü yerlerde doğru sayılar mı yazıyor? Sonuç:
+2. **Hesap makinesi ekranı:** (a) Düğmeler ve sayılar doğru görünüyor mu? (b) Hesap yaparken sonuç doğru yazılıyor mu, ekranda eski sayı takılı kalıyor mu? Sonuç:
+3. **Uzun oturum ve çok kayıt/yükleme sonrası:** (a) Uzun oynayıp birkaç kez kaydet-yükle yaptıktan sonra yazılarda bozulma çıkıyor mu? (b) Bozulma yalnız belli bir ekranda mı, her yerde mi? Sonuç:
+
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce
 sınıflanır (KARARNAMELER): [mikro] sınav kodu, [makro] dil/derleyici.</sub>

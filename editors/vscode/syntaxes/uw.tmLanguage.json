@@ -260,7 +260,7 @@
       "patterns": [
         {
           "name": "support.type.uw",
-          "match": "\\b(?:agent|troop|party|item|faction|scene|scene_prop|prop|prop_instance|player|mission|mission_template|menu|presentation|mesh|skill|quest|team|ui|game|key|math|display|text|list|trigger)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
+          "match": "\\b(?:agent|ai|anim|animation|battle|class|cursor|dialog|display|encounter|entry_point|face_keys|faction|flow|game|info_page|item|key|list|map|map_icon|math|menu|mesh|mission|mission_template|mouse|multiplayer|music|number|options|overlay|particle_system|party|party_template|player|pos|postfx_param|presentation|profile|prop|prop_instance|quest|ray|scene|scene_item|scene_prop|scene_spawned_item|screen|script|server|simple_trigger|skill|skin|sound|string|tableau|tableau_material|talk_info|team|text|track|trigger|troop|tutorial_message|ui)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
         }
       ]
     },

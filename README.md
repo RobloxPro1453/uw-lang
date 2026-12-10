@@ -160,7 +160,7 @@ is planned as the showcase.
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned (BRF viewer and `ms{}` escape hatch are first slices) |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-1,774 `#[test]` functions under `crates/` (counted 2026-12-10, waves 6-8 integrated on base `2686219`); the workspace gate is green except the pre-existing `kit_identity`
+1,851 `#[test]` functions under `crates/` (counted 2026-12-10, waves 6-9 integrated on base `a129569`); the workspace gate is green except the pre-existing `kit_identity`
 (owner bless pending). The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>
