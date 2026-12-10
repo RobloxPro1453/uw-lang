@@ -5,7 +5,6 @@ OK
   assign $uw_stealth_foes, 0
   assign $uw_stealth_lost_at, -1000000
   assign $uw_cinema_playing, 0
-  assign $uw_cinema_started, 0
 
 == script uw_stealth_sight_range
   assign :_uw_ret, 0
@@ -21,6 +20,60 @@ OK
     eq :_uw_ret, 0
     assign reg0, 25000
   try_end
+
+== script uw_cinema_shot__step
+  assign :_uw_flow_state, $uw_cinema_shot__state
+  try_begin
+    eq :_uw_flow_state, 1
+    ge $uw_clock_ms, $uw_cinema_shot__due
+    assign $uw_cinema_shot__state, -1
+    mission_cam_set_mode 0, 500, 0
+    get_player_agent_no :_uw25
+    agent_set_no_dynamics :_uw25, 0
+    assign $uw_cinema_playing, 0
+  try_end
+  try_begin
+    neg|ge $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__state, 0
+  try_end
+
+== script uw_cinema_shot
+  try_begin
+    eq $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__state, -2
+    val_add $uw_cinema_shot__gen, 1
+    val_mod $uw_cinema_shot__gen, 32768
+    store_mul :_uw_flow_handle, $uw_cinema_shot__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      get_player_agent_no :_uw23
+      agent_get_position pos56, :_uw23
+      position_move_y pos56, -800
+      position_move_z pos56, 400
+      mission_cam_set_mode 1, 0, 0
+      mission_cam_set_position pos56
+      position_move_y pos56, 1600
+      mission_cam_animate_to_position pos56, 6000, 0
+      get_player_agent_no :_uw24
+      agent_set_no_dynamics :_uw24, 1
+      assign $uw_cinema_playing, 1000
+      try_begin
+        eq $uw_cinema_shot__state, -2
+        assign $uw_cinema_shot__state, 1
+        store_add $uw_cinema_shot__due, $uw_clock_ms, 6000
+      try_end
+    try_end
+    try_begin
+      neg|ge $uw_cinema_shot__state, 0
+      assign $uw_cinema_shot__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_step
+  call_script script_uw_cinema_shot__step
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
@@ -86,36 +139,14 @@ OK
   try_end
   try_begin
     neg|is_presentation_active prsnt_uw_hud
-    neg|is_presentation_active prsnt_uw_cinema_chapter
     start_presentation prsnt_uw_hud
   try_end
   try_begin
     key_clicked key_numpad_3
     eq $uw_cinema_playing, 0
-    get_player_agent_no :_uw26
-    agent_get_position pos57, :_uw26
-    position_move_y pos57, -800
-    position_move_z pos57, 400
-    mission_cam_set_mode 1, 0, 0
-    mission_cam_set_position pos57
-    position_move_y pos57, 1600
-    mission_cam_animate_to_position pos57, 6000, 0
-    get_player_agent_no :_uw27
-    agent_set_no_dynamics :_uw27, 1
-    assign :_uw28, $uw_clock_ms
-    assign $uw_cinema_started, :_uw28
-    assign $uw_cinema_playing, 1000
+    call_script script_uw_cinema_shot
   try_end
-  try_begin
-    eq $uw_cinema_playing, 1000
-    assign :_uw29, $uw_clock_ms
-    store_add :_uw30, $uw_cinema_started, 6000
-    gt :_uw29, :_uw30
-    mission_cam_set_mode 0, 500, 0
-    get_player_agent_no :_uw31
-    agent_set_no_dynamics :_uw31, 0
-    assign $uw_cinema_playing, 0
-  try_end
+  call_script script_uw_flow_step
 
 == mission_trigger 0 (every 0) -> with_player
   conditions:
@@ -129,17 +160,20 @@ OK
   body:
     assign $uw_frame_last, -1
 
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
 == scheduled stealth:20 Mission every 0.5 seconds
   kind Every { period: 500 } phase 0 ops 52
 
 == scheduled (hud):0 Mission keep prsnt_uw_hud up (5 parts; it runs 51 ops per frame itself)
+  kind Continuous phase 0 ops 4
+
+== scheduled cinema:10 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 5
 
-== scheduled cinema:19 Mission on key.pressed(numpad_3)
-  kind Continuous phase 0 ops 17
-
-== scheduled cinema:32 Mission every frame
-  kind Continuous phase 0 ops 10
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 2
 
 == presentation uw_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
   on_load:
@@ -231,31 +265,13 @@ OK
       assign :_uw20, 1000
     try_end
     overlay_set_display $uw_hud_hidden_text, :_uw20
-    assign :_uw32, 0
+    assign :_uw26, 0
     try_begin
       eq $uw_cinema_playing, 1000
-      assign :_uw32, 1000
+      assign :_uw26, 1000
     try_end
-    overlay_set_display $uw_hud_chapter_title_text, :_uw32
-
-== presentation uw_cinema_chapter flags [] mesh None
-  on_load:
-    presentation_set_duration 999999
-    str_store_string s28, "@Chapter I - The Road to Praven"
-    create_text_overlay :_uw23, s28
-    assign :t, :_uw23
-    init_position pos56
-    set_fixed_point_multiplier 1000
-    position_set_x pos56, 330
-    position_set_y pos56, 750
-    overlay_set_position :t, pos56
-  on_run:
-    try_begin
-      assign :_uw24, $uw_clock_ms
-      store_add :_uw25, $uw_cinema_started, 6000
-      gt :_uw24, :_uw25
-      presentation_set_duration 0
-    try_end
+    overlay_set_display $uw_hud_chapter_title_text, :_uw26
 
 == script_origins
   uw_stealth_sight_range features/stealth.uw:13 [assign:14 try_begin:14 get_player_agent_no:14 agent_get_crouch_mode:14 val_mul:14 eq:14 assign:15 assign:15 try_end:14 try_begin:14 eq:14 assign:17 try_end:17]
+  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
