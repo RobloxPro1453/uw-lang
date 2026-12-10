@@ -238,6 +238,28 @@ error[E0001]: unknown name 'pravn'
         assert_eq!(diag.render(&file), expected);
     }
 
+    /// B3.3k (closed in code 2026-12-05, tests added in the 2026-12-10 night
+    /// run): the "did you mean" suggestion thresholds.
+    #[test]
+    fn suggest_respects_distance_limit_and_tie_order() {
+        assert_eq!(suggest("pravn", ["praven", "paris"]).as_deref(), Some("praven"));
+        // A known misspelling by transposition is distance 1 (Damerau).
+        assert_eq!(suggest("praevn", ["praven"]).as_deref(), Some("praven"));
+        // Limit is len/3 (min 1): len-6 names allow distance 2, not 3.
+        assert_eq!(suggest("pravxx", ["praven"]).as_deref(), Some("praven"));
+        assert_eq!(suggest("praxxx", ["praven"]), None);
+        assert_eq!(suggest("zzzzzz", ["praven"]), None);
+        assert_eq!(suggest("praven", Vec::<&str>::new()), None);
+        // Equal distance keeps the earlier candidate.
+        assert_eq!(suggest("abc", ["abd", "abe"]).as_deref(), Some("abd"));
+        // unknown_name carries the suggestion as its help text.
+        let span = Span { start: 0, end: 1 };
+        let diag = unknown_name("pravn", span, ["praven"]);
+        assert_eq!(diag.help.as_deref(), Some("did you mean 'praven'?"));
+        let far = unknown_name("zzzzzz", span, ["praven"]);
+        assert_eq!(far.help, None);
+    }
+
     #[test]
     fn render_uses_wide_gutter_and_prints_notes() {
         let mut text = String::new();
