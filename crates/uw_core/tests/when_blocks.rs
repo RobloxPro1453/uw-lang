@@ -124,15 +124,15 @@ fn every_frame_is_a_continuous_block_and_replaces_item_level_while() {
     assert!(tests_global(&new_ops, "$uw_w_run"), "{new_ops:?}");
     let adds = new_ops.iter().filter(|op| op.args.contains(&Arg::Global("$uw_w_n".into()))).count();
     assert!(adds > 0, "the work runs each frame: {new_ops:?}");
-    let old = lower_err(&[("w", "var run = 0\nvar n = 0\nwhile run > 0 {\n  n += 1 per second\n}\n")]);
+    let old = parse_err("var run = 0\nvar n = 0\nwhile run > 0 {\n  n += 1 per second\n}\n");
     assert!(old.contains("when c { every frame"), "{old}");
 }
 
 #[test]
 fn an_item_level_while_is_an_error_toward_when_every_frame() {
-    let msg = lower_err(&[("w", "var run = 0\nvar n = 0\nwhile run > 0 {\n  n += 1 per second\n}\n")]);
+    let msg = parse_err("var run = 0\nvar n = 0\nwhile run > 0 {\n  n += 1 per second\n}\n");
     assert!(msg.contains("when c { every frame"), "{msg}");
-    let msg = lower_err(&[("w", "var n = 0\nwhile in mission {\n  n += 1 per second\n}\n")]);
+    let msg = parse_err("var n = 0\nwhile in mission {\n  n += 1 per second\n}\n");
     assert!(msg.contains("`while in mission { … }` is the old form: write `every frame { … }`"), "{msg}");
     let quiet = lower_ok(&[("w", "var run = 0\nvar n = 0\nwhen run > 0 {\n  every frame {\n    n += 1 per second\n  }\n}\n")]);
     assert!(quiet.warnings.is_empty(), "{:?}", quiet.warnings);

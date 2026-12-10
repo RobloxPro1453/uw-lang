@@ -306,7 +306,7 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
         if let Some(entry) = name_getter(op) {
             add_or_merge(&mut out, entry);
         }
-        foreign.extend(foreign_object_getters(op, note));
+        foreign.extend(foreign_object_getters(op));
         for len in required..=all.len() {
             let Some(entry) = shape(op, &all[..len], note) else { continue };
             let key = sig_key(&entry.path);
@@ -365,7 +365,7 @@ fn name_getter(op: &KitOp) -> Option<Property> {
 /// - when the subject is the whole game, a word of the object's own kind: `troop.character_level`
 ///   (`troop.player.character_level`, `player.character_level`), as `name_getter` does for `troop.name`.
 /// The same rule for every operation of this shape; nothing is listed by hand.
-fn foreign_object_getters(op: &KitOp, _note: Option<&MeaningOp>) -> Vec<Property> {
+fn foreign_object_getters(op: &KitOp) -> Vec<Property> {
     let mut out = Vec::new();
     if op.kind != "property_get" || op.easy.split('.').count() != 2 || op.easy.contains('(') {
         return out;

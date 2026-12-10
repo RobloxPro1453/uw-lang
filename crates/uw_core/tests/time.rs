@@ -26,6 +26,11 @@ fn local(name: &str) -> Arg {
     Arg::Local(name.to_owned())
 }
 
+fn parse_err(text: &str) -> String {
+    let errors = uw_core::parse("a", "features/a.uw", text).expect_err("a parse error");
+    errors.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join(" | ")
+}
+
 #[test]
 fn hidden_trigger_count_does_not_grow_with_blocks() {
     let one = lower_ok(&[("a", "var n = 0\nevery 6 hours {\n  n += 1\n}\n")]);
@@ -177,9 +182,9 @@ fn mission_frame_measures_and_caps_the_frame_time() {
 
     let msg = lower_err(&[("a", "var n = 0\nevery 1 hour {\n  n += 2 per second\n}\n")]);
     assert!(msg.contains("only makes sense in a continuous block"), "{msg}");
-    let msg = lower_err(&[("a", "while in battle {\n}\n")]);
+    let msg = parse_err("while in battle {\n}\n");
     assert!(msg.contains("only `while in mission` exists"), "{msg}");
-    let msg = lower_err(&[("a", "while in mission {\n}\n")]);
+    let msg = parse_err("while in mission {\n}\n");
     assert!(msg.contains("`while in mission { … }` is the old form: write `every frame { … }`"), "{msg}");
 }
 
