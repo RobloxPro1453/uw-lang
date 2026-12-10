@@ -12,9 +12,10 @@
 //! Compatibility: within `uw-flow/1` fields are only added; see DATA.md.
 
 use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use uw_atlas::Atlas;
+use uw_core::{Arg, Lowered, MenuOpt, Op};
 
 /// Plain-language descriptions (kit-meta/aciklama/<table>.json, written by py/describe.py from
 /// the kit's source): node id or op name -> (short, long, confidence).
@@ -328,4 +329,596 @@ pub fn summary(doc: &Value) -> String {
         .unwrap_or(0);
     let edges = doc["edges"].as_array().map(Vec::len).unwrap_or(0);
     format!("nodes {nodes}, options {options}, edges {edges}")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Core projects (ROADMAP L7): the same uw-flow/1 document, built from a lowered core project
+// (`main.uw` + `features/`) instead of the atlas alone. Native menus come from the atlas as above;
+// the mod's own menus, the options it adds to Native menus (`extend menu.x`), the code it appends
+// to a Native menu's opening (`on menu.x.enter`) and its dialog lines (`talk`/`reply`) are merged
+// on top. Fields are only added (`core`, `reachable`, `unreachable`, dialog `lines`), never renamed.
+
+/// Lowers a core project exactly as `uw check` does (check.rs `check_core` setup: `slots.lock` when
+/// present, a fresh lock otherwise), without writing the lock back or touching the kit. The caller
+/// owns atlas loading (`crate::atlas_path` + `Atlas::from_path`), like `check_core`/`report`.
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn lower_core_project(dir: &Path, atlas: &Atlas) -> Result<Lowered, String> {
+    let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
+        Ok(text) => uw_core::slots::SlotLock::parse(&text)?,
+        Err(_) => uw_core::slots::SlotLock::new(),
+    };
+    crate::core_build::lower_project(dir, atlas, &lock, false)
+        .map_err(|problems| problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
+}
+
+/// True when `dir` is a core project (`main.uw`, not an old-syntax folder); see
+/// `core_build::is_core_project`. Checked before calling [`flow_for_core_project`].
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn is_core_project(dir: &Path) -> bool {
+    crate::core_build::is_core_project(dir)
+}
+
+/// The whole flow of one core project: lower it, then [`flow_from_lowered`].
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn flow_for_core_project(
+    dir: &Path,
+    atlas: &Atlas,
+    roots: Vec<Root>,
+    generator: &str,
+    desc: &Descriptions,
+) -> Result<Value, String> {
+    let lowered = lower_core_project(dir, atlas)?;
+    Ok(flow_from_lowered(&lowered, atlas, roots, generator, desc))
+}
+
+/// The ids in `doc["unreachable"]` (menus/dialog states nothing leads to), in node order.
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn unreachable_ids(doc: &Value) -> Vec<String> {
+    doc["unreachable"]
+        .as_array()
+        .map(|ids| ids.iter().filter_map(|id| id.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
+}
+
+/// Finds the flow node a command-line root names: an exact id (`mnu_uw_main_a`), a menu id without
+/// its tag (`uw_main_a`), or a bare menu name (`a`) when exactly one menu ends with `_<name>`.
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn core_root(doc: &Value, query: &str) -> Option<Root> {
+    let query = query.trim();
+    let nodes = doc["nodes"].as_array()?;
+    let menus: Vec<&str> = nodes
+        .iter()
+        .filter(|n| n["kind"] == "menu")
+        .filter_map(|n| n["id"].as_str())
+        .collect();
+    let found = menus.iter().find(|id| **id == query || **id == format!("mnu_{query}")).cloned().or_else(|| {
+        let suffix = format!("_{query}");
+        let mut hits = menus.iter().filter(|id| id.ends_with(&suffix));
+        match (hits.next(), hits.next()) {
+            (Some(hit), None) => Some(*hit),
+            _ => None,
+        }
+    });
+    found.map(|id| Root { id: id.to_owned(), why: "chosen on the command line".into() })
+}
+
+/// An operation's argument as the kit writes it, for statement display.
+fn arg_text(arg: &Arg) -> String {
+    match arg {
+        Arg::Int(n) => n.to_string(),
+        Arg::Local(s) | Arg::Global(s) | Arg::Name(s) | Arg::Text(s) => s.clone(),
+        Arg::Reg(n) => format!("reg{n}"),
+    }
+}
+
+/// Lowered operations as legacy statements (`{op, args, not, or_next, text_tr}`).
+fn statements_lowered(ops: &[Op], desc: &Descriptions) -> Value {
+    Value::Array(
+        ops.iter()
+            .map(|op| {
+                json!({
+                    "op": op.name,
+                    "args": op.args.iter().map(arg_text).collect::<Vec<_>>(),
+                    "not": op.neg,
+                    "or_next": op.this_or_next,
+                    "text_tr": desc.ops.get(&op.name).map(|d| d.0.clone()).unwrap_or_default(),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The node id a lowered operation's first argument points to: the atlas entry the kit resolves it
+/// to, or the written id itself for project-generated entries (`mnu_uw_<feature>_<name>`,
+/// `script_uw_…`) that the atlas cannot know. Quick strings are never targets.
+fn lowered_target_id(atlas: &Atlas, arg: &Arg) -> Option<String> {
+    let text = match arg {
+        Arg::Name(s) | Arg::Text(s) if !s.starts_with('@') => s,
+        _ => return None,
+    };
+    Some(target_id(atlas, text).unwrap_or_else(|| text.clone()))
+}
+
+/// The arrows (`{op, to}`) leaving a lowered operation block, in statement order.
+fn goes_of_lowered(atlas: &Atlas, ops: &[Op]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for op in ops {
+        if let Some(screen) = op.name.strip_prefix("change_screen_") {
+            out.push((op.name.clone(), format!("screen:{screen}")));
+        } else if EDGE_OPS.contains(&op.name.as_str()) {
+            if let Some(to) = op.args.first().and_then(|a| lowered_target_id(atlas, a)) {
+                out.push((op.name.clone(), to));
+            }
+        }
+    }
+    out
+}
+
+/// Every edge target in a lowered block, for reachability seeding (code outside the menu graph —
+/// scripts, triggers — can open a menu the menu edges never reach).
+fn seed_targets(atlas: &Atlas, ops: &[Op], seeds: &mut HashSet<String>) {
+    for (_, to) in goes_of_lowered(atlas, ops) {
+        seeds.insert(to);
+    }
+}
+
+/// Every edge target named by any atlas entry, recursively: Native scripts open many menus, and a
+/// menu only a script opens is still reachable even though no menu option leads to it.
+fn atlas_edge_seeds(atlas: &Atlas) -> HashSet<String> {
+    fn walk(value: &Value, atlas: &Atlas, out: &mut HashSet<String>) {
+        match value {
+            Value::Array(items) => {
+                if items.len() >= 2 {
+                    if let (Some(code), Some(text)) = (items[0].as_u64(), items[1].as_str()) {
+                        if let Some(op) = atlas.op_for_code(code) {
+                            if EDGE_OPS.contains(&op.name.as_str()) {
+                                if let Some(to) = target_id(atlas, text) {
+                                    out.insert(to);
+                                }
+                            }
+                        }
+                    }
+                }
+                for item in items {
+                    walk(item, atlas, out);
+                }
+            }
+            Value::Object(map) => {
+                for item in map.values() {
+                    walk(item, atlas, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = HashSet::new();
+    for table in atlas.tables.values() {
+        for entry in &table.entries {
+            walk(&entry.value, atlas, &mut out);
+        }
+    }
+    out
+}
+
+fn node_pos(nodes: &[Value], id: &str) -> Option<usize> {
+    nodes.iter().position(|n| n["id"] == id)
+}
+
+/// A fresh menu node for a project menu (or a Native menu only named by `extend`/`on …enter`).
+fn bare_menu_node(id: &str) -> Value {
+    json!({
+        "id": id, "kind": "menu", "index": -1, "text": "", "source": "core", "stub": false,
+        "on_enter_goes_to": [], "on_enter_does": [], "options": [], "core": true,
+    })
+}
+
+/// One lowered menu option as a flow option, with its arrows.
+fn option_json(opt: &MenuOpt, index: usize, atlas: &Atlas, desc: &Descriptions) -> (Value, Vec<(String, String)>) {
+    let id = format!("mno_{}", opt.id);
+    let goes = goes_of_lowered(atlas, &opt.consequence);
+    let value = json!({
+        "index": index,
+        "id": id,
+        "text": opt.text,
+        "conditional": !opt.condition.is_empty(),
+        "goes_to": goes_json(&goes),
+        "condition": statements_lowered(&opt.condition, desc),
+        "does": statements_lowered(&opt.consequence, desc),
+    });
+    (value, goes)
+}
+
+/// The `uw-flow/1` document of a lowered core project: Native menus (from the atlas, as in
+/// [`flow`]) with the mod's menus/options/dialogs merged in, every arrow target on a node, and
+/// `reachable`/`unreachable` computed from the roots plus everything any lowered or Native code
+/// block jumps to. A node with `reachable: false` is a stage nothing leads to (ROADMAP L7).
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn flow_from_lowered(
+    lowered: &Lowered,
+    atlas: &Atlas,
+    roots: Vec<Root>,
+    generator: &str,
+    desc: &Descriptions,
+) -> Value {
+    let mut doc = flow(atlas, roots, generator, desc);
+    let obj = doc.as_object_mut().expect("flow root object");
+    obj.insert("core".into(), Value::Bool(true));
+    let mut nodes = match obj.remove("nodes") {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    };
+    let mut edges = match obj.remove("edges") {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    };
+
+    // The mod's own menus.
+    for menu in &lowered.menus {
+        let id = format!("mnu_{}", menu.name);
+        let on_enter = goes_of_lowered(atlas, &menu.enter);
+        let mut options = Vec::new();
+        for (index, opt) in menu.options.iter().enumerate() {
+            let (value, goes) = option_json(opt, index, atlas, desc);
+            let option_id = value["id"].as_str().unwrap_or_default().to_owned();
+            for (op, to) in &goes {
+                edges.push(json!({"from": id, "to": to, "op": op, "via_option": option_id, "option_index": index}));
+            }
+            options.push(value);
+        }
+        for (op, to) in &on_enter {
+            edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+        }
+        let node = json!({
+            "id": id, "kind": "menu", "index": -1, "text": menu.text, "source": "core", "stub": false,
+            "on_enter_goes_to": goes_json(&on_enter),
+            "on_enter_does": statements_lowered(&menu.enter, desc),
+            "options": options, "core": true,
+        });
+        if let Some(pos) = node_pos(&nodes, &id) {
+            nodes[pos] = node;
+        } else {
+            nodes.push(node);
+        }
+    }
+
+    // Options added to a Native (or project) menu, at their written place.
+    for (menu_name, opt) in &lowered.menu_options {
+        let id = format!("mnu_{menu_name}");
+        let pos = match node_pos(&nodes, &id) {
+            Some(pos) => pos,
+            None => {
+                nodes.push(bare_menu_node(&id));
+                nodes.len() - 1
+            }
+        };
+        let options = nodes[pos]["options"].as_array_mut().expect("menu options");
+        let insert_at = match &opt.place {
+            uw_core::OptionPlace::After(anchor) => options
+                .iter()
+                .position(|o| o["id"] == format!("mno_{anchor}"))
+                .map_or(options.len(), |at| at + 1),
+            uw_core::OptionPlace::Before(anchor) => {
+                options.iter().position(|o| o["id"] == format!("mno_{anchor}")).unwrap_or(options.len())
+            }
+            uw_core::OptionPlace::End => options.len(),
+        };
+        let (value, goes) = option_json(opt, insert_at, atlas, desc);
+        let option_id = value["id"].as_str().unwrap_or_default().to_owned();
+        options.insert(insert_at, value);
+        for (index, option) in options.iter_mut().enumerate() {
+            option["index"] = json!(index);
+        }
+        for (op, to) in &goes {
+            edges.push(json!({"from": id, "to": to, "op": op, "via_option": option_id, "option_index": insert_at}));
+        }
+    }
+
+    // Code appended to a Native menu's opening block (`on menu.x.enter`).
+    for (menu_name, ops) in &lowered.menu_appends {
+        let id = format!("mnu_{menu_name}");
+        let pos = match node_pos(&nodes, &id) {
+            Some(pos) => pos,
+            None => {
+                nodes.push(bare_menu_node(&id));
+                nodes.len() - 1
+            }
+        };
+        let goes = goes_of_lowered(atlas, ops);
+        for (op, to) in &goes {
+            edges.push(json!({"from": id, "to": to, "op": op, "via_option": null, "option_index": null}));
+        }
+        if let Some(list) = nodes[pos]["on_enter_goes_to"].as_array_mut() {
+            list.extend(goes_values(&goes));
+        }
+        if let (Some(list), Value::Array(stmts)) =
+            (nodes[pos]["on_enter_does"].as_array_mut(), statements_lowered(ops, desc))
+        {
+            list.extend(stmts);
+        }
+    }
+
+    // Menus and dialog states changed by `override`: their arrows join the graph (the operations
+    // themselves stay on the Native node, as `flow` drew it).
+    for edit in &lowered.native_edits {
+        use uw_core::{EditAt, EditChange};
+        let blocks: Vec<&[Op]> = match &edit.change {
+            EditChange::Ops { ops, .. } => vec![ops.as_slice()],
+            EditChange::Conditional { cond, body, .. } => vec![cond.as_slice(), body.as_slice()],
+            _ => Vec::new(),
+        };
+        let Some(from) = (match &edit.at {
+            EditAt::Entry { table, name } if table == "menus" => Some(format!("mnu_{name}")),
+            EditAt::Line { state, .. } => Some(format!("dialog:{state}")),
+            _ => None,
+        }) else {
+            continue;
+        };
+        for block_ops in blocks {
+            for (op, to) in goes_of_lowered(atlas, block_ops) {
+                edges.push(json!({"from": from, "to": to, "op": op, "via_option": null, "option_index": null}));
+            }
+        }
+        if node_pos(&nodes, &from).is_none() && from.starts_with("dialog:") {
+            nodes.push(json!({
+                "id": from, "kind": "dialog", "index": -1, "text": "", "source": edit.origin, "stub": false,
+                "on_enter_goes_to": [], "on_enter_does": [], "options": [], "lines": [], "core": true,
+            }));
+        }
+    }
+
+    // Dialog lines, grouped by the state they speak from: one node per state, its lines as
+    // `lines`, and an arrow per line to the state it hands over to (op `talk`/`reply`).
+    let mut states: Vec<(String, Vec<&uw_core::DialogLine>)> = Vec::new();
+    for line in &lowered.dialog_lines {
+        match states.iter_mut().find(|(state, _)| state == &line.from) {
+            Some((_, lines)) => lines.push(line),
+            None => states.push((line.from.clone(), vec![line])),
+        }
+    }
+    for (state, lines) in &states {
+        let from_id = format!("dialog:{state}");
+        let mut line_values = Vec::new();
+        for (index, line) in lines.iter().enumerate() {
+            let id = format!("dlga_{state}_{index}");
+            let to_id = format!("dialog:{}", line.to);
+            let goes = goes_of_lowered(atlas, &line.consequence);
+            edges.push(json!({
+                "from": from_id, "to": to_id, "op": if line.player { "reply" } else { "talk" },
+                "via_option": id, "option_index": index,
+            }));
+            for (op, to) in &goes {
+                edges.push(json!({"from": from_id, "to": to, "op": op, "via_option": id, "option_index": index}));
+            }
+            line_values.push(json!({
+                "index": index, "id": id, "player": line.player, "from": line.from, "to": line.to,
+                "text": line.text, "conditional": !line.condition.is_empty(),
+                "goes_to": goes_json(&goes),
+                "condition": statements_lowered(&line.condition, desc),
+                "does": statements_lowered(&line.consequence, desc),
+                "origin": line.origin,
+            }));
+        }
+        let node = json!({
+            "id": from_id, "kind": "dialog", "index": -1, "text": "", "source": lines[0].origin,
+            "stub": false, "on_enter_goes_to": [], "on_enter_does": [], "options": [],
+            "lines": line_values, "core": true,
+        });
+        if let Some(pos) = node_pos(&nodes, &from_id) {
+            nodes[pos]["lines"] = node["lines"].clone();
+        } else {
+            nodes.push(node);
+        }
+    }
+
+    // Reachability seeds: everything any code block jumps to opens its target, menus included.
+    let mut seeds = atlas_edge_seeds(atlas);
+    for (_, ops) in lowered.scripts.iter().chain(&lowered.script_appends).chain(&lowered.script_prepends) {
+        seed_targets(atlas, ops, &mut seeds);
+    }
+    for trigger in &lowered.mission_triggers {
+        seed_targets(atlas, &trigger.conditions, &mut seeds);
+        seed_targets(atlas, &trigger.body, &mut seeds);
+    }
+    for trigger in &lowered.simple_triggers {
+        seed_targets(atlas, &trigger.body, &mut seeds);
+    }
+    for presentation in &lowered.presentations {
+        seed_targets(atlas, &presentation.on_load, &mut seeds);
+        seed_targets(atlas, &presentation.on_run, &mut seeds);
+        for (_, ops) in &presentation.others {
+            seed_targets(atlas, ops, &mut seeds);
+        }
+    }
+    for (_, _, ops) in &lowered.scene_prop_triggers {
+        seed_targets(atlas, ops, &mut seeds);
+    }
+    for (_, _, ops) in &lowered.overrides {
+        if let Some(ops) = ops {
+            seed_targets(atlas, ops, &mut seeds);
+        }
+    }
+
+    // Every arrow target gets a node, as in `flow`.
+    let mut known: HashSet<String> =
+        nodes.iter().filter_map(|n| n["id"].as_str().map(str::to_owned)).collect();
+    let mut stubs = Vec::new();
+    for edge in &edges {
+        let to = edge["to"].as_str().unwrap_or_default();
+        if known.insert(to.to_owned()) {
+            let kind = if to.starts_with("dialog:") { "dialog" } else { stub_kind(to) };
+            stubs.push(json!({
+                "id": to, "kind": kind, "index": -1, "text": "", "source": "", "stub": true,
+                "on_enter_goes_to": [], "on_enter_does": [], "options": [], "lines": [],
+            }));
+        }
+    }
+    nodes.extend(stubs);
+    for node in &mut nodes {
+        describe_node(node, desc);
+    }
+
+    // Reachable = from a root (or `dialog:start`, the state dialogs open in), along the arrows,
+    // plus every seed target. Everything else is an unreachable stage.
+    let mut adjacency: HashMap<String, Vec<String>> = HashMap::new();
+    for edge in &edges {
+        if let (Some(from), Some(to)) = (edge["from"].as_str(), edge["to"].as_str()) {
+            adjacency.entry(from.to_owned()).or_default().push(to.to_owned());
+        }
+    }
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut queue: VecDeque<String> = VecDeque::new();
+    let seed = |id: &str, visited: &mut HashSet<String>, queue: &mut VecDeque<String>| {
+        if visited.insert(id.to_owned()) {
+            queue.push_back(id.to_owned());
+        }
+    };
+    if let Some(roots) = doc["roots"].as_array() {
+        for root in roots {
+            if let Some(id) = root["id"].as_str() {
+                let id = id.to_owned();
+                seed(&id, &mut visited, &mut queue);
+            }
+        }
+    }
+    for id in &seeds {
+        seed(id, &mut visited, &mut queue);
+    }
+    seed("dialog:start", &mut visited, &mut queue);
+    while let Some(id) = queue.pop_front() {
+        if let Some(tos) = adjacency.get(&id) {
+            for to in tos {
+                seed(to, &mut visited, &mut queue);
+            }
+        }
+    }
+    let mut unreachable = Vec::new();
+    for node in &mut nodes {
+        let id = node["id"].as_str().unwrap_or_default().to_owned();
+        let reachable = visited.contains(&id);
+        node["reachable"] = json!(reachable);
+        if !reachable && node["stub"] != json!(true) {
+            unreachable.push(id);
+        }
+    }
+
+    let obj = doc.as_object_mut().expect("flow root object");
+    obj.insert("nodes".into(), Value::Array(nodes));
+    obj.insert("edges".into(), Value::Array(edges));
+    obj.insert("unreachable".into(), Value::Array(unreachable.into_iter().map(Value::from).collect()));
+    doc
+}
+
+/// `goes_of_lowered` arrows as legacy `{op, to}` values (a `goes_json` twin for owned pairs).
+fn goes_values(goes: &[(String, String)]) -> Vec<Value> {
+    goes.iter().map(|(op, to)| json!({"op": op, "to": to})).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn kit_atlas() -> Atlas {
+        Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../uw_core/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("kit atlas fixture")
+    }
+
+    fn temp_project(files: &[(&str, &str)]) -> std::path::PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "uw_flow_core_test_{}_{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (path, text) in files {
+            let full = dir.join(path);
+            std::fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
+            std::fs::write(&full, text).expect("write fixture");
+        }
+        dir
+    }
+
+    fn find<'a>(doc: &'a Value, id: &str) -> &'a Value {
+        doc["nodes"]
+            .as_array()
+            .expect("nodes")
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap_or_else(|| panic!("no node {id}"))
+    }
+
+    #[test]
+    fn a_core_project_menu_jump_dialog_and_orphan_are_on_the_flow() {
+        let dir = temp_project(&[(
+            "main.uw",
+            "menu a {\n  text = \"Menu A\"\n  option go \"Go to B\" {\n    b.jump()\n  }\n}\n\
+             menu b {\n  text = \"Menu B\"\n  option stay \"Stay\" {\n  }\n}\n\
+             menu orphan {\n  text = \"Nowhere\"\n  option stay \"Stay\" {\n  }\n}\n\
+             talk start -> hall \"Hello in the hall.\"\n\
+             reply hall -> start \"Back to the start.\"\n",
+        )]);
+        assert!(is_core_project(&dir));
+        let atlas = kit_atlas();
+        let doc = flow_for_core_project(
+            &dir,
+            &atlas,
+            vec![Root { id: "mnu_uw_main_a".into(), why: "test root".into() }],
+            "uw graph --json",
+            &Descriptions::default(),
+        )
+        .expect("core flow");
+
+        assert_eq!(doc["format"], "uw-flow/1");
+        assert_eq!(doc["core"], true);
+        let a = find(&doc, "mnu_uw_main_a");
+        assert_eq!(a["kind"], "menu");
+        assert_eq!(a["stub"], false);
+        assert!(a["text"].as_str().unwrap_or_default().contains("Menu A"), "{a}");
+        let go = &a["options"][0];
+        assert_eq!(go["text"], "Go to B");
+        assert_eq!(go["goes_to"][0]["to"], "mnu_uw_main_b");
+        assert_eq!(go["goes_to"][0]["op"], "jump_to_menu");
+        assert!(doc["edges"].as_array().unwrap().iter().any(|e| {
+            e["from"] == "mnu_uw_main_a" && e["to"] == "mnu_uw_main_b" && e["via_option"] == go["id"]
+        }));
+
+        let b = find(&doc, "mnu_uw_main_b");
+        assert_eq!(b["reachable"], true);
+        let orphan = find(&doc, "mnu_uw_main_orphan");
+        assert_eq!(orphan["reachable"], false);
+        assert!(unreachable_ids(&doc).contains(&"mnu_uw_main_orphan".to_owned()));
+
+        let start = find(&doc, "dialog:start");
+        assert_eq!(start["kind"], "dialog");
+        assert_eq!(start["lines"][0]["to"], "hall");
+        assert_eq!(start["lines"][0]["player"], false);
+        let hall = find(&doc, "dialog:hall");
+        assert_eq!(hall["reachable"], true);
+        assert!(doc["edges"].as_array().unwrap().iter().any(|e| {
+            e["from"] == "dialog:start" && e["to"] == "dialog:hall" && e["op"] == "talk"
+        }));
+
+        assert_eq!(core_root(&doc, "mnu_uw_main_b").map(|r| r.id).as_deref(), Some("mnu_uw_main_b"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_core_project_is_an_error_not_a_flow() {
+        let dir = temp_project(&[("main.uw", "menu m {\n  option x \"X\" {\n  }\n}\n")]);
+        assert!(is_core_project(&dir));
+        let err = flow_for_core_project(
+            &dir,
+            &kit_atlas(),
+            Vec::new(),
+            "uw graph --json",
+            &Descriptions::default(),
+        )
+        .expect_err("menu without text must fail");
+        assert!(err.contains("text"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

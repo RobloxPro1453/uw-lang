@@ -76,6 +76,8 @@ const USAGE: &str = "usage:
       --write: add them to main.uw after its own imports
   uw graph <thing> [--depth N] [--mermaid] [--html <file.html>] [--tr <languages/tr dir>]
       what <thing> leads to, as a tree (or a Mermaid chart / an HTML page with the drawing)
+  uw graph --project <core mod folder> [--json <flow.json>] [<menu>]
+      the flow of a core-language project (lowered); menus nothing reaches are marked unreachable
   uw graph --json <flow.json> [<thing>]
       the whole menu flow for graph_viewer;
       <thing> (optional) becomes the starting point, otherwise the game's own starts
@@ -443,6 +445,7 @@ fn cmd_graph(args: &[String]) -> ExitCode {
     let mut json: Option<PathBuf> = None;
     let mut atlas = None;
     let mut tr_dir = None;
+    let mut project: Option<PathBuf> = None;
     let mut words = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -464,12 +467,19 @@ fn cmd_graph(args: &[String]) -> ExitCode {
                 Some(p) => atlas = Some(PathBuf::from(p)),
                 None => return fail("--atlas needs a path"),
             },
+            "--project" => match it.next() {
+                Some(p) => project = Some(PathBuf::from(p)),
+                None => return fail("--project needs a mod folder"),
+            },
             "--tr" => match it.next() {
                 Some(p) => tr_dir = Some(PathBuf::from(p)),
                 None => return fail("--tr needs a path"),
             },
             _ => words.push(arg.clone()),
         }
+    }
+    if let Some(dir) = project {
+        return graph_project(dir, atlas, &words, depth, mermaid, html, json);
     }
     if let Some(path) = json {
         return graph_json(atlas, tr_dir, &words, &path);
@@ -553,6 +563,80 @@ fn graph_json(atlas: Option<PathBuf>, tr_dir: Option<PathBuf>, words: &[String],
         return fail(&format!("{}: {err}", path.display()));
     }
     println!("{} -> {} (open it in graph_viewer)", flow_json::summary(&doc), path.display());
+    ExitCode::SUCCESS
+}
+
+/// `uw graph --project <core mod folder> [--json <file>] [<menu>]`: the flow of a
+/// core-language project (lowered, not the legacy parse), with unreachable menus marked.
+fn graph_project(
+    dir: PathBuf,
+    atlas: Option<PathBuf>,
+    words: &[String],
+    depth: usize,
+    mermaid: bool,
+    html: Option<PathBuf>,
+    json: Option<PathBuf>,
+) -> ExitCode {
+    let atlas_path = match crate::atlas_path(atlas) {
+        Ok(path) => path,
+        Err(message) => return fail(&message),
+    };
+    let atlas = match uw_atlas::Atlas::from_path(&atlas_path) {
+        Ok(atlas) => atlas,
+        Err(err) => return fail(&format!("{}: {err}", atlas_path.display())),
+    };
+    let desc = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| cwd.ancestors().map(|d| d.join("kit-meta/aciklama")).find(|p| p.is_dir()))
+        .map(|dir| flow_json::Descriptions::load(&dir))
+        .unwrap_or_default();
+    let query = words.join(" ");
+    // Build once without roots to resolve a command-line menu name, then rebuild with it
+    // marked as the root (lowering is deterministic, so the second pass is the same flow).
+    let mut roots = Vec::new();
+    if !query.is_empty() {
+        let probe = match flow_json::flow_for_core_project(&dir, &atlas, Vec::new(), "uw graph --project", &desc) {
+            Ok(doc) => doc,
+            Err(message) => return fail(&message),
+        };
+        let Some(root) = flow_json::core_root(&probe, &query) else {
+            return fail(&format!("no single menu is called \"{query}\" in this project; try a menu name it adds or extends"));
+        };
+        roots.push(flow_json::Root { id: root.id.clone(), why: "chosen on the command line".into() });
+    }
+    let doc = match flow_json::flow_for_core_project(&dir, &atlas, roots, "uw graph --project", &desc) {
+        Ok(doc) => doc,
+        Err(message) => return fail(&message),
+    };
+    if let Some(path) = json {
+        let text = match serde_json::to_string_pretty(&doc) {
+            Ok(text) => text,
+            Err(err) => return fail(&err.to_string()),
+        };
+        if let Err(err) = std::fs::write(&path, text + "\n") {
+            return fail(&format!("{}: {err}", path.display()));
+        }
+        println!("{} -> {} (open it in graph_viewer)", flow_json::summary(&doc), path.display());
+        return ExitCode::SUCCESS;
+    }
+    if query.is_empty() {
+        return fail("what should I draw? pass the menu name to start from (or --json for the whole flow)");
+    }
+    let Some(root) = flow_json::core_root(&doc, &query) else {
+        return fail(&format!("no single menu is called \"{query}\" in this project"));
+    };
+    const MAX_NODES: usize = 120;
+    if let Some(path) = html {
+        let page = graph_export::html_from_flow(&doc, &root.id, depth, MAX_NODES);
+        if let Err(err) = std::fs::write(&path, page) {
+            return fail(&format!("{}: {err}", path.display()));
+        }
+        println!("wrote {} (open it in a browser)", path.display());
+    } else if mermaid {
+        print!("{}", graph_export::mermaid_from_flow(&doc, &root.id, depth, MAX_NODES));
+    } else {
+        print!("{}", graph::render_flow_text(&graph::tree_from_flow(&doc, &root.id, depth)));
+    }
     ExitCode::SUCCESS
 }
 

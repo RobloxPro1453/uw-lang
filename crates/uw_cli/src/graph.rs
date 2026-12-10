@@ -1,6 +1,6 @@
 //! What leads where: the menus / scripts / dialogs one Native thing leads to, as a tree.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::model::{self, Model, Target};
 
@@ -86,6 +86,138 @@ fn expand(
             expand(model, child, depth + 1, max_depth, shown, lines);
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Core projects (ROADMAP L7): the same tree, drawn from a `uw-flow/1` document (see
+// `flow_json::flow_from_lowered`) instead of the atlas model. Node ids are flow ids
+// (`mnu_uw_main_a`, `dialog:start`, …); text output and repeat marking match the legacy tree.
+
+/// One line of a flow-document tree: like [`TreeLine`], but addressed by flow node id.
+#[derive(Debug, Clone)]
+pub struct FlowLine {
+    pub depth: usize,
+    pub id: String,
+    pub hint: Option<String>,
+    /// Operation of the edge that reaches this line under its parent.
+    pub op: Option<String>,
+    /// True when the target was already shown higher up, so it is not expanded again.
+    pub repeat: bool,
+    /// True when the flow marks this node unreachable from its roots (a stage nothing leads to).
+    pub unreachable: bool,
+}
+
+fn flow_maps(doc: &serde_json::Value) -> (HashMap<String, Option<String>>, HashMap<String, bool>) {
+    use std::collections::HashMap;
+    let mut hints = HashMap::new();
+    let mut reachable = HashMap::new();
+    if let Some(nodes) = doc["nodes"].as_array() {
+        for node in nodes {
+            let Some(id) = node["id"].as_str() else { continue };
+            let text = node["text"].as_str().filter(|t| !t.trim().is_empty()).map(str::to_owned);
+            hints.insert(id.to_owned(), text);
+            if let Some(flag) = node["reachable"].as_bool() {
+                reachable.insert(id.to_owned(), flag);
+            }
+        }
+    }
+    (hints, reachable)
+}
+
+/// Depth-first tree of the flow nodes `root` leads to, down to `max_depth` (0 = the root only).
+/// An unknown root gives an empty tree; resolve it first (`flow_json::core_root`).
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn tree_from_flow(doc: &serde_json::Value, root: &str, max_depth: usize) -> Vec<FlowLine> {
+    use std::collections::{HashMap, HashSet};
+    let (hints, reachable) = flow_maps(doc);
+    if !hints.contains_key(root) {
+        return Vec::new();
+    }
+    let mut outgoing: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    if let Some(edges) = doc["edges"].as_array() {
+        for edge in edges {
+            if let (Some(from), Some(to)) = (edge["from"].as_str(), edge["to"].as_str()) {
+                outgoing
+                    .entry(from.to_owned())
+                    .or_default()
+                    .push((to.to_owned(), edge["op"].as_str().map(str::to_owned)));
+            }
+        }
+    }
+    let line = |id: &str, depth: usize, op: Option<String>, repeat: bool| FlowLine {
+        depth,
+        id: id.to_owned(),
+        hint: hints.get(id).cloned().flatten(),
+        op,
+        repeat,
+        unreachable: reachable.get(id) == Some(&false),
+    };
+    fn expand_flow(
+        id: &str,
+        depth: usize,
+        max_depth: usize,
+        outgoing: &HashMap<String, Vec<(String, Option<String>)>>,
+        hints: &HashMap<String, Option<String>>,
+        reachable: &HashMap<String, bool>,
+        shown: &mut HashSet<String>,
+        lines: &mut Vec<FlowLine>,
+    ) {
+        let mut seen_children = HashSet::new();
+        if let Some(children) = outgoing.get(id) {
+            for (child, op) in children {
+                if !hints.contains_key(child) || !seen_children.insert(child.clone()) {
+                    continue;
+                }
+                let repeat = !shown.insert(child.clone());
+                lines.push(FlowLine {
+                    depth,
+                    id: child.clone(),
+                    hint: hints.get(child).cloned().flatten(),
+                    op: op.clone(),
+                    repeat,
+                    unreachable: reachable.get(child) == Some(&false),
+                });
+                if !repeat && depth < max_depth {
+                    expand_flow(child, depth + 1, max_depth, outgoing, hints, reachable, shown, lines);
+                }
+            }
+        }
+    }
+
+    let mut lines = vec![line(root, 0, None, false)];
+    let mut shown = HashSet::new();
+    shown.insert(root.to_owned());
+    if max_depth > 0 {
+        expand_flow(root, 1, max_depth, &outgoing, &hints, &reachable, &mut shown, &mut lines);
+    }
+    lines
+}
+
+/// Draws a flow tree, one line each: two spaces per depth, then the id, the operation, the node
+/// text and `↺` for a repeat, `unreachable` for a stage nothing leads to.
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn render_flow_text(lines: &[FlowLine]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        for _ in 0..line.depth {
+            out.push_str("  ");
+        }
+        out.push_str(&line.id);
+        if let Some(op) = &line.op {
+            out.push_str(&format!("  ({op})"));
+        }
+        if let Some(hint) = &line.hint {
+            out.push_str(&format!("  \"{}\"", model::short(hint, 50)));
+        }
+        if line.repeat {
+            out.push_str("  ↺");
+        }
+        if line.unreachable {
+            out.push_str("  unreachable");
+        }
+        out.push('\n');
+    }
+    out
 }
 
 #[cfg(test)]
@@ -198,5 +330,48 @@ mod tests {
                 "x".repeat(49)
             )
         );
+    }
+
+    const FLOW_DOC: &str = r#"{
+      "format": "uw-flow/1", "core": true, "roots": [{"id": "mnu_uw_main_a", "why": "test"}],
+      "nodes": [
+        {"id": "mnu_uw_main_a", "kind": "menu", "text": "Menu A", "reachable": true},
+        {"id": "mnu_uw_main_b", "kind": "menu", "text": "Menu B", "reachable": true},
+        {"id": "mnu_uw_main_orphan", "kind": "menu", "text": "Nowhere", "reachable": false}
+      ],
+      "edges": [
+        {"from": "mnu_uw_main_a", "to": "mnu_uw_main_b", "op": "jump_to_menu", "via_option": "mno_go", "option_index": 0},
+        {"from": "mnu_uw_main_b", "to": "mnu_uw_main_a", "op": "jump_to_menu", "via_option": "mno_back", "option_index": 0}
+      ],
+      "unreachable": ["mnu_uw_main_orphan"]
+    }"#;
+
+    #[test]
+    fn flow_tree_follows_edges_and_marks_repeats_and_unreachable_roots() {
+        let doc: serde_json::Value = serde_json::from_str(FLOW_DOC).expect("doc");
+        let lines = tree_from_flow(&doc, "mnu_uw_main_a", 4);
+        let got: Vec<(usize, &str, Option<&str>, bool, bool)> = lines
+            .iter()
+            .map(|l| (l.depth, l.id.as_str(), l.op.as_deref(), l.repeat, l.unreachable))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (0, "mnu_uw_main_a", None, false, false),
+                (1, "mnu_uw_main_b", Some("jump_to_menu"), false, false),
+                (2, "mnu_uw_main_a", Some("jump_to_menu"), true, false),
+            ]
+        );
+        let text = render_flow_text(&lines);
+        assert!(text.starts_with("mnu_uw_main_a"), "{text}");
+        assert!(text.contains("mnu_uw_main_b  (jump_to_menu)  \"Menu B\""), "{text}");
+        assert!(text.contains("↺"), "{text}");
+        assert!(!text.contains("unreachable"), "{text}");
+
+        let orphan = tree_from_flow(&doc, "mnu_uw_main_orphan", 2);
+        assert_eq!(orphan.len(), 1);
+        assert!(orphan[0].unreachable);
+        assert!(render_flow_text(&orphan).contains("unreachable"));
+        assert!(tree_from_flow(&doc, "mnu_nope", 2).is_empty());
     }
 }

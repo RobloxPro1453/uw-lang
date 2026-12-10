@@ -90,10 +90,7 @@ fn node_text(model: &Model, target: &Target) -> String {
     text
 }
 
-/// The flow from `root` as Mermaid `flowchart TD` text.
-#[allow(dead_code)]
-pub fn mermaid(model: &Model, root: &Target, max_depth: usize, max_nodes: usize) -> String {
-    let graph = walk(model, root, max_depth, max_nodes);
+fn mermaid_of(graph: &Graph) -> String {
     let mut out = String::from("flowchart TD\n");
     for (index, text) in graph.nodes.iter().enumerate() {
         out.push_str(&format!("    n{index}[\"{text}\"]\n"));
@@ -110,11 +107,110 @@ pub fn mermaid(model: &Model, root: &Target, max_depth: usize, max_nodes: usize)
     out
 }
 
+/// The flow from `root` as Mermaid `flowchart TD` text.
+#[allow(dead_code)]
+pub fn mermaid(model: &Model, root: &Target, max_depth: usize, max_nodes: usize) -> String {
+    mermaid_of(&walk(model, root, max_depth, max_nodes))
+}
+
+/// Breadth-first walk over a `uw-flow/1` document's edges (the core-project counterpart of
+/// [`walk`]): node texts are flow ids plus the node text (and `unreachable` when the flow marks
+/// the node so), edges keep their first operation. An unknown root gives an empty graph.
+fn walk_flow(doc: &serde_json::Value, root: &str, max_depth: usize, max_nodes: usize) -> Graph {
+    let mut graph = Graph { nodes: Vec::new(), edges: Vec::new(), truncated: false };
+    let Some(nodes) = doc["nodes"].as_array() else { return graph };
+    let by_id: HashMap<&str, &serde_json::Value> =
+        nodes.iter().filter_map(|n| n["id"].as_str().map(|id| (id, n))).collect();
+    let Some(root_node) = by_id.get(root) else { return graph };
+    let mut outgoing: HashMap<&str, Vec<(&str, Option<String>)>> = HashMap::new();
+    if let Some(edges) = doc["edges"].as_array() {
+        for edge in edges {
+            if let (Some(from), Some(to)) = (edge["from"].as_str(), edge["to"].as_str()) {
+                if by_id.contains_key(to) {
+                    outgoing
+                        .entry(from)
+                        .or_default()
+                        .push((to, edge["op"].as_str().map(str::to_owned)));
+                }
+            }
+        }
+    }
+    if max_nodes == 0 {
+        graph.truncated = outgoing.get(root).is_some_and(|edges| !edges.is_empty());
+        return graph;
+    }
+    let node_text = |node: &serde_json::Value| -> String {
+        let mut text = escape(node["id"].as_str().unwrap_or_default());
+        if let Some(hint) = node["text"].as_str().filter(|t| !t.trim().is_empty()) {
+            text.push_str("<br/>");
+            text.push_str(&escape(&model::short(hint, 40)));
+        }
+        if node["reachable"].as_bool() == Some(false) {
+            text.push_str("<br/>unreachable");
+        }
+        text
+    };
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut edge_seen: HashSet<(usize, usize)> = HashSet::new();
+    let mut queue: VecDeque<(String, usize)> = VecDeque::new();
+    seen.insert(root.to_owned(), 0);
+    graph.nodes.push(node_text(root_node));
+    queue.push_back((root.to_owned(), 0));
+    while let Some((node, depth)) = queue.pop_front() {
+        if depth >= max_depth {
+            continue;
+        }
+        let from = seen[&node];
+        if let Some(children) = outgoing.get(node.as_str()) {
+            for (to, op) in children {
+                let index = match seen.get(*to) {
+                    Some(&index) => index,
+                    None => {
+                        if graph.nodes.len() >= max_nodes {
+                            graph.truncated = true;
+                            continue;
+                        }
+                        let index = graph.nodes.len();
+                        seen.insert((*to).to_owned(), index);
+                        graph.nodes.push(node_text(by_id[to]));
+                        queue.push_back(((*to).to_owned(), depth + 1));
+                        index
+                    }
+                };
+                if edge_seen.insert((from, index)) {
+                    graph.edges.push((from, index, op.clone()));
+                }
+            }
+        }
+    }
+    graph
+}
+
+/// The flow from `root` in a `uw-flow/1` document as Mermaid `flowchart TD` text.
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn mermaid_from_flow(
+    doc: &serde_json::Value,
+    root: &str,
+    max_depth: usize,
+    max_nodes: usize,
+) -> String {
+    mermaid_of(&walk_flow(doc, root, max_depth, max_nodes))
+}
+
 /// A standalone page that draws the flow with Mermaid loaded from its CDN.
 #[allow(dead_code)]
 pub fn html(model: &Model, root: &Target, max_depth: usize, max_nodes: usize) -> String {
-    let title = html_escape(&model.label(root));
-    let chart = mermaid(model, root, max_depth, max_nodes);
+    html_page(&model.label(root), mermaid(model, root, max_depth, max_nodes))
+}
+
+/// The same page for a `uw-flow/1` document's flow from `root`.
+#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+pub fn html_from_flow(doc: &serde_json::Value, root: &str, max_depth: usize, max_nodes: usize) -> String {
+    html_page(root, mermaid_from_flow(doc, root, max_depth, max_nodes))
+}
+
+fn html_page(root_label: &str, chart: String) -> String {
+    let title = html_escape(root_label);
     format!(
         "<!doctype html>\n\
          <html lang=\"en\">\n\
@@ -189,5 +285,39 @@ mod tests {
         assert!(page.contains(&mermaid(&model, &root(), 2, 10)), "{page}");
         assert!(page.contains("https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"), "{page}");
         assert!(page.contains("mermaid.initialize({startOnLoad:true})"), "{page}");
+    }
+
+    const FLOW_DOC: &str = r#"{
+      "format": "uw-flow/1", "core": true,
+      "nodes": [
+        {"id": "mnu_uw_main_a", "kind": "menu", "text": "Menu A", "reachable": true},
+        {"id": "mnu_uw_main_b", "kind": "menu", "text": "Menu B", "reachable": true},
+        {"id": "mnu_uw_main_orphan", "kind": "menu", "text": "Nowhere", "reachable": false}
+      ],
+      "edges": [
+        {"from": "mnu_uw_main_a", "to": "mnu_uw_main_b", "op": "jump_to_menu", "via_option": "mno_go", "option_index": 0},
+        {"from": "mnu_uw_main_b", "to": "mnu_uw_main_a", "op": "jump_to_menu", "via_option": "mno_back", "option_index": 0}
+      ]
+    }"#;
+
+    #[test]
+    fn flow_export_follows_document_edges_and_marks_unreachable() {
+        let doc: serde_json::Value = serde_json::from_str(FLOW_DOC).expect("doc");
+        let chart = mermaid_from_flow(&doc, "mnu_uw_main_a", 2, 10);
+        assert!(chart.starts_with("flowchart TD"), "{chart}");
+        assert!(chart.contains(r#"n0["mnu_uw_main_a<br/>Menu A"]"#), "{chart}");
+        assert!(chart.contains("n0 -->|jump_to_menu| n1"), "{chart}");
+        assert!(chart.contains("n1 -->|jump_to_menu| n0"), "{chart}");
+        assert!(!chart.contains("orphan"), "{chart}");
+
+        let orphan = mermaid_from_flow(&doc, "mnu_uw_main_orphan", 2, 10);
+        assert!(orphan.contains("unreachable"), "{orphan}");
+
+        let cut = mermaid_from_flow(&doc, "mnu_uw_main_a", 2, 1);
+        assert!(cut.ends_with("%% truncated\n"), "{cut}");
+
+        let page = html_from_flow(&doc, "mnu_uw_main_a", 2, 10);
+        assert!(page.contains("<title>mnu_uw_main_a</title>"), "{page}");
+        assert!(page.contains(&chart), "{page}");
     }
 }
