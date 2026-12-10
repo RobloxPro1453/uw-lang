@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Gece maratonu tek koşuda bitti (GECE-ROADMAP)
+6 şerit + entegratör süpürmesi: hızlı test kapısı + golden paralelleştirme (`uw_core` 164→67 sn), B0.4 ilk aşama ty/check iskeleti, `uw build --json` + `uw sim` + `uw why`, Studio motion katmanı + Photocraft ayrı-pencere akışı (embed bozuk bulundu), VC kapısı kanıtlı bloke, CHECKUP uzlaştırması + S0/A6/D8 sayfaları, B3.3k testleri. Doğrulama: workspace 1392 passed / tek bilinen kırmızı `kit_identity`; Studio build yeşil. Bilanço + `k` listesi: `GECE-ROADMAP.md` > SABAH RAPORU.
+
 ## 2026-12-10 · Studio kullanılabilirlik dalgası (9 şerit) + decompile standardı
 Sahibi ekran görüntüleriyle bildirdi: Flow çorba, Çeviri/Forge anlaşılmaz, Oyna sessiz kapanıyor, üst menü yok, Photocraft kırpılmış. 9 paralel şerit: Flow arka ucu seviye/küme/özet hesabı + arayüzde kümeli genel bakış/odak/sade-Türkçe detay; Çeviri 1-2-3 adımlı akış; Forge 3 bölgeli; menü çubuğu (Dosya…Yardım) + Explorer'da yeni klasör/dosya (create_dir komutu); Oyna ön-kontrol listesi + cwd + güncel-runs logu (teşhis: Steam kapalıyken oyun <0,5sn sessiz kapanır); Photo Photocraft-öncelikli (exe bu makinede YOK — panel kurulunca tek tıkla açar, mini editör ikinci sekme); Decompile paneli "Moda genel bakış".
 Decompile çıktısı standardı: her .uw başına Türkçe başlık, mod.uw manifesti, REPORT+manifest `uw/.decompile/` altında, rawops kökte; storage iki düzeni de açar; X5 bayt kapısı korundu (uw_decomp yazarları değişmedi, 264 test).

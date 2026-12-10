@@ -1,33 +1,27 @@
-# Devir (`2026-12-08`: Wave 0, 1A, 1B, 2A/2B)
+# Devir (2026-12-11 gece maratonu sonrası)
 
-Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`.
+Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Gece bilançosu: `GECE-ROADMAP.md` > SABAH RAPORU.
 
 ## Nerede ne var
-- Depo `origin/main` ve yerel bütünleşik dal `w12/int`: `1c6e1b3` Wave 1B son maddesi (`f.cancel_all()` + ilk `wait` öncesi yeniden başlatma hatası, renk sabiti) ve üstündeki CHANGELOG kaydı. `origin/main` = `39c1606` (İngilizce mesajlı Wave 0, 1A ve devir; İngilizce commit kuralı; `ilerleme.cmd` → `progress.cmd`).
-- **Wave 1B:** 11 borcun 11'i kapalı: olay/renk, `--debug`, `menu.camp#x`, atlas-kit kontrolü, atomik+kilitli `uw rename`, ayrıştırıcı kenarları, iç içe `when`, `uw_decomp` elle incelemesi (CodeRabbit yerine).
-- **Wave 2B:** `crates/uw_sim/tests/scenarios.rs` (21), `edges.rs` (44), `ops.rs` (9), `crates/uw_core/tests/sim_core.rs` (48; LCG 200 + 224). `try_for_range` üst sınırı her tur yeniden okur, `set_result_string` var. Deney S0 açık.
-- **Doğrulama:** `w12/int` üzerinde `cargo build --workspace` ve `cargo test --workspace --no-fail-fast`: **1205 test, 0 hata**. Kit/atlas testleri bu makinede **çalışmadı** (kit yok): “kitsiz doğrulandı”. CodeRabbit CLI yok, kapı elle incelemeyle karşılandı.
-- Yerel eski dalgaların yanı sıra `backup/wip-2026-12-08` (`db983f17`): ana çalışma kopyasındaki eski, yarım işlerin tamamı. `ROADMAP.txt` ve `za2` git dışı.
+- Depo: `gemini/buyuk-tur` ≡ `origin/main`, HEAD `79b32c6` üstü gece commit'leri (10 iş commit'i + rapor). Yerel `master` geri (claude-tur worktree'sinde checkout'lu, 7b21b75) — sabah ff ilerletme sahibi işi.
+- **Gece maratonu (2026-12-11, tek koşu):** Paket T (hızlı kapı scripti `py/hizli_kapi.ps1`; golden paralelleştirildi 84,8→7,5 sn, `uw_core` 164,5→67,3 sn), Paket W (Wave 3 = B0.4 ilk aşama: `crates/uw_core/src/ty.rs` + `check.rs` iskeleti, 10 test, derleme yoluna BAĞLI DEĞİL), Paket B (`uw build --json` NDJSON, `uw sim` başsız kapı, `uw why` trap açıklayıcı + eski cwd panic düzeltmesi), Paket UX (motion jetonları; Photocraft embed bozuk bulundu → ayrı-pencere + parmak iziyle otomatik tazeleme), Paket X (VC bayt kapısı koşulamaz — VC'de .py yok; item_kinds kökü KNOWLEDGE'da), Paket D/E2/S (CHECKUP uzlaştırması + S0/A6/D8 sayfaları), Paket C (B3.3k did-you-mean testleri).
+- **Doğrulama:** tam workspace 1392 passed, 1 failed — tek kırmızı önceden bilinen `kit_identity` (sahibi `UW_BLESS=1` + diff incelemesi bekler). Studio tsc+vite yeşil. Denetim dalgası: uw_check/uw_syntax/uw_diag/uw_easy üretim `expect`'lerinin hepsi korumalı (kanıt rapora).
+- Decompile X5+X3c geçti (2026-12-10): Native 31/34 EQUAL; kayıtlar 12.815/27. Rapor `docs/bilgi/decompile-x5-rapor.md`.
 
-## Önce sahibinin cevabı
-- `origin/main` `39c1606`ten `w12/int`e ileri sarma yayın onayı bekliyor. İlk 2 commit zaten uzak geçmişin üstünde; sonrasında force gerekmez.
-- **Wave 3 açık onayı:** `ROADMAP.txt` 6. bölüm B0.4–B0.9 (`ty.rs`/`check.rs` → `uw_diag` → `uir.rs`/`regalloc.rs` → B2.1k → B0.9). Sahibi başlama dediyse aşama aşama, her aşama ayrı commit ve tam test.
-- **Deney S0 (oyun, 2 dk):** 5 işlem `uw_sim` ile oyunda `display_message` karşılaştırması; risk kayıtlı, yapılmadan Wave 3 başlarsa raporda açık yaz.
+## Önce sahibinin cevabı / sabah işleri
+- CHECKUP'taki yeni sayfalar: S0 (2 dk), A6 (20 deney), D8 W1–W5; Photocraft 2-dk kontrolü (aç→kaydet→dön→önizleme yenilendi mi?).
+- `kit_identity` mühürleme: `UW_BLESS=1 cargo test -p uw_cli --test kit_identity` + diff'i oku (kitsiz bless yasak kuralı sürüyor — kit bu makinede var ama bless sahibi kararı).
+- Yerel `master`'ı güncel HEAD'e ff ilerletme (claude-tur worktree kapanınca).
+- Kararlar: UX k2 (ölü embed backend komutlarını silmek mi), `.gitignore` wishlist (sahibi), `yeniduzen-tasari/` akıbeti (T13).
 
-## Açık maddeler
-- B1.1–B1.4, C5.4, C6, E4 `new … before`, E6, E12, E14; Wave 3–9 büyük ölçüde açık.
-- Oyun denemesi bekleyenler: A6, A8, B1.5, B2.8, B3.6, C6.1, E5, E11k; `ui_probe`; E13 (`menu_demo`) E4 `before` bekler.
-- D kalanları → amiral gemisi orta-küçük meclisi (sahibiyle; `docs/amiral-gemisi/ON_RAPOR.md`).
-- **UW Studio → Tauri (2026-12-10):** egui kabuğu atıldı (arşivde), uygulama `studio/` altında Tauri v2 + React (Monaco/xyflow/dockview); paneller (15 dosya, `panels/<ad>/index.tsx` klasörlerinde): Welcome/Explorer/Editor/Flow/Decompile/Forge/Photo/3B/Console/Problems + Oyna/Çeviri/Atlas/Ekip/Varlıklar — PanelKind 14 (Explorer kenar çubuğunda). Photo tam-ekran tezgâh (Photocraft paritesi + "Photocraft'ta aç" köprüsü, Esc ile koda dön); Forge/Çeviri decompile'siz UW projelerinden de kayıt okur. Arka uç dto/state/platform/commands modüllerinde. Sahibinin mührü ikon + Welcome'da. Belgeler: `docs/bilgi/UW_STUDIO_TEMEL.md` + `MODCU_EKIBI_IHTIYACLARI.md`. Release exe `studio/src-tauri/target/release/uw-studio.exe`.
-- **12 şeritli temizlik turu (2026-12-10 bitti):** bütün kod tabanı tarandı, hatalar düzeltildi (+49 test); tam workspace yeşil (tek kırmızı önceden bilinen `kit_identity`). Taşıma listesi T1–T13: `yeniduzen-tasari/09-tasima-plani.md` — T5 (ölü layout/text silindi), T9 (arka uç bölündü), T10 (panel klasörleri) yapıldı; T6/T7/T8/T11/T13 bütünleştirici/sahip turuna kaldı.
-- **Studio kullanılabilirlik dalgası (2026-12-10, 9 şerit bitti):** Flow'a seviye/küme/özet + kümeli görünüm/odak/sade detay; Çeviri 1-2-3 akış, Forge 3 bölge; üst menü çubuğu + Explorer'da yeni klasör/dosya (`create_dir`); Oyna ön-kontrol+cwd+güncel log (Steam kapalıyken oyun sessiz kapanır — panel artık söyler); Photo Photocraft-öncelikli ana ekran (exe bu makinede yok; mini editör ikinci sekmede; HWND gömme önerilmiyor); Decompile paneli "Moda genel bakış". Decompile çıktısı: .uw başlıkları + mod.uw manifesti + REPORT/manifest `uw/.decompile/` altında (storage iki düzeni de okur, X5 korundu). Entegrasyon düzeltmeleri: boş decompile kabuğu (0 blok+0 kayıt) mod sayılmaz; `<details>` onToggle currentTarget null çökmesi. Gece roadmap'i ikincil oturumda hazırlanıyor (sahibi onaylayacak); adaylar: T6/T7/T8/T11/T13, `uw build --json`, Çeviri/Forge yazma, BRF/3B, VC X5.
-- **Decompile X5+X3c (2026-12-10 bitti):** Native bayt kapısı 31/34 EQUAL; X3c skaler alanlar 7 op tablosunda tamam (12.815 kayıt/27 tablo); rapor `docs/bilgi/decompile-x5-rapor.md`. Kalan: Viking Conquest bayt kapısı, item_kinds 1-bayt boşluk (temsil edilemez), aşamalı yayın. Derleyici %100: ~70+ oturum, ilk blokaj B0.4–B0.6 (ROADMAP B).
-- Bilinen hazır hata: `kit_identity` testi bu makinede de kırmızı (temiz `main`'de de; Wave sonrası fixture'lar yeniden mühürlenmemiş — `UW_BLESS=1` + farkı oku).
-- Gemini şeridi ana sohbette: G3.5 her an, G4 B0.5 sonrası, G5 Wave 3 sonrası.
-- PR [RobloxPro1453/uw-lang#1](https://github.com/RobloxPro1453/uw-lang/pull/1) olduğu gibi; kapatma/birleştirme yalnız sahibiyle.
-- `modyapcaz` Qwen denemesi: yeri sahibinden öğrenilecek.
+## Açık maddeler (gece `k` listesi, ayrıntı GECE-ROADMAP sabah raporunda)
+- Tk2 (uw_decomp atlas binary'leri), Tk1b (kit subprocess'li yavaş binary'ler), B1k (kitli done-ok testi), why folder-form faktörü, mtime backend komutu, dockview tokenları.
+- Wave 3 B0.5/B0.6 zinciri (sahibi onayı gece için yalnız B0.4'tü); B1.1–B1.4, A6/A8 oyun deneyleri, C6, E14/G9 meclis kapılı.
+- VC bayt kapısı (atlasız harness yok), item_kinds boş-token parserı (ayrı, tam X5 kapılı iş).
+- Yapısal taşıma kalanı: T6/T7/T8/T11/T13 (`yeniduzen-tasari/09-tasima-plani.md`).
 
 ## Kurallar (kısa)
-- Tek fren 5 saatlik pencere (~%90); haftalık uyarı durdurmaz. Push ajanın işi, test yeşilken. Commit mesajları İngilizce.
+- Tek fren 5 saatlik pencere (~%90) — GECE maratonu sahibi beyanıyla bu koşuda kaldırıldı; kalıcı kural sürer.
+- Push ajanın işi, test yeşilken (tek kırmızı `kit_identity` bilinen istisna). Commit mesajları İngilizce.
 - Worktree'lerin `target`'ı dal birleşince silinir; salt okur ajana worktree açılmaz.
 - Dokunma: `examples/alex/*.uw`, `examples/merchant/`, `docs/VISION.md`, `.evrim/config.json`, `Module_system 1.171/`, `crates/uw_lsp/`, `editors/`.
