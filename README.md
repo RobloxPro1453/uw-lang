@@ -133,12 +133,12 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 
 <p align="center">
   <!-- progress is computed, never estimated: run progress.cmd (assets/readme/make-progress.ps1) -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 33 percent of v1 capability (weighted standard, docs/bilgi/ilerleme-yuzdesi.md), about 61 percent of the usable core language" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 35 percent of v1 capability (weighted standard, docs/bilgi/ilerleme-yuzdesi.md), about 64 percent of the usable core language" width="100%">
 </p>
 
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
-`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **~33% of v1 capability, ~61% of the S–D core**,
-2026-12-11). Next: register minting (B0.6 M2), retiring the old front end (E14/G), the remaining in-game experiments
+`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **~35% of v1 capability, ~64% of the S–D core**,
+evidence re-audit 2026-12-10, base `2686219`, range 30–39%). Next: register minting (B0.6 M2), retiring the old front end (E14/G), the remaining in-game experiments
 in `docs/CHECKUP.md`, and new kingdoms and towns inside Native's ranges. A detailed trade-empire mod, written in UW,
 is planned as the showcase.
 
@@ -151,16 +151,16 @@ is planned as the showcase.
 | S | Stress test of the design, simplicity pass | 2 of 4 |
 | A0 | Native memory safety | 11 of 11 |
 | A | Everything works in game, or the reason is known | 9 of 30 |
-| B0 | Compiler skeleton | 5 of 9: type dictionary and checker skeleton in; register allocation planned (M1), minting next (M2) |
+| B0 | Compiler skeleton | 5 of 9: checker wired into `uw build`, diagnostic catalog unified, liveness register allocation in; minting next (M2) |
 | B | Complete value types, functions, loops | 14 of 22: type/scale data generated, scale inference in the checker |
 | C | Modules, conditional systems, own types | 12 of 24: `when` named targets done, item-level `while` retired to a parse error |
 | **E** | **Overriding Native by name (current stop)** | 18 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
-| D | Code over time (`wait`, `start`, events) | 11 of 19: flows lock (D6), event waits and listener `max` in; shuffle of after-sugar and key waits remains |
+| D | Code over time (`wait`, `start`, events) | 11 of 19: flows lock (D6), event waits, listener `max` and key waits in; `after`-sugar target spelling remains |
 | L | Tools (report, llm, graph, why) | 3 of 10: `uw report`/`llm`/`graph --project`/`why`/`tries` in; LSP untouched |
 | F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned (BRF viewer and `ms{}` escape hatch are first slices) |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-1,704 `#[test]` functions under `crates/` (counted 2026-12-10, waves 6-7 integrated on base `c5f6ce3`); the workspace gate is green except the pre-existing `kit_identity`
+1,774 `#[test]` functions under `crates/` (counted 2026-12-10, waves 6-8 integrated on base `2686219`); the workspace gate is green except the pre-existing `kit_identity`
 (owner bless pending). The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>

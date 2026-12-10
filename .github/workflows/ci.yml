@@ -1,0 +1,41 @@
+# Kit-dependent tests self-skip without UW_KIT_DIR/UW_ATLAS/UW_PYTHON;
+# CI green therefore excludes the kit path. release.yml's clean-room
+# smoke test remains the remote kit proof.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Pinned defensively: bless in CI would make goldens always-pass.
+  UW_BLESS: "0"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build workspace
+        shell: pwsh
+        run: cargo build --workspace --locked
+
+      - name: Test workspace
+        shell: pwsh
+        run: cargo test --workspace --locked

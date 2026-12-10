@@ -26,6 +26,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, ".evrim", "verim.jsonl")
@@ -33,6 +34,8 @@ REPORT = os.path.join(ROOT, ".evrim", "otonom", "VERIM.md")
 WEIGHTS = {"kapanan": 3.0, "deney": 2.0, "hata": 2.0, "test": 0.1, "belge": 0.02}
 BELGE_CAP = 3.0
 ANALYSIS_EVERY = 4
+LOCK_TIMEOUT_SEC = 30.0  # max wait for another kaydet's lock before failing loudly
+LOCK_STALE_SEC = 15.0    # a lock older than this belongs to a crashed holder; break it
 
 # Known methods (free tags are allowed too; list them so the analysis can say what was never tried).
 METHODS = {
@@ -57,6 +60,52 @@ def load():
                 if isinstance(obj, dict):  # a stray null/list line is not a record
                     rows.append(obj)
     return rows
+
+
+def _acquire_lock():
+    """Exclusive lock beside DATA (O_EXCL create), spun on by concurrent kaydet processes so two of
+    them cannot load the same rows and mint the same tur. A lock left by a crashed holder is broken
+    after LOCK_STALE_SEC; waiting longer than LOCK_TIMEOUT_SEC fails loudly instead of hanging."""
+    path = DATA + ".lock"
+    token = "%d %.6f" % (os.getpid(), time.time())
+    deadline = time.time() + LOCK_TIMEOUT_SEC
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            try:
+                stale = time.time() - os.path.getmtime(path) > LOCK_STALE_SEC
+            except OSError:
+                continue  # released between the failed create and the stat; retry at once
+            if stale:
+                try:
+                    os.unlink(path)  # crashed holder; the next O_EXCL create decides the new owner
+                except OSError:
+                    pass
+                continue
+            if time.time() >= deadline:
+                raise SystemExit(f"verim: timed out after {LOCK_TIMEOUT_SEC:g}s waiting for lock {path}")
+            time.sleep(0.05)
+    os.write(fd, token.encode("utf-8"))
+    return fd, path, token
+
+
+def _release_lock(fd, path, token):
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    try:
+        with open(path, encoding="utf-8") as f:
+            current = f.read()  # close before unlinking: Windows refuses to delete an open file
+    except OSError:
+        return
+    if current == token:  # not ours any more (broken as stale): never delete the new owner's lock
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 def _n(v):
@@ -105,34 +154,40 @@ def efficiency(entry):
 
 
 def cmd_kaydet(a):
-    rows = [r for r in load() if not r.get("analiz")]  # analysis markers carry no round
-    now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    since = rows[-1].get("son") if rows else None
-    # the first record has no previous time: the whole history is not this round's
-    commits = git("rev-list", "--count", "HEAD", f"--since={since}").strip() if since else "0"
-    entry = {
-        # max, not last-by-position: backfilled rows sit at EOF with an older tur
-        # (real data already has tur 8,9 twice) — last+1 would mint a duplicate.
-        "tur": int(max((_n(r.get("tur")) for r in rows), default=0)) + 1,
-        "bas": since,
-        "son": now,
-        "kota5s": a.kota5s,
-        "yontem": [m.strip() for m in a.yontem.split(",") if m.strip()],
-        "cikti": {
-            "kapanan": a.kapanan,
-            "deney": a.deney,
-            "hata": a.hata,
-            "test": a.test,
-            "belge": a.belge,
-            "commit": int(commits or 0),
-        },
-        "sahibi_bekleme": a.sahibi_bekleme,
-        "tahmini": a.tahmini,
-        "not": a.not_,
-    }
-    os.makedirs(os.path.dirname(DATA), exist_ok=True)
-    with open(DATA, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    os.makedirs(os.path.dirname(DATA), exist_ok=True)  # the lock file lives beside DATA
+    # load + tur minting + append under the lock: concurrent kaydet processes queue here
+    # instead of reading the same rows and minting the same tur (analiz/durum stay lock-free).
+    lock_fd, lock_path, lock_token = _acquire_lock()
+    try:
+        rows = [r for r in load() if not r.get("analiz")]  # analysis markers carry no round
+        now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+        since = rows[-1].get("son") if rows else None
+        # the first record has no previous time: the whole history is not this round's
+        commits = git("rev-list", "--count", "HEAD", f"--since={since}").strip() if since else "0"
+        entry = {
+            # max, not last-by-position: backfilled rows sit at EOF with an older tur
+            # (real data already has tur 8,9 twice) — last+1 would mint a duplicate.
+            "tur": int(max((_n(r.get("tur")) for r in rows), default=0)) + 1,
+            "bas": since,
+            "son": now,
+            "kota5s": a.kota5s,
+            "yontem": [m.strip() for m in a.yontem.split(",") if m.strip()],
+            "cikti": {
+                "kapanan": a.kapanan,
+                "deney": a.deney,
+                "hata": a.hata,
+                "test": a.test,
+                "belge": a.belge,
+                "commit": int(commits or 0),
+            },
+            "sahibi_bekleme": a.sahibi_bekleme,
+            "tahmini": a.tahmini,
+            "not": a.not_,
+        }
+        with open(DATA, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    finally:
+        _release_lock(lock_fd, lock_path, lock_token)
     print(f"kaydedildi: tur {entry['tur']}, puan {score(entry):.1f}, verim {efficiency(entry):.2f} puan/kota-puanı")
     cmd_durum(None)
 

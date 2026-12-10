@@ -69,15 +69,35 @@ def read_lines(path):
         return fh.read().splitlines()
 
 
+# Windows-1252 punctuation in 0x80-0x9F, where latin-1 has C1 control codes. The kit's byte
+# strings hold real cp1252 punctuation there (module_strings.py:3806 has 0x97 = em dash,
+# :3813 has 0x96 = en dash in quick_battle_troop_1/8); latin-1 decoding dumped them as the
+# invisible controls U+0097/U+0096. Slots cp1252 leaves undefined keep their latin-1 char.
+_CP1252_HIGH = {
+    0x80: u"\u20ac", 0x82: u"\u201a", 0x83: u"\u0192", 0x84: u"\u201e", 0x85: u"\u2026",
+    0x86: u"\u2020", 0x87: u"\u2021", 0x88: u"\u02c6", 0x89: u"\u2030", 0x8a: u"\u0160",
+    0x8b: u"\u2039", 0x8c: u"\u0152", 0x8e: u"\u017d", 0x91: u"\u2018", 0x92: u"\u2019",
+    0x93: u"\u201c", 0x94: u"\u201d", 0x95: u"\u2022", 0x96: u"\u2013", 0x97: u"\u2014",
+    0x98: u"\u02dc", 0x99: u"\u2122", 0x9a: u"\u0161", 0x9b: u"\u203a", 0x9c: u"\u0153",
+    0x9e: u"\u017e", 0x9f: u"\u0178",
+}
+
+
+def decode_kit_bytes(s):
+    """Kit byte string -> unicode: latin-1, except bytes 0x80-0x9F take the cp1252 mapping."""
+    return u"".join(_CP1252_HIGH.get(ord(c), unichr(ord(c))) for c in s)
+
+
 def jsonable(v):
     """Entry values. The kit tells tuples from lists (D3: `"%f" % [..]` fails), so both survive:
-    tuple -> JSON array, list -> {"list": [...]}. Longs stay ints; byte strings decoded as latin-1."""
+    tuple -> JSON array, list -> {"list": [...]}. Longs stay ints; byte strings go through
+    decode_kit_bytes (latin-1, with cp1252 punctuation for 0x80-0x9F)."""
     if isinstance(v, tuple):
         return [jsonable(x) for x in v]
     if isinstance(v, list):
         return {"list": [jsonable(x) for x in v]}
     if isinstance(v, str):
-        return v.decode("latin-1")
+        return decode_kit_bytes(v)
     if isinstance(v, (int, long, float, bool)) or v is None:
         return v
     if isinstance(v, unicode):
@@ -200,17 +220,19 @@ def dialog_lines(module, entries):
 
 def dialog_ids(count):
     """The kit's own dialog ids (`dlga_<in>:<out>[.N]`, process_dialogs.create_auto_id2), read from
-    the conversation.txt a kit build left in export_dir, one per dialog in list order. All None
-    when there is no such file or its count does not match."""
+    the conversation.txt a kit build left in export_dir, one per dialog in list order. A missing
+    file or a count mismatch is fatal: silently emitting all-None ids would ship a broken atlas."""
     import os
     from module_info import export_dir
     path = os.path.join(export_dir, "conversation.txt")
     if not os.path.isfile(path):
-        return [None] * count
+        raise SystemExit("%s: conversation.txt not found (a previous kit build must leave one in export_dir)" % path)
     with io.open(path, "r", encoding="latin-1") as fh:
         rows = fh.read().splitlines()
     ids = [r.split(" ", 1)[0] for r in rows[2:] if r.startswith("dlga_")]
-    return ids if len(ids) == count else [None] * count
+    if len(ids) != count:
+        raise SystemExit("%s: %d dialog ids for %d dialogs" % (path, len(ids), count))
+    return ids
 
 
 def dump_table(table, module, var, id_file, prefix):
@@ -282,11 +304,12 @@ def dump_ref_tags():
 
 
 def dump_globals():
-    """The kit's own global variables, in the order of its variables.txt (the seed every build starts from)."""
+    """The kit's own global variables, in the order of its variables.txt (the seed every build starts from).
+    An unreadable variables.txt is fatal: silently emitting [] would ship an atlas with no globals."""
     try:
         return [l.strip() for l in read_lines("variables.txt") if l.strip()]
-    except IOError:
-        return []
+    except IOError as e:
+        raise SystemExit("variables.txt: %s" % e)
 
 
 def main():

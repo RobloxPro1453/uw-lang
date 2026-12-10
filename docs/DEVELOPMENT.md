@@ -35,6 +35,23 @@ Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, ste
 - Tests leave a clean state: they use unique folders under the system temp directory and never touch the kit folder or a Warband `Modules/` folder.
 - Report numbers (test counts, coverage) directly from command output.
 
+### 3 Katmanlı Test Sistemi
+
+Kaliteden ödün vermeden zaman kazanmak için her adımda etki alanına göre doğru test katmanı seçilir:
+
+- **Katman 1 — Hedefli hızlı döngü (~1–3 sn):** Kod yazarken her ara adımda yalnız dokunulan paket veya tek test (`cargo test -p uw_core`, `cargo test --test docs_map -p uw_cli`).
+- **Katman 2 — Etkilenen paketler (~5–15 sn):** Paketler arası değişiklikte ilgili paketler (`cargo test -p uw_core -p uw_easy -p uw_cli --bin uw`).
+- **Katman 3 — Tam kapı (commit / push öncesi zorunlu):** Kod değiştiyse anlamlı iş bitince tam doğrulama:
+
+```
+cargo build --workspace
+cargo test --workspace
+```
+
+*(Yalnız `.md` belgeleri değiştiyse `cargo test --test docs_map -p uw_cli` yeterlidir; yeni kod düzenlemesi olmadan geçmiş tam testi tekrar koşturmayın.)*
+
+- **Bless (beklenen çıktıyı yeniden yazma):** `UW_BLESS=1` yalnız bilinçli bir değişiklikten sonra, yerel olarak ve üretilen diff satır satır okunarak kullanılır; CI'da asla koşulmaz (CI `UW_BLESS: "0"` ile sabitler — bless CI'da altın testleri her zaman-geçen yapardı).
+
 **Round efficiency:** `python -I py/round_compare.py` compares 5-hour plan windows (real usage readings, load, context size, new lines, new tests) from local session logs and git; `--oturum` lists sessions.
 
 ## Code review with CodeRabbit CLI
