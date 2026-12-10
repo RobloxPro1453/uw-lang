@@ -8,9 +8,24 @@
 //! `E`/`W` code ([`DiagKind::code`]), a [`Severity`], the byte range it points at and a `help`
 //! line — and renders in the M4 §3 / `uw_diag` frame (`error[Exxx]: …`, `--> file:line:col`,
 //! source line + carets, `= help: …`). The texts stay generic where B1–B3 will fill them.
+//!
+//! B1.2 scale extraction: every expression also gets a scale side-channel ([`Types::scale`]) from
+//! its type ([`crate::ty::type_of_with`] over [`KitData`]) — whole literals, Raw getters, counters
+//! and `.length` are [`Scale::Raw`]; fractional literals, divisions, `*_fixed_point` parameters
+//! and mixes are [`Scale::Milli`] (`Milli` wins). The boundary conversions themselves stay the
+//! lowering's (a `Milli` value into a Raw slot is truncated there); the checker only warns where
+//! the loss is certain: a fractional *constant* into a known Raw parameter is a W2
+//! ([`DiagKind::FractionToWhole`]), and the old `int` type word where a type is written is E3
+//! ([`DiagKind::NotAType`]). Kit parameter scales come from the embedded B1.1 data; a call's
+//! arguments are aligned to its parameter rows by count (a leading destination row is the result
+//! slot UW never writes, a leading subject row is the bound object), and a property assignment
+//! uses its setter's value row — see `check_call` / the `Assign` arm. [`lock_declared_scales`]
+//! is the pure bridge to `slots.lock`: it locks each declared field's inferred scale through
+//! [`SlotLock::set_scale`], whose `KAYIT KIRAR` refusal is the save-break guard.
 
-use crate::ast::{Block, Call, Expr, ExprId, File, Item, Stmt, TextPart, Wait};
-use crate::ty::{type_of, Ty};
+use crate::ast::{AssignOp, Block, Call, Expr, ExprId, File, Ident, Item, Stmt, TextPart, Wait};
+use crate::slots::SlotLock;
+use crate::ty::{is_fractional_literal, type_of_with, KitData, Scale, Ty};
 
 /// The B0.5 error-model skeleton lives in [`crate::error`] (codes, severity,
 /// `uw_diag`-shaped rendering); see `error.rs` module docs.
@@ -26,6 +41,10 @@ pub enum DiagKind {
     TypeMismatch,
     /// The type is unknown from the node kind alone; the value is treated as a number for now (U15).
     AssumedNumber,
+    /// B1.2: a fractional constant goes where a whole number is taken and is truncated (W2).
+    FractionToWhole,
+    /// B1.2: `int` used as a type word — every number is `number` (E3).
+    NotAType,
 }
 
 impl DiagKind {
@@ -35,6 +54,8 @@ impl DiagKind {
         match self {
             DiagKind::TypeMismatch => error::E2_TYPE_MISUSE,
             DiagKind::AssumedNumber => error::W_ASSUMED_NUMBER,
+            DiagKind::FractionToWhole => error::W2_FRACTION_TO_WHOLE,
+            DiagKind::NotAType => error::E3_NOT_A_TYPE,
         }
     }
 
@@ -44,6 +65,8 @@ impl DiagKind {
         match self {
             DiagKind::TypeMismatch => Severity::Error,
             DiagKind::AssumedNumber => Severity::Warning,
+            DiagKind::FractionToWhole => Severity::Warning,
+            DiagKind::NotAType => Severity::Error,
         }
     }
 }
@@ -121,6 +144,13 @@ impl Types {
         self.tys.get(id.0 as usize)
     }
 
+    /// The recorded expression's number scale (B1.2): `Some(Raw)`/`Some(Milli)` for a number,
+    /// `None` for a non-number or an id outside the table. This is the per-expression scale side
+    /// channel beside [`Types::get`]; the type itself already carries the same scale.
+    pub fn scale(&self, id: ExprId) -> Option<Scale> {
+        self.get(id).and_then(Ty::scale)
+    }
+
     pub fn len(&self) -> usize {
         self.tys.len()
     }
@@ -156,6 +186,20 @@ impl CheckReport {
             .filter(|d| d.kind == DiagKind::AssumedNumber)
     }
 
+    /// The B1.2 W2 warnings: a fractional constant into a known whole-number parameter.
+    pub fn fraction_to_whole(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics
+            .iter()
+            .filter(|d| d.kind == DiagKind::FractionToWhole)
+    }
+
+    /// The B1.2 E3 errors: the `int` type word where a type is written.
+    pub fn not_a_type(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics
+            .iter()
+            .filter(|d| d.kind == DiagKind::NotAType)
+    }
+
     /// The findings that fail the build ([`Severity::Error`]).
     pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
         self.diagnostics.iter().filter(|d| d.severity.is_error())
@@ -163,9 +207,7 @@ impl CheckReport {
 
     /// The findings that only warn ([`Severity::Warning`]: assumed numbers today).
     pub fn warnings(&self) -> impl Iterator<Item = &Diagnostic> {
-        self.diagnostics
-            .iter()
-            .filter(|d| !d.severity.is_error())
+        self.diagnostics.iter().filter(|d| !d.severity.is_error())
     }
 
     fn mismatch(&mut self, span: crate::ast::Span, message: String, help: &str) {
@@ -176,56 +218,157 @@ impl CheckReport {
             Some(help.to_owned()),
         ));
     }
+
+    fn push_fraction_to_whole(&mut self, span: crate::ast::Span, message: String) {
+        self.diagnostics.push(Diagnostic::new(
+            DiagKind::FractionToWhole,
+            span,
+            message,
+            Some("write a whole number here, or scale the value for a milli parameter".to_owned()),
+        ));
+    }
+
+    fn push_not_a_type(&mut self, word: &Ident) {
+        self.diagnostics.push(Diagnostic::new(
+            DiagKind::NotAType,
+            word.span,
+            "'int' is not a UW type; every number is 'number'".to_owned(),
+            Some("write `number` instead of `int`".to_owned()),
+        ));
+    }
 }
 
-/// Check one parsed file. Purely additive: the result is a report the caller may print or ignore.
+/// Check one parsed file against the embedded kit data ([`KitData::embedded`]). Purely additive:
+/// the result is a report the caller may print or ignore.
 pub fn check_file(file: &File) -> CheckReport {
+    check_file_with(file, KitData::embedded())
+}
+
+/// Check one parsed file against `kit` data (B1.2): [`check_file`] with the scales/results table
+/// supplied by the caller (tests inject a synthetic table; a build without kit data passes
+/// [`KitData::empty`] and gets AST-rule scales only).
+pub fn check_file_with(file: &File, kit: &KitData) -> CheckReport {
     let mut report = CheckReport::default();
     for item in &file.items {
-        check_item(item, &mut report);
+        check_item(item, kit, &mut report);
     }
     report
 }
 
-fn check_item(item: &Item, report: &mut CheckReport) {
+/// The scale each declared object field (`var agent.stamina = …`) starts from, as
+/// `(kind, name, scale)` in declaration order (B1.2 → B1.4): a field whose initializer types as a
+/// number. A field with no initializer, or a non-number one, declares no scale here.
+pub fn declared_field_scales(file: &File, kit: &KitData) -> Vec<(String, String, Scale)> {
+    let mut out = Vec::new();
+    for item in &file.items {
+        if let Item::Var(decl) = item {
+            if let (Some(kind), Some(init)) = (&decl.kind, &decl.init) {
+                if let Some(scale) = type_of_with(init, kit).scale() {
+                    out.push((kind.text.clone(), decl.name.text.clone(), scale));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Locks every declared field's inferred scale (across `files`, against the embedded kit data)
+/// into a `slots.lock` through [`SlotLock::set_scale`] — the pure bridge from the checker to the
+/// lock (B1.2/B1.4). The first field whose locked scale differs fails with `set_scale`'s
+/// `KAYIT KIRAR` error (E7 territory); locking the same scale again is fine. The caller owns the
+/// lock and decides when locking happens (the build's slot pass), so `check_file` stays pure.
+pub fn lock_declared_scales(lock: &mut SlotLock, files: &[&File]) -> Result<(), String> {
+    let kit = KitData::embedded();
+    for file in files {
+        for (kind, name, scale) in declared_field_scales(file, kit) {
+            lock.set_scale(&kind, &name, scale)?;
+        }
+    }
+    Ok(())
+}
+
+/// The E3 check (B1.2): a written type word that is not a UW type. Only `int` is checkable from
+/// the AST alone — it is the old-language number word every number replaces with `number`; the
+/// other old words (`record`, `group`, …) are the parser's E4 territory (B3.9).
+fn check_type_word(word: &Ident, report: &mut CheckReport) {
+    if word.text == "int" {
+        report.push_not_a_type(word);
+    }
+}
+
+fn check_item(item: &Item, kit: &KitData, report: &mut CheckReport) {
     match item {
-        Item::Const { value, .. } => check_expr(value, report),
+        Item::Const { value, .. } => check_expr(value, kit, report),
         Item::Var(decl) => {
             if let Some(init) = &decl.init {
-                check_expr(init, report);
+                check_expr(init, kit, report);
             }
             if let Some((lo, hi)) = &decl.range {
-                check_expr(lo, report);
-                check_expr(hi, report);
+                check_expr(lo, kit, report);
+                check_expr(hi, kit, report);
             }
             if let Some(ty) = &decl.ty {
+                check_type_word(&ty.name, report);
+                if let Some(of) = &ty.of {
+                    check_type_word(of, report);
+                }
                 if let Some(size) = &ty.size {
-                    check_expr(size, report);
+                    check_expr(size, kit, report);
                 }
                 if let Some(max) = &ty.max {
-                    check_expr(max, report);
+                    check_expr(max, kit, report);
                 }
             }
         }
         Item::Fn {
             param_defaults,
+            param_kinds,
+            ret_kind,
+            ret_tuple,
             max,
             body,
             ..
         } => {
+            for kind in param_kinds.iter().flatten() {
+                check_type_word(kind, report);
+            }
+            if let Some(kind) = ret_kind {
+                check_type_word(kind, report);
+            }
+            for kind in ret_tuple {
+                check_type_word(kind, report);
+            }
             for default in param_defaults.iter().flatten() {
-                check_expr(default, report);
+                check_expr(default, kit, report);
             }
             if let Some(max) = max {
-                check_expr(max, report);
+                check_expr(max, kit, report);
             }
-            check_block(body, report);
+            check_block(body, kit, report);
         }
-        Item::Event { .. } => {}
-        Item::WhileIn { body, .. } => check_block(body, report),
-        Item::On { when, body, .. } => {
-            check_condition(when.as_ref(), report);
-            check_block(body, report);
+        Item::Event { param_kinds, .. } => {
+            for kind in param_kinds.iter().flatten() {
+                check_type_word(kind, report);
+            }
+        }
+        Item::WhileIn { body, .. } => check_block(body, kit, report),
+        Item::On {
+            bound_kind,
+            more,
+            when,
+            body,
+            ..
+        } => {
+            if let Some(kind) = bound_kind {
+                check_type_word(kind, report);
+            }
+            for (_, kind) in more {
+                if let Some(kind) = kind {
+                    check_type_word(kind, report);
+                }
+            }
+            check_condition(when.as_ref(), kit, report);
+            check_block(body, kit, report);
         }
         Item::While {
             cond,
@@ -233,32 +376,32 @@ fn check_item(item: &Item, report: &mut CheckReport) {
             otherwise,
             ..
         } => {
-            check_condition(Some(cond), report);
-            check_block(body, report);
+            check_condition(Some(cond), kit, report);
+            check_block(body, kit, report);
             if let Some(otherwise) = otherwise {
-                check_block(otherwise, report);
+                check_block(otherwise, kit, report);
             }
         }
         Item::Ui { props, .. } => {
             for (_, value) in props {
-                check_expr(value, report);
+                check_expr(value, kit, report);
             }
         }
         Item::Every {
             period, when, body, ..
         } => {
-            check_expr(period, report);
-            check_condition(when.as_ref(), report);
-            check_block(body, report);
+            check_expr(period, kit, report);
+            check_condition(when.as_ref(), kit, report);
+            check_block(body, kit, report);
         }
         Item::Screen {
             fields, handlers, ..
         } => {
             for (_, value) in fields {
-                check_expr(value, report);
+                check_expr(value, kit, report);
             }
             for handler in handlers {
-                check_block(&handler.body, report);
+                check_block(&handler.body, kit, report);
             }
         }
         Item::Menu {
@@ -268,135 +411,252 @@ fn check_item(item: &Item, report: &mut CheckReport) {
             ..
         } => {
             for (_, value) in fields {
-                check_expr(value, report);
+                check_expr(value, kit, report);
             }
             for handler in handlers {
-                check_block(&handler.body, report);
+                check_block(&handler.body, kit, report);
             }
             for option in options {
-                check_expr(&option.text, report);
-                check_condition(option.when.as_ref(), report);
-                check_block(&option.body, report);
+                check_expr(&option.text, kit, report);
+                check_condition(option.when.as_ref(), kit, report);
+                check_block(&option.body, kit, report);
             }
         }
         Item::Extend { options, .. } => {
             for option in options {
-                check_expr(&option.text, report);
-                check_condition(option.when.as_ref(), report);
-                check_block(&option.body, report);
+                check_expr(&option.text, kit, report);
+                check_condition(option.when.as_ref(), kit, report);
+                check_block(&option.body, kit, report);
             }
         }
         Item::Talk {
             text, when, body, ..
         } => {
-            check_expr(text, report);
-            check_condition(when.as_ref(), report);
-            check_block(body, report);
+            check_expr(text, kit, report);
+            check_condition(when.as_ref(), kit, report);
+            check_block(body, kit, report);
         }
         Item::NewRecord { .. } => {}
         Item::Class { max, fields, .. } => {
-            check_expr(max, report);
+            check_expr(max, kit, report);
             for field in fields {
+                if let Some(ty) = &field.ty {
+                    check_type_word(ty, report);
+                }
+                if let Some(of) = &field.of {
+                    check_type_word(of, report);
+                }
                 if let Some(size) = &field.size {
-                    check_expr(size, report);
+                    check_expr(size, kit, report);
                 }
                 if let Some(default) = &field.default {
-                    check_expr(default, report);
+                    check_expr(default, kit, report);
                 }
             }
         }
         Item::Override {
-            text, when, body, ..
+            param_kinds,
+            text,
+            when,
+            body,
+            ..
         } => {
+            for kind in param_kinds.iter().flatten() {
+                check_type_word(kind, report);
+            }
             if let Some(text) = text {
-                check_expr(text, report);
+                check_expr(text, kit, report);
             }
-            check_condition(when.as_ref(), report);
+            check_condition(when.as_ref(), kit, report);
             if let Some(body) = body {
-                check_block(body, report);
+                check_block(body, kit, report);
             }
         }
     }
 }
 
-fn check_block(block: &Block, report: &mut CheckReport) {
+fn check_block(block: &Block, kit: &KitData, report: &mut CheckReport) {
     for stmt in block {
-        check_stmt(stmt, report);
+        check_stmt(stmt, kit, report);
     }
 }
 
-fn check_stmt(stmt: &Stmt, report: &mut CheckReport) {
+fn check_stmt(stmt: &Stmt, kit: &KitData, report: &mut CheckReport) {
     match stmt {
-        Stmt::Let { value, .. } => check_expr(value, report),
-        Stmt::LetTuple { value, .. } => check_expr(value, report),
-        Stmt::Assign { value, .. } => check_expr(value, report),
-        Stmt::SetIndex { index, value, .. } => {
-            check_index(index, report);
-            check_expr(value, report);
+        Stmt::Let { value, .. } => check_expr(value, kit, report),
+        Stmt::LetTuple { value, .. } => check_expr(value, kit, report),
+        Stmt::Assign {
+            place, op, value, ..
+        } => {
+            check_expr(value, kit, report);
+            // The assignment boundary (B1.2): `a.speed_modifier = 1.5` writes the setter's value
+            // parameter, so a known Raw setter receiving a fractional constant truncates (W2).
+            // Only `=` — `+=` and friends are read-modify-write conversions the lowering owns.
+            // A class field that happens to share a kit property's unique name would be read as
+            // the kit setter here; telling them apart needs the symbol table (k-item).
+            if *op == AssignOp::Set && place.parts.len() >= 2 {
+                if let Some(prop) = place.parts.last().map(|last| last.text.as_str()) {
+                    if kit.setter_value_scale(prop) == Some(Scale::Raw)
+                        && is_fractional_literal(value)
+                    {
+                        report.push_fraction_to_whole(
+                            value.span(),
+                            format!(
+                                "fractional constant goes to a whole-number property (`{prop}`): \
+                                 the fraction is cut off"
+                            ),
+                        );
+                    }
+                }
+            }
         }
-        Stmt::Call(call) => check_call(call, report),
+        Stmt::SetIndex { index, value, .. } => {
+            check_index(index, kit, report);
+            check_expr(value, kit, report);
+        }
+        Stmt::Call(call) => check_call(call, kit, report),
         Stmt::If {
             cond,
             then,
             otherwise,
             ..
         } => {
-            check_condition(Some(cond), report);
-            check_block(then, report);
+            check_condition(Some(cond), kit, report);
+            check_block(then, kit, report);
             if let Some(otherwise) = otherwise {
-                check_block(otherwise, report);
+                check_block(otherwise, kit, report);
             }
         }
         Stmt::For {
             iter, filter, body, ..
         } => {
-            check_expr(iter, report);
-            check_condition(filter.as_ref(), report);
-            check_block(body, report);
+            check_expr(iter, kit, report);
+            check_condition(filter.as_ref(), kit, report);
+            check_block(body, kit, report);
         }
         Stmt::While {
             cond, max, body, ..
         } => {
-            check_condition(Some(cond), report);
+            check_condition(Some(cond), kit, report);
             if let Some(max) = max {
-                check_expr(max, report);
+                check_expr(max, kit, report);
             }
-            check_block(body, report);
+            check_block(body, kit, report);
         }
         Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
         Stmt::Return { value, .. } => {
             if let Some(value) = value {
-                check_expr(value, report);
+                check_expr(value, kit, report);
             }
         }
         Stmt::After { delay, body, .. } => {
-            check_expr(delay, report);
-            check_block(body, report);
+            check_expr(delay, kit, report);
+            check_block(body, kit, report);
         }
         Stmt::Wait { what, .. } => match what {
-            Wait::Time(expr) => check_expr(expr, report),
-            Wait::Until(expr) => check_condition(Some(expr), report),
+            Wait::Time(expr) => check_expr(expr, kit, report),
+            Wait::Until(expr) => check_condition(Some(expr), kit, report),
             Wait::On { call, when } => {
-                check_call(call, report);
-                check_condition(when.as_ref(), report);
+                check_call(call, kit, report);
+                check_condition(when.as_ref(), kit, report);
             }
         },
-        Stmt::Start { call, .. } => check_call(call, report),
-        Stmt::Emit { call, .. } => check_call(call, report),
+        Stmt::Start { call, .. } => check_call(call, kit, report),
+        Stmt::Emit { call, .. } => check_call(call, kit, report),
     }
 }
 
-fn check_call(call: &Call, report: &mut CheckReport) {
+/// The parameter scale each written argument of `call` lands in, by argument index (B1.2).
+/// A named argument (`f(value = 1.5)`) is looked up by its written name (rows plus the
+/// `*_fixed_point` name rule). Positional arguments align to the operation's `scales.toml` rows
+/// by count: a leading `destination*` row is the result slot UW never writes, and when one row
+/// more than arguments remain, a leading subject row (`<subject>_id` / `_no`) is the bound
+/// object. Any other count means the written form is not the row form — every scale stays
+/// unknown rather than guessed.
+fn call_param_scales(call: &Call, kit: &KitData) -> Vec<Option<(String, Scale)>> {
+    let dotted = call
+        .callee
+        .parts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect::<Vec<_>>()
+        .join(".");
+    let underscored = call
+        .callee
+        .parts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect::<Vec<_>>()
+        .join("_");
+    let key = if kit.param_rows(&dotted).is_empty() {
+        underscored.as_str()
+    } else {
+        dotted.as_str()
+    };
+    let rows = kit.param_rows(key);
+    let visible: &[(String, Scale)] = match rows.first() {
+        Some((param, _)) if param.starts_with("destination") => &rows[1..],
+        _ => rows,
+    };
+    let aligned: Option<&[(String, Scale)]> = if call.args.len() == visible.len() {
+        Some(visible)
+    } else if call.args.len() + 1 == visible.len()
+        && visible
+            .first()
+            .is_some_and(|(param, _)| param.ends_with("_id") || param.ends_with("_no"))
+    {
+        Some(&visible[1..])
+    } else {
+        None
+    };
+    call.args
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            if let Some(Some(name)) = call.names.get(i) {
+                if let Some(scale) = kit.param_scale_by_name(key, &name.text) {
+                    return Some((name.text.clone(), scale));
+                }
+            }
+            aligned.and_then(|rows| rows.get(i).cloned())
+        })
+        .collect()
+}
+
+fn check_call(call: &Call, kit: &KitData, report: &mut CheckReport) {
     for arg in &call.args {
-        check_expr(arg, report);
+        check_expr(arg, kit, report);
+    }
+    // The call boundary (B1.2): a fractional constant into a known Raw parameter truncates (W2).
+    // A Milli argument into a Raw parameter is a runtime conversion the lowering performs — only
+    // the constant case is certain, so only it warns here.
+    let dotted = call
+        .callee
+        .parts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect::<Vec<_>>()
+        .join(".");
+    for (arg, scale) in call.args.iter().zip(call_param_scales(call, kit)) {
+        if let Some((param, Scale::Raw)) = scale {
+            if is_fractional_literal(arg) {
+                report.push_fraction_to_whole(
+                    arg.span(),
+                    format!(
+                        "fractional constant goes to a whole-number parameter (`{param}` of `{dotted}`): \
+                         the fraction is cut off"
+                    ),
+                );
+            }
+        }
     }
 }
 
 /// Record `expr`'s type, note it when unknown, check its parts, and flag the obvious mismatches.
 /// A mismatch is only reported between two *known* types, so an unknown never produces both
 /// diagnostics for the same spot.
-fn check_expr(expr: &Expr, report: &mut CheckReport) {
-    let ty = type_of(expr);
+fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
+    let ty = type_of_with(expr, kit);
     report.types.push(ty.clone());
     if let Some(assumed) = ty.assumed_number(expr.span()) {
         report.diagnostics.push(Diagnostic::new(
@@ -416,18 +676,18 @@ fn check_expr(expr: &Expr, report: &mut CheckReport) {
         Expr::Text { parts, .. } => {
             for part in parts {
                 if let TextPart::Expr(inner) = part {
-                    check_expr(inner, report);
+                    check_expr(inner, kit, report);
                 }
             }
         }
         Expr::Tuple { items, .. } => {
             for item in items {
-                check_expr(item, report);
+                check_expr(item, kit, report);
             }
         }
-        Expr::Call(call) => check_call(call, report),
+        Expr::Call(call) => check_call(call, kit, report),
         Expr::Index { index, .. } => {
-            check_index(index, report);
+            check_index(index, kit, report);
         }
         Expr::Unary {
             neg,
@@ -435,7 +695,7 @@ fn check_expr(expr: &Expr, report: &mut CheckReport) {
             expr: inner,
             span,
         } => {
-            let inner_ty = type_of(inner);
+            let inner_ty = type_of_with(inner, kit);
             if *not && !inner_ty.is_unknown() && inner_ty != Ty::Bool {
                 report.mismatch(
                     *span,
@@ -450,7 +710,7 @@ fn check_expr(expr: &Expr, report: &mut CheckReport) {
                     "apply `-` to a number",
                 );
             }
-            check_expr(inner, report);
+            check_expr(inner, kit, report);
         }
         Expr::Binary {
             op,
@@ -458,9 +718,9 @@ fn check_expr(expr: &Expr, report: &mut CheckReport) {
             right,
             span,
         } => {
-            check_binary(*op, left, right, *span, report);
-            check_expr(left, report);
-            check_expr(right, report);
+            check_binary(*op, left, right, *span, kit, report);
+            check_expr(left, kit, report);
+            check_expr(right, kit, report);
         }
         Expr::Aggregate {
             value,
@@ -469,12 +729,12 @@ fn check_expr(expr: &Expr, report: &mut CheckReport) {
             ..
         } => {
             if let Some(value) = value {
-                check_expr(value, report);
+                check_expr(value, kit, report);
             }
-            check_expr(iter, report);
-            check_condition(filter.as_deref(), report);
+            check_expr(iter, kit, report);
+            check_condition(filter.as_deref(), kit, report);
         }
-        Expr::Start { call, .. } | Expr::Wait { call, .. } => check_call(call, report),
+        Expr::Start { call, .. } | Expr::Wait { call, .. } => check_call(call, kit, report),
         Expr::Number { .. }
         | Expr::Percent { .. }
         | Expr::Rate { .. }
@@ -490,10 +750,11 @@ fn check_binary(
     left: &Expr,
     right: &Expr,
     span: crate::ast::Span,
+    kit: &KitData,
     report: &mut CheckReport,
 ) {
     use crate::ast::BinOp;
-    let (a, b) = (type_of(left), type_of(right));
+    let (a, b) = (type_of_with(left, kit), type_of_with(right, kit));
     let both_known = !a.is_unknown() && !b.is_unknown();
     if !both_known {
         return;
@@ -558,10 +819,10 @@ fn compatible(a: &Ty, b: &Ty) -> bool {
 /// A condition (`if`, `while`, a `when` clause, a filter, `wait until`): walked like any expression,
 /// and a number is a fine condition in UW today while a `text` never is. Unknown conditions stay
 /// silent here (already noted as assumed numbers by the walk).
-fn check_condition(cond: Option<&Expr>, report: &mut CheckReport) {
+fn check_condition(cond: Option<&Expr>, kit: &KitData, report: &mut CheckReport) {
     if let Some(cond) = cond {
-        check_expr(cond, report);
-        if matches!(type_of(cond), Ty::Text) {
+        check_expr(cond, kit, report);
+        if matches!(type_of_with(cond, kit), Ty::Text) {
             report.mismatch(
                 cond.span(),
                 "a condition needs a bool or a number, found text".to_owned(),
@@ -571,9 +832,9 @@ fn check_condition(cond: Option<&Expr>, report: &mut CheckReport) {
     }
 }
 
-fn check_index(index: &Expr, report: &mut CheckReport) {
-    check_expr(index, report);
-    let ty = type_of(index);
+fn check_index(index: &Expr, kit: &KitData, report: &mut CheckReport) {
+    check_expr(index, kit, report);
+    let ty = type_of_with(index, kit);
     if matches!(ty, Ty::Text | Ty::Bool) {
         report.mismatch(
             index.span(),
@@ -659,10 +920,9 @@ mod tests {
     fn known_number_is_clean() {
         let report = check_file(&file_with(num(3_000)));
         assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
-        assert_eq!(
-            report.types.get(ExprId(0)),
-            Some(&Ty::Num(crate::ty::Scale::Milli))
-        );
+        // B1.2: a whole literal (`3`) is Raw; its scale is recorded beside its type.
+        assert_eq!(report.types.get(ExprId(0)), Some(&Ty::Num(Scale::Raw)));
+        assert_eq!(report.types.scale(ExprId(0)), Some(Scale::Raw));
     }
 
     #[test]
@@ -753,6 +1013,10 @@ mod tests {
         assert_eq!(DiagKind::TypeMismatch.severity(), Severity::Error);
         assert_eq!(DiagKind::AssumedNumber.code(), "W3");
         assert_eq!(DiagKind::AssumedNumber.severity(), Severity::Warning);
+        assert_eq!(DiagKind::FractionToWhole.code(), "W2");
+        assert_eq!(DiagKind::FractionToWhole.severity(), Severity::Warning);
+        assert_eq!(DiagKind::NotAType.code(), "E3");
+        assert_eq!(DiagKind::NotAType.severity(), Severity::Error);
         assert_eq!(error::E1_CLASS_NEEDS_SIZE, "E1");
         assert_eq!(error::E3_NOT_A_TYPE, "E3");
         assert_eq!(error::E8_CLASS_GREW, "E8");
@@ -766,7 +1030,10 @@ mod tests {
         let diag = report.mismatches().next().expect("one mismatch");
         assert_eq!(diag.code, error::E2_TYPE_MISUSE);
         assert_eq!(diag.severity, Severity::Error);
-        assert!(diag.message.contains("arithmetic needs numbers"), "{diag:?}");
+        assert!(
+            diag.message.contains("arithmetic needs numbers"),
+            "{diag:?}"
+        );
         assert_eq!(
             diag.help.as_deref(),
             Some("both sides of arithmetic must be numbers")
@@ -837,7 +1104,301 @@ error[E2]: arithmetic needs numbers: text and number
             "{rendered}"
         );
         assert!(rendered.contains(" --> t.uw:1:1"), "{rendered}");
-        assert!(rendered.contains("= help: declare the value's type"), "{rendered}");
+        assert!(
+            rendered.contains("= help: declare the value's type"),
+            "{rendered}"
+        );
         assert!(!rendered.contains("error["), "{rendered}");
+    }
+
+    // ---- B1.2 scale extraction ----
+
+    fn percent(value: i64) -> Expr {
+        Expr::Percent {
+            value,
+            span: span(),
+        }
+    }
+
+    fn dotted(parts: &[&str]) -> Expr {
+        Expr::Path(Path {
+            parts: parts
+                .iter()
+                .map(|part| Ident {
+                    text: (*part).to_owned(),
+                    span: span(),
+                })
+                .collect(),
+            span: span(),
+        })
+    }
+
+    fn ident(text: &str) -> Ident {
+        Ident {
+            text: text.to_owned(),
+            span: span(),
+        }
+    }
+
+    fn file_with_stmts(stmts: Vec<Stmt>) -> File {
+        let mut file = file_with(num(0));
+        file.items = vec![Item::Fn {
+            inline: false,
+            name: ident("f"),
+            params: vec![],
+            param_kinds: vec![],
+            param_defaults: vec![],
+            ret_kind: None,
+            ret_tuple: vec![],
+            max: None,
+            body: stmts,
+            span: span(),
+        }];
+        file
+    }
+
+    fn assign(place: &[&str], value: Expr) -> Stmt {
+        Stmt::Assign {
+            place: Path {
+                parts: place.iter().map(|part| ident(part)).collect(),
+                span: span(),
+            },
+            op: AssignOp::Set,
+            value,
+            span: span(),
+        }
+    }
+
+    #[test]
+    fn scales_promote_milli_over_raw() {
+        // Raw + Milli mixes to Milli; two whole values stay Raw (B1.2).
+        let report = check_file(&file_with(binary(BinOp::Add, percent(150), num(500))));
+        assert_eq!(
+            report.types.scale(ExprId(0)),
+            Some(Scale::Milli),
+            "{:?}",
+            report.diagnostics
+        );
+        let report = check_file(&file_with(binary(BinOp::Add, num(1_000), num(2_000))));
+        assert_eq!(report.types.scale(ExprId(0)), Some(Scale::Raw));
+        let report = check_file(&file_with(binary(BinOp::Mul, num(2_500), percent(50))));
+        assert_eq!(
+            report.types.scale(ExprId(0)),
+            Some(Scale::Milli),
+            "one fractional side is enough"
+        );
+    }
+
+    #[test]
+    fn division_is_milli_bit_ops_and_length_stay_raw() {
+        let report = check_file(&file_with(binary(BinOp::Div, num(6_000), num(2_000))));
+        assert_eq!(report.types.scale(ExprId(0)), Some(Scale::Milli));
+        let report = check_file(&file_with(binary(BinOp::BitAnd, num(500), num(1_500))));
+        assert_eq!(
+            report.types.scale(ExprId(0)),
+            Some(Scale::Raw),
+            "bit ops cut the fraction off"
+        );
+        let report = check_file(&file_with(binary(BinOp::Shr, num(500), num(1_000))));
+        assert_eq!(report.types.scale(ExprId(0)), Some(Scale::Raw));
+        let report = check_file(&file_with(dotted(&["cells", "length"])));
+        assert_eq!(
+            report.types.scale(ExprId(0)),
+            Some(Scale::Raw),
+            "`.length` is a counter"
+        );
+        assert_eq!(report.mismatches().count(), 0, "{:?}", report.diagnostics);
+    }
+
+    #[test]
+    fn fractional_constant_into_raw_setter_warns_w2() {
+        // Real B1.1 data: `agent.speed_modifier`'s value parameter is Raw.
+        let report = check_file(&file_with_stmts(vec![assign(
+            &["a", "speed_modifier"],
+            num(1_500),
+        )]));
+        let warnings: Vec<_> = report.fraction_to_whole().collect();
+        assert_eq!(warnings.len(), 1, "{:?}", report.diagnostics);
+        assert_eq!(warnings[0].code, error::W2_FRACTION_TO_WHOLE);
+        assert_eq!(warnings[0].severity, Severity::Warning);
+        assert!(
+            warnings[0].message.contains("speed_modifier"),
+            "{:?}",
+            warnings[0]
+        );
+        assert!(
+            warnings[0].message.contains("fraction is cut off"),
+            "{:?}",
+            warnings[0]
+        );
+        // A whole constant into the same Raw setter is fine, as is a fraction into a Milli one
+        // (`pos.x`'s value parameter is `value_fixed_point`).
+        let report = check_file(&file_with_stmts(vec![assign(
+            &["a", "speed_modifier"],
+            num(2_000),
+        )]));
+        assert_eq!(
+            report.fraction_to_whole().count(),
+            0,
+            "{:?}",
+            report.diagnostics
+        );
+        let report = check_file(&file_with_stmts(vec![assign(&["p", "x"], num(500))]));
+        assert_eq!(
+            report.fraction_to_whole().count(),
+            0,
+            "{:?}",
+            report.diagnostics
+        );
+    }
+
+    #[test]
+    fn fractional_constant_into_raw_call_param_warns_w2() {
+        // Real B1.1 data: `game.angle_between_positions` reads two Raw position parameters (its
+        // leading destination row is the result slot UW does not write) and returns Milli.
+        let call = |second: Expr| {
+            Expr::Call(crate::ast::Call {
+                callee: Path {
+                    parts: vec![ident("game"), ident("angle_between_positions")],
+                    span: span(),
+                },
+                args: vec![path("p1"), second],
+                names: vec![None, None],
+                span: span(),
+            })
+        };
+        let report = check_file(&file_with(call(num(1_500))));
+        assert_eq!(
+            report.types.scale(ExprId(0)),
+            Some(Scale::Milli),
+            "the getter is a Milli result"
+        );
+        let warnings: Vec<_> = report.fraction_to_whole().collect();
+        assert_eq!(warnings.len(), 1, "{:?}", report.diagnostics);
+        assert!(
+            warnings[0].message.contains("position_no_2"),
+            "{:?}",
+            warnings[0]
+        );
+        assert!(
+            warnings[0].message.contains("game.angle_between_positions"),
+            "{:?}",
+            warnings[0]
+        );
+        let report = check_file(&file_with(call(num(2_000))));
+        assert_eq!(
+            report.fraction_to_whole().count(),
+            0,
+            "{:?}",
+            report.diagnostics
+        );
+    }
+
+    #[test]
+    fn w2_also_fires_against_an_injected_kit_table() {
+        // The diagnostic path with a synthetic table (check_file_with): a Raw setter value.
+        let scales = "[[scale]]\nnative = \"demo_set\"\neasy = \"demo.set\"\nparam = \"thing_id\"\nscale = \"raw\"\n\
+                      [[scale]]\nnative = \"demo_set\"\neasy = \"demo.set\"\nparam = \"value\"\nscale = \"raw\"\n";
+        let types = "[[type]]\nnative = \"demo_set\"\neasy = \"demo.set\"\nkind = \"property_set\"\nresult = \"unknown\"\nsource = \"kind:no-result\"\n";
+        let kit = KitData::from_texts(Some(scales), Some(types));
+        let file = file_with_stmts(vec![assign(&["a", "set"], num(1_500))]);
+        let report = check_file_with(&file, &kit);
+        assert_eq!(
+            report.fraction_to_whole().count(),
+            1,
+            "{:?}",
+            report.diagnostics
+        );
+        // And with no kit data at all the boundary is unknown, so nothing warns.
+        let report = check_file_with(&file, &KitData::empty());
+        assert_eq!(
+            report.fraction_to_whole().count(),
+            0,
+            "{:?}",
+            report.diagnostics
+        );
+    }
+
+    #[test]
+    fn int_type_word_is_e3_wherever_a_type_is_written() {
+        use crate::ast::{TypeExpr, VarDecl};
+        let mut file = file_with(num(0));
+        file.items = vec![Item::Var(VarDecl {
+            kind: None,
+            name: ident("n"),
+            init: None,
+            range: None,
+            ty: Some(TypeExpr {
+                name: ident("int"),
+                size: None,
+                of: None,
+                max: None,
+                span: span(),
+            }),
+            span: span(),
+        })];
+        let report = check_file(&file);
+        let errors: Vec<_> = report.not_a_type().collect();
+        assert_eq!(errors.len(), 1, "{:?}", report.diagnostics);
+        assert_eq!(errors[0].code, error::E3_NOT_A_TYPE);
+        assert_eq!(errors[0].severity, Severity::Error);
+        assert!(
+            errors[0].message.contains("every number is 'number'"),
+            "{:?}",
+            errors[0]
+        );
+        // A `fn` parameter kind written `int` is the same error; `number` is clean.
+        let fn_with_kind = |kind: &str| {
+            let mut file = file_with(num(0));
+            file.items = vec![Item::Fn {
+                inline: false,
+                name: ident("f"),
+                params: vec![ident("x")],
+                param_kinds: vec![Some(ident(kind))],
+                param_defaults: vec![None],
+                ret_kind: None,
+                ret_tuple: vec![],
+                max: None,
+                body: vec![],
+                span: span(),
+            }];
+            file
+        };
+        assert_eq!(check_file(&fn_with_kind("int")).not_a_type().count(), 1);
+        assert_eq!(check_file(&fn_with_kind("number")).not_a_type().count(), 0);
+    }
+
+    #[test]
+    fn declared_field_scales_lock_through_set_scale() {
+        use crate::ast::VarDecl;
+        let field = |init: Expr| {
+            let mut file = file_with(num(0));
+            file.items = vec![Item::Var(VarDecl {
+                kind: Some(ident("troop")),
+                name: ident("loyalty"),
+                init: Some(init),
+                range: None,
+                ty: None,
+                span: span(),
+            })];
+            file
+        };
+        let fractional = field(num(1_500));
+        assert_eq!(
+            declared_field_scales(&fractional, KitData::embedded()),
+            vec![("troop".to_owned(), "loyalty".to_owned(), Scale::Milli)]
+        );
+        // A scale already locked Raw cannot become Milli: KAYIT KIRAR, and the lock keeps Raw.
+        let mut lock = SlotLock::parse(
+            "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n",
+        )
+        .unwrap();
+        let err = lock_declared_scales(&mut lock, &[&fractional]).unwrap_err();
+        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
+        // Locking the same scale the field declares is fine.
+        let whole = field(num(42_000));
+        lock_declared_scales(&mut lock, &[&whole]).unwrap();
+        assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
     }
 }
