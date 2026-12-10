@@ -9,12 +9,16 @@
 // MIT OR Apache-2.0; README "Features / Everything in the box", 2026-12 ile).
 // Sahibi talebi (2026-12-10): Photocraft eksiksiz, uygulama-içinde-uygulama,
 // tasarım dili korunarak. Panel varsayılan olarak PHOTOCRAFT ana ekranını
-// açar: tespit edilen exe (api.photocraftPath) tam sürümüyle, güncellemeleri
-// otomatik gelecek şekilde ayrı pencerede açılır. Fabric editör buna
-// yapışık "Hızlı düzeltme (yerleşik)" sekmesidir — canvas DOM'da saklanır,
-// gizlenir ama silinmez. Not: Photocraft egui/wgpu native tam uygulamadır;
-// Tauri webview'a HWND ile gömme kırılgandır, bu katmanda denenmez (ana
-// ajana native-lane notu bırakılır); fabric hızlı-düzenleme cephesidir.
+// açar. Fabric editör buna yapışık "Hızlı düzeltme (yerleşik)" sekmesidir —
+// canvas DOM'da saklanır, gizlenir ama silinmez.
+// PHOTOCRAFT AKIŞI (sahibi doğruladı: HWND gömme onda çalışmıyor, ayrı
+// pencere açılıyor — embed geri alındı, birincil yol artık ayrı pencere):
+// "Photocraft'ta aç" api.launchExe ile tespit edilen exe'yi ayrı pencerede
+// açar; panel ardından dosyayı izler (odak/görünürlük + aralık kontrolü),
+// dosyadaki değişiklik önizlemeye otomatik yansır. Backend'de stat/mtime
+// komutu yoktur; değişim sinyali mevcut convert/read komutlarıyla alınan
+// içerik parmak izidir. Gömme komutları (photocraft_embed/place/close)
+// backend'de durur ama bu panelden artık çağrılmaz.
 // ---------------------------------------------------------------------------
 // VAR (fabric.js eşdeğeri):
 //  [x] Katmanlar: liste, seç, sil, çoğalt, gizle/göster, kilitle, öne/arkaya
@@ -55,10 +59,11 @@
 //      (bizde: PNG/JPG/WebP/GIF/BMP/TGA okuma + PNG/DDS yazma)
 //  [ ] Bit derinliği/renk modeli (16/32-bit, CMYK/Lab, ICC) — bizde 8-bit RGB
 //  [ ] History paneli adımları, history brush, actions/command palette
-// GÖMME KARARI (sahibine açık): (a) dış süreç başlatma [yapıldı], (b) upstream
-// Web/WASM derlemesini panel içi iframe'da koşma (MIT/Apache lisanslı, ama
-// bundle boyutu/performans bilinmiyor), (c) fabric cephesiyle yetinme.
-// Karar verilene dek parite işi yukarıdaki EKSİK listesini fabric'e taşırmak.
+// GÖMME KARARI (verildi): (a) dış süreç başlatma + dönüşte otomatik önizleme
+// tazeleme [yapıldı — birincil yol; HWND gömme sahibinde çalışmadı, geri
+// alındı], (b) upstream Web/WASM derlemesini panel içi iframe'da koşma
+// (MIT/Apache lisanslı, ama bundle boyutu/performans bilinmiyor), (c) fabric
+// cephesiyle yetinme. Parite işi yukarıdaki EKSİK listesini fabric'e taşır.
 
 import React, { useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -193,6 +198,19 @@ async function loadImageDataUrl(path: string): Promise<string> {
   if (WEB_EXTS.has(ext)) return api.readImageDataUrl(path);
   // dds/tga ve diğerleri: backend'de PNG'ye çevirmeyi dene.
   return api.convertImageToPngDataUrl(path);
+}
+
+/**
+ * Önizleme verisi / içerik parmak izi. Backend'de stat/mtime komutu yoktur;
+ * dış editörde düzenlenen dosyanın değişimini algılamanın mevcut komutlarla
+ * yolu budur: aynı dönüşümün çıktısı değiştiyse dosya değişmiştir.
+ */
+async function previewDataUrl(path: string): Promise<string> {
+  try {
+    return await api.convertImageToPngDataUrl(path);
+  } catch {
+    return loadImageDataUrl(path);
+  }
 }
 
 const PHOTO_RECENT_KEY = "uw-photo-recent-images";
@@ -432,6 +450,11 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     setPath(paramPath);
   }, [paramPath]);
 
+  useEffect(() => {
+    pathRef.current = path;
+  }, [path]);
+
+  const pathRef = useRef<string | undefined>(undefined);
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<Canvas | null>(null);
@@ -495,13 +518,11 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   const [recentImages, setRecentImages] = useState<string[]>(() => loadRecentImages());
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [launchBusy, setLaunchBusy] = useState(false);
-  // Photocraft gömme (tek Studio penceresi): yönetilen taşınabilir kopya
-  // indirilir/güncellenir, exe'nin penceresi bu panelin alanına gömülür.
-  const pcHostRef = useRef<HTMLDivElement | null>(null);
-  const pcPidRef = useRef<number | null>(null);
-  const [pcPid, setPcPid] = useState<number | null>(null);
-  const [pcStarting, setPcStarting] = useState(false);
-  const [pcError, setPcError] = useState<string | null>(null);
+  // Ayrı-pencere dış editör takibi: açılan dosyanın içerik parmak izi izlenir;
+  // dışarıda kaydedilen değişiklik önizlemeye yansır. Gömme (HWND) yolu geri
+  // alındı — sahibinde ayrı pencere açılıyordu, bkz. dosya başlığı.
+  const [externalWatch, setExternalWatch] = useState<string | null>(null);
+  const externalFingerprintRef = useRef<string | null>(null);
   const [editorReloadNonce, setEditorReloadNonce] = useState(0);
   const loadedHiddenRef = useRef(false);
 
@@ -556,12 +577,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     setThumbError(null);
     void (async () => {
       try {
-        let url: string;
-        try {
-          url = await api.convertImageToPngDataUrl(path);
-        } catch {
-          url = await loadImageDataUrl(path);
-        }
+        const url = await previewDataUrl(path);
         if (alive) setThumbUrl(url);
       } catch (e) {
         if (alive) {
@@ -590,21 +606,61 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     });
   }, [path]);
 
-  /** Sekme değişimi. Gizliyken yüklenen tuval ilk görünür oluşta doğru boyutta yeniden yüklenir. */
-  const closeEmbeddedPhotocraft = () => {
-    const pid = pcPidRef.current;
-    pcPidRef.current = null;
-    setPcPid(null);
-    setPcStarting(false);
-    setPcError(null);
-    if (pid != null && inTauri) {
-      void api.photocraftClose(pid).catch(() => undefined);
-    }
-  };
+  // Dış editör (Photocraft / varsayılan) takibi: pencere odağı + görünürlük +
+  // aralıklı kontrol. İçerik parmak izi değiştiyse önizlemeyi tazele — böylece
+  // "dışarıda düzenle, Studio'ya dön, taze görseli gör" akışı kendiliğinden
+  // çalışır, kullanıcıya "yeniden yükle" düğmesi gerekmez. Hızlı editörün
+  // tuvali bilinçli olarak yeniden yüklenmez (yarım iş kaybolmasın); yenileme
+  // yalnız Photocraft ana ekranındaki önizlemedir.
+  useEffect(() => {
+    if (!externalWatch || !inTauri) return undefined;
+    let alive = true;
+    let busy = false;
+    const check = async () => {
+      if (busy || !alive) return;
+      busy = true;
+      try {
+        const data = await previewDataUrl(externalWatch);
+        if (!alive) return;
+        const prev = externalFingerprintRef.current;
+        if (prev === null) {
+          externalFingerprintRef.current = data;
+          return;
+        }
+        if (data === prev) return;
+        externalFingerprintRef.current = data;
+        // Kullanıcı başka dosyaya geçtiyse önizleme onundur; ona dokunma.
+        if (pathRef.current !== externalWatch) return;
+        setThumbUrl(data);
+        const msg = `Photocraft'ta kaydedilen değişiklik önizlemeye yansıdı: ${splitPath(externalWatch).name}`;
+        setLaunchStatus(msg);
+        store.pushConsole(msg);
+      } catch {
+        /* dosya o ara kilitli/yarım yazılıyor olabilir; sonraki turda tekrar denenir */
+      } finally {
+        busy = false;
+      }
+    };
+    void check();
+    const id = window.setInterval(() => void check(), 2500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    const onFocus = () => void check();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+    };
+    // store bilerek dışarıda: takip yalnız izlenen dosyaya bağlıdır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalWatch]);
 
+  /** Sekme değişimi. Gizliyken yüklenen tuval ilk görünür oluşta doğru boyutta yeniden yüklenir. */
   const switchMode = (m: "photocraft" | "quick") => {
-    // Native gömülü pencere DOM'a bağlı değildir; sekmeden çıkınca kapat.
-    if (m !== "photocraft") closeEmbeddedPhotocraft();
     if (
       m === "quick" &&
       panelModeRef.current !== "quick" &&
@@ -1255,26 +1311,77 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     }
   };
 
+  /** Açılış öncesi içerik parmak izi (mümkünse); takip ilk kontrolde de kurar. */
+  const captureFingerprint = async (p: string): Promise<void> => {
+    try {
+      externalFingerprintRef.current = await previewDataUrl(p);
+    } catch {
+      externalFingerprintRef.current = null;
+    }
+  };
+
+  /**
+   * Photocraft'ı AYRI penceresinde aç (birincil yol). HWND gömme sahibinde
+   * çalışmadı (ayrı pencere açılıyordu); bu akış güvenilirdir: exe tespit
+   * edilir (yoksa yönetilen kopya indirilir), launchExe ile açılır, dosya
+   * takibe alınır ve dışarıda kaydedilen değişiklik önizlemeye yansır.
+   * Ön plana getirme komutu yok (backend yalnız başlatır); sahte buton konmaz.
+   */
+  const openInPhotocraft = async () => {
+    if (!inTauri) {
+      store.pushConsole("Tarayıcı modunda Photocraft açılamaz — masaüstü uygulamasında deneyin.");
+      setLaunchStatus("Tarayıcı modunda Photocraft açılamaz — masaüstü uygulamasında deneyin.");
+      return;
+    }
+    setLaunchBusy(true);
+    try {
+      let exe = photocraftExe;
+      if (!exe) {
+        exe = await api.photocraftEnsure();
+        setPhotocraftExe(exe);
+        setPhotocraftChecked(true);
+      }
+      if (path) await captureFingerprint(path);
+      await api.launchExe(exe, path ? [path] : []);
+      setExternalWatch(path ?? null);
+      if (path) {
+        const fileName = splitPath(path).name;
+        setLaunchStatus(
+          `Photocraft ayrı penceresinde açıldı: ${fileName} — kaydedince önizleme burada kendiliğinden yenilenir`,
+        );
+        store.pushConsole(`Photocraft'ta açılıyor: ${fileName}`);
+      } else {
+        setLaunchStatus("Photocraft ayrı penceresinde açıldı.");
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      store.pushConsole(`Photocraft açılamadı: ${msg}`);
+      setLaunchStatus(`Photocraft açılamadı: ${msg}`);
+    } finally {
+      setLaunchBusy(false);
+    }
+  };
+
+  /** Hızlı editör üst barındaki dış-aç düğmesi: Photocraft varsa onu, yoksa varsayılan editörü açar; ikisinde de dosyayı izler. */
   const openExternal = async () => {
     if (!path) return;
     if (!inTauri) {
       store.pushConsole("Tarayıcı modunda dosya açılamaz — masaüstü uygulamasında deneyin.");
       return;
     }
+    if (photocraftExe) {
+      await openInPhotocraft();
+      return;
+    }
     const fileName = splitPath(path).name;
     setLaunchBusy(true);
     try {
-      if (photocraftExe) {
-        // Ön plana getirme komutu yok (backend yalnız başlatır); sahte buton konmaz.
-        await api.launchExe(photocraftExe, [path]);
-        setLaunchStatus(
-          `Photocraft açıldı: ${fileName} — düzenlemeler Photocraft'ın kendi penceresinde kaydedilir`,
-        );
-        store.pushConsole(`Photocraft'ta açılıyor: ${fileName}`);
-        return;
-      }
+      await captureFingerprint(path);
       await opener.open(path);
-      setLaunchStatus(`Varsayılan editörde açıldı: ${fileName}`);
+      setExternalWatch(path);
+      setLaunchStatus(
+        `Varsayılan editörde açıldı: ${fileName} — kaydedince önizleme burada kendiliğinden yenilenir`,
+      );
     } catch (e) {
       store.pushConsole(`Dış editör açılamadı: ${String(e)}`);
       setLaunchStatus(`Açılamadı: ${e instanceof Error ? e.message : String(e)}`);
@@ -1283,99 +1390,9 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     }
   };
 
-  /** Gövde alanının fiziksel piksel dikdörtgeni (ana pencere istemci alanı). */
-  const pcRect = (): [number, number, number, number] | null => {
-    const el = pcHostRef.current;
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    const s = window.devicePixelRatio || 1;
-    return [
-      Math.round(r.x * s),
-      Math.round(r.y * s),
-      Math.max(1, Math.round(r.width * s)),
-      Math.max(1, Math.round(r.height * s)),
-    ];
-  };
-
-  /** Photocraft'ı tek Studio penceresi içine gömerek aç (yoksa indirir/günceller). */
-  const startEmbeddedPhotocraft = () => {
-    if (!inTauri) {
-      store.pushConsole("Tarayıcı modunda Photocraft açılamaz — masaüstü uygulamasında deneyin.");
-      return;
-    }
-    setPcError(null);
-    setPcStarting(true);
-  };
-
-  useEffect(() => {
-    if (!pcStarting || pcPidRef.current != null) return undefined;
-    let alive = true;
-    void (async () => {
-      try {
-        const exe = await api.photocraftEnsure();
-        if (!alive) return;
-        setPhotocraftExe(exe);
-        setPhotocraftChecked(true);
-        const rect = pcRect() ?? [0, 0, 900, 560];
-        const pid = await api.photocraftEmbed(exe, path ?? null, rect);
-        if (!alive) {
-          void api.photocraftClose(pid).catch(() => undefined);
-          return;
-        }
-        pcPidRef.current = pid;
-        setPcPid(pid);
-        setPcStarting(false);
-        if (path) {
-          store.pushConsole(`Photocraft Studio içinde açıldı: ${splitPath(path).name}`);
-        }
-      } catch (e) {
-        if (!alive) return;
-        setPcStarting(false);
-        const msg = e instanceof Error ? e.message : String(e);
-        setPcError(msg);
-        store.pushConsole(`Photocraft gömülemedi: ${msg}`);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-    // path/photocraftExe bilerek dışarıda: açılış anındaki dosya kullanılır.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pcStarting]);
-
-  // Gömülü pencerenin yerini panel alanıyla birlikte güncel tut.
-  useEffect(() => {
-    if (pcPid == null) return undefined;
-    const el = pcHostRef.current;
-    if (!el) return undefined;
-    let raf = 0;
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = pcRect();
-        if (r) void api.photocraftPlace(pcPid, r).catch(() => undefined);
-      });
-    });
-    ro.observe(el);
-    // İlk yerleşimi de biz yapalım (gözlemci yalnız değişimde ateşler).
-    const r0 = pcRect();
-    if (r0) void api.photocraftPlace(pcPid, r0).catch(() => undefined);
-    return () => {
-      ro.disconnect();
-      cancelAnimationFrame(raf);
-    };
-  }, [pcPid]);
-
-  // Panel kapanırsa gömülü Photocraft'ı da kapat (yetim pencere kalmasın).
-  useEffect(
-    () => () => {
-      const pid = pcPidRef.current;
-      if (pid != null && inTauri) {
-        void api.photocraftClose(pid).catch(() => undefined);
-      }
-    },
-    [],
-  );
+  // HWND gömme kaldırıldı: backend komutu SetParent sonucunu doğrulamadan
+  // pid döndürüyordu (sahibinde ayrı pencere açılıyordu). Birincil yol üstteki
+  // ayrı-pencere akışıdır; backend'deki embed komutları bu panelden çağrılmaz.
 
   /** Photocraft bulunamadığında dürüst yedek: sistemin varsayılan editörü. */
   const openDefaultEditor = async () => {
@@ -1836,7 +1853,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         type="button"
         className="uw-photo-tool"
         style={tabBtnStyle(panelMode === "photocraft")}
-        title="Asıl fotoğraf editörün — Photocraft tam sürümüyle Studio içinde açılır"
+        title="Asıl fotoğraf editörün — Photocraft tam sürümüyle kendi penceresinde açılır"
         onClick={() => switchMode("photocraft")}
       >
         <Camera size={14} />
@@ -2003,77 +2020,15 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   ) : (
     <span>
       <strong style={{ color: "var(--warning)" }}>Photocraft kurulu değil.</strong> Aşağıdaki
-      düğme, GitHub'daki en son sürümü (yaklaşık 202 MB) otomatik indirir; sonraki açılışlarda
-      güncel sürüm denetlenir ve gerekirse yenilenir. İstersen kendi kurulumunun yolunu{" "}
+      düğme, GitHub'daki en son sürümü (yaklaşık 202 MB) otomatik indirir, ayrı penceresinde
+      açar; sonraki açılışlarda güncel sürüm denetlenir ve gerekirse yenilenir. İstersen kendi
+      kurulumunun yolunu{" "}
       <span className="mono" style={{ fontSize: 11 }}>PHOTOCRAFT_EXE</span> ortam değişkeniyle de
       tanımlayabilirsin.
     </span>
   );
 
-  const photocraftHostView =
-    pcPid != null || pcStarting || pcError != null ? (
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: "flex",
-          flexDirection: "column",
-          background: "#000",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "6px 12px",
-            background: "var(--chrome)",
-            borderBottom: "1px solid var(--border)",
-            flexShrink: 0,
-          }}
-        >
-          <Camera size={14} />
-          <span style={{ fontSize: 12.5, color: "var(--text-strong)" }}>
-            Photocraft — Studio içinde çalışıyor
-          </span>
-          {pcPid == null && (
-            <span style={{ fontSize: 12, color: "var(--muted)" }}>
-              başlıyor… (ilk açılışta indirme sürebilir)
-            </span>
-          )}
-          <span style={{ marginLeft: "auto" }} />
-          <button
-            type="button"
-            className="uw-photo-btn-secondary"
-            style={btnSecondary}
-            onClick={() => closeEmbeddedPhotocraft()}
-          >
-            Photocraft'ı kapat
-          </button>
-        </div>
-        <div
-          ref={pcHostRef}
-          style={{ flex: 1, minHeight: 0, position: "relative", background: "#000" }}
-        />
-        {pcError && (
-          <div
-            style={{
-              padding: "8px 14px",
-              fontSize: 12.5,
-              color: "var(--warning)",
-              background: "var(--chrome)",
-              borderTop: "1px solid var(--border)",
-              flexShrink: 0,
-            }}
-            role="alert"
-          >
-            Gömme başarısız: {pcError}
-          </div>
-        )}
-      </div>
-    ) : null;
-
-  const photocraftHome = photocraftHostView ?? (
+  const photocraftHome = (
     <div
       style={{
         flex: 1,
@@ -2108,8 +2063,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           maxWidth: 560,
         }}
       >
-        Tam sürümüyle Studio'nun içinde açılır (ayrı pencere yok); açtığın görsel doğrudan
-        Photocraft'a gider.
+        Tam sürümüyle kendi penceresinde açılır; açtığın görsel doğrudan Photocraft'a gider.
+        Orada kaydedince bu ekrandaki önizleme kendiliğinden yenilenir.
       </div>
 
       <div
@@ -2219,12 +2174,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                   fontSize: 14.5,
                   opacity: launchBusy ? 0.6 : 1,
                 }}
-                disabled={launchBusy || pcStarting}
-                title="Photocraft, Studio'nun kendi penceresi içinde açılır"
-                onClick={() => startEmbeddedPhotocraft()}
+                disabled={launchBusy}
+                title="Photocraft ayrı penceresinde açılır; kaydedince önizleme burada yenilenir"
+                onClick={() => void openInPhotocraft()}
               >
                 <ExternalLink size={16} />
-                {pcStarting ? "Photocraft açılıyor…" : "Photocraft'ı Studio içinde aç"}
+                {launchBusy ? "Photocraft açılıyor…" : "Photocraft'ta aç"}
               </button>
             ) : (
               <button
@@ -2236,12 +2191,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                   fontSize: 14.5,
                   opacity: launchBusy ? 0.6 : 1,
                 }}
-                disabled={pcStarting || !inTauri}
-                title="GitHub'dan en son sürüm indirilir ve Studio içinde açılır"
-                onClick={() => startEmbeddedPhotocraft()}
+                disabled={launchBusy || !inTauri}
+                title="GitHub'dan en son sürüm indirilir ve ayrı penceresinde açılır"
+                onClick={() => void openInPhotocraft()}
               >
                 <ExternalLink size={16} />
-                {pcStarting ? "İndiriliyor / açılıyor…" : "Photocraft'ı indir ve Studio içinde aç"}
+                {launchBusy ? "İndiriliyor / açılıyor…" : "Photocraft'ı indir ve aç"}
               </button>
             )}
 
@@ -2316,10 +2271,10 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             className="uw-photo-btn-secondary"
             style={btnSecondary}
             title="Photocraft'ı görsel seçmeden aç — içinde kendi dosyanı seçersin"
-            onClick={() => startEmbeddedPhotocraft()}
+            onClick={() => void openInPhotocraft()}
           >
             <Camera size={14} />
-            Photocraft'ı görselsiz aç
+            Photocraft'ı ayrı pencerede aç
           </button>
         </div>
       )}
@@ -2336,7 +2291,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           textAlign: "center",
         }}
       >
-        Photocraft, Studio'nun içinde çalışır; güncellemeleri GitHub'dan otomatik denetlenir.
+        Photocraft kendi penceresinde çalışır; güncellemeleri GitHub'dan otomatik denetlenir.
         Yerleşik mini editör hızlı düzeltmeler içindir.
       </p>
     </div>
@@ -2409,7 +2364,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   if (!path) {
     // Dosyasız açılış da Photocraft ana ekranından başlar; hızlı editör sekmesi dosya ister.
     return (
-      <div style={rootStyle}>
+      <div className="uw-panel-fade-in" style={rootStyle}>
         {styleTag}
         {panelTabs}
         {panelMode === "quick" ? quickEmpty : photocraftHome}
@@ -2442,7 +2397,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   };
 
   return (
-    <div style={rootStyle}>
+    <div className="uw-panel-fade-in" style={rootStyle}>
       {styleTag}
       {panelTabs}
       {panelMode === "photocraft" && photocraftHome}

@@ -63,6 +63,10 @@
   --tab-inactive-bg: #181818;
   --tab-inactive-fg: #9d9d9d;
   --shadow: rgba(0, 0, 0, 0.45);
+  /* motion: yalnız transform/opacity animasyonu (layout thrash yok) */
+  --motion-fast: 120ms;
+  --motion-standard: 200ms;
+  --motion-accent: cubic-bezier(0.32, 0.72, 0, 1);
   /* syntax (Dark+) */
   --syn-fn: #dcdcaa;
   --syn-type: #4ec9b0;
@@ -283,4 +287,47 @@ button {
 .uw-palette-box {
   width: min(560px, 92vw);
   margin: 12vh auto 0;
+}
+
+/* motion: düğme basış hissi + görünür odak halkası */
+button {
+  transition:
+    transform var(--motion-fast) var(--motion-accent),
+    opacity var(--motion-fast) var(--motion-accent);
+}
+button:active {
+  transform: scale(0.98);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* panel açılışında yumuşak giriş (yeniden kullanılabilir) */
+.uw-panel-fade-in {
+  animation: uw-panel-fade-in var(--motion-standard) var(--motion-accent) both;
+}
+@keyframes uw-panel-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  button:active {
+    transform: none;
+  }
 }
