@@ -94,6 +94,13 @@ Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme 
 
 CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapıldı" yazmaz.
 
+## Tur 5 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
+
+- **T17 — Legacy altın taşıma dilim 1:** engelsiz 12 kasanın ilk 4'ü (debug_menus, every_day, fn_words, game_names) çekirdek lehçesine çevrilir, core golden olarak pinlenir. Çıkış: 4 kasa core'da yeşil, legacy kasalar aynen durur (silme legacy hattı düşünce).
+- **T18 — E0306 dilim 1:** checker'da yer çözümlemesi taraması + `player` kökü gibi iki adaylı köklerde alan iki tarafta da varsa E0306 üretimi (pin testiyle). Çıkış: belirsiz kullanımda kodlu hata, belirgin kullanımlar aynen.
+- **T19 — Factions pilot tohumu:** 3 kayıt, değerler: id/name kimlikten, geri kalan alanlar şema default'u ya da belgeli pilot değeri (0). Çıkış: factions da boş başlıyor, duman derlemesi yeşil.
+- **T20 — Verify toplu derleme deneyi:** satırları tek lower çağrısında fn'ler hâlinde toplu derlemenin anlam farkı ölçülür (uyumsuzluk sayıları aynı kalıyor mu); kalırsa uygulanır, kalmazsa tasarım notu yazılır. Çıkış: ölçü + karar.
+
 ## Kurallar (kısa)
 
 - Commit mesajları İngilizce. **GitHub push yok** (sahip kararı, bitene kadar). Yerel commit tamam.
