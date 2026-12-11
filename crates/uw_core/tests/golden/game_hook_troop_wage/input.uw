@@ -1,0 +1,9 @@
+// Tur21-AA3: the `game_get_troop_wage` hook cell. Golden twin of wrap_hook_trigger_return
+// (same body), kept under its own name with the coverage tag — the tag is what `uw coverage`
+// counts as proof for the game_hook.game_get_troop_wage cell (game axis was 1/49).
+override script.game_get_troop_wage(t, p) {
+  native()
+  return 5
+}
+
+// covers: game_hook.game_get_troop_wage
