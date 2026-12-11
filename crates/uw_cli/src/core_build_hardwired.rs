@@ -331,6 +331,13 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 /// - **presentations** (49 positions, Tur13-R3): `[token, 0, 0, []]` — id token,
 ///   schema-default flags, pilot background mesh 0 (meshes[0], still Native-based today),
 ///   empty triggers. Tokens from `kit-meta/core/presentations_atlas_tokens.txt`. I1 judges.
+/// - **animations** (670 positions, Tur16-V1; the old `fill = "kit"` exception retired):
+///   `[token, 0, 0, [0, token, 0, 0, 0]]` — id token, pilot-zero packed flags/master flags,
+///   one minimal 5-field sequence (the kit's `write_actions` indexes sequence fields 0..4,
+///   so an empty sequence list is a kit IndexError — measured Tur16-V1). Animations are read
+///   by index everywhere, so every position is filled (the anchor `stand` keeps place 0).
+///   Tokens from `kit-meta/core/animations_atlas_tokens.txt`. I1 judges (a zero-length
+///   pilot sequence means no motion until the modder defines real ones).
 /// - **dialogs** (2.773 lines, Tur15-U1; design Tur13-R2/Tur14-S3): line-fill, not record
 ///   fill — each atlas line keeps its (partner flags, starting state, ending state) triple
 ///   from `kit-meta/core/dialogs_atlas_lines.txt` and pilots condition/text/consequence as
@@ -604,6 +611,16 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             ),
         });
     }
+    // Animations reference-fill (Tur16-V1): the fill="kit" exception retires with the pilots.
+    push_token_seeds(
+        &mut out,
+        "animations",
+        "animations",
+        "anim_",
+        "module_animations",
+        &atlas_tokens(ANIMATIONS_TOKENS),
+        &|t| format!("[{}, 0, 0, [0, {}, 0, 0, 0]]", py_text(t), py_text(t)),
+    );
     out
 }
 
@@ -732,6 +749,7 @@ const QUESTS_TOKENS: &str = include_str!("../../../kit-meta/core/quests_atlas_to
 const INFO_PAGES_TOKENS: &str = include_str!("../../../kit-meta/core/info_pages_atlas_tokens.txt");
 const SKINS_TOKENS: &str = include_str!("../../../kit-meta/core/skins_atlas_tokens.txt");
 const POSTFX_PARAMS_TOKENS: &str = include_str!("../../../kit-meta/core/postfx_params_atlas_tokens.txt");
+const ANIMATIONS_TOKENS: &str = include_str!("../../../kit-meta/core/animations_atlas_tokens.txt");
 
 /// The dialogs line-fill triples (`kit-meta/core/dialogs_atlas_lines.txt`):
 /// `<partner_flags>\t<starting_state>\t<ending_state>` per line, comments skipped.
@@ -1403,6 +1421,26 @@ mod tests {
         assert_eq!(dialogs[0].id, "line_0");
         assert_eq!(dialogs[0].value, "(4095, \"start\", [], \"line_0\", \"close_window\", [])");
         assert_eq!(dialogs[2772].id, "line_2772");
+    }
+
+    #[test]
+    fn animation_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur16-V1 (reference-fill): all 670 atlas positions seeded by token identity; the
+        // anchor `stand` keeps place 0. The smoke build proves the wiring.
+        let seeds = seed_records();
+        let animations: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "animations").collect();
+        assert_eq!(animations.len(), 670, "every ID_animations position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in animations.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_animations");
+            assert_eq!(seed.var, "animations");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        assert_eq!(animations[0].id, "anim_stand");
+        assert_eq!(animations[0].value, "[\"stand\", 0, 0, [0, \"stand\", 0, 0, 0]]");
+        assert_eq!(animations[669].id, "anim_unused_horse_anim_100");
     }
 
     #[test]

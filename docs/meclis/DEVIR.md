@@ -182,7 +182,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 ## Tur 16 — Animations kararı + flagship v2 (2026-12-11'de kuruldu; push yok)
 
-- **V1 — Animations istisnası incelemesi (ölçüm + tasarım):** `fill = "kit"` kuralı (670 konum kitten miras) — pilot doldurma mı istisna mı? Atlas/şema ölçülür, karar gerekçeyle yazılır (uygulama gerekirse aynı dilimde). Çıkış: karar kaydı (+ uygulanırsa tohum + yeşil duman).
+- **V1 — Animations istisnası incelemesi (ölçüm + tasarım):** `fill = "kit"` kuralı (670 konum kitten miras) — pilot doldurma mı istisna mı? Atlas/şema ölçülür, karar gerekçeyle yazılır (uygulama gerekirse aynı dilimde). Çıkış: karar kaydı (+ uygulanırsa tohum + yeşil duman). **Yapıldı (2026-12-11):** istisna emekli — 670 konum `[token, 0, 0, [0, token, 0, 0, 0]]` ile tohumlandı (kit sekans elemanlarında 5 alan bekler; boş liste IndexError ölçüldü, pilot düzeltildi). Pin + duman + gerçek kit_identity yeşil. Tablo sayısı 24.
 - **V2 — Flagship fiyat dalgalanması v2:** merchant fiyatlarına gün bazlı deterministik dalgalanma (sefer günü sayacından türeyen, kayıt-yükle güvenli) + defterde gösterimi; tam kit derlemesi yeşil, sınır README'de. Çıkış: genişletilmiş döngü + yeşil derleme.
 - **V3 — Studio editor UX:** Monaco lazy chunk (ana paket daha da küçülür mü ölçülür) ya da tanı kartı iyileştirmesi — önce editor paneli taranır, tek somut iyileştirme seçilir. Çıkış: iyileştirme + frontend build yeşil + chunk KB karşılaştırması.
 - **V4 — Ağır spot koşu:** `naming` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.

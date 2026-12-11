@@ -193,6 +193,11 @@ Tohumlanan tablo sayısı 10 (2.891 konum).
 (`[token, 0, 0, []]`; tokenlar `kit-meta/core/presentations_atlas_tokens.txt`).
 Tablo sayısı 11 (2.940 konum). Duman + gerçek kit_identity yeşil.
 
+**Animations dolgusu uygulandı (Tur16-V1):** `fill = "kit"` istisnası emekli — 670 konum
+token pilotuyla tohumlandı (`[token, 0, 0, [0, token, 0, 0, 0]]`; kit'in sekans elemanları
+en az 5 alan ister, boş liste IndexError — ölçüldü ve pilot düzeltildi). Duman + gerçek
+kit_identity yeşil. Tohumlanan tablo sayısı 24 (5.897 konum).
+
 **Kalan basit tablolar toplu uygulandı (Tur14-S1):** sounds 200, meshes 555, scene_props
 1.046, map_icons 189, particle_systems 60, tableau_materials 55, music 74, quests 91,
 info_pages 6, skins 2, postfx_params 9 — toplam 2.287 konum tek dilimde bağlandı (tokenlar
