@@ -2055,6 +2055,24 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             records: crate::core_build_hardwired::seed_records(),
             scripts: crate::core_build_native_empty::seed_scripts(),
         };
+        // The mod's own `new` records replace their filler seeds by engine id (Tur11-P2:
+        // `without()` existed but was never wired into production — a user record carrying a
+        // seeded name died at the kit with an add_entry clash, measured 2026-12-11).
+        let mut replaced: std::collections::BTreeSet<(String, String)> = Default::default();
+        for record in &lowered.new_records {
+            let prefix = atlas
+                .tables
+                .get(&record.table)
+                .and_then(|table| table.id_prefix.as_deref())
+                .unwrap_or("");
+            replaced.insert((record.table.clone(), format!("{prefix}{}", record.id)));
+        }
+        for (table, id, _) in &lowered.overrides {
+            if table == "scripts" {
+                replaced.insert(("scripts".to_owned(), id.clone()));
+            }
+        }
+        let plan = plan.without(&replaced);
         plan.validate_against(&atlas)?;
         crate::core_build_empty::with_seeds(&mut checked, &plan)?;
         crate::core_build_empty::check_patches(&checked, &plan)?;
