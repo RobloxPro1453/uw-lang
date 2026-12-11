@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 12 tamam (Q1–Q4)
+Q1: Studio dürüstlük + paket cilası — model3d uyarı metni düzeltildi (panel salt görüntüler), vite vendor chunk bölme (ana paket 3.702→1.377 KB), frontend build yeşil. Q2: menus dolgusu (217 konum; var adı hatası yakalanıp düzeltildi). Q3: mission_templates dolgusu (50 konum) — tohumlanan tablo sayısı 9'a çıktı (2.337 konum). Q4: native_lock_build spot koşu yeşil (240 sn). Kapılar: bin 383/383, gerçek kit_identity 5/5 (atlas kopyasıyla), studio build yeşil. Tur 13 DEVIR'de (R1 scenes dolgusu, R2 dialogs fizibilitesi, R3 presentations, R4 override_tables spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 11 tamam (P1–P6 cilalama)
 P1: `uw --help`/`help`/`new --help` sistemi (pin testli). P2: workspace uyarıları **sıfır**; bu sırada gerçek hata yakalandı — kullanıcı kaydı pilotla çakışıyordu (`SeedPlan::without` üretimde bağlı değildi), bağlandı + probe yeşil; ayrışan ölü `skeleton()` kopyası silindi. P3: Studio UX ilk dilim — Welcome'a "Boş proje oluştur" kartı, palete giriş + neden ipuçları, frontend build yeşil. P4: `$d` kalıntısı ve bayat worktree kayıtları temizlendi. P5: %37,5 denetim ölçümü günlüğe işlendi, bayat DEVIR satırları düzeltildi. P6: workspace kapısı **2199/0/21, 8:39**. Tur 12 DEVIR'de (Q1 Studio etiket/chunk, Q2 menus dolgusu, Q3 mission_templates tasarımı, Q4 native_lock spot koşu). GitHub mezar taşı aynen; push yok.
 
