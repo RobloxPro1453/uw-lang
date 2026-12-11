@@ -73,6 +73,10 @@ pub enum SlotSpace {
     Faction,
     Item,
     Scene,
+    /// Position-register metadata (sim-internal): slot 0/1 = rotation around
+    /// x/y in milli-degrees, slots 2/3/4 = scale x/y/z in milli-meters.
+    /// `Pos` itself carries only origin + whole-degree z rotation.
+    Position,
 }
 
 /// Runtime error raised by the simulator.

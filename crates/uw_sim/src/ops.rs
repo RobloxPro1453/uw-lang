@@ -128,6 +128,20 @@ pub fn supported_ops() -> &'static [&'static str] {
         "agent_get_position",
         "party_get_position",
         "party_set_position",
+        "position_copy_origin",
+        "position_copy_rotation",
+        "position_get_rotation_around_x",
+        "position_get_rotation_around_y",
+        "position_rotate_x",
+        "position_rotate_y",
+        "position_rotate_x_floating",
+        "position_rotate_y_floating",
+        "position_get_scale_x",
+        "position_get_scale_y",
+        "position_get_scale_z",
+        "position_set_scale_x",
+        "position_set_scale_y",
+        "position_set_scale_z",
         // Party map AI (dispatch recorded, movement over time not simulated)
         "party_set_ai_behavior",
         "get_party_ai_behavior",
@@ -1184,6 +1198,10 @@ impl Vm {
                 require_arity(op, 1)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 self.positions[p] = Pos::default();
+                self.set_pos_rot_xy(p, 0, 0);
+                for axis in 0..3 {
+                    self.set_pos_scale_mm(p, axis, 1000);
+                }
                 Ok(None)
             }
             "copy_position" => {
@@ -1191,6 +1209,7 @@ impl Vm {
                 let dst = self.read_pos_reg(locals, &op.args[0], name)?;
                 let src = self.read_pos_reg(locals, &op.args[1], name)?;
                 self.positions[dst] = self.positions[src];
+                self.copy_pos_meta(dst, src);
                 Ok(None)
             }
             "position_set_x" => {
@@ -1279,6 +1298,136 @@ impl Vm {
                 let deg = self.read_val(locals, &op.args[1]);
                 self.positions[p].rot_z_deg =
                     self.positions[p].rot_z_deg.wrapping_add(deg).rem_euclid(360);
+                Ok(None)
+            }
+            // header_operations.py (position_copy_origin, <dst>, <src>): origin only.
+            "position_copy_origin" => {
+                require_arity(op, 2)?;
+                let dst = self.read_pos_reg(locals, &op.args[0], name)?;
+                let src = self.read_pos_reg(locals, &op.args[1], name)?;
+                let (x, y, z) = {
+                    let s = self.positions[src];
+                    (s.x_um, s.y_um, s.z_um)
+                };
+                self.positions[dst].x_um = x;
+                self.positions[dst].y_um = y;
+                self.positions[dst].z_um = z;
+                Ok(None)
+            }
+            // header_operations.py (position_copy_rotation, <dst>, <src>)
+            "position_copy_rotation" => {
+                require_arity(op, 2)?;
+                let dst = self.read_pos_reg(locals, &op.args[0], name)?;
+                let src = self.read_pos_reg(locals, &op.args[1], name)?;
+                self.positions[dst].rot_z_deg = self.positions[src].rot_z_deg;
+                let (rx, ry) = self.pos_rot_xy(src);
+                self.set_pos_rot_xy(dst, rx, ry);
+                Ok(None)
+            }
+            // Rotations around x/y are milli-degrees in the Position slot
+            // space (whole-degree rotate_x/y multiply up; the *_floating
+            // forms take milli-degrees directly, like their kit docs say).
+            "position_get_rotation_around_x" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let (rx, _) = self.pos_rot_xy(p);
+                self.write_val(locals, &op.args[0], rx, name)?;
+                Ok(None)
+            }
+            "position_get_rotation_around_y" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let (_, ry) = self.pos_rot_xy(p);
+                self.write_val(locals, &op.args[0], ry, name)?;
+                Ok(None)
+            }
+            "position_rotate_x" => {
+                require_min_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let deg = self.read_val(locals, &op.args[1]);
+                let (rx, ry) = self.pos_rot_xy(p);
+                self.set_pos_rot_xy(p, rx.wrapping_add(deg.wrapping_mul(1000)).rem_euclid(360_000), ry);
+                Ok(None)
+            }
+            "position_rotate_y" => {
+                require_min_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let deg = self.read_val(locals, &op.args[1]);
+                let (rx, ry) = self.pos_rot_xy(p);
+                self.set_pos_rot_xy(p, rx, ry.wrapping_add(deg.wrapping_mul(1000)).rem_euclid(360_000));
+                Ok(None)
+            }
+            "position_rotate_x_floating" => {
+                require_min_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let mdeg = self.read_val(locals, &op.args[1]);
+                let (rx, ry) = self.pos_rot_xy(p);
+                self.set_pos_rot_xy(p, rx.wrapping_add(mdeg).rem_euclid(360_000), ry);
+                Ok(None)
+            }
+            "position_rotate_y_floating" => {
+                require_min_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                let mdeg = self.read_val(locals, &op.args[1]);
+                let (rx, ry) = self.pos_rot_xy(p);
+                self.set_pos_rot_xy(p, rx, ry.wrapping_add(mdeg).rem_euclid(360_000));
+                Ok(None)
+            }
+            // Scale: stored internally in milli-meters (default 1 m); the ops
+            // speak fixed-point meters through the current multiplier, like
+            // position_set_x/get_x speak fixed-point micrometers.
+            "position_get_scale_x" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let v = ((self.pos_scale_mm(p, 0) as i128 * self.fixed_point_multiplier as i128) / 1000) as i64;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "position_get_scale_y" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let v = ((self.pos_scale_mm(p, 1) as i128 * self.fixed_point_multiplier as i128) / 1000) as i64;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "position_get_scale_z" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[1], name)?;
+                let v = ((self.pos_scale_mm(p, 2) as i128 * self.fixed_point_multiplier as i128) / 1000) as i64;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "position_set_scale_x" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let v = self.read_val(locals, &op.args[1]);
+                let mm = ((v as i128 * 1000) / self.fixed_point_multiplier as i128) as i64;
+                self.set_pos_scale_mm(p, 0, mm);
+                Ok(None)
+            }
+            "position_set_scale_y" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let v = self.read_val(locals, &op.args[1]);
+                let mm = ((v as i128 * 1000) / self.fixed_point_multiplier as i128) as i64;
+                self.set_pos_scale_mm(p, 1, mm);
+                Ok(None)
+            }
+            "position_set_scale_z" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let v = self.read_val(locals, &op.args[1]);
+                let mm = ((v as i128 * 1000) / self.fixed_point_multiplier as i128) as i64;
+                self.set_pos_scale_mm(p, 2, mm);
                 Ok(None)
             }
             "get_distance_between_positions" => {
@@ -1621,6 +1770,46 @@ impl Vm {
         }
     }
 
+    /// Position-register metadata in the `Position` slot space (see
+    /// `SlotSpace::Position`): rot x/y in milli-degrees (slots 0/1), scale
+    /// x/y/z in milli-meters (slots 2/3/4, absent reads as 1 m). The z
+    /// rotation stays in `Pos::rot_z_deg` (whole degrees, pre-existing).
+    fn pos_rot_xy(&self, p: usize) -> (i64, i64) {
+        (
+            self.slot(SlotSpace::Position, p as i64, 0),
+            self.slot(SlotSpace::Position, p as i64, 1),
+        )
+    }
+
+    fn set_pos_rot_xy(&mut self, p: usize, rot_x: i64, rot_y: i64) {
+        self.set_slot(SlotSpace::Position, p as i64, 0, rot_x);
+        self.set_slot(SlotSpace::Position, p as i64, 1, rot_y);
+    }
+
+    fn pos_scale_mm(&self, p: usize, axis: usize) -> i64 {
+        let key = (SlotSpace::Position, p as i64, 2 + axis as i64);
+        self.slots.get(&key).copied().unwrap_or(1000)
+    }
+
+    fn set_pos_scale_mm(&mut self, p: usize, axis: usize, mm: i64) {
+        self.set_slot(SlotSpace::Position, p as i64, 2 + axis as i64, mm);
+    }
+
+    fn copy_pos_meta(&mut self, dst: usize, src: usize) {
+        for slot_no in 0..5 {
+            let key = (SlotSpace::Position, src as i64, slot_no);
+            let dst_key = (SlotSpace::Position, dst as i64, slot_no);
+            match self.slots.get(&key).copied() {
+                Some(v) => {
+                    self.slots.insert(dst_key, v);
+                }
+                None => {
+                    self.slots.remove(&dst_key);
+                }
+            }
+        }
+    }
+
     fn slot_set(
         &mut self,
         space: SlotSpace,
@@ -1879,6 +2068,42 @@ mod tests {
         // Out-of-domain ratios clamp to the fixed-point range instead of NaN.
         assert!(vm.run_ops(&[o("store_asin", vec![Arg::Reg(0), Arg::Int(2000)])]).unwrap());
         assert_eq!(vm.regs[0], 90_000);
+    }
+
+    #[test]
+    fn position_scale_and_xy_rotation_meta_round_trip() {
+        for name in [
+            "position_copy_origin", "position_copy_rotation", "position_get_rotation_around_x",
+            "position_get_rotation_around_y", "position_rotate_x", "position_rotate_y",
+            "position_rotate_x_floating", "position_rotate_y_floating", "position_get_scale_x",
+            "position_get_scale_y", "position_get_scale_z", "position_set_scale_x",
+            "position_set_scale_y", "position_set_scale_z",
+        ] {
+            assert!(supported_ops().contains(&name), "{name} must be advertised");
+        }
+        let mut vm = Vm::new();
+        let ops = vec![
+            o("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
+            o("init_position", vec![Arg::Name("pos0".into())]),
+            o("position_set_x", vec![Arg::Name("pos0".into()), Arg::Int(2500)]),
+            o("position_rotate_x", vec![Arg::Name("pos0".into()), Arg::Int(30)]),
+            o("position_rotate_y_floating", vec![Arg::Name("pos0".into()), Arg::Int(45_500)]),
+            o("position_set_scale_x", vec![Arg::Name("pos0".into()), Arg::Int(2000)]),
+            // copy_origin takes only the origin; copy_position takes everything
+            o("position_copy_origin", vec![Arg::Name("pos1".into()), Arg::Name("pos0".into())]),
+            o("position_get_rotation_around_x", vec![Arg::Reg(0), Arg::Name("pos1".into())]),
+            o("position_get_scale_x", vec![Arg::Reg(1), Arg::Name("pos1".into())]),
+            o("copy_position", vec![Arg::Name("pos2".into()), Arg::Name("pos0".into())]),
+            o("position_get_rotation_around_x", vec![Arg::Reg(2), Arg::Name("pos2".into())]),
+            o("position_get_rotation_around_y", vec![Arg::Reg(3), Arg::Name("pos2".into())]),
+            o("position_get_scale_x", vec![Arg::Reg(4), Arg::Name("pos2".into())]),
+            o("position_get_scale_y", vec![Arg::Reg(5), Arg::Name("pos2".into())]),
+        ];
+        assert!(vm.run_ops(&ops).unwrap());
+        assert_eq!(vm.regs[0], 0, "copy_origin leaves rotation behind");
+        assert_eq!(vm.regs[1], 1000, "copy_origin leaves scale at the 1 m default");
+        assert_eq!(&vm.regs[2..6], &[30_000, 45_500, 2000, 1000], "copy_position carries rot/scale meta");
+        assert_eq!(vm.positions[1].x_um, 2_500_000, "copy_origin did copy the origin");
     }
 
     #[test]

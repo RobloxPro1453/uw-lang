@@ -1,7 +1,7 @@
 //! SAL-C07 (ROADMAP H5): `uw_sim` coverage list, class by class.
 //!
 //! The classes are the comment groups of `supported_ops()` in
-//! `crates/uw_sim/src/ops.rs` (155 classified names: 152 kit natives
+//! `crates/uw_sim/src/ops.rs` (169 classified names: 166 kit natives
 //! from `kit-meta/easy/ops.json` plus the macro aliases `neq`/`lt`/`le`, which
 //! the compiler emits as `neg|eq` / `neg|ge` / `neg|gt`). Per class there is
 //! one scenario test: a small program shaped like lowered mod code, chaining
@@ -21,14 +21,14 @@
 //! | 3 | Conditions | 12 | `class03_conditions_...` |
 //! | 4 | Slots (6 spaces x set/get/eq/ge) | 24 | `class04_slots_...` |
 //! | 5 | Strings | 9 | `class05_strings_...` |
-//! | 6 | Positions | 17 | `class06_positions_...` |
+//! | 6 | Positions | 31 | `class06_positions_...` |
 //! | 7 | Party map AI | 9 | `class07_party_ai_...` |
 //! | 8 | Factions, relations & troop gear | 6 | `class08_factions_...` |
 //! | 9 | Quest lifecycle | 7 | `class09_quest_lifecycle_...` |
 //! | 10 | Menus & screens | 12 | `class10_menus_screens_...` |
 //! | 11 | Time & messages | 13 | `class11_time_messages_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (908 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (894 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -42,7 +42,7 @@
 //! multiplayer/server/team (game-owned; `[DENEY]` per ROADMAP H risks),
 //! random (`store_random_in_range`; no seeded-RNG channel in `Vm`), string
 //! and position extras (`str_store_item_name`, `str_store_date`,
-//! `position_get_scale_x`), spawn (`spawn_around_party`), the unevidenced
+//! `position_get_distance_to_terrain`), spawn (`spawn_around_party`), the unevidenced
 //! quest pair (`check_quest_finished`, `setup_quest_text` — finished vs
 //! concluded is not distinguished in the repo docs, `ops.rs`) and the
 //! planned-vs-current party-AI pair (`get_party_ai_current_behavior`).
@@ -401,6 +401,16 @@ fn class06_positions_scenario_patrol_point_copy_move_rotate_and_distance() {
         op("position_get_z", vec![Arg::Reg(4), posreg(2)]),
         op("position_rotate_z", vec![posreg(2), Arg::Int(90)]),
         op("position_get_rotation_around_z", vec![Arg::Reg(5), posreg(2)]),
+        // x/y rotation (milli-degrees) + scale (fixed-point meters at x100)
+        op("position_rotate_x", vec![posreg(2), Arg::Int(30)]),
+        op("position_rotate_y_floating", vec![posreg(2), Arg::Int(45_500)]),
+        op("position_get_rotation_around_x", vec![Arg::Reg(6), posreg(2)]),
+        op("position_get_rotation_around_y", vec![Arg::Reg(7), posreg(2)]),
+        op("position_set_scale_x", vec![posreg(2), Arg::Int(250)]),
+        op("position_get_scale_x", vec![Arg::Reg(8), posreg(2)]),
+        op("position_get_scale_y", vec![Arg::Reg(9), posreg(2)]),
+        op("position_copy_origin", vec![posreg(7), posreg(2)]),
+        op("position_get_x", vec![Arg::Reg(10), posreg(7)]),
         // host-seeded agent position into a register; an unseen agent reads zero
         op("agent_get_position", vec![posreg(4), Arg::Int(7)]),
         op("agent_get_position", vec![posreg(5), Arg::Int(99)]),
@@ -411,6 +421,7 @@ fn class06_positions_scenario_patrol_point_copy_move_rotate_and_distance() {
     ];
     run_ok(&mut vm, &ops);
     assert_eq!(&vm.regs[0..6], &[600, 800, 300, 500, 100, 90], "copy ends 3-4-5 past the source; moving registers afterwards moves nothing stored");
+    assert_eq!(&vm.regs[6..11], &[30_000, 45_500, 250, 100, 600], "x/y rotation milli-degrees, scale round-trip at x100, copy_origin x");
     assert_eq!(vm.positions[4], seeded_agent, "agent 7 hands over its seeded position");
     assert_eq!(vm.positions[5], Pos::default(), "an unseen agent hands over zero");
     let expect_party = Pos { x_um: 3_000_000, y_um: 4_000_000, z_um: 0, rot_z_deg: 0 };
@@ -642,7 +653,11 @@ const CLASS_POSITIONS: &[&str] = &[
     "init_position", "copy_position", "position_set_x", "position_set_y", "position_set_z", "position_get_x",
     "position_get_y", "position_get_z", "position_move_x", "position_move_y", "position_move_z",
     "position_get_rotation_around_z", "position_rotate_z", "get_distance_between_positions",
-    "agent_get_position", "party_get_position", "party_set_position",
+    "agent_get_position", "party_get_position", "party_set_position", "position_copy_origin",
+    "position_copy_rotation", "position_get_rotation_around_x", "position_get_rotation_around_y",
+    "position_rotate_x", "position_rotate_y", "position_rotate_x_floating", "position_rotate_y_floating",
+    "position_get_scale_x", "position_get_scale_y", "position_get_scale_z", "position_set_scale_x",
+    "position_set_scale_y", "position_set_scale_z",
 ];
 const CLASS_PARTY_AI: &[&str] = &[
     "party_set_ai_behavior", "get_party_ai_behavior", "party_set_ai_object", "get_party_ai_object",
@@ -709,7 +724,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 155, "the 11 classes classify the 155 base names (152 kit + neq/lt/le)");
+    assert_eq!(union.len(), 169, "the 11 classes classify the 169 base names (166 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -731,7 +746,8 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "overlay_set_position", "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
         "face_keys_get_age", "player_get_gold", "player_set_gold", "multiplayer_send_int_to_player",
         "server_set_friendly_fire", "team_get_score", "store_random_in_range", "store_random",
-        "str_store_item_name", "str_store_date", "position_get_scale_x", "position_get_rotation_around_x",
+        "str_store_item_name", "str_store_date", "position_get_distance_to_terrain",
+        "position_transform_position_to_local",
         "check_quest_finished", "setup_quest_text", "get_party_ai_current_behavior",
         "get_party_ai_current_object",
     ];
