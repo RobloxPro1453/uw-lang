@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-11 · kayıt: 46 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 50 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-11 · kayıt: 46 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 18 | 0.00 | 0 | 1645.9 |
+| adim-commit | 22 | 0.00 | 0 | 1726.7 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 18 | 0.00 | 0 | 1645.9 |
+| hedefli-test | 22 | 0.00 | 0 | 1726.7 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 17 | 0.00 | 0 | 1412.2 |
+| olcum-once-fix | 21 | 0.00 | 0 | 1493.0 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 18 | 0.00 | 0 | 1645.9 |
+| tek-yurutucu | 22 | 0.00 | 0 | 1726.7 |
 
 ## Turlar
 
@@ -76,6 +76,10 @@ Tarih: 2026-12-11 · kayıt: 46 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 42 | 2026-12-11T22:25 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur17 W1-W4: I1 checkup package, caravan-ledger integration, dead photocraft commands removed, roundtrip-names spot 653s |
 | 43 | 2026-12-11T22:45 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur18 X1-X4: user dialogs before pilots verified, flagship ledger caravan count, studio editor audit mature, view_corpus spot 575s |
 | 44 | 2026-12-11T22:47 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur19 Y1-Y4: 27-table inventory complete, flagship labels audited, studio flows audited, real_brf spot 6s |
+| 45 | 2026-12-11T23:05 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur20 Z1-Z4: coverage refreshed 14.5pct, caravan drift pricing, studio MRU on welcome, coverage spot 450s; owner note display_message ephemeral |
+| 46 | 2026-12-11T23:49 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 15.0 | 0.00 (tahmini) | Tur22 AB1-AB5: Apple-grade tokens+toolbar+explorer+welcome+rail+console/problems, photo hidden behind flag, standalone tauri-build exe screenshot-verified, values_kit spot 70s, close-button ACL+ask fix live-verified |
+| 47 | 2026-12-12T00:13 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 9.0 | 0.00 (tahmini) | Tur23 AC2-AC4: all-panel VSCode chrome pass (tokens reverted, icon actions, empty-state cards stripped, translate banner/badges removed), AC3 dirty-close live verified both branches, AC4 roundtrip_measure 16s |
+| 48 | 2026-12-12T00:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.0 | 0.00 (tahmini) | Tur25 core: E0306 verified intentional boundary (uw check lowers), sim trig +7 ops and position scale/xy-rotation +14 ops with class inventory 148->169, uw_sim green. UI paused per owner. |
 
 ## Sonuç ve sıradaki deneme
 
