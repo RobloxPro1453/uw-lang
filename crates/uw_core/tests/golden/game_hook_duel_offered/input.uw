@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 8: the `game_multiplayer_event_duel_offered` hook cell.
+// hooks.toml: no return channel, INPUT arg1 agent_no, OUTPUT none.
+var offered = 0
+override script.game_multiplayer_event_duel_offered(a) {
+  native()
+  offered = 1
+}
+
+// covers: game_hook.game_multiplayer_event_duel_offered

@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 8: the `game_get_mission_template_name` hook cell.
+// hooks.toml: channel s0, INPUT arg1 mission_template_no, OUTPUT s0 = name.
+override script.game_get_mission_template_name(m) {
+  native()
+  return "Name"
+}
+
+// covers: game_hook.game_get_mission_template_name

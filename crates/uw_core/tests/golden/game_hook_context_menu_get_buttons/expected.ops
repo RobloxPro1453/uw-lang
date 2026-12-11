@@ -1,0 +1,10 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_context_menu_get_buttons_buttons, 0
+
+== script_append game_context_menu_get_buttons
+  try_begin
+    store_script_param :p, 1
+    assign $uw_game_hook_context_menu_get_buttons_buttons, 1000
+  try_end

@@ -1,0 +1,8 @@
+OK
+
+== script_append game_get_mission_template_name
+  try_begin
+    store_script_param :m, 1
+    str_store_string s37, "@Name"
+    str_store_string_reg s0, s37
+  try_end

@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 8: the `game_event_context_menu_button_clicked` hook cell.
+// hooks.toml: no return channel, INPUT arg1 party_no, arg2 button_value.
+var clicked = 0
+override script.game_event_context_menu_button_clicked(p, b) {
+  native()
+  clicked = 1
+}
+
+// covers: game_hook.game_event_context_menu_button_clicked

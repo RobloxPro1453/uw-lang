@@ -1,0 +1,12 @@
+OK
+
+== script_append game_multiplayer_server_option_for_mission_template_to_string
+  try_begin
+    store_script_param :m, 1
+    store_script_param :o, 2
+    val_mul :o, 1000
+    store_script_param :v, 3
+    val_mul :v, 1000
+    str_store_string s37, "@Opt"
+    str_store_string_reg s0, s37
+  try_end
