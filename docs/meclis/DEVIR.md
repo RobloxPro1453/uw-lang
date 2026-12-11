@@ -89,7 +89,7 @@ Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme 
 - **T12 — Error kodlama E0304:** parser eski-kelime hataları `error_coded` ile E4 taşıyor. **Yapıldı (2026-12-11):** pin testi `old_word_errors_carry_the_e4_catalog_code`; golden gösterimi değişmedi.
 - **T13 — Error kodlama E0307:** slots KAYIT KIRAR korumaları (slots.rs) E7 koduyla işaretlenir + pin testi. Çıkış: kodlu mesajlar + testler yeşil. **Yapıldı (2026-12-11):** `set_scale`/`set_store_column`/`lock_declared_scales` kodlu `Error` dönüyor; pinler slots + lock_v1_to_v2 + check testlerinde.
 - **T14 — Skills pilot tohumu:** skills tablosu (22 kayıt) schema default'ları + id/name doldurmasıyla tohumlanır; değer kararları kodda tablo hâlinde, yuvarlak-trip testi (records decode) ile pinli. Çıkış: skills de boş başlıyor, duman derlemesi yeşil. **Yapıldı (2026-12-11):** konumlar indeksli olduğu için 37 konumun tamamı tohumlandı (22 adlandırılmış + atlas token'lı dolgular), değerler `[token, token, 0, 10, ""]`; pin testi + duman derlemesi yeşil.
-- **T15 — Legacy adım 4 kapsam notu:** 28 legacy altın kasanın taşıma/emeklilik kararı tablo tablo yazılır (save/area/condition_words özel), uygulama sonra.
+- **T15 — Legacy adım 4 kapsam notu:** 28 legacy altın kasanın taşıma/emeklilik kararı tablo tablo yazılır (save/area/condition_words özel), uygulama sonra. **Yapıldı (2026-12-11):** `docs/bilgi/legacy-altinlari-karar.md` — 4 hata kasası EMEKLİ, 13 kasa TAŞI (engelsiz), 9 kasa TAŞI (K4 lexer tokenı ister), 3 kasa KARAR BEKLER (K2 area ×2, K3 save).
 - **T16 — E0306 tasarım notu:** belirsiz ad çözümünün checker'da nerede yakalanacağı taranır (ty isim çözümlemesi), üreten tasarımı yazılır.
 
 CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapıldı" yazmaz.

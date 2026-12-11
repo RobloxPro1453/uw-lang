@@ -1,0 +1,62 @@
+# Legacy altın kasaları (28) — taşıma / emeklilik kararı (Tur2-T15, 2026-12-11)
+
+**Durum: KARAR TASLAĞI.** `crates/uw_cli/tests/golden/` altındaki 28 legacy kasanın her biri için
+öneri: **TAŞI** (çekirdek lehçesine çevir, core golden olarak yaşasın), **EMEKLİ** (legacy ile
+gitsin, karşılığı core testlerinde var) veya **KARAR BEKLER** (K maddesi çözülmeden taşınamaz).
+Hiçbir kasanın aynı adlı core ikizi yok; taşıma = girdi yeniden yazımı, kopyalama değil.
+Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turun ölçümü
+(her kasanın girdisindeki işaretler: `mod` kökü, çıplak `$global`, save/area).
+
+## 1. Gruplar
+
+| Grup | Kasalar | Öneri | Gerekçe |
+|---|---|---|---|
+| Hata kasaları | error_local_temp, error_option_exists, error_option_unknown, error_unknown_op | **EMEKLİ** | Legacy E0 kodları ve mesaj biçimleri legacy hatta özgü; çekirdek hata davranışı core checker testlerinde pinli. Kasa legacy ile gider. |
+| Kayıt kopya/ezme | item_like, town_like, troop_like, faction_override, skill_override | **TAŞI** | Çekirdekte karşılıkları canlı: `new … like …` (patch_new_record köprüsü, Tur2-T7) ve record override (patch_record_entry). Girdiler çekirdek lehçesine çevrilir (`new troop.x like y {…}`, `override troop.x {…}`). |
+| Alan / kayıt özel | save_values (K3), area_enter (K2), condition_words (K2) | **KARAR BEKLER** | `save` eşlemesi (K3) ve alan desteği (K2) kararı olmadan çekirdek karşılığı yok. Karar çıkınca bu üçü ayrıca taşınır ya da emekli olur. |
+| Genel sözdizimi | kalan 16 kasa (aşağıda) | **TAŞI** | Yapılar çekirdekte var (koşul, döngü, menü, diyalog, hook, every, debug menü). Çıplak `$global` kullananlar K4 (lexer `$name` tokenı) ister: ya token eklenir (meclis işi) ya girdi `var` tanımlarıyla/ms{} sarmalıyla yeniden yazılır. |
+
+## 2. Kasa kasa
+
+| Kasa | İşaretler | Öneri |
+|---|---|---|
+| and_or_not | $global | TAŞI (K4 notu) |
+| area_enter | area | KARAR BEKLER (K2) |
+| assign_and_arith | $global | TAŞI (K4 notu) |
+| condition_words | area | KARAR BEKLER (K2) |
+| debug_menus | — | TAŞI |
+| dialog_first_meeting | $global | TAŞI (K4 notu) |
+| error_local_temp | — | EMEKLİ |
+| error_option_exists | — | EMEKLİ |
+| error_option_unknown | — | EMEKLİ |
+| error_unknown_op | — | EMEKLİ |
+| every_day | — | TAŞI |
+| faction_override | — | TAŞI |
+| fn_words | — | TAŞI |
+| game_names | — | TAŞI |
+| hook_append | $global | TAŞI (K4 notu) |
+| if_else_chain | $global | TAŞI (K4 notu) |
+| in_menu | $global | TAŞI (K4 notu) |
+| item_like | — | TAŞI |
+| lib_objects | — | TAŞI |
+| lib_words | — | TAŞI |
+| menu_text_and_options | $global | TAŞI (K4 notu) |
+| new_menu | $global | TAŞI (K4 notu) |
+| object_words | $global | TAŞI (K4 notu) |
+| override_menu_enter | — | TAŞI |
+| save_values | save, $global | KARAR BEKLER (K3) |
+| skill_override | — | TAŞI |
+| town_like | — | TAŞI |
+| troop_like | — | TAŞI |
+
+## 3. Sıra önerisi
+
+1. Önce TAŞI grubunun $'siz 10 kasası (debug_menus, every_day, fn_words, game_names,
+   lib_objects, lib_words, override_menu_enter, item_like, town_like, troop_like,
+   faction_override, skill_override — 12 kasa): çeviri engeli yok.
+2. Sonra $global'li 9 kasa: K4 kararı (lexer tokenı) ya da girdi başına yeniden yazım.
+3. Hata kasaları legacy hattı düşerken (envanter §6 adım 7-8) emekli olur.
+4. save/area üçlüsü K2/K3 kararıyla birlikte.
+
+K4 burada kritik yol: `$name` tokenı çekirdeğe girerse 9 kasa mekanik taşınır; girmezse
+her biri elden geçer. Karar meclisin (T5 belgesindeki sorularla birlikte).
