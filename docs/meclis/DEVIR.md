@@ -213,7 +213,14 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **Z1 — Kapsam ekseni tazeleme:** `uw coverage` güncel sayılarla koşulur; ilerleme günlüğüne kapsam satırı eklenir (altın hücre sayısı değişti mi). Çıkış: ölçülmüş kapsam sayıları + günlük satırı. **Yapıldı (2026-12-11):** `uw coverage` koşusu — tablolar %7,4 (10/135), kancalar %71,1 (32/45), game %2,0 (1/49), işlemler %1,3 (14/1060), genel **%14,5**; altın hücre 3 aynen. Günlüğe işlendi; başlık %37,5'e etkisi yok (kapsam ekseni ayrı).
 - **Z2 — Flagship v4 (kervan fiyatı dalgalanmaya bağlı):** kervan ücreti/ödemesi de gün dalgalanmasına bağlanır; defter etiketi tutarlı. Çıkış: tam kit derlemesi yeşil. **Yapıldı (2026-12-11):** `caravan_cost()` ücret = 100 × şehir% × (100+dalgalanma)/10000; ödeme varış yüzdesiyle sefer anında `caravan_expected`'a yazılır (dönüşte yeniden zar yok). Menü etiketi+koşulu dalgalı ücreti gösteriyor; tam kit derlemesi yeşil.
 - **Z3 — Studio son projeler (MRU):** Welcome'a son açılan klasörler listesi (localStorage) + tek tıkla açma. Çıkış: frontend build yeşil, akış kodda doğrulanır. **Yapıldı (2026-12-11):** store MRU kaydı zaten vardı (Explorer'da listeleniyor); Welcome'a da eklendi — güncel çalışma alanı hariç son 5 klasör, tek tıkla `openFolder`. Frontend build yeşil.
-- **Z4 — Ağır spot koşu:** `coverage` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **Z4 — Ağır spot koşu:** `coverage` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `the_core_language_reaches_the_kits_words_on_the_real_atlas` **geçti, 450 sn**.
+
+## Tur 21 — Flagship geri bildirim kanalları (2026-12-11'de kuruldu; push yok)
+
+- **AA1 — Flagship geri bildirimi kanala taşınıyor:** `display_message` sol altta akıp giden günlük satırıdır (saniyeler içinde kaybolur); önemli durumlar (sefer durumu, ücret, kervan varışı) kalıcı kanallara taşınır — defter menüsü metni + presentation durum satırı. Hızlı log yalnız önemsiz bilgi için kalır. Çıkış: merchant'ta kritik mesajlar kalıcı kanalda, tam derleme yeşil, README sınırı güncel.
+- **AA2 — Studio son projeler tıklama sonrası odak:** MRU'dan açılan klasörde Welcome yerine son panel durumu korunur mu (oturum geri yükleme) — ölçülür, tek iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil.
+- **AA3 — Kapsam ekseni: bir altın hücre daha:** `uw coverage` tablosunda boş bir hücre seçilir (örn. items.new ya da quests.*), kanıtını taşıyan core golden eklenir; kapsam sayısı artar. Çıkış: yeni golden yeşil + coverage sayısı güncellenir.
+- **AA4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
 

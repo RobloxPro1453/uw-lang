@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 20 tamam (Z1–Z4)
+Z1: kapsam ekseni tazelendi — tablolar %7,4, kancalar %71,1, işlemler %1,3, genel %14,5 (altın hücre 3 aynen). Z2: kervan ücreti/ödemesi gün dalgalanmasına bağlandı (ödeme sefer anında deftere yazılır), tam derleme yeşil. Z3: Welcome'a son projeler listesi eklendi (store MRU zaten vardı, ilk ekrana taşındı), frontend build yeşil. Z4: coverage spot koşu yeşil (450 sn). Sahibi notu: `display_message` akıp giden günlük satırıdır, önemli bilgi için kalıcı kanal gerekir — Tur 21 AA1'e işlendi. Tur 21 DEVIR'de (AA1 flagship geri bildirim kanalları, AA2 Studio oturum odağı, AA3 bir altın hücre daha, AA4 spot koşu). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 19 tamam (Y1–Y4)
 Y1: 27 tablonun tamamının boş taban durumu tek tabloda (24 kayıt tablosu tohumlu 8.670 konum + scripts hook seed'leri; Native'de kalan yalnız simple_triggers+triggers, gerekçeyle). Y2: flagship etiketleri denetlendi — çıplak route_cost/pay yalnızca tanımlarda ve _at sarmalayıcılarında, üç etiket de hizalı. Y3: Studio problems↔editor akışı iki yönde de tam (rozetler dahil) — denetimle kapandı, sahte değişiklik yapılmadı. Y4: real_brf_fast spot koşu yeşil (6 sn). Tur 20 DEVIR'de (Z1 kapsam tazeleme, Z2 flagship v4 kervan fiyatı, Z3 Studio MRU, Z4 coverage spot). GitHub mezar taşı aynen; push yok.
 
