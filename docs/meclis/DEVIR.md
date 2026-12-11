@@ -25,6 +25,18 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - `lane7_regressions` (2026-12-11): varsayılan stack'te 10/10 yeşil (0,5 sn) — tarihsel kırılganlık bu ortamda tekrarlanmadı; tam kapıda izlenecek.
 - CHECKUP: 63 sonuç yuvasından 4 dolu, 59 boş (oyun kanıtı bu yüzden zayıf: golden toplam 14 op + 3 ti + 1 game + 10 tablo; oyunda 3 hücre).
 
+## Bilinen eksikler (kapanmadı, saklanmıyor — 2026-12-11)
+
+- **Checker:** E0301/E0304–E0307 üreteni yok (katalogda rezerve, `error.rs` notu); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
+- **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
+- **Boş taban:** hardwired kayıt tohumu yok (`records: Vec::new()` — tahminle kayıt uydurulmadı), `uw new --empty` yok, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
+- **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
+- **Varlıklar:** `assets.lock` core build'de büyümüyor (yalnız whole-table); `assets::render()` komuta bağlı değil.
+- **Düzen:** core-layout export (`native/` öneki) üretimde değil, legacy düzen yazıyor; karma kip yazıcısı (subset writer) yok.
+- **Studio:** LSP yok; BRF salt-okunur; Photocraft gömme ölü yol (ayrı pencere akışı çalışıyor); fabric editörünün eksikleri kendi başlığında yazılı.
+- **İçerik:** amiral gemisi koda başlamadı (Marnid/masa/mektup yok); oynanabilir örnek yalnız `company` (prototip) + `merchant` (küçük döngü).
+- **Kanıt:** CHECKUP 59/63 boş; 17 modluk corpus UW ile yeniden yazılmadı (O0.1–O0.5 kapıları açık); X5 bayt kapısının revize dosya tablosu repoda yok (kod düzeltmesi var, iki payda karışıyor).
+
 ## Yol haritası (2026-12-11'de yeniden kuruldu; hedef 15 Aralık, GitHub'a push yok)
 
 **Bitti:** kasa kilidi (yedek + .gitignore) · enkaz sınıflandırma + 38 çöp silme · belgeler tek doğru · 5 yerel tema commit'i, ağaç temiz.
