@@ -2704,6 +2704,8 @@ impl Ctx<'_> {
                 // Multi-channel engine hooks (DIL_V1 K5: mixed channels = tuple):
                 // - ["trigger_result", "result_string"] (game_get_item_extra_text): (text, color|number) -> set_result_string + raw RGB set_trigger_result
                 // - ["trigger_result", "s0"] (note hooks): (text, bool|number) -> s0 + whole-number set_trigger_result (0/1)
+                // - ["trigger_result", "reg0"] (game_get_multiplayer_server_option_for_mission_template):
+                //   (available, value) -> whole reg0 value + whole-number set_trigger_result
                 // - ["reg0", "reg1"] (game_get_multiplayer_game_type_enum): (number, number) -> whole reg0 + reg1
                 let op = |name: &str, args: Vec<Arg>| Op {
                     name: name.into(),
@@ -2760,6 +2762,32 @@ impl Ctx<'_> {
                         ));
                         let whole = Arg::Local(":_uw_hook_tr".into());
                         ops.push(op("store_div", vec![whole.clone(), pool1, Arg::Int(1000)]));
+                        ops.push(op("set_trigger_result", vec![whole]));
+                        return self.place_override(
+                            script,
+                            ops,
+                            engine_only,
+                            params,
+                            param_kinds,
+                            effective_when.as_ref(),
+                            span,
+                        );
+                    }
+                    ["trigger_result", "reg0"] => {
+                        if tuple_kinds.len() != 2 || tuple_kinds.iter().any(Option::is_some) {
+                            return Err(self.error(
+                                span,
+                                &format!(
+                                    "'{script}' answers through {shown}: write `-> (number, number)`"
+                                ),
+                            ));
+                        }
+                        let mut ops =
+                            self.override_part(params, param_kinds, &[Stmt::Call(call)])?;
+                        // the option value first: the engine reads it from reg0 whole
+                        ops.push(op("store_div", vec![Arg::Reg(0), pool1, Arg::Int(1000)]));
+                        let whole = Arg::Local(":_uw_hook_tr".into());
+                        ops.push(op("store_div", vec![whole.clone(), pool0, Arg::Int(1000)]));
                         ops.push(op("set_trigger_result", vec![whole]));
                         return self.place_override(
                             script,

@@ -244,7 +244,7 @@ comment = ["script_game_receive_network_message", "This script is called from th
 
 [game_get_multiplayer_server_option_for_mission_template]
 source = "module_scripts.py:11047"
-channels = ["trigger_result"]
+channels = ["trigger_result", "reg0"]
 body = { set_trigger_result = 22, set_result_string = 0, reg0_writes = 22, s0_writes = 0 }
 comment = ["script_game_get_multiplayer_server_option_for_mission_template", "Input: arg1 = mission_template_id, arg2 = option_index", "Output: trigger_result = 1 for option available, 0 for not available", "reg0 = option_value"]
 

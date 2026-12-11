@@ -1,0 +1,17 @@
+OK
+
+== script uw_game_hook_console_command_override__game_get_console_command
+  store_script_param :a, 1
+  store_script_param :b, 2
+  str_store_string s37, "@ok"
+
+== override scripts game_get_console_command
+  store_script_param :a, 1
+  val_mul :a, 1000
+  store_script_param :b, 2
+  val_mul :b, 1000
+  call_script script_uw_game_hook_console_command_override__game_get_console_command, :a, :b
+  str_store_string_reg s0, s37
+
+== script_origins
+  uw_game_hook_console_command_override__game_get_console_command features/game_hook_console_command.uw:4 [store_script_param:4 store_script_param:4 str_store_string:5]

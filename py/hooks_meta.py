@@ -115,6 +115,13 @@ def main():
                 review.append("comment says reg0, body calls set_trigger_result")
             else:
                 channels.append("reg0")
+        # Dual numeric answer: an OUTPUT continuation line of its own (`reg0 = option_value`
+        # under game_get_multiplayer_server_option_for_mission_template, whose body sets
+        # trigger_result in every branch beside its reg0 value) names reg0 as a second
+        # answer channel, not the wage hooks' reg0 mirror of the trigger result.
+        if (ev["set_trigger_result"] and ev["reg0"] and "reg0" not in channels
+                and any(re.match(r"(?i)\s*reg0\s*=", c) for c in comment)):
+            channels.append("reg0")
         for reg_no in sorted(set(re.findall(r"(?<![a-z0-9_])reg([1-9][0-9]*)(?![0-9])", out_text, re.I)), key=int):
             channels.append("reg%s" % reg_no)
         silent = not re.sub(r"(?i)output\s*:?|none", "", out_text).strip(" .:,")

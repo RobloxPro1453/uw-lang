@@ -204,6 +204,9 @@ fn all_49_kit_hooks_compile_as_listeners_and_typed_overrides() {
             ["reg0", "reg1"] => {
                 src.push_str(&format!("override script.{} -> (number, number) {{\n  return (0, 5)\n}}\n", h.script));
             }
+            ["trigger_result", "reg0"] => {
+                src.push_str(&format!("override script.{} -> (number, number) {{\n  return (1, 5)\n}}\n", h.script));
+            }
             other => panic!("unexpected channels {:?} on {}", other, h.script),
         }
     }

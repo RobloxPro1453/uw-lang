@@ -1,0 +1,9 @@
+// Tur26 wave 12: the `game_get_multiplayer_server_option_for_mission_template` hook cell.
+// hooks.toml channels trigger_result + reg0 (the Native body at module_scripts.py:11047
+// sets both in every branch; hooks_meta.py now lists reg0 for it). Answer form
+// `-> (number, number)`: (option available, option value).
+override script.game_get_multiplayer_server_option_for_mission_template(m, o) -> (number, number) {
+  return (1, 7)
+}
+
+// covers: game_hook.game_get_multiplayer_server_option_for_mission_template

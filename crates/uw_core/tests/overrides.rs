@@ -832,6 +832,18 @@ fn multi_channel_hooks_support_tuple_returns_for_color_notes_and_registers() {
     let n = names(ops);
     assert_eq!(&n[n.len() - 3..], ["str_store_string_reg", "store_div", "set_trigger_result"], "{n:?}");
 
+    // game_get_multiplayer_server_option_for_mission_template -> (number, number):
+    // available through trigger_result, the option value whole in reg0 (Native body
+    // module_scripts.py:11047 sets both in every branch).
+    let lowered = lower_ok(&[(
+        "m",
+        "override script.game_get_multiplayer_server_option_for_mission_template(m, o) -> (number, number) {\n  return (1, 7)\n}\n",
+    )]);
+    let ops = replaced(&lowered, "game_get_multiplayer_server_option_for_mission_template");
+    let n = names(ops);
+    assert_eq!(&n[n.len() - 3..], ["store_div", "store_div", "set_trigger_result"], "{n:?}");
+    assert!(ops.iter().any(|op| op.name == "store_div" && op.args.first() == Some(&Arg::Reg(0))), "{ops:?}");
+
     // game_get_multiplayer_game_type_enum -> (number, number): whole reg0 + reg1 (with or without parens)
     for src in [
         "override script.game_get_multiplayer_game_type_enum() -> (number, number) {\n  return (0, 7)\n}\n",

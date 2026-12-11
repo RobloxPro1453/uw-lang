@@ -1,0 +1,8 @@
+// Tur26 wave 12: the `game_get_console_command` hook cell. hooks.toml: channel s0,
+// INPUT param1 command type, param2 value (the Native body reads a third only for
+// command type 2). Answer form `-> text`.
+override script.game_get_console_command(a, b) -> text {
+  return "ok"
+}
+
+// covers: game_hook.game_get_console_command
