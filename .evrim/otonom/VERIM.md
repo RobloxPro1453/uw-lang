@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 54 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 58 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 54 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 26 | 0.00 | 0 | 1743.7 |
+| adim-commit | 30 | 0.00 | 0 | 1757.0 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 26 | 0.00 | 0 | 1743.7 |
+| hedefli-test | 30 | 0.00 | 0 | 1757.0 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 25 | 0.00 | 0 | 1510.0 |
+| olcum-once-fix | 29 | 0.00 | 0 | 1523.3 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 26 | 0.00 | 0 | 1743.7 |
+| tek-yurutucu | 30 | 0.00 | 0 | 1757.0 |
 
 ## Turlar
 
@@ -84,6 +84,10 @@ Tarih: 2026-12-12 · kayıt: 54 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 50 | 2026-12-12T01:53 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.5 | 0.00 (tahmini) | Tur26 wave 4: five dedicated game-hook goldens (join cost, upgrade cost, prisoner price, date text, use string), hooks.toml channels verified in expected.ops; game 9->14, overall 17.4->19.0, tags_without_proof 0, golden green without bless. |
 | 51 | 2026-12-12T01:58 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.6 | 0.00 (tahmini) | Tur26 wave 5: six dedicated game-hook goldens (companion/prisoner limits, upgrade xp, statistics line, prisoner-can-be-sold, morale), hooks.toml channels verified in expected.ops; game 14->20, overall 19.0->20.9, tags_without_proof 0, golden green without bless. |
 | 52 | 2026-12-12T02:05 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.6 | 0.00 (tahmini) | Tur26 wave 6: six dedicated game-hook goldens (item buy/sell price factors, skill modifier, detect/undetect party, reset player party name); game 20->26, overall 20.9->22.8, tags_without_proof 0, golden green without bless. |
+| 53 | 2026-12-12T02:10 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.5 | 0.00 (tahmini) | Tur26 wave 7: five event-hook goldens (quick start, multiplayer mission end, buy/sell item, battle end); game 26->31, overall 22.8->24.4, tags_without_proof 0, golden green without bless. Verim analysis: paralel-50 recommendation from tahmini data, single-executor kept per owner. |
+| 54 | 2026-12-12T02:15 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 priority 2 prep: I1 CHECKUP package verified executable (uw new --empty + literal snippet kit-builds 32 files exit 0; examples/merchant copy builds green); kit warnings on two morale scripts recorded inside I1; no owner-play result marked. |
+| 55 | 2026-12-12T02:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 priority 3: fn-value audit written into design doc section 8 (emit/Ty/parser claims re-verified in current code; fn_value_design+probe_lower green; B-fnv probe kit-builds green on temp copy); finding: call-resolution sites wider than design section 5.4; narrow slice 0 proposed (const-alias lowering + surface skeleton), no code without council. |
+| 56 | 2026-12-12T02:21 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.5 | 0.00 (tahmini) | Tur26 wave 8: five game-hook goldens (context menu pair, mission template name, server option to string, duel offered); clean single-channel hooks complete, game 31->36, overall 24.4->26.0, tags_without_proof 0, golden green without bless. Remaining 13 game hooks are multi-channel or kit-ambiguous. |
 
 ## Sonuç ve sıradaki deneme
 
