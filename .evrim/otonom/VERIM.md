@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-11 · kayıt: 42 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-11 · kayıt: 46 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-11 · kayıt: 42 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 14 | 0.00 | 0 | 1442.7 |
+| adim-commit | 18 | 0.00 | 0 | 1645.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 14 | 0.00 | 0 | 1442.7 |
+| hedefli-test | 18 | 0.00 | 0 | 1645.9 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 13 | 0.00 | 0 | 1209.0 |
+| olcum-once-fix | 17 | 0.00 | 0 | 1412.2 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 14 | 0.00 | 0 | 1442.7 |
+| tek-yurutucu | 18 | 0.00 | 0 | 1645.9 |
 
 ## Turlar
 
@@ -72,6 +72,10 @@ Tarih: 2026-12-11 · kayıt: 42 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 38 | 2026-12-11T20:59 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.4 | 0.00 (tahmini) | Tur13 R1-R4: scenes 554 + presentations 49 fill, dialogs feasibility design, override_tables spot 33s |
 | 39 | 2026-12-11T21:20 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.6 | 0.00 (tahmini) | Tur14 S1-S4: 11 tables bulk fill 2287 positions, flagship caravan slice builds, dialogs break measured, build_json spot 35s |
 | 40 | 2026-12-11T21:41 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.6 | 0.00 (tahmini) | Tur15 U1-U4: dialogs 2773 line-fill runtime branch, flagship prices+balance, triggers stay Native decision, roundtrip spot 655s |
+| 41 | 2026-12-11T22:08 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur16 V1-V4: animations 670 fill exception retired, flagship price drift, studio lazy panels 1377->572KB, naming spot 686s |
+| 42 | 2026-12-11T22:25 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur17 W1-W4: I1 checkup package, caravan-ledger integration, dead photocraft commands removed, roundtrip-names spot 653s |
+| 43 | 2026-12-11T22:45 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur18 X1-X4: user dialogs before pilots verified, flagship ledger caravan count, studio editor audit mature, view_corpus spot 575s |
+| 44 | 2026-12-11T22:47 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.8 | 0.00 (tahmini) | Tur19 Y1-Y4: 27-table inventory complete, flagship labels audited, studio flows audited, real_brf spot 6s |
 
 ## Sonuç ve sıradaki deneme
 
