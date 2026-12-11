@@ -1,0 +1,17 @@
+OK
+
+== script uw_game_hook_center_note_override__game_get_center_note
+  store_script_param :c, 1
+  store_script_param :idx, 2
+  str_store_string s37, "@A note"
+
+== override scripts game_get_center_note
+  store_script_param :c, 1
+  store_script_param :idx, 2
+  val_mul :idx, 1000
+  call_script script_uw_game_hook_center_note_override__game_get_center_note, :c, :idx
+  str_store_string_reg s0, s37
+  set_trigger_result 1
+
+== script_origins
+  uw_game_hook_center_note_override__game_get_center_note features/game_hook_center_note.uw:4 [store_script_param:4 store_script_param:4 str_store_string:5]
