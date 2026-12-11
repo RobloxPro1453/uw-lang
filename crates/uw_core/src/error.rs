@@ -42,8 +42,8 @@
 //! E0304 — parser old-word errors are coded E4 (`error_coded` in `parse.rs`, pinned by
 //! `old_word_errors_carry_the_e4_catalog_code`); E0305 —
 //! regalloc emits coded E5 errors for recursive/pool-full register use (the
-//! text-after-wait sub-case is still open); E0307 — the slots save-break guards
-//! (`slots.rs`, "KAYIT KIRAR") emit it in plain form. E0306 (ambiguous name) has no
+//! text-after-wait sub-case is still open); E0307 — slots scale guards emit coded
+//! E7 errors (`SlotLock::set_scale`/`set_store_column`, Tur4-T13). E0306 (ambiguous name) has no
 //! producer yet. `uw_core::Error` carries a `code` field (Tur2-T9); the remaining
 //! plain errors take catalog codes one by one.
 

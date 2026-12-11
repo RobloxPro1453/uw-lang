@@ -133,8 +133,9 @@ fn lock_scale_change_error() {
     lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
     // Changing it would make saved values read at the wrong scale: KAYIT KIRAR (M4 §4, E7).
     let err = lock.set_scale("troop", "loyalty", Scale::Milli).unwrap_err();
-    assert!(err.contains("KAYIT KIRAR"), "{err}");
-    assert!(err.contains("troop.loyalty"), "{err}");
+    assert!(err.message.contains("KAYIT KIRAR"), "{err}");
+    assert!(err.message.contains("troop.loyalty"), "{err}");
+    assert_eq!(err.code, "E7", "scale changes carry the E7 save-break code");
     assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw), "a refused change keeps the locked scale");
 }
 

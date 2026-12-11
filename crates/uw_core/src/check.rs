@@ -295,7 +295,7 @@ pub fn declared_field_scales(file: &File, kit: &KitData) -> Vec<(String, String,
 /// lock (B1.2/B1.4). The first field whose locked scale differs fails with `set_scale`'s
 /// `KAYIT KIRAR` error (E7 territory); locking the same scale again is fine. The caller owns the
 /// lock and decides when locking happens (the build's slot pass), so `check_file` stays pure.
-pub fn lock_declared_scales(lock: &mut SlotLock, files: &[&File]) -> Result<(), String> {
+pub fn lock_declared_scales(lock: &mut SlotLock, files: &[&File]) -> Result<(), crate::Error> {
     let kit = KitData::embedded();
     for file in files {
         for (kind, name, scale) in declared_field_scales(file, kit) {
@@ -1494,7 +1494,8 @@ error[E0302]: arithmetic needs numbers: text and number
         )
         .unwrap();
         let err = lock_declared_scales(&mut lock, &[&fractional]).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
+        assert_eq!(err.code, "E7", "scale changes carry the E7 save-break code");
         assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
         // Locking the same scale the field declares is fine.
         let whole = field(num(42_000));

@@ -743,8 +743,8 @@ fn lower_project_inner(
         }
         let before_scales = lock.clone();
         let refs: Vec<_> = parsed.iter().collect();
-        if let Err(message) = uw_core::check::lock_declared_scales(&mut lock, &refs) {
-            return Err(LowerProjectError::ScaleGuard(message, checker));
+        if let Err(err) = uw_core::check::lock_declared_scales(&mut lock, &refs) {
+            return Err(LowerProjectError::ScaleGuard(err.message, checker));
         }
         scale_changed = lock != before_scales;
     }

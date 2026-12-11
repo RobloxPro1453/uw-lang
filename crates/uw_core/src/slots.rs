@@ -64,6 +64,7 @@
 use std::collections::BTreeMap;
 
 use crate::ty::Scale;
+use crate::Error;
 
 /// The table of `slots.lock` that holds module names instead of slot numbers.
 const MODULES: &str = "modules";
@@ -633,32 +634,37 @@ impl SlotLock {
         self.scales.iter().map(|(name, scale)| (name.as_str(), *scale))
     }
 
+    /// A slots.lock refusal as a coded [`Error`] (`E7` for scale changes, `""` otherwise).
+    fn lock_error(code: &'static str, message: String) -> Error {
+        Error { code, file: "slots.lock".to_owned(), line: 0, message, span: None }
+    }
+
     /// Locks a field's scale. Changing a locked scale is refused as `KAYIT KIRAR` (M4 §4, E7):
     /// saved values were written at the locked scale and would be read back at the wrong one.
     /// Locking the same scale again is fine.
-    pub fn set_scale(&mut self, kind: &str, name: &str, scale: Scale) -> Result<(), String> {
-        self.ensure_upgradable()?;
+    pub fn set_scale(&mut self, kind: &str, name: &str, scale: Scale) -> Result<(), Error> {
+        self.ensure_upgradable().map_err(|e| Self::lock_error("", e))?;
         let name_key = dotted(kind, name);
         if let Some(locked) = self.scales.get(&name_key) {
             if *locked == scale {
                 return Ok(());
             }
-            return Err(format!(
+            return Err(Self::lock_error(crate::error::E7_SAVE_BREAK, format!(
                 "slots.lock: field '{name_key}' was \"{}\" in slots.lock and is now \"{}\" (KAYIT KIRAR): \
                  old saves hold its values at the locked scale; keep its scale or give the field a new name",
                 scale_word(*locked),
                 scale_word(scale)
-            ));
+            )));
         }
         // A `[store]` column's scale locks the same field from the other section.
         if let Some(column_scale) = self.store_columns.get(&name_key).and_then(|c| c.scale) {
             if column_scale != scale {
-                return Err(format!(
+                return Err(Self::lock_error(crate::error::E7_SAVE_BREAK, format!(
                     "slots.lock: field '{name_key}' was \"{}\" in slots.lock `[store]` and is now \"{}\" (KAYIT KIRAR): \
                      old saves hold its values at the locked scale; keep its scale or give the field a new name",
                     scale_word(column_scale),
                     scale_word(scale)
-                ));
+                )));
             }
         }
         self.scales.insert(name_key, scale);
@@ -696,17 +702,17 @@ impl SlotLock {
     /// the same store troop; re-locking the same name with a wider `len` (inside its `reserved`)
     /// moves nobody. A locked scale (this column's own, or the field's `[scale]` entry) cannot
     /// be re-locked away either: that is `KAYIT KIRAR`, as in [`SlotLock::set_scale`].
-    pub fn set_store_column(&mut self, name: &str, column: StoreColumn) -> Result<(), String> {
-        self.ensure_upgradable()?;
-        check_dotted_key(STORE, name)?;
-        validate_store_column(name, &column)?;
-        let scale_conflict = |locked: Scale| -> String {
-            format!(
+    pub fn set_store_column(&mut self, name: &str, column: StoreColumn) -> Result<(), Error> {
+        self.ensure_upgradable().map_err(|e| Self::lock_error("", e))?;
+        check_dotted_key(STORE, name).map_err(|e| Self::lock_error("", e))?;
+        validate_store_column(name, &column).map_err(|e| Self::lock_error("", e))?;
+        let scale_conflict = |locked: Scale| -> Error {
+            Self::lock_error(crate::error::E7_SAVE_BREAK, format!(
                 "slots.lock: `[store]` \"{name}\" was \"{}\" in slots.lock and is now {} (KAYIT KIRAR): \
                  old saves hold its values at the locked scale; keep its scale or give the field a new name",
                 scale_word(locked),
                 column.scale.map_or_else(|| "scaleless".to_owned(), |s| format!("\"{}\"", scale_word(s)))
-            )
+            ))
         };
         if let Some(old_scale) = self.store_columns.get(name).and_then(|c| c.scale) {
             if column.scale != Some(old_scale) {
@@ -725,10 +731,10 @@ impl SlotLock {
                 continue;
             }
             if column.base < other.base + other.len && other.base < column.base + column.len {
-                return Err(format!(
+                return Err(Self::lock_error("", format!(
                     "slots.lock: `[store]` \"{name}\" overlaps \"{other_name}\" on store troop {}",
                     column.store
-                ));
+                )));
             }
         }
         self.store_columns.insert(name.to_owned(), column);
@@ -968,7 +974,7 @@ mod tests {
         let text = format!("{HEADER}\n[base]\ntroop = 520\n\n[troop]\nloyalty = 520\n");
         let mut lock = SlotLock::parse(&text).unwrap();
         let err = lock.set_scale("troop", "loyalty", Scale::Raw).unwrap_err();
-        assert!(err.contains("[base]"), "{err}");
+        assert!(err.message.contains("[base]"), "{err}");
         assert!(lock.set_base("agent", 10).is_err());
         assert!(lock.set_save_schema(1).is_err());
         assert!(lock.set_store_slots(1024).is_err());
@@ -1141,7 +1147,8 @@ mod tests {
         lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
         let locked_text = lock.to_text();
         let err = lock.set_scale("troop", "loyalty", Scale::Milli).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert!(err.message.contains("KAYIT KIRAR") && err.message.contains("troop.loyalty"), "{err}");
+        assert_eq!(err.code, "E7", "scale changes carry the E7 save-break code");
         assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
         assert_eq!(lock.to_text(), locked_text, "a refused scale change rewrites nothing");
         lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
@@ -1149,7 +1156,7 @@ mod tests {
         // The other direction (milli locked first, raw declared) is guarded too.
         let mut other = SlotLock::new();
         other.set_scale("agent", "stamina", Scale::Milli).unwrap();
-        assert!(other.set_scale("agent", "stamina", Scale::Raw).unwrap_err().contains("KAYIT KIRAR"));
+        assert!(other.set_scale("agent", "stamina", Scale::Raw).unwrap_err().message.contains("KAYIT KIRAR"));
 
         // Store-column path: a locked column scale cannot be re-locked away...
         let mut stored = SlotLock::parse(
@@ -1158,17 +1165,17 @@ mod tests {
         .unwrap();
         let column = |scale: Option<Scale>| StoreColumn { store: 0, base: 0, len: 5, reserved: 8, scale, kind: None };
         let err = stored.set_store_column("race.best", column(Some(Scale::Raw))).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
         assert_eq!(stored.store_column("race.best").unwrap().scale, Some(Scale::Milli));
         // ...but growing inside the reserved room at the same scale moves nobody:
         stored.set_store_column("race.best", StoreColumn { len: 8, ..column(Some(Scale::Milli)) }).unwrap();
         assert_eq!(stored.store_column("race.best").unwrap().len, 8);
         // ...and the two scale sources may not disagree about one field, either way round:
         let err = stored.set_scale("race", "best", Scale::Raw).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
         stored.set_scale("race", "best", Scale::Milli).unwrap();
         let err = stored.set_store_column("race.best", StoreColumn { len: 8, ..column(Some(Scale::Raw)) }).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
         assert_eq!(stored.scale("race", "best"), Some(Scale::Milli));
     }
 
