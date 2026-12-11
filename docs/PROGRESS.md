@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 13 tamam (R1–R4)
+R1/R3: scenes (554) ve presentations (49) dolguları bağlandı — tohumlanan tablo sayısı 11, toplam 2.940 konum. R2: dialogs fizibilitesi ölçüldü/tasarlandı — kayıt değil durum-makinesi satırları (2.773 satır, 1.346 durum), tohum yolu birebir uygulanamaz; şimdilik Native dialogs, satır-yolu Tur 14+ dilimi. R4: override_tables spot koşu yeşil (33 sn). Kapılar: bin 384/384, gerçek kit_identity 5/5, docs_map yeşil. Tur 14 DEVIR'de (S1 kalan tablolar toplu, S2 flagship dikey dilim v1, S3 dialogs satır-yolu prototipi, S4 build_json spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 12 tamam (Q1–Q4)
 Q1: Studio dürüstlük + paket cilası — model3d uyarı metni düzeltildi (panel salt görüntüler), vite vendor chunk bölme (ana paket 3.702→1.377 KB), frontend build yeşil. Q2: menus dolgusu (217 konum; var adı hatası yakalanıp düzeltildi). Q3: mission_templates dolgusu (50 konum) — tohumlanan tablo sayısı 9'a çıktı (2.337 konum). Q4: native_lock_build spot koşu yeşil (240 sn). Kapılar: bin 383/383, gerçek kit_identity 5/5 (atlas kopyasıyla), studio build yeşil. Tur 13 DEVIR'de (R1 scenes dolgusu, R2 dialogs fizibilitesi, R3 presentations, R4 override_tables spot). GitHub mezar taşı aynen; push yok.
 

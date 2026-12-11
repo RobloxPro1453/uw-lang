@@ -164,7 +164,14 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **R1 — Scenes referans-doldurma:** sıradaki tablo — atlas scenes konumu/şeması ölçülür (sayı büyük olabilir), token pilotlarıyla tüm konumlar tohumlanır (desen Q2/Q3 ile aynı), duman + gerçek kit_identity yeşil olmalı. Çıkış: scenes boş başlıyor ama bütün `scn_` referansları tanımlı, pinler. **Yapıldı (2026-12-11):** 554 konum ölçüldü/tohumlandı (`[token, 0, "none", "none", (0,0), (0,0), 0, token, [], []]`); pin + duman + gerçek kit_identity yeşil. Tohumlanan tablo sayısı 10.
 - **R2 — Dialogs fizibilite tasarımı (ölçüm + belge):** dialogs kayıt değil durum-makinesi satırlarıdır — atlas yapısı ölçülür, "referans-doldurma"nın bu tabloda ne anlama geldiği tasarlanır (uygulama ayrı dilim). Çıkış: tasarım notu + ölçü. **Yapıldı (2026-12-11):** ölçüldü — 2.773 satır, 1.346 başlangıç durumu, hepsi 6 alanlı; id alanı yok (tohum yolu anahtar üretemez), koşulsuz pilot akışı değiştirir. Karar: şimdilik Native dialogs (kullanıcı satırları mevcut durumlara ekleniyor); satır-atlamalı özel tohum yolu Tur 14+ dilimi. Tasarım belgesinde.
 - **R3 — Presentations referans-doldurma:** atlas presentations ölçümü + token pilotu tohumu (Q2 deseni), duman yeşil. Çıkış: presentations boş başlıyor, pinler. **Yapıldı (2026-12-11):** 49 konum `[token, 0, 0, []]` ile tohumlandı; pin + duman + gerçek kit_identity yeşil. Tohumlanan tablo sayısı 11.
-- **R4 — Ağır spot koşu:** `override_tables` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **R4 — Ağır spot koşu:** `override_tables` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `all_27_tables_override_and_build_with_real_kit` **geçti, 33 sn**.
+
+## Tur 14 — Kalan tablolar toplu + flagship dikey dilim (2026-12-11'de kuruldu; push yok)
+
+- **S1 — Kalan basit tablolar toplu dolgusu:** sounds, meshes, scene_props, map_icons, particle_systems, tableau_materials, music, quests, info_pages, skins, postfx_params — her biri ölçülüp şema pilotuyla aynı dilimde bağlanır (desen sabit: token dosyası + `push_token_seeds` + pin + duman). Çıkış: 11 tabloda birden boş başlangıç, tam duman + gerçek kit_identity yeşil, tablo sayısı 22.
+- **S2 — Flagship dikey dilim v1 (Native tabanlı):** tüccar döngüsünün ilk oynanabilir iskeleti — lonca defteri menüsü, al/sat, kervan gönderme probu deseniyle (derleme yeşil; oyun kanıtı CHECKUP'a sahibi işi olarak). Çıkış: `examples/flagship` (ya da merchant genişletmesi) tam kit derlemesi yeşil, README'si sınırı dürüstçe yazar.
+- **S3 — Dialogs satır-yolu prototipi (ölçüm):** R2 tasarımının literal üretimi + emit deneyi (tohum yolu satırları ekleyebiliyor mu, hangi katman kırılıyor) — uygulama değil, kırılma noktası ölçümü. Çıkış: ölçü + Tur 15 kararı.
+- **S4 — Ağır spot koşu:** `build_json` (alex) güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 Sapma kuralı sürer: her dilim ölçü + tek commit; beklenmedik çıkarsa dur-kaydet-sırala. Atlas (`target/uw-staging/atlas.json`) temizlikte silindiği için P1 testleri öncesi yeniden üretilir.
 
