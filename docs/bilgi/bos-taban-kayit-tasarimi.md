@@ -193,6 +193,23 @@ Tohumlanan tablo sayısı 10 (2.891 konum).
 (`[token, 0, 0, []]`; tokenlar `kit-meta/core/presentations_atlas_tokens.txt`).
 Tablo sayısı 11 (2.940 konum). Duman + gerçek kit_identity yeşil.
 
+**Dialogs fizibilitesi (Tur13-R2, ölçüm 2026-12-11 — uygulama yok):** dialogs kayıt tablosu
+değil, 2.773 satırlık bir durum-makinesi listesidir: her satır `[partner_flags,
+starting_state, conditions, text, ending_state, consequences]` (6 alan, hepsi 6'lı;
+1346 farklı başlangıç durumu, ilk satır partneri 4095=anyone olan 'start' durumu).
+Diğer tablolardaki gibi "token pilotu" doldurma burada **birebir uygulanamaz**:
+(1) satırların id alanı yok — tohum yolu (`SeedRecord` + `add_entry` isim denetimi)
+satır başına anahtar üretemez; (2) pilot satırların koşulsuz olması konuşma akışını
+değiştirir (ilk eşleşen satır her zaman pilot olur); (3) kullanıcı `talk`/`reply`
+satırları durum bazlı `insert_before_state` ile ekleniyor — durumlar Native
+listesinde yoksa kit reddediyor (showcase dolu deneyi, ölçüldü).
+Öneri: **şimdilik Native dialogs'ta kal** (boş tabanda da kullanıcı satırları mevcut
+Native durumlarına ekleniyor, akış çalışıyor). Gerçek yol: satır-atlayarak ekleyen
+özel bir dialogs tohum yolu (atlas (partner, başlangıç, bitiş) üçlülerini konum
+sırasıyla koruyup metni pilot yapan ~221 KB'lık literal üretir — ölçüldü) + I1 riski
+(pilot metinli, koşulsuz konuşmalar). Bu Tur 14+ dilimi; önce B seçeneği (Native'de
+kal) ile flagship diyalogları ilerletilir.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
