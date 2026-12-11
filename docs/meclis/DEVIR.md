@@ -139,6 +139,8 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 **DURAKLAMA (sahibi, 2026-12-11):** Tur 10 sonunda iş durduruldu; Tur 11 kurulmadı. Kaldığı yer: boş tabanda tohumlanan tablolar = strings, skills, factions (34), items (620), troops (1072), parties (240), party_templates (63) + hook scriptleri; kalan tablolar (menus, mission_templates, scenes, …) Native tabanlı. Sıradaki doğal adımlar (sahibi "devam" derse): menü/sahne tablolarının referans-doldurma tasarımı, K2 area / K3 save kararları, CHECKUP oyun kuyruğu (59 boş — sahibi işi). GitHub mezar taşı aynen, push yok.
 
+**Cilalama notu (sahibi, 2026-12-11):** genel bir cilalama + kalite standardı yükseltmesi gerekiyor. İlk madde: PATH'teki `uw.exe` 9 Aralık kopyasıydı (bayat — `uw new` etkileşimli yol soruyordu); güncel release ile yenilendi (eski kopya `~/.cargo/bin/uw.exe.bak-20261209`), `uw new <dir> --empty` PATH'ten çalışıyor, argümansız `uw new` artık net kullanım hatası veriyor. Cilalama turunda: yolsuz `uw new` davranışı, ilk-run deneyimi ve komut çıktılarının gözden geçirilmesi.
+
 ## Kurallar (kısa)
 
 - Commit mesajları İngilizce. **GitHub push yok** (sahip kararı, bitene kadar). Yerel commit tamam.
