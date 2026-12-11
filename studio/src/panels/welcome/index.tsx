@@ -1,9 +1,9 @@
 // Welcome panel: brand block, quick-action cards, mod stats and hints.
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { FolderOpen, Hammer, Info, Layers, Play, Workflow, type LucideIcon } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
-import { useStudio } from "../../store";
+import { loadRecentFolders, useStudio } from "../../store";
 import sealUrl from "../../assets/seal.png";
 import bannerUrl from "../../assets/banner.jpg";
 
@@ -117,6 +117,12 @@ function ActionCard({
 export default function WelcomePanel() {
   const { workspace, mod, jobLabel, openFolderDialog, openFolder, runDecompile, runCheck, runBuild, openPanel } =
     useStudio();
+  // Son projeler (Tur20-Z3): store'daki MRU kaydı (en çok 5) ilk ekranda da tek tıkla açılır;
+  // Explorer'daki listenin aynısı, burada güncel çalışma alanı hariç gösterilir.
+  const [recentFolders, setRecentFolders] = useState<string[]>(() => loadRecentFolders());
+  useEffect(() => {
+    setRecentFolders(loadRecentFolders());
+  }, [workspace]);
   const [projectName, setProjectName] = useState("yeni-mod");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>(undefined);
@@ -421,6 +427,39 @@ export default function WelcomePanel() {
             }}
           >
             {workspace}
+          </div>
+        )}
+
+        {inTauri && recentFolders.filter((p) => p !== workspace).length > 0 && (
+          <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
+            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Son projeler</span>
+            {recentFolders
+              .filter((p) => p !== workspace)
+              .slice(0, 5)
+              .map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  title={p}
+                  onClick={() => void openFolder(p)}
+                  style={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: 999,
+                    color: "var(--text)",
+                    font: "inherit",
+                    fontSize: 12,
+                    padding: "4px 12px",
+                    cursor: "pointer",
+                    maxWidth: "100%",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {p.split(/[\\/]/).filter(Boolean).pop() ?? p}
+                </button>
+              ))}
           </div>
         )}
 
