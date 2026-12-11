@@ -121,6 +121,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **T30 — Legacy altın taşıma dilim 4 ($global'siz yeniden yazım):** çıplak `$global` kullanan 9 kasadan 4'ü (and_or_not, assign_and_arith, if_else_chain, in_menu) K4 kararı beklenmeden `var` tanımlı çekirdek girdileriyle yeniden yazılır, core golden pinlenir. Çıkış: 4 kasa yeşil; kalan 5 kasa K4 notuyla durur.
 - **T31 — Ağır spot koşu 3 (SAL-E05 tam kit determinism):** `two_full_kit_builds_are_byte_identical_and_leak_no_paths_or_timestamps` koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt (atlanırsa nedeni yazılı).
 - **T32 — Hızlı kapı ölçümü:** `cargo test --workspace` (ignore'lılar hariç) duvar saatiyle koşulur; Tur 5–7 sonrası toplam durum ölçülür. Çıkış: süre + sonuç sayısı, DEVIR'de.
+- Verim notu (2026-12-11 analiz): araç `paralel-50`'yi varsayılan öneriyor ama ölçüm tahmini kota-0 verisine dayanıyor; sahibinin 100-ajan deneyimi geçerli olduğundan tek-yürütücü sürüyor. Denenmemiş `meclis` yöntemi Tur 9'da bir dilimde denenebilir (karar Tur 9 kuruluşunda).
 
 ## Kurallar (kısa)
 

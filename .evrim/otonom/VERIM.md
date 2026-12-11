@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-11 · kayıt: 30 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-11 · kayıt: 34 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,12 +18,12 @@ Tarih: 2026-12-11 · kayıt: 30 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 2 | 0.00 | 0 | 274.8 |
+| adim-commit | 6 | 0.00 | 0 | 488.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 2 | 0.00 | 0 | 274.8 |
-| olcum-once-fix | 1 | 0.00 | 0 | 41.1 |
+| hedefli-test | 6 | 0.00 | 0 | 488.9 |
+| olcum-once-fix | 5 | 0.00 | 0 | 255.2 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 2 | 0.00 | 0 | 274.8 |
+| tek-yurutucu | 6 | 0.00 | 0 | 488.9 |
 
 ## Turlar
 
@@ -59,6 +59,10 @@ Tarih: 2026-12-11 · kayıt: 30 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 26 | 2026-12-10T17:39 | paralel-50 | 16 | 33.7 | 2.11 (tahmini) | wave9 (32 lane): L1 party probe positive, D3k-b copies + D3k-c mission-bound, legacy converter phase0, parse depth guard (lane7 fixed), mint-death consumption, gate atomicity, E14 uw_record_patch crate, sim 148 ops, J-lite assets, K-lite std |
 | 27 | 2026-12-11T04:46 | tek-yurutucu, hedefli-test, adim-commit, sapma-notu | 0 | 233.7 | 0.00 (tahmini) | Adim A-E recovery tour; kota olculemedi (sahip sinirsiz dedi); workspace gate 615s; GitHub push yok |
 | 28 | 2026-12-11T09:43 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 41.1 | 0.00 (tahmini) | Tur2 T1-T6; verify limit5 567s->75s; GitHub push yok |
+| 29 | 2026-12-11T10:57 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 64.7 | 0.00 (tahmini) | Tur2 tamami + Tur3 T7-T11 + Tur4 T12-T16; bos taban ilk tam derleme; GitHub push yok |
+| 30 | 2026-12-11T12:27 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 49.8 | 0.00 (tahmini) | Tur5 T17-T20: legacy goldens batch1, E6 coded, factions wall sapma, verify batch measured not adopted |
+| 31 | 2026-12-11T13:06 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 49.8 | 0.00 (tahmini) | Tur6 T21-T24: goldens batch2, items design, E5 coded, E15 spot run 1604s passed |
+| 32 | 2026-12-11T13:17 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 49.8 | 0.00 (tahmini) | Tur7 T25-T28: factions v2 seated, goldens batch3 + dump fix, ref-fill measured, determinism spot 16s |
 
 ## Sonuç ve sıradaki deneme
 
