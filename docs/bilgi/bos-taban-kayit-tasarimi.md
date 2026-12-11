@@ -65,7 +65,26 @@ taşır ama değerler tek tek seçildiği için deneyi daraltır.
 4. Kullanıcının kendi `new <kind>.<name>` kaydı yer-tutucuyu değiştirir
    (`SeedPlan::without` zaten var; `effective_placeholders` envanteri besler).
 
-## 4. Meclis karar soruları
+## 4. Pilot koşuldu (2026-12-11) ve duvar bulundu
+
+`seed_records_pilot` yazıldı (strings: field_1 = uw_name, field_2 = "" / no_string için
+"NO STRING!") ve boş taban planına bağlandı. Duman koşusu (`uw new --empty` + `uw build --no-install`):
+derleyici tarafı tamam, **kit koşusunda takıldı** — üretilen `module_strings.py`,
+`_uw.add_entry(strings, ["no_string", "NO STRING!"])` satırında
+`UwRuntimeError: new entry 'no_string' clashes with an existing name` verdi.
+Sebep: boş taban hâlâ Native tablo listeleri üzerine yama yapıyor; tohumların listeyi
+değiştirmesi (base-list replacement) mekanizması yok. Bu, I durağının neden sıfır kredide
+olduğunun somut karşılığıdır.
+
+Geri alma: kablolama `records: Vec::new()`'a döndürüldü (yorumda kayıtlı);
+`seed_records_pilot` + pin testi hazır duruyor. Geri alma sonrası koşuda aynı duvar
+script tohumlarında da görüldü (`game_start` clash) — yani boş tabanın tam derlemesi
+pilot öncesinde de çalışmıyordu (önceden var olan durum; bin testleri yeşil çünkü tam
+kit koşusu içermiyorlar). Sıradaki iş (Tur 3-T11): tohumlanan tablolar/scriptler için
+base listeyi tohumlarla başlatma (emit tarafında o tablonun Native listesini boşaltma
+ya da tohumları liste başına yerleştirme) — tasarım kararı + pilotla yeniden koşu.
+
+## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
    oyun deneyi mi, ikisi mi?)

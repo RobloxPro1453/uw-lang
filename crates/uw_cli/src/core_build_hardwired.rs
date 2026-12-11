@@ -268,6 +268,36 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
         .collect()
 }
 
+/// Pilot whole-record seeds (Tur2-T10; design in `docs/bilgi/bos-taban-kayit-tasarimi.md`,
+/// option A): only the strings table so far — the smallest hardwired table (4 records,
+/// 2 text fields). `field_1` is the record's positional name, taken from the engine id
+/// without its `str_` prefix (identity, like the schema `id` fill); `field_2` is empty
+/// except `str_no_string`, whose kit placeholder text (`module_strings.py:7`) is the one
+/// deliberate carry-over. The other 57 placeholders stay unseeded until their tables get
+/// the same treatment.
+#[allow(dead_code)]
+pub fn seed_records_pilot() -> Vec<crate::core_build_empty::SeedRecord> {
+    fn py_text(s: &str) -> String {
+        // The pilot values are plain ASCII without quotes or backslashes; keep the literal honest.
+        debug_assert!(s.bytes().all(|b| b.is_ascii_graphic() || b == b' '));
+        format!("\"{s}\"")
+    }
+    placeholders_for_table("strings")
+        .into_iter()
+        .map(|p| {
+            let text = if p.engine_id == "str_no_string" { "NO STRING!" } else { "" };
+            crate::core_build_empty::SeedRecord {
+                table: "strings".to_owned(),
+                id: p.engine_id.to_owned(),
+                position: p.position,
+                module: "module_strings".to_owned(),
+                var: "strings".to_owned(),
+                value: format!("[{}, {}]", py_text(p.uw_name), py_text(text)),
+            }
+        })
+        .collect()
+}
+
 /// The record schema of a placeholder table, embedded from `kit-meta/records/<table>.toml`
 /// (the same files `embedded_meta` embeds for the record layer). Parsed once.
 #[allow(dead_code)]
@@ -571,6 +601,23 @@ mod tests {
         assert_eq!(positions[0], ("trp_multiplayer_profile_troop_male", 1));
         assert!(user_replaces(placeholder_by_engine_id("trp_player").unwrap(), "troops", "player"));
         assert!(!user_replaces(placeholder_by_engine_id("trp_player").unwrap(), "parties", "player"));
+    }
+
+    #[test]
+    fn pilot_seeds_are_the_four_strings_in_position_order() {
+        let seeds = seed_records_pilot();
+        assert_eq!(seeds.len(), 4);
+        let shape: Vec<(&str, usize, &str)> = seeds.iter().map(|s| (s.id.as_str(), s.position, s.value.as_str())).collect();
+        assert_eq!(
+            shape,
+            [
+                ("str_no_string", 0, "[\"no_string\", \"NO STRING!\"]"),
+                ("str_empty_string", 1, "[\"empty_string\", \"\"]"),
+                ("str_yes", 2, "[\"yes\", \"\"]"),
+                ("str_no", 3, "[\"no\", \"\"]"),
+            ]
+        );
+        assert!(seeds.iter().all(|s| s.table == "strings" && s.module == "module_strings" && s.var == "strings"));
     }
 
     #[test]

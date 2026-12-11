@@ -2048,10 +2048,12 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         // the mod's listeners/answers land on the seeds. The 61 hardwired record placeholders
         // (SAL-C12) are enumerated but not yet whole records — schema defaults alone do not
         // fill them (their required fields are named there), so no record seed is guessed here.
-        // Until whole-record defaults exist, an empty-base build carries no hardwired records
-        // (known gap; see DEVIR known gaps).
+        // Pilot (Tur2-T10) ran and hit the real wall: seeded records clash with the Native
+        // base lists by name (kit runtime `add_entry` clash), so the empty base still needs
+        // base-list replacement for seeded tables before records can land. `seed_records_pilot`
+        // is ready for that step; until then the other tables stay unseeded (known gap).
         let plan = crate::core_build_empty::SeedPlan {
-            records: Vec::new(),
+            records: Vec::new(), // pilot blocked 2026-12-11: seeds clash with the Native base lists (see design doc)
             scripts: crate::core_build_native_empty::seed_scripts(),
         };
         plan.validate_against(&atlas)?;
