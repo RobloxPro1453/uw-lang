@@ -246,7 +246,7 @@ Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılı
 
 - **AD1 — Sahip yerinde denemesi (kalan):** güncel exe ile tüm panellerde gezinme; beğenilmeyen yüzey listesi. Çıkış: sahip listesi (öncelik sırasıyla işlenir).
 - **AD2 — Geri bildirim düzeltmeleri:** AD1 listesindeki yüzeyler aynı VSCode düzenine çekilir. Çıkış: düzeltmeler + frontend/tauri build yeşil + ekran görüntüsü kanıtı.
-- **AD3 — Açılış ilk izlenim:** Welcome kartları ve başlık çubuğu aynı düzenle son kontrol; gereksiz etiket/düğme kalırsa kaldırılır. Çıkış: denetim kaydı.
+- **AD3 — Açılış ilk izlenim:** Welcome kartları ve başlık çubuğu aynı düzenle son kontrol; gereksiz etiket/düğme kalırsa kaldırılır. Çıkış: denetim kaydı. **Yapıldı (ajan tarafı, 2026-12-12):** Welcome kartları kalktı → düz simge+başlık+açıklama listesi (hover'da yüzey), proje kutusu sade bölüm satırına indi, filigran kenarları maskeyle yumuşatıldı; ekran görüntüsüyle doğrulandı. Sorunlar paneli kod denetiminden geçti (görsel tıklama o oturumda açılamadı, sahip denemesine bırakıldı).
 - **AD4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
