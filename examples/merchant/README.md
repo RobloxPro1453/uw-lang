@@ -18,7 +18,7 @@ Yük envanterde gerçek Native eşyasıdır. Yolculuk sırasında satılırsa ç
 
 Dürüst sınır: bu dilim **derleme düzeyinde** yeşildir; kervanın oyunda gerçekten yürüyüp varması ve kayıt yüklemedeki davranışı henüz oyunda denenmedi (sahibi CHECKUP işi). Çalıştığı görülmeden amiral gemisinin kalbi sayılmaz.
 
-Şehir fiyat farkı (U2): Suno pahalı (sefer ücreti %120), Tihr ucuz (%90), Praven referans (%100); defterdeki **Defter özeti** seçeneği gelir/masraf/fark satırını gösterir. Fiyatlar da derleme düzeyinde doğrulandı, oyun hissi denenmedi.
+Şehir fiyat farkı (U2): Suno pahalı (sefer ücreti %120), Tihr ucuz (%90), Praven referans (%100); defterdeki **Defter özeti** seçeneği gelir/masraf/fark satırını gösterir. Fiyatlar da derleme düzeyinde doğrulandı, oyun hissi denenmedi. Kervan ücreti ve kazancı da aynı deftere işlenir (W2): ücret masrafa, dönüş ödemesi gelire yazılır; özet satırında görünür.
 
 Günlük fiyat dalgalanması (V2): her oyun günü fiyatlar −%10…+%10 arasında gün sayısından deterministik türetilir (kayıt yüklemek fiyatı yeniden zar atmaz). Dalgalanma defter etiketlerinde anlık görünür.
 

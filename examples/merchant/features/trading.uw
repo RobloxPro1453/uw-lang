@@ -159,6 +159,15 @@ fn replace_lost_cargo() {
     display.message("Eksik yük yeniden alındı. Lonca defterine ikinci masraf da işlendi.")
 }
 
+fn book_caravan_income(amount) {
+    // The guild caravan's takings land in the same ledger (flagship integration, Tur17-W2).
+    merchant_income += amount
+}
+
+fn book_caravan_fee(amount) {
+    merchant_expenses += amount
+}
+
 fn settle_route() {
     if merchant_active == 0 or global.current_town != merchant_destination {
         return

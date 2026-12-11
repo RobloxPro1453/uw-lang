@@ -27,7 +27,6 @@ var caravan_manned = 0
 var caravan_origin: party
 var caravan_target: party
 var caravan_trips = 0
-var caravan_income = 0
 
 fn caravan_stand_down() {
     party.guild_caravan.ai_behavior = ai.bhvr_hold
@@ -50,6 +49,7 @@ fn dispatch_caravan() {
         caravan_target = party.town_6
     }
     player.remove_gold(caravan_fee)
+    trading.book_caravan_fee(caravan_fee)
     party.guild_caravan.enable()
     party.guild_caravan.relocate_near_party(caravan_origin, 1)
     if caravan_manned == 0 {
@@ -74,7 +74,7 @@ fn caravan_arrived() {
 fn caravan_home() {
     caravan_stand_down()
     caravan_trips += 1
-    caravan_income += caravan_pay
+    trading.book_caravan_income(caravan_pay)
     player.add_gold(caravan_pay)
     display.message("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_pay} dinar girdi (sefer #{caravan_trips}).")
 }
