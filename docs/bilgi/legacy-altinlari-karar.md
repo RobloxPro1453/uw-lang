@@ -58,5 +58,7 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 3. Hata kasaları legacy hattı düşerken (envanter §6 adım 7-8) emekli olur.
 4. save/area üçlüsü K2/K3 kararıyla birlikte.
 
-K4 burada kritik yol: `$name` tokenı çekirdeğe girerse 9 kasa mekanik taşınır; girmezse
-her biri elden geçer. Karar meclisin (T5 belgesindeki sorularla birlikte).
+K4 burada kritik yoldu; **meclis kararı (Tur9-T35, 2026-12-11): K4 ertelendi** — core lexer'a
+çıplak `$name` tokenı eklenmeyecek (global çözümleme parser/resolver katmanı; talep sürerse
+feature-flag'li parser sugar). T30/T34'te 9 kasanın tamamı `var` tanımlarıyla taşındığı için K4
+altınlar için zaten gereksizleşti; karar tablosundaki $'li kasalar TAŞINDI işaretli.
