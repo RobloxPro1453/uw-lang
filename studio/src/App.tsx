@@ -1,7 +1,7 @@
 // UW Studio shell: TitleBar / ActivityBar + SideBar / Dockview / StatusBar.
 // Panels talk to the shell only through the store + dockview api (store.tsx).
 
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import {
   DockviewDefaultTab,
   DockviewReact,
@@ -18,19 +18,21 @@ import CommandPalette from "./components/CommandPalette";
 import PanelErrorBoundary from "./components/ErrorBoundary";
 import { api as tauriApi, inTauri } from "./api";
 import WelcomePanel from "./panels/welcome";
-import EditorPanel from "./panels/editor";
-import FlowPanel from "./panels/flow";
-import DecompilePanel from "./panels/decompile";
-import ConsolePanel from "./panels/console";
-import ProblemsPanel from "./panels/problems";
-import ForgePanel from "./panels/forge";
-import PhotoPanel from "./panels/photo";
-import Model3dPanel from "./panels/model3d";
-import PlayPanel from "./panels/play";
-import TranslatePanel from "./panels/translate";
-import AtlasPanel from "./panels/atlas";
-import TeamPanel from "./panels/team";
-import AssetsPanel from "./panels/assets";
+// Polish (Tur16-V3): panels load on demand instead of bloating the first chunk
+// (index was 1.377 MB after the vendor split; each panel is now its own chunk).
+const EditorPanel = lazy(() => import("./panels/editor"));
+const FlowPanel = lazy(() => import("./panels/flow"));
+const DecompilePanel = lazy(() => import("./panels/decompile"));
+const ConsolePanel = lazy(() => import("./panels/console"));
+const ProblemsPanel = lazy(() => import("./panels/problems"));
+const ForgePanel = lazy(() => import("./panels/forge"));
+const PhotoPanel = lazy(() => import("./panels/photo"));
+const Model3dPanel = lazy(() => import("./panels/model3d"));
+const PlayPanel = lazy(() => import("./panels/play"));
+const TranslatePanel = lazy(() => import("./panels/translate"));
+const AtlasPanel = lazy(() => import("./panels/atlas"));
+const TeamPanel = lazy(() => import("./panels/team"));
+const AssetsPanel = lazy(() => import("./panels/assets"));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function wrapped(label: string, Panel: ComponentType<any>) {
@@ -45,7 +47,9 @@ function wrapped(label: string, Panel: ComponentType<any>) {
     }
     return (
       <PanelErrorBoundary panelLabel={label} resetKey={resetKey}>
-        <Panel {...props} />
+        <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 13 }}>Yükleniyor…</div>}>
+          <Panel {...props} />
+        </Suspense>
       </PanelErrorBoundary>
     );
   };
@@ -366,7 +370,9 @@ export default function App() {
           {workMode === "photo" && (
             <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
               <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı" resetKey={photoPath ?? ""}>
-                <PhotoStandalone params={{ path: photoPath ?? undefined }} />
+                <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 13 }}>Yükleniyor…</div>}>
+                  <PhotoStandalone params={{ path: photoPath ?? undefined }} />
+                </Suspense>
               </PanelErrorBoundary>
             </div>
           )}
