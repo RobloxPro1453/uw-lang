@@ -237,10 +237,17 @@ Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılı
 
 ## Tur 23 — Sahip denemesi + derin yüzeyler (2026-12-11'de kuruldu; push yok)
 
-- **AC1 — Sahip yerinde denemesi:** güncel exe ile Welcome/editör/Gezgin/Konsol akışı; beğenilmeyen yüzey listesi. Çıkış: sahip geri bildirimi (Tur23'ün geri kalanı buna göre sıralanır).
-- **AC2 — Kalan paneller aynı dilde:** Flow, Forge, Oyna, Varlıklar, Ekip, Çeviri, Atlas, Decompile yüzeyleri token/düğme düzenine çekilir. Çıkış: en kötü 3 yüzey iyileştirilir + frontend build yeşil.
-- **AC3 — Kirli kapatma canlı testi:** editörde kaydedilmemiş değişiklik varken kapatma onayı (Evet kapatır, Hayır bırakır). Çıkış: ölçülmüş canlı kanıt.
-- **AC4 — Ağır spot koşu:** `roundtrip_measure` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **AC1 — Sahip yerinde denemesi:** güncel exe ile Welcome/editör/Gezgin/Konsol akışı; beğenilmeyen yüzey listesi. Çıkış: sahip geri bildirimi (Tur23'ün geri kalanı buna göre sıralanır). **Kısmen geldi (2026-12-11):** sahip hükmü — hedef gerçek VSCode; etiketli düğme satırları/haplar/eğitim kartları kaldırılacak, tüm arayüz baştan aynı düzene çekilecek. Geri bildirimin kalanı Tur24 AD1'de.
+- **AC2 — Kalan paneller aynı dilde:** Flow, Forge, Oyna, Varlıklar, Ekip, Çeviri, Atlas, Decompile yüzeyleri token/düğme düzenine çekilir. Çıkış: en kötü 3 yüzey iyileştirilir + frontend build yeşil. **Yapıldı (2026-12-11, sahip yön değişikliğiyle genişletildi):** AB1'in Apple/web hap yönü geri alındı — gerçek VSCode düzeni: tokenlar VS Code Dark Modern'a döndü, etkinlik rayı kare+sol vurgu, editör araç çubuğu tek simgeye indi (yazı boyutu/kaydet/kontrol düğmeleri kalktı), Gezgin başlığı simge eylemler, Konsol eylemleri simge, Çeviri'de eğitim bandı varsayılan kapalı + numaralı rozetler düz bölüm başlığı + satır rozetleri kalktı + kopyalama simgeleri, Flow/3B boş durum kartları kalktı, Atlas/Play/Forge/Team başlık eylemleri simgeye indi, Varlıklar gereksiz "Aç" düğmesi kalktı. Her panel ekran görüntüsüyle denetlendi; frontend + tauri build yeşil.
+- **AC3 — Kirli kapatma canlı testi:** editörde kaydedilmemiş değişiklik varken kapatma onayı (Evet kapatır, Hayır bırakır). Çıkış: ölçülmüş canlı kanıt. **Yapıldı (2026-12-11):** merchant/main.uw kirli yapıldı → kapatmada native onay diyaloğu (dosya adı listeli) → Hayır açık bıraktı → Evet süreci bitirdi. İki dal da canlı doğrulandı.
+- **AC4 — Ağır spot koşu:** `roundtrip_measure` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `real_sample_txts_measure_into_the_diff_classes` **geçti, 16 sn**.
+
+## Tur 24 — Sahip geri bildirimiyle son dokunuşlar (2026-12-12'de kuruldu; push yok)
+
+- **AD1 — Sahip yerinde denemesi (kalan):** güncel exe ile tüm panellerde gezinme; beğenilmeyen yüzey listesi. Çıkış: sahip listesi (öncelik sırasıyla işlenir).
+- **AD2 — Geri bildirim düzeltmeleri:** AD1 listesindeki yüzeyler aynı VSCode düzenine çekilir. Çıkış: düzeltmeler + frontend/tauri build yeşil + ekran görüntüsü kanıtı.
+- **AD3 — Açılış ilk izlenim:** Welcome kartları ve başlık çubuğu aynı düzenle son kontrol; gereksiz etiket/düğme kalırsa kaldırılır. Çıkış: denetim kaydı.
+- **AD4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
 

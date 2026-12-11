@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-12 · Tur 23 tamam (ajan dilimleri AC2–AC4; AC1 sahibi bekler)
+Sahip yön değişikliği: hedef gerçek VSCode — AB1'in Apple/web hap yönü geri alındı. AC2: tokenlar VS Code düzenine döndü; tüm paneller ekran görüntüsüyle denetlendi ve düzeltildi (editör düğme kümesi kalktı, Gezgin/Konsol simge eylemler, Çeviri eğitim bandı+rozetler kalktı, Flow/3B boş kartları kalktı, Atlas/Play/Forge/Team başlıkları simgeye indi, Varlıklar gereksiz Aç kalktı). AC3: kirli kapatma canlı doğrulandı (Hayır bırakır, Evet kapatır). AC4: roundtrip_measure spot yeşil (16 sn). Tur 24 DEVIR'de (sahip denemesi AD1, düzeltmeler AD2, ilk izlenim AD3, spot AD4). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 22 tamam (ajan dilimleri AB1–AB5) + kapatma düzeltmesi
 AB1: Apple-grade koyu/açık tokenlar + paylaşılan kart/düğme sınıfları; editör araç çubuğu, Gezgin ve Photocraft düzeni aynı dile çekildi. AB2: photo editörü tek bayrakla gizlendi. AB3: sunucusuz tek exe (`tauri build --no-bundle`, ekran görüntüsüyle kanıtlı; düz cargo tuzağı KNOWLEDGE'da). AB4: Welcome filigranı/kartları, hap etkinlik rayı, Konsol/Sorunlar düğmeleri. AB5: values_kit spot koşu yeşil (70 sn). Sahip bulgusu: kapatma düğmesi çalışmıyordu — onay dialog eklentisine taşındı, destroy ACL izni eklendi, canlı testle kapanıyor. Tur 23 DEVIR'de (sahip denemesi AC1, derin paneller AC2, kirli-kapatma canlı testi AC3, spot koşu AC4). GitHub mezar taşı aynen; push yok.
 
