@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 14 tamam (S1–S4)
+S1: kalan 11 basit tablo tek dilimde tohumlandı (2.287 konum; duman postfx/particle/skins pilot biçimlerini kit katılığıyla düzeltti) — tohumlanan tablo sayısı **22** (5.227 konum). S2: flagship dikey dilim v1 — merchant'a lonca kervanı (tanımlı parti + enable/relocate/AI seyahati + saatlik varış kontrolü), tam kit derlemesi yeşil; sınırı README'de dürüstçe yazılı (yürüme oyunda denenmedi). S3: dialogs satır-yolu prototipi ölçüldü — kırılma `uw_runtime.add_entry`'de (ilk alan metin sanılıyor), Tur 15 kararı tasarıma yazıldı. S4: build_json spot koşu yeşil (35 sn). Kapılar: bin 386/386, gerçek kit_identity 5/5, sıfır uyarı (--all-targets). Tur 15 DEVIR'de (U1 dialogs satır yolu, U2 flagship genişletme, U3 tetik tabloları fizibilitesi, U4 roundtrip spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 13 tamam (R1–R4)
 R1/R3: scenes (554) ve presentations (49) dolguları bağlandı — tohumlanan tablo sayısı 11, toplam 2.940 konum. R2: dialogs fizibilitesi ölçüldü/tasarlandı — kayıt değil durum-makinesi satırları (2.773 satır, 1.346 durum), tohum yolu birebir uygulanamaz; şimdilik Native dialogs, satır-yolu Tur 14+ dilimi. R4: override_tables spot koşu yeşil (33 sn). Kapılar: bin 384/384, gerçek kit_identity 5/5, docs_map yeşil. Tur 14 DEVIR'de (S1 kalan tablolar toplu, S2 flagship dikey dilim v1, S3 dialogs satır-yolu prototipi, S4 build_json spot). GitHub mezar taşı aynen; push yok.
 
