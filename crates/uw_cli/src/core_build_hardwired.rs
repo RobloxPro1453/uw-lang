@@ -297,6 +297,15 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   `kit-meta/core/items_atlas_tokens.txt` (ID_items order); the kit repeats 15 tokens
 ///   (tutorial set, voulge), and repeats are suffixed `_2` so seed ids stay unique while
 ///   every position holds. I1 judges the in-game meaning of the pilot zeros.
+/// - **troops** (1072 positions, Tur9-T33): the same reference-fill, one table later in the
+///   dependency order (items and factions are already filled, so a troop's `faction = 0`
+///   and empty inventory resolve): `[token, token, token, 0, 0, 0, 0, [], 0, 0, 0, 0]` —
+///   id/name/plural_name tokens, schema-default flags/scene, pilot-zero reserved/faction
+///   (faction 0 is `fac_no_faction`, defined by the factions fill), empty inventory,
+///   zeroed attributes/weapon_proficiencies/skills/face_code; the optional tail fields
+///   are omitted as the kit's 12-field entries omit them. Tokens come from
+///   `kit-meta/core/troops_atlas_tokens.txt` (ID_troops order, all unique today). I1
+///   judges the in-game meaning of the pilot zeros (a level-0, attribute-0 troop).
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -359,6 +368,30 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             value: format!("[{}, {}, [], 0, 0, 0, 0, 0]", py_text(&token), py_text(&token)),
         });
     }
+    // Troops reference-fill (Tur9-T33): every atlas position by token identity.
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for (position, raw_token) in troops_atlas_tokens().iter().enumerate() {
+        let occurrence = seen.entry(raw_token).or_insert(0);
+        *occurrence += 1;
+        let token = if *occurrence == 1 {
+            (*raw_token).to_owned()
+        } else {
+            format!("{raw_token}_{occurrence}")
+        };
+        out.push(crate::core_build_empty::SeedRecord {
+            table: "troops".to_owned(),
+            id: format!("trp_{token}"),
+            position,
+            module: "module_troops".to_owned(),
+            var: "troops".to_owned(),
+            value: format!(
+                "[{}, {}, {}, 0, 0, 0, 0, [], 0, 0, 0, 0]",
+                py_text(&token),
+                py_text(&token),
+                py_text(&token)
+            ),
+        });
+    }
     out
 }
 
@@ -380,6 +413,17 @@ const ITEMS_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/items_atla
 
 fn items_atlas_tokens() -> Vec<&'static str> {
     ITEMS_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The troops reference-fill tokens (`kit-meta/core/troops_atlas_tokens.txt`, ID_troops order).
+const TROOPS_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/troops_atlas_tokens.txt");
+
+fn troops_atlas_tokens() -> Vec<&'static str> {
+    TROOPS_ATLAS_TOKENS
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -819,6 +863,33 @@ mod tests {
         // Untouched neighbours stay.
         assert!(trimmed.records.iter().any(|r| r.id == "itm_tutorial_sword_2"));
         assert!(trimmed.records.iter().any(|r| r.id == "fac_kingdom_2"));
+    }
+
+    #[test]
+    fn troop_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur9-T33 (reference-fill): all 1072 atlas positions seeded by token identity, so
+        // the still-Native tables' `trp_` references resolve; the 4 hardwired troops keep
+        // their kit places. The smoke build proves the wiring.
+        let seeds = seed_records();
+        let troops: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "troops").collect();
+        assert_eq!(troops.len(), 1072, "every ID_troops position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in troops.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_troops");
+            assert_eq!(seed.var, "troops");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        for p in placeholders_for_table("troops") {
+            let seed = &troops[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(
+                seed.value,
+                format!("[\"{0}\", \"{0}\", \"{0}\", 0, 0, 0, 0, [], 0, 0, 0, 0]", p.uw_name)
+            );
+        }
+        assert_eq!(troops[1071].id, "trp_coop_companion_equipment_sets_end");
     }
 
     #[test]

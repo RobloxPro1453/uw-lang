@@ -157,6 +157,13 @@ tohumlanıyor — konumlar korunuyor, seed id'leri tekil kalıyor (`patches()` y
 reddediyor). `SeedPlan::without`'ın dolgu kayıtlarını da (table,id) ile kaldırdığı pin testiyle
 kilitli. Tam duman derlemesi yeşil. Oyun içi anlamı I1 bekler.
 
+**Troops dolgusu uygulandı (Tur9-T33):** bağımlılık sırasında items'tan sonra gelen tablo —
+1072 konumun tamamı token pilotuyla tohumlandı
+(`[token, token, token, 0, 0, 0, 0, [], 0, 0, 0, 0]`; faction pilotu 0 = `fac_no_faction`,
+factions dolgusunda tanımlı; tokenlar `kit-meta/core/troops_atlas_tokens.txt`, hepsi tekil).
+Tam duman derlemesi yeşil ve `kit_identity` beş projede de aynen yeşil (tohumlar yalnız boş
+tabana uygulanıyor). Oyun içi anlamı (seviye 0 askerler) I1 bekler.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
