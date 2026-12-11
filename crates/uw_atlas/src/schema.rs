@@ -11,6 +11,9 @@
 //! - the field carries a `zero` marker (the constant whose value is 0, e.g. `tf_male`):
 //!   `default = 0`;
 //! - the field carries `none = 0` (0 means "nothing": `no_menu`, `no_scene`): `default = 0`;
+//!   the named-0 case is `parties.party_template`, where the kit itself states the default
+//!   ("Use pt_none as the default value", `module_parties.py:15`; `pt_none = 0`,
+//!   `ID_party_templates.py:1`);
 //! - the field is a `flags:<prefix>` bitset with no `enums` groups, so its empty value
 //!   (no bits set) is `default = 0`;
 //! - the field is a `list:<type>`: `default = []` (the empty list).
@@ -172,3 +175,215 @@ impl From<toml::de::Error> for SchemaError {
         SchemaError::Toml(source)
     }
 }
+
+// ---------------------------------------------------------------------------
+// Record-text schema reader (SAL-A15; moved verbatim from `uw_decomp::records`).
+//
+// Separate section on purpose: the types above (`RecordSchema`/`FieldSchema`,
+// SAL-A09 defaults logic) stay untouched. These reader types (`Schema`, `Field`,
+// `FlagEnum`, `BitPart`, `Ty`, `parse_ty`) are the validating reader the record
+// printer/parser in `uw_decomp::records` drives; that crate re-exports them so
+// `uw_decomp::records::Schema` and friends keep working. Error type stays
+// `String` and `from_toml` (not `from_toml_str`) stays the name, exactly as
+// the reader behaved in `uw_decomp`.
+// ---------------------------------------------------------------------------
+
+/// One field of a record.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Field {
+    pub name: String,
+    /// Field type: `raw`, `ref:<table>`, `flags:<prefix>[,<prefix>…]`, `bits` or `list:<type>`.
+    pub ty: String,
+    /// Trailing fields may be absent from a record.
+    #[serde(default)]
+    pub optional: bool,
+    /// Where the kit says this: `<file>:<line>`.
+    pub source: String,
+    /// `ref:` the value that means "nothing" (`no_menu = 0`): it prints `none` and reads back as it.
+    #[serde(default)]
+    pub none: Option<toml::Value>,
+    /// `flags:` enum groups: `value & mask` names one constant with `prefix`.
+    #[serde(default)]
+    pub enums: Vec<FlagEnum>,
+    /// `flags:` the constant whose value is 0 (`tf_male`); printed instead of an empty list.
+    #[serde(default)]
+    pub zero: Option<String>,
+    /// `bits:` the packed parts, in printing order.
+    #[serde(default)]
+    pub parts: Vec<BitPart>,
+}
+
+/// One enum group of a `flags:` field.
+#[derive(Debug, Clone, Deserialize)]
+pub struct FlagEnum {
+    /// Bit mask, as a TOML integer or a kit constant name.
+    pub mask: toml::Value,
+    /// Constant-name prefix of the values in this group.
+    pub prefix: String,
+}
+
+/// One part of a `bits:` field.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BitPart {
+    pub name: String,
+    pub shift: u32,
+    pub width: u32,
+    /// Where the kit says this: `<file>:<line>`.
+    pub source: String,
+    /// Optional inner type for the extracted value (for example `ref:factions`).
+    #[serde(default)]
+    pub ty: Option<String>,
+}
+
+/// A field type, checked at schema load and used by the printer and the parser.
+#[derive(Debug, Clone)]
+pub enum Ty {
+    Raw,
+    /// A text value (`ty = "text"`): printed quoted, carried as-is.
+    Text,
+    /// A boolean (`ty = "bool"`): the atlas holds `0`/`1`, readable form is `true`/`false`.
+    Bool,
+    /// A plain integer (`ty = "number_raw"`): carried as-is, unlike [`Ty::Raw`] it is typed.
+    NumberRaw,
+    /// A fixed-point integer in thousandths (`ty = "number_milli"`): `1500` reads as `1.5`.
+    NumberMilli,
+    Ref(String),
+    Flags(Vec<String>),
+    Bits,
+    List(Box<Ty>),
+    /// A fixed-shape tuple (`ty = "tuple:<t1>,<t2>,…"`), elements in schema order.
+    Tuple(Vec<Ty>),
+}
+
+/// Deepest `list:` nesting a field type may carry. `parse_ty` recurses once
+/// per `list:` wrapper (and `decode_ty`/`encode_ty` once per `Ty::List` on
+/// the way back), so a schema text like `list:list:list:…` × 10000 overflowed
+/// a 2 MiB stack instead of erroring (W8-10). 256 mirrors
+/// `MAX_VALUE_DEPTH` in `uw_decomp::records`; real schemas nest two or three.
+const MAX_TY_DEPTH: usize = 256;
+
+/// Reads a field type string; `field` supplies the parts (`bits`) and flags settings.
+pub fn parse_ty(text: &str, field: &Field) -> Result<Ty, String> {
+    parse_ty_at(text, field, 0)
+}
+
+fn parse_ty_at(text: &str, field: &Field, depth: usize) -> Result<Ty, String> {
+    if depth > MAX_TY_DEPTH {
+        return Err(format!("type `{text}` is nested too deeply (over {MAX_TY_DEPTH} `list:` levels)"));
+    }
+    if text == "raw" {
+        return Ok(Ty::Raw);
+    }
+    if text == "text" {
+        return Ok(Ty::Text);
+    }
+    if text == "bool" {
+        return Ok(Ty::Bool);
+    }
+    if text == "number_raw" {
+        return Ok(Ty::NumberRaw);
+    }
+    if text == "number_milli" {
+        return Ok(Ty::NumberMilli);
+    }
+    if let Some(inner) = text.strip_prefix("tuple:") {
+        // Elements are comma-separated; an element is a bare word (`text`, `number_milli`)
+        // or a `word:…` form. A `flags:` element carrying several prefixes would itself
+        // contain commas and is therefore not expressible inside a tuple (no schema does).
+        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+        if parts.len() < 2 || parts.iter().any(|part| part.is_empty()) {
+            return Err(format!("type `{text}` is not a supported tuple (needs at least two element types)"));
+        }
+        let mut elems = Vec::with_capacity(parts.len());
+        for part in parts {
+            elems.push(parse_ty_at(part, field, depth + 1)?);
+        }
+        return Ok(Ty::Tuple(elems));
+    }
+    if text == "bits" {
+        if field.parts.is_empty() {
+            return Err("`bits` needs [[fields.parts]] entries".into());
+        }
+        return Ok(Ty::Bits);
+    }
+    if let Some(table) = text.strip_prefix("ref:") {
+        if table.is_empty() {
+            return Err("`ref:` needs a table name".into());
+        }
+        return Ok(Ty::Ref(table.to_string()));
+    }
+    if let Some(list) = text.strip_prefix("flags:") {
+        let prefixes: Vec<String> =
+            list.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect();
+        if prefixes.is_empty() {
+            return Err("`flags:` needs at least one constant prefix".into());
+        }
+        return Ok(Ty::Flags(prefixes));
+    }
+    if let Some(inner) = text.strip_prefix("list:") {
+        return Ok(Ty::List(Box::new(parse_ty_at(inner, field, depth + 1)?)));
+    }
+    Err(format!(
+        "type `{text}` is not supported (allowed: `raw`, `text`, `bool`, `number_raw`, `number_milli`, `ref:<table>`, `flags:<prefix>`, `bits`, `list:<type>`, `tuple:<t1>,<t2>,…`)"
+    ))
+}
+
+/// The field layout of one atlas table (`kit-meta/records/<table>.toml`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Schema {
+    pub table: String,
+    /// Record word (`faction`, `troop`, …).
+    pub kind: String,
+    /// Prefix stripped from the atlas id (`fac_`).
+    pub id_prefix: String,
+    /// The kit keeps each record as a Python list (`{"list": …}` in the atlas), not a tuple.
+    /// A table fact (troops, items, dialogs, animations), so the record text does not repeat it.
+    #[serde(default)]
+    pub list: bool,
+    pub fields: Vec<Field>,
+}
+
+impl Schema {
+    /// Reads one `kit-meta/records/<table>.toml`.
+    pub fn from_path(path: impl AsRef<Path>) -> Result<Schema, String> {
+        let path = path.as_ref();
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        Schema::from_toml(&text)
+    }
+
+    /// Parses and checks schema text: field order, unique names and the supported field types.
+    pub fn from_toml(text: &str) -> Result<Schema, String> {
+        let schema: Schema = toml::from_str(text).map_err(|e| format!("schema: {e}"))?;
+        for (i, field) in schema.fields.iter().enumerate() {
+            parse_ty(&field.ty, field).map_err(|e| format!("field `{}`: {e}", field.name))?;
+            if let Some(none) = &field.none {
+                if !matches!(none, toml::Value::Integer(value) if *value >= 0) {
+                    return Err(format!("field `{}`: `none` must be a non-negative integer", field.name));
+                }
+            }
+            for (j, part) in field.parts.iter().enumerate() {
+                if part.width == 0 {
+                    return Err(format!("field `{}`: part `{}` has width 0", field.name, part.name));
+                }
+                if field.parts[..j].iter().any(|p| p.name == part.name) {
+                    return Err(format!("field `{}`: part `{}` appears twice", field.name, part.name));
+                }
+                if let Some(ty) = &part.ty {
+                    parse_ty(ty, field)
+                        .map_err(|e| format!("field `{}`: part `{}`: {e}", field.name, part.name))?;
+                }
+            }
+            for group in &field.enums {
+                if group.prefix.is_empty() {
+                    return Err(format!("field `{}`: enum prefix is empty", field.name));
+                }
+            }
+            if schema.fields[..i].iter().any(|f| f.name == field.name) {
+                return Err(format!("field `{}` appears twice", field.name));
+            }
+        }
+        Ok(schema)
+    }
+}
+

@@ -12,42 +12,44 @@ source = "module_tableau_materials.py:10"
 
 [[fields]]
 name = "tableau_flags"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:11"
 
 [[fields]]
 name = "sample_material_name"
 ty = "raw"
+kind = "asset"
+asset_kind = "material"
 source = "module_tableau_materials.py:12"
 
 [[fields]]
 name = "width"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:13"
 
 [[fields]]
 name = "height"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:14"
 
 [[fields]]
 name = "mesh_min_x"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:15"
 
 [[fields]]
 name = "mesh_min_y"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:16"
 
 [[fields]]
 name = "mesh_max_x"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:17"
 
 [[fields]]
 name = "mesh_max_y"
-ty = "raw"
+ty = "number_raw"
 source = "module_tableau_materials.py:18"
 
 [[fields]]

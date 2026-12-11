@@ -7,7 +7,7 @@ id_prefix = ""
 
 [[fields]]
 name = "check_interval"
-ty = "raw"
+ty = "number_milli"
 source = "module_simple_triggers.py:16"
 
 [[fields]]

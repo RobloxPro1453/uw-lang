@@ -7,17 +7,17 @@ id_prefix = ""
 
 [[fields]]
 name = "check_interval"
-ty = "raw"
+ty = "number_milli"
 source = "module_triggers.py:13"
 
 [[fields]]
 name = "delay_interval"
-ty = "raw"
+ty = "number_milli"
 source = "module_triggers.py:14"
 
 [[fields]]
 name = "rearm_interval"
-ty = "raw"
+ty = "number_milli"
 source = "module_triggers.py:16"
 
 [[fields]]

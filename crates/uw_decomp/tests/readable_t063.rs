@@ -56,11 +56,55 @@ fn the_four_schemas_type_what_the_kit_states() {
             .map(|field| (field.name, field.ty))
             .collect()
     };
-    assert_eq!(typed("scenes"), [("scene_flags".to_string(), "flags:sf_".to_string())]);
-    assert_eq!(typed("scene_props"), [("scene_prop_flags".to_string(), "flags:sokf_".to_string())]);
-    assert_eq!(typed("meshes"), [("mesh_flags".to_string(), "flags:render_order_plus_1".to_string())]);
-    // The kit's header_tableau_materials.py declares no flag, so nothing there is typable.
-    assert!(typed("tableau_materials").is_empty());
+    assert_eq!(
+        typed("scenes"),
+        [
+            ("scene_flags".to_string(), "flags:sf_".to_string()),
+            ("body_name".to_string(), "text".to_string()),
+            ("min_position".to_string(), "tuple:number_milli,number_milli".to_string()),
+            ("max_position".to_string(), "tuple:number_milli,number_milli".to_string()),
+            ("water_level".to_string(), "number_milli".to_string()),
+            ("terrain_code".to_string(), "text".to_string()),
+            ("passages".to_string(), "list:text".to_string()),
+            ("chest_troops".to_string(), "list:text".to_string()),
+            ("field_11".to_string(), "text".to_string()),
+        ]
+    );
+    assert_eq!(
+        typed("scene_props"),
+        [
+            ("scene_prop_flags".to_string(), "flags:sokf_".to_string()),
+            ("physics_object_name".to_string(), "text".to_string()),
+        ]
+    );
+    assert_eq!(
+        typed("meshes"),
+        [
+            ("mesh_flags".to_string(), "flags:render_order_plus_1".to_string()),
+            ("translation_x".to_string(), "number_milli".to_string()),
+            ("translation_y".to_string(), "number_milli".to_string()),
+            ("translation_z".to_string(), "number_milli".to_string()),
+            ("rotation_x".to_string(), "number_milli".to_string()),
+            ("rotation_y".to_string(), "number_milli".to_string()),
+            ("rotation_z".to_string(), "number_milli".to_string()),
+            ("scale_x".to_string(), "number_milli".to_string()),
+            ("scale_y".to_string(), "number_milli".to_string()),
+            ("scale_z".to_string(), "number_milli".to_string()),
+        ]
+    );
+    // header_tableau_materials.py declares no flag set, but its counts and mesh bounds are plain ints.
+    assert_eq!(
+        typed("tableau_materials"),
+        [
+            ("tableau_flags".to_string(), "number_raw".to_string()),
+            ("width".to_string(), "number_raw".to_string()),
+            ("height".to_string(), "number_raw".to_string()),
+            ("mesh_min_x".to_string(), "number_raw".to_string()),
+            ("mesh_min_y".to_string(), "number_raw".to_string()),
+            ("mesh_max_x".to_string(), "number_raw".to_string()),
+            ("mesh_max_y".to_string(), "number_raw".to_string()),
+        ]
+    );
     // The low byte of a scene prop's flags is one type value, not a set of bits.
     let scene_props = schema("scene_props");
     let flags = scene_props.fields.iter().find(|field| field.name == "scene_prop_flags").expect("flags");
@@ -84,9 +128,9 @@ fn real_atlas_scenes_round_trip_readable() {
     assert_eq!(report.records, 554);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (1, 11));
-    // `scene_flags` decodes for every record: a raw fallback would leave one more raw value.
-    assert_eq!(report.raw_rest, total_values(&atlas, "scenes") - report.records);
+    assert_eq!((report.typed_fields, report.fields), (9, 11));
+    // Only `id` and `mesh_name` stay raw, on every record.
+    assert_eq!(report.raw_rest, 2 * report.records);
     let text = text_of(&atlas, &schema, "scn_random_scene");
     assert!(
         text.contains("\n  scene_flags [sf_generate, sf_randomize, sf_auto_entry_points]\n"),
@@ -110,8 +154,8 @@ fn real_atlas_scene_props_round_trip_readable() {
     assert_eq!(report.records, 1046);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (1, 5));
-    assert_eq!(report.raw_rest, total_values(&atlas, "scene_props") - report.records);
+    assert_eq!((report.typed_fields, report.fields), (2, 5));
+    assert_eq!(report.raw_rest, 3 * report.records);
     let text = text_of(&atlas, &schema, "spr_chest_a");
     assert!(text.contains("\n  scene_prop_flags [sokf_type_container]\n"), "{text}");
     let text = text_of(&atlas, &schema, "spr_barrier_20m");
@@ -145,8 +189,8 @@ fn real_atlas_meshes_round_trip_readable() {
     assert_eq!(report.records, 555);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (1, 12));
-    assert_eq!(report.raw_rest, total_values(&atlas, "meshes") - report.records);
+    assert_eq!((report.typed_fields, report.fields), (10, 12));
+    assert_eq!(report.raw_rest, 2 * report.records);
     let text = text_of(&atlas, &schema, "mesh_checkbox_off");
     assert!(text.contains("\n  mesh_flags [render_order_plus_1]\n"), "{text}");
     let text = text_of(&atlas, &schema, "mesh_pic_bandits");
@@ -167,9 +211,10 @@ fn real_atlas_tableau_materials_round_trip_readable() {
     assert_eq!(report.records, 55);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    // Nothing in this table is typable: header_tableau_materials.py declares no flag at all.
-    assert_eq!((report.typed_fields, report.fields), (0, 10));
-    assert_eq!(report.raw_rest, total_values(&atlas, "tableau_materials"));
+    // No flag set is declared, but the plain-int fields are typed; `id`, the sample
+    // material name and the operations block stay raw.
+    assert_eq!((report.typed_fields, report.fields), (7, 10));
+    assert_eq!(report.raw_rest, 3 * report.records);
     let text = text_of(&atlas, &schema, "tableau_game_character_sheet");
     assert!(text.contains("\n  tableau_flags 0\n"), "{text}");
     assert!(text.contains("\n  width 1024\n"), "{text}");

@@ -20,11 +20,13 @@ source = "module_map_icons.py:11"
 [[fields]]
 name = "mesh_name"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_map_icons.py:12"
 
 [[fields]]
 name = "scale"
-ty = "raw"
+ty = "number_milli"
 source = "module_map_icons.py:13"
 
 [[fields]]
@@ -34,18 +36,18 @@ source = "module_map_icons.py:14"
 
 [[fields]]
 name = "offset_x"
-ty = "raw"
+ty = "number_milli"
 optional = true
 source = "module_map_icons.py:15"
 
 [[fields]]
 name = "offset_y"
-ty = "raw"
+ty = "number_milli"
 optional = true
 source = "module_map_icons.py:16"
 
 [[fields]]
 name = "offset_z"
-ty = "raw"
+ty = "number_milli"
 optional = true
 source = "module_map_icons.py:17"

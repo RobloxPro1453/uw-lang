@@ -71,15 +71,27 @@ fn schemas_type_the_fields_the_kit_explains() {
         (Some(0xFF), "ai_bhvr_")
     );
 
-    for name in ["id", "name", "initial_coordinates", "stacks", "direction"] {
+    for name in ["id"] {
         assert_eq!(field(&parties, name).ty, "raw", "`{name}` stays raw");
     }
+    assert_eq!(field(&parties, "name").ty, "text", "`name` is text in the kit layout");
+    assert_eq!(
+        field(&parties, "initial_coordinates").ty,
+        "tuple:number_milli,number_milli",
+        "`initial_coordinates` is a milli pair in the kit layout"
+    );
+    assert_eq!(
+        field(&parties, "stacks").ty,
+        "list:tuple:ref:troops,number_raw,flags:pmf_",
+        "`stacks` rows are (troop, count, flags) in the kit layout"
+    );
+    assert_eq!(field(&parties, "direction").ty, "number_milli", "`direction` is milli in the kit layout");
     assert_eq!(field(&parties, "menu").ty, "ref:menus");
     assert_eq!(field(&parties, "menu").none.as_ref().and_then(toml::Value::as_integer), Some(0));
     assert_eq!(field(&parties, "ai_target").ty, "ref:parties");
     assert_eq!(field(&parties, "ai_target").none.as_ref().and_then(toml::Value::as_integer), Some(0));
     assert!(parties.fields.iter().all(|field| field.source.starts_with("module_parties.py:")));
-    assert_eq!(parties.fields.iter().filter(|field| field.ty != "raw").count(), 7);
+    assert_eq!(parties.fields.iter().filter(|field| field.ty != "raw").count(), 11);
 
     let templates = schema("party_templates");
     let flags = field(&templates, "party_flags");
@@ -100,13 +112,14 @@ fn schemas_type_the_fields_the_kit_explains() {
         part_layout(personality),
         [("courage", 0, 4, None), ("aggressiveness", 4, 4, None), ("banditness", 8, 1, None)]
     );
-    for name in ["id", "name", "stacks"] {
+    for name in ["id", "stacks"] {
         assert_eq!(field(&templates, name).ty, "raw", "`{name}` stays raw");
     }
+    assert_eq!(field(&templates, "name").ty, "text", "`name` is text in the kit layout");
     assert_eq!(field(&templates, "menu").ty, "ref:menus");
     assert_eq!(field(&templates, "menu").none.as_ref().and_then(toml::Value::as_integer), Some(0));
     assert!(templates.fields.iter().all(|field| field.source.starts_with("module_party_templates.py:")));
-    assert_eq!(templates.fields.iter().filter(|field| field.ty != "raw").count(), 4);
+    assert_eq!(templates.fields.iter().filter(|field| field.ty != "raw").count(), 5);
 }
 
 /// A tiny atlas with the kit's real bit layouts, so the typed party fields are checked even on a
@@ -161,7 +174,7 @@ fn typed_fields_print_readably_and_read_back_exactly() {
             "  name \"Main Party\"\n",
             "  party_flags {icon icon_player, flags [pf_limit_members], carry_goods 0, carry_gold 0}\n",
             "  menu none\n",
-            "  party_template pt_none\n",
+            "  party_template none\n",
             "  faction fac_neutral\n",
             "  personality {courage 0, aggressiveness 0, banditness 0}\n",
             "  ai_behavior [ai_bhvr_hold]\n",
@@ -181,7 +194,7 @@ fn typed_fields_print_readably_and_read_back_exactly() {
     );
     let report = roundtrip_table(&atlas, &parties);
     assert_eq!((report.records, report.exact, report.failed), (2, 2, 0), "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (7, 12, 9));
+    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (11, 12, 2));
 
     let templates = schema("party_templates");
     let text = printed(&atlas, &templates, "pt_cattle_herd");
@@ -201,7 +214,7 @@ fn typed_fields_print_readably_and_read_back_exactly() {
     );
     let report = roundtrip_table(&atlas, &templates);
     assert_eq!((report.records, report.exact, report.failed), (2, 2, 0), "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (4, 7, 6));
+    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (5, 7, 4));
 }
 
 #[test]
@@ -221,14 +234,14 @@ fn real_atlas_parties_round_trip() {
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
     assert_eq!(
-        report.raw_rest, 1159,
+        report.raw_rest, 240,
         "parties: typed {}/{} fields, raw-rest {}",
         report.typed_fields, report.fields, report.raw_rest
     );
     let main = printed(&atlas, &schema, "p_main_party");
     for line in [
         "  party_flags {icon icon_player, flags [pf_limit_members], carry_goods 0, carry_gold 0}\n",
-        "  party_template pt_none\n",
+        "  party_template none\n",
         "  faction fac_player_faction\n",
         "  personality {courage 0, aggressiveness 0, banditness 0}\n",
         "  ai_behavior [ai_bhvr_hold]\n",
@@ -262,7 +275,7 @@ fn real_atlas_party_templates_round_trip() {
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
     assert_eq!(
-        report.raw_rest, 189,
+        report.raw_rest, 126,
         "party_templates: typed {}/{} fields, raw-rest {}",
         report.typed_fields, report.fields, report.raw_rest
     );

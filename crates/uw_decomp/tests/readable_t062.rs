@@ -55,7 +55,7 @@ fn print_entry(atlas: &Atlas, schema: &Schema, id: &str) -> String {
 #[test]
 fn real_atlas_factions_print_typed_fields() {
     let Some((atlas, schema)) = load("factions") else { return };
-    roundtrip(&atlas, &schema, 34, 1, 182);
+    roundtrip(&atlas, &schema, 34, 5, 68);
     // max_player_rating(-30) = (100 - -30) << 8 = 33280 in module_factions.py:23.
     let text = print_entry(&atlas, &schema, "fac_outlaws");
     assert!(
@@ -73,7 +73,7 @@ fn real_atlas_factions_print_typed_fields() {
 #[test]
 fn real_atlas_map_icons_print_typed_fields() {
     let Some((atlas, schema)) = load("map_icons") else { return };
-    roundtrip(&atlas, &schema, 189, 2, 615);
+    roundtrip(&atlas, &schema, 189, 6, 378);
     // module_map_icons.py:36: mcn_no_shadow and the default sound 0 (snd_click).
     let text = print_entry(&atlas, &schema, "icon_town");
     assert!(text.contains("  map_icon_flags [mcn_no_shadow]"), "{text}");
@@ -87,7 +87,7 @@ fn real_atlas_map_icons_print_typed_fields() {
 #[test]
 fn real_atlas_quests_print_typed_fields() {
     let Some((atlas, schema)) = load("quests") else { return };
-    roundtrip(&atlas, &schema, 91, 1, 273);
+    roundtrip(&atlas, &schema, 91, 3, 91);
     // qf_random_quest = 2 (header_quests.py:11) on deliver_message.
     let text = print_entry(&atlas, &schema, "qst_deliver_message");
     assert!(text.contains("  quest_flags [qf_random_quest]"), "{text}");
@@ -99,7 +99,7 @@ fn real_atlas_quests_print_typed_fields() {
 #[test]
 fn real_atlas_skills_print_typed_fields() {
     let Some((atlas, schema)) = load("skills") else { return };
-    roundtrip(&atlas, &schema, 42, 1, 168);
+    roundtrip(&atlas, &schema, 42, 4, 42);
     // sf_base_att_cha|sf_effects_party = 3|16 = 19 (module_skills.py:42).
     let text = print_entry(&atlas, &schema, "skl_trade");
     assert!(text.contains("  skill_flags [sf_base_att_cha, sf_effects_party]"), "{text}");
@@ -115,7 +115,7 @@ fn real_atlas_skills_print_typed_fields() {
 fn real_atlas_info_pages_stay_raw_but_exact() {
     // The kit states no type for any of the three positions: name and description are strings.
     let Some((atlas, schema)) = load("info_pages") else { return };
-    roundtrip(&atlas, &schema, 6, 0, 18);
+    roundtrip(&atlas, &schema, 6, 2, 6);
     let text = print_entry(&atlas, &schema, "ip_morale");
     assert!(text.contains("  name \"Morale\""), "{text}");
     assert!(text.contains("  field_3 \"Morale represents the ability"), "{text}");

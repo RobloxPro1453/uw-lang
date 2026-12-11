@@ -10,7 +10,7 @@ use crate::items;
 use crate::records::Schema;
 
 /// Tables whose records each get their own `<table>/<id>.uw` file.
-const PER_RECORD: [&str; 11] = [
+pub(crate) const PER_RECORD: [&str; 11] = [
     "factions",
     "items",
     "party_templates",

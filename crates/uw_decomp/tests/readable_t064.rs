@@ -70,8 +70,10 @@ fn schemas_declare_the_kit_stated_types() {
         parts,
         [("menu_flags", Some("flags:mnf_"), 0, 32), ("text_color", None, 32, 32)]
     );
+    assert_eq!(menus.fields[2].name, "text");
+    assert_eq!(menus.fields[2].ty, "text");
     for (i, field) in menus.fields.iter().enumerate() {
-        if i != 1 {
+        if i != 1 && i != 2 {
             assert_eq!(field.ty, "raw", "menu field `{}`", field.name);
         }
     }
@@ -83,8 +85,12 @@ fn schemas_declare_the_kit_stated_types() {
         "flags:mtf_arena_fight,mtf_team_fight,mtf_battle_mode,mtf_commit_casualties,\
          mtf_no_blood,mtf_synch_inventory"
     );
+    assert_eq!(mission.fields[2].name, "mission_type");
+    assert_eq!(mission.fields[2].ty, "number_raw");
+    assert_eq!(mission.fields[3].name, "description");
+    assert_eq!(mission.fields[3].ty, "text");
     for (i, field) in mission.fields.iter().enumerate() {
-        if i != 1 {
+        if i != 1 && i != 2 && i != 3 {
             assert_eq!(field.ty, "raw", "mission-template field `{}`", field.name);
         }
     }

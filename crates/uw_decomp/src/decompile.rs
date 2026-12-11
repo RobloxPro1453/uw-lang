@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use crate::{RawArg, RawOp};
 use uw_atlas::{Atlas, Op};
 
+mod writers;
+
 /// How much structure the printer may recover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -220,96 +222,6 @@ impl<'a> Printer<'a> {
             }
             index += 1;
         }
-    }
-
-    /// The `try_end` closing a `try_for_<kind>` loop at `start`, with `kind` (the operation name
-    /// without `try_for_`), when the loop can print as `for`: the loop variable is a `$global` /
-    /// `:local` the checker accepts and the body has no top-level `else_try`.
-    fn loop_end(&self, ops: &[RawOp], start: usize) -> Option<(&'a str, usize)> {
-        let op = ops.get(start)?;
-        if self.has(op.code, self.neg) || self.has(op.code, self.this_or_next) {
-            return None;
-        }
-        let named = self.atlas.op_for_code(self.base(op.code))?;
-        let kind = named.name.strip_prefix("try_for_")?;
-        if !is_identifier(kind) {
-            return None;
-        }
-        let RawArg::Str(var) = op.args.first()? else { return None };
-        // `:_` names are reserved for lowering, so they cannot be a loop variable. A sigil operand
-        // that is no reader's variable spelling (`$g#883`, `:400_x`) cannot head a loop either:
-        // it stays a raw call, where it prints quoted.
-        if !is_var_text(var) || var.starts_with(":_") {
-            return None;
-        }
-        let end = self.matching_end(ops, start)?;
-        let mut depth = 0usize;
-        for op in &ops[start + 1..end] {
-            match self.kind(op.code) {
-                Kind::Open => depth += 1,
-                Kind::End => depth = depth.checked_sub(1)?,
-                // A top-level `else_try` has no place inside a `for` body.
-                Kind::Else if depth == 0 => return None,
-                Kind::Else | Kind::Other => {}
-            }
-        }
-        Some((kind, end))
-    }
-
-    /// One `for <var> in <kind>(<values>) { … }` loop; the body is printed again, recursively.
-    fn for_into(&self, kind: &str, opener: &RawOp, body: &[RawOp], indent: usize, out: &mut Vec<String>) {
-        let Some(named) = self.atlas.op_for_code(self.base(opener.code)) else { return };
-        let Some(RawArg::Str(var)) = opener.args.first() else { return };
-        // The kit names the operands from the operation's own argument list, the loop variable
-        // first: the loop values keep their original index.
-        let values: Vec<String> =
-            opener.args.iter().enumerate().skip(1).map(|(index, arg)| self.arg(named, index, arg)).collect();
-        out.push(indented(indent, &format!("for {var} in {kind}({}) {{", values.join(", "))));
-        self.structured_into(body, indent + 1, out);
-        out.push(indented(indent, "}"));
-    }
-
-    /// A whole `try_begin … try_end` block (`block` includes both) whose arms are not a clean `if`:
-    /// `attempt { } else attempt { } else { }`, one arm per top-level `else_try`. The last arm
-    /// prints as a plain `else` when it starts with no `require`.
-    fn attempt_into(&self, block: &[RawOp], indent: usize, out: &mut Vec<String>) {
-        // The only caller passes a `try_begin … try_end` slice (at least two operations), but an
-        // empty slice would underflow `last` below.
-        let Some(last) = block.len().checked_sub(1) else { return };
-        let mut bounds = Vec::new();
-        let mut start = 1;
-        let mut depth = 0usize;
-        for (index, op) in block.iter().enumerate().take(last).skip(1) {
-            match self.kind(op.code) {
-                Kind::Open => depth += 1,
-                Kind::End => depth = depth.saturating_sub(1),
-                Kind::Else if depth == 0 => {
-                    bounds.push((start, index));
-                    start = index + 1;
-                }
-                Kind::Else | Kind::Other => {}
-            }
-        }
-        bounds.push((start, last));
-        let count = bounds.len();
-        for (position, (from, to)) in bounds.iter().enumerate() {
-            let arm = &block[*from..*to];
-            let head = if position == 0 {
-                "attempt {".to_owned()
-            } else if position + 1 == count && !self.arm_guarded(arm) {
-                "} else {".to_owned()
-            } else {
-                "} else attempt {".to_owned()
-            };
-            out.push(indented(indent, &head));
-            self.structured_into(arm, indent + 1, out);
-        }
-        out.push(indented(indent, "}"));
-    }
-
-    /// True when an arm starts with conditions, so its first line is a `require`.
-    fn arm_guarded(&self, arm: &[RawOp]) -> bool {
-        self.cond_parts(arm).is_some_and(|(parts, _)| !parts.is_empty())
     }
 
     /// The index of the `try_end` closing the opener at `start`, if the block is balanced.
@@ -752,7 +664,7 @@ mod tests {
             ops.push(op(3, vec![]));
         }
         let printed = on_small_stack(move || decompile(&atlas(), &ops, Mode::Structured));
-        assert!(printed.contains("for :i in range(0, 3) {"), "{}", &printed[..printed.len().min(200)]);
+        assert!(printed.contains("for i in 0..3 {"), "{}", &printed[..printed.len().min(200)]);
         assert!(printed.contains("try_for_range(:i, 0, 3)"), "raw fallback missing");
     }
 
@@ -1040,13 +952,13 @@ mod tests {
         let range = vec![op(6, vec![text(":i"), int(0), int(3)]), op(2052, vec![]), op(3, vec![])];
         assert_eq!(
             decompile(&atlas(), &range, Mode::Structured),
-            "for :i in range(0, 3) {\n    change_screen_map()\n}"
+            "for i in 0..3 {\n    change_screen_map()\n}"
         );
         // The loop variable first, the kind is the operation name without `try_for_`.
         let parties = vec![op(11, vec![text(":p")]), op(132, vec![text(":p")]), op(3, vec![])];
         assert_eq!(
             decompile(&atlas(), &parties, Mode::Structured),
-            "for :p in parties() {\n    require party_is_active(:p)\n}"
+            "for p in party {\n    require party_is_active(:p)\n}"
         );
         // A top-level `else_try` has no place in a `for` body: the loop stays raw.
         let else_try = vec![op(6, vec![text(":i"), int(0), int(3)]), op(5, vec![]), op(2052, vec![]), op(3, vec![])];
@@ -1129,7 +1041,7 @@ mod tests {
                 "        change_screen_map()\n",
                 "    }\n",
                 "} else {\n",
-                "    for :i in range(0, 3) {\n",
+                "    for i in 0..3 {\n",
                 "        change_screen_map()\n",
                 "    }\n",
                 "}"

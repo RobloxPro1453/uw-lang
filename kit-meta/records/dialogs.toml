@@ -1,5 +1,5 @@
 # Dialog records: `dialogue_partner` names the kit's speaker flags (header_dialogs.py:15-25);
-# every other field is still the atlas value as it is (a state name, a text id or an operation block).
+# the I5 fields below are typed (SAL-C14); the operation blocks stay raw.
 # Field names and order follow the layout comment at the top of the kit's module_dialogs.py
 # (`source` points at it); §2.
 table = "dialogs"
@@ -23,7 +23,7 @@ source = "module_dialogs.py:21"
 
 [[fields]]
 name = "starting_dialog_state"
-ty = "raw"
+ty = "text"
 source = "module_dialogs.py:29"
 
 [[fields]]
@@ -33,12 +33,12 @@ source = "module_dialogs.py:38"
 
 [[fields]]
 name = "dialog_text"
-ty = "raw"
+ty = "text"
 source = "module_dialogs.py:39"
 
 [[fields]]
 name = "ending_dialog_state"
-ty = "raw"
+ty = "text"
 source = "module_dialogs.py:40"
 
 [[fields]]
@@ -50,5 +50,7 @@ source = "module_dialogs.py:42"
 [[fields]]
 name = "voice_over"
 ty = "raw"
+kind = "asset"
+asset_kind = "audio"
 optional = true
 source = "module_dialogs.py:43"

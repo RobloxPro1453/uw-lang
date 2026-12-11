@@ -9,7 +9,7 @@ id_prefix = "snd_"
 
 [[fields]]
 name = "field_1"
-ty = "raw"
+ty = "text"
 source = "module_sounds.py:3"
 
 [[fields]]
@@ -32,4 +32,6 @@ prefix = "sf_vol_"
 [[fields]]
 name = "field_3"
 ty = "raw"
+kind = "asset"
+asset_kind = "audio"
 source = "module_sounds.py:3"

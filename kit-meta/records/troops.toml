@@ -16,12 +16,12 @@ source = "module_troops.py:13"
 
 [[fields]]
 name = "name"
-ty = "raw"
+ty = "text"
 source = "module_troops.py:14"
 
 [[fields]]
 name = "plural_name"
-ty = "raw"
+ty = "text"
 source = "module_troops.py:15"
 
 # header_troops.py:10-31 lists the troop flag bits. The plain `tf_` prefix would also name the
@@ -59,7 +59,7 @@ source = "header_troops.py:83"
 
 [[fields]]
 name = "reserved"
-ty = "raw"
+ty = "number_raw"
 source = "module_troops.py:18"
 
 [[fields]]
@@ -422,18 +422,18 @@ source = "header_skills.py:50"
 
 [[fields]]
 name = "face_code"
-ty = "raw"
+ty = "number_raw"
 source = "module_troops.py:30"
 
 [[fields]]
 name = "face_code_2"
-ty = "raw"
+ty = "number_raw"
 optional = true
 source = "module_troops.py:31"
 
 [[fields]]
 name = "troop_image"
-ty = "raw"
+ty = "text"
 optional = true
 source = "module_troops.py:33"
 

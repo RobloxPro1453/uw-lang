@@ -20,20 +20,23 @@ source = "module_postfx.py:6"
 
 [[fields]]
 name = "tonemap_operator_type"
-ty = "raw"
+ty = "number_raw"
 source = "module_postfx.py:7"
 
 [[fields]]
 name = "shader_parameters1"
-ty = "raw"
+ty = "list:number_milli"
+default = []
 source = "module_postfx.py:8"
 
 [[fields]]
 name = "shader_parameters2"
-ty = "raw"
+ty = "list:number_milli"
+default = []
 source = "module_postfx.py:9"
 
 [[fields]]
 name = "shader_parameters3"
-ty = "raw"
+ty = "list:number_milli"
+default = []
 source = "module_postfx.py:10"

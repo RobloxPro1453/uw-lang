@@ -93,8 +93,8 @@ fn dialogs_speaker_decodes_with_the_kit_constants() {
     let atlas = Atlas::from_str(SPEAKER_ATLAS).expect("speaker atlas loads");
     let report = roundtrip(&atlas, &schema);
     assert_eq!((report.records, report.exact, report.failed), (5, 5, 0), "{:?}", report.first_failures);
-    // The speaker is the one typed field; the six others print raw in every record.
-    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (1, 7, 25));
+    // The speaker and the three state/text fields are typed; the blocks and voice-over print raw.
+    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (4, 7, 10));
     let partner = |index: usize| {
         let entry = &atlas.tables["dialogs"].entries[index];
         let text = print_with_blocks(&atlas, &schema, entry, &[], &mut |_| unreachable!("no blocks"));
@@ -129,12 +129,19 @@ fn dialogs_speaker_prints_with_the_kit_flag_names() {
         .collect();
     assert_eq!(enums, [("anyone", "anyone"), ("repeat_for_troops", "repeat_for")]);
     assert!(schema.fields[0].zero.is_none() && schema.fields[0].parts.is_empty());
-    // The rest of the record is a state name, a text id or an operation block: no readable type fits.
-    assert!(schema.fields[1..].iter().all(|field| field.ty == "raw"));
+    // The state names and the dialog text are plain text; the operation blocks and the
+    // voice-over file name carry no readable type beyond that.
+    for field in &schema.fields[1..] {
+        let expected = match field.name.as_str() {
+            "starting_dialog_state" | "dialog_text" | "ending_dialog_state" => "text",
+            _ => "raw",
+        };
+        assert_eq!(field.ty, expected, "dialog field `{}`", field.name);
+    }
 
     let Some((atlas, schema)) = load("dialogs") else { return };
     let report = roundtrip(&atlas, &schema);
-    assert_eq!((report.typed_fields, report.fields), (1, 7));
+    assert_eq!((report.typed_fields, report.fields), (4, 7));
 
     let mut partners: BTreeMap<u64, String> = BTreeMap::new();
     for entry in &atlas.tables["dialogs"].entries {
@@ -175,22 +182,21 @@ fn dialogs_speaker_prints_with_the_kit_flag_names() {
 #[test]
 fn triggers_records_are_exact() {
     let Some((atlas, schema)) = load("triggers") else { return };
-    // The three intervals are game-time floats and the two blocks are operation blocks
-    // (module_triggers.py:12-22): neither has a readable type, so every field stays raw.
+    // The three intervals are game-time floats (typed milli) and the two blocks are
+    // operation blocks (module_triggers.py:12-22), which stay raw.
     assert_eq!(schema.fields.len(), 5);
-    assert!(schema.fields.iter().all(|field| field.ty == "raw"));
     let report = roundtrip(&atlas, &schema);
-    assert_eq!(report.typed_fields, 0);
+    assert_eq!(report.typed_fields, 3);
 }
 
 #[test]
 fn simple_triggers_records_are_exact() {
     let Some((atlas, schema)) = load("simple_triggers") else { return };
-    // A float interval and an operation block (module_simple_triggers.py:15-17): both stay raw.
+    // A float interval (typed milli) and an operation block
+    // (module_simple_triggers.py:15-17), which stays raw.
     assert_eq!(schema.fields.len(), 2);
-    assert!(schema.fields.iter().all(|field| field.ty == "raw"));
     let report = roundtrip(&atlas, &schema);
-    assert_eq!(report.typed_fields, 0);
+    assert_eq!(report.typed_fields, 1);
 }
 
 #[test]
@@ -206,9 +212,8 @@ fn scripts_records_are_exact() {
 #[test]
 fn strings_records_are_exact() {
     let Some((atlas, schema)) = load("strings") else { return };
-    // Both positions are text (process_strings.py:14): a text id and its text, both stay raw.
+    // Both positions are text (process_strings.py:14): a text id and its text, both typed.
     assert_eq!(schema.fields.len(), 2);
-    assert!(schema.fields.iter().all(|field| field.ty == "raw"));
     let report = roundtrip(&atlas, &schema);
-    assert_eq!(report.typed_fields, 0);
+    assert_eq!(report.typed_fields, 2);
 }

@@ -2,9 +2,11 @@
 //! UW record text into a project folder, and reads such a folder back to prove nothing was lost.
 //! Export only: the folder is not compiled yet (that is P3b).
 
+pub mod core_layout;
 pub mod layout;
 pub mod load;
 pub mod pymodule;
+pub mod sal_b17_mixed;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

@@ -21,66 +21,86 @@ source = "module_skins.py:6"
 [[fields]]
 name = "body_mesh"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_skins.py:7"
 
 [[fields]]
 name = "calf_mesh"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_skins.py:8"
 
 [[fields]]
 name = "hand_mesh"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_skins.py:9"
 
 [[fields]]
 name = "head_mesh"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_skins.py:10"
 
 [[fields]]
 name = "face_keys"
-ty = "raw"
+ty = "list:tuple:number_raw,number_raw,number_milli,number_milli,text"
+default = []
 source = "module_skins.py:11"
 
 [[fields]]
 name = "hair_meshes"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_skins.py:12"
 
 [[fields]]
 name = "beard_meshes"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_skins.py:13"
 
 [[fields]]
 name = "hair_textures"
 ty = "raw"
+kind = "asset"
+asset_kind = "texture"
 source = "module_skins.py:14"
 
 [[fields]]
 name = "beard_textures"
 ty = "raw"
+kind = "asset"
+asset_kind = "texture"
 source = "module_skins.py:15"
 
 [[fields]]
 name = "face_textures"
 ty = "raw"
+kind = "asset"
+asset_kind = "texture"
 source = "module_skins.py:16"
 
 [[fields]]
 name = "voices"
-ty = "raw"
+ty = "list:tuple:number_raw,text"
+default = []
 source = "module_skins.py:17"
 
 [[fields]]
 name = "skeleton_name"
-ty = "raw"
+ty = "text"
 source = "module_skins.py:18"
 
 [[fields]]
 name = "scale"
-ty = "raw"
+ty = "number_milli"
 source = "module_skins.py:19"
 
 # psys_* constants from ID_particle_systems (module_skins.py:2,154) are particle-system indices.

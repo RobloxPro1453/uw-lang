@@ -38,7 +38,7 @@ fn real_atlas_troops_print_typed_fields() {
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
     // troop_flags, scene, faction, inventory, attributes, weapon_proficiencies, skills and the two
     // upgrade targets.
-    assert_eq!((report.typed_fields, report.fields), (9, 16));
+    assert_eq!((report.typed_fields, report.fields), (15, 16));
 
     // trp_player (module_troops.py:244): wp(15) fills one_handed..throwing with 15, no scene, no
     // inventory, no skills.
@@ -128,7 +128,7 @@ fn tiny_atlas_troops_print_and_read_back_the_typed_fields() {
     let schema = Schema::from_path(SCHEMA).expect("troops schema loads");
     let report = roundtrip_table(&atlas, &schema);
     assert_eq!((report.records, report.exact, report.failed), (4, 4, 0), "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (9, 16));
+    assert_eq!((report.typed_fields, report.fields), (15, 16));
 
     let player = troop_text(&atlas, &schema, "trp_player");
     // tf_center_justify (header_presentations.py) shares tf_hero's bits and must not print here.

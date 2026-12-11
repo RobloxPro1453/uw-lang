@@ -24,12 +24,12 @@ source = "module_mission_templates.py:15"
 
 [[fields]]
 name = "mission_type"
-ty = "raw"
+ty = "number_raw"
 source = "module_mission_templates.py:16"
 
 [[fields]]
 name = "description"
-ty = "raw"
+ty = "text"
 source = "module_mission_templates.py:20"
 
 [[fields]]

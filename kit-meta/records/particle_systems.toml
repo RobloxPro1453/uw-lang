@@ -20,113 +20,115 @@ source = "module_particle_systems.py:17"
 [[fields]]
 name = "mesh_name"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_particle_systems.py:18"
 
 # The kit spells this "Num particles per second" (module_particle_systems.py:20).
 [[fields]]
 name = "number_particles_per_second"
-ty = "raw"
+ty = "number_raw"
 source = "module_particle_systems.py:20"
 
 [[fields]]
 name = "particle_life"
-ty = "raw"
+ty = "number_milli"
 source = "module_particle_systems.py:21"
 
 [[fields]]
 name = "damping"
-ty = "raw"
+ty = "number_milli"
 source = "module_particle_systems.py:22"
 
 [[fields]]
 name = "gravity_strength"
-ty = "raw"
+ty = "number_milli"
 source = "module_particle_systems.py:23"
 
 [[fields]]
 name = "turbulance_size"
-ty = "raw"
+ty = "number_milli"
 source = "module_particle_systems.py:24"
 
 [[fields]]
 name = "turbulance_strength"
-ty = "raw"
+ty = "number_milli"
 source = "module_particle_systems.py:25"
 
 [[fields]]
 name = "alpha_key_1"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:27"
 
 [[fields]]
 name = "alpha_key_2"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:27"
 
 [[fields]]
 name = "red_key_1"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:28"
 
 [[fields]]
 name = "red_key_2"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:28"
 
 [[fields]]
 name = "green_key_1"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:29"
 
 [[fields]]
 name = "green_key_2"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:29"
 
 [[fields]]
 name = "blue_key_1"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:30"
 
 [[fields]]
 name = "blue_key_2"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:30"
 
 [[fields]]
 name = "scale_key_1"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:31"
 
 [[fields]]
 name = "scale_key_2"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_particle_systems.py:31"
 
 [[fields]]
 name = "emit_box_size"
-ty = "raw"
+ty = "tuple:number_milli,number_milli,number_milli"
 source = "module_particle_systems.py:36"
 
 [[fields]]
 name = "emit_velocity"
-ty = "raw"
+ty = "tuple:number_milli,number_milli,number_milli"
 source = "module_particle_systems.py:37"
 
 # The kit spells this "Emit dir randomness" (module_particle_systems.py:38).
 [[fields]]
 name = "emit_direction_randomness"
-ty = "raw"
+ty = "number_milli"
 source = "module_particle_systems.py:38"
 
 [[fields]]
 name = "particle_rotation_speed"
-ty = "raw"
+ty = "number_milli"
 optional = true
 source = "module_particle_systems.py:39"
 
 [[fields]]
 name = "particle_rotation_damping"
-ty = "raw"
+ty = "number_milli"
 optional = true
 source = "module_particle_systems.py:40"

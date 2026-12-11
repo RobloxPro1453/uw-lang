@@ -12,11 +12,11 @@ source = "module_info_pages.py:3"
 
 [[fields]]
 name = "name"
-ty = "raw"
+ty = "text"
 source = "module_info_pages.py:4"
 
 # The kit comment names only two positions; the description that follows has no comment line.
 [[fields]]
 name = "field_3"
-ty = "raw"
+ty = "text"
 source = "module_info_pages.py:9"

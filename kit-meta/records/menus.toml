@@ -1,5 +1,5 @@
 # Menu records: the flags field prints as a packed value (the `mnf_*` menu flags and the optional
-# text color); every other field is still the atlas value as it is.
+# text color); the I5 fields below are typed (SAL-C14); the rest stays raw.
 # Field names and order follow the layout comment at the top of the kit's module_game_menus.py
 # (`source` points at it); §2.
 table = "menus"
@@ -34,12 +34,14 @@ source = "header_game_menus.py:20"
 
 [[fields]]
 name = "text"
-ty = "raw"
+ty = "text"
 source = "module_game_menus.py:20"
 
 [[fields]]
 name = "mesh_name"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_game_menus.py:21"
 
 [[fields]]

@@ -6,11 +6,13 @@
 //! existing paths keep working. The pure record-text helpers stay in `uw_patch::record`, and
 //! printing/parsing a record through its schema stays in `uw_decomp::records`; this crate is
 //! the layer that combines them (a `uw_patch -> uw_decomp` edge itself would cycle through
-//! `uw_lower`, which is why this code cannot live in `uw_patch`).
+//! `uw_lower`, which is why this code cannot live in `uw_patch`). The schema reader type itself
+//! (`Schema`) comes from `uw_atlas::schema` (SAL-A15), not from `uw_decomp`.
 
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
-use uw_decomp::records::{self, Schema};
+use uw_atlas::schema::Schema;
+use uw_decomp::records;
 use uw_diag::{suggest, Diagnostic, SourceFile, Span};
 use uw_patch::record::{parse_record_fields, printed_field, py_record, record_text, same_shape, set_part};
 use uw_patch::{Action, Patch};

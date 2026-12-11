@@ -75,7 +75,7 @@ fn every_records_toml_parses_and_defaults_match_the_file() {
         }
     }
     assert_eq!(total, 203, "field total over the 27 schemas");
-    assert_eq!(with_default, 22, "fields with a derivable empty value");
+    assert_eq!(with_default, 32, "fields with a derivable empty value");
 }
 
 #[test]
@@ -92,6 +92,17 @@ fn spot_checks_from_the_kit_markers() {
     assert_eq!(schemas["parties"].field("menu").expect("menu").default, zero);
     assert_eq!(schemas["parties"].field("ai_target").expect("ai_target").default, zero);
     assert_eq!(schemas["party_templates"].field("menu").expect("menu").default, zero);
+    // Named-0 `none`: the kit states this default itself ("Use pt_none as the default
+    // value", module_parties.py:15; pt_none = 0, ID_party_templates.py:1). Fresh atlas
+    // scan: 240/240 parties carry 0 here; parties.txt (baseline-identical) agrees 240/240.
+    assert_eq!(
+        schemas["parties"].field("party_template").expect("party_template").default, zero,
+        "pt_none is the kit-stated default"
+    );
+    assert!(
+        !schemas["parties"].field("party_template").expect("party_template").is_required(),
+        "a stated default fills the field"
+    );
     assert_eq!(schemas["troops"].field("scene").expect("scene").default, zero);
     assert_eq!(schemas["troops"].field("upgrade_1").expect("upgrade_1").default, zero);
     // Plain flags bitsets and lists: empty set / empty list.
@@ -114,8 +125,19 @@ fn spot_checks_from_the_kit_markers() {
     assert_eq!(schemas["dialogs"].field("dialogue_partner").expect("dialogue_partner").default, None);
     assert_eq!(schemas["scene_props"].field("scene_prop_flags").expect("scene_prop_flags").default, None);
     assert_eq!(schemas["items"].field("item_flags").expect("item_flags").default, None);
+    // `no_faction = -1` (header_parties.py:50) is defined but never used as a record
+    // value anywhere in the kit, and neither sentinel occurs in the data: fresh atlas
+    // scan counts 0 occurrences of -1 and of fac_no_faction (0) across parties (240),
+    // party_templates (63) and troops (1072) faction fields; parties.txt agrees.
+    // Two candidate sentinels and no kit statement -> no invented default.
+    for (table, field) in [("parties", "faction"), ("party_templates", "faction"), ("troops", "faction")] {
+        assert_eq!(
+            schemas[table].field(field).expect(field).default, None,
+            "{table}.{field}: no_faction is not a stated record default"
+        );
+    }
     // Table files whose fields are all raw state no defaults at all.
-    for table in ["scripts", "strings", "triggers", "info_pages", "tableau_materials", "factions"] {
+    for table in ["scripts", "strings", "triggers", "info_pages", "tableau_materials"] {
         assert!(
             schemas[table].fields.iter().all(|f| f.default.is_none()),
             "{table}: no derivable defaults"

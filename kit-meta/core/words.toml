@@ -69,6 +69,16 @@ role = "control"
 status = "core"
 
 [[word]]
+name = "attempt"
+role = "control"
+status = "core"
+
+[[word]]
+name = "require"
+role = "control"
+status = "core"
+
+[[word]]
 name = "otherwise"
 role = "control"
 status = "core"

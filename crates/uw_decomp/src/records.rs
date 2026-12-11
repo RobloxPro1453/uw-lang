@@ -8,11 +8,16 @@
 //! A field may be typed (`ref:<table>`, `flags:<prefix>`, `bits`, `list:<type>`); its value then
 //! prints readably and reads back to the identical atlas value, or stays raw when that check fails.
 
-use std::path::Path;
-
-use serde::Deserialize;
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
+
+// SAL-A15: the schema reader (`Schema`/`Field`/`FlagEnum`/`BitPart` and the
+// `Ty`/`parse_ty` type check) moved to `uw_atlas::schema`, keeping its own
+// section apart from the SAL-A09 defaults types there. Re-exported here so
+// every `uw_decomp::records::{Schema, Field, FlagEnum, BitPart}` path (and
+// the in-crate printer/parser below) keeps working unchanged.
+pub use uw_atlas::schema::{BitPart, Field, FlagEnum, Schema};
+use uw_atlas::schema::{parse_ty, Ty};
 
 use crate::{items, RawArg, RawOp};
 
@@ -130,170 +135,6 @@ fn ident_like(s: &str) -> bool {
     !matches!(s, "null" | "true" | "false") && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// One field of a record.
-#[derive(Debug, Clone, Deserialize)]
-pub struct Field {
-    pub name: String,
-    /// Field type: `raw`, `ref:<table>`, `flags:<prefix>[,<prefix>…]`, `bits` or `list:<type>`.
-    pub ty: String,
-    /// Trailing fields may be absent from a record.
-    #[serde(default)]
-    pub optional: bool,
-    /// Where the kit says this: `<file>:<line>`.
-    pub source: String,
-    /// `ref:` the value that means "nothing" (`no_menu = 0`): it prints `none` and reads back as it.
-    #[serde(default)]
-    pub none: Option<toml::Value>,
-    /// `flags:` enum groups: `value & mask` names one constant with `prefix`.
-    #[serde(default)]
-    pub enums: Vec<FlagEnum>,
-    /// `flags:` the constant whose value is 0 (`tf_male`); printed instead of an empty list.
-    #[serde(default)]
-    pub zero: Option<String>,
-    /// `bits:` the packed parts, in printing order.
-    #[serde(default)]
-    pub parts: Vec<BitPart>,
-}
-
-/// One enum group of a `flags:` field.
-#[derive(Debug, Clone, Deserialize)]
-pub struct FlagEnum {
-    /// Bit mask, as a TOML integer or a kit constant name.
-    pub mask: toml::Value,
-    /// Constant-name prefix of the values in this group.
-    pub prefix: String,
-}
-
-/// One part of a `bits:` field.
-#[derive(Debug, Clone, Deserialize)]
-pub struct BitPart {
-    pub name: String,
-    pub shift: u32,
-    pub width: u32,
-    /// Where the kit says this: `<file>:<line>`.
-    pub source: String,
-    /// Optional inner type for the extracted value (for example `ref:factions`).
-    #[serde(default)]
-    pub ty: Option<String>,
-}
-
-/// A field type, checked at schema load and used by the printer and the parser.
-#[derive(Debug, Clone)]
-enum Ty {
-    Raw,
-    Ref(String),
-    Flags(Vec<String>),
-    Bits,
-    List(Box<Ty>),
-}
-
-/// Deepest `list:` nesting a field type may carry. `parse_ty` recurses once
-/// per `list:` wrapper (and `decode_ty`/`encode_ty` once per `Ty::List` on
-/// the way back), so a schema text like `list:list:list:…` × 10000 overflowed
-/// a 2 MiB stack instead of erroring (W8-10). 256 mirrors
-/// [`MAX_VALUE_DEPTH`]; real schemas nest two or three.
-const MAX_TY_DEPTH: usize = 256;
-
-/// Reads a field type string; `field` supplies the parts (`bits`) and flags settings.
-fn parse_ty(text: &str, field: &Field) -> Result<Ty, String> {
-    parse_ty_at(text, field, 0)
-}
-
-fn parse_ty_at(text: &str, field: &Field, depth: usize) -> Result<Ty, String> {
-    if depth > MAX_TY_DEPTH {
-        return Err(format!("type `{text}` is nested too deeply (over {MAX_TY_DEPTH} `list:` levels)"));
-    }
-    if text == "raw" {
-        return Ok(Ty::Raw);
-    }
-    if text == "bits" {
-        if field.parts.is_empty() {
-            return Err("`bits` needs [[fields.parts]] entries".into());
-        }
-        return Ok(Ty::Bits);
-    }
-    if let Some(table) = text.strip_prefix("ref:") {
-        if table.is_empty() {
-            return Err("`ref:` needs a table name".into());
-        }
-        return Ok(Ty::Ref(table.to_string()));
-    }
-    if let Some(list) = text.strip_prefix("flags:") {
-        let prefixes: Vec<String> =
-            list.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect();
-        if prefixes.is_empty() {
-            return Err("`flags:` needs at least one constant prefix".into());
-        }
-        return Ok(Ty::Flags(prefixes));
-    }
-    if let Some(inner) = text.strip_prefix("list:") {
-        return Ok(Ty::List(Box::new(parse_ty_at(inner, field, depth + 1)?)));
-    }
-    Err(format!(
-        "type `{text}` is not supported (allowed: `raw`, `ref:<table>`, `flags:<prefix>`, `bits`, `list:<type>`)"
-    ))
-}
-
-/// The field's type; schemas are checked by [`Schema::from_toml`], so an unknown type is `raw`.
-
-/// The field layout of one atlas table (`kit-meta/records/<table>.toml`).
-#[derive(Debug, Clone, Deserialize)]
-pub struct Schema {
-    pub table: String,
-    /// Record word (`faction`, `troop`, …).
-    pub kind: String,
-    /// Prefix stripped from the atlas id (`fac_`).
-    pub id_prefix: String,
-    /// The kit keeps each record as a Python list (`{"list": …}` in the atlas), not a tuple.
-    /// A table fact (troops, items, dialogs, animations), so the record text does not repeat it.
-    #[serde(default)]
-    pub list: bool,
-    pub fields: Vec<Field>,
-}
-
-impl Schema {
-    /// Reads one `kit-meta/records/<table>.toml`.
-    pub fn from_path(path: impl AsRef<Path>) -> Result<Schema, String> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        Schema::from_toml(&text)
-    }
-
-    /// Parses and checks schema text: field order, unique names and the supported field types.
-    pub fn from_toml(text: &str) -> Result<Schema, String> {
-        let schema: Schema = toml::from_str(text).map_err(|e| format!("schema: {e}"))?;
-        for (i, field) in schema.fields.iter().enumerate() {
-            parse_ty(&field.ty, field).map_err(|e| format!("field `{}`: {e}", field.name))?;
-            if let Some(none) = &field.none {
-                if !matches!(none, toml::Value::Integer(value) if *value >= 0) {
-                    return Err(format!("field `{}`: `none` must be a non-negative integer", field.name));
-                }
-            }
-            for (j, part) in field.parts.iter().enumerate() {
-                if part.width == 0 {
-                    return Err(format!("field `{}`: part `{}` has width 0", field.name, part.name));
-                }
-                if field.parts[..j].iter().any(|p| p.name == part.name) {
-                    return Err(format!("field `{}`: part `{}` appears twice", field.name, part.name));
-                }
-                if let Some(ty) = &part.ty {
-                    parse_ty(ty, field)
-                        .map_err(|e| format!("field `{}`: part `{}`: {e}", field.name, part.name))?;
-                }
-            }
-            for group in &field.enums {
-                if group.prefix.is_empty() {
-                    return Err(format!("field `{}`: enum prefix is empty", field.name));
-                }
-            }
-            if schema.fields[..i].iter().any(|f| f.name == field.name) {
-                return Err(format!("field `{}` appears twice", field.name));
-            }
-        }
-        Ok(schema)
-    }
-}
 
 /// The id a record is printed with: the atlas id without the schema's prefix. Tables whose records
 /// have no id in the kit (triggers, simple triggers, skins) use the record's index.
@@ -1206,7 +1047,15 @@ fn encode_field(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
 
 fn decode_ty(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<Value> {
     match ty {
-        Ty::Raw => Some(value.clone()),
+        // `number_milli` is carried as the atlas wrote it (whole `90` or decimal `0.9` alike):
+        // thousandths are the core checker's/lowering's boundary, not the atlas storage form.
+        Ty::Raw | Ty::Text | Ty::NumberRaw | Ty::NumberMilli => Some(value.clone()),
+        Ty::Bool => match value {
+            Value::Int(text) if text == "0" => Some(Value::Ident("false".into())),
+            Value::Int(text) if text == "1" => Some(Value::Ident("true".into())),
+            Value::Ident(text) if text == "true" || text == "false" => Some(value.clone()),
+            _ => None,
+        },
         Ty::Ref(table) => decode_ref(atlas, table, field, value),
         Ty::Flags(prefixes) => decode_flags(atlas, field, prefixes, value),
         Ty::Bits => decode_bits(atlas, field, value),
@@ -1215,12 +1064,32 @@ fn decode_ty(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<Val
             Value::Tuple(items) => Some(Value::Tuple(decode_items(atlas, inner, field, items)?)),
             _ => None,
         },
+        Ty::Tuple(elems) => match value {
+            Value::Tuple(items) if items.len() == elems.len() => {
+                Some(Value::Tuple(decode_tuple(atlas, elems, field, items)?))
+            }
+            Value::List(items) if items.len() == elems.len() => {
+                Some(Value::List(decode_tuple(atlas, elems, field, items)?))
+            }
+            _ => None,
+        },
     }
+}
+
+fn decode_tuple(atlas: &Atlas, elems: &[Ty], field: &Field, items: &[Value]) -> Option<Vec<Value>> {
+    elems.iter().zip(items).map(|(ty, item)| decode_ty(atlas, ty, field, item)).collect()
 }
 
 fn encode_ty(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<Value> {
     match ty {
-        Ty::Raw => Some(value.clone()),
+        Ty::Raw | Ty::Text | Ty::NumberRaw => Some(value.clone()),
+        Ty::Bool => match value {
+            Value::Ident(text) if text == "false" => Some(Value::Int("0".into())),
+            Value::Ident(text) if text == "true" => Some(Value::Int("1".into())),
+            Value::Int(text) if text == "0" || text == "1" => Some(value.clone()),
+            _ => None,
+        },
+        Ty::NumberMilli => Some(value.clone()),
         Ty::Ref(table) => encode_ref(atlas, table, field, value),
         Ty::Flags(prefixes) => encode_flags(atlas, field, prefixes, value),
         Ty::Bits => encode_bits(atlas, field, value),
@@ -1229,7 +1098,20 @@ fn encode_ty(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<Val
             Value::Tuple(items) => Some(Value::Tuple(encode_items(atlas, inner, field, items)?)),
             _ => None,
         },
+        Ty::Tuple(elems) => match value {
+            Value::Tuple(items) if items.len() == elems.len() => {
+                Some(Value::Tuple(encode_tuple(atlas, elems, field, items)?))
+            }
+            Value::List(items) if items.len() == elems.len() => {
+                Some(Value::List(encode_tuple(atlas, elems, field, items)?))
+            }
+            _ => None,
+        },
     }
+}
+
+fn encode_tuple(atlas: &Atlas, elems: &[Ty], field: &Field, items: &[Value]) -> Option<Vec<Value>> {
+    elems.iter().zip(items).map(|(ty, item)| encode_ty(atlas, ty, field, item)).collect()
 }
 
 fn decode_items(atlas: &Atlas, ty: &Ty, field: &Field, items: &[Value]) -> Option<Vec<Value>> {
@@ -1416,7 +1298,8 @@ fn decode_part(atlas: &Atlas, field: &Field, part: &BitPart, raw: &Big) -> Optio
     let ty = parse_ty(text, field).ok()?;
     let number = match &ty {
         Ty::Flags(_) => raw.shl(part.shift),
-        Ty::Raw | Ty::Ref(_) | Ty::Bits | Ty::List(_) => raw.clone(),
+        Ty::Raw | Ty::Text | Ty::Bool | Ty::NumberRaw | Ty::NumberMilli | Ty::Ref(_) | Ty::Bits | Ty::List(_)
+        | Ty::Tuple(_) => raw.clone(),
     };
     decode_ty(atlas, &ty, field, &Value::Int(number.to_decimal()))
 }
@@ -1460,7 +1343,8 @@ fn encode_part(atlas: &Atlas, field: &Field, part: &BitPart, value: &Value) -> O
                     }
                     number.shr(part.shift)
                 }
-                Ty::Raw | Ty::Ref(_) | Ty::Bits | Ty::List(_) => number,
+                Ty::Raw | Ty::Text | Ty::Bool | Ty::NumberRaw | Ty::NumberMilli | Ty::Ref(_) | Ty::Bits
+                | Ty::List(_) | Ty::Tuple(_) => number,
             }
         }
         None => match value {

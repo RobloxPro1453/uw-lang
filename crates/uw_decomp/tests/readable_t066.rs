@@ -57,7 +57,7 @@ fn printed_index(atlas: &Atlas, schema: &Schema, index: usize) -> String {
 fn real_atlas_sounds_readable() {
     let schema = schema("sounds");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 200, 1, 3, 400);
+    roundtrip(&atlas, &schema, 200, 2, 3, 200);
     // gong = sf_2d|sf_priority_9|sf_vol_7, click = sf_2d|sf_vol_3 (module_sounds.py:4,7).
     let gong = printed(&atlas, &schema, "snd_gong");
     assert!(gong.contains("  field_2 [sf_priority_9, sf_vol_7, sf_2d]"), "{gong}");
@@ -114,7 +114,7 @@ fn real_atlas_animations_readable() {
 fn real_atlas_particle_systems_readable() {
     let schema = schema("particle_systems");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 60, 1, 24, 1376);
+    roundtrip(&atlas, &schema, 60, 22, 24, 120);
     // game_rain = billboard_2d|global_emit_dir|always_emit (module_particle_systems.py:45).
     let rain = printed(&atlas, &schema, "psys_game_rain");
     assert!(
@@ -134,7 +134,7 @@ fn real_atlas_particle_systems_readable() {
 fn real_atlas_skins_readable() {
     let schema = schema("skins");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 2, 3, 18, 29);
+    roundtrip(&atlas, &schema, 2, 7, 18, 21);
     // man (module_skins.py:132): flags 0, blood particles psys_game_blood / psys_game_blood_2.
     let man = printed_index(&atlas, &schema, 0);
     assert!(man.contains("  skin_flags []"), "{man}");
@@ -149,7 +149,7 @@ fn real_atlas_skins_readable() {
 fn real_atlas_postfx_params_readable() {
     let schema = schema("postfx_params");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 9, 1, 6, 45);
+    roundtrip(&atlas, &schema, 9, 5, 6, 9);
     // Every kit record has flags 0 (module_postfx.py:19-31).
     let default = printed(&atlas, &schema, "pfx_default");
     assert!(default.contains("  flags []"), "{default}");

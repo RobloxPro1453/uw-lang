@@ -1,5 +1,5 @@
 # Party records: the fields the kit explains are typed (refs, the packed flag word, the packed
-# personality and the AI behaviour); every other field is still the atlas value as it is.
+# personality and the AI behaviour); the I5 fields below are typed (SAL-C14); the rest stays raw.
 # Field names and order follow the layout comment at the top of the kit's module_parties.py
 # (`source` points at it); §2.
 table = "parties"
@@ -13,7 +13,7 @@ source = "module_parties.py:10"
 
 [[fields]]
 name = "name"
-ty = "raw"
+ty = "text"
 source = "module_parties.py:12"
 
 # Bits 0-7 are the map icon index (`pf_icon_mask`, header_parties.py:13), whose `icon_*` ids are
@@ -59,9 +59,14 @@ default = 0
 none = 0
 source = "module_parties.py:14"
 
+# The kit states the default itself: "Use pt_none as the default value"
+# (module_parties.py:15); `pt_none = 0` (ID_party_templates.py:1) is the `none`
+# party template at index 0, so 0 is the "nothing" value here as with `menu`.
 [[fields]]
 name = "party_template"
 ty = "ref:party_templates"
+default = 0
+none = 0
 source = "module_parties.py:15"
 
 [[fields]]
@@ -116,17 +121,18 @@ source = "module_parties.py:19"
 
 [[fields]]
 name = "initial_coordinates"
-ty = "raw"
+ty = "tuple:number_milli,number_milli"
 source = "module_parties.py:20"
 
 # A stack is a tuple of (troop, count, member flags); the records core has no tuple element type.
 [[fields]]
 name = "stacks"
-ty = "raw"
+ty = "list:tuple:ref:troops,number_raw,flags:pmf_"
+default = []
 source = "module_parties.py:21"
 
 [[fields]]
 name = "direction"
-ty = "raw"
+ty = "number_milli"
 optional = true
 source = "module_parties.py:25"

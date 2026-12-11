@@ -16,12 +16,14 @@ source = "module_items.py:9"
 
 [[fields]]
 name = "name"
-ty = "raw"
+ty = "text"
 source = "module_items.py:11"
 
 [[fields]]
 name = "meshes"
 ty = "raw"
+kind = "asset"
+asset_kind = "mesh"
 source = "module_items.py:12"
 
 # The item type is the low byte: itp_type_* = 0x1..0x14 (header_items.py:13-32) and no kit constant
@@ -60,7 +62,7 @@ prefix = "itcf_reload_"
 
 [[fields]]
 name = "value"
-ty = "raw"
+ty = "number_raw"
 source = "module_items.py:18"
 
 # process_items.py:30-44 reads these stats through the header_items.py bit helpers; the shifts and
