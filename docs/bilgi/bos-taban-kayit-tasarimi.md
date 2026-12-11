@@ -80,9 +80,16 @@ Geri alma: kablolama `records: Vec::new()`'a döndürüldü (yorumda kayıtlı);
 `seed_records_pilot` + pin testi hazır duruyor. Geri alma sonrası koşuda aynı duvar
 script tohumlarında da görüldü (`game_start` clash) — yani boş tabanın tam derlemesi
 pilot öncesinde de çalışmıyordu (önceden var olan durum; bin testleri yeşil çünkü tam
-kit koşusu içermiyorlar). Sıradaki iş (Tur 3-T11): tohumlanan tablolar/scriptler için
-base listeyi tohumlarla başlatma (emit tarafında o tablonun Native listesini boşaltma
-ya da tohumları liste başına yerleştirme) — tasarım kararı + pilotla yeniden koşu.
+kit koşusu içermiyorlar).
+
+**Düzeltme (Tur2-T11, aynı gece):** base-list replacement eklendi — `Checked.empty_starts`
+(module,var listesi) emit'te Native importundan hemen sonra listeyi `[]` olarak yeniden
+bağlıyor; tohum patch'leri listenin başına konum sırasıyla oturuyor. Kablolama geri açıldı
+(`seed_records_pilot` + hook scriptleri). Duman koşusu (`new --empty` + `build --no-install
+--modules …`): kit derlemesi geçti (32 dosya), `base.lock` yazıldı, çıkış `done` ile bitti —
+**boş tabanlı proje ilk kez tam derlemeyle tamamlandı.** Kalanlar: yalnız tohumlanan tablolar
+(strings + scripts) boş başlıyor; diğer tablolar hâlâ Native tabanlı ve harita preset'i
+R3 kararı bekleyen Native kopyası. Oyun içi davranış I1 deneyi (sahibi) bekler.
 
 ## 5. Meclis karar soruları
 

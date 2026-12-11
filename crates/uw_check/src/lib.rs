@@ -3014,7 +3014,7 @@ pub fn check_with_schemas(
         errors.extend(ctx.errors);
     }
     if errors.is_empty() {
-        Ok(Checked { name: name.unwrap_or_else(|| fallback_name.to_owned()), patches })
+        Ok(Checked { empty_starts: Vec::new(), name: name.unwrap_or_else(|| fallback_name.to_owned()), patches })
     } else {
         Err(errors)
     }

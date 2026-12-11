@@ -927,6 +927,7 @@ mod tests {
         };
         let checked = Checked {
             name: "m".into(),
+            empty_starts: Vec::new(),
             patches: vec![
                 // seeded menu: append is fine
                 patch(
@@ -962,6 +963,7 @@ mod tests {
 
         let checked = Checked {
             name: "m".into(),
+            empty_starts: Vec::new(),
             patches: vec![patch(
                 "module_scripts",
                 "scripts",
@@ -987,6 +989,7 @@ mod tests {
         };
         let mut checked = Checked {
             name: "m".into(),
+            empty_starts: Vec::new(),
             patches: vec![patch(
                 "module_scripts",
                 "scripts",

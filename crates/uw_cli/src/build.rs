@@ -1413,6 +1413,7 @@ mod tests {
     fn experiment_checked(mod_name: &str) -> uw_check::Checked {
         uw_check::Checked {
             name: mod_name.to_owned(),
+            empty_starts: Vec::new(),
             patches: vec![uw_check::Patch {
                 module: "module_scripts".into(),
                 var: "scripts".into(),
@@ -1533,6 +1534,7 @@ mod impact_tests {
     fn menu_patch(ops: Vec<Op>) -> Checked {
         Checked {
             name: "t".into(),
+            empty_starts: Vec::new(),
             patches: vec![Patch {
                 module: "module_game_menus".into(),
                 var: "game_menus".into(),

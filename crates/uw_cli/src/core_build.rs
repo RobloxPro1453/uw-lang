@@ -1616,7 +1616,7 @@ pub fn to_patches_with(
             ));
         }
     }
-    Ok(Checked { name: name.to_owned(), patches })
+    Ok(Checked { name: name.to_owned(), patches, empty_starts: Vec::new() })
 }
 
 /// R15 guard (ROADMAP A0.5): if a previous build left a staging folder for this mod but
@@ -2049,16 +2049,23 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         // (SAL-C12) are enumerated but not yet whole records — schema defaults alone do not
         // fill them (their required fields are named there), so no record seed is guessed here.
         // Pilot (Tur2-T10) ran and hit the real wall: seeded records clash with the Native
-        // base lists by name (kit runtime `add_entry` clash), so the empty base still needs
-        // base-list replacement for seeded tables before records can land. `seed_records_pilot`
-        // is ready for that step; until then the other tables stay unseeded (known gap).
+        // base lists by name (kit runtime `add_entry` clash). Tur2-T11 fixes that at emit:
+        // seeded lists start empty (`Checked.empty_starts`), so seeds land first by position.
         let plan = crate::core_build_empty::SeedPlan {
-            records: Vec::new(), // pilot blocked 2026-12-11: seeds clash with the Native base lists (see design doc)
+            records: crate::core_build_hardwired::seed_records_pilot(),
             scripts: crate::core_build_native_empty::seed_scripts(),
         };
         plan.validate_against(&atlas)?;
         crate::core_build_empty::with_seeds(&mut checked, &plan)?;
         crate::core_build_empty::check_patches(&checked, &plan)?;
+        let mut empty_starts: Vec<(String, String)> =
+            plan.records.iter().map(|r| (r.module.clone(), r.var.clone())).collect();
+        if !plan.scripts.is_empty() {
+            empty_starts.push(("module_scripts".to_owned(), "scripts".to_owned()));
+        }
+        empty_starts.sort();
+        empty_starts.dedup();
+        checked.empty_starts = empty_starts;
     }
     crate::core_build_empty::record_base(&dir, settings.base)?;
     // (entries were listed above, before the flows grow split `--relock`; only the Native paths go on)

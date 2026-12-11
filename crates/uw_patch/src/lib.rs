@@ -165,6 +165,10 @@ pub struct Patch {
 pub struct Checked {
     pub name: String,
     pub patches: Vec<Patch>,
+    /// `(module, var)` lists the emitter starts empty instead of Native's own list
+    /// (empty-base seeds: the list is rebound to `[]` after the native import, so seeded
+    /// records/scripts land at the head by position). Empty for ordinary builds.
+    pub empty_starts: Vec<(String, String)>,
 }
 
 #[cfg(test)]
@@ -194,7 +198,7 @@ mod tests {
             ops: vec![Op { name: "try_begin".into(), args: Vec::new(), origin: "m.uw:3".into() }],
             origin: "m.uw:3".into(),
         };
-        let checked = Checked { name: "m".into(), patches: vec![patch.clone()] };
+        let checked = Checked { empty_starts: Vec::new(), name: "m".into(), patches: vec![patch.clone()] };
         assert_eq!(checked.patches[0], patch);
         assert_eq!(checked.patches[0].action, Action::ReplaceBody);
     }
