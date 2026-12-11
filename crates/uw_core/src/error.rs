@@ -36,9 +36,15 @@
 //! `SourceFile`, and the `uw_diag` equivalent is a method on that owned type.
 //!
 //! Producer status (audited 2026-12-11): `check.rs` emits E0302/E0303/W0302/W0303;
-//! lowering emits E0308/W0301 (class/pos). E0301, E0304, E0305, E0306 and E0307 are
-//! catalogue-reserved with no producer yet — do not emit them from new code without
-//! a checker decision.
+//! lowering emits E0308/W0301 (class/pos). The rest are covered outside the checker,
+//! uncodified (plain `uw_core::Error` messages): E0301 — the parser refuses a class
+//! without `max` (`parse.rs` `class_item`), so the checker code stays reserved;
+//! E0304 — old-word errors are the parser's territory (see `check.rs`); E0305 —
+//! regalloc emits E5-prefixed errors for recursive/pool-full register use (the
+//! text-after-wait sub-case is still open); E0307 — the slots save-break guards
+//! (`slots.rs`, "KAYIT KIRAR") emit it in plain form. E0306 (ambiguous name) has no
+//! producer yet. Codifying the lowering/parser errors needs a code field on
+//! `uw_core::Error` — a separate slice, not a silent rename.
 
 // The M4 §3 short codes (`E1`…`E8`, `W1`…`W3`), their long canonical spellings, the
 // catalog lookups and `CATALOG`: re-exported from `uw_diag` (the single source of
