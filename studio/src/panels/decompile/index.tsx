@@ -729,7 +729,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             textAlign: "center",
             background: "var(--surface)",
             border: "1px solid var(--border)",
-            borderRadius: 6,
+            borderRadius: 4,
             padding: "28px 24px",
             boxShadow: "0 4px 20px var(--shadow)",
           }}
@@ -1503,7 +1503,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                     marginTop: 16,
                     padding: "10px 14px",
                     border: "1px solid var(--border)",
-                    borderRadius: 6,
+                    borderRadius: 4,
                     background: "var(--surface)",
                   }}
                 >
@@ -1543,7 +1543,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                     marginTop: 12,
                     padding: "12px 14px",
                     border: "1px solid var(--border)",
-                    borderRadius: 6,
+                    borderRadius: 4,
                     background: "var(--surface)",
                   }}
                 >
@@ -1639,7 +1639,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   )}
                 </div>
 
-                <div style={{ marginTop: 18, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)" }}>
+                <div style={{ marginTop: 18, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 4, background: "var(--surface)" }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>Nereden başlamalı?</div>
                   <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.7 }}>
                     <div><strong>1.</strong> Menülerden oyunun akışını görün: soldan <strong>Menüler</strong> grubunu açın, bir ekranın seçeneklerine bakın.</div>
@@ -1691,7 +1691,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                           style={{
                             textAlign: "left",
                             padding: "12px 14px",
-                            borderRadius: 6,
+                            borderRadius: 4,
                             border: "1px solid var(--border)",
                             background: "var(--surface)",
                             color: "var(--text)",

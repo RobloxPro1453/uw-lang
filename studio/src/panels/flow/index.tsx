@@ -618,7 +618,7 @@ function MenuNodeCard({ data, selected }: NodeProps<MenuFlowNode>) {
         width: MENU_W,
         background: "var(--surface)",
         border: `1px ${stub ? "dashed" : "solid"} ${selected ? "var(--accent)" : data.matched ? "var(--warning)" : "var(--border)"}`,
-        borderRadius: 6,
+        borderRadius: 4,
         padding: "9px 11px",
         boxShadow: selected
           ? "0 0 0 1px var(--accent), 0 4px 16px var(--shadow)"
@@ -692,7 +692,7 @@ function ClusterCard({ data, selected }: NodeProps<ClusterFlowNode>) {
         width: 280,
         background: "var(--surface)",
         border: `1px solid ${selected ? "var(--accent)" : data.matched ? "var(--warning)" : "var(--border-strong)"}`,
-        borderRadius: 6,
+        borderRadius: 4,
         padding: "12px 14px",
         boxShadow: selected ? "0 0 0 1px var(--accent), 0 4px 18px var(--shadow)" : "0 3px 12px var(--shadow)",
         color: "var(--text)",
@@ -751,9 +751,9 @@ function barBtn(active: boolean, disabled = false): React.CSSProperties {
     display: "inline-flex",
     alignItems: "center",
     gap: 5,
-    height: 24,
+    height: 26,
     padding: "0 8px",
-    borderRadius: 2,
+    borderRadius: 4,
     border: "1px solid var(--widget-border)",
     background: active ? "var(--accent)" : "var(--btn-secondary)",
     color: active ? "#fff" : disabled ? "var(--faint)" : "var(--text)",
@@ -1574,7 +1574,7 @@ function FlowInner(props: IDockviewPanelProps) {
 
       {emptyNoMod ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div style={{ maxWidth: 420, textAlign: "center", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 6, padding: "28px 24px", boxShadow: "0 4px 20px var(--shadow)" }}>
+          <div style={{ maxWidth: 420, textAlign: "center", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 4, padding: "28px 24px", boxShadow: "0 4px 20px var(--shadow)" }}>
             <Workflow size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
             {workspace ? (
               <>

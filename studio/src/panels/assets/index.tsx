@@ -108,22 +108,6 @@ function relDir(entry: FileEntry): string {
   return idx >= 0 ? rel.slice(0, idx) : "";
 }
 
-const openBtnStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  height: 22,
-  padding: "0 9px",
-  borderRadius: 2,
-  border: "1px solid var(--widget-border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 11.5,
-  fontWeight: 500,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
 const iconBtnStyle: CSSProperties = {
   display: "grid",
   placeItems: "center",
@@ -218,10 +202,6 @@ function AssetRow({
               fontSize: 10.5,
               lineHeight: "16px",
               color: "var(--muted)",
-              background: "var(--btn-secondary)",
-              border: "1px solid var(--widget-border)",
-              borderRadius: 8,
-              padding: "0 6px",
               whiteSpace: "nowrap",
               flexShrink: 0,
             }}
@@ -229,23 +209,6 @@ function AssetRow({
             {kindLabel}
           </span>
         )}
-        <button
-          type="button"
-          title="Aç"
-          style={openBtnStyle}
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpen();
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "var(--btn-secondary-hover)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "var(--btn-secondary)";
-          }}
-        >
-          Aç
-        </button>
         <button
           type="button"
           title="Harici uygulamada aç"

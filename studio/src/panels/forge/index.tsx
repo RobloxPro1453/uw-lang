@@ -367,7 +367,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
             color: "var(--text)",
             background: "var(--surface)",
             border: "1px solid var(--border)",
-            borderRadius: 6,
+            borderRadius: 4,
             padding: "10px 12px",
             whiteSpace: "pre-wrap",
             overflowWrap: "anywhere",
@@ -1609,7 +1609,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                             key={key}
                             style={{
                               border: "1px solid var(--border)",
-                              borderRadius: 6,
+                              borderRadius: 4,
                               padding: "9px 10px",
                               marginBottom: 10,
                               background: "var(--bg)",
@@ -1711,7 +1711,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                       color: "var(--text)",
                       background: "var(--bg)",
                       border: "1px solid var(--border)",
-                      borderRadius: 6,
+                      borderRadius: 4,
                       overflowX: "auto",
                     }}
                   >
