@@ -5,10 +5,10 @@ overlay/module_dialogs.py 72757f4348821ba9
 overlay/module_game_menus.py e018a27a14d04868
 overlay/module_mission_templates.py 9ca311dc7b0e4a81
 overlay/module_presentations.py 4009f6d15938583f
-overlay/module_scene_props.py c83596e0e1fa3100
+overlay/module_scene_props.py 68d1f371c211e91b
 overlay/module_scripts.py 694630bac595c7eb
 overlay/module_simple_triggers.py 1335728b4d3bae51
-overlay/module_troops.py a8c056a3a44bb822
+overlay/module_troops.py 367879db82b352ff
 overlay/uw_runtime.py e9ee4d0e071d1cfc
 out/actions.txt 8e410d6c5f69e477
 out/conversation.txt 7b45a9d43fb2d316
