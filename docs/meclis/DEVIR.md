@@ -247,7 +247,7 @@ Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılı
 - **AD1 — Sahip yerinde denemesi (kalan):** güncel exe ile tüm panellerde gezinme; beğenilmeyen yüzey listesi. Çıkış: sahip listesi (öncelik sırasıyla işlenir).
 - **AD2 — Geri bildirim düzeltmeleri:** AD1 listesindeki yüzeyler aynı VSCode düzenine çekilir. Çıkış: düzeltmeler + frontend/tauri build yeşil + ekran görüntüsü kanıtı.
 - **AD3 — Açılış ilk izlenim:** Welcome kartları ve başlık çubuğu aynı düzenle son kontrol; gereksiz etiket/düğme kalırsa kaldırılır. Çıkış: denetim kaydı. **Yapıldı (ajan tarafı, 2026-12-12):** Welcome kartları kalktı → düz simge+başlık+açıklama listesi (hover'da yüzey), proje kutusu sade bölüm satırına indi, filigran kenarları maskeyle yumuşatıldı; ekran görüntüsüyle doğrulandı. Sorunlar paneli kod denetiminden geçti (görsel tıklama o oturumda açılamadı, sahip denemesine bırakıldı).
-- **AD4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **AD4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-12):** `roundtrip` (iki tam atlas testi) **geçti, 877 sn**.
 
 ## Tur 25 — Tasarım sistemi (2026-12-12'de kuruldu; push yok)
 
@@ -263,7 +263,7 @@ Sahip hükmü: küçük "yama"larla arayüz düzelmez; hata tasarım kurgusunun 
 
 - **AE1 — Sistemin yazılması:** kurallar yukarıda; tokenlar `index.css` VS Code düzeninde. Çıkış: kurallar DEVIR'de, her panel dilimi buna göre denetlenir.
 - **AE2 — Kanıt dilimi: 3B Model:** rozetler kalktı (iskelet düz metin, doku-yok uyarı noktası), seçim kenarlığı kalktı, değerler tek satır, uyarı kutuları düz satır, yan sütunlar şeffaf zemin. Çıkış: aynı BRF (wb_plus_armor) ekran görüntüsüyle doğrulandı. **Yapıldı (2026-12-12, f192827).**
-- **AE3 — Kalan paneller aynı anatomiye:** Flow içerik araçları/küme başlıkları, Forge detay kartları, Play kontrol kutusu + form, Ekip/Atlas/Varlıklar/Decompile detayları. Çıkış: panel başına ekran görüntüsü kanıtı.
+- **AE3 — Kalan paneller aynı anatomiye:** Flow içerik araçları/küme başlıkları, Forge detay kartları, Play kontrol kutusu + form, Ekip/Atlas/Varlıklar/Decompile detayları. Çıkış: panel başına ekran görüntüsü kanıtı. **İlerliyor (2026-12-12):** Forge alan kartları + çift bölüm başlığı + sayı rozetleri kalktı, Play kontrol kutusu kalktı — ikisi de ekran görüntüsüyle doğrulandı. Akış/Atlas/Ekip/Varlıklar/Decompile detay taraması sürüyor.
 - **AE4 — AD1 geri bildirimi + AD4 spot sonucu:** sahip listesi geldikçe düzeltme; roundtrip spot koşu kaydı. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
