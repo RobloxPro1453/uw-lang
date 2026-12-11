@@ -193,6 +193,15 @@ Tohumlanan tablo sayısı 10 (2.891 konum).
 (`[token, 0, 0, []]`; tokenlar `kit-meta/core/presentations_atlas_tokens.txt`).
 Tablo sayısı 11 (2.940 konum). Duman + gerçek kit_identity yeşil.
 
+**Kalan basit tablolar toplu uygulandı (Tur14-S1):** sounds 200, meshes 555, scene_props
+1.046, map_icons 189, particle_systems 60, tableau_materials 55, music 74, quests 91,
+info_pages 6, skins 2, postfx_params 9 — toplam 2.287 konum tek dilimde bağlandı (tokenlar
+`kit-meta/core/<tablo>_atlas_tokens.txt`). Duman koşusu üç kit katılığını yakaladı:
+postfx shader listeleri 4'er sayı ister, particle emit_box/velocity üçlü ister, skins
+blood alanları sayı ister — pilotlar kit'in beklediği biçimde düzeltildi, duman yeşil.
+Tohumlanan tablo sayısı **22** (5.227 konum); kalanlar: dialogs (tasarım §4), scripts
+(hook seed'leri var), simple_triggers/triggers, animations (`fill = "kit"` istisnası).
+
 **Dialogs fizibilitesi (Tur13-R2, ölçüm 2026-12-11 — uygulama yok):** dialogs kayıt tablosu
 değil, 2.773 satırlık bir durum-makinesi listesidir: her satır `[partner_flags,
 starting_state, conditions, text, ending_state, consequences]` (6 alan, hepsi 6'lı;

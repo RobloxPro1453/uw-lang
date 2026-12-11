@@ -331,6 +331,18 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 /// - **presentations** (49 positions, Tur13-R3): `[token, 0, 0, []]` — id token,
 ///   schema-default flags, pilot background mesh 0 (meshes[0], still Native-based today),
 ///   empty triggers. Tokens from `kit-meta/core/presentations_atlas_tokens.txt`. I1 judges.
+/// - **the remaining simple tables** (Tur14-S1, 2.287 positions): sounds `[token, 0, []]`,
+///   meshes `[token, 0, token, 0, 0, 0, 0, 0, 0, 1, 1, 1]`, scene_props
+///   `[token, 0, token, "0", []]`, map_icons `[token, 0, token, 1, 0, 0, 0, 0]`,
+///   particle_systems `[token, 0, token, 0, 0, 0, 0, 0, 0, [0, 0]×10, [0, 0, 0], [0, 0, 0],
+///   0, 0, 0]`, tableau_materials `[token, 0, token, 0, 0, 0, 0, 0, 0, []]`, music
+///   `[token, "{token}.ogg", 0, 0]`, quests `[token, token, 0, token]`, info_pages
+///   `[token, token, token]`, skins `[token, 0, token×4, []×7, token, 1, token, token, []]`,
+///   postfx_params `[token, 0, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]` (the kit indexes
+///   four shader parameters per list — an empty list is a kit IndexError, measured Tur14-S1) —
+///   id/name tokens, schema zeros/defaults,
+///   empty lists, kit no-value markers where the kit has them. Tokens from
+///   `kit-meta/core/<table>_atlas_tokens.txt` (all unique today). I1 judges each pilot.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -483,6 +495,91 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
         &presentations_atlas_tokens(),
         &|t| format!("[{}, 0, 0, []]", py_text(t)),
     );
+    // Remaining simple tables (Tur14-S1): same token fill, pilot per schema (see module doc).
+    push_token_seeds(&mut out, "sounds", "sounds", "snd_", "module_sounds", &atlas_tokens(SOUNDS_TOKENS), &|t| {
+        format!("[{}, 0, []]", py_text(t))
+    });
+    push_token_seeds(&mut out, "meshes", "meshes", "mesh_", "module_meshes", &atlas_tokens(MESHES_TOKENS), &|t| {
+        format!("[{}, 0, {}, 0, 0, 0, 0, 0, 0, 1, 1, 1]", py_text(t), py_text(t))
+    });
+    push_token_seeds(
+        &mut out,
+        "scene_props",
+        "scene_props",
+        "spr_",
+        "module_scene_props",
+        &atlas_tokens(SCENE_PROPS_TOKENS),
+        &|t| format!("[{}, 0, {}, \"0\", []]", py_text(t), py_text(t)),
+    );
+    push_token_seeds(
+        &mut out,
+        "map_icons",
+        "map_icons",
+        "icon_",
+        "module_map_icons",
+        &atlas_tokens(MAP_ICONS_TOKENS),
+        &|t| format!("[{}, 0, {}, 1, 0, 0, 0, 0]", py_text(t), py_text(t)),
+    );
+    push_token_seeds(
+        &mut out,
+        "particle_systems",
+        "particle_systems",
+        "psys_",
+        "module_particle_systems",
+        &atlas_tokens(PARTICLE_SYSTEMS_TOKENS),
+        &|t| {
+            format!(
+                "[{}, 0, {}, 0, 0, 0, 0, 0, 0, {}, [0, 0], [0, 0], [0, 0, 0], [0, 0, 0], 0, 0, 0]",
+                py_text(t),
+                py_text(t),
+                "[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]"
+            )
+        },
+    );
+    push_token_seeds(
+        &mut out,
+        "tableau_materials",
+        "tableaus",
+        "tableau_",
+        "module_tableau_materials",
+        &atlas_tokens(TABLEAU_MATERIALS_TOKENS),
+        &|t| format!("[{}, 0, {}, 0, 0, 0, 0, 0, 0, []]", py_text(t), py_text(t)),
+    );
+    push_token_seeds(&mut out, "music", "tracks", "track_", "module_music", &atlas_tokens(MUSIC_TOKENS), &|t| {
+        format!("[{}, \"{t}.ogg\", 0, 0]", py_text(t))
+    });
+    push_token_seeds(&mut out, "quests", "quests", "qst_", "module_quests", &atlas_tokens(QUESTS_TOKENS), &|t| {
+        format!("[{}, {}, 0, {}]", py_text(t), py_text(t), py_text(t))
+    });
+    push_token_seeds(
+        &mut out,
+        "info_pages",
+        "info_pages",
+        "ip_",
+        "module_info_pages",
+        &atlas_tokens(INFO_PAGES_TOKENS),
+        &|t| format!("[{}, {}, {}]", py_text(t), py_text(t), py_text(t)),
+    );
+    push_token_seeds(&mut out, "skins", "skins", "", "module_skins", &atlas_tokens(SKINS_TOKENS), &|t| {
+        format!(
+            "[{}, 0, {}, {}, {}, {}, [], [], [], [], [], [], [], {}, 1, 0, 0, []]",
+            py_text(t),
+            py_text(t),
+            py_text(t),
+            py_text(t),
+            py_text(t),
+            py_text(t)
+        )
+    });
+    push_token_seeds(
+        &mut out,
+        "postfx_params",
+        "postfx_params",
+        "pfx_",
+        "module_postfx",
+        &atlas_tokens(POSTFX_PARAMS_TOKENS),
+        &|t| format!("[{}, 0, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]", py_text(t)),
+    );
     out
 }
 
@@ -589,6 +686,28 @@ fn presentations_atlas_tokens() -> Vec<&'static str> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect()
 }
+
+/// One token per line from a `kit-meta/core/<table>_atlas_tokens.txt` text (`#` skipped).
+fn atlas_tokens(text: &'static str) -> Vec<&'static str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+const SOUNDS_TOKENS: &str = include_str!("../../../kit-meta/core/sounds_atlas_tokens.txt");
+const MESHES_TOKENS: &str = include_str!("../../../kit-meta/core/meshes_atlas_tokens.txt");
+const SCENE_PROPS_TOKENS: &str = include_str!("../../../kit-meta/core/scene_props_atlas_tokens.txt");
+const MAP_ICONS_TOKENS: &str = include_str!("../../../kit-meta/core/map_icons_atlas_tokens.txt");
+const PARTICLE_SYSTEMS_TOKENS: &str =
+    include_str!("../../../kit-meta/core/particle_systems_atlas_tokens.txt");
+const TABLEAU_MATERIALS_TOKENS: &str =
+    include_str!("../../../kit-meta/core/tableau_materials_atlas_tokens.txt");
+const MUSIC_TOKENS: &str = include_str!("../../../kit-meta/core/music_atlas_tokens.txt");
+const QUESTS_TOKENS: &str = include_str!("../../../kit-meta/core/quests_atlas_tokens.txt");
+const INFO_PAGES_TOKENS: &str = include_str!("../../../kit-meta/core/info_pages_atlas_tokens.txt");
+const SKINS_TOKENS: &str = include_str!("../../../kit-meta/core/skins_atlas_tokens.txt");
+const POSTFX_PARAMS_TOKENS: &str = include_str!("../../../kit-meta/core/postfx_params_atlas_tokens.txt");
 
 /// Every skill position 0..=36 by its atlas name token (`ID_skills` order): the 22
 /// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
@@ -1187,6 +1306,40 @@ mod tests {
         assert_eq!(presentations[0].id, "prsnt_game_credits");
         assert_eq!(presentations[0].value, "[\"game_credits\", 0, 0, []]");
         assert_eq!(presentations[48].id, "prsnt_multiplayer_ccoop_victory_message");
+    }
+
+    #[test]
+    fn remaining_simple_tables_fill_every_atlas_position() {
+        // Tur14-S1: the last simple tables join the reference-fill in one batch. Counts and
+        // first ids are the atlas evidence (measured 2026-12-11); every id stays unique.
+        let seeds = seed_records();
+        let expected: &[(&str, usize, &str, &str, &str)] = &[
+            // (table, count, module, var, first id)
+            ("sounds", 200, "module_sounds", "sounds", "snd_click"),
+            ("meshes", 555, "module_meshes", "meshes", "mesh_pic_bandits"),
+            ("scene_props", 1046, "module_scene_props", "scene_props", "spr_invalid_object"),
+            ("map_icons", 189, "module_map_icons", "map_icons", "icon_player"),
+            ("particle_systems", 60, "module_particle_systems", "particle_systems", "psys_game_rain"),
+            ("tableau_materials", 55, "module_tableau_materials", "tableaus", "tableau_game_character_sheet"),
+            ("music", 74, "module_music", "tracks", "track_bogus"),
+            ("quests", 91, "module_quests", "quests", "qst_deliver_message"),
+            ("info_pages", 6, "module_info_pages", "info_pages", "ip_morale"),
+            ("skins", 2, "module_skins", "skins", "man"),
+            ("postfx_params", 9, "module_postfx", "postfx_params", "pfx_default"),
+        ];
+        for (table, count, module, var, first_id) in expected {
+            let rows: Vec<&crate::core_build_empty::SeedRecord> =
+                seeds.iter().filter(|s| &s.table == table).collect();
+            assert_eq!(rows.len(), *count, "{table} position count");
+            let mut ids = std::collections::BTreeSet::new();
+            for (position, seed) in rows.iter().enumerate() {
+                assert_eq!(seed.position, position, "{table} position order");
+                assert_eq!(&seed.module, module, "{table} module");
+                assert_eq!(&seed.var, var, "{table} var");
+                assert!(ids.insert(&seed.id), "{table} duplicate seed id {}", seed.id);
+            }
+            assert_eq!(rows[0].id, *first_id, "{table} first id");
+        }
     }
 
     #[test]

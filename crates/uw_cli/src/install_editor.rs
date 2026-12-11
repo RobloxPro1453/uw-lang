@@ -666,7 +666,6 @@ mod tests {
     /// ships plus the files it must skip.
     fn fake_repo(tag: &str) -> PathBuf {
         let repo = test_dir(tag);
-        let vscode = repo.join("editors").join("vscode");
         let write = |rel: &str, text: &str| {
             let path = repo.join(rel);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

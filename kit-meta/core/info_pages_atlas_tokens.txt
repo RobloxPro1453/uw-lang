@@ -1,0 +1,10 @@
+# info_pages reference-fill tokens (Tur14-S1).
+# One token per line, in ID_info_pages order (atlas `tables.info_pages.entries[i].value[0]`).
+# Regenerate from a fresh atlas dump with the same extraction. All 6 tokens are
+# unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
+morale
+economy
+courtship
+politics
+character_backgrounds
+military_campaigns

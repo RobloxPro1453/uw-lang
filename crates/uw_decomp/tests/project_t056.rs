@@ -64,22 +64,6 @@ fn exported(root: &Path) -> (PathBuf, Atlas, Schema) {
     (out, atlas, schema)
 }
 
-/// Every `.uw` file of a folder, in path order.
-fn uw_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else { return files };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            files.extend(uw_files(&path));
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("uw") {
-            files.push(path);
-        }
-    }
-    files.sort();
-    files
-}
-
 #[test]
 fn export_writes_the_lock_and_load_reads_the_atlas_order() {
     let root = scratch("order");
