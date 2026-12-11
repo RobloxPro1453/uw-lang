@@ -252,11 +252,16 @@ export default function App() {
         // Session focus (Tur21-AA2): restore last session's dock layout when present;
         // the ensure-block below still guarantees welcome/console/problems exist.
         // A stale/corrupt layout falls through to the defaults.
+        let restored = false;
         try {
           const saved = window.localStorage.getItem("uw-dock-layout-v1");
-          if (saved) api.fromJSON(JSON.parse(saved));
+          if (saved) {
+            api.fromJSON(JSON.parse(saved));
+            restored = true;
+          }
         } catch {
           /* bozuk/eski düzen: varsayılanlarla devam */
+          restored = false;
         }
         // Save layout on changes (throttled): panel open/close, moves, resizes.
         let saveTimer: number | undefined;
@@ -281,7 +286,7 @@ export default function App() {
             title: "Hoş geldin",
           });
         }
-        welcome.focus();
+        if (!restored) welcome.focus();
 
         // Bottom group: console below welcome, problems tabbed next to it.
         // Positioning extras are best-effort; any failure falls back to a
@@ -324,14 +329,17 @@ export default function App() {
         }
 
         // Bottom group should start as a slim panel (~190px), not half the window.
-        try {
-          (consolePanel as unknown as { group?: { api?: { setSize?: (e: { height: number }) => void } } })
-            .group?.api?.setSize?.({ height: 190 });
-        } catch {
-          /* user can drag the sash */
+        // Only on first-run defaults: a restored layout keeps its own height (CR fix).
+        if (!restored) {
+          try {
+            (consolePanel as unknown as { group?: { api?: { setSize?: (e: { height: number }) => void } } })
+              .group?.api?.setSize?.({ height: 190 });
+          } catch {
+            /* user can drag the sash */
+          }
         }
 
-        welcome.focus();
+        if (!restored) welcome.focus();
       } catch {
         /* dock still usable via store.openPanel */
       }

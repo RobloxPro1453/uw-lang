@@ -18,6 +18,7 @@ var merchant_expenses = 0
 var merchant_late_deliveries = 0
 var merchant_day_count = 0   // days since the first route (saved; drives price drift)
 var merchant_status: text    // last important word, kept (AA1: display_message scrolls away)
+var merchant_route_line: text    // routine route reminder, separate from status (CR fix: ledger entry must not clobber action feedback)
 var merchant_hud: ui
 var merchant_hud_on = 0
 
@@ -244,13 +245,17 @@ every 1 day {
 }
 
 menu merchant_ledger {
-    text = "KALRADYA — YOL DEFTERİ^Mühür, kervandan önce gelir.^Sermaye: {player.gold} dinar   İtibar: {merchant_reputation}   Rütbe: {merchant_rank()}^Teslimat: {merchant_deliveries}   Tamamlanan üçlü rota: {merchant_cycles}^Gelir: {merchant_income}   Masraf: {merchant_expenses}   Geç teslimat: {merchant_late_deliveries}^Durum: {merchant_status}"
+    text = "KALRADYA — YOL DEFTERİ^Mühür, kervandan önce gelir.^Sermaye: {player.gold} dinar   İtibar: {merchant_reputation}   Rütbe: {merchant_rank()}^Teslimat: {merchant_deliveries}   Tamamlanan üçlü rota: {merchant_cycles}^Gelir: {merchant_income}   Masraf: {merchant_expenses}   Geç teslimat: {merchant_late_deliveries}^Durum: {merchant_status}^Yük rotası: {merchant_route_line}"
 
     on enter {
         settle_route()
         // a delivery made just now is no longer active; `settle_route` has already said so
+        // Routine route reminder lives in its own line (merchant_route_line): it must not
+        // overwrite the last action feedback (status) on every ledger entry.
         if merchant_active == 1 and global.current_town != merchant_destination {
-            set_status("Mühürlü yük: {merchant_destination.name}. Kervan yok; bu yol senin ve yükünün.")
+            merchant_route_line = "Mühürlü yük: {merchant_destination.name}. Kervan yok; bu yol senin ve yükünün."
+        } else {
+            merchant_route_line = "Aktif sefer yok."
         }
     }
 
