@@ -350,7 +350,7 @@ fn an_unknown_operation_names_itself_and_changes_nothing() {
 fn every_name_outside_the_supported_list_is_unsupported() {
     // real kit operation names the simulator has not implemented: `uw build` may emit them, so the
     // simulator has to say so instead of passing
-    for name in ["spawn_around_party", "agent_get_look_position", "party_add_leader"] {
+    for name in ["spawn_around_party", "agent_get_look_position", "party_add_template"] {
         let mut vm = Vm::new();
         let error = err(&mut vm, &[Op::new(name, vec![Arg::Int(0)])]);
         assert_eq!(error, SimError::UnsupportedOp(name.into()), "{name}");

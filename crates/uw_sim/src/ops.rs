@@ -157,6 +157,9 @@ pub fn supported_ops() -> &'static [&'static str] {
         // Party rosters (member/prisoner stacks recorded, never simulated over time)
         "party_add_members",
         "party_add_prisoners",
+        "party_force_add_members",
+        "party_force_add_prisoners",
+        "party_add_leader",
         "party_remove_members",
         "party_remove_prisoners",
         "party_wound_members",
@@ -1643,6 +1646,43 @@ impl Vm {
                 self.regs[0] = added;
                 Ok(None)
             }
+            // header_operations.py:1612 (party_add_leader, <party_id>, <troop_id>[,<number>]):
+            // the number is optional (default 1); the recorded leader is
+            // observable state only (the kit has no getter op for it).
+            "party_add_leader" => {
+                require_min_arity(op, 2)?;
+                if op.args.len() > 3 {
+                    return Err(SimError::BadArity { op: name.to_owned(), expected: "2 or 3", got: op.args.len() });
+                }
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = if op.args.len() == 3 { self.read_val(locals, &op.args[2]) } else { 1 };
+                if self.roster_add(false, pty, troop, n) > 0 {
+                    self.party_leaders.insert(pty, troop);
+                }
+                Ok(None)
+            }
+            // header_operations.py:1613-1614 (party_force_add_members/prisoners):
+            // the engine bypasses join capacity; the roster records the same
+            // stacks (capacity rules are not modeled here).
+            "party_force_add_members" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                let added = self.roster_add(false, pty, troop, n);
+                self.regs[0] = added;
+                Ok(None)
+            }
+            "party_force_add_prisoners" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                let added = self.roster_add(true, pty, troop, n);
+                self.regs[0] = added;
+                Ok(None)
+            }
             "party_remove_members" => {
                 require_arity(op, 3)?;
                 let pty = self.read_val(locals, &op.args[0]);
@@ -1680,6 +1720,7 @@ impl Vm {
                 let pty = self.read_val(locals, &op.args[0]);
                 self.party_member_stacks.remove(&pty);
                 self.party_prisoner_stacks.remove(&pty);
+                self.party_leaders.remove(&pty);
                 Ok(None)
             }
             "party_count_members_of_type" => {

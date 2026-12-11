@@ -184,6 +184,8 @@ pub struct Seed {
     pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
     /// Prisoner stacks `party_add_prisoners` and the prisoner getters read per party.
     pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    /// Leader troop per party, as `party_add_leader` recorded it.
+    pub party_leaders: BTreeMap<i64, i64>,
     /// Seed for the deterministic random stream (`store_random*`); `None`
     /// keeps the fixed default stream, so an unseeded `Vm` is reproducible.
     pub rng_seed: Option<i64>,
@@ -273,6 +275,12 @@ impl Seed {
         self
     }
 
+    /// Seeds the leader troop of `party`, as `party_add_leader` records it.
+    pub fn party_leader(mut self, party: i64, troop: i64) -> Self {
+        self.party_leaders.insert(party, troop);
+        self
+    }
+
     /// Seeds the deterministic random stream (see `Vm::next_rand_u64`).
     pub fn rng_seed(mut self, seed: i64) -> Self {
         self.rng_seed = Some(seed);
@@ -339,6 +347,9 @@ pub struct Vm {
     pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
     /// Recorded prisoner roster stacks per party (see [`PartyStack`]).
     pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    /// Recorded leader troop per party (`party_add_leader`); the kit has
+    /// no getter op for it, so this is observable state only.
+    pub party_leaders: BTreeMap<i64, i64>,
     /// Deterministic RNG stream state (see `next_rand_u64`);
     /// seeded via [`Seed`], never from the system clock.
     pub rng_state: u64,
@@ -478,6 +489,7 @@ impl Vm {
             steps: 0,
             party_member_stacks: BTreeMap::new(),
             party_prisoner_stacks: BTreeMap::new(),
+            party_leaders: BTreeMap::new(),
             rng_state: 0x2545_F491_4F6C_DD1D,
         }
     }
@@ -508,6 +520,7 @@ impl Vm {
         self.relations.extend(seed.relations);
         self.party_member_stacks.extend(seed.party_member_stacks);
         self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);
+        self.party_leaders.extend(seed.party_leaders);
         if let Some(seed) = seed.rng_seed {
             self.rng_state = (seed as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
         }

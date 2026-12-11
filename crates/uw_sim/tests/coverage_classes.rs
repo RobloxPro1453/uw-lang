@@ -1,7 +1,7 @@
 //! SAL-C07 (ROADMAP H5): `uw_sim` coverage list, class by class.
 //!
 //! The classes are the comment groups of `supported_ops()` in
-//! `crates/uw_sim/src/ops.rs` (189 classified names: 186 kit natives
+//! `crates/uw_sim/src/ops.rs` (192 classified names: 189 kit natives
 //! from `kit-meta/easy/ops.json` plus the macro aliases `neq`/`lt`/`le`, which
 //! the compiler emits as `neg|eq` / `neg|ge` / `neg|gt`). Per class there is
 //! one scenario test: a small program shaped like lowered mod code, chaining
@@ -27,9 +27,9 @@
 //! | 9 | Quest lifecycle | 7 | `class09_quest_lifecycle_...` |
 //! | 10 | Menus & screens | 12 | `class10_menus_screens_...` |
 //! | 11 | Time & messages | 13 | `class11_time_messages_...` |
-//! | 12 | Party rosters | 18 | `class12_party_roster_...` |
+//! | 12 | Party rosters | 21 | `class12_party_roster_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (874 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (871 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -650,6 +650,10 @@ fn class12_party_roster_scenario_add_remove_count_and_stacks() {
         op("party_stack_get_size", vec![Arg::Reg(15), Arg::Int(42), Arg::Int(1)]),
         op("party_stack_get_num_wounded", vec![Arg::Reg(16), Arg::Int(42), Arg::Int(1)]),
         op("party_prisoner_stack_get_troop_id", vec![Arg::Reg(17), Arg::Int(42), Arg::Int(0)]),
+        op("party_add_leader", vec![Arg::Int(42), Arg::Int(5)]),
+        op("party_force_add_prisoners", vec![Arg::Int(42), Arg::Int(9), Arg::Int(2)]),
+        op("party_count_companions_of_type", vec![Arg::Reg(20), Arg::Int(42), Arg::Int(5)]),
+        op("party_get_num_prisoners", vec![Arg::Reg(21), Arg::Int(42)]),
         op("party_remove_members", vec![Arg::Int(42), Arg::Int(9), Arg::Int(20)]),
         op("party_count_members_of_type", vec![Arg::Reg(18), Arg::Int(42), Arg::Int(9)]),
         op("party_clear", vec![Arg::Int(42)]),
@@ -660,6 +664,8 @@ fn class12_party_roster_scenario_add_remove_count_and_stacks() {
     assert_eq!(&vm.regs[10..20], &[15, 0, 1, 1, 3, 15, 4, 9, 0, 0]);
     assert!(vm.party_member_stacks.get(&42).is_none_or(|l| l.is_empty()));
     assert!(vm.party_prisoner_stacks.get(&42).is_none_or(|l| l.is_empty()));
+    assert_eq!(&vm.regs[20..22], &[2, 5], "leader merged into the hero stack; force-add bypassed capacity");
+    assert!(vm.party_leaders.get(&42).is_none(), "party_clear forgets the leader too");
 }
 
 const CLASS_ARITHMETIC: &[&str] = &[
@@ -705,7 +711,8 @@ const CLASS_PARTY_AI: &[&str] = &[
     "party_set_ai_initiative", "party_get_ai_initiative",
 ];
 const CLASS_PARTY_ROSTER: &[&str] = &[
-    "party_add_members", "party_add_prisoners", "party_remove_members", "party_remove_prisoners",
+    "party_add_members", "party_add_prisoners", "party_force_add_members", "party_force_add_prisoners",
+    "party_add_leader", "party_remove_members", "party_remove_prisoners",
     "party_wound_members", "party_clear", "party_count_members_of_type", "party_count_prisoners_of_type",
     "party_count_companions_of_type", "party_get_num_companions", "party_get_num_companion_stacks",
     "party_get_num_prisoners", "party_get_num_prisoner_stacks", "party_stack_get_troop_id",
@@ -773,7 +780,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 189, "the 12 classes classify the 189 base names (186 kit + neq/lt/le)");
+    assert_eq!(union.len(), 192, "the 12 classes classify the 192 base names (189 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -789,7 +796,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
     // this test is the tripwire, not a claim that refusal is the end state.
     let missing = [
         "agent_is_alive", "agent_set_animation", "agent_ai_set_aggressiveness", "agent_get_look_position",
-        "party_add_leader", "party_force_add_members", "party_get_morale", "spawn_around_party",
+        "party_add_template", "party_can_join", "party_get_morale", "spawn_around_party",
         "troop_get_xp", "troop_set_health", "item_get_hit_points", "scene_prop_get_instance",
         "prop_instance_animate_to_position", "create_text_overlay", "overlay_set_text",
         "overlay_set_position", "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
