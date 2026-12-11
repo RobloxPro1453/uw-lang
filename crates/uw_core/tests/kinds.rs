@@ -254,3 +254,21 @@ fn f() {
     let lowered = common::lower_ok(&[("k", src)]);
     assert!(lowered.scripts.iter().any(|(name, ops)| name == "uw_k_f" && ops.iter().any(|op| op.name == "ge")));
 }
+
+#[test]
+fn ambiguous_player_word_carries_the_e6_catalog_code() {
+    // Tur5-T18 (E0306 slice 1): `player.mark` exists on two sides of the player (the agent
+    // facet and the troop facet both declare a `mark` field), so the write is refused with the
+    // coded E6 error naming both spellings. The golden `error_player_two_sides` pins the same
+    // refusal's text; this pins the code, and that an unambiguous player word still lowers.
+    let errors = common::try_lower(&[(
+        "amb",
+        "var agent.mark = 0\nvar troop.mark\nfn f() {\n  player.mark = 1\n}\n",
+    )])
+    .expect_err("an ambiguous player word must be refused");
+    assert!(
+        errors.iter().any(|e| e.code == "E6" && e.message.contains("more than one side of the player")),
+        "the refusal must carry E6, got {errors:?}"
+    );
+    common::lower_ok(&[("amb", "fn f() {\n  let g = player.gold\n}\n")]);
+}

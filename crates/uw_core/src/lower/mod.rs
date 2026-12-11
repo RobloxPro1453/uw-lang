@@ -1884,6 +1884,16 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Like [`error`](Self::error) with a catalog code (E6 ambiguous player words).
+    fn error_coded(&self, code: &'static str, span: Span, message: &str) -> Error {
+        Error { code,
+            file: self.file.clone(),
+            line: span.line,
+            message: message.to_owned(),
+            span: Some((span.start, span.end)),
+        }
+    }
+
     /// An operation built outside [`Ctx::emit`] (a `this_or_next|` flag, a `neg|` spelling, or a hand-built
     /// vector of operations) with the same `lt`/`neq`/`le` normalization and atlas check `emit` applies:
     /// a name the atlas lacks is an error here too, so a direct `Op { name: … }` can never bypass them (F9).

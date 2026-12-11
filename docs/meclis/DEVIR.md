@@ -27,7 +27,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 ## Bilinen eksikler (kapanmadı, saklanmıyor — 2026-12-11)
 
-- **Checker:** E0306'nın kodlu üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
+- **Checker:** E0306'nın checker üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots; E0306 lowering'de `player_aspect` ile kodlu üretiliyor, Tur5-T18); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
 - **Boş taban:** yalnız tohumlanan tablolar (strings + skills + hook scriptleri) boş başlıyor ve tam derleme çalışıyor (Tur2-T11/T14 duman koşuları); diğer tablolar hâlâ Native tabanlı, hardwired kayıtların kalanı tohumlanmıyor, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
@@ -97,7 +97,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 ## Tur 5 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
 
 - **T17 — Legacy altın taşıma dilim 1:** engelsiz 12 kasanın ilk 4'ü (debug_menus, every_day, fn_words, game_names) çekirdek lehçesine çevrilir, core golden olarak pinlenir. Çıkış: 4 kasa core'da yeşil, legacy kasalar aynen durur (silme legacy hattı düşünce). **Yapıldı (2026-12-11):** 4 kasa `crates/uw_core/tests/golden/` altında çekirdek lehçesiyle pinli (golden koşusu bless'siz yeşil, 57 sn). Sapma: legacy `every 0.5 hours` çekirdekte yok (kampanya zamanı tam saat) — every_day kasasından çıkarıldı, sınır kasa başında belgeli; legacy fn satır-içi genişleme yerine çekirdek gerçek `call_script` pinliyor (kasa başında notlu).
-- **T18 — E0306 dilim 1:** checker'da yer çözümlemesi taraması + `player` kökü gibi iki adaylı köklerde alan iki tarafta da varsa E0306 üretimi (pin testiyle). Çıkış: belirsiz kullanımda kodlu hata, belirgin kullanımlar aynen.
+- **T18 — E0306 dilim 1:** checker'da yer çözümlemesi taraması + `player` kökü gibi iki adaylı köklerde alan iki tarafta da varsa E0306 üretimi (pin testiyle). Çıkış: belirsiz kullanımda kodlu hata, belirgin kullanımlar aynen. **Yapıldı (2026-12-11):** tarama gösterdi ki üreten lowering'de zaten var (`player_aspect` iki-yön bulgusunda hatayı metin olarak üretiyordu, golden `error_player_two_sides` pinliydi); dilim 1 = o hataya E6 kodu bağlandı (`error_coded` + `E6_AMBIGUOUS_NAME`) ve pin testi eklendi (`ambiguous_player_word_carries_the_e6_catalog_code`; belirgin `player.gold` hâlâ derleniyor). Checker tarafında E0306 üreteci hâlâ yok (katalog durumu `error.rs`'de).
 - **T19 — Factions pilot tohumu:** 3 kayıt, değerler: id/name kimlikten, geri kalan alanlar şema default'u ya da belgeli pilot değeri (0). Çıkış: factions da boş başlıyor, duman derlemesi yeşil.
 - **T20 — Verify toplu derleme deneyi:** satırları tek lower çağrısında fn'ler hâlinde toplu derlemenin anlam farkı ölçülür (uyumsuzluk sayıları aynı kalıyor mu); kalırsa uygulanır, kalmazsa tasarım notu yazılır. Çıkış: ölçü + karar.
 

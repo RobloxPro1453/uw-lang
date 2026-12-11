@@ -289,7 +289,8 @@ write it inside the `new … { … }` body whose field takes it",
             }
             _ => {
                 let options: Vec<String> = found.iter().map(|full| format!("`{}`", full.join("."))).collect();
-                Err(self.error(
+                Err(self.error_coded(
+                    crate::error::E6_AMBIGUOUS_NAME,
                     path.span,
                     &format!("`player.{word}` is on more than one side of the player: write {}", options.join(" or ")),
                 ))

@@ -43,8 +43,9 @@
 //! `old_word_errors_carry_the_e4_catalog_code`); E0305 —
 //! regalloc emits coded E5 errors for recursive/pool-full register use (the
 //! text-after-wait sub-case is still open); E0307 — slots scale guards emit coded
-//! E7 errors (`SlotLock::set_scale`/`set_store_column`, Tur4-T13). E0306 (ambiguous name) has no
-//! producer yet. `uw_core::Error` carries a `code` field (Tur2-T9); the remaining
+//! E7 errors (`SlotLock::set_scale`/`set_store_column`, Tur4-T13). E0306 — lowering's
+//! `player_aspect` refusal (a `player.<word>` on more than one side) is coded E6
+//! (Tur5-T18); the checker itself still has no E0306 producer. `uw_core::Error` carries a `code` field (Tur2-T9); the remaining
 //! plain errors take catalog codes one by one.
 
 // The M4 §3 short codes (`E1`…`E8`, `W1`…`W3`), their long canonical spellings, the
