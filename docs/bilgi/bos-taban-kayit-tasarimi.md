@@ -164,6 +164,10 @@ factions dolgusunda tanımlı; tokenlar `kit-meta/core/troops_atlas_tokens.txt`,
 Tam duman derlemesi yeşil ve `kit_identity` beş projede de aynen yeşil (tohumlar yalnız boş
 tabana uygulanıyor). Oyun içi anlamı (seviye 0 askerler) I1 bekler.
 
+**Parties dolgusu uygulandı (Tur10-T37):** 240 konum token pilotuyla tohumlandı
+(`[token, token, 0, 0, 0, 0, 0, 0, 0, (0, 0), []]`; tokenlar
+`kit-meta/core/parties_atlas_tokens.txt`). Duman derlemesi yeşil, `kit_identity` aynen yeşil.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

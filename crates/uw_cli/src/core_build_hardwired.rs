@@ -306,6 +306,12 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   are omitted as the kit's 12-field entries omit them. Tokens come from
 ///   `kit-meta/core/troops_atlas_tokens.txt` (ID_troops order, all unique today). I1
 ///   judges the in-game meaning of the pilot zeros (a level-0, attribute-0 troop).
+/// - **parties** (240 positions, Tur10-T37): the same fill, next in dependency order
+///   (factions/items/troops already filled, so their refs resolve) —
+///   `[token, token, 0, 0, 0, 0, 0, 0, 0, (0, 0), []]` (id/name tokens, schema-default
+///   menu/template/ai fields at their none value 0, pilot-zero flags/faction/personality,
+///   `(0, 0)` coordinates, empty stacks; optional direction omitted). Tokens from
+///   `kit-meta/core/parties_atlas_tokens.txt` (all unique today). I1 judges.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -392,6 +398,38 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             ),
         });
     }
+    // Parties + party_templates reference-fill (Tur10-T37/T38): every atlas position by
+    // token identity (the shared seen-suffix loop keeps ids unique if the kit ever repeats).
+    fn push_token_seeds(
+        out: &mut Vec<crate::core_build_empty::SeedRecord>,
+        table: &str,
+        prefix: &str,
+        module: &str,
+        tokens: &[&str],
+        value_of: &dyn Fn(&str) -> String,
+    ) {
+        let mut seen: HashMap<&str, usize> = HashMap::new();
+        for (position, raw_token) in tokens.iter().enumerate() {
+            let occurrence = seen.entry(raw_token).or_insert(0);
+            *occurrence += 1;
+            let token = if *occurrence == 1 {
+                (*raw_token).to_owned()
+            } else {
+                format!("{raw_token}_{occurrence}")
+            };
+            out.push(crate::core_build_empty::SeedRecord {
+                table: table.to_owned(),
+                id: format!("{prefix}{token}"),
+                position,
+                module: module.to_owned(),
+                var: table.to_owned(),
+                value: value_of(&token),
+            });
+        }
+    }
+    push_token_seeds(&mut out, "parties", "p_", "module_parties", &parties_atlas_tokens(), &|t| {
+        format!("[{}, {}, 0, 0, 0, 0, 0, 0, 0, (0, 0), []]", py_text(t), py_text(t))
+    });
     out
 }
 
@@ -424,6 +462,29 @@ const TROOPS_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/troops_at
 
 fn troops_atlas_tokens() -> Vec<&'static str> {
     TROOPS_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The parties reference-fill tokens (`kit-meta/core/parties_atlas_tokens.txt`, ID_parties order).
+const PARTIES_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/parties_atlas_tokens.txt");
+
+fn parties_atlas_tokens() -> Vec<&'static str> {
+    PARTIES_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The party-template reference-fill tokens (`kit-meta/core/party_templates_atlas_tokens.txt`).
+const PARTY_TEMPLATES_ATLAS_TOKENS: &str =
+    include_str!("../../../kit-meta/core/party_templates_atlas_tokens.txt");
+
+fn party_templates_atlas_tokens() -> Vec<&'static str> {
+    PARTY_TEMPLATES_ATLAS_TOKENS
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -890,6 +951,32 @@ mod tests {
             );
         }
         assert_eq!(troops[1071].id, "trp_coop_companion_equipment_sets_end");
+    }
+
+    #[test]
+    fn party_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur10-T37 (reference-fill): all 240 atlas positions seeded by token identity; the
+        // 3 hardwired parties keep their kit places. The smoke build proves the wiring.
+        let seeds = seed_records();
+        let parties: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "parties").collect();
+        assert_eq!(parties.len(), 240, "every ID_parties position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in parties.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_parties");
+            assert_eq!(seed.var, "parties");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        for p in placeholders_for_table("parties") {
+            let seed = &parties[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(
+                seed.value,
+                format!("[\"{0}\", \"{0}\", 0, 0, 0, 0, 0, 0, 0, (0, 0), []]", p.uw_name)
+            );
+        }
+        assert_eq!(parties[239].id, "p_reserved_5");
     }
 
     #[test]
