@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 8 tamam (T29–T32)
+T29: items referans-doldurma bağlandı — 620 konum token pilotu, kitin yinelediği 15 token `_2` ekiyle, `without` dolgu-kaldırma pinli, tam derleme yeşil. T30: 4 `$global`'li kasa `var` ile yeniden yazılıp pinlendi (K4 beklenmeden). T31: SAL-E05 tam kit determinism geçti (66 sn). T32: tam workspace kapısı ilk koşuda tek kırmızı verdi (kit_identity/alex); kök sebep Tur 3 K6 köprüsünün köken-yorum biçimi (`:4:1`→`:4`, değerler aynı — iki derleme yan yana diff'lenerek doğrulandı), yalnız alex okunarak bless'lendi. İkinci koşu: **2198 passed / 0 failed / 21 ignored, 12:13**. Tur 9 DEVIR'de (T33 troops dolgusu, T34 altın dilim 5, T35 meclis/K4 denemesi, T36 values_kit spot koşu). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 7 tamam (T25–T28)
 T25: factions v2 — 34 konumun tamamı token pilotuyla tohumlandı, tam duman derlemesi yeşil (T19 duvarı çözüldü). T26: 5 kayıt kasası core golden oldu; bu sırada golden dump'ın `native_edits`'i basmadığı bulundu, dump'a Record bölümü eklendi (eski kasalar değişmedi). T27: items referans-doldurma ölçüldü (620 pilot = 35,7 KB, engel yok; risk anlamsal). T28: determinism spot koşu geçti (16 sn). Kapı: golden bless'siz yeşil (69 sn), bin 378/378, docs_map yeşil. Tur 8 DEVIR'de (T29 items dolgusu, T30 $'siz altın dilim 4, T31 SAL-E05 spot koşu, T32 hızlı kapı ölçümü). GitHub mezar taşı aynen; push yok.
 
