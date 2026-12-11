@@ -135,7 +135,9 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **T37 — Parties referans-doldurma:** bağımlılık sırasında sonraki tablo — önce atlas parties konumu/şeması ölçülür, sonra token pilotlarıyla tüm konumlar tohumlanır (desen items/troops ile aynı), duman derlemesi + kit_identity yeşil olmalı. Çıkış: parties boş başlıyor ama bütün `p_` referansları tanımlı, pinler. **Yapıldı (2026-12-11):** 240 konum ölçüldü/tohumlandı (`[token, token, 0,0,0,0,0,0,0,(0,0),[]]`), pin + duman + kit_identity 5/5 yeşil. Oyun içi anlamı I1 bekler.
 - **T38 — Party_templates referans-doldurma:** T37 deseni bir tablo daha (`pt_` referansları); ölçüm + uygulama + duman. Çıkış: party_templates da boş başlıyor, derleme yeşil, pinler. **Yapıldı (2026-12-11):** 63 konum ölçüldü/tohumlandı (`[token, token, 0,0,0,0,[]]`), pin + duman + kit_identity 5/5 yeşil.
 - **T39 — Ağır spot koşu 5:** `roundtrip_measure` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `real_sample_txts_measure_into_the_diff_classes` (`cargo test -p uw_cli --test roundtrip_measure -- --ignored`) **geçti, 21 sn**.
-- **T40 — Hızlı kapı ölçümü 2:** `cargo test --workspace` (ignore'lılar hariç) duvar saatiyle koşulur. Çıkış: süre + sonuç sayısı, DEVIR'de.
+- **T40 — Hızlı kapı ölçümü 2:** `cargo test --workspace` (ignore'lılar hariç) duvar saatiyle koşulur. Çıkış: süre + sonuç sayısı, DEVIR'de. **Ölçüldü (2026-12-11):** **2201 passed / 0 failed / 21 ignored (180 takım), çıkış 0.** (İlk deneme sunucu restartında kesildi, koşu baştan alındı.)
+
+**DURAKLAMA (sahibi, 2026-12-11):** Tur 10 sonunda iş durduruldu; Tur 11 kurulmadı. Kaldığı yer: boş tabanda tohumlanan tablolar = strings, skills, factions (34), items (620), troops (1072), parties (240), party_templates (63) + hook scriptleri; kalan tablolar (menus, mission_templates, scenes, …) Native tabanlı. Sıradaki doğal adımlar (sahibi "devam" derse): menü/sahne tablolarının referans-doldurma tasarımı, K2 area / K3 save kararları, CHECKUP oyun kuyruğu (59 boş — sahibi işi). GitHub mezar taşı aynen, push yok.
 
 ## Kurallar (kısa)
 

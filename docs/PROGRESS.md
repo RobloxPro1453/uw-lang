@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 10 tamam (T37–T40) — iş durduruldu
+T37/T38: parties (240) ve party_templates (63) referans-doldurmayla boş tabana bağlandı; boş taban artık strings, skills, factions, items, troops, parties, party_templates (+ hook scriptleri) başlatıyor. T39: roundtrip_measure spot koşu yeşil (21 sn). T40: tam workspace kapısı **2201 passed / 0 failed / 21 ignored** (ilk deneme sunucu restartında kesildi, baştan koşuldu). Sahibi talimatıyla Tur 11 kurulmadı, iş burada durdu; sıradaki doğal adımlar DEVIR "DURAKLAMA" notunda. GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 9 tamam (T33–T36)
 T33: troops referans-doldurma bağlandı — 1072 konum token pilotu, tam derleme yeşil, kit_identity etkilenmedi. T34: son 5 `$global`'li kasa da taşındı; 28 kasanın tamamı karara bağlı (21 TAŞINDI, 4 EMEKLİ, 3 KARAR BEKLER). T35: meclis yöntemi denendi — K4 kararı: çıplak `$global` tokenı ertelendi, lexer değişmeyecek (müzakere kaydı repoda). T36: values_kit spot koşusu kırmızı verdi; kök sebep `uw easy` üretecinin `str_is_empty`'yi text saymasıydı, üreteç + veri düzeltildi, ikinci koşu yeşil (64 sn). Kapılar: bin 381/381, golden yeşil, kit_identity 5/5, uw_easy yeşil. Tur 10 DEVIR'de (T37 parties, T38 party_templates, T39 roundtrip_measure spot, T40 hızlı kapı ölçümü). GitHub mezar taşı aynen; push yok.
 
