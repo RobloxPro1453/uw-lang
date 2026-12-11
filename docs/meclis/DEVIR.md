@@ -226,7 +226,7 @@ CodeRabbit (2026-12-11, base 664a20a): 2 minor bulgu, 0 engelleyici — ikisi de
 
 ## Tur 22 — Studio duruşu (2026-12-11'de kuruldu; push yok)
 
-Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılığı kabul değil) ve arayüz Apple standardında görünecek — kolay ulaşılabilirlik iyi görünüş yerine geçmez. "Eksik kapatma" değil, iyileştirme turu.
+Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılığı kabul değil) ve arayüz Apple standardında görünecek — kolay ulaşılabilirlik iyi görünüş yerine geçmez. "Eksik kapatma" değil, iyileştirme turu. **Enterprise standardı (sahip, 2026-12-11):** UW Studio ve tüm repo enterprise seviyesinde olacak — her adım kanıtlı (test/derleme çıktısı), gözden geçirilmiş (CodeRabbit), belgeli ve geri alınabilir commit'lerle ilerler; kestirme yok.
 
 - **AB1 — Tasarım dili:** index.css token'ları koyu/açık Apple-grade palete çevrilir (nötrler, ayraçlar, köşe 8/12/16, katman gölgesi); paylaşılan `.uw-card/.uw-btn/.uw-heading` sınıfları. Çıkış: editör araç çubuğu (segment hapı), Gezgin başlığı ve Photocraft iki-sütun düzeni aynı dille; frontend build yeşil. **Yapıldı (2026-12-11, 35d2730).**
 - **AB2 — Photo editörü gizleme:** `PHOTO_PANEL_HIDDEN` bayrağı; ray/menü/palet/dosya/3B girişleri kapanır, kod durur. Çıkış: foto girişi görünmez, tıklama konsola not düşer; geri açmak tek bayrak. **Yapıldı (2026-12-11).**
