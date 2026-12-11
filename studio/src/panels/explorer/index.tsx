@@ -81,13 +81,15 @@ function folderDisplayName(path: string): string {
 const headerBtnStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 5,
-  padding: "3px 8px",
+  gap: 6,
+  height: 27,
+  padding: "0 10px",
   border: "1px solid var(--border)",
-  borderRadius: 4,
+  borderRadius: 8,
   background: "var(--btn-secondary)",
   color: "var(--text)",
-  fontSize: 11.5,
+  fontSize: 12,
+  fontWeight: 500,
   cursor: "pointer",
   flexShrink: 0,
 };
@@ -421,9 +423,9 @@ export default function Explorer() {
           onClick={() => void openFolderDialog()}
           style={{
             alignSelf: "flex-start",
-            padding: "6px 12px",
+            padding: "7px 14px",
             border: "none",
-            borderRadius: 4,
+            borderRadius: 8,
             background: "var(--accent)",
             color: "#fff",
             fontSize: 12.5,
@@ -496,11 +498,11 @@ export default function Explorer() {
               display: "flex",
               alignItems: "center",
               gap: 6,
-              height: 28,
+              height: 30,
               padding: "0 6px 0 8px",
               background: "var(--input-bg)",
               border: "1px solid var(--input-border)",
-              borderRadius: 4,
+              borderRadius: 8,
             }}
           >
             {createKind === "dir" ? (
@@ -602,11 +604,11 @@ export default function Explorer() {
             display: "flex",
             alignItems: "center",
             gap: 6,
-            height: 26,
+            height: 29,
             padding: "0 8px",
             background: "var(--input-bg)",
             border: "1px solid var(--input-border)",
-            borderRadius: 4,
+            borderRadius: 8,
           }}
         >
           <Search size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />

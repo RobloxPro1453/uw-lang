@@ -99,14 +99,15 @@ function splitPath(p: string): { name: string; dir: string } {
 const secondaryBtnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 5,
-  height: 22,
-  padding: "0 8px",
-  borderRadius: 2,
-  border: "1px solid transparent",
+  gap: 6,
+  height: 28,
+  padding: "0 11px",
+  borderRadius: 8,
+  border: "1px solid var(--border)",
   background: "var(--btn-secondary)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: 12.5,
+  fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
 };
@@ -977,52 +978,73 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           <WrapText size={13} />
           Satır kaydır
         </button>
-        <button
-          type="button"
-          aria-label="Yazı boyutunu küçült"
-          disabled={viewOpts.fontSize <= MIN_FONT_SIZE}
-          title="Yazı boyutunu küçült"
-          style={{
-            ...secondaryBtnBase,
-            padding: "0 6px",
-            opacity: viewOpts.fontSize <= MIN_FONT_SIZE ? 0.55 : 1,
-            cursor: viewOpts.fontSize <= MIN_FONT_SIZE ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, true)}
-          onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, false)}
-          onClick={shrinkFont}
-        >
-          <Minus size={13} />
-        </button>
         <span
-          title={`Yazı boyutu: ${viewOpts.fontSize}`}
           style={{
-            color: "var(--muted)",
-            minWidth: 24,
-            textAlign: "center",
-            fontVariantNumeric: "tabular-nums",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 1,
+            padding: 2,
+            borderRadius: 8,
+            border: "1px solid var(--border)",
+            background: "var(--btn-secondary)",
             flexShrink: 0,
           }}
         >
-          {viewOpts.fontSize}
+          <button
+            type="button"
+            aria-label="Yazı boyutunu küçült"
+            disabled={viewOpts.fontSize <= MIN_FONT_SIZE}
+            title="Yazı boyutunu küçült"
+            style={{
+              ...secondaryBtnBase,
+              height: 22,
+              padding: "0 7px",
+              border: "none",
+              borderRadius: 6,
+              background: "transparent",
+              opacity: viewOpts.fontSize <= MIN_FONT_SIZE ? 0.55 : 1,
+              cursor: viewOpts.fontSize <= MIN_FONT_SIZE ? "default" : "pointer",
+            }}
+            onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, true)}
+            onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, false)}
+            onClick={shrinkFont}
+          >
+            <Minus size={13} />
+          </button>
+          <span
+            title={`Yazı boyutu: ${viewOpts.fontSize}`}
+            style={{
+              color: "var(--muted)",
+              minWidth: 22,
+              textAlign: "center",
+              fontVariantNumeric: "tabular-nums",
+              flexShrink: 0,
+            }}
+          >
+            {viewOpts.fontSize}
+          </span>
+          <button
+            type="button"
+            aria-label="Yazı boyutunu büyült"
+            disabled={viewOpts.fontSize >= MAX_FONT_SIZE}
+            title="Yazı boyutunu büyült"
+            style={{
+              ...secondaryBtnBase,
+              height: 22,
+              padding: "0 7px",
+              border: "none",
+              borderRadius: 6,
+              background: "transparent",
+              opacity: viewOpts.fontSize >= MAX_FONT_SIZE ? 0.55 : 1,
+              cursor: viewOpts.fontSize >= MAX_FONT_SIZE ? "default" : "pointer",
+            }}
+            onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, true)}
+            onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, false)}
+            onClick={growFont}
+          >
+            <Plus size={13} />
+          </button>
         </span>
-        <button
-          type="button"
-          aria-label="Yazı boyutunu büyült"
-          disabled={viewOpts.fontSize >= MAX_FONT_SIZE}
-          title="Yazı boyutunu büyült"
-          style={{
-            ...secondaryBtnBase,
-            padding: "0 6px",
-            opacity: viewOpts.fontSize >= MAX_FONT_SIZE ? 0.55 : 1,
-            cursor: viewOpts.fontSize >= MAX_FONT_SIZE ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, true)}
-          onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, false)}
-          onClick={growFont}
-        >
-          <Plus size={13} />
-        </button>
         <button
           type="button"
           disabled={saveDisabled}

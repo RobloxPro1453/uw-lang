@@ -328,13 +328,14 @@ const btnPrimary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 6,
-  padding: "6px 14px",
+  height: 30,
+  padding: "0 14px",
   fontSize: 12.5,
   fontWeight: 600,
   color: "#fff",
   background: "var(--accent)",
   border: "1px solid var(--accent)",
-  borderRadius: 4,
+  borderRadius: 8,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -343,13 +344,14 @@ const btnSecondary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 6,
-  padding: "6px 12px",
+  height: 30,
+  padding: "0 12px",
   fontSize: 12.5,
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
-  border: "1px solid var(--widget-border)",
-  borderRadius: 4,
+  border: "1px solid var(--border)",
+  borderRadius: 8,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -2251,266 +2253,244 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         flex: 1,
         minHeight: 0,
         overflowY: "auto",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        padding: "28px 24px 32px",
         background: "var(--bg)",
+        padding: "26px 28px 36px",
       }}
     >
-      <Camera size={40} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
       <div
         style={{
-          marginTop: 10,
-          fontSize: 20,
-          fontWeight: 700,
-          color: "var(--text-strong)",
-          textAlign: "center",
-        }}
-      >
-        Photocraft — asıl fotoğraf editörün
-      </div>
-      <div
-        style={{
-          marginTop: 6,
-          fontSize: 13,
-          lineHeight: 1.6,
-          color: "var(--muted)",
-          textAlign: "center",
-          maxWidth: 560,
-        }}
-      >
-        Tam sürümüyle kendi penceresinde açılır; açtığın görsel doğrudan Photocraft'a gider.
-        Orada kaydedince bu ekrandaki önizleme kendiliğinden yenilenir.
-      </div>
-
-      <div
-        style={{
-          marginTop: 16,
           width: "100%",
-          maxWidth: 640,
-          background: "var(--surface)",
-          border: "1px solid var(--border)",
-          borderRadius: 6,
-          padding: "12px 14px",
-          fontSize: 12.5,
-          lineHeight: 1.65,
-          color: "var(--muted)",
+          maxWidth: 1180,
+          margin: "0 auto",
+          display: "flex",
+          flexDirection: "column",
+          gap: 20,
         }}
       >
-        {photocraftStatusLine}
-      </div>
-
-      {path ? (
-        <>
+        <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <div
-            style={{
-              marginTop: 20,
-              width: "100%",
-              maxWidth: 640,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 10,
-            }}
+            className="uw-card"
+            style={{ width: 48, height: 48, borderRadius: 14, display: "grid", placeItems: "center", flexShrink: 0 }}
           >
-            {thumbUrl ? (
-              <img
-                src={thumbUrl}
-                alt={splitPath(path).name}
-                style={{
-                  maxWidth: "100%",
-                  maxHeight: 280,
-                  objectFit: "contain",
-                  border: "1px solid var(--border-strong)",
-                  borderRadius: 6,
-                  boxShadow: "0 6px 24px var(--shadow)",
-                  backgroundColor: "var(--surface)",
-                }}
-              />
-            ) : thumbError ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 12.5,
-                  color: "var(--warning)",
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  padding: "12px 16px",
-                  maxWidth: "100%",
-                }}
-              >
-                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span style={{ overflowWrap: "anywhere" }}>Önizleme yüklenemedi: {thumbError}</span>
-              </div>
-            ) : (
-              <div style={{ fontSize: 12.5, color: "var(--faint)" }}>Önizleme yükleniyor…</div>
-            )}
-
-            <div style={{ textAlign: "center", minWidth: 0, maxWidth: "100%" }}>
-              <div
-                style={{
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: "var(--text-strong)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-                title={path}
-              >
-                {splitPath(path).name}
-              </div>
-              <div
-                className="mono"
-                title={path}
-                style={{
-                  fontSize: 11,
-                  color: "var(--faint)",
-                  marginTop: 2,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  maxWidth: 560,
-                }}
-              >
-                {splitPath(path).dir}
-              </div>
+            <Camera size={24} style={{ color: "var(--muted)" }} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="uw-heading" style={{ fontSize: 22 }}>
+              Photocraft — asıl fotoğraf editörün
             </div>
-
-            {photocraftExe ? (
-              <button
-                type="button"
-                className="uw-photo-btn-primary"
-                style={{
-                  ...btnPrimary,
-                  padding: "11px 26px",
-                  fontSize: 14.5,
-                  opacity: launchBusy ? 0.6 : 1,
-                }}
-                disabled={launchBusy}
-                title="Photocraft ayrı penceresinde açılır; kaydedince önizleme burada yenilenir"
-                onClick={() => void openInPhotocraft()}
-              >
-                <ExternalLink size={16} />
-                {launchBusy ? "Photocraft açılıyor…" : "Photocraft'ta aç"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="uw-photo-btn-primary"
-                style={{
-                  ...btnPrimary,
-                  padding: "11px 26px",
-                  fontSize: 14.5,
-                  opacity: launchBusy ? 0.6 : 1,
-                }}
-                disabled={launchBusy || !inTauri}
-                title="GitHub'dan en son sürüm indirilir ve ayrı penceresinde açılır"
-                onClick={() => void openInPhotocraft()}
-              >
-                <ExternalLink size={16} />
-                {launchBusy ? "İndiriliyor / açılıyor…" : "Photocraft'ı indir ve aç"}
-              </button>
-            )}
-
-            {launchStatus && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 7,
-                  fontSize: 12.5,
-                  color: "var(--text)",
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  padding: "8px 14px",
-                  maxWidth: "100%",
-                }}
-                role="status"
-              >
-                <Check size={14} style={{ color: "var(--accent)", flexShrink: 0 }} />
-                <span style={{ overflowWrap: "anywhere" }}>{launchStatus}</span>
-              </div>
-            )}
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              <button
-                type="button"
-                className="uw-photo-btn-secondary"
-                style={btnSecondary}
-                title="Yerleşik mini editörde aç"
-                onClick={() => switchMode("quick")}
-              >
-                <Zap size={14} />
-                Hızlı düzeltmeyle aç
-              </button>
-              <button
-                type="button"
-                className="uw-photo-btn-secondary"
-                style={btnSecondary}
-                onClick={() => void pick()}
-              >
-                <FolderOpen size={14} />
-                Başka dosya seç
-              </button>
+            <div style={{ marginTop: 4, fontSize: 13, lineHeight: 1.6, color: "var(--muted)", maxWidth: 720 }}>
+              Tam sürümüyle kendi penceresinde açılır; açtığın görsel doğrudan Photocraft'a gider.
+              Orada kaydedince bu ekrandaki önizleme kendiliğinden yenilenir.
             </div>
           </div>
-        </>
-      ) : (
-        <div
-          style={{
-            marginTop: 22,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <p style={{ margin: 0, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
-            Açmak için bir görsel seçin; Photocraft'ta ya da yerleşik hızlı editörde düzenleyin.
-          </p>
-          <button
-            type="button"
-            className="uw-photo-btn-primary"
-            style={{ ...btnPrimary, padding: "10px 22px", fontSize: 14 }}
-            onClick={() => void pick()}
-          >
-            <FolderOpen size={15} />
-            Dosya seç
-          </button>
-          <button
-            type="button"
-            className="uw-photo-btn-secondary"
-            style={btnSecondary}
-            title="Photocraft'ı görsel seçmeden aç — içinde kendi dosyanı seçersin"
-            onClick={() => void openInPhotocraft()}
-          >
-            <Camera size={14} />
-            Photocraft'ı ayrı pencerede aç
-          </button>
         </div>
-      )}
 
-      {recentList}
+        {path ? (
+          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "flex-start", width: "100%" }}>
+            <div
+              className="uw-card"
+              style={{
+                flex: "1 1 440px",
+                minHeight: 380,
+                display: "grid",
+                placeItems: "center",
+                padding: 24,
+                borderRadius: "var(--radius-panel)",
+              }}
+            >
+              {thumbUrl ? (
+                <img
+                  src={thumbUrl}
+                  alt={splitPath(path).name}
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: 480,
+                    objectFit: "contain",
+                    borderRadius: 10,
+                    border: "1px solid var(--border)",
+                    boxShadow: "0 12px 32px var(--shadow)",
+                    backgroundColor: "var(--surface)",
+                  }}
+                />
+              ) : thumbError ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--warning)" }}>
+                  <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                  <span style={{ overflowWrap: "anywhere" }}>Önizleme yüklenemedi: {thumbError}</span>
+                </div>
+              ) : (
+                <div style={{ fontSize: 12.5, color: "var(--faint)" }}>Önizleme yükleniyor…</div>
+              )}
+            </div>
 
-      <p
-        style={{
-          margin: "22px 0 0",
-          maxWidth: 560,
-          fontSize: 12,
-          lineHeight: 1.65,
-          color: "var(--faint)",
-          textAlign: "center",
-        }}
-      >
-        Photocraft kendi penceresinde çalışır; güncellemeleri GitHub'dan otomatik denetlenir.
-        Yerleşik mini editör hızlı düzeltmeler içindir.
-      </p>
+            <div style={{ flex: "1 1 320px", maxWidth: 400, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="uw-card" style={{ padding: 16 }}>
+                <div
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 600,
+                    color: "var(--text-strong)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                  title={path}
+                >
+                  {splitPath(path).name}
+                </div>
+                <div
+                  className="mono"
+                  title={path}
+                  style={{ fontSize: 11, color: "var(--faint)", marginTop: 3, overflowWrap: "anywhere" }}
+                >
+                  {splitPath(path).dir}
+                </div>
+                {photocraftExe ? (
+                  <button
+                    type="button"
+                    className="uw-photo-btn-primary"
+                    style={{
+                      ...btnPrimary,
+                      width: "100%",
+                      justifyContent: "center",
+                      height: 40,
+                      padding: 0,
+                      fontSize: 14,
+                      marginTop: 14,
+                      opacity: launchBusy ? 0.6 : 1,
+                    }}
+                    disabled={launchBusy}
+                    title="Photocraft ayrı penceresinde açılır; kaydedince önizleme burada yenilenir"
+                    onClick={() => void openInPhotocraft()}
+                  >
+                    <ExternalLink size={16} />
+                    {launchBusy ? "Photocraft açılıyor…" : "Photocraft'ta aç"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="uw-photo-btn-primary"
+                    style={{
+                      ...btnPrimary,
+                      width: "100%",
+                      justifyContent: "center",
+                      height: 40,
+                      padding: 0,
+                      fontSize: 14,
+                      marginTop: 14,
+                      opacity: launchBusy ? 0.6 : 1,
+                    }}
+                    disabled={launchBusy || !inTauri}
+                    title="GitHub'dan en son sürüm indirilir ve ayrı penceresinde açılır"
+                    onClick={() => void openInPhotocraft()}
+                  >
+                    <ExternalLink size={16} />
+                    {launchBusy ? "İndiriliyor / açılıyor…" : "Photocraft'ı indir ve aç"}
+                  </button>
+                )}
+              </div>
+
+              {launchStatus && (
+                <div
+                  className="uw-card"
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 7,
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    color: "var(--text)",
+                    padding: "10px 14px",
+                  }}
+                  role="status"
+                >
+                  <Check size={14} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
+                  <span style={{ overflowWrap: "anywhere" }}>{launchStatus}</span>
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="uw-photo-btn-secondary"
+                  style={{ ...btnSecondary, flex: 1, justifyContent: "center", height: 32 }}
+                  title="Yerleşik mini editörde aç"
+                  onClick={() => switchMode("quick")}
+                >
+                  <Zap size={14} />
+                  Hızlı düzeltmeyle aç
+                </button>
+                <button
+                  type="button"
+                  className="uw-photo-btn-secondary"
+                  style={{ ...btnSecondary, flex: 1, justifyContent: "center", height: 32 }}
+                  onClick={() => void pick()}
+                >
+                  <FolderOpen size={14} />
+                  Başka dosya seç
+                </button>
+              </div>
+
+              <div className="uw-card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.65, color: "var(--muted)" }}>
+                {photocraftStatusLine}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "flex-start", width: "100%" }}>
+            <div
+              className="uw-card"
+              style={{
+                flex: "1 1 440px",
+                minHeight: 280,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 12,
+                padding: 28,
+                textAlign: "center",
+                borderRadius: "var(--radius-panel)",
+              }}
+            >
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "var(--muted)", maxWidth: 480 }}>
+                Açmak için bir görsel seçin; Photocraft'ta ya da yerleşik hızlı editörde düzenleyin.
+              </p>
+              <button
+                type="button"
+                className="uw-photo-btn-primary"
+                style={{ ...btnPrimary, height: 38, padding: "0 22px", fontSize: 14 }}
+                onClick={() => void pick()}
+              >
+                <FolderOpen size={15} />
+                Dosya seç
+              </button>
+              <button
+                type="button"
+                className="uw-photo-btn-secondary"
+                style={{ ...btnSecondary, height: 32 }}
+                title="Photocraft'ı görsel seçmeden aç — içinde kendi dosyanı seçersin"
+                onClick={() => void openInPhotocraft()}
+              >
+                <Camera size={14} />
+                Photocraft'ı ayrı pencerede aç
+              </button>
+            </div>
+            <div
+              className="uw-card"
+              style={{ flex: "1 1 320px", maxWidth: 400, padding: 16, fontSize: 12.5, lineHeight: 1.65, color: "var(--muted)" }}
+            >
+              {photocraftStatusLine}
+            </div>
+          </div>
+        )}
+
+        {recentList}
+
+        <p style={{ margin: 0, maxWidth: 720, fontSize: 12, lineHeight: 1.65, color: "var(--faint)" }}>
+          Photocraft kendi penceresinde çalışır; güncellemeleri GitHub'dan otomatik denetlenir.
+          Yerleşik mini editör hızlı düzeltmeler içindir.
+        </p>
+      </div>
     </div>
   );
 
