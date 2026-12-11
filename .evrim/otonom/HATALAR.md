@@ -12,3 +12,6 @@ Ne oldu: ... Neden: ... Ne yaptım: ... Durum: açık / çözüldü / atlandı
 
 ## [yerel] Kabukta çift tırnaklı metin (node -e, echo) içine ters tırnak koyma: komut olara (2026-11-15)
 - Kabukta çift tırnaklı metin (node -e, echo) içine ters tırnak koyma: komut olarak çalışır. Bir özet metnindeki git push satırı istemeden push etti. Metni Write/Edit ile yaz.
+
+## [yerel] cv cycle begin, VISION.md icindeki sahibi kararlari bolumunu sessizce budadi (84 (2026-12-11)
+- cv cycle begin, VISION.md icindeki sahibi kararlari bolumunu sessizce budadi (84 satir silindi). Dongu komutundan hemen sonra git diff ile VISION.md kontrol edilmeli; gerekirse komut oncesi yedek alinmali.
