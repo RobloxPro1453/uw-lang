@@ -1,7 +1,7 @@
 // Explorer: flat file tree for the workspace folder. Directories collapse,
 // files route to editor / photo / model3d panels by extension.
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
   Box,
   Check,
@@ -81,18 +81,22 @@ function folderDisplayName(path: string): string {
 const headerBtnStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  border: "1px solid var(--border)",
-  borderRadius: 8,
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12,
-  fontWeight: 500,
+  justifyContent: "center",
+  width: 24,
+  height: 24,
+  padding: 0,
+  border: "none",
+  borderRadius: 4,
+  background: "transparent",
+  color: "var(--muted)",
   cursor: "pointer",
   flexShrink: 0,
 };
+
+function headerBtnHover(e: MouseEvent<HTMLButtonElement>, on: boolean): void {
+  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
+  e.currentTarget.style.color = on ? "var(--text-strong)" : "var(--muted)";
+}
 
 function extOf(entry: FileEntry): string {
   // Prefer the name's own last extension (handles ".BRF", ".Tar.GZ") and
@@ -443,50 +447,52 @@ export default function Explorer() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       {recentSection && <div style={{ padding: "8px 12px 2px", flexShrink: 0 }}>{recentSection}</div>}
-      {/* create / refresh affordances */}
+      {/* create / refresh affordances: VS Code-style icon actions, right aligned */}
       <div
         style={{
           padding: "0 12px 8px",
           flexShrink: 0,
           display: "flex",
           alignItems: "center",
-          gap: 6,
-          flexWrap: "wrap",
+          gap: 2,
         }}
       >
-        <button
-          type="button"
-          title="Açık klasörün kökünde yeni klasör oluştur"
-          aria-label="Yeni klasör oluştur"
-          disabled={creating}
-          onClick={() => startCreate("dir")}
-          style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
-        >
-          <FolderPlus size={13} style={{ flexShrink: 0 }} />
-          Yeni klasör
-        </button>
+        <span style={{ flex: 1 }} />
         <button
           type="button"
           title="Açık klasörün kökünde boş yeni dosya oluştur (varsayılan: yeni.uw)"
           aria-label="Yeni dosya oluştur"
           disabled={creating}
           onClick={() => startCreate("file")}
+          onMouseEnter={(e) => headerBtnHover(e, true)}
+          onMouseLeave={(e) => headerBtnHover(e, false)}
           style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
         >
-          <FilePlus2 size={13} style={{ flexShrink: 0 }} />
-          Yeni dosya
+          <FilePlus2 size={15} style={{ flexShrink: 0 }} />
         </button>
-        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          title="Açık klasörün kökünde yeni klasör oluştur"
+          aria-label="Yeni klasör oluştur"
+          disabled={creating}
+          onClick={() => startCreate("dir")}
+          onMouseEnter={(e) => headerBtnHover(e, true)}
+          onMouseLeave={(e) => headerBtnHover(e, false)}
+          style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
+        >
+          <FolderPlus size={15} style={{ flexShrink: 0 }} />
+        </button>
         <button
           type="button"
           title="Dosya listesini yenile"
           aria-label="Dosya listesini yenile"
           disabled={loading}
           onClick={() => void load()}
+          onMouseEnter={(e) => headerBtnHover(e, true)}
+          onMouseLeave={(e) => headerBtnHover(e, false)}
           style={{ ...headerBtnStyle, opacity: loading ? 0.55 : 1, cursor: loading ? "wait" : "pointer" }}
         >
-          <RefreshCw size={13} style={{ flexShrink: 0 }} />
-          Yenile
+          <RefreshCw size={15} style={{ flexShrink: 0 }} />
         </button>
       </div>
 

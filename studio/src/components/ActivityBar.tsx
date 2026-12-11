@@ -48,26 +48,39 @@ function ActivityButton({
       onMouseLeave={() => setHover(false)}
       style={{
         position: "relative",
-        width: 40,
-        height: 40,
+        width: 48,
+        height: 48,
         flexShrink: 0,
         display: "grid",
         placeItems: "center",
         padding: 0,
         border: "none",
-        borderRadius: 11,
-        background: active ? "var(--btn-secondary)" : hover ? "var(--surface-hover)" : "transparent",
+        background: "transparent",
         color: active || hover ? "var(--text-strong)" : "var(--faint)",
         cursor: "pointer",
       }}
     >
-      <Icon size={20} strokeWidth={1.7} />
+      {active && (
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 8,
+            bottom: 8,
+            width: 2,
+            borderRadius: 1,
+            background: "var(--accent)",
+          }}
+        />
+      )}
+      <Icon size={22} strokeWidth={1.6} />
       {badge && (
         <span
           style={{
             position: "absolute",
-            top: 3,
-            right: 3,
+            top: 6,
+            right: 5,
             minWidth: 14,
             height: 14,
             padding: "0 4px",
@@ -176,8 +189,7 @@ export default function ActivityBar({
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: 4,
-        padding: "6px 0 8px",
+        padding: "4px 0 6px",
       }}
     >
       <ActivityButton

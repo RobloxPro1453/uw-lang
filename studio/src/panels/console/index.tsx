@@ -14,7 +14,7 @@ const headerBtnBase: CSSProperties = {
   gap: 6,
   height: 27,
   padding: "0 10px",
-  borderRadius: 8,
+  borderRadius: 4,
   border: "1px solid var(--border)",
   background: "var(--btn-secondary)",
   color: "var(--text)",

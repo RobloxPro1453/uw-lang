@@ -100,10 +100,10 @@ const secondaryBtnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 6,
-  height: 28,
-  padding: "0 11px",
-  borderRadius: 8,
-  border: "1px solid var(--border)",
+  height: 26,
+  padding: "0 10px",
+  borderRadius: 4,
+  border: "1px solid var(--widget-border)",
   background: "var(--btn-secondary)",
   color: "var(--text)",
   fontSize: 12.5,
@@ -800,12 +800,6 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const toggleWordWrap = useCallback(() => {
     setViewOpts((o) => ({ ...o, wordWrap: !o.wordWrap }));
   }, []);
-  const shrinkFont = useCallback(() => {
-    setViewOpts((o) => ({ ...o, fontSize: clampFontSize(o.fontSize - 1) }));
-  }, []);
-  const growFont = useCallback(() => {
-    setViewOpts((o) => ({ ...o, fontSize: clampFontSize(o.fontSize + 1) }));
-  }, []);
 
   // readOnly param changes (incl. the large-file truncation lock).
   const effectiveReadOnly = readOnly || truncatedReadOnly;
@@ -965,120 +959,32 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         <button
           type="button"
           aria-pressed={viewOpts.wordWrap}
+          aria-label={viewOpts.wordWrap ? "Satır kaydırmayı kapat" : "Satır kaydırmayı aç"}
           title={viewOpts.wordWrap ? "Satır kaydırmayı kapat" : "Satır kaydırmayı aç"}
           style={{
-            ...secondaryBtnBase,
-            background: viewOpts.wordWrap ? "var(--accent)" : "var(--btn-secondary)",
-            color: viewOpts.wordWrap ? "#fff" : "var(--text)",
-          }}
-          onMouseEnter={(e) => wrapHover(e, viewOpts.wordWrap, true)}
-          onMouseLeave={(e) => wrapHover(e, viewOpts.wordWrap, false)}
-          onClick={toggleWordWrap}
-        >
-          <WrapText size={13} />
-          Satır kaydır
-        </button>
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 1,
-            padding: 2,
-            borderRadius: 8,
-            border: "1px solid var(--border)",
-            background: "var(--btn-secondary)",
+            display: "grid",
+            placeItems: "center",
+            width: 26,
+            height: 26,
+            padding: 0,
+            border: "none",
+            borderRadius: 4,
+            background: viewOpts.wordWrap ? "var(--list-selected)" : "transparent",
+            color: viewOpts.wordWrap ? "var(--text-strong)" : "var(--muted)",
+            cursor: "pointer",
             flexShrink: 0,
           }}
-        >
-          <button
-            type="button"
-            aria-label="Yazı boyutunu küçült"
-            disabled={viewOpts.fontSize <= MIN_FONT_SIZE}
-            title="Yazı boyutunu küçült"
-            style={{
-              ...secondaryBtnBase,
-              height: 22,
-              padding: "0 7px",
-              border: "none",
-              borderRadius: 6,
-              background: "transparent",
-              opacity: viewOpts.fontSize <= MIN_FONT_SIZE ? 0.55 : 1,
-              cursor: viewOpts.fontSize <= MIN_FONT_SIZE ? "default" : "pointer",
-            }}
-            onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, true)}
-            onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize <= MIN_FONT_SIZE, false)}
-            onClick={shrinkFont}
-          >
-            <Minus size={13} />
-          </button>
-          <span
-            title={`Yazı boyutu: ${viewOpts.fontSize}`}
-            style={{
-              color: "var(--muted)",
-              minWidth: 22,
-              textAlign: "center",
-              fontVariantNumeric: "tabular-nums",
-              flexShrink: 0,
-            }}
-          >
-            {viewOpts.fontSize}
-          </span>
-          <button
-            type="button"
-            aria-label="Yazı boyutunu büyült"
-            disabled={viewOpts.fontSize >= MAX_FONT_SIZE}
-            title="Yazı boyutunu büyült"
-            style={{
-              ...secondaryBtnBase,
-              height: 22,
-              padding: "0 7px",
-              border: "none",
-              borderRadius: 6,
-              background: "transparent",
-              opacity: viewOpts.fontSize >= MAX_FONT_SIZE ? 0.55 : 1,
-              cursor: viewOpts.fontSize >= MAX_FONT_SIZE ? "default" : "pointer",
-            }}
-            onMouseEnter={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, true)}
-            onMouseLeave={(e) => secondaryHover(e, viewOpts.fontSize >= MAX_FONT_SIZE, false)}
-            onClick={growFont}
-          >
-            <Plus size={13} />
-          </button>
-        </span>
-        <button
-          type="button"
-          disabled={saveDisabled}
-          title={
-            !path
-              ? "Kaydedilecek dosya yok"
-              : readOnly
-                ? "Salt okunur"
-                : dirty
-                  ? "Kaydet (Ctrl+S)"
-                  : "Kaydedildi"
-          }
-          style={{
-            ...primaryBtnBase,
-            opacity: saveDisabled ? 0.55 : 1,
-            cursor: saveDisabled ? "default" : "pointer",
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = viewOpts.wordWrap ? "var(--list-selected)" : "var(--surface-hover)";
+            e.currentTarget.style.color = "var(--text-strong)";
           }}
-          onMouseEnter={(e) => primaryHover(e, saveDisabled, true)}
-          onMouseLeave={(e) => primaryHover(e, saveDisabled, false)}
-          onClick={() => void handleSave()}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = viewOpts.wordWrap ? "var(--list-selected)" : "transparent";
+            e.currentTarget.style.color = viewOpts.wordWrap ? "var(--text-strong)" : "var(--muted)";
+          }}
+          onClick={toggleWordWrap}
         >
-          {dirty ? <Save size={13} /> : <Check size={13} />}
-          {saving ? "Kaydediliyor…" : dirty ? "Kaydet" : "Kaydedildi"}
-        </button>
-        <button
-          type="button"
-          title="Çalışma alanını kontrol et"
-          style={secondaryBtnBase}
-          onMouseEnter={(e) => secondaryHover(e, false, true)}
-          onMouseLeave={(e) => secondaryHover(e, false, false)}
-          onClick={() => void runCheck()}
-        >
-          <Play size={13} />
-          Kontrol et
+          <WrapText size={15} />
         </button>
       </div>
 

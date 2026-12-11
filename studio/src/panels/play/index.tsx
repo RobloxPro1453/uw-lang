@@ -286,7 +286,7 @@ const inputStyle: CSSProperties = {
   padding: "0 10px",
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 8,
+  borderRadius: 4,
   color: "var(--text)",
   fontSize: 13,
 };
@@ -297,7 +297,7 @@ const secondaryBtnStyle: CSSProperties = {
   gap: 6,
   height: 30,
   padding: "0 12px",
-  borderRadius: 8,
+  borderRadius: 4,
   border: "1px solid var(--border)",
   background: "var(--btn-secondary)",
   color: "var(--text)",
