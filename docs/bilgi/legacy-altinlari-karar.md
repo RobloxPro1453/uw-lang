@@ -38,12 +38,12 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 | if_else_chain | $global | TAŞI (K4 notu) |
 | in_menu | $global | TAŞI (K4 notu) |
 | item_like | — | TAŞI |
-| lib_objects | — | TAŞI |
-| lib_words | — | TAŞI |
+| lib_objects | — | TAŞINDI (T21; renown/honor/level okumaları ms{} ile, sınır kasa başında) |
+| lib_words | — | TAŞINDI (T21) |
 | menu_text_and_options | $global | TAŞI (K4 notu) |
 | new_menu | $global | TAŞI (K4 notu) |
 | object_words | $global | TAŞI (K4 notu) |
-| override_menu_enter | — | TAŞI |
+| override_menu_enter | — | TAŞINDI (T21; debug_menus ikizi) |
 | save_values | save, $global | KARAR BEKLER (K3) |
 | skill_override | — | TAŞI |
 | town_like | — | TAŞI |

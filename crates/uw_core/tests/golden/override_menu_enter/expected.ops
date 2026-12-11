@@ -1,0 +1,7 @@
+OK
+
+== menu_append start_phase_2
+  try_begin
+    party_relocate_near_party p_main_party, p_town_6, 3
+    change_screen_map
+  try_end

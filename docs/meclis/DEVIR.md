@@ -103,7 +103,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 ## Tur 6 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
 
-- **T21 — Legacy altın taşıma dilim 2:** engelsiz kalan 8 kasadan ilk 3'ü (lib_words, lib_objects, override_menu_enter) çekirdek lehçesine çevrilir, core golden pinlenir. Çıkış: 3 kasa core'da yeşil (kayıt `like` kasaları dilim 3'e).
+- **T21 — Legacy altın taşıma dilim 2:** engelsiz kalan 8 kasadan ilk 3'ü (lib_words, lib_objects, override_menu_enter) çekirdek lehçesine çevrilir, core golden pinlenir. Çıkış: 3 kasa core'da yeşil (kayıt `like` kasaları dilim 3'e). **Yapıldı (2026-12-11):** 3 kasa pinli, bless'siz golden yeşil (53 sn). Sınır: `player.renown/honor/level` kelimeleri çekirdekte yok (ölçüldü) — lib_objects okumaları `ms{}` ham blokla, yazmalar `script.*` kelimeleriyle; override_menu_enter debug_menus'un ikizi olarak ayrıca pinli.
 - **T22 — Items boş-taban tasarımı (ölçüm + belge):** T19 duvarının çıkış yolu — Native items'ın faction (ve varsa troop/party) referansları envanterlenir, 17 hardwired item için pilot değer tasarımı yazılır; uygulama bu dilime girmez. Çıkış: tasarım belgesi bölümü + HARITA satırı (varsa).
 - **T23 — E5 text-after-wait alt durumu:** açık kalan E5 üreteci taranır; üretilebiliyorsa kodlu hata + pin, üretilemiyorsa katalog notu keskinleştirilir. Çıkış: kodlu üreteç + test ya da belgeli sınır.
 - **T24 — Ağır spot koşu:** `#[ignore]`'lı ağır testlerden biri (coverage E15 ya da determinism) güncel gerekçeyle koşulur; sonuç/süre DEVIR'e yazılır. Çıkış: ölçülmüş sonuç kaydı.

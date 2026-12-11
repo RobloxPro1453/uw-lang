@@ -1,0 +1,29 @@
+// T21 carry-over of the legacy golden `lib_objects` (crates/uw_cli/tests/golden/lib_objects):
+// the `player.*` objects. Legacy spellings rewritten to core object words where the core has
+// them: `player.gold += 1000` -> `player.add_gold(1000)`, `player.gold -= 50` ->
+// `player.remove_gold(50)`, the renown/honor writes -> the kit scripts by their core names
+// (`script.change_troop_renown`, `script.change_player_honor`), `say("@Still rich.")` ->
+// `display.message("Still rich.")`. Measured boundary: the core has no `player.renown` /
+// `player.honor` / `player.level` word yet (`unknown place 'player.renown'`), so the three
+// reads keep their exact kit operations in an `ms { }` raw block — the escape for operations
+// UW cannot spell yet — binding the `let`s the legacy `:level`/`:renown`/`:honor` locals
+// named; the renown slot is the number 7 (`slot_troop_renown`, module_constants) because the
+// ms literal does not take the constant name here. troop_add_gold needs the kit atlas; the
+// kit_atlas marker file picks the stripped kit atlas for this case.
+on game.start {
+    player.add_gold(1000)
+    player.remove_gold(50)
+    script.change_troop_renown(troop.player, 10)
+    script.change_player_honor(1)
+    let level = 0
+    let renown = 0
+    let honor = 0
+    ms {
+        (store_character_level, :level, troop.player)
+        (troop_get_slot, :renown, troop.player, 7)  // slot_troop_renown = 7 (module_constants)
+        (assign, :honor, $player_honor)
+    }
+    if player.gold >= 100 {
+        display.message("Still rich.")
+    }
+}

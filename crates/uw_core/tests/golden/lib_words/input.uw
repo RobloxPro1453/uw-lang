@@ -1,0 +1,16 @@
+// T21 carry-over of the legacy golden `lib_words` (crates/uw_cli/tests/golden/lib_words):
+// UW's own words called without defining them. The legacy case injected lib/core.uw words
+// (`give_gold`, `take_gold`, `move_near(praven)`, `show_map()`); the core dialect spells the
+// same intent with its built-in object words, so no lib file is loaded. `take_gold(250)`'s
+// second branch (take everything when short) is written out. troop_add_gold needs the kit
+// atlas; the kit_atlas marker file picks the stripped kit atlas for this case.
+on game.start {
+    player.add_gold(1000)
+    if player.gold >= 250 {
+        player.remove_gold(250)
+    } else {
+        player.remove_gold(player.gold)
+    }
+    party.main_party.relocate_near_party(party.town_6, 1)
+    screen.map()
+}

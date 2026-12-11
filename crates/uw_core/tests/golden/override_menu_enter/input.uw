@@ -1,0 +1,9 @@
+// T21 carry-over of the legacy golden `override_menu_enter`
+// (crates/uw_cli/tests/golden/override_menu_enter): the menu-enter override in core words.
+// Golden twin of `debug_menus` (T17): same body, kept under the legacy case's own name so the
+// disposition table maps one-to-one; the legacy `--debug` tag-all half is a CLI emit flag
+// (`LowerOptions.debug`), not a lowering shape, and is not pinned here.
+on menu.start_phase_2.enter {
+    party.main_party.relocate_near_party(party.town_6, 3)
+    screen.map()
+}

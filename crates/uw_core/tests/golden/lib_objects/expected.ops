@@ -1,0 +1,26 @@
+OK
+
+== script_append game_start
+  try_begin
+    troop_add_gold trp_player, 1000
+    troop_remove_gold trp_player, 50
+    call_script script_change_troop_renown, trp_player, 10
+    call_script script_change_player_honor, 1
+    assign :level, 0
+    assign :renown, 0
+    assign :honor, 0
+    store_character_level :level, trp_player
+    troop_get_slot :renown, trp_player, 7
+    assign :honor, $player_honor
+    try_begin
+      store_troop_gold :_uw0, trp_player
+      val_mul :_uw0, 1000
+      ge :_uw0, 100000
+      str_store_string s27, "@Still rich."
+      display_message s27
+    try_end
+  try_end
+
+== warnings
+  lib_objects:22: the raw operation `store_character_level` has a UW word, `game.character_level`: write `game.character_level` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  lib_objects:23: the raw operation `troop_get_slot` has a UW word, `troop.slot`: write `troop.slot` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
