@@ -16,5 +16,15 @@ export default defineConfig(() => ({
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari14",
     minify: !process.env.TAURI_ENV_DEBUG ? ("esbuild" as const) : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // Polish (Tur12-Q1): split the two heaviest vendor libraries out of the app chunk
+    // (index was ~3.7 MB with a >500 kB warning; three/monaco load as their own chunks).
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ["three"],
+          monaco: ["monaco-editor"],
+        },
+      },
+    },
   },
 }));

@@ -404,7 +404,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     const flagBase = flagOf === undefined ? undefined : flagOf & ~0x30000;
     if (flagBase !== undefined && flagBase !== 0 && flagBase !== 1) {
       list.push(
-        `Seçili mesh bayrağı standart dışı (taban ${flagBase}) — yazma öncesi BRF bayrak kuralını denetleyin.`,
+        `Seçili mesh bayrağı standart dışı (taban ${flagBase}) — bu panel salt görüntüler (BRF yazma yok); bayrağı düzeltirken BRF bayrak kuralını denetleyin.`,
       );
     }
     if (textureWarning) list.push(textureWarning);
