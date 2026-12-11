@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 6 tamam (T21–T24)
+T21: 3 legacy kasa daha core golden oldu (lib_words, lib_objects, override_menu_enter); lib_objects'te renown/honor/level okumaları için `ms{}` sınırı ölçüldü ve kasada belgeli. T22: items referans envanteri ölçüldü — items yalnız 5 kingdom faction'ına değiniyor, öbür tablolar 404+ item adına; factions-v2 (34 konum) önce, referans-doldurma sonra diye sıra tasarlandı. T23: text-after-wait reddi E5 kodlu, test pinli. T24: E15 ağır spot koşu geçti (1604 sn). Kapı: golden bless'siz yeşil, flows 20/20, docs_map yeşil. Tur 7 DEVIR'de (T25 factions v2, T26 altın-3, T27 referans-doldurma tasarımı, T28 determinism spot koşu). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 5 tamam (T17–T20)
 T17: 4 legacy altın kasa (debug_menus, every_day, fn_words, game_names) çekirdek lehçesiyle core golden oldu; `every 0.5 hours` çekirdek tam-saat sınırıyla düştü (kasa başında belgeli). T18: belirsiz `player.<word>` reddi artık E6 kodlu (üreten lowering'de zaten vardı, pin testi eklendi). T19: factions tohumu tasarlandı ama Native items'ın faction referansları yüzünden tam derleme öldü — kablolama geri alındı, duvar koruma testiyle pinli; boş taban sıralaması bağımlılık sırasına bağlandı. T20: verify toplu derleme ölçüldü (1557 satır; toplu çağrı 4,7 sn'de toptan düşüyor, satır-satır 80–108 sn) ve uygulanmadı — aynı hata kümesi, bölerek yedek tasarımı kuyrukta. Kapı: golden 53 sn yeşil, bin 378/378. Tur 6 DEVIR'de (T21 altın-2, T22 items tasarımı, T23 E5 text-after-wait, T24 ağır spot koşu). GitHub mezar taşı aynen; push yok.
 
