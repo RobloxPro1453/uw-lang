@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 50 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 54 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 50 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 22 | 0.00 | 0 | 1726.7 |
+| adim-commit | 26 | 0.00 | 0 | 1743.7 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 22 | 0.00 | 0 | 1726.7 |
+| hedefli-test | 26 | 0.00 | 0 | 1743.7 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 21 | 0.00 | 0 | 1493.0 |
+| olcum-once-fix | 25 | 0.00 | 0 | 1510.0 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 22 | 0.00 | 0 | 1726.7 |
+| tek-yurutucu | 26 | 0.00 | 0 | 1743.7 |
 
 ## Turlar
 
@@ -80,6 +80,10 @@ Tarih: 2026-12-12 · kayıt: 50 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 46 | 2026-12-11T23:49 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 15.0 | 0.00 (tahmini) | Tur22 AB1-AB5: Apple-grade tokens+toolbar+explorer+welcome+rail+console/problems, photo hidden behind flag, standalone tauri-build exe screenshot-verified, values_kit spot 70s, close-button ACL+ask fix live-verified |
 | 47 | 2026-12-12T00:13 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 9.0 | 0.00 (tahmini) | Tur23 AC2-AC4: all-panel VSCode chrome pass (tokens reverted, icon actions, empty-state cards stripped, translate banner/badges removed), AC3 dirty-close live verified both branches, AC4 roundtrip_measure 16s |
 | 48 | 2026-12-12T00:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.0 | 0.00 (tahmini) | Tur25 core: E0306 verified intentional boundary (uw check lowers), sim trig +7 ops and position scale/xy-rotation +14 ops with class inventory 148->169, uw_sim green. UI paused per owner. |
+| 49 | 2026-12-12T01:48 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.2 | 0.00 (tahmini) | Tur26: catalog producer audit complete (all codes have producers), E0306 boundary verified; golden coverage campaign waves 1-3: ops 14->30, game hooks 2->9, uw coverage overall 14.8->17.4, tags_without_proof 0, golden suite green without bless. |
+| 50 | 2026-12-12T01:53 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.5 | 0.00 (tahmini) | Tur26 wave 4: five dedicated game-hook goldens (join cost, upgrade cost, prisoner price, date text, use string), hooks.toml channels verified in expected.ops; game 9->14, overall 17.4->19.0, tags_without_proof 0, golden green without bless. |
+| 51 | 2026-12-12T01:58 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.6 | 0.00 (tahmini) | Tur26 wave 5: six dedicated game-hook goldens (companion/prisoner limits, upgrade xp, statistics line, prisoner-can-be-sold, morale), hooks.toml channels verified in expected.ops; game 14->20, overall 19.0->20.9, tags_without_proof 0, golden green without bless. |
+| 52 | 2026-12-12T02:05 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.6 | 0.00 (tahmini) | Tur26 wave 6: six dedicated game-hook goldens (item buy/sell price factors, skill modifier, detect/undetect party, reset player party name); game 20->26, overall 20.9->22.8, tags_without_proof 0, golden green without bless. |
 
 ## Sonuç ve sıradaki deneme
 
