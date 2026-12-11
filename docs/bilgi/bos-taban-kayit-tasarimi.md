@@ -150,6 +150,13 @@ aynı olduğundan items dolgusu da derleme tarafında çalışmalı (troops/scri
 kendi `new item` kaydı dolgu kaydıyla çakışırsa `SeedPlan::without`'ın dolgu kayıtlarını da
 kaldırdığının doğrulanması (skills dolgularında aynı soru var, orada da pinlenmeli).
 
+**Items dolgusu uygulandı (Tur8-T29):** 620 konum token pilotuyla tohumlandı
+(`[token, token, [], 0, 0, 0, 0, 0]`; tokenlar `kit-meta/core/items_atlas_tokens.txt`).
+Kitin kendi yinelediği 15 tokenın (tutorial seti 128–141, voulge) ikinci kopyaları `_2` ekiyle
+tohumlanıyor — konumlar korunuyor, seed id'leri tekil kalıyor (`patches()` yinelenen id'yi
+reddediyor). `SeedPlan::without`'ın dolgu kayıtlarını da (table,id) ile kaldırdığı pin testiyle
+kilitli. Tam duman derlemesi yeşil. Oyun içi anlamı I1 bekler.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

@@ -289,6 +289,14 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   documented pilot-zero `coherence`, schema-default `relations = []`, `ranks = []`,
 ///   optional color omitted. The 3 hardwired records sit at their kit places (0,1,2);
 ///   the other 31 are the atlas fillers. I1 judges the in-game meaning.
+/// - **items** (620 positions, Tur8-T29 wiring of the T27 reference-fill design): other
+///   tables reference 404+ distinct `itm_` names, so the whole atlas list is seeded by token
+///   identity — `[token, token, [], 0, 0, 0, 0, 0]` (id/name tokens, empty meshes, zeroed
+///   flags/capabilities/value/stats, schema-default modifier_bits; triggers/sold_in omitted
+///   as the kit entries omit them). Tokens come from
+///   `kit-meta/core/items_atlas_tokens.txt` (ID_items order); the kit repeats 15 tokens
+///   (tutorial set, voulge), and repeats are suffixed `_2` so seed ids stay unique while
+///   every position holds. I1 judges the in-game meaning of the pilot zeros.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -331,6 +339,26 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             value: format!("[{}, {}, 0, 0, [], []]", py_text(token), py_text(token)),
         });
     }
+    // Items reference-fill (Tur8-T29): every atlas position by token identity; a repeated
+    // kit token (the tutorial set, voulge) takes a `_2` suffix so ids stay unique.
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for (position, raw_token) in items_atlas_tokens().iter().enumerate() {
+        let occurrence = seen.entry(raw_token).or_insert(0);
+        *occurrence += 1;
+        let token = if *occurrence == 1 {
+            (*raw_token).to_owned()
+        } else {
+            format!("{raw_token}_{occurrence}")
+        };
+        out.push(crate::core_build_empty::SeedRecord {
+            table: "items".to_owned(),
+            id: format!("itm_{token}"),
+            position,
+            module: "module_items".to_owned(),
+            var: "items".to_owned(),
+            value: format!("[{}, {}, [], 0, 0, 0, 0, 0]", py_text(&token), py_text(&token)),
+        });
+    }
     out
 }
 
@@ -345,6 +373,18 @@ const FACTION_TOKENS_BY_POSITION: &[&str] = &[
     "deserters", "mountain_bandits", "forest_bandits", "undeads", "slavers", "peasant_rebels",
     "noble_refugees", "ccoop_all_stars",
 ];
+
+/// The items reference-fill tokens (`kit-meta/core/items_atlas_tokens.txt`, ID_items order,
+/// one per line, `#` comments skipped): parsed once per `seed_records()` call (620 lines).
+const ITEMS_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/items_atlas_tokens.txt");
+
+fn items_atlas_tokens() -> Vec<&'static str> {
+    ITEMS_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
 
 /// Every skill position 0..=36 by its atlas name token (`ID_skills` order): the 22
 /// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
@@ -732,6 +772,53 @@ mod tests {
         assert_eq!(factions[16].id, "fac_kingdom_2");
         assert_eq!(factions[20].id, "fac_kingdom_6");
         assert_eq!(factions[33].id, "fac_ccoop_all_stars");
+    }
+
+    #[test]
+    fn item_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur8-T29 (reference-fill): all 620 atlas positions seeded by token identity, so the
+        // still-Native tables' `itm_` references resolve. The kit repeats 15 tokens; repeats
+        // carry a `_2` suffix (positions hold, ids stay unique — `patches()` refuses dup ids).
+        let seeds = seed_records();
+        let items: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "items").collect();
+        assert_eq!(items.len(), 620, "every ID_items position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in items.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_items");
+            assert_eq!(seed.var, "items");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        // The 17 hardwired items sit at their kit places with token-identity values.
+        for p in placeholders_for_table("items") {
+            let seed = &items[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(seed.value, format!("[\"{}\", \"{}\", [], 0, 0, 0, 0, 0]", p.uw_name, p.uw_name));
+        }
+        // Repeated kit tokens: first copy keeps the name, the repeat is suffixed.
+        assert_eq!(items[13].id, "itm_tutorial_sword");
+        assert_eq!(items[128].id, "itm_tutorial_sword_2");
+        assert_eq!(items[398].id, "itm_voulge");
+        assert_eq!(items[428].id, "itm_voulge_2");
+        assert_eq!(items[619].id, "itm_ccoop_new_items_end");
+    }
+
+    #[test]
+    fn without_removes_a_filler_seed_the_user_redefines() {
+        // Tur8-T29 pin: `SeedPlan::without` drops filler seeds by (table, id), so a user's own
+        // `new item horse_meat` (or a skills filler) replaces its pilot instead of clashing.
+        let plan = crate::core_build_empty::SeedPlan { records: seed_records(), scripts: Vec::new() };
+        let before = plan.records.len();
+        let mut replaced = std::collections::BTreeSet::new();
+        replaced.insert(("items".to_owned(), "itm_horse_meat".to_owned()));
+        replaced.insert(("skills".to_owned(), "skl_reserved_1".to_owned()));
+        let trimmed = plan.without(&replaced);
+        assert_eq!(trimmed.records.len(), before - 2);
+        assert!(trimmed.records.iter().all(|r| r.id != "itm_horse_meat" && r.id != "skl_reserved_1"));
+        // Untouched neighbours stay.
+        assert!(trimmed.records.iter().any(|r| r.id == "itm_tutorial_sword_2"));
+        assert!(trimmed.records.iter().any(|r| r.id == "fac_kingdom_2"));
     }
 
     #[test]
