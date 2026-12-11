@@ -283,6 +283,81 @@ pub fn patch_record_entry(
     })
 }
 
+/// The copy half of a core `new <kind> <id> like <like> { <body> }` declaration: copies the
+/// `like_ref` entry (a name, or `name#n` for a repeated name), applies the written fields and
+/// renames the copy to `new_id`, as an [`Action::NewRecord`] patch. This is the record-layer
+/// replacement for the legacy text tour (`<kind> <id> like <like> { … }` re-parsed and checked
+/// by `uw_check`'s old front end) that the core build used to take for appended records.
+pub fn patch_new_record(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    table_name: &str,
+    like_ref: &str,
+    kind: &str,
+    new_id: &str,
+    body: &str,
+    origin: &str,
+) -> Result<Patch, String> {
+    let Some(table) = atlas.tables.get(table_name) else {
+        return Err(format!("{origin}: the atlas has no table '{table_name}'"));
+    };
+    let Some(schema) = schemas.iter().find(|s| s.table == table_name) else {
+        return Err(format!("{origin}: no record schema loaded for table '{table_name}' (kit-meta/records/{table_name}.toml)"));
+    };
+    let (base, occ) = match like_ref.split_once('#') {
+        Some((b, n)) => (
+            b,
+            Some(n.parse::<usize>().map_err(|_| format!("{origin}: bad occurrence in '{like_ref}'"))?),
+        ),
+        None => (like_ref, None),
+    };
+    fn entry_label(e: &Entry) -> Option<&str> {
+        e.name.as_deref().or_else(|| {
+            e.value
+                .as_array()
+                .or_else(|| e.value.get("list").and_then(Json::as_array))
+                .and_then(|a| a.first())
+                .and_then(Json::as_str)
+        })
+    }
+    let hits: Vec<&Entry> = table
+        .entries
+        .iter()
+        .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
+        .collect();
+    let copied = match occ {
+        Some(n) if n >= 1 => hits.get(n - 1).copied(),
+        Some(_) => None,
+        None if hits.len() == 1 => Some(hits[0]),
+        None => None,
+    }
+    .ok_or_else(|| format!("{origin}: the atlas has no {kind} '{like_ref}' in '{table_name}' to copy"))?;
+
+    let fields = parse_record_fields(body).map_err(|e| format!("{origin}: {e}"))?;
+    let file = SourceFile::new(origin.to_owned(), body.to_owned());
+    let span = Span { start: 0, end: body.len() };
+    let mut errors: Vec<Diagnostic> = Vec::new();
+    let value = {
+        let mut sink = |d: Diagnostic| errors.push(d);
+        apply_record_fields(atlas, kind, schema, copied, Some(new_id), &fields, span, &mut sink)
+    };
+    if !errors.is_empty() {
+        return Err(errors.iter().map(|e| e.render(&file)).collect::<Vec<_>>().join("\n"));
+    }
+    let Some(value) = value else {
+        return Err(format!("{origin}: `new {kind}.{new_id}` made no record"));
+    };
+    Ok(Patch {
+        module: table.module.clone(),
+        var: table.var.clone(),
+        entry: new_id.to_owned(),
+        path: Vec::new(),
+        action: Action::NewRecord { value },
+        ops: Vec::new(),
+        origin: origin.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,6 +417,42 @@ mod tests {
         .expect_err("an unknown field is reported");
         assert!(err.contains("yokboyle_alan"), "{err}");
         assert!(err.contains("E0218"), "{err}");
+    }
+
+    #[test]
+    fn patch_new_record_copies_like_and_renames_the_id() {
+        let atlas = troop_atlas();
+        let patch = patch_new_record(
+            &atlas,
+            &[troops_schema()],
+            "troops",
+            "swadian_crossbowman",
+            "troop",
+            "elite_crossbowman",
+            "agility 18",
+            "mod.uw:1",
+        )
+        .expect("the new record patches");
+        assert_eq!(
+            (patch.module.as_str(), patch.var.as_str(), patch.entry.as_str()),
+            ("module_troops", "troops", "elite_crossbowman")
+        );
+        assert!(patch.path.is_empty() && patch.ops.is_empty());
+        let Action::NewRecord { value } = &patch.action else { panic!("{:?}", patch.action) };
+        assert!(value.starts_with("[\"elite_crossbowman\""), "the copy carries the new id: {value}");
+
+        let err = patch_new_record(
+            &atlas,
+            &[troops_schema()],
+            "troops",
+            "yokboyle_biri",
+            "troop",
+            "elite_crossbowman",
+            "agility 18",
+            "mod.uw:1",
+        )
+        .expect_err("an unknown like target is reported");
+        assert!(err.contains("has no troop 'yokboyle_biri'"), "{err}");
     }
 
     #[test]

@@ -1482,14 +1482,18 @@ pub fn to_patches_with(
     for (table, id) in &lowered.appended {
         let record = lowered.new_records.iter().find(|r| &r.table == table && &r.id == id);
         if let Some(record) = record {
-            let text = format!("{} {} like {} {{{}}}\n", record.kind, record.id, record.like, record.body);
-            let file = uw_diag::SourceFile::new(record.origin.clone(), text.clone());
-            let tree = uw_syntax::parse(&text).map_err(|diag| diag.render(&file))?;
-            let sources = [uw_check::Source { file, tree }];
-            let checked = uw_check::check_with_schemas(atlas, &sources, name, schemas).map_err(|errors| {
-                errors.iter().map(|e| e.diag.render(&sources[0].file)).collect::<Vec<_>>().join("\n")
-            })?;
-            patches.extend(checked.patches.into_iter().filter(|p| matches!(p.action, Action::NewRecord { .. })));
+            // K6 bridge retired (Tur2-T7): the copy plus written fields go straight through
+            // the record layer (`patch_new_record`); no legacy text tour.
+            patches.push(uw_check::patch_new_record(
+                atlas,
+                schemas,
+                table,
+                &record.like,
+                &record.kind,
+                &record.id,
+                &record.body,
+                &record.origin,
+            )?);
         } else if table == "troops" {
             // tf_hero|tf_inactive = 0x30: never shown; a text variable's value is its name
             let value = format!("[\"{id}\", \"{{!}}uwtext\", \"{{!}}uwtext\", 0x30, 0, 0, 0, [], 0, 0, 0, 0]");

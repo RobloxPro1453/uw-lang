@@ -303,7 +303,7 @@ pub struct Error {
 pub use uw_patch::{Action, Checked, NewDialogLine, NewOption, NewTrigger, Op, OptionPlace, Patch, Value};
 /// Record-field application lives in `uw_record_patch` (E14 step 1a); re-exported here so the
 /// existing `uw_check::{patch_record_entry, apply_record_fields, read_record_value}` paths keep working.
-pub use uw_record_patch::{patch_record_entry, apply_record_fields, read_record_value, E0208_BAD_ID, E0218_TROOP_FIELD};
+pub use uw_record_patch::{patch_record_entry, patch_new_record, apply_record_fields, read_record_value, E0208_BAD_ID, E0218_TROOP_FIELD};
 
 /// Fields of a menu entry: module_game_menus.py:20-32 (id, flags, text, mesh, enter block,
 /// options) and module_scripts.py:22 (scripts, 2nd field = operation block).
