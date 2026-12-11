@@ -224,6 +224,27 @@ pub enum Stmt {
     /// `for :i in range(0, 10) { }` = `try_for_range(:i, 0, 10)` … `try_end`. `kind` is the kit op name
     /// without `try_for_` (`range`, `range_backwards`, `parties`, `agents`, `prop_instances`, `players`);
     /// `args` follow the loop variable. P2 (2026-11-15).
+    ///
+    /// SAL-B13 (G3b) teaches this reader the core dialect's two loop spellings, on top of the
+    /// sigil forms above:
+    /// - bare variable: `for i in range(0, 10) { }` — `var` is `Arg::Name`, kept distinct from
+    ///   `Arg::Local` (`:i`) and `Arg::Global` (`$i`) so a reader ported to the core dialect can
+    ///   tell a freshly declared core local from a legacy one. The parser does not rewrite it.
+    /// - range: `for i in lo..hi { }` — sugar for the `range(lo, hi)` head: `kind` is a synthetic
+    ///   `range` identifier spanning `lo..hi` (there is no kind token in the source) and `args` are
+    ///   `[lo, hi]`, so every existing reader of this node sees the same `try_for_range` loop.
+    ///   A bound is one value — a number (a leading `-` negates an integer literal), a name
+    ///   (dotted names included), a `$global` or a `:local` — the same leaf level `range(...)`
+    ///   arguments already had; an arithmetic or call bound is an error here, not a tree.
+    ///
+    /// Scale decision (SAL-B13): bounds are stored exactly as written, never pre-scaled ×1000.
+    /// The kit marks every `try_for_range` parameter `raw`
+    /// (`kit-meta/easy/scales.toml`: destination/lower_bound/upper_bound = `raw`;
+    /// `kit-meta/anlam/islemler/ops-01.json` agrees), and the legacy `range(0, 10)` head already
+    /// stored `Arg::Int(10)`. Pre-scaling here would turn `0..10` into a 10,000-turn loop in the
+    /// legacy checker. The ×1000 of the core dialect belongs to its lowering, which divides the
+    /// bounds back to whole units (`to_engine`) and multiplies the loop variable by 1000
+    /// (`store_mul`) — a port of this node must keep that boundary, not move it into the parser.
     For { var: Arg, kind: Ident, args: Vec<Arg>, body: Block, span: Span },
 }
 
@@ -2065,31 +2086,38 @@ impl Parser {
         Ok(Stmt::Attempt { arms, span: Span { start, end } })
     }
 
-    /// `for <$global|:local> in <kind>(<args>) { … }` (§8); `kind` is a `try_for_` operation
-    /// without that prefix (`range`, `range_backwards`, `parties`, `agents` …).
+    /// `for <$global|:local|name> in <kind>(<args>) { … }` (§8) or the same variable over a
+    /// range, `for <var> in <lo>..<hi> { … }` (SAL-B13, see [`Stmt::For`]). `kind` is a `try_for_`
+    /// operation without that prefix (`range`, `range_backwards`, `parties`, `agents` …); a range
+    /// head desugars to `kind = range` with `[lo, hi]` as its arguments.
     fn for_stmt(&mut self, kw: Ident) -> Result<Stmt, Diagnostic> {
         let start = kw.span.start;
         self.skip_newlines();
         let t = self.peek().clone();
-        let var = match t.tok {
+        let var = match t.tok.clone() {
             Tok::Global(text) => Arg::Global(Ident { text, span: t.span }),
             Tok::Local(text) => Arg::Local(Ident { text, span: t.span }),
-            Tok::Ident(text) => {
-                // A loop variable carries `$` or `:`; a `:` at the end of the line is Python.
-                let d = if self.colon_on_this_line() {
-                    err(E0104_PYTHON_BLOCK, format!("`for {text} …:` is not a UW loop; there is no ':' before a block"), t.span)
-                } else {
-                    err(E0100_UNEXPECTED, format!("`{text}` is not a loop variable: it needs `$` or `:`"), t.span)
-                };
-                return Err(d.with_help(format!("write `for :{text} in range(0, 10) {{ ... }}`")));
+            // A bare name is the core dialect's loop variable (SAL-B13): kept as `Arg::Name`,
+            // never rewritten to `:name`, so the port can see which spelling was written.
+            // A `:` at the end of the line is still the Python habit, with or without a sigil.
+            Tok::Ident(text) if text != "in" => {
+                if self.colon_on_this_line() {
+                    return Err(err(
+                        E0104_PYTHON_BLOCK,
+                        format!("`for {text} …:` is not a UW loop; there is no ':' before a block"),
+                        t.span,
+                    )
+                    .with_help(format!("write `for {text} in 0..10 {{ ... }}`")));
+                }
+                Arg::Name(Ident { text, span: t.span })
             }
             other => {
                 return Err(err(
                     E0100_UNEXPECTED,
-                    format!("expected a loop variable like `:i` after `for`, found {}", describe(&other)),
+                    format!("expected a loop variable like `i`, `:i` or `$i` after `for`, found {}", describe(&other)),
                     t.span,
                 )
-                .with_help("write `for :i in range(0, 10) { ... }`"));
+                .with_help("write `for i in 0..10 { ... }`"));
             }
         };
         self.bump();
@@ -2101,17 +2129,142 @@ impl Parser {
                 format!("expected `in` after the loop variable, found {}", describe(&t.tok)),
                 t.span,
             )
-            .with_help("write `for :i in range(0, 10) { ... }`"));
+            .with_help("write `for i in 0..10 { ... }`"));
         }
         self.bump();
         self.skip_newlines();
-        let kind = self.ident("the loop kind after `in`, e.g. `range`")?;
-        let call = self.call_after(kind.clone())?;
         let var_text = self.text[var.span().start..var.span().end].to_owned();
+        // `lo..hi`: the tokens themselves say so (see `range_ahead`), so no backtracking.
+        if self.range_ahead() {
+            let lo = self.for_bound("the lower bound of the range after `in`, e.g. `0` in `0..10`")?;
+            let lo_span = lo.span();
+            self.bump(); // the first '.'
+            self.bump(); // the second '.'
+            self.skip_newlines();
+            let hi = self.for_bound("the upper bound of the range after `..`, e.g. `10` in `0..10`")?;
+            if matches!(self.peek().tok, Tok::Bin(_)) {
+                let bad = self.peek().clone();
+                return Err(err(
+                    E0100_UNEXPECTED,
+                    format!("expected '{{' after the range, found {}", describe(&bad.tok)),
+                    bad.span,
+                )
+                .with_help("a range bound is one value; put the arithmetic in a variable first, e.g. `for i in 0..n { ... }`"));
+            }
+            // No kind token was written: the synthetic `range` spans the whole `lo..hi`, so a
+            // checker error about `try_for_range` points at the range the modder wrote.
+            let kind = Ident { text: "range".to_owned(), span: Span { start: lo_span.start, end: hi.span().end } };
+            let head = format!("for {var_text} in {}..{}", self.text[lo_span.start..lo_span.end].trim(), self.text[hi.span().start..hi.span().end].trim());
+            let body = self.block(&head)?;
+            self.end_of_stmt("this `for` loop")?;
+            let span = Span { start, end: body.span.end };
+            return Ok(Stmt::For { var, kind, args: vec![lo, hi], body, span });
+        }
+        let t = self.peek().clone();
+        let kind = match t.tok {
+            Tok::Ident(text) => Ident { text, span: t.span },
+            other => {
+                return Err(err(
+                    E0100_UNEXPECTED,
+                    format!("expected a loop kind like `range(...)` or a range like `0..10` after `in`, found {}", describe(&other)),
+                    t.span,
+                )
+                .with_help("write `for i in 0..10 { ... }` or `for i in range(0, 10) { ... }`"));
+            }
+        };
+        self.bump();
+        // `for a in agent { }`: a bare kind word is the core dialect's collection head (the
+        // SAL-B14 writers emit it that way). The kind stays as written — singular/plural and
+        // the operation it names are resolved by the checker, not guessed here (integrator port).
+        let args = if self.peek().tok == Tok::LBrace {
+            Vec::new()
+        } else {
+            self.call_after(kind.clone())?.args
+        };
         let body = self.block(&format!("for {var_text} in {}", kind.text))?;
         self.end_of_stmt("this `for` loop")?;
         let span = Span { start, end: body.span.end };
-        Ok(Stmt::For { var, kind, args: call.args, body, span })
+        Ok(Stmt::For { var, kind, args, body, span })
+    }
+
+    /// True when the tokens at the head of a `for` are `<bound>..<bound>`: one value (an optional
+    /// `-` on an integer literal, then a number/string/`$global`/`:local`/name), then any number
+    /// of `.name` parts, then two dots. A lone dotted name (`player.count`) is not a range until
+    /// the second dot appears, and a call head (`range(`) never is.
+    fn range_ahead(&self) -> bool {
+        let tok = |i: usize| self.toks.get(i).map(|t| &t.tok);
+        let mut at = self.pos;
+        if matches!(tok(at), Some(Tok::Bin(BinOp::Sub))) {
+            at += 1;
+        }
+        match tok(at) {
+            Some(Tok::Int(_) | Tok::Str(_) | Tok::Global(_) | Tok::Local(_) | Tok::Ident(_)) => at += 1,
+            _ => return false,
+        }
+        loop {
+            match (tok(at), tok(at + 1)) {
+                (Some(Tok::Dot), Some(Tok::Ident(_))) => at += 2,
+                (Some(Tok::Dot), Some(Tok::Dot)) => return true,
+                _ => return false,
+            }
+        }
+    }
+
+    /// One bound of a `for … in lo..hi` range: a single value as written (the scale decision in
+    /// [`Stmt::For`] — nothing is multiplied here). A leading `-` is part of an integer literal
+    /// bound; `-name` is arithmetic, not a bound, and is refused by name.
+    fn for_bound(&mut self, what: &str) -> Result<Arg, Diagnostic> {
+        let t = self.peek().clone();
+        if t.tok == Tok::Bin(BinOp::Sub) {
+            self.bump();
+            self.skip_newlines();
+            let n = self.peek().clone();
+            return match n.tok {
+                Tok::Int(value) => match value.checked_neg() {
+                    Some(neg) => {
+                        self.bump();
+                        Ok(Arg::Int(neg, Span { start: t.span.start, end: n.span.end }))
+                    }
+                    None => Err(err(E0100_UNEXPECTED, "this bound does not fit in a number", n.span)),
+                },
+                ref other => Err(err(
+                    E0100_UNEXPECTED,
+                    format!("expected {what}, found {}", describe(other)),
+                    n.span,
+                )
+                .with_help("a range bound is one value; put the arithmetic in a variable first, e.g. `for i in 0..n { ... }`")),
+            };
+        }
+        let bound = match t.tok.clone() {
+            Tok::Int(n) => Arg::Int(n, t.span),
+            Tok::Global(text) => Arg::Global(Ident { text, span: t.span }),
+            Tok::Local(text) => Arg::Local(Ident { text, span: t.span }),
+            Tok::Ident(text) => {
+                self.bump();
+                // A dotted bound stops before `..`: `player.count..10` is `player.count`, then the range.
+                let mut name = Ident { text, span: t.span };
+                while self.peek().tok == Tok::Dot
+                    && matches!(self.toks.get(self.pos + 1).map(|x| &x.tok), Some(Tok::Ident(_)))
+                {
+                    self.bump();
+                    let part = self.ident("a name after '.'")?;
+                    name.text.push('.');
+                    name.text.push_str(&part.text);
+                    name.span.end = part.span.end;
+                }
+                return Ok(Arg::Name(name));
+            }
+            ref other => {
+                return Err(err(
+                    E0100_UNEXPECTED,
+                    format!("expected {what}, found {}", describe(other)),
+                    t.span,
+                )
+                .with_help("write a range like `for i in 0..10 { ... }`: a number, a name, a `$global` or a `:local` on each side of `..`"));
+            }
+        };
+        self.bump();
+        Ok(bound)
     }
 
     /// `a < b`, `not c`, `x and y or z` — precedence `not` > `and` > `or` (§7.3).
@@ -3060,12 +3213,132 @@ $2ary = 1").expect("parses");
 
     #[test]
     fn python_style_for_gets_a_one_line_fix() {
+        // SAL-B13: a bare `i` is legal now, so the Python colon is the only thing left to refuse —
+        // and it is refused where the block should open, with the UW form as the fix.
         let (d, r) = error("on game.start {\n  for i in range(10):\n    a()\n  }\n}");
         assert_eq!(d.code, E0104_PYTHON_BLOCK);
         assert!(r.contains("`for i …:` is not a UW loop"), "{r}");
-        assert!(r.contains("write `for :i in range(0, 10) { ... }`"), "{r}");
+        assert!(r.contains("write `for i in 0..10 { ... }`"), "{r}");
         assert!(r.contains("--> t.uw:2:7"), "{r}");
         assert!(!r.contains("unexpected end"), "{r}");
+    }
+
+    #[test]
+    fn for_bare_variable_keeps_its_name_and_the_call_head() {
+        let text = "for i in range(0, 10) {\n  f(i)\n}";
+        let stmts = parse_block(text).expect("parses");
+        let Stmt::For { var, kind, args, span, .. } = &stmts[0] else { panic!("{:?}", stmts[0]) };
+        // Bare is `Arg::Name`, NOT rewritten to `:i` — the port must see the spelling that was written.
+        assert!(matches!(var, Arg::Name(n) if n.text == "i"), "{var:?}");
+        assert_eq!(kind.text, "range");
+        assert!(matches!(&args[0], Arg::Int(0, _)) && matches!(&args[1], Arg::Int(10, _)), "{args:?}");
+        assert_eq!(*span, Span { start: 0, end: text.len() });
+    }
+
+    #[test]
+    fn for_dotdot_range_desugars_to_the_range_head_at_the_written_scale() {
+        let text = "for i in 0..10 {\n  f(i)\n}";
+        let stmts = parse_block(text).expect("parses");
+        let Stmt::For { var, kind, args, body, span } = &stmts[0] else { panic!("{:?}", stmts[0]) };
+        assert!(matches!(var, Arg::Name(n) if n.text == "i"), "{var:?}");
+        assert_eq!(kind.text, "range");
+        // The ×1000 decision (SAL-B13): bounds are stored as written — `10`, never 10_000.
+        // `kit-meta/easy/scales.toml` marks try_for_range's bounds `raw`, exactly like the
+        // legacy `range(0, 10)` head above; the core dialect's milli scaling is its lowering's.
+        assert!(matches!(&args[0], Arg::Int(0, _)) && matches!(&args[1], Arg::Int(10, _)), "{args:?}");
+        assert!(matches!(&body.stmts[0], Stmt::Call(c) if c.op.text == "f"));
+        // The synthetic kind spans the whole `0..10` it stands for; the statement spans the loop.
+        let (lo, hi) = (args[0].span(), args[1].span());
+        assert_eq!(kind.span, Span { start: lo.start, end: hi.end });
+        assert_eq!(*span, Span { start: 0, end: text.len() });
+
+        // Equivalence pin: `a..b` and `range(a, b)` are the same node, bound for bound.
+        let sugar = parse_block("for i in 2..7 {}").expect("sugar parses");
+        let plain = parse_block("for i in range(2, 7) {}").expect("plain parses");
+        let (Stmt::For { var: v1, kind: k1, args: a1, .. }, Stmt::For { var: v2, kind: k2, args: a2, .. }) =
+            (&sugar[0], &plain[0])
+        else {
+            panic!("not loops")
+        };
+        assert_eq!(
+            (v1.span().start, v1.span().end, k1.text.as_str(), a1.len()),
+            (v2.span().start, v2.span().end, k2.text.as_str(), a2.len())
+        );
+        assert!(matches!(&a1[0], Arg::Int(2, _)) && matches!(&a1[1], Arg::Int(7, _)));
+    }
+
+    #[test]
+    fn for_dotdot_accepts_every_variable_and_bound_spelling_the_core_writes() {
+        // Sigil variables keep their sigils over a range; names/dotted/$/: bounds are values.
+        let cases: Vec<(&str, fn(&Arg) -> bool)> = vec![
+            ("for :i in lo..hi {}", |v: &Arg| matches!(v, Arg::Local(n) if n.text == ":i")),
+            ("for $i in heroes_begin..heroes_end {}", |v: &Arg| matches!(v, Arg::Global(n) if n.text == "$i")),
+            ("for i in 0..$g_hi {}", |v: &Arg| matches!(v, Arg::Name(n) if n.text == "i")),
+            ("for i in 0 .. 10 {}", |v: &Arg| matches!(v, Arg::Name(n) if n.text == "i")),
+            ("for i in -5..5 {}", |v: &Arg| matches!(v, Arg::Name(n) if n.text == "i")),
+        ];
+        for (text, is_var) in &cases {
+            let stmts = parse_block(text).unwrap_or_else(|d| panic!("{text} should parse: {d:?}"));
+            let Stmt::For { var, kind, args, .. } = &stmts[0] else { panic!("{text}: {:?}", stmts[0]) };
+            assert!(is_var(var), "{text}: {var:?}");
+            assert_eq!(kind.text, "range", "{text}");
+            assert_eq!(args.len(), 2, "{text}");
+        }
+        // Negative lower bound is the integer -5, as written; a dotted upper bound is one name.
+        let stmts = parse_block("for i in -5..player.num_companion_stacks {}").expect("parses");
+        let Stmt::For { args, .. } = &stmts[0] else { panic!("{:?}", stmts[0]) };
+        assert!(matches!(&args[0], Arg::Int(-5, _)), "{args:?}");
+        assert!(matches!(&args[1], Arg::Name(n) if n.text == "player.num_companion_stacks"), "{args:?}");
+        // A dotted lower bound stops at `..` instead of eating the range's first dot.
+        let stmts = parse_block("for i in player.start..:n {}").expect("parses");
+        let Stmt::For { args, .. } = &stmts[0] else { panic!("{:?}", stmts[0]) };
+        assert!(matches!(&args[0], Arg::Name(n) if n.text == "player.start"), "{args:?}");
+        assert!(matches!(&args[1], Arg::Local(n) if n.text == ":n"), "{args:?}");
+    }
+
+    #[test]
+    fn for_dotdot_head_errors_are_named_not_eof() {
+        // Missing upper bound: named at the `{`, with the range form as the fix.
+        let (d, r) = error("on game.start {\n  for i in 0.. {\n  }\n}");
+        assert_eq!(d.code, E0100_UNEXPECTED);
+        assert!(r.contains("expected the upper bound of the range after `..`"), "{r}");
+        assert!(r.contains("for i in 0..10"), "{r}");
+        assert!(!r.contains("unexpected end"), "{r}");
+        // One dot is not a range and not a kind head.
+        let (d, r) = error("on game.start {\n  for i in 0.10 {\n  }\n}");
+        assert_eq!(d.code, E0100_UNEXPECTED);
+        assert!(r.contains("expected a loop kind like `range(...)` or a range like `0..10`"), "{r}");
+        assert!(!r.contains("unexpected end"), "{r}");
+        // Arithmetic on a bound is refused by name, not taken as the bound.
+        let (d, r) = error("on game.start {\n  for i in 0..n + 1 {\n  }\n}");
+        assert_eq!(d.code, E0100_UNEXPECTED);
+        assert!(r.contains("a range bound is one value"), "{r}");
+        // A text is not a bound.
+        assert!(parse_block("for i in \"a\"..10 {}").is_err(), "string bound fails");
+        // The Python colon after a range is refused at the bare variable, before the head is read.
+        let (d, r) = error("on game.start {\n  for i in 0..10:\n    a()\n  }\n}");
+        assert_eq!(d.code, E0104_PYTHON_BLOCK, "{r}");
+        assert!(r.contains("--> t.uw:2:7"), "{r}");
+        // `in` cannot be its own loop variable; EOF after each new token is a clean error.
+        assert!(parse_block("for in in range(0, 1) {}").is_err(), "`in` as the variable fails");
+        for text in ["for i", "for i in", "for i in 0..", "for i in 0", "for i in range("] {
+            assert!(parse_block(text).is_err(), "EOF prefix should fail: {text:?}");
+        }
+        // Deep `a..b` nesting hits the same depth guard as the `range(...)` head (adversarial file).
+        let text = format!("{}{}", "for i in 0..1 {\n".repeat(10_000), "}\n".repeat(10_000));
+        assert!(parse_block(&text).is_err(), "deep `a..b` blocks");
+    }
+
+    #[test]
+    fn for_bare_kind_word_parses_as_a_kind_head() {
+        // The core writes collections bare (`for a in agent`); the reader keeps the kind as
+        // written with no arguments — the checker resolves it to its Native loop operation.
+        let text = "for a in agent {\n  f(a)\n}";
+        let stmts = parse_block(text).expect("bare kind parses");
+        let Stmt::For { var, kind, args, .. } = &stmts[0] else { panic!("{:?}", stmts[0]) };
+        assert!(matches!(var, Arg::Name(n) if n.text == "a"), "{var:?}");
+        assert_eq!(kind.text, "agent");
+        assert!(args.is_empty(), "{args:?}");
     }
 
     /// T-109: `area` corners may be negative or decimal, and `on enter` takes an optional `when`.
