@@ -249,6 +249,23 @@ Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılı
 - **AD3 — Açılış ilk izlenim:** Welcome kartları ve başlık çubuğu aynı düzenle son kontrol; gereksiz etiket/düğme kalırsa kaldırılır. Çıkış: denetim kaydı. **Yapıldı (ajan tarafı, 2026-12-12):** Welcome kartları kalktı → düz simge+başlık+açıklama listesi (hover'da yüzey), proje kutusu sade bölüm satırına indi, filigran kenarları maskeyle yumuşatıldı; ekran görüntüsüyle doğrulandı. Sorunlar paneli kod denetiminden geçti (görsel tıklama o oturumda açılamadı, sahip denemesine bırakıldı).
 - **AD4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
+## Tur 25 — Tasarım sistemi (2026-12-12'de kuruldu; push yok)
+
+Sahip hükmü: küçük "yama"larla arayüz düzelmez; hata tasarım kurgusunun kendisinde. Önce sistem, sonra paneller — her panel kanıt dilimiyle aynı anatomiye çekilir.
+
+**Panel anatomisi (bağlayıcı kurallar):**
+1. Tek başlık satırı: solda 13px başlık/breadcrumb, sağda simge eylemler (24px ghost, tooltip'li). Etiketli düğme satırı yok.
+2. Gövde en çok iki bölge (liste/k Tuval + detay) veya tek akış; üçüncü sütun yalnız detay kalıcıysa. Boş durum: ortalı tek satır soluk metin — kart/çerçeve/gölge yok.
+3. Liste satırı 22–24px; seçim = zemin rengi (kenarlık yok); bölüm başlığı 11px uppercase soluk.
+4. Detay satırı: etiket 84px soluk, değer tek satır ellipsis + tooltip (tam değer). Uzun yol/metın asla satır kırmaz.
+5. Rozet/hap yok: durum nokta ya da düz soluk metinle. Eğitim bandı varsayılan kapalı; yardım tek simgeyle.
+6. Köşe ≤4px, kenarlık yalnızca ayraçlarda; tipografi 11/12/13 ölçeği.
+
+- **AE1 — Sistemin yazılması:** kurallar yukarıda; tokenlar `index.css` VS Code düzeninde. Çıkış: kurallar DEVIR'de, her panel dilimi buna göre denetlenir.
+- **AE2 — Kanıt dilimi: 3B Model:** rozetler kalktı (iskelet düz metin, doku-yok uyarı noktası), seçim kenarlığı kalktı, değerler tek satır, uyarı kutuları düz satır, yan sütunlar şeffaf zemin. Çıkış: aynı BRF (wb_plus_armor) ekran görüntüsüyle doğrulandı. **Yapıldı (2026-12-12, f192827).**
+- **AE3 — Kalan paneller aynı anatomiye:** Flow içerik araçları/küme başlıkları, Forge detay kartları, Play kontrol kutusu + form, Ekip/Atlas/Varlıklar/Decompile detayları. Çıkış: panel başına ekran görüntüsü kanıtı.
+- **AE4 — AD1 geri bildirimi + AD4 spot sonucu:** sahip listesi geldikçe düzeltme; roundtrip spot koşu kaydı. Çıkış: ölçülmüş kayıt.
+
 ## Kurallar (kısa)
 
 - Commit mesajları İngilizce. **GitHub push yok** (sahip kararı, bitene kadar). Yerel commit tamam.
