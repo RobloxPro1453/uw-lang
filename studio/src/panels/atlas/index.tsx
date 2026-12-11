@@ -470,11 +470,6 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
               fontFamily: MONO,
               fontSize: 11,
               color: "var(--muted)",
-              background: "var(--surface)",
-              border: "1px solid var(--border)",
-              borderRadius: 2,
-              padding: "0 6px",
-              lineHeight: "18px",
               whiteSpace: "nowrap",
               flexShrink: 0,
             }}
@@ -485,25 +480,35 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           <button
             type="button"
             disabled={refreshDisabled}
+            aria-label="Yenile"
             title="Yenile (uw words --json)"
             style={{
               ...refreshBtnBase,
+              width: 24,
+              height: 24,
+              padding: 0,
+              justifyContent: "center",
+              border: "none",
+              background: "transparent",
               opacity: refreshDisabled ? 0.55 : 1,
               cursor: refreshDisabled ? "default" : "pointer",
             }}
-            onMouseEnter={(e) => btnHover(e, refreshDisabled, true)}
-            onMouseLeave={(e) => btnHover(e, refreshDisabled, false)}
+            onMouseEnter={(e) => {
+              if (!refreshDisabled) e.currentTarget.style.background = "var(--surface-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
             onClick={() => void load()}
           >
             {loading ? (
               <Loader2
-                size={13}
+                size={14}
                 style={{ animation: "uw-atlas-spin 1s linear infinite", flexShrink: 0 }}
               />
             ) : (
-              <RefreshCw size={13} />
+              <RefreshCw size={14} />
             )}
-            Yenile
           </button>
         </div>
 
@@ -571,7 +576,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   style={{
                     height: 20,
                     padding: "0 7px",
-                    borderRadius: 10,
+                    borderRadius: 4,
                     border:
                       activeKindFilter === null
                         ? "1px solid var(--accent)"
@@ -602,7 +607,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       style={{
                         height: 20,
                         padding: "0 7px",
-                        borderRadius: 10,
+                        borderRadius: 4,
                         border: active
                           ? "1px solid var(--accent)"
                           : "1px solid var(--border)",
@@ -647,7 +652,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                           style={{
                             height: 20,
                             padding: "0 7px",
-                            borderRadius: 10,
+                            borderRadius: 4,
                             border: active
                               ? "1px solid var(--accent)"
                               : "1px solid var(--border)",
@@ -993,14 +998,27 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 ) : null}
                 <button
                   type="button"
+                  aria-label="Adı kopyala"
                   title="Adı panoya kopyala"
-                  style={{ ...refreshBtnBase, marginTop: 10 }}
-                  onMouseEnter={(ev) => btnHover(ev, false, true)}
-                  onMouseLeave={(ev) => btnHover(ev, false, false)}
+                  style={{
+                    ...refreshBtnBase,
+                    width: 24,
+                    height: 24,
+                    padding: 0,
+                    justifyContent: "center",
+                    border: "none",
+                    background: "transparent",
+                    marginTop: 10,
+                  }}
+                  onMouseEnter={(ev) => {
+                    ev.currentTarget.style.background = "var(--surface-hover)";
+                  }}
+                  onMouseLeave={(ev) => {
+                    ev.currentTarget.style.background = "transparent";
+                  }}
                   onClick={() => void handleCopyName()}
                 >
-                  <Copy size={13} />
-                  Adı kopyala
+                  <Copy size={14} />
                 </button>
 
                 <div

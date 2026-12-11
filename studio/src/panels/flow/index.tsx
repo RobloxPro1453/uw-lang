@@ -1574,7 +1574,7 @@ function FlowInner(props: IDockviewPanelProps) {
 
       {emptyNoMod ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div style={{ maxWidth: 420, textAlign: "center", background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 4, padding: "28px 24px", boxShadow: "0 4px 20px var(--shadow)" }}>
+          <div style={{ maxWidth: 440, textAlign: "center", padding: "8px 4px" }}>
             <Workflow size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
             {workspace ? (
               <>
@@ -1583,11 +1583,11 @@ function FlowInner(props: IDockviewPanelProps) {
                   klasörü açın ya da önce çözme işlemini çalıştırın — akış, çözülen menülerden çizilir.
                 </div>
                 <div className="mono" title={workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>{workspace}</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch" }}>
-                  <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
+                <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                  <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
                     {jobRunning ? "Çalışıyor…" : "Decompile çalıştır"}
                   </button>
-                  <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
+                  <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
                     Mod / Native klasörü aç
                   </button>
                 </div>
@@ -1599,7 +1599,7 @@ function FlowInner(props: IDockviewPanelProps) {
                   Büyük modlarda önce kümeler hâlinde genel bakış açılır; bir karta tıklayınca
                   düğümleri tek tek görünür.
                 </div>
-                <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12 }}>
+                <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12 }}>
                   Mod klasörü aç
                 </button>
               </>
@@ -1737,11 +1737,11 @@ function FlowInner(props: IDockviewPanelProps) {
               <div style={{ maxWidth: 520, textAlign: "center" }}>
                 <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>{error}</div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
+                  <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
                     Tekrar dene
                   </button>
                   {!demo && (
-                    <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
+                    <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
                       Mod klasörü aç
                     </button>
                   )}
@@ -1758,10 +1758,10 @@ function FlowInner(props: IDockviewPanelProps) {
                 </div>
                 {!demo && (
                   <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                    <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
+                    <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
                       {jobRunning ? "Çalışıyor…" : "Decompile çalıştır"}
                     </button>
-                    <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 28, padding: "0 14px", borderRadius: 2, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
+                    <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
                       Mod / Native klasörü aç
                     </button>
                   </div>

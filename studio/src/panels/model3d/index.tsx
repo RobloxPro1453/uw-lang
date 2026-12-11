@@ -758,21 +758,23 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       <button
         type="button"
         className="uw-model3d-btn-secondary"
-        style={btnSecondary}
+        aria-label={path ? "Değiştir" : "Dosya seç"}
+        title={path ? "Değiştir" : "Dosya seç"}
+        style={{ ...btnSecondary, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
         onClick={() => void pick()}
       >
-        <FolderOpen size={14} />
-        {path ? "Değiştir" : "Dosya seç"}
+        <FolderOpen size={15} />
       </button>
       <button
         type="button"
         className="uw-model3d-btn-primary"
-        style={btnPrimary}
+        aria-label="Dışarıda aç"
+        title="Dışarıda aç"
+        style={{ ...btnPrimary, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent", color: path ? "var(--accent)" : "var(--faint)", opacity: path ? 1 : 0.55 }}
         disabled={!path}
         onClick={() => void openExternal()}
       >
-        <ExternalLink size={14} />
-        Dışarıda aç
+        <ExternalLink size={15} />
       </button>
     </div>
   );
@@ -792,12 +794,8 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         style={{
           maxWidth: 520,
           width: "100%",
-          background: "var(--surface)",
-          border: "1px solid var(--border)",
-          borderRadius: 6,
           padding: "26px 24px 22px",
           textAlign: "center",
-          boxShadow: "0 6px 24px var(--shadow)",
         }}
       >
         <Box size={48} strokeWidth={1.1} style={{ color: "var(--faint)" }} />

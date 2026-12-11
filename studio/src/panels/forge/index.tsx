@@ -1521,12 +1521,12 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   <button
                     type="button"
                     className="uw-forge-btn-secondary"
-                    style={{ ...btnSecondary, flexShrink: 0 }}
+                    aria-label="Panoya kopyala"
+                    style={{ ...btnSecondary, width: 24, height: 24, padding: 0, justifyContent: "center", border: "none", background: "transparent", flexShrink: 0 }}
                     onClick={() => void copySelected()}
                     title="Kaydın kimliğini (id) panoya kopyalar"
                   >
-                    <Copy size={13} />
-                    Panoya kopyala
+                    <Copy size={14} />
                   </button>
                 </div>
                 <div
@@ -1546,12 +1546,8 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                       display: "inline-flex",
                       alignItems: "center",
                       gap: 5,
-                      border: "1px solid var(--border)",
-                      background: "var(--bg)",
-                      borderRadius: 999,
-                      padding: "2px 9px",
-                      fontWeight: 600,
-                      color: "var(--text)",
+                      fontWeight: 500,
+                      color: "var(--muted)",
                       whiteSpace: "nowrap",
                     }}
                   >
@@ -1655,17 +1651,22 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                               <button
                                 type="button"
                                 className="uw-forge-btn-secondary"
+                                aria-label={saveBusyKey === key ? "Kaydediliyor" : "Kaydet"}
+                                title={saveBusyKey === key ? "Kaydediliyor…" : "Kaydet"}
                                 disabled={disabled}
                                 onClick={() => void saveEditableField(ef)}
                                 style={{
                                   ...btnSecondary,
+                                  width: 26,
                                   height: 26,
+                                  padding: 0,
+                                  justifyContent: "center",
                                   ...(disabled
                                     ? { opacity: 0.55, cursor: "default" }
                                     : { background: "var(--accent)", borderColor: "var(--accent)", color: "#fff" }),
                                 }}
                               >
-                                {saveBusyKey === key ? "Kaydediliyor…" : "Kaydet"}
+                                {saveBusyKey === key ? "…" : "✓"}
                               </button>
                             </div>
                             {saveMsg[key] && (

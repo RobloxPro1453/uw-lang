@@ -825,15 +825,19 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             <span style={{ flex: 1 }} />
             <button
               type="button"
+              aria-label="Yenile"
               title="Git durumunu yenile"
               disabled={statusLoading}
-              style={{ ...btnBase, opacity: statusLoading ? 0.5 : 1 }}
-              onMouseEnter={(e) => btnHover(e, true, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
-              onMouseLeave={(e) => btnHover(e, false, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+              style={{ ...btnBase, width: 24, height: 24, padding: 0, justifyContent: "center", border: "none", background: "transparent", opacity: statusLoading ? 0.5 : 1 }}
+              onMouseEnter={(e) => {
+                if (!statusLoading) e.currentTarget.style.background = "var(--surface-hover)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "transparent";
+              }}
               onClick={() => void loadStatus()}
             >
-              <RefreshCw size={13} />
-              Yenile
+              <RefreshCw size={14} />
             </button>
           </div>
 
@@ -1168,21 +1172,26 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
           />
           <button
             type="button"
+            aria-label="Notları yükle"
             title={
               notesLoaded
                 ? "Notları JSON dosyasından yükle (henüz kaydetmez)"
                 : "Disk okunamadı — dosyayı yalnız kurtarma gösterimi olarak yükler (kaydetmez)"
             }
-            style={btnBase}
-            onMouseEnter={(e) => btnHover(e, true, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
-            onMouseLeave={(e) => btnHover(e, false, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+            style={{ ...btnBase, width: 24, height: 24, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--surface-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
             onClick={() => notesImportRef.current?.click()}
           >
-            <Upload size={13} />
-            Notları yükle
+            <Upload size={14} />
           </button>
           <button
             type="button"
+            aria-label="Notları indir"
             title={
               notesLoaded
                 ? "Notları JSON olarak indir (kaydetmez)"
@@ -1190,30 +1199,42 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                   ? "Disk okunamadı — yalnız taslağın yedek kopyasını indirir"
                   : "Önce notların okunması gerek"
             }
-            style={btnBase}
-            onMouseEnter={(e) => btnHover(e, true, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
-            onMouseLeave={(e) => btnHover(e, false, "var(--btn-secondary-hover)", "var(--btn-secondary)")}
+            style={{ ...btnBase, width: 24, height: 24, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--surface-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
             onClick={exportNotes}
           >
-            <Download size={13} />
-            Notları indir
+            <Download size={14} />
           </button>
           <button
             type="button"
+            aria-label="Notları kaydet"
             title={notesLoaded ? "Notları kaydet" : "Önce notların okunması gerek"}
             disabled={savingNotes || !notesLoaded}
             style={{
               ...btnBase,
+              width: 24,
+              height: 24,
+              padding: 0,
+              justifyContent: "center",
+              border: "none",
               background: "var(--accent)",
               color: "#fff",
               opacity: savingNotes || !notesLoaded ? 0.5 : 1,
             }}
-            onMouseEnter={(e) => btnHover(e, true, "var(--accent-hover)", "var(--accent)")}
-            onMouseLeave={(e) => btnHover(e, false, "var(--accent-hover)", "var(--accent)")}
+            onMouseEnter={(e) => {
+              if (!savingNotes && notesLoaded) e.currentTarget.style.background = "var(--accent-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "var(--accent)";
+            }}
             onClick={() => void saveNotes()}
           >
-            <Save size={13} />
-            Notları kaydet
+            <Save size={14} />
           </button>
         </div>
         {notesLoadError ? (
