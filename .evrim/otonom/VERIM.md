@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-11 · kayıt: 34 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-11 · kayıt: 38 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,12 +18,13 @@ Tarih: 2026-12-11 · kayıt: 34 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 6 | 0.00 | 0 | 488.9 |
+| adim-commit | 10 | 0.00 | 0 | 1240.8 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 6 | 0.00 | 0 | 488.9 |
-| olcum-once-fix | 5 | 0.00 | 0 | 255.2 |
+| hedefli-test | 10 | 0.00 | 0 | 1240.8 |
+| meclis | 1 | 0.00 | 0 | 50.1 |
+| olcum-once-fix | 9 | 0.00 | 0 | 1007.1 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 6 | 0.00 | 0 | 488.9 |
+| tek-yurutucu | 10 | 0.00 | 0 | 1240.8 |
 
 ## Turlar
 
@@ -63,9 +64,12 @@ Tarih: 2026-12-11 · kayıt: 34 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 30 | 2026-12-11T12:27 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 49.8 | 0.00 (tahmini) | Tur5 T17-T20: legacy goldens batch1, E6 coded, factions wall sapma, verify batch measured not adopted |
 | 31 | 2026-12-11T13:06 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 49.8 | 0.00 (tahmini) | Tur6 T21-T24: goldens batch2, items design, E5 coded, E15 spot run 1604s passed |
 | 32 | 2026-12-11T13:17 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 49.8 | 0.00 (tahmini) | Tur7 T25-T28: factions v2 seated, goldens batch3 + dump fix, ref-fill measured, determinism spot 16s |
+| 33 | 2026-12-11T13:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 231.8 | 0.00 (tahmini) | Tur8 T29-T32: items fill wired, goldens batch4, SAL-E05 66s, workspace gate 2198 green 12:13 (alex bless origin-comment only) |
+| 34 | 2026-12-11T14:18 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit, meclis | 0 | 50.1 | 0.00 (tahmini) | Tur9 T33-T36: troops fill, goldens complete 21/28, council K4 deferred, str_is_empty generator fix values_kit green 64s |
+| 35 | 2026-12-11T17:47 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 232.1 | 0.00 (tahmini) | Tur10 T37-T40: parties+templates fill, roundtrip_measure 21s, workspace gate 2201 green; owner pause after tour |
+| 36 | 2026-12-11T20:35 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 237.9 | 0.00 (tahmini) | Tur11 polish P1-P6: help system, zero warnings, without() wired bugfix, Studio welcome card+palette, gate 2199 green 8:39 |
 
 ## Sonuç ve sıradaki deneme
 
 - En verimli: **paralel-50** (2.29). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
-- Hiç denenmeyen: `meclis` (council (cv council / Code Orange) before coding). Bir sonraki 4 turdan birinde **yalnız birini** dene ve etiketle.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
