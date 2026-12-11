@@ -14,4 +14,3 @@ toml = "0.8"
 
 [dev-dependencies]
 uw_core = { path = "../uw_core" }
-uw_syntax = { path = "../uw_syntax" }

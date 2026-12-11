@@ -639,7 +639,6 @@ mod tests {
         let printed = on_small_stack(move || decompile(&atlas(), &ops, Mode::Structured));
         assert!(printed.contains("if $g_x == 1 {"), "{}", &printed[..printed.len().min(200)]);
         assert!(printed.contains("try_begin()"), "raw fallback missing: {}", &printed[printed.len().saturating_sub(200)..]);
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "printed text must read back");
 
         // 300 nested unclean blocks (each arm starts with an assignment).
         let mut ops = Vec::new();
@@ -760,9 +759,7 @@ mod tests {
                 "eq($_x, 1)"
             )
         );
-        // Both readers take the printed block back: the old one bare (`uw_syntax::parse_block`),
-        // the core one inside `ms { }` (the raw lines' core home).
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
+        // The core reader takes the printed block back inside `ms { }` (the raw lines' core home).
         let wrapped = format!("fn probe() {{\nms {{\n{printed}\n}}\n}}\n");
         let parsed = uw_core::parse("probe", "probe.uw", &wrapped);
         assert!(parsed.is_ok(), "core reader: {:?}", parsed.err());
@@ -771,7 +768,6 @@ mod tests {
         let ops = vec![op(2133, vec![text("$g#883"), int(2)]), op(2133, vec![text("$g_x"), int(2)])];
         let printed = decompile(&atlas(), &ops, Mode::Structured);
         assert_eq!(printed, "assign(\"$g#883\", 2)\nassign($g_x, 2)");
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
         // And a `try_for_range` whose loop variable is no bare variable stays raw (quoted there).
         // (An `assign` to a well-formed variable is now also a call — see
         // `structured_assignments_reparse_in_both_readers`.)
@@ -783,13 +779,13 @@ mod tests {
     }
 
     /// W8-17 (G3 slice): a structured `assign` prints as the plain `assign(target, value)` call,
-    /// the one assignment spelling both readers take — the old block reader bare, the core reader
-    /// inside `ms { }` — with the operands byte-identical to the raw form. The core place
-    /// spellings (`global.g_x = …`, bare `l_y = …`) parse in both readers but break the live
+    /// the one assignment spelling the core reader takes inside `ms { }`, with the operands
+    /// byte-identical to the raw form. The core place
+    /// spellings (`global.g_x = …`, bare `l_y = …`) parse in the core reader but break the live
     /// path: `uw_check` reads a dotted target as an object word (E0216) and a bare name as no
     /// assignable target (E0212), so neither may print here.
     #[test]
-    fn structured_assignments_reparse_in_both_readers() {
+    fn structured_assignments_reparse_in_core_reader() {
         let ops = vec![
             op(2133, vec![text("$g_x"), int(-5)]),
             op(2133, vec![text(":l_y"), text("p_town_6")]),
@@ -797,7 +793,6 @@ mod tests {
         ];
         let printed = decompile(&atlas(), &ops, Mode::Structured);
         assert_eq!(printed, "assign($g_x, -5)\nassign(:l_y, p_town_6)\nassign(\"$g#883\", 2)");
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "old reader: {printed}");
         let wrapped = format!("fn probe() {{\nms {{\n{printed}\n}}\n}}\n");
         let parsed = uw_core::parse("probe", "probe.uw", &wrapped);
         assert!(parsed.is_ok(), "core reader: {:?}", parsed.err());

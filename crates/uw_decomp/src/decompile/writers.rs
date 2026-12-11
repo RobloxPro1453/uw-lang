@@ -274,21 +274,20 @@ mod tests {
         let ops = vec![op(6, vec![text(":i"), int(0), int(3)]), op(2052, vec![]), op(3, vec![])];
         let printed = decompile(&atlas, &ops, Mode::Structured);
         assert_eq!(printed, "for i in 0..3 {\n    change_screen_map()\n}");
-        // Both readers take the head back today: the core (existing `Stmt::For`) and the legacy
-        // reader SAL-B13 taught (bare variable over a `..` range, bounds stored as written).
+        // The core reader takes the head back (existing `Stmt::For`); SAL-B13 also taught the
+        // legacy reader the same bare-variable `..` range, but this test pins the core side only.
         core_parses(&printed).unwrap_or_else(|e| panic!("core reader: {e}\n{printed}"));
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "legacy reader: {printed}");
         // A negative lower bound is one integer literal on both sides of the boundary.
         let ops = vec![op(6, vec![text(":i"), int(-5), int(3)]), op(3, vec![])];
         let printed = decompile(&atlas, &ops, Mode::Structured);
         assert_eq!(printed, "for i in -5..3 {\n}");
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "legacy reader: {printed}");
         core_parses(&printed).unwrap_or_else(|e| panic!("core reader: {e}\n{printed}"));
         // A `$global` bound is a single value SAL-B13 accepts; it prints as written, unscaled.
         let ops = vec![op(6, vec![text(":i"), int(0), text("$g_hi")]), op(3, vec![])];
         let printed = decompile(&atlas, &ops, Mode::Structured);
         assert_eq!(printed, "for i in 0..$g_hi {\n}");
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "legacy reader: {printed}");
+        // No core-reader assertion here: the core lexer has no `$name` token yet (K4), so it
+        // refuses a `$global` range bound today; the writer contract is the printed text above.
     }
 
     #[test]
@@ -369,6 +368,5 @@ mod tests {
             "attempt {\n    change_screen_map()\n} else attempt {\n    require party_is_active(p_town_6)\n    change_screen_map()\n}"
         );
         core_parses(&printed).unwrap_or_else(|e| panic!("core reader: {e}\n{printed}"));
-        assert!(uw_syntax::parse_block(&printed).is_ok(), "legacy reader: {printed}");
     }
 }

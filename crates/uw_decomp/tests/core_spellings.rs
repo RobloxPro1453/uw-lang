@@ -1,7 +1,11 @@
-//! W7-7 round-trip audit, locked in: printer output re-parses with BOTH readers —
-//! the old block reader the project build still uses (`uw_syntax::parse_block`, until G4)
-//! and the core reader (`uw_core::parse`; raw block lines inside `ms { }`, record field
-//! values under a `new … like …` header).
+//! W7-7 round-trip audit, locked in: printer output re-parses with the core reader
+//! (`uw_core::parse`; raw block lines inside `ms { }`, record field values under a
+//! `new … like …` header) and the records reader (`records::parse`).
+//!
+//! The old block reader (`uw_syntax::parse_block`) half of this comparison retired
+//! with legacy step 1 (2026-12-11): the production legacy reader still lives in
+//! `uw_syntax` for the legacy build path, but this test no longer pins printer
+//! output against it, so `uw_decomp` dev-depends on the core reader only.
 //!
 //! What this does NOT cover (known dialect gaps, G3/G4 territory — see the lane report):
 //! structured block lines (`require`, `attempt`, `for :i in …`) are old-syntax
@@ -54,12 +58,8 @@ fn core_ms(text: &str) -> Result<(), String> {
     uw_core::parse("probe", "probe.uw", &wrapped).map(|_| ()).map_err(|es| format!("{es:?}"))
 }
 
-fn old_block(text: &str) -> Result<(), String> {
-    uw_syntax::parse_block(text).map(|_| ()).map_err(|d| d.message.clone())
-}
-
 #[test]
-fn raw_block_text_reparses_in_both_readers() {
+fn raw_block_text_reparses_in_core_reader() {
     let atlas = atlas();
     let ops = vec![
         op(4, vec![]),
@@ -72,7 +72,6 @@ fn raw_block_text_reparses_in_both_readers() {
     ];
     let text = decompile(&atlas, &ops, Mode::Raw);
     assert!(text.contains("eq(\"$g#883\", \":400_x\")"), "{text}");
-    old_block(&text).unwrap_or_else(|e| panic!("old reader refused the raw block: {e}\n{text}"));
     core_ms(&text).unwrap_or_else(|e| panic!("core reader refused the raw block: {e}\n{text}"));
 }
 
@@ -105,7 +104,7 @@ fn record_values_reparse_in_both_readers() {
 }
 
 #[test]
-fn ops_block_inside_a_record_reparses_in_both_readers() {
+fn ops_block_inside_a_record_reparses_in_core_reader() {
     let atlas = atlas();
     let schema = Schema::from_toml(
         "table = \"menus\"\nkind = \"menu\"\nid_prefix = \"menu_\"\n\
@@ -121,9 +120,8 @@ fn ops_block_inside_a_record_reparses_in_both_readers() {
     assert!(text.contains("ops {\n"), "{text}");
     assert!(text.contains("eq($g_x, 1)"), "{text}");
     // Reading back: `compile` stands in for the build's block compiler; here it proves the
-    // extracted block body parses in both readers and hands back a sentinel value.
+    // extracted block body parses in the core reader and hands back a sentinel value.
     let mut compile = |inner: &str| -> Result<serde_json::Value, String> {
-        old_block(inner)?;
         core_ms(inner)?;
         Ok(json!("sentinel"))
     };
