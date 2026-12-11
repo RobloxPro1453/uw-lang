@@ -193,6 +193,12 @@ fn main() -> ExitCode {
     if counters {
         debug_counters::begin();
     }
+    // Polish (Tur11): `--help`/`-h`/`help` print usage instead of reaching a subcommand that
+    // would only refuse the flag as unknown. `uw <cmd> --help` prints just that command's
+    // section(s) of USAGE; a command with no section falls back to the whole text.
+    if let Some(code) = help_exit(&args) {
+        return code;
+    }
     let code = match args.first().map(String::as_str) {
         Some("--version") | Some("-V") => {
             println!("uw {}", env!("CARGO_PKG_VERSION"));
@@ -244,6 +250,56 @@ fn main() -> ExitCode {
         debug_counters::print_report(has_json_flag(&args));
     }
     code
+}
+
+/// The usage section(s) for one command: every `  uw <cmd> …` block of [`USAGE`] with its
+/// indented continuation lines. Empty when the command has no section (hidden commands).
+fn usage_section(cmd: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for line in USAGE.lines() {
+        let head = line.strip_prefix("  uw ");
+        let is_head = head.is_some_and(|rest| rest.split_whitespace().next() == Some(cmd));
+        if is_head || (inside && line.starts_with("      ")) {
+            inside = true;
+            out.push_str(line);
+            out.push('\n');
+        } else if head.is_some() {
+            inside = false;
+        }
+    }
+    out
+}
+
+/// `uw --help`, `uw help [cmd]`, `uw <cmd> --help`: prints usage (full or one command's
+/// section) and exits success. `None` when the arguments are not a help request.
+fn help_exit(args: &[String]) -> Option<ExitCode> {
+    let first = args.first()?.as_str();
+    let is_help = |s: &str| matches!(s, "--help" | "-h" | "help");
+    let cmd = if is_help(first) {
+        // `uw --help`, `uw help`, `uw help <cmd>`: a following word names the command.
+        match args.get(1).map(String::as_str) {
+            Some(cmd) if !is_help(cmd) && !cmd.starts_with('-') => Some(cmd),
+            _ => None,
+        }
+    } else if args.get(1).is_some_and(|second| is_help(second)) {
+        Some(first)
+    } else {
+        return None;
+    };
+    match cmd {
+        Some(cmd) => {
+            let section = usage_section(cmd);
+            if section.is_empty() {
+                println!("no help section for `{cmd}` yet; the full usage follows\n");
+                println!("{USAGE}");
+            } else {
+                print!("{section}");
+            }
+        }
+        None => println!("{USAGE}"),
+    }
+    Some(ExitCode::SUCCESS)
 }
 
 struct Common {
@@ -934,6 +990,21 @@ pub(crate) fn fail(message: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usage_section_keeps_only_the_named_commands_blocks() {
+        // Tur11-P1: `uw <cmd> --help` prints only that command's section(s), continuations included.
+        let new_section = usage_section("new");
+        assert!(new_section.contains("uw new <dir> --empty"), "{new_section}");
+        assert!(new_section.contains("refuses a folder that already has files"), "{new_section}");
+        assert!(!new_section.contains("\n  uw build"), "other commands stay out:\n{new_section}");
+        // `build` has two usage blocks; both belong to the section.
+        let build_section = usage_section("build");
+        assert!(build_section.contains("uw build [folder]"), "{build_section}");
+        assert!(build_section.contains("uw build <mod folder>"), "{build_section}");
+        assert!(!build_section.contains("\n  uw new"), "{build_section}");
+        assert!(usage_section("no-such-command").is_empty());
+    }
 
     #[test]
     fn resolve_mod_dir_walks_up_from_features_and_keeps_mod_root() {
