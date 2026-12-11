@@ -1876,7 +1876,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn error(&self, span: Span, message: &str) -> Error {
-        Error {
+        Error { code: "",
             file: self.file.clone(),
             line: span.line,
             message: message.to_owned(),

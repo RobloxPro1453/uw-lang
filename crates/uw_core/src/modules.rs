@@ -31,7 +31,7 @@ pub fn check(files: &[File]) -> Vec<Error> {
             let made = format!("uw_{}_{}", file.module, name);
             match engine.get(&(table, made.clone())) {
                 Some(&(other, other_name, other_line)) if other.feature != file.feature || other_name != name => {
-                    errors.push(Error {
+                    errors.push(Error { code: "",
                         file: file.feature.clone(),
                         line,
                         message: format!(
@@ -76,7 +76,7 @@ pub fn check(files: &[File]) -> Vec<Error> {
                     if let (true, Tok::Word(alias)) = (as_word == "as", &alias_tok.tok) {
                         let span = Some((alias_tok.span.start, alias_tok.span.end));
                         if let Some(other) = modules.get(alias.as_str()).filter(|other| other.feature != target) {
-                            errors.push(Error {
+                            errors.push(Error { code: "",
                                 file: file.feature.clone(),
                                 line,
                                 message: format!(
@@ -86,7 +86,7 @@ pub fn check(files: &[File]) -> Vec<Error> {
                                 span,
                             });
                         } else if let Some(own_line) = own.get(alias.as_str()) {
-                            errors.push(Error {
+                            errors.push(Error { code: "",
                                 file: file.feature.clone(),
                                 line,
                                 message: format!(
@@ -117,7 +117,7 @@ pub fn check(files: &[File]) -> Vec<Error> {
             }
             let Some(owner) = modules.get(target) else { continue };
             if let Some((_, _, line)) = top_names(owner).into_iter().find(|(_, n, _)| *n == name) {
-                errors.push(Error {
+                errors.push(Error { code: "",
                     file: file.feature.clone(),
                     line: w[0].span.line,
                     message: format!(

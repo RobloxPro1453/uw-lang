@@ -356,7 +356,7 @@ impl<'a> Parser<'a> {
     }
 
     fn error(&mut self, span: Span, message: impl Into<String>) {
-        self.errors.push(Error {
+        self.errors.push(Error { code: "",
             file: self.file.to_string(),
             line: span.line,
             message: message.into(),
@@ -366,7 +366,7 @@ impl<'a> Parser<'a> {
 
     /// A warning: the code builds, but part of it can never do anything (C2.5).
     fn warn(&mut self, span: Span, message: &str) {
-        self.warnings.push(Error {
+        self.warnings.push(Error { code: "",
             file: self.file.to_string(),
             line: span.line,
             message: message.to_owned(),

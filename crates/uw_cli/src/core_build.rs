@@ -2293,7 +2293,7 @@ mod tests {
 }
 ";
         let start = text.find("player.sped").unwrap();
-        let error = uw_core::Error {
+        let error = uw_core::Error { code: "",
             file: "sprint".into(),
             line: 2,
             message: "unknown place 'player.sped'
@@ -2332,7 +2332,7 @@ mod tests {
 var b = 2
 ";
         // The span points into line 1 while the error says line 2: no caret rather than a wrong one.
-        let error = uw_core::Error { file: "x".into(), line: 2, message: "bad".into(), span: Some((0, 3)) };
+        let error = uw_core::Error { code: "", file: "x".into(), line: 2, message: "bad".into(), span: Some((0, 3)) };
         let problem = Problem::from_error(&error, "features/x.uw".into(), Some(&Arc::from(text)));
         assert_eq!(problem.span, None);
         assert_eq!(problem.columns(), (2, 1, 2, 1000));
@@ -2341,7 +2341,7 @@ var b = 2
   |
 2 | var b = 2");
         // A standard library file has no text here: place only.
-        let std_error = uw_core::Error { file: "ui".into(), line: 4, message: "bad".into(), span: Some((0, 1)) };
+        let std_error = uw_core::Error { code: "", file: "ui".into(), line: 4, message: "bad".into(), span: Some((0, 1)) };
         assert_eq!(Problem::from_error(&std_error, "ui".into(), None).render(), "error: bad
  --> ui:4");
     }

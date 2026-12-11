@@ -347,6 +347,10 @@ pub struct Error {
     pub message: String,
     /// Byte range in the file's text the error points at, when known (the build draws `^^^` under it).
     pub span: Option<(usize, usize)>,
+    /// Catalog code when this error is a catalogued one (`""` = uncodified, printed plain).
+    /// The checker produces `uw_diag::Diagnostic`s; lowering errors carry a code only where
+    /// a catalogued meaning exists (first: regalloc's E5 register-lifetime reports).
+    pub code: &'static str,
 }
 
 impl std::fmt::Display for Error {

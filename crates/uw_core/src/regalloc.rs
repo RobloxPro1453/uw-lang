@@ -224,6 +224,7 @@ impl Plan {
             if w.recursive {
                 if let Some(held) = &w.held {
                     out.push(Error {
+                        code: crate::error::E5_REGISTER_LIFETIME,
                         file: file.clone(),
                         line,
                         message: format!(
@@ -269,10 +270,11 @@ impl Plan {
                         self.pool_lens.0
                     )
                 };
-                out.push(Error { file: file.clone(), line, message, ..Default::default() });
+                out.push(Error { code: crate::error::E5_REGISTER_LIFETIME, file: file.clone(), line, message, ..Default::default() });
             }
             if w.pos_need > 0 && w.pos_range.end > self.pool_lens.1 {
                 out.push(Error {
+                    code: crate::error::E5_REGISTER_LIFETIME,
                     file,
                     line,
                     message: format!(
@@ -1103,6 +1105,7 @@ mod tests {
         assert!(warnings[0].message.contains("E5"), "{}", warnings[0].message);
         assert!(warnings[0].message.contains("calls itself again"), "{}", warnings[0].message);
         assert!(warnings[0].message.contains("the text 't'"), "{}", warnings[0].message);
+        assert_eq!(warnings[0].code, "E5", "the recursive register report carries the E5 catalog code");
     }
 
     #[test]

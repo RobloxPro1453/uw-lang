@@ -27,7 +27,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 ## Bilinen eksikler (kapanmadı, saklanmıyor — 2026-12-11)
 
-- **Checker:** E0301/E0304–E0307 üreteni yok (katalogda rezerve, `error.rs` notu); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
+- **Checker:** E0304/E0306/E0307'nin kodlu üreteci yok (E0304 parser eski-kelime, E0307 slots korumaları düz hata olarak var; E0306 hiç yok; E0305 regalloc'ta kodlu üretiliyor); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
 - **Boş taban:** hardwired kayıt tohumu yok (`records: Vec::new()` — tahminle kayıt uydurulmadı), `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası. (`uw new --empty` iskeleti Tur2-T4'te geldi.)
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
@@ -80,7 +80,7 @@ Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme 
 
 - **T7 — Legacy emeklilik adım 1 + 3:** (1) `core_spellings.rs` karşılaştırması çekirdek okuyucuya taşınır, `uw_decomp` dev-bağı `uw_syntax` düşer. (2) K6 köprüsü: `core_build.rs` kayıt-metni yeniden ayrıştırması legacy turu olmadan `Action::NewRecord`'a gider. Çıkış: iki bağımlılık da düştü + etkilenen testler yeşil. **İkisi de yapıldı (2026-12-11):** (1) core_spellings + decompile/writers testleri core-only pinliyor, dev-bağı düştü. (2) `patch_new_record` (uw_record_patch) eklendi; `core_build` köprüsü onu çağırıyor, `core_build.rs`'de `uw_syntax` kalmadı. Pin testi: `patch_new_record_copies_like_and_renames_the_id`.
 - **T8 — Verify extract sırası:** `verify_atlas` blokların hepsini çıkarıp sonra limit uyguluyor; limit önce uygulanacak (ilk N blok tablo sırasıyla). Çıkış: limit 5 süresi yeniden ölçülür, rapor DEVIR'e yazılır. **Ölçüldü ve kapsam değişti (2026-12-11):** extract toplam maliyeti ~2 sn (`uw view` ölçümü 2,0 sn) — limit sırası anlamsız. Kalan maliyet: gerçek atlasla satır başına lower (~50-100 ms) + hata satırlarında std'li tam deneme (~400 ms). Verify iyileştirmesi burada bitti; test ağır listede güncel gerekçeyle kalıyor.
-- **T9 — `Error` kod alanı dilimi:** `uw_core::Error`'a kod alanı + regalloc E5 raporlarının kodlanması (ilk üreten), pin testleriyle. Çıkış: E0305 kodlu üretiliyor + testler yeşil; diğer kodlar aynı kalıpla sıraya girer.
+- **T9 — `Error` kod alanı dilimi:** `uw_core::Error`'a kod alanı + regalloc E5 raporlarının kodlanması (ilk üreten), pin testleriyle. Çıkış: E0305 kodlu üretiliyor + testler yeşil; diğer kodlar aynı kalıpla sıraya girer. **Yapıldı (2026-12-11):** `Error.code` alanı eklendi (29 kurulum mekanik düzeltildi), regalloc'un üç E5 raporu `E5` kodunu taşıyor, pin testi `recursive_text_fn_is_detected` içinde. Kalan düz hatalar aynı kalıpla tek tek kodlanacak.
 - **T10 — Boş taban pilotu (karar sonrası):** strings tablosu yer-tutucuları (T5 tasarımı A yolu) + I1 deney belgesi taslağı. Değer kararları sahibinin/meclisin; ajan kendiliğinden değer uydurmaz.
 
 CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapıldı" yazmaz.

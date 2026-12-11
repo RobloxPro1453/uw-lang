@@ -294,7 +294,7 @@ pub(super) fn warn_map_starts(lowered: &mut Lowered, flows: &[MissionFlow]) {
             todo.extend(from.map(|(name, _)| name.clone()));
         }
         if !elsewhere {
-            warnings.push(Error {
+            warnings.push(Error { code: "",
                 file: flow.file.clone(),
                 line: flow.at.line,
                 message: format!(

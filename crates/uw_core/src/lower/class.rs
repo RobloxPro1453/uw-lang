@@ -52,7 +52,7 @@ impl Ctx<'_> {
             for item in &file.items {
                 let Item::Class { name, span, .. } = item else { continue };
                 if self.classes.contains_key(&name.text) || self.is_kind(&name.text) {
-                    errors.push(Error {
+                    errors.push(Error { code: "",
                         file: file.feature.clone(),
                         line: span.line,
                         message: format!("'{}' is already a kind; give the class another name", name.text),
@@ -126,7 +126,7 @@ impl Ctx<'_> {
                 }
                 // W0301 (W1_SAVED_POS, DIL_V1 §4): canonical long token only in the message below — no
                 // short parenthetical (W7-11 K4); a kept position keeps only its turn around z
-                self.item_warnings.push(Error {
+                self.item_warnings.push(Error { code: "",
                     file: self.feature.clone(),
                     line: field.span.line,
                     message: format!(

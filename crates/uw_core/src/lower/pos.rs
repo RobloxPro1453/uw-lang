@@ -46,7 +46,7 @@ impl Ctx<'_> {
         // W0301 (W1_SAVED_POS, DIL_V1 §4): canonical long token only in the messages below — no short
         // parenthetical (W7-11 K4), matching the rendered `warning[W0301]` frame; a saved position
         // keeps only its turn around z
-        self.item_warnings.push(Error {
+        self.item_warnings.push(Error { code: "",
             file: self.feature.clone(),
             line: decl.span.line,
             message: format!(
@@ -101,7 +101,7 @@ impl Ctx<'_> {
             self.fields.insert((kind.text.clone(), hidden), field);
         }
         self.pos_fields.insert(key);
-        self.item_warnings.push(Error {
+        self.item_warnings.push(Error { code: "",
             file: self.feature.clone(),
             line: decl.span.line,
             message: format!(

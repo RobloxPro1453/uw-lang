@@ -2902,7 +2902,7 @@ impl Ctx<'_> {
         let body = effective_body.map(<[Stmt]>::to_vec).unwrap_or_default();
         if !wraps {
             if body.is_empty() && effective_when.is_none() {
-                self.item_warnings.push(Error {
+                self.item_warnings.push(Error { code: "",
                     file: self.feature.clone(),
                     line: span.line,
                     message: format!(

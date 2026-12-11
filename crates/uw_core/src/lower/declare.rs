@@ -47,7 +47,7 @@ impl Ctx<'_> {
                                     self.param_type_problem(&kind.text)
                                 };
                                 if let Some(message) = problem {
-                                    errors.push(Error {
+                                    errors.push(Error { code: "",
                                         file: file.feature.clone(),
                                         line: kind.span.line,
                                         message,
@@ -63,7 +63,7 @@ impl Ctx<'_> {
                                 inline_body_problem(ret_tuple, body)
                             };
                             if let Some(message) = problem {
-                                errors.push(Error {
+                                errors.push(Error { code: "",
                                     file: file.feature.clone(),
                                     line: name.span.line,
                                     message: format!("inline fn '{}': {message}", name.text),
@@ -94,7 +94,7 @@ impl Ctx<'_> {
                                 }
                                 "number" => {
                                     if !block_returns_value(body) {
-                                        errors.push(Error {
+                                        errors.push(Error { code: "",
                                             file: file.feature.clone(),
                                             line: name.span.line,
                                             message: "an `inline fn` with `-> number` must end with `return <expr>`".to_owned(),
@@ -111,7 +111,7 @@ impl Ctx<'_> {
                                 "pos" if !*inline => {
                                     self.pos_fns.insert(key);
                                 }
-                                "text" | "pos" => errors.push(Error {
+                                "text" | "pos" => errors.push(Error { code: "",
                                     file: file.feature.clone(),
                                     line: kind.span.line,
                                     message: format!(
@@ -129,7 +129,7 @@ impl Ctx<'_> {
                             let Some(default) = default else { continue };
                             if kind.as_ref().is_some_and(|k| is_list_kind(&k.text)) {
                                 let at = default.span();
-                                errors.push(Error {
+                                errors.push(Error { code: "",
                                     file: file.feature.clone(),
                                     line: at.line,
                                     message: "a list parameter has no default: a call always names the list".to_owned(),
@@ -139,7 +139,7 @@ impl Ctx<'_> {
                             }
                             if !is_plain_value(default) {
                                 let at = default.span();
-                                errors.push(Error {
+                                errors.push(Error { code: "",
                                     file: file.feature.clone(),
                                     line: at.line,
                                     message: "a parameter's default must be a plain value (`1`, `0.5`, `true`, \
@@ -169,7 +169,7 @@ impl Ctx<'_> {
                                 if let Some(prop) =
                                     kit_word_on(subject, &name.text, &self.data.properties)
                                 {
-                                    errors.push(Error {
+                                    errors.push(Error { code: "",
                                         file: file.feature.clone(),
                                         line: name.span.line,
                                         message: format!(
@@ -188,7 +188,7 @@ impl Ctx<'_> {
                                     .insert((file.feature.clone(), name.text.clone()), kinds);
                             }
                             Ok(None) => {}
-                            Err((at, message)) => errors.push(Error {
+                            Err((at, message)) => errors.push(Error { code: "",
                                 file: file.feature.clone(),
                                 line: at.line,
                                 message,
@@ -267,7 +267,7 @@ impl Ctx<'_> {
                         match (tag, table) {
                             (Some(tag), Some(table)) => {
                                 if let Err(message) = self.lock_appended_result(&table, &id.text) {
-                                    errors.push(Error {
+                                    errors.push(Error { code: "",
                                         file: file.feature.clone(),
                                         line: span.line,
                                         message,
@@ -527,7 +527,7 @@ impl Ctx<'_> {
                                 if let Err(message) =
                                     self.lock.insert(space, &decl.name.text, desired.max(base))
                                 {
-                                    errors.push(Error {
+                                    errors.push(Error { code: "",
                                         file: file.feature.clone(),
                                         line: decl.span.line,
                                         message,
@@ -557,7 +557,7 @@ impl Ctx<'_> {
                         let slot = match self.slot_for_result(&kind.text, &decl.name.text) {
                             Ok(slot) => slot,
                             Err(message) => {
-                                errors.push(Error {
+                                errors.push(Error { code: "",
                                     file: file.feature.clone(),
                                     line: decl.span.line,
                                     message,
@@ -609,7 +609,7 @@ impl Ctx<'_> {
                     None => {
                         if let Some(message) = self.pos_column_clash(&file.feature, &decl.name.text)
                         {
-                            errors.push(Error {
+                            errors.push(Error { code: "",
                                 file: file.feature.clone(),
                                 line: decl.span.line,
                                 message,
@@ -641,7 +641,7 @@ impl Ctx<'_> {
         body: &Block,
     ) -> Option<Error> {
         let error = |span: Span, message: String| {
-            Some(Error {
+            Some(Error { code: "",
                 file: file.feature.clone(),
                 line: span.line,
                 message,
@@ -863,7 +863,7 @@ fn spawn_records_completeness_errors(file: &File, body: &[(Ident, Expr)]) -> Vec
             };
             if let Some(message) = problem {
                 let at = item.span();
-                errors.push(Error {
+                errors.push(Error { code: "",
                     file: file.feature.clone(),
                     line: at.line,
                     message,

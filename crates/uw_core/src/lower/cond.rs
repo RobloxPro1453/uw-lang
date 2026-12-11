@@ -28,7 +28,7 @@ impl Ctx<'_> {
         let span = when.span();
         let impure = self.impure_call(when, &mut Vec::new());
         if let Some(script) = impure {
-            self.debug_notes.push(Error {
+            self.debug_notes.push(Error { code: "",
                 file: self.file.clone(),
                 line: span.line,
                 message: format!(

@@ -338,7 +338,7 @@ pub fn native_call_problems(files: &[File]) -> Vec<crate::core_build::Problem> {
         }
         let text: Arc<str> = Arc::from(file.source.as_str());
         for span in spans {
-            let err = uw_core::Error {
+            let err = uw_core::Error { code: "",
                 file: file.path.clone(),
                 line: span.line,
                 message: "empty base: `native()` cannot keep or copy a Native body there — \
