@@ -101,6 +101,7 @@ fn percent(filled: u64, total: u64) -> f64 {
 }
 
 #[test]
+#[ignore = "heavy audit lane (not a gate): two full coverage runs; run with -- --ignored"]
 fn sal_e15_missing_ops_against_the_kit_denominator() {
     // Measurement needs the staged real atlas + the kit inventory; without them there is
     // nothing honest to print (same skip shape as the real-atlas test in coverage.rs).

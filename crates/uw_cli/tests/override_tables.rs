@@ -25,6 +25,7 @@ fn from_env(name: &str) -> Option<PathBuf> {
 }
 
 #[test]
+#[ignore = "heavy: all-27-tables override with a full kit build; run with -- --ignored"]
 fn all_27_tables_override_and_build_with_real_kit() {
     let kit = from_env("UW_KIT_DIR").or_else(|| find_up("Module_system 1.171")).filter(|p| p.is_dir());
     let atlas = from_env("UW_ATLAS").or_else(|| find_up("target/uw-staging/atlas.json")).filter(|p| p.is_file());

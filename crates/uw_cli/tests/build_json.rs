@@ -356,6 +356,7 @@ fn copy_dir(from: &Path, to: &Path) {
 /// emitted `warning` events: the core checker counts suppressed W3 notes there without printing
 /// a line per finding, so equality with the emitted lines must never be asserted.
 #[test]
+#[ignore = "heavy: full kit build of the alex copy; run with -- --ignored"]
 fn alex_copy_build_json_succeeds_with_typed_built_and_output() {
     let kit = from_env("UW_KIT_DIR").or_else(|| find_up("Module_system 1.171")).filter(|p| p.is_dir());
     let atlas = from_env("UW_ATLAS").or_else(|| find_up("target/uw-staging/atlas.json")).filter(|p| p.is_file());

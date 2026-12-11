@@ -79,6 +79,7 @@ every 5 seconds {
 "#;
 
 #[test]
+#[ignore = "heavy: two full kit builds; run with -- --ignored"]
 fn text_operations_class_fields_and_none_guards_build_with_the_real_kit() {
     let kit = from_env("UW_KIT_DIR").or_else(|| find_up("Module_system 1.171")).filter(|p| p.is_dir());
     let atlas = from_env("UW_ATLAS").or_else(|| find_up("target/uw-staging/atlas.json")).filter(|p| p.is_file());

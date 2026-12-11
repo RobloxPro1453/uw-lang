@@ -50,6 +50,20 @@ cargo test --workspace
 
 *(Yalnız `.md` belgeleri değiştiyse `cargo test --test docs_map -p uw_cli` yeterlidir; yeni kod düzenlemesi olmadan geçmiş tam testi tekrar koşturmayın.)*
 
+#### Ağır testler (Katman 3'ten ayrı, `#[ignore]` ile işaretli)
+
+2026-12-11'de (Adım A) tam kit/atlas koşan canavar testler ana koşudan ayrıldı. Silinmediler; her birinde gerekçe yazar ve `--ignored` ile koşulurlar. Liste (`grep -rn '#\[ignore' crates/*/tests` ile de bulunur):
+
+| Test dosyası | Neden ağır | Koşma komutu |
+|---|---|---|
+| `uw_cli/tests/roundtrip.rs` (2 test), `naming.rs` | tam gerçek atlas roundtrip (bir koşu ~16 dk sürmüştü) | `cargo test -p uw_cli --test roundtrip -- --ignored` |
+| `uw_cli/tests/native_lock_build.rs` | tek testte 8 tam kit derlemesi | `cargo test -p uw_cli --test native_lock_build -- --ignored` |
+| `uw_cli/tests/coverage.rs`, `coverage_missing_sal_e15.rs` | her kit kelimesi için probe üretme döngüsü (E15 denetim şerididir, kapı değildir) | `cargo test -p uw_cli --test <dosya> -- --ignored` |
+| `uw_cli/tests/values_kit.rs`, `build_json.rs` (alex), `override_tables.rs`, `determinism_sal_e05.rs`, `determinism.rs`, `roundtrip_measure.rs`, `view_corpus.rs` (verify) | tam kit derlemesi(leri), tam örnek corpus ölçümü veya blok başına verify (biri 23 dk sürdü) | `cargo test -p uw_cli --test <dosya> -- --ignored` |
+| `uw_studio/tests/real_brf_fast.rs` | makinedeki bütün `.brf` dosyalarını tarar | `cargo test -p uw_studio --test real_brf_fast -- --ignored` |
+
+Hızlı kapı = Katman 3'ün `#[ignore]`'lılar hariç hâli (`cargo test --workspace`). Ağır testler durak sonunda bilinçli seçilip koşulur (örn. tek bir `-- --ignored` spot koşusu), rutin gece koşusuna girmez. `kit_identity` ağır listede değildir: ayrı adımda (Adım B) düzeltilir.
+
 - **Bless (beklenen çıktıyı yeniden yazma):** `UW_BLESS=1` yalnız bilinçli bir değişiklikten sonra, yerel olarak ve üretilen diff satır satır okunarak kullanılır; CI'da asla koşulmaz (CI `UW_BLESS: "0"` ile sabitler — bless CI'da altın testleri her zaman-geçen yapardı).
 
 **Round efficiency:** `python -I py/round_compare.py` compares 5-hour plan windows (real usage readings, load, context size, new lines, new tests) from local session logs and git; `--oturum` lists sessions.

@@ -46,6 +46,11 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 5. **Her adım tek commit + kısa rapor:** adım bitimi commit'i ve sahibine özet olmadan sonrakine geçilmez.
 6. **Sonlu harita yok (2026-12-11 gece notu):** A–E biterse iş bitmez; o noktada yeni harita (Tur 2) kurulur: kaynak = Adım C/D'de kalan bilinen eksikler + `docs/ROADMAP.md` açık maddelerinden dar dilimler. Tur 2 adımları da aynı kurallarla (tek el yürütme, ajan yalnız okuma/fikir, hedefli test, adım commit'i, sapma notu) sürer; sahibinin oyunda denemesi gerekenler (CHECKUP) ajan tarafında yapılmış gibi yazılmaz, kuyrukta bekler. Büyük dil/IR işleri (fn-değeri gibi) meclissiz başlatılmaz; önce denetim raporu + dar ilk dilim.
 
+### Sapma günlüğü
+
+- 2026-12-11 Adım A: ilk CLI koşusu (canavarlar + kit_identity hariç) yeşil ama 1599 sn sürdü; toplamın 1407 sn'si tek test (`view_corpus::verify_measures_a_real_native_corpus_subset`, `--limit 60`'a rağmen blok başına tam ölçüm). O da `#[ignore]`'a alındı; binary artık 2 sn. Kalan CLI toplamı ~180 sn. Tam workspace hızlı kapı ölçümü Adım B sonrası (kit_identity yeşilken) alınacak.
+- 2026-12-11 gece: `cv cycle begin` KARAR=KUCUK (kota okunamadı) verdi; sahip canlı talimatıyla ("sınırsızsın, durma") küçük-adım disiplini korunarak aşıldı.
+
 ## Kurallar (kısa)
 
 - Commit mesajları İngilizce. **GitHub push yok** (sahip kararı, bitene kadar). Yerel commit tamam.

@@ -480,6 +480,7 @@ fn sample_blocks(folder: &Path) -> Vec<(String, Vec<RawOp>)> {
 }
 
 #[test]
+#[ignore = "heavy: full sample-corpus roundtrip measure; run with -- --ignored"]
 fn real_sample_txts_measure_into_the_diff_classes() {
     if !Path::new(REAL_ATLAS).exists() {
         eprintln!("skipped: no atlas at {REAL_ATLAS}");

@@ -94,6 +94,7 @@ fn names_written(dir: &Path) -> [usize; 3] {
 }
 
 #[test]
+#[ignore = "heavy: full real-atlas roundtrip (~1 min); run with -- --ignored"]
 fn real_atlas_round_trip_still_exact_and_names_operands() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/uw-staging/atlas.json");
     if !Path::new(path).exists() {

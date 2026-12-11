@@ -189,6 +189,7 @@ fn map_diff(
 }
 
 #[test]
+#[ignore = "heavy: sweeps every .brf on the machine (386 files); run with -- --ignored"]
 fn real_brf_fast_matches_full_materials() {
     let bases = resolve_bases();
     if bases.is_empty() {

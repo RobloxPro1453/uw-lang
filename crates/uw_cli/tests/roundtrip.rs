@@ -82,6 +82,7 @@ const REAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/uw-staging
 const REAL_SCHEMAS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/records");
 
 #[test]
+#[ignore = "heavy: full real-atlas roundtrip (minutes); run with -- --ignored"]
 fn real_atlas_menus_and_scripts_records_show_their_blocks() {
     if !Path::new(REAL).exists() {
         eprintln!("skipped: no atlas at {REAL}");
@@ -132,6 +133,7 @@ fn real_atlas_menus_and_scripts_records_show_their_blocks() {
 }
 
 #[test]
+#[ignore = "heavy: full real-atlas roundtrip with names (minutes); run with -- --ignored"]
 fn the_names_option_roundtrips_the_real_atlas_with_game_names() {
     if !Path::new(REAL).exists() {
         eprintln!("skipped: no atlas at {REAL}");

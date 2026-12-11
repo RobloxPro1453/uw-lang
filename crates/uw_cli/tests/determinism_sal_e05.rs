@@ -409,6 +409,7 @@ fn find_up(rel: &str) -> Option<PathBuf> {
 /// the staging `out` trees must be byte-identical and leak-free. Skips (with a note, following
 /// `build_json.rs`) when the real kit, atlas or Python 2.7 is not on the machine.
 #[test]
+#[ignore = "heavy: two full kit builds byte-identity; run with -- --ignored"]
 fn two_full_kit_builds_are_byte_identical_and_leak_no_paths_or_timestamps() {
     let kit = from_env("UW_KIT_DIR").or_else(|| find_up("Module_system 1.171")).filter(|p| p.is_dir());
     let atlas = from_env("UW_ATLAS").or_else(|| find_up("target/uw-staging/atlas.json")).filter(|p| p.is_file());

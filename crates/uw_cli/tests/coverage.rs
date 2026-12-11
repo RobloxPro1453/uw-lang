@@ -200,6 +200,7 @@ fn the_cell_totals_are_the_counts_of_the_atlas() {
 }
 
 #[test]
+#[ignore = "heavy: coverage probe loop over every kit word on the real atlas; run with -- --ignored"]
 fn the_core_language_reaches_the_kits_words_on_the_real_atlas() {
     if !Path::new(REAL_ATLAS).exists() {
         eprintln!("no real atlas at {REAL_ATLAS}: skipping the core language measure");

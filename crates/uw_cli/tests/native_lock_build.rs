@@ -48,6 +48,7 @@ fn build(copy: &Path, home: &Path, tools: &(PathBuf, PathBuf, PathBuf), extra: &
 }
 
 #[test]
+#[ignore = "heavy: 8 full kit builds in one test (~4 min); run with -- --ignored"]
 fn native_lock_is_written_held_and_guards_kit_changes() {
     let kit = from_env("UW_KIT_DIR").or_else(|| find_up("Module_system 1.171")).filter(|p| p.is_dir());
     let atlas = from_env("UW_ATLAS").or_else(|| find_up("target/uw-staging/atlas.json")).filter(|p| p.is_file());

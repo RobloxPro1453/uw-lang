@@ -71,6 +71,7 @@ fn lower_and_emit(mod_rel: &str, atlas: &Atlas) -> Vec<(String, String)> {
 }
 
 #[test]
+#[ignore = "heavy: lowers company+alex twice against the real atlas; run with -- --ignored"]
 fn compiling_company_and_alex_twice_is_byte_identical() {
     let atlas_path = Path::new(ROOT).join("target/uw-staging/atlas.json");
     if !atlas_path.is_file() {
