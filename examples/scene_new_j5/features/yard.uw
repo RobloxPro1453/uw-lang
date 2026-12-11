@@ -1,0 +1,7 @@
+// A new scene copied from the kit's camp scene, with its own terrain code.
+// The record goes to the `scenes` table as `scn_j5_yard`; the build binds it to
+// `assets/scenes/j5_yard.sco` and copies that file to `SceneObj/scn_j5_yard.sco`
+// in the output (crates/uw_cli/src/core_build_scenes.rs, SAL-D05).
+new scene j5_yard like camp_scene {
+  terrain_code = "0x0000000030015f2b000350d4000011a4000017ee000054af"
+}

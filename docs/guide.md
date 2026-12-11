@@ -201,7 +201,7 @@ fn stop_alarm() {
 - Seconds and minutes run on the scene clock; hours, days and weeks on the campaign clock.
 - `wait f(x)` runs another flow to its end and then goes on; `let x = wait f()` takes its answer. Only a flow (a function with `wait` in it) can be waited for; call any other function plainly.
 - A handle (`let h = start f()`) names that one run: once it has ended, `h.running` is false and `h.cancel()` does nothing, even if `f` was started again.
-- `wait` works inside `if`, `for` and `while`, with `break`, `continue` and `return` around it. A `for` with a `wait` goes over a range or a list, not over the engine's objects (`for a in agent`): those may be gone after the wait.
+- `wait` works inside `if`, `for` and `while`, with `break`, `continue` and `return` around it. A `for` with a `wait` may also go over the engine's objects (`for a in agent`): the walk is counted once and re-walked every turn, so the loop variable is re-bound against the live walk — an object gone since its turn shifts later turns by one, and a turn past the shrunken end does not run. Nothing stale is held across the wait.
 - Numbers, bools and objects live on after a `wait`. Texts, positions, tuples and lists do not: keep them in a `var` or make them again.
 
 ### 3.3 Events and functions
@@ -363,6 +363,50 @@ override script.game_get_troop_wage(troop, party) -> number {
 If the kit changes, `uw build` stops before installing anything; after you have looked at the change run
 `uw build --relock <table>.<id>` (or `--relock all`). Overridden scripts, whole-record overrides and menus whose opening block you replace are locked; menu text, option edits, `native()` wraps and dialog lines are not.
 
+### 3.7 Reading Native
+
+`uw view` reads the kit back in the core language. It writes nothing; a line the
+language cannot write yet stays in the kit's own form — `(op, args…)` — in place,
+never dropped, so the view is also the list of what is still missing.
+
+- `uw view` — the measure: per table, how many operations become one line, and
+  the operations most often left in kit form (`--top N` changes how many,
+  `--atlas <file>` picks the atlas). The count is per line: structural and
+  condition operations (`try_begin`, `eq`, …) count as left even when a block
+  view writes them as `if`/`for`.
+- `uw view menu.<name>` — one whole menu record: flags, text, mesh, the enter
+  block and its menu jumps, and every option (`menu.<name>.<option>`) with its
+  `when:` and `body:` blocks. An option the atlas cannot read as a list is shown
+  as it is, never dropped.
+- `uw view dialog.<state>` / `dialog.<state>[<n>]` — one whole dialog state (or
+  one line), each line with its `dialog.<state>[<n>]` key (0-based, preparation
+  lines included), speaker, `-> <next>`, text, `when:` and `body:`.
+  `uw view dialogs` lists the states and counts.
+- `uw view script.<name>` — one script's block.
+- `uw view --verify` — recompiles every written line (and every fully written
+  block whole) and compares the operation lists; it reports mismatches and exits
+  non-zero on any (`--limit N` caps the blocks, `--txt <folder>` verifies a
+  compiled mod folder). Mismatches remain today — slot writers dominate them —
+  so no clean corpus is claimed.
+
+Examples: `jump_to_scene` → `scene.town_6_center.jump(0)`;
+`troop_raise_attribute` → `troop.player.raise_attribute(ca.strength, 3)`;
+`(assign, $g_x, 1)` → `global.g_x = 1`; `val_add` → `x += 5`; a script call →
+`script.change_troop_renown(troop.player, 5)`; a slot write →
+`troop.player.renown = 500`; `str_store_string` → `text.store_string(s10, "…")`
+(with UW escaping; a text carrying an engine `{…}` hole stays in kit form).
+`try_begin/else_try/try_end` reads as `if/else if/else`; `eq/neq/lt/le/gt/ge` as
+`==/!=/</<=/>/>=` (`neg` flips the sign, negated `is_between` reads
+`not (v >= lo and v < hi)`), `this_or_next` as `or`; `try_for_*` reads as
+`for a in agent where … { … }` (a backwards range stays in kit form). Numbers are
+written in the engine's raw units (the view does no scale conversion — a bare
+literal may not re-lower identically, and `--verify` counts that); Native globals
+and registers are written (`global.g_x`, `reg3`, `s5`), except in the object seat
+of a kit word, where the line stays in kit form. A bad target (unknown state,
+menu or script; out-of-range line) is an error naming the valid range. The output
+is a reading aid, not a compilable project — an editable dump is
+`uw new --from native` (ROADMAP G).
+
 ## 4. Command-line tool
 
 | Command | Purpose |
@@ -371,7 +415,7 @@ If the kit changes, `uw build` stops before installing anything; after you have 
 | `uw build [dir]` | Check the project, compile it with the kit in an isolated staging copy, print the cost report and install into Warband `Modules/` (`--no-install` skips installing; `--debug` makes every `when` of a menu option, dialog line or `on` event print its parts in game with `yes`/`NO`, e.g. `[uw features/camp.uw:5] option rest: gold >= 500 -> NO (400)`). Errors show `file:line:column`, the source line, a caret and `help:` suggestions. |
 | `uw check [dir]` | Fast error check without building (`--json` is used by the editor extension). |
 | `uw log [dir]` | Read Warband's `rgl_log.txt` after playing and show each script error at its `.uw` file and line (uses the `sourcemap.json` written by the last build). |
-| `uw view` | Measure how much of Native's operation blocks the core language can write. |
+| `uw view` | Read Native in the core language: the measure, and one whole menu/dialog/script (`menu.<name>`, `dialog.<state>[<n>]`, `script.<name>`); lines the language cannot write stay in kit form (§3.7). `uw view --verify` checks that written lines recompile identically. |
 | `uw coverage` | Show test coverage of tables, hooks and operations as four numbers out of 1060 operations: named / compiled / test-proven / proven in game (today 1013 / 663 / 7 / 0); `--all` for details. |
 | `uw explain <name>` | Explain a Native record, who refers to it, and its translations. |
 | `uw browse [search]` | Interactive terminal browser of Native data. |

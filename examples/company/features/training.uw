@@ -63,6 +63,7 @@ var foot_line: ui
 var reset_button: ui
 var shoot_button: ui
 var close_button: ui
+var trn_timer_t: ui          // the always-up run clock's line (trn_hud below)
 
 // Which medal a course time deserves: 3 gold, 2 silver, 1 bronze, 0 none (0 is no run at all).
 fn medal_of(t) {
@@ -504,12 +505,24 @@ reply arena_master_talk -> arena_master_pre_talk "How has my company drilled?" w
     display.message("'Finishing {runs} runs is more than most lords manage.' Medals: {medals_gold} gold, {medals_silver} silver, {medals_bronze} bronze.")
 }
 
-// The clock on the HUD: a line per frame while a run is active (cinema.uw's ui.text, holes refilled).
-ui.text trn_timer {
-    label = "Gates {next} of 5   Butts {hits} of 4   Time left {deadline - mission.time} s"
-    position = (330, 660)
-    color = #E8D9A0
-    visible = active != 0
+// The clock on the HUD: one always-up screen (std/ui.uw's text helper at the old position); `on run`
+// refills its holes while a run is active, and the keep-alive waits while the ledger board is up.
+screen trn_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        trn_timer_t = ui.text_at("Gates {next} of 5   Butts {hits} of 4   Time left {deadline - mission.time} s", 0.33, 0.66)
+        trn_timer_t.color = #E8D9A0
+    }
+    on run {
+        trn_timer_t.text = "Gates {next} of 5   Butts {hits} of 4   Time left {deadline - mission.time} s"
+        ui.show(trn_timer_t, active != 0)
+    }
+}
+
+every frame {
+    if not game.is_presentation_active(trn_board) {
+        ui.keep_alive(trn_hud)
+    }
 }
 
 // A new game starts with a bow in the company's kit: the archery drill needs one.

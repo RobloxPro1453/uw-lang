@@ -2,7 +2,7 @@
 
 > **2026-12-11 güncellemesi:** Bu sayfa eski (betik-temelli) standardın kaydıdır.
 > Geçerli standart [`docs/bilgi/ilerleme-yuzdesi.md`](bilgi/ilerleme-yuzdesi.md)'dir
-> (ağırlıklı durak payı + kanıt merdiveni; başlık %32,9 @ 2026-12-11 dalga-5 birleşimi).
+> (ağırlıklı durak payı + kanıt merdiveni; son resmî başlık %34,6, çekirdek %64,1 — 2026-12-10 W8-7 yeniden denetimi).
 > Betik (`progress.cmd`) ham kutu sayımı için yaşamaya devam eder.
 
 Yüzdeyi **kimse tahmin etmez**: ne Claude, ne başka bir yapay zekâ. Tek kaynak `docs/ROADMAP.md`'deki kutulardır;

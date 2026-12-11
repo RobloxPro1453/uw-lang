@@ -1,0 +1,52 @@
+// features/ledger.uw — MENU system (SAL-E08 scale probe, M8).
+//
+// Two proven menu patterns composed:
+//   * examples/merchant/features/trading.uw — its own `menu merchant_ledger`
+//     with conditional options that call the cargo functions and re-jump to
+//     themselves, `extend menu.town` to open it from a town, and an
+//     `on enter` that settles a delivery the moment the ledger opens.
+//   * examples/menu_demo/main.uw — `override menu.start_phase_2.town_1 "..."`
+//     retitling a Native option by address (kit words only).
+// The language class exercised here is menus: own menu, option conditions
+// (`when ...` over cargo's state and the player's gold/town), menu jumps and
+// the town-menu extension. Cross-file calls use the file stem (cargo.is_active,
+// cargo.route_cost), the company example's company.rank()-in-`when` pattern.
+
+menu e08_ledger {
+    text = "E08 — MÜHÜRLÜ YÜK DEFTERİ^Sermaye: {player.gold} dinar   Teslimat: {cargo.deliveries()}^Defter, mühürden önce kapanmaz: yükü al, yedi gün içinde var, ücretin tam olsun."
+
+    on enter {
+        cargo.deliver_cargo()
+    }
+
+    option e08_take_oil "Praven → Suno: yağ testisi ({cargo.route_cost(0)} dinar)" when cargo.is_active() == 0 and cargo.e08_step == 0 and global.current_town == party.town_6 and player.gold >= cargo.route_cost(0) {
+        cargo.take_cargo()
+        e08_ledger.jump()
+    }
+    option e08_take_wool "Suno → Tihr: yün balyası ({cargo.route_cost(1)} dinar)" when cargo.is_active() == 0 and cargo.e08_step == 1 and global.current_town == party.town_4 and player.gold >= cargo.route_cost(1) {
+        cargo.take_cargo()
+        e08_ledger.jump()
+    }
+    option e08_take_ale "Tihr → Praven: bira fıçısı ({cargo.route_cost(2)} dinar)" when cargo.is_active() == 0 and cargo.e08_step == 2 and global.current_town == party.town_2 and player.gold >= cargo.route_cost(2) {
+        cargo.take_cargo()
+        e08_ledger.jump()
+    }
+    option e08_replace "Çıkış şehrinde kayıp yükü yenile ({cargo.e08_purchase_cost} dinar)" when cargo.is_active() == 1 and global.current_town == cargo.e08_origin and not player.has_item(cargo.e08_cargo) and player.gold >= cargo.e08_purchase_cost {
+        cargo.replace_cargo()
+        e08_ledger.jump()
+    }
+    option e08_wait "Defteri kapat; yola devam et" {
+        menu.town.jump()
+    }
+}
+
+extend menu.town {
+    option e08_open_ledger "Lonca defteri ve mühürlü seferler (E08 ölçek probu)" {
+        e08_ledger.jump()
+    }
+}
+
+// The menu_demo pattern: retitle one Native option of the character-creation
+// menu by its kit address. (Our main.uw jumps past Native creation, so this is
+// lowering evidence for the override form, not a visible in-game change.)
+override menu.start_phase_2.town_1 "join a caravan to Praven (retitled by the E08 scale probe)."

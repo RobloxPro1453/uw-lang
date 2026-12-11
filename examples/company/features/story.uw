@@ -55,6 +55,8 @@ var wrote = 0                       // 1 once Berengar's letter has come
 // game, like the mill field of features/mill.uw - so the camp survives a reload.
 var party.sty_banner_camp
 
+var sty_banner_t: ui         // the always-up banner line's text (sty_banner_hud below)
+
 // Berengar is a troop of our own, copied from the kit's Swadian sergeant: the same body and kit, a new name.
 // He is only on the journal screen's portrait until the mended ending puts him into the party.
 new troop sty_old_captain like swadian_sergeant {
@@ -349,11 +351,25 @@ on mission.before_mission_start {
 // --- on screen --------------------------------------------------------------------------------
 // The rank the company has reached, as a bar; the banner's line only in a fight where it actually flies.
 
-ui.text sty_banner_line {
-    label    = "The Broken Banner: chapter {stage} of 3   oath {oath}   men beside you {guards}"
-    position = (20, 478)
-    color    = #E8D9A0
-    visible  = stage >= 1 and banner_up == 1
+// One always-up screen (std/ui.uw's text helper at the old position): `on run` rewrites the line
+// as the chapter, oath and guard count move and shows it only while the banner flies; the
+// keep-alive waits while the journal is up.
+screen sty_banner_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        sty_banner_t = ui.text_at("The Broken Banner: chapter {stage} of 3   oath {oath}   men beside you {guards}", 0.02, 0.478)
+        sty_banner_t.color = #E8D9A0
+    }
+    on run {
+        sty_banner_t.text = "The Broken Banner: chapter {stage} of 3   oath {oath}   men beside you {guards}"
+        ui.show(sty_banner_t, stage >= 1 and banner_up == 1)
+    }
+}
+
+every frame {
+    if not game.is_presentation_active(sty_journal) {
+        ui.keep_alive(sty_banner_hud)
+    }
 }
 
 // --- the journal: the company hub (K) ---------------------------------------------------------

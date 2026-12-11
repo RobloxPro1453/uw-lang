@@ -1,0 +1,11 @@
+// fn_value_syntax probe (SAL-A07 pending golden input, B3.6): the DESIGNED
+// function-value surface from docs/bilgi/fn-degeri-tasarimi.md. This syntax is
+// NOT implemented yet — the targeted test crates/uw_core/tests/fn_value_design.rs
+// pins that the parser refuses it cleanly today. When the integrator lands the
+// parser skeleton (fn-degeri-tasarimi.md §5.2), this probe becomes the
+// golden fn_value_* cases; the lowering track (indirect call_script vs
+// const-only) is decided by the B-fnv game experiment (docs/CHECKUP.md:167).
+
+on key.pressed(q) {
+    probe.run()
+}

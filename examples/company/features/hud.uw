@@ -24,8 +24,8 @@
 // rank; this feature only reads them (company.renown, company.rank(), company.wage()) and shows them, and
 // keeps two counters of its own (men who fell, seconds afield).
 //
-// Language: there is no `hud` and no `sheet` word in UW; this is written with the kit's HUD parts (ui.bar,
-// ui.text), a screen with panels/texts/buttons, key events, feature variables, lists, functions with returns
+// Language: there is no `hud` and no `sheet` word in UW; this is written with a screen kept up by
+// std/ui.uw's bar and text helpers, a screen with panels/texts/buttons, key events, feature variables, lists, functions with returns
 // and typed parameters, for/where, every, while, after/cancel, a menu of our own, an extended kit menu, two
 // dialog lines, text interpolation, a kit script and a kit slot.
 
@@ -73,6 +73,17 @@ var hud_btn_stats: ui
 var hud_btn_ranks: ui
 var hud_close: ui
 var hud_rows: list[6] of ui
+
+// The always-up HUD screen's parts (the sheet's vars above are its own; these belong to `company_hud`).
+var renown_bar_bg: ui
+var renown_bar_fill: ui
+var renown_bar_label: ui
+var morale_bar_bg: ui
+var morale_bar_fill: ui
+var morale_bar_label: ui
+var rank_line: ui
+var warning_line: ui
+var note_line: ui
 
 // ---- functions -----------------------------------------------------------------------------------------
 
@@ -213,55 +224,70 @@ on mission.agent_killed_or_wounded(down: agent) when down.is_ally and down.is_hu
     fallen += 1
 }
 
-// ---- the colours: HUD parts ---------------------------------------------------------------------------
-// Positions are whole screen units: x 0..1000 across, y 0..750 up. A label with {…} in it is written again
-// every frame, so the values are always the ones the game holds right now.
+// ---- the colours: one always-up screen -----------------------------------------------------------------
+// Screen units: x 0..1 across, y 0..0.75 up (std/ui.uw). A label with {…} in it is written again in
+// `on run`, so the values are always the ones the game holds right now, and `on run` shows or hides
+// every part from the same conditions the old declarative parts read (`shown` furls them all). The
+// keep-alive waits while the Company Sheet below is up: a screen cannot name another feature's
+// screen, so the sheet's own name is the deferral here.
 
-// Renown: the company's name, 0 at the bottom left. The bar's own label carries the number.
-ui.bar hud_renown {
-    value = company.renown
-    max = RENOWN_FULL
-    position = (20, 660)
-    size = (220, 14)
-    color = #C8A24B
-    label = "Renown {company.renown}"
-    visible = shown == 1
+// Renown: the company's name, near the bottom left. The bar's own label carries the number.
+screen company_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (bg, fill) = ui.bar(0.02, 0.66, 0.22, 0.014, #C8A24B, #000000, 255)
+        renown_bar_bg = bg
+        renown_bar_fill = fill
+        renown_bar_label = ui.bar_label(0.02, 0.66, 0.014)
+        renown_bar_label.color = #FFFFFF
+        renown_bar_label.text = "Renown {company.renown}"
+
+        // Morale: how willing the men are to stand. Sits above the renown bar.
+        let (mbg, mfill) = ui.bar(0.02, 0.61, 0.22, 0.014, #3FA34D, #000000, 255)
+        morale_bar_bg = mbg
+        morale_bar_fill = mfill
+        morale_bar_label = ui.bar_label(0.02, 0.61, 0.014)
+        morale_bar_label.color = #FFFFFF
+        morale_bar_label.text = "Morale {company.morale}"
+
+        // The rank as a name, over both bars: the literal name, not the number.
+        rank_line = ui.text_at("Free Company: {hud_rank_name} - day {company.day}", 0.02, 0.712)
+        rank_line.color = #E8D9A0
+
+        // Low morale is the one thing a company commander must not miss: red, in the middle, with the number.
+        let (wx, wy) = ui.center(0.2, 0.02)
+        warning_line = ui.text_at("MORALE {company.morale}: THE MEN ARE GRUMBLING - PAY THEM", wx, wy)
+        warning_line.color = #E03C31
+        warning_line.size = (1.3, 1.3)
+
+        // The last key pressed explains itself here for a few seconds (`hud_note` is emptied by the `after`).
+        note_line = ui.text_at("{hud_note}", 0.02, 0.508)
+        note_line.color = #F08A24
+    }
+    on run {
+        ui.bar_update(renown_bar_fill, company.renown, RENOWN_FULL, 0.22, 0.014)
+        ui.bar_update(morale_bar_fill, company.morale, MORALE_FULL, 0.22, 0.014)
+        renown_bar_label.text = "Renown {company.renown}"
+        morale_bar_label.text = "Morale {company.morale}"
+        rank_line.text = "Free Company: {hud_rank_name} - day {company.day}"
+        warning_line.text = "MORALE {company.morale}: THE MEN ARE GRUMBLING - PAY THEM"
+        note_line.text = "{hud_note}"
+        ui.show(renown_bar_bg, shown == 1)
+        ui.show(renown_bar_fill, shown == 1)
+        ui.show(renown_bar_label, shown == 1)
+        ui.show(morale_bar_bg, shown == 1)
+        ui.show(morale_bar_fill, shown == 1)
+        ui.show(morale_bar_label, shown == 1)
+        ui.show(rank_line, shown == 1)
+        ui.show(warning_line, shown == 1 and company.morale < LOW_MORALE)
+        ui.show(note_line, shown == 1)
+    }
 }
 
-// Morale: how willing the men are to stand. Sits above the renown bar.
-ui.bar hud_morale {
-    value = company.morale
-    max = MORALE_FULL
-    position = (20, 610)
-    size = (220, 14)
-    color = #3FA34D
-    label = "Morale {company.morale}"
-    visible = shown == 1
-}
-
-// The rank as a name, over both bars: the literal name, not the number.
-ui.text hud_rank {
-    label = "Free Company: {hud_rank_name} - day {company.day}"
-    position = (20, 712)
-    color = #E8D9A0
-    visible = shown == 1
-}
-
-// Low morale is the one thing a company commander must not miss: red, in the middle, with the number.
-ui.text hud_warning {
-    label = "MORALE {company.morale}: THE MEN ARE GRUMBLING - PAY THEM"
-    position = center
-    color = #E03C31
-    font_size = 130%
-    visible = shown == 1 and company.morale < LOW_MORALE
-}
-
-// The last key pressed explains itself here for a few seconds (`hud_note` is emptied by the `after`).
-ui.text hud_note_line {
-    label = "{hud_note}"
-    position = (20, 508)
-    color = #F08A24
-    visible = shown == 1
+every frame {
+    if not game.is_presentation_active(company_sheet) {
+        ui.keep_alive(company_hud)
+    }
 }
 
 // ---- the Company Sheet (the company hub (K)) ---------------------------------------------------------------------

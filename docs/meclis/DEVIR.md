@@ -1,29 +1,37 @@
-# Devir (2026-12-10 devrim dalgaları 6–9 sonrası)
+# Devir (2026-12-11: kapanış sonrası yerel toparlanma)
 
-Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (başlık **%34,6** W8-7 yeniden denetimiyle, çekirdek %64,1, aralık %30,4–%38,7; ham kutu 43/119 değişmedi — artış kanıt derinliği).
+Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (son resmî başlık **%34,6**, çekirdek %64,1, aralık %30,4–%38,7; ham kutu 43/119).
 
-## Nerede ne var
-- Depo: dalga-8 birleşimi bu yazının commit'iyle `origin/main`'e pushlandı (taban `2686219`). Yerel `master` hâlâ başka worktree'de eski commit'te — ff ilerletme sahibi işi; push `HEAD:main` ile yapılıyor.
-- **Dalga 6:** BRF lazy-three + dosya-ötesi malzeme; farewell sınavı; fn-yerel liste; C5.4 handler indirmesi; `uw_patch` ilk dilim; scale altınları; alex cinema göçü; Diplomacy override betikleri; key.* beklemeleri.
-- **Dalga 7 (50 şerit):** X5 bayt kapısı 32/32; regalloc canlılık; checker `uw build`'de; tek hata kataloğu (E030x); HUD keep-alive 49 Native sunumu; `uw sim` 128 op; ilk 3 altın hücre; sertleştirme turu (slots/atlas/syntax/experiment/uw_easy).
-- **Dalga 8 (41 şerit):** B0.6 minting 3. deneme TUTTU (0 OK→ERRORS; 27 altın bless'lendi — 26 sayı-only + text_temp_calls ekstra kopya); UIR mint olayları (tüketim W8-1 ile canlı ama diagnostic-only); D4k `after` şekeri uçtan uca (AST+parser guard+E-M1-07 sert hataları, checker/flow-plan, desugar: gizli akış + cancel-first, `finish()` drain) ve company göçü (`var NAME: flow` ×11, cancel→handle); alex HUD göçü (stamina/stealth/headcount `screen`+keep-alive; çapraz-feature screen adı YOK kanıtlı); editor çakışma paneli canlı; `uw check` checker + scale kilidi build'de; sim NDJSON alanları + Seed kanalı; graph koşul kenarları + stub bir-adım; build --json 9 sözleşme testi; kanıt yeniden denetimi (%32,9→%34,6); CI `ci.yml`; kit bless filtresi (`UW_BLESS_PROJECTS`); atlas tablo faseti; BRF hızlı tarama (bağlandı, full-parse fallback'li) + origin cache; E14 kısmi (döngü kanıtlı engel, `uw_record_patch` crate kararı açık).
-- **Dalga 9 (32 şerit):** L1 kervan probu OLUMLU (`examples/probes/party_ai`, golden `party_ai_probe`; runtime spawn reg0 boşluğu = SINAVLAR B3, workaround tanımlı-parti kaydı) · D3k-b `max N>1` kopyalar + D3k-c görev-bağı (`$uw_in_mission`, stale-1 iptali; max-1 altınları bayt-aynı, stage-3 guard sarmalı 11 vaka bless'lendi) · legacy checker dönüştürücüsü faz-0 (`legacy_conv.rs` 55/55, E2-only, skipped sayacı JSON'da) · uw_core parse derinlik koruması (lane7 varsayılan stack'te geçiyor) · spawn_records bütünlük doğrulaması · mint-death kesin canlılık tüketimi · gate atomikliği (checker+scale kilidi lowering içinde, hata kilit yazmıyor) · E14 `uw_record_patch` crate'i · sim parti/görev op'ları (148) + Seed NDJSON · J-lite `assets/` tarama + build kopyalama · K-lite std `list.uw`/`text.uw` + ui bileşenleri (`table_row`/`checkbox`/`slider_at`) · BRF hızlı tarama gerçek 386 dosyada eşit + summary doku DTO · flow diyalog-koşul kenarları + `via_condition`. Doğrulama: uw_core tam koşu yeşil (lane7 dahil), uw_cli bin 248, src-tauri 53, `tsc` temiz; tek kırmızı `kit_identity`.
-- **Doğrulama (birleşim kapısı):** uw_core lib 142 + tüm test binary'leri yeşil (tek istisna bilinen `lane7_regressions` default-stack taşması — taban `2686219`'da da aynı, 16MiB'de 7/7 yeşil; pre-existing), golden 119+ vaka yeşil (bless sonrası), uw_cli bin 217, determinism/build_json/structured/coverage/check/words/docs_map/sim_cmd yeşil, uw_studio 84+ (brf testleri dahil tam koşuda yeşil), uw_sim/uw_check/uw_syntax/uw_decomp/uw_easy/uw_atlas/uw_diag/uw_patch/uw_lower/uw_emit yeşil, src-tauri 52, frontend `tsc`+build yeşil. Tek bilinen kırmızı `kit_identity` (E13 digest bayatı; bless filtresi hazır, bless sahibi kararı).
+## Şu an durum (tek doğru bu)
 
-## Önce sahibinin cevabı / oyun işleri (CHECKUP.md)
-- Veda sahnesi (5 madde) + BRF görsel/doku-yönü screenshot + B3.6 B-fnv + S0/A6/D8 + Photocraft turu + menu_demo görünüm eşitliği — hepsi CHECKUP'ta.
-- `kit_identity` bless: `UW_BLESS=1` + `UW_BLESS_PROJECTS=menu_demo` (PowerShell `$env:` ile) — alex farkı ayrıca okunmalı; test alex yüzünden yine düşer, "blessed" satırlarını oku.
-- Flagship denetimi (W8-38): **ALMOST** — dikey dilim için evet, tam şartname için hayır. Önerilen sıra L1 kervan probu (UW ile gönderilen yoldaş partisi yürüyor mu?) → farewell/diyalog CHECKUP → L2–L5 paralel; deney tetikleme sahibi kararı.
-- text_color alfa kararı (O1 opak yeterli / O2 açık alfa), `.gitignore` wishlist, `yeniduzen-tasari/` kaderi, yerel `master` ff.
+- **GitHub KAPALI ve öyle kalacak:** uzak `main` tek ebeveynsiz kapanış commit'i (`ac88da7`): yalnız İngilizce README + logo. Sahip kararı: bitene kadar push yok. Yerel geçmişle ortak ata yok.
+- **Yerel ağaç:** dal `gemini/buyuk-tur`, HEAD `6db0324` (saldırı planı commit'i) + 284 kirli yol (100 şeritlik SAL entegrasyonu, hiçbiri commit'li değil). Adım 1 sınıflandırması yapıldı (2026-12-11): çoğu gerçek iş (129 değişen + 410 yeni dosya); üretilmiş çöp yalnız 38 dosya (probe kilitleri + decompile artıkları). Silinmesi bekleyen karar: `hud_two_features` golden kasası ağaçta silinmiş.
+- **Yedek:** `C:/Users/yasink/Desktop/gerekli/+dev/uw-yedek-2026-12-11` (29.228 dosya, hash doğrulandı; `target`/kişisel kütükler hariç). Mayın klasörleri (denememod vb.) `.gitignore`'da.
+- **Yüzde:** resmî %34,6. SAL taslağı (`docs/bilgi/sal-integrasyon-yuzde-hazirlik.md`) merkez %47,1 diyor ama **kapı koşulmadan resmî değildir** — kendi alt ucu %35,3. %50 planı (`v1-yuzde50-saldiri-plani.md`) hedefi tutturmadı (taslak bile).
 
-## Açık maddeler (büyük başlıklar)
-- D3k-b (`max N>1` kopyalar: per-copy store tasarımı spec'i W8-19'da) · D3k-c görev-bağı (`flow.rs`+`time.rs` spec'i hazır) · D4k kalanları (load-cancel D4k-c, per-flow rapor satırı) · motor-nesnesi wait'leri (`for a in agent` + wait).
-- B0.6 mint-death tüketimi (UIR Mint olayları hazır, regalloc tüketimi spec'li) · checker mirror Diagnostic dönüşümü (spec W8-29'da 7 adım) · `lock_declared_scales` atomikliği (gate'in `lower_project`'e taşınması K1 W8-16'da).
-- Legacy checker dönüştürücüsü (tasarım W8-40'ta: `uw_cli` modülü, ~1,5 şerit, getiri E2-only) · E14 kalan adım (yeni `uw_record_patch` crate kararı) · G yapısal lehçe (attempt/for aileleri hâlâ eski dil; çift-okuyucu şekerleri yok).
-- `uw_core` parse bileşik-derinlik koruması (lane7 default-stack taşması — W8-10'un uw_syntax karşılığı uw_core'da yok) · spawn_records kısmi-literal bütünlük doğrulaması (W8-21 bug'ı: kırpılmış tuple sessizce geçiyor).
-- Amiral gemisi hazırlık şeritleri L1–L5 (W8-38 raporu) · CI faz-2 kit koşumu kararı.
+## Kodda gerçekten olan (dalga özeti, şüpheli olanlar işaretli)
 
-## Kurallar (kıra)
-- Commit mesajları İngilizce. Push ajanın işi, test yeşilken (bilinen istisnalar: `kit_identity`, lane7 default-stack).
-- İlerleme yüzdesi yalnız `docs/bilgi/ilerleme-yuzdesi.md` standardıyla; tarihsiz yüzde bayattır.
-- Dokunma: `docs/VISION.md`, `.evrim/config.json`, `Module_system 1.171/`, `crates/uw_lsp/`.
+- **Dalga 6–7:** BRF lazy-three; X5 bayt kapısı 32/32 (düzeltme kodda: `records_b.rs` spaced_tokens; revize dosya tablosu repoda yok — iki payda: 32 baseline çıktısı / 34 Native .txt, map+game_variables meşru dışarıda); checker `uw build`'de + E030x kataloğu (ama 11 koddan yalnız 4'ü checker'da üretiliyor — bkz. açıklar); `uw sim` (bugün 149 op/1060); ilk 3 altın hücre.
+- **Dalga 8:** B0.6 minting (canlılık tabanlı iki-geçiş; yalnız text/pos sanal register — sayılar hâlâ `:_uwN` lokali); D4k `after` şekeri uçtan uca (eski `after as` yazımı bilinçli kırıldı); company + alex HUD göçleri; CI var ama kit'li testler CI'da atlanıyor.
+- **Dalga 9:** L1 kervan probu lowering'de olumlu (`examples/probes/party_ai`; yürüme oyunda DENENMEDİ); D3k-b `max N>1` kopyalar + D3k-c görev-bağı iptali (oyun kanıtı CHECKUP'ta bekliyor); legacy checker dönüştürücüsü faz-0 (faz-1 açık); `uw_record_patch` crate'i var; parse derinlik koruması var ama lane7 testi stack-duyarlı kırılgan; E14/döngü ve gate atomikliği dalga notunda "bitti" — kod tarafı Adım 6'da tek tek doğrulanacak.
+- **Dil:** `fn/if/for/while/var/class`, `on mission.*`/`on game.*`, `after`, görev-bağı akışları, ×1000 ölçek — hepsi kodda. **Fn-değeri (closure) YOK** (tasarım hazır, parser reddediyor). `ms{}` kaçış bloğu sınırlı (zengin ifade yok).
+- **Studio:** Tauri + 14 panel + 32 komut kablolu; release exe diskte (2026-12-10). Eksik: LSP yok, BRF salt-okunur, Photocraft gömme ölü (ayrı pencere çalışıyor). egui kabuk arşivde ölü.
+- **Modcu:** std = `crates/uw_core/std/` (math/ui/list/text/time, kayıtlı); `lib/std/debug.uw` **kayıtsız** (F12 her moda dayatılmasın diye — bilerek). Oynanabilir örnek yalnız `company` (prototip) + `merchant` (küçük, bitmiş döngü). Amiral gemisi koda başlamadı (Marnid/masa/mektup kodda yok); `company` README'si ile ON_RAPOR çelişiyor.
+- **Boş taban:** hook seed'leri bağlı; 61 hardwired kayıt tohumlanmıyor (`records: Vec::new()`, `core_build.rs`) + `uw new --empty` yok + oyun kanıtı sıfır. `docs/bilgi/bos-taban.md` yok.
+
+## Bilinen kırmızılar / kuyruk
+
+- `kit_identity` kırmızı: E13 göçü digest'leri bayatlatmış. Bless = beklenen sonuçları güncelleme → Adım 5'te diff sahibine gösterilip öyle yapılacak (`UW_BLESS_PROJECTS=menu_demo`, alex farkı ayrıca okunur).
+- `lane7_regressions`: stack'e duyarlı kırılgan (varsayılan 1MB'de taşma iddiası, 16MiB'de yeşil).
+- CHECKUP: 63 sonuç yuvasından 4 dolu, 59 boş (oyun kanıtı bu yüzden zayıf: golden toplam 14 op + 3 ti + 1 game + 10 tablo; oyunda 3 hücre).
+
+## Sıradaki (15 Aralık planı, adım adım; yürütme tek el, ajan yalnız okuma)
+
+1. ✅ Kasa kilidi (yedek + .gitignore) · 2. ✅ Enkaz sınıflandırma · 3. Belgeler tek doğru (**bu adım**) · 4. Yerel tema commit'leri (PUSH YOK) · 5. Test diyeti (canavarlar ayrılır, hızlı kapı dakikalar içinde) · 6. `kit_identity` + lane7 kapatma · 7. Kod riskleri ya da dürüst "bilinen eksik" listesi · 8. 15 Aralık son kapısı (temiz derleme + hızlı testler + tek sayfalık özet).
+
+## Kurallar (kısa)
+
+- Commit mesajları İngilizce. **GitHub push yok** (sahip kararı, bitene kadar). Yerel commit tamam.
+- İlerleme yalnız `docs/bilgi/ilerleme-yuzdesi.md` standardıyla; tarihsiz yüzde bayattır.
+- Dokunma: `docs/VISION.md`, `.evrim/`, `Module_system 1.171/`, `crates/uw_lsp/`, `.gitignore` (sahip izniyle bu turda eklendi).
+- Uzun test koşusu yok: hedefli koştular. Yeni özellik yok (donduruldu).

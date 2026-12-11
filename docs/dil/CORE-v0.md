@@ -290,6 +290,138 @@ game control the player can rebind (`gk_<name>`: `kick`, `jump`, …). In expres
 `key.pressed(q)`, `control.held(kick)`, `control.pressed(kick)`. The ops live in
 `kit-meta/core/properties.toml`, not in the compiler.
 
+## 8. Reading Native (`uw view`)
+
+`uw view` is read-only: it writes Native down in the core language, one operation
+per line (blocks as nested lines), and writes nothing to disk. It is how a modder
+reads what the kit does — and its measure is the list of what the language cannot
+say yet. It is not `uw roundtrip` (the older Native-shaped text, a separate thing),
+not `uw new --from native` / `uw decompile` (an editable project), and not a project
+you compile as it stands: lines the language cannot write stay in the kit's own form,
+in place, so nothing is hidden.
+
+### Commands
+
+- `uw view [--atlas <atlas.json>] [--top N]` — the measure: per table, how many
+  operations the language writes as one line (`written/total`, `N` = most often
+  left operations first, default 20). Counting is per line (`Viewer::line`); an
+  operation the atlas does not know counts as left under `code <n>`. Because the
+  count is per line, structural and condition operations (`try_begin`, `eq`, …)
+  count as left even when a block view writes them as `if`/`for` (below) — the
+  measure is a debt list, not a block-readability score.
+- `uw view dialogs` — every dialog state in kit order with its line count and
+  its `dialog.<state>[0..N]` key range.
+- `uw view dialog.<state>` / `uw view dialog.<state>[<n>]` — one whole state (or
+  one line): a header naming the state and its `dialog.<state>[0..N]` range, then
+  every line with its 0-based `dialog.<state>[<n>]` key (preparation lines
+  included), its speaker as the atlas holds it, `-> <next>` state, text, and its
+  `when:` / `body:` blocks (a consequence that jumps to a menu is noted beside it).
+- `uw view menu.<name>` — one whole menu record: flags, text and mesh, the `enter:`
+  block with its menu jumps, and every option as `menu.<name>.<option>`, each with
+  its `when:` / `body:` blocks and jumps. An option the atlas does not read as a
+  list is shown as it is, never dropped.
+- `uw view script.<name>` — one script's block.
+- `menu.<name>` and `script.<name>` accept a `#<n>` part (from 1) for a repeated
+  name; a `#` part that is not a whole number from 1 is an error, never the first
+  record. An unknown state, menu, script or out-of-range line index is an error
+  naming the valid range / `uw view dialogs`.
+- `uw view --verify [--atlas <atlas.json>] [--txt <folder>] [--limit N] [--top N]`
+  — corpus check (F11): every written view line is recompiled on its own and every
+  fully written block whole, and the lowered operation lists are compared with the
+  originals. It prints block/operation counts (written, verified identical,
+  mismatched, left), the most often mismatched/left operations, and a bounded set
+  of sample mismatches; it exits non-zero when any written line or fully written
+  block does not come back identical. It takes no target; `--txt` verifies a
+  compiled `.txt` mod folder instead of the atlas blocks, `--limit N` caps the
+  block count. Mismatches remain today (the slot writers dominate them — SAL-B09
+  K1), so a clean corpus is not claimed.
+
+There is no `uw view --help` (an argument starting with `-` other than
+`--atlas`/`--top`/`--verify`/`--txt`/`--limit` is an error).
+
+### How one operation is written
+
+The viewer is the kit vocabulary turned the other way round: it is built from the
+same `kit_properties()` words the lowering reads (`run` steps write a call, `set`
+steps write an assignment, a one-step `cond` writes a yes/no word). Readings are
+tried in order — the kit word, then the `call_script`, slot, text/position,
+assignment/arithmetic and remaining-operations families — each earlier reading the
+more specific shape (each written line is meant to re-lower to the same operation;
+`--verify` is the corpus-wide check of that claim). Examples:
+
+- `(jump_to_scene, "scn_town_6_center", 0)` → `scene.town_6_center.jump(0)`
+- `(troop_raise_attribute, "trp_player", ca_strength, 3)` →
+  `troop.player.raise_attribute(ca.strength, 3)`
+- `(set_jump_mission, "mt_town_center")` → `mission.jump = mission_template.town_center`
+- `(change_screen_mission)` → `screen.mission()`
+- `(assign, $g_x, 1)` → `global.g_x = 1` (a first local write in a block reads `let`);
+  `val_add`/`store_add` → `x += 5` / `x = a + b` (never silently fused to `+=`),
+  `val_min`/`store_random_in_range` → `math.min(…)` / `math.random_in_range(…)`
+- `(call_script, "script_change_troop_renown", "trp_player", 5)` →
+  `script.change_troop_renown(troop.player, 5)`; a following `(assign, :dest, reg0)`
+  fuses to `let dest = script.…(…)` only when the kit records that the answer comes
+  back in `reg0`/`trigger_result`, otherwise `reg0` stays explicit
+- `(troop_set_slot, "trp_player", slot_troop_renown, 500)` → `troop.player.renown = 500`;
+  `(troop_get_slot, ":x", "trp_player", slot_troop_occupation)` →
+  `let x = troop.player.occupation`
+- `(str_store_string, s10, "@…")` → `text.store_string(s10, "…")` with UW escaping
+  (`\"`, `\\`, `\n`, `\t`, `\{`, `\}`; the engine's `^` newline marker stays raw);
+  `(position_set_x, pos53, 1500)` → `pos53.x = 1500`, a get into a local →
+  `let dx = p.x`, moves/rotates/copies read as `p.move_y(0, 250)`-style calls
+- getter-only kit words read as one assignment (`(agent_get_team, reg0, :a)` →
+  `reg0 = a.team`), and a run word written with trailing optional arguments reads
+  with those arguments appended
+
+Arguments: an integer is written as the engine holds it (raw units — the viewer
+does no scale conversion, so a bare literal in a scaled local context does not
+re-lower identically; that is the open "Native context" scale caveat, and `--verify`
+counts it); a text argument `@…` becomes `"…"` through the escaping above; a kit
+constant becomes its dotted easy name (`ca_strength` → `ca.strength`), a record
+reference becomes `<singular table>.<entry>` lowercased (`p_town_6` → `party.town_6`),
+and only when the entry name is `[A-Za-z0-9_]`; a local `:town` becomes `town`.
+A Native global (`$g_x` → `global.g_x`) and a register (`reg3`, `s5`, `pos1` — the
+kit names stand as written and win over the easy-constant aliases) have written
+forms as operands and places; a global or register in the *object* seat of a kit
+word (`jump_to_menu $g_x`) still keeps the whole line in kit form.
+
+### Conditions, loops and blocks
+
+`try_begin … else_try … try_end` reads as `if … { … } else if … { … } else { … } }`.
+The leading condition operations of a branch become one expression:
+
+- `eq`/`neq`/`lt`/`le`/`gt`/`ge` → `==`/`!=`/`<`/`<=`/`>`/`>=`, with the negated
+  sign under `neg` (`neg|lt` → `>=`); `is_between v, lo, hi` (not negated) →
+  `v >= lo and v < hi`, negated → `not (v >= lo and v < hi)`.
+- A one-step kit condition → its word (`agent.is_alive`, or `word(args)` when the
+  word takes arguments); negated → `not <word>`.
+- Sequential conditions join with `and`; a condition flagged `this_or_next` joins
+  the next one with `or`, and an `or` group inside an `and` is parenthesised.
+  A trailing `this_or_next` refuses the whole heading rather than dropping the relation.
+
+`try_for_range` / `try_for_agents` / … read as the language's loop:
+`for a in agent where a.is_alive { … }`, `for i in 0..10 { … }` (a range's ×1000
+scaling `store_mul` is consumed into the loop variable), with a kind's extra
+arguments as the kind call's arguments (`agent(pos, radius)`). A backwards range
+has no language form and stays in kit form (its body still reads); so does a loop
+head the language cannot write (a register destination, an unwritable bound).
+
+A condition the language cannot write opens `if (kit conditions) {` and each such
+operation follows inside as a `// (op, args…)` comment, marked unwritten. A
+`try_begin` with no condition does not become an `if` (its body reads in
+place); a missing `try_end` ends the view with `} // (no try_end)`.
+
+### What stays in kit form (honest list)
+
+Every line the language cannot write yet is printed exactly as the kit holds it —
+e.g. `(neg|eq, :x, 0)` as a statement, an engine-hole text (`{reg3?daughter:son}` —
+a closed `{…}` is never guessed into a UW hole, and control characters with no UW
+escape stay raw), an unknown/ambiguous/cross-family/dynamic slot, or a
+digit-leading slot tail — never dropped, and an operation code the atlas does not
+know appears by number
+(`unknown_op_<code>`). The measure's "most often left" list is this list, counted
+per line (above); `--verify`'s mismatched list is the written lines that do not yet
+recompile identically. Both are the language's debt list, not a failure of the view.
+
 ## Appendix A. Grammar (EBNF)
 
 What the parser (`crates/uw_core/src/parse.rs`) accepts today; the v1 target is `docs/meclis/v2/DIL_V1.md` §3.
@@ -341,11 +473,13 @@ setting     = NAME "=" expr ;
 (* statements *)
 block       = "{" { stmt } "}" ;
 stmt        = let | assign | call | if | for | while | "break" | "continue" | return
-            | wait | start | emit | after | cancel | ms ;
+            | wait | start | emit | after | cancel | attempt | require | ms ;
 let         = "let" ( NAME | "(" NAME { "," NAME } ")" ) "=" expr ;
 assign      = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" ) expr ;
 place       = path [ "[" expr "]" { "." NAME } ] ;
 if          = "if" expr block [ "else" ( if | block ) ] ;
+attempt     = "attempt" block { "else" [ "attempt" ] block } ;
+require     = "require" expr ;
 for         = "for" NAME "in" expr [ ".." expr ] [ "where" expr ] block ;
 while       = "while" expr [ "max" expr ] block ;
 return      = "return" [ expr ] ;

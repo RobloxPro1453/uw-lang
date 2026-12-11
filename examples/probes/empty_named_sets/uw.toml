@@ -1,0 +1,3 @@
+# uw project settings: the base is data, not language (docs/meclis/v2/DIL_V1.md section 9)
+base = "empty"
+entry = "main.uw"

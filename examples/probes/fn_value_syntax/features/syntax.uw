@@ -1,0 +1,33 @@
+// syntax.uw — designed function-value surface (B3.6, SAL-A07). NOT YET PARSEABLE:
+// see main.uw header and docs/bilgi/fn-degeri-tasarimi.md §2/§7.
+
+fn damage(a: number, mult: number = 1) -> number {
+    return a * mult
+}
+
+fn can_afford(price: number) -> bool {
+    return price <= 100
+}
+
+// const alias: compile-time identity, valid on either lowering track.
+const heal = damage
+
+// (a) parameter form — the canonical DIL_V1 shape (docs/meclis/v2/DIL_V1.md:239):
+// a fn-typed parameter called positionally with every argument present.
+fn best_price(price: number, by: fn(number, number) -> number) -> number {
+    return by(price, 2)
+}
+
+// (b) inference: the local's fn type comes from the named fn on the right.
+fn run() {
+    let doubled = damage(21)
+    let key = damage
+    let via_local = key(21, 2)
+    let via_const = heal(10)
+    let best = best_price(84, damage)
+    // -> bool fn value in condition position.
+    let affords = can_afford
+    if affords(50) {
+        display.message("fn_value_syntax: {doubled} {via_local} {via_const} {best}")
+    }
+}

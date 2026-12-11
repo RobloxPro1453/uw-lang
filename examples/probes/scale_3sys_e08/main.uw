@@ -1,0 +1,53 @@
+// scale_3sys_e08 (SAL-E08, M8 scale): three real systems in one project.
+//
+//   ITEMS  features/cargo.uw    — sealed cargo as item values (merchant routes)
+//   FLOW   features/deadline.uw — the 7-day seal as a timed flow (company mutiny)
+//   MENU   features/ledger.uw   — own ledger menu + town extension + override
+//
+// Start flow is the merchant/party_ai pattern: creation-free start next to
+// Praven (party.town_6). Every engine word is the kit's own; the three systems
+// are ordinary user code in features/, composed — no language word is specific
+// to cargo, seals or ledgers.
+
+import cargo
+import deadline
+import ledger
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+var e08_entered = 0
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 3)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.trade, 3)
+    player.raise_skill(skill.leadership, 1)
+    player.raise_skill(skill.riding, 1)
+    player.add_gold(140)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)
+    display.message("E08 ölçek probu: Praven'de bir hesap defteri ve 140 dinar. Şehir menüsünden lonca defterini aç.")
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    if e08_entered == 0 {
+        e08_entered = 1
+        player.name = "Aren"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}

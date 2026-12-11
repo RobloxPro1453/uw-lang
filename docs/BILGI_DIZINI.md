@@ -9,6 +9,7 @@ Kural: "bu zaten biliniyor mu?" sorusunun cevabı bu tabloda. Yeni bilgi türü 
 | `uw find "<metin>"` | oyun içi metinleri (.uw + csv çeviri) arar | oyunda gördüğüm yazı nereden? | `uw find "Hoş geldin" --part` |
 | `uw graph <ad>` | bir şeyin nereye götürdüğü (ağaç/mermaid/html) | akış/etki analizi, "bunu değiştirirsem?" | `uw graph mnu_camp --depth 3` |
 | `uw browse` | Native'i pencerede gezme | keşif | `uw browse praven` |
+| `uw view [<hedef>]` | Native kaydı/işlem bloğunu çekirdek dilde okuma + tablo başına yazılabilirlik ölçümü; `--verify` geri-derleme karşılaştırması | "bu menü/diyalog/betik ne yapıyor, dil yazabiliyor mu?" | `uw view menu.camp`, `uw view dialog.start[1]`, `uw view --verify` |
 | `uw coverage [--all]` | Module System kapsama yüzdesi (MS eşitlik kapısı) | her duraktan sonra ilerleme % | `uw coverage --json` |
 | `uw roundtrip`, `uw corpus` | Native'i UW'ye çevir-geri-derle oranı; 17 modda işlem kullanım sayısı | derleyici doğruluğu / "mod yazarlar bunu kullanıyor mu?" | `kit-meta/corpus/summary.json` |
 | `uw log [dir]` | oyunun rgl_log.txt hatasını .uw satırına çevirir | oyunda "hiçbir şey olmadı" / game_ hata uyarısı | `uw log examples/probes/hook_probe` |

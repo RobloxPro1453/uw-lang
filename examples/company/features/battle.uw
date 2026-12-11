@@ -76,6 +76,14 @@ var bat_edge = 0             // the rank's damage bonus in percent, refreshed on
 var bat_rank = 0             // the company's rank, refreshed once a second
 var bat_rows: list[6] of ui  // the lines of the battle record screen
 var bat_close: ui            // its Close button (ui parts are kept in feature variables)
+var bat_wind_bg: ui          // the always-up HUD screen's parts (bat_hud below)
+var bat_wind_fill: ui
+var bat_wind_label: ui
+var bat_streak_t: ui
+var bat_cry_t: ui
+var bat_cry_wait_t: ui
+var bat_tired_t: ui
+var bat_rallied_t: ui
 
 // ---- the company helpers this file calls ---------------------------------------------------------
 
@@ -139,51 +147,56 @@ fn fall() {
 }
 
 // ---- the HUD: the wind bar, the streak, the cry, the tired legs ----------------------------------
+// One always-up screen (std/ui.uw's helpers at the old positions, screen units x 0..1, y 0..0.75);
+// `on run` refreshes the labels that carry values and shows or hides every part from the same
+// conditions the declarative parts read. The keep-alive waits while the battle record is up.
 
-ui.bar bat_wind {
-    value    = player.agent.bat_stamina
-    max      = WIND_MAX
-    position = (400, 36)
-    size     = (220, 14)
-    color    = #C8452B
-    label    = "Wind {player.agent.bat_stamina} of {WIND_MAX}"
-    visible  = player.agent.is_alive
+screen bat_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (bg, fill) = ui.bar(0.4, 0.036, 0.22, 0.014, #C8452B, #000000, 255)
+        bat_wind_bg = bg
+        bat_wind_fill = fill
+        bat_wind_label = ui.bar_label(0.4, 0.036, 0.014)
+        bat_wind_label.color = #FFFFFF
+        bat_wind_label.text = "Wind {player.agent.bat_stamina} of {WIND_MAX}"
+
+        bat_streak_t = ui.text_at("{bat_streak} in a row", 0.42, 0.7)
+        bat_streak_t.color = #F2D338
+        bat_streak_t.size = (1.6, 1.6)
+
+        bat_cry_t = ui.text_at("Battle cry ready (K menu)", 0.74, 0.128)
+        bat_cry_t.color = #4AA3F0
+
+        bat_cry_wait_t = ui.text_at("The cry is not ready", 0.74, 0.128)
+        bat_cry_wait_t.color = #8A8A8A
+
+        bat_tired_t = ui.text_at("Blown: catch your wind", 0.4, 0.092)
+        bat_tired_t.color = #B04A2B
+
+        bat_rallied_t = ui.text_at("{bat_raised} men keep the pace of the cry", 0.02, 0.448)
+        bat_rallied_t.color = #E8D9A0
+    }
+    on run {
+        ui.bar_update(bat_wind_fill, player.agent.bat_stamina, WIND_MAX, 0.22, 0.014)
+        bat_wind_label.text = "Wind {player.agent.bat_stamina} of {WIND_MAX}"
+        bat_streak_t.text = "{bat_streak} in a row"
+        bat_rallied_t.text = "{bat_raised} men keep the pace of the cry"
+        ui.show(bat_wind_bg, player.agent.is_alive)
+        ui.show(bat_wind_fill, player.agent.is_alive)
+        ui.show(bat_wind_label, player.agent.is_alive)
+        ui.show(bat_streak_t, bat_streak >= STREAK_1)
+        ui.show(bat_cry_t, bat_foes > 0 and cry_ready() == 1 and bat_tired == 0)
+        ui.show(bat_cry_wait_t, bat_foes > 0 and cry_ready() == 0)
+        ui.show(bat_tired_t, bat_tired == 1)
+        ui.show(bat_rallied_t, bat_raised > 0)
+    }
 }
 
-ui.text bat_streak_hud {
-    label     = "{bat_streak} in a row"
-    position  = (420, 700)
-    color     = #F2D338
-    font_size = 160%
-    visible   = bat_streak >= STREAK_1
-}
-
-ui.text bat_cry_hud {
-    label    = "Battle cry ready (K menu)"
-    position = (740, 128)
-    color    = #4AA3F0
-    visible  = bat_foes > 0 and cry_ready() == 1 and bat_tired == 0
-}
-
-ui.text bat_cry_wait {
-    label    = "The cry is not ready"
-    position = (740, 128)
-    color    = #8A8A8A
-    visible  = bat_foes > 0 and cry_ready() == 0
-}
-
-ui.text bat_tired_hud {
-    label    = "Blown: catch your wind"
-    position = (400, 92)
-    color    = #B04A2B
-    visible  = bat_tired == 1
-}
-
-ui.text bat_rallied_hud {
-    label    = "{bat_raised} men keep the pace of the cry"
-    position = (20, 448)
-    color    = #E8D9A0
-    visible  = bat_raised > 0
+every frame {
+    if not game.is_presentation_active(bat_report) {
+        ui.keep_alive(bat_hud)
+    }
 }
 
 // ---- sprinting: the kit's "kick" control spends the wind, standing still gives it back -------------

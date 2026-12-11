@@ -1,0 +1,6 @@
+// empty_base_c11 - SAL-C11 probe: a nothing-written `base: empty` project (ROADMAP I2).
+// The skeleton `uw new --empty` writes is exactly this folder: with `base = "empty"` in
+// uw.toml the build must start from placeholder records instead of Native's tables, so a
+// mod that writes nothing defines nothing. Its world is written by the modder, e.g.:
+//   new faction.north { name = "Kingdom of the North" }
+//   new troop.river_guard { name = "River Guard"; level = 12 }

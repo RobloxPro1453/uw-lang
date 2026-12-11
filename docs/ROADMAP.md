@@ -72,7 +72,7 @@ durakların kendisidir. Önceki ölçüm 2026-12-05 idi.*
 | **F–O** (L hariç) | işaret kutusu henüz yok (adımlar durakların altında) | — | Planlı: Native'i okumak, motorun tamamı, boş dünya, varlıklar, std, sağlamlık, pilot, v1 kapısı |
 
 **Toplam (S–C kutuları):** 53 / 100 grup (eski ölçüm 2026-12-05: 27 / 100). E/D/L ayrıca: 18/27, 11/19, 3/10. Kutu "bitti"yi gösterir; oyunda deneme bekleyenler
-`docs/CHECKUP.md`'dedir. Ağırlıklı yüzde (2026-12-10, `make-progress.ps1` ham modeli): v1'in %24,5'i testli (%26,5 iddia), kullanılabilir çekirdeğin %57,2'si testli (%60,8 iddia); kanıt merdivenli standart başlığı (2026-12-11 dalga-5 kaydı, `docs/bilgi/ilerleme-yuzdesi.md`): v1 %32,9, çekirdek %61,3.
+`docs/CHECKUP.md`'dedir. Ağırlıklı yüzde (2026-12-10, `make-progress.ps1` ham modeli): v1'in %24,5'i testli (%26,5 iddia), kullanılabilir çekirdeğin %57,2'si testli (%60,8 iddia); kanıt merdivenli standart başlığı (son resmî ölçüm 2026-12-10, W8-7 yeniden denetimi): v1 **%34,6**, çekirdek **%64,1**, aralık %30,4–%38,7.
 
 ## Nasıl okunur (biçim)
 

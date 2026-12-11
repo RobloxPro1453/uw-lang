@@ -28,3 +28,13 @@ coderabbit-rapor*.md
 # graph_viewer: local sample data (contains game texts) and the separate app's workspace
 docs/arsiv/graph_viewer/sample_flow.json
 docs/arsiv/graph_viewer/program/
+
+# Local dumps / third-party corpora / personal archives (2026-12-11 safety:
+# denememod alone is 18,721 files; must never enter a commit)
+denememod/
+yeniduzen-tasari/
+_yerel/
+yardimciolabilir/
+site/
+ornek-modlar/
+warband-opensource-mods/

@@ -17,6 +17,9 @@
 | `docs/ROADMAP.md` | v1 yapım kitabı (Büyük Meclis 2): duraklar S (stres + kolaylık), A0, A, B0/B, C, E, D, F–O, P (mühürlü v1 ile kör sınav, çok mod), Q (kök neden meclisi), R (kalıcı mühür + Codex = v1 bitişi) (amaç, giriş koşulu, adımlar dosya+test, sınav, kayıt, risk, ölçü), bağımlılık grafiği, açılış/kapanış taraması | Etkin durağın adımları işaretlenir; baştan yazım yalnız durak sınırında meclisle |
 | `docs/bilgi/ilerleme-yuzdesi.md` | İlerleme standardı (2026-12-11): ağırlıklı durak payı (toplam 100) + kanıt merdiveni (audit→oyun), ölçüm günlüğü, kararname metni | Yüzde sorulunca; her dalga birleşiminde yeniden ölçüm |
 | `docs/bilgi/v1-yuzde50-saldiri-plani.md` | V1 %50 saldırı planı (100 ajan operasyonu): durak bazında kredi hesabı (%34,6→%50), 5 alt-dalga × 20 şerit listesi, sahibi oyun partileri, riskler | Operasyon boyunca; her alt-dalgada işaretlenir |
+| `docs/bilgi/sal-e09-migrate.md` | SAL-E09 hükmü: `migrate` açılmıyor — anayasa kapısı geçer ama M-D2 kanıtı yok (S1 DENEY yok, CHECKUP #16 boş, `$uw_save_schema` globali yok); açılma sırası | `migrate` sorulunca; S1/M2 bitince |
+| `docs/bilgi/sal-e02-s1-checkup.md` | SAL-E02 sahibi kartı: S1 eski kayıt deneyinin hazır adımları (merchant v1 kaydet → alan+liste ekle → v2 derle → eski kaydı yükle); `$uw_save_schema` yazımı kodda, sonuç alanı boş | S1 oyunu oynanırken; sonuç KNOWLEDGE'a `[DENEY S1]` yazılınca |
+| `docs/bilgi/fn-degeri-tasarimi.md` | SAL-A07/B3.6: fonksiyon değeri `fn(T) -> U` tasarımı — yüzey + izin matrisi, B-fnv oyun sonucuna bağlı çift-yollu indirme, entegratör bağlama noktaları ve K-maddeleri; bekleyen sözdizimi `examples/probes/fn_value_syntax/` | B3.6/parser iskeleti işinde; B-fnv sonucu yazılınca yol seçimi |
 | `docs/ILERLEME.md` | Eski betik-temelli ilerleme standardının kaydı (yerine yukarıdaki dosya geçerli) | Tarihçe |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
@@ -35,6 +38,9 @@
 | `docs/meclis/v2/S3_GUNDEM.md` | S3 sadeleştirme meclisinin gündemi (G1–G6: kısa yazımlar, troop/agent, bool, olay adları, `key_`, `;`/yapıştırma); karar vermez | S3'ten önce; S1/S2 işaretleri sona eklenir |
 | `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
+| `docs/dil/sal-b10-reading-native.md` | SAL-B10 (F12) taslağı: CORE-v0 "Reading Native" (§A) + Türkçe kılavuz §3.6 (§B) + İngilizce guide §3.7 (§C); view.rs uygulamasına göre, B01–B09 bekleyenleri dürüst işaretli | Taslaklar ilgili belgelere işlenince güncelle; §A–C işlenince bu dosya arşivlik taslaktır |
+| `docs/dil/sal-c09-escape-hatch-events.md` | Kaçış kapısı (`ms { }`) + tabloya göre olaylar referansı (46 `ti_*` + 55 `game.*` kapısı, kit kanıtıyla) | SAL-C09/H7 canlı referans; `ms` ne zaman, olay hangi tabloda — bakılacak ilk yer; K-item'lar §3'te |
+| `docs/dil/sal-c20-empty-base.md` | Boş taban harita ön ayarı (I10/I11): karar tablosu, harita biçimi + kanıtları, entegratör kancası ve "10 dakikada boş dünya" kılavuz taslağı | SAL-C20; R3 oyun sonucu gelince `resolve` tek satır değişir |
 | `docs/guide.md` | Halka açık İngilizce dil rehberi (bugünkü derleyici) | Dil değişince; v1 yazımına durak durak geçer |
 | `docs/LLM.md` | `uw llm` üretimi LLM özet belgesi (proje düzeni + kelime işaretçileri + tuzak listesi) | `uw llm --out docs/LLM.md` ile yeniden üretilir |
 | `docs/ARCHITECTURE.md` | Sistemin parçaları (13 crate, Assembly → Python ilkesi, staging, `slots.lock`, dağıtıcılar) | Mimari değişince |
@@ -48,6 +54,7 @@
 | `docs/KNOWLEDGE.md` | Denenerek öğrenilmiş tuzaklar (kısa günlük) |
 | `docs/WORKER.md` | "Çalış" denince tur düzeni |
 | `docs/kilavuz/UW_KILAVUZU.md` | Çekirdek dilin (`uw_core`, `main.uw` + `features/*.uw`) Türkçe kullanıcı kılavuzu |
+| `docs/ogretici/` | SAL-E11/E12 öğretici dersleri (grup 1: menü/diyalog/when/wait; grup 2: class/override/std/assets); kod blokları derlenen örnek projelerden birebir |
 | `docs/bilgi/README.md` | Bilgi tabanı kuralları (kanıt etiketleri) |
 | `docs/bilgi/otomatik-oyun-testi.md` | Oyunu yapay zekânın kendisi denemesi: dış araçlar, hat önerisi, ilk deney |
 | `docs/bilgi/baslangic-akisi.md` | Yeni oyunun başlangıç sırası ve nereden kesilir |
@@ -55,6 +62,7 @@
 | `docs/bilgi/motor-siniri-yollari.md` | "Motor sınırı" denen her iddia, dolambaçlı yolları ve oyun deneyleri (karakter yaratmasız başlangıç dahil) |
 | `docs/bilgi/diyaloglar-ve-ceviri.md` | Diyalog satır kimlikleri, resmî çeviri dosyaları |
 | `docs/bilgi/harita.md` | Dünya haritası (`map.txt`) biçimi |
+| `docs/bilgi/sal-d18-terrain.md` | SAL-D18/J7 terrain kararı: J-D2 olumlu kanıtı yok, `[-]` hükmü ve kanıt tablosu; araç kodu yok |
 | `docs/bilgi/brf-formati.md` | BRF dosya biçimi (bölümler, köşe dalı, tuzaklar): Studio BRF görüntüleyicisinin temiz-oda belirtim notu |
 | `docs/bilgi/txt-yol-haritasi.md` | **`.txt` → UW yol haritası (X0–X9):** kaynaksız modları derlenmiş `.txt`'ten UW'ye çevirme (decompile–recompile); dil-değişimi analizi, etiket çözümü, bayt eşitliği kapısı. ROADMAP G durağının `.txt` girişli karşılığı | X durağı adımları işaretlenir; ölçüler X5'te dolar |
 | `docs/bilgi/decompile-x5-rapor.md` | **X5 bayt eşitliği raporu (2026-12-10):** Native 31/34 EQUAL (31/32 rebuilt bayt aynı; item_kinds 1 bayt atlas boşluğu), X3c skaler alanlar tamam (12.815 kayıt/27 tablo), bulunan 3 kök-düzeltme | X5 kapanış kanıtı |

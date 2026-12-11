@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Sahip kararı: proje donduruldu, yerel toparlanma başladı (15 Aralık hedefi)
+Sahibi projeyi GitHub'da kalıcı olarak kapattı (uzak `main` = tek kapanış commit'i `ac88da7`, yalnız README+logo; push kararı bitene kadar yok). Çalışma yerelde sürüyor: bütün ağacın yedeği alındı (`uw-yedek-2026-12-11`, hash doğrulandı), mayın klasörleri `.gitignore` korumasına girdi, 284 kirli yol sınıflandırıldı (çoğu gerçek iş; 38 dosya üretilmiş çöp adayı). 100 şeritlik SAL entegrasyonu hâlâ commit'siz; resmî yüzde %34,6 korunuyor (taslak %47,1 kapı koşulmadan resmî değil). Sıradaki: adım 2 belgeler tek doğru, adım 3 yerel tema commit'leri (push yok), adım 4 test diyeti, adım 5 `kit_identity` (sahip onaylı bless) + lane7, adım 6 kod riskleri/bilinen eksikler, 15 Aralık son kapısı.
+
 ## 2026-12-10 · Devrim dalgası 9 (32 şerit) birleşti
 L1 kervan probu OLUMLU (otonom yoldaş partisi lowering'de kanıtlı; yürümesi oyun deneyi bekliyor, runtime spawn reg0 boşluğu belgeli). D3k-b (`max N>1` kopyalar) + D3k-c (görev-bağı iptali, `$uw_in_mission`) uçtan uca; max-1 altınları bayt-aynı. Legacy checker dönüştürücüsü faz-0 (55/55 varyant, E2-only getiri dürüstçe belgeli). uw_core parse derinlik koruması: lane7 taşması varsayılan stack'te de geçiyor. Mint-death tüketimi, gate atomikliği (hata kilit yazmadan durduruyor), E14 `uw_record_patch` crate'i, sim 148 op + Seed NDJSON, J-lite varlık tarama+kopyalama, K-lite std list/text/UI bileşenleri. Doğrulama: uw_core tam koşu yeşil (lane7 dahil), uw_cli bin 248, src-tauri 53, tsc temiz; tek bilinen kırmızı `kit_identity`. Başlık %34,6 korundu (kanıt-seviyesi yeniden denetimi borcu açık). Sıradaki: L1 oyun deneyi (sahibi), legacy dönüştürücü faz-1, D3k oyun deneyleri (W2), sim parti op'ları tamamlama.
 

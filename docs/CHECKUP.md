@@ -6,9 +6,9 @@
 
 ## Başlamadan önce
 
-1. Warband launcher'ında **alex** modunu seç (29 Kasım gecesi 5. kez kuruldu).
-2. **Yeni oyun** aç. Eski, önemli bir kaydını kullanma: bugünkü derleyicide kaydı bozabilen bilinen bir hata var
-       (yol haritasının ilk kod durağı A0'da düzelecek; değirmen de bu hatadan, aşağıda).
+1. Warband launcher'ında denenecek modu seç (güncel derlemenin kurulumu; eski kurulum duruyorsa önce onu yenile).
+2. **Yeni oyun** aç. Eski, önemli bir kaydını kullanma: derleyici kayıtları bozabilen bilinen açıklar
+       `docs/CHECKUP.md` > "Henüz düzelmeyenler" bölümünde (kapananlar bu sayfadan düşer).
 3. Karakter yaratma ekranı ve yüz editörü yine çıkacak; bu biliniyor (aşağıda "Henüz düzelmeyenler" 1). Geç ve oyuna gir.
 4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
 5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
@@ -196,9 +196,9 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 1. **Mesh ve doku görünmesi:** (a) Mesh ekranda görünüyor mu? (b) Doku mesh'e kaplanmış görünüyor mu? Sonuç:
 2. **Dikey doku yönü:** Dikey doku yönü doğru mu (`1−v` flip)? Ekran görüntüsüyle (screenshot) doğrula: doku ters/yukarı-aşağı dönmüş görünüyor mu? Sonuç:
 
-### Yoldaş partisi tek başına yürüyor mu — prob denemesi (prob henüz yazılmadı) (2026-12-10, oyunda henüz denenmedi)
+### Yoldaş partisi tek başına yürüyor mu — prob denemesi (prob yazıldı: `examples/probes/party_ai`; lowering olumlu, yürüme oyunda henüz denenmedi) (2026-12-10)
 
-**Ne değişti:** UW ile gönderilen yoldaş partisinin oyuncusuz yürümesi denenecek (W8-38 L1 tasarımı). Prob henüz yazılmadı; maddeler amaçlanan tasarıma göre. Prob gelince kurulum komutu ve tuşlar başlığa eklenecek.
+**Ne değişti:** UW ile gönderilen yoldaş partisinin oyuncusuz yürümesi denenecek (W8-38 L1). Prob yazıldı (`examples/probes/party_ai`): gönderme lowering ve golden'da kanıtlı; oyunda yürümesi aşağıdaki maddelerle denenecek. Kurulum: prob projesini `uw build` ile derleyip kur, oyunu prob moduyla aç.
 
 1. **Gönderme ve yürüme:** (a) Yoldaş partisi tek başına hedefe doğru yürüyor mu? (b) Oyuncu yanında değilken de yürümeye devam ediyor mu? (c) Parti durup takılıyor mu, yoksa yolu buluyor mu? Sonuç:
 2. **Varış tespiti:** (a) Parti hedefe varınca duruyor mu? (b) Varış ekranda bir yazıyla belli oluyor mu? (c) Varış hiç belli olmadan parti hedefi geçip gidiyor mu? Sonuç:
@@ -229,6 +229,40 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 1. **Hikaye yazı ekranları:** (a) Yazılarda bozuk ya da eksik karakter, yanlış yerde sayı veya kaymış metin var mı? (b) Sayıların göründüğü yerlerde doğru sayılar mı yazıyor? Sonuç:
 2. **Hesap makinesi ekranı:** (a) Düğmeler ve sayılar doğru görünüyor mu? (b) Hesap yaparken sonuç doğru yazılıyor mu, ekranda eski sayı takılı kalıyor mu? Sonuç:
 3. **Uzun oturum ve çok kayıt/yükleme sonrası:** (a) Uzun oynayıp birkaç kez kaydet-yükle yaptıktan sonra yazılarda bozulma çıkıyor mu? (b) Bozulma yalnız belli bir ekranda mı, her yerde mi? Sonuç:
+
+### C-ui — İki ekran yazısı aynı anda duruyor mu (2 dk, 2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** Ekranda sürekli duran iki yazı/çubuk artık iki ayrı ekran olarak açılıyor: sol altta dayanıklılık çubuğu ve sol üstte kişi sayısı ("Friends: … Foes: …"). İkisi de oyunun kendi ekranlarını kapatmadan üstünde durması gereken yazılar. Motor bunları aynı anda gösterip gösteremeyeceği henüz bilinmiyor; bu deneme onu soruyor. Kurmak için proje klasöründe bir kez `cargo run -q -p uw_cli --bin uw -- build examples/alex` çalıştır, sonra Warband launcher'ında **alex** modunu seçip **yeni oyun** aç.
+
+1. **İki yazı aynı anda:** Bir sahneye gir (kasaba sokağı gibi, haritada değil). (a) Sol alttaki dayanıklılık çubuğu ("Stamina: …" yazısıyla) ile sol üstteki kişi sayısı yazısı **aynı anda ve sabit** görünüyor mu? (b) Yoksa yalnız biri mi görünüyor, ya da ikisi titreyerek yer değiştiriyor mu? Sonuç: (a) … (b) …
+
+**Beklenen:** (a) İkisi de aynı anda, titremeden duruyorsa motor iki ekranı birlikte gösterebiliyor demektir; her çubuk kendi ekranını taşıyabilir. (b) Yalnız biri görünüyorsa ya da titreme varsa motor aynı anda tek ekran gösteriyor demektir; çubuklar tek ekranda toplanmalı. İkisi de çıkmazsa (sahnede değilsin ya da mod seçili değil) sahnede tekrar dene.
+
+- **Sonuç:**
+
+### Görev sayması görevden çıkınca + haritada gün bekleme (SAL-A14, 2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** Görev saatine bağlı akışlar artık görev-bağımlı: görev bitince haritadaki ilk turda iptal ediliyorlar; haritadaki akışlar aralık-0 tetikle her harita turunda adımlanıyor ve gün beklemesinin vadesi "sayaç ile günün saati büyüğü" alınıyor (eski 6 saat erken bitme). Kurmak için bir kez `cargo run -q -p uw_cli --bin uw -- build examples/probes/wait_probe` çalıştır, launcher'da **wait_probe** modunu seçip **yeni oyun** aç. Bir sahneye (köy/sokak) gir, **K** tuşuna bas: "UW wait: 1 of 3" çıkmalı.
+
+1. **Görevden çıkınca yarım kalma:** İlk satır çıkar çıkmaz **Tab** ile sahneden çık, haritada ~10 sn bekle. (a) "2 of 3" / "3 of 3" haritada **çıkmamalı** (sayma iptal). (b) Sahneye geri girip tekrar **K** basarsan sayma **1'den baştan** başlamalı. Sonuç:
+2. **Görev içinde vadesinde bitme:** Sahnede **K**'ya basıp bekle. "1 of 3", "2 of 3", "3 of 3" satırları yaklaşık **2 saniye arayla** gelmeli, sonra "one day starts at hour …" çıkmalı. Sonuç:
+3. **Haritada bir gün bekleme:** "one day starts at hour …" satırından sonra kampta bekleyerek bir gün ilerlet. **Beklenen:** "24 hours passed, time of day 6" satırı çıkmalı — 18/30 gibi erken/geç sayı da, hiç çıkmaması da yanlış. Sonuç:
+
+**Beklenen:** 1'de iptal+baştan başlama, 2'de 2 sn aralıklı üç satır, 3'te tam 24 saat sonrası "time of day 6" satırı.
+
+- **Sonuç:**
+
+### S1 eski kayıt deneyi — yeni alan + liste eklenmiş derleme eski kaydı açıyor mu (SAL-E02, 2026-12-10, oyunda henüz denenmedi)
+
+**Ne değişti:** Derleyici artık, kilitte kayıt şeması numarası varsa (`slots.lock` `[schema] save_schema`), yeni oyun başında o numarayı `$uw_save_schema` değişkenine yazıyor. Ekranda görünen fark yok; denenen şey kaydın kendisi: **yeni alan + yeni liste eklenmiş derleme, eski kaydı bozmadan açabiliyor mu?** (CHECKUP madde 16'nın hazır kartıdır; `var ziyaret = 0` + `var gunler: list[4]` ekleme adımı burada adım adım yazılı.)
+
+1. **Derle (v1) + yeni oyun + kaydet:** `cargo run -q -p uw_cli --bin uw -- build examples/merchant` çalıştır; launcher'da **merchant** seç, yeni oyun aç, Praven arka sokağı mesajını ("bir hesap defteri ve 140 dinar") gör, **yeni** kayıt oluşturup adını `S1 v1` yaz. Sonuç:
+2. **Oyundan çık, iki satır ekle:** `examples/merchant/main.uw` sonuna `var ziyaret = 0` ve `var gunler: list[4]` ekle, aynı komutla tekrar derle (hata çıkarsa metnini aynen yaz). Sonuç:
+3. **Eski kaydı yükle:** merchant → `S1 v1` kaydını yükle. (a) Kayıt çökmeden açıldı mı? (b) Aren adı, artmış özellikler ve dinar v1'dekiyle aynı duruyor mu? (c) Yeni eklenenler oyunu bozdu mu? (d) `uw log` çıktısında `SCRIPT ERROR` var mı? Sonuç:
+
+**Beklenen:** (a) evet, (b) aynı, (c) hayır, (d) yok. Farklı bir şey görürsen olduğu gibi yaz; bozuk değer, donma, hata metni — hepsi kanıt.
+
+- **Sonuç:**
 
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce

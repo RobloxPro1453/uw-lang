@@ -1,10 +1,7 @@
 # İlerleme yüzdesi standardı — ağırlıklı model, kısmi kredi merdiveni, bugünkü ölçüm
 
-**Durum: TASLAK (entegratör benimseyecek).** Bu belge tek başına standart değildir; §7'deki kararname
-metni `.evrim/otonom/KARARNAMELER.md`'ye yapıştırılıp, `docs/HARITA.md`'ye satır eklenip (yoksa
-`docs_map` testi kırar) ve `docs/ROADMAP.md`'deki `ağırlık=` yorumları §2 tablosuyla değiştirilince
-standart olur. Hazırlanış: şerit W5-14, taban `b652198` (2026-12-10). Kapsam dışı: ROADMAP/README/
-DEVIR/KARARNAMELER düzenlenmedi; yalnız bu dosya yazıldı.
+**Durum: GEÇERLİ STANDART (2026-12-11'de benimsendi).** Kararname metni `.evrim/otonom/KARARNAMELER.md`'de
+durur; tek ölçüm kaydı bu belgenin §6'sıdır (son resmî satır: %34,6, W8-7 yeniden denetimi). Hazırlanış: şerit W5-14, taban `b652198` (2026-12-10).
 
 > Sahibinin istemi (özet): **her adım eşit değildir; başka adımlar da olabilir.** Kutucuk saymak
 > (%32 gibi tek ham oran) yanlıştır. Aşağıdaki model her durağa iş büyüklüğü payı verir, kutucuğu

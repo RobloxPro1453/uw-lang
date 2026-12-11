@@ -62,6 +62,7 @@ var book_line: ui
 var bet_btn: list[3] of ui
 var again_btn: ui
 var close_btn: ui
+var camp_feast_t: ui         // the always-up feast note's line (camp_feast_hud below)
 
 // Two dice each, rolled with the kit's random word and added up by plain arithmetic.
 fn throw_two() {
@@ -311,11 +312,23 @@ extend menu.camp {
     }
 }
 
-ui.text camp_feast_note {
-    label     = "The men want a feast (see the Camp menu)"
-    position  = (20, 538)
-    color     = #F2D338
-    visible   = days_dry > FEAST_MEMORY
+// The feast note: one always-up screen (std/ui.uw's text helper at the old position); `on run`
+// shows it once the men have waited too long, and the keep-alive waits while the dice screen is up.
+screen camp_feast_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        camp_feast_t = ui.text_at("The men want a feast (see the Camp menu)", 0.02, 0.538)
+        camp_feast_t.color = #F2D338
+    }
+    on run {
+        ui.show(camp_feast_t, days_dry > FEAST_MEMORY)
+    }
+}
+
+every frame {
+    if not game.is_presentation_active(camp_dice) {
+        ui.keep_alive(camp_feast_hud)
+    }
 }
 
 // One more thing to say to a companion: a tale from the road, then the talk is over.

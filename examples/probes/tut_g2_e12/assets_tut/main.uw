@@ -1,0 +1,11 @@
+// tut_g2_e12/assets_tut — tutorial group 2, "assets" (varlik) concept.
+// The code side is deliberately empty: an asset here is a file you drop into
+// the project's assets/ folder. Status at base 6db0324 (see the tutorial
+// chapter): the copy into the build output is wired for legacy (uw.lock)
+// projects only; for core (main.uw) projects the wiring is still pending, so
+// a core build today does NOT copy the folder (verified by building this
+// probe: no "assets N file(s) copied" line, no assets/ in the output).
+
+on game.start {
+    display.message("Tut assets: this build shipped assets/aciklama.txt (look in the build output)")
+}

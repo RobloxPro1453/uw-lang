@@ -1,0 +1,28 @@
+// main.uw - ROADMAP O0.2 parity slice 1 (SAL-E16): a Diplomacy
+// representative-system kit-build test. The shell only skips character
+// creation (the alex/company pattern); the systems under test are the
+// feature files, built on the examples/c8_dip precedent plus its golden
+// twins (crates/uw_core/tests/golden/c8_deny_terms, c8_alliance and
+// c8_diplomacy_overrides):
+//   features/deny_terms.uw  menu + trigger: the notice queue, deny_terms
+//                           menu, hourly pop trigger (slot lists)
+//   features/alliance.uw    menu + slot: alliance offer/declared menus,
+//                           start_alliance, treaty slots 120/140
+//   features/diplomacy.uw   override scripts: standing + translate pair,
+//                           the two diplomacy_* script overrides
+//   features/dialog.uw      dialog: the dplmc_drunk_attempt_placate
+//                           talk/reply system (new in this slice)
+// A queued refusal pops up within the first hour of game time, the
+// alliance offer queues behind it. Kit build: `uw build examples/parite_1`;
+// README.md holds the coverage map and the STOP-report gap list (the
+// current tree's build status is gap G1 there).
+
+// No game.start here: the feature queues its sample refusal itself.
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    screen.map()
+}

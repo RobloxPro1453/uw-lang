@@ -1,0 +1,207 @@
+// empty_named_sets probe (SAL-C17, ROADMAP I7): named sets on an empty base.
+//
+// QUESTION: on `base = "empty"` there are no kit `*_begin`/`*_end` ranges to
+// name a group of troops by, so the modder declares the groups himself as
+// `const` sets (ROADMAP I, "Aralık/küme" design note; docs/arsiv/meclis-v2-
+// calisma/E3/4-sorgu.md B3): `const lords = [troop.a, troop.b]`, then the set
+// is used by name. Here the groups are 3 tiers x 6 cultures = 18 troops:
+// one named set per tier, one per culture, and one holding all eighteen.
+//
+// KIT EVIDENCE for every engine-facing name below (no name is invented):
+//   * the six cultures, in kit order — Module_system 1.171/module_factions.py
+//     :32-37 `culture_1`..`culture_6`, :44-49 `kingdom_1`..`kingdom_6` =
+//     Kingdom of Swadia, Kingdom of Vaegirs, Khergit Khanate, Kingdom of
+//     Nords, Kingdom of Rhodoks, Sarranid Sultanate;
+//   * each culture's tier-1 base troop and its faction —
+//     module_troops.py:354 swadian_recruit (fac_kingdom_1),
+//     :408 vaegir_recruit (fac_kingdom_2), :460 khergit_tribesman
+//     (fac_kingdom_3; the kit has no `khergit_recruit`), :499 nord_recruit
+//     (fac_kingdom_4), :546 rhodok_tribesman (fac_kingdom_5; no
+//     `rhodok_recruit`), :597 sarranid_recruit (fac_kingdom_6);
+//   * display names "<Culture> Recruit/Footman/Sergeant" — the name and
+//     plural_name fields of those kit records (e.g. :354 "Swadian
+//     Recruit"/"Swadian Recruits"); the tier words recruit/footman/sergeant
+//     are the modder's own tier names (docs/meclis/v2/DIL_V1.md section 13
+//     example) and also kit troop suffixes (swadian_footman :362,
+//     swadian_sergeant :370, rhodok_sergeant :562);
+//   * record fields — kit-meta/records/troops.toml: name, plural_name
+//     (text), faction (ref:factions), upgrade_1 (ref:troops, `none` = 0
+//     padding when unwritten, header_troops.py:267-273).
+// New troop ids are `ens_<culture>_<tier>` (ens = this probe's prefix, the
+// way party_ai uses pai_ and char_party_i9 uses cp9_): the culture and tier
+// words in them are the kit/design words above.
+//
+// HONEST BOUNDARY (measured on base 6db0324, golden-pinned):
+//   * a `new` record still needs a `like` base to copy (like-less `new` is a
+//     parse error: "expected `like <record>`"), and the eighteen are written
+//     out explicitly — the file-level `for` over a `const` table that
+//     DIL_V1 section 13 designs (one loop making all 18) is not built yet
+//     (the parser refuses a top-level `for`);
+//   * a const set is written with the tuple spelling `(a, b, …)` below: the
+//     `[...]` list spelling the design shows is today only read inside a
+//     record field, so `const X = [troop.a]` is a parse error;
+//   * a named set cannot yet be consumed as a set at runtime: `for t in
+//     ENS_RECRUITS` ("'ENS_RECRUITS' is not a kind of object"), `t in
+//     ENS_SWADIAN` (no membership operator) and `ENS_RECRUITS[1]` ("'...'
+//     is not a list") are all refused, so the muster below names the set's
+//     members one by one — the set is the modder's declaration of the
+//     group, the lowering claim of this golden.
+// On an empty base the `like` bases and the kingdom factions are the
+// placeholders the empty-base build path supplies (SAL-C11); with those in
+// place the records below are the modder's own eighteen, and the sets name
+// them, with no kit `*_begin`/`*_end` range involved anywhere.
+//
+// UNPROVEN UNTIL PLAYED (2-minute in-game check): the empty-base build
+// accepts these records over its placeholders, the upgrade chain offers
+// footman then sergeant in game, and the muster below adds the named men.
+
+new troop ens_swadian_recruit like swadian_recruit {
+  name = "Swadian Recruit"
+  plural_name = "Swadian Recruits"
+  faction = faction.kingdom_1
+  upgrade_1 = troop.ens_swadian_footman
+}
+
+new troop ens_swadian_footman like swadian_recruit {
+  name = "Swadian Footman"
+  plural_name = "Swadian Footmen"
+  faction = faction.kingdom_1
+  upgrade_1 = troop.ens_swadian_sergeant
+}
+
+new troop ens_swadian_sergeant like swadian_recruit {
+  name = "Swadian Sergeant"
+  plural_name = "Swadian Sergeants"
+  faction = faction.kingdom_1
+}
+
+new troop ens_vaegir_recruit like vaegir_recruit {
+  name = "Vaegir Recruit"
+  plural_name = "Vaegir Recruits"
+  faction = faction.kingdom_2
+  upgrade_1 = troop.ens_vaegir_footman
+}
+
+new troop ens_vaegir_footman like vaegir_recruit {
+  name = "Vaegir Footman"
+  plural_name = "Vaegir Footmen"
+  faction = faction.kingdom_2
+  upgrade_1 = troop.ens_vaegir_sergeant
+}
+
+new troop ens_vaegir_sergeant like vaegir_recruit {
+  name = "Vaegir Sergeant"
+  plural_name = "Vaegir Sergeants"
+  faction = faction.kingdom_2
+}
+
+new troop ens_khergit_recruit like khergit_tribesman {
+  name = "Khergit Recruit"
+  plural_name = "Khergit Recruits"
+  faction = faction.kingdom_3
+  upgrade_1 = troop.ens_khergit_footman
+}
+
+new troop ens_khergit_footman like khergit_tribesman {
+  name = "Khergit Footman"
+  plural_name = "Khergit Footmen"
+  faction = faction.kingdom_3
+  upgrade_1 = troop.ens_khergit_sergeant
+}
+
+new troop ens_khergit_sergeant like khergit_tribesman {
+  name = "Khergit Sergeant"
+  plural_name = "Khergit Sergeants"
+  faction = faction.kingdom_3
+}
+
+new troop ens_nord_recruit like nord_recruit {
+  name = "Nord Recruit"
+  plural_name = "Nord Recruits"
+  faction = faction.kingdom_4
+  upgrade_1 = troop.ens_nord_footman
+}
+
+new troop ens_nord_footman like nord_recruit {
+  name = "Nord Footman"
+  plural_name = "Nord Footmen"
+  faction = faction.kingdom_4
+  upgrade_1 = troop.ens_nord_sergeant
+}
+
+new troop ens_nord_sergeant like nord_recruit {
+  name = "Nord Sergeant"
+  plural_name = "Nord Sergeants"
+  faction = faction.kingdom_4
+}
+
+new troop ens_rhodok_recruit like rhodok_tribesman {
+  name = "Rhodok Recruit"
+  plural_name = "Rhodok Recruits"
+  faction = faction.kingdom_5
+  upgrade_1 = troop.ens_rhodok_footman
+}
+
+new troop ens_rhodok_footman like rhodok_tribesman {
+  name = "Rhodok Footman"
+  plural_name = "Rhodok Footmen"
+  faction = faction.kingdom_5
+  upgrade_1 = troop.ens_rhodok_sergeant
+}
+
+new troop ens_rhodok_sergeant like rhodok_tribesman {
+  name = "Rhodok Sergeant"
+  plural_name = "Rhodok Sergeants"
+  faction = faction.kingdom_5
+}
+
+new troop ens_sarranid_recruit like sarranid_recruit {
+  name = "Sarranid Recruit"
+  plural_name = "Sarranid Recruits"
+  faction = faction.kingdom_6
+  upgrade_1 = troop.ens_sarranid_footman
+}
+
+new troop ens_sarranid_footman like sarranid_recruit {
+  name = "Sarranid Footman"
+  plural_name = "Sarranid Footmen"
+  faction = faction.kingdom_6
+  upgrade_1 = troop.ens_sarranid_sergeant
+}
+
+new troop ens_sarranid_sergeant like sarranid_recruit {
+  name = "Sarranid Sergeant"
+  plural_name = "Sarranid Sergeants"
+  faction = faction.kingdom_6
+}
+
+// The named sets. On an empty base these const lists are the ranges: the
+// modder's own declaration of which troops belong to which group (ROADMAP
+// I7). Tier sets hold one tier across the six kit cultures; culture sets
+// hold one culture's three-tier tree top to bottom.
+const ENS_CULTURES = (faction.kingdom_1, faction.kingdom_2, faction.kingdom_3, faction.kingdom_4, faction.kingdom_5, faction.kingdom_6)
+
+const ENS_RECRUITS = (troop.ens_swadian_recruit, troop.ens_vaegir_recruit, troop.ens_khergit_recruit, troop.ens_nord_recruit, troop.ens_rhodok_recruit, troop.ens_sarranid_recruit)
+const ENS_FOOTMEN = (troop.ens_swadian_footman, troop.ens_vaegir_footman, troop.ens_khergit_footman, troop.ens_nord_footman, troop.ens_rhodok_footman, troop.ens_sarranid_footman)
+const ENS_SERGEANTS = (troop.ens_swadian_sergeant, troop.ens_vaegir_sergeant, troop.ens_khergit_sergeant, troop.ens_nord_sergeant, troop.ens_rhodok_sergeant, troop.ens_sarranid_sergeant)
+
+const ENS_SWADIAN = (troop.ens_swadian_recruit, troop.ens_swadian_footman, troop.ens_swadian_sergeant)
+const ENS_VAEGIR = (troop.ens_vaegir_recruit, troop.ens_vaegir_footman, troop.ens_vaegir_sergeant)
+const ENS_KHERGIT = (troop.ens_khergit_recruit, troop.ens_khergit_footman, troop.ens_khergit_sergeant)
+const ENS_NORD = (troop.ens_nord_recruit, troop.ens_nord_footman, troop.ens_nord_sergeant)
+const ENS_RHODOK = (troop.ens_rhodok_recruit, troop.ens_rhodok_footman, troop.ens_rhodok_sergeant)
+const ENS_SARRANID = (troop.ens_sarranid_recruit, troop.ens_sarranid_footman, troop.ens_sarranid_sergeant)
+
+const ENS_ALL_TROOPS = (troop.ens_swadian_recruit, troop.ens_swadian_footman, troop.ens_swadian_sergeant, troop.ens_vaegir_recruit, troop.ens_vaegir_footman, troop.ens_vaegir_sergeant, troop.ens_khergit_recruit, troop.ens_khergit_footman, troop.ens_khergit_sergeant, troop.ens_nord_recruit, troop.ens_nord_footman, troop.ens_nord_sergeant, troop.ens_rhodok_recruit, troop.ens_rhodok_footman, troop.ens_rhodok_sergeant, troop.ens_sarranid_recruit, troop.ens_sarranid_footman, troop.ens_sarranid_sergeant)
+
+// Muster: one recruit of every culture joins at game start, named by the
+// ENS_RECRUITS set's members (party_add_members, the kit's own word).
+on game.start {
+    party.main_party.add_members(troop.ens_swadian_recruit, 1)
+    party.main_party.add_members(troop.ens_vaegir_recruit, 1)
+    party.main_party.add_members(troop.ens_khergit_recruit, 1)
+    party.main_party.add_members(troop.ens_nord_recruit, 1)
+    party.main_party.add_members(troop.ens_rhodok_recruit, 1)
+    party.main_party.add_members(troop.ens_sarranid_recruit, 1)
+    display.message("Empty-base named sets: six recruits mustered, one per culture (ENS_RECRUITS).")
+}

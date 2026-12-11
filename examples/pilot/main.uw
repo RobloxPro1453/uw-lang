@@ -1,0 +1,50 @@
+// main.uw — pilot skeleton (N1, SAL-E10): the owner's first story slice as a
+// playable skeleton (ROADMAP N-K1: village -> woodcutter youth -> hunter
+// father -> royal guards -> farewell). This file is only the start flow; the
+// story itself lives in features/story.uw, the talk box in features/talk.uw.
+//
+// Start pattern is the party_ai / merchant precedent (creation-free start):
+// stats and gear are set here, the player is put next to the father's village
+// (party.village_1) and the Native creation chain is skipped
+// (menu.start_game_0 / menu.start_phase_2 hooks).
+
+import story
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+var pilot_entered = 0
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 3)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.trade, 2)
+    player.raise_skill(skill.leadership, 1)
+    player.raise_skill(skill.riding, 1)
+    player.add_gold(200)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.village_1, 1)   // the father's village
+    display.message("Pilot iskeleti: babanın köyüne git, köy menüsünden 'Babayı görmeye git' seçeneğini aç.")
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    if pilot_entered == 0 {
+        pilot_entered = 1
+        player.name = "Aren"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}

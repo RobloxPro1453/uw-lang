@@ -1,0 +1,168 @@
+// std/debug.uw — the in-game debug/error menu, written in UW like any feature file (no compiler
+// word): a screen (the kit's presentation) with a log ring, watched values and an event counter.
+// The modder fills it from his own code — `debug.log("…")`, `debug.error("…")`, `debug.note("quest
+// given")`, `debug.watch_value("gold", player.gold)` — and opens it in a scene with F12, or from
+// his own menu/button with `debug.open()`. Esc, F12 or the Close button puts it away.
+//
+// Honest limits:
+// - The F12 handler and the screen below are top-level items, so once this file is part of the
+//   standard library they are built for every mod (the compiler leaves out only functions nobody
+//   calls, never a screen or a trigger). F12 is the raw key `key_f12` (88), none of the game's 55
+//   rebindable `gk_*` controls, so it steals no game key; a mod that binds F12 itself must not
+//   ship this file.
+// - `on key.pressed` is a mission trigger: F12 works in scenes, not on the campaign map. There the
+//   modder opens the same screen from his own menu option via `debug.open()`.
+// - Watched values are snapshots, not live references (UW has none): `watch` stores the line it is
+//   given, and the screen re-reads the stored lines when it opens and after every log/watch/note
+//   while it is up. Re-call `watch` to refresh a value.
+// - Two texts cannot be compared (only with ""), so watch slots cannot be matched by label: they
+//   are a ring filled in call order, wrapping over the oldest slot after the last one.
+
+var dbg_lines: list[8] of text
+var dbg_watch: list[6] of text
+var dbg_watch_rows: list[6] of ui
+var dbg_log_rows: list[8] of ui
+var dbg_status: ui
+var dbg_close: ui
+var dbg_events = 0
+var dbg_log_count = 0
+var dbg_watch_next = 0
+var dbg_last: text = ""
+var dbg_scratch: text = ""   // a kept text for `error`: a parameter's string register is reused by a call
+
+// Repaint the screen's rows from the stored lines. Called when the screen opens and after every
+// change while it is up; the overlay parts exist only after `on load` made them, hence the guard.
+fn refresh() {
+    dbg_status.text = "events {dbg_events}   last: {dbg_last}"
+    for i in 0..6 {
+        dbg_watch_rows[i].text = dbg_watch[i]
+    }
+    for i in 0..8 {
+        dbg_log_rows[i].text = dbg_lines[i]
+    }
+}
+
+// Keep `msg` as the newest log line (the oldest falls off the 8-line ring) and count it.
+fn log(msg: text) {
+    for i in 0..7 {
+        dbg_lines[i] = dbg_lines[i + 1]
+    }
+    dbg_lines[7] = msg
+    dbg_log_count += 1
+    if game.is_presentation_active(dbg_panel) {
+        refresh()
+    }
+}
+
+// Log a line and also show it at once, for the moment something actually goes wrong. The message is
+// kept in a variable first: `log` is a call, and a call reuses the string register the parameter
+// arrived in, so reading `msg` again afterwards would show whatever the call left behind.
+fn error(msg: text) {
+    dbg_scratch = msg
+    log("error: {dbg_scratch}")
+    display.message("Debug: {dbg_scratch}")
+}
+
+// Count one event by name: the counter and the last event's name are the screen's first line.
+fn note(event: text) {
+    dbg_events += 1
+    dbg_last = event
+    if game.is_presentation_active(dbg_panel) {
+        refresh()
+    }
+}
+
+// Put one watched line into the next ring slot (see the header: call order, not label matching).
+fn watch(line: text) {
+    dbg_watch[dbg_watch_next] = line
+    dbg_watch_next += 1
+    if dbg_watch_next >= 6 {
+        dbg_watch_next = 0
+    }
+    if game.is_presentation_active(dbg_panel) {
+        refresh()
+    }
+}
+
+// Watch a label and a number as one line, e.g. `debug.watch_value("gold", player.gold)`; the value
+// is the snapshot of this moment (re-call to refresh it).
+fn watch_value(label: text, value: number) {
+    watch("{label}: {value}")
+}
+
+// Forget the log, the watched lines and the counters.
+fn clear() {
+    dbg_events = 0
+    dbg_log_count = 0
+    dbg_last = ""
+    dbg_watch_next = 0
+    for i in 0..6 {
+        dbg_watch[i] = ""
+    }
+    for i in 0..8 {
+        dbg_lines[i] = ""
+    }
+    if game.is_presentation_active(dbg_panel) {
+        refresh()
+    }
+}
+
+// How many events `note` has counted since the game started (or the last `clear`).
+fn event_count() -> number {
+    return dbg_events
+}
+
+// How many lines `log`/`error` have written since the game started (or the last `clear`).
+fn log_count() -> number {
+    return dbg_log_count
+}
+
+// Open the debug screen (from F12 in a scene, or from the modder's own menu/button anywhere).
+fn open() {
+    dbg_panel.start()
+}
+
+screen dbg_panel {
+    on load {
+        let bg = ui.panel(0.08, 0.06, 0.92, 0.70)
+        bg.color = #101418
+        bg.alpha = 235
+        let title = ui.text("Debug - F12 or Esc closes")
+        title.position = (0.12, 0.65)
+        title.color = #E8D9A0
+        dbg_status = ui.text("")
+        dbg_status.position = (0.12, 0.615)
+        let watch_head = ui.text("Watched")
+        watch_head.position = (0.12, 0.575)
+        for i in 0..6 {
+            let row = ui.text("")
+            row.position = (0.12, 0.54 - i * 0.03)
+            dbg_watch_rows[i] = row
+        }
+        let log_head = ui.text("Log (newest last)")
+        log_head.position = (0.12, 0.335)
+        for i in 0..8 {
+            let row = ui.text("")
+            row.position = (0.12, 0.30 - i * 0.03)
+            dbg_log_rows[i] = row
+        }
+        dbg_close = ui.button("Close")
+        dbg_close.position = (0.80, 0.085)
+        refresh()
+    }
+    on event_state_change(o) {
+        if o == dbg_close {
+            presentation.duration = 0
+        }
+    }
+    on run {
+        if key.pressed(escape) or key.pressed(f12) {
+            presentation.duration = 0
+        }
+    }
+}
+
+// F12 in a scene opens the menu (while it is up, F12/Esc inside the screen close it again).
+on key.pressed(f12) when not game.is_presentation_active(dbg_panel) {
+    dbg_panel.start()
+}

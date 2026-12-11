@@ -15,6 +15,13 @@
 - **Fix (parser, `count`, `sum` and `%`):** `every count when ...`, `sum (i+1) * 2 for ...` and `sum 50% for ...` now parse as written. In `count i in 0..3 << 1` the shift belongs to the range bound (`0..(3 << 1)`, as in `for i in 0..3 << 1`); it used to shift the count. A top-level `while ... max` says it takes no `max`. A constant shift past 62 places, or a result too big for the engine's number, is a build error.
 - **Offline Module System simulator (`crates/uw_sim`, ROADMAP B0.7):** zero-dependency VM executing 75+ Module System operations (arithmetic, `try_begin`/`else_try`/`try_for_*`, `neg|`/`this_or_next|`, `call_script`/`cf_*`, slots, strings with `{regN}`/`{sN}`, positions, fixed-point) with per-op unit tests (`crates/uw_sim/tests/ops.rs`) and end-to-end `.uw -> Lowered -> uw_sim` + LCG arithmetic property tests (`crates/uw_core/tests/sim_core.rs`).
 - **Fix (`-> number` answers):** a `-> number` function or engine-hook `override` must return a number on every path (bare `return` and fallthrough paths are build errors), so callers and hooks never read a stale `reg0`.
+- **Register minting (B0.6):** the compiler plans string/position register windows from liveness and mints virtual registers in a second lowering pass (`uw_core` regalloc/UIR); numbers still use compiler locals (`:_uwN`).
+- **`after` delays as flow handles:** `after 3 days { … }` desugars to a hidden flow; `let f = after … { … }` + `f.cancel()` replaces named cancels, and the company example migrated to handles.
+- **Flow copies and mission-bound waits:** `max N > 1` flows get per-copy stores; a flow waiting on the mission clock or a live agent is cancelled when the mission ends (`$uw_in_mission` gate), so it cannot fire on the map afterwards.
+- **Checker in the build:** `uw build` runs the core checker (single diagnostic catalogue E0301–E0308 / W0301–W0303) with scale locks; a failed check stops the build before any lock file is written. Legacy checker converter phase 0 (E2-only) is available.
+- **Simulator growth:** `uw sim` gained party/quest operations and a JSON seed channel (149 supported ops).
+- **Assets and std (J/K-lite):** project asset scanning/copying into builds (`assets.lock` on the whole-table path) and new `std.list` / `std.text` helpers plus UI components (`table_row`, `checkbox`, `slider_at`).
+- **Byte gate:** the Native module set rebuilds byte-identical through the kit (32/32 outputs; `map.txt` and `game_variables.txt` are engine files the kit never writes).
 
 ## [0.2.0] - 2026-12-07
 

@@ -221,7 +221,7 @@ fn alarm_ver() {
 - Saniye ve dakika sahne saatiyle, saat, gün ve hafta harita saatiyle işler.
 - `wait f(x)` başka bir akışı sonuna kadar yürütür, sonra devam eder; `let x = wait f()` onun cevabını alır. Yalnız akış (içinde `wait` olan fonksiyon) beklenir; ötekiler düz çağrılır.
 - Tutamaç (`let h = start f()`) o tek çalışmayı gösterir: o çalışma bitince `h.running` false olur, `h.cancel()` bir şey yapmaz; `f` yeniden başlatılmış olsa bile.
-- `wait`, `if`/`for`/`while` içinde de yazılır; `break`, `continue`, `return` çalışır. İçinde `wait` olan `for` bir aralıkta ya da listede döner; motorun nesnelerinde (`for a in agent`) dönmez, çünkü beklerken yok olabilirler.
+- `wait`, `if`/`for`/`while` içinde de yazılır; `break`, `continue`, `return` çalışır. İçinde `wait` olan `for` motorun nesnelerinde de döner (`for a in agent`): yürüyüş bir kez sayılır ve her turda canlı yürüyüşten yeniden bağlanır — sırası gelen nesne bekleme sırasında gittiyse sonraki turlar bir kayar, küçülen ucun ötesindeki tur çalışmaz. Bekleme boyunca eski nesne tutulmaz.
 - Sayı, bool ve nesne `wait`'ten sonra yaşar. Metin, konum, demet ve liste yaşamaz: `var`'da tutun ya da yeniden kurun.
 - `dalgalar.cancel()` durdurur, `dalgalar.running` sürüp sürmediğini söyler.
 
@@ -450,6 +450,52 @@ UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve iş
   - Parametreli okuma ve koşullar: `let para = troop.player.gold`, `let esya = player.agent.wielded_item(0)`, `if troop.player.has_item_equipped(item.practice_sword) { ... }`
   - Eylemler: `troop.player.add_item(item.practice_sword, 0)`, `party.main_party.relocate_near_party(party.town_6, 1)`
 
+### 3.6. Native'i oku (`uw view`)
+
+Kitin ne yaptığını Module System'e bakmadan okumak için `uw view` vardır.
+Bu komut hiçbir şey yazmaz; Native'i çekirdek dilde, satır satır gösterir.
+Yazamadığı işlemler kitin kendi biçiminde kalır — hiçbir satır gizlenmez,
+atılmaz; o liste dilin "henüz söyleyemedikleri" listesidir.
+
+- `uw view` — ölçü: hangi tabloda işlemlerin yüzde kaçı tek satır yazılabiliyor,
+  en sık kit biçiminde kalan işlemler hangileri (`--top N` sayıyı değiştirir,
+  `--atlas <dosya>` atlası değiştirir). Ölçü satır satır sayar: `try_begin` ya da
+  `eq` gibi işlemler blok görünümünde `if` olarak yazılsa bile ölçüle "kaldı" sayılır.
+- `uw view menu.<ad>` — bir menünün tamamı: bayrakları, metni, resmi, giriş bloğu
+  ve menü geçişleri, her seçeneği (`menu.<ad>.<seçenek>`) kendi `when:` (koşul) ve
+  `body:` (sonuç) bloklarıyla; okunamayan seçenek de olduğu gibi gösterilir.
+- `uw view dialog.<durum>` — bir diyalog durumunun bütün satırları; her satırın
+  yanında anahtarı vardır: `dialog.<durum>[<sıra>]` (0'dan başlar, hazırlık
+  satırları da sayılır). `uw view dialogs` durumları ve satır sayılarını listeler;
+  `uw view dialog.<durum>[<sıra>]` tek satırı gösterir.
+- `uw view script.<ad>` — bir betiğin bloğu.
+- `uw view --verify` — bütün yazılan satırları geri derleyip aynı işleme döndü mü
+  diye denetler; uyuşmazlık varsa raporlar ve hata koduyla çıkar (`--limit N` bloğu
+  sınırlar, `--txt <klasör>` derlenmiş bir mod klasörünü denetler). Bugün uyuşmazlıklar
+  vardır (slot yazımları baskın) — temiz corpus iddia edilmez.
+
+Örnekler (her biri aynı işleme geri derlenebilir):
+
+- `jump_to_scene` → `scene.town_6_center.jump(0)`
+- `troop_raise_attribute` → `troop.player.raise_attribute(ca.strength, 3)`
+- `(assign, $g_x, 1)` → `global.g_x = 1`; `(val_add, :x, 5)` → `x += 5`
+- betik çağrısı → `script.change_troop_renown(troop.player, 5)`, slot →
+  `troop.player.renown = 500`, metin işi → `text.store_string(s10, "…")`
+
+Koşullar ve döngüler de okunur olur: `try_begin … else_try … try_end` →
+`if … { … } else if … { … } else { … }`; `eq/neq/lt/le/gt/ge` → `==/!=/</<=/>/>=`
+(`neg` işaret çevirir), `is_between` aralığa, `this_or_next` → `or`; `try_for_*` →
+`for a in agent where … { … }`, aralık → `for i in 0..10 { … }`. Yazılamayan koşul,
+satırın üstünde `(kit conditions)` olarak kalır ve ham hâli yorumda gösterilir.
+
+Üç uyarı: (1) Sayılar motorun ham birimleriyle yazılır (ölçek çevrimi görünümde
+yapılmaz; çıplak sayıların geri derlemesi bu yüzden her zaman aynı işlem olmayabilir —
+`--verify` bunu sayar). (2) `$g_…` globali ve yazmaçlar artık yazılır (`global.g_x`,
+`reg3`, `s5`), ama nesne yerindeyken (`jump_to_menu $g_x`) satır kit biçiminde kalır;
+motorun `{…}` delikli metinleri de kit biçiminde kalır. (3) `uw view` çıktısı bir proje
+dosyası değildir, okuma yardımcısıdır. Kırık hedef (olmayan durum/menü, aralık dışı
+satır) hata verir ve geçerli aralığı söyler.
+
 ---
 
 ## 4. Komut Satırı Araçları (`uw`)
@@ -459,7 +505,7 @@ UW'de motor kelimeleri uydurulmaz; Module System kitindeki tüm kayıtlar ve iş
 | `uw create <mod_adı>` | Yeni bir çekirdek UW modu başlatır (`<mod_adı>/main.uw` + `features/`). |
 | `uw build [klasör]` | Projeyi denetler, yalıtılmış staging kopyasında kitle derler, maliyet raporunu basar ve Warband `Modules/` altına kurar (`--no-install` kurulumu atlar). |
 | `uw check [klasör]` | Derlemeden hızlı hata kontrolü yapar (`--json` editör eklentisi içindir). |
-| `uw view` | Native'in 9.113 işlem bloğunun yüzde kaçının çekirdek dilde okunabildiğini ölçer ve en sık eksik kalan işlemleri sıralar. |
+| `uw view` | Native'i çekirdek dilde okur: ölçü (tablo başına), `menu.<ad>`, `dialog.<durum>[<n>]`, `script.<ad>` tek görünümü; yazılamayan satır kit biçiminde kalır (§3.6). `uw view --verify` yazılan satırların geri derlemesini denetler. |
 | `uw coverage` | Tablo/kanca/işlem altın test kapsamasını ve çekirdek dilin kitten kaç işleme ulaşabildiğini gösterir (`--all` ayrıntı verir). |
 | `uw explain <ad>` | Herhangi bir Native kaydını (ör. `praven`, `king_harlaus`, `trp_player`), kimlerin ona bağlandığını ve çevirilerini açıklar (`--tr` Türkçe metinleri ekler). |
 | `uw browse [arama]` | Terminal içinde etkileşimli Native atlas gezgini açar. |

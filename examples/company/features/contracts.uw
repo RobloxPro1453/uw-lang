@@ -86,6 +86,11 @@ var con_paper_clock: ui
 var con_paper_tear: ui
 var con_paper_fold: ui
 
+// The always-up HUD screen's lines (con_hud below), one per contract kind.
+var con_hunt_t: ui
+var con_escort_t: ui
+var con_garrison_t: ui
+
 // ---------------------------------------------------------------------------------------------------
 // Small readers: the code below asks these instead of remembering that the lists are 0-based.
 // ---------------------------------------------------------------------------------------------------
@@ -422,28 +427,34 @@ every 1 day {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// The HUD: one line per kind (the text of a line cannot be chosen by a condition, so each kind has its
-// own line and `visible` decides which of them is on screen) and one bar for all of them.
+// The HUD: one always-up screen with one line per kind (the text of a line cannot be chosen by a
+// condition, so each kind has its own line and `on run` shows whichever kind is sealed). The
+// keep-alive waits while the parchment is up.
 // ---------------------------------------------------------------------------------------------------
-ui.text con_hunt_hud {
-    label = "Bandit hunt: {con_progress}/{con_target[0]} heads, {con_due_hour - game.current_hours} h left"
-    position = (20, 568)
-    color = #E8DCC0
-    visible = con_active == KIND_HUNT
+screen con_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        con_hunt_t = ui.text_at("Bandit hunt: {con_progress}/{con_target[0]} heads, {con_due_hour - game.current_hours} h left", 0.02, 0.568)
+        con_hunt_t.color = #E8DCC0
+        con_escort_t = ui.text_at("Escort: bring the company through a battle, {con_due_hour - game.current_hours} h left", 0.02, 0.568)
+        con_escort_t.color = #E8DCC0
+        con_garrison_t = ui.text_at("Garrison: day {con_progress} of {con_target[2]}, {con_due_hour - game.current_hours} h left", 0.02, 0.568)
+        con_garrison_t.color = #E8DCC0
+    }
+    on run {
+        con_hunt_t.text = "Bandit hunt: {con_progress}/{con_target[0]} heads, {con_due_hour - game.current_hours} h left"
+        con_escort_t.text = "Escort: bring the company through a battle, {con_due_hour - game.current_hours} h left"
+        con_garrison_t.text = "Garrison: day {con_progress} of {con_target[2]}, {con_due_hour - game.current_hours} h left"
+        ui.show(con_hunt_t, con_active == KIND_HUNT)
+        ui.show(con_escort_t, con_active == KIND_ESCORT)
+        ui.show(con_garrison_t, con_active == KIND_GARRISON)
+    }
 }
 
-ui.text con_escort_hud {
-    label = "Escort: bring the company through a battle, {con_due_hour - game.current_hours} h left"
-    position = (20, 568)
-    color = #E8DCC0
-    visible = con_active == KIND_ESCORT
-}
-
-ui.text con_garrison_hud {
-    label = "Garrison: day {con_progress} of {con_target[2]}, {con_due_hour - game.current_hours} h left"
-    position = (20, 568)
-    color = #E8DCC0
-    visible = con_active == KIND_GARRISON
+every frame {
+    if not game.is_presentation_active(contract_papers) {
+        ui.keep_alive(con_hud)
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
