@@ -22,6 +22,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { inTauri } from "../api";
 import { useStudio } from "../store";
 
 function CmdItem({
@@ -49,7 +50,17 @@ function CmdItem({
 }
 
 export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { openFolderDialog, runDecompile, runCheck, runBuild, openPanel, theme, setTheme } = useStudio();
+  const { workspace, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, theme, setTheme } =
+    useStudio();
+  // Same reason ladder as the welcome cards (browser -> running job -> no workspace):
+  // the run commands show WHY they are inert instead of silently no-op'ing.
+  const jobHint = !inTauri
+    ? "tarayıcıda çalışmaz"
+    : jobLabel !== null
+      ? `çalışıyor: ${jobLabel}`
+      : !workspace
+        ? "önce klasör açın"
+        : undefined;
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -98,12 +109,19 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
 
             <CommandGroup heading="Dosya">
               <CmdItem value="Klasör aç" icon={FolderOpen} label="Klasör aç" onSelect={run(() => void openFolderDialog())} />
+              <CmdItem
+                value="Boş proje oluştur"
+                icon={Sparkles}
+                label="Boş proje oluştur"
+                hint="hoş geldin kartı"
+                onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))}
+              />
             </CommandGroup>
 
             <CommandGroup heading="Çalıştır">
-              <CmdItem value="Decompile çalıştır" icon={Layers} label="Decompile çalıştır" hint="uw decompile" onSelect={run(() => void runDecompile())} />
-              <CmdItem value="Kontrol et (uw check)" icon={Play} label="Kontrol et (uw check)" onSelect={run(() => void runCheck())} />
-              <CmdItem value="Derle (uw build)" icon={Hammer} label="Derle (uw build)" onSelect={run(() => void runBuild())} />
+              <CmdItem value="Decompile çalıştır" icon={Layers} label="Decompile çalıştır" hint={jobHint ?? "uw decompile"} onSelect={run(() => void runDecompile())} />
+              <CmdItem value="Kontrol et (uw check)" icon={Play} label="Kontrol et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
+              <CmdItem value="Derle (uw build)" icon={Hammer} label="Derle (uw build)" hint={jobHint} onSelect={run(() => void runBuild())} />
             </CommandGroup>
 
             <CommandGroup heading="Paneller">
