@@ -22,6 +22,8 @@ Dürüst sınır: bu dilim **derleme düzeyinde** yeşildir; kervanın oyunda ge
 
 Kervan fiyatı da dalgalanır (Z2): ücret, çıktığın şehrin yüzdesi ve gün dalgalanmasıyla hesaplanır; ödeme ise varış şehrinin yüzdesiyle **sefer anında** deftere yazılır (dönüşte fiyat yeniden zar atılmaz).
 
+Geri bildirim kanalları (AA1): önemli durumlar artık akıp giden günlük satırına (`display_message`) yazılmıyor — son durum defter menüsünde **Durum:** satırında kalıcı durur, ayrıca ekran üstü durum yazısı (presentation) görevlerde görünür. Günlük satırı yalnız önemsiz geçiş anlarında kullanılır (bu modda hiç kullanılmıyor).
+
 Günlük fiyat dalgalanması (V2): her oyun günü fiyatlar −%10…+%10 arasında gün sayısından deterministik türetilir (kayıt yüklemek fiyatı yeniden zar atmaz). Dalgalanma defter etiketlerinde anlık görünür.
 
 ## Derleme

@@ -44,12 +44,12 @@ fn caravan_stand_down() {
 
 fn dispatch_caravan() {
     if caravan_active == 1 {
-        display.message("Kervan zaten yolda; aynı anda ikinci sefer çıkamaz.")
+        trading.set_status("Kervan zaten yolda; aynı anda ikinci sefer çıkamaz.")
         return
     }
     let fee = caravan_cost()
     if player.gold < fee {
-        display.message("Kervan ücreti {fee} dinar; paran yetmiyor.")
+        trading.set_status("Kervan ücreti {fee} dinar; paran yetmiyor.")
         return
     }
     caravan_origin = global.current_town
@@ -71,14 +71,14 @@ fn dispatch_caravan() {
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_target
     caravan_active = 1
-    display.message("Lonca kervanı {caravan_origin.name} şehrinden {caravan_target.name} yoluna çıktı ({fee} dinar ücret kesildi).")
+    trading.set_status("Lonca kervanı {caravan_origin.name} şehrinden {caravan_target.name} yoluna çıktı ({fee} dinar ücret kesildi).")
 }
 
 fn caravan_arrived() {
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_origin
     caravan_active = 2
-    display.message("Kervan {caravan_target.name} şehrine vardı; yük teslim edildi, kervan geri dönüyor.")
+    trading.set_status("Kervan {caravan_target.name} şehrine vardı; yük teslim edildi, kervan geri dönüyor.")
 }
 
 fn caravan_home() {
@@ -86,7 +86,7 @@ fn caravan_home() {
     caravan_trips += 1
     trading.book_caravan_income(caravan_expected)
     player.add_gold(caravan_expected)
-    display.message("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_expected} dinar girdi (sefer #{caravan_trips}).")
+    trading.set_status("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_expected} dinar girdi (sefer #{caravan_trips}).")
 }
 
 // The defined party would otherwise sit on the map from turn 1: stand it down first.

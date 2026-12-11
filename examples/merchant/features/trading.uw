@@ -17,6 +17,29 @@ var merchant_income = 0
 var merchant_expenses = 0
 var merchant_late_deliveries = 0
 var merchant_day_count = 0   // days since the first route (saved; drives price drift)
+var merchant_status: text    // last important word, kept (AA1: display_message scrolls away)
+var merchant_hud: ui
+var merchant_hud_on = 0
+
+fn set_status(s: text) {
+    merchant_status = s
+    if merchant_hud_on == 1 {
+        merchant_hud.text = s
+    }
+}
+
+screen merchant_status_screen {
+    on load {
+        merchant_hud = ui.text("")
+        merchant_hud.position = (0.02, 0.94)
+        merchant_hud_on = 1
+        merchant_hud.text = merchant_status
+    }
+}
+
+on game.start {
+    merchant_status_screen.start()
+}
 var merchant_caravan_trips = 0   // completed guild-caravan round trips (booked by caravan.uw)
 
 fn price_drift() -> number {
@@ -103,16 +126,16 @@ fn route_pay_at(step: number, town: party) -> number {
 
 fn accept_route() {
     if merchant_active == 1 {
-        display.message("Önce elindeki yükü teslim et; lonca aynı anda iki mühürlü senet vermez.")
+        set_status("Önce elindeki yükü teslim et; lonca aynı anda iki mühürlü senet vermez.")
         return
     }
     if global.current_town != route_origin(merchant_step) {
-        display.message("Bu seferin çıkış şehri burada değil. Defterde yazan şehre git.")
+        set_status("Bu seferin çıkış şehri burada değil. Defterde yazan şehre git.")
         return
     }
     let cost = route_cost_at(merchant_step, route_origin(merchant_step))
     if player.gold < cost {
-        display.message("Loncanın istediği {cost} dinar sende yok. Önce biraz sermaye biriktir.")
+        set_status("Loncanın istediği {cost} dinar sende yok. Önce biraz sermaye biriktir.")
         return
     }
 
@@ -130,11 +153,11 @@ fn accept_route() {
     merchant_active = 1
 
     if merchant_step == 0 {
-        display.message("Mühürlü yağ testisi heybenizde. Praven'den Suno'ya gidin; yedi gün içinde varırsanız tam ücret alırsınız.")
+        set_status("Mühürlü yağ testisi heybenizde. Praven'den Suno'ya gidin; yedi gün içinde varırsanız tam ücret alırsınız.")
     } else if merchant_step == 1 {
-        display.message("Yün balyası teslim alındı. Suno'dan Tihr'e doğru yola çıkın; bu rota daha uzun, ama lonca daha iyi ödüyor.")
+        set_status("Yün balyası teslim alındı. Suno'dan Tihr'e doğru yola çıkın; bu rota daha uzun, ama lonca daha iyi ödüyor.")
     } else {
-        display.message("Bira fıçısı senede işlendi. Tihr'den Praven'e dönün; ilk üç seferin defteri orada kapanacak.")
+        set_status("Bira fıçısı senede işlendi. Tihr'den Praven'e dönün; ilk üç seferin defteri orada kapanacak.")
     }
 }
 
@@ -143,21 +166,21 @@ fn replace_lost_cargo() {
         return
     }
     if global.current_town != merchant_origin {
-        display.message("Yükü yenilemek için çıkış şehrine dönmelisin.")
+        set_status("Yükü yenilemek için çıkış şehrine dönmelisin.")
         return
     }
     if player.has_item(merchant_cargo) {
-        display.message("Yük hâlâ sende; yeni bir tane almana gerek yok.")
+        set_status("Yük hâlâ sende; yeni bir tane almana gerek yok.")
         return
     }
     if player.gold < merchant_purchase_cost {
-        display.message("Yedek yük {merchant_purchase_cost} dinar tutuyor; şu an paran yetmiyor.")
+        set_status("Yedek yük {merchant_purchase_cost} dinar tutuyor; şu an paran yetmiyor.")
         return
     }
     player.remove_gold(merchant_purchase_cost)
     player.add_item(merchant_cargo)
     merchant_expenses += merchant_purchase_cost
-    display.message("Eksik yük yeniden alındı. Lonca defterine ikinci masraf da işlendi.")
+    set_status("Eksik yük yeniden alındı. Lonca defterine ikinci masraf da işlendi.")
 }
 
 fn book_caravan_income(amount) {
@@ -176,7 +199,7 @@ fn settle_route() {
         return
     }
     if not player.has_item(merchant_cargo) {
-        display.message("Alıcı şehirde, fakat mühürlü yük sende değil. Çıkış şehrine dönüp yedek alabilirsin.")
+        set_status("Alıcı şehirde, fakat mühürlü yük sende değil. Çıkış şehrine dönüp yedek alabilirsin.")
         return
     }
 
@@ -186,10 +209,10 @@ fn settle_route() {
         payout = payout * 3 / 4
         merchant_late_deliveries += 1
         merchant_reputation += 3
-        display.message("Yük ulaştı ama mühür süresi geçti. Lonca ücretin dörtte birini kesti; söz yine de yerine geldi.")
+        set_status("Yük ulaştı ama mühür süresi geçti. Lonca ücretin dörtte birini kesti; söz yine de yerine geldi.")
     } else {
         merchant_reputation += 10
-        display.message("Yük vaktinde teslim edildi. Alıcı parayı saydı, lonca adını deftere temiz yazdı.")
+        set_status("Yük vaktinde teslim edildi. Alıcı parayı saydı, lonca adını deftere temiz yazdı.")
     }
 
     player.add_gold(payout)
@@ -203,7 +226,7 @@ fn settle_route() {
     if merchant_step == ROUTE_COUNT - 1 {
         merchant_step = 0
         merchant_cycles += 1
-        display.message("Praven'e döndün. Üç şehrin mührü tamam: artık lonca sana daha değerli yükler emanet ediyor.")
+        set_status("Praven'e döndün. Üç şehrin mührü tamam: artık lonca sana daha değerli yükler emanet ediyor.")
     } else {
         merchant_step += 1
     }
@@ -215,19 +238,19 @@ every 1 day {
         merchant_days += 1
         if merchant_days >= ROUTE_DAYS {
             merchant_late = 1
-            display.message("Yedi gün doldu. Loncanın mührü solmaya başladı; geç teslimat ücretini düşürecek.")
+            set_status("Yedi gün doldu. Loncanın mührü solmaya başladı; geç teslimat ücretini düşürecek.")
         }
     }
 }
 
 menu merchant_ledger {
-    text = "KALRADYA — YOL DEFTERİ^Mühür, kervandan önce gelir.^Sermaye: {player.gold} dinar   İtibar: {merchant_reputation}   Rütbe: {merchant_rank()}^Teslimat: {merchant_deliveries}   Tamamlanan üçlü rota: {merchant_cycles}^Gelir: {merchant_income}   Masraf: {merchant_expenses}   Geç teslimat: {merchant_late_deliveries}"
+    text = "KALRADYA — YOL DEFTERİ^Mühür, kervandan önce gelir.^Sermaye: {player.gold} dinar   İtibar: {merchant_reputation}   Rütbe: {merchant_rank()}^Teslimat: {merchant_deliveries}   Tamamlanan üçlü rota: {merchant_cycles}^Gelir: {merchant_income}   Masraf: {merchant_expenses}   Geç teslimat: {merchant_late_deliveries}^Durum: {merchant_status}"
 
     on enter {
         settle_route()
         // a delivery made just now is no longer active; `settle_route` has already said so
         if merchant_active == 1 and global.current_town != merchant_destination {
-            display.message("Mühürlü yük: {merchant_destination.name}. Kervan yok; bu yol senin ve yükünün.")
+            set_status("Mühürlü yük: {merchant_destination.name}. Kervan yok; bu yol senin ve yükünün.")
         }
     }
 
@@ -248,7 +271,7 @@ menu merchant_ledger {
         merchant_ledger.jump()
     }
     option merchant_balance "Defter özeti" {
-        display.message("Defter: gelir {merchant_income} dinar, masraf {merchant_expenses} dinar, fark {merchant_income - merchant_expenses} dinar. Tamamlanan sefer {merchant_deliveries}, kervan seferi {merchant_caravan_trips}, geç teslimat {merchant_late_deliveries}.")
+        set_status("Defter: gelir {merchant_income} dinar, masraf {merchant_expenses} dinar, fark {merchant_income - merchant_expenses} dinar. Tamamlanan sefer {merchant_deliveries}, kervan seferi {merchant_caravan_trips}, geç teslimat {merchant_late_deliveries}.")
         merchant_ledger.jump()
     }
     option merchant_wait "Defteri kapat; yola devam et" {
