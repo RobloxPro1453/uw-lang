@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-11 · kayıt: 38 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-11 · kayıt: 42 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-11 · kayıt: 38 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 10 | 0.00 | 0 | 1240.8 |
+| adim-commit | 14 | 0.00 | 0 | 1442.7 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 10 | 0.00 | 0 | 1240.8 |
+| hedefli-test | 14 | 0.00 | 0 | 1442.7 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 9 | 0.00 | 0 | 1007.1 |
+| olcum-once-fix | 13 | 0.00 | 0 | 1209.0 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 10 | 0.00 | 0 | 1240.8 |
+| tek-yurutucu | 14 | 0.00 | 0 | 1442.7 |
 
 ## Turlar
 
@@ -68,6 +68,10 @@ Tarih: 2026-12-11 · kayıt: 38 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 34 | 2026-12-11T14:18 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit, meclis | 0 | 50.1 | 0.00 (tahmini) | Tur9 T33-T36: troops fill, goldens complete 21/28, council K4 deferred, str_is_empty generator fix values_kit green 64s |
 | 35 | 2026-12-11T17:47 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 232.1 | 0.00 (tahmini) | Tur10 T37-T40: parties+templates fill, roundtrip_measure 21s, workspace gate 2201 green; owner pause after tour |
 | 36 | 2026-12-11T20:35 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 237.9 | 0.00 (tahmini) | Tur11 polish P1-P6: help system, zero warnings, without() wired bugfix, Studio welcome card+palette, gate 2199 green 8:39 |
+| 37 | 2026-12-11T20:51 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.3 | 0.00 (tahmini) | Tur12 Q1-Q4: studio labels+chunks 3702->1377KB, menus 217 fill, mission_templates 50 fill, native_lock spot 240s |
+| 38 | 2026-12-11T20:59 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.4 | 0.00 (tahmini) | Tur13 R1-R4: scenes 554 + presentations 49 fill, dialogs feasibility design, override_tables spot 33s |
+| 39 | 2026-12-11T21:20 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.6 | 0.00 (tahmini) | Tur14 S1-S4: 11 tables bulk fill 2287 positions, flagship caravan slice builds, dialogs break measured, build_json spot 35s |
+| 40 | 2026-12-11T21:41 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 50.6 | 0.00 (tahmini) | Tur15 U1-U4: dialogs 2773 line-fill runtime branch, flagship prices+balance, triggers stay Native decision, roundtrip spot 655s |
 
 ## Sonuç ve sıradaki deneme
 
