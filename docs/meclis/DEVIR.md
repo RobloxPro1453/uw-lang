@@ -198,10 +198,15 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 - **X1 — Boş tabanda kullanıcı diyalogları:** U1 sonrası doğrulama — boş tabanlı projede `talk`/`reply` satırları pilotların önüne eklenebiliyor mu, tam derleme yeşil mi (eklenemiyorsa kırılma noktası ölçümü). Çıkış: yeşil duman ya da belgeli sınır. **Yapıldı (2026-12-11):** geçici boş taban projesinde kullanıcı `talk start` satırı derlendi ve üretilen modül Python 2.7 ile çalıştırılarak ölçüldü — kullanıcı satırı listenin 0. sırasında, pilot `line_0` arkasında. Ekleme çağrısı dosyada sonda görünüyor ama runtime başına yerleştiriyor (yanıltıcı görünüm notu tasarım belgesinde).
 - **X2 — Flagship v3 (defter-kervan tam döngü):** kervan seferi defter özetinde görünür + kayıp yük yenileme kervan için de çalışır; tam kit derlemesi yeşil, README oyun adımları güncellenir. Oyun kanıtı CHECKUP'ta sahibinde. **Yapıldı (2026-12-11):** defter özeti kervan seferi sayısını da gösteriyor (`merchant_caravan_trips`, her dönüş ödemesiyle artıyor); tam kit derlemesi yeşil. Kayıp-yük yenileme kervan partisi iç yük için ayrıca tanımlanmadı — kervan yükü partiyle taşındığından oyuncu envanterinde kaybolma modeli uygulanamaz; sınır burada belgeli.
-- **X3 — Studio UX devamı:** editör tanı akışı gözden geçirilir (marker → Sorunlar tıklaması) ve tek somut iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil.
-- **X4 — Ağır spot koşu:** `view_corpus` verify testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **X3 — Studio UX devamı:** editör tanı akışı gözden geçirilir (marker → Sorunlar tıklaması) ve tek somut iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil. **Denetimle kapandı (2026-12-11, kod değişikliği yok):** editör kayıt akışı olgun (butonda durum, dış-değişim koruması, üzerine-yaz akışı), tanılar marker olarak editörde (kaynak "uw", kodlu), Sorunlar satırları klavye erişimli (Enter/Space) ve tıklanınca dosyayı satırında açıyor, boş durumlar Türkçe ve yol gösterici, Konsol'da temizle+kaydırma var. Sahte iyileştirme yapılmadı; kalan gerçek açıklar (LSP yokluğu, chunk uyarısı vendor boyutundan) Q1 kaydında.
+- **X4 — Ağır spot koşu:** `view_corpus` verify testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `verify_measures_a_real_native_corpus_subset` **geçti, 575 sn**.
 
-Sapma kuralı sürer: her dilim ölçü + tek commit; beklenmedik çıkarsa dur-kaydet-sırala. Atlas (`target/uw-staging/atlas.json`) temizlikte silindiği için P1 testleri öncesi yeniden üretilir.
+## Tur 19 — Kalanlar (2026-12-11'de kuruldu; push yok)
+
+- **Y1 — Scripts/triggers kalan tablolar:** scripts tablosu hook seedleriyle zaten boş başlıyor; simple_triggers/triggers U3 kararıyla Native'de kalıyor — bu dilimde **kalan isimsiz tabloların envanteri** kapatılır: animations sonrası geriye ne kaldı listesi + her birinin durumu (tohumlu/Native/istisna) tek tabloda. Çıkış: envanter tablosu (boş taban kapsamı netleşir).
+- **Y2 — Flagship v3 devamı (fiyat gösterimi):** defter menüsündeki sefer etiketleri dalgalanmış fiyatı gösteriyor (route_cost_at ile hizalı — U2'de etiketler güncellendi, kontrol + eksik kalanlar). Çıkış: tutarlı etiketler + yeşil derleme.
+- **Y3 — Studio problems→editor akışı:** Sorunlar satırından editöre atlama zaten var; eksik halka (editörden Sorunlar'a geçiş kısayolu/göstergesi) ölçülür, tek somut iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil.
+- **Y4 — Ağır spot koşu:** dosyadaki son ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
 

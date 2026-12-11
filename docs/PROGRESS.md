@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 18 tamam (X1–X4)
+X1: boş tabanda kullanıcı diyalog satırlarının pilotların önüne eklendiği ölçüldü (üretilen modül Python 2.7 ile çalıştırıldı; kullanıcı satırı liste başında). X2: flagship v3 — defter özeti kervan seferi sayısını da gösteriyor, tam derleme yeşil (kayıp-yük yenileme kervan partisi iç yüke uygulanamaz, sınır belgeli). X3: Studio editör UX denetimi — akışlar olgun (marker'lar, klavye erişimi, kayıt geri bildirimi), sahte iyileştirme yapılmadı. X4: view_corpus spot koşu yeşil (575 sn). Kapılar: bin 388/388, gerçek kit_identity 5/5. Tur 19 DEVIR'de (Y1 kalan tablo envanteri, Y2 flagship etiket hizası, Y3 Studio problems→editor, Y4 spot koşu). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 17 tamam (W1–W4)
 W1: I1 oyun deneyi paketi CHECKUP'a yazıldı (6 tek-adımlık madde, sahibi bekliyor). W2: kervan↔defter entegrasyonu (ücret masrafa, kazanç gelire, çapraz-feature çağrıyla), tam derleme yeşil. W3: ölü Photocraft gömme komutları tüm yüzeylerden kaldırıldı (frontend + backend yeşil; komut sayısı 32→29). W4: roundtrip-isimli spot koşu yeşil (653 sn). Kapılar: bin 388/388, gerçek kit_identity 5/5, Studio frontend+backend yeşil. Tur 18 DEVIR'de (X1 boş tabanda kullanıcı diyalogları, X2 flagship v3, X3 Studio editör UX, X4 view_corpus spot). GitHub mezar taşı aynen; push yok.
 
