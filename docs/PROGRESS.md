@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 gece · Adım A–E tamam (yerel toparlanma turu)
+13+1 canavar test `#[ignore]` ile hızlı kapıdan ayrıldı (koşu komutları DEVELOPMENT'ta); `kit_identity` farkları tek tek okunup bless'lendi (menu_demo E13, alex dalga-8/9 evrimi; determinizm spot koşusu yeşil), lane7 varsayılan stack'te 10/10. Kod riskleri: gizli komutlar USAGE'da, 5 bayat başlık düzeltildi, üreteni olmayan 5 hata kodu katalogda rezerve işaretlendi, boş taban kayıt tohumu tahmin edilmeden bilinen-eksik yazıldı. Tam kapı: **2187 passed / 0 failed / 21 ignored (615 sn)** — ilk koşudaki 26 kırmızı, taşınan ağacın bayat gömülü yollarıydı, temiz derlemeyle kapandı. Önemli: `cv cycle begin` VISION.md kararlarını budadı, fark edilip git'ten geri yüklendi (detay DEVIR sapma günlüğü). GitHub mezar taşı aynen duruyor, push yok. Tur 2 haritası DEVIR'de (T1 view hızı → T2 checker üretenleri → T3 assets.lock core → T4 `new --empty` → T5 boş taban kayıt tasarımı → T6 legacy faz-1 dilimi).
+
 ## 2026-12-11 · Sahip kararı: proje donduruldu, yerel toparlanma başladı (15 Aralık hedefi)
 Sahibi projeyi GitHub'da kalıcı olarak kapattı (uzak `main` = tek kapanış commit'i `ac88da7`, yalnız README+logo; push kararı bitene kadar yok). Çalışma yerelde sürüyor: bütün ağacın yedeği alındı (`uw-yedek-2026-12-11`, hash doğrulandı), mayın klasörleri `.gitignore` korumasına girdi, 284 kirli yol sınıflandırıldı (çoğu gerçek iş; 38 dosya üretilmiş çöp adayı). 100 şeritlik SAL entegrasyonu hâlâ commit'siz; resmî yüzde %34,6 korunuyor (taslak %47,1 kapı koşulmadan resmî değil). Sıradaki: adım 2 belgeler tek doğru, adım 3 yerel tema commit'leri (push yok), adım 4 test diyeti, adım 5 `kit_identity` (sahip onaylı bless) + lane7, adım 6 kod riskleri/bilinen eksikler, 15 Aralık son kapısı.
 

@@ -61,8 +61,22 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 ### Sapma günlüğü
 
 - 2026-12-11 Adım A: ilk CLI koşusu (canavarlar + kit_identity hariç) yeşil ama 1599 sn sürdü; toplamın 1407 sn'si tek test (`view_corpus::verify_measures_a_real_native_corpus_subset`, `--limit 60`'a rağmen blok başına tam ölçüm). O da `#[ignore]`'a alındı; binary artık 2 sn. Kalan CLI toplamı ~180 sn. Tam workspace hızlı kapı ölçümü Adım B sonrası (kit_identity yeşilken) alınacak.
+- 2026-12-11 Adım E ilk koşu: 2161 passed / 26 failed / 21 ignored (629 sn). Kırmızılar kod hatası değil: ağaç klasör taşıdığı için 4 paketin (uw_atlas, uw_check, uw_easy, uw_record_patch) eski derlenmiş test binary'lerinde bayat `CARGO_MANIFEST_DIR` yolları gömülü kalmıştı (kit-meta bulunamıyor). Paketler temizlenip tazeden derlenince yeşil. İkinci tam koşu: **2187 passed / 0 failed / 21 ignored, 615 sn** — Adım A'nın ~10 dk ölçüsü sınırda tutuldu (ilk koşular derleme içeriyordu). Ders: ağaç taşınırsa dokunulmamış paketlerin binary'leri bayatlar; ilk tam koşuda böyle kırmızı görülürse önce `cargo clean -p <paket>` denenir.
 - 2026-12-11 gece: `cv cycle begin` KARAR=KUCUK (kota okunamadı) verdi; sahip canlı talimatıyla ("sınırsızsın, durma") küçük-adım disiplini korunarak aşıldı.
 - 2026-12-11 03:51 OLAY: `cv cycle begin` yan etkiyle `docs/VISION.md`'deki sahibinin kararları bölümünü budadı (84 satır silindi, yerine `cv:vision-kararlar` yer tutucusu geldi). Kararlar `.evrim`'e taşınmamıştı. Zarar fark edilince budanmış hâl temp yedeğine alındı (`VISION-budanmis-0351.md`), dosya git HEAD'den geri yüklendi (32.243 bayt, içerik tam). Bu gece `cv cycle` komutları tekrar koşulmayacak; döngü disiplini elle (adım commit'i + sapma notu) sürdürülüyor. Sahibinin sabah ilk bakması gereken: VISION.md yerinde, dokunulmadı (mührüyle geri geldi).
+
+## Tur 2 (A–E bitti, 2026-12-11 gece; aynı kurallar sürer, push yok)
+
+Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme + sapma notu):
+
+- **T1 — `view --verify` hızı:** canavar testin kök sebebi profillenecek (`--limit 5/60` zamanlama, blok başına iş), extract/limit sırası düzeltilecek; hedef test <60 sn olursa `#[ignore]` kalkar. Çıkış: ölçülmüş süre + test yeşil (hızlı listede ya da güncel gerekçeyle ağır listede).
+- **T2 — Checker üretenleri:** eksik kodlar (E0301, E0304–E0307) için önce M4 anlamları okunup her kodda "bağla/bağlama" kararı yazılır; bağlanacak ilk aday regalloc doğrulamasındaki E5-şekilli raporun gerçek teşhise dönüşmesi. Çıkış: karar notu + bağlanan her kod için pin testi.
+- **T3 — `assets.lock` core build'e:** whole-table'da bağlı olan büyüme, core `uw build` hattına aynı sözleşmeyle bağlanır. Çıkış: core build'de assets.lock büyüyor + testi yeşil.
+- **T4 — `uw new --empty` iskeleti:** boş taban proje şablonu (uw.toml base="empty" + main.uw) üreten komut bayrağı + testi. Çıkış: komut + test yeşil.
+- **T5 — Boş taban kayıt varsayılanları TASARIMI:** hardwired 61 kaydın required alanları şema default'larıyla karşılaştırılır; tahmin etmeden bütün-kayıt varsayılanları tasarımı yazılır (uygulama meclisle). Çıkış: tasarım belgesi (HARITA satırıyla).
+- **T6 — Legacy dönüştürücü faz-1 dilimi:** emeklilik envanterinden bir sonraki dar grup seçilir, faz-1 o grupla sınırlı uygulanır. Çıkış: seçili grup çevriliyor + testler yeşil, kalan grup yazıyla kuyrukta.
+
+CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapıldı" yazmaz.
 
 ## Kurallar (kısa)
 
