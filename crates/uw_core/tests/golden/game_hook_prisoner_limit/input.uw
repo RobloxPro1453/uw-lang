@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 5: the `game_get_party_prisoner_limit` hook cell.
+// hooks.toml: channel trigger_result, INPUT arg1 = party_no, OUTPUT reg0 = prisoner_limit.
+override script.game_get_party_prisoner_limit(p) {
+  native()
+  return 5
+}
+
+// covers: game_hook.game_get_party_prisoner_limit

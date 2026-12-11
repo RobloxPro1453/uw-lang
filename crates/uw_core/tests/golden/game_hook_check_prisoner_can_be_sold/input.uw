@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 5: the `game_check_prisoner_can_be_sold` hook cell.
+// hooks.toml: channel trigger_result, Input param1 troop_id, Output reg0 (1 = can be sold).
+override script.game_check_prisoner_can_be_sold(t) {
+  native()
+  return 1
+}
+
+// covers: game_hook.game_check_prisoner_can_be_sold

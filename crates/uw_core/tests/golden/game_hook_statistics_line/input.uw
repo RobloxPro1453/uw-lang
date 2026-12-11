@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 5: the `game_get_statistics_line` hook cell. hooks.toml:
+// channel result_string, INPUT param1 line_no.
+override script.game_get_statistics_line(a) {
+  native()
+  return "Stat"
+}
+
+// covers: game_hook.game_get_statistics_line

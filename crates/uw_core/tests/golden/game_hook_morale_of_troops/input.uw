@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 5: the `game_get_morale_of_troops_from_faction` hook cell.
+// hooks.toml: channel trigger_result, Input param1 faction_no, Output reg0 extra morale x100.
+override script.game_get_morale_of_troops_from_faction(f) {
+  native()
+  return 5
+}
+
+// covers: game_hook.game_get_morale_of_troops_from_faction

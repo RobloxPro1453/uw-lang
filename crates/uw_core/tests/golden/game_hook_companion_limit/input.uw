@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 5: the `game_get_party_companion_limit` hook cell.
+// hooks.toml: channel trigger_result, INPUT arg1 = none, OUTPUT reg0 = companion_limit.
+override script.game_get_party_companion_limit() {
+  native()
+  return 5
+}
+
+// covers: game_hook.game_get_party_companion_limit
