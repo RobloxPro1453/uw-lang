@@ -98,12 +98,12 @@ fn check_folder(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
                 if d.code == uw_core::error::W_ASSUMED_NUMBER {
                     continue;
                 }
-                emit_checker_finding(&checker_finding_from_core_diag(&dir, d), json, &mut notes);
+                emit_core_diag(&dir, d, json, &mut notes);
             }
             if json {
                 println!("{}", legacy_summary_json(errors, warnings, suppressed, skipped));
             } else {
-                if let Some(line) = assumed_number_line(suppressed) {
+                if let Some(line) = crate::build::w3_suppressed_line(suppressed) {
                     eprintln!("{line}");
                 }
                 if let Some(line) = legacy_skipped_line(skipped) {
@@ -174,73 +174,53 @@ fn found(path: &Path, file: &uw_diag::SourceFile, p: &Problem) -> Found {
     }
 }
 
-/// One finding of the core type/scale checker (`uw check`'s half of the `uw build` gate in
-/// `build::run_core_checker`), ready for both output shapes. `code` is the canonical long
-/// spelling (`E0302`, `W0302`, …: what the rendered frame prints), `severity` the checker's
-/// own word (`error` / `warning`).
-struct CheckerFinding {
-    file: String,
-    line: usize,
-    column: usize,
-    end_line: usize,
-    end_column: usize,
-    severity: &'static str,
-    code: String,
-    message: String,
-    help: String,
-    rendered: String,
-    is_error: bool,
+/// One legacy checker finding ([`crate::build::CoreDiag`] from `crate::legacy_conv`) in
+/// `check_core`'s output shapes: the same JSON fields as every other `uw check --json` line
+/// (no `event` — that is `uw build --json`'s extra), canonical code; human mode prints the
+/// rendered frame. Core projects emit [`crate::core_build::Problem`]s through
+/// [`emit_checker_problem`] instead (SAL-A03: one checker loop in `core_build`).
+fn emit_core_diag(dir: &Path, d: &crate::build::CoreDiag, json: bool, notes: &mut crate::anlam::TrapNotes) {
+    if json {
+        let help = help_with_notes(notes, &d.message, d.help.clone());
+        println!(
+            "{}",
+            serde_json::json!({
+                "file": dir.join(&d.shown).display().to_string(), "line": d.line, "column": d.column,
+                "end_line": d.end_line, "end_column": d.end_column,
+                "severity": d.severity.word(), "code": uw_core::error::canonical_code(d.code),
+                "message": d.message, "help": help,
+            })
+        );
+    } else {
+        eprintln!("{}\n", notes.attach(d.rendered.clone()));
+    }
 }
 
-/// The core checker over a core project's files: [`crate::core_build::read_project`] discovery
-/// (the same files `build::core_project_diagnostics` checks, `lib/` and not-yet-imported files
-/// included), `uw_core::parse` + `check_file_with(KitData::embedded())` per file. Returns the
-/// shown findings and the suppressed assumed-number (W3) count separately.
-///
-/// Guards, so the checker never invents errors of its own: a `read_project` failure yields no
-/// findings (the lowering already reported it), and a file that does not core-parse is skipped
-/// (its parse error is already in the lowering's list). Legacy and whole-table projects never
-/// reach this helper — only [`check_core`] calls it. W3 findings are not returned, following
-/// the build gate: hundreds in ordinary projects would bury the real findings.
-fn core_checker_findings(dir: &Path) -> (Vec<CheckerFinding>, usize) {
-    let files = match crate::core_build::read_project(dir) {
-        Ok(files) => files,
-        Err(_) => return (Vec::new(), 0),
-    };
-    let kit = uw_core::ty::KitData::embedded();
-    let mut findings = Vec::new();
-    let mut suppressed = 0;
-    for (feature, shown, text) in &files {
-        let Ok(file) = uw_core::parse(feature, shown, text) else {
-            continue;
-        };
-        let report = uw_core::check::check_file_with(&file, kit);
-        for d in &report.diagnostics {
-            if d.code == uw_core::error::W_ASSUMED_NUMBER {
-                suppressed += 1;
-                continue;
-            }
-            let (line, column) = uw_core::error::line_col(text, d.span.start);
-            let (end_line, end_column) = uw_core::error::line_col(text, d.span.end);
-            findings.push(CheckerFinding {
-                file: dir.join(shown).display().to_string(),
-                line,
-                column,
-                end_line,
-                end_column,
-                severity: d.severity().word(),
-                code: uw_core::error::canonical_code(d.code).to_owned(),
-                message: d.message.clone(),
-                help: d.help.clone().unwrap_or_default(),
-                rendered: d.render(&uw_diag::SourceFile::new(
-                    file.path.clone(),
-                    file.source.clone(),
-                )),
-                is_error: d.severity().is_error(),
-            });
-        }
+/// One core-project checker finding ([`crate::core_build::Problem`] from the single checker
+/// loop, [`crate::core_build::project_checker_problems`]) in `check_core`'s output shapes:
+/// `--json` fields (no `event`), human mode the problem's own rendered frame — the checker's
+/// `error[E0302]: …` frame, byte-identical to what the deleted `check.rs` loop drew.
+fn emit_checker_problem(
+    dir: &Path,
+    problem: &crate::core_build::Problem,
+    json: bool,
+    notes: &mut crate::anlam::TrapNotes,
+) {
+    if json {
+        let (line, column, end_line, end_column) = problem.columns();
+        let help = help_with_notes(notes, &problem.message, problem.help.clone().unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::json!({
+                "file": problem.path.as_ref().map_or_else(|| dir.join("main.uw").display().to_string(), |path| dir.join(path).display().to_string()),
+                "line": line, "column": column,
+                "end_line": end_line, "end_column": end_column,
+                "severity": problem.severity.word(), "code": problem.code, "message": problem.message, "help": help,
+            })
+        );
+    } else {
+        eprintln!("{}\n", notes.attach(problem.render()));
     }
-    (findings, suppressed)
 }
 
 /// The `--json` summary line's object for a core project. `warnings` counts the warnings that
@@ -256,35 +236,9 @@ fn core_summary_json(errors: usize, warnings: usize, assumed_number: usize) -> s
     serde_json::json!({"summary": summary})
 }
 
-/// The one human-mode line confessing the suppressed assumed-number count, mirroring the build
-/// checker's gate (`build::run_core_checker`): never per finding, and not in `--json` mode
-/// (where the count rides the summary instead).
-fn assumed_number_line(suppressed: usize) -> Option<String> {
-    match suppressed {
-        0 => None,
-        1 => Some("1 assumed-number note suppressed (declare types to silence)".to_owned()),
-        n => Some(format!("{n} assumed-number notes suppressed (declare types to silence)")),
-    }
-}
-
-/// One legacy checker finding ([`crate::build::CoreDiag`]) as a [`CheckerFinding`], so the
-/// converted check in [`check_folder`] shares `check_core`'s emitters. `shown` is the legacy
-/// file's name as the converter recorded it (its folder leaf), joined back under `dir`.
-fn checker_finding_from_core_diag(dir: &Path, d: &crate::build::CoreDiag) -> CheckerFinding {
-    CheckerFinding {
-        file: dir.join(&d.shown).display().to_string(),
-        line: d.line,
-        column: d.column,
-        end_line: d.end_line,
-        end_column: d.end_column,
-        severity: d.severity.word(),
-        code: uw_core::error::canonical_code(d.code).to_owned(),
-        message: d.message.clone(),
-        help: d.help.clone(),
-        rendered: d.rendered.clone(),
-        is_error: d.severity.is_error(),
-    }
-}
+/// The one human-mode line confessing the suppressed assumed-number count is
+/// [`crate::build::w3_suppressed_line`] (shared with the build gate since SAL-A03; it was this
+/// file's own copy of the same three lines).
 
 /// The `--json` summary line's object for a legacy folder: `errors`/`warnings` count the
 /// shown converted-checker findings, and the suppressed counts ride additively (present only
@@ -325,15 +279,16 @@ fn legacy_skipped_line(skipped: usize) -> Option<String> {
     }
 }
 
-/// One lowering problem in `check_core` output: the JSON object (code `uw`, exactly as before)
-/// or the drawn frame / one-liner, with trap notes attached once per run.
+/// One lowering problem in `check_core` output: the JSON object (its own code/severity, `uw`
+/// for lowering problems exactly as before) or the drawn frame / one-liner, with trap notes
+/// attached once per run.
 fn emit_core_problem(
     dir: &Path,
     problem: &crate::core_build::Problem,
-    severity: &str,
     json: bool,
     notes: &mut crate::anlam::TrapNotes,
 ) {
+    let severity = problem.severity.word();
     let (file, line, column, end_line, end_column, message) = match &problem.path {
         Some(path) => {
             let (line, column, end_line, end_column) = problem.columns();
@@ -359,34 +314,19 @@ fn emit_core_problem(
             "{}",
             serde_json::json!({
                 "file": file, "line": line, "column": column, "end_line": end_line, "end_column": end_column,
-                "severity": severity, "code": "uw", "message": message, "help": help,
+                "severity": severity, "code": problem.code, "message": message, "help": help,
             })
         );
-    } else if severity == "error" && problem.path.is_some() {
+    } else if problem.is_error() && problem.path.is_some() {
         eprintln!("{}\n", notes.attach(problem.render()));
     } else {
         eprintln!("{}", notes.attach(format!("{severity}: {file}:{line}: {message}")));
     }
 }
 
-/// One checker finding in `check_core` output: the same JSON fields as every other
-/// `uw check --json` line (no `event` — that is `uw build --json`'s extra), with the checker's
-/// canonical code; human mode prints the rendered frame the build gate prints.
-fn emit_checker_finding(finding: &CheckerFinding, json: bool, notes: &mut crate::anlam::TrapNotes) {
-    if json {
-        let help = help_with_notes(notes, &finding.message, finding.help.clone());
-        println!(
-            "{}",
-            serde_json::json!({
-                "file": finding.file, "line": finding.line, "column": finding.column,
-                "end_line": finding.end_line, "end_column": finding.end_column,
-                "severity": finding.severity, "code": finding.code, "message": finding.message, "help": help,
-            })
-        );
-    } else {
-        eprintln!("{}\n", notes.attach(finding.rendered.clone()));
-    }
-}
+/// Checker findings in `check_core` output are [`crate::core_build::Problem`]s, emitted by
+/// [`emit_checker_problem`] above; the lowering's own problems go through
+/// [`emit_core_problem`]. Both read code/severity off the problem (SAL-A03).
 
 /// A core language project (`main.uw` + `features/`): parse and lower it the way `uw build` does, without the
 /// kit, so an editor can show the errors as they are typed: with `--json`, one object per error with its exact
@@ -413,32 +353,34 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
     let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock, false) {
         Ok(lowered) => (
             Vec::new(),
-            lowered.warnings.iter().map(|w| crate::core_build::Problem::plain(w.to_string())).collect::<Vec<_>>(),
+            lowered.warnings.iter().map(|w| crate::core_build::Problem::warning(w.to_string())).collect::<Vec<_>>(),
         ),
         Err(errors) => (errors, Vec::new()),
     };
-    // The build's checker gate, merged in: its errors count as errors, its shown warnings as
-    // warnings, and the suppressed assumed-number notes count separately (see the helpers).
-    let (checker, suppressed) = core_checker_findings(dir);
-    let checker_errors = checker.iter().filter(|f| f.is_error).count();
-    let checker_warnings = checker.len() - checker_errors;
+    // The build gate's checker, merged in — the ONE loop (`core_build::checker_problems` over
+    // the same kept-file set the gate uses, via `project_checker_problems`): its errors count
+    // as errors, its shown warnings as warnings, and the suppressed assumed-number notes count
+    // separately (see `problem_split`). W3s are never emitted per finding, as before.
+    let checker = crate::core_build::project_checker_problems(dir);
+    let (checker_errors, checker_warnings, suppressed) = crate::core_build::problem_split(&checker);
     let total_errors = errors.len() + checker_errors;
     let total_warnings = warnings.len() + checker_warnings;
+    let shown = |p: &crate::core_build::Problem| p.code != uw_core::error::W0303_ASSUMED_NUMBER;
     let mut notes = crate::anlam::TrapNotes::default();
     for problem in &errors {
-        emit_core_problem(dir, problem, "error", json, &mut notes);
+        emit_core_problem(dir, problem, json, &mut notes);
     }
-    for finding in checker.iter().filter(|f| f.is_error) {
-        emit_checker_finding(finding, json, &mut notes);
+    for problem in checker.iter().filter(|p| p.is_error() && shown(p)) {
+        emit_checker_problem(dir, problem, json, &mut notes);
     }
     for problem in &warnings {
-        emit_core_problem(dir, problem, "warning", json, &mut notes);
+        emit_core_problem(dir, problem, json, &mut notes);
     }
-    for finding in checker.iter().filter(|f| !f.is_error) {
-        emit_checker_finding(finding, json, &mut notes);
+    for problem in checker.iter().filter(|p| !p.is_error() && shown(p)) {
+        emit_checker_problem(dir, problem, json, &mut notes);
     }
     if !json {
-        if let Some(line) = assumed_number_line(suppressed) {
+        if let Some(line) = crate::build::w3_suppressed_line(suppressed) {
             eprintln!("{line}");
         }
     }
@@ -566,25 +508,33 @@ mod tests {
         dir
     }
 
+    /// The one checker loop's findings for `dir` (SAL-A03: `core_build` owns the loop now).
+    fn checker(dir: &Path) -> Vec<crate::core_build::Problem> {
+        crate::core_build::project_checker_problems(dir)
+    }
+
     #[test]
     fn checker_surfaces_e2_with_canonical_code_and_suppresses_w3() {
-        // E2: text + number. The stored checker code is the short `E2`; the finding carries
-        // the canonical long spelling the rendered frame prints (`E0302`).
+        // E2: text + number. The problem carries the canonical long code (`E0302`) it renders
+        // with, and its own severity — the fields the old `CheckerFinding` copied out.
         let dir = scratch("e2", "const X = \"hi\" + 1\n");
-        let (findings, _) = core_checker_findings(&dir);
-        let e2 = findings.iter().find(|f| f.is_error).expect("an E2 error finding");
+        let findings = checker(&dir);
+        let e2 = findings.iter().find(|f| f.is_error()).expect("an E2 error finding");
         assert_eq!(e2.code, "E0302");
-        assert_eq!(e2.severity, "error");
+        assert_eq!(e2.severity.word(), "error");
         assert_eq!(e2.line, 1);
-        assert!(e2.column >= 1, "{:?}", e2.column);
-        assert!(e2.rendered.starts_with("error[E0302]:"), "{}", e2.rendered);
-        assert!(e2.file.ends_with("main.uw"), "{}", e2.file);
+        assert!(e2.columns().1 >= 1, "{:?}", e2.columns());
+        assert!(e2.render().starts_with("error[E0302]:"), "{}", e2.render());
+        assert!(e2.path.as_deref().is_some_and(|p| p.ends_with("main.uw")), "{:?}", e2.path);
         let _ = std::fs::remove_dir_all(&dir);
 
-        // W3 (assumed number): never a shown finding, counted separately.
+        // W3 (assumed number): the loop returns it (code `W0303`); the split suppresses it —
+        // never a shown finding, counted separately.
         let dir = scratch("w3", "const X = gold\n");
-        let (findings, suppressed) = core_checker_findings(&dir);
-        assert!(findings.is_empty(), "{:?}", findings.iter().map(|f| &f.code).collect::<Vec<_>>());
+        let findings = checker(&dir);
+        let (errors, warnings, suppressed) = crate::core_build::problem_split(&findings);
+        assert_eq!((errors, warnings), (0, 0), "{:?}", findings.iter().map(|f| f.code).collect::<Vec<_>>());
+        assert!(findings.iter().all(|f| f.code == "W0303"));
         assert!(suppressed >= 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -593,15 +543,15 @@ mod tests {
     fn checker_warning_is_shown_as_warning_not_error() {
         // W2: a fractional constant into a known whole-number (Raw) setter warns.
         let dir = scratch("w2", "fn f() {\n    a.speed_modifier = 1.5\n}\n");
-        let (findings, _) = core_checker_findings(&dir);
+        let findings = checker(&dir);
         let w2 = findings
             .iter()
             .find(|f| f.code == "W0302")
-            .unwrap_or_else(|| panic!("a W2 finding: {:?}", findings.iter().map(|f| &f.code).collect::<Vec<_>>()));
-        assert!(!w2.is_error);
-        assert_eq!(w2.severity, "warning");
-        assert!(w2.rendered.starts_with("warning[W0302]:"), "{}", w2.rendered);
-        assert!(!findings.iter().any(|f| f.is_error));
+            .unwrap_or_else(|| panic!("a W2 finding: {:?}", findings.iter().map(|f| f.code).collect::<Vec<_>>()));
+        assert!(!w2.is_error());
+        assert_eq!(w2.severity.word(), "warning");
+        assert!(w2.render().starts_with("warning[W0302]:"), "{}", w2.render());
+        assert!(!findings.iter().any(|f| f.is_error()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -610,9 +560,9 @@ mod tests {
         // The `int` type word is rejected by the core parser before the checker runs, so the
         // helper surfaces nothing for the file (the lowering's parse error is the one report).
         let dir = scratch("unparsable", "fn f(x: int) {\n}\n");
-        let (findings, suppressed) = core_checker_findings(&dir);
-        assert!(findings.is_empty(), "{:?}", findings.iter().map(|f| &f.code).collect::<Vec<_>>());
-        assert_eq!(suppressed, 0);
+        let findings = checker(&dir);
+        assert!(findings.is_empty(), "{:?}", findings.iter().map(|f| f.code).collect::<Vec<_>>());
+        assert_eq!(crate::core_build::problem_split(&findings), (0, 0, 0));
         let _ = std::fs::remove_dir_all(&dir);
 
         // A project `read_project` cannot read (duplicate feature name) also yields nothing:
@@ -623,9 +573,9 @@ mod tests {
         std::fs::create_dir_all(features.join("b")).unwrap();
         std::fs::write(features.join("a").join("x.uw"), "const A = 1\n").unwrap();
         std::fs::write(features.join("b").join("x.uw"), "const B = 1\n").unwrap();
-        let (findings, suppressed) = core_checker_findings(&dir);
+        let findings = checker(&dir);
         assert!(findings.is_empty());
-        assert_eq!(suppressed, 0);
+        assert_eq!(crate::core_build::problem_split(&findings), (0, 0, 0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -640,13 +590,13 @@ mod tests {
         assert_eq!(with_w3["summary"]["errors"], 1);
         assert_eq!(with_w3["summary"]["warnings"], 0);
         assert_eq!(with_w3["summary"]["assumed_number"], 424);
-        assert_eq!(assumed_number_line(0), None);
+        assert_eq!(crate::build::w3_suppressed_line(0), None);
         assert_eq!(
-            assumed_number_line(1).as_deref(),
+            crate::build::w3_suppressed_line(1).as_deref(),
             Some("1 assumed-number note suppressed (declare types to silence)")
         );
         assert_eq!(
-            assumed_number_line(424).as_deref(),
+            crate::build::w3_suppressed_line(424).as_deref(),
             Some("424 assumed-number notes suppressed (declare types to silence)")
         );
     }

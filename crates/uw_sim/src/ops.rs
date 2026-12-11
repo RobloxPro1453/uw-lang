@@ -91,6 +91,12 @@ pub fn supported_ops() -> &'static [&'static str] {
         "str_clear",
         "str_store_string",
         "str_store_string_reg",
+        // Sim-only inverse of `set_result_string` (Scripts, above): copies
+        // `Vm.result_string` into a string register so a caller script can read a
+        // `-> text` hook's answer. Not a kit operation (no header_operations.py
+        // line, and no emitter produces this name); it exists only so the sim can
+        // model the caller side of that channel (tests/text_windows.rs).
+        "str_store_result_string",
         "str_store_troop_name",
         "str_store_party_name",
         "str_store_agent_name",
@@ -727,8 +733,25 @@ impl Vm {
                     .get(bare)
                     .cloned()
                     .ok_or_else(|| SimError::UnknownScript(target_name.clone()))?;
-                let call_args: Vec<i64> =
-                    op.args[1..].iter().map(|a| self.read_val(locals, a)).collect();
+                // A string register passed here travels as its register number: script
+                // params are integers (`store_script_param*` writes them into numeric
+                // locals), and a local/reg holding that number is how `read_str_reg`
+                // (`str_store_string_reg`, `set_result_string`, ...) finds the text
+                // again. Previously `Name("s37")` went through `read_val` ->
+                // `resolve_name` and became a fresh auto-id (>= 1000), so the callee's
+                // string-register read of its own parameter was a BadTarget. This is a
+                // register-number channel into the one shared register file, not a
+                // snapshot: a callee that overwrites s37 before reading the parameter
+                // changes what it sees, exactly like the window convention above.
+                let call_args: Vec<i64> = op.args[1..]
+                    .iter()
+                    .map(|a| match a {
+                        Arg::Name(s) if parse_reg_name(s, "s").is_some() => {
+                            parse_reg_name(s, "s").unwrap() as i64
+                        }
+                        _ => self.read_val(locals, a),
+                    })
+                    .collect();
                 let ok = self.exec_frame(&callee, &call_args, depth + 1)?;
                 Ok(Some(ok))
             }
@@ -916,6 +939,17 @@ impl Vm {
                 let src = self.read_str_reg(locals, &op.args[1], name)?;
                 let copied = self.strings[src].clone();
                 self.strings[dst] = copied;
+                Ok(None)
+            }
+            // Sim-only (see supported_ops): the inverse of `set_result_string`,
+            // copying the hook answer `Vm.result_string` into a string register.
+            // A snapshot (clone), like `set_result_string` itself, so later writes
+            // to either side do not leak into the other.
+            "str_store_result_string" => {
+                require_arity(op, 1)?;
+                let dst = self.read_str_reg(locals, &op.args[0], name)?;
+                let answer = self.result_string.clone();
+                self.strings[dst] = answer;
                 Ok(None)
             }
             "str_store_troop_name" => {

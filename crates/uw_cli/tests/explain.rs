@@ -281,6 +281,53 @@ fn real_atlas_short_form_caps_and_all_lists_everything() {
 }
 
 #[test]
+fn core_words_and_error_codes_explain_without_the_atlas() {
+    // A core property: its Native operations and the kit's own notes on them. The fixture atlas
+    // knows none of this, so every line comes from the core/kit catalogs.
+    let (ok, out, err) = uw(&["agent.hit_points"]);
+    assert!(ok, "{out}{err}");
+    assert!(out.starts_with("agent.hit_points\n"), "{out}");
+    assert!(out.contains("core property (kit vocabulary)"), "{out}");
+    assert!(out.contains("store_agent_hit_points"), "{out}");
+    assert!(out.contains("kit note (agent_set_hit_points): "), "{out}");
+    // The note is the aciklama catalog's own `kisa` text for that operation, word for word.
+    let aciklama: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/aciklama/ops.json"))
+            .expect("aciklama catalog"),
+    )
+    .expect("aciklama parses");
+    let kisa = aciklama["agent_set_hit_points"]["kisa"].as_str().expect("kisa");
+    assert!(out.contains(kisa), "catalog text for agent_set_hit_points: {out}");
+
+    // A hand-made property and a std function, by their source spellings.
+    let (ok, out, _) = uw(&["key.held(alt)"]);
+    assert!(ok && out.starts_with("key.held({key})\n"), "{out}");
+    assert!(out.contains("core property (hand-made)"), "{out}");
+    assert!(out.contains("uses:     condition"), "{out}");
+    let (ok, out, _) = uw(&["math.clamp"]);
+    assert!(ok && out.contains("fn clamp(x: number, lo: number, hi: number) -> number"), "{out}");
+
+    // JSON: kind and (single-operation) native id come from core too.
+    let (ok, out, _) = uw(&["--json", "player.agent"]);
+    assert!(ok, "{out}");
+    let object: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
+    assert_eq!(object["name"], "player.agent");
+    assert_eq!(object["kind"], "core property");
+    assert_eq!(object["native_id"], "get_player_agent_no");
+
+    // A diagnostic code in either spelling: catalog facts only.
+    for spelling in ["E2", "E0302"] {
+        let (ok, out, _) = uw(&[spelling]);
+        assert!(ok && out.starts_with("E0302\n") && out.contains("error code (E2, E2_TYPE_MISUSE)"), "{spelling}: {out}");
+    }
+
+    // An ambiguous bare core name is not guessed: several properties end in `hit_points`.
+    let (ok, _, err) = uw(&["hit_points"]);
+    assert!(!ok);
+    assert!(err.contains("'hit_points' is not in Native"), "{err}");
+}
+
+#[test]
 fn bare_name_without_prefix_is_the_exact_entry() {
     // `.uw` writes `override menu camp`; the tools accept the same bare name.
     let (ok, out, _) = uw(&["camp"]);

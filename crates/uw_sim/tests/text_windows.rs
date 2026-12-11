@@ -6,10 +6,14 @@
 //! (`src/ops.rs:651-672`) saves/restores nothing. So a text or position put in a
 //! register window before a call is still there after it — and a callee writing
 //! the *same* window clobbers it. Keeping caller and callee windows disjoint is
-//! the compiler's discipline; these tests pin both halves of that contract, and
-//! the two `#[ignore]` tests name the channels `Vm` does not have yet.
+//! the compiler's discipline; these tests pin both halves of that contract. Two
+//! further channels are pinned at the end: a string register passed as a
+//! `call_script` argument travels as its register number (script params are
+//! integers, and `read_str_reg` accepts a local holding that number), and the
+//! sim-only `str_store_result_string` op loads a `set_result_string` answer back
+//! into a string register for caller ops.
 
-use uw_sim::{Arg, Op, Pos, Vm};
+use uw_sim::{Arg, Op, Pos, SimError, Vm};
 
 fn global(name: &str) -> Arg {
     Arg::Global(format!("${name}"))
@@ -248,18 +252,18 @@ fn a_callee_initialising_the_callers_position_window_clears_it() {
     assert_eq!(vm.positions[37], Pos::default());
 }
 
-/// NOT IMPLEMENTED in `Vm`: passing a text *by value* as a `call_script`
-/// argument. Script parameters are `&[i64]` (`src/lib.rs:236`); `call_script`
-/// converts every argument through `read_val` (`src/ops.rs:668-669`, so
-/// `Name("s37")` resolves to a fresh auto-id, not the string) and
-/// `store_script_param*` (`src/ops.rs:674-698`) can only hand back integers.
-/// Text therefore crosses calls only by register-window convention (the tests
-/// above) — or by passing the window *index* as a number, which works today
-/// because `read_str_reg` accepts a local holding the index
-/// (`src/ops.rs:1130-1132`). Evidence for C6/integrator: if a by-value text
-/// parameter channel is ever wanted, it belongs in these three places.
+/// Passing a string register as a `call_script` argument: the register number
+/// is the parameter value (`call_script` converts `Name("s37")` to 37, not to a
+/// `resolve_name` auto-id), `store_script_param_1` hands that number to a local,
+/// and `read_str_reg` accepts a local holding the index — so the callee reads
+/// the caller's text through its own parameter. This is a register-number
+/// channel into the one shared register file, not a by-value snapshot: a callee
+/// that overwrote `s37` before reading `:n` would see its own text instead (the
+/// same shared-register contract as the window tests above). The compiler's
+/// lowered shape carries text params in a caller window with no engine
+/// parameter at all (`uw_core/tests/text_temp.rs`), so this channel is the
+/// sim's model for a register named directly in a `call_script` argument list.
 #[test]
-#[ignore = "no string-valued script parameter channel in Vm (call_script read_val -> i64, store_script_param i64-only)"]
 fn text_passed_as_a_script_parameter_value() {
     let mut vm = Vm::new();
     vm.add_script(
@@ -278,16 +282,14 @@ fn text_passed_as_a_script_parameter_value() {
     assert_eq!(vm.messages, vec![("Praven".to_owned(), 0xFFFFFF)]);
 }
 
-/// NOT IMPLEMENTED in `Vm`: a caller *script* (op list) reading `result_string`
-/// back into a string register after the callee returns. `set_result_string`
-/// (`src/ops.rs:706-711`) is write-only and no op in `supported_ops`
-/// (`src/ops.rs:9-109`) loads `Vm.result_string` (`src/lib.rs:132`) into an
-/// `s`-register — host/test code can read the field (the tests above), caller
-/// ops cannot. Evidence for C6/integrator: either such a load op is added, or
-/// the window read (second test above) is the only caller-side channel and
-/// `result_string` stays a host/engine-hook answer.
+/// A caller *script* (op list) reading `result_string` back into a string
+/// register after the callee returns, via the sim-only `str_store_result_string`
+/// op (not a kit operation and never emitted by the compiler — see
+/// `supported_ops` in `src/ops.rs`). `set_result_string` alone is write-only;
+/// this load is its inverse, so the caller side of a `-> text` hook answer can
+/// be modelled in ops instead of only in host/test code reading the field (the
+/// tests above).
 #[test]
-#[ignore = "no op loads result_string into a string register (set_result_string is write-only)"]
 fn caller_reads_result_string_back_into_a_string_register() {
     let mut vm = Vm::new();
     vm.add_script(
@@ -304,4 +306,63 @@ fn caller_reads_result_string_back_into_a_string_register() {
     ];
     assert!(vm.run_ops(&ops).unwrap());
     assert_eq!(vm.messages, vec![("gold".to_owned(), 0xFFFFFF)]);
+}
+
+/// The register-number channel composes with ordinary numeric parameters: the
+/// generic 1-based `store_script_param` reads the string register's number at
+/// position 1 while position 2 still carries its plain integer.
+#[test]
+fn a_string_register_parameter_keeps_its_numeric_neighbours() {
+    let mut vm = Vm::new();
+    vm.add_script(
+        "echo_param_and_num",
+        vec![
+            op("store_script_param", vec![local("n"), Arg::Int(1)]),
+            op("store_script_param", vec![local("m"), Arg::Int(2)]),
+            op("str_store_string_reg", vec![sreg(38), local("n")]),
+            op("assign", vec![Arg::Reg(0), local("m")]),
+        ],
+    );
+    let ops = vec![
+        op("str_store_string", vec![sreg(37), Arg::Text("@Praven".into())]),
+        op(
+            "call_script",
+            vec![Arg::Name("script_echo_param_and_num".into()), sreg(37), Arg::Int(42)],
+        ),
+    ];
+    assert!(vm.run_ops(&ops).unwrap());
+    assert_eq!(vm.strings[38], "Praven", "parameter 1 arrived as register number 37");
+    assert_eq!(vm.regs[0], 42, "parameter 2 is unchanged by the string channel");
+}
+
+/// `str_store_result_string` snapshots like `set_result_string` (a clone, not a
+/// view), is listed in `supported_ops`, and refuses the same bad shapes as its
+/// `str_store_*` siblings instead of passing silently.
+#[test]
+fn str_store_result_string_snapshots_and_refuses_bad_shapes() {
+    assert!(uw_sim::supported_ops().contains(&"str_store_result_string"));
+    let mut vm = Vm::new();
+    let ops = vec![
+        op("str_store_string", vec![sreg(37), Arg::Text("@gold".into())]),
+        op("set_result_string", vec![sreg(37)]),
+        op("str_store_result_string", vec![sreg(40)]),
+        op(
+            "str_store_string",
+            vec![sreg(37), Arg::Text("@silver".into())],
+        ),
+        op("set_result_string", vec![sreg(37)]),
+    ];
+    assert!(vm.run_ops(&ops).unwrap());
+    assert_eq!(vm.result_string, "silver");
+    assert_eq!(vm.strings[40], "gold", "the loaded copy does not follow later answers");
+
+    assert_eq!(
+        vm.run_ops(&[op("str_store_result_string", vec![])]),
+        Err(SimError::BadArity { op: "str_store_result_string".into(), expected: "1", got: 0 })
+    );
+    assert!(matches!(
+        vm.run_ops(&[op("str_store_result_string", vec![Arg::Name("s200".into())])]),
+        Err(SimError::BadTarget { op, .. }) if op == "str_store_result_string"
+    ));
+    assert_eq!(vm.strings[40], "gold", "the refused loads changed nothing");
 }

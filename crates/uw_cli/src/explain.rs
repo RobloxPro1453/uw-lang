@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 use crate::model::{entry_hint, entry_label, short, Detail, Model, Target, UseGroup, UseSite};
 
@@ -26,6 +27,11 @@ pub fn explain(model: &Model, query: &str, all: bool) -> Result<String, String> 
             Ok(out)
         }
         None => {
+            // Not in the atlas, but maybe a core-language word (a core property, a std function) or a
+            // diagnostic code: those live in the compiler's own catalogs, not in Native.
+            if let Some(core) = core_explain(query, all) {
+                return Ok(core.text);
+            }
             // Not in the atlas: what the kit's meaning/trap notes say about the exact name, if anything.
             let kit = anlam.section(&[query], all);
             match matches(model, query) {
@@ -63,8 +69,13 @@ pub fn explain_json(model: &Model, query: &str, all: bool) -> Result<String, Str
             let detail = model.describe(&target);
             (detail.label, detail.kind, native_id(model, &target))
         }
-        // Not an exact name: `text` lists what matches, so there is no kind and no id.
-        None => (query.trim().to_owned(), String::new(), None),
+        // Not in the atlas: a core word or a diagnostic code still has a kind (and, for a core
+        // property standing for exactly one Native operation, that operation as its native id).
+        None => match core_explain(query, all) {
+            Some(core) => (core.name, core.kind.to_owned(), core.native_id),
+            // Not an exact name: `text` lists what matches, so there is no kind and no id.
+            None => (query.trim().to_owned(), String::new(), None),
+        },
     };
     Ok(serde_json::json!({
         "name": name,
@@ -73,6 +84,184 @@ pub fn explain_json(model: &Model, query: &str, all: bool) -> Result<String, Str
         "text": text,
     })
     .to_string())
+}
+
+/// What a core-language word or a diagnostic code explains to: the canonical name, its kind, its
+/// single Native operation when it has exactly one, and the plain text.
+struct CoreExplain {
+    name: String,
+    kind: &'static str,
+    native_id: Option<String>,
+    text: String,
+}
+
+/// Explains a name the atlas does not know but the compiler does: a core property
+/// (`agent.hit_points`, hand-made or from the kit vocabulary), a standard-library function
+/// (`math.clamp`) or a diagnostic code from the `uw_diag` catalog (`E2`, `E0302`). Every line of
+/// meaning comes from those catalogs (the property's own steps, the kit's `aciklama` notes, the
+/// kit's meaning/trap files, the std source's own comment); nothing is invented here. `None` when
+/// the name is none of those — an ambiguous bare last part (`hit_points` on several subjects)
+/// included: it falls through to the match list instead of guessing.
+fn core_explain(query: &str, all: bool) -> Option<CoreExplain> {
+    let query = query.trim();
+    if query.is_empty() || query.contains(char::is_whitespace) {
+        return None;
+    }
+    // A called spelling (`key.held(alt)`, `math.clamp(1, 2, 3)`) explains the word without its arguments.
+    let head = query.split('(').next().unwrap_or(query).trim();
+    core_property(head, all)
+        .or_else(|| std_function(head))
+        .or_else(|| diag_code(query))
+}
+
+/// The core vocabulary (`CoreData::builtin`: hand-made properties plus the kit-generated ones),
+/// parsed once. A vocabulary that does not parse explains nothing, like a meaning file that does
+/// not parse: `uw explain` keeps working on the atlas alone.
+fn core_properties() -> &'static [uw_core::lower::Property] {
+    static PROPS: OnceLock<Vec<uw_core::lower::Property>> = OnceLock::new();
+    PROPS.get_or_init(|| uw_core::lower::CoreData::builtin().map(|data| data.properties).unwrap_or_default())
+}
+
+/// The path without its call argument (`key.held({key})` -> `key.held`).
+fn prop_stem(path: &str) -> &str {
+    path.split('(').next().unwrap_or(path)
+}
+
+fn core_property(head: &str, all: bool) -> Option<CoreExplain> {
+    let props = core_properties();
+    let prop = props.iter().find(|prop| prop_stem(&prop.path) == head).or_else(|| {
+        // A bare last part (`hit_points` is not bare-unique, `script_param_1` is) resolves only
+        // when exactly one property ends with it.
+        let mut hits = props.iter().filter(|prop| prop_stem(&prop.path).rsplit('.').next() == Some(head));
+        match (hits.next(), hits.next()) {
+            (Some(prop), None) => Some(prop),
+            _ => None,
+        }
+    })?;
+
+    let mut uses: Vec<&str> = Vec::new();
+    if !prop.get.is_empty() {
+        uses.push("value");
+    }
+    if !prop.set.is_empty() {
+        uses.push("set");
+    }
+    if !prop.cond.is_empty() {
+        uses.push("condition");
+    }
+    if !prop.run.is_empty() {
+        uses.push("action");
+    }
+    let mut natives: Vec<String> = Vec::new();
+    for step in prop.get.iter().chain(&prop.set).chain(&prop.cond).chain(&prop.run) {
+        if !natives.contains(&step.op) {
+            natives.push(step.op.clone());
+        }
+    }
+
+    let mut text = format!("{}\n", prop.path);
+    let _ = writeln!(
+        text,
+        "  what:     core property ({})",
+        if prop.kit { "kit vocabulary" } else { "hand-made" }
+    );
+    if !uses.is_empty() {
+        let _ = writeln!(text, "  uses:     {}", uses.join(", "));
+    }
+    if let Some(unit) = &prop.unit {
+        let _ = writeln!(text, "  unit:     {unit}");
+    }
+    if let Some(set_unit) = &prop.set_unit {
+        if prop.unit.as_deref() != Some(set_unit.as_str()) {
+            let _ = writeln!(text, "  set unit: {set_unit}");
+        }
+    }
+    if prop.vector {
+        let _ = writeln!(text, "  vector:   yes");
+    }
+    if !natives.is_empty() {
+        let _ = writeln!(text, "  native:   {}", natives.join(", "));
+    }
+    // The kit's own notes on the operations this word stands for (same catalog `uw words --core` prints).
+    for native in &natives {
+        if let Some((note, long)) = uw_core::lower::kit::op_doc(native) {
+            let _ = writeln!(text, "  kit note ({native}): {}", clean_line(note));
+            if all && !long.trim().is_empty() {
+                let _ = writeln!(text, "  kit long ({native}): {}", clean_line(long));
+            }
+        }
+    }
+    let refs: Vec<&str> = natives.iter().map(String::as_str).collect();
+    text.push_str(&kit_part(&crate::anlam::get().section(&refs, all)));
+
+    Some(CoreExplain {
+        name: prop.path.clone(),
+        kind: "core property",
+        native_id: (natives.len() == 1).then(|| natives[0].clone()),
+        text,
+    })
+}
+
+/// One line of catalog text: whitespace runs (line breaks included) become one space.
+fn clean_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A standard-library function (`math.clamp`, also `std.math.clamp`): its signature and the comment
+/// written above it in the std source, the same two the `uw words --core` listing reads.
+fn std_function(head: &str) -> Option<CoreExplain> {
+    let head = head.strip_prefix("std.").unwrap_or(head);
+    let (feature, name) = head.split_once('.')?;
+    if name.contains('.') || name.is_empty() {
+        return None;
+    }
+    for (library, source) in uw_core::lower::std_sources() {
+        if *library != feature {
+            continue;
+        }
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let Some(rest) = line.trim_start().strip_prefix("fn ") else { continue };
+            if rest.split('(').next().unwrap_or_default().trim() != name {
+                continue;
+            }
+            let signature = line.trim().trim_end_matches('{').trim();
+            let mut comment = Vec::new();
+            let mut at = index;
+            while at > 0 && lines[at - 1].trim_start().starts_with("//") {
+                at -= 1;
+                comment.insert(0, lines[at].trim_start().trim_start_matches('/').trim());
+            }
+            let mut text = format!("{feature}.{name}\n  what:     std function\n  fn:       {signature}\n");
+            if !comment.is_empty() {
+                let _ = writeln!(text, "  note:     {}", clean_line(&comment.join(" ")));
+            }
+            return Some(CoreExplain {
+                name: format!("{feature}.{name}"),
+                kind: "std function",
+                native_id: None,
+                text,
+            });
+        }
+    }
+    None
+}
+
+/// A diagnostic code in either spelling (`E2`, `E0302`): the catalog's own facts — canonical and
+/// short spelling, symbolic name, severity. The catalog carries no meaning sentence, so none is printed.
+fn diag_code(query: &str) -> Option<CoreExplain> {
+    let info = uw_diag::code_info(query).or_else(|| uw_diag::code_info(&query.to_uppercase()))?;
+    let mut text = format!("{}\n", info.long);
+    match info.short {
+        Some(short) => {
+            let _ = writeln!(text, "  what:     error code ({short}, {})", info.name);
+        }
+        None => {
+            let _ = writeln!(text, "  what:     error code ({})", info.name);
+        }
+    }
+    let _ = writeln!(text, "  severity: {}", info.severity.word());
+    Some(CoreExplain { name: info.long.to_owned(), kind: "error code", native_id: None, text })
 }
 
 /// The kit id a target is written as (`p_town_6`); a global, an operation and a constant have none.
@@ -238,4 +427,96 @@ fn leads_to(model: &Model, target: &Target, all: bool) -> String {
     let mut out = format!("\n  leads to: {sites} {}\n", if sites == 1 { "place" } else { "places" });
     out.push_str(&groups_text(&groups, all));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An atlas with no tables: every explain below must come from the core catalogs alone.
+    fn empty_model() -> Model {
+        let text = r#"{"schema":1,"kit_hash":null,"ops":[],"hooks":[],"ranges":[],"constants":[],"globals":[],"tables":{}}"#;
+        Model::new(uw_atlas::Atlas::from_str(text).expect("inline atlas"))
+    }
+
+    #[test]
+    fn explains_a_core_property_with_its_native_ops_and_kit_texts() {
+        let model = empty_model();
+        let out = explain(&model, "player.name", false).expect("core property explains");
+        assert!(out.starts_with("player.name\n"), "{out}");
+        assert!(out.contains("what:     core property (hand-made)"), "{out}");
+        assert!(out.contains("uses:     value, set"), "{out}");
+        assert!(out.contains("unit:     text"), "{out}");
+        // The Native operations the word stands for (properties.toml steps, in order).
+        assert!(out.contains("native:   str_store_troop_name, troop_set_name, party_set_name"), "{out}");
+        // The kit's aciklama note and anlam meaning for those operations — catalog text, not ours.
+        assert!(out.contains("kit note (str_store_troop_name): "), "{out}");
+        assert!(out.contains("kit:      (operation) "), "{out}");
+        assert!(!out.contains("kit long"), "the long note is --all only: {out}");
+        let all = explain(&model, "player.name", true).expect("--all explains");
+        assert!(all.contains("kit long (str_store_troop_name): "), "{all}");
+
+        // A kit-vocabulary property: several operations, so the JSON native id stays null.
+        let out = explain(&model, "agent.hit_points", false).expect("kit property explains");
+        assert!(out.contains("core property (kit vocabulary)"), "{out}");
+        assert!(out.contains("store_agent_hit_points"), "{out}");
+        assert!(out.contains("agent_set_hit_points"), "{out}");
+        let object: serde_json::Value =
+            serde_json::from_str(&explain_json(&model, "agent.hit_points", false).expect("json")).expect("one object");
+        assert_eq!(object["name"], "agent.hit_points");
+        assert_eq!(object["kind"], "core property");
+        assert!(object["native_id"].is_null(), "two Native operations, no single id: {object}");
+
+        // A property of exactly one operation carries it as the native id; a called spelling works too.
+        let object: serde_json::Value =
+            serde_json::from_str(&explain_json(&model, "player.agent(x)", false).expect("json")).expect("one object");
+        assert_eq!(object["name"], "player.agent");
+        assert_eq!(object["native_id"], "get_player_agent_no");
+    }
+
+    #[test]
+    fn explains_a_std_function_from_its_source() {
+        let model = empty_model();
+        let out = explain(&model, "math.clamp", false).expect("std function explains");
+        assert!(out.starts_with("math.clamp\n"), "{out}");
+        assert!(out.contains("what:     std function"), "{out}");
+        assert!(out.contains("fn:       fn clamp(x: number, lo: number, hi: number) -> number"), "{out}");
+        assert!(out.contains("kept between"), "the comment above the fn in std/math.uw: {out}");
+        let object: serde_json::Value =
+            serde_json::from_str(&explain_json(&model, "std.math.clamp", false).expect("json")).expect("one object");
+        assert_eq!(object["name"], "math.clamp");
+        assert_eq!(object["kind"], "std function");
+        assert!(object["native_id"].is_null(), "{object}");
+        assert!(explain(&model, "fallback", false).is_err(), "a bare std name is not guessed");
+        // ...unless a core property ends with it uniquely (`value.clamp`): then the property answers.
+        let bare = explain(&model, "clamp", false).expect("unique bare property explains");
+        assert!(bare.starts_with("value.clamp"), "{bare}");
+    }
+
+    #[test]
+    fn explains_a_diagnostic_code_from_the_catalog() {
+        let model = empty_model();
+        for spelling in ["E2", "E0302", "e0302"] {
+            let out = explain(&model, spelling, false).expect("code explains");
+            assert!(out.starts_with("E0302\n"), "{spelling}: {out}");
+            assert!(out.contains("error code (E2, E2_TYPE_MISUSE)"), "{out}");
+            assert!(out.contains("severity: error"), "{out}");
+        }
+        let object: serde_json::Value =
+            serde_json::from_str(&explain_json(&model, "E2", false).expect("json")).expect("one object");
+        assert_eq!(object["name"], "E0302");
+        assert_eq!(object["kind"], "error code");
+        assert!(object["native_id"].is_null(), "{object}");
+    }
+
+    #[test]
+    fn ambiguous_bare_core_name_is_not_guessed() {
+        let model = empty_model();
+        // `hit_points` ends several properties (agent/prop/item): no single core word to show.
+        let err = explain(&model, "hit_points", false).expect_err("ambiguous bare name fails");
+        assert!(err.contains("is not in Native"), "{err}");
+        // A bare last part only one property ends with does resolve.
+        let out = explain(&model, "script_param_1", false).expect("unique bare core name explains");
+        assert!(out.starts_with("game.script_param_1"), "{out}");
+    }
 }

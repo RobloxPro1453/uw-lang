@@ -381,20 +381,34 @@ impl Conv {
                 }
                 out
             }
-            ls::Stmt::For { var, kind, args, body, span } => vec![c::Stmt::For {
-                var: self.arg_ident(var),
-                // `for :i in range(0, 10)` -> `for :i in range(0, 10)`: the kit kind as a call
-                // (a range keeps its two arguments that way).
-                iter: c::Expr::Call(c::Call {
-                    callee: self.path_of(kind),
-                    args: args.iter().map(|arg| self.arg_expr(arg)).collect(),
-                    names: vec![None; args.len()],
+            ls::Stmt::For { var, kind, args, body, span } => {
+                // The core loop variable is a bare name: `:i`/`$i` spellings lose their sigil here
+                // (the legacy checker keeps its own locals; this converter feeds the core one).
+                let mut var_ident = self.arg_ident(var);
+                var_ident.text = var_ident.text.trim_start_matches([':', '$']).to_owned();
+                vec![c::Stmt::For {
+                    var: var_ident,
+                    // `range(lo, hi)` (and the `lo..hi` sugar, which desugars to the same head)
+                    // becomes the core range tuple the core `for` head reads; every other kind
+                    // stays a call (the core resolves singular kind words itself).
+                    iter: if kind.text == "range" && args.len() == 2 {
+                        c::Expr::Tuple {
+                            items: args.iter().map(|arg| self.arg_expr(arg)).collect(),
+                            span: self.span(*span),
+                        }
+                    } else {
+                        c::Expr::Call(c::Call {
+                            callee: self.path_of(kind),
+                            args: args.iter().map(|arg| self.arg_expr(arg)).collect(),
+                            names: vec![None; args.len()],
+                            span: self.span(*span),
+                        })
+                    },
+                    filter: None,
+                    body: self.block(body),
                     span: self.span(*span),
-                }),
-                filter: None,
-                body: self.block(body),
-                span: self.span(*span),
-            }],
+                }]
+            }
         }
     }
 
@@ -887,16 +901,16 @@ mod tests {
     }
 
     #[test]
-    fn for_range_becomes_a_call_with_its_two_arguments() {
+    fn for_range_becomes_a_tuple_with_its_two_arguments() {
         let converted = convert(
             "mod m\n\non game.start {\n    for :i in range(0, 10) {\n        display_message(\"x\")\n    }\n}\n",
         );
         let c::Item::On { body, .. } = &converted.file.items[0] else { panic!("expected On") };
         let c::Stmt::For { var, iter, .. } = &body[0] else { panic!("expected For, got {:?}", body[0]) };
-        assert_eq!(var.text, ":i");
-        let c::Expr::Call(call) = iter else { panic!("expected Call iter, got {iter:?}") };
-        assert_eq!(call.callee.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), vec!["range"]);
-        assert_eq!(call.args.len(), 2);
+        // The core loop variable is a bare name (the sigil is the legacy spelling's, dropped here).
+        assert_eq!(var.text, "i");
+        let c::Expr::Tuple { items, .. } = iter else { panic!("expected Tuple iter, got {iter:?}") };
+        assert_eq!(items.len(), 2);
     }
 
     #[test]

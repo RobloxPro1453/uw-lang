@@ -221,10 +221,18 @@ fn the_core_language_reaches_the_kits_words_on_the_real_atlas() {
         serde_json::from_str(String::from_utf8(out.stdout).expect("utf-8 stdout").trim()).expect("one JSON object");
 
     let core = &json["core"];
-    assert!(core["reachable"].as_u64().unwrap_or(0) >= 250, "{json}");
+    // SAL-B07 widened the probe (subjects beyond the player agent): measured on the real atlas
+    // (`uw coverage --json`, 2026-12-10) — words 1075, lowered 1068, skipped 33, reachable
+    // 1042 of 1060 ops. The gates pin those measured values as floors/ceilings, not ceilings of
+    // ambition: growth is welcome, shrinkage is the regression this test exists to catch.
+    assert!(core["reachable"].as_u64().unwrap_or(0) >= 1042, "{json}");
+    assert_eq!(core["total"], 1060, "{json}");
     let words = core["words"].as_u64().expect("core.words");
     let lowered = core["lowered"].as_u64().expect("core.lowered");
-    assert!(lowered >= words * 9 / 10, "only {lowered}/{words} kit words lower: {json}");
+    let skipped = core["skipped"].as_u64().expect("core.skipped");
+    assert!(words >= 1075, "only {words} kit words are probeable: {json}");
+    assert!(lowered >= words * 99 / 100, "only {lowered}/{words} kit words lower: {json}");
+    assert!(skipped <= 33, "{skipped} kit words have no probeable form: {json}");
 
     // The old keys still count what the real atlas holds.
     let text = std::fs::read_to_string(REAL_ATLAS).expect("the real atlas");

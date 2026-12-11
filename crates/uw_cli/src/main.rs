@@ -4,12 +4,21 @@ mod anlam;
 mod assets;
 mod build;
 mod core_build;
+mod core_build_map_preset;
+mod core_build_empty;
+mod core_build_hardwired;
+mod core_build_native_empty;
+mod core_build_scenes;
+mod core_build_sounds;
+mod debug_counters;
+mod deps;
 mod check;
 mod legacy_conv;
 mod corpus;
 mod patchload;
 mod report;
 mod sim;
+mod tried;
 mod tries;
 mod why;
 mod coverage;
@@ -24,6 +33,7 @@ mod roundtrip;
 mod graph;
 mod graph_export;
 mod impact;
+mod install_editor;
 mod log;
 mod native_guard;
 mod model;
@@ -63,6 +73,7 @@ const USAGE: &str = "usage:
       start line absent on usage errors; error+done only
       --relock <table>.<id> | all: a Native entry the mod changes was changed in the kit (native.lock);
       after looking at the change, accept the kit's new version
+      --save-break-ok: accept a KAYIT KIRAR record effect (old saves may break) instead of refusing to install
   uw why \"<error text>\"
       explain a pasted error with the kit trap notes for the names in it (incl. OPCODE <n> mentions);
       `uw why <folder>` runs `uw check` (its diagnostics carry the same notes)
@@ -71,6 +82,9 @@ const USAGE: &str = "usage:
       of a built mod's staging folder; the original and the kit are never touched; unknown ops are refused
   uw tries \"<error text>\"
       like `uw why`, but per matching kit trap prints the summary then the fix to try
+  uw tried <name> pass|fail \"<note>\" [--file <CHECKUP.md>]
+      append one outcome line to the end of docs/CHECKUP.md (found upward from here, or --file);
+      existing text is kept byte for byte and the write is atomic (temp + rename), so a failure changes nothing
   uw report [folder] [--atlas <p>] [--no-check] [--out <file>]
       one-block mod report (kind, .uw files, locks, tables touched, check summary; no personal paths)
   uw llm [folder] [--out <file>] [--atlas <p>] [--no-check]
@@ -95,7 +109,8 @@ const USAGE: &str = "usage:
       look around Native in a window: type to search, Enter to follow who uses what
   uw explain [--all] [--json] [--atlas <atlas.json>] [--tr <languages/tr dir>] <thing> [folder]
       <thing>: a name or part of one (praven, p_town_6, mnu_camp, merchant), a global
-      ($g_player_luck), an operation (call_script) or a constant
+      ($g_player_luck), an operation (call_script) or a constant; also a core word
+      (agent.hit_points, math.clamp) or a diagnostic code (E2, E0302)
       --json: one object {\"name\",\"kind\",\"native_id\",\"text\"} (text = the plain output)
       [folder]: with --json, the project folder whose names.uw is read (default: this folder)
       --tr: the official Turkish csv folder (Modules/Native/languages/tr), to show the
@@ -147,6 +162,9 @@ const USAGE: &str = "usage:
       read real mods' Python sources as text (one sub-folder per mod) and write usage statistics
       to kit-meta/corpus: how often each kit operation and ti_* kind is used and by how many mods,
       and per mod the scripts/presentations Native does not have (no mod code is copied)
+  uw install-editor [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
+      pack the VS Code extension into a .vsix and install it into VS Code
+      (`code --install-extension <file> --force`); --no-install only packs
   uw --version";
 
 /// Where the atlas lives unless `--atlas` / `UW_ATLAS` says otherwise (docs/DEVELOPMENT.md).
@@ -157,7 +175,17 @@ fn main() -> ExitCode {
     if let Some(code) = self_update::ensure_current(&args) {
         return code;
     }
-    match args.first().map(String::as_str) {
+    let (args, counters) = match debug_counters::take_counters_flag(&args) {
+        Ok(pair) => pair,
+        Err(message) => {
+            eprintln!("error: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if counters {
+        debug_counters::begin();
+    }
+    let code = match args.first().map(String::as_str) {
         Some("--version") | Some("-V") => {
             println!("uw {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -171,6 +199,7 @@ fn main() -> ExitCode {
         Some("experiment") => patchload::cmd(&args[1..]),
         Some("why") => why::cmd(&args[1..]),
         Some("tries") => tries::cmd(&args[1..]),
+        Some("tried") => tried::cmd(&args[1..]),
         Some("report") => report::cmd(&args[1..]),
         Some("llm") => report::llm_cmd(&args[1..]),
         Some("build") => cmd_build_any(&args[1..]),
@@ -192,6 +221,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("install-editor") => install_editor::cmd(&args[1..]),
+        Some("deps") => deps::cmd(&args[1..]),
         Some("corpus") => corpus::cmd(&args[1..]),
         Some("log") => log::cmd(&args[1..]),
         Some("fix") => fix::cmd(&args[1..]),
@@ -200,7 +231,11 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
+    };
+    if counters {
+        debug_counters::print_report(has_json_flag(&args));
     }
+    code
 }
 
 struct Common {
@@ -375,6 +410,7 @@ fn cmd_build(args: &[String]) -> ExitCode {
         debug: false,
         relock_native: false,
         relock: Vec::new(),
+        save_break_ok: false,
         json: false,
         experiment: None,
     };
@@ -389,6 +425,10 @@ fn cmd_build(args: &[String]) -> ExitCode {
             }
             "--relock-native" => {
                 opts.relock_native = true;
+                Ok(())
+            }
+            "--save-break-ok" => {
+                opts.save_break_ok = true;
                 Ok(())
             }
             "--relock" => match it.next() {
@@ -829,6 +869,10 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
             "--experiment is supported for core and legacy `uw build` projects only; this is a \
              whole-table (uw.lock) project (its overlay is written by `uw build-project`): \
              remove --experiment, or run `uw experiment` on a built folder instead",
+        ),
+        ProjectKind::WholeTable if forwarded.iter().any(|a| a == "--save-break-ok") => early_fail(
+            "--save-break-ok is supported for core and legacy `uw build` projects only; this is a \
+             whole-table (uw.lock) project: remove --save-break-ok",
         ),
         ProjectKind::WholeTable => build_project::cmd(&forwarded),
         ProjectKind::Core | ProjectKind::LegacyFolder => cmd_build(&forwarded),

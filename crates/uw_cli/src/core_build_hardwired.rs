@@ -1,0 +1,590 @@
+//! Hardwired placeholder generation for `base = "empty"` builds (ROADMAP I3, SAL-C12).
+//!
+//! The engine reads 61 records by position, not by name, so a from-scratch mod must still carry
+//! them, in order, at the head of each table. This module enumerates exactly those 61 — identities
+//! only, taken from `kit-meta/hardwired.toml` (checked by the tests below against that file on
+//! disk) — plus the field content a placeholder may carry without inventing anything:
+//!
+//! - identity: table, kind, engine id, UW name, position, kit evidence, certainty;
+//! - content: the record schema's own `default` column (`kit-meta/records/<table>.toml`, via
+//!   [`uw_atlas::RecordSchema`]) and nothing else. Fields the schema marks required (no default,
+//!   not optional) are reported as required, never filled with a guessed value; the integrator
+//!   fills the schema's `id` field from [`HardwiredPlaceholder::engine_id`], which is identity,
+//!   not invention.
+//!
+//! Two neighbours in `hardwired.toml` are *not* part of the 61 and are exposed separately:
+//! animations (one anchor record, `anim_stand`, under a whole-table `fill = "kit"` rule — all
+//! 670 positions are inherited from the kit) and the 15 fixed dialog states
+//! (`process_dialogs.py:68`), which are states, not table records.
+//!
+//! Skills are the one table whose hardwired positions are not contiguous: the 22 named skills
+//! sit at positions 0,1,2, 8..17, 23..27, 33..36, with reserved skills (and persuasion/looting,
+//! which the kit's hardcoded list does not name) between them. The positions below are the kit's;
+//! gaps are kept visible rather than renumbered away.
+//!
+//! Wiring is the integrator's: declare the module and feed the placeholders (minus the ones the
+//! user defines, see [`effective_placeholders`]) into the empty-base table lists, in
+//! [`placeholders_for_table`] order, ahead of the user's own records.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use uw_atlas::RecordSchema;
+
+/// One hardwired record the engine expects by position (`kit-meta/hardwired.toml` `[[record]]`).
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HardwiredPlaceholder {
+    /// Atlas table name (`troops`, `items`, …).
+    pub table: &'static str,
+    /// Singular record word from the table schema (`troop`, `item`, …).
+    pub kind: &'static str,
+    /// Engine id as the kit writes it (`trp_player`, `menu_start_phase_2`, …).
+    pub engine_id: &'static str,
+    /// The same record under its UW name: the engine id without the schema's `id_prefix`
+    /// (`player`, `start_phase_2`, …) — the name a user's `new <kind>.<uw_name>` definition
+    /// replaces this placeholder with.
+    pub uw_name: &'static str,
+    /// Index in the kit's `ID_<table>.py` (`position` in `hardwired.toml`).
+    pub position: usize,
+    /// Kit evidence line (`module_troops.py:258`); the file is rooted at `Module_system 1.171/`.
+    pub evidence: &'static str,
+    /// `comment` when a kit comment marks exactly this boundary, `inferred` when read from
+    /// other kit evidence (only `menu_start_phase_2`).
+    pub certainty: &'static str,
+}
+
+const fn ph(
+    table: &'static str,
+    kind: &'static str,
+    engine_id: &'static str,
+    uw_name: &'static str,
+    position: usize,
+    evidence: &'static str,
+    certainty: &'static str,
+) -> HardwiredPlaceholder {
+    HardwiredPlaceholder { table, kind, engine_id, uw_name, position, evidence, certainty }
+}
+
+/// The 61 hardwired placeholders, grouped by table in `hardwired.toml` order and by ascending
+/// kit position within each table (skills: engineer at 8 sits between prisoner_management at 2
+/// and first_aid at 9, as the kit numbers them). Animations are excluded: see
+/// [`ANIMATIONS_ANCHOR_ENGINE_ID`].
+#[allow(dead_code)]
+pub const HARDWIRED_PLACEHOLDERS: &[HardwiredPlaceholder] = &[
+    // Troops — module_troops.py:258 (4 records, ID_troops.py:1-4).
+    ph("troops", "troop", "trp_player", "player", 0, "module_troops.py:258", "comment"),
+    ph("troops", "troop", "trp_multiplayer_profile_troop_male", "multiplayer_profile_troop_male", 1, "module_troops.py:258", "comment"),
+    ph("troops", "troop", "trp_multiplayer_profile_troop_female", "multiplayer_profile_troop_female", 2, "module_troops.py:258", "comment"),
+    ph("troops", "troop", "trp_temp_troop", "temp_troop", 3, "module_troops.py:258", "comment"),
+    // Items — module_items.py:73 (17 records, ID_items.py:1-17). The wider second marker at
+    // module_items.py:223 (125 items, item_codes.h) is deliberately not locked here.
+    ph("items", "item", "itm_no_item", "no_item", 0, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_spear", "tutorial_spear", 1, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_club", "tutorial_club", 2, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_battle_axe", "tutorial_battle_axe", 3, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_arrows", "tutorial_arrows", 4, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_bolts", "tutorial_bolts", 5, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_short_bow", "tutorial_short_bow", 6, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_crossbow", "tutorial_crossbow", 7, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_throwing_daggers", "tutorial_throwing_daggers", 8, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_saddle_horse", "tutorial_saddle_horse", 9, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_shield", "tutorial_shield", 10, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_staff_no_attack", "tutorial_staff_no_attack", 11, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_staff", "tutorial_staff", 12, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_sword", "tutorial_sword", 13, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_axe", "tutorial_axe", 14, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_tutorial_dagger", "tutorial_dagger", 15, "module_items.py:73", "comment"),
+    ph("items", "item", "itm_horse_meat", "horse_meat", 16, "module_items.py:73", "comment"),
+    // Factions — module_factions.py:24 (3 records, ID_factions.py:1-3).
+    ph("factions", "faction", "fac_no_faction", "no_faction", 0, "module_factions.py:24", "comment"),
+    ph("factions", "faction", "fac_commoners", "commoners", 1, "module_factions.py:24", "comment"),
+    ph("factions", "faction", "fac_outlaws", "outlaws", 2, "module_factions.py:24", "comment"),
+    // Parties — module_parties.py:47 (3 records, ID_parties.py:1-3).
+    ph("parties", "party", "p_main_party", "main_party", 0, "module_parties.py:47", "comment"),
+    ph("parties", "party", "p_temp_party", "temp_party", 1, "module_parties.py:47", "comment"),
+    ph("parties", "party", "p_camp_bandits", "camp_bandits", 2, "module_parties.py:47", "comment"),
+    // Party templates — module_party_templates.py:33 (4 records, ID_party_templates.py:1-4).
+    ph("party_templates", "party_template", "pt_none", "none", 0, "module_party_templates.py:33", "comment"),
+    ph("party_templates", "party_template", "pt_rescued_prisoners", "rescued_prisoners", 1, "module_party_templates.py:33", "comment"),
+    ph("party_templates", "party_template", "pt_enemy", "enemy", 2, "module_party_templates.py:33", "comment"),
+    ph("party_templates", "party_template", "pt_hero_party", "hero_party", 3, "module_party_templates.py:33", "comment"),
+    // Strings — module_strings.py:7 (4 records, ID_strings.py:1-4).
+    ph("strings", "string", "str_no_string", "no_string", 0, "module_strings.py:7", "comment"),
+    ph("strings", "string", "str_empty_string", "empty_string", 1, "module_strings.py:7", "comment"),
+    ph("strings", "string", "str_yes", "yes", 2, "module_strings.py:7", "comment"),
+    ph("strings", "string", "str_no", "no", 3, "module_strings.py:7", "comment"),
+    // Mission templates — module_mission_templates.py:1549 (2 records, ID_mission_templates.py:1-2).
+    ph("mission_templates", "mission_template", "mst_town_default", "town_default", 0, "module_mission_templates.py:1549", "comment"),
+    ph("mission_templates", "mission_template", "mst_conversation_encounter", "conversation_encounter", 1, "module_mission_templates.py:1549", "comment"),
+    // Skills — module_skills.py:14 lists 22 named skills; positions are the ID_skills.py values
+    // (the bracketed numbers in the kit comment are the game's own skill numbers, not indexes).
+    ph("skills", "skill", "skl_trade", "trade", 0, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_leadership", "leadership", 1, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_prisoner_management", "prisoner_management", 2, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_engineer", "engineer", 8, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_first_aid", "first_aid", 9, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_surgery", "surgery", 10, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_wound_treatment", "wound_treatment", 11, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_inventory_management", "inventory_management", 12, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_spotting", "spotting", 13, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_pathfinding", "pathfinding", 14, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_tactics", "tactics", 15, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_tracking", "tracking", 16, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_trainer", "trainer", 17, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_horse_archery", "horse_archery", 23, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_riding", "riding", 24, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_athletics", "athletics", 25, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_shield", "shield", 26, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_weapon_master", "weapon_master", 27, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_power_draw", "power_draw", 33, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_power_throw", "power_throw", 34, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_power_strike", "power_strike", 35, "module_skills.py:14", "comment"),
+    ph("skills", "skill", "skl_ironflesh", "ironflesh", 36, "module_skills.py:14", "comment"),
+    // Menus — module_game_menus.py:35 (position 0, comment) and :55 (position 1, inferred).
+    ph("menus", "menu", "menu_start_game_0", "start_game_0", 0, "module_game_menus.py:35", "comment"),
+    ph("menus", "menu", "menu_start_phase_2", "start_phase_2", 1, "module_game_menus.py:55", "inferred"),
+];
+
+/// How many placeholders there are: 62 `[[record]]` entries in `hardwired.toml` minus the one
+/// animations anchor, which a whole-table `fill = "kit"` rule covers instead.
+#[allow(dead_code)]
+pub const HARDWIRED_PLACEHOLDER_COUNT: usize = 61;
+
+/// The tables carrying placeholders, in `hardwired.toml` order.
+#[allow(dead_code)]
+pub const HARDWIRED_TABLES: &[&str] = &[
+    "troops",
+    "items",
+    "factions",
+    "parties",
+    "party_templates",
+    "strings",
+    "mission_templates",
+    "skills",
+    "menus",
+];
+
+/// The single animations record `hardwired.toml` lists (position 0). It is an anchor for the
+/// whole-table rule below, not one of the 61 placeholders: `module_animations.py:77` fixes all
+/// 670 animation positions, so an empty base inherits the kit's table wholesale.
+#[allow(dead_code)]
+pub const ANIMATIONS_ANCHOR_ENGINE_ID: &str = "anim_stand";
+
+/// The animations table rule's fill (`hardwired.toml` `[[table_rule]]`, `module_animations.py:77`):
+/// empty-base mods inherit kit positions; no placeholder is generated per record.
+#[allow(dead_code)]
+pub const ANIMATIONS_FILL: &str = "kit";
+
+/// One of the 15 dialog states the kit compiler pre-seeds (`process_dialogs.py:68`). States are
+/// matched by index in the engine; they are not table records, so they sit outside the 61.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DialogState {
+    pub name: &'static str,
+    pub position: usize,
+    pub evidence: &'static str,
+}
+
+const fn ds(name: &'static str, position: usize) -> DialogState {
+    DialogState { name, position, evidence: "process_dialogs.py:68" }
+}
+
+/// The 15 fixed dialog states, in kit order.
+#[allow(dead_code)]
+pub const DIALOG_STATES: &[DialogState] = &[
+    ds("start", 0),
+    ds("party_encounter", 1),
+    ds("prisoner_liberated", 2),
+    ds("enemy_defeated", 3),
+    ds("party_relieved", 4),
+    ds("event_triggered", 5),
+    ds("close_window", 6),
+    ds("trade", 7),
+    ds("exchange_members", 8),
+    ds("trade_prisoners", 9),
+    ds("buy_mercenaries", 10),
+    ds("view_char", 11),
+    ds("training", 12),
+    ds("member_chat", 13),
+    ds("prisoner_chat", 14),
+];
+
+/// Every placeholder, in generation order (table order, then ascending kit position).
+#[allow(dead_code)]
+pub fn placeholders() -> &'static [HardwiredPlaceholder] {
+    HARDWIRED_PLACEHOLDERS
+}
+
+/// The placeholders of one table, in ascending kit position — the order they take at the head
+/// of that table's list in an empty base.
+#[allow(dead_code)]
+pub fn placeholders_for_table(table: &str) -> Vec<&'static HardwiredPlaceholder> {
+    let mut out: Vec<&'static HardwiredPlaceholder> =
+        HARDWIRED_PLACEHOLDERS.iter().filter(|p| p.table == table).collect();
+    out.sort_by_key(|p| p.position);
+    out
+}
+
+/// The placeholder with this engine id (`trp_player`), in any table.
+#[allow(dead_code)]
+pub fn placeholder_by_engine_id(engine_id: &str) -> Option<&'static HardwiredPlaceholder> {
+    HARDWIRED_PLACEHOLDERS.iter().find(|p| p.engine_id == engine_id)
+}
+
+/// The placeholder a user's `new <kind>.<uw_name>` definition replaces (`troops`, `player`).
+#[allow(dead_code)]
+pub fn placeholder_by_uw_name(table: &str, uw_name: &str) -> Option<&'static HardwiredPlaceholder> {
+    HARDWIRED_PLACEHOLDERS.iter().find(|p| p.table == table && p.uw_name == uw_name)
+}
+
+/// The placeholder at `position` in `table` — the record the engine reads at that index.
+#[allow(dead_code)]
+pub fn placeholder_by_position(table: &str, position: usize) -> Option<&'static HardwiredPlaceholder> {
+    HARDWIRED_PLACEHOLDERS.iter().find(|p| p.table == table && p.position == position)
+}
+
+/// True when `engine_id` is a hardwired record of `table`.
+#[allow(dead_code)]
+pub fn is_hardwired(table: &str, engine_id: &str) -> bool {
+    HARDWIRED_PLACEHOLDERS.iter().any(|p| p.table == table && p.engine_id == engine_id)
+}
+
+/// True when a user definition `(table, name)` replaces `placeholder`. The name may be the UW
+/// name (`player`) or the engine id (`trp_player`); the table must match.
+#[allow(dead_code)]
+pub fn user_replaces(placeholder: &HardwiredPlaceholder, table: &str, name: &str) -> bool {
+    placeholder.table == table && (placeholder.uw_name == name || placeholder.engine_id == name)
+}
+
+/// The placeholders an empty-base build actually generates: all 61 except the ones the user
+/// defines themselves under the same table and name (ROADMAP I3: the user's record takes the
+/// placeholder's place, in its slot). Order is preserved.
+#[allow(dead_code)]
+pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static HardwiredPlaceholder> {
+    HARDWIRED_PLACEHOLDERS
+        .iter()
+        .filter(|p| !user_defined.iter().any(|(table, name)| user_replaces(p, table, name)))
+        .collect()
+}
+
+/// The record schema of a placeholder table, embedded from `kit-meta/records/<table>.toml`
+/// (the same files `embedded_meta` embeds for the record layer). Parsed once.
+#[allow(dead_code)]
+pub fn placeholder_schema(table: &str) -> Option<&'static RecordSchema> {
+    static SCHEMAS: OnceLock<HashMap<&'static str, RecordSchema>> = OnceLock::new();
+    let schemas = SCHEMAS.get_or_init(|| {
+        const TEXTS: &[(&str, &str)] = &[
+            ("troops", include_str!("../../../kit-meta/records/troops.toml")),
+            ("items", include_str!("../../../kit-meta/records/items.toml")),
+            ("factions", include_str!("../../../kit-meta/records/factions.toml")),
+            ("parties", include_str!("../../../kit-meta/records/parties.toml")),
+            ("party_templates", include_str!("../../../kit-meta/records/party_templates.toml")),
+            ("strings", include_str!("../../../kit-meta/records/strings.toml")),
+            ("mission_templates", include_str!("../../../kit-meta/records/mission_templates.toml")),
+            ("skills", include_str!("../../../kit-meta/records/skills.toml")),
+            ("menus", include_str!("../../../kit-meta/records/menus.toml")),
+        ];
+        TEXTS
+            .iter()
+            .map(|(table, text)| {
+                let schema = RecordSchema::from_toml_str(text)
+                    .unwrap_or_else(|e| panic!("embedded schema for {table}: {e}"));
+                (*table, schema)
+            })
+            .collect()
+    });
+    schemas.get(table)
+}
+
+/// What a placeholder record may carry, and what it may not: `defaults` are the schema's own
+/// `default` values in field order; `required_fields` are the schema fields with no default and
+/// no `optional` marker. Nothing else is invented — a field the schema does not default is the
+/// integrator's (or the user's) to supply, loudly, per ROADMAP risk (4).
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceholderPlan {
+    pub defaults: Vec<(String, serde_json::Value)>,
+    pub required_fields: Vec<String>,
+}
+
+/// The plan for one placeholder, from its table's schema.
+#[allow(dead_code)]
+pub fn placeholder_plan(placeholder: &HardwiredPlaceholder) -> PlaceholderPlan {
+    match placeholder_schema(placeholder.table) {
+        Some(schema) => PlaceholderPlan {
+            defaults: schema
+                .fields
+                .iter()
+                .filter_map(|f| f.default.as_ref().map(|v| (f.name.clone(), v.clone())))
+                .collect(),
+            required_fields: schema.fields.iter().filter(|f| f.is_required()).map(|f| f.name.clone()).collect(),
+        },
+        None => PlaceholderPlan { defaults: Vec::new(), required_fields: Vec::new() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const HARDWIRED_TOML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/hardwired.toml");
+
+    /// One `[[record]]` block read back from `hardwired.toml` by a line parser (test-only: the
+    /// file's shape is fixed, and only the keys the module mirrors are read).
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+    struct TomlRecord {
+        table: String,
+        id: String,
+        position: usize,
+        evidence: String,
+        certainty: String,
+    }
+
+    fn toml_string(line: &str) -> String {
+        let start = line.find('"').expect("quoted toml value");
+        let rest = &line[start + 1..];
+        let end = rest.find('"').expect("closing quote");
+        rest[..end].to_owned()
+    }
+
+    /// `(records, dialog_state_names, has_animations_fill_kit)` from the file on disk.
+    fn read_hardwired_toml() -> (Vec<TomlRecord>, Vec<String>, bool) {
+        let text = std::fs::read_to_string(HARDWIRED_TOML)
+            .unwrap_or_else(|e| panic!("{HARDWIRED_TOML}: {e}"));
+        let mut records = Vec::new();
+        let mut dialog_names = Vec::new();
+        let mut fill_kit = false;
+        let mut block: Option<&'static str> = None;
+        let (mut table, mut id, mut evidence, mut certainty, mut name) =
+            (String::new(), String::new(), String::new(), String::new(), String::new());
+        let mut position = 0usize;
+        for raw in text.lines() {
+            let line = raw.trim();
+            if line.starts_with('#') || line.is_empty() {
+                continue;
+            }
+            if line == "[[record]]" || line == "[[dialog_state]]" || line == "[[table_rule]]" {
+                if block == Some("record") {
+                    records.push(TomlRecord {
+                        table: table.clone(),
+                        id: id.clone(),
+                        position,
+                        evidence: evidence.clone(),
+                        certainty: certainty.clone(),
+                    });
+                }
+                if block == Some("dialog_state") {
+                    dialog_names.push(name.clone());
+                }
+                block = Some(match line {
+                    "[[record]]" => "record",
+                    "[[dialog_state]]" => "dialog_state",
+                    _ => "table_rule",
+                });
+                (table.clear(), id.clear(), evidence.clear(), certainty.clear(), name.clear());
+                position = 0;
+                continue;
+            }
+            if block == Some("table_rule") && line.starts_with("fill") && toml_string(line) == "kit" {
+                fill_kit = true;
+            }
+            let Some((key, value)) = line.split_once('=') else { continue };
+            let value = value.trim();
+            match key.trim() {
+                "table" if block == Some("record") || block == Some("table_rule") => table = toml_string(line),
+                "id" if block == Some("record") => id = toml_string(line),
+                "evidence" if block == Some("record") => evidence = toml_string(line),
+                "certainty" if block == Some("record") => certainty = toml_string(line),
+                "name" if block == Some("dialog_state") => name = toml_string(line),
+                "position" => position = value.parse().expect("position is an integer"),
+                _ => {}
+            }
+        }
+        if block == Some("record") {
+            records.push(TomlRecord { table, id, position, evidence, certainty });
+        }
+        if block == Some("dialog_state") {
+            dialog_names.push(name);
+        }
+        (records, dialog_names, fill_kit)
+    }
+
+    fn schema_on_disk(table: &str) -> RecordSchema {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/records/")
+            .to_owned()
+            + table
+            + ".toml";
+        RecordSchema::from_path(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+    }
+
+    #[test]
+    fn sixty_one_placeholders_match_hardwired_toml() {
+        let (records, _, _) = read_hardwired_toml();
+        assert_eq!(records.len(), 62, "hardwired.toml [[record]] count (61 placeholders + animations anchor)");
+        let animations: Vec<&TomlRecord> = records.iter().filter(|r| r.table == "animations").collect();
+        assert_eq!(animations.len(), 1, "exactly one animations anchor record");
+        assert_eq!(animations[0].id, ANIMATIONS_ANCHOR_ENGINE_ID);
+        assert_eq!(animations[0].position, 0);
+        assert!(!placeholders().iter().any(|p| p.table == "animations"), "animations must not be placeholders");
+
+        let want: BTreeSet<(String, String, usize, String, String)> = records
+            .iter()
+            .filter(|r| r.table != "animations")
+            .map(|r| (r.table.clone(), r.id.clone(), r.position, r.evidence.clone(), r.certainty.clone()))
+            .collect();
+        let got: BTreeSet<(String, String, usize, String, String)> = placeholders()
+            .iter()
+            .map(|p| (p.table.to_owned(), p.engine_id.to_owned(), p.position, p.evidence.to_owned(), p.certainty.to_owned()))
+            .collect();
+        assert_eq!(got, want, "placeholder identities drifted from kit-meta/hardwired.toml");
+        assert_eq!(placeholders().len(), HARDWIRED_PLACEHOLDER_COUNT);
+        assert_eq!(HARDWIRED_PLACEHOLDER_COUNT, 61);
+    }
+
+    #[test]
+    fn per_table_counts_positions_and_gaps() {
+        let want_counts: BTreeMap<&str, usize> = [
+            ("troops", 4),
+            ("items", 17),
+            ("factions", 3),
+            ("parties", 3),
+            ("party_templates", 4),
+            ("strings", 4),
+            ("mission_templates", 2),
+            ("skills", 22),
+            ("menus", 2),
+        ]
+        .into_iter()
+        .collect();
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut seen_positions: BTreeSet<(&str, usize)> = BTreeSet::new();
+        let mut seen_ids: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for p in placeholders() {
+            *counts.entry(p.table).or_default() += 1;
+            assert!(seen_positions.insert((p.table, p.position)), "{} position {} twice", p.table, p.position);
+            assert!(seen_ids.insert((p.table, p.engine_id)), "{} twice", p.engine_id);
+            assert!(!p.evidence.is_empty() && p.evidence.contains(':'), "{}: evidence {:?}", p.engine_id, p.evidence);
+            assert!(matches!(p.certainty, "comment" | "inferred"), "{}: certainty {:?}", p.engine_id, p.certainty);
+        }
+        assert_eq!(counts, want_counts);
+        assert_eq!(
+            counts.keys().copied().collect::<BTreeSet<_>>(),
+            HARDWIRED_TABLES.iter().copied().collect::<BTreeSet<_>>()
+        );
+
+        // Skills keep the kit's numbering, gaps and all (reserved 3-7, 18-22, 28-32 unnamed here).
+        let skill_positions: Vec<usize> = placeholders_for_table("skills").iter().map(|p| p.position).collect();
+        assert_eq!(
+            skill_positions,
+            vec![0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 23, 24, 25, 26, 27, 33, 34, 35, 36]
+        );
+        // Every other table is a contiguous head of its table.
+        for table in ["troops", "items", "factions", "parties", "party_templates", "strings", "mission_templates", "menus"] {
+            let positions: Vec<usize> = placeholders_for_table(table).iter().map(|p| p.position).collect();
+            assert_eq!(positions, (0..positions.len()).collect::<Vec<_>>(), "{table} positions");
+        }
+        // Exactly one inferred record: the post-character-creation menu.
+        let inferred: Vec<&HardwiredPlaceholder> =
+            placeholders().iter().filter(|p| p.certainty == "inferred").collect();
+        assert_eq!(inferred.len(), 1);
+        assert_eq!(inferred[0].engine_id, "menu_start_phase_2");
+    }
+
+    #[test]
+    fn uw_names_are_engine_ids_without_the_schema_prefix() {
+        for table in HARDWIRED_TABLES {
+            let schema = schema_on_disk(table);
+            for p in placeholders_for_table(table) {
+                assert_eq!(p.kind, schema.kind, "{} kind", p.engine_id);
+                let stripped = p
+                    .engine_id
+                    .strip_prefix(schema.id_prefix.as_str())
+                    .unwrap_or_else(|| panic!("{} lacks schema prefix {:?}", p.engine_id, schema.id_prefix));
+                assert_eq!(stripped, p.uw_name, "{} uw_name", p.engine_id);
+            }
+        }
+        // The two the ROADMAP golden cases name.
+        assert_eq!(placeholder_by_uw_name("troops", "player").unwrap().engine_id, "trp_player");
+        assert_eq!(placeholder_by_uw_name("parties", "main_party").unwrap().engine_id, "p_main_party");
+        assert_eq!(placeholder_by_engine_id("trp_player").unwrap().position, 0);
+        assert_eq!(placeholder_by_position("menus", 1).unwrap().uw_name, "start_phase_2");
+        assert!(is_hardwired("troops", "trp_player"));
+        assert!(!is_hardwired("troops", "trp_player_mara"));
+        assert!(!is_hardwired("skills", "skl_persuasion"), "persuasion is not in the kit's hardcoded list");
+    }
+
+    #[test]
+    fn defaults_are_schema_defaults_and_required_the_rest() {
+        for table in HARDWIRED_TABLES {
+            let schema = schema_on_disk(table);
+            let want_defaults: Vec<(String, serde_json::Value)> = schema
+                .fields
+                .iter()
+                .filter_map(|f| f.default.as_ref().map(|v| (f.name.clone(), v.clone())))
+                .collect();
+            let want_required: Vec<String> =
+                schema.fields.iter().filter(|f| f.is_required()).map(|f| f.name.clone()).collect();
+            for p in placeholders_for_table(table) {
+                let plan = placeholder_plan(p);
+                assert_eq!(plan.defaults, want_defaults, "{} defaults", p.engine_id);
+                assert_eq!(plan.required_fields, want_required, "{} required fields", p.engine_id);
+            }
+        }
+        let troop = placeholder_by_engine_id("trp_player").unwrap();
+        assert_eq!(
+            placeholder_plan(troop).defaults,
+            vec![
+                ("troop_flags".to_owned(), serde_json::json!(0)),
+                ("scene".to_owned(), serde_json::json!(0)),
+                ("inventory".to_owned(), serde_json::json!([])),
+                ("upgrade_1".to_owned(), serde_json::json!(0)),
+                ("upgrade_2".to_owned(), serde_json::json!(0)),
+            ]
+        );
+        // Tables whose schema states no defaults: the plan honestly reports every field required.
+        // (Factions is not one any more: `relations` carries the derivable empty-list default,
+        // covered by the dynamic comparison above.)
+        for (id, first_required) in [("str_no_string", "field_1"), ("menu_start_game_0", "id")] {
+            let plan = placeholder_plan(placeholder_by_engine_id(id).unwrap());
+            assert!(plan.defaults.is_empty(), "{id} defaults");
+            assert_eq!(plan.required_fields.first().map(String::as_str), Some(first_required), "{id} required");
+        }
+        // The schema `id` field (where the schema has one) is required and identity-filled by
+        // the integrator from engine_id — never invented here.
+        let skill = placeholder_by_engine_id("skl_trade").unwrap();
+        assert!(placeholder_plan(skill).required_fields.iter().any(|f| f == "id"));
+    }
+
+    #[test]
+    fn user_definition_replaces_its_placeholder() {
+        assert_eq!(effective_placeholders(&[]).len(), 61);
+        // UW spelling replaces; engine-id spelling replaces; another table does not.
+        let kept = effective_placeholders(&[("troops", "player"), ("parties", "p_main_party"), ("items", "player")]);
+        assert_eq!(kept.len(), 59);
+        assert!(!kept.iter().any(|p| p.engine_id == "trp_player"));
+        assert!(!kept.iter().any(|p| p.engine_id == "p_main_party"));
+        assert!(kept.iter().any(|p| p.engine_id == "trp_temp_troop"), "neighbours stay");
+        // Order is the generation order with the two removed.
+        let positions: Vec<(&str, usize)> = kept.iter().map(|p| (p.engine_id, p.position)).collect();
+        assert_eq!(positions[0], ("trp_multiplayer_profile_troop_male", 1));
+        assert!(user_replaces(placeholder_by_engine_id("trp_player").unwrap(), "troops", "player"));
+        assert!(!user_replaces(placeholder_by_engine_id("trp_player").unwrap(), "parties", "player"));
+    }
+
+    #[test]
+    fn dialog_states_and_animations_rule_match_the_toml() {
+        let (_, dialog_names, fill_kit) = read_hardwired_toml();
+        assert!(fill_kit, "hardwired.toml must carry the animations fill = \"kit\" rule");
+        assert_eq!(ANIMATIONS_FILL, "kit");
+        assert_eq!(DIALOG_STATES.len(), 15);
+        let names: Vec<&str> = DIALOG_STATES.iter().map(|s| s.name).collect();
+        assert_eq!(names, dialog_names.iter().map(String::as_str).collect::<Vec<_>>());
+        for (i, state) in DIALOG_STATES.iter().enumerate() {
+            assert_eq!(state.position, i, "dialog state {} position", state.name);
+            assert_eq!(state.evidence, "process_dialogs.py:68");
+        }
+        assert_eq!(DIALOG_STATES[0].name, "start");
+    }
+}

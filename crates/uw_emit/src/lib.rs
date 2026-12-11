@@ -5,6 +5,8 @@
 //! Faz 1 note: there are no new entries yet, so `uw_lower` / `uw_plan` have nothing to add and the
 //! patches come straight from `uw_check` (docs/ARCHITECTURE.md).
 
+pub mod brf_names;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

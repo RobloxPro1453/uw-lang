@@ -243,15 +243,18 @@ pub fn report(log: &str, log_name: &str, map: &BTreeMap<String, MapScript>, read
                 let problem = Problem {
                     path: Some(place.file),
                     line: place.line,
+                    code: "uw",
+                    severity: if error.warning {
+                        uw_diag::Severity::Warning
+                    } else {
+                        uw_diag::Severity::Error
+                    },
                     message: format!("in game: {}{op}", error.message),
                     help: Some(help.join("\n")),
                     span: None,
                     text,
                 };
-                let mut drawn = problem.render();
-                if error.warning {
-                    drawn = drawn.replacen("error:", "warning:", 1);
-                }
+                let drawn = problem.render();
                 ours.push(notes.attach_with(drawn, &names));
             }
             None => {

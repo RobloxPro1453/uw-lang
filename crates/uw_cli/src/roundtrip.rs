@@ -2,10 +2,22 @@
 //! with the original. In memory; no kit, no Python.
 //! Every record of a table that has a schema (`kit-meta/records/<table>.toml`) is printed and parsed
 //! back the same way.
+//!
+//! The operations measure ([`measure_counted`]) compiles each printed block with the **core**
+//! parser + lowering first (`uw_core::parse` + `uw_core::lower::lower`, G4/SAL-B15): raw-mode
+//! lines go through the verbatim `ms { … }` hatch, structured text as the body of a probe `fn`.
+//! A block the core reader refuses (older structured spellings the core has not been taught yet,
+//! quoted operands `ms { … }` cannot take verbatim) falls back to the legacy block compiler
+//! ([`compile`]) so the measured counts never drop for a reason outside this measure; the legacy
+//! compiler stays the one the record/project dialect uses until that dialect moves (G3/G9).
+//! [`compile_core`] succeeding is therefore never taken on faith where it matters: every block is
+//! still compared operation-for-operation with the original by [`uw_decomp::roundtrip::run`].
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
 use serde_json::Value as Json;
 use uw_decomp::decompile::{decompile, Mode};
@@ -13,16 +25,243 @@ use uw_decomp::records::{
     ops_to_json, print_with_blocks, roundtrip_table_with_blocks, Schema, TableReport,
 };
 use uw_decomp::roundtrip::{first_difference, run, Outcome, Report};
-use uw_decomp::{Block, RawOp};
+use uw_decomp::{Block, RawArg, RawOp};
 use uw_diag::SourceFile;
 
 /// Where the record schemas live unless `--schemas` says otherwise (this or a parent folder).
 const SCHEMA_REL: &str = "kit-meta/records";
 
 /// Decompiles, compiles back and compares every block of `atlas`.
+#[allow(dead_code)] // the command uses `measure_counted` for its evidence line; tests use this
 pub fn measure(atlas: &uw_atlas::Atlas) -> Report {
+    measure_counted(atlas).0
+}
+
+/// [`measure`] plus how many block attempts the core parser+lowering compiled (the rest the
+/// legacy block compiler took). The count is the G4 evidence line: it can only grow as the core
+/// learns the remaining structured spellings, and a block counted here still had to come back
+/// operation-for-operation identical.
+pub fn measure_counted(atlas: &uw_atlas::Atlas) -> (Report, usize) {
     let blocks = uw_decomp::extract::all(atlas);
-    run(&blocks, |ops, mode| decompile(atlas, ops, mode), |text| compile(atlas, text))
+    let core_ok = Cell::new(0usize);
+    let report = run(&blocks, |ops, mode| decompile(atlas, ops, mode), |text| match compile_core(atlas, text) {
+        Ok(ops) => {
+            core_ok.set(core_ok.get() + 1);
+            Ok(ops)
+        }
+        Err(_) => compile(atlas, text),
+    });
+    (report, core_ok.get())
+}
+
+/// The core vocabulary, built once: `CoreData::builtin` parses the embedded TOML/JSON tables, and
+/// the measure compiles thousands of blocks.
+fn core_data() -> Result<&'static uw_core::lower::CoreData, String> {
+    static DATA: OnceLock<Result<uw_core::lower::CoreData, String>> = OnceLock::new();
+    match DATA.get_or_init(|| uw_core::lower::CoreData::builtin().map_err(|e| e.to_string())) {
+        Ok(data) => Ok(data),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+/// One block as the core reads it: structured-looking `text` as the body of a probe `fn`
+/// (structured core forms, then the hatch), raw-mode lines inside `ms { … }` after
+/// [`ms_normalize`] (the verbatim hatch, so the operations come back as written).
+/// `Err` is a one-line reason (first core error) — callers fall back to [`compile`].
+pub fn compile_core(atlas: &uw_atlas::Atlas, text: &str) -> Result<Vec<RawOp>, String> {
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let direct = format!("fn probe() {{\n{text}\n}}\n");
+    let ms = ms_normalize(text).map(|t| format!("fn probe() {{\nms {{\n{t}\n}}\n}}\n"));
+    let mut order: Vec<String> = Vec::with_capacity(2);
+    if looks_structured(text) {
+        order.push(direct);
+        if let Some(ms) = ms {
+            order.push(ms);
+        }
+    } else if let Some(ms) = ms {
+        // Raw lines are the `ms { … }` hatch's verbatim territory; as plain core statements the
+        // same lines could lower through expression machinery and come back different
+        // operations, so the direct body is not tried for them.
+        order.push(ms);
+    }
+    let mut last_err = String::from("no core wrapping tried");
+    for wrapped in &order {
+        match core_lower_wrapped(atlas, wrapped) {
+            Ok(ops) => {
+                // The contract (`compile_core_never_disagrees_with_the_legacy_compiler`): where
+                // the legacy compiler takes the same text, the core answer must be the same
+                // operations — a differing answer (the probe wrapper reads legacy-dialect
+                // literals at core scale) declines here and the caller falls back to legacy,
+                // never silently differs. Where legacy refuses, the core answer stands alone
+                // (the measure still compares it against the original block itself).
+                if let Ok(legacy) = compile(atlas, text) {
+                    if legacy != ops {
+                        last_err = "core lowering disagrees with the legacy compiler".to_owned();
+                        continue;
+                    }
+                }
+                return Ok(ops);
+            }
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
+}
+
+/// True when a line of `text` opens a structured statement the direct core body understands
+/// (`if`/`for`/`require`/`attempt`/`while`, an `else` arm): such text tries the plain `fn` body
+/// before the raw hatch, which would refuse the braces.
+fn looks_structured(text: &str) -> bool {
+    text.lines().any(|line| {
+        let line = line.trim_start();
+        ["if ", "for ", "while ", "require ", "attempt", "} else"].iter().any(|head| line.starts_with(head))
+            || line == "else {"
+    })
+}
+
+/// Parses one wrapped probe `fn` with the core reader, lowers it and hands back the probe
+/// script's operations as [`RawOp`]s.
+fn core_lower_wrapped(atlas: &uw_atlas::Atlas, wrapped: &str) -> Result<Vec<RawOp>, String> {
+    let one_line = |message: String| message.lines().next().unwrap_or_default().to_string();
+    let file = uw_core::parse("probe", "probe.uw", wrapped)
+        .map_err(|es| es.first().map(|e| one_line(e.to_string())).unwrap_or_default())?;
+    let lowered = uw_core::lower::lower(&[file], atlas, core_data()?)
+        .map_err(|es| es.first().map(|e| one_line(e.to_string())).unwrap_or_default())?;
+    let script = lowered
+        .scripts
+        .iter()
+        .find(|(name, _)| name == "uw_probe_probe")
+        .ok_or_else(|| {
+            format!(
+                "core lowering produced no probe script ({} scripts: {})",
+                lowered.scripts.len(),
+                lowered.scripts.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")
+            )
+        })?;
+    core_to_raw(atlas, &script.1)
+}
+
+/// Core operations back to codes and operands, the `uw_decomp::to_raw` twin for `uw_core::Op`:
+/// the operation name plus its `neg` / `this_or_next` flag bits, an atlas constant as its integer
+/// value, every other name (reference, `:local`, `$global`, `regN`/`sN`/`posN` by name) as the
+/// string the atlas holds.
+fn core_to_raw(atlas: &uw_atlas::Atlas, ops: &[uw_core::Op]) -> Result<Vec<RawOp>, String> {
+    let flag = |name: &str, fallback: u64| atlas.op(name).map(|op| op.code).unwrap_or(fallback);
+    let (neg_bit, next_bit) = (flag("neg", 1 << 31), flag("this_or_next", 1 << 30));
+    ops.iter()
+        .map(|op| {
+            let mut code = atlas
+                .op(&op.name)
+                .map(|found| found.code)
+                .ok_or_else(|| format!("unknown operation `{}`", op.name))?;
+            if op.neg {
+                code |= neg_bit;
+            }
+            if op.this_or_next {
+                code |= next_bit;
+            }
+            let args = op
+                .args
+                .iter()
+                .map(|arg| match arg {
+                    uw_core::Arg::Int(n) => Ok(RawArg::Int(*n)),
+                    uw_core::Arg::Local(s) | uw_core::Arg::Global(s) => Ok(RawArg::Str(s.clone())),
+                    uw_core::Arg::Reg(n) => Ok(RawArg::Int(
+                        atlas
+                            .constant(&format!("reg{n}"))
+                            .and_then(|c| c.value.as_i64())
+                            .unwrap_or(i64::from(*n)),
+                    )),
+                    uw_core::Arg::Name(n) => Ok(match atlas.constant(n).and_then(|c| c.value.as_i64()) {
+                        Some(value) => RawArg::Int(value),
+                        None => RawArg::Str(n.clone()),
+                    }),
+                    uw_core::Arg::Text(s) => Ok(RawArg::Str(s.clone())),
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(RawOp { code, args })
+        })
+        .collect()
+}
+
+/// Raw-mode lines as `ms { … }` takes them verbatim, or `None` when a string literal has no
+/// verbatim core spelling (the caller then declines the core path for this text):
+///
+/// - `"@text"` — the core adds the `@` itself, so the `@` is dropped (`"ready"` → `"@ready"`);
+/// - `"$global"` / `":local"` in the bare-variable spelling — written bare, as `ms { … }`
+///   classifies them itself;
+/// - anything else quoted (a placeholder `"$g#883"`, a digit-first local, a plain text without
+///   `@`, an empty text the kit's quick strings cannot hold) has no verbatim form: inside
+///   `ms { … }` it would come back as a different text operand, so the core path is declined.
+fn ms_normalize(text: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            out.push(c);
+            continue;
+        }
+        let mut value = String::new();
+        let mut closed = false;
+        while let Some(escaped) = chars.next() {
+            match escaped {
+                '"' => {
+                    closed = true;
+                    break;
+                }
+                '\\' => match chars.next()? {
+                    '"' => value.push('"'),
+                    '\\' => value.push('\\'),
+                    'n' => value.push('\n'),
+                    _ => return None,
+                },
+                other => value.push(other),
+            }
+        }
+        if !closed {
+            return None;
+        }
+        if let Some(rest) = value.strip_prefix('@') {
+            if rest.is_empty() {
+                return None;
+            }
+            out.push_str(&quote_ms(rest));
+        } else if is_var_text(&value) {
+            out.push_str(&value);
+        } else {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+/// `[A-Za-z_][A-Za-z0-9_]*` behind a `$` or `:` sigil: the spelling both readers take bare.
+fn is_var_text(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix(['$', ':']) else { return false };
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `text` as a UW string literal: `\`, `"` and newline escaped (the decompiler's `quote`).
+fn quote_ms(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// The record schemas: every `kit-meta/records/*.toml` of `dir`.
@@ -301,9 +540,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
         // Without a schema folder no table has a schema: the records block lists them all so.
         None => Vec::new(),
     };
-    let report = measure(&atlas);
+    let (report, core_ok) = measure_counted(&atlas);
     let records = measure_records(&atlas, &schemas);
     print!("{}", report.summary(show));
+    println!("core-compiled {core_ok} block attempts (core parser+lower, legacy fallback)");
     print!("{}", records.summary(show));
     let dir = out.unwrap_or_else(|| {
         path.parent().and_then(Path::parent).unwrap_or(Path::new(".")).join("uw-native")
@@ -343,5 +583,80 @@ mod tests {
         // And the whole measure still comes back identical with names installed.
         let report = measure(&atlas);
         assert_eq!(report.total.failed, 0);
+    }
+
+    #[test]
+    fn ms_normalize_rewrites_text_and_variable_literals() {
+        // The core adds the quick-string `@` itself; a bare-variable spelling is written bare.
+        assert_eq!(
+            ms_normalize("display_message(\"@hi \\\"you\\\"\\nbye\")\neq(\"$g_x\", \":a\")"),
+            Some("display_message(\"hi \\\"you\\\"\\nbye\")\neq($g_x, :a)".to_string())
+        );
+        // Everything outside string literals is untouched.
+        assert_eq!(ms_normalize("neg|eq($g_x, -5)"), Some("neg|eq($g_x, -5)".to_string()));
+    }
+
+    #[test]
+    fn ms_normalize_declines_what_ms_cannot_take_verbatim() {
+        // A placeholder/digit-first local is no reader's variable spelling: quoted, `ms { … }`
+        // would read it back as a `@text` operand, so the core path is declined for the block.
+        assert_eq!(ms_normalize("eq(\"$g#883\", \":400_x\")"), None);
+        // A plain text without `@` and an empty text have no verbatim core form either.
+        assert_eq!(ms_normalize("display_message(\"plain words\")"), None);
+        assert_eq!(ms_normalize("display_message(\"\")"), None);
+        assert_eq!(ms_normalize("display_message(\"@\")"), None);
+        // An unterminated literal and an escape the decompiler never writes decline too.
+        assert_eq!(ms_normalize("display_message(\"@abc"), None);
+        assert_eq!(ms_normalize("display_message(\"@a\\tb\")"), None);
+    }
+
+    #[test]
+    fn compile_core_takes_raw_text_back_verbatim() {
+        let atlas = uw_atlas::Atlas::from_path(FIXTURE).expect("the golden atlas fixture loads");
+        let eq = atlas.op("eq").expect("fixture eq").code;
+        let display = atlas.op("display_message").expect("fixture display_message").code;
+        let assign = atlas.op("assign").expect("fixture assign").code;
+        let text = "neg|eq($g_x, 1)\ndisplay_message(\"@hi\")\nassign($g_x, 2)";
+        let ops = compile_core(&atlas, text).expect("the core takes the raw text");
+        assert_eq!(
+            ops,
+            vec![
+                RawOp { code: (1 << 31) | eq, args: vec![RawArg::Str("$g_x".into()), RawArg::Int(1)] },
+                RawOp { code: display, args: vec![RawArg::Str("@hi".into())] },
+                RawOp { code: assign, args: vec![RawArg::Str("$g_x".into()), RawArg::Int(2)] },
+            ]
+        );
+        // And it agrees with the legacy compiler wherever that one takes the same text.
+        let plain = "display_message(\"@hi\")\nassign($g_x, 2)";
+        assert_eq!(compile_core(&atlas, plain), compile(&atlas, plain));
+    }
+
+    /// Whenever the core accepts a structured text it must agree with the legacy compiler
+    /// operation for operation; refusing (today: spellings the core has not been taught yet) is
+    /// the only other allowed answer — the measure falls back then, never silently differs.
+    #[test]
+    fn compile_core_never_disagrees_with_the_legacy_compiler() {
+        let atlas = uw_atlas::Atlas::from_path(FIXTURE).expect("the golden atlas fixture loads");
+        for text in [
+            "change_screen_map()",
+            "if $g_x == 1 {\n    change_screen_map()\n}",
+            "require party_is_active(p_town_6)",
+            // Bare literals in a legacy-dialect condition: the core probe must decline these
+            // (it would read the literals at core scale), never return scaled operations.
+            "require 1 == 0",
+            "attempt {\n    assign($g_x, 1)\n} else attempt {\n    require party_is_active(p_town_6)\n}",
+            "for :i in range(0, 3) {\n    change_screen_map()\n}",
+        ] {
+            if let Ok(ops) = compile_core(&atlas, text) {
+                assert_eq!(ops, compile(&atlas, text).expect("the legacy compiler takes it too"), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_core_first_measure_still_round_trips_the_fixture() {
+        let atlas = uw_atlas::Atlas::from_path(FIXTURE).expect("the golden atlas fixture loads");
+        let (report, _core_ok) = measure_counted(&atlas);
+        assert_eq!(report.total.failed, 0, "{}", report.summary(5));
     }
 }

@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
-use uw_decomp::records::Schema;
+use uw_atlas::schema::Schema;
 use uw_diag::{suggest, Diagnostic, SourceFile, Span};
 use uw_syntax::{Arg, Block, Cond, DialogLine, Expr, FieldValue, File, Ident, Item, Member, Place, Stmt, When};
 #[allow(unused_imports)]
@@ -1765,8 +1765,9 @@ impl Ctx<'_> {
         Some(Op { name, args, origin: self.origin(stmt.span) })
     }
 
-    /// Checks a `for` loop: the operation is `try_for_<kind>` (it must be in the atlas), the loop
-    /// variable is a `$global` or a `:local`, and the values are checked like the values of a call.
+    /// Checks a `for` loop: the operation is `try_for_<kind>` (the kind may be written singular,
+    /// as the core dialect does; it must resolve to an atlas operation), the loop variable is a
+    /// `$global`, a `:local` or a bare name, and the values are checked like the values of a call.
     fn for_stmt(
         &mut self,
         var: &Arg,
@@ -1775,20 +1776,30 @@ impl Ctx<'_> {
         body: &Block,
         span: Span,
     ) -> Option<uw_lower::Stmt> {
-        let name = format!("try_for_{}", kind.text);
+        // The kind as written may be the core dialect's singular (`agent`, `party`): the Native
+        // operation is `try_for_<plural>` (integrator port of SAL-B13/B14). Candidates are tried
+        // in order; `prop` is the vocabulary's short subject for `try_for_prop_instances`.
+        let mut candidates = vec![format!("try_for_{}", kind.text)];
+        if kind.text == "prop" {
+            candidates.push("try_for_prop_instances".to_owned());
+        }
+        let plural = if kind.text.ends_with('y') && kind.text.len() > 1 {
+            format!("{}ies", &kind.text[..kind.text.len() - 1])
+        } else {
+            format!("{}s", kind.text)
+        };
+        candidates.push(format!("try_for_{plural}"));
         let entered = self.stmts_enter(body.span);
         let body = if entered { self.stmts(&body.stmts) } else { Vec::new() };
         self.stmts_leave(entered);
         let var = match var {
             Arg::Global(g) | Arg::Local(g) => self.local(g),
-            Arg::Name(name) => {
-                self.error(diag(
-                    E0212_ASSIGN_TARGET,
-                    format!("'{}' cannot be a loop variable", name.text),
-                    name.span,
-                    Some("the loop variable must be a $global or a :local".into()),
-                ));
-                None
+            // A bare name is the core dialect's loop variable: a fresh local for this body,
+            // exactly like the `:local` spelling — registered under the `:name` the legacy
+            // lowering writes, so a core-spelled loop still lowers to the same operations.
+            Arg::Name(g) => {
+                let colon = Ident { text: format!(":{}", g.text), span: g.span };
+                self.local(&colon)
             }
             Arg::Int(_, span) | Arg::Str(_, span) => {
                 self.error(diag(
@@ -1806,8 +1817,8 @@ impl Ctx<'_> {
                 values.push(value);
             }
         }
-        let op = match self.atlas.op(&name) {
-            Some(op) => op,
+        let (name, op) = match candidates.iter().find_map(|candidate| self.atlas.op(candidate).map(|op| (candidate.clone(), op))) {
+            Some(found) => found,
             None => {
                 let kinds: Vec<&str> = self
                     .atlas
@@ -1818,7 +1829,7 @@ impl Ctx<'_> {
                     .collect();
                 self.error(diag(
                     E0001_UNKNOWN_NAME,
-                    format!("'{name}' is not a Native operation"),
+                    format!("'{}' is not a loop kind (tried {})", kind.text, candidates.join(", ")),
                     kind.span,
                     Some(format!("the loop kinds are: {}", kinds.join(", "))),
                 ));
@@ -3474,8 +3485,15 @@ mod tests {
     }
 
     #[test]
-    fn for_loop_variable_must_be_a_global_or_a_local() {
-        for bad in [Arg::Name(ident("i", 1)), Arg::Int(1, line_span(1))] {
+    fn for_loop_variable_must_be_a_global_a_local_or_a_bare_name() {
+        // A bare name is the core dialect's loop variable: a fresh local, like `:local`.
+        let tree = run_stmts(vec![for_stmt(Arg::Name(ident("i", 1)), "range", vec![int(0), int(3)], vec![])])
+            .unwrap();
+        assert!(
+            matches!(&tree[0], uw_lower::Stmt::For { var, .. } if var == &Value::Ref(":i".into())),
+            "{tree:?}"
+        );
+        for bad in [Arg::Int(1, line_span(1))] {
             let errs =
                 run_stmts(vec![for_stmt(bad, "range", vec![int(0), int(3)], vec![])]).unwrap_err();
             assert!(errs[0].contains("loop variable"), "{errs:?}");
@@ -3498,12 +3516,12 @@ mod tests {
         let errs =
             run_stmts(vec![for_stmt(Arg::Local(ident(":i", 1)), "rang", vec![int(0), int(3)], vec![])])
                 .unwrap_err();
-        assert!(errs[0].contains("'try_for_rang' is not a Native operation"), "{errs:?}");
+        assert!(errs[0].contains("'rang' is not a loop kind (tried try_for_rang, try_for_rangs)"), "{errs:?}");
         assert!(errs[0].contains("try_for_range"), "{errs:?}");
         // The bare operation name is not a loop kind: the `try_for_` name must exist.
         let errs = run_stmts(vec![for_stmt(Arg::Local(ident(":i", 1)), "begin", vec![], vec![])])
             .unwrap_err();
-        assert!(errs[0].contains("'try_for_begin' is not a Native operation"), "{errs:?}");
+        assert!(errs[0].contains("'begin' is not a loop kind (tried try_for_begin, try_for_begins)"), "{errs:?}");
     }
 
     #[test]

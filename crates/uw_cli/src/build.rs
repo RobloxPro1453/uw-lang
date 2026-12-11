@@ -30,6 +30,10 @@ pub struct Options {
     /// `--relock <table>.<id>` / `--relock all`: accept the kit's new fingerprint of a Native entry in
     /// `native.lock` (E8, core projects).
     pub relock: Vec<String>,
+    /// `--save-break-ok` (SAL-E04, M4): accept a `KAYIT KIRAR` record effect (see
+    /// [`sal_e04_record_effect`]) instead of refusing to install. Default `false`: a breaking
+    /// record effect is an error.
+    pub save_break_ok: bool,
     /// `--json`: NDJSON events on stdout (`start`, `checked`, `generated`, `building`, `built`,
     /// `installed`/`output`, `error`, and a closing `done`); human progress stays off stdout.
     pub json: bool,
@@ -245,16 +249,18 @@ fn json_problems(problems: &[Problem]) {
     }
 }
 
-/// One finding of the core type/scale checker: defined in `core_build` since W9-16 K1 (the gate
-/// moved into the gated lowering, [`crate::core_build::lower_project_gated`]); re-exported here
-/// for the emission helpers below.
+/// One finding of the core type/scale checker in the legacy shape: defined in `core_build`
+/// (the gate moved there in W9-16 K1); re-exported here for the legacy emission helper below.
+/// Core projects emit [`crate::core_build::Problem`]s now (SAL-A03) — this type remains only
+/// for `crate::legacy_conv`'s findings until that path migrates (K-item).
 pub(crate) use crate::core_build::CoreDiag;
 
 /// The one human-mode line confessing the suppressed `W3` count (`424 assumed-number notes
 /// suppressed (declare types to silence)`), or `None` when there is nothing to confess. Printed
-/// exactly once to stderr by `run_core_checker`; never per finding, and never in `--json` mode
-/// (where the count rides the closing `done` summary instead — see that fn's docs).
-fn w3_suppressed_line(suppressed: usize) -> Option<String> {
+/// exactly once to stderr by the checker emitters; never per finding, and never in `--json` mode
+/// (where the count rides the closing `done` summary instead — see `emit_checker_problems`).
+/// `pub(crate)` since SAL-A03: `uw check` confesses through this same line instead of its own copy.
+pub(crate) fn w3_suppressed_line(suppressed: usize) -> Option<String> {
     match suppressed {
         0 => None,
         1 => Some("1 assumed-number note suppressed (declare types to silence)".to_owned()),
@@ -279,15 +285,76 @@ pub(crate) fn core_diag_json(dir: &Path, d: &CoreDiag, notes: &mut crate::anlam:
     })
 }
 
-/// Prints the checker findings the gated lowering computed ([`crate::core_build::checker_diagnostics`]
+/// One core-project checker finding ([`crate::core_build::Problem`] from the single checker
+/// loop) as a `--json` diagnostic object (the `uw check --json` fields, plus `event`): code and
+/// severity ride on the problem, columns come from its span.
+pub(crate) fn checker_problem_json(
+    dir: &Path,
+    p: &crate::core_build::Problem,
+    notes: &mut crate::anlam::TrapNotes,
+) -> serde_json::Value {
+    let help = crate::check::help_with_notes(notes, &p.message, p.help.clone().unwrap_or_default());
+    let (line, column, end_line, end_column) = p.columns();
+    serde_json::json!({
+        "event": p.severity.word(),
+        "file": p.path.as_ref().map_or_else(|| dir.join("main.uw").display().to_string(), |path| dir.join(path).display().to_string()),
+        "line": line,
+        "column": column,
+        "end_line": end_line,
+        "end_column": end_column,
+        "severity": p.severity.word(),
+        "code": p.code,
+        "message": p.message,
+        "help": help,
+    })
+}
+
+/// Prints the checker findings the gated lowering computed ([`crate::core_build::checker_problems`]
 /// over the kept files), in the build's existing formats (human frames on stderr, NDJSON
-/// diagnostics on stdout under `--json`), and returns the error count. This is only the printing
-/// half of the old `run_core_checker` gate (W9-16 K1): the gate itself — refusing the build on
-/// E-findings and on a scale-guard (`KAYIT KIRAR`) refusal, before any lock is written — now runs
-/// inside `core_build::lower_project_gated`, and `core_build::run` calls this at the old gate's
-/// point (after the time report, before anything is emitted) so the output lines and their order
-/// are unchanged. A legacy mod folder reaches it through the converted checker at the head of
-/// [`build_checked_with`] (W9-3).
+/// diagnostics on stdout under `--json`), and returns the error count. The core-project twin of
+/// [`emit_core_checker`] (which now serves only the legacy converted checker): same formats,
+/// same W3 suppression/confession, findings as problems. See that fn's docs for the gate story.
+///
+/// W3 suppression, honestly: the provisional assumed-number note is never printed per finding —
+/// not as a human frame and not as a `--json` diagnostic object. Human mode prints exactly one
+/// stderr summary line when the count is positive ([`w3_suppressed_line`]); `--json` prints no
+/// W3 object but counts every suppressed note in the closing `done` summary under
+/// `summary.warnings` (see [`json_finish`]).
+pub(crate) fn emit_checker_problems(dir: &Path, problems: &[crate::core_build::Problem], json: bool) -> usize {
+    let (errors, _, suppressed) = crate::core_build::problem_split(problems);
+    if json {
+        let mut notes = crate::anlam::TrapNotes::default();
+        for p in problems {
+            if p.code == uw_core::error::W0303_ASSUMED_NUMBER {
+                // Counted in the closing `done` summary, not printed per finding (see the split).
+                JSON_WARNINGS.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
+            json_diag(checker_problem_json(dir, p, &mut notes));
+        }
+    } else {
+        let rendered: Vec<String> = problems
+            .iter()
+            .filter(|p| p.code != uw_core::error::W0303_ASSUMED_NUMBER)
+            .map(crate::core_build::Problem::render)
+            .collect();
+        if !rendered.is_empty() {
+            crate::anlam::eprint_noted(rendered);
+        }
+        // The suppressed W3s are confessed in one stderr line, never per finding (see the docs).
+        if let Some(line) = w3_suppressed_line(suppressed) {
+            eprintln!("{line}");
+        }
+    }
+    errors
+}
+
+/// Prints LEGACY checker findings ([`CoreDiag`]s from `crate::legacy_conv`), in the build's
+/// existing formats (human frames on stderr, NDJSON diagnostics on stdout under `--json`), and
+/// returns the error count. Core projects print through [`emit_checker_problems`] instead
+/// (SAL-A03); this emitter remains for the legacy arm at the head of [`build_checked_with`]
+/// (W9-3) until `legacy_conv` yields problems too (K-item). Formats and W3 handling are the
+/// same on both paths.
 ///
 /// W3 suppression, honestly: the provisional assumed-number note is never printed per finding —
 /// not as a human frame and not as a `--json` diagnostic object. Human mode prints exactly one
@@ -338,9 +405,12 @@ pub fn build_checked_with(
     before_install: &mut dyn FnMut(&Path, &Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let dir = dir.to_path_buf();
+    // SAL-E04 (M4): the record-effect snapshot (`sal_e04_record_effect`); the gate itself runs
+    // after the kit build, before install.
+    let sal_e04_before = sal_e04_snapshot(&dir);
     // No core checker/scale gate here any more (W9-16 K1): for a core project it runs inside
     // `core_build::lower_project_gated`, before `core_build::run` writes either lock, and its
-    // findings are printed there at the old gate's point (`emit_core_checker`).
+    // findings are printed there at the old gate's point (`emit_checker_problems`).
     // Legacy arm (W8-40 phase 0, W9-3): a legacy folder reaches this shared tail with no
     // checker findings, so its sources are re-read here (threading `Checked`'s sources in is
     // a later cleanup) and the converted checker runs over them through the shared emitter
@@ -367,7 +437,10 @@ pub fn build_checked_with(
     let work = crate::setup::build_work_dir(&dir, &checked.name);
     let overlay = work.join("overlay");
     reset_dir(&overlay, OVERLAY_MARKER)?;
+    let emit_timer = crate::debug_counters::PhaseTimer::start(crate::debug_counters::Phase::Emit, 0);
     let emitted = uw_emit::emit(checked, opts.debug);
+    drop(emit_timer);
+    crate::debug_counters::global_add_units(crate::debug_counters::Phase::Emit, emitted.files.len() as u64);
     if opts.debug && !opts.json {
         println!("debug     every menu will print its id in game (uw: menu-...)");
     }
@@ -444,6 +517,7 @@ pub fn build_checked_with(
         kept: kept_order(&dir),
     };
     let report = uw_kitrun::build(&stage, &python).map_err(|e| e.to_string())?;
+    crate::debug_counters::global_record_kit_report(&report);
     if !report.failed_steps.is_empty() {
         for step in report.steps.iter().filter(|s| s.exit != 0) {
             eprintln!("kit step {} failed:", step.step);
@@ -466,6 +540,9 @@ pub fn build_checked_with(
     }
     save_kept_order(&dir, &out, opts.json)?;
     before_install(&work, &work.join("staging"), &python_used)?;
+    // SAL-E04 (M4): the 3-line record-effect report; a `KAYIT KIRAR` effect stops the build
+    // here (nothing installed) unless `--save-break-ok` was given.
+    sal_e04_report_and_gate(&dir, &sal_e04_before, opts.save_break_ok, opts.json)?;
 
     // 5. Install.
     if !opts.install {
@@ -479,7 +556,9 @@ pub fn build_checked_with(
     let modules = opts.modules.or_else(find_modules).ok_or(
         "Warband's Modules folder not found; pass --modules <folder> or --no-install",
     )?;
-    let dest = install(&out, &modules, &checked.name)?;
+    let dest = crate::debug_counters::global_measure(crate::debug_counters::Phase::Install, 0, || {
+        install(&out, &modules, &checked.name)
+    })?;
     if opts.json {
         json_event(serde_json::json!({"event": "installed", "dest": dest.display().to_string()}));
     } else {
@@ -517,6 +596,265 @@ pub fn save_kept_order(dir: &Path, out: &Path, json: bool) -> Result<(), String>
         }
     }
     Ok(())
+}
+
+// --- SAL-E04 (M4): record-effect report + `--save-break-ok` ---
+//
+// Every finished build ends with a 3-line record-effect report (ROADMAP M4, DIL_V1 §15):
+// `silent` when the save locks only grew, `warning` when a flow's shape/gen changed (saved
+// copies of the old gen cancel on load, the D6 semantics), and `KAYIT KIRAR` when a locked
+// number would change (a slots.lock value or scale/base, a lost flows.lock fid, or a reordered
+// variables/quick-strings list — the numbers saved games carry). A breaking effect errors by
+// default and blocks the install; `--save-break-ok` accepts it explicitly.
+//
+// The snapshot is taken at the head of `build_checked_with` (the one tail both project kinds
+// share) and compared after the kit ran and the kept lists were saved, before install. Known
+// limits, by lane: on the core path `slots.lock`/`flows.lock` were already written by
+// `core_build::run` before this tail starts (their own guards — the scale lock, the
+// missing-lock refusal, `--relock-native` — fire earlier and unchanged), so those two locks'
+// classification is dormant until the integrator snapshots `old_lock_text` in `core_build::run`;
+// `native.lock` is not compared (its fingerprint guard has `--relock`).
+
+/// The save locks the record-effect report compares (see the module note above).
+const SAL_E04_LOCKS: [&str; 4] = ["slots.lock", "flows.lock", "variables.lock", "quick_strings.lock"];
+
+/// What one build did to the save locks: breaking details, warning details, how many entries
+/// were added, and a per-lock summary line for the report.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct SalE04Effect {
+    pub breaking: Vec<String>,
+    pub warnings: Vec<String>,
+    pub added: usize,
+    /// `(lock, breaking, warnings, added)` per lock that changed, in [`SAL_E04_LOCKS`] order.
+    pub locks: Vec<(String, usize, usize, usize)>,
+}
+
+impl SalE04Effect {
+    /// `silent`, `warning`, or `breaking` (the JSON `save_effect` event's `effect` word).
+    pub fn sal_e04_verdict(&self) -> &'static str {
+        if !self.breaking.is_empty() {
+            "breaking"
+        } else if !self.warnings.is_empty() {
+            "warning"
+        } else {
+            "silent"
+        }
+    }
+}
+
+/// The lock family's texts in `dir` (only the files that exist), in a fixed order.
+pub fn sal_e04_snapshot(dir: &Path) -> Vec<(String, String)> {
+    SAL_E04_LOCKS
+        .iter()
+        .filter_map(|name| uw_kitrun::read_latin1(&dir.join(name)).map(|text| ((*name).to_owned(), text)))
+        .collect()
+}
+
+/// The entries of a plain-TOML lock as normalized `section.key -> value` pairs (quotes and
+/// whitespace stripped; comments and blanks skipped), so a format upgrade that only adds
+/// lines compares equal on everything that was already there.
+fn sal_e04_toml_entries(text: &str) -> std::collections::BTreeMap<String, String> {
+    let mut section = String::new();
+    let mut entries = std::collections::BTreeMap::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(head) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = head.trim().to_owned();
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            let key = key.trim().trim_matches('"');
+            let dotted = if section.is_empty() { key.to_owned() } else { format!("{section}.{key}") };
+            entries.insert(dotted, value.trim().to_owned());
+        }
+    }
+    entries
+}
+
+/// The `fid` of a flows.lock inline-table value (`{ fid = 2, gen = 1, … }`), as written.
+fn sal_e04_fid(value: &str) -> Option<String> {
+    value.split(',').find_map(|segment| {
+        let segment = segment.trim().trim_start_matches('{').trim();
+        segment
+            .strip_prefix("fid")
+            .map(|rest| rest.trim().trim_start_matches('=').trim().trim_end_matches('}').trim().to_owned())
+    })
+}
+
+/// The lines of an ordered-list lock (variables: one name per line; quick strings: a count
+/// line, then `id text` lines whose id is the saved index, so the count line never counts).
+fn sal_e04_ordered_lines(name: &str, text: &str) -> Vec<String> {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    if name == "quick_strings.lock" {
+        lines.next();
+    }
+    lines.map(str::to_owned).collect()
+}
+
+/// Compares the lock texts from before the build with the ones after it and classifies the
+/// effect (see the SAL-E04 note above). Pure and deterministic: details come out in sorted
+/// key order, never in filesystem or hash order.
+pub fn sal_e04_record_effect(
+    before: &[(String, String)],
+    after: &[(String, String)],
+) -> SalE04Effect {
+    fn find<'a>(list: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        list.iter().find(|(n, _)| n == name).map(|(_, t)| t.as_str())
+    }
+    let mut effect = SalE04Effect::default();
+    for name in SAL_E04_LOCKS {
+        let (b_breaking, b_warnings) = (effect.breaking.len(), effect.warnings.len());
+        let mut added = 0usize;
+        match (find(before, name), find(after, name)) {
+            (None, None) => {}
+            (None, Some(text)) => {
+                added = if name == "variables.lock" || name == "quick_strings.lock" {
+                    sal_e04_ordered_lines(name, text).len()
+                } else {
+                    sal_e04_toml_entries(text).len()
+                };
+            }
+            (Some(_), None) => effect.breaking.push(format!("{name} is gone (it was there before this build)")),
+            (Some(old), Some(new)) if old == new => {}
+            (Some(old), Some(new)) => match name {
+                "flows.lock" => {
+                    let (o, n) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
+                    for (key, old_value) in &o {
+                        match n.get(key) {
+                            None => effect.breaking.push(format!(
+                                "{key} removed from flows.lock (fid {} lost)",
+                                sal_e04_fid(old_value).as_deref().unwrap_or("?")
+                            )),
+                            Some(new_value) if new_value != old_value => {
+                                if sal_e04_fid(old_value) != sal_e04_fid(new_value) {
+                                    effect.breaking.push(format!(
+                                        "{key}: fid {} -> {}",
+                                        sal_e04_fid(old_value).as_deref().unwrap_or("?"),
+                                        sal_e04_fid(new_value).as_deref().unwrap_or("?")
+                                    ));
+                                } else {
+                                    effect.warnings.push(format!(
+                                        "{key}: shape/gen changed in flows.lock (saved copies of the old gen cancel on load)"
+                                    ));
+                                }
+                            }
+                            Some(_) => {}
+                        }
+                    }
+                    added = n.keys().filter(|k| !o.contains_key(*k)).count();
+                }
+                "variables.lock" | "quick_strings.lock" => {
+                    let (o, n) = (sal_e04_ordered_lines(name, old), sal_e04_ordered_lines(name, new));
+                    let what = if name == "variables.lock" { "global" } else { "quick-string" };
+                    if n.len() >= o.len() && n[..o.len()] == o[..] {
+                        added = n.len() - o.len();
+                    } else if let Some(i) = o.iter().zip(&n).position(|(a, b)| a != b) {
+                        effect.breaking.push(format!(
+                            "{name}: {what} {i} changed ('{}' -> '{}'); saved indices shifted",
+                            o[i], n[i]
+                        ));
+                        added = n.len().saturating_sub(o.len());
+                    } else {
+                        effect.breaking.push(format!(
+                            "{name}: shrank from {} to {} entries; saved indices shifted",
+                            o.len(),
+                            n.len()
+                        ));
+                    }
+                }
+                _ => {
+                    let (o, n) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
+                    for (key, old_value) in &o {
+                        match n.get(key) {
+                            None => effect
+                                .breaking
+                                .push(format!("{key} removed from {name} (was {old_value}); its number is lost")),
+                            Some(new_value) if new_value != old_value => effect
+                                .breaking
+                                .push(format!("{key}: {old_value} -> {new_value} in {name}")),
+                            Some(_) => {}
+                        }
+                    }
+                    added = n.keys().filter(|k| !o.contains_key(*k)).count();
+                }
+            },
+        }
+        effect.added += added;
+        let (rb, rw) = (effect.breaking.len() - b_breaking, effect.warnings.len() - b_warnings);
+        if rb > 0 || rw > 0 || added > 0 {
+            effect.locks.push((name.to_owned(), rb, rw, added));
+        }
+    }
+    effect
+}
+
+/// The 3-line record-effect report (human mode): verdict, per-lock counts, consequence.
+pub fn sal_e04_render(effect: &SalE04Effect, save_break_ok: bool) -> String {
+    let verdict = match effect.sal_e04_verdict() {
+        "breaking" => "KAYIT KIRAR",
+        other => other,
+    };
+    let counts = if effect.locks.is_empty() {
+        "locks unchanged".to_owned()
+    } else {
+        effect
+            .locks
+            .iter()
+            .map(|(lock, b, w, a)| format!("{lock}: {b} breaking, {w} warning, +{a} added"))
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let consequence = match effect.sal_e04_verdict() {
+        "breaking" if save_break_ok => "accepted (--save-break-ok): old saves may break".to_owned(),
+        "breaking" => "install blocked: rerun with --save-break-ok to accept (old saves may break)".to_owned(),
+        "warning" => "old saves stay valid (saved flow copies of bumped gens cancel on load)".to_owned(),
+        _ => "old saves stay valid".to_owned(),
+    };
+    format!("record effect: {verdict}\n  {counts}\n  {consequence}\n")
+}
+
+/// The install gate: a breaking record effect is an error unless `--save-break-ok` was given.
+pub fn sal_e04_gate(effect: &SalE04Effect, save_break_ok: bool) -> Result<(), String> {
+    if effect.breaking.is_empty() || save_break_ok {
+        return Ok(());
+    }
+    let more = if effect.breaking.len() > 1 {
+        format!(" (+{} more)", effect.breaking.len() - 1)
+    } else {
+        String::new()
+    };
+    Err(format!(
+        "KAYIT KIRAR: {}{}; nothing was installed - rerun with --save-break-ok to accept the break (old saves may stop loading)",
+        effect.breaking[0], more
+    ))
+}
+
+/// Narrates the record effect of the finished kit run (human lines, or the `save_effect`
+/// NDJSON event plus the same lines on stderr) and applies the install gate.
+pub fn sal_e04_report_and_gate(
+    dir: &Path,
+    before: &[(String, String)],
+    save_break_ok: bool,
+    json: bool,
+) -> Result<(), String> {
+    let effect = sal_e04_record_effect(before, &sal_e04_snapshot(dir));
+    if json {
+        json_event(serde_json::json!({
+            "event": "save_effect",
+            "effect": effect.sal_e04_verdict(),
+            "breaking": effect.breaking,
+            "warnings": effect.warnings,
+            "added": effect.added,
+            "save_break_ok": save_break_ok,
+        }));
+        eprint!("{}", sal_e04_render(&effect, save_break_ok));
+    } else {
+        print!("{}", sal_e04_render(&effect, save_break_ok));
+    }
+    sal_e04_gate(&effect, save_break_ok)
 }
 
 /// K13 build report: every Native target overridden, wrapped, or disabled by this build, its edit
@@ -687,7 +1025,25 @@ pub fn impact_report(model: &crate::model::Model, checked: &uw_check::Checked) -
         }
     }
     lost.retain(|t| !seen.contains(t));
-    crate::impact::render(model, &lost)
+    let mut report = crate::impact::render(model, &lost);
+    // SAL-B18 (G7): entries the mod's new code still links to a menu it cut off.
+    let link_problems = crate::impact::sal_b18_link_check(model, &cut);
+    report.push_str(&crate::impact::sal_b18_render(model, &link_problems));
+    // SAL-C18 (I8): world-relations links, only over an atlas that carries the world tables
+    // (a fixture atlas without them would report every missing table instead of real breaks).
+    let has_world_tables = ["factions", "parties", "party_templates", "troops", "scenes"]
+        .iter()
+        .all(|table| model.atlas.tables.contains_key(*table));
+    if has_world_tables {
+        let world = crate::impact::sal_c18_world_links(model);
+        if !world.is_empty() {
+            report.push_str(&format!("world links: {} problem(s):\n", world.len()));
+            for line in &world {
+                report.push_str(&format!("  {line}\n"));
+            }
+        }
+    }
+    report
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -1082,6 +1438,7 @@ mod tests {
             debug: false,
             relock_native: false,
             relock: Vec::new(),
+            save_break_ok: false,
             json: false,
             experiment,
         }

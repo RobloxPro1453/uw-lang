@@ -8,7 +8,7 @@
 //! with `uw build`'s safety rules.
 //! The kit folder is never written (staging copy, `uw_kitrun`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -188,6 +188,157 @@ fn copy_assets_tree(from: &Path, to: &Path, files: &mut usize) -> Result<(), Str
         }
     }
     Ok(())
+}
+
+/// SAL-D06 (J6): the four folders a Warband module is read from, in print order.
+const SAL_D06_OUTPUT_FOLDERS: [&str; 4] = ["Resource", "SceneObj", "Sounds", "Music"];
+
+/// SAL-D06: what [`sal_d06_complete_output_folders`] copied, and how many files it left alone
+/// because the destination already held the same bytes (hash-skip).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SalD06Report {
+    copied: usize,
+    skipped: usize,
+}
+
+/// SAL-D06 (J6): makes the output folder complete in the folders the game reads —
+/// `Resource/`, `SceneObj/`, `Sounds/`, `Music/` at the module root (the project
+/// `assets/` tree still ships as `assets/`, see [`copy_project_assets`]).
+///
+/// For each folder the winning source file per relative path is copied: the project's
+/// `assets/<folder>` (the lowercase spelling, e.g. `assets/sounds`, counts too) beats
+/// `native/<folder>` when `native` is given, so a project's own file is never overwritten
+/// by Native's on a later run and a file Native already supplied at the same path is
+/// written once, by the winner only. With `native` = `None` only the project's files
+/// overlay (what the install path wants: `build::install` has just copied Native whole)
+/// and the folders are still created, empty when nothing provides them.
+///
+/// A destination file with the same size and the same sha256 as the source is left
+/// untouched (hash-skip: no copy, its mtime does not move); anything else is copied
+/// byte-identical with `fs::copy`, and an unreadable source fails naming that file, so
+/// a half-completed output never ships silently. Native is only read. Entries are
+/// visited in sorted order at every level, so the copy is deterministic.
+fn sal_d06_complete_output_folders(
+    project: &Path,
+    native: Option<&Path>,
+    out: &Path,
+) -> Result<SalD06Report, String> {
+    let mut report = SalD06Report::default();
+    for folder in SAL_D06_OUTPUT_FOLDERS {
+        let dest = out.join(folder);
+        std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+        // Relative path -> winning source file, plus every source folder (empty ones included).
+        let mut files: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
+        let mut dirs: BTreeSet<PathBuf> = BTreeSet::new();
+        if let Some(native) = native {
+            let from = native.join(folder);
+            if from.is_dir() {
+                sal_d06_collect(&from, &from, &mut files, &mut dirs)?;
+            }
+        }
+        if let Some(from) = sal_d06_project_folder(project, folder) {
+            // Collected last so the project's file wins a shared relative path.
+            sal_d06_collect(&from, &from, &mut files, &mut dirs)?;
+        }
+        for dir in &dirs {
+            let path = dest.join(dir);
+            std::fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        for (rel, source) in &files {
+            let target = dest.join(rel);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            if sal_d06_same_file(source, &target) {
+                report.skipped += 1;
+            } else {
+                std::fs::copy(source, &target).map_err(|e| format!("{}: {e}", source.display()))?;
+                report.copied += 1;
+            }
+        }
+    }
+    Ok(report)
+}
+
+/// SAL-D06: the project's own folder for one output folder — `assets/<Folder>`, or its
+/// lowercase spelling (`assets/sounds`, `assets/music`).
+fn sal_d06_project_folder(project: &Path, folder: &str) -> Option<PathBuf> {
+    let assets = project.join("assets");
+    for name in [folder, &folder.to_ascii_lowercase()] {
+        let path = assets.join(name);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// SAL-D06: collects one source folder into the winner map: sorted entries, folders
+/// recorded (so empty ones are recreated) and recursed into, everything else entered
+/// by its relative path — a later source overwrites an earlier one's entry. A symlink
+/// is never recursed into as a folder (same rule as [`copy_assets_tree`]), so a link
+/// to a folder or a broken link fails loudly at the copy, naming the link.
+fn sal_d06_collect(
+    from: &Path,
+    base: &Path,
+    files: &mut BTreeMap<PathBuf, PathBuf>,
+    dirs: &mut BTreeSet<PathBuf>,
+) -> Result<(), String> {
+    let mut entries: Vec<_> = std::fs::read_dir(from)
+        .map_err(|e| format!("{}: {e}", from.display()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("{}: {e}", from.display()))?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let rel = path
+            .strip_prefix(base)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .to_path_buf();
+        if entry.file_type().map_err(|e| format!("{}: {e}", path.display()))?.is_dir() {
+            dirs.insert(rel);
+            sal_d06_collect(&path, base, files, dirs)?;
+        } else {
+            files.insert(rel, path);
+        }
+    }
+    Ok(())
+}
+
+/// SAL-D06: true when `dest` already holds `source`'s bytes — same size, and (for
+/// equal sizes) the same sha256, so a same-size edit is still recopied. An unreadable
+/// side is simply "not the same": the copy that follows then fails naming the file.
+fn sal_d06_same_file(source: &Path, dest: &Path) -> bool {
+    let (Ok(source_meta), Ok(dest_meta)) = (std::fs::metadata(source), std::fs::metadata(dest)) else {
+        return false;
+    };
+    if !dest_meta.is_file() || source_meta.len() != dest_meta.len() {
+        return false;
+    }
+    if let (Ok(source_path), Ok(dest_path)) = (std::fs::canonicalize(source), std::fs::canonicalize(dest)) {
+        if source_path == dest_path {
+            return true;
+        }
+    }
+    match (uw_kitrun::sha256_file(source), uw_kitrun::sha256_file(dest)) {
+        (Ok(want), Ok(got)) => want == got,
+        _ => false,
+    }
+}
+
+/// SAL-D06: reports one completion — a JSON event always, a human line only when
+/// something was actually copied.
+fn sal_d06_announce(report: &SalD06Report, json: bool) {
+    if json {
+        crate::build::json_event(serde_json::json!({
+            "event": "output_folders", "copied": report.copied, "skipped": report.skipped,
+        }));
+    } else if report.copied > 0 {
+        println!(
+            "folders   {} file(s) copied into Resource/SceneObj/Sounds/Music ({} unchanged)",
+            report.copied, report.skipped
+        );
+    }
 }
 
 /// The kit's failed steps, one block each (its last stderr lines).
@@ -941,7 +1092,10 @@ pub fn load_records_with_owners_names_and_lords(
     let mut compile =
         |text: &str| crate::roundtrip::compile_with(atlas, text, &words).map(|ops| records::ops_to_json(&ops));
     let mut parse = |schema: &Schema, text: &str| records::parse_with_blocks(atlas, schema, text, &mut compile);
-    uw_decomp::project::load::load_with_owners_names_and_lords(atlas, schemas, dir, &mut parse)
+    // Mixed mode (SAL-B17): `base = "native"` in `uw.toml` fills undumped locked records from
+    // the atlas at their locked places; every other mode delegates to the full load unchanged.
+    uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut parse)
+        .map(|loaded| (loaded.records, loaded.owners, loaded.names, loaded.lords))
         .map_err(LoadFailure::Records)
 }
 
@@ -1100,12 +1254,34 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     // The project's own assets (.brf/.dds …) ship with the build: copy them into the staging
     // output after the kit build succeeded and before anything is installed, so a copy failure
     // stops the build here instead of shipping a half-copied mod.
-    match copy_project_assets(dir, &built.out) {
-        Ok(Some(files)) => {
+    let assets_step = (|| -> Result<Option<(usize, crate::assets::SalD01GrowOutcome)>, String> {
+        if !dir.join("assets").is_dir() {
+            return Ok(None);
+        }
+        // SAL-D01: the asset identities lock (`assets.lock`) grows before anything is copied,
+        // so a bad or colliding asset name stops the build with the lock byte-identical.
+        let report = crate::assets::scan_assets(dir);
+        let mut lock = crate::assets::sal_d01_load_lock(dir)?;
+        let outcome = crate::assets::sal_d01_grow_lock(&mut lock, &report)?;
+        let files = copy_project_assets(dir, &built.out)?.unwrap_or(0);
+        crate::assets::sal_d01_store_lock(dir, &lock)?;
+        Ok(Some((files, outcome)))
+    })();
+    match assets_step {
+        Ok(Some((files, outcome))) => {
             if args.json {
-                crate::build::json_event(serde_json::json!({"event": "assets", "files": files}));
+                crate::build::json_event(serde_json::json!({
+                    "event": "assets", "files": files,
+                    "changed": outcome.changes.len(), "warnings": outcome.warnings,
+                }));
             } else {
                 println!("assets    {files} file(s) copied");
+                if !outcome.changes.is_empty() {
+                    println!("wrote     assets.lock (commit it: asset numbers are saved-game identity)");
+                }
+                for warning in &outcome.warnings {
+                    eprintln!("warning: {warning}");
+                }
             }
         }
         Ok(None) => {}
@@ -1115,6 +1291,17 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         return fail(args.json, &message);
     }
     if !args.install {
+        // SAL-D06: a `--no-install` output is completed from Native (read-only) so it is a
+        // whole module folder, project files winning over Native's. With no Warband
+        // install found there is nothing to complete from: the four folders are still
+        // created and the build succeeds as before.
+        let native = crate::build::find_modules()
+            .map(|modules| modules.join("Native"))
+            .filter(|path| path.is_dir());
+        match sal_d06_complete_output_folders(dir, native.as_deref(), &built.out) {
+            Ok(report) => sal_d06_announce(&report, args.json),
+            Err(message) => return fail(args.json, &message),
+        }
         if args.json {
             crate::build::json_event(
                 serde_json::json!({"event": "output", "dir": built.out.display().to_string(), "installed": false}),
@@ -1129,6 +1316,14 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     };
     match crate::build::install(&built.out, &modules_dir, &name) {
         Ok(dest) => {
+            // SAL-D06: `install` has just copied Native whole, so the installed folder
+            // already holds its four folders; completion here only overlays the project's
+            // own files (hash-skipped when the installed copy already matches) and creates
+            // any of the four folders Native itself did not have.
+            match sal_d06_complete_output_folders(dir, None, &dest) {
+                Ok(report) => sal_d06_announce(&report, args.json),
+                Err(message) => return fail(args.json, &message),
+            }
             let rules = match language_rules(&atlas, &schemas, &records, &names, args.verbose, dir) {
                 Ok(rules) => rules,
                 Err(message) => return fail(args.json, &message),
@@ -1948,6 +2143,135 @@ p_town_6|Praven Şehri
 
         let err = copy_project_assets(&project, &out).unwrap_err();
         assert!(err.contains(&link.display().to_string()), "the error names the link: {err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// SAL-D06: writes `bytes` at `base/rel`, creating the folders on the way.
+    fn sal_d06_write(base: &Path, rel: &str, bytes: &[u8]) {
+        let path = base.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+    }
+
+    /// SAL-D06: every file under `root`, sorted, with its modification time.
+    fn sal_d06_files(root: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
+        fn walk(dir: &Path, found: &mut Vec<(PathBuf, std::time::SystemTime)>) {
+            let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+                .unwrap()
+                .flatten()
+                .map(|entry| entry.path())
+                .collect();
+            paths.sort();
+            for path in paths {
+                if path.is_dir() {
+                    walk(&path, found);
+                } else {
+                    found.push((path.clone(), std::fs::metadata(&path).unwrap().modified().unwrap()));
+                }
+            }
+        }
+        let mut found = Vec::new();
+        if root.is_dir() {
+            walk(root, &mut found);
+        }
+        found
+    }
+
+    #[test]
+    fn sal_d06_completes_the_four_folders_and_a_second_run_copies_nothing() {
+        let root = assets_scratch("sal-d06-full");
+        let project = root.join("proje");
+        let native = root.join("Native");
+        let out = root.join("out");
+
+        // Native supplies the baseline of all four folders.
+        sal_d06_write(&native, "Resource/core.brf", b"native-resource");
+        sal_d06_write(&native, "Resource/sub/tex.dds", b"native-tex");
+        std::fs::create_dir_all(native.join("Resource/empty-dir")).unwrap();
+        sal_d06_write(&native, "SceneObj/scene.sco", b"native-scene");
+        sal_d06_write(&native, "Sounds/horn.ogg", b"native-horn");
+        sal_d06_write(&native, "Music/theme.ogg", b"native-theme");
+        // The project's own files: an override of horn.ogg, a byte-identical core.brf,
+        // a lowercase `music/` folder and one SceneObj file Native does not have.
+        sal_d06_write(&project, "assets/Sounds/horn.ogg", b"project-horn-longer");
+        sal_d06_write(&project, "assets/Resource/core.brf", b"native-resource");
+        sal_d06_write(&project, "assets/music/extra.ogg", b"project-music");
+        sal_d06_write(&project, "assets/SceneObj/custom.sco", b"project-scene");
+
+        let first = sal_d06_complete_output_folders(&project, Some(&native), &out).unwrap();
+        assert_eq!(first, SalD06Report { copied: 7, skipped: 0 });
+        for folder in SAL_D06_OUTPUT_FOLDERS {
+            assert!(out.join(folder).is_dir(), "the output holds {folder}/");
+        }
+        assert!(out.join("Resource/empty-dir").is_dir(), "empty source folders come along too");
+        assert_eq!(std::fs::read(out.join("Resource/core.brf")).unwrap(), b"native-resource");
+        assert_eq!(std::fs::read(out.join("Resource/sub/tex.dds")).unwrap(), b"native-tex");
+        assert_eq!(std::fs::read(out.join("SceneObj/scene.sco")).unwrap(), b"native-scene");
+        assert_eq!(std::fs::read(out.join("SceneObj/custom.sco")).unwrap(), b"project-scene");
+        // The project's file wins over Native's at the same path.
+        assert_eq!(std::fs::read(out.join("Sounds/horn.ogg")).unwrap(), b"project-horn-longer");
+        assert_eq!(std::fs::read(out.join("Music/theme.ogg")).unwrap(), b"native-theme");
+        // The lowercase project folder lands in the game's `Music/`.
+        assert_eq!(std::fs::read(out.join("Music/extra.ogg")).unwrap(), b"project-music");
+        // Native and the project are only read.
+        assert_eq!(std::fs::read(native.join("Sounds/horn.ogg")).unwrap(), b"native-horn");
+
+        // Hash-skip proof: with every output file read-only, a second run can only
+        // succeed by writing nothing — any copy attempt would be refused — and it
+        // reports exactly that, with every file's mtime unmoved.
+        let before = sal_d06_files(&out);
+        assert_eq!(before.len(), 7, "{before:?}");
+        for (path, _) in &before {
+            let mut permissions = std::fs::metadata(path).unwrap().permissions();
+            permissions.set_readonly(true);
+            std::fs::set_permissions(path, permissions).unwrap();
+        }
+        let second = sal_d06_complete_output_folders(&project, Some(&native), &out).unwrap();
+        assert_eq!(second, SalD06Report { copied: 0, skipped: 7 });
+        assert_eq!(sal_d06_files(&out), before, "the second run wrote no file");
+        for (path, _) in &before {
+            let mut permissions = std::fs::metadata(path).unwrap().permissions();
+            permissions.set_readonly(false);
+            std::fs::set_permissions(path, permissions).unwrap();
+        }
+
+        // A same-size edit hashes differently and a deleted file is missing: both are
+        // recopied from the winning source, the untouched five are hash-skipped.
+        sal_d06_write(&out, "Sounds/horn.ogg", b"Xroject-horn-longer");
+        std::fs::remove_file(out.join("Music/theme.ogg")).unwrap();
+        let third = sal_d06_complete_output_folders(&project, Some(&native), &out).unwrap();
+        assert_eq!(third, SalD06Report { copied: 2, skipped: 5 });
+        assert_eq!(std::fs::read(out.join("Sounds/horn.ogg")).unwrap(), b"project-horn-longer");
+        assert_eq!(std::fs::read(out.join("Music/theme.ogg")).unwrap(), b"native-theme");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sal_d06_without_any_source_still_creates_the_four_folders() {
+        let root = assets_scratch("sal-d06-empty");
+        let project = root.join("proje");
+        let out = root.join("out");
+        std::fs::create_dir_all(&project).unwrap();
+
+        let report = sal_d06_complete_output_folders(&project, None, &out).unwrap();
+        assert_eq!(report, SalD06Report::default());
+        for folder in SAL_D06_OUTPUT_FOLDERS {
+            assert!(out.join(folder).is_dir(), "the output holds an (empty) {folder}/");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sal_d06_a_file_blocking_a_folder_fails_naming_it() {
+        let root = assets_scratch("sal-d06-blocked");
+        let project = root.join("proje");
+        let out = root.join("out");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("Resource"), b"not a folder").unwrap();
+
+        let err = sal_d06_complete_output_folders(&project, None, &out).unwrap_err();
+        assert!(err.contains(&out.join("Resource").display().to_string()), "the error names the path: {err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

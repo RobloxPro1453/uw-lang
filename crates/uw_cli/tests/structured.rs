@@ -59,18 +59,33 @@ fn printed_and_read_back(ops: &[RawOp]) -> String {
     text
 }
 
-#[test]
-fn a_loop_prints_as_for_and_reads_back() {
-    let ops = vec![op(6, vec![text(":i"), int(0), int(3)]), op(2052, vec![]), op(3, vec![])];
-    assert_eq!(printed_and_read_back(&ops), "for :i in range(0, 3) {\n    change_screen_map()\n}");
+/// True when the core reader (`uw_core::parse`, SAL-B13's dialect) takes `text` as a `fn` body.
+fn core_parses(text: &str) -> bool {
+    let wrapped = format!("fn probe() {{\n{text}\n}}\n");
+    uw_core::parse("probe", "probe.uw", &wrapped).is_ok()
 }
 
 #[test]
-fn a_guard_inside_a_loop_prints_as_require_and_reads_back() {
+fn a_loop_prints_as_for_and_reads_back() {
+    let ops = vec![op(6, vec![text(":i"), int(0), int(3)]), op(2052, vec![]), op(3, vec![])];
+    // SAL-B14 writers print the core spelling (bare variable, `lo..hi` range sugar). The legacy
+    // reader takes it back whole since the integrator port: parser bare-var/range (SAL-B13) plus
+    // the checker accepting a bare loop variable as a fresh local.
+    assert_eq!(printed_and_read_back(&ops), "for i in 0..3 {\n    change_screen_map()\n}");
+    assert!(core_parses("for i in 0..3 {\n    change_screen_map()\n}"), "core reader parses the printed loop");
+}
+
+#[test]
+fn a_guard_inside_a_loop_prints_as_require_in_core_spelling() {
     let ops = vec![op(11, vec![text(":p")]), op(132, vec![text(":p")]), op(2052, vec![]), op(3, vec![])];
+    // SAL-B14: `try_for_parties` prints as the core singular head `for p in party`, and the guard
+    // stays a `require` line (its `:p` operand is printed as written). Since the integrator port
+    // the legacy reader takes this back whole too (bare kind + bare variable accepted, singular
+    // kind resolved to `try_for_parties`); the core reader still refuses the `:p` sigil, so the
+    // production roundtrip (core-first) falls back to raw text for this shape (K-item, see report).
     assert_eq!(
         printed_and_read_back(&ops),
-        "for :p in parties() {\n    require party_is_active(:p)\n    change_screen_map()\n}"
+        "for p in party {\n    require party_is_active(:p)\n    change_screen_map()\n}"
     );
 }
 

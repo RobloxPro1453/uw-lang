@@ -1171,7 +1171,6 @@ version = "0.2.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
- "uw_decomp",
  "uw_diag",
  "uw_lower",
  "uw_patch",

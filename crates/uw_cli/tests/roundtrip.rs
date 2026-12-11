@@ -156,8 +156,17 @@ fn the_names_option_roundtrips_the_real_atlas_with_game_names() {
     // that round-trips equals the block count and nothing fails.
     let ops = stdout.split("\nrecords\n").next().expect("an ops summary");
     let total = words(ops, "TOTAL");
-    let number = |at: usize| total[at].parse::<usize>().unwrap_or_else(|_| panic!("no number in {total:?}"));
-    assert_eq!((number(4) + number(7), number(9)), (number(1), 0), "{ops}");
+    // Parse by label, not fixed positions: the summary line carries a percentage token
+    // (`structured 9093 ( 99.8%) raw 20 …` today; SAL-B15-era output), which shifts every
+    // count after it. The invariant is the counts behind the labels.
+    let after = |label: &str| -> usize {
+        let at = total
+            .iter()
+            .position(|token| *token == label)
+            .unwrap_or_else(|| panic!("no `{label}` token in {total:?}"));
+        total[at + 1].parse().unwrap_or_else(|_| panic!("no number after `{label}` in {total:?}"))
+    };
+    assert_eq!((after("structured") + after("raw"), after("failed")), (after("TOTAL"), 0), "{ops}");
 
     let records = stdout.split("\nrecords\n").nth(1).expect("a records block");
     let total = words(records, "TOTAL");
@@ -165,6 +174,40 @@ fn the_names_option_roundtrips_the_real_atlas_with_game_names() {
     assert_eq!(total[4].trim_end_matches(','), total[1], "{records}");
     assert_eq!(total[6], "0", "{records}");
 
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// G4 (SAL-B15): the ops measure compiles blocks core-first and reports how many attempts the
+/// core parser+lowering took; the run still succeeds (legacy fallback) when the core refuses a
+/// spelling it has not been taught yet.
+#[test]
+fn the_run_reports_how_many_blocks_the_core_compiled() {
+    let root = scratch("core");
+    // An empty schema folder: no table has a schema, so only the operations measure runs (the
+    // fixture atlas has none of the real kit's record tables).
+    let schemas = root.join("schemas");
+    std::fs::create_dir_all(&schemas).expect("schema folder");
+    let out = Command::new(env!("CARGO_BIN_EXE_uw"))
+        .arg("roundtrip")
+        .args(["--atlas", FIXTURE, "--schemas"])
+        .arg(&schemas)
+        .arg("--out")
+        .arg(root.join("out"))
+        .output()
+        .expect("uw runs");
+    let stdout = String::from_utf8(out.stdout).expect("utf-8 stdout");
+    let stderr = String::from_utf8(out.stderr).expect("utf-8 stderr");
+    assert!(out.status.success(), "{stdout}\n{stderr}");
+    let line = stdout
+        .lines()
+        .find(|line| line.starts_with("core-compiled "))
+        .unwrap_or_else(|| panic!("no core-compiled line in:\n{stdout}"));
+    let attempts: usize = line.split_whitespace().nth(1).expect("the count").parse().expect("a number");
+    // Each block is attempted at most twice (structured, then raw), so the core count is bounded
+    // by twice the block total the same run printed.
+    let ops = stdout.split("\nrecords\n").next().expect("an ops summary");
+    let blocks: usize = words(ops, "TOTAL")[1].parse().expect("the block total");
+    assert!(attempts <= 2 * blocks, "core attempts {attempts} exceeds twice the {blocks} blocks: {line}");
     std::fs::remove_dir_all(&root).ok();
 }
 

@@ -14,8 +14,9 @@
 //!   `tries` adds no second checker, same as `uw why <folder>`.
 //! - No arguments: usage line on stderr, exit 1.
 //! - Read-only: this command never writes any file. In particular it never
-//!   appends to `docs/CHECKUP.md`; recording an outcome (`uw tried <name>
-//!   pass|fail "<note>"`, ROADMAP L-K3) is a separate follow-up command.
+//!   appends to `docs/CHECKUP.md`; recording an outcome is the separate
+//!   `uw tried <name> pass|fail "<note>"` command (ROADMAP L-K3, `tried.rs`),
+//!   the only command that writes CHECKUP.
 //!
 //! The summary lines reuse the `uw why` wording so the two commands read as a
 //! pair: `why` explains, `tries` lists the fix routes to attempt, in order.

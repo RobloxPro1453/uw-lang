@@ -96,7 +96,8 @@ struct CoreWords {
     total: usize,
     /// Probeable words whose probe lowered without error.
     lowered: usize,
-    /// Kit properties with an `{object}` subject other than `agent`: no probe can write them.
+    /// Kit properties with an `{object}` subject no probe can write (no aspect, record witness
+    /// or typed parameter stands for that subject).
     skipped: usize,
     /// Every probeable word that did not lower, with its error message.
     failed: Vec<(String, String)>,
@@ -372,7 +373,7 @@ fn core_words(atlas: &Atlas) -> Result<CoreWords, String> {
     let mut skipped = 0;
     let mut failed = Vec::new();
     for prop in data.properties.iter().filter(|prop| prop.kit) {
-        let Some(text) = probe(prop) else {
+        let Some(text) = probe(prop, atlas) else {
             skipped += 1;
             continue;
         };
@@ -385,9 +386,32 @@ fn core_words(atlas: &Atlas) -> Result<CoreWords, String> {
     Ok(CoreWords { words, reachable: reachable.len(), total: atlas.ops.len(), lowered, skipped, failed })
 }
 
-/// The probe program of one kit word, or `None` when its `{object}` is a subject other than `agent`
-/// (only the player's agent can be written in a probe).
-fn probe(prop: &Property) -> Option<String> {
+/// Subjects a probe can name as a typed function parameter (`fn uw_probe(v: prop) { … }`) when
+/// neither an aspect nor a record stands for the subject: a placed scene prop, an overlay and a
+/// team number have no record to witness them, and the `player` namespace only resolves through
+/// its aspects, never bare. These are the parameter shapes the kit probes themselves use
+/// (`fn f(p: prop, t: team, o: ui)` and `pl: player` in `kit_readers`).
+const FN_PARAM_SUBJECTS: [&str; 4] = ["prop", "ui", "team", "player"];
+
+/// A written instance of `kind` taken from the atlas itself: the first named entry of the kind's
+/// table (`troop` → `troops` → `troop.player`), the same derivation `foreign_getters` probes
+/// with. `None` when the atlas holds no such table or named entry.
+fn record_witness(atlas: &Atlas, kind: &str) -> Option<String> {
+    let plural = match kind.strip_suffix('y') {
+        Some(stem) => format!("{stem}ies"),
+        None => format!("{kind}s"),
+    };
+    let table = atlas.tables.get(&plural)?;
+    let name = table.entries.iter().find_map(|entry| entry.name.clone())?;
+    Some(format!("{kind}.{name}"))
+}
+
+/// The probe program of one kit word, or `None` when its `{object}` subject has no written form
+/// a probe can use. The subject is written, in order: through the player aspect (`agent` →
+/// `player.agent`), as an atlas record witness (`party.main_party`), or as a typed probe
+/// parameter (`v: prop`, see [`FN_PARAM_SUBJECTS`]). A word with no `{object}` is written by
+/// its own path, whatever its subject.
+fn probe(prop: &Property, atlas: &Atlas) -> Option<String> {
     let object = prop
         .get
         .iter()
@@ -397,14 +421,19 @@ fn probe(prop: &Property) -> Option<String> {
         .flat_map(|step| step.args.iter())
         .any(|arg| arg == "{object}");
     let head = prop.path.split('(').next().unwrap_or(&prop.path);
-    let base = if object {
+    let (base, param_subject) = if object {
         let (subject, name) = head.split_once('.')?;
-        if subject != "agent" {
+        if subject == "agent" {
+            (format!("player.agent.{name}"), None)
+        } else if let Some(witness) = record_witness(atlas, subject) {
+            (format!("{witness}.{name}"), None)
+        } else if FN_PARAM_SUBJECTS.contains(&subject) {
+            (format!("v.{name}"), Some(subject.to_owned()))
+        } else {
             return None;
         }
-        format!("player.agent.{name}")
     } else {
-        head.to_owned()
+        (head.to_owned(), None)
     };
     let expr = match prop.path.split_once('(').and_then(|(_, inner)| inner.strip_suffix(')')) {
         Some(inner) => {
@@ -424,22 +453,55 @@ fn probe(prop: &Property) -> Option<String> {
         }
         None => base,
     };
-    let mut text = String::new();
-    if !prop.get.is_empty() {
-        let _ = writeln!(text, "var agent.uw_probe = 0");
-        let _ = writeln!(text, "every frame {{\n  player.agent.uw_probe = {expr}\n}}");
+    // A callable position getter gives a place, not a number: read it through a temporary
+    // (`let q = v.order_position(0)` then `q.x` — a chained call result does not parse).
+    let callable = prop.path.contains('(');
+    let get_lines = |target: &str| -> String {
+        if prop.vector && callable {
+            format!("let q = {expr}\n  {target} = q.x\n")
+        } else {
+            format!("{target} = {expr}\n")
+        }
+    };
+    let set_value = if prop.vector || prop.unit.as_deref() == Some("position") { "(1, 1)" } else { "1" };
+    match param_subject {
+        // `every`/`when` blocks are top-level only, so a parameter probe is plain statements
+        // in a `fn` (a local scratch for the read, an `if` for the condition).
+        Some(subject) => {
+            let mut text = format!("fn uw_probe(v: {subject}) {{\n  let r = 0\n");
+            if !prop.get.is_empty() {
+                text.push_str(&format!("  {}", get_lines("r")));
+            }
+            if !prop.set.is_empty() {
+                let _ = writeln!(text, "  {expr} = {set_value}");
+            }
+            if !prop.cond.is_empty() {
+                let _ = writeln!(text, "  if {expr} {{\n    r = 1\n  }}");
+            }
+            if !prop.run.is_empty() {
+                let _ = writeln!(text, "  {expr}");
+            }
+            text.push_str("}\n");
+            Some(text)
+        }
+        None => {
+            let mut text = String::new();
+            if !prop.get.is_empty() {
+                text.push_str("var agent.uw_probe = 0\n");
+                let _ = writeln!(text, "every frame {{\n  {}\n}}", get_lines("player.agent.uw_probe").trim_end());
+            }
+            if !prop.set.is_empty() {
+                let _ = writeln!(text, "every frame {{\n  {expr} = {set_value}\n}}");
+            }
+            if !prop.cond.is_empty() {
+                let _ = writeln!(text, "when {expr} {{\n  every frame {{\n  }}\n}}");
+            }
+            if !prop.run.is_empty() {
+                let _ = writeln!(text, "every frame {{\n  {expr}\n}}");
+            }
+            Some(text)
+        }
     }
-    if !prop.set.is_empty() {
-        let value = if prop.unit.as_deref() == Some("position") { "(1, 1)" } else { "1" };
-        let _ = writeln!(text, "every frame {{\n  {expr} = {value}\n}}");
-    }
-    if !prop.cond.is_empty() {
-        let _ = writeln!(text, "when {expr} {{\n  every frame {{\n  }}\n}}");
-    }
-    if !prop.run.is_empty() {
-        let _ = writeln!(text, "every frame {{\n  {expr}\n}}");
-    }
-    Some(text)
 }
 
 /// Parses and lowers one probe program; `Err` is the first line the compiler refuses.
@@ -592,7 +654,9 @@ impl Coverage {
         );
         if self.all {
             for (word, error) in &self.core.failed {
-                let _ = writeln!(out, "  {word}: {error}");
+                // One line per failed word: a multi-line error's continuation lines would
+                // otherwise read as further failed words to any line-based consumer.
+                let _ = writeln!(out, "  {word}: {}", error.replace('\n', " · "));
             }
         }
         out
@@ -806,33 +870,73 @@ mod tests {
         }
     }
 
+    /// The small coverage fixture atlas (its `parties` table holds `main_party`).
+    fn atlas() -> Atlas {
+        Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_coverage.json")).expect("fixture atlas")
+    }
+
     #[test]
     fn the_probe_of_a_getter_a_setter_and_a_condition() {
+        let atlas = atlas();
         let getter = word("agent.hit_points", &[("store_agent_hit_points", &["{dest}", "{object}"])], &[], &[]);
         assert_eq!(
-            probe(&getter).expect("an agent getter is probeable"),
+            probe(&getter, &atlas).expect("an agent getter is probeable"),
             "var agent.uw_probe = 0\nevery frame {\n  player.agent.uw_probe = player.agent.hit_points\n}\n"
         );
 
         let setter = word("agent.speed_modifier", &[], &[("agent_set_speed_modifier", &["{object}", "{value}"])], &[]);
         assert_eq!(
-            probe(&setter).expect("an agent setter is probeable"),
+            probe(&setter, &atlas).expect("an agent setter is probeable"),
             "every frame {\n  player.agent.speed_modifier = 1\n}\n"
         );
 
         let condition = word("agent.is_alive", &[], &[], &[("agent_is_alive", &["{object}"])]);
-        assert_eq!(probe(&condition).expect("an agent condition is probeable"), "when player.agent.is_alive {\n  every frame {\n  }\n}\n");
+        assert_eq!(
+            probe(&condition, &atlas).expect("an agent condition is probeable"),
+            "when player.agent.is_alive {\n  every frame {\n  }\n}\n"
+        );
 
         // No `{object}`: the path stands for itself, whatever its subject.
         let global = word("mission.timer_c_msec", &[("store_mission_timer_c_msec", &["{dest}"])], &[], &[]);
         assert_eq!(
-            probe(&global).expect("a subjectless getter is probeable"),
+            probe(&global, &atlas).expect("a subjectless getter is probeable"),
             "var agent.uw_probe = 0\nevery frame {\n  player.agent.uw_probe = mission.timer_c_msec\n}\n"
         );
 
-        // Another subject with an `{object}` cannot be written in a probe.
-        let other = word("troop.rank", &[("store_troop_rank", &["{dest}", "{object}"])], &[], &[]);
-        assert_eq!(probe(&other), None);
+        // Another subject with an `{object}` is written through its atlas record witness: the
+        // fixture's first party is `main_party`, so the probe reads `party.main_party.gold`.
+        let party = word("party.gold", &[("store_party_gold", &["{dest}", "{object}"])], &[], &[]);
+        assert_eq!(
+            probe(&party, &atlas).expect("a party getter is probeable through its record"),
+            "var agent.uw_probe = 0\nevery frame {\n  player.agent.uw_probe = party.main_party.gold\n}\n"
+        );
+
+        // `player` bare resolves only through its aspects, so a player word is a typed
+        // probe parameter too, as plain statements (no `every` inside a `fn`).
+        let player = word("player.value_of_original_items", &[("player_get_value_of_original_items", &["{dest}", "{object}"])], &[], &[]);
+        assert_eq!(
+            probe(&player, &atlas).expect("a player getter is probeable as a parameter"),
+            "fn uw_probe(v: player) {\n  let r = 0\n  r = v.value_of_original_items\n}\n"
+        );
+
+        // A subject with no record table (`prop`, `team`) is likewise a typed probe parameter.
+        let prop_getter = word("prop.team", &[("scene_prop_get_team", &["{dest}", "{object}"])], &[], &[]);
+        assert_eq!(
+            probe(&prop_getter, &atlas).expect("a prop getter is probeable as a parameter"),
+            "fn uw_probe(v: prop) {\n  let r = 0\n  r = v.team\n}\n"
+        );
+
+        // A subject with no written form at all (`anim` has no `anims` table to witness it)
+        // still cannot be probed.
+        let other = word("anim.x", &[("some_anim_get_x", &["{dest}", "{object}"])], &[], &[]);
+        assert_eq!(probe(&other, &atlas), None);
+    }
+
+    #[test]
+    fn a_record_witness_is_the_first_named_entry_of_the_kinds_table() {
+        let atlas = atlas();
+        assert_eq!(record_witness(&atlas, "party").as_deref(), Some("party.main_party"));
+        assert_eq!(record_witness(&atlas, "troop"), None, "the fixture holds no troops table");
     }
 
     #[test]

@@ -319,6 +319,13 @@ pub fn mod_name(dir: &Path) -> String {
 /// One error (or warning) of a core project, with what is needed to point at it: the file as shown
 /// (`features/x.uw`), the line, the byte range and the file's text. A message's first line is the error;
 /// further lines are suggestions (`did you mean …`), printed as `help:` lines.
+///
+/// A problem also carries its diagnostic `code` and `severity` (SAL-A03, plan §4: one finding
+/// type for the lowering, the parser, the build gate and `uw check`). Lowering/parser/plain
+/// problems keep the historical code `"uw"` and error severity — their rendered frame stays the
+/// plain `error: …` it always was — while a checker finding ([`Problem::from_checker_diag`])
+/// carries the canonical long code (`E0302`, `W0303`, …) and the checker's own severity, so
+/// its frame renders as `error[E0302]: …` / `warning[W0302]: …` exactly as the checker drew it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     /// The file as shown, or `None` for a message that names no file (it may carry its own place).
@@ -331,12 +338,55 @@ pub struct Problem {
     pub span: Option<(usize, usize)>,
     /// The file's text, shared by every problem of that file (one copy however many errors it has).
     pub text: Option<Arc<str>>,
+    /// Canonical diagnostic code: a checker code (`E0302`, `W0303`, …) for checker findings,
+    /// `"uw"` for lowering, parser and plain problems (the code `--json` always printed there).
+    pub code: &'static str,
+    /// Error or warning, as `uw check --json`'s `severity` field and the frame's leading word.
+    pub severity: uw_diag::Severity,
 }
 
 impl Problem {
     /// A message that is printed as it is (`path:line: …` already inside, or no place at all).
     pub fn plain(message: String) -> Problem {
-        Problem { path: None, line: 0, message, help: None, span: None, text: None }
+        Problem {
+            path: None,
+            line: 0,
+            message,
+            help: None,
+            span: None,
+            text: None,
+            code: "uw",
+            severity: uw_diag::Severity::Error,
+        }
+    }
+
+    /// A [`Problem::plain`] that is a warning (a lowering warning: `--json` severity `warning`,
+    /// code still `"uw"`), so callers no longer pass the severity beside the problem.
+    pub fn warning(message: String) -> Problem {
+        Problem { severity: uw_diag::Severity::Warning, ..Problem::plain(message) }
+    }
+
+    /// True when this problem fails a check/build (severity `error`).
+    pub fn is_error(&self) -> bool {
+        self.severity.is_error()
+    }
+
+    /// One finding of the core type/scale checker over `file` (the single checker loop,
+    /// [`checker_problems`], is the only caller): the span and text ride along so `render`
+    /// draws the checker's own frame and `columns` gives the editor exact positions.
+    pub fn from_checker_diag(file: &uw_core::ast::File, text: &Arc<str>, diag: &uw_diag::Diagnostic) -> Problem {
+        let src = uw_diag::SourceFile::new(file.path.as_str(), text.as_ref());
+        let (line, _) = src.line_col(diag.span.start);
+        Problem {
+            path: Some(file.path.clone()),
+            line: line as u32,
+            message: diag.message.clone(),
+            help: diag.help.clone(),
+            span: Some((diag.span.start, diag.span.end)),
+            text: Some(text.clone()),
+            code: uw_core::error::canonical_code(diag.code),
+            severity: diag.severity(),
+        }
     }
 
     /// An error of the core lowering or parser; `shown` is its file as shown, `text` that file's text
@@ -365,6 +415,8 @@ impl Problem {
             help: (!help.is_empty()).then(|| help.join("\n")),
             span,
             text: text.cloned(),
+            code: "uw",
+            severity: uw_diag::Severity::Error,
         }
     }
 
@@ -385,11 +437,13 @@ impl Problem {
 
     /// The error as `uw build` prints it: `error: …`, `--> file:line:col`, the source line, `^^^` under
     /// the place and one `help:` line per suggestion (the `uw_diag` layout of the old front end).
+    /// A checker finding carries its canonical code, so its frame is the checker's own
+    /// `error[E0302]: …` / `warning[W0302]: …`; a lowering problem (`code == "uw"`) keeps `error:`.
     pub fn render(&self) -> String {
         let Some(path) = &self.path else { return self.message.clone() };
         if let (Some((start, end)), Some(text)) = (self.span, &self.text) {
             let diag = uw_diag::Diagnostic {
-                code: "",
+                code: if self.code == "uw" { "" } else { self.code },
                 message: self.message.clone(),
                 span: uw_diag::Span { start, end },
                 notes: Vec::new(),
@@ -397,10 +451,11 @@ impl Problem {
             };
             return diag.render(&uw_diag::SourceFile::new(path.as_str(), text.as_ref()));
         }
+        let word = self.severity.word();
         let mut out = if self.line > 0 {
-            format!("error: {}\n --> {path}:{}", self.message, self.line)
+            format!("{word}: {}\n --> {path}:{}", self.message, self.line)
         } else {
-            format!("error: {}\n --> {path}", self.message)
+            format!("{word}: {}\n --> {path}", self.message)
         };
         let gutter = self.line.to_string().len();
         let source = self.text.as_deref().and_then(|text| text.lines().nth((self.line as usize).checked_sub(1)?));
@@ -425,11 +480,11 @@ impl std::fmt::Display for Problem {
     }
 }
 
-/// One finding of the core type/scale checker ([`uw_core::check::check_file_with`] over the
-/// embedded kit data), with everything the build's human frames and `--json` objects need.
-/// Moved here from `build.rs` (W9-16 K1) with the gate: the diagnostics are computed over the
-/// kept parsed files inside the gated lowering ([`lower_project_gated`]), and `build` only prints
-/// them ([`crate::build::emit_core_checker`]).
+/// One finding of the core type/scale checker in the shape the *legacy* checker path
+/// (`crate::legacy_conv::check_sources_for_check`, which this lane does not touch) produces:
+/// short code, pre-rendered frame, ready-made columns. Core projects no longer use this type —
+/// the single checker loop ([`checker_problems`]) yields [`Problem`]s directly — but the legacy
+/// build/check emission still consumes it, so it stays until `legacy_conv` migrates (K-item).
 #[derive(Debug, Clone)]
 pub(crate) struct CoreDiag {
     /// The file as shown (`features/x.uw`, `main.uw`).
@@ -446,42 +501,67 @@ pub(crate) struct CoreDiag {
     pub end_column: usize,
 }
 
-/// The checker findings over the kept parsed files (after [`imported_files`]), in file order.
-/// Files the import filter left out are not checked (W9-16: the build gate used to re-read and
-/// check every project file, built or not; a file that is not built cannot fail the build).
-pub(crate) fn checker_diagnostics(parsed: &[uw_core::ast::File]) -> Vec<CoreDiag> {
+/// THE single checker loop (SAL-A03, plan §4): the core type/scale checker's findings over
+/// `parsed`, as [`Problem`]s carrying code + severity, in file order. This is the one place in
+/// `uw_cli` that runs `check_file_with` over core files and converts a diagnostic — the build
+/// gate ([`lower_project_gated`], over the kept files after [`imported_files`]) and `uw check`
+/// ([`project_checker_problems`], over the same kept set) both consume exactly this loop, so
+/// neither can drift from the other. Files the import filter left out are not checked (W9-16:
+/// a file that is not built cannot fail the build, and `uw check` now says the same thing).
+/// All findings ride along, `W3` included; suppression is the emitters' split
+/// ([`problem_split`]), never this loop's.
+pub(crate) fn checker_problems(parsed: &[uw_core::ast::File]) -> Vec<Problem> {
     let kit = uw_core::ty::KitData::embedded();
     let mut out = Vec::new();
     for file in parsed {
         let report = uw_core::check::check_file_with(file, kit);
-        let src = uw_diag::SourceFile::new(file.path.clone(), file.source.clone());
-        for d in report.diagnostics {
-            let (line, column) = src.line_col(d.span.start);
-            let (end_line, end_column) = src.line_col(d.span.end);
-            out.push(CoreDiag {
-                shown: file.path.clone(),
-                rendered: d.render(&src),
-                severity: d.severity(),
-                code: d.code,
-                message: d.message.clone(),
-                help: d.help.clone().unwrap_or_default(),
-                line,
-                column,
-                end_line,
-                end_column,
-            });
+        let text: Arc<str> = Arc::from(file.source.as_str());
+        for d in &report.diagnostics {
+            out.push(Problem::from_checker_diag(file, &text, d));
         }
     }
     out
 }
 
+/// The checker findings of the project in `dir`, for the read-only `uw check` (SAL-A03): the
+/// same kept-file set and the same loop as the build gate ([`checker_problems`] over
+/// [`imported_files`]' survivors), over a fresh parse. Guards so the checker never invents
+/// errors of its own, exactly as the deleted `check.rs` loop behaved: a `read_project` failure
+/// yields no findings (the lowering already reported it), a file that does not core-parse is
+/// skipped (its parse error is already in the lowering's list), and when the import filter
+/// itself refuses (a missing/cyclic import — the lowering reports that too) the survivors are
+/// checked unfiltered rather than silencing the checker outright. Modules are not assigned
+/// here (nothing is written, and the checker does not need the lock); the gated build assigns
+/// them before its checker run, as before.
+pub fn project_checker_problems(dir: &Path) -> Vec<Problem> {
+    let files = match read_project(dir) {
+        Ok(files) => files,
+        Err(_) => return Vec::new(),
+    };
+    let shown = |feature: &str| -> String {
+        files
+            .iter()
+            .find(|(f, _, _)| f == feature)
+            .map_or_else(|| feature.to_owned(), |(_, path, _)| path.clone())
+    };
+    let parsed: Vec<uw_core::ast::File> = files
+        .iter()
+        .filter_map(|(feature, path, text)| uw_core::parse(feature, path, text).ok())
+        .collect();
+    let kept = match imported_files(parsed.clone(), &shown) {
+        Ok((kept, _left_out)) => kept,
+        Err(_) => parsed,
+    };
+    checker_problems(&kept)
+}
+
 /// Splits checker findings into (errors, shown warnings, suppressed `W3`s). The provisional
 /// assumed-number note (`W3`, U15) is not shown per finding — the golden harness suppresses it the
 /// same way (`crates/uw_core/tests/golden.rs`: hundreds in ordinary cases would bury the real
-/// findings; alex/company measure 424/1684). Every other warning (today `W2`) is shown. Ratifying
+/// findings; the prior audit's alex/company baseline is 472/1695). Every other warning (today `W2`) is shown. Ratifying
 /// or dropping `W3` is a checker decision, not this hook's (K-item in the lane report). The
 /// suppression is still confessed to the user once, never per finding: see the `w3_suppressed_line`
-/// in `build.rs` and the `emit_core_checker` docs there.
+/// in `build.rs` and the `emit_checker_problems` docs there.
 pub(crate) fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
     let mut errors = 0;
     let mut warnings = 0;
@@ -505,9 +585,29 @@ pub(crate) fn core_diag_split(diags: &[CoreDiag]) -> (usize, usize, usize) {
 /// placements changed it. `run` uses the two change flags (with its own relock-native removal)
 /// to reproduce the two `wrote slots.lock` lines the old gate wrote separately (placements,
 /// then scales).
+/// [`problem_split`] is [`core_diag_split`] over [`Problem`]s: the same (errors, shown
+/// warnings, suppressed `W3`s) triple, comparing the canonical code (`W0303`) the problem
+/// carries. One split semantics for every emitter (the legacy `CoreDiag` split above stays
+/// for `legacy_conv`'s shape until that migrates).
+pub(crate) fn problem_split(problems: &[Problem]) -> (usize, usize, usize) {
+    let mut errors = 0;
+    let mut warnings = 0;
+    let mut suppressed = 0;
+    for p in problems {
+        if p.severity.is_error() {
+            errors += 1;
+        } else if p.code == uw_core::error::W0303_ASSUMED_NUMBER {
+            suppressed += 1;
+        } else {
+            warnings += 1;
+        }
+    }
+    (errors, warnings, suppressed)
+}
+
 pub(crate) struct GatedLowering {
     pub lowered: Lowered,
-    pub checker: Vec<CoreDiag>,
+    pub checker: Vec<Problem>,
     pub scale_changed: bool,
     pub modules_changed: bool,
     pub placements_changed: bool,
@@ -521,21 +621,23 @@ pub(crate) struct GatedLowering {
 #[derive(Debug)]
 pub(crate) enum LowerProjectError {
     Problems(Vec<Problem>),
-    Checker(Vec<CoreDiag>),
-    ScaleGuard(String, Vec<CoreDiag>),
+    Checker(Vec<Problem>),
+    ScaleGuard(String, Vec<Problem>),
 }
 
 /// Parses and lowers the project. Errors come back with their place and the file's text, so the
 /// build can draw them (`Problem::render`) and `uw check --json` can give the editor exact columns.
 ///
-/// This ungated entry is what the read-only callers keep (`uw check` merges the checker in itself
-/// in `check.rs`, `report` and `flow_json` only lower): it writes nothing and runs neither the
-/// checker gate nor the scale lock. The build path uses [`lower_project_gated`] (W9-16 K1), which
-/// shares this body and adds the gate before lowering, so a checker error or a scale-guard
-/// refusal stops the build before `run` writes either lock (atomicity). Unifying the two entries
-/// (dropping `check.rs`'s own checker loop) is a K-item: the emission paths differ today
-/// (`uw check` shows lowering and checker findings together over every project file; the build
-/// gate is kept-files-only and pre-lowering), see the lane report.
+/// This ungated entry is what the read-only callers keep (`report` and `flow_json` only lower;
+/// `uw check` lowers through it and merges the checker in from [`project_checker_problems`]):
+/// it writes nothing and runs neither the checker gate nor the scale lock. The build path uses
+/// [`lower_project_gated`] (W9-16 K1), which shares this body and adds the gate before lowering,
+/// so a checker error or a scale-guard refusal stops the build before `run` writes either lock
+/// (atomicity). The checker itself is one loop ([`checker_problems`]) for both entries since
+/// SAL-A03 — `check.rs`'s own loop is gone; what still differs is only *when* each caller runs
+/// it (the gate pre-lowering over the kept files, `uw check` merged beside the lowering's own
+/// problems) and that `uw check` shows checker findings even when the lowering failed, over a
+/// fresh parse (see [`project_checker_problems`]' guards).
 pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) -> Result<Lowered, Vec<Problem>> {
     lower_project_inner(dir, atlas, lock, debug, false).map(|gated| gated.lowered).map_err(|err| match err {
         LowerProjectError::Problems(problems) => problems,
@@ -547,7 +649,7 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) ->
 
 /// [`lower_project`] with the build's checker + scale-lock gate inside the lowering, before
 /// `lower_with` and before anything is written (W9-16 K1): the checker runs over the kept files
-/// ([`checker_diagnostics`]); an E-finding aborts as [`LowerProjectError::Checker`]; then every
+/// ([`checker_problems`], the one loop `uw check` shares); an E-finding aborts as [`LowerProjectError::Checker`]; then every
 /// declared field's scale is locked into the in-memory lock clone
 /// ([`uw_core::check::lock_declared_scales`]), so a `KAYIT KIRAR` refusal aborts as
 /// [`LowerProjectError::ScaleGuard`] with the lock on disk untouched — `run` has not written
@@ -585,7 +687,9 @@ fn lower_project_inner(
     let mut parsed = Vec::new();
     let mut errors = Vec::new();
     for ((feature, path, text), shared) in files.iter().zip(&shared) {
-        match uw_core::parse(feature, path, text) {
+        match crate::debug_counters::global_measure(crate::debug_counters::Phase::Parse, text.len() as u64, || {
+            uw_core::parse(feature, path, text)
+        }) {
             Ok(file) => parsed.push(file),
             Err(errs) => errors.extend(errs.iter().map(|e| Problem::from_error(e, path.clone(), Some(shared)))),
         }
@@ -597,6 +701,16 @@ fn lower_project_inner(
     let (mut parsed, left_out) = imported_files(parsed, &shown).map_err(|errs| {
         LowerProjectError::Problems(errs.into_iter().map(Problem::plain).collect::<Vec<_>>())
     })?;
+    // The empty base (SAL-C11/C13): a bare `native()` wrap/copy has no Native body to keep.
+    let empty_base = gated
+        && crate::core_build_empty::base_of(dir).unwrap_or(crate::core_build_empty::Base::Native)
+            == crate::core_build_empty::Base::Empty;
+    if empty_base {
+        let problems = crate::core_build_native_empty::native_call_problems(&parsed);
+        if !problems.is_empty() {
+            return Err(LowerProjectError::Problems(problems));
+        }
+    }
     let mut lock = lock.clone();
     let incoming_lock = lock.clone();
     // a lock from before `[modules]` does not list the files it was built from: the last build's source map does
@@ -621,8 +735,10 @@ fn lower_project_inner(
     let mut checker = Vec::new();
     let mut scale_changed = false;
     if gated {
-        checker = checker_diagnostics(&parsed);
-        if checker.iter().any(|d| d.severity.is_error()) {
+        checker = crate::debug_counters::global_measure(crate::debug_counters::Phase::Check, 0, || {
+            checker_problems(&parsed)
+        });
+        if checker.iter().any(|d| d.is_error()) {
             return Err(LowerProjectError::Checker(checker));
         }
         let before_scales = lock.clone();
@@ -656,6 +772,22 @@ fn lower_project_inner(
         )
     })?;
     lowered.warnings.extend(left_out);
+    if empty_base {
+        match crate::core_build_native_empty::check_empty_base_hooks(&lowered) {
+            Ok(report) => lowered
+                .warnings
+                .extend(report.warning_lines().into_iter().map(|message| uw_core::Error {
+                    file: String::new(),
+                    message,
+                    ..Default::default()
+                })),
+            Err(errors) => {
+                return Err(LowerProjectError::Problems(
+                    errors.into_iter().map(Problem::plain).collect::<Vec<_>>(),
+                ));
+            }
+        }
+    }
     let placements_changed = lowered.slot_lock != pre_lowering_lock;
     Ok(GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed })
 }
@@ -1683,8 +1815,9 @@ pub fn sourcemap_json(name: &str, lowered: &Lowered, atlas: &Atlas) -> String {
 }
 
 /// Core problems as `--json` diagnostic objects: the `uw check --json` fields (file as a plain path
-/// under `dir`, exact columns, trap notes in `help`), plus `event`.
-fn json_problems(dir: &Path, problems: &[Problem], severity: &str) {
+/// under `dir`, exact columns, trap notes in `help`), plus `event`. Severity and code ride on
+/// each problem ([`Problem::severity`] / [`Problem::code`]); callers no longer pass them beside.
+fn json_problems(dir: &Path, problems: &[Problem]) {
     let mut notes = crate::anlam::TrapNotes::default();
     for problem in problems {
         let (file, line, column, end_line, end_column, message) = match &problem.path {
@@ -1706,14 +1839,14 @@ fn json_problems(dir: &Path, problems: &[Problem], severity: &str) {
         };
         let help = crate::check::help_with_notes(&mut notes, &message, problem.help.clone().unwrap_or_default());
         crate::build::json_diag(serde_json::json!({
-            "event": severity,
+            "event": problem.severity.word(),
             "file": file,
             "line": line,
             "column": column,
             "end_line": end_line,
             "end_column": end_column,
-            "severity": severity,
-            "code": "uw",
+            "severity": problem.severity.word(),
+            "code": problem.code,
             "message": message,
             "help": help,
         }));
@@ -1724,8 +1857,21 @@ fn json_problems(dir: &Path, problems: &[Problem], severity: &str) {
 pub fn run(opts: build::Options) -> Result<(), String> {
     let dir = project_dir(&opts.dir)?;
     let name = mod_name(&dir);
-    let atlas_path =
-        crate::setup::ensure_atlas(&dir, opts.atlas.clone(), opts.kit.clone(), opts.python.clone(), false)?;
+    // The empty base (SAL-C11): `uw.toml` decides, `base.lock` guards the choice across builds.
+    let settings = crate::core_build_empty::settings_of(&dir)?;
+    if let Err(e) = crate::core_build_empty::check_base_unchanged(&dir, settings.base) {
+        let problem = Problem::plain(e.clone());
+        if opts.json {
+            json_problems(&dir, &[problem]);
+        } else {
+            eprintln!("error: {e}");
+        }
+        return Err(e);
+    }
+    let empty_base = settings.base == crate::core_build_empty::Base::Empty;
+    let atlas_path = crate::debug_counters::global_measure(crate::debug_counters::Phase::AtlasLoad, 0, || {
+        crate::setup::ensure_atlas(&dir, opts.atlas.clone(), opts.kit.clone(), opts.python.clone(), false)
+    })?;
     let atlas = Atlas::from_path(&atlas_path).map_err(|e| format!("{}: {e}", atlas_path.display()))?;
 
     let lock_path = dir.join(LOCK_FILE);
@@ -1738,7 +1884,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     };
     let mut lock = original_lock.clone();
     let mut relock_native_removed = false;
-    if opts.relock_native {
+    if opts.relock_native && !empty_base {
         let data = CoreData::builtin().map_err(|e| e.to_string())?;
         let moved = relock_native_conflicts(&mut lock, &atlas, &data);
         relock_native_removed = !moved.is_empty();
@@ -1752,13 +1898,15 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     // The gated lowering (W9-16 K1): checker E-findings and a scale-guard refusal stop the build
     // here, before either lock is written below — the old `build.rs` gate ran after the writes.
     // The checker findings themselves are only printed (at the old gate's point, after the time
-    // report) by `build::emit_core_checker`; a refusal prints its warnings first, then fails
+    // report) by `build::emit_checker_problems`; a refusal prints its warnings first, then fails
     // with its own message, exactly as the old gate-in-`build_checked_with` sequence did.
-    let gated = match lower_project_gated(&dir, &atlas, &lock, opts.debug) {
+    let gated = match crate::debug_counters::global_measure(crate::debug_counters::Phase::Lower, 0, || {
+        lower_project_gated(&dir, &atlas, &lock, opts.debug)
+    }) {
         Ok(gated) => gated,
         Err(LowerProjectError::Problems(errors)) => {
             if opts.json {
-                json_problems(&dir, &errors, "error");
+                json_problems(&dir, &errors);
             } else {
                 crate::anlam::eprint_noted(errors.iter().map(Problem::render));
             }
@@ -1769,32 +1917,37 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             ));
         }
         Err(LowerProjectError::Checker(diags)) => {
-            let errors = build::emit_core_checker(&dir, &diags, opts.json);
+            let errors = build::emit_checker_problems(&dir, &diags, opts.json);
             return Err(format!(
                 "{errors} {} found; nothing was built",
                 if errors == 1 { "error" } else { "errors" }
             ));
         }
         Err(LowerProjectError::ScaleGuard(message, diags)) => {
-            let _ = build::emit_core_checker(&dir, &diags, opts.json);
+            let _ = build::emit_checker_problems(&dir, &diags, opts.json);
             return Err(message);
         }
     };
     let GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed } = gated;
     if opts.json {
         let warnings: Vec<Problem> =
-            lowered.warnings.iter().map(|w| Problem::plain(w.to_string())).collect();
-        json_problems(&dir, &warnings, "warning");
+            lowered.warnings.iter().map(|w| Problem::warning(w.to_string())).collect();
+        json_problems(&dir, &warnings);
     } else {
         for warning in &lowered.warnings {
-            eprintln!("warning: {warning}");
+            eprintln!("{}", crate::anlam::with_trap_notes(format!("warning: {warning}")));
         }
     }
     let files = read_project(&dir)?.len();
     if opts.json {
-        crate::build::json_event(serde_json::json!({"event": "checked", "files": files, "name": name}));
+        crate::build::json_event(
+            serde_json::json!({"event": "checked", "files": files, "name": name, "base": settings.base.as_str()}),
+        );
     } else {
-        println!("checked   {files} file(s) of core project '{name}'");
+        println!(
+            "checked   {files} file(s) of core project '{name}' [{}]",
+            crate::core_build_empty::describe(&settings)
+        );
     }
     if opts.debug && !opts.json {
         println!("debug     every `when` of an option, a talk line and an `on` event prints its parts in game (yes/NO)");
@@ -1803,7 +1956,8 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     // E8: the Native entries the mod changes are fingerprinted by the kit and checked against `native.lock`
     // after the kit ran and before anything is installed. Listed here (before the kit run) so a
     // `--relock <feature>.<flow>` can be told apart from a Native relock path below.
-    let entries = crate::native_guard::locked_entries(&lowered, &atlas);
+    // On the empty base there is no Native entry to fingerprint: the guard stands down.
+    let entries = if empty_base { Vec::new() } else { crate::native_guard::locked_entries(&lowered, &atlas) };
     // `flows.lock` (D6) grows like `slots.lock`: after a successful lowering and before the slot
     // lock under it is written, so a bad flows.lock stops the build with neither lock half-updated.
     let native_paths: std::collections::BTreeSet<String> =
@@ -1871,7 +2025,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     // The old gate's point: the checker findings computed inside the gated lowering are printed
     // here (warnings and the suppressed-W3 confession; errors already returned above), then the
     // scales `wrote` line the old second lock write printed.
-    let _ = build::emit_core_checker(&dir, &checker, opts.json);
+    let _ = build::emit_checker_problems(&dir, &checker, opts.json);
     if scale_changed {
         if opts.json {
             crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
@@ -1884,11 +2038,28 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         Some(found) => crate::roundtrip::load_schemas(&found)?,
         None => crate::embedded_meta::load_builtin_schemas()?,
     };
-    let checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
+    let mut checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
+    if empty_base {
+        // The hook half of the empty base (SAL-C13): every kit `game_*` script starts empty and
+        // the mod's listeners/answers land on the seeds. The 61 hardwired record placeholders
+        // (SAL-C12) are enumerated but not yet whole records — schema defaults alone do not
+        // fill them (their required fields are named there), so no record seed is guessed here.
+        let plan = crate::core_build_empty::SeedPlan {
+            records: Vec::new(),
+            scripts: crate::core_build_native_empty::seed_scripts(),
+        };
+        plan.validate_against(&atlas)?;
+        crate::core_build_empty::with_seeds(&mut checked, &plan)?;
+        crate::core_build_empty::check_patches(&checked, &plan)?;
+    }
+    crate::core_build_empty::record_base(&dir, settings.base)?;
     // (entries were listed above, before the flows grow split `--relock`; only the Native paths go on)
     let relock = native_relocks;
     let project = dir.clone();
     let lowered_for_report = lowered.clone();
+    let lowered_for_assets = lowered.clone();
+    let modules_for_map = opts.modules.clone();
+    let empty_for_map = empty_base;
     let atlas_for_report = atlas.clone();
     let entries_for_report = entries.clone();
     let json = opts.json;
@@ -1924,6 +2095,54 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 print!("{report}");
             }
             let _ = fs::write(work.join("report.txt"), &report);
+        }
+        // The asset tail of the core build, into `staging/out` before install: the empty base's
+        // map preset (SAL-C20), the referenced project audio (SAL-D04) and the `new scene` files
+        // (SAL-D05). Each refuses loudly before writing anything half-way.
+        let out = staging.join("out");
+        if empty_for_map {
+            let installed = crate::core_build_map_preset::apply_map_preset(
+                &project,
+                &out,
+                crate::core_build_map_preset::MapPreset::resolve(None),
+                modules_for_map.as_deref(),
+            )?;
+            if json {
+                crate::build::json_event(serde_json::json!({
+                    "event": "map_preset", "source": format!("{:?}", installed.source),
+                    "file": installed.path.display().to_string(), "bytes": installed.bytes,
+                }));
+            } else {
+                println!(
+                    "map       {} ({:?}, {} bytes)",
+                    installed.path.display(),
+                    installed.source,
+                    installed.bytes
+                );
+            }
+        }
+        let audio = crate::core_build_sounds::copy_referenced_audio(&project, &out, &lowered_for_assets)?;
+        if !audio.copied.is_empty() {
+            if json {
+                crate::build::json_event(
+                    serde_json::json!({"event": "audio", "copied": audio.copied, "dropped": audio.dropped}),
+                );
+            } else {
+                println!("audio     {} file(s) copied into Sounds/Music", audio.copied.len());
+            }
+        }
+        let scenes = crate::core_build_scenes::apply_scenes(&project, &out, &lowered_for_assets)?;
+        for copy in &scenes.copied {
+            if json {
+                crate::build::json_event(serde_json::json!({
+                    "event": "scene", "id": copy.scene_id, "to": copy.to.display().to_string(),
+                }));
+            } else {
+                println!("scene     {} -> {}", copy.scene_id, copy.to.display());
+            }
+        }
+        for unused in &scenes.unused {
+            eprintln!("warning: assets/scenes/{unused} is named by no `new scene` record; not copied");
         }
         Ok(())
     })?;
@@ -2956,7 +3175,7 @@ fn f() {
 
     /// The checker findings of a one-file project through the gated lowering: `Ok` carries the
     /// warnings, `Err(Checker)` the findings of a refused build.
-    fn gated_checker_diags(dir: &Path) -> Vec<CoreDiag> {
+    fn gated_checker_problems(dir: &Path) -> Vec<Problem> {
         match lower_project_gated(dir, kit_atlas(), &SlotLock::new(), false) {
             Ok(gated) => gated.checker,
             Err(LowerProjectError::Checker(diags)) => diags,
@@ -2969,12 +3188,11 @@ fn f() {
     fn core_checker_surfaces_e2_e3_w2_and_suppresses_w3() {
         // E2: text + number is a type mismatch (error) and refuses the gated lowering.
         let dir = project(&[("main.uw", "const X = \"hi\" + 1\n")]);
-        let diags = gated_checker_diags(&dir);
-        let e2 = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
-        assert!(e2.severity.is_error());
-        assert!(e2.rendered.starts_with("error[") && e2.rendered.contains("arithmetic needs numbers"), "{}", e2.rendered);
-        assert_eq!(e2.code, uw_core::error::E2_TYPE_MISUSE);
-        assert_eq!(core_diag_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
+        let diags = gated_checker_problems(&dir);
+        let e2 = diags.iter().find(|d| d.code == uw_core::error::E0302_TYPE_MISUSE).expect("an E2 finding");
+        assert!(e2.is_error());
+        assert!(e2.render().starts_with("error[E0302]:") && e2.render().contains("arithmetic needs numbers"), "{}", e2.render());
+        assert_eq!(problem_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
         let _ = fs::remove_dir_all(&dir);
 
         // E3 (`int` as a type word) is rejected by the core parser before the checker runs in
@@ -2992,29 +3210,29 @@ fn f() {
         // W2: a fractional constant into a known whole-number (Raw) setter warns, never errors
         // (the receiver is a declared `agent` var, so the snippet also lowers).
         let dir = project(&[("main.uw", "var hero: agent\nfn f() {\n    hero.speed_modifier = 1.5\n}\n")]);
-        let diags = gated_checker_diags(&dir);
-        assert!(diags.iter().any(|d| d.code == uw_core::error::W2_FRACTION_TO_WHOLE && !d.severity.is_error()), "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
-        let (errors, warnings, _) = core_diag_split(&diags);
+        let diags = gated_checker_problems(&dir);
+        assert!(diags.iter().any(|d| d.code == uw_core::error::W0302_FRACTION_TO_WHOLE && !d.is_error()), "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
+        let (errors, warnings, _) = problem_split(&diags);
         assert_eq!((errors, warnings), (0, 1));
         let _ = fs::remove_dir_all(&dir);
 
         // W3 (assumed number) is suppressed per finding, like the golden harness.
         let dir = project(&[("main.uw", "const X = gold\n")]);
-        let diags = gated_checker_diags(&dir);
-        assert!(!diags.is_empty() && diags.iter().all(|d| d.code == uw_core::error::W_ASSUMED_NUMBER));
-        let (errors, warnings, suppressed) = core_diag_split(&diags);
+        let diags = gated_checker_problems(&dir);
+        assert!(!diags.is_empty() && diags.iter().all(|d| d.code == uw_core::error::W0303_ASSUMED_NUMBER));
+        let (errors, warnings, suppressed) = problem_split(&diags);
         assert_eq!((errors, warnings), (0, 0));
         assert!(suppressed >= 1);
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn core_diag_json_carries_code_severity_and_columns() {
+    fn checker_problem_json_carries_code_severity_and_columns() {
         let dir = project(&[("main.uw", "const X = \"hi\" + 1\n")]);
-        let diags = gated_checker_diags(&dir);
-        let d = diags.iter().find(|d| d.code == uw_core::error::E2_TYPE_MISUSE).expect("an E2 finding");
+        let diags = gated_checker_problems(&dir);
+        let d = diags.iter().find(|d| d.code == uw_core::error::E0302_TYPE_MISUSE).expect("an E2 finding");
         let mut notes = crate::anlam::TrapNotes::default();
-        let v = crate::build::core_diag_json(&dir, d, &mut notes);
+        let v = crate::build::checker_problem_json(&dir, d, &mut notes);
         assert_eq!(v["event"], "error");
         assert_eq!(v["severity"], "error");
         assert_eq!(v["code"], "E0302");
@@ -3023,6 +3241,36 @@ fn f() {
         assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
         assert!(v["help"].as_str().is_some_and(|h| h.contains("both sides")), "{v}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_gate_and_uw_check_read_the_same_checker_loop() {
+        // SAL-A03: the gated build and `uw check` consume the one loop — same findings, same
+        // order, same codes/severities over the same project, whichever entry ran them.
+        let dir = project(&[
+            ("main.uw", "const X = \"hi\" + 1\nconst Y = gold\n"),
+            ("features/a.uw", "fn f() {\n    a.speed_modifier = 1.5\n}\n"),
+        ]);
+        let gated = gated_checker_problems(&dir);
+        let checked = project_checker_problems(&dir);
+        let shape = |ps: &[Problem]| {
+            ps.iter().map(|p| (p.path.clone(), p.code, p.severity, p.message.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(shape(&gated), shape(&checked), "one loop, one finding list");
+        assert_eq!(problem_split(&gated), problem_split(&checked));
+        assert!(gated.iter().any(|p| p.code == "E0302" && p.is_error()));
+        assert!(gated.iter().any(|p| p.code == "W0303"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lowering_problems_carry_uw_code_and_error_severity() {
+        // The new fields must not change the historical lowering frame (`error:`, no code).
+        let plain = Problem::plain("boom".into());
+        assert_eq!((plain.code, plain.severity), ("uw", uw_diag::Severity::Error));
+        let warn = Problem::warning("careful".into());
+        assert_eq!((warn.code, warn.severity.word()), ("uw", "warning"));
+        assert!(!warn.is_error());
     }
 
     #[test]
@@ -3113,6 +3361,7 @@ fn f() {
             debug: false,
             relock_native: false,
             relock: Vec::new(),
+            save_break_ok: false,
             json: false,
             experiment: None,
         }
