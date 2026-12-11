@@ -1,7 +1,7 @@
 //! SAL-C07 (ROADMAP H5): `uw_sim` coverage list, class by class.
 //!
 //! The classes are the comment groups of `supported_ops()` in
-//! `crates/uw_sim/src/ops.rs` (187 classified names: 184 kit natives
+//! `crates/uw_sim/src/ops.rs` (189 classified names: 186 kit natives
 //! from `kit-meta/easy/ops.json` plus the macro aliases `neq`/`lt`/`le`, which
 //! the compiler emits as `neg|eq` / `neg|ge` / `neg|gt`). Per class there is
 //! one scenario test: a small program shaped like lowered mod code, chaining
@@ -16,7 +16,7 @@
 //!
 //! | # | class (supported_ops group) | ops | scenario test |
 //! |---|---|---:|---|
-//! | 1 | Assignment & arithmetic | 31 | `class01_arithmetic_...` |
+//! | 1 | Assignment & arithmetic | 33 | `class01_arithmetic_...` |
 //! | 2 | Control flow & scripts | 15 | `class02_control_...` (x2) |
 //! | 3 | Conditions | 12 | `class03_conditions_...` |
 //! | 4 | Slots (6 spaces x set/get/eq/ge) | 24 | `class04_slots_...` |
@@ -29,7 +29,7 @@
 //! | 11 | Time & messages | 13 | `class11_time_messages_...` |
 //! | 12 | Party rosters | 18 | `class12_party_roster_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (876 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (874 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -41,7 +41,8 @@
 //! `overlay_set_text`, `cur_tableau_add_mesh`), screen/face/player property
 //! classes (`change_screen_map`, `face_keys_get_age`, `player_get_gold`),
 //! multiplayer/server/team (game-owned; `[DENEY]` per ROADMAP H risks),
-//! random (`store_random_in_range`; no seeded-RNG channel in `Vm`), string
+//! random beyond the seeded channel (`store_random_in_range` reads the
+//! seeded stream; engine-stream parity is not claimed), string
 //! and position extras (`str_store_item_name`, `str_store_date`,
 //! `position_get_distance_to_terrain`), spawn (`spawn_around_party`), the unevidenced
 //! quest pair (`check_quest_finished`, `setup_quest_text` — finished vs
@@ -113,6 +114,9 @@ fn class01_arithmetic_scenario_price_chain_with_fixed_point_and_bit_flags() {
         op("store_acos", vec![global("acos_half"), Arg::Int(500)]),
         op("store_atan", vec![global("atan1"), Arg::Int(1000)]),
         op("store_atan2", vec![global("atan2_neg"), Arg::Int(0), Arg::Int(-1000)]),
+        // seeded stream (default seed): first draws are pinned by the unit test in ops.rs
+        op("store_random_in_range", vec![global("rnd_a"), Arg::Int(10), Arg::Int(20)]),
+        op("store_random", vec![global("rnd_b"), Arg::Int(100)]),
         // val_* chain on $wage: 100 +50 -30 x2 /4 %50 -> clamp, min/max in between
         op("assign", vec![global("wage"), Arg::Int(100)]),
         op("val_add", vec![global("wage"), Arg::Int(50)]),
@@ -156,6 +160,8 @@ fn class01_arithmetic_scenario_price_chain_with_fixed_point_and_bit_flags() {
     assert_eq!(vm.global("acos_half"), 60_000);
     assert_eq!(vm.global("atan1"), 45_000);
     assert_eq!(vm.global("atan2_neg"), 180_000);
+    assert_eq!(vm.global("rnd_a"), 14);
+    assert_eq!(vm.global("rnd_b"), 20);
     assert_eq!(vm.global("wage"), 33, "100+50-30=120, x2=240, /4=60, %50=10, min(20)=10, max(33)=33, clamp[0,40)=33");
     assert_eq!(vm.global("hi"), 9, "upper-exclusive clamp");
     assert_eq!(vm.global("neg"), 42);
@@ -661,7 +667,7 @@ const CLASS_ARITHMETIC: &[&str] = &[
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
     "val_and", "val_or", "val_lshift", "val_rshift", "set_fixed_point_multiplier", "convert_to_fixed_point",
     "convert_from_fixed_point", "store_sin", "store_cos", "store_tan", "store_asin", "store_acos", "store_atan",
-    "store_atan2",
+    "store_atan2", "store_random", "store_random_in_range",
 ];
 const CLASS_CONTROL: &[&str] = &[
     "try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents",
@@ -767,7 +773,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 187, "the 12 classes classify the 187 base names (184 kit + neq/lt/le)");
+    assert_eq!(union.len(), 189, "the 12 classes classify the 189 base names (186 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -788,7 +794,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "prop_instance_animate_to_position", "create_text_overlay", "overlay_set_text",
         "overlay_set_position", "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
         "face_keys_get_age", "player_get_gold", "player_set_gold", "multiplayer_send_int_to_player",
-        "server_set_friendly_fire", "team_get_score", "store_random_in_range", "store_random",
+        "server_set_friendly_fire", "team_get_score", "store_character_level", "store_current_day",
         "str_store_item_name", "str_store_date", "position_get_distance_to_terrain",
         "position_transform_position_to_local",
         "check_quest_finished", "setup_quest_text", "get_party_ai_current_behavior",

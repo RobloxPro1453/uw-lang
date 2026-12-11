@@ -83,6 +83,7 @@ pub enum SlotSpace {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SimError {
     UnsupportedOp(String),
+    InvalidRange { op: String, low: i64, high: i64 },
     UnknownScript(String),
     BadArity { op: String, expected: &'static str, got: usize },
     BadTarget { op: String, arg: String },
@@ -96,6 +97,7 @@ impl stdfmt::Display for SimError {
     fn fmt(&self, f: &mut stdfmt::Formatter<'_>) -> stdfmt::Result {
         match self {
             SimError::UnsupportedOp(op) => write!(f, "unsupported op {op}"),
+            SimError::InvalidRange { op, low, high } => write!(f, "op '{op}' needs low < high, got [{low}, {high})"),
             SimError::UnknownScript(s) => write!(f, "unknown script '{s}'"),
             SimError::BadArity { op, expected, got } => {
                 write!(f, "op '{op}' expects {expected} args, got {got}")
@@ -182,6 +184,9 @@ pub struct Seed {
     pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
     /// Prisoner stacks `party_add_prisoners` and the prisoner getters read per party.
     pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    /// Seed for the deterministic random stream (`store_random*`); `None`
+    /// keeps the fixed default stream, so an unseeded `Vm` is reproducible.
+    pub rng_seed: Option<i64>,
 }
 
 impl Seed {
@@ -267,6 +272,12 @@ impl Seed {
         self.party_prisoner_stacks.insert(party, stacks);
         self
     }
+
+    /// Seeds the deterministic random stream (see `Vm::next_rand_u64`).
+    pub fn rng_seed(mut self, seed: i64) -> Self {
+        self.rng_seed = Some(seed);
+        self
+    }
 }
 
 /// Warband Module System virtual machine.
@@ -328,6 +339,9 @@ pub struct Vm {
     pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
     /// Recorded prisoner roster stacks per party (see [`PartyStack`]).
     pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    /// Deterministic RNG stream state (see `next_rand_u64`);
+    /// seeded via [`Seed`], never from the system clock.
+    pub rng_state: u64,
     pub named_ids: BTreeMap<String, i64>,
     next_auto_id: i64,
     pub fixed_point_multiplier: i64,
@@ -464,6 +478,7 @@ impl Vm {
             steps: 0,
             party_member_stacks: BTreeMap::new(),
             party_prisoner_stacks: BTreeMap::new(),
+            rng_state: 0x2545_F491_4F6C_DD1D,
         }
     }
 
@@ -493,6 +508,20 @@ impl Vm {
         self.relations.extend(seed.relations);
         self.party_member_stacks.extend(seed.party_member_stacks);
         self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);
+        if let Some(seed) = seed.rng_seed {
+            self.rng_state = (seed as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+
+    /// Next deterministic random output (Knuth MMIX LCG, high bits): the
+    /// sim's answer to the engine's unseeded stream — same seed, same
+    /// sequence, every run. Engine-stream parity is NOT claimed.
+    pub(crate) fn next_rand_u64(&mut self) -> u64 {
+        self.rng_state = self
+            .rng_state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        self.rng_state >> 11
     }
 
     /// Registers a script by bare name (e.g. `"uw_a_f"`); calling `"script_uw_a_f"` resolves it too.

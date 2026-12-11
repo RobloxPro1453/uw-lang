@@ -40,6 +40,8 @@ pub fn supported_ops() -> &'static [&'static str] {
         "store_acos",
         "store_atan",
         "store_atan2",
+        "store_random",
+        "store_random_in_range",
         // Control flow & scripts
         "try_begin",
         "else_try",
@@ -663,6 +665,32 @@ impl Vm {
                 let y = self.read_val(locals, &op.args[1]) as f64;
                 let x = self.read_val(locals, &op.args[2]) as f64;
                 self.write_val(locals, &op.args[0], radians_to_milli_degrees(y.atan2(x)), name)?;
+                Ok(None)
+            }
+            // header_operations.py:1196 (store_random_in_range, <dest>, <low>, <high>):
+            // [low, high) from the seeded stream (see `Vm::next_rand_u64`).
+            "store_random_in_range" => {
+                require_arity(op, 3)?;
+                let low = self.read_val(locals, &op.args[1]);
+                let high = self.read_val(locals, &op.args[2]);
+                if high <= low {
+                    return Err(SimError::InvalidRange { op: name.to_owned(), low, high });
+                }
+                let span = (high as i128 - low as i128) as u64;
+                let v = low.wrapping_add((self.next_rand_u64() % span) as i64);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1195 (store_random, <dest>, <max>): the
+            // deprecated [0, max) form of the range op above.
+            "store_random" => {
+                require_arity(op, 2)?;
+                let max = self.read_val(locals, &op.args[1]);
+                if max <= 0 {
+                    return Err(SimError::InvalidRange { op: name.to_owned(), low: 0, high: max });
+                }
+                let v = (self.next_rand_u64() % max as u64) as i64;
+                self.write_val(locals, &op.args[0], v, name)?;
                 Ok(None)
             }
             // header_operations.py:1139 (val_add, <dest>, <operand>)
@@ -2368,6 +2396,31 @@ mod tests {
         assert_eq!(vm.regs[1], 1000, "copy_origin leaves scale at the 1 m default");
         assert_eq!(&vm.regs[2..6], &[30_000, 45_500, 2000, 1000], "copy_position carries rot/scale meta");
         assert_eq!(vm.positions[1].x_um, 2_500_000, "copy_origin did copy the origin");
+    }
+
+    #[test]
+    fn random_store_ops_follow_the_seeded_stream_and_refuse_empty_ranges() {
+        for name in ["store_random", "store_random_in_range"] {
+            assert!(supported_ops().contains(&name), "{name} must be advertised");
+        }
+        let mut vm = Vm::with_seed(crate::Seed::new().rng_seed(42));
+        let ops = vec![
+            o("store_random_in_range", vec![Arg::Reg(0), Arg::Int(10), Arg::Int(20)]),
+            o("store_random_in_range", vec![Arg::Reg(1), Arg::Int(10), Arg::Int(20)]),
+            o("store_random", vec![Arg::Reg(2), Arg::Int(100)]),
+        ];
+        assert!(vm.run_ops(&ops).unwrap());
+        assert_eq!(&vm.regs[0..3], &[15, 12, 68], "seed-42 LCG stream, range [10,20) then [0,100)");
+        assert_eq!(
+            vm.run_ops(&[o("store_random_in_range", vec![Arg::Reg(0), Arg::Int(20), Arg::Int(20)])]),
+            Err(crate::SimError::InvalidRange { op: "store_random_in_range".into(), low: 20, high: 20 })
+        );
+        // An unseeded Vm is reproducible too: two fresh streams agree.
+        let mut a = Vm::new();
+        let mut b = Vm::new();
+        a.run_ops(&[o("store_random", vec![Arg::Reg(0), Arg::Int(1000)])]).unwrap();
+        b.run_ops(&[o("store_random", vec![Arg::Reg(0), Arg::Int(1000)])]).unwrap();
+        assert_eq!(a.regs[0], b.regs[0]);
     }
 
     #[test]
