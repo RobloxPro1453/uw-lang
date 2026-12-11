@@ -134,6 +134,17 @@ pub struct PartyAi {
     pub initiative: i64,
 }
 
+/// One recorded party roster stack: a troop type, its healthy+wounded
+/// total (`count`, wounded included as in the engine) and how many of
+/// them are wounded. The sim records roster edits; it does not simulate
+/// recruitment, wages or desertion over time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PartyStack {
+    pub troop: i64,
+    pub count: i64,
+    pub wounded: i64,
+}
+
 /// Host-provided initial state for a [`Vm`]: the troop/quest/agent truth the
 /// sim has no record tables for, seeded before any op runs.
 ///
@@ -167,6 +178,10 @@ pub struct Seed {
     pub troop_factions: BTreeMap<i64, i64>,
     /// Value `store_relation` reads per ordered faction pair.
     pub relations: BTreeMap<(i64, i64), i64>,
+    /// Member stacks `party_add_members` and the count/stack getters read per party.
+    pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    /// Prisoner stacks `party_add_prisoners` and the prisoner getters read per party.
+    pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
 }
 
 impl Seed {
@@ -240,6 +255,18 @@ impl Seed {
         self.relations.insert((faction_1, faction_2), value);
         self
     }
+
+    /// Seeds the member roster stacks of `party` (in stack order).
+    pub fn party_members(mut self, party: i64, stacks: Vec<PartyStack>) -> Self {
+        self.party_member_stacks.insert(party, stacks);
+        self
+    }
+
+    /// Seeds the prisoner roster stacks of `party` (in stack order).
+    pub fn party_prisoners(mut self, party: i64, stacks: Vec<PartyStack>) -> Self {
+        self.party_prisoner_stacks.insert(party, stacks);
+        self
+    }
 }
 
 /// Warband Module System virtual machine.
@@ -296,6 +323,11 @@ pub struct Vm {
     pub agent_positions: BTreeMap<i64, Pos>,
     /// Items each troop carries, in `troop_add_item` order: `(item_id, modifier)`.
     pub troop_items: BTreeMap<i64, Vec<(i64, i64)>>,
+    /// Recorded member roster stacks per party (see [`PartyStack`]), in
+    /// stack order; an unseen party reads as an empty roster.
+    pub party_member_stacks: BTreeMap<i64, Vec<PartyStack>>,
+    /// Recorded prisoner roster stacks per party (see [`PartyStack`]).
+    pub party_prisoner_stacks: BTreeMap<i64, Vec<PartyStack>>,
     pub named_ids: BTreeMap<String, i64>,
     next_auto_id: i64,
     pub fixed_point_multiplier: i64,
@@ -430,6 +462,8 @@ impl Vm {
             step_limit: 200_000,
             call_depth_limit: 64,
             steps: 0,
+            party_member_stacks: BTreeMap::new(),
+            party_prisoner_stacks: BTreeMap::new(),
         }
     }
 
@@ -457,6 +491,8 @@ impl Vm {
         self.agent_positions.extend(seed.agent_positions);
         self.troop_factions.extend(seed.troop_factions);
         self.relations.extend(seed.relations);
+        self.party_member_stacks.extend(seed.party_member_stacks);
+        self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);
     }
 
     /// Registers a script by bare name (e.g. `"uw_a_f"`); calling `"script_uw_a_f"` resolves it too.

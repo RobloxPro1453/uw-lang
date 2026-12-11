@@ -1,7 +1,7 @@
 //! SAL-C07 (ROADMAP H5): `uw_sim` coverage list, class by class.
 //!
 //! The classes are the comment groups of `supported_ops()` in
-//! `crates/uw_sim/src/ops.rs` (169 classified names: 166 kit natives
+//! `crates/uw_sim/src/ops.rs` (187 classified names: 184 kit natives
 //! from `kit-meta/easy/ops.json` plus the macro aliases `neq`/`lt`/`le`, which
 //! the compiler emits as `neg|eq` / `neg|ge` / `neg|gt`). Per class there is
 //! one scenario test: a small program shaped like lowered mod code, chaining
@@ -27,14 +27,15 @@
 //! | 9 | Quest lifecycle | 7 | `class09_quest_lifecycle_...` |
 //! | 10 | Menus & screens | 12 | `class10_menus_screens_...` |
 //! | 11 | Time & messages | 13 | `class11_time_messages_...` |
+//! | 12 | Party rosters | 18 | `class12_party_roster_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (894 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (876 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
 //! record the desired scenario per family with the reason it cannot run yet:
 //! agent combat/AI/body state (112 `agent_*` missing), party membership and
-//! troop/item/scene-prop record properties (`party_add_members`,
+//! troop/item/scene-prop record properties (`party_add_leader`,
 //! `troop_get_xp`, `item_get_hit_points`, `scene_prop_get_instance`),
 //! presentation overlays and tableau cursor (`create_text_overlay`,
 //! `overlay_set_text`, `cur_tableau_add_mesh`), screen/face/player property
@@ -49,7 +50,7 @@
 //! This file proves the supported classes only; it does not raise the
 //! 1060-op coverage number.
 
-use uw_sim::{supported_ops, Arg, Op, Pos, Seed, SimError, SlotSpace, Vm};
+use uw_sim::{supported_ops, Arg, Op, PartyStack, Pos, Seed, SimError, SlotSpace, Vm};
 
 fn op(name: &str, args: Vec<Arg>) -> Op {
     Op::new(name, args)
@@ -622,6 +623,39 @@ fn class11_time_messages_scenario_hourly_tick_and_the_three_mission_timers() {
 
 // ---- inventory: the coverage list itself -------------------------------------------
 
+// ---- class 12: party rosters ------------------------------------------------
+
+#[test]
+fn class12_party_roster_scenario_add_remove_count_and_stacks() {
+    let mut vm = Vm::with_seed(
+        Seed::new()
+            .hero_troop(5)
+            .party_members(42, vec![PartyStack { troop: 5, count: 1, wounded: 0 }, PartyStack { troop: 9, count: 10, wounded: 0 }]),
+    );
+    let ops = vec![
+        op("party_add_members", vec![Arg::Int(42), Arg::Int(9), Arg::Int(5)]),
+        op("party_add_prisoners", vec![Arg::Int(42), Arg::Int(9), Arg::Int(3)]),
+        op("party_wound_members", vec![Arg::Int(42), Arg::Int(9), Arg::Int(4)]),
+        op("party_count_members_of_type", vec![Arg::Reg(10), Arg::Int(42), Arg::Int(9)]),
+        op("party_count_companions_of_type", vec![Arg::Reg(11), Arg::Int(42), Arg::Int(9)]),
+        op("party_count_companions_of_type", vec![Arg::Reg(12), Arg::Int(42), Arg::Int(5)]),
+        op("party_get_num_companions", vec![Arg::Reg(13), Arg::Int(42)]),
+        op("party_get_num_prisoners", vec![Arg::Reg(14), Arg::Int(42)]),
+        op("party_stack_get_size", vec![Arg::Reg(15), Arg::Int(42), Arg::Int(1)]),
+        op("party_stack_get_num_wounded", vec![Arg::Reg(16), Arg::Int(42), Arg::Int(1)]),
+        op("party_prisoner_stack_get_troop_id", vec![Arg::Reg(17), Arg::Int(42), Arg::Int(0)]),
+        op("party_remove_members", vec![Arg::Int(42), Arg::Int(9), Arg::Int(20)]),
+        op("party_count_members_of_type", vec![Arg::Reg(18), Arg::Int(42), Arg::Int(9)]),
+        op("party_clear", vec![Arg::Int(42)]),
+        op("party_get_num_prisoners", vec![Arg::Reg(19), Arg::Int(42)]),
+    ];
+    run_ok(&mut vm, &ops);
+    assert_eq!(vm.regs[0], 15, "remove reports only what existed (reg0 left by the remove)");
+    assert_eq!(&vm.regs[10..20], &[15, 0, 1, 1, 3, 15, 4, 9, 0, 0]);
+    assert!(vm.party_member_stacks.get(&42).is_none_or(|l| l.is_empty()));
+    assert!(vm.party_prisoner_stacks.get(&42).is_none_or(|l| l.is_empty()));
+}
+
 const CLASS_ARITHMETIC: &[&str] = &[
     "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
@@ -664,6 +698,14 @@ const CLASS_PARTY_AI: &[&str] = &[
     "party_set_ai_target_position", "party_get_ai_target_position", "party_set_ai_patrol_radius",
     "party_set_ai_initiative", "party_get_ai_initiative",
 ];
+const CLASS_PARTY_ROSTER: &[&str] = &[
+    "party_add_members", "party_add_prisoners", "party_remove_members", "party_remove_prisoners",
+    "party_wound_members", "party_clear", "party_count_members_of_type", "party_count_prisoners_of_type",
+    "party_count_companions_of_type", "party_get_num_companions", "party_get_num_companion_stacks",
+    "party_get_num_prisoners", "party_get_num_prisoner_stacks", "party_stack_get_troop_id",
+    "party_stack_get_size", "party_stack_get_num_wounded", "party_prisoner_stack_get_troop_id",
+    "party_prisoner_stack_get_size",
+];
 const CLASS_FACTIONS_GEAR: &[&str] = &[
     "store_relation", "set_relation", "store_troop_faction", "store_faction_of_troop", "troop_set_faction",
     "troop_add_item",
@@ -694,6 +736,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         ("strings", CLASS_STRINGS),
         ("positions", CLASS_POSITIONS),
         ("party_ai", CLASS_PARTY_AI),
+        ("party_roster", CLASS_PARTY_ROSTER),
         ("factions_gear", CLASS_FACTIONS_GEAR),
         ("quest_lifecycle", CLASS_QUEST_LIFECYCLE),
         ("menus_screens", CLASS_MENUS_SCREENS),
@@ -724,7 +767,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 169, "the 11 classes classify the 169 base names (166 kit + neq/lt/le)");
+    assert_eq!(union.len(), 187, "the 12 classes classify the 187 base names (184 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -740,7 +783,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
     // this test is the tripwire, not a claim that refusal is the end state.
     let missing = [
         "agent_is_alive", "agent_set_animation", "agent_ai_set_aggressiveness", "agent_get_look_position",
-        "party_add_members", "party_remove_members", "party_get_morale", "spawn_around_party",
+        "party_add_leader", "party_force_add_members", "party_get_morale", "spawn_around_party",
         "troop_get_xp", "troop_set_health", "item_get_hit_points", "scene_prop_get_instance",
         "prop_instance_animate_to_position", "create_text_overlay", "overlay_set_text",
         "overlay_set_position", "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",

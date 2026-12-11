@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::str_fmt::format_string;
-use crate::{Arg, Op, Pos, SimError, SlotSpace, Vm};
+use crate::{Arg, Op, PartyStack, Pos, SimError, SlotSpace, Vm};
 
 /// Exact list of operation names supported by `uw_sim`.
 pub fn supported_ops() -> &'static [&'static str] {
@@ -152,6 +152,25 @@ pub fn supported_ops() -> &'static [&'static str] {
         "party_set_ai_patrol_radius",
         "party_set_ai_initiative",
         "party_get_ai_initiative",
+        // Party rosters (member/prisoner stacks recorded, never simulated over time)
+        "party_add_members",
+        "party_add_prisoners",
+        "party_remove_members",
+        "party_remove_prisoners",
+        "party_wound_members",
+        "party_clear",
+        "party_count_members_of_type",
+        "party_count_prisoners_of_type",
+        "party_count_companions_of_type",
+        "party_get_num_companions",
+        "party_get_num_companion_stacks",
+        "party_get_num_prisoners",
+        "party_get_num_prisoner_stacks",
+        "party_stack_get_troop_id",
+        "party_stack_get_size",
+        "party_stack_get_num_wounded",
+        "party_prisoner_stack_get_troop_id",
+        "party_prisoner_stack_get_size",
         // Factions, relations, quests & troop gear
         "store_relation",
         "set_relation",
@@ -1574,6 +1593,174 @@ impl Vm {
                 Ok(None)
             }
 
+            // === Party rosters (header_operations.py:641-702) ===
+            // Stacks are recorded per troop type; movement/recruitment over
+            // time is the engine's, never simulated. Add/remove report the
+            // recorded delta in reg0, as the kit docs state.
+            "party_add_members" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                let added = self.roster_add(false, pty, troop, n);
+                self.regs[0] = added;
+                Ok(None)
+            }
+            "party_add_prisoners" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                let added = self.roster_add(true, pty, troop, n);
+                self.regs[0] = added;
+                Ok(None)
+            }
+            "party_remove_members" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                let removed = self.roster_remove(false, pty, troop, n);
+                self.regs[0] = removed;
+                Ok(None)
+            }
+            "party_remove_prisoners" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                let removed = self.roster_remove(true, pty, troop, n);
+                self.regs[0] = removed;
+                Ok(None)
+            }
+            "party_wound_members" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                let troop = self.read_val(locals, &op.args[1]);
+                let n = self.read_val(locals, &op.args[2]);
+                if n > 0 {
+                    if let Some(list) = self.party_member_stacks.get_mut(&pty) {
+                        if let Some(s) = list.iter_mut().find(|s| s.troop == troop) {
+                            s.wounded = (s.wounded + n).min(s.count);
+                        }
+                    }
+                }
+                Ok(None)
+            }
+            "party_clear" => {
+                require_arity(op, 1)?;
+                let pty = self.read_val(locals, &op.args[0]);
+                self.party_member_stacks.remove(&pty);
+                self.party_prisoner_stacks.remove(&pty);
+                Ok(None)
+            }
+            "party_count_members_of_type" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let troop = self.read_val(locals, &op.args[2]);
+                let v = self.roster_count_of(false, pty, troop);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_count_prisoners_of_type" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let troop = self.read_val(locals, &op.args[2]);
+                let v = self.roster_count_of(true, pty, troop);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // Companions are heroes: a "companion of type" count reads the
+            // member stack only when the troop is a recorded hero.
+            "party_count_companions_of_type" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let troop = self.read_val(locals, &op.args[2]);
+                let v = if self.hero_troops.contains(&troop) {
+                    self.roster_count_of(false, pty, troop)
+                } else {
+                    0
+                };
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_get_num_companions" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let heroes = &self.hero_troops;
+                let v = self
+                    .party_member_stacks
+                    .get(&pty)
+                    .map_or(0, |list| list.iter().filter(|s| heroes.contains(&s.troop)).map(|s| s.count).sum());
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_get_num_companion_stacks" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let heroes = &self.hero_troops;
+                let v = self
+                    .party_member_stacks
+                    .get(&pty)
+                    .map_or(0, |list| list.iter().filter(|s| heroes.contains(&s.troop)).count() as i64);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_get_num_prisoners" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.roster_total(true, pty);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_get_num_prisoner_stacks" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.party_prisoner_stacks.get(&pty).map_or(0, |list| list.len() as i64);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_stack_get_troop_id" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let idx = self.read_val(locals, &op.args[2]);
+                let v = self.roster_stack(false, pty, idx).map_or(0, |s| s.troop);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_stack_get_size" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let idx = self.read_val(locals, &op.args[2]);
+                let v = self.roster_stack(false, pty, idx).map_or(0, |s| s.count);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_stack_get_num_wounded" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let idx = self.read_val(locals, &op.args[2]);
+                let v = self.roster_stack(false, pty, idx).map_or(0, |s| s.wounded);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_prisoner_stack_get_troop_id" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let idx = self.read_val(locals, &op.args[2]);
+                let v = self.roster_stack(true, pty, idx).map_or(0, |s| s.troop);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "party_prisoner_stack_get_size" => {
+                require_arity(op, 3)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let idx = self.read_val(locals, &op.args[2]);
+                let v = self.roster_stack(true, pty, idx).map_or(0, |s| s.count);
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+
             // === Menus & screens ===
             // header_operations.py:1100 (jump_to_menu,<menu_id>)
             "jump_to_menu" => {
@@ -1808,6 +1995,83 @@ impl Vm {
                 }
             }
         }
+    }
+
+    /// Roster stacks of one list (members unless `prisoners`), merged by
+    /// troop type like the engine's stacks. Returns the recorded count added.
+    fn roster_add(&mut self, prisoners: bool, party: i64, troop: i64, number: i64) -> i64 {
+        if number <= 0 {
+            return 0;
+        }
+        let stacks = if prisoners {
+            &mut self.party_prisoner_stacks
+        } else {
+            &mut self.party_member_stacks
+        };
+        let list = stacks.entry(party).or_default();
+        match list.iter_mut().find(|s| s.troop == troop) {
+            Some(s) => s.count = s.count.wrapping_add(number),
+            None => list.push(PartyStack { troop, count: number, wounded: 0 }),
+        }
+        number
+    }
+
+    /// Removes up to `number` from the troop's stack; wounded shrink to fit.
+    /// Returns the recorded count actually removed.
+    fn roster_remove(&mut self, prisoners: bool, party: i64, troop: i64, number: i64) -> i64 {
+        if number <= 0 {
+            return 0;
+        }
+        let stacks = if prisoners {
+            &mut self.party_prisoner_stacks
+        } else {
+            &mut self.party_member_stacks
+        };
+        let Some(list) = stacks.get_mut(&party) else { return 0 };
+        let Some(idx) = list.iter().position(|s| s.troop == troop) else { return 0 };
+        let removed = number.min(list[idx].count);
+        list[idx].count -= removed;
+        if list[idx].wounded > list[idx].count {
+            list[idx].wounded = list[idx].count;
+        }
+        if list[idx].count == 0 {
+            list.remove(idx);
+        }
+        removed
+    }
+
+    fn roster_count_of(&self, prisoners: bool, party: i64, troop: i64) -> i64 {
+        let stacks = if prisoners {
+            &self.party_prisoner_stacks
+        } else {
+            &self.party_member_stacks
+        };
+        stacks
+            .get(&party)
+            .and_then(|list| list.iter().find(|s| s.troop == troop))
+            .map_or(0, |s| s.count)
+    }
+
+    fn roster_stack(&self, prisoners: bool, party: i64, stack_no: i64) -> Option<PartyStack> {
+        let stacks = if prisoners {
+            &self.party_prisoner_stacks
+        } else {
+            &self.party_member_stacks
+        };
+        usize::try_from(stack_no)
+            .ok()
+            .and_then(|idx| stacks.get(&party).and_then(|list| list.get(idx).copied()))
+    }
+
+    fn roster_total(&self, prisoners: bool, party: i64) -> i64 {
+        let stacks = if prisoners {
+            &self.party_prisoner_stacks
+        } else {
+            &self.party_member_stacks
+        };
+        stacks
+            .get(&party)
+            .map_or(0, |list| list.iter().map(|s| s.count).sum())
     }
 
     fn slot_set(
