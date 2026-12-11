@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 7 tamam (T25–T28)
+T25: factions v2 — 34 konumun tamamı token pilotuyla tohumlandı, tam duman derlemesi yeşil (T19 duvarı çözüldü). T26: 5 kayıt kasası core golden oldu; bu sırada golden dump'ın `native_edits`'i basmadığı bulundu, dump'a Record bölümü eklendi (eski kasalar değişmedi). T27: items referans-doldurma ölçüldü (620 pilot = 35,7 KB, engel yok; risk anlamsal). T28: determinism spot koşu geçti (16 sn). Kapı: golden bless'siz yeşil (69 sn), bin 378/378, docs_map yeşil. Tur 8 DEVIR'de (T29 items dolgusu, T30 $'siz altın dilim 4, T31 SAL-E05 spot koşu, T32 hızlı kapı ölçümü). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 6 tamam (T21–T24)
 T21: 3 legacy kasa daha core golden oldu (lib_words, lib_objects, override_menu_enter); lib_objects'te renown/honor/level okumaları için `ms{}` sınırı ölçüldü ve kasada belgeli. T22: items referans envanteri ölçüldü — items yalnız 5 kingdom faction'ına değiniyor, öbür tablolar 404+ item adına; factions-v2 (34 konum) önce, referans-doldurma sonra diye sıra tasarlandı. T23: text-after-wait reddi E5 kodlu, test pinli. T24: E15 ağır spot koşu geçti (1604 sn). Kapı: golden bless'siz yeşil, flows 20/20, docs_map yeşil. Tur 7 DEVIR'de (T25 factions v2, T26 altın-3, T27 referans-doldurma tasarımı, T28 determinism spot koşu). GitHub mezar taşı aynen; push yok.
 
