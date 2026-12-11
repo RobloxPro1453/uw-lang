@@ -1,0 +1,105 @@
+// features/caravan.uw — flagship vertical slice v1 (Tur14-S2): the guild's own caravan.
+// A defined party (new record, disabled until dispatched) is enabled at the player's town,
+// manned once, and sent travelling by the engine AI; an hourly distance check does the
+// bookkeeping (arrival report, turn home, payout, stand down). The walking idiom is the
+// party_ai probe's (crates/uw_core/tests/golden/party_ai_probe), proven at lowering level;
+// whether the courier visibly walks and arrives in game is CHECKUP owner-play, not claimed here.
+
+new party guild_caravan like party.main_party {
+    name = "Lonca Kervanı"
+    party_template = party_template.hero_party
+    faction = faction.kingdom_1
+    ai_behavior = ai.bhvr_hold
+    ai_target = party.town_6
+    initial_coordinates = (-95, 25)
+}
+
+new troop caravan_leader like swadian_recruit {
+    name "Kervan Kâtibi"
+    plural_name "Kervan Kâtipleri"
+    attributes = { strength = 8, agility = 10, intelligence = 12, charisma = 10, level = 16 }
+}
+
+var caravan_fee = 100
+var caravan_pay = 260
+var caravan_active = 0
+var caravan_manned = 0
+var caravan_origin: party
+var caravan_target: party
+var caravan_trips = 0
+var caravan_income = 0
+
+fn caravan_stand_down() {
+    party.guild_caravan.ai_behavior = ai.bhvr_hold
+    party.guild_caravan.disable()
+    caravan_active = 0
+}
+
+fn dispatch_caravan() {
+    if caravan_active == 1 {
+        display.message("Kervan zaten yolda; aynı anda ikinci sefer çıkamaz.")
+        return
+    }
+    if player.gold < caravan_fee {
+        display.message("Kervan ücreti {caravan_fee} dinar; paran yetmiyor.")
+        return
+    }
+    caravan_origin = global.current_town
+    caravan_target = party.town_4
+    if caravan_origin == party.town_4 {
+        caravan_target = party.town_6
+    }
+    player.remove_gold(caravan_fee)
+    party.guild_caravan.enable()
+    party.guild_caravan.relocate_near_party(caravan_origin, 1)
+    if caravan_manned == 0 {
+        party.guild_caravan.add_leader(troop.caravan_leader, 1)
+        party.guild_caravan.add_members(troop.swadian_recruit, 5)
+        caravan_manned = 1
+    }
+    party.guild_caravan.icon = map_icon.town
+    party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
+    party.guild_caravan.ai_object = caravan_target
+    caravan_active = 1
+    display.message("Lonca kervanı {caravan_origin.name} şehrinden {caravan_target.name} yoluna çıktı ({caravan_fee} dinar ücret kesildi).")
+}
+
+fn caravan_arrived() {
+    party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
+    party.guild_caravan.ai_object = caravan_origin
+    caravan_active = 2
+    display.message("Kervan {caravan_target.name} şehrine vardı; yük teslim edildi, kervan geri dönüyor.")
+}
+
+fn caravan_home() {
+    caravan_stand_down()
+    caravan_trips += 1
+    caravan_income += caravan_pay
+    player.add_gold(caravan_pay)
+    display.message("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_pay} dinar girdi (sefer #{caravan_trips}).")
+}
+
+// The defined party would otherwise sit on the map from turn 1: stand it down first.
+on game.start {
+    party.guild_caravan.disable()
+}
+
+every 1 hour {
+    if caravan_active == 1 {
+        let d = party.guild_caravan.store_distance_to_party(caravan_target)
+        if d < 30 {
+            caravan_arrived()
+        }
+    } else if caravan_active == 2 {
+        let d = party.guild_caravan.store_distance_to_party(caravan_origin)
+        if d < 30 {
+            caravan_home()
+        }
+    }
+}
+
+extend menu.town {
+    option caravan_send "Lonca kervanını yola çıkar ({caravan_fee} dinar)" when caravan_active == 0 and player.gold >= caravan_fee {
+        dispatch_caravan()
+    }
+}

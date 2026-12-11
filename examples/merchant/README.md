@@ -12,6 +12,12 @@ Küçük sermayeyle başlayan, şehirler arasında gerçek harita yolculuğu yap
 
 Yük envanterde gerçek Native eşyasıdır. Yolculuk sırasında satılırsa çıkış şehrine dönüp yenisini alabilirsin; ek masraf deftere yazılır. Teslimat, kayıp yük varken kapanmaz.
 
+## Kervan dilimi (Tur14-S2)
+
+`features/caravan.uw`: şehir menüsünden **Lonca kervanını yola çıkar** ücreti (100 dinar) karşılığında lonca kervanını komşu şehre gönderir; motor yapay zekâsı kervanı yürütür, saatlik mesafe kontrolü varışı haber verir, dönüşte 260 dinar kasaya girer. Kervan tanımlı bir parti kaydıdır (`new party … like …`), sefer dışında haritada uyur.
+
+Dürüst sınır: bu dilim **derleme düzeyinde** yeşildir; kervanın oyunda gerçekten yürüyüp varması ve kayıt yüklemedeki davranışı henüz oyunda denenmedi (sahibi CHECKUP işi). Çalıştığı görülmeden amiral gemisinin kalbi sayılmaz.
+
 ## Derleme
 
 Proje kökünden:
