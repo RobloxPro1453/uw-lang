@@ -29,7 +29,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 - **Checker:** E0306'nın kodlu üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
-- **Boş taban:** yalnız tohumlanan tablolar (strings + hook scriptleri) boş başlıyor ve tam derleme çalışıyor (Tur2-T11 duman koşusu); diğer tablolar hâlâ Native tabanlı, hardwired kayıtların kalanı tohumlanmıyor, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
+- **Boş taban:** yalnız tohumlanan tablolar (strings + skills + hook scriptleri) boş başlıyor ve tam derleme çalışıyor (Tur2-T11/T14 duman koşuları); diğer tablolar hâlâ Native tabanlı, hardwired kayıtların kalanı tohumlanmıyor, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
 - **Varlıklar:** `assets::render()` komuta bağlı değil (`assets.lock` her iki hatta da büyüyor — Tur2-T3'te core build'e bağlandı).
 - **Düzen:** core-layout export (`native/` öneki) üretimde değil, legacy düzen yazıyor; karma kip yazıcısı (subset writer) yok.
@@ -88,7 +88,7 @@ Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme 
 
 - **T12 — Error kodlama E0304:** parser eski-kelime hataları `error_coded` ile E4 taşıyor. **Yapıldı (2026-12-11):** pin testi `old_word_errors_carry_the_e4_catalog_code`; golden gösterimi değişmedi.
 - **T13 — Error kodlama E0307:** slots KAYIT KIRAR korumaları (slots.rs) E7 koduyla işaretlenir + pin testi. Çıkış: kodlu mesajlar + testler yeşil. **Yapıldı (2026-12-11):** `set_scale`/`set_store_column`/`lock_declared_scales` kodlu `Error` dönüyor; pinler slots + lock_v1_to_v2 + check testlerinde.
-- **T14 — Skills pilot tohumu:** skills tablosu (22 kayıt) schema default'ları + id/name doldurmasıyla tohumlanır; değer kararları kodda tablo hâlinde, yuvarlak-trip testi (records decode) ile pinli. Çıkış: skills de boş başlıyor, duman derlemesi yeşil.
+- **T14 — Skills pilot tohumu:** skills tablosu (22 kayıt) schema default'ları + id/name doldurmasıyla tohumlanır; değer kararları kodda tablo hâlinde, yuvarlak-trip testi (records decode) ile pinli. Çıkış: skills de boş başlıyor, duman derlemesi yeşil. **Yapıldı (2026-12-11):** konumlar indeksli olduğu için 37 konumun tamamı tohumlandı (22 adlandırılmış + atlas token'lı dolgular), değerler `[token, token, 0, 10, ""]`; pin testi + duman derlemesi yeşil.
 - **T15 — Legacy adım 4 kapsam notu:** 28 legacy altın kasanın taşıma/emeklilik kararı tablo tablo yazılır (save/area/condition_words özel), uygulama sonra.
 - **T16 — E0306 tasarım notu:** belirsiz ad çözümünün checker'da nerede yakalanacağı taranır (ty isim çözümlemesi), üreten tasarımı yazılır.
 

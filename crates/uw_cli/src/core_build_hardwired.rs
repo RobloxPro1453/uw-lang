@@ -268,21 +268,28 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
         .collect()
 }
 
-/// Pilot whole-record seeds (Tur2-T10; design in `docs/bilgi/bos-taban-kayit-tasarimi.md`,
-/// option A): only the strings table so far — the smallest hardwired table (4 records,
-/// 2 text fields). `field_1` is the record's positional name, taken from the engine id
-/// without its `str_` prefix (identity, like the schema `id` fill); `field_2` is empty
-/// except `str_no_string`, whose kit placeholder text (`module_strings.py:7`) is the one
-/// deliberate carry-over. The other 57 placeholders stay unseeded until their tables get
-/// the same treatment.
-#[allow(dead_code)]
-pub fn seed_records_pilot() -> Vec<crate::core_build_empty::SeedRecord> {
+/// Whole-record seeds for the tables whose pilot values are designed (Tur2-T10/T14;
+/// design in `docs/bilgi/bos-taban-kayit-tasarimi.md`, option A):
+///
+/// - **strings** (4 records, 2 text fields): `field_1` is the record's positional name,
+///   taken from the engine id without its `str_` prefix (identity, like the schema `id`
+///   fill); `field_2` is empty except `str_no_string`, whose kit placeholder text
+///   (`module_strings.py:7`) is the one deliberate carry-over.
+/// - **skills** (37 positions): the kit reads skills by list index, so every position
+///   0..=36 is seeded to keep the named skills at their kit places. The name token of
+///   each position is its atlas/tool identity (`value[0]` in `ID_skills` order — the 22
+///   hardwired names plus the reserved/persuasion/looting fillers the kit list leaves
+///   unnamed); pilot values are `skill_flags = 0` (the schema default), `maximum_level
+///   = 10` (the kit's common cap; I1 experiment judges), description empty.
+///
+/// The other tables' placeholders stay unseeded until their value tables are designed.
+pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
     fn py_text(s: &str) -> String {
         // The pilot values are plain ASCII without quotes or backslashes; keep the literal honest.
         debug_assert!(s.bytes().all(|b| b.is_ascii_graphic() || b == b' '));
         format!("\"{s}\"")
     }
-    placeholders_for_table("strings")
+    let mut out: Vec<crate::core_build_empty::SeedRecord> = placeholders_for_table("strings")
         .into_iter()
         .map(|p| {
             let text = if p.engine_id == "str_no_string" { "NO STRING!" } else { "" };
@@ -295,8 +302,32 @@ pub fn seed_records_pilot() -> Vec<crate::core_build_empty::SeedRecord> {
                 value: format!("[{}, {}]", py_text(p.uw_name), py_text(text)),
             }
         })
-        .collect()
+        .collect();
+    for (position, token) in SKILL_TOKENS_BY_POSITION.iter().enumerate() {
+        out.push(crate::core_build_empty::SeedRecord {
+            table: "skills".to_owned(),
+            id: format!("skl_{token}"),
+            position,
+            module: "module_skills".to_owned(),
+            var: "skills".to_owned(),
+            value: format!("[{}, {}, 0, 10, {}]", py_text(token), py_text(token), py_text("")),
+        });
+    }
+    out
 }
+
+/// Every skill position 0..=36 by its atlas name token (`ID_skills` order): the 22
+/// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
+/// Pinned against [`HARDWIRED_PLACEHOLDERS`] by the tests below.
+const SKILL_TOKENS_BY_POSITION: &[&str] = &[
+    "trade", "leadership", "prisoner_management", "reserved_1", "reserved_2", "reserved_3",
+    "reserved_4", "persuasion", "engineer", "first_aid", "surgery", "wound_treatment",
+    "inventory_management", "spotting", "pathfinding", "tactics", "tracking", "trainer",
+    "reserved_5", "reserved_6", "reserved_7", "reserved_8", "looting", "horse_archery",
+    "riding", "athletics", "shield", "weapon_master", "reserved_9", "reserved_10",
+    "reserved_11", "reserved_12", "reserved_13", "power_draw", "power_throw", "power_strike",
+    "ironflesh",
+];
 
 /// The record schema of a placeholder table, embedded from `kit-meta/records/<table>.toml`
 /// (the same files `embedded_meta` embeds for the record layer). Parsed once.
@@ -605,9 +636,11 @@ mod tests {
 
     #[test]
     fn pilot_seeds_are_the_four_strings_in_position_order() {
-        let seeds = seed_records_pilot();
-        assert_eq!(seeds.len(), 4);
-        let shape: Vec<(&str, usize, &str)> = seeds.iter().map(|s| (s.id.as_str(), s.position, s.value.as_str())).collect();
+        let seeds = seed_records();
+        let strings: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "strings").collect();
+        assert_eq!(strings.len(), 4);
+        let shape: Vec<(&str, usize, &str)> = strings.iter().map(|s| (s.id.as_str(), s.position, s.value.as_str())).collect();
         assert_eq!(
             shape,
             [
@@ -617,7 +650,31 @@ mod tests {
                 ("str_no", 3, "[\"no\", \"\"]"),
             ]
         );
-        assert!(seeds.iter().all(|s| s.table == "strings" && s.module == "module_strings" && s.var == "strings"));
+        assert!(strings.iter().all(|s| s.module == "module_strings" && s.var == "strings"));
+    }
+
+    #[test]
+    fn skill_seeds_fill_every_position_with_the_kit_tokens() {
+        let seeds = seed_records();
+        let skills: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "skills").collect();
+        assert_eq!(skills.len(), 37, "positions 0..=36, gaps filled");
+        for (position, seed) in skills.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_skills");
+            assert_eq!(seed.var, "skills");
+        }
+        // Named skills sit at their kit places with their placeholder names as tokens.
+        for p in placeholders_for_table("skills") {
+            let seed = &skills[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(seed.value, format!("[\"{}\", \"{}\", 0, 10, \"\"]", p.uw_name, p.uw_name));
+        }
+        // The fillers the kit list leaves unnamed are at their atlas places.
+        assert_eq!(skills[3].id, "skl_reserved_1");
+        assert_eq!(skills[7].id, "skl_persuasion");
+        assert_eq!(skills[22].id, "skl_looting");
+        assert_eq!(skills[36].id, "skl_ironflesh");
     }
 
     #[test]

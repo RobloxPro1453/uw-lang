@@ -2052,7 +2052,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         // base lists by name (kit runtime `add_entry` clash). Tur2-T11 fixes that at emit:
         // seeded lists start empty (`Checked.empty_starts`), so seeds land first by position.
         let plan = crate::core_build_empty::SeedPlan {
-            records: crate::core_build_hardwired::seed_records_pilot(),
+            records: crate::core_build_hardwired::seed_records(),
             scripts: crate::core_build_native_empty::seed_scripts(),
         };
         plan.validate_against(&atlas)?;

@@ -91,6 +91,11 @@ bağlıyor; tohum patch'leri listenin başına konum sırasıyla oturuyor. Kablo
 (strings + scripts) boş başlıyor; diğer tablolar hâlâ Native tabanlı ve harita preset'i
 R3 kararı bekleyen Native kopyası. Oyun içi davranış I1 deneyi (sahibi) bekler.
 
+**Skills genişletmesi (Tur2-T14):** skills tablosu da tohumlandı — motor skilleri indeksle
+okuduğu için 37 konumun tamamı (22 adlandırılmış + reserved/persuasion/looting dolguları,
+atlas token kimlikleriyle) `[token, token, 0, 10, ""]` değerleriyle dolduruldu; konumlar
+kit yerlerinde kaldı. Duman koşusu yine yeşil (tam derleme). Oyun içi anlamı I1 bekler.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
