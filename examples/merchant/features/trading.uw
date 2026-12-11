@@ -17,6 +17,7 @@ var merchant_income = 0
 var merchant_expenses = 0
 var merchant_late_deliveries = 0
 var merchant_day_count = 0   // days since the first route (saved; drives price drift)
+var merchant_caravan_trips = 0   // completed guild-caravan round trips (booked by caravan.uw)
 
 fn price_drift() -> number {
     // Deterministic daily drift in [-10, +10] percent from the day counter (no RNG state,
@@ -160,8 +161,10 @@ fn replace_lost_cargo() {
 }
 
 fn book_caravan_income(amount) {
-    // The guild caravan's takings land in the same ledger (flagship integration, Tur17-W2).
+    // The guild caravan's takings land in the same ledger (flagship integration, Tur17-W2);
+    // each booked arrival also counts one caravan round trip (Tur18-X2).
     merchant_income += amount
+    merchant_caravan_trips += 1
 }
 
 fn book_caravan_fee(amount) {
@@ -245,7 +248,7 @@ menu merchant_ledger {
         merchant_ledger.jump()
     }
     option merchant_balance "Defter özeti" {
-        display.message("Defter: gelir {merchant_income} dinar, masraf {merchant_expenses} dinar, fark {merchant_income - merchant_expenses} dinar. Tamamlanan sefer {merchant_deliveries}, geç teslimat {merchant_late_deliveries}.")
+        display.message("Defter: gelir {merchant_income} dinar, masraf {merchant_expenses} dinar, fark {merchant_income - merchant_expenses} dinar. Tamamlanan sefer {merchant_deliveries}, kervan seferi {merchant_caravan_trips}, geç teslimat {merchant_late_deliveries}.")
         merchant_ledger.jump()
     }
     option merchant_wait "Defteri kapat; yola devam et" {
