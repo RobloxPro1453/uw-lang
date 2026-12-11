@@ -1,12 +1,12 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-10 · kayıt: 26 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-11 · kayıt: 30 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| paralel-50 | 1 | 2.56 | 25 | 64.1 |
+| paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
@@ -18,7 +18,12 @@ Tarih: 2026-12-10 · kayıt: 26 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
+| adim-commit | 2 | 0.00 | 0 | 274.8 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
+| hedefli-test | 2 | 0.00 | 0 | 274.8 |
+| olcum-once-fix | 1 | 0.00 | 0 | 41.1 |
+| sapma-notu | 1 | 0.00 | 0 | 233.7 |
+| tek-yurutucu | 2 | 0.00 | 0 | 274.8 |
 
 ## Turlar
 
@@ -50,9 +55,13 @@ Tarih: 2026-12-10 · kayıt: 26 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 22 | 2026-12-10T14:38 | buyuk-paket | 15 | 21.0 | 1.40 (tahmini) | wave5 (14 lane): C2.3/C2.4k/D6/L6/L7 kapandi, ilerleme standardi |
 | 23 | 2026-12-10T14:38 | buyuk-paket | 12 | 9.0 | 0.75 (tahmini) | wave6 (12 lane): key waits, diplomacy overrides, farewell, fn-local lists, BRF crossfile+lazy |
 | 24 | 2026-12-10T14:38 | paralel-50 | 25 | 64.1 | 2.56 (tahmini) | wave7 (50 lane): X5 32/32, checker in build, error catalog, keep-alive, sim 128 ops, gold cells 3, hardening 15+ bugs |
+| 25 | 2026-12-10T15:53 | paralel-50 | 18 | 37.0 | 2.06 (tahmini) | wave8 (41 lane): B0.6 minting landed, D4k after sugar end-to-end + company migration, alex HUD migrated, evidence re-audit headline 34.6, flagship audit ALMOST |
+| 26 | 2026-12-10T17:39 | paralel-50 | 16 | 33.7 | 2.11 (tahmini) | wave9 (32 lane): L1 party probe positive, D3k-b copies + D3k-c mission-bound, legacy converter phase0, parse depth guard (lane7 fixed), mint-death consumption, gate atomicity, E14 uw_record_patch crate, sim 148 ops, J-lite assets, K-lite std |
+| 27 | 2026-12-11T04:46 | tek-yurutucu, hedefli-test, adim-commit, sapma-notu | 0 | 233.7 | 0.00 (tahmini) | Adim A-E recovery tour; kota olculemedi (sahip sinirsiz dedi); workspace gate 615s; GitHub push yok |
+| 28 | 2026-12-11T09:43 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 41.1 | 0.00 (tahmini) | Tur2 T1-T6; verify limit5 567s->75s; GitHub push yok |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **paralel-50** (2.56). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **paralel-50** (2.29). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Hiç denenmeyen: `meclis` (council (cv council / Code Orange) before coding). Bir sonraki 4 turdan birinde **yalnız birini** dene ve etiketle.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
