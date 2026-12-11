@@ -103,7 +103,7 @@ fn alias(name: &str) -> Option<&'static [&'static str]> {
 
 /// Turns lowered operations back into codes and operands. Op names may carry flag prefixes
 /// (`neg|this_or_next|eq`); each part is looked up in the atlas and the codes are OR-ed.
-pub fn to_raw(atlas: &Atlas, ops: &[uw_lower::Op]) -> Result<Vec<RawOp>, String> {
+pub fn to_raw(atlas: &Atlas, ops: &[uw_patch::Op]) -> Result<Vec<RawOp>, String> {
     ops.iter()
         .map(|op| {
             let mut code = 0;
@@ -114,9 +114,9 @@ pub fn to_raw(atlas: &Atlas, ops: &[uw_lower::Op]) -> Result<Vec<RawOp>, String>
                 .args
                 .iter()
                 .map(|v| match v {
-                    uw_lower::Value::Int(i) => Ok(RawArg::Int(*i)),
-                    uw_lower::Value::Ref(s) | uw_lower::Value::Text(s) => Ok(RawArg::Str(s.clone())),
-                    uw_lower::Value::Const { name, .. } => atlas
+                    uw_patch::Value::Int(i) => Ok(RawArg::Int(*i)),
+                    uw_patch::Value::Ref(s) | uw_patch::Value::Text(s) => Ok(RawArg::Str(s.clone())),
+                    uw_patch::Value::Const { name, .. } => atlas
                         .constant(name)
                         .and_then(|c| c.value.as_i64())
                         .map(RawArg::Int)

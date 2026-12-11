@@ -1221,7 +1221,7 @@ dependencies = [
  "toml",
  "uw_atlas",
  "uw_core",
- "uw_lower",
+ "uw_patch",
  "uw_syntax",
 ]
 

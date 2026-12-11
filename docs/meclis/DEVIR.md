@@ -74,7 +74,14 @@ Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme 
 - **T3 — `assets.lock` core build'e:** whole-table'da bağlı olan büyüme, core `uw build` hattına aynı sözleşmeyle bağlanır. Çıkış: core build'de assets.lock büyüyor + testi yeşil.
 - **T4 — `uw new --empty` iskeleti:** boş taban proje şablonu (uw.toml base="empty" + main.uw) üreten komut bayrağı + testi. Çıkış: komut + test yeşil.
 - **T5 — Boş taban kayıt varsayılanları TASARIMI:** hardwired 61 kaydın required alanları şema default'larıyla karşılaştırılır; tahmin etmeden bütün-kayıt varsayılanları tasarımı yazılır (uygulama meclisle). Çıkış: tasarım belgesi (HARITA satırıyla).
-- **T6 — Legacy dönüştürücü faz-1 dilimi:** emeklilik envanterinden bir sonraki dar grup seçilir, faz-1 o grupla sınırlı uygulanır. Çıkış: seçili grup çevriliyor + testler yeşil, kalan grup yazıyla kuyrukta.
+- **T6 — Legacy dönüştürücü faz-1 dilimi:** emeklilik envanterinden bir sonraki dar grup seçilir, faz-1 o grupla sınırlı uygulanır. Çıkış: seçili grup çevriliyor + testler yeşil, kalan grup yazıyla kuyrukta. **Yapıldı (2026-12-11):** envanter §6 adım 2 — `uw_decomp::to_raw` artık `uw_patch::{Op, Value}` alıyor, `uw_lower` bağımlılığı düştü (tip zaten oradaydı, yol değişti). Kalan adımlar Tur 3'te.
+
+## Tur 3 (2026-12-11'de kuruldu; Tur 2 kapanışında)
+
+- **T7 — Legacy emeklilik adım 1 + 3:** (1) `core_spellings.rs` karşılaştırması çekirdek okuyucuya taşınır, `uw_decomp` dev-bağı `uw_syntax` düşer. (2) K6 köprüsü: `core_build.rs` kayıt-metni yeniden ayrıştırması legacy turu olmadan `Action::NewRecord`'a gider. Çıkış: iki bağımlılık da düştü + etkilenen testler yeşil.
+- **T8 — Verify extract sırası:** `verify_atlas` blokların hepsini çıkarıp sonra limit uyguluyor; limit önce uygulanacak (ilk N blok tablo sırasıyla). Çıkış: limit 5 süresi yeniden ölçülür, rapor DEVIR'e yazılır.
+- **T9 — `Error` kod alanı dilimi:** `uw_core::Error`'a kod alanı + regalloc E5 raporlarının kodlanması (ilk üreten), pin testleriyle. Çıkış: E0305 kodlu üretiliyor + testler yeşil; diğer kodlar aynı kalıpla sıraya girer.
+- **T10 — Boş taban pilotu (karar sonrası):** strings tablosu yer-tutucuları (T5 tasarımı A yolu) + I1 deney belgesi taslağı. Değer kararları sahibinin/meclisin; ajan kendiliğinden değer uydurmaz.
 
 CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapıldı" yazmaz.
 
