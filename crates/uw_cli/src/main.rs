@@ -131,6 +131,9 @@ const USAGE: &str = "usage:
       --names: print the game names (`praven`) instead of the kit references (`p_town_6`)
   uw new <dir> --from native [--atlas <atlas.json>]
       write every Native record into a project folder as UW text (an export; not compiled yet, see P3b)
+  uw new <dir> --empty
+      write a fresh empty-base core project (uw.toml with base = \"empty\", main.uw, features/);
+      refuses a folder that already has files
   uw new --check <dir>
       read such a folder back: how many records are still exactly the atlas value
   uw build-project <dir> [--compare-native] [--no-install] [--verbose]

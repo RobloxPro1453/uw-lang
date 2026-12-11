@@ -29,7 +29,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 - **Checker:** E0301/E0304–E0307 üreteni yok (katalogda rezerve, `error.rs` notu); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
-- **Boş taban:** hardwired kayıt tohumu yok (`records: Vec::new()` — tahminle kayıt uydurulmadı), `uw new --empty` yok, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
+- **Boş taban:** hardwired kayıt tohumu yok (`records: Vec::new()` — tahminle kayıt uydurulmadı), `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası. (`uw new --empty` iskeleti Tur2-T4'te geldi.)
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
 - **Varlıklar:** `assets::render()` komuta bağlı değil (`assets.lock` her iki hatta da büyüyor — Tur2-T3'te core build'e bağlandı).
 - **Düzen:** core-layout export (`native/` öneki) üretimde değil, legacy düzen yazıyor; karma kip yazıcısı (subset writer) yok.

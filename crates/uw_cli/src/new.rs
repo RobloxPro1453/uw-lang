@@ -149,10 +149,58 @@ fn check_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     }
 }
 
+/// `uw new <dir> --empty`: writes a fresh empty-base core project skeleton — `uw.toml` with
+/// `base = "empty"`, a minimal `main.uw` and an empty `features/` folder. Refuses a folder
+/// that already has files in it, so it can never mix with an existing project.
+fn empty_project(dir: &Path) -> ExitCode {
+    if dir.is_dir() {
+        match std::fs::read_dir(dir) {
+            Ok(mut entries) => {
+                if entries.next().is_some() {
+                    return crate::fail(&format!(
+                        "{} is not empty; `uw new --empty` writes a fresh folder \
+                         (remove its files first, or pick another folder)",
+                        dir.display()
+                    ));
+                }
+            }
+            Err(e) => return crate::fail(&format!("{}: {e}", dir.display())),
+        }
+    }
+    let write = |path: &Path, text: &str| -> Result<(), String> {
+        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let result = (|| -> Result<(), String> {
+        std::fs::create_dir_all(dir.join("features"))
+            .map_err(|e| format!("{}: {e}", dir.join("features").display()))?;
+        write(
+            &dir.join("uw.toml"),
+            "# Core project on the empty base (no Native tables; `sal_d01`/asset and seed\n\
+             # handling lives in the build; see docs/meclis/DEVIR.md known gaps).\n\
+             base = \"empty\"\n",
+        )?;
+        write(
+            &dir.join("main.uw"),
+            "// main.uw \u{2014} entry of an empty-base project (`uw new --empty`).\n\
+             // base = \"empty\" means there are no Native records to patch: the world starts\n\
+             // from the empty seeds. Put feature code in features/*.uw and import it here.\n\n\
+             on game.start {\n    display.message(\"empty-base mod loaded\")\n}\n",
+        )
+    })();
+    match result {
+        Ok(()) => {
+            println!("empty-base project (uw.toml, main.uw, features/) -> {}", dir.display());
+            ExitCode::SUCCESS
+        }
+        Err(message) => crate::fail(&message),
+    }
+}
+
 pub fn cmd(args: &[String]) -> ExitCode {
     let mut from: Option<String> = None;
     let mut check: Option<PathBuf> = None;
     let mut atlas_path: Option<PathBuf> = None;
+    let mut empty = false;
     let mut dir: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -165,6 +213,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 Some(path) => check = Some(PathBuf::from(path)),
                 None => return crate::fail("--check needs a project folder"),
             },
+            "--empty" => empty = true,
             "--atlas" => match it.next() {
                 Some(path) => atlas_path = Some(PathBuf::from(path)),
                 None => return crate::fail("--atlas needs a path"),
@@ -183,12 +232,21 @@ pub fn cmd(args: &[String]) -> ExitCode {
         return check_project(&check, atlas_path);
     }
     let Some(dir) = dir else {
-        return crate::fail("which folder should I write?\n  uw new <dir> --from native [--atlas <atlas.json>]");
+        return crate::fail("which folder should I write?\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty");
     };
+    if empty {
+        if from.is_some() {
+            return crate::fail("--empty takes no --from; it writes a fresh empty-base skeleton");
+        }
+        if atlas_path.is_some() {
+            return crate::fail("--empty takes no --atlas");
+        }
+        return empty_project(&dir);
+    }
     match from.as_deref() {
         Some("native") => export_project(&dir, atlas_path),
         Some(other) => crate::fail(&format!("`--from {other}` is not supported; only `--from native`")),
-        None => crate::fail("from where? `uw new <dir> --from native`"),
+        None => crate::fail("from where? `uw new <dir> --from native`, or `uw new <dir> --empty` for a fresh empty-base project"),
     }
 }
 
@@ -228,6 +286,22 @@ mod tests {
         let line = copy_languages(&root.join("Modules"), &project).unwrap().unwrap();
         assert!(line.starts_with("languages skipped:"), "{line}");
         assert!(!project.join("languages").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn empty_writes_a_fresh_empty_base_skeleton_and_refuses_a_used_folder() {
+        let root = scratch("empty");
+        let project = root.join("yeni_mod");
+        let args: Vec<String> = vec![project.to_string_lossy().into_owned(), "--empty".to_string()];
+        assert_eq!(cmd(&args), ExitCode::SUCCESS);
+        let toml = std::fs::read_to_string(project.join("uw.toml")).unwrap();
+        assert!(toml.contains("base = \"empty\""), "{toml}");
+        let main = std::fs::read_to_string(project.join("main.uw")).unwrap();
+        assert!(main.contains("on game.start"), "{main}");
+        assert!(project.join("features").is_dir());
+        // A second run on the now-used folder refuses instead of mixing files.
+        assert_eq!(cmd(&args), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
