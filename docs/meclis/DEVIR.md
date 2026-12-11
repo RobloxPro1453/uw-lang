@@ -5,7 +5,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 ## Şu an durum (tek doğru bu)
 
 - **GitHub KAPALI ve öyle kalacak:** uzak `main` tek ebeveynsiz kapanış commit'i (`ac88da7`): yalnız İngilizce README + logo. Sahip kararı: bitene kadar push yok. Yerel geçmişle ortak ata yok.
-- **Yerel ağaç:** dal `gemini/buyuk-tur`, HEAD `6db0324` (saldırı planı commit'i) + 284 kirli yol (100 şeritlik SAL entegrasyonu, hiçbiri commit'li değil). Adım 1 sınıflandırması yapıldı (2026-12-11): çoğu gerçek iş (129 değişen + 410 yeni dosya); üretilmiş çöp yalnız 38 dosya (probe kilitleri + decompile artıkları). Silinmesi bekleyen karar: `hud_two_features` golden kasası ağaçta silinmiş.
+- **Yerel ağaç:** dal `gemini/buyuk-tur`, HEAD `ff44ef1` (SAL entegrasyonu 5 yerel tema commit'iyle girdi: `8752af4` core, `117a0e7` decomp/şema, `92440f5` CLI/sim, `024061c` belgeler/örnekler, `ff44ef1` legacy sözdizimi). Ağaç temiz (`git status` boş). Ön-kapı yeşildi: uw_core lib 230/230, golden 3/3, uw_cli bin 374/374, uw_syntax lib 56/56, workspace derlemesi temiz. 38 üretilmiş çöp dosyası silindi (yedekte var). `hud_two_features` golden kasası entegrasyonda silinmiş olarak commit'lendi.
 - **Yedek:** `C:/Users/yasink/Desktop/gerekli/+dev/uw-yedek-2026-12-11` (29.228 dosya, hash doğrulandı; `target`/kişisel kütükler hariç). Mayın klasörleri (denememod vb.) `.gitignore`'da.
 - **Yüzde:** resmî %34,6. SAL taslağı (`docs/bilgi/sal-integrasyon-yuzde-hazirlik.md`) merkez %47,1 diyor ama **kapı koşulmadan resmî değildir** — kendi alt ucu %35,3. %50 planı (`v1-yuzde50-saldiri-plani.md`) hedefi tutturmadı (taslak bile).
 
@@ -13,7 +13,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 - **Dalga 6–7:** BRF lazy-three; X5 bayt kapısı 32/32 (düzeltme kodda: `records_b.rs` spaced_tokens; revize dosya tablosu repoda yok — iki payda: 32 baseline çıktısı / 34 Native .txt, map+game_variables meşru dışarıda); checker `uw build`'de + E030x kataloğu (ama 11 koddan yalnız 4'ü checker'da üretiliyor — bkz. açıklar); `uw sim` (bugün 149 op/1060); ilk 3 altın hücre.
 - **Dalga 8:** B0.6 minting (canlılık tabanlı iki-geçiş; yalnız text/pos sanal register — sayılar hâlâ `:_uwN` lokali); D4k `after` şekeri uçtan uca (eski `after as` yazımı bilinçli kırıldı); company + alex HUD göçleri; CI var ama kit'li testler CI'da atlanıyor.
-- **Dalga 9:** L1 kervan probu lowering'de olumlu (`examples/probes/party_ai`; yürüme oyunda DENENMEDİ); D3k-b `max N>1` kopyalar + D3k-c görev-bağı iptali (oyun kanıtı CHECKUP'ta bekliyor); legacy checker dönüştürücüsü faz-0 (faz-1 açık); `uw_record_patch` crate'i var; parse derinlik koruması var ama lane7 testi stack-duyarlı kırılgan; E14/döngü ve gate atomikliği dalga notunda "bitti" — kod tarafı Adım 6'da tek tek doğrulanacak.
+- **Dalga 9:** L1 kervan probu lowering'de olumlu (`examples/probes/party_ai`; yürüme oyunda DENENMEDİ); D3k-b `max N>1` kopyalar + D3k-c görev-bağı iptali (oyun kanıtı CHECKUP'ta bekliyor); legacy checker dönüştürücüsü faz-0 (faz-1 açık); `uw_record_patch` crate'i var; parse derinlik koruması var ama lane7 testi stack-duyarlı kırılgan; E14/döngü ve gate atomikliği dalga notunda "bitti" — kod tarafı Adım C'de tek tek doğrulanacak.
 - **Dil:** `fn/if/for/while/var/class`, `on mission.*`/`on game.*`, `after`, görev-bağı akışları, ×1000 ölçek — hepsi kodda. **Fn-değeri (closure) YOK** (tasarım hazır, parser reddediyor). `ms{}` kaçış bloğu sınırlı (zengin ifade yok).
 - **Studio:** Tauri + 14 panel + 32 komut kablolu; release exe diskte (2026-12-10). Eksik: LSP yok, BRF salt-okunur, Photocraft gömme ölü (ayrı pencere çalışıyor). egui kabuk arşivde ölü.
 - **Modcu:** std = `crates/uw_core/std/` (math/ui/list/text/time, kayıtlı); `lib/std/debug.uw` **kayıtsız** (F12 her moda dayatılmasın diye — bilerek). Oynanabilir örnek yalnız `company` (prototip) + `merchant` (küçük, bitmiş döngü). Amiral gemisi koda başlamadı (Marnid/masa/mektup kodda yok); `company` README'si ile ON_RAPOR çelişiyor.
@@ -21,13 +21,29 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 ## Bilinen kırmızılar / kuyruk
 
-- `kit_identity` kırmızı: E13 göçü digest'leri bayatlatmış. Bless = beklenen sonuçları güncelleme → Adım 5'te diff sahibine gösterilip öyle yapılacak (`UW_BLESS_PROJECTS=menu_demo`, alex farkı ayrıca okunur).
+- `kit_identity` kırmızı: E13 göçü digest'leri bayatlatmış. Bless = beklenen sonuçları güncelleme → Adım B'de diff sahibine gösterilip öyle yapılacak (`UW_BLESS_PROJECTS=menu_demo`, alex farkı ayrıca okunur).
 - `lane7_regressions`: stack'e duyarlı kırılgan (varsayılan 1MB'de taşma iddiası, 16MiB'de yeşil).
 - CHECKUP: 63 sonuç yuvasından 4 dolu, 59 boş (oyun kanıtı bu yüzden zayıf: golden toplam 14 op + 3 ti + 1 game + 10 tablo; oyunda 3 hücre).
 
-## Sıradaki (15 Aralık planı, adım adım; yürütme tek el, ajan yalnız okuma)
+## Yol haritası (2026-12-11'de yeniden kuruldu; hedef 15 Aralık, GitHub'a push yok)
 
-1. ✅ Kasa kilidi (yedek + .gitignore) · 2. ✅ Enkaz sınıflandırma · 3. Belgeler tek doğru (**bu adım**) · 4. Yerel tema commit'leri (PUSH YOK) · 5. Test diyeti (canavarlar ayrılır, hızlı kapı dakikalar içinde) · 6. `kit_identity` + lane7 kapatma · 7. Kod riskleri ya da dürüst "bilinen eksik" listesi · 8. 15 Aralık son kapısı (temiz derleme + hızlı testler + tek sayfalık özet).
+**Bitti:** kasa kilidi (yedek + .gitignore) · enkaz sınıflandırma + 38 çöp silme · belgeler tek doğru · 5 yerel tema commit'i, ağaç temiz.
+
+**Kalan adımlar** (her birinin çıkış ölçüsü var; ölçülmeyen adım bitmiş sayılmaz):
+
+- **Adım A — Test diyeti.** Canavar testler (tam-atlas roundtrip'ler, 8 kit derlemeli native-lock, coverage probe'ları, tam kit derlemeli determinism/values testleri) ana koşudan `#[ignore]` ile ayrılır, koşma komutları `docs/DEVELOPMENT.md`'ye yazılır. Kod davranışı değişmez, yalnız gruplama. Çıkış: hızlı kapı (`cargo test --workspace`, ignore'lılar hariç) duvar saati ölçülüp kaydedilir ve 10 dakikanın altında biter.
+- **Adım B — İki kırmızı.** `kit_identity`: kırmızı koşunun farkı (hangi proje, hangi dosya) sahibine gösterilir; bless yalnız sahibi onayladığı projeler için (`UW_BLESS_PROJECTS`) ve fark satır satır okunarak yapılır. `lane7_regressions`: stack-duyarlılığının kökü bulunup test gerçek koşulda da yeşil olacak şekilde düzeltilir. Çıkış: iki test de hedefli koşuda yeşil; bless farkları commit mesajı/dokümanda kayıtlı.
+- **Adım C — Kod riskleri.** (1) Boş taban: 61 hardwired kaydın tohumu `core_build_hardwired` envanterinden bağlanırsa bağlanır + test; sığmazsa dürüst "bilinen eksik" kaydı + hata mesajı. (2) Checker'ın üretmeyen kodları (E0301, E0304–E0307): ya üreten bağlanır ya katalogda "henüz üretilmiyor" işaretlenir. (3) Gizli komutlar (`view`, `deps`) USAGE'a girer. (4) Yanıltıcı "not wired" başlık yorumları düzeltilir. Çıkış: her madde ya fix+testiyle kapalı ya bilinen-eksik listesinde yazılı; arası yok.
+- **Adım D — Bilinen eksikler tek liste.** Fn-değeri, regalloc'un sayıları kapsamaması, `ms{}` sınırları, sim 149/1060, boş taban kapanışı, LSP yokluğu, amiral gemisi başlamadı — DEVIR'deki liste zaten güncel; son hâline getirilir. Çıkış: liste sahibinin gözünden geçer.
+- **Adım E — 15 Aralık son kapısı.** Temiz workspace derlemesi + hızlı test kapısı yeşil (süreler kayıtlı), isteğe bağlı tek canavar spot-koşusu (adı ve komutu yazılı), ağaç temiz, son yerel commit'ler, DEVIR+PROGRESS final, sahibine tek sayfalık "neredeyiz" özeti. GitHub mezar taşı aynen kalır.
+
+### Sapma kuralı (harita yolda değişirse)
+
+1. **Dur-kaydet-sırala:** beklenmedik çıkarsa (büyük fark, gizli bağımlılık, kırmızı test) sessizce devam edilmez; sapma tek satır DEVIR'a yazılır (ne oldu, neden plan değişti), sonraki adımlar yeniden sıralanır.
+2. **Karar gereken yerde durulur:** bless, silme, kapsam büyütme/küçültme sahibinin kararıdır; ajan sormadan geçmez.
+3. **Tarih sabit, kapsam esnek:** 15 Aralık'a kalite sıkıştırılmaz. Bir adım sığmazsa o adım "bilinen eksik" olarak küçülür, testler kısaltılmaz/sallanmaz.
+4. **Yeni iş kuyruğa:** yeni özellik isteği o anki adımı büyütmez; kuyruk listesine yazılır, 15 Aralık sonrası meclis konusu olur.
+5. **Her adım tek commit + kısa rapor:** adım bitimi commit'i ve sahibine özet olmadan sonrakine geçilmez.
 
 ## Kurallar (kısa)
 
