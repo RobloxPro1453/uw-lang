@@ -185,7 +185,14 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **V1 — Animations istisnası incelemesi (ölçüm + tasarım):** `fill = "kit"` kuralı (670 konum kitten miras) — pilot doldurma mı istisna mı? Atlas/şema ölçülür, karar gerekçeyle yazılır (uygulama gerekirse aynı dilimde). Çıkış: karar kaydı (+ uygulanırsa tohum + yeşil duman). **Yapıldı (2026-12-11):** istisna emekli — 670 konum `[token, 0, 0, [0, token, 0, 0, 0]]` ile tohumlandı (kit sekans elemanlarında 5 alan bekler; boş liste IndexError ölçüldü, pilot düzeltildi). Pin + duman + gerçek kit_identity yeşil. Tablo sayısı 24.
 - **V2 — Flagship fiyat dalgalanması v2:** merchant fiyatlarına gün bazlı deterministik dalgalanma (sefer günü sayacından türeyen, kayıt-yükle güvenli) + defterde gösterimi; tam kit derlemesi yeşil, sınır README'de. Çıkış: genişletilmiş döngü + yeşil derleme. **Yapıldı (2026-12-11):** `price_drift()` = ((gün×37) % 21) − 10; maliyet/ödeme şehir yüzdesiyle birlikte uygulanıyor, gün sayacı kayıtlı değişkende. Tam kit derlemesi yeşil.
 - **V3 — Studio editor UX:** Monaco lazy chunk (ana paket daha da küçülür mü ölçülür) ya da tanı kartı iyileştirmesi — önce editor paneli taranır, tek somut iyileştirme seçilir. Çıkış: iyileştirme + frontend build yeşil + chunk KB karşılaştırması. **Yapıldı (2026-12-11):** paneller `React.lazy` ile tembel yüklüyor (Welcome ilk ekran statik kalıyor; Suspense düşüşü "Yükleniyor…"); ana paket **1.377 → 572 KB** (vendor three/monaco ayrı chunk'lar zaten Q1'de bölünmüştü). Frontend build yeşil. Editör tanı marker'ları zaten bağlıydı (tarandı, değişiklik gerekmedi).
-- **V4 — Ağır spot koşu:** `naming` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **V4 — Ağır spot koşu:** `naming` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `real_atlas_round_trip_still_exact_and_names_operands` **geçti, 686 sn**.
+
+## Tur 17 — Son tablolar + flagship entegrasyon (2026-12-11'de kuruldu; push yok)
+
+- **W1 — I1 deney paketi:** boş tabanın oyunda denenmesi için CHECKUP'a tek-adımlık, 2 dakikalık senaryo listesi (her tablo için bir kontrol: yeni oyun açılır mı, kervan yürür mü, kayıt yüklenir mi). Kod yok, liste + işaret yerleri. Çıkış: CHECKUP bölümü, sahibi bekleyen maddeler açıkça.
+- **W2 — Flagship entegrasyon (kervan ↔ defter):** kervan kazancı lonca defterine işlenir (çapraz-feature fonksiyon çağrısıyla), defter özeti kervan seferlerini de listeler; tam kit derlemesi yeşil. Çıkış: entegre döngü + yeşil derleme.
+- **W3 — Studio ölü komut temizliği:** panelin hiç çağırmadığı Photocraft gömme komutları (`photocraft_embed/place/close`) api + kayıt yüzeyinden kaldırılır (varsa çağıranlar korunur, grep kanıtıyla). Çıkış: frontend build yeşil, komut sayısı belgeli.
+- **W4 — Ağır spot koşu:** roundtrip'in isimli ikinci testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 Sapma kuralı sürer: her dilim ölçü + tek commit; beklenmedik çıkarsa dur-kaydet-sırala. Atlas (`target/uw-staging/atlas.json`) temizlikte silindiği için P1 testleri öncesi yeniden üretilir.
 

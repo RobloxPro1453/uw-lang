@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 16 tamam (V1–V4)
+V1: animations istisnası emekli — 670 konum pilotla tohumlandı (kit'in 5-alanlı sekans beklentisi ölçülüp pilot düzeltildi). V2: flagship fiyat dalgalanması (gün sayacından deterministik −%10…+%10, kayıt-güvenli), tam derleme yeşil. V3: Studio panelleri tembel yüklemeye çevrildi, ana paket 1.377→572 KB, frontend build yeşil. V4: naming spot koşu yeşil (686 sn). Kapılar: bin 388/388, gerçek kit_identity 5/5, sıfır uyarı (--all-targets). Tur 17 DEVIR'de (W1 I1 deney paketi, W2 flagship entegrasyon, W3 Studio ölü komut temizliği, W4 roundtrip-isimli spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 15 tamam (U1–U4)
 U1: dialogs satır dolgusu uygulandı — runtime'a isimsiz-giriş dalı eklendi, 2.773 satır üçlü-pilotla tohumlandı; kit process_dialogs kabul etti, runtime özeti bless'lendi. Tohumlanan tablo sayısı 23. U2: flagship genişletme — şehir fiyat farkı (Suno %120/Tihr %90) + defter özeti seçeneği, tam kit derlemesi yeşil. U3: tetik tabloları fizibilitesi — teknik olarak doldurulabilir ama Native tikleri kampanya kalbi; şimdilik Native'de kal kararı. U4: roundtrip spot koşu yeşil (655 sn). Kapılar: bin 386/386, gerçek kit_identity 5/5. Tur 16 DEVIR'de (V1 animations kararı, V2 flagship fiyat dalgalanması, V3 Studio editor UX, V4 naming spot). GitHub mezar taşı aynen; push yok.
 
