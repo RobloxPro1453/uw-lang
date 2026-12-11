@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 9 tamam (T33–T36)
+T33: troops referans-doldurma bağlandı — 1072 konum token pilotu, tam derleme yeşil, kit_identity etkilenmedi. T34: son 5 `$global`'li kasa da taşındı; 28 kasanın tamamı karara bağlı (21 TAŞINDI, 4 EMEKLİ, 3 KARAR BEKLER). T35: meclis yöntemi denendi — K4 kararı: çıplak `$global` tokenı ertelendi, lexer değişmeyecek (müzakere kaydı repoda). T36: values_kit spot koşusu kırmızı verdi; kök sebep `uw easy` üretecinin `str_is_empty`'yi text saymasıydı, üreteç + veri düzeltildi, ikinci koşu yeşil (64 sn). Kapılar: bin 381/381, golden yeşil, kit_identity 5/5, uw_easy yeşil. Tur 10 DEVIR'de (T37 parties, T38 party_templates, T39 roundtrip_measure spot, T40 hızlı kapı ölçümü). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 8 tamam (T29–T32)
 T29: items referans-doldurma bağlandı — 620 konum token pilotu, kitin yinelediği 15 token `_2` ekiyle, `without` dolgu-kaldırma pinli, tam derleme yeşil. T30: 4 `$global`'li kasa `var` ile yeniden yazılıp pinlendi (K4 beklenmeden). T31: SAL-E05 tam kit determinism geçti (66 sn). T32: tam workspace kapısı ilk koşuda tek kırmızı verdi (kit_identity/alex); kök sebep Tur 3 K6 köprüsünün köken-yorum biçimi (`:4:1`→`:4`, değerler aynı — iki derleme yan yana diff'lenerek doğrulandı), yalnız alex okunarak bless'lendi. İkinci koşu: **2198 passed / 0 failed / 21 ignored, 12:13**. Tur 9 DEVIR'de (T33 troops dolgusu, T34 altın dilim 5, T35 meclis/K4 denemesi, T36 values_kit spot koşu). GitHub mezar taşı aynen; push yok.
 

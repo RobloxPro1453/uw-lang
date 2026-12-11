@@ -130,6 +130,13 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **T35 — Meclis yöntemi denemesi (K4 kararı):** verim analizinin denenmemiş önerisi — K4 (çekirdek lexer `$name` tokenı) sorusu `cv council` ile tartılır, karar + gerekçe yazılır; araç çalışmazsa sınır yazılı kapanır. Çıkış: karar kaydı, etiket `meclis` ile verim kaydı. **Denendi ve karar çıktı (2026-12-11):** `cv council --execute` (light, 2 koltuk; arch yanıt verdi, risk koltuğu yalnız brief üretti, sentez deepseek; toplam ~0,003 $). **Karar: K4 ertelendi** — core lexer'a çıplak `$global` tokenı eklenmeyecek; global çözümleme parser/resolver katmanıdır, talep sürerse feature-flag'li parser sugar değerlendirilir. Zaten T30/T34 9 kasayı `var` ile taşıdı, K4 altınlar için gereksizleşti. Ayrıntı `.evrim/otonom/MECLIS.md`'de; metin karar tablosuna işlendi.
 - **T36 — Ağır spot koşu 4:** `values_kit` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu, kırmızı bulundu ve düzeltildi (2026-12-11):** ilk koşu E0302 ile düştü (`if text.is_empty(t)` text sayılıp reddedildi). Kök sebep: `uw easy` üretecinin R12 kuralı bütün `str_*` işlemlerini text sayıyor; `str_is_empty` oysa koşul işlemi (can_fail, sonuç slotu yok — tek str_* koşulu, ölçüldü). Üreteç düzeltildi (can_fail koşulu Kind::Condition), veri yeniden üretildi (fark yalnız o satır: bool 115→116, text 29→28), sayı pinleri güncellendi. İkinci koşu **geçti, 64 sn** (iki tam kit derlemesi); uw_easy + core lib + golden + kit_identity yeşil.
 
+## Tur 10 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
+
+- **T37 — Parties referans-doldurma:** bağımlılık sırasında sonraki tablo — önce atlas parties konumu/şeması ölçülür, sonra token pilotlarıyla tüm konumlar tohumlanır (desen items/troops ile aynı), duman derlemesi + kit_identity yeşil olmalı. Çıkış: parties boş başlıyor ama bütün `p_` referansları tanımlı, pinler.
+- **T38 — Party_templates referans-doldurma:** T37 deseni bir tablo daha (`pt_` referansları); ölçüm + uygulama + duman. Çıkış: party_templates da boş başlıyor, derleme yeşil, pinler.
+- **T39 — Ağır spot koşu 5:** `roundtrip_measure` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **T40 — Hızlı kapı ölçümü 2:** `cargo test --workspace` (ignore'lılar hariç) duvar saatiyle koşulur. Çıkış: süre + sonuç sayısı, DEVIR'de.
+
 ## Kurallar (kısa)
 
 - Commit mesajları İngilizce. **GitHub push yok** (sahip kararı, bitene kadar). Yerel commit tamam.
