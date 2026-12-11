@@ -44,6 +44,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 3. **Tarih sabit, kapsam esnek:** 15 Aralık'a kalite sıkıştırılmaz. Bir adım sığmazsa o adım "bilinen eksik" olarak küçülür, testler kısaltılmaz/sallanmaz.
 4. **Yeni iş kuyruğa:** yeni özellik isteği o anki adımı büyütmez; kuyruk listesine yazılır, 15 Aralık sonrası meclis konusu olur.
 5. **Her adım tek commit + kısa rapor:** adım bitimi commit'i ve sahibine özet olmadan sonrakine geçilmez.
+6. **Sonlu harita yok (2026-12-11 gece notu):** A–E biterse iş bitmez; o noktada yeni harita (Tur 2) kurulur: kaynak = Adım C/D'de kalan bilinen eksikler + `docs/ROADMAP.md` açık maddelerinden dar dilimler. Tur 2 adımları da aynı kurallarla (tek el yürütme, ajan yalnız okuma/fikir, hedefli test, adım commit'i, sapma notu) sürer; sahibinin oyunda denemesi gerekenler (CHECKUP) ajan tarafında yapılmış gibi yazılmaz, kuyrukta bekler. Büyük dil/IR işleri (fn-değeri gibi) meclissiz başlatılmaz; önce denetim raporu + dar ilk dilim.
 
 ## Kurallar (kısa)
 
