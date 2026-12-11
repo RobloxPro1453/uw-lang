@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 58 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 62 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 58 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 30 | 0.00 | 0 | 1757.0 |
+| adim-commit | 34 | 0.00 | 0 | 1772.5 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 30 | 0.00 | 0 | 1757.0 |
+| hedefli-test | 34 | 0.00 | 0 | 1772.5 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 29 | 0.00 | 0 | 1523.3 |
+| olcum-once-fix | 33 | 0.00 | 0 | 1538.8 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 30 | 0.00 | 0 | 1757.0 |
+| tek-yurutucu | 34 | 0.00 | 0 | 1772.5 |
 
 ## Turlar
 
@@ -88,6 +88,10 @@ Tarih: 2026-12-12 · kayıt: 58 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 54 | 2026-12-12T02:15 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 priority 2 prep: I1 CHECKUP package verified executable (uw new --empty + literal snippet kit-builds 32 files exit 0; examples/merchant copy builds green); kit warnings on two morale scripts recorded inside I1; no owner-play result marked. |
 | 55 | 2026-12-12T02:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 priority 3: fn-value audit written into design doc section 8 (emit/Ty/parser claims re-verified in current code; fn_value_design+probe_lower green; B-fnv probe kit-builds green on temp copy); finding: call-resolution sites wider than design section 5.4; narrow slice 0 proposed (const-alias lowering + surface skeleton), no code without council. |
 | 56 | 2026-12-12T02:21 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.5 | 0.00 (tahmini) | Tur26 wave 8: five game-hook goldens (context menu pair, mission template name, server option to string, duel offered); clean single-channel hooks complete, game 31->36, overall 24.4->26.0, tags_without_proof 0, golden green without bless. Remaining 13 game hooks are multi-channel or kit-ambiguous. |
+| 57 | 2026-12-12T02:26 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 wave 9: tagged 41 proven ops in 7 rich goldens (atlas-intersected scan), ops 30->71, overall 26.0->26.7, tags_without_proof 0. Multi-channel research: answer forms (-> text, -> (text,bool), -> (text,color), -> (number,number)) implemented and unit-tested in overrides.rs; only goldens missing for 5 note hooks + item_extra_text (wave 10 candidates). |
+| 58 | 2026-12-12T02:32 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.6 | 0.00 (tahmini) | Tur26 wave 10: six multi-channel game-hook goldens using answer forms (-> (text,bool) troop note, -> text for center/faction/quest/info notes, -> (text,color) item extra text with raw RGB); game 36->42, overall 26.7->28.7, tags_without_proof 0, golden green without bless. |
+| 59 | 2026-12-12T02:35 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 11: three CLI table goldens (factions.like, items.override, skills.like), tables 10->13, overall 28.7->29.8, tags_without_proof 0. Trial finding: legacy has no bare-new record form for schema tables (faction_new parse-refused, folder removed). Native-body reads: server_option answers trigger_result+reg0 (needs new lowering arm), console_command is s0 text with 2 params (-> text). Bless EOL-only rewrite of existing CLI goldens reverted after diff check (ignore-cr diff empty). |
+| 60 | 2026-12-12T02:52 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 5.6 | 0.00 (tahmini) | Tur26 wave 12: hooks_meta dual-reg0 rule + regen (single-line toml diff), [trigger_result, reg0] lowering arm, unit test + 49-hook test extended, server_option and console_command goldens; game 42->44, overall 29.8->30.4, full uw_core green. Regression found and fixed in all_49 test (new channel combo). |
 
 ## Sonuç ve sıradaki deneme
 
