@@ -236,6 +236,15 @@ girişlerde); 2.773 satır (partner/bağlangıç/bitiş üçlüleri atlas'tan,
 de değiştiği için digest'ler fark okunarak bless'lendi. Oyun içi anlamı I1 bekler
 (pilot satırlar koşulsuz olduğundan konuşmalar Native sırasını izler).
 
+**Tetik tabloları fizibilitesi (Tur15-U3, ölçüm 2026-12-11):** simple_triggers 110 giriş
+`[interval, ops]`, triggers 25 giriş `[interval, delay, rearm, conditions, consequences]`
+— ikisi de isimsiz/indeksli, U1'deki runtime dalıyla teknik olarak doldurulabilir
+(ilk alanlar sayı, metin değil). Ama anlamsal risk dialogs'tan yüksek: Native tetikleri
+kampanya/misyon tiklerini taşır; boş pilot = ölü tikler (ekonomi/hava saati kalbi).
+Karar: **şimdilik Native'de kal** (U1 deseni hazır; I1 benzeri oyun deneyi tasarlanmadan
+tetik pilotu bağlanmamalı). Ölçü: satır-atlamalı pilot literal ~3 KB; engel boyut değil,
+davranış.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
