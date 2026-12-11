@@ -219,6 +219,15 @@ sırasıyla koruyup metni pilot yapan ~221 KB'lık literal üretir — ölçüld
 (pilot metinli, koşulsuz konuşmalar). Bu Tur 14+ dilimi; önce B seçeneği (Native'de
 kal) ile flagship diyalogları ilerletilir.
 
+**Satır-yolu prototip ölçümü (Tur14-S3):** kırılma noktası bulundu — pilot satır
+`(4095, "start", [], "line_0", "close_window", [])` kit'in `uw_runtime.add_entry`'sine
+verildiğinde `AttributeError: 'int' object has no attribute 'replace'` (runtime, girişin
+ilk alanını metin anahtarı sanıyor; diyalogda ilk alan partner bayraklarıdır). Ayrıca
+kullanıcı diyalog satırları kayıtlardan değil `insert_before_state` NativeEdit'lerinden
+ekleniyor. Yani satır doldurma = runtime'da dialogs'a özel düz-ekleme yolu + emit'te
+liste-başlatma bağlaması gerektirir; tek desen değişikliği yetmez. Tur 15 kararı:
+ya runtime'a dialogs dalı, ya emit'in dialogs listesini tohum literalinden basması.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
