@@ -273,7 +273,7 @@ Sahip hükmü: küçük "yama"larla arayüz düzelmez; hata tasarım kurgusunun 
 
 ## Öncelik sırası (sahip düzeltmesi, 2026-12-12 — rastgele dilim yok, bu sıra sürülür)
 
-1. **Derleyici doğruluğu ve kanıtı:** tanı kodlarının üreticileri (E0301 şimdi, kalanlar denetimle), altın hücre kampanyası (işlem/tablo/kanca hücreleri etiketli golden'larla), gizli komutlar USAGE (doğrulandı 2026-12-12: dispatch'teki tüm komutlar USAGE'da var, eksik yok).
+1. **Derleyici doğruluğu ve kanıtı:** tanı kodlarının üreticileri (E0301 şimdi; katalog denetimi tamamlandı 2026-12-12: her kısa kodun üreteni var — E1 parse, E2/E3/W2 check, E4 parse, E5 regalloc+flow, E6 lowering, E7 slots, E8 check+lower, W1 check+lower, W3 `DiagKind::AssumedNumber.code()`; E0306 checker üreteci bilerek yok, gerekçe yukarıda), altın hücre kampanyası (dalga 1+2, 2026-12-12: yalnız etiket — mevcut golden'ların `expected.ops`'unda gerçekten görünen işlemler; ops 14→30, game kancaları 2→7, `uw coverage` geneli **14.8→16.7**, kanıtsız etiket 0; tuzak: `neq/le/lt` atlas işlemi değildir, kapsam saymaz), gizli komutlar USAGE (doğrulandı 2026-12-12: dispatch'teki tüm komutlar USAGE'da var, eksik yok).
 2. **Oyunda kanıt hazırlığı:** CHECKUP paketleri eksiksiz ve tek-adımlık (I1 boş taban, kervan probu, presentation) — oynama sahibi işi, hazırlık ajan işi.
 3. **Dil bütünlüğü:** fn-değeri denetim raporu + meclis önerisi (kod meclissiz başlamaz); `ms{}` sınırları dürüst kayda.
 4. **Corpus/decompile:** `uw view` okunurluğu güncel ölçümü + en büyük fark sınıfları.
