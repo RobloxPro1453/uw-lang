@@ -75,6 +75,24 @@ fn merchant_rank() -> text {
     return "Yeni Başlayan"
 }
 
+fn town_percent(town: party) -> number {
+    // City price flavour (U2): Suno is dear, Tihr is cheap, Praven is the reference.
+    if town == party.town_4 {
+        return 120
+    } else if town == party.town_2 {
+        return 90
+    }
+    return 100
+}
+
+fn route_cost_at(step: number, town: party) -> number {
+    return route_cost(step) * town_percent(town) / 100
+}
+
+fn route_pay_at(step: number, town: party) -> number {
+    return route_pay(step) * town_percent(town) / 100
+}
+
 fn accept_route() {
     if merchant_active == 1 {
         display.message("Önce elindeki yükü teslim et; lonca aynı anda iki mühürlü senet vermez.")
@@ -84,7 +102,7 @@ fn accept_route() {
         display.message("Bu seferin çıkış şehri burada değil. Defterde yazan şehre git.")
         return
     }
-    let cost = route_cost(merchant_step)
+    let cost = route_cost_at(merchant_step, route_origin(merchant_step))
     if player.gold < cost {
         display.message("Loncanın istediği {cost} dinar sende yok. Önce biraz sermaye biriktir.")
         return
@@ -94,7 +112,7 @@ fn accept_route() {
     merchant_destination = route_destination(merchant_step)
     merchant_cargo = route_cargo(merchant_step)
     merchant_purchase_cost = cost
-    merchant_delivery_pay = route_pay(merchant_step)
+    merchant_delivery_pay = route_pay_at(merchant_step, route_destination(merchant_step))
     merchant_days = 0
     merchant_late = 0
 
@@ -193,20 +211,24 @@ menu merchant_ledger {
         }
     }
 
-    option merchant_take_oil "Praven → Suno: yağ testisi ({route_cost(0)} dinar)" when merchant_active == 0 and merchant_step == 0 and global.current_town == party.town_6 and player.gold >= route_cost(0) {
+    option merchant_take_oil "Praven → Suno: yağ testisi ({route_cost_at(0, party.town_6)} dinar)" when merchant_active == 0 and merchant_step == 0 and global.current_town == party.town_6 and player.gold >= route_cost_at(0, party.town_6) {
         accept_route()
         merchant_ledger.jump()
     }
-    option merchant_take_wool "Suno → Tihr: yün balyası ({route_cost(1)} dinar)" when merchant_active == 0 and merchant_step == 1 and global.current_town == party.town_4 and player.gold >= route_cost(1) {
+    option merchant_take_wool "Suno → Tihr: yün balyası ({route_cost_at(1, party.town_4)} dinar)" when merchant_active == 0 and merchant_step == 1 and global.current_town == party.town_4 and player.gold >= route_cost_at(1, party.town_4) {
         accept_route()
         merchant_ledger.jump()
     }
-    option merchant_take_ale "Tihr → Praven: bira fıçısı ({route_cost(2)} dinar)" when merchant_active == 0 and merchant_step == 2 and global.current_town == party.town_2 and player.gold >= route_cost(2) {
+    option merchant_take_ale "Tihr → Praven: bira fıçısı ({route_cost_at(2, party.town_2)} dinar)" when merchant_active == 0 and merchant_step == 2 and global.current_town == party.town_2 and player.gold >= route_cost_at(2, party.town_2) {
         accept_route()
         merchant_ledger.jump()
     }
     option merchant_replace "Çıkış şehrinde kayıp yükü yenile ({merchant_purchase_cost} dinar)" when merchant_active == 1 and global.current_town == merchant_origin and not player.has_item(merchant_cargo) and player.gold >= merchant_purchase_cost {
         replace_lost_cargo()
+        merchant_ledger.jump()
+    }
+    option merchant_balance "Defter özeti" {
+        display.message("Defter: gelir {merchant_income} dinar, masraf {merchant_expenses} dinar, fark {merchant_income - merchant_expenses} dinar. Tamamlanan sefer {merchant_deliveries}, geç teslimat {merchant_late_deliveries}.")
         merchant_ledger.jump()
     }
     option merchant_wait "Defteri kapat; yola devam et" {
