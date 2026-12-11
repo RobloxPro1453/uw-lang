@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 19 tamam (Y1–Y4)
+Y1: 27 tablonun tamamının boş taban durumu tek tabloda (24 kayıt tablosu tohumlu 8.670 konum + scripts hook seed'leri; Native'de kalan yalnız simple_triggers+triggers, gerekçeyle). Y2: flagship etiketleri denetlendi — çıplak route_cost/pay yalnızca tanımlarda ve _at sarmalayıcılarında, üç etiket de hizalı. Y3: Studio problems↔editor akışı iki yönde de tam (rozetler dahil) — denetimle kapandı, sahte değişiklik yapılmadı. Y4: real_brf_fast spot koşu yeşil (6 sn). Tur 20 DEVIR'de (Z1 kapsam tazeleme, Z2 flagship v4 kervan fiyatı, Z3 Studio MRU, Z4 coverage spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 18 tamam (X1–X4)
 X1: boş tabanda kullanıcı diyalog satırlarının pilotların önüne eklendiği ölçüldü (üretilen modül Python 2.7 ile çalıştırıldı; kullanıcı satırı liste başında). X2: flagship v3 — defter özeti kervan seferi sayısını da gösteriyor, tam derleme yeşil (kayıp-yük yenileme kervan partisi iç yüke uygulanamaz, sınır belgeli). X3: Studio editör UX denetimi — akışlar olgun (marker'lar, klavye erişimi, kayıt geri bildirimi), sahte iyileştirme yapılmadı. X4: view_corpus spot koşu yeşil (575 sn). Kapılar: bin 388/388, gerçek kit_identity 5/5. Tur 19 DEVIR'de (Y1 kalan tablo envanteri, Y2 flagship etiket hizası, Y3 Studio problems→editor, Y4 spot koşu). GitHub mezar taşı aynen; push yok.
 

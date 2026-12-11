@@ -206,7 +206,14 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **Y1 — Scripts/triggers kalan tablolar:** scripts tablosu hook seedleriyle zaten boş başlıyor; simple_triggers/triggers U3 kararıyla Native'de kalıyor — bu dilimde **kalan isimsiz tabloların envanteri** kapatılır: animations sonrası geriye ne kaldı listesi + her birinin durumu (tohumlu/Native/istisna) tek tabloda. Çıkış: envanter tablosu (boş taban kapsamı netleşir). **Yapıldı (2026-12-11):** 27 tablonun tamamı tek tabloda (tasarım belgesi §4b): 24 kayıt tablosu tohumlu (8.670 konum) + scripts hook seed'leri; Native'de kalan yalnız simple_triggers (110) + triggers (25), gerekçeyle (Tur15-U3).
 - **Y2 — Flagship v3 devamı (fiyat gösterimi):** defter menüsündeki sefer etiketleri dalgalanmış fiyatı gösteriyor (route_cost_at ile hizalı — U2'de etiketler güncellendi, kontrol + eksik kalanlar). Çıkış: tutarlı etiketler + yeşil derleme. **Denetlendi (2026-12-11):** çıplak `route_cost(`/`route_pay(` yalnızca tanımlarda ve `_at` sarmalayıcılarında kaldı; üç sefer etiketi de `route_cost_at` kullanıyor, koşulları da öyle. Kod değişikliği gerekmedi.
 - **Y3 — Studio problems→editor akışı:** Sorunlar satırından editöre atlama zaten var; eksik halka (editörden Sorunlar'a geçiş kısayolu/göstergesi) ölçülür, tek somut iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil. **Denetimle kapandı (2026-12-11, kod değişikliği yok):** iki yön de tam — Kontrol et Sorunlar'ı açıyor, satır tıklama/klavye editörü satırında açıyor, ActivityBar rozeti + StatusBar sayacı sorun sayısını gösteriyor. Sahte iyileştirme yapılmadı.
-- **Y4 — Ağır spot koşu:** dosyadaki son ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **Y4 — Ağır spot koşu:** dosyadaki son ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `real_brf_fast_matches_full_materials` **geçti, 6 sn** (makinedeki BRF taraması hızlı tamamlandı).
+
+## Tur 20 — Ölçüm tazeleme + flagship v4 + Studio MRU (2026-12-11'de kuruldu; push yok)
+
+- **Z1 — Kapsam ekseni tazeleme:** `uw coverage` güncel sayılarla koşulur; ilerleme günlüğüne kapsam satırı eklenir (altın hücre sayısı değişti mi). Çıkış: ölçülmüş kapsam sayıları + günlük satırı.
+- **Z2 — Flagship v4 (kervan fiyatı dalgalanmaya bağlı):** kervan ücreti/ödemesi de gün dalgalanmasına bağlanır; defter etiketi tutarlı. Çıkış: tam kit derlemesi yeşil.
+- **Z3 — Studio son projeler (MRU):** Welcome'a son açılan klasörler listesi (localStorage) + tek tıkla açma. Çıkış: frontend build yeşil, akış kodda doğrulanır.
+- **Z4 — Ağır spot koşu:** `coverage` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
 
