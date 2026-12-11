@@ -21,3 +21,6 @@ on game.start {
         display.message("UW: some gold, and no party left.")
     }
 }
+
+// Tur26 coverage campaign: text storing and the else branch this case already pins.
+// covers: op.str_store_string, op.else_try

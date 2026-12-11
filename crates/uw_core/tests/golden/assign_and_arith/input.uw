@@ -17,3 +17,6 @@ on game.start {
     let loss = -bonus
     gold = (bonus + 1) * 2
 }
+
+// Tur26 coverage campaign: the arithmetic ops this case already pins in expected.ops.
+// covers: op.val_add, op.val_sub, op.store_add, op.store_mul, op.val_div, op.store_mod, op.store_sub

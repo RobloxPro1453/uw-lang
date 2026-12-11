@@ -19,3 +19,5 @@ fn count(n: number) -> number {
   return 0
 }
 // covers: op.gt
+// Tur26 coverage campaign: the param/arith/trigger-param ops this case already pins.
+// covers: op.store_script_param, op.store_trigger_param_1, op.val_mul, op.val_add, op.store_add, op.store_sub

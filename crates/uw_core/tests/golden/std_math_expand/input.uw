@@ -23,3 +23,4 @@ on game.start {
     placed += math.inverse_lerp(0, 100, 25)
     placed += math.wrap(12, 0, 10)
 }
+
