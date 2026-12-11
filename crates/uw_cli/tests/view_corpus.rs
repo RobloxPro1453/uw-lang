@@ -194,7 +194,7 @@ fn repo_root() -> PathBuf {
 }
 
 #[test]
-#[ignore = "heavy: per-block verify against the real corpus took ~23 min despite --limit 60; run with -- --ignored"]
+#[ignore = "heavy: full-corpus verify (limit 5 alone measured 75s after the skip_std fix, 567s before); run with -- --ignored"]
 fn verify_measures_a_real_native_corpus_subset() {
     let root = repo_root();
     let atlas_path = root.join("target/uw-staging/atlas.json");

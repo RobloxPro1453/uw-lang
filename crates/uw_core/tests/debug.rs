@@ -10,7 +10,7 @@ use common::{atlas, parse_files};
 
 fn lower(sources: &[(&str, &str)], debug: bool) -> Lowered {
     let data = CoreData::builtin().expect("the committed properties.toml is valid");
-    lower_with(&parse_files(sources), &atlas(), &data, &SlotLock::new(), LowerOptions { debug })
+    lower_with(&parse_files(sources), &atlas(), &data, &SlotLock::new(), LowerOptions { debug, ..Default::default() })
         .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
 }
 

@@ -92,17 +92,40 @@ fn unwrap_listener(ops: &[Op]) -> Vec<Op> {
 
 /// Recompiles view text (a written line, or a whole rendered block) inside `on game.start` and returns
 /// the operations it lowers to, without the listener's own wrapper.
+///
+/// Fast path (`skip_std`, measured 2026-12-11): including the std files costs ~400 ms of declare
+/// work per lower call in debug builds, which made `--verify` take minutes per block. A std-free
+/// attempt that errors falls back to the full lower, so results (and reported errors) are the
+/// full-lower ones whenever std participation matters.
 fn recompile(atlas: &Atlas, data: &uw_core::lower::CoreData, body: &str) -> Result<Vec<Op>, String> {
     let text = format!("on game.start {{\n{body}\n}}\n");
     let file = uw_core::parse("main", "features/main.uw", &text)
         .map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
-    let lowered = uw_core::lower::lower(&[file], atlas, data)
-        .map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
-    Ok(lowered
-        .script_appends
-        .into_iter()
-        .flat_map(|(_, ops)| unwrap_listener(&ops))
-        .collect())
+    let attempt = |skip_std: bool| {
+        uw_core::lower::lower_with(
+            std::slice::from_ref(&file),
+            atlas,
+            data,
+            &uw_core::slots::SlotLock::new(),
+            uw_core::lower::LowerOptions { debug: false, skip_std, ..Default::default() },
+        )
+    };
+    let collect = |lowered: uw_core::Lowered| -> Vec<Op> {
+        lowered
+            .script_appends
+            .into_iter()
+            .flat_map(|(_, ops)| unwrap_listener(&ops))
+            .collect()
+    };
+    match attempt(true) {
+        Ok(lowered) => Ok(collect(lowered)),
+        Err(_) => {
+            let lowered = attempt(false).map_err(|errors| {
+                errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ")
+            })?;
+            Ok(collect(lowered))
+        }
+    }
 }
 
 /// The F11 measure over a set of blocks: at operation level, every written view line recompiled and

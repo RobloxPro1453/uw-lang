@@ -414,6 +414,10 @@ pub struct LowerOptions {
     /// side's value of a comparison), so "why is my option not there" is read off the screen. Off: the output
     /// is the same as without the flag, to the byte.
     pub debug: bool,
+    /// Do not append the built-in std files. For callers that lower many tiny snippets
+    /// (the `uw view --verify` fast path): including std costs ~400 ms of declare work per
+    /// call in debug builds, so a std-free attempt that fails falls back to the full lower.
+    pub skip_std: bool,
 }
 
 /// [`lower_locked`] with build options.
@@ -457,11 +461,13 @@ fn lower_once(
 ) -> Result<(Lowered, crate::regalloc::Plan), Vec<Error>> {
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
-    for (feature, text) in STD {
-        if files.iter().any(|file| file.feature == *feature) {
-            continue; // the project's own file of that name replaces the standard one
+    if !options.skip_std {
+        for (feature, text) in STD {
+            if files.iter().any(|file| file.feature == *feature) {
+                continue; // the project's own file of that name replaces the standard one
+            }
+            all.push(crate::parse(feature, &format!("std/{feature}.uw"), text)?);
         }
-        all.push(crate::parse(feature, &format!("std/{feature}.uw"), text)?);
     }
     // clashing names and `_` names used from another file (C1.2-C1.3); a std file is a library like any other
     let clashes = crate::modules::check(&all);
@@ -2237,7 +2243,7 @@ mod op_names {
             &atlas,
             &data,
             &SlotLock::new(),
-            LowerOptions { debug },
+            LowerOptions { debug, ..Default::default() },
         )
         .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
     }
@@ -2398,6 +2404,30 @@ mod sal_e02_tests {
             .find(|(name, _)| name == "game_start")
             .map(|(_, ops)| ops.clone())
             .unwrap_or_default()
+    }
+
+    /// `skip_std` (the `uw view --verify` fast path) really drops the std files: a source
+    /// that imports and calls std fails std-free and lowers with the default options.
+    #[test]
+    fn skip_std_drops_std_files_and_the_default_keeps_them() {
+        let atlas = Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("the kit atlas fixture");
+        let data = CoreData::builtin().expect("the committed properties.toml is valid");
+        let src = "import std.math\nfn f() -> number { return math.abs(-1) }\n";
+        let file = crate::parse::parse("a", "features/a.uw", src).expect("the source parses");
+        let fast = lower_with(
+            &[file.clone()],
+            &atlas,
+            &data,
+            &SlotLock::new(),
+            LowerOptions { debug: false, skip_std: true, ..Default::default() },
+        );
+        assert!(fast.is_err(), "std-free lowering must refuse the std.math call");
+        let full = lower_with(&[file], &atlas, &data, &SlotLock::new(), LowerOptions::default());
+        assert!(full.is_ok(), "the default lowering keeps std: {:?}", full.err());
     }
 
     /// Every `$uw_save_schema` stamp among `ops`, in order.

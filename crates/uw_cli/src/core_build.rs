@@ -766,7 +766,7 @@ fn lower_project_inner(
             return Err(LowerProjectError::Problems(vec![Problem::plain(format!("{}: {e}", flows_path.display()))]));
         }
     }
-    let mut lowered = lower_with(&parsed, atlas, &data, &lock, LowerOptions { debug }).map_err(|errs| {
+    let mut lowered = lower_with(&parsed, atlas, &data, &lock, LowerOptions { debug, ..Default::default() }).map_err(|errs| {
         LowerProjectError::Problems(
             errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>(),
         )
