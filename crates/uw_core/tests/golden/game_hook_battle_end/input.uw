@@ -1,0 +1,10 @@
+// Tur26 coverage campaign wave 7: the `game_event_battle_end` hook cell. hooks.toml: no
+// return channel, INPUT param1 defender party, param2 attacker party
+// (after-`native()` assignment, wave-3 lesson).
+var battled = 0
+override script.game_event_battle_end(d, a) {
+  native()
+  battled = 1
+}
+
+// covers: game_hook.game_event_battle_end

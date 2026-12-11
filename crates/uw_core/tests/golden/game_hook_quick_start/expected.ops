@@ -1,0 +1,9 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_quick_start_started, 0
+
+== script_append game_quick_start
+  try_begin
+    assign $uw_game_hook_quick_start_started, 1000
+  try_end

@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 7: the `game_set_multiplayer_mission_end` hook cell.
+// hooks.toml: no return channel, INPUT none (after-`native()` assignment, wave-3 lesson).
+var ended = 0
+override script.game_set_multiplayer_mission_end() {
+  native()
+  ended = 1
+}
+
+// covers: game_hook.game_set_multiplayer_mission_end
