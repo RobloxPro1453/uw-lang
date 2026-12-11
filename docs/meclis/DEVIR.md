@@ -30,7 +30,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - **Checker:** E0306'nın checker üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots; E0306 lowering'de `player_aspect` ile kodlu üretiliyor, Tur5-T18); tip tablosu lowering'e bağlı değil (kontrol yan kapıda). **Doğrulandı (2026-12-12):** `uw check` çekirdek projelerde lowering'i de koştuğu için (`check.rs:353` `lower_project`, hatalar olduğu gibi basılıyor) E0306 check çıktısında tek kez görünür — checker'a ikinci üretici eklemek çift tanı üretirdi, bilerek yok; `kinds::ambiguous_player_word_carries_the_e6_catalog_code` yeşil.
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
 - **Boş taban:** tohumlanan tablolar (strings + skills + factions + items + troops + parties + party_templates + hook scriptleri, 2.070 konum) boş başlıyor ve tam derleme çalışıyor (Tur2–Tur10 duman koşuları); kalan tablolar (menus, mission_templates, scenes, dialogs, …) hâlâ Native tabanlı, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
-- **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
+- **Sim:** 156 desteklenen ad (152 kit native + `neq/lt/le` + sim-only `str_store_result_string`) / 1060; trig ailesi eklendi (Tur25); parti hareketi simüle edilmiyor.
 - **Varlıklar:** `assets::render()` komuta bağlı değil (`assets.lock` her iki hatta da büyüyor — Tur2-T3'te core build'e bağlandı).
 - **Düzen:** core-layout export (`native/` öneki) üretimde değil, legacy düzen yazıyor; karma kip yazıcısı (subset writer) yok.
 - **Studio:** LSP yok; BRF salt-okunur; Photocraft gömme ölü yol (ayrı pencere akışı çalışıyor); fabric editörünün eksikleri kendi başlığında yazılı.
@@ -265,6 +265,7 @@ Sahip hükmü: küçük "yama"larla arayüz düzelmez; hata tasarım kurgusunun 
 - **AE2 — Kanıt dilimi: 3B Model:** rozetler kalktı (iskelet düz metin, doku-yok uyarı noktası), seçim kenarlığı kalktı, değerler tek satır, uyarı kutuları düz satır, yan sütunlar şeffaf zemin. Çıkış: aynı BRF (wb_plus_armor) ekran görüntüsüyle doğrulandı. **Yapıldı (2026-12-12, f192827).**
 - **AE3 — Kalan paneller aynı anatomiye:** Flow içerik araçları/küme başlıkları, Forge detay kartları, Play kontrol kutusu + form, Ekip/Atlas/Varlıklar/Decompile detayları. Çıkış: panel başına ekran görüntüsü kanıtı. **İlerliyor (2026-12-12):** Forge alan kartları + çift bölüm başlığı + sayı rozetleri kalktı, Play kontrol kutusu kalktı — ikisi de ekran görüntüsüyle doğrulandı. Akış/Atlas/Ekip/Varlıklar/Decompile detay taraması sürüyor. **DURAKLATILDI (sahip, 2026-12-12):** arayüz sorunlu olarak not edildi, şu an öncelik değil — ajan diğer (derleyici/çekirdek) işlere döndü; AE3 kalanı + AD1 geri bildirimi sahibi isteyince devam eder.
 - **AE4 — AD1 geri bildirimi + AD4 spot sonucu:** sahip listesi geldikçe düzeltme; roundtrip spot koşu kaydı. Çıkış: ölçülmüş kayıt.
+- **AE5 — Sim trig ailesi (çekirdek iş):** `store_sin/cos/tan/asin/acos/atan/atan2` sabit nokta (×1000, derece) olarak `uw_sim`'e eklendi; sınıf envanteri 148→155 sınıflı ada güncellendi. Çıkış: `cargo test -p uw_sim` yeşil + sınıf senaryosu. **Yapıldı (2026-12-12, 7f06ab8).**
 
 ## Kurallar (kısa)
 
