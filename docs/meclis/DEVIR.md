@@ -69,7 +69,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme + sapma notu):
 
-- **T1 — `view --verify` hızı:** canavar testin kök sebebi profillenecek (`--limit 5/60` zamanlama, blok başına iş), extract/limit sırası düzeltilecek; hedef test <60 sn olursa `#[ignore]` kalkar. Çıkış: ölçülmüş süre + test yeşil (hızlı listede ya da güncel gerekçeyle ağır listede).
+- **T1 — `view --verify` hızı:** canavar testin kök sebebi profillenecek (`--limit 5/60` zamanlama, blok başına iş), extract/limit sırası düzeltilecek; hedef test <60 sn olursa `#[ignore]` kalkar. Çıkış: ölçülmüş süre + test yeşil (hızlı listede ya da güncel gerekçeyle ağır listede). **Gece ölçümü (2026-12-11):** `--limit 1` = 149 sn (ilk blokta 215 uyumsuz satır), `--limit 5` = 567 sn → sabit ~45 sn + blok başına ~105 sn; şişme büyük Native bloklarının lowering'inde görünüyor (muhtemelen regalloc/ad çözümünde üstel davranış). Önce profil, sonra düzeltme.
 - **T2 — Checker üretenleri:** eksik kodlar (E0301, E0304–E0307) için önce M4 anlamları okunup her kodda "bağla/bağlama" kararı yazılır; bağlanacak ilk aday regalloc doğrulamasındaki E5-şekilli raporun gerçek teşhise dönüşmesi. Çıkış: karar notu + bağlanan her kod için pin testi.
 - **T3 — `assets.lock` core build'e:** whole-table'da bağlı olan büyüme, core `uw build` hattına aynı sözleşmeyle bağlanır. Çıkış: core build'de assets.lock büyüyor + testi yeşil.
 - **T4 — `uw new --empty` iskeleti:** boş taban proje şablonu (uw.toml base="empty" + main.uw) üreten komut bayrağı + testi. Çıkış: komut + test yeşil.
