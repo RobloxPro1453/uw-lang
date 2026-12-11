@@ -241,6 +241,13 @@ girişlerde); 2.773 satır (partner/bağlangıç/bitiş üçlüleri atlas'tan,
 de değiştiği için digest'ler fark okunarak bless'lendi. Oyun içi anlamı I1 bekler
 (pilot satırlar koşulsuz olduğundan konuşmalar Native sırasını izler).
 
+**Boş tabanda kullanıcı diyalogları doğrulandı (Tur18-X1):** boş tabanlı geçici projede
+`talk start -> lord_start "Merhaba yolcu."` satırı, pilotların önüne (liste başı)
+ekleniyor — üretilen modül Python 2.7 ile çalıştırılıp ilk satırların sırası ölçüldü:
+kullanıcı satırı 0. sırada, pilot `line_0` arkasında. Yani U1 sonrası kullanıcı
+diyalogları pilotların üstüne yazılabiliyor (dosyadaki görünümü yanıltıcı: ekleme
+çağrısı dosya sonunda ama runtime listenin başına yerleştiriyor).
+
 **Tetik tabloları fizibilitesi (Tur15-U3, ölçüm 2026-12-11):** simple_triggers 110 giriş
 `[interval, ops]`, triggers 25 giriş `[interval, delay, rearm, conditions, consequences]`
 — ikisi de isimsiz/indeksli, U1'deki runtime dalıyla teknik olarak doldurulabilir
