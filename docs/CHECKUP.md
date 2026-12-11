@@ -264,6 +264,22 @@ Hepsi yol haritasında; düzelince burada "tekrar dene" diye yeniden çıkacakla
 
 - **Sonuç:**
 
+### I1 — Boş taban oyun deneyi (2026-12-11, oyunda henüz denenmedi)
+
+**Ne değişti:** Boş tabanlı proje artık Native tabloları yerine tohumlarla başlıyor (strings, skills, factions, items, troops, parties, party_templates, menus, mission_templates, scenes, presentations, dialogs, animations + kalan basit tablolar). Derleme yeşil; oyunda hiç denenmedi. Bu paket tek tek soruyor: açılır mı, isimler görünür mü, kervan yürür mü?
+Kurmak: önce bir kez `cargo run -q -p uw_cli --bin uw -- build examples/merchant` (kervan + defter için), sonra boş taban için: `uw new <bir klasör> --empty` ile iskeleti aç, `main.uw` içine şunu yaz: `on game.start { player.add_gold(300) display.message("bos taban: merhaba") }`, `uw build <klasör>` çalıştır. İkisinde de launcher'da ilgili modu seçip **yeni oyun** aç.
+
+1. **Boş taban açılır mı:** Boş taban moduyla yeni oyun aç. (a) Oyun takılmadan karakter ekranından haritaya geçiyor mu? (b) Ekranda "bos taban: merhaba" ve 300 dinar var mı? Sonuç:
+2. **Kendi asker ve eşyan görünür mü:** merchant'ta kasaba menüsünden **Lonca kervanını yola çıkar** (100 dinar). (a) Kervan haritada görünür bir parti olarak çıkıyor mu? (b) Envanterde kervan kâtibi/ekip izi var mı? Sonuç:
+3. **Kervan yürür mü:** Haritada bekle, kervanın hedef şehre doğru ilerlediğini izle. (a) İlerliyor mu yoksa yerinde mi duruyor? (b) Varışta "Kervan … şehrine vardı" mesajı ve dönüşte ödeme mesajı geliyor mu? (c) Kervan geri dönüp kayboluyor mu? Sonuç:
+4. **Kayıt yükleme:** Kervan yoldayken kaydet, oyundan çık, kaydı yükle. (a) Oyun açılıyor ve kervan seferi sürüyor mu? (b) Dinar/defter değerleri kaldığın yerdekiyle aynı mı? Sonuç:
+5. **Konuşma pilotları:** Herhangi bir lordla konuş. (a) Konuşma açılıp satırlar ilerliyor mu (pilot satır metinleri görünür mü)? (b) Konuşma sonunda oyuna dönebiliyor musun? Sonuç:
+6. **Animasyon pilotu:** Bir sahneye gir, yürüyüş/dövüş animasyonu var mı, donuk duruş mu var yaz. Sonuç:
+
+**Beklenen:** 1'de açılış+mesaj, 2'de kervan görünür, 3'te ilerleme+varış+ödeme, 4'te kayıt bozulmaz, 5'te konuşma ilerler (metinler pilot olabilir), 6'da animasyon yoksa "donuk" yaz — hepsi kanıt, yanlış da doğru da yazılır.
+
+- **Sonuç:**
+
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce
 sınıflanır (KARARNAMELER): [mikro] sınav kodu, [makro] dil/derleyici.</sub>
