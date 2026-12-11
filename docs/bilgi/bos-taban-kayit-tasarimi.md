@@ -228,6 +228,14 @@ ekleniyor. Yani satır doldurma = runtime'da dialogs'a özel düz-ekleme yolu + 
 liste-başlatma bağlaması gerektirir; tek desen değişikliği yetmez. Tur 15 kararı:
 ya runtime'a dialogs dalı, ya emit'in dialogs listesini tohum literalinden basması.
 
+**Dialogs satır dolgusu uygulandı (Tur15-U1):** runtime yolu seçildi — `extend()`'e
+isimsiz (ilk alanı metin olmayan) giriş dalı eklendi (isim denetimi yalnız metin
+girişlerde); 2.773 satır (partner/bağlangıç/bitiş üçlüleri atlas'tan,
+`kit-meta/core/dialogs_atlas_lines.txt`) pilot metinle tohumlandı. Kit'in
+`process_dialogs`'ı pilot listeyi kabul etti (duman yeşil); runtime özeti 5 projede
+de değiştiği için digest'ler fark okunarak bless'lendi. Oyun içi anlamı I1 bekler
+(pilot satırlar koşulsuz olduğundan konuşmalar Native sırasını izler).
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

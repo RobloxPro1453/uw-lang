@@ -126,11 +126,17 @@ def append_ops(lst, ref, path, ops, key=None):
 
 
 def extend(lst, entries, key=None):
-    """New entries at the end. A name already in the list is an error."""
+    """New entries at the end. A name already in the list is an error.
+
+    Unnamed entries (dialog lines: the first field is the partner-flags int, not a name)
+    have no name to clash and append directly (Tur15-U1)."""
     key = key or _identifier
-    taken = set(key(e[0]) for e in lst)
+    taken = set(key(e[0]) for e in lst if isinstance(e[0], str))
     out = list(lst)
     for e in entries:
+        if not isinstance(e[0], str):
+            out.append(copy.deepcopy(e))
+            continue
         k = key(e[0])
         if k in taken:
             raise UwRuntimeError("new entry %r clashes with an existing name" % e[0])

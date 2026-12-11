@@ -331,6 +331,13 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 /// - **presentations** (49 positions, Tur13-R3): `[token, 0, 0, []]` — id token,
 ///   schema-default flags, pilot background mesh 0 (meshes[0], still Native-based today),
 ///   empty triggers. Tokens from `kit-meta/core/presentations_atlas_tokens.txt`. I1 judges.
+/// - **dialogs** (2.773 lines, Tur15-U1; design Tur13-R2/Tur14-S3): line-fill, not record
+///   fill — each atlas line keeps its (partner flags, starting state, ending state) triple
+///   from `kit-meta/core/dialogs_atlas_lines.txt` and pilots condition/text/consequence as
+///   `([], "line_<pos>", [])`. The kit runtime's `extend` appends these unnamed lines
+///   directly (their first field is an int, so there is no name to clash). I1 judges (pilot
+///   lines always match their condition slot, so conversations follow Native's order with
+///   token texts).
 /// - **the remaining simple tables** (Tur14-S1, 2.287 positions): sounds `[token, 0, []]`,
 ///   meshes `[token, 0, token, 0, 0, 0, 0, 0, 0, 1, 1, 1]`, scene_props
 ///   `[token, 0, token, "0", []]`, map_icons `[token, 0, token, 1, 0, 0, 0, 0]`,
@@ -580,6 +587,23 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
         &atlas_tokens(POSTFX_PARAMS_TOKENS),
         &|t| format!("[{}, 0, 0, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]", py_text(t)),
     );
+    // Dialogs line-fill (Tur15-U1): each atlas line keeps its (partner, start, end) triple;
+    // condition/text/consequence pilot as ([], "line_<pos>", []). The runtime's extend
+    // appends these unnamed lines directly (first field is an int).
+    for (position, (partner, start, end)) in dialogs_atlas_lines().iter().enumerate() {
+        out.push(crate::core_build_empty::SeedRecord {
+            table: "dialogs".to_owned(),
+            id: format!("line_{position}"),
+            position,
+            module: "module_dialogs".to_owned(),
+            var: "dialogs".to_owned(),
+            value: format!(
+                "({partner}, {}, [], \"line_{position}\", {}, [])",
+                py_text(start),
+                py_text(end)
+            ),
+        });
+    }
     out
 }
 
@@ -708,6 +732,25 @@ const QUESTS_TOKENS: &str = include_str!("../../../kit-meta/core/quests_atlas_to
 const INFO_PAGES_TOKENS: &str = include_str!("../../../kit-meta/core/info_pages_atlas_tokens.txt");
 const SKINS_TOKENS: &str = include_str!("../../../kit-meta/core/skins_atlas_tokens.txt");
 const POSTFX_PARAMS_TOKENS: &str = include_str!("../../../kit-meta/core/postfx_params_atlas_tokens.txt");
+
+/// The dialogs line-fill triples (`kit-meta/core/dialogs_atlas_lines.txt`):
+/// `<partner_flags>\t<starting_state>\t<ending_state>` per line, comments skipped.
+const DIALOGS_ATLAS_LINES: &str = include_str!("../../../kit-meta/core/dialogs_atlas_lines.txt");
+
+fn dialogs_atlas_lines() -> Vec<(i64, &'static str, &'static str)> {
+    DIALOGS_ATLAS_LINES
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let mut parts = line.split('\t');
+            let partner: i64 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            let start = parts.next().unwrap_or("");
+            let end = parts.next().unwrap_or("");
+            (partner, start, end)
+        })
+        .collect()
+}
 
 /// Every skill position 0..=36 by its atlas name token (`ID_skills` order): the 22
 /// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
@@ -1340,6 +1383,26 @@ mod tests {
             }
             assert_eq!(rows[0].id, *first_id, "{table} first id");
         }
+    }
+
+    #[test]
+    fn dialog_seeds_fill_every_atlas_line_with_its_triple() {
+        // Tur15-U1 (line-fill): all 2.773 atlas lines seeded with their (partner, start, end)
+        // triples and pilot text; ids are line_<pos> (patches() requires unique ids).
+        let seeds = seed_records();
+        let dialogs: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "dialogs").collect();
+        assert_eq!(dialogs.len(), 2773, "every module_dialogs line");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in dialogs.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_dialogs");
+            assert_eq!(seed.var, "dialogs");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        assert_eq!(dialogs[0].id, "line_0");
+        assert_eq!(dialogs[0].value, "(4095, \"start\", [], \"line_0\", \"close_window\", [])");
+        assert_eq!(dialogs[2772].id, "line_2772");
     }
 
     #[test]

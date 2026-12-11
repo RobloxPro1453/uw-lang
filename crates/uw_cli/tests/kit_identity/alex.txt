@@ -9,7 +9,7 @@ overlay/module_scene_props.py 68d1f371c211e91b
 overlay/module_scripts.py 694630bac595c7eb
 overlay/module_simple_triggers.py 1335728b4d3bae51
 overlay/module_troops.py 367879db82b352ff
-overlay/uw_runtime.py e9ee4d0e071d1cfc
+overlay/uw_runtime.py d40b8d961626ed71
 out/actions.txt 8e410d6c5f69e477
 out/conversation.txt 7b45a9d43fb2d316
 out/dialog_states.txt 3140cc080431e201
