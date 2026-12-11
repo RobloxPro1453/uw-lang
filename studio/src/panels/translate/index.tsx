@@ -207,15 +207,9 @@ function StatusChip({ empty }: { empty: boolean }) {
   return (
     <span
       style={{
-        display: "inline-block",
         fontSize: 11,
-        lineHeight: "16px",
-        padding: "0 6px",
-        borderRadius: 2,
-        border: "1px solid var(--border)",
-        background: "var(--btn-secondary)",
-        color: empty ? "var(--warning)" : "var(--muted)",
-        fontWeight: 600,
+        fontWeight: 500,
+        color: empty ? "var(--warning)" : "var(--faint)",
         whiteSpace: "nowrap",
         flexShrink: 0,
       }}
@@ -272,37 +266,19 @@ const copyBtnStyle: React.CSSProperties = {
   flexShrink: 0,
 };
 
-function StepTitle({ n, text }: { n: number; text: string }) {
+function SectionTitle({ text }: { text: string }) {
   return (
     <div
       style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 6,
-        fontSize: 12,
+        fontSize: 11,
         fontWeight: 600,
-        color: "var(--text-strong)",
+        letterSpacing: "0.06em",
+        textTransform: "uppercase",
+        color: "var(--muted)",
         padding: "8px 10px 6px",
         flexShrink: 0,
       }}
     >
-      <span
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: 18,
-          height: 18,
-          borderRadius: "50%",
-          background: "var(--accent)",
-          color: "#fff",
-          fontSize: 11,
-          fontWeight: 700,
-          flexShrink: 0,
-        }}
-      >
-        {n}
-      </span>
       {text}
     </div>
   );
@@ -432,7 +408,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [saveBusy, setSaveBusy] = useState<number | null>(null);
   const [saveMsg, setSaveMsg] = useState<Record<number, string>>({});
   const [saveErr, setSaveErr] = useState<Record<number, string>>({});
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(false);
   const copiedTimer = useRef<number | undefined>(undefined);
   const recordsSeqRef = useRef(0);
   const projSeqRef = useRef(0);
@@ -987,6 +963,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           type="button"
           aria-label="Kaynak hakkında bilgi"
           title={sourceHelp}
+          onClick={() => setShowIntro((v) => !v)}
           style={{
             display: "inline-flex",
             alignItems: "center",
@@ -1072,7 +1049,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             borderRight: "1px solid var(--border)",
           }}
         >
-          <StepTitle n={1} text="Tablo seç" />
+          <SectionTitle text="Tablo" />
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
             {tableEntries.map(([name, count]) => {
               const dot = tableDot(name);
@@ -1091,7 +1068,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                     gap: 7,
                     width: "100%",
                     padding: "5px 8px",
-                    borderRadius: 6,
+                    borderRadius: 4,
                     border: "none",
                     background: isSel ? "var(--list-selected)" : "transparent",
                     color: isSel ? "var(--text-strong)" : "var(--text)",
@@ -1146,7 +1123,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           }}
         >
           <div style={{ flexShrink: 0 }}>
-            <StepTitle n={2} text="Kaydı bul" />
+            <SectionTitle text="Kayıt" />
             <div style={{ padding: "0 10px 6px" }}>
               <div style={{ position: "relative" }}>
                 <Search
@@ -1194,22 +1171,6 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   {displayLoading ? "…" : stats.empty.toLocaleString("tr-TR")}
                 </strong>
               </span>
-              {!showIntro && (
-                <button
-                  type="button"
-                  onClick={() => setShowIntro(true)}
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: "var(--link)",
-                    fontSize: 12,
-                    padding: 0,
-                    cursor: "pointer",
-                  }}
-                >
-                  Nasıl yapılır?
-                </button>
-              )}
             </div>
           </div>
 
@@ -1294,7 +1255,6 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                         >
                           {row.id}
                         </span>
-                        <StatusChip empty={entry.empty} />
                       </span>
                       <span
                         title={entry.fields.map((f) => f.text).join("\n") || undefined}
@@ -1336,10 +1296,20 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             background: "var(--surface)",
           }}
         >
-          <StepTitle n={3} text="Metni gör" />
+          <SectionTitle text="Metin" />
           {!selectedRow ? (
-            <div style={{ padding: "10px 14px", fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
-              Ortadan bir kayda tıklayın; buradaki metinleri görebilir ve kopyalayabilirsiniz.
+            <div
+              style={{
+                flex: 1,
+                display: "grid",
+                placeItems: "center",
+                padding: 24,
+                fontSize: 12,
+                color: "var(--faint)",
+                textAlign: "center",
+              }}
+            >
+              Kayıt seçilmedi
             </div>
           ) : (
             <>
@@ -1371,15 +1341,30 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 <StatusChip empty={selectedEntry?.empty ?? true} />
                 <button
                   type="button"
+                  aria-label="Kimliği kopyala"
                   title="Kimliği kopyala"
                   onClick={() => void copyToClipboard("id", selectedRow.id, selectedRow.id)}
-                  style={copyBtnStyle}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = "var(--surface-hover)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = "transparent";
+                  }}
+                  style={{
+                    ...copyBtnStyle,
+                    width: 24,
+                    height: 24,
+                    padding: 0,
+                    justifyContent: "center",
+                    border: "none",
+                    background: "transparent",
+                  }}
                 >
-                  {copiedKind === "id" ? <Check size={13} /> : <Copy size={13} />}
-                  Kimliği kopyala
+                  {copiedKind === "id" ? <Check size={14} /> : <Copy size={14} />}
                 </button>
                 <button
                   type="button"
+                  aria-label="Metni kopyala"
                   title={
                     selectedAllText.length === 0
                       ? "Kopyalanacak çevrilecek metin yok — bu kayıt boş"
@@ -1387,14 +1372,25 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   }
                   disabled={selectedAllText.length === 0}
                   onClick={() => void copyToClipboard("text", selectedAllText, selectedRow.id)}
+                  onMouseEnter={(e) => {
+                    if (selectedAllText.length > 0) e.currentTarget.style.background = "var(--surface-hover)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = "transparent";
+                  }}
                   style={{
                     ...copyBtnStyle,
+                    width: 24,
+                    height: 24,
+                    padding: 0,
+                    justifyContent: "center",
+                    border: "none",
+                    background: "transparent",
                     color: selectedAllText.length === 0 ? "var(--faint)" : "var(--text)",
                     cursor: selectedAllText.length === 0 ? "default" : "pointer",
                   }}
                 >
-                  {copiedKind === "text" ? <Check size={13} /> : <Copy size={13} />}
-                  Metni kopyala
+                  {copiedKind === "text" ? <Check size={14} /> : <Copy size={14} />}
                 </button>
               </div>
 
@@ -1438,12 +1434,26 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                         </span>
                         <button
                           type="button"
+                          aria-label="Bu metni kopyala"
                           title="Bu metni kopyala"
                           onClick={() => void copyField(i, field.text, selectedRow.id)}
-                          style={{ ...copyBtnStyle, height: 23, fontSize: 11.5 }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = "var(--surface-hover)";
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = "transparent";
+                          }}
+                          style={{
+                            ...copyBtnStyle,
+                            width: 22,
+                            height: 22,
+                            padding: 0,
+                            justifyContent: "center",
+                            border: "none",
+                            background: "transparent",
+                          }}
                         >
-                          {copiedField === i ? <Check size={12} /> : <Copy size={12} />}
-                          Kopyala
+                          {copiedField === i ? <Check size={13} /> : <Copy size={13} />}
                         </button>
                       </div>
                       <div style={{ fontSize: 11, color: "var(--faint)", marginBottom: 3 }}>Orijinal metin</div>

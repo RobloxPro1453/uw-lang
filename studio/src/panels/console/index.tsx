@@ -5,7 +5,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, UIEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Copy, Loader2, Search, Terminal, Trash2 } from "lucide-react";
+import { Check, Copy, Eraser, Loader2, Search, Terminal, Trash2 } from "lucide-react";
 import { useStudio } from "../../store";
 
 const headerBtnBase: CSSProperties = {
@@ -228,34 +228,54 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
           <button
             type="button"
             disabled={copyDisabled}
-            title="Çıktıyı kopyala"
+            aria-label="Kopyala"
+            title={copied ? "Kopyalandı" : "Çıktıyı kopyala"}
             style={{
               ...headerBtnBase,
+              width: 24,
+              height: 24,
+              padding: 0,
+              justifyContent: "center",
+              border: "none",
+              background: "transparent",
               opacity: copyDisabled ? 0.55 : 1,
               cursor: copyDisabled ? "default" : "pointer",
             }}
-            onMouseEnter={(e) => btnHover(e, copyDisabled, true)}
-            onMouseLeave={(e) => btnHover(e, copyDisabled, false)}
+            onMouseEnter={(e) => {
+              if (!copyDisabled) e.currentTarget.style.background = "var(--surface-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
             onClick={() => void handleCopy()}
           >
-            <Copy size={13} />
-            {copied ? "Kopyalandı" : "Kopyala"}
+            {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
           <button
             type="button"
             disabled={consoleLines.length === 0}
+            aria-label="Temizle"
             title="Kayıtlı satırları temizle"
             style={{
               ...headerBtnBase,
+              width: 24,
+              height: 24,
+              padding: 0,
+              justifyContent: "center",
+              border: "none",
+              background: "transparent",
               opacity: consoleLines.length === 0 ? 0.55 : 1,
               cursor: consoleLines.length === 0 ? "default" : "pointer",
             }}
-            onMouseEnter={(e) => btnHover(e, consoleLines.length === 0, true)}
-            onMouseLeave={(e) => btnHover(e, consoleLines.length === 0, false)}
+            onMouseEnter={(e) => {
+              if (consoleLines.length > 0) e.currentTarget.style.background = "var(--surface-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
             onClick={handleStoreClear}
           >
-            <Trash2 size={13} />
-            Temizle
+            <Trash2 size={14} />
           </button>
         </div>
 
@@ -321,19 +341,28 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             <button
               type="button"
               disabled={consoleLines.length === 0}
+              aria-label="Görünümü temizle"
               title="Yalnız görünümü temizle (kayıt silinmez)"
               style={{
                 ...headerBtnBase,
-                height: 20,
-                fontSize: 11,
+                width: 22,
+                height: 22,
+                padding: 0,
+                justifyContent: "center",
+                border: "none",
+                background: "transparent",
                 opacity: consoleLines.length === 0 ? 0.55 : 1,
                 cursor: consoleLines.length === 0 ? "default" : "pointer",
               }}
-              onMouseEnter={(e) => btnHover(e, consoleLines.length === 0, true)}
-              onMouseLeave={(e) => btnHover(e, consoleLines.length === 0, false)}
+              onMouseEnter={(e) => {
+                if (consoleLines.length > 0) e.currentTarget.style.background = "var(--surface-hover)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "transparent";
+              }}
               onClick={() => setClearedCount(consoleLines.length)}
             >
-              Görünümü temizle
+              <Eraser size={13} />
             </button>
           )}
         </div>
