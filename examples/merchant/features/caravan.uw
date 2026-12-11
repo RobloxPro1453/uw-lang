@@ -20,13 +20,21 @@ new troop caravan_leader like swadian_recruit {
     attributes = { strength = 8, agility = 10, intelligence = 12, charisma = 10, level = 16 }
 }
 
-var caravan_fee = 100
-var caravan_pay = 260
 var caravan_active = 0
 var caravan_manned = 0
 var caravan_origin: party
 var caravan_target: party
 var caravan_trips = 0
+var caravan_expected = 0   // payout booked at dispatch (drift at booking, not arrival)
+
+fn caravan_cost() -> number {
+    // Base fee 100, town flavour and daily drift applied (Tur20-Z2, via trading.uw).
+    return 100 * trading.town_percent(global.current_town) * (100 + trading.price_drift()) / 10000
+}
+
+fn caravan_pay_at(town: party) -> number {
+    return 260 * trading.town_percent(town) * (100 + trading.price_drift()) / 10000
+}
 
 fn caravan_stand_down() {
     party.guild_caravan.ai_behavior = ai.bhvr_hold
@@ -39,8 +47,9 @@ fn dispatch_caravan() {
         display.message("Kervan zaten yolda; aynı anda ikinci sefer çıkamaz.")
         return
     }
-    if player.gold < caravan_fee {
-        display.message("Kervan ücreti {caravan_fee} dinar; paran yetmiyor.")
+    let fee = caravan_cost()
+    if player.gold < fee {
+        display.message("Kervan ücreti {fee} dinar; paran yetmiyor.")
         return
     }
     caravan_origin = global.current_town
@@ -48,8 +57,9 @@ fn dispatch_caravan() {
     if caravan_origin == party.town_4 {
         caravan_target = party.town_6
     }
-    player.remove_gold(caravan_fee)
-    trading.book_caravan_fee(caravan_fee)
+    caravan_expected = caravan_pay_at(caravan_target)
+    player.remove_gold(fee)
+    trading.book_caravan_fee(fee)
     party.guild_caravan.enable()
     party.guild_caravan.relocate_near_party(caravan_origin, 1)
     if caravan_manned == 0 {
@@ -61,7 +71,7 @@ fn dispatch_caravan() {
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_target
     caravan_active = 1
-    display.message("Lonca kervanı {caravan_origin.name} şehrinden {caravan_target.name} yoluna çıktı ({caravan_fee} dinar ücret kesildi).")
+    display.message("Lonca kervanı {caravan_origin.name} şehrinden {caravan_target.name} yoluna çıktı ({fee} dinar ücret kesildi).")
 }
 
 fn caravan_arrived() {
@@ -74,9 +84,9 @@ fn caravan_arrived() {
 fn caravan_home() {
     caravan_stand_down()
     caravan_trips += 1
-    trading.book_caravan_income(caravan_pay)
-    player.add_gold(caravan_pay)
-    display.message("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_pay} dinar girdi (sefer #{caravan_trips}).")
+    trading.book_caravan_income(caravan_expected)
+    player.add_gold(caravan_expected)
+    display.message("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_expected} dinar girdi (sefer #{caravan_trips}).")
 }
 
 // The defined party would otherwise sit on the map from turn 1: stand it down first.
@@ -99,7 +109,7 @@ every 1 hour {
 }
 
 extend menu.town {
-    option caravan_send "Lonca kervanını yola çıkar ({caravan_fee} dinar)" when caravan_active == 0 and player.gold >= caravan_fee {
+    option caravan_send "Lonca kervanını yola çıkar ({caravan_cost()} dinar)" when caravan_active == 0 and player.gold >= caravan_cost() {
         dispatch_caravan()
     }
 }

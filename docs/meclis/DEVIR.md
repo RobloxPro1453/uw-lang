@@ -211,7 +211,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 ## Tur 20 — Ölçüm tazeleme + flagship v4 + Studio MRU (2026-12-11'de kuruldu; push yok)
 
 - **Z1 — Kapsam ekseni tazeleme:** `uw coverage` güncel sayılarla koşulur; ilerleme günlüğüne kapsam satırı eklenir (altın hücre sayısı değişti mi). Çıkış: ölçülmüş kapsam sayıları + günlük satırı. **Yapıldı (2026-12-11):** `uw coverage` koşusu — tablolar %7,4 (10/135), kancalar %71,1 (32/45), game %2,0 (1/49), işlemler %1,3 (14/1060), genel **%14,5**; altın hücre 3 aynen. Günlüğe işlendi; başlık %37,5'e etkisi yok (kapsam ekseni ayrı).
-- **Z2 — Flagship v4 (kervan fiyatı dalgalanmaya bağlı):** kervan ücreti/ödemesi de gün dalgalanmasına bağlanır; defter etiketi tutarlı. Çıkış: tam kit derlemesi yeşil.
+- **Z2 — Flagship v4 (kervan fiyatı dalgalanmaya bağlı):** kervan ücreti/ödemesi de gün dalgalanmasına bağlanır; defter etiketi tutarlı. Çıkış: tam kit derlemesi yeşil. **Yapıldı (2026-12-11):** `caravan_cost()` ücret = 100 × şehir% × (100+dalgalanma)/10000; ödeme varış yüzdesiyle sefer anında `caravan_expected`'a yazılır (dönüşte yeniden zar yok). Menü etiketi+koşulu dalgalı ücreti gösteriyor; tam kit derlemesi yeşil.
 - **Z3 — Studio son projeler (MRU):** Welcome'a son açılan klasörler listesi (localStorage) + tek tıkla açma. Çıkış: frontend build yeşil, akış kodda doğrulanır.
 - **Z4 — Ağır spot koşu:** `coverage` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 

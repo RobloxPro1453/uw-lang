@@ -20,6 +20,8 @@ Dürüst sınır: bu dilim **derleme düzeyinde** yeşildir; kervanın oyunda ge
 
 Şehir fiyat farkı (U2): Suno pahalı (sefer ücreti %120), Tihr ucuz (%90), Praven referans (%100); defterdeki **Defter özeti** seçeneği gelir/masraf/fark satırını gösterir. Fiyatlar da derleme düzeyinde doğrulandı, oyun hissi denenmedi. Kervan ücreti ve kazancı da aynı deftere işlenir (W2): ücret masrafa, dönüş ödemesi gelire yazılır; özet satırında görünür. Defter özeti artık tamamlanan kervan seferi sayısını da gösterir (X2).
 
+Kervan fiyatı da dalgalanır (Z2): ücret, çıktığın şehrin yüzdesi ve gün dalgalanmasıyla hesaplanır; ödeme ise varış şehrinin yüzdesiyle **sefer anında** deftere yazılır (dönüşte fiyat yeniden zar atılmaz).
+
 Günlük fiyat dalgalanması (V2): her oyun günü fiyatlar −%10…+%10 arasında gün sayısından deterministik türetilir (kayıt yüklemek fiyatı yeniden zar atmaz). Dalgalanma defter etiketlerinde anlık görünür.
 
 ## Derleme
