@@ -27,7 +27,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 ## Bilinen eksikler (kapanmadı, saklanmıyor — 2026-12-11)
 
-- **Checker:** E0306'nın checker üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots; E0306 lowering'de `player_aspect` ile kodlu üretiliyor, Tur5-T18); tip tablosu lowering'e bağlı değil (kontrol yan kapıda). **Doğrulandı (2026-12-12):** `uw check` çekirdek projelerde lowering'i de koştuğu için (`check.rs:353` `lower_project`, hatalar olduğu gibi basılıyor) E0306 check çıktısında tek kez görünür — checker'a ikinci üretici eklemek çift tanı üretirdi, bilerek yok; `kinds::ambiguous_player_word_carries_the_e6_catalog_code` yeşil.
+- **Checker:** E0306'nın checker üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots; E0306 lowering'de `player_aspect` ile kodlu üretiliyor, Tur5-T18); E0301 artık kodlu üretiliyor (parser `class_item` E1, 2026-12-12); tip tablosu lowering'e bağlı değil (kontrol yan kapıda). **Doğrulandı (2026-12-12):** `uw check` çekirdek projelerde lowering'i de koştuğu için (`check.rs:353` `lower_project`, hatalar olduğu gibi basılıyor) E0306 check çıktısında tek kez görünür — checker'a ikinci üretici eklemek çift tanı üretirdi, bilerek yok; `kinds::ambiguous_player_word_carries_the_e6_catalog_code` yeşil.
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
 - **Boş taban:** tohumlanan tablolar (strings + skills + factions + items + troops + parties + party_templates + hook scriptleri, 2.070 konum) boş başlıyor ve tam derleme çalışıyor (Tur2–Tur10 duman koşuları); kalan tablolar (menus, mission_templates, scenes, dialogs, …) hâlâ Native tabanlı, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
 - **Sim:** 193 desteklenen ad (189 kit native + `neq/lt/le` + sim-only `str_store_result_string`; sınıflı 192) / 1060; trig + position + parti kadro + tohumlu RNG aileleri eklendi (Tur25); parti hareketi simüle edilmiyor. **Öncelik notu (sahip sorusu, 2026-12-12):** sim yardımcı test aracıdır, v1 kapısı değildir — derleyici kapsamından ayrıdır; öncelik derleyici boşlukları + oyunda kanıt (CHECKUP).
@@ -270,6 +270,14 @@ Sahip hükmü: küçük "yama"larla arayüz düzelmez; hata tasarım kurgusunun 
 - **AE7 — Sim parti kadrosu (çekirdek iş):** `PartyStack` kaydı + 18 kadro işlemi (add/remove members/prisoners, wound, clear, count/get_num aileleri, stack getter'ları); companions kahraman kümesiyle sınırlı. Sınıflı ad 169→187 (12. sınıf). Çıkış: `cargo test -p uw_sim` + `sim_cmd` yeşil + sınıf senaryosu. **Yapıldı (2026-12-12, d54a458).**
 - **AE8 — Sim tohumlu RNG (çekirdek iş):** `Seed.rng_seed` + MMIX LCG akışı; `store_random_in_range` [low,high) + deprecated `store_random` [0,max), boş aralık `InvalidRange` hatası. Sınıflı ad 187→189. Çıkış: birim test (tohum-42 tam akışı) + sınıf senaryosu yeşil. **Yapıldı (2026-12-12, cbec1c4).**
 - **AE9 — Sim lider/force kadro (çekirdek iş):** `party_add_leader` (opsiyonel sayı, lider kaydı), `party_force_add_members/prisoners` (kapasite modellenmediği için add ile aynı kayıt). Sınıflı ad 189→192. Çıkış: sim testleri yeşil. **Yapıldı (2026-12-12, b4f753c).**
+
+## Öncelik sırası (sahip düzeltmesi, 2026-12-12 — rastgele dilim yok, bu sıra sürülür)
+
+1. **Derleyici doğruluğu ve kanıtı:** tanı kodlarının üreticileri (E0301 şimdi, kalanlar denetimle), altın hücre kampanyası (işlem/tablo/kanca hücreleri etiketli golden'larla), gizli komutlar USAGE (doğrulandı 2026-12-12: dispatch'teki tüm komutlar USAGE'da var, eksik yok).
+2. **Oyunda kanıt hazırlığı:** CHECKUP paketleri eksiksiz ve tek-adımlık (I1 boş taban, kervan probu, presentation) — oynama sahibi işi, hazırlık ajan işi.
+3. **Dil bütünlüğü:** fn-değeri denetim raporu + meclis önerisi (kod meclissiz başlamaz); `ms{}` sınırları dürüst kayda.
+4. **Corpus/decompile:** `uw view` okunurluğu güncel ölçümü + en büyük fark sınıfları.
+5. **Kenara konanlar:** sim genişliği (yardımcı araç, v1 kapısı değil), Studio arayüzü (sorunlu not edildi, sahibi isteyince).
 
 ## Kurallar (kısa)
 
