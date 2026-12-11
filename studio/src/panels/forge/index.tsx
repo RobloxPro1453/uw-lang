@@ -1145,11 +1145,6 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                         flexShrink: 0,
                         fontSize: 11,
                         color: "var(--muted)",
-                        background: "var(--surface)",
-                        border: "1px solid var(--border)",
-                        borderRadius: 999,
-                        padding: "0 7px",
-                        lineHeight: "17px",
                       }}
                     >
                       {n}
