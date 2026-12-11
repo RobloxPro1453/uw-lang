@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 6: the `game_reset_player_party_name` hook cell.
+// hooks.toml: no return channel, INPUT none (after-`native()` assignment, wave-3 lesson).
+var reset = 0
+override script.game_reset_player_party_name() {
+  native()
+  reset = 1
+}
+
+// covers: game_hook.game_reset_player_party_name

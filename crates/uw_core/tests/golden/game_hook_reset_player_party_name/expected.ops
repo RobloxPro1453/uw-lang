@@ -1,0 +1,9 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_reset_player_party_name_reset, 0
+
+== script_append game_reset_player_party_name
+  try_begin
+    assign $uw_game_hook_reset_player_party_name_reset, 1000
+  try_end

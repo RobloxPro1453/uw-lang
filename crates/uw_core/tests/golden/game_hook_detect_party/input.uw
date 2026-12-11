@@ -1,0 +1,10 @@
+// Tur26 coverage campaign wave 6: the `game_event_detect_party` hook cell. hooks.toml:
+// no return channel, INPUT param1 party-id. The assignment sits after `native()` so the
+// wrap append is what the dump pins (Tur26 wave-3 lesson).
+var seen = 0
+override script.game_event_detect_party(p) {
+  native()
+  seen = 1
+}
+
+// covers: game_hook.game_event_detect_party
