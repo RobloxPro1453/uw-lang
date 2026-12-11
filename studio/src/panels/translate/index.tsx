@@ -260,14 +260,15 @@ const NATIVE_HINT =
 const copyBtnStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 5,
-  height: 26,
-  padding: "0 9px",
-  borderRadius: 2,
-  border: "1px solid var(--widget-border)",
+  gap: 6,
+  height: 28,
+  padding: "0 11px",
+  borderRadius: 8,
+  border: "1px solid var(--border)",
   background: "var(--btn-secondary)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: 12.5,
+  fontWeight: 500,
   flexShrink: 0,
 };
 
@@ -323,14 +324,14 @@ function TranslateEmptyState(props: {
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    height: 28,
-    padding: "0 14px",
-    borderRadius: 2,
+    height: 34,
+    padding: "0 16px",
+    borderRadius: 8,
     border: "1px solid var(--accent)",
     background: "var(--accent)",
     color: "#fff",
     fontWeight: 600,
-    fontSize: 12,
+    fontSize: 13,
   };
   return (
     <div
