@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 15 tamam (U1–U4)
+U1: dialogs satır dolgusu uygulandı — runtime'a isimsiz-giriş dalı eklendi, 2.773 satır üçlü-pilotla tohumlandı; kit process_dialogs kabul etti, runtime özeti bless'lendi. Tohumlanan tablo sayısı 23. U2: flagship genişletme — şehir fiyat farkı (Suno %120/Tihr %90) + defter özeti seçeneği, tam kit derlemesi yeşil. U3: tetik tabloları fizibilitesi — teknik olarak doldurulabilir ama Native tikleri kampanya kalbi; şimdilik Native'de kal kararı. U4: roundtrip spot koşu yeşil (655 sn). Kapılar: bin 386/386, gerçek kit_identity 5/5. Tur 16 DEVIR'de (V1 animations kararı, V2 flagship fiyat dalgalanması, V3 Studio editor UX, V4 naming spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 14 tamam (S1–S4)
 S1: kalan 11 basit tablo tek dilimde tohumlandı (2.287 konum; duman postfx/particle/skins pilot biçimlerini kit katılığıyla düzeltti) — tohumlanan tablo sayısı **22** (5.227 konum). S2: flagship dikey dilim v1 — merchant'a lonca kervanı (tanımlı parti + enable/relocate/AI seyahati + saatlik varış kontrolü), tam kit derlemesi yeşil; sınırı README'de dürüstçe yazılı (yürüme oyunda denenmedi). S3: dialogs satır-yolu prototipi ölçüldü — kırılma `uw_runtime.add_entry`'de (ilk alan metin sanılıyor), Tur 15 kararı tasarıma yazıldı. S4: build_json spot koşu yeşil (35 sn). Kapılar: bin 386/386, gerçek kit_identity 5/5, sıfır uyarı (--all-targets). Tur 15 DEVIR'de (U1 dialogs satır yolu, U2 flagship genişletme, U3 tetik tabloları fizibilitesi, U4 roundtrip spot). GitHub mezar taşı aynen; push yok.
 
