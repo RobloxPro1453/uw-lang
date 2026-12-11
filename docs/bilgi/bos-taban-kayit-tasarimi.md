@@ -1,0 +1,77 @@
+# Boş taban hardwired kayıtları — tasarım (Tur2-T5, 2026-12-11)
+
+**Durum: TASARIM.** Bu belge uygulama değil; boş tabanın (`base = "empty"`) eksik halkası olan
+61 hardwired kaydın tohumlanmasını tasarlar. Uygulama meclis kararından sonra, pilot tabloyla başlar.
+Kod tarafı hazır olanlar: `SeedPlan`/`SeedRecord` tipi ve `with_seeds`/`check_patches` kablolaması
+(`core_build_empty.rs`), hook script tohumları (SAL-C13, bağlı), envanter
+(`core_build_hardwired.rs::HARDWIRED_PLACEHOLDERS`, yalnız kendi testlerinde kullanılıyor).
+Eksik olan tek halka: `core_build.rs`'deki `records: Vec::new()` — kayıtların bütün değerleriyle
+üretilmesi.
+
+## 1. Envanter (ölçüldü, 2026-12-11)
+
+`kit-meta/hardwired.toml`'daki 62 `[[record]]` (61 yer-tutucu + animations çapası; animations
+`fill = "kit"` kuralıyla bütünüyle kitten miras alınıyor, bu tasarımın dışında).
+Şema alanlarının kaçı türetilebilir default taşıyor (`zero`, `none = 0`, enumsuz `flags:`,
+`list:` — `uw_atlas` schema_default kuralları), kaçı required-eksik kalıyor:
+
+| Tablo | Kayıt | Şema alanı | Default'lu | Optional | Required-eksik alanlar |
+|---|---:|---:|---:|---:|---|
+| troops | 4 | 16 | 5 | 2 | id, name, plural_name, reserved, faction, attributes, weapon_proficiencies, skills (+1) |
+| items | 17 | 10 | 2 | 1 | id, name, meshes, item_flags, item_capabilities, value, item_stats |
+| skills | 22 | 5 | 1 | 0 | id, name, maximum_level, description |
+| factions | 3 | 7 | 1 | 1 | id, name, faction_flags, coherence, ranks |
+| party_templates | 4 | 7 | 1 | 0 | id, name, party_flags, faction, personality, stacks |
+| parties | 3 | 12 | 5 | 1 | id, name, party_flags, faction, personality, initial_coordinates |
+| mission_templates | 2 | 6 | 1 | 0 | id, mission_type, description, spawn_records, triggers |
+| menus | 2 | 6 | 0 | 0 | id, flags, text, mesh_name, operations, options |
+| strings | 4 | 2 | 0 | 0 | field_1, field_2 |
+
+Notlar:
+- `id` alanı her tabloda required görünür ama **boşluk değildir**: kimliktir, `engine_id`'den
+  doldurulur (envanter modülü bunu söyler). Gerçek eksik = listedeki diğer alanlar.
+- Menus tablosu en fakiri: 6 alanın hiçbiri default'lu değil.
+- Skills konumsal değildir: 22 kayıt 0,1,2, 8..17, 23..27, 33..36 konumlarında; aralar boşluklar
+  kullanıcı kayıtlarıyla dolar (envanter bunu görünür tutar, yeniden numaralandırmaz).
+
+## 2. Seçenekler
+
+**A — Şema default'u + id + tablo bazında tasarlanmış yer-tutucu değerler (önerilen).**
+Her tablo için, required alanların her birine tasarım zamanı yazılmış sabit bir değer
+(uymayan her şeyi reddeden bir tablo; değerler kod incelemesinde görünür). Üretim:
+envanter → şema default'ları + id + tablo tablosu → `SeedRecord.value` (Python liste literali,
+tabloda alan sırasıyla — `records` decode'unun bildiği sıra). Avantaj: Native değeri kopyalanmaz,
+her değer gözden geçirilebilir. Dezavantaj: menus/mission_templates gibi tablolarda değerlerin
+motor tarafından nasıl okunduğu I1 oyun deneyiyle doğrulanmalı.
+
+**B — Native değerlerini kopyala (reddedilmeli).** Boş tabanın anlamı Native'siz dünyadır;
+kopya hem ilkeyi bozar hem de "sıfırdan dönüşüm" iddiasını yalanlar. Animations'ın `fill = "kit"`
+istisnası zaten ayrı kuraldır, model yapılmamalı.
+
+**C — Minimum alan, kalanı boş/0 (reddedilmeli).** Motor her alanı okur; anlamsız değerler
+oyunda çökme/bozulma olarak döner ve deney bunları tek tek bulmak zorunda kalır. A da aynı riski
+taşır ama değerler tek tek seçildiği için deneyi daraltır.
+
+## 3. Önerilen yol (pilot → genişletme)
+
+1. **Pilot: strings tablosu** (4 kayıt, 2 alan: field_1/field_2). A yolu uygulanır:
+   `core_build_hardwired`'den `SeedRecord` üreten fonksiyon + `SeedPlan{records}` bağlanır;
+   `validate_against` (module/var atlas kontrolü) ve `with_seeds` zaten bağlıdır, kayıtlar
+   boşken no-op oldukları doğrulanır.
+2. **I1 deney belgesi** (`docs/bilgi/bos-taban.md`, hâlâ yok): pilot derleme oyunda açılır mı,
+   strings motor tarafından nasıl okunuyor — sonuçlar yazılır.
+3. Pilotu tutan değer tablosu şablonu diğer tablolara kopyalanır; menus en sona kalır
+   (operations/options alanları en karmaşık olanlar).
+4. Kullanıcının kendi `new <kind>.<name>` kaydı yer-tutucuyu değiştirir
+   (`SeedPlan::without` zaten var; `effective_placeholders` envanteri besler).
+
+## 4. Meclis karar soruları
+
+1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
+   oyun deneyi mi, ikisi mi?)
+2. Menus/mission_templates için operations/triggers gibi alanlara boş liste mi yazılır,
+   yoksa motorun beklediği asgari iskelet şablon mu?
+3. Skills arasındaki boş konumlar kullanıcı kayıtlarıyla dolmazsa (kullanıcı hiç skill
+   tanımlamazsa) motor ne okur — I1 deneyi bunu cevaplamadan 22 kayıt tohumlanabilir mi?
+4. Items'da 17 mi 125 mi sınır kararının (iki çelişkili kit işareti) boş tabana etkisi var mı?
+5. Animations `fill = "kit"` istisnası kalıyor mu, yoksa o da yer-tutucuya mı döner?

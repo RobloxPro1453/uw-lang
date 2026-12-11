@@ -41,6 +41,7 @@
 | `docs/dil/sal-b10-reading-native.md` | SAL-B10 (F12) taslağı: CORE-v0 "Reading Native" (§A) + Türkçe kılavuz §3.6 (§B) + İngilizce guide §3.7 (§C); view.rs uygulamasına göre, B01–B09 bekleyenleri dürüst işaretli | Taslaklar ilgili belgelere işlenince güncelle; §A–C işlenince bu dosya arşivlik taslaktır |
 | `docs/dil/sal-c09-escape-hatch-events.md` | Kaçış kapısı (`ms { }`) + tabloya göre olaylar referansı (46 `ti_*` + 55 `game.*` kapısı, kit kanıtıyla) | SAL-C09/H7 canlı referans; `ms` ne zaman, olay hangi tabloda — bakılacak ilk yer; K-item'lar §3'te |
 | `docs/dil/sal-c20-empty-base.md` | Boş taban harita ön ayarı (I10/I11): karar tablosu, harita biçimi + kanıtları, entegratör kancası ve "10 dakikada boş dünya" kılavuz taslağı | SAL-C20; R3 oyun sonucu gelince `resolve` tek satır değişir |
+| `docs/bilgi/bos-taban-kayit-tasarimi.md` | Boş taban hardwired kayıtları tasarımı (Tur2-T5): 61 kaydın tablo bazında eksik-alan envanteri, seçenekler (A şema+tasarlanmış yer-tutucu önerisi, B Native kopyası reddi, C minimum alan reddi), strings pilotu adımları, meclis soruları | T5 kararı; pilot uygulama meclis onayıyla |
 | `docs/guide.md` | Halka açık İngilizce dil rehberi (bugünkü derleyici) | Dil değişince; v1 yazımına durak durak geçer |
 | `docs/LLM.md` | `uw llm` üretimi LLM özet belgesi (proje düzeni + kelime işaretçileri + tuzak listesi) | `uw llm --out docs/LLM.md` ile yeniden üretilir |
 | `docs/ARCHITECTURE.md` | Sistemin parçaları (13 crate, Assembly → Python ilkesi, staging, `slots.lock`, dağıtıcılar) | Mimari değişince |
