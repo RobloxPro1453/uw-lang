@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 5 tamam (T17–T20)
+T17: 4 legacy altın kasa (debug_menus, every_day, fn_words, game_names) çekirdek lehçesiyle core golden oldu; `every 0.5 hours` çekirdek tam-saat sınırıyla düştü (kasa başında belgeli). T18: belirsiz `player.<word>` reddi artık E6 kodlu (üreten lowering'de zaten vardı, pin testi eklendi). T19: factions tohumu tasarlandı ama Native items'ın faction referansları yüzünden tam derleme öldü — kablolama geri alındı, duvar koruma testiyle pinli; boş taban sıralaması bağımlılık sırasına bağlandı. T20: verify toplu derleme ölçüldü (1557 satır; toplu çağrı 4,7 sn'de toptan düşüyor, satır-satır 80–108 sn) ve uygulanmadı — aynı hata kümesi, bölerek yedek tasarımı kuyrukta. Kapı: golden 53 sn yeşil, bin 378/378. Tur 6 DEVIR'de (T21 altın-2, T22 items tasarımı, T23 E5 text-after-wait, T24 ağır spot koşu). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 gece · Tur 2–4 ilerlemesi (T1–T16, T11 dahil)
 T1 verify hızı: satır başına ~400 ms std maliyeti bulundu, `skip_std` hızlı yolu + tam lower yedeği (limit-5: 567→75 sn, sonuçlar aynı). T2/T9/T12/T13 hata kodları: E0305 regalloc'ta, E0304 parser'da, E0307 slots'ta kodlu üretiliyor; `Error.code` alanı geldi. T3/T4: `assets.lock` core build'de de büyüyor; `uw new --empty` iskeleti. T5/T10/T11/T14 boş taban: strings+skills tohumları + base-list replacement ile **boş tabanlı proje ilk kez tam derlemeyle bitti** (duman koşusu; oyun içi doğrulama I1 sahibi bekler). T6/T7 legacy emeklilik adım 1-3 (uw_patch yolu, dev-bağı, K6 köprüsü). T8 verify hızı ölçümüyle kapsam daraldı. T15 28 legacy altın kasanın karar tablosu. T16 E0306 tasarım notu. GitHub mezar taşı aynen; push yok. Tur 5 DEVIR'de (T17 altın taşıma-1, T18 E0306 dilim-1, T19 factions tohumu, T20 verify toplu deneyi).
 
