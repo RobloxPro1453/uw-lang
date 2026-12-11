@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 17 tamam (W1–W4)
+W1: I1 oyun deneyi paketi CHECKUP'a yazıldı (6 tek-adımlık madde, sahibi bekliyor). W2: kervan↔defter entegrasyonu (ücret masrafa, kazanç gelire, çapraz-feature çağrıyla), tam derleme yeşil. W3: ölü Photocraft gömme komutları tüm yüzeylerden kaldırıldı (frontend + backend yeşil; komut sayısı 32→29). W4: roundtrip-isimli spot koşu yeşil (653 sn). Kapılar: bin 388/388, gerçek kit_identity 5/5, Studio frontend+backend yeşil. Tur 18 DEVIR'de (X1 boş tabanda kullanıcı diyalogları, X2 flagship v3, X3 Studio editör UX, X4 view_corpus spot). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 16 tamam (V1–V4)
 V1: animations istisnası emekli — 670 konum pilotla tohumlandı (kit'in 5-alanlı sekans beklentisi ölçülüp pilot düzeltildi). V2: flagship fiyat dalgalanması (gün sayacından deterministik −%10…+%10, kayıt-güvenli), tam derleme yeşil. V3: Studio panelleri tembel yüklemeye çevrildi, ana paket 1.377→572 KB, frontend build yeşil. V4: naming spot koşu yeşil (686 sn). Kapılar: bin 388/388, gerçek kit_identity 5/5, sıfır uyarı (--all-targets). Tur 17 DEVIR'de (W1 I1 deney paketi, W2 flagship entegrasyon, W3 Studio ölü komut temizliği, W4 roundtrip-isimli spot). GitHub mezar taşı aynen; push yok.
 

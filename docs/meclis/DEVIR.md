@@ -192,7 +192,14 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 - **W1 — I1 deney paketi:** boş tabanın oyunda denenmesi için CHECKUP'a tek-adımlık, 2 dakikalık senaryo listesi (her tablo için bir kontrol: yeni oyun açılır mı, kervan yürür mü, kayıt yüklenir mi). Kod yok, liste + işaret yerleri. Çıkış: CHECKUP bölümü, sahibi bekleyen maddeler açıkça. **Yapıldı (2026-12-11):** CHECKUP'a "I1 — Boş taban oyun deneyi" bölümü eklendi (6 tek-adımlık madde, Sonuç satırları boş, sahibi bekliyor).
 - **W2 — Flagship entegrasyon (kervan ↔ defter):** kervan kazancı lonca defterine işlenir (çapraz-feature fonksiyon çağrısıyla), defter özeti kervan seferlerini de listeler; tam kit derlemesi yeşil. Çıkış: entegre döngü + yeşil derleme. **Yapıldı (2026-12-11):** `trading.book_caravan_income/fee` çapraz-feature çağrıyla bağlandı (kervan ücreti masrafa, dönüş ödemesi gelire); tam kit derlemesi yeşil.
 - **W3 — Studio ölü komut temizliği:** panelin hiç çağırmadığı Photocraft gömme komutları (`photocraft_embed/place/close`) api + kayıt yüzeyinden kaldırılır (varsa çağıranlar korunur, grep kanıtıyla). Çıkış: frontend build yeşil, komut sayısı belgeli. **Yapıldı (2026-12-11):** çağıranı sıfır doğrulandı (yalnız yorumda geçiyordu); api sarmalayıcıları + kayıt girişleri + iki cfg'li backend uygulaması (226 satır) silindi. Frontend build yeşil, Tauri backend `cargo check` yeşil (uw-studio lib'de önceden var olan 4 uyarı Tauri derlemesinde görünür kaldı, workspace derlemesi sıfır). Komut sayısı 32→29.
-- **W4 — Ağır spot koşu:** roundtrip'in isimli ikinci testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **W4 — Ağır spot koşu:** roundtrip'in isimli ikinci testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `the_names_option_roundtrips_the_real_atlas_with_game_names` **geçti, 653 sn**.
+
+## Tur 18 — Pilot üstüne kullanıcı satırları + flagship v3 (2026-12-11'de kuruldu; push yok)
+
+- **X1 — Boş tabanda kullanıcı diyalogları:** U1 sonrası doğrulama — boş tabanlı projede `talk`/`reply` satırları pilotların önüne eklenebiliyor mu, tam derleme yeşil mi (eklenemiyorsa kırılma noktası ölçümü). Çıkış: yeşil duman ya da belgeli sınır.
+- **X2 — Flagship v3 (defter-kervan tam döngü):** kervan seferi defter özetinde görünür + kayıp yük yenileme kervan için de çalışır; tam kit derlemesi yeşil, README oyun adımları güncellenir. Oyun kanıtı CHECKUP'ta sahibinde.
+- **X3 — Studio UX devamı:** editör tanı akışı gözden geçirilir (marker → Sorunlar tıklaması) ve tek somut iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil.
+- **X4 — Ağır spot koşu:** `view_corpus` verify testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 Sapma kuralı sürer: her dilim ölçü + tek commit; beklenmedik çıkarsa dur-kaydet-sırala. Atlas (`target/uw-staging/atlas.json`) temizlikte silindiği için P1 testleri öncesi yeniden üretilir.
 
