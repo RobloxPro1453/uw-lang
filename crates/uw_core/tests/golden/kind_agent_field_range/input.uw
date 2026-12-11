@@ -5,3 +5,5 @@ fn drain() {
   }
 }
 // covers: hook.ti_on_agent_spawn
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.agent_get_slot, op.agent_set_slot, op.try_for_agents, op.val_clamp

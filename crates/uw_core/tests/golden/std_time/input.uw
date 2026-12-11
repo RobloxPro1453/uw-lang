@@ -36,3 +36,6 @@ fn demo() {
   elapsed_b = time.mission_b_ms()
   display.message("day {day_no}, hour {tod}, left {left}")
 }
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.reset_mission_timer_a, op.reset_mission_timer_b, op.store_current_day, op.store_current_hours, op.store_mission_timer_a, op.store_mission_timer_a_msec, op.store_mission_timer_b_msec, op.store_time_of_day

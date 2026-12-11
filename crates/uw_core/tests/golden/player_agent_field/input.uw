@@ -8,3 +8,6 @@ fn rich() {
 fn name() {
   player.name = "Alex"
 }
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.get_player_agent_no, op.party_set_name, op.store_troop_gold, op.troop_set_name, op.agent_get_slot, op.agent_set_slot, op.val_clamp

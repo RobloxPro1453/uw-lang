@@ -15,3 +15,6 @@ fn probe(t: troop) {
         set_fixed_point_multiplier(1000)
     }
 }
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.agent_set_team, op.set_fixed_point_multiplier, op.set_fog_distance, op.set_rain, op.set_show_messages, op.troop_get_type, op.try_for_parties

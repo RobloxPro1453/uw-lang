@@ -27,3 +27,6 @@ on game.start {
         display.message("Still rich.")
     }
 }
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.store_character_level, op.store_troop_gold, op.troop_get_slot, op.troop_remove_gold
