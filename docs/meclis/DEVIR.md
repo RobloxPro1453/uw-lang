@@ -230,7 +230,7 @@ Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılı
 
 - **AB1 — Tasarım dili:** index.css token'ları koyu/açık Apple-grade palete çevrilir (nötrler, ayraçlar, köşe 8/12/16, katman gölgesi); paylaşılan `.uw-card/.uw-btn/.uw-heading` sınıfları. Çıkış: editör araç çubuğu (segment hapı), Gezgin başlığı ve Photocraft iki-sütun düzeni aynı dille; frontend build yeşil. **Yapıldı (2026-12-11, 35d2730).**
 - **AB2 — Photo editörü gizleme:** `PHOTO_PANEL_HIDDEN` bayrağı; ray/menü/palet/dosya/3B girişleri kapanır, kod durur. Çıkış: foto girişi görünmez, tıklama konsola not düşer; geri açmak tek bayrak. **Yapıldı (2026-12-11).**
-- **AB3 — Bağımsız exe:** release derlemesi frontend'i gömer; vite kapalıyken çift-tık açılış doğrulanır. Çıkış: `target/release/uw-studio.exe` sunucusuz açılır, kanıtı yazılır.
+- **AB3 — Bağımsız exe:** release derlemesi frontend'i gömer; vite kapalıyken çift-tık açılış doğrulanır. Çıkış: `target/release/uw-studio.exe` sunucusuz açılır, kanıtı yazılır. **Yapıldı (2026-12-11):** kanonik yol `npx tauri build --no-bundle` (düz `cargo build --release` localhost'a gider — kök sebep + ders KNOWLEDGE'da); 22,7 MB exe, port 1420 kapalıken açıldı, ekran görüntüsüyle Welcome'ın gömülü yüklendiği ve photo girişinin gizli olduğu doğrulandı.
 - **AB4 — Kalan yüzeyler:** Welcome, üst çubuk/etkinlik rayı, Konsol/Sorunlar aynı dille taranır; en kötü 3 yüzey iyileştirilir. Çıkış: iyileştirmeler + frontend build yeşil + sahip yerinde görsel denemesi.
 - **AB5 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
