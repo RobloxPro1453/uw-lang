@@ -168,6 +168,12 @@ tabana uygulanıyor). Oyun içi anlamı (seviye 0 askerler) I1 bekler.
 (`[token, token, 0, 0, 0, 0, 0, 0, 0, (0, 0), []]`; tokenlar
 `kit-meta/core/parties_atlas_tokens.txt`). Duman derlemesi yeşil, `kit_identity` aynen yeşil.
 
+**Party_templates dolgusu uygulandı (Tur10-T38):** 63 konum token pilotuyla tohumlandı
+(`[token, token, 0, 0, 0, 0, []]`; tokenlar `kit-meta/core/party_templates_atlas_tokens.txt`).
+Duman derlemesi yeşil, `kit_identity` aynen yeşil. Boş tabanda artık şu tablolar tohumlu:
+strings, skills, factions, items, troops, parties, party_templates (+ hook scriptleri);
+kalanlar (menus, mission_templates, scenes…) Native tabanlı, sıralama bağımlılıkla sürüyor.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

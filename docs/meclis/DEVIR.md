@@ -133,7 +133,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 ## Tur 10 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
 
 - **T37 — Parties referans-doldurma:** bağımlılık sırasında sonraki tablo — önce atlas parties konumu/şeması ölçülür, sonra token pilotlarıyla tüm konumlar tohumlanır (desen items/troops ile aynı), duman derlemesi + kit_identity yeşil olmalı. Çıkış: parties boş başlıyor ama bütün `p_` referansları tanımlı, pinler. **Yapıldı (2026-12-11):** 240 konum ölçüldü/tohumlandı (`[token, token, 0,0,0,0,0,0,0,(0,0),[]]`), pin + duman + kit_identity 5/5 yeşil. Oyun içi anlamı I1 bekler.
-- **T38 — Party_templates referans-doldurma:** T37 deseni bir tablo daha (`pt_` referansları); ölçüm + uygulama + duman. Çıkış: party_templates da boş başlıyor, derleme yeşil, pinler.
+- **T38 — Party_templates referans-doldurma:** T37 deseni bir tablo daha (`pt_` referansları); ölçüm + uygulama + duman. Çıkış: party_templates da boş başlıyor, derleme yeşil, pinler. **Yapıldı (2026-12-11):** 63 konum ölçüldü/tohumlandı (`[token, token, 0,0,0,0,[]]`), pin + duman + kit_identity 5/5 yeşil.
 - **T39 — Ağır spot koşu 5:** `roundtrip_measure` testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 - **T40 — Hızlı kapı ölçümü 2:** `cargo test --workspace` (ignore'lılar hariç) duvar saatiyle koşulur. Çıkış: süre + sonuç sayısı, DEVIR'de.
 
