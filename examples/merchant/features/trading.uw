@@ -16,6 +16,13 @@ var merchant_cycles = 0 in 0..99
 var merchant_income = 0
 var merchant_expenses = 0
 var merchant_late_deliveries = 0
+var merchant_day_count = 0   // days since the first route (saved; drives price drift)
+
+fn price_drift() -> number {
+    // Deterministic daily drift in [-10, +10] percent from the day counter (no RNG state,
+    // so a save/load cannot re-roll a price).
+    return (merchant_day_count * 37) % 21 - 10
+}
 
 fn route_origin(step: number) -> party {
     if step == 0 {
@@ -86,11 +93,11 @@ fn town_percent(town: party) -> number {
 }
 
 fn route_cost_at(step: number, town: party) -> number {
-    return route_cost(step) * town_percent(town) / 100
+    return route_cost(step) * town_percent(town) * (100 + price_drift()) / 10000
 }
 
 fn route_pay_at(step: number, town: party) -> number {
-    return route_pay(step) * town_percent(town) / 100
+    return route_pay(step) * town_percent(town) * (100 + price_drift()) / 10000
 }
 
 fn accept_route() {
@@ -191,6 +198,7 @@ fn settle_route() {
 }
 
 every 1 day {
+    merchant_day_count += 1
     if merchant_active == 1 and merchant_late == 0 {
         merchant_days += 1
         if merchant_days >= ROUTE_DAYS {
