@@ -1,0 +1,7 @@
+// T26 carry-over of the legacy golden `item_like` (crates/uw_cli/tests/golden/item_like):
+// an item copy goes through items.toml, so `like` reads the Native item's own fields; the
+// core dialect writes the same shape (`new item <id> like <base> { … }`) and pins the written
+// fields. The base is a kit record, so the kit_atlas marker picks the stripped kit atlas.
+new item my_sword like iron_shield {
+    name "My Sword"
+}

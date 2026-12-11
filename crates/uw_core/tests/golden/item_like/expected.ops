@@ -1,0 +1,9 @@
+OK
+
+== new item items my_sword like iron_shield (item_like:5)
+  
+  name "My Sword"
+
+
+== appended
+  items my_sword

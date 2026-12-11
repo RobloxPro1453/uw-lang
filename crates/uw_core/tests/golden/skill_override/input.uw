@@ -1,0 +1,7 @@
+// T26 carry-over of the legacy golden `skill_override`
+// (crates/uw_cli/tests/golden/skill_override): a skill field is read through skills.toml,
+// like a troop field through troops.toml. The kit_atlas marker picks the stripped kit atlas
+// (ironflesh is a kit record).
+override skill.ironflesh {
+    maximum_level = 12
+}

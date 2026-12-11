@@ -1,0 +1,9 @@
+// T26 carry-over of the legacy golden `troop_like` (crates/uw_cli/tests/golden/troop_like):
+// a new troop is a copy of a Native one with some fields changed, added at the end of the
+// troop list. `level` and `agility` are parts of the packed `attributes` field (troops.toml),
+// written in the core dialect as the nested literal. The base is a kit record, so the
+// kit_atlas marker picks the stripped kit atlas.
+new troop elite_crossbowman like swadian_crossbowman {
+    name "Elite Crossbowman"
+    attributes = { level = 22, agility = 18 }
+}

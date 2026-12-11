@@ -31,13 +31,13 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 | error_option_unknown | — | EMEKLİ |
 | error_unknown_op | — | EMEKLİ |
 | every_day | — | TAŞINDI (T17; 0.5 saat bloğu çekirdek tam-saat sınırıyla düştü) |
-| faction_override | — | TAŞI |
+| faction_override | — | TAŞINDI (T26) |
 | fn_words | — | TAŞINDI (T17) |
 | game_names | — | TAŞINDI (T17) |
 | hook_append | $global | TAŞI (K4 notu) |
 | if_else_chain | $global | TAŞI (K4 notu) |
 | in_menu | $global | TAŞI (K4 notu) |
-| item_like | — | TAŞI |
+| item_like | — | TAŞINDI (T26) |
 | lib_objects | — | TAŞINDI (T21; renown/honor/level okumaları ms{} ile, sınır kasa başında) |
 | lib_words | — | TAŞINDI (T21) |
 | menu_text_and_options | $global | TAŞI (K4 notu) |
@@ -45,9 +45,9 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 | object_words | $global | TAŞI (K4 notu) |
 | override_menu_enter | — | TAŞINDI (T21; debug_menus ikizi) |
 | save_values | save, $global | KARAR BEKLER (K3) |
-| skill_override | — | TAŞI |
-| town_like | — | TAŞI |
-| troop_like | — | TAŞI |
+| skill_override | — | TAŞINDI (T26) |
+| town_like | — | TAŞINDI (T26) |
+| troop_like | — | TAŞINDI (T26) |
 
 ## 3. Sıra önerisi
 

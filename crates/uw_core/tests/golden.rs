@@ -39,7 +39,7 @@ use uw_core::check::{DiagKind, check_file_with};
 use uw_core::lower::{CoreData, lower_locked};
 use uw_core::slots::SlotLock;
 use uw_core::ty::{KitData, type_of_with};
-use uw_core::{Arg, Lowered, MissionTarget, Op, TriggerWhen};
+use uw_core::{Arg, EditAt, EditChange, Lowered, MissionTarget, Op, TriggerWhen};
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
 const MARKER: &str = "//== feature ";
@@ -302,6 +302,20 @@ fn dump(result: &Result<Lowered, Vec<String>>, check_text: &str) -> (String, Str
             ),
         );
         let _ = writeln!(out, "  {}", r.body);
+    }
+    // Record overrides (`override troop.x { … }`) land in `native_edits`, which the dump
+    // otherwise never prints: without this section they pin nothing (Tur7-T26 found two
+    // vacuous `OK` goldens). Only the Record change prints, so older cases keep their text.
+    for edit in &lowered.native_edits {
+        if let EditChange::Record { kind, body } = &edit.change {
+            let at = match &edit.at {
+                EditAt::Entry { table, name } => format!("{table} {name}"),
+                EditAt::Line { state, n } => format!("dialog line {state}#{n}"),
+                EditAt::Indexed { table, index } => format!("{table}#{index}"),
+            };
+            section(&mut out, &format!("native_edit {at} record {kind} ({})", edit.origin));
+            let _ = writeln!(out, "  {body}");
+        }
     }
     for (prop, event, list) in &lowered.scene_prop_triggers {
         section(&mut out, &format!("scene_prop {prop} {event}"));

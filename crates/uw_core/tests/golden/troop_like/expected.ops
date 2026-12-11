@@ -1,0 +1,10 @@
+OK
+
+== new troop troops elite_crossbowman like swadian_crossbowman (troop_like:6)
+  
+  name "Elite Crossbowman"
+  attributes {level 22, agility 18}
+
+
+== appended
+  troops elite_crossbowman

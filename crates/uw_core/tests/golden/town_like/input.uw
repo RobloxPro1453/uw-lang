@@ -1,0 +1,10 @@
+// T26 carry-over of the legacy golden `town_like` (crates/uw_cli/tests/golden/town_like):
+// a new town is a copy of a Native party with some fields changed, added at the end of the
+// party list, so Native's own parties keep their numbers. The legacy kind word `town` is the
+// party kind in the core dialect, and `like praven` (the game name) is `like town_6` (the
+// kit record the atlas knows by that name). The base is a kit record, so the kit_atlas
+// marker picks the stripped kit atlas.
+new party riverhold like town_6 {
+    name "Riverhold"
+    initial_coordinates (35, -12)
+}
