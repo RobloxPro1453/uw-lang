@@ -22,7 +22,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Check, Copy, FolderOpen, Hammer, Play, Radio, RefreshCw, Terminal } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, Check, Copy, FolderOpen, Hammer, Play, Radio, RefreshCw, Terminal } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { useStudio } from "../../store";
 
@@ -837,7 +837,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         <h1
           style={{
             margin: 0,
-            fontSize: 20,
+            fontSize: 15,
             fontWeight: 600,
             color: "var(--text-strong)",
           }}
@@ -892,11 +892,18 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               <button
                 type="button"
                 className="uw-play-btn"
-                style={secondaryBtnStyle}
+                aria-label="Seç…"
+                title="Oyun exe seç…"
+                style={{ ...secondaryBtnStyle, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "var(--surface-hover)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                }}
                 onClick={() => void pickExe()}
               >
-                <FolderOpen size={13} />
-                Seç…
+                <FolderOpen size={14} />
               </button>
             </div>
             {storageError && (
@@ -961,13 +968,19 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               <button
                 type="button"
                 className="uw-play-btn"
+                aria-label="Yeniden kontrol et"
                 title="Kontrol listesini yenile"
                 disabled={preflight.checking || !inTauri}
                 onClick={() => setPreflightTick((t) => t + 1)}
-                style={{ ...secondaryBtnStyle, marginLeft: "auto", height: 22, padding: "0 7px" }}
+                onMouseEnter={(e) => {
+                  if (!preflight.checking && inTauri) e.currentTarget.style.background = "var(--surface-hover)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                }}
+                style={{ ...secondaryBtnStyle, marginLeft: "auto", width: 24, height: 24, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
               >
-                <RefreshCw size={11} />
-                {preflight.checking ? "Kontrol ediliyor…" : "Yeniden kontrol et"}
+                <RefreshCw size={13} />
               </button>
             </div>
             {/* Son kontrol özeti: tıklanınca Sorunlar paneli açılır (salt okunur). */}
@@ -1095,14 +1108,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               alignItems: "center",
               justifyContent: "center",
               gap: 8,
-              width: "100%",
-              height: 38,
-              padding: "0 18px",
-              borderRadius: 2,
+              alignSelf: "flex-end",
+              height: 32,
+              padding: "0 16px",
+              borderRadius: 4,
               border: "1px solid var(--accent)",
               background: "var(--accent)",
               color: "#fff",
-              fontSize: 13.5,
+              fontSize: 13,
               fontWeight: 600,
             }}
           >
@@ -1195,52 +1208,83 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           className="uw-play-btn uw-play-live"
           data-on={live ? "true" : "false"}
           aria-pressed={live}
+          aria-label={live ? "Canlı izlemeyi durdur" : "Canlı izle"}
           title={live ? "Canlı izlemeyi durdur" : "Logu her 1,5 saniyede bir yenile"}
-          style={secondaryBtnStyle}
+          style={{ ...secondaryBtnStyle, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: live ? "var(--list-selected)" : "transparent", color: live ? "var(--text-strong)" : "var(--muted)" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "var(--surface-hover)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = live ? "var(--list-selected)" : "transparent";
+          }}
           onClick={() => setLive((v) => !v)}
         >
-          <Radio size={13} />
-          {live ? "Canlı izlemeyi durdur" : "Canlı izle"}
+          <Radio size={14} />
         </button>
         <button
           type="button"
           className="uw-play-btn"
+          aria-label="Yenile"
           title="Logu şimdi yenile"
-          style={secondaryBtnStyle}
+          style={{ ...secondaryBtnStyle, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "var(--surface-hover)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "transparent";
+          }}
           onClick={() => void fetchLog()}
         >
-          <RefreshCw size={13} />
-          Yenile
+          <RefreshCw size={14} />
         </button>
         <button
           type="button"
           className="uw-play-btn uw-play-live"
           data-on={autoScroll ? "true" : "false"}
           aria-pressed={autoScroll}
+          aria-label="Otomatik kaydır"
           title={
             autoScroll
               ? "Otomatik kaydırmayı kapat — yeni satırlar ekranı oynatmasın"
               : "Otomatik kaydırmayı aç — alta yapış ve yeni satırlarla aşağı kaydır"
           }
-          style={secondaryBtnStyle}
+          style={{ ...secondaryBtnStyle, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: autoScroll ? "var(--list-selected)" : "transparent", color: autoScroll ? "var(--text-strong)" : "var(--muted)" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "var(--surface-hover)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = autoScroll ? "var(--list-selected)" : "transparent";
+          }}
           onClick={() => setAutoScroll((v) => !v)}
         >
-          {autoScroll ? "Otomatik kaydır: açık" : "Otomatik kaydır: kapalı"}
+          <ArrowDownToLine size={14} />
         </button>
         <button
           type="button"
           className="uw-play-btn"
+          aria-label="Günlüğü kopyala"
           disabled={currentRunLines.length === 0}
           title="Yalnız güncel çalıştırmanın satırlarını kopyala"
           style={{
             ...secondaryBtnStyle,
+            width: 26,
+            height: 26,
+            padding: 0,
+            justifyContent: "center",
+            border: "none",
+            background: "transparent",
             opacity: currentRunLines.length === 0 ? 0.55 : 1,
             cursor: currentRunLines.length === 0 ? "default" : "pointer",
           }}
+          onMouseEnter={(e) => {
+            if (currentRunLines.length > 0) e.currentTarget.style.background = "var(--surface-hover)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "transparent";
+          }}
           onClick={() => void copyCurrentLog()}
         >
-          {copiedLog ? <Check size={13} /> : <Copy size={13} />}
-          {copiedLog ? "Kopyalandı" : "Günlüğü kopyala"}
+          {copiedLog ? <Check size={14} /> : <Copy size={14} />}
         </button>
       </div>
 
@@ -1273,11 +1317,18 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         <button
           type="button"
           className="uw-play-btn"
-          style={secondaryBtnStyle}
+          aria-label="Seç…"
+          title="Log yolu seç…"
+          style={{ ...secondaryBtnStyle, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "var(--surface-hover)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "transparent";
+          }}
           onClick={() => void pickLog()}
         >
-          <FolderOpen size={13} />
-          Seç…
+          <FolderOpen size={14} />
         </button>
       </div>
 
