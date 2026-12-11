@@ -184,6 +184,11 @@ Duman + gerçek kit_identity yeşil. Boş tabanda tohumlanan tablo sayısı 9'a 
 (+ hook scriptleri); kalan Native tabanlılar: scenes, dialogs, presentations, sounds,
 meshes vb. (27 tablonun kalanı — Tur 13'te bağımlılık sırasıyla).
 
+**Scenes dolgusu uygulandı (Tur13-R1):** 554 konum token pilotuyla tohumlandı
+(`[token, 0, "none", "none", (0, 0), (0, 0), 0, token, [], []]`; tokenlar
+`kit-meta/core/scenes_atlas_tokens.txt`). Duman + gerçek kit_identity yeşil.
+Tohumlanan tablo sayısı 10 (2.891 konum).
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

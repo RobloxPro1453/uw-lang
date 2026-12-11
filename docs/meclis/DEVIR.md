@@ -161,7 +161,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 ## Tur 13 — Kalan tablolar (2026-12-11'de kuruldu; push yok)
 
-- **R1 — Scenes referans-doldurma:** sıradaki tablo — atlas scenes konumu/şeması ölçülür (sayı büyük olabilir), token pilotlarıyla tüm konumlar tohumlanır (desen Q2/Q3 ile aynı), duman + gerçek kit_identity yeşil olmalı. Çıkış: scenes boş başlıyor ama bütün `scn_` referansları tanımlı, pinler.
+- **R1 — Scenes referans-doldurma:** sıradaki tablo — atlas scenes konumu/şeması ölçülür (sayı büyük olabilir), token pilotlarıyla tüm konumlar tohumlanır (desen Q2/Q3 ile aynı), duman + gerçek kit_identity yeşil olmalı. Çıkış: scenes boş başlıyor ama bütün `scn_` referansları tanımlı, pinler. **Yapıldı (2026-12-11):** 554 konum ölçüldü/tohumlandı (`[token, 0, "none", "none", (0,0), (0,0), 0, token, [], []]`); pin + duman + gerçek kit_identity yeşil. Tohumlanan tablo sayısı 10.
 - **R2 — Dialogs fizibilite tasarımı (ölçüm + belge):** dialogs kayıt değil durum-makinesi satırlarıdır — atlas yapısı ölçülür, "referans-doldurma"nın bu tabloda ne anlama geldiği tasarlanır (uygulama ayrı dilim). Çıkış: tasarım notu + ölçü.
 - **R3 — Presentations referans-doldurma:** atlas presentations ölçümü + token pilotu tohumu (Q2 deseni), duman yeşil. Çıkış: presentations boş başlıyor, pinler.
 - **R4 — Ağır spot koşu:** `override_tables` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
