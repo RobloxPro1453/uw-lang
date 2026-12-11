@@ -1563,18 +1563,6 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
               </div>
 
               <div style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: "12px 16px 16px" }}>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    color: "var(--faint)",
-                    marginBottom: 6,
-                  }}
-                >
-                  Kayıt içeriği
-                </div>
                 {isUwSource && (
                   <div style={{ marginBottom: 18 }}>
                     <div
@@ -1604,11 +1592,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                           <div
                             key={key}
                             style={{
-                              border: "1px solid var(--border)",
-                              borderRadius: 4,
-                              padding: "9px 10px",
-                              marginBottom: 10,
-                              background: "var(--bg)",
+                              marginBottom: 14,
                             }}
                           >
                             <div

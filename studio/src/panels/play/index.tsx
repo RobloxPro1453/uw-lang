@@ -955,10 +955,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           {/* Başlatmadan önce kontrol listesi */}
           <div
             style={{
-              border: "1px solid var(--border)",
-              borderRadius: 2,
-              background: "var(--surface)",
-              padding: "8px 10px",
+              padding: "2px 0",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
