@@ -182,3 +182,44 @@ Entegratör parser iskeletini indirdiğinde bu dizin `tests/golden/fn_value_*` k
 ile üretilir. Bugün dizin **bilerek derlenemez** — hedefli test
 (`crates/uw_core/tests/fn_value_design.rs`) bunu temiz ret olarak kilitler ki sessiz
 yarım-parçalanma (panic/yanlış kabul) fark edilmeden geçmesin.
+
+## 8. Denetim (2026-12-12, Tur26 — kod yok, meclis öncesi yoklama)
+
+Bu bölüm yukarıdaki tasarımın bugünkü kodda hâlâ geçerli olup olmadığını ölçer;
+hiçbir satır kodu değiştirmez.
+
+**Hâlâ doğru olanlar (ölçüldü):**
+
+- Emit iddiası (§1) bugün de geçerli: `lower/mod.rs:2007-2011` yalnız `Int`/`Reg`
+  işlenen için tutucu `assign` üretir; `Arg::Local` olduğu gibi geçer. Kitin
+  `call_script` işlenenini metin okuduğu uyarısı `mod.rs:1986-1988`'de duruyor.
+- `Ty` hâlâ `#[non_exhaustive]` (`ty.rs:99-100`): `Fn` varyantı dış kırılma yapmadan eklenebilir.
+- §5.2 bağlama noktaları yerli yerinde: `fn_signature` `parse.rs:1931`, `written_type`
+  `parse.rs:1814` (numaralar kaymış, yapı aynı).
+- Pin testleri bugün yeşil: `fn_value_design` (temiz ret) ve `probe_lower`
+  (değişken işlenenli çağrı) 2026-12-12'de koşuldu, ikisi de geçti.
+- B-fnv hâlâ sahibinin oyunu: CHECKUP "Sonuç:" boş. Probun kendisi temp kopyada
+  kit derlemesinden yeşil geçti (32 dosya, çıkış 0) — paket çalışır durumda.
+
+**Sapma / yeni bulgu:**
+
+- §5.4 "dört çağrı noktası" listesi artık eksik: `user_fn` çözümlemesi bugün sekizden
+  çok dosyada çağrılıyor (`expr`, `stmt`, `cond`, `tuple` + `pos`, `flow`, `class`,
+  `kinds`, `purity`, `events`). Değer-çağrısı kolu bu noktalara tek tek eklenirse
+  yayılım büyür; dilimden önce çağrı çözümlemesini tek yardımcıda toplamak ayrı bir
+  iş olarak puanlanmalı (meclis kararı: bu merkezileştirme dilim 0'a girer mi?).
+- K-A1 (indeks tablosu = kit `scripts.txt` sırası) bugün de açık: betik mint sırasının
+  tek sahibi yok; prob sırayı kendi `scripts.txt`'sinden okuyor (§3 adım 1 aynen geçerli).
+
+**Önerilen dar ilk dilim (meclis onayı + K-0 şartıyla; bu bölüm onay değildir):**
+
+0. **B-fnv sonucundan bağımsız:** (a) `const` takma adı indirmesi (§4'ün iki yolda da
+   doğru kısmı — kimlik derleme zamanında çözülür, doğrudan `call_script`); (b) yüzey
+   iskeleti: parametre konumunda fn-türü ayrışır + `Ty::Fn` checker (§5.1–5.3, S yolu).
+   Çalışma-zamanı değer çağrısı bu dilimde temiz hatayla reddedilir; hangi yolun
+   açılacağını B-fnv + K-A1 seçer.
+1. **Yalnız B-fnv PASS ve K-A1 kanıtı varsa:** indeks tablosu + dolaylı çağrı (§3).
+   FAIL ise dilim 0 kalıcı olur ve K-B1 (DIL_V1 "yalnız const" düzeltmesi) meclisçe yazılır.
+
+**Karar bekleyenler (özet):** K-0 B-fnv oyun sonucu (sahibi), K-A1/K-A2 indeks sırası
+kanıtı, çağrı-çözümleme merkezileştirmesinin dilim 0'a girip girmeyeceği.
