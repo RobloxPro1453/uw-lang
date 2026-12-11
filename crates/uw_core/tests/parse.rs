@@ -402,6 +402,17 @@ on mission.update(agent) when not agent.dead {
 }
 
 #[test]
+fn class_without_max_carries_the_e1_catalog_code() {
+    match parse("test", "t.uw", "class Camp {\n  nights = 0\n}\n") {
+        Ok(_) => panic!("a class without `max` must not parse"),
+        Err(errors) => assert!(
+            errors.iter().any(|e| e.code == "E1"),
+            "refusal must carry E1, got {errors:?}"
+        ),
+    }
+}
+
+#[test]
 fn old_word_errors_carry_the_e4_catalog_code() {
     // Item position (`pub`) and type position (`int`, `yesno`) both report E4.
     for (file, text) in [

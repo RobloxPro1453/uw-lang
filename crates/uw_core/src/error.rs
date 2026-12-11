@@ -36,9 +36,9 @@
 //! `SourceFile`, and the `uw_diag` equivalent is a method on that owned type.
 //!
 //! Producer status (audited 2026-12-11): `check.rs` emits E0302/E0303/W0302/W0303;
-//! lowering emits E0308/W0301 (class/pos). The rest are covered outside the checker,
-//! uncodified (plain `uw_core::Error` messages): E0301 — the parser refuses a class
-//! without `max` (`parse.rs` `class_item`), so the checker code stays reserved;
+//! lowering emits E0308/W0301 (class/pos). The rest are covered outside the checker:
+//! E0301 — the parser's class-without-`max` refusal is coded E1 (`error_coded` in
+//! `parse.rs` `class_item`, pinned by `class_without_max_carries_the_e1_catalog_code`);
 //! E0304 — parser old-word errors are coded E4 (`error_coded` in `parse.rs`, pinned by
 //! `old_word_errors_carry_the_e4_catalog_code`); E0305 —
 //! regalloc emits coded E5 errors for recursive/pool-full register use, and the

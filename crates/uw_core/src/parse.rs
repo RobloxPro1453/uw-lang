@@ -1563,7 +1563,11 @@ impl<'a> Parser<'a> {
         let name = self.ident("a class name")?;
         if !self.at_word("max") {
             let at = self.peek().span;
-            self.error(at, "a class says how many of it can live at once: `class Camp max 16 { … }` (the engine has no heap)");
+            self.error_coded(
+                at,
+                "a class says how many of it can live at once: `class Camp max 16 { … }` (the engine has no heap)",
+                crate::error::E1_CLASS_NEEDS_SIZE,
+            );
             return Err(());
         }
         self.bump();
