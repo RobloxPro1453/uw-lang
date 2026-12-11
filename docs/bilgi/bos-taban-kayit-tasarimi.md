@@ -257,6 +257,43 @@ Karar: **şimdilik Native'de kal** (U1 deseni hazır; I1 benzeri oyun deneyi tas
 tetik pilotu bağlanmamalı). Ölçü: satır-atlamalı pilot literal ~3 KB; engel boyut değil,
 davranış.
 
+## 4b. Kalan tablo envanteri (Tur19-Y1, 2026-12-11 ölçümü)
+
+Atlas'ın 27 tablosunun boş tabandaki durumu (tohumlanan konum sayıları atlas'tan sayıldı):
+
+| Tablo | Durum | Konum |
+|---|---|---:|
+| strings | tohumlu (Tur2) | 4 |
+| skills | tohumlu (Tur2) | 37 |
+| factions | tohumlu (Tur7) | 34 |
+| items | tohumlu (Tur8) | 620 |
+| troops | tohumlu (Tur9) | 1.072 |
+| parties | tohumlu (Tur10) | 240 |
+| party_templates | tohumlu (Tur10) | 63 |
+| menus | tohumlu (Tur12) | 217 |
+| mission_templates | tohumlu (Tur12) | 50 |
+| scenes | tohumlu (Tur13) | 554 |
+| presentations | tohumlu (Tur13) | 49 |
+| dialogs | satır dolgusu (Tur15) | 2.773 |
+| animations | tohumlu (Tur16, istisna emekli) | 670 |
+| sounds | tohumlu (Tur14) | 200 |
+| meshes | tohumlu (Tur14) | 555 |
+| scene_props | tohumlu (Tur14) | 1.046 |
+| map_icons | tohumlu (Tur14) | 189 |
+| particle_systems | tohumlu (Tur14) | 60 |
+| tableau_materials | tohumlu (Tur14) | 55 |
+| music | tohumlu (Tur14) | 74 |
+| quests | tohumlu (Tur14) | 91 |
+| info_pages | tohumlu (Tur14) | 6 |
+| skins | tohumlu (Tur14) | 2 |
+| postfx_params | tohumlu (Tur14) | 9 |
+| scripts | hook seed'leri (boş gövdeler, Tur2) | — |
+| simple_triggers | **Native'de kal** (Tur15-U3 kararı) | 110 |
+| triggers | **Native'de kal** (Tur15-U3 kararı) | 25 |
+
+Toplam tohumlu: 24 kayıt tablosu + scripts hook seed'leri (8.670 konum); Native'de kalan
+yalnız tetik tabloları. Animations'ın eski `fill = "kit"` istisnası Tur16-V1'de emekli oldu.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
