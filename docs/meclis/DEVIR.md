@@ -1,6 +1,6 @@
 # Devir (2026-12-11: kapanış sonrası yerel toparlanma)
 
-Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (son resmî başlık **%34,6**, çekirdek %64,1, aralık %30,4–%38,7; ham kutu 43/119).
+Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md` (son resmî ölçüm **2026-12-11 akşamı denetim: başlık %37,5** aralık %35,8–%40,9, çekirdek %64,8; ham kutu 43/119 değişmedi — önceki %34,6 bayatladı, ayrıntı denetim raporunda).
 
 ## Şu an durum (tek doğru bu)
 
@@ -17,7 +17,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - **Dil:** `fn/if/for/while/var/class`, `on mission.*`/`on game.*`, `after`, görev-bağı akışları, ×1000 ölçek — hepsi kodda. **Fn-değeri (closure) YOK** (tasarım hazır, parser reddediyor). `ms{}` kaçış bloğu sınırlı (zengin ifade yok).
 - **Studio:** Tauri + 14 panel + 32 komut kablolu; release exe diskte (2026-12-10). Eksik: LSP yok, BRF salt-okunur, Photocraft gömme ölü (ayrı pencere çalışıyor). egui kabuk arşivde ölü.
 - **Modcu:** std = `crates/uw_core/std/` (math/ui/list/text/time, kayıtlı); `lib/std/debug.uw` **kayıtsız** (F12 her moda dayatılmasın diye — bilerek). Oynanabilir örnek yalnız `company` (prototip) + `merchant` (küçük, bitmiş döngü). Amiral gemisi koda başlamadı (Marnid/masa/mektup kodda yok); `company` README'si ile ON_RAPOR çelişiyor.
-- **Boş taban:** hook seed'leri bağlı; 61 hardwired kayıt tohumlanmıyor (`records: Vec::new()`, `core_build.rs`) + `uw new --empty` yok + oyun kanıtı sıfır. `docs/bilgi/bos-taban.md` yok.
+- **Boş taban:** hook seed'leri + 7 tablonun tamamı tohumlu (strings 4, skills 37 konum, factions 34, items 620, troops 1072, parties 240, party_templates 63 — Tur5–10 referans-doldurma) ve tam derleme çalışıyor; `uw new --empty` var; oyun kanıtı sıfır (I1 sahibi işi). `docs/bilgi/bos-taban.md` yok (tasarım `bos-taban-kayit-tasarimi.md`'de).
 
 ## Bilinen kırmızılar / kuyruk
 
@@ -29,7 +29,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 - **Checker:** E0306'nın checker üreteci yok (E0304/E0305/E0307 kodlu üretiliyor: parser, regalloc, slots; E0306 lowering'de `player_aspect` ile kodlu üretiliyor, Tur5-T18); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
-- **Boş taban:** yalnız tohumlanan tablolar (strings + skills + hook scriptleri) boş başlıyor ve tam derleme çalışıyor (Tur2-T11/T14 duman koşuları); diğer tablolar hâlâ Native tabanlı, hardwired kayıtların kalanı tohumlanmıyor, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
+- **Boş taban:** tohumlanan tablolar (strings + skills + factions + items + troops + parties + party_templates + hook scriptleri, 2.070 konum) boş başlıyor ve tam derleme çalışıyor (Tur2–Tur10 duman koşuları); kalan tablolar (menus, mission_templates, scenes, dialogs, …) hâlâ Native tabanlı, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
 - **Varlıklar:** `assets::render()` komuta bağlı değil (`assets.lock` her iki hatta da büyüyor — Tur2-T3'te core build'e bağlandı).
 - **Düzen:** core-layout export (`native/` öneki) üretimde değil, legacy düzen yazıyor; karma kip yazıcısı (subset writer) yok.
@@ -140,6 +140,19 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 **DURAKLAMA (sahibi, 2026-12-11):** Tur 10 sonunda iş durduruldu; Tur 11 kurulmadı. Kaldığı yer: boş tabanda tohumlanan tablolar = strings, skills, factions (34), items (620), troops (1072), parties (240), party_templates (63) + hook scriptleri; kalan tablolar (menus, mission_templates, scenes, …) Native tabanlı. Sıradaki doğal adımlar (sahibi "devam" derse): menü/sahne tablolarının referans-doldurma tasarımı, K2 area / K3 save kararları, CHECKUP oyun kuyruğu (59 boş — sahibi işi). GitHub mezar taşı aynen, push yok.
 
 **Cilalama notu (sahibi, 2026-12-11):** genel bir cilalama + kalite standardı yükseltmesi gerekiyor. İlk madde: PATH'teki `uw.exe` 9 Aralık kopyasıydı (bayat — `uw new` etkileşimli yol soruyordu); güncel release ile yenilendi (eski kopya `~/.cargo/bin/uw.exe.bak-20261209`), `uw new <dir> --empty` PATH'ten çalışıyor, argümansız `uw new` artık net kullanım hatası veriyor. Cilalama turunda: yolsuz `uw new` davranışı, ilk-run deneyimi ve komut çıktılarının gözden geçirilmesi.
+
+## Tur 11 — Cilalama ve kalite (2026-12-11'de kuruldu, sahibi yönüyle; push yok)
+
+Ölçülen başlangıç durumu: workspace kapısı 2201 yeşil (Tur10); `uw_cli` bin 11 uyarı; TODO/FIXME yalnız 6 (hepsi `uw_easy` yorumlarında); Studio 15 panel + ~35 komut ama LSP yok, BRF salt-okunur, Photocraft gömme ölü; legacy 28 kasa dizini + legacy hat hâlâ repoda; DEVIR üst özeti bayat satırlar içeriyor (61 tohum, %34,6).
+
+- **P1 — CLI yardım ve ilk-run deneyimi:** `uw --help`, `uw help <komut>`, `uw <komut> --help` desteği (başlandı: main.rs `help_exit`); argümansız `uw new` için net akış (klasör adı türetme ya da yol gösterici hata); bilinmeyen argüman hatalarında kullanım ipucu. Çıkış: help yolları testli, bin testleri yeşil.
+- **P2 — Uyarı ve ölü kod sıfırlama:** `cargo build --workspace` uyarıları (bin 11 + core `PRES_TRIGGER_BODY` vb.) tek tek silinir ya da bağlanır; hedef sıfır uyarı. TODO/FIXME 6 yorumu gözden geçirilir. Çıkış: `cargo build --workspace 2>&1` uyarısız (warnings=0 çıktısı kanıt).
+- **P3 — Studio cilası:** `node_modules` geri yüklenir, frontend kapısı (`npm run build` / typecheck) yeşil ölçülür; ölü gömme ve olmayan özellikler UI'da dürüst etiketlenir (Photocraft ayrı pencere notu, LSP yokluğu); panel/komut sayısı belgelenir. Çıkış: studio build çıktısı + etiket düzeltmeleri.
+- **P4 — Artık temizliği:** kökteki `$d` kalıntısı ve benzeri kazara klasörler, bayat worktree kayıtları, `target/tmp` artıkları envanterlenip silinir (kaynak/git'e dokunulmadan). Çıkış: silinenlerin listesi + `git status` temiz.
+- **P5 — Belge doğruluğu:** %37,5 denetim ölçümü `ilerleme-yuzdesi.md` günlüğüne işlenir; DEVIR üst özetindeki bayat satırlar (61 tohum, %34,6, "uw new yok") güncellenir; README rozeti ölçüsü kontrol edilir. Çıkış: docs_map yeşil, bayat satır yok.
+- **P6 — Kapanış kapısı:** workspace hızlı kapısı + (varsa) studio build yeniden ölçülür; sonuçlar DEVIR'e yazılır. Çıkış: ölçülmüş iki kapı sayısı.
+
+Sapma kuralı sürer: her dilim ölçü + tek commit; beklenmedik çıkarsa dur-kaydet-sırala. Atlas (`target/uw-staging/atlas.json`) temizlikte silindiği için P1 testleri öncesi yeniden üretilir.
 
 ## Kurallar (kısa)
 
