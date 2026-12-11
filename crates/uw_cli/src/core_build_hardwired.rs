@@ -315,6 +315,10 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   `[token, token, 0, 0, 0, 0, []]` (same zeros, empty stacks). Tokens from
 ///   `kit-meta/core/parties_atlas_tokens.txt` /
 ///   `kit-meta/core/party_templates_atlas_tokens.txt` (all unique today). I1 judges.
+/// - **menus** (217 positions, Tur12-Q2): `[token, 0, token, "none", [], []]` — id/text
+///   tokens, pilot-zero packed flags, the kit's no-mesh `"none"`, empty operations/options.
+///   Tokens from `kit-meta/core/menus_atlas_tokens.txt`. I1 judges (an empty start menu is
+///   the known pilot risk).
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -406,6 +410,7 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
     fn push_token_seeds(
         out: &mut Vec<crate::core_build_empty::SeedRecord>,
         table: &str,
+        var: &str,
         prefix: &str,
         module: &str,
         tokens: &[&str],
@@ -425,22 +430,26 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
                 id: format!("{prefix}{token}"),
                 position,
                 module: module.to_owned(),
-                var: table.to_owned(),
+                var: var.to_owned(),
                 value: value_of(&token),
             });
         }
     }
-    push_token_seeds(&mut out, "parties", "p_", "module_parties", &parties_atlas_tokens(), &|t| {
+    push_token_seeds(&mut out, "parties", "parties", "p_", "module_parties", &parties_atlas_tokens(), &|t| {
         format!("[{}, {}, 0, 0, 0, 0, 0, 0, 0, (0, 0), []]", py_text(t), py_text(t))
     });
     push_token_seeds(
         &mut out,
+        "party_templates",
         "party_templates",
         "pt_",
         "module_party_templates",
         &party_templates_atlas_tokens(),
         &|t| format!("[{}, {}, 0, 0, 0, 0, []]", py_text(t), py_text(t)),
     );
+    push_token_seeds(&mut out, "menus", "game_menus", "menu_", "module_game_menus", &menus_atlas_tokens(), &|t| {
+        format!("[{}, 0, {}, \"none\", [], []]", py_text(t), py_text(t))
+    });
     out
 }
 
@@ -496,6 +505,17 @@ const PARTY_TEMPLATES_ATLAS_TOKENS: &str =
 
 fn party_templates_atlas_tokens() -> Vec<&'static str> {
     PARTY_TEMPLATES_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The menus reference-fill tokens (`kit-meta/core/menus_atlas_tokens.txt`, ID_menus order).
+const MENUS_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/menus_atlas_tokens.txt");
+
+fn menus_atlas_tokens() -> Vec<&'static str> {
+    MENUS_ATLAS_TOKENS
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -1011,6 +1031,29 @@ mod tests {
             assert_eq!(seed.value, format!("[\"{0}\", \"{0}\", 0, 0, 0, 0, []]", p.uw_name));
         }
         assert_eq!(templates[62].id, "pt_leaded_looters");
+    }
+
+    #[test]
+    fn menu_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur12-Q2 (reference-fill): all 217 atlas positions seeded by token identity; the
+        // 2 hardwired menus keep their kit places. The smoke build proves the wiring.
+        let seeds = seed_records();
+        let menus: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "menus").collect();
+        assert_eq!(menus.len(), 217, "every ID_menus position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in menus.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_game_menus");
+            assert_eq!(seed.var, "game_menus");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        for p in placeholders_for_table("menus") {
+            let seed = &menus[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(seed.value, format!("[\"{0}\", 0, \"{0}\", \"none\", [], []]", p.uw_name));
+        }
+        assert_eq!(menus[216].id, "menu_notification_relieved_as_marshal");
     }
 
     #[test]

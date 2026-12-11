@@ -174,6 +174,10 @@ Duman derlemesi yeşil, `kit_identity` aynen yeşil. Boş tabanda artık şu tab
 strings, skills, factions, items, troops, parties, party_templates (+ hook scriptleri);
 kalanlar (menus, mission_templates, scenes…) Native tabanlı, sıralama bağımlılıkla sürüyor.
 
+**Menus dolgusu uygulandı (Tur12-Q2):** 217 konum token pilotuyla tohumlandı
+(`[token, 0, token, "none", [], []]`; var adı `game_menus` — ilk denemede yanlış
+`menus` adıyla validate hatası ölçüldü, düzeltildi). Duman + gerçek kit_identity yeşil.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
