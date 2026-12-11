@@ -156,7 +156,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 - **Q1 — Studio dürüstlük + paket cilası:** panel panel etiket taraması (Photocraft gömme ölü, LSP yok, BRF salt-okunur her panelde dürüstçe yazılı mı), vite chunk uyarısını `manualChunks`/dinamik import'la azaltma. Çıkış: etiket düzeltmeleri + build çıktısı karşılaştırması (ana chunk KB).
 - **Q2 — Menus referans-doldurma:** kalan hardwired tablolardan ilki — atlas menus konumu/şeması ölçülür, token pilotlarıyla tüm konumlar tohumlanır, duman derlemesi + kit_identity yeşil olmalı. Çıkış: menus boş başlıyor ama bütün `mnu_` referansları tanımlı, pinler. **Yapıldı (2026-12-11):** 217 konum `[token, 0, token, "none", [], []]` ile tohumlandı (var=`game_menus`); pin + duman + gerçek kit_identity (47 sn) yeşil. Oyun içi anlamı I1 bekler.
-- **Q3 — Mission_templates dolgusu tasarımı:** şema/alan pilotları + referans envanteri ölçülür (uygulama Q2 deseni tutarsa aynı turda, tutmazsa belgeli sınır). Çıkış: tasarım notu ya da bağlanmış tohum + yeşil duman.
+- **Q3 — Mission_templates dolgusu tasarımı:** şema/alan pilotları + referans envanteri ölçülür (uygulama Q2 deseni tutarsa aynı turda, tutmazsa belgeli sınır). Çıkış: tasarım notu ya da bağlanmış tohum + yeşil duman. **Yapıldı (2026-12-11):** 50 konum `[token, 0, 0, token, [], []]` ile tohumlandı (Q2 deseni tuttu); pin + duman + gerçek kit_identity yeşil. Tohumlanan tablo sayısı 9.
 - **Q4 — Ağır spot koşu:** `native_lock_build` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 Sapma kuralı sürer: her dilim ölçü + tek commit; beklenmedik çıkarsa dur-kaydet-sırala. Atlas (`target/uw-staging/atlas.json`) temizlikte silindiği için P1 testleri öncesi yeniden üretilir.

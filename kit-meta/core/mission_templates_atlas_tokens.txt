@@ -1,0 +1,54 @@
+# Mission-template reference-fill tokens (Tur12-Q3).
+# One token per line, in ID_mission_templates order (atlas `tables.mission_templates.entries[i].value[0]`).
+# Regenerate from a fresh atlas dump with the same extraction. All 50 tokens are
+# unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
+town_default
+conversation_encounter
+town_center
+village_center
+bandits_at_night
+village_training
+visit_town_castle
+back_alley_kill_local_merchant
+back_alley_revolt
+lead_charge
+village_attack_bandits
+village_raid
+besiege_inner_battle_castle
+besiege_inner_battle_town_center
+castle_attack_walls_defenders_sally
+castle_attack_walls_belfry
+castle_attack_walls_ladder
+castle_visit
+training_ground_trainer_talk
+training_ground_trainer_training
+training_ground_training
+sneak_caught_fight
+ai_training
+camera_test
+arena_melee_fight
+arena_challenge_fight
+duel_with_lord
+wedding
+tutorial_training_ground
+tutorial_1
+tutorial_2
+tutorial_3
+tutorial_3_2
+tutorial_4
+tutorial_5
+quick_battle_battle
+quick_battle_siege
+multiplayer_dm
+multiplayer_tdm
+multiplayer_hq
+multiplayer_cf
+multiplayer_sg
+multiplayer_bt
+multiplayer_fd
+multiplayer_ccoop
+bandit_lair
+alley_fight
+meeting_merchant
+town_fight
+multiplayer_duel

@@ -178,6 +178,12 @@ kalanlar (menus, mission_templates, scenes…) Native tabanlı, sıralama bağı
 (`[token, 0, token, "none", [], []]`; var adı `game_menus` — ilk denemede yanlış
 `menus` adıyla validate hatası ölçüldü, düzeltildi). Duman + gerçek kit_identity yeşil.
 
+**Mission_templates dolgusu uygulandı (Tur12-Q3):** 50 konum token pilotuyla tohumlandı
+(`[token, 0, 0, token, [], []]`; tokenlar `kit-meta/core/mission_templates_atlas_tokens.txt`).
+Duman + gerçek kit_identity yeşil. Boş tabanda tohumlanan tablo sayısı 9'a çıktı
+(+ hook scriptleri); kalan Native tabanlılar: scenes, dialogs, presentations, sounds,
+meshes vb. (27 tablonun kalanı — Tur 13'te bağımlılık sırasıyla).
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

@@ -319,6 +319,10 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   tokens, pilot-zero packed flags, the kit's no-mesh `"none"`, empty operations/options.
 ///   Tokens from `kit-meta/core/menus_atlas_tokens.txt`. I1 judges (an empty start menu is
 ///   the known pilot risk).
+/// - **mission_templates** (50 positions, Tur12-Q3): `[token, 0, 0, token, [], []]` —
+///   id/description tokens, schema-default flags, pilot-zero mission_type (the kit's
+///   `-1` "no type" is Native's; 0 is the pilot), empty spawn_records/triggers. Tokens
+///   from `kit-meta/core/mission_templates_atlas_tokens.txt`. I1 judges.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -450,6 +454,15 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
     push_token_seeds(&mut out, "menus", "game_menus", "menu_", "module_game_menus", &menus_atlas_tokens(), &|t| {
         format!("[{}, 0, {}, \"none\", [], []]", py_text(t), py_text(t))
     });
+    push_token_seeds(
+        &mut out,
+        "mission_templates",
+        "mission_templates",
+        "mst_",
+        "module_mission_templates",
+        &mission_templates_atlas_tokens(),
+        &|t| format!("[{}, 0, 0, {}, [], []]", py_text(t), py_text(t)),
+    );
     out
 }
 
@@ -516,6 +529,18 @@ const MENUS_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/menus_atla
 
 fn menus_atlas_tokens() -> Vec<&'static str> {
     MENUS_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The mission-template reference-fill tokens (`kit-meta/core/mission_templates_atlas_tokens.txt`).
+const MISSION_TEMPLATES_ATLAS_TOKENS: &str =
+    include_str!("../../../kit-meta/core/mission_templates_atlas_tokens.txt");
+
+fn mission_templates_atlas_tokens() -> Vec<&'static str> {
+    MISSION_TEMPLATES_ATLAS_TOKENS
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -1054,6 +1079,29 @@ mod tests {
             assert_eq!(seed.value, format!("[\"{0}\", 0, \"{0}\", \"none\", [], []]", p.uw_name));
         }
         assert_eq!(menus[216].id, "menu_notification_relieved_as_marshal");
+    }
+
+    #[test]
+    fn mission_template_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur12-Q3 (reference-fill): all 50 atlas positions seeded by token identity; the
+        // 2 hardwired templates keep their kit places. The smoke build proves the wiring.
+        let seeds = seed_records();
+        let templates: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "mission_templates").collect();
+        assert_eq!(templates.len(), 50, "every ID_mission_templates position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in templates.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_mission_templates");
+            assert_eq!(seed.var, "mission_templates");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        for p in placeholders_for_table("mission_templates") {
+            let seed = &templates[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(seed.value, format!("[\"{0}\", 0, 0, \"{0}\", [], []]", p.uw_name));
+        }
+        assert_eq!(templates[49].id, "mst_multiplayer_duel");
     }
 
     #[test]
