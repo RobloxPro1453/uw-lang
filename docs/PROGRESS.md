@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 21 tamam (AA1–AA4) + Tur 22 başladı
+AA1: flagship'te 22 kritik mesaj akıp giden günlük satırından kalıcı kanala taşındı (kayıtlı durum + defter satırı + HUD yazısı), tam kit derlemesi yeşil. AA2: Studio panel düzeni oturumlar arası korunuyor. AA3: game ekseni 2/49, genel kapsam %14,8. AA4: determinism spot koşu yeşil (61 sn). CodeRabbit 2 minor buldu, ikisi de düzeltildi. Tur 22 (sahip hükmü): sunucusuz tek exe + Apple-grade arayüz; AB1 tasarım dili ve AB2 photo gizleme tamam, AB3 bağımsız exe doğrulaması sürüyor. GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 20 tamam (Z1–Z4)
 Z1: kapsam ekseni tazelendi — tablolar %7,4, kancalar %71,1, işlemler %1,3, genel %14,5 (altın hücre 3 aynen). Z2: kervan ücreti/ödemesi gün dalgalanmasına bağlandı (ödeme sefer anında deftere yazılır), tam derleme yeşil. Z3: Welcome'a son projeler listesi eklendi (store MRU zaten vardı, ilk ekrana taşındı), frontend build yeşil. Z4: coverage spot koşu yeşil (450 sn). Sahibi notu: `display_message` akıp giden günlük satırıdır, önemli bilgi için kalıcı kanal gerekir — Tur 21 AA1'e işlendi. Tur 21 DEVIR'de (AA1 flagship geri bildirim kanalları, AA2 Studio oturum odağı, AA3 bir altın hücre daha, AA4 spot koşu). GitHub mezar taşı aynen; push yok.
 
