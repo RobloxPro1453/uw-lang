@@ -133,6 +133,11 @@ Buradan çıkan sıra önerisi:
    dolgusunun tablolar-arası genellemesidir; Tur 7 dilimi olarak ayrıca tasarlanmalı
    (üretim büyüklüğü + I1 riski orada ölçülür).
 
+**Factions v2 uygulandı (Tur7-T25):** adım 1 yukarıdaki gibi yapıldı — 34 konumun tamamı
+token kimliğiyle tohumlandı (`[token, token, 0, 0, [], []]`), pin testi kondu ve boş tabanlı
+projenin tam derlemesi yeşil bitti (items'ın `fac_kingdom_*` referansları çözülüyor). T19
+duvarı bu desenle aşıldı; oyun içi anlamı I1 bekler.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

@@ -110,7 +110,7 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 
 ## Tur 7 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
 
-- **T25 — Factions v2 tohumu:** T22 tasarımı adım 1 — 3 hardwired + atlas'taki 34 konumun tamamı token kimliğiyle tohumlanır (skills deseni); duman derlemesi yeşil olmalı (items'ın 5 kingdom referansı çözülür). Çıkış: factions boş başlıyor, tam derleme yeşil, pin testleri.
+- **T25 — Factions v2 tohumu:** T22 tasarımı adım 1 — 3 hardwired + atlas'taki 34 konumun tamamı token kimliğiyle tohumlanır (skills deseni); duman derlemesi yeşil olmalı (items'ın 5 kingdom referansı çözülür). Çıkış: factions boş başlıyor, tam derleme yeşil, pin testleri. **Yapıldı (2026-12-11):** 34 konum `[token, token, 0, 0, [], []]` ile tohumlandı; pin testi + tam duman derlemesi yeşil (T19 duvarı çözüldü). Oyun içi anlamı I1 bekler.
 - **T26 — Legacy altın taşıma dilim 3:** kayıt `like`/override kasaları (item_like, troop_like, town_like, faction_override, skill_override) çekirdek lehçesine çevrilir, core golden pinlenir. Çıkış: kasalar core'da yeşil ya da belgeli sınırlarıyla.
 - **T27 — Referans-doldurma tasarımı (ölçüm + belge):** items için 620 konum token doldurmanın üretim büyüklüğü ve kırılma riski ölçülür; troops↔items döngüsünü kıran genel desenin ilk uygulaması tasarlanır (uygulama sonra). Çıkış: tasarım notu + ölçü.
 - **T28 — Ağır spot koşu 2:** determinism testi güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.

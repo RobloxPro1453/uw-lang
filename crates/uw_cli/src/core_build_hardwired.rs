@@ -281,14 +281,14 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   hardwired names plus the reserved/persuasion/looting fillers the kit list leaves
 ///   unnamed); pilot values are `skill_flags = 0` (the schema default), `maximum_level
 ///   = 10` (the kit's common cap; I1 experiment judges), description empty.
-/// - **factions** (3 records, Tur5-T19): DESIGNED BUT NOT WIRED. The pilot values are
-///   `[token, token, 0, 0, [], []]` (token identity for id/name, `faction_flags = 0`,
+/// - **factions** (34 positions, Tur5-T19 designed, Tur7-T25 wired): the kit reads factions
+///   by list index and other tables reference them by name (`fac_kingdom_2`, … in items'
+///   `sold_in`), so seeding only the 3 hardwired records broke the build (T19's measured
+///   wall). Like skills, every atlas position 0..=33 is seeded with its token identity:
+///   `[token, token, 0, 0, [], []]` — id/name carry the token, `faction_flags = 0`,
 ///   documented pilot-zero `coherence`, schema-default `relations = []`, `ranks = []`,
-///   optional color omitted as in the kit's first two entries) — but seeding the table
-///   makes it start empty, and the still-Native items list references faction ids
-///   (`fac_kingdom_2`, …) that then do not exist: the kit rejects the build with a
-///   `NameError` (measured in the T19 smoke run). Wiring waits until the referencing
-///   tables leave Native too; the guard test below pins the unseeded state.
+///   optional color omitted. The 3 hardwired records sit at their kit places (0,1,2);
+///   the other 31 are the atlas fillers. I1 judges the in-game meaning.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -321,8 +321,30 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             value: format!("[{}, {}, 0, 10, {}]", py_text(token), py_text(token), py_text("")),
         });
     }
+    for (position, token) in FACTION_TOKENS_BY_POSITION.iter().enumerate() {
+        out.push(crate::core_build_empty::SeedRecord {
+            table: "factions".to_owned(),
+            id: format!("fac_{token}"),
+            position,
+            module: "module_factions".to_owned(),
+            var: "factions".to_owned(),
+            value: format!("[{}, {}, 0, 0, [], []]", py_text(token), py_text(token)),
+        });
+    }
     out
 }
+
+/// Every faction position 0..=33 by its atlas name token (`ID_factions` order): the 3
+/// hardwired factions at their kit places, the other 31 as fillers (Tur5-T19 wall, resolved
+/// by Tur7-T25). Pinned against [`HARDWIRED_PLACEHOLDERS`] by the tests below.
+const FACTION_TOKENS_BY_POSITION: &[&str] = &[
+    "no_faction", "commoners", "outlaws", "neutral", "innocents", "merchants", "dark_knights",
+    "culture_1", "culture_2", "culture_3", "culture_4", "culture_5", "culture_6", "player_faction",
+    "player_supporters_faction", "kingdom_1", "kingdom_2", "kingdom_3", "kingdom_4", "kingdom_5",
+    "kingdom_6", "kingdoms_end", "robber_knights", "khergits", "black_khergits", "manhunters",
+    "deserters", "mountain_bandits", "forest_bandits", "undeads", "slavers", "peasant_rebels",
+    "noble_refugees", "ccoop_all_stars",
+];
 
 /// Every skill position 0..=36 by its atlas name token (`ID_skills` order): the 22
 /// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
@@ -686,18 +708,30 @@ mod tests {
     }
 
     #[test]
-    fn faction_seeds_stay_unwired_until_referencing_tables_leave_native() {
-        // Tur5-T19 guard: seeding factions makes the table start empty, but the still-Native
-        // items list references faction ids (fac_kingdom_2, …) — the T19 smoke build died with
-        // that NameError. Until the referencing tables are empty-based too, no faction seed may
-        // be wired; this fails loudly if one appears without the dependencies moving.
+    fn faction_seeds_fill_every_atlas_position_with_the_kit_tokens() {
+        // Tur7-T25 (factions v2): all 34 atlas positions seeded by token identity, so the
+        // still-Native items list's `fac_kingdom_*` references resolve (the T19 wall) and the
+        // 3 hardwired factions keep their kit places. The smoke build proves the wiring.
         let seeds = seed_records();
-        assert!(
-            seeds.iter().all(|s| s.table != "factions"),
-            "factions seeds wired while Native items still references faction ids (T19 wall)"
-        );
-        // The three hardwired factions themselves stay enumerated for the eventual pilot.
-        assert_eq!(placeholders_for_table("factions").len(), 3);
+        let factions: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "factions").collect();
+        assert_eq!(factions.len(), 34, "positions 0..=33, fillers included");
+        for (position, seed) in factions.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_factions");
+            assert_eq!(seed.var, "factions");
+        }
+        // The hardwired three sit at their kit places with token-identity values.
+        for p in placeholders_for_table("factions") {
+            let seed = &factions[p.position];
+            assert_eq!(seed.id, p.engine_id, "position {}", p.position);
+            assert_eq!(seed.value, format!("[\"{}\", \"{}\", 0, 0, [], []]", p.uw_name, p.uw_name));
+        }
+        // The fillers other tables reference are at their atlas places.
+        assert_eq!(factions[13].id, "fac_player_faction");
+        assert_eq!(factions[16].id, "fac_kingdom_2");
+        assert_eq!(factions[20].id, "fac_kingdom_6");
+        assert_eq!(factions[33].id, "fac_ccoop_all_stars");
     }
 
     #[test]
