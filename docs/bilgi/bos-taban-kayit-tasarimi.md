@@ -96,6 +96,15 @@ okuduğu için 37 konumun tamamı (22 adlandırılmış + reserved/persuasion/lo
 atlas token kimlikleriyle) `[token, token, 0, 10, ""]` değerleriyle dolduruldu; konumlar
 kit yerlerinde kaldı. Duman koşusu yine yeşil (tam derleme). Oyun içi anlamı I1 bekler.
 
+**Factions denemesi ve duvarı (Tur5-T19):** factions pilot değerleri tasarlandı
+(`[token, token, 0, 0, [], []]` — kimlik tokenı, pilot sıfırlar, şema varsayılanı boş ilişkiler,
+opsiyonel renk yok) ve bağlandı; duman koşusu kit'in `NameError`'ıyla öldü: hâlâ Native tabanlı
+items listesi `fac_kingdom_2` gibi faction id'lerine referans veriyor, factions boş başlayınca
+o adlar yok. Kablolama geri alındı (strings+skills derlemesi aynen yeşil, yeniden ölçüldü);
+koruma testi factions'ın tohumlanmadığını pinliyor. Çıkış yolu: referans veren tablolar
+(items başta) boş tabana geçince factions tohumu bağlanır — tablo sıralaması bağımlılık
+sırasıyla gider, tek tek tablolar bağımsız tohumlanamaz.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

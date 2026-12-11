@@ -281,6 +281,14 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   hardwired names plus the reserved/persuasion/looting fillers the kit list leaves
 ///   unnamed); pilot values are `skill_flags = 0` (the schema default), `maximum_level
 ///   = 10` (the kit's common cap; I1 experiment judges), description empty.
+/// - **factions** (3 records, Tur5-T19): DESIGNED BUT NOT WIRED. The pilot values are
+///   `[token, token, 0, 0, [], []]` (token identity for id/name, `faction_flags = 0`,
+///   documented pilot-zero `coherence`, schema-default `relations = []`, `ranks = []`,
+///   optional color omitted as in the kit's first two entries) — but seeding the table
+///   makes it start empty, and the still-Native items list references faction ids
+///   (`fac_kingdom_2`, …) that then do not exist: the kit rejects the build with a
+///   `NameError` (measured in the T19 smoke run). Wiring waits until the referencing
+///   tables leave Native too; the guard test below pins the unseeded state.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -675,6 +683,21 @@ mod tests {
         assert_eq!(skills[7].id, "skl_persuasion");
         assert_eq!(skills[22].id, "skl_looting");
         assert_eq!(skills[36].id, "skl_ironflesh");
+    }
+
+    #[test]
+    fn faction_seeds_stay_unwired_until_referencing_tables_leave_native() {
+        // Tur5-T19 guard: seeding factions makes the table start empty, but the still-Native
+        // items list references faction ids (fac_kingdom_2, …) — the T19 smoke build died with
+        // that NameError. Until the referencing tables are empty-based too, no faction seed may
+        // be wired; this fails loudly if one appears without the dependencies moving.
+        let seeds = seed_records();
+        assert!(
+            seeds.iter().all(|s| s.table != "factions"),
+            "factions seeds wired while Native items still references faction ids (T19 wall)"
+        );
+        // The three hardwired factions themselves stay enumerated for the eventual pilot.
+        assert_eq!(placeholders_for_table("factions").len(), 3);
     }
 
     #[test]
