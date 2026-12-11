@@ -400,3 +400,23 @@ on mission.update(agent) when not agent.dead {
     );
     assert!(body.is_empty(), "an empty block, got {body:?}");
 }
+
+#[test]
+fn old_word_errors_carry_the_e4_catalog_code() {
+    // Item position (`pub`) and type position (`int`, `yesno`) both report E4.
+    for (file, text) in [
+        ("t.uw", "pub fn f() {}\n"),
+        ("t.uw", "fn f(x: int) {}\n"),
+        ("t.uw", "fn f() -> yesno { return true }\n"),
+    ] {
+        match parse("test", file, text) {
+            Ok(_) => panic!("{text:?} must not parse"),
+            Err(errors) => {
+                assert!(
+                    errors.iter().any(|e| e.code == "E4"),
+                    "{text:?} errors must carry E4, got {errors:?}"
+                );
+            }
+        }
+    }
+}

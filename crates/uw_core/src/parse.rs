@@ -364,6 +364,17 @@ impl<'a> Parser<'a> {
         });
     }
 
+    /// Like [`error`](Self::error) with a catalog code (E4 old-word spellings).
+    fn error_coded(&mut self, span: Span, message: impl Into<String>, code: &'static str) {
+        self.errors.push(Error {
+            code,
+            file: self.file.to_string(),
+            line: span.line,
+            message: message.into(),
+            span: Some((span.start, span.end)),
+        });
+    }
+
     /// A warning: the code builds, but part of it can never do anything (C2.5).
     fn warn(&mut self, span: Span, message: &str) {
         self.warnings.push(Error { code: "",
@@ -650,9 +661,10 @@ impl<'a> Parser<'a> {
                 _ => {}
             }
             if let Some(today) = old_word(word, "item") {
-                self.error(
+                self.error_coded(
                     t.span,
                     format!("`{word}` is an earlier spelling\nhelp: {today}"),
+                    crate::error::E4_OLD_WORD,
                 );
                 return Err(());
             }
@@ -691,12 +703,13 @@ impl<'a> Parser<'a> {
     fn type_name(&mut self, what: &str) -> Result<Ident, ()> {
         let name = self.ident(what)?;
         if let Some(today) = old_word(&name.text, "type") {
-            self.error(
+            self.error_coded(
                 name.span,
                 format!(
                     "`{}` is an earlier spelling\nhelp: write `{today}`",
                     name.text
                 ),
+                crate::error::E4_OLD_WORD,
             );
             return Err(());
         }

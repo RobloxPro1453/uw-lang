@@ -27,7 +27,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 ## Bilinen eksikler (kapanmadı, saklanmıyor — 2026-12-11)
 
-- **Checker:** E0304/E0306/E0307'nin kodlu üreteci yok (E0304 parser eski-kelime, E0307 slots korumaları düz hata olarak var; E0306 hiç yok; E0305 regalloc'ta kodlu üretiliyor); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
+- **Checker:** E0306/E0307'nin kodlu üreteci yok (E0307 slots korumaları düz hata olarak var; E0306 hiç yok; E0304 parser'da ve E0305 regalloc'ta kodlu üretiliyor); tip tablosu lowering'e bağlı değil (kontrol yan kapıda).
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
 - **Boş taban:** yalnız tohumlanan tablolar (strings + hook scriptleri) boş başlıyor ve tam derleme çalışıyor (Tur2-T11 duman koşusu); diğer tablolar hâlâ Native tabanlı, hardwired kayıtların kalanı tohumlanmıyor, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
@@ -83,6 +83,14 @@ Sıra (dar dilim + çıkış ölçüsüyle; her adımda harita gözden geçirme 
 - **T9 — `Error` kod alanı dilimi:** `uw_core::Error`'a kod alanı + regalloc E5 raporlarının kodlanması (ilk üreten), pin testleriyle. Çıkış: E0305 kodlu üretiliyor + testler yeşil; diğer kodlar aynı kalıpla sıraya girer. **Yapıldı (2026-12-11):** `Error.code` alanı eklendi (29 kurulum mekanik düzeltildi), regalloc'un üç E5 raporu `E5` kodunu taşıyor, pin testi `recursive_text_fn_is_detected` içinde. Kalan düz hatalar aynı kalıpla tek tek kodlanacak.
 - **T10 — Boş taban pilotu (karar sonrası):** strings tablosu yer-tutucuları (T5 tasarımı A yolu) + I1 deney belgesi taslağı. Değer kararları sahibinin/meclisin; ajan kendiliğinden değer uydurmaz. **Pilot koşuldu, duvar bulundu (2026-12-11):** `seed_records_pilot` yazıldı ve bağlandı; duman koşusunda kit `add_entry` clash verdi — boş taban hâlâ Native listeler üzerine yama yapıyor, base-list replacement mekanizması yok. Kablolama geri alındı, makine + pin testi hazır (geri alma sonrası koşuda aynı duvar script tohumunda da görüldü; boş taban tam derlemesi pilot öncesi de çalışmıyordu). Sıradaki: T11 base-list replacement tasarımı/uygulaması (bkz. tasarım belgesi §4).
 - **T11 — Base-list replacement:** tohumlanan tablolarda emit, Native listesi yerine tohum listesiyle başlar (ya da tohumlar listenin başına yerleşir). Pilot strings ile yeniden koşu yeşil olunca diğer tablolar sırayla. Tasarım soruları T5 belgesinde; mekanizma kararı implementasyondan önce. **Yapıldı (2026-12-11):** `Checked.empty_starts` + emit'te import sonrası `[]` bağlama; strings pilotu geri bağlandı. Duman koşusu tam derlemeyle bitti (kit 32 dosya, base.lock yazıldı, çıkış done). Kalan: diğer tablolar hâlâ Native tabanlı, harita preset'i NativeCopy (R3), oyun içi doğrulama I1 (sahibi).
+
+## Tur 4 (2026-12-11'de kuruldu; aynı kurallar sürer, push yok)
+
+- **T12 — Error kodlama E0304:** parser eski-kelime hataları `error_coded` ile E4 taşıyor. **Yapıldı (2026-12-11):** pin testi `old_word_errors_carry_the_e4_catalog_code`; golden gösterimi değişmedi.
+- **T13 — Error kodlama E0307:** slots KAYIT KIRAR korumaları (slots.rs) E7 koduyla işaretlenir + pin testi. Çıkış: kodlu mesajlar + testler yeşil.
+- **T14 — Skills pilot tohumu:** skills tablosu (22 kayıt) schema default'ları + id/name doldurmasıyla tohumlanır; değer kararları kodda tablo hâlinde, yuvarlak-trip testi (records decode) ile pinli. Çıkış: skills de boş başlıyor, duman derlemesi yeşil.
+- **T15 — Legacy adım 4 kapsam notu:** 28 legacy altın kasanın taşıma/emeklilik kararı tablo tablo yazılır (save/area/condition_words özel), uygulama sonra.
+- **T16 — E0306 tasarım notu:** belirsiz ad çözümünün checker'da nerede yakalanacağı taranır (ty isim çözümlemesi), üreten tasarımı yazılır.
 
 CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapıldı" yazmaz.
 

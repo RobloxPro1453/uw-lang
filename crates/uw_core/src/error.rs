@@ -39,7 +39,8 @@
 //! lowering emits E0308/W0301 (class/pos). The rest are covered outside the checker,
 //! uncodified (plain `uw_core::Error` messages): E0301 — the parser refuses a class
 //! without `max` (`parse.rs` `class_item`), so the checker code stays reserved;
-//! E0304 — old-word errors are the parser's territory (see `check.rs`); E0305 —
+//! E0304 — parser old-word errors are coded E4 (`error_coded` in `parse.rs`, pinned by
+//! `old_word_errors_carry_the_e4_catalog_code`); E0305 —
 //! regalloc emits coded E5 errors for recursive/pool-full register use (the
 //! text-after-wait sub-case is still open); E0307 — the slots save-break guards
 //! (`slots.rs`, "KAYIT KIRAR") emit it in plain form. E0306 (ambiguous name) has no
