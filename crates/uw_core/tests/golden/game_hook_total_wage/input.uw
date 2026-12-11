@@ -1,0 +1,9 @@
+// Tur26 coverage campaign: the `game_get_total_wage` hook cell. hooks.toml: Input none,
+// channel trigger_result (the kit comment says reg0, but the Native body calls
+// set_trigger_result — the toml review note). Twin of game_hook_troop_wage.
+override script.game_get_total_wage() {
+  native()
+  return 5
+}
+
+// covers: game_hook.game_get_total_wage

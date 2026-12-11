@@ -1,0 +1,9 @@
+// Tur26 coverage campaign: the `game_enable_cheat_menu` hook cell. hooks.toml: INPUT none,
+// OUTPUT none, no return channels — a wrap that only runs Native's body.
+var shown = 0
+override script.game_enable_cheat_menu {
+  native()
+  shown = 1
+}
+
+// covers: game_hook.game_enable_cheat_menu
