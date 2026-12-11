@@ -5,8 +5,8 @@
 //! Literal counts below were taken from the generated output of this run
 //! (`uw easy` on the staging atlas): scales rows=2029 (milli=96 raw=1901 time_ms=19
 //! time_100ms=5 time_hours=8, milli_ops=55, of which the 46 `*_fixed_point` operations are
-//! a subset); types rows=1060 (bool=115 number_raw=200 number_milli=23 text=29
-//! subject_kind=99 unknown=594; 104 conditions, all bool; 29 text operations, all text).
+//! a subset); types rows=1060 (bool=116 number_raw=200 number_milli=23 text=28
+//! subject_kind=99 unknown=594; 105 conditions, all bool; 28 text operations, all text).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -264,14 +264,19 @@ fn committed_types_counts() {
     let count = |result: &str| rows.iter().filter(|row| row.result == result).count();
     assert_eq!(
         (count("bool"), count("number_raw"), count("number_milli"), count("text"), count("subject_kind"), count("unknown")),
-        (115, 200, 23, 29, 99, 594)
+        (116, 200, 23, 28, 99, 594)
     );
     let conditions: Vec<&TypeRow> = rows.iter().filter(|row| row.kind == "condition").collect();
-    assert_eq!(conditions.len(), 104);
+    assert_eq!(conditions.len(), 105);
     assert!(conditions.iter().all(|row| row.result == "bool"), "every condition operation is bool");
     let texts: Vec<&TypeRow> = rows.iter().filter(|row| row.kind == "text").collect();
-    assert_eq!(texts.len(), 29);
+    assert_eq!(texts.len(), 28);
     assert!(texts.iter().all(|row| row.result == "text"));
+    // Tur9-T36 pin: `str_is_empty` is a condition that can fail with no result slot, not a
+    // text op — the R12 blanket `str_*` rule used to type it text, and the checker then
+    // refused every `if text.is_empty(..)` (values_kit spot run found it, 2026-12-11).
+    let empty = type_of(&rows, "str_is_empty");
+    assert_eq!((empty.kind.as_str(), empty.result.as_str()), ("condition", "bool"));
 
     let ops_text = std::fs::read_to_string(dir.join("ops.json")).expect("committed ops.json");
     let ops: serde_json::Value = serde_json::from_str(&ops_text).expect("ops.json is JSON");

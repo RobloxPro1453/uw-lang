@@ -510,9 +510,12 @@ fn name_op(op: &Op) -> Option<Record> {
     if ARITHMETIC.contains(&name) {
         return Some(rec(op, "R9", Kind::Function, "number", format!("math.{}", &name[6..]), params));
     }
-    // R12: text (str_* build or read a string).
+    // R12: text (str_* build or read a string). A str_* that can fail with no result slot
+    // is a condition, not text (`str_is_empty` — the only such str_* op, measured): the
+    // checker reads its result type from here, so a text result refused every condition use.
     if let Some(rest) = name.strip_prefix("str_") {
-        return Some(rec(op, "R12", Kind::Text, "text", format!("text.{rest}"), params));
+        let kind = if op.can_fail && !op.lhs { Kind::Condition } else { Kind::Text };
+        return Some(rec(op, "R12", kind, "text", format!("text.{rest}"), params));
     }
     // R1c: `store_<subject>_<field>` — the kit's name for a getter when reg0 is not used.
     if let Some(rest) = name.strip_prefix("store_") {

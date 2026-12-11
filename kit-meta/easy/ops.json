@@ -13079,7 +13079,7 @@
    "easy": "text.is_empty",
    "native": "str_is_empty",
    "code": 2318,
-   "kind": "text",
+   "kind": "condition",
    "subject": "text",
    "params": [
     "string_register"
