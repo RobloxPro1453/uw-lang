@@ -1,8 +1,9 @@
 //! The type checker skeleton (ROADMAP B0.4): it walks a parsed file, asks [`crate::ty::type_of`] for
 //! every expression's type, records them in a side table ([`Types`], keyed by [`ExprId`]) and collects
 //! diagnostics — a type mismatch on the obvious cases and an "assumed number" note wherever the type
-//! is unknown (U15). Diagnostics-only in this stage: nothing in the build calls it yet, so it cannot
-//! break a compile path; the lowering picks the table up in the later half of B0.4/B1.2.
+//! is unknown (U15). `uw build`/`uw check` run it via `check_file_with` (`uw_cli` core_build)
+//! and failing diagnostics stop the build before locks are written; the lowering itself does
+//! not consume this side table yet (it recomputes types).
 //!
 //! B0.5 first slice: every diagnostic *is* a [`uw_diag::Diagnostic`] (W8-29 step 3): a stable
 //! catalog `E`/`W` code ([`DiagKind::code`]), the byte range it points at and a `help` line, rendered

@@ -2044,6 +2044,8 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         // the mod's listeners/answers land on the seeds. The 61 hardwired record placeholders
         // (SAL-C12) are enumerated but not yet whole records — schema defaults alone do not
         // fill them (their required fields are named there), so no record seed is guessed here.
+        // Until whole-record defaults exist, an empty-base build carries no hardwired records
+        // (known gap; see DEVIR known gaps).
         let plan = crate::core_build_empty::SeedPlan {
             records: Vec::new(),
             scripts: crate::core_build_native_empty::seed_scripts(),

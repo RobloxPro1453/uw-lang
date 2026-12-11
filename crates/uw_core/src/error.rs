@@ -34,6 +34,11 @@
 //! `rendered_*` tests pin the frames). [`line_col`] stays as a free function
 //! over `&str`: `uw_cli`'s checker reporting calls it without owning a
 //! `SourceFile`, and the `uw_diag` equivalent is a method on that owned type.
+//!
+//! Producer status (audited 2026-12-11): `check.rs` emits E0302/E0303/W0302/W0303;
+//! lowering emits E0308/W0301 (class/pos). E0301, E0304, E0305, E0306 and E0307 are
+//! catalogue-reserved with no producer yet — do not emit them from new code without
+//! a checker decision.
 
 // The M4 §3 short codes (`E1`…`E8`, `W1`…`W3`), their long canonical spellings, the
 // catalog lookups and `CATALOG`: re-exported from `uw_diag` (the single source of

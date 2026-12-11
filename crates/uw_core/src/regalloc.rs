@@ -1,4 +1,5 @@
-//! B0.6 M1: the static register-window *plan* (report-only, no behaviour change).
+//! B0.6: the static register-window *plan*, consumed by lowering pass 2, which mints
+//! text/pos virtual registers from it and turns plan warnings into build errors.
 //!
 //! From the UIR trace ([`crate::uir`]) and the lowered scripts this builds the call
 //! graph (`call_script` arguments, `script_`/`cf_` stripped as in `lower::purity`),

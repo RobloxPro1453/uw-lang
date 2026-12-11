@@ -4,9 +4,8 @@
 //!
 //! Recording never changes emission: [`Recorder`] only observes hooks in `lower`
 //! (`block`, `bind_text`, text/position local reads, `call_script` at the emit
-//! chokepoint) and Ctx's op stream. The recorded tree is not exposed in `Lowered`
-//! yet and no allocator reads it (that is `regalloc.rs`, a later B0.6 step, wired
-//! by the integrator together with the `fn` boundaries in `lower/items.rs`).
+//! chokepoint) and Ctx's op stream. [`crate::regalloc`] reads the recorded trace: two-pass
+//! lowering in `lower/mod.rs` mints from its plan.
 //!
 //! `OpRange` indices are per-function *emission* indices (the order `Ctx::push`
 //! appended operations, including speculative blocks that are later dropped or

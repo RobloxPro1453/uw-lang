@@ -10,7 +10,7 @@
 //! `build::build_checked_with` runs after the kit build and before the install, with the staging
 //! folder — so a scene copied into `staging/out/SceneObj/` is what gets installed, also under
 //! `--no-install`), and prints [`SceneCopyReport`] (one line for the copies, one warning per
-//! unused file). Nothing here is wired yet; `core_build::run` does not call it at base `6db0324`.
+//! unused file). Wired: `core_build::run` calls [`apply_scenes`] from that closure.
 //!
 //! The binding (ROADMAP J-K3a: "`assets/scenes/x.sco` + `new scene.x { terrain_code = … }`"):
 //!

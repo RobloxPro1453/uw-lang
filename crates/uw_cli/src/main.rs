@@ -165,6 +165,11 @@ const USAGE: &str = "usage:
   uw install-editor [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
       pack the VS Code extension into a .vsix and install it into VS Code
       (`code --install-extension <file> --force`); --no-install only packs
+  uw view [--verify] [--atlas <atlas.json>] [--txt <folder>] [--limit N] [<table>.<name>[#<n>]]
+      read Native in the core dialect: per-table written/unwritten lines with `--verify`
+      (optionally on a `.txt` folder, optionally limited), or one record shown whole
+  uw deps [<dir>]
+      clone the git dependencies pinned in uw.toml [deps] (a rev is required) and print their SHAs
   uw --version";
 
 /// Where the atlas lives unless `--atlas` / `UW_ATLAS` says otherwise (docs/DEVELOPMENT.md).

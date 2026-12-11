@@ -18,28 +18,18 @@
 //!   counts, one line per entry) with relative paths only — no absolute
 //!   paths, no timestamps — ready to embed in `uw report` later.
 //!
-//! BRF dependency verdict (lane W9-7): `crates/uw_cli/Cargo.toml` does **not**
-//! depend on `uw_studio` today, and this lane must not edit Cargo.toml. BRF
-//! name reading is therefore isolated in the single seam [`read_brf_names`],
-//! currently a stub that reports "not wired" per `.brf` entry. Integrator
-//! wiring (wave 10 / lane W9-8), exactly:
-//! 1. `crates/uw_cli/Cargo.toml`, `[dependencies]`:
-//!    `uw_studio = { path = "../uw_studio" }`
-//! 2. Replace the body of [`read_brf_names`] with the `uw_studio::brf::parse_brf`
-//!    mapping shown in its doc comment (names only; the parser's own geometry
-//!    decode is the only decode involved, per the lane spec).
-//! 3. Flip `brf_fixture_entry_pending_dep` in the tests below: the fixture
-//!    entry then carries `meshes = ["uw_assets_mesh"]` and
-//!    `materials = ["uw_assets_mat"]` with no error.
-//! 4. Command wiring (`uw report` section or a future `uw assets`) is the
-//!    integrator's job; this lane registers only `mod assets;` in `main.rs`.
+//! BRF dependency verdict (wired): `crates/uw_cli` depends on `uw_studio`, and
+//! [`read_brf_names`] maps `uw_studio::brf::parse_brf` (names only; the parser's own
+//! geometry decode is the only decode involved). Still unwired: [`render`] (the
+//! `uw report` assets section) is not called by any command yet.
+//! (The lane-era wiring steps that produced this state are recorded in git history.)
 //!
 //! SAL-D01 (J1) asset lock (see the `sal_d01_*` section below): `assets.lock`
 //! pins one stable id per `(kind, file-stem)` identity, only grows, and
 //! asset-name validation (lowercase `a-z0-9_`, first char `[a-z_]`) rejects
 //! invalid names and name collisions as errors — nothing is lowercased,
-//! clamped or silently skipped. Not yet wired into `uw build`; the
-//! integrator wire point is listed in that section.
+//! clamped or silently skipped. Wired into the whole-table build
+//! (`build_project`); the core `uw build` path does not grow `assets.lock` yet.
 
 use std::collections::BTreeMap;
 use std::fs;
