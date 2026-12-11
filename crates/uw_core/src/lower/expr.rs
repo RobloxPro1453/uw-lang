@@ -316,19 +316,6 @@ write it inside the `new … { … }` body whose field takes it",
             .map(|callee| Call { callee, args: call.args.clone(), names: call.names.clone(), span: call.span }))
     }
 
-    /// A constant's expression (`BAR_COLOR` → `#3FA34D`); any other expression as it is.
-    pub(super) fn resolve_const(&self, e: &Expr) -> Expr {
-        if let Expr::Path(path) = e {
-            if path.parts.len() == 1 {
-                let key = (self.feature.clone(), path.parts[0].text.clone());
-                if let Some(value) = self.consts.get(&key) {
-                    return value.clone();
-                }
-            }
-        }
-        e.clone()
-    }
-
     pub(super) fn value_path(&mut self, path: &Path) -> Result<Arg, Error> {
         self.value_path_in(path, false)
     }

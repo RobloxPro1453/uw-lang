@@ -69,6 +69,7 @@ pub enum MapPreset {
 
 /// The preset's name on the command line (`--preset <name>` of the future
 /// `uw new --preset native|empty` wiring, and logs).
+#[allow(dead_code)] // as_str/parse round-trip pinned by the tests below; resolve() is the production entry
 impl MapPreset {
     pub fn as_str(&self) -> &'static str {
         match self {

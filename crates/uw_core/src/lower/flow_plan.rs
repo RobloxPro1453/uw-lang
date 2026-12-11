@@ -153,6 +153,7 @@ impl Plan {
     }
 
     /// Just the fingerprint of [`Plan::structure`].
+    #[allow(dead_code)] // pinned by the flow-plan tests below; production fingerprinting lives in flows_lock
     pub fn fingerprint(&self) -> u64 {
         self.structure().fingerprint
     }

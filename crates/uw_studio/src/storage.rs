@@ -106,7 +106,7 @@ pub fn split_op_text(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let mut cur_label: Option<String> = None;
     let mut cur = String::new();
-    let mut flush = |out: &mut BTreeMap<String, String>, label: &mut Option<String>, cur: &mut String| {
+    let flush = |out: &mut BTreeMap<String, String>, label: &mut Option<String>, cur: &mut String| {
         if let Some(l) = label.take() {
             out.insert(l, std::mem::take(cur).trim_end().to_string());
         }

@@ -4249,11 +4249,6 @@ const MENU_OPTION_CONDITION: usize = 1;
 const MENU_OPTION_TEXT: usize = 2;
 const MENU_OPTION_BODY: usize = 3;
 
-/// Gap: a presentation trigger tuple is (trigger id, operations) ("simple triggers",
-/// module_presentations.py), but `presentations.toml` types `triggers` as `raw` and no
-/// schema names the inner tuple, so this position stays a constant until one does.
-const PRES_TRIGGER_BODY: usize = 1;
-
 #[cfg(test)]
 mod override_layout_tests {
     use super::*;

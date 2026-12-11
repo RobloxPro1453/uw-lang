@@ -10,6 +10,7 @@ mod core_build_hardwired;
 mod core_build_native_empty;
 mod core_build_scenes;
 mod core_build_sounds;
+#[allow(dead_code)] // counters API pinned by its unit tests; production wiring is flag + begin + print_report (Tur11-P2)
 mod debug_counters;
 mod deps;
 mod check;

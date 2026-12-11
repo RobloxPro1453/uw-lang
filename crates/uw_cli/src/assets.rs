@@ -95,6 +95,7 @@ pub struct AssetsReport {
 
 impl AssetsReport {
     /// Total number of entries.
+    #[allow(dead_code)] // pinned by the assets tests below
     pub fn total(&self) -> usize {
         self.entries.len()
     }
@@ -384,13 +385,6 @@ pub struct SalD01AssetIdentity {
     pub name: String,
     /// `rel` path of the file (`/` separators).
     pub path: String,
-}
-
-impl SalD01AssetIdentity {
-    /// `<kind>.<name>`, the qualified form reports and errors use.
-    pub fn sal_d01_qualified(&self) -> String {
-        sal_d01_qualified(self.kind.as_str(), &self.name)
-    }
 }
 
 /// What one [`sal_d01_grow_lock`] did to one identity.
@@ -761,6 +755,7 @@ pub fn sal_d01_grow_lock(
 
 impl SalD01AssetsLock {
     /// An empty lock (a project that has never locked an asset).
+    #[allow(dead_code)] // SAL-D01: wired by the integrator into the build
     pub fn sal_d01_new() -> SalD01AssetsLock {
         SalD01AssetsLock::default()
     }
@@ -885,6 +880,7 @@ impl SalD01AssetsLock {
     }
 
     /// Every `((kind, name), entry)`, sorted by kind then name.
+    #[allow(dead_code)] // SAL-D01: wired by the integrator into the build
     pub fn sal_d01_entries(&self) -> impl Iterator<Item = ((&str, &str), &SalD01LockEntry)> + '_ {
         self.entries
             .iter()
