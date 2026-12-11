@@ -138,6 +138,18 @@ token kimliğiyle tohumlandı (`[token, token, 0, 0, [], []]`), pin testi kondu 
 projenin tam derlemesi yeşil bitti (items'ın `fac_kingdom_*` referansları çözülüyor). T19
 duvarı bu desenle aşıldı; oyun içi anlamı I1 bekler.
 
+**Referans-doldurma ölçümü (Tur7-T27, 2026-12-11):** items için 620 atlas konumunun tamamını
+token pilotuyla doldurmanın maliyeti ölçüldü: üretilen literal metni **35.670 bayt** (620 satır;
+kitin `module_items.py` dosyasının tamamı 184.557 bayt, yorumu ve öteki kodu dahil). Literal-only
+bir dosyayı Python 3 ile çalıştırmak ~0,08 sn (3 deneme; alt sınır göstergesi — kit derlemesi
+zaten Native listelerin tamamını ayrıştırıyor, ek yük bunun yanında ihmal edilebilir). Factions
+v2 dolgusu 1.559 bayt. Sonuç: boyut/zaman engeli yok; maliyet anlamsal riskte (pilot sıfırlar —
+özellikle `item_flags = 0` tip bitisiz, `meshes = []`), onu I1 söyleyecek. Desen factions v2 ile
+aynı olduğundan items dolgusu da derleme tarafında çalışmalı (troops/scripts/menus'un 404+ ayrı
+`itm_` referansının hepsi tanımlı olur); Tur 8 uygulaması öncesi tek açık nokta, kullanıcının
+kendi `new item` kaydı dolgu kaydıyla çakışırsa `SeedPlan::without`'ın dolgu kayıtlarını da
+kaldırdığının doğrulanması (skills dolgularında aynı soru var, orada da pinlenmeli).
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,
