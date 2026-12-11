@@ -1,0 +1,19 @@
+// T34 carry-over of the legacy golden `dialog_first_meeting`
+// (crates/uw_cli/tests/golden/dialog_first_meeting): Native dialog lines put in front of
+// Native's own lines for the state so the mod's line is scanned first. Core dialect:
+// `talk <state> -> <reply state>` / `reply <state> -> close_window` lines, the talk partner
+// read as `global.g_talk_troop` (the kit global's own name), the met slot as a declared `var met`. Measured boundary: the
+// legacy `player.renown >= 300` condition has no core word yet (`unknown place`, Tur6-T21),
+// so that reply drops its condition here; everything else is line-for-line the legacy intent.
+// king_harlaus is a kit record; the kit_atlas marker picks the stripped kit atlas.
+// (The kit's live record for Harlaus is `kingdom_1_lord` — the `king_harlaus` line is
+// commented out in module_troops.py, measured — so the condition names that record.)
+var met = 0
+
+talk first_meeting -> lord_first_meeting "Who are you, stranger?" when met == 0 and global.g_talk_troop == troop.kingdom_1_lord {
+    met = 1
+}
+reply lord_first_meeting -> close_window "Just a traveller."
+reply lord_first_meeting -> close_window "I wish to serve you." {
+    display.message("He nods.")
+}

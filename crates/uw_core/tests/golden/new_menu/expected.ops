@@ -1,0 +1,24 @@
+OK
+
+== script_append game_start
+  assign $uw_new_menu_asked, 0
+  assign $uw_new_menu_north, 0
+
+== menu uw_new_menu_ask "Where are you from?"
+  enter:
+    assign $uw_new_menu_asked, 1000
+    str_store_string s27, "@UW: a new menu opened."
+    display_message s27
+  option uw_new_menu_north "From the north."
+    condition:
+      eq $uw_new_menu_north, 0
+    consequence:
+      troop_add_gold trp_player, 100
+      str_store_string s28, "@UW: the north is cold."
+      display_message s28
+  option uw_new_menu_south "From the south."
+    condition:
+      (none)
+    consequence:
+      str_store_string s29, "@UW: the south is warm."
+      display_message s29
