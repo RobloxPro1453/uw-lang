@@ -20,9 +20,9 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 
 | Kasa | İşaretler | Öneri |
 |---|---|---|
-| and_or_not | $global | TAŞI (K4 notu) |
+| and_or_not | $global | TAŞINDI (T30; `var` ile yeniden yazım, K4'siz) |
 | area_enter | area | KARAR BEKLER (K2) |
-| assign_and_arith | $global | TAŞI (K4 notu) |
+| assign_and_arith | $global | TAŞINDI (T30; `var` ile yeniden yazım, K4'siz) |
 | condition_words | area | KARAR BEKLER (K2) |
 | debug_menus | — | TAŞINDI (T17, 2026-12-11) |
 | dialog_first_meeting | $global | TAŞI (K4 notu) |
@@ -35,8 +35,8 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 | fn_words | — | TAŞINDI (T17) |
 | game_names | — | TAŞINDI (T17) |
 | hook_append | $global | TAŞI (K4 notu) |
-| if_else_chain | $global | TAŞI (K4 notu) |
-| in_menu | $global | TAŞI (K4 notu) |
+| if_else_chain | $global | TAŞINDI (T30; `var` ile yeniden yazım, K4'siz) |
+| in_menu | $global | TAŞINDI (T30; `var` ile yeniden yazım, K4'siz) |
 | item_like | — | TAŞINDI (T26) |
 | lib_objects | — | TAŞINDI (T21; renown/honor/level okumaları ms{} ile, sınır kasa başında) |
 | lib_words | — | TAŞINDI (T21) |

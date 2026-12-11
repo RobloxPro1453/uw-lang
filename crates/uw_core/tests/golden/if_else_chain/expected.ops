@@ -1,0 +1,26 @@
+OK
+
+== script_append game_start
+  assign $uw_if_else_chain_gold, 0
+  try_begin
+    assign $uw_if_else_chain_gold, 250000
+    try_begin
+      ge $uw_if_else_chain_gold, 1000000
+      try_begin
+        str_store_string s27, "@UW: that is a lot of gold."
+        display_message s27
+      try_end
+    else_try
+      try_begin
+        gt $uw_if_else_chain_gold, 0
+        party_is_active p_main_party
+        try_begin
+          str_store_string s28, "@UW: some gold, and the party is still out there."
+          display_message s28
+        try_end
+      else_try
+        str_store_string s29, "@UW: broke."
+        display_message s29
+      try_end
+    try_end
+  try_end

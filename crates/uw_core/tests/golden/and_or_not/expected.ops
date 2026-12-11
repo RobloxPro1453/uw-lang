@@ -1,0 +1,39 @@
+OK
+
+== script_append game_start
+  assign $uw_and_or_not_gold, 0
+  assign $uw_and_or_not_lucky, 0
+  try_begin
+    try_begin
+      neg|eq $uw_and_or_not_gold, 0
+      neg|party_is_active p_main_party
+      str_store_string s29, "@UW: some gold, and no party left."
+      display_message s29
+    try_end
+  try_end
+
+== extend menu start_phase_2
+  option uw_and_or_not_either "Some gold, or a party on the map."
+    condition:
+      this_or_next|ge $uw_and_or_not_gold, 100000
+      party_is_active p_main_party
+    consequence:
+      str_store_string s27, "@UW: either is enough."
+      display_message s27
+
+== extend menu start_phase_2
+  option uw_and_or_not_mixed "Rich and on the map, or just lucky."
+    condition:
+      assign :_uw0, 0
+      try_begin
+        ge $uw_and_or_not_gold, 100000
+        party_is_active p_main_party
+        assign :_uw0, 1
+      else_try
+        eq $uw_and_or_not_lucky, 1000
+        assign :_uw0, 1
+      try_end
+      neg|eq :_uw0, 0
+    consequence:
+      str_store_string s28, "@UW: the flag held."
+      display_message s28
