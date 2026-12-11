@@ -328,6 +328,9 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   `"none"` (as in the kit entries), `(0, 0)` bounds, zero water, empty passages/chests;
 ///   optional outer-terrain tail omitted as most kit entries omit it. Tokens from
 ///   `kit-meta/core/scenes_atlas_tokens.txt`. I1 judges.
+/// - **presentations** (49 positions, Tur13-R3): `[token, 0, 0, []]` — id token,
+///   schema-default flags, pilot background mesh 0 (meshes[0], still Native-based today),
+///   empty triggers. Tokens from `kit-meta/core/presentations_atlas_tokens.txt`. I1 judges.
 ///
 /// The other tables' placeholders stay unseeded until their value tables are designed.
 pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
@@ -471,6 +474,15 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
     push_token_seeds(&mut out, "scenes", "scenes", "scn_", "module_scenes", &scenes_atlas_tokens(), &|t| {
         format!("[{}, 0, \"none\", \"none\", (0, 0), (0, 0), 0, {}, [], []]", py_text(t), py_text(t))
     });
+    push_token_seeds(
+        &mut out,
+        "presentations",
+        "presentations",
+        "prsnt_",
+        "module_presentations",
+        &presentations_atlas_tokens(),
+        &|t| format!("[{}, 0, 0, []]", py_text(t)),
+    );
     out
 }
 
@@ -560,6 +572,18 @@ const SCENES_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/scenes_at
 
 fn scenes_atlas_tokens() -> Vec<&'static str> {
     SCENES_ATLAS_TOKENS
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// The presentations reference-fill tokens (`kit-meta/core/presentations_atlas_tokens.txt`).
+const PRESENTATIONS_ATLAS_TOKENS: &str =
+    include_str!("../../../kit-meta/core/presentations_atlas_tokens.txt");
+
+fn presentations_atlas_tokens() -> Vec<&'static str> {
+    PRESENTATIONS_ATLAS_TOKENS
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -1144,6 +1168,25 @@ mod tests {
             "[\"random_scene\", 0, \"none\", \"none\", (0, 0), (0, 0), 0, \"random_scene\", [], []]"
         );
         assert_eq!(scenes[553].id, "scn_enterprise_oil_press");
+    }
+
+    #[test]
+    fn presentation_seeds_fill_every_atlas_position_with_unique_token_ids() {
+        // Tur13-R3 (reference-fill): all 49 atlas positions seeded by token identity.
+        let seeds = seed_records();
+        let presentations: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "presentations").collect();
+        assert_eq!(presentations.len(), 49, "every ID_presentations position");
+        let mut ids = std::collections::BTreeSet::new();
+        for (position, seed) in presentations.iter().enumerate() {
+            assert_eq!(seed.position, position);
+            assert_eq!(seed.module, "module_presentations");
+            assert_eq!(seed.var, "presentations");
+            assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
+        }
+        assert_eq!(presentations[0].id, "prsnt_game_credits");
+        assert_eq!(presentations[0].value, "[\"game_credits\", 0, 0, []]");
+        assert_eq!(presentations[48].id, "prsnt_multiplayer_ccoop_victory_message");
     }
 
     #[test]

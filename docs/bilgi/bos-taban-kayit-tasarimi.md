@@ -189,6 +189,10 @@ meshes vb. (27 tablonun kalanı — Tur 13'te bağımlılık sırasıyla).
 `kit-meta/core/scenes_atlas_tokens.txt`). Duman + gerçek kit_identity yeşil.
 Tohumlanan tablo sayısı 10 (2.891 konum).
 
+**Presentations dolgusu uygulandı (Tur13-R3):** 49 konum token pilotuyla tohumlandı
+(`[token, 0, 0, []]`; tokenlar `kit-meta/core/presentations_atlas_tokens.txt`).
+Tablo sayısı 11 (2.940 konum). Duman + gerçek kit_identity yeşil.
+
 ## 5. Meclis karar soruları
 
 1. Yer-tutucu değerleri kim seçer, hangi kanıtla? (kit'in kendi varsayılanları mı,

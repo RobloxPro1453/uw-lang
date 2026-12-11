@@ -1,0 +1,53 @@
+# Presentation reference-fill tokens (Tur13-R3).
+# One token per line, in ID_presentations order (atlas `tables.presentations.entries[i].value[0]`).
+# Regenerate from a fresh atlas dump with the same extraction. All 49 tokens are
+# unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
+game_credits
+game_profile_banner_selection
+game_custom_battle_designer
+game_multiplayer_admin_panel
+multiplayer_welcome_message
+multiplayer_team_select
+multiplayer_troop_select
+multiplayer_item_select
+multiplayer_message_1
+multiplayer_message_2
+multiplayer_message_3
+multiplayer_round_time_counter
+multiplayer_team_score_display
+multiplayer_flag_projection_display
+multiplayer_flag_projection_display_bt
+multiplayer_destructible_targets_display
+multiplayer_respawn_time_counter
+multiplayer_stats_chart
+multiplayer_stats_chart_deathmatch
+multiplayer_escape_menu
+multiplayer_poll_menu
+multiplayer_show_players_list
+multiplayer_show_maps_list
+multiplayer_show_factions_list
+multiplayer_show_number_of_bots_list
+multiplayer_poll
+tutorial_show_mouse_movement
+name_kingdom
+banner_selection
+custom_banner
+banner_charge_positioning
+banner_charge_selection
+banner_background_selection
+banner_flag_type_selection
+banner_flag_map_type_selection
+color_selection
+marshall_selection
+battle
+sliders
+arena_training
+retirement
+budget_report
+game_before_quit
+multiplayer_duel_start_counter
+multiplayer_flag_projection_display_ccoop
+multiplayer_flag_projection_display_ccoop_wave
+coop_assign_drop_to_group_member
+multiplayer_ccoop_next_wave_time_counter
+multiplayer_ccoop_victory_message
