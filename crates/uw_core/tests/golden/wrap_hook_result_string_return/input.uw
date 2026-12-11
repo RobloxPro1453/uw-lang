@@ -2,3 +2,6 @@ override script.game_get_money_text(a) {
   native()
   return "5 coins"
 }
+
+// Tur26 coverage campaign: the game hook and the result-string write already pinned here.
+// covers: game_hook.game_get_money_text, op.set_result_string

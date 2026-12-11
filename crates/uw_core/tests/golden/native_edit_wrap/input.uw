@@ -14,3 +14,6 @@ override script.game_event_party_encounter {
     mode = 3
 }
 override script.game_event_simulate_battle when false
+
+// Tur26 coverage campaign: the two event hooks and the answer ops already pinned here.
+// covers: game_hook.game_event_party_encounter, game_hook.game_event_simulate_battle, op.store_div, op.set_trigger_result

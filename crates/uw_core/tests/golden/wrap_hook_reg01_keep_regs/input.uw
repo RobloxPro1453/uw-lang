@@ -6,3 +6,6 @@ override script.game_get_multiplayer_game_type_enum() {
   native()
   n = bump()
 }
+
+// Tur26 coverage campaign: the game hook this wrap case already pins.
+// covers: game_hook.game_get_multiplayer_game_type_enum
