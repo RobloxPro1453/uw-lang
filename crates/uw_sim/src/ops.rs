@@ -33,6 +33,13 @@ pub fn supported_ops() -> &'static [&'static str] {
         "set_fixed_point_multiplier",
         "convert_to_fixed_point",
         "convert_from_fixed_point",
+        "store_sin",
+        "store_cos",
+        "store_tan",
+        "store_asin",
+        "store_acos",
+        "store_atan",
+        "store_atan2",
         // Control flow & scripts
         "try_begin",
         "else_try",
@@ -570,6 +577,59 @@ impl Vm {
                 require_arity(op, 3)?;
                 let v = self.read_val(locals, &op.args[1]) | self.read_val(locals, &op.args[2]);
                 self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1184 (store_sin, <dest>, <degrees>) — dest and
+            // input are fixed point (×1000); the input is degrees. The inverse
+            // ops clamp their ratio input to [-1, 1] (the engine's fixed-point
+            // domain); results are degrees back in fixed point.
+            "store_sin" => {
+                require_arity(op, 2)?;
+                let v = milli_degrees_to_radians(self.read_val(locals, &op.args[1])).sin();
+                self.write_val(locals, &op.args[0], (v * 1000.0).round() as i64, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1185 (store_cos, <dest>, <degrees>)
+            "store_cos" => {
+                require_arity(op, 2)?;
+                let v = milli_degrees_to_radians(self.read_val(locals, &op.args[1])).cos();
+                self.write_val(locals, &op.args[0], (v * 1000.0).round() as i64, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1186 (store_tan, <dest>, <degrees>)
+            "store_tan" => {
+                require_arity(op, 2)?;
+                let v = milli_degrees_to_radians(self.read_val(locals, &op.args[1])).tan();
+                self.write_val(locals, &op.args[0], (v * 1000.0).round() as i64, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1199 (store_asin, <dest>, <fixed_point>)
+            "store_asin" => {
+                require_arity(op, 2)?;
+                let x = (self.read_val(locals, &op.args[1]) as f64 / 1000.0).clamp(-1.0, 1.0);
+                self.write_val(locals, &op.args[0], radians_to_milli_degrees(x.asin()), name)?;
+                Ok(None)
+            }
+            // header_operations.py:1200 (store_acos, <dest>, <fixed_point>)
+            "store_acos" => {
+                require_arity(op, 2)?;
+                let x = (self.read_val(locals, &op.args[1]) as f64 / 1000.0).clamp(-1.0, 1.0);
+                self.write_val(locals, &op.args[0], radians_to_milli_degrees(x.acos()), name)?;
+                Ok(None)
+            }
+            // header_operations.py:1201 (store_atan, <dest>, <fixed_point>)
+            "store_atan" => {
+                require_arity(op, 2)?;
+                let x = self.read_val(locals, &op.args[1]) as f64 / 1000.0;
+                self.write_val(locals, &op.args[0], radians_to_milli_degrees(x.atan()), name)?;
+                Ok(None)
+            }
+            // header_operations.py:1202 (store_atan2, <dest>, <y>, <x>)
+            "store_atan2" => {
+                require_arity(op, 3)?;
+                let y = self.read_val(locals, &op.args[1]) as f64;
+                let x = self.read_val(locals, &op.args[2]) as f64;
+                self.write_val(locals, &op.args[0], radians_to_milli_degrees(y.atan2(x)), name)?;
                 Ok(None)
             }
             // header_operations.py:1139 (val_add, <dest>, <operand>)
@@ -1724,6 +1784,16 @@ fn um_to_fp(um: i64, mult: i64) -> i64 {
     ((um as i128) * (mult as i128) / 1_000_000) as i64
 }
 
+/// Fixed-point degrees (×1000) to radians for the `store_sin/cos/tan` inputs.
+fn milli_degrees_to_radians(millidegrees: i64) -> f64 {
+    millidegrees as f64 / 1000.0 * std::f64::consts::PI / 180.0
+}
+
+/// Radians to fixed-point degrees (×1000) for the inverse trig results.
+fn radians_to_milli_degrees(radians: f64) -> i64 {
+    (radians * 180.0 / std::f64::consts::PI * 1000.0).round() as i64
+}
+
 fn require_arity(op: &Op, n: usize) -> Result<(), SimError> {
     if op.args.len() != n {
         return Err(SimError::BadArity {
@@ -1787,6 +1857,28 @@ mod tests {
             o("assign", vec![g("uw_frame_last"), l("uw_timer")]),
             o("val_add", vec![g("uw_clock_ms"), l("uw_frame_ms")]),
         ]
+    }
+
+    #[test]
+    fn trig_store_ops_round_trip_in_fixed_point_degrees() {
+        for name in ["store_sin", "store_cos", "store_tan", "store_asin", "store_acos", "store_atan", "store_atan2"] {
+            assert!(supported_ops().contains(&name), "{name} must be advertised");
+        }
+        let mut vm = Vm::new();
+        let ops = vec![
+            o("store_sin", vec![Arg::Reg(0), Arg::Int(90_000)]),
+            o("store_cos", vec![Arg::Reg(1), Arg::Int(180_000)]),
+            o("store_tan", vec![Arg::Reg(2), Arg::Int(45_000)]),
+            o("store_asin", vec![Arg::Reg(3), Arg::Int(500)]),
+            o("store_acos", vec![Arg::Reg(4), Arg::Int(500)]),
+            o("store_atan", vec![Arg::Reg(5), Arg::Int(1000)]),
+            o("store_atan2", vec![Arg::Reg(6), Arg::Int(0), Arg::Int(-1000)]),
+        ];
+        assert!(vm.run_ops(&ops).unwrap());
+        assert_eq!(&vm.regs[0..7], &[1000, -1000, 1000, 30_000, 60_000, 45_000, 180_000]);
+        // Out-of-domain ratios clamp to the fixed-point range instead of NaN.
+        assert!(vm.run_ops(&[o("store_asin", vec![Arg::Reg(0), Arg::Int(2000)])]).unwrap());
+        assert_eq!(vm.regs[0], 90_000);
     }
 
     #[test]

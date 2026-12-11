@@ -1,7 +1,7 @@
 //! SAL-C07 (ROADMAP H5): `uw_sim` coverage list, class by class.
 //!
 //! The classes are the comment groups of `supported_ops()` in
-//! `crates/uw_sim/src/ops.rs` (148 names at base `6db0324`: 145 kit natives
+//! `crates/uw_sim/src/ops.rs` (155 classified names: 152 kit natives
 //! from `kit-meta/easy/ops.json` plus the macro aliases `neq`/`lt`/`le`, which
 //! the compiler emits as `neg|eq` / `neg|ge` / `neg|gt`). Per class there is
 //! one scenario test: a small program shaped like lowered mod code, chaining
@@ -16,7 +16,7 @@
 //!
 //! | # | class (supported_ops group) | ops | scenario test |
 //! |---|---|---:|---|
-//! | 1 | Assignment & arithmetic | 24 | `class01_arithmetic_...` |
+//! | 1 | Assignment & arithmetic | 31 | `class01_arithmetic_...` |
 //! | 2 | Control flow & scripts | 15 | `class02_control_...` (x2) |
 //! | 3 | Conditions | 12 | `class03_conditions_...` |
 //! | 4 | Slots (6 spaces x set/get/eq/ge) | 24 | `class04_slots_...` |
@@ -28,7 +28,7 @@
 //! | 10 | Menus & screens | 12 | `class10_menus_screens_...` |
 //! | 11 | Time & messages | 13 | `class11_time_messages_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (915 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (908 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -104,6 +104,14 @@ fn class01_arithmetic_scenario_price_chain_with_fixed_point_and_bit_flags() {
         op("store_mod", vec![global("mod"), Arg::Int(23), Arg::Int(5)]),
         op("store_and", vec![global("and"), Arg::Int(0b1101), Arg::Int(0b1011)]),
         op("store_or", vec![global("or"), Arg::Int(0b1100), Arg::Int(0b0011)]),
+        // trig store_* (fixed point degrees): sin90=1000, atan2(0,-1)=180000
+        op("store_sin", vec![global("sin90"), Arg::Int(90_000)]),
+        op("store_cos", vec![global("cos180"), Arg::Int(180_000)]),
+        op("store_tan", vec![global("tan45"), Arg::Int(45_000)]),
+        op("store_asin", vec![global("asin_half"), Arg::Int(500)]),
+        op("store_acos", vec![global("acos_half"), Arg::Int(500)]),
+        op("store_atan", vec![global("atan1"), Arg::Int(1000)]),
+        op("store_atan2", vec![global("atan2_neg"), Arg::Int(0), Arg::Int(-1000)]),
         // val_* chain on $wage: 100 +50 -30 x2 /4 %50 -> clamp, min/max in between
         op("assign", vec![global("wage"), Arg::Int(100)]),
         op("val_add", vec![global("wage"), Arg::Int(50)]),
@@ -140,6 +148,13 @@ fn class01_arithmetic_scenario_price_chain_with_fixed_point_and_bit_flags() {
     assert_eq!(vm.global("mod"), 3);
     assert_eq!(vm.global("and"), 0b1001);
     assert_eq!(vm.global("or"), 0b1111);
+    assert_eq!(vm.global("sin90"), 1000);
+    assert_eq!(vm.global("cos180"), -1000);
+    assert_eq!(vm.global("tan45"), 1000);
+    assert_eq!(vm.global("asin_half"), 30_000);
+    assert_eq!(vm.global("acos_half"), 60_000);
+    assert_eq!(vm.global("atan1"), 45_000);
+    assert_eq!(vm.global("atan2_neg"), 180_000);
     assert_eq!(vm.global("wage"), 33, "100+50-30=120, x2=240, /4=60, %50=10, min(20)=10, max(33)=33, clamp[0,40)=33");
     assert_eq!(vm.global("hi"), 9, "upper-exclusive clamp");
     assert_eq!(vm.global("neg"), 42);
@@ -600,7 +615,8 @@ const CLASS_ARITHMETIC: &[&str] = &[
     "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
     "val_and", "val_or", "val_lshift", "val_rshift", "set_fixed_point_multiplier", "convert_to_fixed_point",
-    "convert_from_fixed_point",
+    "convert_from_fixed_point", "store_sin", "store_cos", "store_tan", "store_asin", "store_acos", "store_atan",
+    "store_atan2",
 ];
 const CLASS_CONTROL: &[&str] = &[
     "try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents",
@@ -693,7 +709,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 148, "the 11 classes classify the 148 base names (145 kit + neq/lt/le)");
+    assert_eq!(union.len(), 155, "the 11 classes classify the 155 base names (152 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
