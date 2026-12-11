@@ -2,10 +2,33 @@
 
 import { useState, type CSSProperties } from "react";
 import { FolderOpen, Hammer, Info, Layers, Play, Workflow, type LucideIcon } from "lucide-react";
-import { inTauri } from "../../api";
+import { api, dialogs, inTauri } from "../../api";
 import { useStudio } from "../../store";
 import sealUrl from "../../assets/seal.png";
 import bannerUrl from "../../assets/banner.jpg";
+
+// The `uw new --empty` skeleton, byte for byte (crates/uw_cli/src/new.rs): the Studio writes
+// the same three files through its own commands so the result matches the CLI exactly.
+const EMPTY_UW_TOML =
+  "# Core project on the empty base (no Native tables; `sal_d01`/asset and seed\n" +
+  "# handling lives in the build; see docs/meclis/DEVIR.md known gaps).\n" +
+  'base = "empty"\n';
+const EMPTY_MAIN_UW =
+  "// main.uw — entry of an empty-base project (`uw new --empty`).\n" +
+  '// base = "empty" means there are no Native records to patch: the world starts\n' +
+  "// from the empty seeds. Put feature code in features/*.uw and import it here.\n\n" +
+  'on game.start {\n    display.message("empty-base mod loaded")\n}\n';
+
+/** Folder-name rules shared with the explorer's new-folder flow (TitleBar): no separators
+ *  or Windows-illegal characters, no trailing dot, never "." or "..". */
+function projectNameError(name: string): string | undefined {
+  const trimmed = name.trim();
+  if (!trimmed) return "Bir proje adı yazın.";
+  if (trimmed === "." || trimmed === "..") return "“.” ve “..” ad olarak kullanılamaz.";
+  if (/[/\\:*?"<>|]/.test(trimmed)) return "Ad; / \\ : * ? \" < > | karakterlerini içeremez.";
+  if (trimmed.endsWith(".")) return "Ad nokta ile bitemez.";
+  return undefined;
+}
 
 const kbdStyle: CSSProperties = {
   fontFamily: "inherit",
@@ -92,8 +115,12 @@ function ActionCard({
 }
 
 export default function WelcomePanel() {
-  const { workspace, mod, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel } =
+  const { workspace, mod, jobLabel, openFolderDialog, openFolder, runDecompile, runCheck, runBuild, openPanel } =
     useStudio();
+  const [projectName, setProjectName] = useState("yeni-mod");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | undefined>(undefined);
+  const [createdPath, setCreatedPath] = useState<string | undefined>(undefined);
   const busy = jobLabel !== null;
   // One shared reason ladder for every workspace-bound action: browser mode
   // first (the store silently no-ops there), then a running job, then the
@@ -107,6 +134,45 @@ export default function WelcomePanel() {
         ? "Önce bir klasör açın"
         : undefined;
   const jobDisabled = jobHint !== undefined;
+
+  // "Boş proje oluştur": pick the parent folder, then write the exact `uw new --empty`
+  // skeleton (uw.toml + main.uw + features/) through the file commands and open the result
+  // as the workspace. Refuses a target that already carries a uw.toml (never overwrite).
+  const createEmptyProject = async () => {
+    setCreateError(undefined);
+    setCreatedPath(undefined);
+    const nameError = projectNameError(projectName);
+    if (nameError) {
+      setCreateError(nameError);
+      return;
+    }
+    const parent = await dialogs.pickFolder("Projenin oluşturulacağı üst klasörü seçin");
+    if (!parent) return;
+    const dir = `${parent.replace(/[\\/]+$/, "")}/${projectName.trim()}`;
+    setCreating(true);
+    try {
+      let occupied = false;
+      try {
+        await api.readTextFile(`${dir}/uw.toml`);
+        occupied = true;
+      } catch {
+        occupied = false;
+      }
+      if (occupied) {
+        setCreateError(`Bu klasör zaten dolu görünüyor: ${dir} — başka bir ad seçin.`);
+        return;
+      }
+      await api.createDir(`${dir}/features`);
+      await api.writeTextFile(`${dir}/uw.toml`, EMPTY_UW_TOML);
+      await api.writeTextFile(`${dir}/main.uw`, EMPTY_MAIN_UW);
+      setCreatedPath(dir);
+      await openFolder(dir);
+    } catch (e) {
+      setCreateError(`Proje oluşturulamadı: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <div
@@ -250,6 +316,86 @@ export default function WelcomePanel() {
             disabledHint={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
             wide
           />
+        </div>
+
+        <div
+          style={{
+            marginTop: 12,
+            border: "1px solid var(--border)",
+            borderRadius: 6,
+            background: "var(--surface)",
+            padding: 16,
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+              Boş proje oluştur
+            </span>
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              `uw new --empty` iskeleti: uw.toml + main.uw + features/
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
+            <input
+              aria-label="Proje klasör adı"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && inTauri && !creating) void createEmptyProject();
+              }}
+              disabled={!inTauri || creating}
+              placeholder="yeni-mod"
+              style={{
+                flex: "1 1 160px",
+                minWidth: 140,
+                background: "var(--input-bg)",
+                border: "1px solid var(--input-border)",
+                borderRadius: 4,
+                color: "var(--text)",
+                font: "inherit",
+                fontSize: 13,
+                padding: "6px 10px",
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => void createEmptyProject()}
+              disabled={!inTauri || creating}
+              title={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
+              style={{
+                background: "var(--accent)",
+                border: "1px solid var(--accent)",
+                borderRadius: 4,
+                color: "#fff",
+                font: "inherit",
+                fontSize: 13,
+                fontWeight: 600,
+                padding: "6px 14px",
+                cursor: !inTauri || creating ? "not-allowed" : "pointer",
+                opacity: !inTauri || creating ? 0.55 : 1,
+              }}
+            >
+              {creating ? "Oluşturuluyor…" : "Klasör seç ve oluştur"}
+            </button>
+          </div>
+          {!inTauri && (
+            <span style={{ fontSize: 11.5, color: "var(--warning)" }}>
+              Tarayıcıda çalışmaz — masaüstü uygulamasında açın
+            </span>
+          )}
+          {createError && (
+            <span role="alert" style={{ fontSize: 12, color: "var(--error)", lineHeight: 1.45 }}>
+              {createError}
+            </span>
+          )}
+          {createdPath && !createError && (
+            <span style={{ fontSize: 12, color: "var(--link)", lineHeight: 1.45 }}>
+              Proje oluşturuldu ve açıldı: {createdPath}
+            </span>
+          )}
         </div>
 
         {mod && (
