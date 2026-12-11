@@ -1,0 +1,23 @@
+// T17 carry-over of the legacy golden `fn_words` (crates/uw_cli/tests/golden/fn_words):
+// a named piece of code used as one line. The legacy dialect inlined the body at each call site
+// (`:half` became a fresh `:half__fnN` per site); the core dialect makes each fn a real script
+// called with `call_script`, so the same user intent pins different ops. Parameters are plain
+// names (typed here, `who: troop`), the legacy `:local` spellings are gone.
+// `troop_add_gold` needs the kit atlas (the inline test atlas has no such operation);
+// the kit_atlas marker file picks the stripped kit atlas for this case.
+fn give_gold(who: troop, amount) {
+    who.add_gold(amount)
+    display.message("You got gold.")
+}
+
+fn reward_player(bonus) {
+    give_gold(troop.player, bonus)
+    let half = bonus / 2
+    player.add_gold(half)
+}
+
+on game.start {
+    give_gold(troop.player, 1000)
+    reward_player(9)
+    reward_player(11)
+}

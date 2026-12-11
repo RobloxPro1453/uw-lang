@@ -1,0 +1,9 @@
+// T17 carry-over of the legacy golden `debug_menus` (crates/uw_cli/tests/golden/debug_menus):
+// the menu-enter override in core words — `on menu.start_phase_2.enter` appends to the kit menu's
+// enter block (the legacy `override menu … { on enter { … } }` shape). The legacy case's other half,
+// the `uw build --debug` tag-all that prints every menu id on open, is a CLI emit flag
+// (`LowerOptions.debug`), not a lowering shape, so it is not pinned here.
+on menu.start_phase_2.enter {
+    party.main_party.relocate_near_party(party.town_6, 3)
+    screen.map()
+}

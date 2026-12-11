@@ -1,0 +1,50 @@
+OK
+
+== script uw_game_clock
+  store_current_hours :uw_now
+  try_begin
+    eq $uw_every_day_every0, 0
+    store_add $uw_every_day_every0, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_every_day_every0
+    store_add $uw_every_day_every0, :uw_now, 24
+    try_begin
+      store_troop_gold :_uw0, trp_player
+      val_mul :_uw0, 1000
+      neg|ge :_uw0, 100000
+      troop_add_gold trp_player, 10
+    try_end
+  try_end
+  try_begin
+    eq $uw_every_day_every1, 0
+    store_add $uw_every_day_every1, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_every_day_every1
+    store_add $uw_every_day_every1, :uw_now, 6
+    str_store_string s27, "@Six hours passed."
+    display_message s27
+  try_end
+  try_begin
+    eq $uw_every_day_every2, 0
+    store_add $uw_every_day_every2, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_every_day_every2
+    store_add $uw_every_day_every2, :uw_now, 1
+    str_store_string s28, "@An hour passed."
+    display_message s28
+  try_end
+
+== simple_trigger 0 (every 1)
+  call_script script_uw_game_clock
+
+== scheduled every_day:9 Game every 24 hours
+  kind Every { period: 24 } phase 0 ops 14
+
+== scheduled every_day:14 Game every 6 hours
+  kind Every { period: 6 } phase 0 ops 10
+
+== scheduled every_day:17 Game every 1 hours
+  kind Every { period: 1 } phase 0 ops 10

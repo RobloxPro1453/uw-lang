@@ -1,0 +1,7 @@
+// T17 carry-over of the legacy golden `game_names` (crates/uw_cli/tests/golden/game_names):
+// a mod writes the game name (here `party.town_6`, the kit record the atlas knows by its display
+// name Praven) instead of the kit reference (`p_town_6`); the generated ops keep the kit
+// reference, which is what the kit's own headers export.
+on game.start {
+    party.town_6.relocate_near_party(party.main_party, 3)
+}

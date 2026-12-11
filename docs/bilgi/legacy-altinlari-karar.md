@@ -24,16 +24,16 @@ Envanter kaynağı: `docs/bilgi/legacy-emeklilik-envanteri.md` §4–5 + bu turu
 | area_enter | area | KARAR BEKLER (K2) |
 | assign_and_arith | $global | TAŞI (K4 notu) |
 | condition_words | area | KARAR BEKLER (K2) |
-| debug_menus | — | TAŞI |
+| debug_menus | — | TAŞINDI (T17, 2026-12-11) |
 | dialog_first_meeting | $global | TAŞI (K4 notu) |
 | error_local_temp | — | EMEKLİ |
 | error_option_exists | — | EMEKLİ |
 | error_option_unknown | — | EMEKLİ |
 | error_unknown_op | — | EMEKLİ |
-| every_day | — | TAŞI |
+| every_day | — | TAŞINDI (T17; 0.5 saat bloğu çekirdek tam-saat sınırıyla düştü) |
 | faction_override | — | TAŞI |
-| fn_words | — | TAŞI |
-| game_names | — | TAŞI |
+| fn_words | — | TAŞINDI (T17) |
+| game_names | — | TAŞINDI (T17) |
 | hook_append | $global | TAŞI (K4 notu) |
 | if_else_chain | $global | TAŞI (K4 notu) |
 | in_menu | $global | TAŞI (K4 notu) |

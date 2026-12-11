@@ -1,0 +1,6 @@
+OK
+
+== script_append game_start
+  try_begin
+    party_relocate_near_party p_town_6, p_main_party, 3
+  try_end
