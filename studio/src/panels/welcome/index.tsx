@@ -70,11 +70,10 @@ function ActionCard({
       onMouseLeave={() => setHover(false)}
       style={{
         textAlign: "left",
-        background: hover && !disabled ? "var(--surface-hover)" : "var(--surface)",
-        border: `1px solid ${hover && !disabled ? "var(--border-strong)" : "var(--border)"}`,
-        borderRadius: "var(--radius-card)",
-        boxShadow: "var(--shadow-card)",
-        padding: 18,
+        background: hover && !disabled ? "var(--surface-hover)" : "transparent",
+        border: "none",
+        borderRadius: 4,
+        padding: "10px 12px",
         display: "flex",
         flexDirection: wide ? "row" : "column",
         alignItems: wide ? "center" : "stretch",
@@ -89,18 +88,15 @@ function ActionCard({
       <span
         aria-hidden
         style={{
-          width: 34,
-          height: 34,
-          borderRadius: 10,
-          background: "var(--input-bg)",
-          border: "1px solid var(--widget-border)",
-          color: "var(--link)",
+          width: 20,
+          height: 20,
           display: "grid",
           placeItems: "center",
+          color: "var(--link)",
           flexShrink: 0,
         }}
       >
-        <Icon size={17} strokeWidth={1.7} />
+        <Icon size={16} strokeWidth={1.7} />
       </span>
       <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>{title}</span>
@@ -202,6 +198,8 @@ export default function WelcomePanel() {
           backgroundRepeat: "no-repeat",
           backgroundPosition: "center 140px",
           opacity: 0.055,
+          maskImage: "radial-gradient(ellipse at center, black 35%, transparent 72%)",
+          WebkitMaskImage: "radial-gradient(ellipse at center, black 35%, transparent 72%)",
           pointerEvents: "none",
         }}
       />
@@ -328,12 +326,9 @@ export default function WelcomePanel() {
 
         <div
           style={{
-            marginTop: 12,
-            border: "1px solid var(--border)",
-            borderRadius: "var(--radius-card)",
-            boxShadow: "var(--shadow-card)",
-            background: "var(--surface)",
-            padding: 16,
+            marginTop: 20,
+            borderTop: "1px solid var(--border)",
+            paddingTop: 16,
             display: "flex",
             flexDirection: "column",
             gap: 10,
@@ -362,11 +357,11 @@ export default function WelcomePanel() {
                 minWidth: 140,
                 background: "var(--input-bg)",
                 border: "1px solid var(--input-border)",
-                borderRadius: 8,
+                borderRadius: 4,
                 color: "var(--text)",
                 font: "inherit",
                 fontSize: 13,
-                height: 34,
+                height: 28,
                 padding: "0 10px",
               }}
             />
@@ -378,13 +373,13 @@ export default function WelcomePanel() {
               style={{
                 background: "var(--accent)",
                 border: "1px solid var(--accent)",
-                borderRadius: 8,
+                borderRadius: 4,
                 color: "#fff",
                 font: "inherit",
                 fontSize: 13,
                 fontWeight: 600,
-                height: 34,
-                padding: "0 16px",
+                height: 28,
+                padding: "0 14px",
                 cursor: !inTauri || creating ? "not-allowed" : "pointer",
                 opacity: !inTauri || creating ? 0.55 : 1,
               }}
