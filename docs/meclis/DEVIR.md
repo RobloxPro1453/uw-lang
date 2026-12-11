@@ -21,8 +21,8 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 ## Bilinen kırmızılar / kuyruk
 
-- `kit_identity` kırmızı: E13 göçü digest'leri bayatlatmış. Bless = beklenen sonuçları güncelleme → Adım B'de diff sahibine gösterilip öyle yapılacak (`UW_BLESS_PROJECTS=menu_demo`, alex farkı ayrıca okunur).
-- `lane7_regressions`: stack'e duyarlı kırılgan (varsayılan 1MB'de taşma iddiası, 16MiB'de yeşil).
+- `kit_identity` **KAPANDI (2026-12-11, Adım B):** digest'ler 2026-12-07'den beri bayattı. Fark yalnız `alex` + `menu_demo`'da (diğer 3 proje birebir). menu_demo: E13 çekirdek-kelime göçü (odaklı fark). alex: geniş fark = 10 Aralık dalga-8 alex HUD göçü + minting numaralandırması (değişkenler kaymış, her şey ona bağlı); determinizm spot koşusu (company+alex iki kez bayt-aynı) geçti. İki proje filtreyle bless'lendi (`UW_BLESS_PROJECTS=menu_demo,alex`), farklar tek tek okundu; normal koşu 5/5 yeşil.
+- `lane7_regressions` (2026-12-11): varsayılan stack'te 10/10 yeşil (0,5 sn) — tarihsel kırılganlık bu ortamda tekrarlanmadı; tam kapıda izlenecek.
 - CHECKUP: 63 sonuç yuvasından 4 dolu, 59 boş (oyun kanıtı bu yüzden zayıf: golden toplam 14 op + 3 ti + 1 game + 10 tablo; oyunda 3 hücre).
 
 ## Yol haritası (2026-12-11'de yeniden kuruldu; hedef 15 Aralık, GitHub'a push yok)
@@ -50,6 +50,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 
 - 2026-12-11 Adım A: ilk CLI koşusu (canavarlar + kit_identity hariç) yeşil ama 1599 sn sürdü; toplamın 1407 sn'si tek test (`view_corpus::verify_measures_a_real_native_corpus_subset`, `--limit 60`'a rağmen blok başına tam ölçüm). O da `#[ignore]`'a alındı; binary artık 2 sn. Kalan CLI toplamı ~180 sn. Tam workspace hızlı kapı ölçümü Adım B sonrası (kit_identity yeşilken) alınacak.
 - 2026-12-11 gece: `cv cycle begin` KARAR=KUCUK (kota okunamadı) verdi; sahip canlı talimatıyla ("sınırsızsın, durma") küçük-adım disiplini korunarak aşıldı.
+- 2026-12-11 03:51 OLAY: `cv cycle begin` yan etkiyle `docs/VISION.md`'deki sahibinin kararları bölümünü budadı (84 satır silindi, yerine `cv:vision-kararlar` yer tutucusu geldi). Kararlar `.evrim`'e taşınmamıştı. Zarar fark edilince budanmış hâl temp yedeğine alındı (`VISION-budanmis-0351.md`), dosya git HEAD'den geri yüklendi (32.243 bayt, içerik tam). Bu gece `cv cycle` komutları tekrar koşulmayacak; döngü disiplini elle (adım commit'i + sapma notu) sürdürülüyor. Sahibinin sabah ilk bakması gereken: VISION.md yerinde, dokunulmadı (mührüyle geri geldi).
 
 ## Kurallar (kısa)
 
