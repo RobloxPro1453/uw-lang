@@ -28,8 +28,9 @@
 //! pins one stable id per `(kind, file-stem)` identity, only grows, and
 //! asset-name validation (lowercase `a-z0-9_`, first char `[a-z_]`) rejects
 //! invalid names and name collisions as errors — nothing is lowercased,
-//! clamped or silently skipped. Wired into the whole-table build
-//! (`build_project`); the core `uw build` path does not grow `assets.lock` yet.
+//! clamped or silently skipped. Wired into both builds: the whole-table build and the
+//! core `uw build` asset tail (`core_build::run` scans and grows before copying, stores
+//! after the copies succeed).
 
 use std::collections::BTreeMap;
 use std::fs;

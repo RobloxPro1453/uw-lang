@@ -2102,6 +2102,19 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         // map preset (SAL-C20), the referenced project audio (SAL-D04) and the `new scene` files
         // (SAL-D05). Each refuses loudly before writing anything half-way.
         let out = staging.join("out");
+        // SAL-D01 asset identities (same contract as the whole-table build): scan and grow
+        // `assets.lock` first — a bad or colliding asset name stops the build here with the
+        // lock byte-identical — and store it only after the copies below succeed.
+        let mut assets_lock: Option<(crate::assets::SalD01AssetsLock, usize)> = None;
+        if project.join("assets").is_dir() {
+            let report = crate::assets::scan_assets(&project);
+            let mut lock = crate::assets::sal_d01_load_lock(&project)?;
+            let outcome = crate::assets::sal_d01_grow_lock(&mut lock, &report)?;
+            for warning in &outcome.warnings {
+                eprintln!("warning: {warning}");
+            }
+            assets_lock = Some((lock, outcome.changes.len()));
+        }
         if empty_for_map {
             let installed = crate::core_build_map_preset::apply_map_preset(
                 &project,
@@ -2145,6 +2158,16 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         }
         for unused in &scenes.unused {
             eprintln!("warning: assets/scenes/{unused} is named by no `new scene` record; not copied");
+        }
+        if let Some((lock, changed)) = &assets_lock {
+            crate::assets::sal_d01_store_lock(&project, lock)?;
+            if json {
+                crate::build::json_event(serde_json::json!({
+                    "event": "assets_lock", "changed": changed,
+                }));
+            } else if *changed > 0 {
+                println!("wrote     assets.lock (commit it: asset numbers are saved-game identity)");
+            }
         }
         Ok(())
     })?;

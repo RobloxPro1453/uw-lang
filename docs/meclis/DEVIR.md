@@ -31,7 +31,7 @@ Eski DEVIR blokları: `docs/arsiv/devir-2026-12-06.md`. Okuma sırası: bu dosya
 - **Dil:** fn-değeri/closure yok (tasarım hazır, parser reddediyor); minting sayıları kapsamıyor (yalnız text/pos, belirsiz ölümde fazla sayım); `ms{}` kaçış bloğu sınırlı (zengin ifade/index/register sayımı yok).
 - **Boş taban:** hardwired kayıt tohumu yok (`records: Vec::new()` — tahminle kayıt uydurulmadı), `uw new --empty` yok, `bos-taban.md` deney belgesi yok, oyun kanıtı sıfır; harita varsayılanı Native kopyası.
 - **Sim:** 149/1060 op; parti hareketi simüle edilmiyor.
-- **Varlıklar:** `assets.lock` core build'de büyümüyor (yalnız whole-table); `assets::render()` komuta bağlı değil.
+- **Varlıklar:** `assets::render()` komuta bağlı değil (`assets.lock` her iki hatta da büyüyor — Tur2-T3'te core build'e bağlandı).
 - **Düzen:** core-layout export (`native/` öneki) üretimde değil, legacy düzen yazıyor; karma kip yazıcısı (subset writer) yok.
 - **Studio:** LSP yok; BRF salt-okunur; Photocraft gömme ölü yol (ayrı pencere akışı çalışıyor); fabric editörünün eksikleri kendi başlığında yazılı.
 - **İçerik:** amiral gemisi koda başlamadı (Marnid/masa/mektup yok); oynanabilir örnek yalnız `company` (prototip) + `merchant` (küçük döngü).
