@@ -41,8 +41,8 @@
 //! without `max` (`parse.rs` `class_item`), so the checker code stays reserved;
 //! E0304 — parser old-word errors are coded E4 (`error_coded` in `parse.rs`, pinned by
 //! `old_word_errors_carry_the_e4_catalog_code`); E0305 —
-//! regalloc emits coded E5 errors for recursive/pool-full register use (the
-//! text-after-wait sub-case is still open); E0307 — slots scale guards emit coded
+//! regalloc emits coded E5 errors for recursive/pool-full register use, and the
+//! flow lowering's text-across-`wait` refusal is coded E5 (Tur6-T23); E0307 — slots scale guards emit coded
 //! E7 errors (`SlotLock::set_scale`/`set_store_column`, Tur4-T13). E0306 — lowering's
 //! `player_aspect` refusal (a `player.<word>` on more than one side) is coded E6
 //! (Tur5-T18); the checker itself still has no E0306 producer. `uw_core::Error` carries a `code` field (Tur2-T9); the remaining

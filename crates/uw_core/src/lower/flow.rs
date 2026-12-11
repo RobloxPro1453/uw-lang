@@ -1584,7 +1584,8 @@ impl Ctx<'_> {
                     "is read in or after this block, which waits"
                 };
                 self.flow_enter(&plan.frames[*frame], *frame);
-                return Err(self.error(
+                return Err(self.error_coded(
+                    crate::error::E5_REGISTER_LIFETIME,
                     waits.unwrap_or(at),
                     &format!(
                         "`{name}` is {held} and {lives}; text, positions, tuples and lists cannot cross a \

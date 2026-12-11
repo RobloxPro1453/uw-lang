@@ -101,6 +101,13 @@ fn start_needs_a_flow() {
 fn text_does_not_cross_a_wait() {
     let message = lower_err(&[("a", "fn f() {\n  let line = \"Hello\"\n  wait 1 second\n  display_message(line)\n}\n")]);
     assert!(message.contains("`line` is text and lives past this `wait`"), "{message}");
+    // Tur6-T23: the text-after-wait refusal carries the E5 register-lifetime code.
+    let errors = common::try_lower(&[("a", "fn f() {\n  let line = \"Hello\"\n  wait 1 second\n  display_message(line)\n}\n")])
+        .expect_err("text across a wait must be refused");
+    assert!(
+        errors.iter().any(|e| e.code == "E5" && e.message.contains("lives past this `wait`")),
+        "the refusal must carry E5, got {errors:?}"
+    );
 }
 
 #[test]
