@@ -1,0 +1,2 @@
+ERRORS
+ti_g3_simple_switch_to_map:6: the kit runs `ti_on_switch_to_map` only in `simple_triggers` triggers, not `mission_templates`; attach it to a `simple_triggers` record instead of `on mission.*`

@@ -1,0 +1,9 @@
+// SAL-C05 group 3 gap pin: ti_on_init_item (-50, items table only,
+// header_triggers.py:72) has no UW spelling yet. The ROADMAP form
+// `on item.<name>.<event>` is refused as an unknown event (lower/items.rs
+// on_item dispatch covers mission/scene_prop/key/menu/game only), so this pins the
+// honest error until an item handler exists. No `covers:` tag is claimed.
+var n = 0
+on item.practice_sword.init(a) {
+  n = 1
+}

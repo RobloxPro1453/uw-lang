@@ -1,0 +1,7 @@
+// O0.5 kaçış kapısı, kit constant argument: a kit constant by its easy name
+// (`ca.strength`) written raw is the engine's own value, unscaled.
+fn probe(a: agent) {
+    ms {
+        (assign, reg0, ca.strength)
+    }
+}

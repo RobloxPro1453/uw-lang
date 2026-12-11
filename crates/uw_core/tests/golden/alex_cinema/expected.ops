@@ -62,20 +62,20 @@ OK
 == script uw_ui_top_center
   store_script_param :w, 1
   store_script_param :h, 2
-  store_sub :_uw38, 1000, :w
-  store_mul :_uw39, :_uw38, 1000
-  val_div :_uw39, 2000
-  assign :_uw40, :_uw39
-  store_sub :_uw41, 730, :h
-  assign :_uw42, :_uw41
-  assign reg52, :_uw40
-  assign reg53, :_uw42
+  store_sub :_uw62, 1000, :w
+  store_mul :_uw63, :_uw62, 1000
+  val_div :_uw63, 2000
+  assign :_uw64, :_uw63
+  store_sub :_uw65, 730, :h
+  assign :_uw66, :_uw65
+  assign reg52, :_uw64
+  assign reg53, :_uw66
 
 == script uw_ui_text_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_text_overlay :_uw69, s37
-  assign :t, :_uw69
+  create_text_overlay :_uw93, s37
+  assign :t, :_uw93
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x

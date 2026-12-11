@@ -1,0 +1,12 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g1_agent_spawn_spawned, 0
+
+== mission_trigger 0 (event ti_on_agent_spawn) -> with_player
+  conditions:
+    store_trigger_param_1 :a
+    agent_is_alive :a
+  body:
+    store_trigger_param_1 :a
+    val_add $uw_ti_g1_agent_spawn_spawned, 1000

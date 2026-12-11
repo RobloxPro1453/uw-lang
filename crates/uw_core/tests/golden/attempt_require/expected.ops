@@ -1,0 +1,29 @@
+OK
+
+== script uw_attempt_require_probe
+  store_script_param :n, 1
+  try_begin
+    gt :n, 10000
+    assign :n, 1000
+  else_try
+    eq :n, 10000
+    assign :n, 2000
+  else_try
+    assign :n, 3000
+  try_end
+  ge :n, 0
+  assign :n, 4000
+
+== script uw_attempt_require_probe_after
+  store_script_param :n, 1
+  try_begin
+    assign :n, 5000
+    gt :n, 10000
+    assign :n, 1000
+  else_try
+    assign :n, 3000
+  try_end
+
+== script_origins
+  uw_attempt_require_probe features/attempt_require.uw:4 [store_script_param:4 try_begin:5 gt:6 assign:7 else_try:5 eq:9 assign:10 else_try:5 assign:12 try_end:5 ge:14 assign:15]
+  uw_attempt_require_probe_after features/attempt_require.uw:20 [store_script_param:20 try_begin:21 assign:22 gt:23 assign:24 else_try:21 assign:26 try_end:21]

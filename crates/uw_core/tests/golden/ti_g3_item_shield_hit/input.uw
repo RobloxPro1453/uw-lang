@@ -1,0 +1,7 @@
+// SAL-C05 group 3 gap pin: ti_on_shield_hit (-80, items table only,
+// header_triggers.py:119-125) has no UW spelling yet (`on item.<name>.shield_hit`
+// is refused as an unknown event). This pins the honest error; no `covers:` tag.
+var n = 0
+on item.practice_sword.shield_hit(a) {
+  n = 1
+}

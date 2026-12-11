@@ -1,0 +1,38 @@
+// std/time.uw in use: every shipped helper called once — the game clock read three ways, deadlines
+// worked out on the total-hours clock, an hour-of-the-day span that wraps midnight, and both mission
+// stopwatches driven. Timer C is never touched (the compiler's own frame clock lives there).
+var bells = 0
+var left = 0
+var due = false
+var night = false
+var wait = 0
+var day_no = 0
+var tod = 0
+var elapsed_ms = 0
+var elapsed_s = 0
+var elapsed_b = 0
+var mission_done = false
+
+fn demo() {
+  bells = time.now_hours()
+  tod = time.hour_of_day()
+  day_no = time.current_day()
+  left = time.hours_left(bells + 6)
+  if time.has_passed(bells) {
+    due = true
+  }
+  if time.hours_since(bells) >= 2 {
+    due = false
+  }
+  night = time.is_between_hours(20, 6)
+  wait = time.hours_until_hour(7)
+  time.reset_mission_timer()
+  if time.mission_passed_ms(5000) {
+    mission_done = true
+  }
+  elapsed_ms = time.mission_ms()
+  elapsed_s = time.mission_seconds()
+  time.reset_mission_timer_b()
+  elapsed_b = time.mission_b_ms()
+  display.message("day {day_no}, hour {tod}, left {left}")
+}

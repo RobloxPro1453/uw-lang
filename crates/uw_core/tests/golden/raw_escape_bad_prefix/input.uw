@@ -1,0 +1,7 @@
+// O0.5 kaçış kapısı, unmapped prefix: the only flag prefixes are `neg|` and
+// `this_or_next|`; anything else before the `|` is a parse error.
+fn probe(a: agent) {
+    ms {
+        maybe|eq(a, 0)
+    }
+}

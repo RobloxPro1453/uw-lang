@@ -18,7 +18,15 @@
 //!   fresh vreg, kind, Native register, at the mint point) and counts them
 //!   (`extra_mints`). Mint deaths are recorded as a `Use` of the mint's vreg
 //!   by the pin-truncate hooks in `lower` (W9-6): the drained pin segment is
-//!   ended at the emit that consumed it. A mint a bind def consumed (token
+//!   ended at the emit that consumed it. SAL-A01 completes the inventory:
+//!   `inline_call`'s pinned `pos` argument copies end when the body scope
+//!   closes, and an in-place text argument of `emit_user_call` (`src == dst`,
+//!   retained away by `move_text_args`) ends at that call's pin drain. Pins
+//!   whose values escape their drain stay open on purpose -- property-call
+//!   position bindings (`lower/props`), text-run reads and loop variables
+//!   (`lower/text_runs`), tuple elements (`lower/tuple`): their consuming
+//!   site owns the death, or the ops segment below remains the bound. A mint
+//!   a bind def consumed (token
 //!   pairing: a later non-synthetic `Def` of the same `(kind, native)` takes
 //!   the most recent unmatched mint, mirroring the recorder) is that def,
 //!   counted once as a named interval — never as def + mint. Every other

@@ -1,0 +1,104 @@
+// empty_new_g1 golden (SAL-C15, I6 group 1): from-scratch like-less `new` for
+// the six ref_tag-less tables. Input after the marker is the probe feature
+// verbatim (examples/probes/empty_new_g1/features/empty_new.uw). kit_atlas:
+// the atlas spells these tables with ref_tag = null (info_pages ip_,
+// postfx_params pfx_, skins/dialogs/triggers/simple_triggers no prefix).
+// Expected today: ERRORS -- one parse error per record ("expected `like
+// <record>`"), because uw_core parse makes `like` mandatory. Even WITH
+// `like`, declare.rs rejects ref_tag-less kinds ("'info_page' is not a kind
+// of record the kit has"), and the legacy bridge copies a kit record, so a
+// from-scratch record also needs schema defaults (see the feature header).
+// When the from-scratch path lands, this case flips to OK plus six new
+// records and must be re-blessed by reading the diff.
+//== feature empty_new
+// features/empty_new.uw — from-scratch `new` probe, group 1 (SAL-C15, I6).
+//
+// QUESTION: can a from-scratch mod create a record in each ref_tag-less table
+// with a like-less `new <kind>.<id> { <schema fields> }`, the way ROADMAP I6
+// asks ("27 tablonun her biri sıfırdan new (like'sız)")?
+//
+// GROUP 1 = the ref_tag-less tables, enumerated from the kit atlas
+// (target/uw-staging/atlas.json and tests/fixtures/atlas_kit.json agree:
+// 27 tables, exactly 6 with ref_tag = null) and their schemas in
+// kit-meta/records/:
+//   dialogs          (kind dialog,          id_prefix "")
+//   info_pages       (kind info_page,       id_prefix "ip_")
+//   postfx_params    (kind postfx_param,    id_prefix "pfx_")
+//   simple_triggers  (kind simple_trigger,  id_prefix "")
+//   skins            (kind skin,            id_prefix "")
+//   triggers         (kind trigger,         id_prefix "")
+// Group 2 (SAL-C16) is the remaining 21 ref_tag-bearing tables; no overlap.
+//
+// VERDICT (lowering, golden empty_new_g1): NO, not today. Three walls, in the
+// order a like-less `new` hits them:
+//   1. uw_core parse (crates/uw_core/src/parse.rs, new_record_item): `like`
+//      is mandatory — "expected `like <record>`: a new record is a copy of
+//      one of the kit's". This is the golden's six ERRORS lines, one per
+//      record below (the parser recovers per item, so all six are named).
+//   2. uw_core declare (crates/uw_core/src/lower/declare.rs): the table is
+//      found only when `table.ref_tag.is_some()`, so even the WITH-like
+//      spelling is rejected for this group: "'info_page' is not a kind of
+//      record the kit has" (verified for info_page/postfx_param/skin with
+//      `uw check` against the kit atlas; dialog/trigger/simple_trigger sit
+//      behind the same gate).
+//   3. The legacy bridge (crates/uw_cli/src/core_build.rs) feeds
+//      "<kind> <id> like <like> {body}" to uw_syntax + uw_check, whose
+//      NewRecord is a copy of a kit record's value. A from-scratch record
+//      needs schema defaults for unwritten fields instead; in group 1 only
+//      the flags fields carry `default = 0` (postfx_params.flags,
+//      skins.skin_flags), every other field is `raw` with no default, so
+//      dropping wall 2 alone is not enough (I2/I3/I5 territory).
+//
+// WHAT ALREADY WORKS, by other constructs (not `new`, so not this probe):
+//   dialogs          -> `talk`/`reply` lines (golden dialog_talk_reply)
+//   simple_triggers  -> `every … { }` appends a simple trigger
+//                       (golden party_ai_probe; crates/uw_cli/tests/
+//                        project_events_t123.rs asserts the append)
+//   triggers         -> handlers inside `new mission_template … like …`
+//                       (golden mission_template_handlers; that table is
+//                        group 2, ref_tag "mt")
+//   info_pages, postfx_params, skins -> no creation path at all today;
+//                       only legacy-syntax `override` reaches them
+//                       (crates/uw_cli/tests/override_tables.rs).
+//
+// The six attempts below use only schema fields (kit-meta/records/<t>.toml)
+// with values taken from the kit's own first records (atlas values:
+// ip_morale, pfx_default, skin "man"). Field bodies are never reached while
+// wall 1 stands; they are the intended from-scratch spellings.
+
+new info_page probe_page {
+  name = "Probe Page"
+  field_3 = "A from-scratch info page: no kit page was copied to write this."
+}
+
+new postfx_param probe_fx {
+  flags = 0
+  tonemap_operator_type = 0
+  shader_parameters1 = [125.9922, 1.0588, 1.451, 9.1765]
+  shader_parameters2 = [0.9608, 1.1373, 1.1373, 0.1961]
+  shader_parameters3 = [1.0, 1.0, 1.0, 1.0]
+}
+
+new skin probe_skin {
+  skin_flags = 0
+  body_mesh = "man_body"
+  calf_mesh = "man_calf_l"
+  hand_mesh = "m_handL"
+  head_mesh = "male_head"
+}
+
+new dialog probe_line {
+  starting_dialog_state = "probe_start"
+  dialog_text = "A from-scratch dialog line."
+  ending_dialog_state = "close_window"
+}
+
+new trigger probe_trig {
+  check_interval = 1
+  delay_interval = 0
+  rearm_interval = 0
+}
+
+new simple_trigger probe_simple {
+  check_interval = 1
+}

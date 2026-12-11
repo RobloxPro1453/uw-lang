@@ -1,0 +1,11 @@
+// SAL-A02: ephemeral staging mints (no `let` texts) are pinned together
+// while two text arguments are copied into the callee's channel registers.
+// The mints stay inside this function's window slice and never take the
+// register carrying its own text parameter.
+fn both(a: text, b: text) {
+  display.message("{a} / {b}")
+}
+
+fn show(who: text) {
+  both("hi {who}", "{troop.player.name}")
+}

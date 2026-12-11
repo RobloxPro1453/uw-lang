@@ -1,0 +1,21 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g1_scene_prop_use_uses, 0
+
+== new scene_prop scene_props ti_g1_gate like tree_a01 (ti_g1_scene_prop_use:1)
+  
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+
+
+== scene_prop ti_g1_gate ti_on_scene_prop_use
+  store_trigger_param_1 :a
+  val_add $uw_ti_g1_scene_prop_use_uses, 1000
+  str_store_agent_name s27, :a
+  store_div :_uw0, $uw_ti_g1_scene_prop_use_uses, 1000
+  assign reg52, :_uw0
+  str_store_string s28, "@{s27} used the gate ({reg52} in all)."
+  display_message s28
+
+== appended
+  scene_props ti_g1_gate

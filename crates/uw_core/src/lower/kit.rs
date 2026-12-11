@@ -97,9 +97,107 @@ pub fn kit_constant_names() -> std::collections::HashMap<String, String> {
     constant_list().into_iter().map(|c| (c.native, c.easy)).collect()
 }
 
-/// Every operation of the committed easy vocabulary.
+/// Every operation of the committed easy vocabulary, with its parameter names repaired (F9).
 pub fn kit_ops() -> Vec<KitOp> {
-    serde_json::from_str::<OpsFile>(OPS_JSON).map(|file| file.ops).unwrap_or_default()
+    let mut ops = serde_json::from_str::<OpsFile>(OPS_JSON).map(|file| file.ops).unwrap_or_default();
+    for op in &mut ops {
+        op.params = repair_params(op);
+    }
+    ops
+}
+
+/// True for a parameter name the kit could have written as one name (`party_id`,
+/// `duration-in-1/1000-seconds`): a non-empty identifier of letters, digits, `_`, `-` or `/`
+/// starting with a letter or `_`. Anything else (`party_id to attach to`,
+/// `side (0:players side`, `1 = exchange_leader`, `0][0`) is the generator mistaking the kit's
+/// explanatory comment for a parameter name.
+fn is_clean_param(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphabetic() || first == '_' => {}
+        _ => return false,
+    }
+    chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == '/')
+}
+
+/// The parameter descriptors of an operation's kit comment: the `<...>` and `[...]` groups of its
+/// invocation, in order (`(party_attach_to_party, <party_id>, <party_id to attach to>),` gives
+/// `party_id` and `party_id to attach to`). Empty when the comment is prose, not an invocation.
+fn doc_descriptors(doc: &str) -> Vec<String> {
+    let head = doc.trim_start();
+    if !head.starts_with('(') {
+        return Vec::new();
+    }
+    // The invocation ends at its closing `),`; descriptors may hold their own parentheses.
+    let segment = match head.find("),") {
+        Some(end) => &head[..end],
+        None => head,
+    };
+    let mut out = Vec::new();
+    let mut chars = segment.char_indices();
+    while let Some((_, ch)) = chars.next() {
+        let closer = match ch {
+            '<' => '>',
+            '[' => ']',
+            _ => continue,
+        };
+        let mut text = String::new();
+        let mut closed = false;
+        for (_, inner) in chars.by_ref() {
+            if inner == closer {
+                closed = true;
+                break;
+            }
+            text.push(inner);
+        }
+        if !closed {
+            return Vec::new();
+        }
+        out.push(text);
+    }
+    out
+}
+
+/// One descriptor as a parameter name, from the descriptor's own words only (never invented):
+/// the part after `=` when the kit writes the meanings (`0,1 = exchange_leader` →
+/// `exchange_leader`), cut at a descriptive `(` (`side (0:players side` → `side`,
+/// `relative health (0-100)` → `relative_health`, `speed_limit(kilometers/hour)` →
+/// `speed_limit`), remaining words joined with `_` (`party_id to attach to` →
+/// `party_id_to_attach_to`). `None` when no identifier comes out (`[0][0]` matrix indexes).
+fn descriptor_name(descriptor: &str) -> Option<String> {
+    let text = descriptor.split_once('=').map_or(descriptor, |(_, after)| after).trim();
+    let head = text.split('(').next().unwrap_or(text);
+    let mut name = String::new();
+    for word in head.split_whitespace() {
+        let word: String = word.chars().filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '/')).collect();
+        if word.is_empty() {
+            continue;
+        }
+        if !name.is_empty() {
+            name.push('_');
+        }
+        name.push_str(&word);
+    }
+    is_clean_param(&name).then_some(name)
+}
+
+/// The operation's parameters with generator damage undone (F9): when a committed parameter name
+/// is not a clean kit name, re-read the names from the operation's own kit comment in `ops.json`
+/// (`doc`), descriptor by descriptor. Clean lists pass through untouched, and a comment that
+/// yields no clean names keeps the committed list (the operation stays visibly unreachable
+/// instead of gaining invented names).
+fn repair_params(op: &KitOp) -> Vec<String> {
+    if op.params.iter().all(|param| is_clean_param(param)) {
+        return op.params.clone();
+    }
+    let descriptors = doc_descriptors(&op.doc);
+    if descriptors.is_empty() || !op.doc.contains(&op.native) {
+        return op.params.clone();
+    }
+    let Some(repaired) = descriptors.iter().map(|d| descriptor_name(d)).collect::<Option<Vec<_>>>() else {
+        return op.params.clone();
+    };
+    repaired
 }
 
 /// Bare nouns that name an engine object directly without `_id` / `_no`.
@@ -1057,6 +1155,87 @@ pub fn hardwired_record(table: &str, pos: usize) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn op_with(native: &str, params: &[&str], doc: &str) -> KitOp {
+        KitOp {
+            easy: "x.y".to_owned(),
+            native: native.to_owned(),
+            kind: "method".to_owned(),
+            subject: "x".to_owned(),
+            params: params.iter().map(|p| (*p).to_owned()).collect(),
+            doc: doc.to_owned(),
+        }
+    }
+
+    #[test]
+    fn damaged_param_names_are_repaired_from_the_kits_own_comment() {
+        // The six committed lists the generator damaged, with the comment each carries in ops.json.
+        let cases: &[(&str, &[&str], &str, &[&str])] = &[
+            (
+                "troop_set_health",
+                &["troop_id", "relative health (0-100"],
+                "(troop_set_health,<troop_id>,<relative health (0-100)>),",
+                &["troop_id", "relative_health"],
+            ),
+            (
+                "party_attach_to_party",
+                &["party_id", "party_id to attach to"],
+                "(party_attach_to_party, <party_id>, <party_id to attach to>),",
+                &["party_id", "party_id_to_attach_to"],
+            ),
+            (
+                "party_collect_attachments_to_party",
+                &["party_id", "destination party_id"],
+                "(party_collect_attachments_to_party, <party_id>, <destination party_id>),",
+                &["party_id", "destination_party_id"],
+            ),
+            (
+                "party_quick_attach_to_current_battle",
+                &["party_id", "side (0:players side", "1:enemy side"],
+                "(party_quick_attach_to_current_battle, <party_id>, <side (0:players side, 1:enemy side)>),",
+                &["party_id", "side"],
+            ),
+            (
+                "agent_set_speed_limit",
+                &["agent_id", "speed_limit(kilometers/hour"],
+                "(agent_set_speed_limit,<agent_id>,<speed_limit(kilometers/hour)>), #Affects AI only",
+                &["agent_id", "speed_limit"],
+            ),
+            (
+                "change_screen_exchange_members",
+                &["0", "1 = exchange_leader", "party_id"],
+                "(change_screen_exchange_members, [0,1 = exchange_leader], [party_id]), #if party id is not given, current party will be used",
+                &["exchange_leader", "party_id"],
+            ),
+        ];
+        for (native, damaged, doc, fixed) in cases {
+            let op = op_with(native, damaged, doc);
+            assert_eq!(repair_params(&op), *fixed, "{native}");
+        }
+        // The committed vocabulary itself: those six read repaired, everything clean passes through.
+        let ops = kit_ops();
+        for (native, _, _, fixed) in cases {
+            let op = ops.iter().find(|op| op.native == *native).unwrap_or_else(|| panic!("{native} in ops.json"));
+            assert_eq!(op.params, *fixed, "{native}");
+        }
+    }
+
+    #[test]
+    fn clean_params_and_unnameable_descriptors_are_left_alone() {
+        // A clean list is never re-read, however its comment is shaped.
+        let clean = op_with("some_op", &["party_id", "duration-in-1/1000-seconds"], "prose, no invocation");
+        assert_eq!(repair_params(&clean), ["party_id", "duration-in-1/1000-seconds"]);
+        // Matrix indexes are not identifiers: the committed list stands, no name is invented.
+        let matrix = op_with(
+            "set_shader_param_float4x4",
+            &["parameter_name", "0][0"],
+            "(set_shader_param_float4x4, <parameter_name>, [0][0]),",
+        );
+        assert_eq!(repair_params(&matrix), ["parameter_name", "0][0"]);
+        // Prose comments name no parameters.
+        let prose = op_with("some_op", &["0"], "stores something, eventually");
+        assert_eq!(repair_params(&prose), ["0"]);
+    }
 
     #[test]
     fn compiled_aspects_are_the_current_three_bases() {

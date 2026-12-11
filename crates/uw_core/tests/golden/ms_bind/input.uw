@@ -1,0 +1,20 @@
+// H2 `ms { }` completion: UW name binding and the warnings. `:x` binds the shadowed `let x`
+// (the Native local the block itself reads), `$score` binds the feature var's `$uw_…` global,
+// `:dest`/`$nosuchglobal` have no UW owner and warn, `$g_cheat_mode` is a kit global and stays
+// silent, and `agent_set_speed_modifier` warns because UW spells it `agent.speed_modifier`.
+var score = 0
+fn probe(a: agent) {
+    let x = 1
+    if x == 1 {
+        let x = 2
+        let z = x
+        ms {
+            (assign, :x, 5)
+            (assign, :dest, 1)
+            (assign, $score, 6)
+            (assign, $nosuchglobal, 3)
+            (assign, $g_cheat_mode, 4)
+            (agent_set_speed_modifier, a, 120)
+        }
+    }
+}

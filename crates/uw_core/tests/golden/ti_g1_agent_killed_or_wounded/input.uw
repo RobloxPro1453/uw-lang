@@ -1,0 +1,4 @@
+on mission.agent_killed_or_wounded(fallen: agent) {
+  display.message("{text.store_agent_name(fallen)} fell (by {text.store_agent_name(trigger.param_2)}), wounded: {trigger.param_3}")
+}
+// covers: hook.ti_on_agent_killed_or_wounded

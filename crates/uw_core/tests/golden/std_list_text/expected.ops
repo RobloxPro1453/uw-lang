@@ -89,8 +89,8 @@ OK
   store_script_param :_uwlist0_len, 3
   assign :total, 0
   try_for_range :_uwfor0, 0, :_uwlist0_len
-    store_add :_uw114, :_uwfor0, :_uwlist0_base
-    troop_get_slot :x, :_uwlist0_holder, :_uw114
+    store_add :_uw210, :_uwfor0, :_uwlist0_base
+    troop_get_slot :x, :_uwlist0_holder, :_uw210
     val_add :total, :x
   try_end
   assign reg0, :total
@@ -99,20 +99,20 @@ OK
   store_script_param :_uwlist1_holder, 1
   store_script_param :_uwlist1_base, 2
   store_script_param :_uwlist1_len, 3
-  store_add :_uw115, 0, :_uwlist1_base
-  assign :_uw116, 0
+  store_add :_uw211, 0, :_uwlist1_base
+  assign :_uw212, 0
   try_begin
     ge :_uwlist1_holder, 0
-    assign :_uw116, 0
+    assign :_uw212, 0
     try_begin
       is_between 0, 0, :_uwlist1_len
-      troop_get_slot :_uw116, :_uwlist1_holder, :_uw115
+      troop_get_slot :_uw212, :_uwlist1_holder, :_uw211
     try_end
   try_end
-  assign :best, :_uw116
+  assign :best, :_uw212
   try_for_range :_uwfor1, 0, :_uwlist1_len
-    store_add :_uw117, :_uwfor1, :_uwlist1_base
-    troop_get_slot :x, :_uwlist1_holder, :_uw117
+    store_add :_uw213, :_uwfor1, :_uwlist1_base
+    troop_get_slot :x, :_uwlist1_holder, :_uw213
     try_begin
       gt :x, :best
       assign :best, :x
@@ -124,20 +124,20 @@ OK
   store_script_param :_uwlist2_holder, 1
   store_script_param :_uwlist2_base, 2
   store_script_param :_uwlist2_len, 3
-  store_add :_uw118, 0, :_uwlist2_base
-  assign :_uw119, 0
+  store_add :_uw214, 0, :_uwlist2_base
+  assign :_uw215, 0
   try_begin
     ge :_uwlist2_holder, 0
-    assign :_uw119, 0
+    assign :_uw215, 0
     try_begin
       is_between 0, 0, :_uwlist2_len
-      troop_get_slot :_uw119, :_uwlist2_holder, :_uw118
+      troop_get_slot :_uw215, :_uwlist2_holder, :_uw214
     try_end
   try_end
-  assign :best, :_uw119
+  assign :best, :_uw215
   try_for_range :_uwfor2, 0, :_uwlist2_len
-    store_add :_uw120, :_uwfor2, :_uwlist2_base
-    troop_get_slot :x, :_uwlist2_holder, :_uw120
+    store_add :_uw216, :_uwfor2, :_uwlist2_base
+    troop_get_slot :x, :_uwlist2_holder, :_uw216
     try_begin
       lt :x, :best
       assign :best, :x
@@ -151,24 +151,24 @@ OK
   store_script_param :_uwlist4_len, 3
   store_script_param :x, 4
   assign :_uw_ret, 0
-  store_mul :_uw122, :_uwlist4_len, 1000
-  store_div :_uw123, :_uw122, 1000
-  try_for_range :_uwfor4, 0, :_uw123
+  store_mul :_uw218, :_uwlist4_len, 1000
+  store_div :_uw219, :_uw218, 1000
+  try_for_range :_uwfor4, 0, :_uw219
     store_mul :i, :_uwfor4, 1000
     eq :_uw_ret, 0
     try_begin
-      store_div :_uw124, :i, 1000
-      store_add :_uw125, :_uw124, :_uwlist4_base
-      assign :_uw126, 0
+      store_div :_uw220, :i, 1000
+      store_add :_uw221, :_uw220, :_uwlist4_base
+      assign :_uw222, 0
       try_begin
         ge :_uwlist4_holder, 0
-        assign :_uw126, 0
+        assign :_uw222, 0
         try_begin
-          is_between :_uw124, 0, :_uwlist4_len
-          troop_get_slot :_uw126, :_uwlist4_holder, :_uw125
+          is_between :_uw220, 0, :_uwlist4_len
+          troop_get_slot :_uw222, :_uwlist4_holder, :_uw221
         try_end
       try_end
-      eq :_uw126, :x
+      eq :_uw222, :x
       assign reg0, :i
       assign :_uw_ret, 1
     try_end
@@ -182,59 +182,59 @@ OK
   store_script_param :_uwlist5_holder, 1
   store_script_param :_uwlist5_base, 2
   store_script_param :_uwlist5_len, 3
-  store_mul :_uw127, :_uwlist5_len, 1000
-  store_mul :_uw128, :_uw127, 1000
-  val_div :_uw128, 2000
-  store_div :_uw129, :_uw128, 1000
-  try_for_range :_uwfor5, 0, :_uw129
+  store_mul :_uw223, :_uwlist5_len, 1000
+  store_mul :_uw224, :_uw223, 1000
+  val_div :_uw224, 2000
+  store_div :_uw225, :_uw224, 1000
+  try_for_range :_uwfor5, 0, :_uw225
     store_mul :i, :_uwfor5, 1000
-    store_div :_uw130, :i, 1000
-    store_add :_uw131, :_uw130, :_uwlist5_base
-    assign :_uw132, 0
+    store_div :_uw226, :i, 1000
+    store_add :_uw227, :_uw226, :_uwlist5_base
+    assign :_uw228, 0
     try_begin
       ge :_uwlist5_holder, 0
-      assign :_uw132, 0
+      assign :_uw228, 0
       try_begin
-        is_between :_uw130, 0, :_uwlist5_len
-        troop_get_slot :_uw132, :_uwlist5_holder, :_uw131
+        is_between :_uw226, 0, :_uwlist5_len
+        troop_get_slot :_uw228, :_uwlist5_holder, :_uw227
       try_end
     try_end
-    assign :t, :_uw132
-    store_div :_uw133, :i, 1000
-    store_add :_uw134, :_uw133, :_uwlist5_base
-    store_mul :_uw135, :_uwlist5_len, 1000
-    store_sub :_uw136, :_uw135, 1000
-    store_sub :_uw137, :_uw136, :i
-    store_div :_uw138, :_uw137, 1000
-    store_add :_uw139, :_uw138, :_uwlist5_base
-    assign :_uw140, 0
+    assign :t, :_uw228
+    store_div :_uw229, :i, 1000
+    store_add :_uw230, :_uw229, :_uwlist5_base
+    store_mul :_uw231, :_uwlist5_len, 1000
+    store_sub :_uw232, :_uw231, 1000
+    store_sub :_uw233, :_uw232, :i
+    store_div :_uw234, :_uw233, 1000
+    store_add :_uw235, :_uw234, :_uwlist5_base
+    assign :_uw236, 0
     try_begin
       ge :_uwlist5_holder, 0
-      assign :_uw140, 0
+      assign :_uw236, 0
       try_begin
-        is_between :_uw138, 0, :_uwlist5_len
-        troop_get_slot :_uw140, :_uwlist5_holder, :_uw139
+        is_between :_uw234, 0, :_uwlist5_len
+        troop_get_slot :_uw236, :_uwlist5_holder, :_uw235
       try_end
     try_end
     try_begin
       ge :_uwlist5_holder, 0
       try_begin
-        is_between :_uw133, 0, :_uwlist5_len
-        assign :_uw141, :_uw140
-        troop_set_slot :_uwlist5_holder, :_uw134, :_uw141
+        is_between :_uw229, 0, :_uwlist5_len
+        assign :_uw237, :_uw236
+        troop_set_slot :_uwlist5_holder, :_uw230, :_uw237
       try_end
     try_end
-    store_mul :_uw142, :_uwlist5_len, 1000
-    store_sub :_uw143, :_uw142, 1000
-    store_sub :_uw144, :_uw143, :i
-    store_div :_uw145, :_uw144, 1000
-    store_add :_uw146, :_uw145, :_uwlist5_base
+    store_mul :_uw238, :_uwlist5_len, 1000
+    store_sub :_uw239, :_uw238, 1000
+    store_sub :_uw240, :_uw239, :i
+    store_div :_uw241, :_uw240, 1000
+    store_add :_uw242, :_uw241, :_uwlist5_base
     try_begin
       ge :_uwlist5_holder, 0
       try_begin
-        is_between :_uw145, 0, :_uwlist5_len
-        assign :_uw147, :t
-        troop_set_slot :_uwlist5_holder, :_uw146, :_uw147
+        is_between :_uw241, 0, :_uwlist5_len
+        assign :_uw243, :t
+        troop_set_slot :_uwlist5_holder, :_uw242, :_uw243
       try_end
     try_end
   try_end
@@ -261,8 +261,8 @@ OK
   assign :_uw_bool_ret, 0
   assign :_uw_ret, 0
   try_for_range :_uwfor3, 0, :_uwlist3_len
-    store_add :_uw121, :_uwfor3, :_uwlist3_base
-    troop_get_slot :v, :_uwlist3_holder, :_uw121
+    store_add :_uw217, :_uwfor3, :_uwlist3_base
+    troop_get_slot :v, :_uwlist3_holder, :_uw217
     eq :_uw_ret, 0
     try_begin
       eq :v, :x

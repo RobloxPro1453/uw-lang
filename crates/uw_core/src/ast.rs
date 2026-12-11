@@ -85,13 +85,6 @@ pub enum Item {
         body: Block,
         span: Span,
     },
-    /// `ui.<part> <name> { prop = expr … }`
-    Ui {
-        part: Ident,
-        name: Ident,
-        props: Vec<(Ident, Expr)>,
-        span: Span,
-    },
     /// `every <duration> { … }`: runs again and again on the game clock (hours, days, weeks) or the
     /// mission clock (seconds, minutes), CORE-v0 §4 "Time".
     /// `every <period> (when c)? { … }`; `when` is also the condition of a `when c { }` block around it.
@@ -419,6 +412,24 @@ pub enum Stmt {
     /// only; the parser keeps each written operation as an [`MsOp`] and `lower/ms.rs` emits it.
     Ms {
         ops: Vec<MsOp>,
+        span: Span,
+    },
+    /// `require <cond>`: the condition's operations, inline, exactly as an `if` head writes them —
+    /// a failing one ends the rest of the enclosing block (and, inside an [`Stmt::Attempt`] arm,
+    /// that arm: the next `else_try` arm runs). Brought into the core together with
+    /// [`Stmt::Attempt`] (SAL-B12 decision, see `lower/attempt.rs`): without it an attempt arm has
+    /// no condition of its own and the first arm would always win.
+    Require {
+        cond: Expr,
+        span: Span,
+    },
+    /// `attempt { … } else attempt { … } else { … }` (SAL-B12, G3a; the old front's §4.3 form):
+    /// Native `try_begin` / `else_try` / `try_end`. Each block is one arm, tried in order; a final
+    /// plain `else { … }` is one more arm. An arm ends early when an operation in it fails — in
+    /// practice a [`Stmt::Require`] at its head (or in its middle, after earlier statements have
+    /// already run: the ordering the `if` spelling cannot keep).
+    Attempt {
+        arms: Vec<Block>,
         span: Span,
     },
 }

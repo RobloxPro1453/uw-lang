@@ -1,0 +1,12 @@
+// O0.5 kaçış kapısı: a raw `call_script` is the modder's own bytes — unlike the
+// easy layer's `emit`, no holder local is minted when the script arrives as a
+// bare number or a register, and `:local` passes through unchecked. The UW-level
+// native script call after the block lowers the ordinary way for contrast.
+fn probe(a: agent) {
+    ms {
+        (call_script, 999, a)
+        (call_script, reg3, a, 2)
+        call_script(:dest, a)
+    }
+    script.game_start()
+}

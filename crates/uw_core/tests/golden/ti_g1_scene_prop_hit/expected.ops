@@ -1,0 +1,19 @@
+OK
+
+== new scene_prop scene_props ti_g1_gate like tree_a01 (ti_g1_scene_prop_hit:1)
+  
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+
+
+== scene_prop ti_g1_gate ti_on_scene_prop_hit
+  store_trigger_param_1 :p
+  store_trigger_param_2 :_uw0
+  val_mul :_uw0, 1000
+  assign :damage, :_uw0
+  store_div :_uw1, :damage, 1000
+  assign reg52, :_uw1
+  str_store_string s27, "@Gate hit for {reg52}."
+  display_message s27
+
+== appended
+  scene_props ti_g1_gate

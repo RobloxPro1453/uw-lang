@@ -1,0 +1,8 @@
+// O0.5 kaçış kapısı, empty text: a literal-only `""` would become the kit's
+// `@` quick string, which breaks `quick_strings.txt` — refused with the remedy
+// (pass a string register) instead of silently rewritten the way `emit` does.
+fn probe(a: agent) {
+    ms {
+        (str_store_string, s60, "")
+    }
+}

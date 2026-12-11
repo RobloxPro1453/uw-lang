@@ -184,6 +184,37 @@ fn position_getters_of_every_shape_are_reachable() {
 }
 
 #[test]
+fn repaired_param_ops_are_lowerable() {
+    // F9: the operations whose committed `ops.json` parameter names were prose fragments
+    // (`party_id to attach to`, `side (0:players side`, `1 = exchange_leader`, …) read their
+    // names from their own kit comment in `kit_ops()`; each now lowers under its easy name.
+    let ops = body(&compile_kit(
+        "fn f(a: agent) {\n\
+           party.main_party.attach_to_party(party.main_party)\n\
+           party.main_party.collect_attachments_to_party(party.main_party)\n\
+           party.main_party.quick_attach_to_current_battle(1)\n\
+           screen.exchange_members(1, party.main_party)\n\
+           troop.player.health = 50\n\
+           a.speed_limit = 5\n\
+         }\n",
+    ));
+    let names: Vec<&str> = ops.iter().map(|o| o.name.as_str()).collect();
+    for expected in [
+        "party_attach_to_party",
+        "party_collect_attachments_to_party",
+        "party_quick_attach_to_current_battle",
+        "change_screen_exchange_members",
+        "troop_set_health",
+        "agent_set_speed_limit",
+    ] {
+        assert!(names.contains(&expected), "missing {expected} in {names:?}");
+    }
+    // The repaired second parameter goes in as the party value it names, not a fragment.
+    let attach = ops.iter().find(|o| o.name == "party_attach_to_party").unwrap();
+    assert_eq!(attach.args.len(), 2, "attach takes (party, party to attach to): {attach:?}");
+}
+
+#[test]
 fn every_documented_property_get_in_ops_json_is_lowerable() {
     let props = kit_properties(&kit_ops());
     let multi: BTreeSet<&str> = multi_output_ops().iter().map(|m| m.native.as_str()).collect();

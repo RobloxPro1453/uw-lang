@@ -70,6 +70,7 @@ pub(super) fn stmt_returns_inside(stmt: &Stmt) -> bool {
             then, otherwise, ..
         } => block_returns(then) || otherwise.as_ref().is_some_and(block_returns),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns(body),
+        Stmt::Attempt { arms, .. } => arms.iter().any(block_returns),
         _ => false,
     }
 }
@@ -88,6 +89,7 @@ pub(super) fn block_jumps(body: &Block, breaks_only: bool) -> bool {
                     .as_ref()
                     .is_some_and(|b| block_jumps(b, breaks_only))
         }
+        Stmt::Attempt { arms, .. } => arms.iter().any(|arm| block_jumps(arm, breaks_only)),
         _ => false,
     })
 }
@@ -99,6 +101,7 @@ pub(super) fn stmt_jumps_inside(stmt: &Stmt) -> bool {
         Stmt::If {
             then, otherwise, ..
         } => block_jumps(then, false) || otherwise.as_ref().is_some_and(|b| block_jumps(b, false)),
+        Stmt::Attempt { arms, .. } => arms.iter().any(|arm| block_jumps(arm, false)),
         _ => false,
     }
 }
@@ -116,6 +119,8 @@ pub(super) fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::While { span, .. }
         | Stmt::Break { span }
         | Stmt::Continue { span }
+        | Stmt::Require { span, .. }
+        | Stmt::Attempt { span, .. }
         | Stmt::Return { span, .. } => *span,
         _ => Span::default(),
     }
@@ -160,6 +165,7 @@ pub(super) fn block_has_named_after(body: &Block) -> bool {
             then, otherwise, ..
         } => block_has_named_after(then) || otherwise.as_ref().is_some_and(block_has_named_after),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_has_named_after(body),
+        Stmt::Attempt { arms, .. } => arms.iter().any(block_has_named_after),
         _ => false,
     })
 }
@@ -172,6 +178,7 @@ pub(super) fn bare_return(body: &Block) -> Option<Span> {
             then, otherwise, ..
         } => bare_return(then).or_else(|| otherwise.as_ref().and_then(bare_return)),
         Stmt::For { body, .. } | Stmt::While { body, .. } => bare_return(body),
+        Stmt::Attempt { arms, .. } => arms.iter().find_map(bare_return),
         _ => None,
     })
 }
@@ -204,6 +211,7 @@ pub(super) fn block_has_return(body: &Block) -> bool {
             then, otherwise, ..
         } => block_has_return(then) || otherwise.as_ref().is_some_and(block_has_return),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_has_return(body),
+        Stmt::Attempt { arms, .. } => arms.iter().any(block_has_return),
         _ => false,
     })
 }
@@ -229,6 +237,7 @@ pub(super) fn block_returns_value(body: &Block) -> bool {
             then, otherwise, ..
         } => block_returns_value(then) || otherwise.as_ref().is_some_and(block_returns_value),
         Stmt::For { body, .. } | Stmt::While { body, .. } => block_returns_value(body),
+        Stmt::Attempt { arms, .. } => arms.iter().any(block_returns_value),
         _ => false,
     })
 }
@@ -266,6 +275,8 @@ pub(super) fn block_is_pure(body: &Block) -> bool {
                 && block_is_pure(body)
         }
         Stmt::Break { .. } | Stmt::Continue { .. } => true,
+        Stmt::Require { cond, .. } => !expr_has_call(cond),
+        Stmt::Attempt { arms, .. } => arms.iter().all(block_is_pure),
         _ => false,
     })
 }

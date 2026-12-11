@@ -1,0 +1,30 @@
+var starts = 0
+var afters = 0
+var battle_windows = 0
+var leaves = 0
+var multiplayer_ends = 0
+
+on mission.before_mission_start {
+  starts += 1
+}
+// covers: hook.ti_before_mission_start
+
+on mission.after_mission_start {
+  afters += 1
+}
+// covers: hook.ti_after_mission_start
+
+on mission.battle_window_opened {
+  battle_windows += 1
+}
+// covers: hook.ti_battle_window_opened
+
+on mission.leave_area when mission.template == mission_template.town_center {
+  leaves += 1
+}
+// covers: hook.ti_on_leave_area
+
+on mission.multiplayer_mission_end {
+  multiplayer_ends += 1
+}
+// covers: hook.ti_on_multiplayer_mission_end

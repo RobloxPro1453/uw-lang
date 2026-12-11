@@ -1,0 +1,63 @@
+OK
+
+== script_append game_start
+  try_begin
+    disable_party p_cp9_retinue_party
+  try_end
+
+== script uw_char_party_cp9_muster
+  enable_party p_cp9_retinue_party
+  party_relocate_near_party p_cp9_retinue_party, p_town_6, 1
+  party_add_leader p_cp9_retinue_party, trp_cp9_captain, 1
+  party_add_members p_cp9_retinue_party, trp_swadian_recruit, 5
+  str_store_party_name s27, p_town_6
+  str_store_string s27, "@Captain Mira's retinue musters at {s27}."
+  display_message s27
+
+== extend menu camp
+  option uw_char_party_cp9_open "Muster Captain Mira's retinue (I9 probe)"
+    condition:
+      (none)
+    consequence:
+      call_script script_uw_char_party_cp9_muster
+
+== new troop troops cp9_captain like swadian_recruit (char_party:47)
+  
+  name "Captain Mira"
+  plural_name "Captain Mira"
+  troop_flags [troop.flag.female, troop.flag.hero]
+  scene {site scene.town_6_center, entry 3}
+  faction faction.kingdom_1
+  inventory [item.linen_tunic, item.wrapping_boots, item.sword_medieval_a]
+  attributes {strength 12, agility 14, intelligence 9, charisma 11, level 18}
+  weapon_proficiencies {one_handed 120, two_handed 40, polearm 30, archery 90, crossbow 60, throwing 60, firearm 0}
+  skills {trade 2, leadership 4, riding 3, power_strike 3, ironflesh 2}
+  face_code "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+
+== new party_template party_templates cp9_retinue like hero_party (char_party:60)
+  
+  name "Captain Mira's retinue"
+  party_flags {icon map_icon.gray_knight, flags [], carry_goods 0, carry_gold 0}
+  faction faction.kingdom_1
+  personality {courage 10, aggressiveness 5, banditness 0}
+
+
+== new party parties cp9_retinue_party like main_party (char_party:67)
+  
+  name "Captain Mira"
+  party_template party_template.cp9_retinue
+  faction faction.kingdom_1
+  personality {courage 10, aggressiveness 5, banditness 0}
+  ai_behavior ai.bhvr_hold
+  ai_target party.town_6
+  initial_coordinates (-95, 25)
+
+
+== appended
+  parties cp9_retinue_party
+  party_templates cp9_retinue
+  troops cp9_captain
+
+== script_origins
+  uw_char_party_cp9_muster features/char_party.uw:86 [enable_party:87 party_relocate_near_party:88 party_add_leader:89 party_add_members:90 str_store_party_name:91 str_store_string:91 display_message:91]

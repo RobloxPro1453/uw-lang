@@ -206,7 +206,10 @@ impl Ctx<'_> {
         let prefix = format!("_uw_inl{}_", self.inline_count);
         self.inline_count += 1;
         let mut bound = Vec::with_capacity(arity);
-        // `pos` arguments stay pinned until the body has run
+        // `pos` arguments stay pinned until the body has run; their copy
+        // registers are collected so their mints can end when the body scope
+        // closes (see the hook at the pin truncate below).
+        let mut arg_pos_copies: Vec<String> = Vec::new();
         let arg_pins = self.pos_pins.len();
         for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
             if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
@@ -222,6 +225,7 @@ impl Ctx<'_> {
                 let reg = self.inline_pos_param(arg, param)?;
                 // pinned until the body runs, so a later argument never takes its register
                 self.pos_pins.push(reg.clone());
+                arg_pos_copies.push(reg.clone());
                 bound.push((param.clone(), reg, Some(POSITION_KIND.to_owned())));
                 continue;
             }
@@ -277,6 +281,21 @@ impl Ctx<'_> {
         })();
         self.locals = saved_locals;
         self.pos_pins.truncate(prev_pins.min(arg_pins));
+        // Mint liveness (W8-2 pin hook): the pinned `pos` argument copies were
+        // consumed by the body just run (a returned copy by the `assign` into
+        // the result temp) and their scope is restored away, so their mints
+        // die here. The caller's live positions re-pinned for the body are
+        // deliberately not in `arg_pos_copies`: they escape back to the caller.
+        if result.is_ok() {
+            let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+            for reg in &arg_pos_copies {
+                if seen.insert(reg.as_str()) {
+                    if let Some(mint) = self.uir_rec.latest_mint(RegKind::Pos, reg) {
+                        self.uir_rec.record_mint_dead(mint);
+                    }
+                }
+            }
+        }
         self.inline_stack.pop();
         self.loops = saved_loops;
         self.local_prefix = saved_prefix;
@@ -296,6 +315,10 @@ impl Ctx<'_> {
         // text arguments: worked out first (pinned), moved into the parameter registers just before the call
         let pins = self.str_pins.len();
         let mut moves: Vec<(String, String)> = Vec::new();
+        // Text arguments already standing in their parameter register
+        // (`src == dst`): `move_text_args` retains those moves away, so they
+        // are collected for the mint hook at the pin drain below.
+        let mut in_place_text: Vec<String> = Vec::new();
         let mut calls_after_text: Option<usize> = None;
         let result = (|| {
         for (index, arg) in args.iter().enumerate() {
@@ -315,6 +338,9 @@ impl Ctx<'_> {
                 let Arg::Name(reg) = self.text_reg(value, arg.span())? else { return Err(self.error(arg.span(), "text_reg gives a register")) };
                 self.str_pins.push(reg.clone());
                 let dst = self.text_param_reg(moves.len());
+                if reg == dst {
+                    in_place_text.push(reg.clone());
+                }
                 moves.push((reg, dst));
                 calls_after_text.get_or_insert(self.text_clobbers);
                 continue;
@@ -356,6 +382,21 @@ impl Ctx<'_> {
         self.move_text_args(std::mem::take(&mut moves), span)
         })();
         self.str_pins.truncate(pins);
+        // Mint liveness (W8-2 pin hook): an in-place text argument (`src ==
+        // dst`) never enters `move_text_args`, so nothing ended its mint
+        // there; end it here, at the pin drain -- the same point where the
+        // moved arguments' mints end inside `move_text_args`. Moved
+        // arguments are not ended again.
+        if result.is_ok() {
+            let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+            for reg in &in_place_text {
+                if seen.insert(reg.as_str()) {
+                    if let Some(mint) = self.uir_rec.latest_mint(RegKind::Text, reg) {
+                        self.uir_rec.record_mint_dead(mint);
+                    }
+                }
+            }
+        }
         result?;
         // the function called may write the shared position registers: keep the caller's live ones
         let saved = self.save_positions(span)?;

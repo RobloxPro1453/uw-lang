@@ -1,0 +1,7 @@
+// SAL-C05 group 3 gap pin: ti_on_init_map_icon (-70, map_icons table only,
+// header_triggers.py:111-112) has no UW spelling yet (`on map_icon.<name>.init`
+// is refused as an unknown event). This pins the honest error; no `covers:` tag.
+var n = 0
+on map_icon.town.init(p) {
+  n = 1
+}

@@ -11,6 +11,10 @@
 //! `uw_diag::Diagnostic::severity`) and the checker's kind from the code too
 //! ([`DiagKind::from_code`]), so neither is stored. The texts stay generic where B1–B3 fill them.
 //!
+//! SAL-A17: the side table is spanned — [`Types::span_of`] returns the source span recorded for an
+//! [`ExprId`] beside its type, so a consumer can pair a type (or its scale) with its source range
+//! without re-walking the AST (the golden scale dump used to re-derive that pairing itself).
+//!
 //! B1.2 scale extraction: every expression also gets a scale side-channel ([`Types::scale`]) from
 //! its type ([`crate::ty::type_of_with`] over [`KitData`]) — whole literals, Raw getters, counters
 //! and `.length` are [`Scale::Raw`]; fractional literals, divisions, `*_fixed_point` parameters
@@ -26,7 +30,8 @@
 //! [`SlotLock::set_scale`], whose `KAYIT KIRAR` refusal is the save-break guard.
 
 use crate::ast::{
-    AssignOp, Block, Call, Expr, ExprId, File, Ident, Item, RecordHandler, Stmt, TextPart, Wait,
+    AssignOp, Block, Call, Expr, ExprId, File, Ident, Item, RecordHandler, Span, Stmt, TextPart,
+    Wait,
 };
 use crate::slots::SlotLock;
 use crate::ty::{is_fractional_literal, type_of_with, KitData, Scale, Ty};
@@ -121,9 +126,15 @@ fn new_diagnostic(
 
 /// The side table of expression types (ROADMAP B0.4: `Types: ExprId → Ty`). Ids are assigned in walk
 /// order in this stage; giving the AST stable ids is work for the later half of B0.4.
+///
+/// SAL-A17: `spans` is a parallel table — `spans[i]` is the source span of the expression whose type
+/// is `tys[i]` (`ExprId(i)`), recorded when the checker walked that expression. The two vectors stay
+/// the same length by construction: [`Types::push`] is the only append site and it appends to both,
+/// so an id that resolves in one resolves in the other (see [`Types::spanned`]).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Types {
     tys: Vec<Ty>,
+    spans: Vec<Span>,
 }
 
 impl Types {
@@ -138,6 +149,20 @@ impl Types {
         self.get(id).and_then(Ty::scale)
     }
 
+    /// The source span recorded for `id` when the checker walked that expression (SAL-A17), kept in
+    /// the AST span's full form (byte range plus line, unlike a diagnostic's byte-only range).
+    /// `None` for an id outside the table, exactly like [`Types::get`].
+    pub fn span_of(&self, id: ExprId) -> Option<Span> {
+        self.spans.get(id.0 as usize).copied()
+    }
+
+    /// The type and span recorded for `id` as one aligned pair (SAL-A17): both sides come from the
+    /// same table row, so a consumer (the golden scale dump, a later lowering pass) never has to
+    /// re-walk the AST to learn which source range a type belongs to. `None` outside the table.
+    pub fn spanned(&self, id: ExprId) -> Option<(&Ty, Span)> {
+        Some((self.get(id)?, self.span_of(id)?))
+    }
+
     pub fn len(&self) -> usize {
         self.tys.len()
     }
@@ -146,9 +171,10 @@ impl Types {
         self.tys.is_empty()
     }
 
-    fn push(&mut self, ty: Ty) -> ExprId {
+    fn push(&mut self, ty: Ty, span: Span) -> ExprId {
         let id = ExprId(self.tys.len() as u32);
         self.tys.push(ty);
+        self.spans.push(span);
         id
     }
 }
@@ -360,11 +386,6 @@ fn check_item(item: &Item, kit: &KitData, report: &mut CheckReport) {
             check_condition(when.as_ref(), kit, report);
             check_block(body, kit, report);
         }
-        Item::Ui { props, .. } => {
-            for (_, value) in props {
-                check_expr(value, kit, report);
-            }
-        }
         Item::Every {
             period, when, body, ..
         } => {
@@ -547,6 +568,14 @@ fn check_stmt(stmt: &Stmt, kit: &KitData, report: &mut CheckReport) {
                 check_block(otherwise, kit, report);
             }
         }
+        // `require c` (SAL-B12): a condition like an `if` head — walked and checked the same way.
+        Stmt::Require { cond, .. } => check_condition(Some(cond), kit, report),
+        // `attempt { … } else attempt { … }`: no condition of its own; every arm is walked.
+        Stmt::Attempt { arms, .. } => {
+            for arm in arms {
+                check_block(arm, kit, report);
+            }
+        }
         Stmt::For {
             iter, filter, body, ..
         } => {
@@ -688,7 +717,7 @@ fn check_call(call: &Call, kit: &KitData, report: &mut CheckReport) {
 /// diagnostics for the same spot.
 fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
     let ty = type_of_with(expr, kit);
-    report.types.push(ty.clone());
+    report.types.push(ty.clone(), expr.span());
     if let Some(assumed) = ty.assumed_number(expr.span()) {
         report.diagnostics.push(new_diagnostic(
             DiagKind::AssumedNumber,
@@ -1656,5 +1685,158 @@ error[E0302]: arithmetic needs numbers: text and number
         let report = check_file(&file_with(after));
         assert_eq!(report.types.get(ExprId(0)).cloned(), start_ty);
         assert_eq!(report.mismatches().count(), 0, "{:?}", report.diagnostics);
+    }
+
+    // ---- SAL-A17: the spanned side table (`span_of` / `spanned`) ----
+
+    fn sp(start: usize, end: usize, line: u32) -> Span {
+        Span { start, end, line }
+    }
+
+    #[test]
+    fn spanned_literals_carry_their_own_spans() {
+        // Each leaf literal records its own span (not a parent's), with the type `ty.rs` gives it:
+        // a whole number is Raw, a fractional one Milli, a percent Raw, text and bool their kinds.
+        let cases: Vec<(Expr, Ty, Option<Scale>, Span)> = vec![
+            (
+                Expr::Number {
+                    milli: 3_000,
+                    span: sp(10, 11, 2),
+                },
+                Ty::Num(Scale::Raw),
+                Some(Scale::Raw),
+                sp(10, 11, 2),
+            ),
+            (
+                Expr::Number {
+                    milli: 1_500,
+                    span: sp(20, 24, 3),
+                },
+                Ty::Num(Scale::Milli),
+                Some(Scale::Milli),
+                sp(20, 24, 3),
+            ),
+            (
+                Expr::Percent {
+                    value: 150,
+                    span: sp(30, 34, 4),
+                },
+                Ty::Num(Scale::Raw),
+                Some(Scale::Raw),
+                sp(30, 34, 4),
+            ),
+            (
+                Expr::Text {
+                    parts: vec![TextPart::Literal("hi".to_owned())],
+                    span: sp(40, 44, 5),
+                },
+                Ty::Text,
+                None,
+                sp(40, 44, 5),
+            ),
+            (
+                Expr::Bool {
+                    value: true,
+                    span: sp(50, 54, 6),
+                },
+                Ty::Bool,
+                None,
+                sp(50, 54, 6),
+            ),
+        ];
+        for (value, ty, scale, at) in cases {
+            let report = check_file(&file_with(value));
+            assert_eq!(report.types.len(), 1, "{at:?}");
+            assert_eq!(report.types.get(ExprId(0)), Some(&ty), "{at:?}");
+            assert_eq!(report.types.scale(ExprId(0)), scale, "{at:?}");
+            assert_eq!(report.types.span_of(ExprId(0)), Some(at), "{at:?}");
+            assert_eq!(report.types.spanned(ExprId(0)), Some((&ty, at)), "{at:?}");
+        }
+    }
+
+    #[test]
+    fn span_of_follows_walk_order_and_stays_aligned_with_get_and_scale() {
+        // Pre-order walk: the binary root is ExprId(0), then its left and right operands. Each row's
+        // span must stay aligned with its type/scale (fractional left is Milli, whole right is Raw,
+        // the promoted root is Milli) — the pairing the golden scale dump used to re-derive by hand.
+        let root = sp(100, 120, 7);
+        let left = sp(100, 104, 7);
+        let right = sp(110, 120, 8);
+        let value = Expr::Binary {
+            op: BinOp::Add,
+            left: Box::new(Expr::Number {
+                milli: 500,
+                span: left,
+            }),
+            right: Box::new(Expr::Number {
+                milli: 2_000,
+                span: right,
+            }),
+            span: root,
+        };
+        let report = check_file(&file_with(value));
+        assert_eq!(report.types.len(), 3, "{:?}", report.diagnostics);
+        assert_eq!(
+            report.types.spanned(ExprId(0)),
+            Some((&Ty::Num(Scale::Milli), root))
+        );
+        assert_eq!(
+            report.types.spanned(ExprId(1)),
+            Some((&Ty::Num(Scale::Milli), left))
+        );
+        assert_eq!(
+            report.types.spanned(ExprId(2)),
+            Some((&Ty::Num(Scale::Raw), right))
+        );
+        assert_eq!(report.types.scale(ExprId(1)), Some(Scale::Milli));
+        assert_eq!(report.types.scale(ExprId(2)), Some(Scale::Raw));
+
+        // An interpolated expression inside a text literal is walked right after the text node and
+        // keeps its own span, distinct from the enclosing literal's.
+        let outer = sp(200, 220, 9);
+        let inner = sp(205, 210, 9);
+        let value = Expr::Text {
+            parts: vec![
+                TextPart::Literal("gold: ".to_owned()),
+                TextPart::Expr(Expr::Number {
+                    milli: 5_000,
+                    span: inner,
+                }),
+            ],
+            span: outer,
+        };
+        let report = check_file(&file_with(value));
+        assert_eq!(report.types.len(), 2, "{:?}", report.diagnostics);
+        assert_eq!(report.types.span_of(ExprId(0)), Some(outer));
+        assert_eq!(report.types.get(ExprId(0)), Some(&Ty::Text));
+        assert_eq!(report.types.span_of(ExprId(1)), Some(inner));
+        assert_eq!(
+            report.types.get(ExprId(1)),
+            Some(&Ty::Num(Scale::Raw)),
+            "the interpolated literal types on its own row"
+        );
+    }
+
+    #[test]
+    fn span_of_misses_cleanly_outside_the_table() {
+        // An empty table resolves nothing, on any accessor.
+        let empty = Types::default();
+        assert!(empty.is_empty());
+        assert_eq!(empty.len(), 0);
+        assert_eq!(empty.get(ExprId(0)), None);
+        assert_eq!(empty.scale(ExprId(0)), None);
+        assert_eq!(empty.span_of(ExprId(0)), None);
+        assert_eq!(empty.spanned(ExprId(0)), None);
+
+        // Past the last recorded id (and far past it) every accessor misses instead of panicking or
+        // returning a neighbouring row's span.
+        let report = check_file(&file_with(num(1_000)));
+        assert_eq!(report.types.span_of(ExprId(0)), Some(span()));
+        for id in [ExprId(1), ExprId(999)] {
+            assert_eq!(report.types.get(id), None, "{id:?}");
+            assert_eq!(report.types.scale(id), None, "{id:?}");
+            assert_eq!(report.types.span_of(id), None, "{id:?}");
+            assert_eq!(report.types.spanned(id), None, "{id:?}");
+        }
     }
 }

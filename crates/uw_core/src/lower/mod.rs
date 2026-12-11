@@ -8,6 +8,7 @@
 //! in which unit the engine wants the value (`unit = "int"`: ÷1000, `"percent"`: the percent as written).
 
 mod agg;
+mod attempt;
 mod class;
 mod cond;
 mod declare;
@@ -650,6 +651,7 @@ const STD: &[(&str, &str)] = &[
     ("ui", include_str!("../../std/ui.uw")),
     ("list", include_str!("../../std/list.uw")),
     ("text", include_str!("../../std/text.uw")),
+    ("time", include_str!("../../std/time.uw")),
 ];
 
 /// Leaves out every standard-library function (`std_scripts`) no code calls (directly or through another one).
@@ -744,7 +746,25 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
     used
 }
 
-/// A value and its scale: the language's thousandths, or the engine's own number (an id, a 0/1 flag).
+/// A lowered value and which side of the ×1000 boundary it already sits on (SAL-A19, decision:
+/// keep and pin — re-verified live at base `6db0324`, not dead code).
+///
+/// This is the lowering's private label for an already-lowered [`Arg`], **not**
+/// `crate::ty::Scale`: `Scale` (`Raw`/`Milli`) is the checker's per-expression vocabulary for a
+/// `Ty::Num`, while `Scaled` records where a concrete value came from so a boundary consumer
+/// knows whether it may still be ×/÷1000. Collapsing the two (or dropping the label) changes
+/// emitted ops, which is why the label stays:
+///
+/// - [`Scaled::Engine`]: the engine's own number (a kit global or slot, an object id, a colour, a
+///   0/1 flag, `none`'s -1, a kit constant) — already in engine units, never scaled.
+/// - [`Scaled::Lang`]: a UW number in thousandths — a boundary consumer converts it (a kit-global
+///   comparison, a property setter's unit, a bit operation's whole-number cut).
+///
+/// Constructed in `expr::scaled_value`/`value_path_lang` (and `tuple::tuple_path_value`),
+/// consumed in `cond::compare`, `stmt` property assignment, and `expr::whole_expr`; the
+/// `scaled_label_keeps_kit_global_comparisons_in_engine_units` test in this module pins the
+/// kit-global comparison arms so removing either variant fails loudly instead of silently
+/// truncating fractions or scaling ids by 1000.
 enum Scaled {
     Lang(Arg),
     Engine(Arg),
@@ -930,7 +950,9 @@ pub struct Ctx<'a> {
     global_kinds: BTreeMap<(String, String), String>,
     /// Text variables (`var title: text`) and the hidden troop whose name holds each (`trp_uwtext_<feature>_<name>`).
     texts: BTreeMap<(String, String), String>,
-    /// Feature lists of texts (`var log: list[32] of text`, B2.3) per (feature, name).
+    /// Feature lists of texts (`var log: list[32] of text`, B2.3) per (feature, name); a function-local
+    /// list of texts (`let log: list[N] of text`, SAL-A05) registers here too, under its (feature, name)
+    /// key and with no local — see `declare_fn_text_list` in `lists.rs`.
     text_lists: BTreeMap<(String, String), text_runs::TextRun>,
     /// Text fields (`var party.nick: text max 256`, B2.3) per (kind, name).
     text_fields: BTreeMap<(String, String), text_runs::TextRun>,
@@ -1002,8 +1024,6 @@ pub struct Ctx<'a> {
     cancels: Vec<(String, String, String, u32)>,
     /// Something reads the mission clock: the mission dispatcher must run even with no block in it.
     mission_clock: bool,
-    /// `ui.*` parts of the HUD presentation, in source order.
-    hud: Vec<ui::HudPart>,
     /// Per feature: `on key.released` blocks numbered so far (their key-state globals).
     key_count: BTreeMap<String, usize>,
     /// Agent field start values, run by the agent-spawn trigger (the agent is in `:uw_agent`).
@@ -1151,6 +1171,12 @@ pub(crate) fn arith_name(op: BinOp) -> Option<&'static str> {
     }
 }
 
+/// SAL-E02 (ROADMAP M2/M-K3): the saved-game schema stamp. Written into the
+/// `game_start` appends by [`Ctx::sal_e02_stamp_save_schema`]; like every
+/// `$uw_` global it needs no declaration here — staging numbers it in
+/// `variables.txt` by first use and `variables.lock` then keeps its number.
+pub(crate) const SAVE_SCHEMA_GLOBAL: &str = "$uw_save_schema";
+
 impl<'a> Ctx<'a> {
     pub fn new(atlas: &'a Atlas, data: &'a CoreData) -> Ctx<'a> {
         Ctx {
@@ -1228,7 +1254,6 @@ impl<'a> Ctx<'a> {
             after_names: BTreeMap::new(),
             cancels: Vec::new(),
             mission_clock: false,
-            hud: Vec::new(),
             key_count: BTreeMap::new(),
             agent_init: Vec::new(),
             mission_events: Vec::new(),
@@ -1562,6 +1587,39 @@ impl<'a> Ctx<'a> {
         )
     }
 
+    /// SAL-E02 (ROADMAP M2/M-K3): stamps `$uw_save_schema` with the lock's save
+    /// schema (`slots.lock` `[schema] save_schema`, the highest `migrate to N`
+    /// known) at the very front of the `game_start` appends, so a new game —
+    /// and any `on game.start` listener reading it — sees the schema this build
+    /// saves at (the kit's `$bug_fix_version` idiom: one written number the
+    /// load-side check compares against). Called from `finish` just before the
+    /// appends are handed over, which is what makes the stamp impossible to
+    /// skip silently: when the schema is nonzero the insert below creates the
+    /// `game_start` append even if nothing else wrote into it.
+    ///
+    /// Schema `0` emits nothing, deliberately: with no `migrate` declared there
+    /// is nothing to stamp, an unwritten global reads `0` in an old save (B3.9)
+    /// and a new game's globals start at `0`, so the saved value is `0` either
+    /// way and the build stays byte-identical. `SlotLock::parse` and
+    /// `set_save_schema` both refuse negative numbers, so `<= 0` here can only
+    /// be the plain `0`. The raw `Op` follows the `legacy_after_clear` prefix
+    /// idiom (`items.rs`): no block or span exists at this point of `finish`.
+    fn sal_e02_stamp_save_schema(&mut self) {
+        let schema = self.lock.save_schema();
+        if schema <= 0 {
+            return;
+        }
+        self.start.insert(
+            0,
+            Op {
+                name: "assign".to_owned(),
+                args: vec![Arg::Global(SAVE_SCHEMA_GLOBAL.to_owned()), Arg::Int(schema)],
+                neg: false,
+                this_or_next: false,
+            },
+        );
+    }
+
     /// Builds the [`Lowered`], the register-window plan (this pass's own in
     /// pass 1, the threaded pass-1 plan in pass 2), and — pass 2 only — the
     /// plan's reports as errors for [`lower_once`] to return.
@@ -1614,20 +1672,7 @@ impl<'a> Ctx<'a> {
                 target: crate::MissionTarget::WithPlayer,
             });
         }
-        let mut frame = std::mem::take(&mut self.frame);
-        if let Some((presentation, keep_up)) = self.hud_presentation() {
-            // The HUD is started (again) first thing in every frame where it is not up.
-            let parts = self.hud.len();
-            let per_frame = presentation.on_run.len();
-            self.frame_items.insert(0, time::FrameItem {
-                file: "(hud)".to_owned(),
-                line: 0,
-                what: format!("keep prsnt_{} up ({parts} parts; it runs {per_frame} ops per frame itself)", ui::HUD),
-                ops: keep_up.len(),
-            });
-            frame.splice(0..0, keep_up);
-            lowered.presentations.push(presentation);
-        }
+        let frame = std::mem::take(&mut self.frame);
         lowered.presentations.append(&mut self.screen_presentations);
         lowered.menus = std::mem::take(&mut self.own_menus);
         lowered.menu_options = std::mem::take(&mut self.menu_options);
@@ -1732,6 +1777,7 @@ impl<'a> Ctx<'a> {
         let mut scripts = std::mem::take(&mut self.scripts);
         scripts.append(&mut lowered.scripts);
         lowered.scripts = scripts;
+        self.sal_e02_stamp_save_schema();
         if !self.start.is_empty() {
             lowered
                 .script_appends
@@ -2275,6 +2321,160 @@ mod op_names {
         assert!(
             throttled,
             "the debug throttle keeps its joined neg|ge: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn scaled_label_keeps_kit_global_comparisons_in_engine_units() {
+        // SAL-A19 pin (lowering side of the Scale/Scaled split): `Scaled::Engine` (a kit global,
+        // already in engine units) against `Scaled::Lang` (UW thousandths) must (a) divide a
+        // whole Lang literal down to engine units, never scale the global up, and (b) scale the
+        // global up by 1000 against a fractional Lang value, never truncate it. Dropping or
+        // merging the label breaks one arm of this test instead of silently corrupting compares.
+        let src = "var v = 1.5\nfn f() {\n  if global.current_town == 2 {\n    v = 3\n  }\n  if global.current_town == 1.5 {\n    v = 4\n  }\n  if global.current_town == v {\n    v = 5\n  }\n}\n";
+        let lowered = lower_kit(src, false);
+        let ops = all_ops(&lowered);
+        let town = Arg::Global("$current_town".to_owned());
+        // (a) Whole literal: `global.current_town == 2` stays in engine units, unscaled.
+        assert!(
+            ops.iter()
+                .any(|op| op.name == "eq" && op.args == [town.clone(), Arg::Int(2)]),
+            "a whole UW literal is divided to engine units against a kit global: {ops:?}"
+        );
+        // (b) Fractional literal and runtime UW variable: the global is scaled up by 1000 twice.
+        let mul_count = ops
+            .iter()
+            .filter(|op| {
+                op.name == "store_mul"
+                    && op.args.get(1) == Some(&town)
+                    && op.args.get(2) == Some(&Arg::Int(1000))
+            })
+            .count();
+        assert_eq!(
+            mul_count, 2,
+            "both the fractional literal and the runtime UW variable scale the kit global up: {ops:?}"
+        );
+        assert!(
+            ops.iter()
+                .any(|op| op.name == "eq" && op.args.get(1) == Some(&Arg::Int(1500))),
+            "the fractional literal is compared in thousandths (1500): {ops:?}"
+        );
+        assert!(
+            !ops.iter()
+                .any(|op| op.name == "eq" && op.args == [town.clone(), Arg::Int(1)]),
+            "1.5 must never be truncated to 1 against a kit global: {ops:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod sal_e02_tests {
+    use super::*;
+
+    const SCHEMA_2: &str = "[schema]\nformat = 2\nsave_schema = 2\n";
+    const SCHEMA_3: &str = "[schema]\nformat = 2\nsave_schema = 3\n";
+
+    fn lower_with_lock(src: &str, lock: &SlotLock) -> Lowered {
+        let atlas = Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("the kit atlas fixture");
+        let data = CoreData::builtin().expect("the committed properties.toml is valid");
+        let file = crate::parse::parse("a", "features/a.uw", src).expect("the source parses");
+        lower_with(&[file], &atlas, &data, lock, LowerOptions::default())
+            .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"))
+    }
+
+    fn lock(text: &str) -> SlotLock {
+        SlotLock::parse(text).expect("the lock parses")
+    }
+
+    /// The `game_start` appends, or empty when the build made none.
+    fn game_start(lowered: &Lowered) -> Vec<Op> {
+        lowered
+            .script_appends
+            .iter()
+            .find(|(name, _)| name == "game_start")
+            .map(|(_, ops)| ops.clone())
+            .unwrap_or_default()
+    }
+
+    /// Every `$uw_save_schema` stamp among `ops`, in order.
+    fn stamps(ops: &[Op]) -> Vec<Op> {
+        ops.iter()
+            .filter(|op| {
+                op.name == "assign"
+                    && op.args.first() == Some(&Arg::Global(SAVE_SCHEMA_GLOBAL.to_owned()))
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn stamp(schema: i64) -> Op {
+        Op {
+            name: "assign".to_owned(),
+            args: vec![Arg::Global(SAVE_SCHEMA_GLOBAL.to_owned()), Arg::Int(schema)],
+            neg: false,
+            this_or_next: false,
+        }
+    }
+
+    /// M2: a lock that knows schema 2 stamps `$uw_save_schema = 2` first in the
+    /// `game_start` appends — before the variable initializer — and the lock
+    /// round-trips unchanged.
+    #[test]
+    fn sal_e02_stamps_lock_schema_first_in_game_start() {
+        let lowered = lower_with_lock("var n = 1\non game.start {\n  n = 2\n}\n", &lock(SCHEMA_2));
+        let start = game_start(&lowered);
+        assert_eq!(start.first(), Some(&stamp(2)), "{start:?}");
+        assert_eq!(stamps(&start).len(), 1, "{start:?}");
+        let init_at = start
+            .iter()
+            .position(|op| op.args.first() == Some(&Arg::Global("$uw_a_n".to_owned())))
+            .expect("the variable initializer writes $uw_a_n");
+        assert!(init_at > 0, "the stamp precedes the initializer: {start:?}");
+        assert_eq!(lowered.slot_lock.save_schema(), 2);
+    }
+
+    /// M2 (no silent skip): schema 3 with nothing else writing to `game_start`
+    /// still gets its append — exactly the stamp, nothing else.
+    #[test]
+    fn sal_e02_stamp_creates_game_start_append_when_start_is_empty() {
+        let lowered = lower_with_lock("fn f() -> number {\n  return 1\n}\n", &lock(SCHEMA_3));
+        let start = game_start(&lowered);
+        assert_eq!(start, vec![stamp(3)], "{start:?}");
+    }
+
+    /// M2: schema 0 (no `migrate` declared) stamps nothing — an unwritten
+    /// global already reads `0`, so the appends stay byte-identical to a build
+    /// that never heard of the stamp.
+    #[test]
+    fn sal_e02_schema_zero_stamps_nothing() {
+        let lowered = lower_with_lock("var n = 1\n", &SlotLock::new());
+        let start = game_start(&lowered);
+        assert!(stamps(&start).is_empty(), "{start:?}");
+        assert_eq!(
+            start,
+            vec![Op {
+                name: "assign".to_owned(),
+                args: vec![Arg::Global("$uw_a_n".to_owned()), Arg::Int(1000)],
+                neg: false,
+                this_or_next: false,
+            }],
+            "{start:?}"
+        );
+    }
+
+    /// M2: schema `0` and no other `game_start` writing at all: no append entry
+    /// is created (the `if !start.is_empty()` handedness of `finish` stands).
+    #[test]
+    fn sal_e02_schema_zero_without_start_ops_makes_no_append() {
+        let lowered = lower_with_lock("fn f() -> number {\n  return 1\n}\n", &SlotLock::new());
+        assert!(
+            lowered.script_appends.iter().all(|(name, _)| name != "game_start"),
+            "{:?}",
+            lowered.script_appends
         );
     }
 }

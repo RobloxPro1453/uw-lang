@@ -211,6 +211,14 @@ impl Names<'_, '_> {
                 }
                 self.block(body);
             }
+            // `attempt`/`require` (SAL-B12): names inside an arm read and bind as in an `if`
+            // arm; the require's condition is read where it stands.
+            Stmt::Require { cond, .. } => self.expr(cond),
+            Stmt::Attempt { arms, .. } => {
+                for arm in arms {
+                    self.block(arm);
+                }
+            }
             Stmt::Return { value: Some(value), .. } => self.expr(value),
             Stmt::After { body, .. } => {
                 // runs later, on its own: it sees none of the names around it

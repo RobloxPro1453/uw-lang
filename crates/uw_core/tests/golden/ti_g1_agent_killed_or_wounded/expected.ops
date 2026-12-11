@@ -1,0 +1,16 @@
+OK
+
+== mission_trigger 0 (event ti_on_agent_killed_or_wounded) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :fallen
+    str_store_agent_name s27, :fallen
+    store_trigger_param_2 :_uw0
+    str_store_agent_name s28, :_uw0
+    store_trigger_param_3 :_uw1
+    val_mul :_uw1, 1000
+    store_div :_uw2, :_uw1, 1000
+    assign reg52, :_uw2
+    str_store_string s29, "@{s27} fell (by {s28}), wounded: {reg52}"
+    display_message s29

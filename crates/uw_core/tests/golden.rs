@@ -531,6 +531,13 @@ fn walk_stmt(stmt: &Stmt, file: &File, kit: &KitData, out: &mut String) {
             }
         },
         Stmt::Start { call, .. } | Stmt::Emit { call, .. } => walk_call(call, file, kit, out),
+        // `attempt`/`require` (SAL-B12): the condition walked like an `if` head's, each arm in order.
+        Stmt::Require { cond, .. } => walk_expr(cond, file, kit, out),
+        Stmt::Attempt { arms, .. } => {
+            for arm in arms {
+                walk_block(arm, file, kit, out);
+            }
+        }
         Stmt::Ms { ops, .. } => {
             for op in ops {
                 for arg in &op.args {
@@ -578,11 +585,6 @@ fn walk_item(item: &Item, file: &File, kit: &KitData, out: &mut String) {
                 walk_expr(when, file, kit, out);
             }
             walk_block(body, file, kit, out);
-        }
-        Item::Ui { props, .. } => {
-            for (_, value) in props {
-                walk_expr(value, file, kit, out);
-            }
         }
         Item::Every { period, when, body, .. } => {
             walk_expr(period, file, kit, out);
@@ -798,6 +800,54 @@ fn golden_lowering() {
         "{} of {} golden cases failed (after a deliberate change: UW_BLESS=1 cargo test -p uw_core --test golden, then read the diff):\n\n{}",
         failures.len(),
         cases.len(),
+        failures.join("\n")
+    );
+}
+
+/// SAL-A02: the named `regalloc_window` family (`regalloc_*` cases). They are
+/// also part of the full `golden_lowering` run above (cases are discovered by
+/// folder); this named entry point exists so the family can be verified — and
+/// blessed — on its own: `cargo test -p uw_core --test golden regalloc`.
+#[test]
+fn regalloc_window_family() {
+    let mine: Vec<PathBuf> = cases()
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("regalloc_"))
+        })
+        .collect();
+    assert_eq!(
+        mine.len(),
+        5,
+        "the regalloc_window family is live-across-call, mint-window, pool-full-error, \
+         sequential-temps and window-chain (SAL-A02)"
+    );
+    let failures: Vec<String> = mine.iter().flat_map(|case| run_case(case)).collect();
+    assert!(
+        failures.is_empty(),
+        "{} regalloc golden case(s) failed:\n\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// SAL-A06: the named `fn_local_pos_list` case (a function-local `list[N] of pos`, stride-4).
+/// It is also part of the full `golden_lowering` run above (cases are discovered by folder);
+/// this named entry point exists so the case can be verified on its own:
+/// `cargo test -p uw_core fn_local` (or `--test golden fn_local`).
+#[test]
+fn fn_local_pos_list_family() {
+    let mine: Vec<PathBuf> = cases()
+        .into_iter()
+        .filter(|path| path.file_name().is_some_and(|name| name == "fn_local_pos_list"))
+        .collect();
+    assert_eq!(mine.len(), 1, "the fn_local_pos_list case is live (SAL-A06)");
+    let failures: Vec<String> = mine.iter().flat_map(|case| run_case(case)).collect();
+    assert!(
+        failures.is_empty(),
+        "{} fn_local_pos_list golden case(s) failed:\n\n{}",
+        failures.len(),
         failures.join("\n")
     );
 }

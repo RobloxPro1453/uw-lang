@@ -1,0 +1,139 @@
+OK
+
+== script_append game_start
+  assign $uw_ui_list_view_chosen, 1000
+
+== script uw_ui_panel
+  store_script_param :x1, 1
+  store_script_param :y1, 2
+  store_script_param :x2, 3
+  store_script_param :y2, 4
+  create_mesh_overlay :_uw30, mesh_white_plane
+  assign :p, :_uw30
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x1
+  position_set_y pos53, :y1
+  overlay_set_position :p, pos53
+  store_sub :_uw31, :x2, :x1
+  store_mul :_uw32, :_uw31, 50000
+  val_div :_uw32, 1000
+  store_sub :_uw33, :y2, :y1
+  store_mul :_uw34, :_uw33, 50000
+  val_div :_uw34, 1000
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw32
+  position_set_y pos53, :_uw34
+  overlay_set_size :p, pos53
+  assign reg0, :p
+
+== script uw_ui_list_view
+  store_script_param :x, 1
+  store_script_param :y, 2
+  str_store_string s27, "@ "
+  create_listbox_overlay :_uw198, s27, 0
+  assign :b, :_uw198
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, 600
+  position_set_y pos53, 600
+  overlay_set_size :b, pos53
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :b, pos53
+  assign reg0, :b
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_k
+    start_presentation prsnt_uw_ui_list_view_order_picker
+  try_end
+
+== mission_trigger 0 (event ti_escape_pressed) -> with_player
+  conditions:
+    is_presentation_active prsnt_uw_ui_list_view_order_picker
+  body:
+    presentation_set_duration 0
+
+== mission_trigger 1 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled ui_list_view:40 Mission on key.pressed(k)
+  kind Continuous phase 0 ops 4
+
+== presentation uw_ui_list_view_order_picker flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_panel, 180, 120, 820, 720
+    assign :_uw0, reg0
+    assign :bg, :_uw0
+    overlay_set_color :bg, 1972756
+    overlay_set_alpha :bg, 220
+    str_store_string s27, "@X"
+    create_button_overlay :_uw1, s27
+    assign $uw_ui_list_view_close, :_uw1
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 780
+    position_set_y pos53, 670
+    overlay_set_position $uw_ui_list_view_close, pos53
+    str_store_string s28, "@Order"
+    create_text_overlay :_uw2, s28
+    assign :title, :_uw2
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 240
+    position_set_y pos54, 660
+    overlay_set_position :title, pos54
+    call_script script_uw_ui_list_view, 240, 400
+    assign :_uw3, reg0
+    assign $uw_ui_list_view_orders, :_uw3
+    str_store_string s29, "@Stand Ground"
+    overlay_add_item $uw_ui_list_view_orders, s29
+    str_store_string s36, "@Charge"
+    overlay_add_item $uw_ui_list_view_orders, s36
+    str_store_string s37, "@Follow Me"
+    overlay_add_item $uw_ui_list_view_orders, s37
+    str_store_string s27, "@Hold This Position"
+    overlay_add_item $uw_ui_list_view_orders, s27
+    store_div :_uw4, $uw_ui_list_view_chosen, 1000
+    overlay_set_val $uw_ui_list_view_orders, :_uw4
+    overlay_set_alpha $uw_ui_list_view_orders, 96
+  on_run:
+    (none)
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    try_begin
+      eq :o, $uw_ui_list_view_close
+      presentation_set_duration 0
+    try_end
+    try_begin
+      eq :o, $uw_ui_list_view_orders
+      store_trigger_param_2 :_uw5
+      val_mul :_uw5, 1000
+      assign $uw_ui_list_view_chosen, :_uw5
+    try_end
+
+== script_origins
+  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
+  uw_ui_list_view std/ui.uw:501 [store_script_param:501 store_script_param:501 str_store_string:502 create_listbox_overlay:502 assign:502 init_position:503 set_fixed_point_multiplier:503 position_set_x:503 position_set_y:503 overlay_set_size:503 init_position:504 set_fixed_point_multiplier:504 position_set_x:504 position_set_y:504 overlay_set_position:504 assign:505]

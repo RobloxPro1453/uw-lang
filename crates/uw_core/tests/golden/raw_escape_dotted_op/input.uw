@@ -1,0 +1,8 @@
+// O0.5 kaçış kapısı, dotted operation name: a raw operation is a kit name
+// (`agent_set_speed_modifier`), not a UW dotted path — a dotted head is refused
+// at parse time.
+fn probe(a: agent) {
+    ms {
+        (agent.set_speed, a, 1)
+    }
+}

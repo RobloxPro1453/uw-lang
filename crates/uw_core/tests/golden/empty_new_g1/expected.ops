@@ -1,0 +1,7 @@
+ERRORS
+parse features/empty_new.uw:56: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
+parse features/empty_new.uw:61: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
+parse features/empty_new.uw:69: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
+parse features/empty_new.uw:77: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
+parse features/empty_new.uw:83: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
+parse features/empty_new.uw:89: expected `like <record>`: a new record is a copy of one of the kit's, found '{'

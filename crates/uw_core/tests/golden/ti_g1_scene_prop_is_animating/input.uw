@@ -1,0 +1,10 @@
+new scene_prop ti_g1_gate like tree_a01 {
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+}
+
+var animating_seen = 0
+
+on scene_prop.ti_g1_gate.is_animating(p: prop) {
+  animating_seen = trigger.param_2
+}
+// covers: hook.ti_on_scene_prop_is_animating

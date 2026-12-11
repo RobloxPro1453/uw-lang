@@ -1,0 +1,21 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g1_agent_hit_hits, 0
+  assign $uw_ti_g1_agent_hit_last_damage, 0
+
+== mission_trigger 0 (event ti_on_agent_hit) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :victim
+    val_add $uw_ti_g1_agent_hit_hits, 1000
+    store_trigger_param_3 :_uw0
+    val_mul :_uw0, 1000
+    assign $uw_ti_g1_agent_hit_last_damage, :_uw0
+    try_begin
+      store_trigger_param_3 :_uw1
+      val_mul :_uw1, 1000
+      gt :_uw1, 100000
+      set_trigger_result 100
+    try_end

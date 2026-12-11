@@ -73,8 +73,14 @@ fn the_screen_name_is_its_presentation() {
 }
 
 #[test]
-fn the_hud_waits_while_a_screen_is_up() {
-    let source = format!("{CALC}\nui.text hp {{\n  label = \"x\"\n  position = top_left\n}}\n");
+fn a_kept_alive_screen_waits_while_another_screen_is_up() {
+    // The replaced HUD spelling restarted itself only while no other presentation was up; the
+    // kept-alive screen writes that deferral itself, guarding `ui.keep_alive` with the screen
+    // that must win (here the feature's own calc screen).
+    let source = format!(
+        "{CALC}\nvar hp_t: ui\nscreen hp_hud {{\n  on load {{\n    hp_t = ui.text_at(\"x\", 0.02, 0.7)\n  }}\n}}\n\
+         every frame {{\n  if not game.is_presentation_active(calc) {{\n    ui.keep_alive(hp_hud)\n  }}\n}}\n"
+    );
     let lowered = lower_ok(&[("c", &source)]);
     let frame: Vec<&Op> = lowered
         .scripts
@@ -83,6 +89,12 @@ fn the_hud_waits_while_a_screen_is_up() {
         .filter(|op| op.name == "is_presentation_active" && op.neg)
         .collect();
     assert!(frame.iter().any(|op| op.args == vec![Arg::Name("prsnt_uw_c_calc".to_owned())]), "{frame:?}");
+    let frame_ops: Vec<&Op> = lowered.scripts.iter().flat_map(|(_, ops)| ops.iter()).collect();
+    assert!(
+        frame_ops.iter().any(|op| op.name == "call_script"
+            && op.args == [Arg::Name("script_uw_ui_keep_alive".to_owned()), Arg::Name("prsnt_uw_c_hp_hud".to_owned())]),
+        "the hud screen is kept up once calc is closed: {frame_ops:?}"
+    );
 }
 
 #[test]

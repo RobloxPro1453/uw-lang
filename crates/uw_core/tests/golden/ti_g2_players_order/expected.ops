@@ -1,0 +1,36 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g2_players_order_joined_seen, 0
+  assign $uw_ti_g2_players_order_joined_who, 0
+  assign $uw_ti_g2_players_order_exited_seen, 0
+  assign $uw_ti_g2_players_order_orders_seen, 0
+  assign $uw_ti_g2_players_order_order_agent, 0
+
+== mission_trigger 0 (event ti_server_player_joined) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :who
+    val_add $uw_ti_g2_players_order_joined_seen, 1000
+    assign $uw_ti_g2_players_order_joined_who, :who
+
+== mission_trigger 1 (event ti_on_player_exit) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :who
+    val_add $uw_ti_g2_players_order_exited_seen, 1000
+
+== mission_trigger 2 (event ti_on_order_issued) -> with_player
+  conditions:
+    store_trigger_param_1 :order_no
+    store_trigger_param_2 :_uw0
+    val_mul :_uw0, 1000
+    gt :_uw0, 0
+  body:
+    store_trigger_param_1 :order_no
+    val_add $uw_ti_g2_players_order_orders_seen, 1000
+    store_trigger_param_2 :_uw1
+    val_mul :_uw1, 1000
+    assign $uw_ti_g2_players_order_order_agent, :_uw1

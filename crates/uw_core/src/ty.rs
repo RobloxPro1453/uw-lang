@@ -23,6 +23,16 @@ use serde::Deserialize;
 use crate::ast::{AggKind, BinOp, Expr};
 
 /// How a [`Ty::Num`] is scaled on the engine side (M4 K1: one `number`, two scales).
+///
+/// SAL-A19 (keep + document + pin): this is the checker's per-expression scale vocabulary —
+/// a whole engine number (`Raw`) versus a UW number in thousandths (`Milli`) — and it is
+/// deliberately **not** the lowering's private `Scaled` label (`lower/mod.rs`,
+/// `Scaled::Engine`/`Scaled::Lang`). That label tags an already-lowered `Arg` as already in
+/// engine units versus still in thousandths at a conversion boundary; this enum carries no
+/// `Arg` and decides nothing at emission time. The two share the ×1000 theme but live in
+/// different layers (types/checking here, lowering there) and must not be merged: a future
+/// refactor that wants one must re-pin both sides (the whole-thousandths boundary test below
+/// and `lower`'s `scaled_label_keeps_kit_global_comparisons_in_engine_units`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Scale {
@@ -94,6 +104,10 @@ pub enum Ty {
     Text,
     /// A kit object of the named kind (`troop`, `ui`, …).
     Obj(String),
+    /// SAL-D03 (J3) asset region: an asset identity of the named subkind (`mesh.x` →
+    /// `Asset("mesh")`), as declared by `kind = "asset"` fields in `kit-meta/records/*.toml`.
+    /// Unlike `Obj` it lowers to a name, never a numeric id, so it is not an arithmetic operand.
+    Asset(String),
     /// An instance of a `class` the modder defined, by its name.
     Class(String),
     /// A position (`pos`).
@@ -139,6 +153,7 @@ impl Ty {
             Ty::Bool => "bool".to_owned(),
             Ty::Text => "text".to_owned(),
             Ty::Obj(kind) => kind.clone(),
+            Ty::Asset(kind) => kind.clone(),
             Ty::Class(name) => name.clone(),
             Ty::Pos => "pos".to_owned(),
             Ty::List(_, _) => "list".to_owned(),
@@ -350,6 +365,93 @@ impl KitData {
     }
 }
 
+// --- SAL-D03 (J3) asset region ---------------------------------------------------------
+// Lane boundary: only this block (plus the `Ty::Asset` variant arm above and the fallback in
+// [`type_of_with`]'s `Expr::Path` arm) is D03's; A17/A19/C14 own the neighbouring regions, so
+// keep the merge surface here. The one evidenced asset head is `mesh` (ROADMAP J-K1/J3:
+// `mesh.x`); `texture`/`audio`/`material` schema subkinds have no evidenced UW head yet and
+// stay out until a lane evidences one.
+fn asset_ty_of_path(path: &crate::ast::Path) -> Option<Ty> {
+    if path.parts.len() == 2 && path.parts[0].text == "mesh" {
+        Some(Ty::Asset("mesh".to_owned()))
+    } else {
+        None
+    }
+}
+
+// --- end SAL-D03 asset region ----------------------------------------------------------
+
+// --- SAL-C14 (I5) raw-field region -------------------------------------------------------
+// Lane boundary: only this block (plus its tests in `mod tests`) is C14's; A17/A19/D03 own
+// the neighbouring regions (`Scale` docs, the literal-span table, `Ty::Asset` and the asset
+// block above), so keep the merge surface here. [`schema_ty`] maps one record-schema field
+// word (`kit-meta/records/<table>.toml`, `ty = "…"`) to the expression [`Ty`] vocabulary, so
+// each schema word has exactly one meaning: `raw` stays [`Ty::Unknown`] (declared untyped,
+// never guessed), `text`/`bool`/`number_raw`/`number_milli` are the scalar words, `bits` and
+// `flags:<prefix>[,…]` are packed-int words (`Num(Raw)`), `ref:<table>` is `Obj(kind)`, and
+// `list:<word>` / flat `tuple:<word>,…` compose them (a `tuple:` element may not itself be
+// a tuple). Asset fields (`kind = "asset"` in the schemas, SAL-D03) keep `ty = "raw"` here.
+// Anything else is `None` (unsupported), never a guessed type.
+pub fn schema_ty(word: &str) -> Option<Ty> {
+    schema_ty_at(word.trim(), 0, false)
+}
+
+const SCHEMA_TY_MAX_DEPTH: usize = 16;
+
+fn schema_ty_at(word: &str, depth: usize, in_tuple: bool) -> Option<Ty> {
+    if depth > SCHEMA_TY_MAX_DEPTH || word.is_empty() {
+        return None;
+    }
+    match word {
+        "raw" => Some(Ty::Unknown),
+        "text" => Some(Ty::Text),
+        "bool" => Some(Ty::Bool),
+        "number_raw" | "bits" => Some(Ty::Num(Scale::Raw)),
+        "number_milli" => Some(Ty::Num(Scale::Milli)),
+        _ => {
+            if let Some(table) = word.strip_prefix("ref:") {
+                (!table.is_empty()).then(|| Ty::Obj(schema_kind_of_table(table)))
+            } else if let Some(prefixes) = word.strip_prefix("flags:") {
+                (!prefixes.is_empty()).then_some(Ty::Num(Scale::Raw))
+            } else if let Some(inner) = word.strip_prefix("list:") {
+                schema_ty_at(inner.trim(), depth + 1, false)
+                    .map(|inner| Ty::List(Box::new(inner), None))
+            } else if let Some(rest) = word.strip_prefix("tuple:") {
+                if in_tuple {
+                    return None;
+                }
+                let mut elems = Vec::new();
+                for part in rest.split(',') {
+                    elems.push(schema_ty_at(part.trim(), depth + 1, true)?);
+                }
+                (elems.len() >= 2).then_some(Ty::Tuple(elems))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// The [`Ty::Obj`] kind a schema `ref:<table>` names: the table's record word
+/// (`ref:factions` → `faction`), from the schemas' own `table`/`kind` pairs.
+fn schema_kind_of_table(table: &str) -> String {
+    match table {
+        "factions" => "faction".to_owned(),
+        "troops" => "troop".to_owned(),
+        "items" => "item".to_owned(),
+        "menus" => "menu".to_owned(),
+        "parties" => "party".to_owned(),
+        "party_templates" => "party_template".to_owned(),
+        "sounds" => "sound".to_owned(),
+        "meshes" => "mesh".to_owned(),
+        "particle_systems" => "particle_system".to_owned(),
+        "scenes" => "scene".to_owned(),
+        other => other.strip_suffix('s').unwrap_or(other).to_owned(),
+    }
+}
+
+// --- end SAL-C14 raw-field region --------------------------------------------------------
+
 /// The two names a dotted UW path can be looked up by: the easy dotted form (`agent.speed`) and the
 /// native underscored form (`agent_get_speed`).
 fn path_names(path: &crate::ast::Path) -> (String, String) {
@@ -416,6 +518,7 @@ pub fn type_of_with(expr: &Expr, kit: &KitData) -> Ty {
             kit.result_of(&dotted)
                 .or_else(|| kit.result_of(&underscored))
                 .cloned()
+                .or_else(|| asset_ty_of_path(path)) // SAL-D03 asset region
                 .unwrap_or(Ty::Unknown)
         }
         Expr::Call(call) => {
@@ -736,6 +839,24 @@ mod tests {
     }
 
     #[test]
+    fn scale_boundary_is_exactly_the_whole_thousandths() {
+        // SAL-A19 pin (checker side of the Scale/Scaled split): `Scale` stays the two-word
+        // `Raw`/`Milli` vocabulary, and its `Raw`/`Milli` boundary is exactly
+        // `milli % 1000 == 0` — the edges `literal_scale_splits_whole_from_fractional` does not
+        // cover (999/1000/1001, 1999/2000, and the negative mirror). The lowering's
+        // `Scaled::Engine`/`Scaled::Lang` label is pinned separately in `lower/mod.rs`.
+        assert_eq!(literal_scale(999), Scale::Milli);
+        assert_eq!(literal_scale(1_000), Scale::Raw);
+        assert_eq!(literal_scale(1_001), Scale::Milli);
+        assert_eq!(literal_scale(1_999), Scale::Milli);
+        assert_eq!(literal_scale(2_000), Scale::Raw);
+        assert_eq!(literal_scale(-1_000), Scale::Raw);
+        assert_eq!(literal_scale(-999), Scale::Milli);
+        assert_eq!(type_of(&num(1_000)).scale(), Some(Scale::Raw));
+        assert_eq!(type_of(&num(999)).scale(), Some(Scale::Milli));
+    }
+
+    #[test]
     fn division_is_milli_and_bit_ops_stay_raw() {
         // B1.2 rules over the AST alone.
         assert_eq!(
@@ -885,5 +1006,117 @@ mod tests {
         );
         // The setter's value parameter is its last row.
         assert_eq!(kit.setter_value_scale("set"), Some(Scale::Milli));
+    }
+
+    // --- SAL-C14 (I5) raw-field tests ---------------------------------------------------
+
+    #[test]
+    fn schema_ty_maps_the_scalar_and_packed_words() {
+        assert_eq!(schema_ty("raw"), Some(Ty::Unknown), "`raw` is declared untyped");
+        assert_eq!(schema_ty("text"), Some(Ty::Text));
+        assert_eq!(schema_ty("bool"), Some(Ty::Bool));
+        assert_eq!(schema_ty("number_raw"), Some(Ty::Num(Scale::Raw)));
+        assert_eq!(schema_ty("number_milli"), Some(Ty::Num(Scale::Milli)));
+        assert_eq!(schema_ty("bits"), Some(Ty::Num(Scale::Raw)));
+        assert_eq!(schema_ty("flags:pmf_"), Some(Ty::Num(Scale::Raw)));
+        assert_eq!(
+            schema_ty("flags:plyr,party_tpl,auto_proceed,multi_line"),
+            Some(Ty::Num(Scale::Raw))
+        );
+        assert_eq!(schema_ty("ref:factions"), Some(Ty::Obj("faction".to_owned())));
+        assert_eq!(
+            schema_ty("ref:party_templates"),
+            Some(Ty::Obj("party_template".to_owned()))
+        );
+        assert_eq!(schema_ty("ref:"), None);
+        assert_eq!(schema_ty("flags:"), None);
+        assert_eq!(schema_ty(""), None);
+        assert_eq!(schema_ty("nonsense"), None, "an unknown word is never guessed");
+    }
+
+    #[test]
+    fn schema_ty_maps_the_i5_list_and_tuple_words() {
+        // Faction relations: a list of (faction name, value in -1..1) tuples
+        // (module_factions.py:10-14).
+        assert_eq!(
+            schema_ty("list:tuple:text,number_milli"),
+            Some(Ty::List(
+                Box::new(Ty::Tuple(vec![Ty::Text, Ty::Num(Scale::Milli)])),
+                None
+            ))
+        );
+        // Scene bounds and party coordinates are (float, float) pairs (`%f %f` writes).
+        assert_eq!(
+            schema_ty("tuple:number_milli,number_milli"),
+            Some(Ty::Tuple(vec![Ty::Num(Scale::Milli), Ty::Num(Scale::Milli)]))
+        );
+        // Party stacks are (troop, count, pmf flags) triples (module_parties.py:21-24).
+        assert_eq!(
+            schema_ty("list:tuple:ref:troops,number_raw,flags:pmf_"),
+            Some(Ty::List(
+                Box::new(Ty::Tuple(vec![
+                    Ty::Obj("troop".to_owned()),
+                    Ty::Num(Scale::Raw),
+                    Ty::Num(Scale::Raw),
+                ])),
+                None
+            ))
+        );
+        assert_eq!(schema_ty("list:text"), Some(Ty::List(Box::new(Ty::Text), None)));
+        // A tuple inside a tuple and a one-element tuple have no schema meaning yet.
+        assert_eq!(schema_ty("tuple:text,tuple:text,number_raw"), None);
+        assert_eq!(schema_ty("tuple:text"), None);
+        // Deep `list:` nesting is refused, not recursed into forever.
+        let deep = format!("{}text", "list:".repeat(SCHEMA_TY_MAX_DEPTH + 2));
+        assert_eq!(schema_ty(&deep), None);
+    }
+
+    #[test]
+    fn schema_ty_covers_every_record_schema_word() {
+        // SAL-C14 pin: every `ty` word in `kit-meta/records/*.toml` (fields and bits parts)
+        // parses in this vocabulary, and the I5 fields named in ROADMAP I5 carry their
+        // typed words. A schema word added without a mapping here fails this test.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kit-meta/records");
+        let mut words: Vec<String> = Vec::new();
+        let read = |table: &str, field: &str| -> String {
+            let text = std::fs::read_to_string(dir.join(table))
+                .unwrap_or_else(|e| panic!("{table} reads: {e}"))
+                .replace("\r\n", "\n");
+            let key = format!("name = \"{field}\"\nty = \"");
+            let start = text
+                .find(&key)
+                .unwrap_or_else(|| panic!("{table} field `{field}` has a ty word"))
+                + key.len();
+            text[start..].split('"').next().expect("ty word").to_owned()
+        };
+        for entry in std::fs::read_dir(&dir).expect("records dir reads").flatten() {
+            if entry.path().extension().is_some_and(|ext| ext == "toml") {
+                let text = std::fs::read_to_string(entry.path()).expect("schema reads");
+                for line in text.lines() {
+                    if let Some(rest) = line.trim().strip_prefix("ty = \"") {
+                        words.push(rest.split('"').next().expect("ty word").to_owned());
+                    }
+                }
+            }
+        }
+        assert!(!words.is_empty(), "the record schemas name ty words");
+        for word in &words {
+            assert!(schema_ty(word).is_some(), "schema word `{word}` has no Ty mapping");
+        }
+        assert_eq!(read("factions.toml", "relations"), "list:tuple:text,number_milli");
+        assert_eq!(read("factions.toml", "coherence"), "number_milli");
+        assert_eq!(read("scenes.toml", "terrain_code"), "text");
+        assert_eq!(read("scenes.toml", "min_position"), "tuple:number_milli,number_milli");
+        assert_eq!(read("parties.toml", "initial_coordinates"), "tuple:number_milli,number_milli");
+        assert_eq!(
+            read("parties.toml", "stacks"),
+            "list:tuple:ref:troops,number_raw,flags:pmf_"
+        );
+        assert_eq!(read("mission_templates.toml", "mission_type"), "number_raw");
+        assert_eq!(read("strings.toml", "field_2"), "text");
+        // Operation blocks and id fields stay declared `raw` (no kit type fits them yet).
+        assert_eq!(read("scripts.toml", "operation_block"), "raw");
+        assert_eq!(read("triggers.toml", "conditions_block"), "raw");
+        assert_eq!(read("mission_templates.toml", "spawn_records"), "raw");
     }
 }

@@ -85,6 +85,13 @@ impl Ctx<'_> {
             Ok(())
         })();
         self.pos_pins.truncate(prev_pins);
+        // Mint liveness: deliberately no hook here. The pinned positions
+        // leave in `out` (through `resolve_call`) and are consumed only by
+        // the caller's `emit_steps`, emitted after this returns; ending
+        // their mints at this truncate would close the intervals before
+        // that use. The consuming site owns the death (the vector-call
+        // caller re-pins the arguments and ends them after its steps; the
+        // other callers keep the ops-segment fallback).
         result?;
         Ok(out)
     }

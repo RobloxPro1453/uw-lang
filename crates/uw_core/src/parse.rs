@@ -644,7 +644,7 @@ impl<'a> Parser<'a> {
                     .get(self.pos + 1)
                     .is_some_and(|n| n.tok == Tok::Dot) =>
                 {
-                    return self.ui_item();
+                    return self.old_ui_item();
                 }
                 "migrate" => return self.migrate_item(),
                 _ => {}
@@ -2329,40 +2329,48 @@ impl<'a> Parser<'a> {
         Err(())
     }
 
-    /// `ui.<part> <name> { prop = expr … }`
-    fn ui_item(&mut self) -> Result<Item, ()> {
-        let start = self.bump().span;
-        self.expect(Tok::Dot, "'.' after 'ui'")?;
-        let part = self.ident("a ui part (bar, text, image, button, panel)")?;
-        let name = self.ident("a name for this ui part")?;
-        let open = self.expect(Tok::LBrace, "'{'")?;
-        let mut props = Vec::new();
-        loop {
-            self.skip_newlines();
-            match self.peek().tok {
-                Tok::RBrace => {
-                    let close = self.bump().span;
-                    return Ok(Item::Ui {
-                        part,
-                        name,
-                        props,
-                        span: join(start, close),
-                    });
-                }
-                Tok::Eof => {
-                    self.error(
-                        open.span,
-                        "this `{` is never closed: expected '}' for the ui part",
-                    );
-                    return Err(());
-                }
-                _ => {}
+    /// `ui.<part> <name> { prop = expr … }` is the earlier declarative HUD spelling: refused whole
+    /// (nothing is consumed, so the caller's recovery skips the item and later items still read),
+    /// naming the `screen` + `std/ui.uw` spelling that replaces each part.
+    fn old_ui_item(&mut self) -> Result<Item, ()> {
+        let span = self.peek().span;
+        let part = match self.toks.get(self.pos + 2).map(|n| &n.tok) {
+            Some(Tok::Word(word)) => word.as_str(),
+            _ => "",
+        };
+        let help = match part {
+            "bar" => {
+                "write a `screen` kept up with `ui.keep_alive(<screen>)` from `every frame`; draw the bar in \
+                 `on load` with `ui.bar(x, y, w, h, color, background, alpha)`, refresh it in `on run` with \
+                 `ui.bar_update(fill, value, max, w, h)`, label it with `ui.bar_label(x, y, h)`, and show or \
+                 hide its parts with `ui.show(part, on)`"
             }
-            let key = self.ident("a property name")?;
-            self.expect(Tok::Assign, "'='")?;
-            let value = self.expr()?;
-            props.push((key, value));
-        }
+            "text" => {
+                "write a `screen` kept up with `ui.keep_alive(<screen>)` from `every frame`; draw the text in \
+                 `on load` with `ui.text_at(label, x, y)`, and refresh and show or hide it in `on run` with \
+                 `part.text = \"…\"` and `ui.show(part, on)`"
+            }
+            "button" => {
+                "write a `screen` and place the button in its `on load` with `ui.button_at(label, x, y)` \
+                 (or `ui.button(label)` with a `position` of its own)"
+            }
+            "panel" => {
+                "write a `screen` and draw the panel in its `on load` with `ui.panel(x1, y1, x2, y2)`"
+            }
+            "image" => {
+                "write a `screen` and place the image in its `on load` with `ui.mesh(mesh)`"
+            }
+            _ => {
+                "write a `screen` kept up with `ui.keep_alive(<screen>)`, drawing its parts in `on load` with \
+                 the `std/ui.uw` helpers (`ui.bar(…)`, `ui.text_at(…)`, `ui.panel(…)`, `ui.button_at(…)`) and \
+                 showing or hiding them in `on run` with `ui.show(part, on)`"
+            }
+        };
+        self.error(
+            span,
+            format!("`ui.{part} <name> {{ … }}` is gone: {help}"),
+        );
+        Err(())
     }
 
     // ------------------------------------------------------------ blocks and statements
@@ -2547,6 +2555,14 @@ impl<'a> Parser<'a> {
                 }
                 "for" => return self.for_stmt(),
                 "while" => return self.while_stmt(),
+                // `attempt { … }` (SAL-B12): only a `{` after the word opens it, so a variable
+                // called `attempt` (`attempt = 3`, `attempt(x)`) still reads as a place.
+                "attempt" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::LBrace)) => {
+                    return self.attempt_stmt()
+                }
+                // `require <cond>` (SAL-B12, with `attempt` — see `ast::Stmt::Require`): a variable
+                // called `require` is unaffected while a place operator follows it.
+                "require" if !self.next_is_place_op() => return self.require_stmt(),
                 // `break` / `continue` end a turn of the loop around them; a variable may still be called so.
                 "break" | "continue" if !self.next_is_place_op() => {
                     let span = self.bump().span;
@@ -2921,6 +2937,60 @@ impl<'a> Parser<'a> {
             cond,
             then,
             otherwise,
+            span: join(start, end),
+        })
+    }
+
+    /// `require <cond>` (SAL-B12): one statement, the condition an expression as in an `if` head.
+    fn require_stmt(&mut self) -> Result<Stmt, ()> {
+        let start = self.bump().span;
+        let cond = self.expr()?;
+        let span = join(start, cond.span());
+        Ok(Stmt::Require { cond, span })
+    }
+
+    /// `attempt { … } else attempt { … } else { … }` (SAL-B12, G3a; the old front's §4.3 form):
+    /// each block is one arm, the last one may be a plain `else { … }`. An arm carries no condition
+    /// of its own — `else if` after an attempt block is refused with the fix (put `require` inside
+    /// the arm). The loop is flat (no recursion per arm): the depth budget is spent by `block()`.
+    fn attempt_stmt(&mut self) -> Result<Stmt, ()> {
+        let start = self.bump().span;
+        let mut arms = vec![self.block()?];
+        loop {
+            // `else` may follow the `}` directly or on the next line.
+            let save = self.pos;
+            self.skip_newlines();
+            if !self.at_word("else") {
+                self.pos = save;
+                break;
+            }
+            self.bump();
+            // `elif` is no word of the language: probed only to refuse it with the fix named.
+            if self.at_word("if") || matches!(&self.peek().tok, Tok::Word(w) if w == "elif") {
+                let at = self.peek().span;
+                self.error(
+                    at,
+                    "`else if` cannot follow an `attempt` block\n\
+                     help: write `else attempt { ... }` here and put `require <condition>` inside the arm",
+                );
+                return Err(());
+            }
+            if self.at_word("attempt") {
+                self.bump();
+                arms.push(self.block()?);
+                continue;
+            }
+            arms.push(self.block()?);
+            break;
+        }
+        let end = arms
+            .iter()
+            .rev()
+            .find_map(|arm| arm.last())
+            .map(stmt_span)
+            .unwrap_or(start);
+        Ok(Stmt::Attempt {
+            arms,
             span: join(start, end),
         })
     }
@@ -3848,6 +3918,8 @@ fn stmt_span(stmt: &Stmt) -> Span {
         | Stmt::Wait { span, .. }
         | Stmt::Start { span, .. }
         | Stmt::Ms { span, .. }
+        | Stmt::Require { span, .. }
+        | Stmt::Attempt { span, .. }
         | Stmt::Emit { span, .. } => *span,
         Stmt::Call(call) => call.span,
     }

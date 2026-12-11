@@ -193,3 +193,314 @@ fn slider_at(x, y, w, value01) -> (ui, ui) {
     let knob = panel(x + frac * (w - 0.01), y - 0.005, x + frac * (w - 0.01) + 0.01, y + 0.015)
     return (track, knob)
 }
+
+// SAL-D10 — the table and settings rows completed on the primitives above (`table_row`, `checkbox`,
+// `slider_at`, `panel`, `button_at` and the kit's inline overlay makers). A table is still rows the
+// caller loops with `table_row` (no helper here claims scrolling or a list box it cannot prove), and a
+// settings screen is still label-left rows: `w` is the label column's width, so every control lands in
+// one aligned column at `x + w` however long the labels are. Each row returns the part the caller must
+// compare in `on event_state_change(o)` (or refresh in `on run`), exactly like `checkbox` returns its
+// box. Labels and button texts are created inline (`ui.text` / `ui.button`), never through a script
+// call, for the string-register reason `table_row` documents.
+
+// A table header at `(x, y)`: a `table_row` whose three texts are coloured `color` (the header gold of the
+// ranking screen, `#E8D9A0`, is the caller's to pass). Returns the three parts like `table_row`.
+fn table_header(x, y, w1, w2, color, h1: text, h2: text, h3: text) -> (ui, ui, ui) {
+    let (a, b, c) = table_row(x, y, w1, w2, h1, h2, h3)
+    a.color = color
+    b.color = color
+    c.color = color
+    return (a, b, c)
+}
+
+// The rule under a header: a panel `w` wide and 0.004 high at `(x, y)` — put it just below the header row
+// (the header's `y` minus about 0.01) and colour it yourself (`rule.color = #E8D9A0`).
+fn table_rule(x, y, w): ui {
+    let r = panel(x, y, x + w, y + 0.004)
+    return r
+}
+
+// A zebra band behind one data row: a panel `w` wide at `(x, y)`, `step` high (the same step the row loop
+// steps `y` down by), less a 0.007 gap so bands never touch. Create it before the row's `table_row` so it
+// sits behind the texts, and colour it yourself — alternating two shades per row is the caller's `if`.
+fn table_band(x, y, w, step): ui {
+    let b = panel(x, y - 0.005, x + w, y + step - 0.012)
+    return b
+}
+
+// One settings row with a tick box: the label at `(x, y)`, the box in the control column at `x + w`
+// (compare `checkbox`, whose label sits right of its box — here every row's control aligns instead).
+// `checked` sets the starting tick; returns the box, whose changed value arrives as `trigger.param_2`.
+fn settings_toggle(x, y, w, label: text, checked: bool): ui {
+    let t = ui.text(label)
+    t.position = (x, y)
+    let b = ui.check_box(mesh.checkbox_off, mesh.checkbox_on)
+    b.position = (x + w, y)
+    if checked {
+        b.val = 1
+    } else {
+        b.val = 0
+    }
+    return b
+}
+
+// One settings row with a slider: the label at `(x, y)`, a `slider_at` track `slider_w` wide in the
+// control column at `x + w`, its knob at `value01` of the way along. Returns `(track, knob)` like
+// `slider_at`; colour both yourself, and move the knob later with `slider_move` below.
+fn settings_slider(x, y, w, label: text, slider_w, value01) -> (ui, ui) {
+    let t = ui.text(label)
+    t.position = (x, y)
+    let (track, knob) = slider_at(x + w, y, slider_w, value01)
+    return (track, knob)
+}
+
+// Move a `slider_at`/`settings_slider` knob to `value01` of its track: the left edge is
+// `x + value01 * (w - 0.01)` at `y - 0.005`, the same placement `slider_at` creates — so a −/+ button
+// stepping a level is `level += 10` then `ui.slider_move(knob, x, y, w, level / 100)` in the handler.
+fn slider_move(knob: ui, x, y, w, value01) {
+    let frac = math.clamp(value01, 0, 1)
+    knob.position = (x + frac * (w - 0.01), y - 0.005)
+}
+
+// One settings row with a stepper: the label at `(x, y)`, then in the control column a `"-"` button at
+// `x + w`, the value text 0.03 right of it and a `"+"` button 0.09 right of the column (the gaps the
+// slider-and-`+` screen already used; a value longer than about six figures reaches the plus button, so
+// keep the formatted value short). The two glyphs are part of the row, not parameters: a call carrying
+// the label, the value and both glyphs as texts would pass four texts at once, over the compiler's
+// five-text limit once the value's own interpolation counts. Returns `(value, minus, plus)`: keep the
+// value text to refresh it (`v.text = "{level}"` in the button handler) and compare the buttons in
+// `on event_state_change(o)`.
+fn settings_stepper(x, y, w, label: text, value: text) -> (ui, ui, ui) {
+    let t = ui.text(label)
+    t.position = (x, y)
+    let m = ui.button("-")
+    m.position = (x + w, y)
+    let v = ui.text(value)
+    v.position = (x + w + 0.03, y)
+    let p = ui.button("+")
+    p.position = (x + w + 0.09, y)
+    return (v, m, p)
+}
+
+// One settings row with an action button: the label at `(x, y)`, a `button_at` in the control column at
+// `x + w`. Returns the button, to compare in `on event_state_change(o)` like any other button.
+fn settings_action(x, y, w, label: text, action: text): ui {
+    let t = ui.text(label)
+    t.position = (x, y)
+    let b = button_at(action, x + w, y)
+    return b
+}
+
+// SAL-C06 — the full presentation overlay list: a placed helper for every kit overlay creation op, on
+// the `text_at`/`button_at` pattern above. Every kit name used here is the easy name of
+// `kit-meta/easy/ops.json` (rule `ui.*`, `presentation.*`, `game.*`); nothing is invented. Merge note:
+// SAL-D09 and SAL-D10 also append to this file — this section stays distinct and append-only, and the
+// integrator concatenates the three sections at EOF (golden `script_origins` line numbers then shift,
+// so the goldens are re-blessed at integration, not here).
+//
+// Creation ops and their placed helper (already placed above: `panel` = `create_mesh_overlay` on the
+// white plane, `text_at` = `create_text_overlay`, `button_at` = `create_button_overlay`, `checkbox` =
+// `create_check_box_overlay`, `slider_at` = the display-only track/knob pair):
+//   create_mesh_overlay                       -> mesh_at
+//   create_image_button_overlay               -> image_button_at
+//   create_slider_overlay                     -> interactive_slider_at (the kit slider that drags;
+//                                                `slider_at` above never reads a drag, by design)
+//   create_progress_overlay                   -> progress_at
+//   create_combo_button_overlay               -> combo_button_at
+//   create_combo_label_overlay                -> combo_label_at
+//   create_text_box_overlay                   -> text_box_at        (entry: typed text, `trigger.text`)
+//   create_simple_text_box_overlay            -> simple_text_box_at (entry: typed text, `trigger.text`)
+//   create_number_box_overlay                 -> number_box_at      (entry: a number in bounds)
+//   create_listbox_overlay                    -> listbox_at         (raw list box; items by `add_item`)
+//   create_game_button_overlay                -> game_button_at
+//   create_in_game_button_overlay             -> in_game_button_at
+//   create_mesh_overlay_with_item_id          -> mesh_with_item_at
+//   create_mesh_overlay_with_tableau_material -> mesh_tableau_at
+//   create_image_button_overlay_with_tableau_material -> image_button_tableau_at
+// The scrollable part is no creation op: `ui.text("", text.flag.scrollable)` plus `size`/`area_size`
+// (see `scrollable_at`); children created while `game.container_overlay` names it attach inside it.
+//
+// The rest of the overlay/presentation group needs no helper: they are direct words on the returned
+// part, like `color`/`alpha`/`show` above — `text`, `size`, `position` (also read back), `val`,
+// `display`, `hilight_color`, `hilight_alpha`, `boundaries(min, max)`, `area_size`, `mesh_rotation`,
+// `material`, `additional_render_height`, `tooltip`, `container_overlay`, and the methods
+// `add_item(label)`, `obtain_focus()` (text boxes), `animate_to_color/alpha/highlight_color/
+// highlight_alpha/size/position(ms, …)`; plus `presentation.start/start_background/duration`,
+// `game.is_presentation_active(...)` (see `keep_alive`) and `ui.show_object_details(0|1)`. A changed
+// widget value arrives in `on event_state_change(o)` as `trigger.param_2` (typed text as
+// `trigger.text`). What this section deliberately does not build: a `list_view` component (SAL-D09
+// decides its semantics) and the tableau *drawing* ops (`cursor.*`), which are not overlay creations.
+
+// A mesh overlay at `(x, y)`: the kit's `ui.mesh(m)` placed. For a plain coloured rectangle use
+// `panel` instead (it sizes the white plane for you); this keeps the mesh's own size.
+fn mesh_at(m, x, y): ui {
+    let o = ui.mesh(m)
+    o.position = (x, y)
+    return o
+}
+
+// An image button at `(x, y)`: `normal` mesh unpressed, `pressed` mesh down (the kit's
+// `create_image_button_overlay`). Colour/highlight stay direct words (`o.color = …`,
+// `o.hilight_color = …`); compare it in `on event_state_change(o)` like any button.
+fn image_button_at(normal, pressed, x, y): ui {
+    let o = ui.image_button(normal, pressed)
+    o.position = (x, y)
+    return o
+}
+
+// The kit's interactive slider at `(x, y)`, bounds `min`..`max`: it drags, and its changed value
+// arrives as `trigger.param_2` (like the tick box). Named `interactive_slider_at` because `slider_at`
+// above is the display-only track/knob pair. Redraw its bounds any time with `o.boundaries(min, max)`.
+fn interactive_slider_at(min, max, x, y): ui {
+    let o = ui.slider(min, max)
+    o.position = (x, y)
+    return o
+}
+
+// A progress overlay at `(x, y)`, bounds `min`..`max`: set `o.val` to fill it (0..`max` in the widget
+// gallery). It shows only — it never reports a drag.
+fn progress_at(min, max, x, y): ui {
+    let o = ui.progress(min, max)
+    o.position = (x, y)
+    return o
+}
+
+// A combo button at `(x, y)`: pairs with `combo_label_at`. Add its entries with `o.add_item("…")`
+// (the kit's `overlay_add_item`, made for combo boxes); the chosen index arrives as `trigger.param_2`.
+fn combo_button_at(x, y): ui {
+    let o = ui.combo_button()
+    o.position = (x, y)
+    return o
+}
+
+// A combo label at `(x, y)`: the label half of a combo. Same `add_item` entries and `trigger.param_2`
+// index as `combo_button_at`; the two are usually placed side by side and read in one handler.
+fn combo_label_at(x, y): ui {
+    let o = ui.combo_label()
+    o.position = (x, y)
+    return o
+}
+
+// A text entry box at `(x, y)`: the kit's `create_text_box_overlay`. Seed it with `o.text = "…"` and
+// call `o.obtain_focus()` to take the keyboard; the typed text arrives as `trigger.text`.
+fn text_box_at(x, y): ui {
+    let o = ui.text_box()
+    o.position = (x, y)
+    return o
+}
+
+// A simple text entry box at `(x, y)`: the kit's `create_simple_text_box_overlay`, the plainer of the
+// two entry boxes. Same seeding (`o.text = "…"`) and `trigger.text` arrival as `text_box_at`.
+fn simple_text_box_at(x, y): ui {
+    let o = ui.simple_text_box()
+    o.position = (x, y)
+    return o
+}
+
+// A number entry box at `(x, y)` bounded `min`..`max`: seed it with `o.val`, and the entered number
+// arrives as `trigger.param_2`.
+fn number_box_at(min, max, x, y): ui {
+    let o = ui.number_box(min, max)
+    o.position = (x, y)
+    return o
+}
+
+// A list box at `(x, y)`: the kit's raw `create_listbox_overlay`, created exactly as Native creates
+// it (string `" "`, flags 0 — the widget gallery's shape). Add rows with `o.add_item("…")`, size it
+// with `o.size = (w, h)`, and the chosen row index arrives as `trigger.param_2`. This is only the
+// placed primitive: a scrolling `list_view` component is SAL-D09's decision, not claimed here.
+fn listbox_at(x, y): ui {
+    let o = ui.listbox(" ", 0)
+    o.position = (x, y)
+    return o
+}
+
+// A game button at `(x, y)`: the kit's menu-styled `create_game_button_overlay` with `label`. The
+// kit's optional text-flags third argument is left to the direct word (`ui.game_button(label, flags)`,
+// see the widget gallery); compare the part in `on event_state_change(o)` like any button.
+fn game_button_at(label: text, x, y): ui {
+    let o = ui.game_button(label)
+    o.position = (x, y)
+    return o
+}
+
+// An in-game button at `(x, y)`: the kit's `create_in_game_button_overlay` with `label` (the button
+// the widget gallery closes with). Same optional-flags note as `game_button_at`.
+fn in_game_button_at(label: text, x, y): ui {
+    let o = ui.in_game_button(label)
+    o.position = (x, y)
+    return o
+}
+
+// A mesh showing an item at `(x, y)`: the kit's `create_mesh_overlay_with_item_id(it)`. Size it with
+// `o.size` like any mesh part.
+fn mesh_with_item_at(it: item, x, y): ui {
+    let o = ui.mesh_with_item_id(it)
+    o.position = (x, y)
+    return o
+}
+
+// A tableau-material mesh at `(x, y)`: the kit's `create_mesh_overlay_with_tableau_material(m,
+// material, value)` — `value` is handed to the tableau material (a troop for a portrait material).
+// Pass `m` as `-1` for no backing mesh, as the portrait screens do.
+fn mesh_tableau_at(m, material, value, x, y): ui {
+    let o = ui.mesh_with_tableau_material(m, material, value)
+    o.position = (x, y)
+    return o
+}
+
+// An image button drawn by a tableau material at `(x, y)`: the kit's
+// `create_image_button_overlay_with_tableau_material(m, material, value)` (one mesh only — the kit
+// gives this creation no pressed-state mesh; `-1` lets the kit make its default, as above).
+fn image_button_tableau_at(m, material, value, x, y): ui {
+    let o = ui.image_button_with_tableau_material(m, material, value)
+    o.position = (x, y)
+    return o
+}
+
+// A scrollable text area at `(x, y)` of size `(w, h)` screen units: the kit's scrollable text part
+// (`ui.text` with `text.flag.scrollable`) with `size` and `area_size` set to the same `(w, h)`, the
+// widget gallery's container. To fill it: name it with `game.container_overlay = area`, create the
+// child parts at container-relative positions, then reset `game.container_overlay = none`. Children
+// can also be re-homed later with the direct word `child.container_overlay = area`.
+fn scrollable_at(x, y, w, h): ui {
+    let s = ui.text("", text.flag.scrollable)
+    s.position = (x, y)
+    s.size = (w, h)
+    s.area_size = (w, h)
+    return s
+}
+
+// SAL-D09 — `list_view`: the kit's list box as a choice component, on the only Native screen that
+// proves it — the battle order panel (`Module_system 1.171/module_presentations.py`). The helpers
+// above deliberately had no list view (wave 9): "no built screen proves their size or selection
+// value yet". The battle panel proves both, four times over (`$g_presentation_obj_battle_10` ..
+// `_13`, lines 10224-10335): created as `(create_listbox_overlay, …, "str_space", 0)`, rows added
+// with `overlay_add_item`, sized `(600, 600)`, placed, alpha `0x60`, and given the current choice
+// with `overlay_set_val`. Its event branch (lines 11103-11140) reads the pick back as `:value` —
+// 0 is the first row added, 3 the fourth. `kit-meta/anlam/islemler/ops-02.json` rates
+// `create_listbox_overlay` high-confidence with exactly these three parameters (the header's
+// one-parameter doc omits the string and flags every Native call passes), and the widget gallery
+// (`examples/probes/ui_probe`, G2.4) spells the same creation in UW and kit-builds it clean.
+//
+// What is proven, and what this helper does with it: `list_view` is the creation half of that
+// sequence — the list box created with a space string and flags 0 (the gallery's shape), sized
+// `(0.6, 0.6)` and placed at `(x, y)`. The size is the battle panel's `(600, 600)` for every one
+// of its boxes, two-row and four-row alike: a scale pair like a text part's, not the box's width
+// and height in screen units (no Native line sets a row height or a box extent, so none is
+// claimed here; `o.size = (…)` after the call stays a direct word if a screen wants another
+// scale). The rest of the sequence is the caller's, in Native's order: `lv.add_item("…")` per
+// row, then `lv.val = chosen` (0-based, in add order), and the pick arrives in
+// `on event_state_change(o)` as `trigger.param_2` when `o == lv` — the battle panel's `:value`.
+// Colour it yourself; the battle panel's alpha is `0x60`, i.e. `lv.alpha = 96` for its look.
+//
+// What this is not: a scrolling list. Long lists in the mods are a scrollable text region
+// (`scrollable_at` above, SAL-C06) with hand-kept rows — a different widget with its own
+// container rules. `list_view` claims only the short fixed-choice box Native itself uses, and
+// `listbox_at` (SAL-C06) remains the plain placed primitive under it.
+fn list_view(x, y): ui {
+    let b = ui.listbox(" ", 0)
+    b.size = (0.6, 0.6)
+    b.position = (x, y)
+    return b
+}

@@ -416,7 +416,10 @@ fn no_property_name_is_written_in_the_lowering() {
         let path = entry.expect("a directory entry").path();
         if path.extension().is_some_and(|extension| extension == "rs") {
             sources += 1;
-            source.push_str(&fs::read_to_string(&path).expect("the lowering source is readable"));
+            let text = fs::read_to_string(&path).expect("the lowering source is readable");
+            // Production code only: `#[cfg(test)]` modules may name kit words to pin them.
+            let production = text.split("#[cfg(test)]").next().unwrap_or(&text);
+            source.push_str(production);
         }
     }
     assert!(sources > 0, "no Rust source under {}", dir.display());

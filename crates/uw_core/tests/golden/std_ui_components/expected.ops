@@ -32,31 +32,31 @@ OK
   store_script_param :y1, 2
   store_script_param :x2, 3
   store_script_param :y2, 4
-  create_mesh_overlay :_uw19, mesh_white_plane
-  assign :p, :_uw19
+  create_mesh_overlay :_uw43, mesh_white_plane
+  assign :p, :_uw43
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x1
   position_set_y pos53, :y1
   overlay_set_position :p, pos53
-  store_sub :_uw20, :x2, :x1
-  store_mul :_uw21, :_uw20, 50000
-  val_div :_uw21, 1000
-  store_sub :_uw22, :y2, :y1
-  store_mul :_uw23, :_uw22, 50000
-  val_div :_uw23, 1000
+  store_sub :_uw44, :x2, :x1
+  store_mul :_uw45, :_uw44, 50000
+  val_div :_uw45, 1000
+  store_sub :_uw46, :y2, :y1
+  store_mul :_uw47, :_uw46, 50000
+  val_div :_uw47, 1000
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw21
-  position_set_y pos53, :_uw23
+  position_set_x pos53, :_uw45
+  position_set_y pos53, :_uw47
   overlay_set_size :p, pos53
   assign reg0, :p
 
 == script uw_ui_button_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_button_overlay :_uw83, s37
-  assign :b, :_uw83
+  create_button_overlay :_uw107, s37
+  assign :b, :_uw107
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -69,51 +69,51 @@ OK
   store_script_param :y, 2
   store_script_param :w1, 3
   store_script_param :w2, 4
-  create_text_overlay :_uw85, s37
-  assign :a, :_uw85
+  create_text_overlay :_uw109, s37
+  assign :a, :_uw109
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :a, pos53
-  create_text_overlay :_uw86, s36
-  assign :b, :_uw86
-  store_add :_uw87, :x, :w1
+  create_text_overlay :_uw110, s36
+  assign :b, :_uw110
+  store_add :_uw111, :x, :w1
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw87
+  position_set_x pos53, :_uw111
   position_set_y pos53, :y
   overlay_set_position :b, pos53
-  create_text_overlay :_uw88, s29
-  assign :c, :_uw88
-  store_add :_uw89, :x, :w1
-  store_add :_uw90, :_uw89, :w2
+  create_text_overlay :_uw112, s29
+  assign :c, :_uw112
+  store_add :_uw113, :x, :w1
+  store_add :_uw114, :_uw113, :w2
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw90
+  position_set_x pos53, :_uw114
   position_set_y pos53, :y
   overlay_set_position :c, pos53
-  assign :_uw91, :a
-  assign :_uw92, :b
-  assign :_uw93, :c
-  assign reg52, :_uw91
-  assign reg53, :_uw92
-  assign reg54, :_uw93
+  assign :_uw115, :a
+  assign :_uw116, :b
+  assign :_uw117, :c
+  assign reg52, :_uw115
+  assign reg53, :_uw116
+  assign reg54, :_uw117
 
 == script uw_ui_checkbox
   store_script_param :x, 1
   store_script_param :y, 2
   store_script_param :checked, 3
-  create_text_overlay :_uw94, s37
-  assign :t, :_uw94
-  store_add :_uw95, :x, 23
+  create_text_overlay :_uw118, s37
+  assign :t, :_uw118
+  store_add :_uw119, :x, 23
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw95
+  position_set_x pos53, :_uw119
   position_set_y pos53, :y
   overlay_set_position :t, pos53
-  create_check_box_overlay :_uw96, mesh_checkbox_off, mesh_checkbox_on
-  assign :b, :_uw96
+  create_check_box_overlay :_uw120, mesh_checkbox_off, mesh_checkbox_on
+  assign :b, :_uw120
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -135,31 +135,31 @@ OK
   store_script_param :w, 3
   store_script_param :value01, 4
   call_script script_uw_math_clamp, :value01, 0, 1000
-  assign :_uw97, reg0
-  assign :frac, :_uw97
-  store_add :_uw98, :x, :w
-  store_add :_uw99, :y, 10
-  call_script script_uw_ui_panel, :x, :y, :_uw98, :_uw99
-  assign :_uw100, reg0
-  assign :track, :_uw100
-  store_sub :_uw101, :w, 10
-  store_mul :_uw102, :frac, :_uw101
-  val_div :_uw102, 1000
-  store_add :_uw103, :x, :_uw102
-  store_sub :_uw104, :y, 5
-  store_sub :_uw105, :w, 10
-  store_mul :_uw106, :frac, :_uw105
-  val_div :_uw106, 1000
-  store_add :_uw107, :x, :_uw106
-  store_add :_uw108, :_uw107, 10
-  store_add :_uw109, :y, 15
-  call_script script_uw_ui_panel, :_uw103, :_uw104, :_uw108, :_uw109
-  assign :_uw110, reg0
-  assign :knob, :_uw110
-  assign :_uw111, :track
-  assign :_uw112, :knob
-  assign reg52, :_uw111
-  assign reg53, :_uw112
+  assign :_uw121, reg0
+  assign :frac, :_uw121
+  store_add :_uw122, :x, :w
+  store_add :_uw123, :y, 10
+  call_script script_uw_ui_panel, :x, :y, :_uw122, :_uw123
+  assign :_uw124, reg0
+  assign :track, :_uw124
+  store_sub :_uw125, :w, 10
+  store_mul :_uw126, :frac, :_uw125
+  val_div :_uw126, 1000
+  store_add :_uw127, :x, :_uw126
+  store_sub :_uw128, :y, 5
+  store_sub :_uw129, :w, 10
+  store_mul :_uw130, :frac, :_uw129
+  val_div :_uw130, 1000
+  store_add :_uw131, :x, :_uw130
+  store_add :_uw132, :_uw131, 10
+  store_add :_uw133, :y, 15
+  call_script script_uw_ui_panel, :_uw127, :_uw128, :_uw132, :_uw133
+  assign :_uw134, reg0
+  assign :knob, :_uw134
+  assign :_uw135, :track
+  assign :_uw136, :knob
+  assign reg52, :_uw135
+  assign reg53, :_uw136
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer

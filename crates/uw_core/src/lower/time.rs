@@ -305,6 +305,273 @@ pub fn report(lowered: &Lowered) -> String {
             "  a usual frame: {every_frame} ops; worst frame (every timed block due at once): {worst} ops\n"
         ));
     }
-    out.push_str("(counted statically: a loop's body counts as if it ran once)\n");
+    out.push_str("(counted statically: a loop's body counts as if it ran once — a floor, not a bound)\n");
+    out.push_str(&sal_e06_tick_report(lowered));
     out
+}
+
+// --- SAL-E06 (M6 tick report): a sound static upper bound, beside `report` above ---
+//
+// `report` counts a loop body once, so its numbers are a floor, not a bound. The
+// functions below derive an actual upper bound on the operations one tick of a
+// dispatcher script can execute: sequential ops count once, a `try_begin` counts
+// every branch (the run takes at most one, so this overestimates soundly), and a
+// `try_for_range`/`try_for_range_backwards` with literal bounds counts its body
+// once per possible turn. Anything the op list alone cannot bound -- a dynamic
+// bound (the break/`while` idiom lowers a local, the flow stepper re-arms one),
+// an entity loop (`try_for_agents` & kin), an unresolved or recursive
+// `call_script`, or an unbalanced block -- yields `None`: no finite static bound
+// is claimed rather than a wrong one. The integrator wires these into `report`.
+
+/// SAL-E06: the static upper bound on executed ops for one run of `ops`, or `None`
+/// when no finite bound follows from the op list alone (see the module note above).
+/// A standalone op list counts a `call_script` as the call alone; use
+/// [`sal_e06_worst_tick_bound`] for a whole [`Lowered`], where callees resolve.
+pub fn sal_e06_static_tick_bound(ops: &[Op]) -> Option<u64> {
+    let mut pos = 0;
+    let mut active = std::collections::BTreeSet::new();
+    let bound = sal_e06_walk(ops, &mut pos, None, &mut active)?;
+    (pos == ops.len()).then_some(bound)
+}
+
+/// SAL-E06: count one structured region of `ops` starting at `*pos`, stopping at the
+/// `else_try`/`try_end` that closes the region (not consumed) or at the end.
+fn sal_e06_walk(
+    ops: &[Op],
+    pos: &mut usize,
+    scripts: Option<&BTreeMap<String, &[Op]>>,
+    active: &mut std::collections::BTreeSet<String>,
+) -> Option<u64> {
+    let mut total: u64 = 0;
+    while *pos < ops.len() {
+        let op = &ops[*pos];
+        match op.name.as_str() {
+            "else_try" | "try_end" => break,
+            "try_begin" => {
+                *pos += 1;
+                total = total.checked_add(1)?;
+                loop {
+                    total = total.checked_add(sal_e06_walk(ops, pos, scripts, active)?)?;
+                    match ops.get(*pos).map(|next| next.name.as_str()) {
+                        Some("else_try") => {
+                            *pos += 1;
+                            total = total.checked_add(1)?;
+                        }
+                        Some("try_end") => {
+                            *pos += 1;
+                            total = total.checked_add(1)?;
+                            break;
+                        }
+                        _ => return None, // unbalanced: the region never closes
+                    }
+                }
+            }
+            "try_for_range" | "try_for_range_backwards" => {
+                let trips = sal_e06_literal_trips(op)?;
+                *pos += 1;
+                total = total.checked_add(1)?;
+                let body = sal_e06_walk(ops, pos, scripts, active)?;
+                if ops.get(*pos).map(|next| next.name.as_str()) != Some("try_end") {
+                    return None; // unbalanced: the loop never closes
+                }
+                *pos += 1;
+                // The header runs once; the body and its closing `try_end` run once per turn.
+                let per_turn = body.checked_add(1)?;
+                total = total.checked_add(trips.checked_mul(per_turn)?)?;
+            }
+            "call_script" => {
+                *pos += 1;
+                total = total.checked_add(1)?;
+                if let Some(scripts) = scripts {
+                    total = total.checked_add(sal_e06_call_bound(op, scripts, active)?)?;
+                }
+            }
+            // Entity loops and any other loop header: their turn count is not in the op list.
+            other if other.starts_with("try_for_") => return None,
+            _ => {
+                *pos += 1;
+                total = total.checked_add(1)?;
+            }
+        }
+    }
+    Some(total)
+}
+
+/// SAL-E06: possible turns of a literal-bounded range loop (`hi - lo`, floored at 0,
+/// computed in `i128` so extreme literals cannot wrap into a small, wrong bound).
+fn sal_e06_literal_trips(op: &Op) -> Option<u64> {
+    let (lo, hi) = match (op.args.get(1), op.args.get(2)) {
+        (Some(Arg::Int(lo)), Some(Arg::Int(hi))) => (*lo, *hi),
+        _ => return None, // a dynamic bound (local/global/register): not derivable here (SAL-B12 unblock: was `None`, a type error)
+    };
+    let trips = (hi as i128 - lo as i128).max(0);
+    u64::try_from(trips).ok()
+}
+
+/// SAL-E06: the bound of the script a `call_script` invokes, resolved by bare name
+/// (`script_uw_x` -> `uw_x`) in the lowered scripts. Unknown and recursive callees
+/// have no finite derivable bound.
+fn sal_e06_call_bound(
+    op: &Op,
+    scripts: &BTreeMap<String, &[Op]>,
+    active: &mut std::collections::BTreeSet<String>,
+) -> Option<u64> {
+    let Arg::Name(target) = op.args.first()? else {
+        return None;
+    };
+    let bare = target.strip_prefix("script_").unwrap_or(target);
+    let body = scripts.get(bare)?;
+    if !active.insert(bare.to_owned()) {
+        return None; // recursion: no static bound
+    }
+    let mut pos = 0;
+    let bound = sal_e06_walk(body, &mut pos, Some(scripts), active);
+    active.remove(bare);
+    let bound = bound?;
+    (pos == body.len()).then_some(bound)
+}
+
+/// SAL-E06: the bound of one named script of a lowered mod, callees resolved.
+fn sal_e06_script_bound(scripts: &BTreeMap<String, &[Op]>, name: &str) -> Option<u64> {
+    let body = scripts.get(name)?;
+    let mut pos = 0;
+    let mut active = std::collections::BTreeSet::from([name.to_owned()]);
+    let bound = sal_e06_walk(body, &mut pos, Some(scripts), &mut active)?;
+    (pos == body.len()).then_some(bound)
+}
+
+/// SAL-E06: the worst tick either dispatcher can cost, as a static upper bound:
+/// the larger of the game-clock and mission-frame script bounds. `Some(0)` when
+/// neither dispatcher exists; `None` when any present dispatcher is unbounded.
+pub fn sal_e06_worst_tick_bound(lowered: &Lowered) -> Option<u64> {
+    let scripts: BTreeMap<String, &[Op]> =
+        lowered.scripts.iter().map(|(name, ops)| (name.clone(), ops.as_slice())).collect();
+    let mut worst = 0u64;
+    for name in [GAME_CLOCK, MISSION_FRAME] {
+        if scripts.contains_key(name) {
+            worst = worst.max(sal_e06_script_bound(&scripts, name)?);
+        }
+    }
+    Some(worst)
+}
+
+/// SAL-E06: the tick report's bound lines -- one per dispatcher the mod actually
+/// has, naming the bound or honestly stating that none is derivable from the ops.
+pub fn sal_e06_tick_report(lowered: &Lowered) -> String {
+    let scripts: BTreeMap<String, &[Op]> =
+        lowered.scripts.iter().map(|(name, ops)| (name.clone(), ops.as_slice())).collect();
+    let mut out = String::new();
+    for name in [GAME_CLOCK, MISSION_FRAME] {
+        if let Some(bound) = sal_e06_script_bound(&scripts, name) {
+            out.push_str(&format!("  script_{name}: at most {bound} ops in one tick (static upper bound)\n"));
+        } else if scripts.contains_key(name) {
+            out.push_str(&format!(
+                "  script_{name}: no finite static bound (dynamic bound, entity loop or unresolved call)\n"
+            ));
+        }
+    }
+    match sal_e06_worst_tick_bound(lowered) {
+        Some(worst) => out.push_str(&format!("  worst tick: at most {worst} ops\n")),
+        None => out.push_str("  worst tick: unbounded statically (see above)\n"),
+    }
+    out
+}
+
+#[cfg(test)]
+mod sal_e06_tests {
+    use super::*;
+
+    fn sal_e06_op(name: &str, args: Vec<Arg>) -> Op {
+        Op { name: name.to_owned(), args, neg: false, this_or_next: false }
+    }
+
+    fn sal_e06_local(name: &str) -> Arg {
+        Arg::Local(format!(":{name}"))
+    }
+
+    /// The `sum` loop of a tick body: a literal range whose turn is guarded by one
+    /// `try_begin` (the shape `lower/stmt.rs` writes for a filtered `for`).
+    fn sal_e06_fixture(first_ops: &[Op]) -> Vec<Op> {
+        let mut ops: Vec<Op> = first_ops.to_vec();
+        ops.push(sal_e06_op("try_for_range", vec![sal_e06_local("i_n"), Arg::Int(0), Arg::Int(4)]));
+        ops.push(sal_e06_op("store_mul", vec![sal_e06_local("i"), sal_e06_local("i_n"), Arg::Int(1000)]));
+        ops.push(sal_e06_op("try_begin", vec![]));
+        ops.push(sal_e06_op("gt", vec![sal_e06_local("i"), Arg::Int(1000)]));
+        ops.push(sal_e06_op("val_add", vec![Arg::Global("$acc".into()), sal_e06_local("i")]));
+        ops.push(sal_e06_op("try_end", vec![]));
+        ops.push(sal_e06_op("try_end", vec![]));
+        ops
+    }
+
+    #[test]
+    fn sal_e06_literal_loop_bound_multiplies_the_turn() {
+        // 1 (assign) + 1 (loop header) + 4 turns * (5 body ops + the loop's try_end) = 26,
+        // where the loop-once count of `report` would say 1 + 1 + 5 + 1 = 8.
+        let ops = sal_e06_fixture(&[sal_e06_op("assign", vec![Arg::Global("$acc".into()), Arg::Int(0)])]);
+        assert_eq!(sal_e06_static_tick_bound(&ops), Some(26));
+    }
+
+    #[test]
+    fn sal_e06_dynamic_and_entity_loops_have_no_static_bound() {
+        let dynamic = sal_e06_fixture(&[
+            sal_e06_op("assign", vec![sal_e06_local("end"), Arg::Int(4)]),
+            sal_e06_op("assign", vec![Arg::Global("$acc".into()), Arg::Int(0)]),
+        ]);
+        let mut dynamic = dynamic;
+        dynamic[2].args[2] = sal_e06_local("end"); // the break/`while` idiom: bound in a local
+        assert_eq!(sal_e06_static_tick_bound(&dynamic), None);
+
+        let mut entity = sal_e06_fixture(&[sal_e06_op("assign", vec![Arg::Global("$acc".into()), Arg::Int(0)])]);
+        entity[1].name = "try_for_agents".to_owned();
+        entity[1].args = vec![sal_e06_local("i_n")];
+        assert_eq!(sal_e06_static_tick_bound(&entity), None);
+    }
+
+    #[test]
+    fn sal_e06_unbalanced_and_branchy_blocks() {
+        // Every branch of a try chain counts: try_begin + (cond + assign) + else_try
+        // + assign + try_end = 6, though one run executes at most one branch.
+        let ops = vec![
+            sal_e06_op("try_begin", vec![]),
+            sal_e06_op("eq", vec![Arg::Int(1), Arg::Int(1)]),
+            sal_e06_op("assign", vec![Arg::Global("$a".into()), Arg::Int(1)]),
+            sal_e06_op("else_try", vec![]),
+            sal_e06_op("assign", vec![Arg::Global("$a".into()), Arg::Int(2)]),
+            sal_e06_op("try_end", vec![]),
+        ];
+        assert_eq!(sal_e06_static_tick_bound(&ops), Some(6));
+        assert_eq!(sal_e06_static_tick_bound(&ops[..1]), None, "an unclosed try_begin");
+        assert_eq!(
+            sal_e06_static_tick_bound(&[sal_e06_op("try_end", vec![])]),
+            None,
+            "a stray try_end"
+        );
+    }
+
+    #[test]
+    fn sal_e06_worst_tick_resolves_calls_and_refuses_recursion() {
+        let helper = vec![
+            sal_e06_op("val_add", vec![Arg::Global("$acc".into()), Arg::Int(500)]),
+            sal_e06_op("assign", vec![Arg::Reg(0), Arg::Int(1)]),
+        ];
+        let mut frame = sal_e06_fixture(&[sal_e06_op("assign", vec![Arg::Global("$acc".into()), Arg::Int(0)])]);
+        frame.push(sal_e06_op("call_script", vec![Arg::Name("script_helper".into())]));
+        let mut lowered = Lowered::default();
+        lowered.scripts = vec![(MISSION_FRAME.to_owned(), frame), ("helper".to_owned(), helper)];
+        // 26 (the loop) + 1 (call) + 2 (helper) = 29, and the report names it.
+        assert_eq!(sal_e06_worst_tick_bound(&lowered), Some(29));
+        assert!(sal_e06_tick_report(&lowered).contains("at most 29 ops in one tick"));
+
+        // A script calling itself has no finite static bound.
+        let mut loopy = Lowered::default();
+        loopy.scripts = vec![(
+            MISSION_FRAME.to_owned(),
+            vec![sal_e06_op("call_script", vec![Arg::Name(format!("script_{MISSION_FRAME}"))])],
+        )];
+        assert_eq!(sal_e06_worst_tick_bound(&loopy), None);
+        assert!(sal_e06_tick_report(&loopy).contains("no finite static bound"));
+
+        // No dispatchers at all: the worst tick costs nothing.
+        assert_eq!(sal_e06_worst_tick_bound(&Lowered::default()), Some(0));
+    }
 }

@@ -80,20 +80,20 @@ OK
 == script uw_ui_top_center
   store_script_param :w, 1
   store_script_param :h, 2
-  store_sub :_uw67, 1000, :w
-  store_mul :_uw68, :_uw67, 1000
-  val_div :_uw68, 2000
-  assign :_uw69, :_uw68
-  store_sub :_uw70, 730, :h
-  assign :_uw71, :_uw70
-  assign reg52, :_uw69
-  assign reg53, :_uw71
+  store_sub :_uw91, 1000, :w
+  store_mul :_uw92, :_uw91, 1000
+  val_div :_uw92, 2000
+  assign :_uw93, :_uw92
+  store_sub :_uw94, 730, :h
+  assign :_uw95, :_uw94
+  assign reg52, :_uw93
+  assign reg53, :_uw95
 
 == script uw_ui_text_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_text_overlay :_uw98, s37
-  assign :t, :_uw98
+  create_text_overlay :_uw122, s37
+  assign :t, :_uw122
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -104,8 +104,8 @@ OK
 == script uw_ui_show
   store_script_param :p, 1
   store_script_param :on, 2
-  store_div :_uw100, :on, 1000
-  overlay_set_display :p, :_uw100
+  store_div :_uw124, :on, 1000
+  overlay_set_display :p, :_uw124
 
 == script uw_ui_keep_alive
   store_script_param :p, 1

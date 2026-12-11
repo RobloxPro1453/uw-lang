@@ -128,7 +128,7 @@ fn a_try_block_reads_as_if_else() {
 }
 
 #[test]
-fn a_try_with_no_condition_reads_in_place_and_unknown_ops_stay_visible() {
+fn a_try_with_no_condition_reads_in_place_and_assignments_read_back() {
     let viewer = Viewer::new();
     let ops = vec![
         op("try_begin", vec![]),
@@ -139,5 +139,5 @@ fn a_try_with_no_condition_reads_in_place_and_unknown_ops_stay_visible() {
     let lines = viewer.block(&atlas(), &ops);
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!((lines[0].text.as_str(), lines[0].written), ("screen.map()", true));
-    assert_eq!((lines[1].text.as_str(), lines[1].written), ("(assign, $g_x, 1)", false));
+    assert_eq!((lines[1].text.as_str(), lines[1].written), ("global.g_x = 1", true));
 }

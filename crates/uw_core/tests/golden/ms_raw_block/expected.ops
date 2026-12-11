@@ -14,3 +14,11 @@ OK
 
 == script_origins
   uw_ms_raw_block_probe features/ms_raw_block.uw:5 [store_script_param:5 agent_set_speed_modifier:7 set_fixed_point_multiplier:8 eq:9 assign:10 assign:11 assign:12 position_set_x:13 str_store_string:14 display_message:15]
+
+== warnings
+  ms_raw_block:7: the raw operation `agent_set_speed_modifier` has a UW word, `agent.speed_modifier`: write `agent.speed_modifier` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  ms_raw_block:8: the raw operation `set_fixed_point_multiplier` has a UW word, `game.fixed_point_multiplier`: write `game.fixed_point_multiplier` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  ms_raw_block:11: `:dest` names no UW local here: it goes to the engine as-is, so the surrounding Native code must define `:dest`; write `dest` without the colon to use a UW variable
+  ms_raw_block:13: the raw operation `position_set_x` has a UW word, `pos.x`: write `pos.x` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  ms_raw_block:14: the raw operation `str_store_string` has a UW word, `text.store_string`: write `text.store_string` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  ms_raw_block:15: the raw operation `display_message` has a UW word, `display.message`: write `display.message` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

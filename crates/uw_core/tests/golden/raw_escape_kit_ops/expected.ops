@@ -1,0 +1,24 @@
+OK
+
+== script uw_raw_escape_kit_ops_probe
+  store_script_param :t, 1
+  set_show_messages 0
+  troop_get_type reg1, :t
+  agent_set_team reg0, 1
+  try_for_parties reg2
+    set_rain 100
+  else_try
+    set_fog_distance 1000
+  try_end
+  set_fixed_point_multiplier 1000
+
+== script_origins
+  uw_raw_escape_kit_ops_probe features/raw_escape_kit_ops.uw:5 [store_script_param:5 set_show_messages:7 troop_get_type:8 agent_set_team:9 try_for_parties:10 set_rain:11 else_try:12 set_fog_distance:13 try_end:14 set_fixed_point_multiplier:15]
+
+== warnings
+  raw_escape_kit_ops:7: the raw operation `set_show_messages` has a UW word, `game.show_messages`: write `game.show_messages` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_kit_ops:8: the raw operation `troop_get_type` has a UW word, `troop.type`: write `troop.type` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_kit_ops:9: the raw operation `agent_set_team` has a UW word, `agent.team`: write `agent.team` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_kit_ops:11: the raw operation `set_rain` has a UW word, `game.rain`: write `game.rain` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_kit_ops:13: the raw operation `set_fog_distance` has a UW word, `game.fog_distance`: write `game.fog_distance` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_kit_ops:15: the raw operation `set_fixed_point_multiplier` has a UW word, `game.fixed_point_multiplier`: write `game.fixed_point_multiplier` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

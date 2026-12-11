@@ -1,0 +1,20 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g1_scene_prop_destroy_felled, 0
+
+== new scene_prop scene_props ti_g1_gate like tree_a01 (ti_g1_scene_prop_destroy:1)
+  
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+
+
+== scene_prop ti_g1_gate ti_on_scene_prop_destroy
+  store_trigger_param_1 :p
+  val_add $uw_ti_g1_scene_prop_destroy_felled, 1000
+  store_div :_uw0, $uw_ti_g1_scene_prop_destroy_felled, 1000
+  assign reg52, :_uw0
+  str_store_string s27, "@Gate destroyed ({reg52} in all)."
+  display_message s27
+
+== appended
+  scene_props ti_g1_gate

@@ -1,0 +1,8 @@
+// O0.5 kaçış kapısı, richer expression argument: arithmetic inside `ms { }` is
+// refused with the "compute it into a `let` first" boundary — only the engine's
+// own values and names/paths may be written raw.
+fn probe(a: agent) {
+    ms {
+        (assign, reg0, a + 1)
+    }
+}

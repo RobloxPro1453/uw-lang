@@ -1,0 +1,2 @@
+ERRORS
+raw_escape_fractional:6: a raw `ms { }` number is the engine's own number, written whole: a fractional literal cannot be written raw (compute it into a `let` first and pass its name)

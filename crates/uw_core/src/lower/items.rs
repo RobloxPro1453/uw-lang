@@ -64,12 +64,6 @@ impl Ctx<'_> {
                 body,
                 span,
             } => self.every_item(period, when.as_ref(), body, *span),
-            Item::Ui {
-                part,
-                name,
-                props,
-                span,
-            } => self.ui_item(part, name, props, *span),
             Item::Screen {
                 name,
                 fields,

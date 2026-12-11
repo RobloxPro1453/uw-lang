@@ -1,0 +1,42 @@
+// features/ui_list_view.uw — the SAL-D09 exam: a choice screen built on `ui.list_view` the way the
+// kit's battle order panel builds its list boxes (module_presentations.py:10224-10257): create the
+// box, add the rows in order, show the current choice, and read the pick back as the changed
+// value (0-based, the panel's `:value`). Esc closes it; any key press opens it.
+var close: ui
+var orders: ui
+var chosen = 1
+
+screen order_picker {
+    on load {
+        let bg = ui.panel(0.18, 0.12, 0.82, 0.72)
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.78, 0.67)
+        let title = ui.text("Order")
+        title.position = (0.24, 0.66)
+        orders = ui.list_view(0.24, 0.40)
+        orders.add_item("Stand Ground")
+        orders.add_item("Charge")
+        orders.add_item("Follow Me")
+        orders.add_item("Hold This Position")
+        orders.val = chosen
+        orders.alpha = 96
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+        if o == orders {
+            chosen = trigger.param_2
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(order_picker) {
+    presentation.duration = 0
+}
+
+on key.pressed(k) {
+    order_picker.start()
+}

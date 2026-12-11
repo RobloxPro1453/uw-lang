@@ -1,0 +1,51 @@
+OK
+
+== script uw_fn_local_text_list_note
+  store_script_param :day, 1
+  store_div :_uw0, :day, 1000
+  assign reg52, :_uw0
+  str_store_string s27, "@Day {reg52}"
+  troop_set_name trp_uwtext_uwfn_fn_local_text_list_log_4_0, s27
+  store_div :_uw1, :day, 1000
+  assign :_uw2, :_uw1
+  try_begin
+    is_between :_uw2, 0, 3
+    store_add :_uw3, :_uw2, trp_uwtext_uwfn_fn_local_text_list_log_4_0
+    str_store_string s28, "@ and more"
+    str_store_troop_name s27, :_uw3
+    str_store_string s29, "@{s27}{s28}"
+    troop_set_name :_uw3, s29
+  try_end
+  str_store_troop_name s28, trp_uwtext_uwfn_fn_local_text_list_log_4_0
+  display_message s28
+  try_for_range :_uwfor0, 0, 3
+    str_clear s27
+    try_begin
+      is_between :_uwfor0, 0, 3
+      store_add :_uw4, :_uwfor0, trp_uwtext_uwfn_fn_local_text_list_log_4_0
+      str_store_troop_name s27, :_uw4
+    try_end
+    display_message s27
+  try_end
+  assign reg0, 3000
+
+== script uw_fn_local_text_list_labels
+  str_store_string s27, "@one"
+  troop_set_name trp_uwtext_uwfn_fn_local_text_list_words_15_0, s27
+  str_store_string s27, "@two"
+  troop_set_name trp_uwtext_uwfn_fn_local_text_list_words_15_1, s27
+  str_store_troop_name s27, trp_uwtext_uwfn_fn_local_text_list_words_15_1
+  display_message s27
+  str_store_troop_name s27, trp_uwtext_uwfn_fn_local_text_list_words_15_0
+  display_message s27
+
+== appended
+  troops uwtext_uwfn_fn_local_text_list_log_4_0
+  troops uwtext_uwfn_fn_local_text_list_log_4_1
+  troops uwtext_uwfn_fn_local_text_list_log_4_2
+  troops uwtext_uwfn_fn_local_text_list_words_15_0
+  troops uwtext_uwfn_fn_local_text_list_words_15_1
+
+== script_origins
+  uw_fn_local_text_list_note features/fn_local_text_list.uw:3 [store_script_param:3 store_div:5 assign:5 str_store_string:5 troop_set_name:5 store_div:6 assign:6 try_begin:6 is_between:6 store_add:6 str_store_string:6 str_store_troop_name:6 str_store_string:6 troop_set_name:6 try_end:6 str_store_troop_name:7 display_message:8 try_for_range:9 str_clear:9 try_begin:9 is_between:9 store_add:9 str_store_troop_name:9 try_end:9 display_message:10 try_end:9 assign:12]
+  uw_fn_local_text_list_labels features/fn_local_text_list.uw:14 [str_store_string:15 troop_set_name:15 str_store_string:15 troop_set_name:15 str_store_troop_name:16 display_message:16 str_store_troop_name:17 display_message:17]

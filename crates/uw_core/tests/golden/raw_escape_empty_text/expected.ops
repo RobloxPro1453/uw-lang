@@ -1,0 +1,2 @@
+ERRORS
+raw_escape_empty_text:6: an empty "" text cannot be a raw `ms { }` argument (the kit's "@" quick string breaks quick_strings.txt): pass a string register (`s60`) instead

@@ -101,7 +101,8 @@ impl Plan {
     ///    never hashed); its `u64` frame index; its keeps (`u64` count, then each keep's frame index — the
     ///    kept names are not hashed); its [`Code`];
     /// 3. a [`Code`] is: `u64` item count, per item a `u8` shape tag (0 do, 1 enter, 2 leave, 3 call + `u64`
-    ///    frame, 4 give, 5 bounds — a do's statement, a give's value and a bounds' expressions are not hashed),
+    ///    frame, 4 give, 5 bounds, 6 engine-count + op bytes + `u64` arg count, 7 engine-take likewise — a do's
+    ///    statement, a give's value, a bounds' expressions and an engine walk's arguments are not hashed),
     ///    then its [`Term`];
     /// 4. a [`Term`] is recursive: `u8` 0 end, 1 to a state (`u64` target index, the graph edge), 2 if (then-[`Code`],
     ///    otherwise-[`Code`], each as in 3; the condition is not hashed).
@@ -174,6 +175,17 @@ fn encode_code(enc: &mut Vec<u8>, code: &Code) {
             }
             Item::Give { .. } => enc.push(4),
             Item::Bounds { .. } => enc.push(5),
+            // SAL-A12: the walk's operation and argument count (not the arguments themselves)
+            Item::EngineCount { op, args, .. } => {
+                enc.push(6);
+                enc.extend_from_slice(op.as_bytes());
+                push_u64(enc, args.len() as u64);
+            }
+            Item::EngineTake { op, args, .. } => {
+                enc.push(7);
+                enc.extend_from_slice(op.as_bytes());
+                push_u64(enc, args.len() as u64);
+            }
         }
     }
     encode_term(enc, &code.term);
@@ -259,6 +271,31 @@ pub(super) enum Item {
         hi: Expr,
         span: Span,
     },
+    /// SAL-A12: count the objects a waiting `for` walks (`for a in agent`), written into the
+    /// hidden local `count` (thousandths) before its [`Item::Bounds`]. No storage is kept:
+    /// each turn re-walks the same engine loop and takes its `index`-th object
+    /// ([`Item::EngineTake`]), so the only state across a `wait` is the counter and this count —
+    /// both ordinary kept locals, already per-copy under `max N > 1`.
+    EngineCount {
+        count: String,
+        kind: String,
+        op: String,
+        args: Vec<Expr>,
+        span: Span,
+    },
+    /// SAL-A12: at a turn of such a loop, re-walk the engine loop and bind `var` (of `kind`)
+    /// to its `index`-th object (the hidden counter), setting `found` (thousandths) when one
+    /// is there now. Emitted directly by `flow.rs` (see `Ctx::flow_engine_take`), which also
+    /// declares `var` with its kind — a list index or range counter cannot carry that.
+    EngineTake {
+        var: String,
+        kind: String,
+        op: String,
+        args: Vec<Expr>,
+        index: String,
+        found: String,
+        span: Span,
+    },
 }
 
 #[derive(Default)]
@@ -272,6 +309,21 @@ pub(super) enum Term {
         then: Box<Code>,
         otherwise: Box<Code>,
         span: Span,
+    },
+}
+
+/// What a waiting `for` walks (SAL-A12): counted bounds read once, or an engine walk
+/// counted once and re-walked per turn (see [`Item::EngineCount`]).
+enum CountedIter {
+    Bounded {
+        lo: Expr,
+        hi: Expr,
+        list: Option<Path>,
+    },
+    Engine {
+        kind: String,
+        op: String,
+        args: Vec<Expr>,
     },
 }
 
@@ -1249,6 +1301,10 @@ impl<'c, 'a> Planner<'c, 'a> {
         mut scopes: Scopes,
     ) -> Result<Term, Error> {
         let span = stmt_span(stmt);
+        // SAL-A12: for a loop over the engine's objects, the turn's object is re-walked into
+        // place by this [`Item::EngineTake`] ahead of the turn's statements, under these names.
+        let mut engine_take: Option<Item> = None;
+        let mut turn_names: Vec<String> = Vec::new();
         let (cond, body, step) = match stmt {
             Stmt::While {
                 cond,
@@ -1290,32 +1346,82 @@ impl<'c, 'a> Planner<'c, 'a> {
                 body,
                 ..
             } => {
-                let (lo, hi, list) = self.counted_iter(iter, span)?;
-                let (counter, more, step) = self.counter(items, &mut scopes, lo, hi, span);
-                let count = Expr::Path(name_path(&counter, span));
-                let value = match list {
-                    Some(list) => Expr::Index {
-                        list,
-                        index: Box::new(count),
-                        span,
-                    },
-                    None => count,
-                };
-                let mut turn = vec![Stmt::Let {
-                    name: var.clone(),
-                    value,
-                    span,
-                }];
-                match filter {
-                    Some(cond) => turn.push(Stmt::If {
-                        cond: cond.clone(),
-                        then: body.clone(),
-                        otherwise: None,
-                        span,
-                    }),
-                    None => turn.extend(body.iter().cloned()),
+                match self.counted_iter(iter, &scopes, span)? {
+                    CountedIter::Bounded { lo, hi, list } => {
+                        let (counter, more, step) = self.counter(items, &mut scopes, lo, hi, span);
+                        let count = Expr::Path(name_path(&counter, span));
+                        let value = match list {
+                            Some(list) => Expr::Index {
+                                list,
+                                index: Box::new(count),
+                                span,
+                            },
+                            None => count,
+                        };
+                        let mut turn = vec![Stmt::Let {
+                            name: var.clone(),
+                            value,
+                            span,
+                        }];
+                        match filter {
+                            Some(cond) => turn.push(Stmt::If {
+                                cond: cond.clone(),
+                                then: body.clone(),
+                                otherwise: None,
+                                span,
+                            }),
+                            None => turn.extend(body.iter().cloned()),
+                        }
+                        (more, turn, Some(step))
+                    }
+                    CountedIter::Engine { kind, op, args } => {
+                        // SAL-A12: no snapshot is stored (see [`Item::EngineCount`]): count the
+                        // walk once here, then every turn re-walks it to its `counter`-th object.
+                        // The turn runs only when that object is there now (`found`): one that is
+                        // gone after a `wait` is skipped by its index, never held by a stale id.
+                        let walked = self.hidden("walk");
+                        items.push(Item::EngineCount {
+                            count: walked.clone(),
+                            kind: kind.clone(),
+                            op: op.clone(),
+                            args: args.clone(),
+                            span,
+                        });
+                        if let Some(scope) = scopes.last_mut() {
+                            scope.push(walked.clone());
+                        }
+                        let hi = Expr::Path(name_path(&walked, span));
+                        let (counter, more, step) =
+                            self.counter(items, &mut scopes, Expr::Number { milli: 0, span }, hi, span);
+                        let found = self.hidden("found");
+                        let inner = match filter {
+                            Some(cond) => vec![Stmt::If {
+                                cond: cond.clone(),
+                                then: body.clone(),
+                                otherwise: None,
+                                span,
+                            }],
+                            None => body.clone(),
+                        };
+                        let turn = vec![Stmt::If {
+                            cond: flag_set(&found, span),
+                            then: inner,
+                            otherwise: None,
+                            span,
+                        }];
+                        engine_take = Some(Item::EngineTake {
+                            var: var.text.clone(),
+                            kind,
+                            op,
+                            args,
+                            index: counter,
+                            found: found.clone(),
+                            span,
+                        });
+                        turn_names = vec![var.text.clone(), found];
+                        (more, turn, Some(step))
+                    }
                 }
-                (more, turn, Some(step))
             }
             _ => {
                 return Err(self
@@ -1332,13 +1438,19 @@ impl<'c, 'a> Planner<'c, 'a> {
             },
             None => Next::To(head),
         };
-        scopes.push(Vec::new());
+        scopes.push(turn_names);
         let otherwise = Box::new(self.code(&[], &after, None, scopes.clone())?);
         let jumps = Jumps {
             brk: after,
             cont: again.clone(),
         };
-        let then = Box::new(self.code(&body, &again, Some(&jumps), scopes)?);
+        let mut then_code = self.code(&body, &again, Some(&jumps), scopes)?;
+        if let Some(take) = engine_take {
+            // ahead of the turn's own items, in the turn's own scope: it binds the loop
+            // variable (with its kind) and the `found` flag its guard reads
+            then_code.items.insert(0, take);
+        }
+        let then = Box::new(then_code);
         self.states[head].code = Code {
             items: Vec::new(),
             term: Term::If {
@@ -1351,16 +1463,23 @@ impl<'c, 'a> Planner<'c, 'a> {
         Ok(Term::To(head))
     }
 
-    /// The bounds of a `for` that can stop and go on later: a range, or a list (by index). The engine's own loops
-    /// (`try_for_agents` …) run in one go, and what they visit may be gone after a `wait`.
+    /// The bounds of a `for` that can stop and go on later: a range, a list (by index), or —
+    /// SAL-A12 — the engine's own objects (`for a in agent`), walked again at every turn
+    /// ([`CountedIter::Engine`]). A class's rows keep their old refusal: their turns are the
+    /// live rows, which a re-walk to an index cannot reproduce without a snapshot.
     fn counted_iter(
         &mut self,
         iter: &Expr,
+        scopes: &Scopes,
         span: Span,
-    ) -> Result<(Expr, Expr, Option<Path>), Error> {
+    ) -> Result<CountedIter, Error> {
         if let Expr::Tuple { items, .. } = iter {
             if let [lo, hi] = items.as_slice() {
-                return Ok((lo.clone(), hi.clone(), None));
+                return Ok(CountedIter::Bounded {
+                    lo: lo.clone(),
+                    hi: hi.clone(),
+                    list: None,
+                });
             }
         }
         if let Expr::Path(path) = iter {
@@ -1370,16 +1489,24 @@ impl<'c, 'a> Planner<'c, 'a> {
             if list?.is_some() {
                 let mut length = path.clone();
                 length.parts.push(ident("length", span));
-                return Ok((
-                    Expr::Number { milli: 0, span },
-                    Expr::Path(length),
-                    Some(path.clone()),
-                ));
+                return Ok(CountedIter::Bounded {
+                    lo: Expr::Number { milli: 0, span },
+                    hi: Expr::Path(length),
+                    list: Some(path.clone()),
+                });
+            }
+        }
+        // `for a in agent { … wait … }`: the word names a kind, not one of this block's names
+        // (a `let agent` of the mod's own keeps the old refusal below).
+        if let Some((kind, op, args)) = self.ctx.engine_iter(iter, span) {
+            if !scopes.iter().flatten().any(|name| name == &kind) {
+                return Ok(CountedIter::Engine { kind, op, args });
             }
         }
         Err(self.ctx.error(
             iter.span(),
-            "a `for` with a `wait` inside goes over a range (`0..5`) or a list: the engine walks its own objects in one go\n\
+            "a `for` with a `wait` inside goes over a range (`0..5`), a list, or every object of a kind \
+             (`for a in agent`): a class's rows cannot be walked across a `wait` yet\n\
              help: put the objects in a list first, then `for x in that_list { … wait … }`",
         ))
     }
@@ -1557,6 +1684,24 @@ fn code_reads(code: &Code, frame: usize, calls: &[Frame], live: &[Live]) -> Live
                 expr_names(lo, names);
                 expr_names(hi, names);
             }
+            // SAL-A12: the count and the take write their hidden locals; the take reads the
+            // loop's counter and the walk's arguments, as the head's condition reads the counter
+            Item::EngineCount { count, args, .. } => {
+                names.remove(count);
+                args.iter().for_each(|arg| expr_names(arg, names));
+            }
+            Item::EngineTake {
+                var,
+                found,
+                index,
+                args,
+                ..
+            } => {
+                names.remove(var);
+                names.remove(found);
+                names.insert(index.clone());
+                args.iter().for_each(|arg| expr_names(arg, names));
+            }
             Item::Enter | Item::Leave => {}
         }
     }
@@ -1657,6 +1802,14 @@ fn stmt_reads(stmt: &Stmt, names: &mut BTreeSet<String>) {
         | Stmt::Break { .. }
         | Stmt::Continue { .. }
         | Stmt::Cancel { .. } => {}
+        // `require`/`attempt` (SAL-B12): the condition reads where it stands; an arm reads
+        // what its block reads (the union, as an `if` arm's).
+        Stmt::Require { cond, .. } => expr_names(cond, names),
+        Stmt::Attempt { arms, .. } => {
+            for arm in arms {
+                names.extend(block_reads(arm));
+            }
+        }
         // `ms { … }` (G2): a raw operation reads the names in its expression arguments.
         Stmt::Ms { ops, .. } => {
             for op in ops {
@@ -1849,6 +2002,39 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(a.state_count, 1);
         assert_eq!(a.clocks, BTreeSet::from([Clock::Mission]));
+    }
+
+    #[test]
+    fn engine_walk_items_enter_the_fingerprint() {
+        // SAL-A12: an engine-object waiting loop carries its walk (count + take) in the
+        // plan's items; the operation and argument count belong to its structure, the
+        // arguments' text does not.
+        let walk = |op: &str, milli: i64| {
+            let mut plan = timed_plan("hello", at(10));
+            plan.states[0].code.items = vec![
+                Item::EngineCount {
+                    count: "_uw_flow1_walk".to_owned(),
+                    kind: "agent".to_owned(),
+                    op: op.to_owned(),
+                    args: vec![Expr::Number { milli, span: at(10) }],
+                    span: at(10),
+                },
+                Item::EngineTake {
+                    var: "a".to_owned(),
+                    kind: "agent".to_owned(),
+                    op: op.to_owned(),
+                    args: vec![Expr::Number { milli, span: at(99) }],
+                    index: "_uw_flow1_n".to_owned(),
+                    found: "_uw_flow1_found".to_owned(),
+                    span: at(10),
+                },
+            ];
+            plan
+        };
+        let agents = walk("try_for_agents", 5000);
+        assert_eq!(agents.fingerprint(), walk("try_for_agents", 42_000).fingerprint());
+        assert_ne!(agents.fingerprint(), walk("try_for_parties", 5000).fingerprint());
+        assert_ne!(agents.fingerprint(), timed_plan("hello", at(10)).fingerprint());
     }
 
     #[test]

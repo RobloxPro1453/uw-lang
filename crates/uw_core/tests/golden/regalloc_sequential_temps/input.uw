@@ -1,0 +1,12 @@
+// SAL-A02: six ephemeral texts one after another, each dead before the
+// next is minted (twelve mints in all). Liveness does not sum them: the
+// mention-segment bound charges the pool once (5), so there is no
+// pool-full error even though more than five temps were minted.
+fn show() {
+  display.message("one {troop.player.name}")
+  display.message("two {troop.player.name}")
+  display.message("three {troop.player.name}")
+  display.message("four {troop.player.name}")
+  display.message("five {troop.player.name}")
+  display.message("six {troop.player.name}")
+}

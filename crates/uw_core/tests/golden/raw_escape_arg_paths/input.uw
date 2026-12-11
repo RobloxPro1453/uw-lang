@@ -1,0 +1,14 @@
+// O0.5 kaçış kapısı, path arguments: a UW `var` arrives as the engine's own
+// number (thousandths divided down before the raw op — the `store_div` temp is
+// the compiler's work, emitted just before the operation that reads it), a kit
+// global (`global.*`) passes as its `$` name, and a kit record by name
+// (`troop.player`) as its engine reference.
+var score = 0
+
+fn probe(a: agent) {
+    ms {
+        (assign, reg0, score)
+        (assign, reg1, global.current_town)
+        (agent_set_slot, a, 3, troop.player)
+    }
+}

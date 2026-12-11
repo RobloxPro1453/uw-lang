@@ -1,0 +1,105 @@
+// empty_new_g2 probe (SAL-C16, ROADMAP I6 group 2): one from-scratch `new`
+// record for every kit table that HAS a ref_tag — the 21 tables the lowering
+// can append a record to (crates/uw_core/src/lower/declare.rs looks the kind
+// up by `singular(table)` among tables with a ref_tag). Enumerated from the
+// kit atlas ref_tags (crates/uw_core/tests/fixtures/atlas_kit.json), each
+// table's fields from kit-meta/records/<table>.toml:
+//   animations(anim) factions(fac) items(itm) map_icons(icon) menus(mnu)
+//   meshes(mesh) mission_templates(mt) music(track) particle_systems(psys)
+//   parties(p) party_templates(pt) presentations(prsnt) quests(qst)
+//   scene_props(spr) scenes(scn) scripts(script) skills(skl) sounds(snd)
+//   strings(str) tableau_materials(tableau) troops(trp)
+// Boundary: the 6 ref_tag-less tables (dialogs, info_pages, postfx_params,
+// simple_triggers, skins, triggers) are SAL-C15 group 1 and are NOT here —
+// `new` on them is rejected today ("not a kind of record the kit has").
+// K-gap (like-less): ROADMAP I6 asks for `new` with no `like` base, but the
+// parser still mandates `like <record>` (parse.rs: "a new record is a copy
+// of one of the kit's"), so "from scratch" here is the honest current form:
+// a new id copied from a named kit base with the written fields overridden,
+// exactly like the party_ai/company probes. Golden twin:
+// crates/uw_core/tests/golden/empty_new_g2/ (kit_atlas marker; names are kit
+// records the inline mini atlas does not carry).
+
+new animation en_stand like stand {
+  animation_master_flags = 0
+}
+
+new faction en_empire like kingdom_1 {
+  name = "Empty Empire"
+}
+
+new item en_sword like practice_sword {
+  name = "Empty Sword"
+}
+
+new map_icon en_banner like player {
+  mesh_name = "map_town_a"
+}
+
+new menu en_camp like camp {
+  text = "Empty Camp"
+}
+
+new mesh en_pic like pic_bandits {
+  resource_name = "pic_bandits"
+}
+
+new mission_template en_match like town_center {
+  description = "Empty match"
+}
+
+new music en_theme like mount_and_blade_title_screen {
+  track_flags = 0
+}
+
+new particle_system en_rain like game_rain {
+  number_particles_per_second = 1
+}
+
+new party en_courier like main_party {
+  name = "Empty Courier"
+}
+
+new party_template en_host like none {
+  name = "Empty Host"
+}
+
+new presentation en_credits like game_credits {
+  presentation_flags = 0
+}
+
+new quest en_errand like deliver_message {
+  quest_name = "Empty Errand"
+}
+
+new scene_prop en_table like table_tavern {
+  mesh_name = "table_tavern"
+}
+
+new scene en_center like town_6_center {
+  scene_flags = 0
+}
+
+new script en_helper like game_start {
+}
+
+new skill en_trade like trade {
+  name = "Empty Skill"
+}
+
+new sound en_click like click {
+  field_2 = 0
+}
+
+new string en_greeting like no_string {
+  field_2 = "Empty greeting"
+}
+
+new tableau_material en_sheet like game_character_sheet {
+  width = 100
+}
+
+new troop en_guard like swadian_recruit {
+  name = "Empty Guard"
+  plural_name = "Empty Guards"
+}

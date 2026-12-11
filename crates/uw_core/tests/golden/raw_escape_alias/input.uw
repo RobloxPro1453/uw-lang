@@ -1,0 +1,14 @@
+// O0.5 kaçış kapısı against the real kit atlas (which has no `lt`/`le`/`neq`
+// operations): the alias spellings normalize exactly like `emit` does —
+// `lt` -> `neg|ge`, `le` -> `neg|gt`, `neq` -> `neg|eq` — and a written `neg|`
+// flips back. A plain `eq` stays itself.
+fn probe(a: agent) {
+    ms {
+        lt(a, 5)
+        le(a, 9)
+        neq(a, 0)
+        neg|lt(a, 5)
+        this_or_next|lt(a, 5)
+        eq(a, 5)
+    }
+}

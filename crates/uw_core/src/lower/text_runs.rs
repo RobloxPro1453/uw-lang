@@ -230,6 +230,10 @@ impl Ctx<'_> {
         let into = reg.clone();
         let result = self.with_text_element(run, at, span, |ctx, troop| ctx.troop_name_steps(troop, into, false, span));
         self.str_pins.pop();
+        // Mint liveness: no hook here -- `reg` escapes as this read's result
+        // and is consumed (bound, embedded or moved) by the caller, which
+        // owns its mint's death; ending it at this pop would close the
+        // interval before that use.
         result.map(|()| reg)
     }
 
@@ -355,6 +359,10 @@ impl Ctx<'_> {
             ctx.troop_name_steps(troop, Arg::Name(local.to_owned()), false, span)
         });
         self.str_pins.pop();
+        // Mint liveness: no hook here -- `local` escapes as the loop variable
+        // for the whole body (re-read at every turn's head), so it is not
+        // dead at this pop; only the head's guard and element work needed
+        // the pin.
         head?;
         Ok(Some((Some(TEXT_KIND.to_owned()), end.map(|_| counter))))
     }

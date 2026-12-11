@@ -9,12 +9,16 @@
 //! a condition) gives `None`: the view shows it as it is in the kit, and the share of `None`s is the measure
 //! of what is left.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use uw_atlas::Atlas;
 
 use crate::lower::kit::{kit_ops, kit_properties};
 use crate::lower::{singular, Property};
+use crate::view_f4::{F4Viewer, Scope};
+use crate::view_h1::H1Viewer;
+use crate::view_text::TextPosView;
 use crate::{Arg, Op};
 
 /// The kit words by Native operation, ready to write operations back as lines.
@@ -25,6 +29,14 @@ pub struct Viewer {
     constants: HashMap<String, String>,
     /// Native condition → the yes/no kit word that tests it (`agent_is_alive` → `agent.is_alive`).
     conditions: HashMap<String, Property>,
+    /// The assignment/arithmetic family (F4), text/position family (F8) and the remaining-ops
+    /// fallback (H1), tried by [`Viewer::line`] after the kit-word reading below.
+    f4: F4Viewer,
+    h1: H1Viewer,
+    text_view: TextPosView,
+    /// The slot vocabulary over one atlas, built once and reused (keyed by the atlas hash and
+    /// shape counts) instead of re-reading the slot table for every slot operation.
+    slots: RefCell<Option<(String, crate::view_f6::SlotView)>>,
 }
 
 /// One line of a block written back: its indentation depth, its text, and whether the language wrote it
@@ -49,11 +61,68 @@ impl Viewer {
                 conditions.entry(step.op.clone()).or_insert_with(|| prop.clone());
             }
         }
-        Viewer { by_native, constants: crate::lower::kit::kit_constant_names(), conditions }
+        Viewer {
+            by_native,
+            constants: crate::lower::kit::kit_constant_names(),
+            conditions,
+            f4: F4Viewer::new(),
+            h1: H1Viewer::new(),
+            text_view: TextPosView,
+            slots: RefCell::new(None),
+        }
     }
 
     /// One operation as a line of the language, or `None` when the language cannot write it yet.
+    /// The readings are tried in order: the kit word the lowering wrote it with, a `call_script`
+    /// (F5), a slot access (F6), the text/position families (F8), assignment/arithmetic (F4) and
+    /// finally the remaining-ops fallback (H1). Each earlier reading is the more specific shape.
     pub fn line(&self, atlas: &Atlas, op: &Op) -> Option<String> {
+        if op.neg || op.this_or_next {
+            return None;
+        }
+        if let Some(text) = self.line_kit_word(atlas, op) {
+            return Some(text);
+        }
+        if let Some(text) = crate::view_f5::call_script_line(atlas, op) {
+            return Some(text);
+        }
+        if crate::view_f6::slot_op(&op.name).is_some() {
+            let render = |arg: &Arg| self.arg(atlas, arg);
+            if let Some(text) = self.slot_view(atlas).line(op, &render) {
+                return Some(text);
+            }
+        }
+        let render = |arg: &Arg| self.arg(atlas, arg);
+        if let Some(text) = self.text_view.line(op, &render) {
+            return Some(text);
+        }
+        if let Some(text) = self.f4.line(atlas, op) {
+            return Some(text);
+        }
+        self.h1.line(atlas, op)
+    }
+
+    /// The slot vocabulary over `atlas`, cached across lines of one measure/block run.
+    fn slot_view(&self, atlas: &Atlas) -> std::cell::RefMut<'_, crate::view_f6::SlotView> {
+        let key = format!(
+            "{}:{}:{}:{}",
+            atlas.kit_hash.as_deref().unwrap_or(""),
+            atlas.ops.len(),
+            atlas.tables.len(),
+            atlas.constants.len()
+        );
+        let mut cache = self.slots.borrow_mut();
+        let hit = cache.as_ref().is_some_and(|(cached, _)| cached == &key);
+        if !hit {
+            *cache = Some((key, crate::view_f6::SlotView::new(atlas)));
+        }
+        std::cell::RefMut::map(cache, |cache: &mut Option<(String, crate::view_f6::SlotView)>| {
+            &mut cache.as_mut().expect("just filled").1
+        })
+    }
+
+    /// One operation through its kit word, as before the F/H1 families joined the viewer.
+    fn line_kit_word(&self, atlas: &Atlas, op: &Op) -> Option<String> {
         if op.neg || op.this_or_next {
             return None;
         }
@@ -103,8 +172,13 @@ impl Viewer {
         match arg {
             Arg::Int(n) => Some(n.to_string()),
             Arg::Text(text) => {
-                let text = text.strip_prefix('@')?;
-                (!text.contains(['"', '{'])).then(|| format!("\"{text}\""))
+                if let Some(stripped) = text.strip_prefix('@') {
+                    if !stripped.contains(['"', '{']) {
+                        return Some(format!("\"{stripped}\""));
+                    }
+                }
+                // Escaped spelling (F8): what the parser reads back byte-for-byte, holes refused.
+                self.text_view.text_arg(arg)
             }
             Arg::Name(name) => {
                 if let Some(easy) = self.constants.get(name) {
@@ -122,7 +196,9 @@ impl Viewer {
             }
             // A local of the block (`:town` → `town`).
             Arg::Local(name) => Some(name.trim_start_matches(':').to_owned()),
-            Arg::Global(_) | Arg::Reg(_) => None,
+            // A Native global (`$g_x` → `global.g_x`) or a register (`reg2`, `s5`, `pos1`): the
+            // remaining-ops reader writes both (H1); the kit-word shapes above never took them.
+            Arg::Global(_) | Arg::Reg(_) => self.h1.arg(atlas, arg),
         }
     }
 
@@ -130,6 +206,13 @@ impl Viewer {
     /// (`is_between`), or a yes/no kit word (`agent.is_alive`).
     pub fn condition(&self, atlas: &Atlas, op: &Op) -> Option<String> {
         let args = op.args.iter().map(|arg| self.arg(atlas, arg)).collect::<Option<Vec<_>>>()?;
+        // The full comparison set (F3): `lt`/`le`/`neq` and a negated `is_between` included.
+        if let Some(part) = crate::view_f3::condition_part(&op.name, op.neg, &args) {
+            return Some(part.text);
+        }
+        if let Some(text) = self.text_view.condition(op, &|arg| self.arg(atlas, arg)) {
+            return Some(text);
+        }
         let compare = |sign: &str, negated: &str| -> Option<String> {
             match args.as_slice() {
                 [a, b] => Some(format!("{a} {} {b}", if op.neg { negated } else { sign })),
@@ -186,7 +269,9 @@ impl Viewer {
     pub fn block(&self, atlas: &Atlas, ops: &[Op]) -> Vec<Line> {
         let mut out = Vec::new();
         let mut i = 0;
-        self.statements(atlas, ops, &mut i, 0, &mut out);
+        // One `let` scope for the whole block (F4): the first write to a local reads `let`.
+        let mut scope = Scope::new();
+        self.statements(atlas, ops, &mut i, 0, &mut out, &mut scope);
         // An unbalanced `else_try`/`try_end` at the top: show the rest as it is.
         while i < ops.len() {
             out.push(Line { depth: 0, text: raw(&ops[i]), written: false });
@@ -200,17 +285,37 @@ impl Viewer {
     }
 
     /// Statements until an `else_try`/`try_end` of the enclosing block (left at `i`) or the end.
-    fn statements(&self, atlas: &Atlas, ops: &[Op], i: &mut usize, depth: usize, out: &mut Vec<Line>) {
+    fn statements(
+        &self,
+        atlas: &Atlas,
+        ops: &[Op],
+        i: &mut usize,
+        depth: usize,
+        out: &mut Vec<Line>,
+        scope: &mut Scope,
+    ) {
         while *i < ops.len() {
             let op = &ops[*i];
             match op.name.as_str() {
                 "else_try" | "try_end" => return,
                 "try_begin" => {
                     *i += 1;
-                    self.try_block(atlas, ops, i, depth, out);
+                    self.try_block(atlas, ops, i, depth, out, scope);
+                }
+                name if crate::view_f7::is_loop_op(name) => {
+                    self.loop_block(atlas, ops, i, depth, out, scope);
                 }
                 _ => {
-                    let text = self.line(atlas, op);
+                    // A `call_script` whose `reg0` answer is assigned next reads as one `let` (F5),
+                    // only behind a kit-known answer channel.
+                    if let Some(next) = ops.get(*i + 1) {
+                        if let Some(text) = crate::view_f5::fuse_assign_line(atlas, op, next) {
+                            out.push(Line { depth, text, written: true });
+                            *i += 2;
+                            continue;
+                        }
+                    }
+                    let text = scope.line(&self.f4, atlas, op).or_else(|| self.line(atlas, op));
                     out.push(Line { depth, written: text.is_some(), text: text.unwrap_or_else(|| raw(op)) });
                     *i += 1;
                 }
@@ -218,8 +323,52 @@ impl Viewer {
         }
     }
 
+    /// One `try_for_*` loop (head at `i`): the head as `for … {`, the body one depth in, and `}`
+    /// at the matching `try_end` (F7). An unwritable head stays raw with its `try_end`.
+    fn loop_block(
+        &self,
+        atlas: &Atlas,
+        ops: &[Op],
+        i: &mut usize,
+        depth: usize,
+        out: &mut Vec<Line>,
+        scope: &mut Scope,
+    ) {
+        match crate::view_f7::loop_head_at(self, atlas, ops, *i) {
+            Some(head) => {
+                out.push(Line { depth, text: format!("{} {{", head.head_text()), written: true });
+                *i += head.consumed;
+                self.statements(atlas, ops, i, depth + 1, out, scope);
+                match ops.get(*i).map(|op| op.name.as_str()) {
+                    Some("try_end") => {
+                        *i += 1;
+                        out.push(Line { depth, text: "}".to_owned(), written: true });
+                    }
+                    _ => out.push(Line { depth, text: "} // (no try_end)".to_owned(), written: false }),
+                }
+            }
+            None => {
+                out.push(Line { depth, text: raw(&ops[*i]), written: false });
+                *i += 1;
+                self.statements(atlas, ops, i, depth + 1, out, scope);
+                if matches!(ops.get(*i).map(|op| op.name.as_str()), Some("try_end")) {
+                    out.push(Line { depth, text: raw(&ops[*i]), written: false });
+                    *i += 1;
+                }
+            }
+        }
+    }
+
     /// The branches of a `try_begin` (already passed), through its `try_end`.
-    fn try_block(&self, atlas: &Atlas, ops: &[Op], i: &mut usize, depth: usize, out: &mut Vec<Line>) {
+    fn try_block(
+        &self,
+        atlas: &Atlas,
+        ops: &[Op],
+        i: &mut usize,
+        depth: usize,
+        out: &mut Vec<Line>,
+        scope: &mut Scope,
+    ) {
         let mut first = true;
         loop {
             // The branch's leading conditions.
@@ -231,7 +380,7 @@ impl Viewer {
             let keyword = if first { "if" } else { "} else if" };
             if first && start == *i {
                 // A `try` with no condition only keeps a failure inside: its body reads as it is, in place.
-                self.statements(atlas, ops, i, depth, out);
+                self.statements(atlas, ops, i, depth, out, scope);
                 while *i < ops.len() && ops[*i].name != "try_end" {
                     out.push(Line { depth, text: raw(&ops[*i]), written: false });
                     *i += 1;
@@ -249,7 +398,7 @@ impl Viewer {
                     }
                 }
             }
-            self.statements(atlas, ops, i, depth + 1, out);
+            self.statements(atlas, ops, i, depth + 1, out, scope);
             first = false;
             match ops.get(*i).map(|op| op.name.as_str()) {
                 Some("else_try") => *i += 1,
@@ -267,41 +416,24 @@ impl Viewer {
     }
 
     /// Leading conditions as one expression: `and` between them, `or` after a `this_or_next` one.
+    /// Grouping and precedence are the F3 joiner's, with each part's precedence carried by type
+    /// instead of searched for in its text; a trailing `this_or_next` (nothing joined after it)
+    /// refuses the whole heading rather than silently dropping the relation.
     fn conditions_text(&self, atlas: &Atlas, ops: &[Op]) -> Option<String> {
-        // Groups joined by `and`; inside a group the members are joined by `or` (a `this_or_next` member
-        // joins the next one). `and` binds tighter than `or`, so a group of several is put in parentheses.
-        let mut groups: Vec<Vec<String>> = vec![Vec::new()];
+        let mut parts = Vec::with_capacity(ops.len());
         for op in ops {
             let mut plain = op.clone();
             plain.this_or_next = false;
-            let part = self.condition(atlas, &plain)?;
-            groups.last_mut()?.push(part);
-            if !op.this_or_next {
-                groups.push(Vec::new());
-            }
+            let rendered: Option<Vec<String>> =
+                plain.args.iter().map(|arg| self.arg(atlas, arg)).collect();
+            let part = match rendered.and_then(|args| crate::view_f3::condition_part(&plain.name, plain.neg, &args)) {
+                Some(part) => part,
+                None => crate::view_f3::CondPart::atom(self.condition(atlas, &plain)?),
+            };
+            parts.push(part.with_this_or_next(op.this_or_next));
         }
-        groups.retain(|group| !group.is_empty());
-        let several = groups.len() > 1;
-        let parts: Vec<String> = groups
-            .into_iter()
-            .map(|group| {
-                // A member that is itself an `and` (`is_between`) keeps its own parentheses inside an `or`.
-                let wrap_member = group.len() > 1;
-                let members: Vec<String> = group
-                    .into_iter()
-                    .map(|m| if wrap_member && m.contains(" and ") { format!("({m})") } else { m })
-                    .collect();
-                let joined = members.join(" or ");
-                if several && members_len(&joined) { format!("({joined})") } else { joined }
-            })
-            .collect();
-        Some(parts.join(" and "))
+        crate::view_f3::join_conditions(&parts)
     }
-}
-
-/// True when a joined group holds an `or` and so needs parentheses next to an `and`.
-fn members_len(joined: &str) -> bool {
-    joined.contains(" or ")
 }
 
 /// An operation in the kit's own form: `(neg|eq, $g_x, 1)`.

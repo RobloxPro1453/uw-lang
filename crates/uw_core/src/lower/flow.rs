@@ -50,6 +50,13 @@
 //! the state clears the flag, so a cancelled or restarted run never resumes from a stale event. Waiting for an
 //! engine event (`wait mission.…`) is not built (the planner says so); list, position and text event values
 //! cannot be waited for in v1.
+//!
+//! A `for` with a `wait` over the engine's own objects (`for a in agent`, SAL-A12) is counted
+//! once at its head and re-walked at every turn to its counter-th object (see
+//! [`super::flow_plan::Item::EngineCount`]): no snapshot is stored, so nothing stale is held
+//! across a `wait`, and an object gone by its turn shifts the later turns by one index (a turn
+//! past the shrunken end does not run its body). Its counter and count are ordinary kept
+//! locals — already per-copy under `max N > 1`, unlike a shared hidden list.
 
 use super::flow_plan::{Code, Frame, Item, Name, Plan, Planner, Term};
 use super::tuple::TUPLE_KIND;
@@ -1174,6 +1181,22 @@ impl Ctx<'_> {
                         self.declare_local(name, &native, None);
                     }
                 }
+                Item::EngineCount {
+                    count,
+                    kind,
+                    op,
+                    args,
+                    span,
+                } => self.flow_engine_count(count, kind, op, args, *span)?,
+                Item::EngineTake {
+                    var,
+                    kind,
+                    op,
+                    args,
+                    index,
+                    found,
+                    span,
+                } => self.flow_engine_take(var, kind, op, args, index, found, *span)?,
             }
         }
         self.stmts(&pending)?;
@@ -1218,6 +1241,110 @@ impl Ctx<'_> {
         self.bool_vars = bools;
         self.flow_enter(&plan.frames[frame], frame);
         (run.frame, run.outer) = (frame, outer);
+        Ok(())
+    }
+
+    // SAL-A12 (merge note for SAL-A13, nested `wait f()` copy addressing): the two hooks below
+    // are deliberately separate small functions, not woven into `flow_code`'s other items.
+    // They need no copy addressing of their own — the counter and count they read/write are
+    // ordinary kept locals, which `flow_kept` already saves per copy — so a copy-aware change
+    // to frame items should not have to touch them beyond sharing `run.copy` if it ever must.
+
+    /// The arguments of an engine walk, worked out as [`Ctx::for_head`] works out a plain
+    /// loop's: a path as the value it names, anything else as an engine value. The kind word
+    /// must not be a local of this branch (a `let agent` the planner's scopes did not hold,
+    /// e.g. one a waited frame brought in): the walk then means the kind, as in a plain loop.
+    fn flow_engine_args(
+        &mut self,
+        kind: &str,
+        args: &[Expr],
+        span: Span,
+    ) -> Result<Vec<Arg>, Error> {
+        if self.local(kind).is_some() {
+            return Err(self.error(span, FOR_HELP));
+        }
+        let mut out = Vec::with_capacity(args.len());
+        for arg in args {
+            out.push(match arg {
+                Expr::Path(path) => self.value_path_in(path, true)?,
+                other => self.engine_value(other)?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// SAL-A12: count one engine walk into `count` (thousandths, like every hidden counter):
+    /// the loop's bound, read once at its head like a range's. Nothing else is kept — the
+    /// objects themselves are re-walked per turn ([`Ctx::flow_engine_take`]), because a
+    /// snapshot's storage has no honest size: the kit names no maximum for agents, parties or
+    /// prop instances, and a capped block would drop the rest in silence.
+    fn flow_engine_count(
+        &mut self,
+        count: &str,
+        kind: &str,
+        op: &str,
+        args: &[Expr],
+        span: Span,
+    ) -> Result<(), Error> {
+        let mut head = vec![self.temp()];
+        head.extend(self.flow_engine_args(kind, args, span)?);
+        let native = format!(":{}{count}", self.local_prefix);
+        self.emit("assign", vec![Arg::Local(native.clone()), Arg::Int(0)], span)?;
+        self.emit(op, head, span)?;
+        self.emit("val_add", vec![Arg::Local(native.clone()), Arg::Int(1000)], span)?;
+        self.emit("try_end", Vec::new(), span)?;
+        self.declare_local(count, &native, None);
+        Ok(())
+    }
+
+    /// SAL-A12: bind `var` (with the walk's kind) to the `index`-th object of the engine
+    /// walk *now*, and set `found` (thousandths) when there is one. The walk runs to its end
+    /// every turn — objects are few next to a `wait`, and a `wait`less turn is already capped
+    /// per step by the plan's turns — so an object gone since the count simply shifts the
+    /// later turns by one index, and a turn past the walk's (shrunken) end finds nothing and
+    /// its body does not run. The variable starts at `-1` (`none`), as a local no turn filled.
+    fn flow_engine_take(
+        &mut self,
+        var: &str,
+        kind: &str,
+        op: &str,
+        args: &[Expr],
+        index: &str,
+        found: &str,
+        span: Span,
+    ) -> Result<(), Error> {
+        let mut head = vec![self.temp()];
+        head.extend(self.flow_engine_args(kind, args, span)?);
+        let Some(item) = head.first().cloned() else {
+            return Err(self.error(span, FOR_HELP));
+        };
+        let index_native = self
+            .local(index)
+            .ok_or_else(|| self.error(span, "the loop's counter is not in scope here"))?;
+        let (var_native, found_native) = (
+            format!(":{}{var}", self.local_prefix),
+            format!(":{}{found}", self.local_prefix),
+        );
+        let seen = self.temp();
+        let at = |arg: &Arg| arg.clone();
+        self.emit("assign", vec![Arg::Local(var_native.clone()), Arg::Int(-1)], span)?;
+        self.emit("assign", vec![Arg::Local(found_native.clone()), Arg::Int(0)], span)?;
+        self.emit("assign", vec![at(&seen), Arg::Int(0)], span)?;
+        self.emit(op, head, span)?;
+        self.emit("try_begin", Vec::new(), span)?;
+        self.emit("eq", vec![Arg::Local(found_native.clone()), Arg::Int(0)], span)?;
+        self.emit("eq", vec![seen.clone(), Arg::Local(index_native)], span)?;
+        self.emit("assign", vec![Arg::Local(var_native.clone()), item], span)?;
+        self.emit(
+            "assign",
+            vec![Arg::Local(found_native.clone()), Arg::Int(1000)],
+            span,
+        )?;
+        self.emit("try_end", Vec::new(), span)?;
+        self.emit("val_add", vec![seen, Arg::Int(1000)], span)?;
+        self.emit("try_end", Vec::new(), span)?;
+        self.declare_local(var, &var_native, Some(kind.to_owned()));
+        self.declare_local(found, &found_native, None);
         Ok(())
     }
 
@@ -1591,7 +1718,12 @@ impl Ctx<'_> {
                 continue;
             };
             let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+            // The wait was written in its frame's file, so an unqualified event name resolves there,
+            // not in the outer flow's file (SAL-A13): a waited flow of another file waits on its own
+            // file's event, and resolving from here would miss it and never register this listener.
+            let back = self.flow_enter(&plan.frames[place.frame], place.frame);
             if self.event_key(&parts).is_none() {
+                self.flow_place(back);
                 continue; // a waited flow: the planner wrote its steps out, there is no event to hear
             }
             let at = place.span;
@@ -1694,7 +1826,6 @@ impl Ctx<'_> {
                     entered.push(key);
                 }
             }
-            let back = self.flow_enter(&plan.frames[place.frame], place.frame);
             let bools = self.bool_vars.clone();
             let reg = self.cur_fn_reg.take();
             let result = self.listener_item(&call.callee, &bound, when.as_ref(), &body, at);

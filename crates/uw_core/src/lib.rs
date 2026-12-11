@@ -21,6 +21,13 @@ pub mod slots;
 pub mod ty;
 pub mod uir;
 pub mod view;
+pub mod view_f3;
+pub mod view_f4;
+pub mod view_f5;
+pub mod view_f6;
+pub mod view_f7;
+pub mod view_h1;
+pub mod view_text;
 
 pub use parse::parse;
 

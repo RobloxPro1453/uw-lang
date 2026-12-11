@@ -1,0 +1,7 @@
+// O0.5 kaçış kapısı, unmapped operation: a name the atlas does not own is a
+// compile error naming it — never silently dropped, never passed through.
+fn probe(a: agent) {
+    ms {
+        (frobnicate_the_agent, a)
+    }
+}

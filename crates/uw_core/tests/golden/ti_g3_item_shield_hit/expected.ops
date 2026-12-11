@@ -1,0 +1,3 @@
+ERRORS
+ti_g3_item_shield_hit:5: there is no event `item.practice_sword.shield_hit`
+  declare your own with `event shield_hit(…)`; the engine's are `on game.…`, `on mission.…`, `on key.pressed(…)`, `on key.released(…)`, `on menu.<name>.enter` and `on scene_prop.<name>.…`

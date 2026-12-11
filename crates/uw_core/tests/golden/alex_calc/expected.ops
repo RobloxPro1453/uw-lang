@@ -169,23 +169,23 @@ OK
   store_script_param :y1, 2
   store_script_param :x2, 3
   store_script_param :y2, 4
-  create_mesh_overlay :_uw33, mesh_white_plane
-  assign :p, :_uw33
+  create_mesh_overlay :_uw57, mesh_white_plane
+  assign :p, :_uw57
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x1
   position_set_y pos53, :y1
   overlay_set_position :p, pos53
-  store_sub :_uw34, :x2, :x1
-  store_mul :_uw35, :_uw34, 50000
-  val_div :_uw35, 1000
-  store_sub :_uw36, :y2, :y1
-  store_mul :_uw37, :_uw36, 50000
-  val_div :_uw37, 1000
+  store_sub :_uw58, :x2, :x1
+  store_mul :_uw59, :_uw58, 50000
+  val_div :_uw59, 1000
+  store_sub :_uw60, :y2, :y1
+  store_mul :_uw61, :_uw60, 50000
+  val_div :_uw61, 1000
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw35
-  position_set_y pos53, :_uw37
+  position_set_x pos53, :_uw59
+  position_set_y pos53, :_uw61
   overlay_set_size :p, pos53
   assign reg0, :p
 

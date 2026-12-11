@@ -1,0 +1,26 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_presentation_lifecycle_loaded, 0
+  assign $uw_ti_g3_presentation_lifecycle_ticks, 0
+  assign $uw_ti_g3_presentation_lifecycle_changed, 0
+
+== script uw_ti_g3_presentation_lifecycle_open
+  start_presentation prsnt_uw_ti_g3_presentation_lifecycle_life_probe
+
+== presentation uw_ti_g3_presentation_lifecycle_life_probe flags [] mesh None
+  on_load:
+    presentation_set_duration 999999
+    assign $uw_ti_g3_presentation_lifecycle_loaded, 1000
+  on_run:
+    store_trigger_param_1 :_uw0
+    val_mul :_uw0, 1000
+    assign $uw_ti_g3_presentation_lifecycle_ticks, :_uw0
+  ti_on_presentation_event_state_change:
+    store_trigger_param_1 :o
+    store_trigger_param_2 :_uw1
+    val_mul :_uw1, 1000
+    assign $uw_ti_g3_presentation_lifecycle_changed, :_uw1
+
+== script_origins
+  uw_ti_g3_presentation_lifecycle_open features/ti_g3_presentation_lifecycle.uw:21 [start_presentation:22]

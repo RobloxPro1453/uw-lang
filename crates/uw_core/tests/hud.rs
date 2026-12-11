@@ -1,19 +1,13 @@
-//! D3 §4): the HUD as ONE hidden presentation, `ui.bar` / `ui.text`, and
+//! D3 §4): an always-up HUD is an ordinary `screen` drawn with the `std/ui.uw` helpers and kept
+//! up with `ui.keep_alive` (the declarative `ui.bar <name> { … }` / `ui.text <name> { … }` items
+//! are gone; the parser refuses them and each test below writes the replacement spelling), and
 //! `on key.pressed` / `on key.released` in the mission dispatcher.
 
 mod common;
 
-use common::{lower_err, lower_ok};
+use common::{lower_err, lower_ok, parse_err};
 use uw_core::lower::time::{report, MISSION_FRAME};
-use uw_core::lower::ui::HUD;
-use uw_core::{Arg, Lowered, Op, Presentation};
-
-fn hud(lowered: &Lowered) -> &Presentation {
-    assert_eq!(lowered.presentations.len(), 1, "one HUD presentation: {:?}", lowered.presentations);
-    let p = &lowered.presentations[0];
-    assert_eq!(p.name, HUD);
-    p
-}
+use uw_core::{Arg, Lowered, Op};
 
 fn frame(lowered: &Lowered) -> &[Op] {
     &lowered.scripts.iter().find(|(name, _)| name == MISSION_FRAME).expect("mission frame").1
@@ -25,22 +19,6 @@ fn has(ops: &[Op], name: &str, args: &[Arg]) -> bool {
 
 fn global(name: &str) -> Arg {
     Arg::Global(name.to_owned())
-}
-
-fn pos1() -> Arg {
-    Arg::Name("pos1".to_owned())
-}
-
-/// `position_set_x pos1 x`, `position_set_y pos1 y`, then `setter overlay pos1`.
-fn placed(ops: &[Op], setter: &str, overlay: &Arg, x: i64, y: i64) -> bool {
-    ops.windows(3).any(|w| {
-        w[0].name == "position_set_x"
-            && w[0].args == [pos1(), Arg::Int(x)]
-            && w[1].name == "position_set_y"
-            && w[1].args == [pos1(), Arg::Int(y)]
-            && w[2].name == setter
-            && w[2].args == [overlay.clone(), pos1()]
-    })
 }
 
 fn alex_stamina() -> String {
@@ -134,36 +112,74 @@ fn alex_stamina_bar_is_a_kept_alive_screen() {
 }
 
 #[test]
-fn parts_of_many_features_share_the_presentation() {
+fn parts_of_many_features_are_each_their_own_kept_alive_screen() {
+    // The old spelling merged every feature's parts into one hidden presentation; now each
+    // feature keeps its own screen up, guarded by the screen that must win in its own file.
     let lowered = lower_ok(&[
-        ("a", "var hp = 50\nui.bar hp_bar {\n  value = hp\n  position = top_right\n  size = (100, 10)\n}\n"),
-        ("b", "var shown = true\nui.text hello {\n  label = \"Hello\"\n  position = (400, 300)\n  visible = shown\n}\n"),
+        (
+            "a",
+            "var hp = 50\n\
+             var hp_bg: ui\nvar hp_fill: ui\nvar hp_label: ui\n\
+             screen hp_hud {\n  on load {\n    let (x, y) = ui.top_right(0.1, 0.01)\n    \
+             let (bg, fill) = ui.bar(x, y, 0.1, 0.01, #3FA34D, #000000, 255)\n    hp_bg = bg\n    hp_fill = fill\n    \
+             hp_label = ui.bar_label(x, y, 0.01)\n    hp_label.text = \"{hp}/100\"\n  }\n  \
+             on run {\n    ui.bar_update(hp_fill, hp, 100, 0.1, 0.01)\n  }\n}\n\
+             every frame {\n  ui.keep_alive(hp_hud)\n}\n",
+        ),
+        (
+            "b",
+            "var shown = true\nvar hello_t: ui\n\
+             screen hello_hud {\n  on load {\n    hello_t = ui.text_at(\"Hello\", 0.4, 0.3)\n  }\n  \
+             on run {\n    ui.show(hello_t, shown)\n  }\n}\n\
+             every frame {\n  ui.keep_alive(hello_hud)\n}\n",
+        ),
     ]);
-    let p = hud(&lowered);
-    // top_right: x = 1000 − 20 − 100, y = 750 − 20 − 10.
-    assert!(placed(&p.on_load, "overlay_set_position", &global("$uw_hud_hp_bar_bg"), 880, 720));
-    let text = global("$uw_hud_hello_text");
-    assert!(placed(&p.on_load, "overlay_set_position", &text, 400, 300));
-    let display = p.on_run.iter().find(|op| op.name == "overlay_set_display").expect("visible = shown");
-    assert_eq!(display.args[0], text);
-    // Max 0 cannot stop the frame: the division is guarded.
-    assert!(p.on_run.iter().any(|op| op.name == "neq"));
+    assert_eq!(lowered.presentations.len(), 2, "one screen per feature, no merged HUD: {:?}", lowered.presentations);
+    let a = lowered.presentations.iter().find(|p| p.name == "uw_a_hp_hud").expect("feature a's hud screen");
+    // top_right of 0.1x0.01: ui.bar(x, y, 0.1, 0.01, …) reaches the helper as 100x10 fixed point.
+    let bar_call = a.on_load.iter().find(|op| op.name == "call_script" && op.args[0] == Arg::Name("script_uw_ui_bar".to_owned()))
+        .expect("ui.bar called");
+    assert_eq!(bar_call.args[3], Arg::Int(100), "{bar_call:?}");
+    assert_eq!(bar_call.args[4], Arg::Int(10), "{bar_call:?}");
+    assert!(
+        a.on_run.iter().any(|op| op.name == "call_script"
+            && op.args[0] == Arg::Name("script_uw_ui_bar_update".to_owned())
+            && op.args[1] == global("$uw_a_hp_fill")),
+        "the fill is updated every frame: {:?}",
+        a.on_run
+    );
+    let b = lowered.presentations.iter().find(|p| p.name == "uw_b_hello_hud").expect("feature b's hud screen");
+    assert!(
+        b.on_run.iter().any(|op| op.name == "call_script"
+            && op.args[0] == Arg::Name("script_uw_ui_show".to_owned())
+            && op.args[1] == global("$uw_b_hello_t")),
+        "visible = shown is ui.show in on run: {:?}",
+        b.on_run
+    );
+    let f = frame(&lowered);
+    for kept in ["prsnt_uw_a_hp_hud", "prsnt_uw_b_hello_hud"] {
+        assert!(
+            f.iter().any(|op| op.name == "call_script"
+                && op.args == [Arg::Name("script_uw_ui_keep_alive".to_owned()), Arg::Name(kept.to_owned())]),
+            "every frame keeps {kept} up: {f:?}"
+        );
+    }
 }
 
 #[test]
-fn ui_mistakes_are_explained() {
-    let msg = lower_err(&[("a", "ui.bar b {\n  value = 1\n  colour = #FFFFFF\n}\n")]);
-    assert!(msg.contains("has no property `colour`"), "{msg}");
-    let msg = lower_err(&[("a", "ui.bar b {\n  max = 1\n}\n")]);
-    assert!(msg.contains("needs `value = …`"), "{msg}");
-    let msg = lower_err(&[("a", "ui.bar b {\n  value = 1\n  position = middle\n}\n")]);
-    assert!(msg.contains("`position` is an anchor"), "{msg}");
-    let msg = lower_err(&[("a", "ui.button go {\n  label = \"Go\"\n}\n")]);
-    assert!(msg.contains("`ui.button` is not lowered yet"), "{msg}");
-    let msg = lower_err(&[("a", "ui.text t {\n  label = \"x\"\n}\n"), ("b", "ui.text t {\n  label = \"y\"\n}\n")]);
-    assert!(msg.contains("a ui part named `t` already exists"), "{msg}");
-    let msg = lower_err(&[("a", "ui.bar b {\n  value = 1\n  alpha = 150%\n}\n")]);
-    assert!(msg.contains("from 0% to 100%"), "{msg}");
+fn the_old_declarative_ui_items_are_refused_with_their_replacements() {
+    let msg = parse_err(&[("a", "ui.bar b {\n  value = 1\n}\n")]);
+    assert!(msg.contains("`ui.bar <name> { … }` is gone"), "{msg}");
+    assert!(msg.contains("`ui.bar(x, y, w, h, color, background, alpha)`"), "{msg}");
+    assert!(msg.contains("`ui.bar_update(fill, value, max, w, h)`") && msg.contains("`ui.bar_label(x, y, h)`"), "{msg}");
+    assert!(msg.contains("`ui.keep_alive(<screen>)`"), "{msg}");
+    let msg = parse_err(&[("a", "ui.text t {\n  label = \"x\"\n}\n")]);
+    assert!(msg.contains("`ui.text <name> { … }` is gone"), "{msg}");
+    assert!(msg.contains("`ui.text_at(label, x, y)`"), "{msg}");
+    let msg = parse_err(&[("a", "ui.button go {\n  label = \"Go\"\n}\n")]);
+    assert!(msg.contains("`ui.button_at(label, x, y)`"), "{msg}");
+    let msg = parse_err(&[("a", "ui.panel p {\n  label = \"x\"\n}\n")]);
+    assert!(msg.contains("`ui.panel(x1, y1, x2, y2)`"), "{msg}");
 }
 
 #[test]
@@ -200,32 +216,33 @@ fn keys_fire_on_the_edge_inside_the_frame() {
 fn label_with_values_opens_filled_and_follows_them_every_frame() {
     let lowered = lower_ok(&[(
         "a",
-        "var stamina = 100\nui.text st {\n  label = \"Stamina: {stamina}\"\n}\nui.bar sb {\n  value = stamina\n  label = \"{stamina}/100\"\n}\n",
+        "var stamina = 100\nvar st_t: ui\nvar sb_fill: ui\nvar sb_label: ui\n\
+         screen hud {\n  on load {\n    st_t = ui.text_at(\"Stamina: {stamina}\", 0.02, 0.7)\n    \
+         let (bg, fill) = ui.bar(0.02, 0.66, 0.22, 0.014, #3FA34D, #000000, 255)\n    sb_fill = fill\n    \
+         sb_label = ui.bar_label(0.02, 0.66, 0.014)\n    sb_label.text = \"{stamina}/100\"\n  }\n  \
+         on run {\n    st_t.text = \"Stamina: {stamina}\"\n    sb_label.text = \"{stamina}/100\"\n  }\n}\n",
     )]);
-    let p = hud(&lowered);
-    let text = global("$uw_hud_st_text");
-    let label = global("$uw_hud_sb_label");
-    let opened = |overlay: &Arg| {
-        p.on_load.iter().position(|op| op.name == "create_text_overlay" && op.args[0] == *overlay).expect("created")
-    };
-    // The register the label names is filled before the overlay opens.
-    let filled_before = |at: usize| {
-        let Arg::Text(shown) = &p.on_load[at].args[1] else { panic!("text: {:?}", p.on_load[at]) };
-        let reg: u8 = shown.split("{reg").nth(1).and_then(|rest| rest.split('}').next()).unwrap().parse().unwrap();
-        p.on_load[..at].iter().any(|op| op.name == "assign" && op.args[0] == Arg::Reg(reg))
-    };
-    let (t, l) = (opened(&text), opened(&label));
-    assert!(matches!(&p.on_load[t].args[1], Arg::Text(s) if s.starts_with("@Stamina: {reg")), "{:?}", p.on_load[t]);
-    assert!(filled_before(t) && filled_before(l), "values filled before opening: {:?}", p.on_load);
-    let all_run: Vec<&Op> = p.on_run.iter().chain(frame(&lowered).iter()).collect();
+    assert_eq!(lowered.presentations.len(), 1, "one screen, no merged HUD: {:?}", lowered.presentations);
+    let p = &lowered.presentations[0];
+    assert_eq!(p.name, "uw_a_hud");
+    // The bar label's opening text is written onto its overlay in on load.
+    assert!(
+        p.on_load.iter().any(|op| op.name == "overlay_set_text" && op.args[0] == global("$uw_a_sb_label")),
+        "the bar label opens filled: {:?}",
+        p.on_load
+    );
     let refreshed =
-        |overlay: &Arg| all_run.iter().any(|op| op.name == "overlay_set_text" && op.args.first() == Some(overlay));
-    assert!(refreshed(&text) && refreshed(&label), "both labels follow their values every frame");
+        |overlay: &Arg| p.on_run.iter().any(|op| op.name == "overlay_set_text" && op.args.first() == Some(overlay));
+    assert!(refreshed(&global("$uw_a_st_t")) && refreshed(&global("$uw_a_sb_label")), "both labels follow their values every frame");
 }
 
 #[test]
 fn fixed_label_is_not_rewritten_every_frame() {
-    let lowered = lower_ok(&[("a", "ui.text hello {\n  label = \"Hello\"\n}\n")]);
-    let p = hud(&lowered);
-    assert!(!p.on_run.iter().chain(frame(&lowered).iter()).any(|op| op.name == "overlay_set_text"));
+    let lowered = lower_ok(&[(
+        "a",
+        "var hello_t: ui\nscreen hud {\n  on load {\n    hello_t = ui.text_at(\"Hello\", 0.02, 0.7)\n  }\n  \
+         on run {\n    ui.show(hello_t, true)\n  }\n}\n",
+    )]);
+    let p = &lowered.presentations[0];
+    assert!(!p.on_run.iter().any(|op| op.name == "overlay_set_text"), "a fixed label is written once, in on load: {:?}", p.on_run);
 }

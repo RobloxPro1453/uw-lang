@@ -1,0 +1,26 @@
+var picked_seen = 0
+var picked_item = 0
+var dropped_seen = 0
+var wielded_seen = 0
+var unwielded_seen = 0
+
+on mission.item_picked_up(holder: agent) when holder.is_alive {
+  picked_seen += 1
+  picked_item = trigger.param_2
+}
+// covers: hook.ti_on_item_picked_up
+
+on mission.item_dropped(holder: agent) when holder.is_alive {
+  dropped_seen += 1
+}
+// covers: hook.ti_on_item_dropped
+
+on mission.item_wielded(holder: agent) when holder.is_alive {
+  wielded_seen += 1
+}
+// covers: hook.ti_on_item_wielded
+
+on mission.item_unwielded(holder: agent) when holder.is_alive {
+  unwielded_seen += 1
+}
+// covers: hook.ti_on_item_unwielded

@@ -1,0 +1,38 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g2_mission_lifecycle_starts, 0
+  assign $uw_ti_g2_mission_lifecycle_afters, 0
+  assign $uw_ti_g2_mission_lifecycle_battle_windows, 0
+  assign $uw_ti_g2_mission_lifecycle_leaves, 0
+  assign $uw_ti_g2_mission_lifecycle_multiplayer_ends, 0
+
+== mission_trigger 0 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_mission_lifecycle_starts, 1000
+
+== mission_trigger 1 (event ti_after_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_mission_lifecycle_afters, 1000
+
+== mission_trigger 2 (event ti_battle_window_opened) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_mission_lifecycle_battle_windows, 1000
+
+== mission_trigger 3 (event ti_on_leave_area) -> town_center
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_mission_lifecycle_leaves, 1000
+
+== mission_trigger 4 (event ti_on_multiplayer_mission_end) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_mission_lifecycle_multiplayer_ends, 1000

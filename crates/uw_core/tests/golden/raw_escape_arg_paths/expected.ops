@@ -1,0 +1,17 @@
+OK
+
+== script_append game_start
+  assign $uw_raw_escape_arg_paths_score, 0
+
+== script uw_raw_escape_arg_paths_probe
+  store_script_param :a, 1
+  store_div :_uw0, $uw_raw_escape_arg_paths_score, 1000
+  assign reg0, :_uw0
+  assign reg1, $current_town
+  agent_set_slot :a, 3, trp_player
+
+== script_origins
+  uw_raw_escape_arg_paths_probe features/raw_escape_arg_paths.uw:8 [store_script_param:8 store_div:10 assign:10 assign:11 agent_set_slot:12]
+
+== warnings
+  raw_escape_arg_paths:12: the raw operation `agent_set_slot` has a UW word, `agent.slot`: write `agent.slot` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

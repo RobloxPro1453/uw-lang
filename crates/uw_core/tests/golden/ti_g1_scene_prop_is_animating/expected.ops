@@ -1,0 +1,18 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g1_scene_prop_is_animating_animating_seen, 0
+
+== new scene_prop scene_props ti_g1_gate like tree_a01 (ti_g1_scene_prop_is_animating:1)
+  
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+
+
+== scene_prop ti_g1_gate ti_on_scene_prop_is_animating
+  store_trigger_param_1 :p
+  store_trigger_param_2 :_uw0
+  val_mul :_uw0, 1000
+  assign $uw_ti_g1_scene_prop_is_animating_animating_seen, :_uw0
+
+== appended
+  scene_props ti_g1_gate

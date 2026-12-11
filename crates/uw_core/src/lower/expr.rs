@@ -155,6 +155,9 @@ write it inside the `new … { … }` body whose field takes it",
             }
             Expr::Index { list, index, span } => match self.text_index_value(list, index, *span)? {
                 Some(text) => Ok(text),
+                // SAL-A06: a function-local list of positions read as a number is a pos used as a
+                // number (`n = squares[0]`); position contexts reach it through `position_value`
+                None if self.fn_pos_list_local(list).is_some() => Err(self.pos_as_number(&dotted(list), *span)),
                 None => self.index_value(list, index, *span),
             },
             Expr::Unary { neg, not, expr, span } => match (neg, not) {
@@ -419,6 +422,13 @@ write it inside the `new … { … }` body whose field takes it",
             self.uir_rec.record_use(RegKind::Pos, &reg, name, e.span().line);
             return Ok(Arg::Name(reg));
         }
+        // SAL-A06: an element of a function-local list of positions (`squares[i]`), built again from
+        // its four numbers in the stride-4 block.
+        if let Expr::Index { list, index, span: index_span } = e {
+            if let Some(pos) = self.fn_pos_list_value(list, index, *index_span)? {
+                return Ok(pos);
+            }
+        }
         // A feature `pos` variable (`var home: pos`): built again from the four numbers it keeps.
         if let Expr::Path(path) = e {
             let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
@@ -511,6 +521,8 @@ write it inside the `new … { … }` body whose field takes it",
     /// True when `e` is a position: `(x, y)` / `(x, y, z)`, a kit position value or a position local.
     pub(super) fn is_position_expr(&self, e: &Expr) -> bool {
         match e {
+            // SAL-A06: an element of a function-local list of positions
+            Expr::Index { list, .. } => self.fn_pos_list_local(list).is_some(),
             Expr::Tuple { items, .. } => (2..=3).contains(&items.len()),
             Expr::Path(path) => {
                 let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();

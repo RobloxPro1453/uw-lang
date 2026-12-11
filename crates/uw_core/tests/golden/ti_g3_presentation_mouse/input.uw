@@ -1,0 +1,23 @@
+// SAL-C05 group 3: the two presentation mouse hooks (header_triggers.py:105,108).
+// The inline test atlas defines only load/run/event_state_change, so this case
+// carries the kit_atlas marker (the real header_triggers constants).
+// covers: hook.ti_on_presentation_mouse_press
+// covers: hook.ti_on_presentation_mouse_enter_leave
+var seen = 0
+var button = 0
+var entered = 0
+screen mouse_probe {
+  on load {
+    seen = 1
+  }
+  on mouse_press(o) {
+    button = trigger.param_2
+    seen = 2
+  }
+  on mouse_enter_leave(o) {
+    entered = trigger.param_2
+  }
+}
+fn open() {
+  mouse_probe.start()
+}

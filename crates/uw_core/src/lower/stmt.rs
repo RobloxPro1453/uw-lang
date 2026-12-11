@@ -206,7 +206,11 @@ impl Ctx<'_> {
                 Stmt::LetList { name, ty, init, span } => {
                     self.declare_fn_list(name, ty, init.as_ref(), *span)?
                 }
-                Stmt::SetIndex { value, field, .. } if field.is_empty() && self.is_tuple_value(value) => {
+                // SAL-A06: a tuple written into a list of positions is a position literal, not a
+                // tuple element — `fn_pos_list_set` takes it; every other list keeps the refusal
+                Stmt::SetIndex { list, value, field, .. }
+                    if field.is_empty() && self.is_tuple_value(value) && self.fn_pos_list_local(list).is_none() =>
+                {
                     return Err(self.tuple_in_list(value))
                 }
                 Stmt::Let { name, value, span } if self.is_position_expr(value) => {
@@ -289,10 +293,14 @@ impl Ctx<'_> {
                 }
                 Stmt::For { var, iter, filter, body, span } => {
                     // its block opens after the loop head; over a list of texts the variable is a text,
-                    // kept in a string register of its own (B2.1), not in a Native local
+                    // kept in a string register of its own (B2.1), not in a Native local; over a
+                    // function-local list of positions (SAL-A06) it is a position register, likewise
                     let local = match self.text_iter_reg(iter, *span)? {
                         Some(reg) => reg,
-                        None => self.new_native(&var.text, self.locals.len()),
+                        None => match self.fn_pos_list_iter_reg(iter, *span)? {
+                            Some(reg) => reg,
+                            None => self.new_native(&var.text, self.locals.len()),
+                        },
                     };
                     let jumps = block_jumps(body, false);
                     let names = jumps.then(|| self.loop_names());
@@ -306,6 +314,11 @@ impl Ctx<'_> {
                     if kind.as_deref() == Some(TEXT_KIND) {
                         // re-read every turn by the head, so it counts as made inside the loop (B2.1)
                         self.bind_text_loop_var(&var.text, &local);
+                    } else if kind.as_deref() == Some(POSITION_KIND) {
+                        // SAL-A06: the variable over a list of positions is the position register
+                        // the head copies into every turn (its making is the head, like a text's)
+                        self.declare_local(&var.text, &local, kind);
+                        self.uir_rec.def_pos(&var.text, &local, span.line);
                     } else {
                         self.declare_local(&var.text, &local, kind);
                     }
@@ -330,6 +343,10 @@ impl Ctx<'_> {
                     result?;
                 }
                 Stmt::While { cond, max, body, span } => self.while_stmt(cond, max.as_ref(), body, *span)?,
+                // `attempt { … } else attempt { … }` (SAL-B12): its own fn in `lower/attempt.rs`.
+                Stmt::Attempt { arms, span } => self.attempt_stmt(arms, *span)?,
+                // `require <cond>` (SAL-B12): the condition inline, as an `if` head writes it.
+                Stmt::Require { cond, .. } => self.require_stmt(cond)?,
                 Stmt::Break { span } | Stmt::Continue { span } => {
                     let word = if matches!(stmt, Stmt::Break { .. }) { "break" } else { "continue" };
                     if index + 1 != body.len() {
@@ -817,6 +834,13 @@ impl Ctx<'_> {
                 return Ok(head);
             }
         }
+        // SAL-A06: `for p in squares`: every position of a function-local list of positions,
+        // built into `p`'s position register each turn from its stride-4 block.
+        if let Expr::Path(path) = iter {
+            if let Some(head) = self.fn_pos_list_for_head(local, path, span, end)? {
+                return Ok(head);
+            }
+        }
         // `for x in cells`: every element of a list, in order.
         if let Expr::Path(path) = iter {
             if let Some((list, kind, holder)) = self.list_target(path)? {
@@ -869,6 +893,43 @@ impl Ctx<'_> {
             return Ok((Some(kind.text.clone()), range_counter(local)));
         }
         Err(self.error(kind.span, &format!("'{}' is not a kind of object. {FOR_HELP}", kind.text)))
+    }
+
+    /// SAL-A12: the engine/table walk a `for` iter names, for a flow loop that waits inside it
+    /// (`for a in agent { … wait … }`): the kind word as written, the kit loop operation over it
+    /// and its written arguments. A kind with a `try_for_*` operation (`agent`, `party`,
+    /// `player`, `prop_instance`, and the vocabulary's cut-back words) keeps its arguments
+    /// (`agent(pos, 5000)`); a kit table kind (`troop`, `item`, …) has no `try_for_*`, so it
+    /// walks by its atlas count like [`Ctx::for_head`] does. `None` for ranges, lists, class
+    /// rows and anything else — the caller keeps its own errors for those. Shadowing is *not*
+    /// decided here: the planner's scopes (and, again at emission, the step branch's locals)
+    /// say whether the word is a name of the mod's own.
+    pub(super) fn engine_iter(&self, iter: &Expr, span: Span) -> Option<(String, String, Vec<Expr>)> {
+        let (kind, args) = match iter {
+            Expr::Path(path) if path.parts.len() == 1 => (&path.parts[0], Vec::new()),
+            Expr::Call(call) if call.callee.parts.len() == 1 => (&call.callee.parts[0], call.args.clone()),
+            _ => return None,
+        };
+        if self.classes.contains_key(&kind.text) {
+            return None; // a class's rows are filtered by their alive flag, not walked raw
+        }
+        if let Some(op) = self.loop_op_of_kind(&kind.text) {
+            return Some((kind.text.clone(), op, args));
+        }
+        if args.is_empty() {
+            if let Some(table) = self.table_of_kind(&kind.text) {
+                let count = table.entries.len() as i64;
+                return Some((
+                    kind.text.clone(),
+                    "try_for_range".to_owned(),
+                    vec![
+                        Expr::Number { milli: 0, span },
+                        Expr::Number { milli: count * 1000, span },
+                    ],
+                ));
+            }
+        }
+        None
     }
 
     /// A `try_for_range` upper bound: written into the local `end` first when there is one (a `break` lowers it).

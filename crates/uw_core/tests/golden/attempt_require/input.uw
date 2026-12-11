@@ -1,0 +1,28 @@
+// SAL-B12 (G3a): `attempt`/`require` in the core language. Arms are tried in order; a failing
+// `require` ends its arm and the next runs; the trailing plain `else` is one more arm. A
+// standalone `require` after the attempt guards the rest of the block.
+fn probe(n: number) {
+    attempt {
+        require n > 10
+        n = 1
+    } else attempt {
+        require n == 10
+        n = 2
+    } else {
+        n = 3
+    }
+    require n >= 0
+    n = 4
+}
+
+// A `require` in the middle of an arm: the statements before it have already run when it fails
+// and the arm ends. This ordering is what an `if` chain cannot spell.
+fn probe_after(n: number) {
+    attempt {
+        n = 5
+        require n > 10
+        n = 1
+    } else {
+        n = 3
+    }
+}

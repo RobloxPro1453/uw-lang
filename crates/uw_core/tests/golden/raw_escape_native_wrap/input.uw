@@ -1,0 +1,12 @@
+// O0.5 kaçış kapısı composed with the other one: a raw `ms { }` block in the
+// AFTER half of a `native()` wrap, inside a script override — Native's own body
+// (empty in the inline atlas) runs first, then the raw operations, in written
+// order. (A BEFORE half lands in `script_prepends`, which the golden dump does
+// not render yet — see the lane report; `overrides.rs` unit tests pin that side.)
+override script.game_event_party_encounter {
+    native()
+    ms {
+        (assign, reg1, reg0)
+        (display_message, reg1)
+    }
+}

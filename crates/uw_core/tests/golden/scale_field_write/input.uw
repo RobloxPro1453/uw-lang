@@ -1,0 +1,17 @@
+// B1.2 declared object fields (check): the field's scale starts from its initializer -
+// `agent.stamina` declares at 0.5, so it is a Milli field, while `troop.loyalty` declares at
+// the whole 50 and stays Raw. Writes keep the value in thousandths either way: 1.5 writes
+// 1500 into the stamina slot, a whole 2 writes 2000, `+= 0.25` adds 250 through a
+// read-modify-write, and the Raw loyalty field takes the whole 75 as 75000. The
+// `== scales` section (this case carries the `scale_dump` marker) lists each initializer's
+// and write's scale; the declared scales themselves lock into slots.lock `[scale]` at build
+// time (`lock_declared_scales`, uw_cli core_build - not this lowering-only net).
+var agent.stamina = 0.5
+var troop.loyalty = 50
+
+fn f(a: agent, t: troop) {
+  a.stamina = 1.5
+  a.stamina = 2
+  a.stamina += 0.25
+  t.loyalty = 75
+}

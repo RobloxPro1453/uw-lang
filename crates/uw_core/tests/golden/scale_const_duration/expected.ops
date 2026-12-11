@@ -1,0 +1,26 @@
+OK
+
+== script_append game_start
+  assign $uw_scale_const_duration_total, 0
+  try_begin
+    assign $uw_scale_const_duration_total, 2000
+    assign $uw_scale_const_duration_total, 2500
+    assign $uw_scale_const_duration_total, 150000
+    assign $uw_scale_const_duration_total, 3500
+  try_end
+
+== scales
+  features/scale_const_duration.uw:9 "2 seconds" milli
+  features/scale_const_duration.uw:10 "0.5 seconds" milli
+  features/scale_const_duration.uw:11 "150%" raw
+  features/scale_const_duration.uw:12 "0.5" milli
+  features/scale_const_duration.uw:13 "3" raw
+  features/scale_const_duration.uw:15 "0" raw
+  features/scale_const_duration.uw:18 "LONG_WAIT" -
+  features/scale_const_duration.uw:19 "SHORT_WAIT + LONG_WAIT" -
+  features/scale_const_duration.uw:19 "SHORT_WAIT" -
+  features/scale_const_duration.uw:19 "LONG_WAIT" -
+  features/scale_const_duration.uw:20 "BOOST" -
+  features/scale_const_duration.uw:21 "HALF + WHOLE" -
+  features/scale_const_duration.uw:21 "HALF" -
+  features/scale_const_duration.uw:21 "WHOLE" -

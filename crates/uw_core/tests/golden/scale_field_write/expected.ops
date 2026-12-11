@@ -1,0 +1,55 @@
+OK
+
+== script_append game_start
+  assign :_uw1, 50000
+  try_for_range :_uwfor0, 0, 1
+    troop_set_slot :_uwfor0, 3, :_uw1
+  try_end
+
+== script uw_scale_field_write_f
+  store_script_param :a, 1
+  store_script_param :t, 2
+  assign :_uw2, 1500
+  try_begin
+    ge :a, 0
+    agent_set_slot :a, 4, :_uw2
+  try_end
+  assign :_uw3, 2000
+  try_begin
+    ge :a, 0
+    agent_set_slot :a, 4, :_uw3
+  try_end
+  assign :_uw4, 0
+  try_begin
+    ge :a, 0
+    agent_get_slot :_uw4, :a, 4
+  try_end
+  val_add :_uw4, 250
+  try_begin
+    ge :a, 0
+    agent_set_slot :a, 4, :_uw4
+  try_end
+  assign :_uw5, 75000
+  try_begin
+    ge :t, 0
+    troop_set_slot :t, 3, :_uw5
+  try_end
+
+== mission_trigger 0 (event ti_on_agent_spawn) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :uw_agent
+    assign :_uw0, 500
+    agent_set_slot :uw_agent, 4, :_uw0
+
+== script_origins
+  uw_scale_field_write_f features/scale_field_write.uw:12 [store_script_param:12 store_script_param:12 assign:13 try_begin:13 ge:13 agent_set_slot:13 try_end:13 assign:14 try_begin:14 ge:14 agent_set_slot:14 try_end:14 assign:15 try_begin:15 ge:15 agent_get_slot:15 try_end:15 val_add:15 try_begin:15 ge:15 agent_set_slot:15 try_end:15 assign:16 try_begin:16 ge:16 troop_set_slot:16 try_end:16]
+
+== scales
+  features/scale_field_write.uw:9 "0.5" milli
+  features/scale_field_write.uw:10 "50" raw
+  features/scale_field_write.uw:13 "1.5" milli
+  features/scale_field_write.uw:14 "2" raw
+  features/scale_field_write.uw:15 "0.25" milli
+  features/scale_field_write.uw:16 "75" raw

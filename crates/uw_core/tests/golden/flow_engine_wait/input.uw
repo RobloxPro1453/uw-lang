@@ -1,0 +1,22 @@
+// SAL-A12: a waiting `for` over the engine's own objects. The walk is counted once at the
+// head, then re-walked at every turn to its counter-th object (`Item::EngineCount` /
+// `Item::EngineTake` in flow_plan.rs, emitted by the flow.rs hooks): no snapshot list is
+// stored, so the loop variable crosses each `wait` as an ordinary kept local of its kind.
+// The filtered agent loop also covers the `where` guard inside the found-guard.
+var seen = 0
+var party_seen = 0
+
+fn patrol() {
+    for a in agent where a.is_alive {
+        seen += 1
+        wait 1 second
+    }
+    for p in party {
+        party_seen += 1
+        wait 1 second
+    }
+}
+
+fn begin() {
+    start patrol()
+}

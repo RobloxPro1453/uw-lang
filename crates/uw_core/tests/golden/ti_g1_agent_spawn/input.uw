@@ -1,0 +1,6 @@
+var spawned = 0
+
+on mission.agent_spawn(a: agent) when a.is_alive {
+  spawned += 1
+}
+// covers: hook.ti_on_agent_spawn

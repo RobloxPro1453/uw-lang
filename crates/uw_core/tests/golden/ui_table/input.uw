@@ -1,0 +1,48 @@
+// features/ui_table.uw — SAL-D10 table components exam: `ui.table_header` (a coloured header row),
+// `ui.table_rule` (the line under it) and `ui.table_band` (a zebra band behind each data row) around the
+// usual `ui.table_row` loop over `ui.panel`. Three data rows step down 0.045 apart, bands alternating
+// shade; Esc closes it, any key press opens it.
+var close: ui
+
+screen scores {
+    on load {
+        let bg = ui.panel(0.16, 0.14, 0.84, 0.70)
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.79, 0.65)
+        let title = ui.text("Standings")
+        title.position = (0.22, 0.64)
+        let (h1, h2, h3) = ui.table_header(0.22, 0.58, 0.22, 0.12, #E8D9A0, "Name", "Wins", "Note")
+        h1.alpha = 255
+        h2.alpha = 255
+        h3.alpha = 255
+        let rule = ui.table_rule(0.22, 0.565, 0.46)
+        rule.color = #E8D9A0
+        for i in 0..3 {
+            let band = ui.table_band(0.22, 0.52 - i * 0.045, 0.46, 0.045)
+            if i == 1 {
+                band.color = #241E15
+            } else {
+                band.color = #2E281D
+            }
+            let (a, b, c) = ui.table_row(0.22, 0.52 - i * 0.045, 0.22, 0.12, "Sword", "{i + 1}", "fine")
+            a.color = #FFFFFF
+            b.color = #FFFFFF
+            c.color = #FFFFFF
+        }
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(scores) {
+    presentation.duration = 0
+}
+
+on key.pressed(k) {
+    scores.start()
+}

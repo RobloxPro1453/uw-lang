@@ -1,0 +1,27 @@
+OK
+
+== script_append game_start
+  assign $uw_ms_bind_score, 0
+
+== script uw_ms_bind_probe
+  store_script_param :a, 1
+  assign :x, 1000
+  try_begin
+    eq :x, 1000
+    assign :x__2, 2000
+    assign :z, :x__2
+    assign :x__2, 5
+    assign :dest, 1
+    assign $uw_ms_bind_score, 6
+    assign $nosuchglobal, 3
+    assign $g_cheat_mode, 4
+    agent_set_speed_modifier :a, 120
+  try_end
+
+== script_origins
+  uw_ms_bind_probe features/ms_bind.uw:6 [store_script_param:6 assign:7 try_begin:8 eq:8 assign:9 assign:10 assign:12 assign:13 assign:14 assign:15 assign:16 agent_set_speed_modifier:17 try_end:8]
+
+== warnings
+  ms_bind:13: `:dest` names no UW local here: it goes to the engine as-is, so the surrounding Native code must define `:dest`; write `dest` without the colon to use a UW variable
+  ms_bind:15: `$nosuchglobal` is neither a UW variable of this feature nor a kit global (`variables.txt`): it goes to the engine as-is, so the surrounding Native code must define `$nosuchglobal`; declare `var nosuchglobal` to keep its value in UW
+  ms_bind:17: the raw operation `agent_set_speed_modifier` has a UW word, `agent.speed_modifier`: write `agent.speed_modifier` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

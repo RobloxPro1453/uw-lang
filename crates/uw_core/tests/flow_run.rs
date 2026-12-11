@@ -422,9 +422,16 @@ fn a_list_is_walked_by_index() {
 }
 
 #[test]
-fn engine_objects_are_not_walked_across_a_wait() {
-    let message = lower_err(&[("a", "var n = 0\nfn f() {\n  for a in agent {\n    n += 1\n    wait 1 second\n  }\n}\n")]);
-    assert!(message.contains("goes over a range (`0..5`) or a list"), "{message}");
+fn engine_objects_are_walked_across_a_wait_by_rewalking() {
+    // SAL-A12 replaced the old refusal: the flow counts the engine walk once and re-walks it
+    // each turn (no snapshot), so the loop variable is rebound per turn after the wait.
+    let lowered = lower_ok(&[("a", "var n = 0\nfn f() {\n  for a in agent {\n    n += 1\n    wait 1 second\n  }\n}\n")]);
+    let walked = lowered
+        .scripts
+        .iter()
+        .chain(lowered.script_appends.iter())
+        .any(|(_, ops)| ops.iter().any(|op| op.name == "try_for_agents"));
+    assert!(walked, "the flow's turns re-walk the engine loop (try_for_agents)");
 }
 
 #[test]
@@ -1224,4 +1231,74 @@ fn stale_copy_handle_does_not_touch_the_new_run() {
     assert_eq!(m.seen(1), [1], "the fresh run finishes");
     m.go();
     assert_eq!(m.seen(1), [1], "the stale handle can neither cancel nor revive anything");
+}
+
+// SAL-A13 probe: an event wait nested inside a waited flow (`wait g()`), itself
+// waited from a `max 2` outer flow. Each copy must pend, resume and return
+// through its own copy-addressed globals.
+#[test]
+fn sal_a13_nested_event_wait_through_copies() {
+    let source = "var seen = 0\nevent done(q: number)\nfn g(n: number) -> number {\n  wait done(q)\n  return n * 10 + q\n}\nfn f(n: number) max 2 {\n  let r = wait g(n)\n  seen = seen * 100 + r\n}\nfn go() {\n  start f(1)\n  start f(2)\n}\n";
+    let mut m = Machine::new(source);
+    m.go();
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&1), "copy0 at nested event state: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&1), "copy1 at nested event state: {:?}", m.globals);
+    // Emit through the event's dispatcher (`uw_m_done`), which calls every listener in
+    // order: `uwon_m_done_1` is `g`'s own standalone listener (its guard on `g`'s state
+    // drops the event while `g` runs only inlined inside `f`), `uwon_m_done_2` is the
+    // inlined one guarding `f`'s per-copy states. Calling `_1` alone (as an earlier
+    // probe did) never reaches the nested listener.
+    m.call("uw_m_done", &[7000]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy0"), Some(&1000), "copy0 pended: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy1"), Some(&0), "copy1 not pended: {:?}", m.globals);
+    assert_eq!(m.seen(1), [17], "copy0 resumes with its own n=1 and returns 17");
+    m.call("uw_m_done", &[8000]);
+    assert_eq!(m.seen(1), [1728], "copy1 resumes with its own n=2 and returns 28");
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&0));
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&0));
+}
+
+#[test]
+fn sal_a13_nested_mission_event_wait_through_copies() {
+    // Same nesting through an engine event: `fire` runs the whole mission trigger
+    // body (every listener in order), so `g`'s standalone listener drops and the
+    // inlined one pends the first waiting copy.
+    let source = "var seen = 0\nfn g(n: number) -> number {\n  wait mission.agent_hit(a) when a > 0\n  return n * 10 + a\n}\nfn f(n: number) max 2 {\n  let r = wait g(n)\n  seen = seen * 100 + r\n}\nfn go() {\n  start f(1)\n  start f(2)\n}\n";
+    let files = [("m", source)];
+    let lowered = lower_ok(&files);
+    let mut m = Machine::of(&files);
+    m.go();
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&1), "copy0 at nested event state: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&1), "copy1 at nested event state: {:?}", m.globals);
+    fire(&mut m, &lowered, "ti_on_agent_hit", &[5000]);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy0"), Some(&1000), "copy0 pended: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy0_p0"), Some(&5000), "copy0's pending value: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m__uw_ev_m_f_1__copy1"), Some(&0), "copy1 still waiting: {:?}", m.globals);
+    assert_eq!(m.seen(1), [15], "copy0 resumes with n=1, a=5 and returns 15");
+    fire(&mut m, &lowered, "ti_on_agent_hit", &[6000]);
+    assert_eq!(m.seen(1), [1526], "copy1 resumes with n=2, a=6 and returns 26");
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&0));
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&0));
+}
+
+#[test]
+fn sal_a13_nested_event_wait_through_copies_across_files() {
+    // The waited flow lives in another file than the `max 2` outer: the nested
+    // listener (in the waited flow's file) must still guard the outer flow's
+    // per-copy state globals, qualified from that file.
+    let other = "event done(q: number)\nfn g(n: number) -> number {\n  wait done(q)\n  return n * 10 + q\n}\n";
+    let main = "var seen = 0\nfn f(n: number) max 2 {\n  let r = wait other.g(n)\n  seen = seen * 100 + r\n}\nfn go() {\n  start f(1)\n  start f(2)\n}\n";
+    let files = [("m", main), ("other", other)];
+    let mut m = Machine::of(&files);
+    m.go();
+    assert_eq!(m.globals.get("$uw_m_f__copy0__state"), Some(&1), "copy0 at nested event state: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_m_f__copy1__state"), Some(&1), "copy1 at nested event state: {:?}", m.globals);
+    // The event is `other`'s: its dispatcher calls every listener in order (the
+    // standalone `g` one drops; the inlined one pends a copy of `f`).
+    m.call("uw_other_done", &[7000]);
+    assert_eq!(m.globals.get("$uw_other__uw_ev_m_f_1__copy0"), Some(&1000), "copy0 pended in the waited file: {:?}", m.globals);
+    assert_eq!(m.globals.get("$uw_other__uw_ev_m_f_1__copy1"), Some(&0), "copy1 still waiting: {:?}", m.globals);
+    assert_eq!(m.seen(1), [17], "copy0 resumes with n=1, q=7 and returns 17");
+    m.call("uw_other_done", &[8000]);
+    assert_eq!(m.seen(1), [1728], "copy1 resumes with n=2, q=8 and returns 28");
 }

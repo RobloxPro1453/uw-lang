@@ -87,45 +87,45 @@ OK
   store_script_param :y1, 2
   store_script_param :x2, 3
   store_script_param :y2, 4
-  create_mesh_overlay :_uw26, mesh_white_plane
-  assign :p, :_uw26
+  create_mesh_overlay :_uw50, mesh_white_plane
+  assign :p, :_uw50
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x1
   position_set_y pos53, :y1
   overlay_set_position :p, pos53
-  store_sub :_uw27, :x2, :x1
-  store_mul :_uw28, :_uw27, 50000
-  val_div :_uw28, 1000
-  store_sub :_uw29, :y2, :y1
-  store_mul :_uw30, :_uw29, 50000
-  val_div :_uw30, 1000
+  store_sub :_uw51, :x2, :x1
+  store_mul :_uw52, :_uw51, 50000
+  val_div :_uw52, 1000
+  store_sub :_uw53, :y2, :y1
+  store_mul :_uw54, :_uw53, 50000
+  val_div :_uw54, 1000
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw28
-  position_set_y pos53, :_uw30
+  position_set_x pos53, :_uw52
+  position_set_y pos53, :_uw54
   overlay_set_size :p, pos53
   assign reg0, :p
 
 == script uw_ui_bottom_left
   store_script_param :w, 1
   store_script_param :h, 2
-  assign :_uw31, 20
-  assign :_uw32, 20
-  assign reg52, :_uw31
-  assign reg53, :_uw32
+  assign :_uw55, 20
+  assign :_uw56, 20
+  assign reg52, :_uw55
+  assign reg53, :_uw56
 
 == script uw_ui_top_center
   store_script_param :w, 1
   store_script_param :h, 2
-  store_sub :_uw58, 1000, :w
-  store_mul :_uw59, :_uw58, 1000
-  val_div :_uw59, 2000
-  assign :_uw60, :_uw59
-  store_sub :_uw61, 730, :h
-  assign :_uw62, :_uw61
-  assign reg52, :_uw60
-  assign reg53, :_uw62
+  store_sub :_uw82, 1000, :w
+  store_mul :_uw83, :_uw82, 1000
+  val_div :_uw83, 2000
+  assign :_uw84, :_uw83
+  store_sub :_uw85, 730, :h
+  assign :_uw86, :_uw85
+  assign reg52, :_uw84
+  assign reg53, :_uw86
 
 == script uw_ui_bar
   store_script_param :x, 1
@@ -135,28 +135,28 @@ OK
   store_script_param :color, 5
   store_script_param :background, 6
   store_script_param :alpha, 7
-  store_add :_uw67, :x, :w
-  store_add :_uw68, :y, :h
-  call_script script_uw_ui_panel, :x, :y, :_uw67, :_uw68
-  assign :_uw69, reg0
-  assign :bg, :_uw69
+  store_add :_uw91, :x, :w
+  store_add :_uw92, :y, :h
+  call_script script_uw_ui_panel, :x, :y, :_uw91, :_uw92
+  assign :_uw93, reg0
+  assign :bg, :_uw93
   overlay_set_color :bg, :background
-  store_mul :_uw70, :alpha, 1000
-  val_div :_uw70, 2000
-  store_div :_uw71, :_uw70, 1000
-  overlay_set_alpha :bg, :_uw71
-  store_add :_uw72, :x, :w
-  store_add :_uw73, :y, :h
-  call_script script_uw_ui_panel, :x, :y, :_uw72, :_uw73
-  assign :_uw74, reg0
-  assign :fill, :_uw74
+  store_mul :_uw94, :alpha, 1000
+  val_div :_uw94, 2000
+  store_div :_uw95, :_uw94, 1000
+  overlay_set_alpha :bg, :_uw95
+  store_add :_uw96, :x, :w
+  store_add :_uw97, :y, :h
+  call_script script_uw_ui_panel, :x, :y, :_uw96, :_uw97
+  assign :_uw98, reg0
+  assign :fill, :_uw98
   overlay_set_color :fill, :color
-  store_div :_uw75, :alpha, 1000
-  overlay_set_alpha :fill, :_uw75
-  assign :_uw76, :bg
-  assign :_uw77, :fill
-  assign reg52, :_uw76
-  assign reg53, :_uw77
+  store_div :_uw99, :alpha, 1000
+  overlay_set_alpha :fill, :_uw99
+  assign :_uw100, :bg
+  assign :_uw101, :fill
+  assign reg52, :_uw100
+  assign reg53, :_uw101
 
 == script uw_ui_bar_update
   store_script_param :fill, 1
@@ -167,33 +167,33 @@ OK
   try_begin
     eq :max, 0
     try_begin
-      store_mul :_uw78, :h, 50000
-      val_div :_uw78, 1000
+      store_mul :_uw102, :h, 50000
+      val_div :_uw102, 1000
       init_position pos53
       set_fixed_point_multiplier 1000
       position_set_x pos53, 0
-      position_set_y pos53, :_uw78
+      position_set_y pos53, :_uw102
       overlay_set_size :fill, pos53
     try_end
   else_try
-    store_mul :_uw79, :w, 50000
-    val_div :_uw79, 1000
-    store_mul :_uw80, :value, :_uw79
-    val_div :_uw80, 1000
-    store_mul :_uw81, :_uw80, 1000
-    val_div :_uw81, :max
-    store_mul :_uw82, :w, 50000
-    val_div :_uw82, 1000
-    store_add :_uw83, :_uw82, 1
-    call_script script_uw_math_clamp, :_uw81, 0, :_uw83
-    assign :_uw84, reg0
-    assign :width, :_uw84
-    store_mul :_uw85, :h, 50000
-    val_div :_uw85, 1000
+    store_mul :_uw103, :w, 50000
+    val_div :_uw103, 1000
+    store_mul :_uw104, :value, :_uw103
+    val_div :_uw104, 1000
+    store_mul :_uw105, :_uw104, 1000
+    val_div :_uw105, :max
+    store_mul :_uw106, :w, 50000
+    val_div :_uw106, 1000
+    store_add :_uw107, :_uw106, 1
+    call_script script_uw_math_clamp, :_uw105, 0, :_uw107
+    assign :_uw108, reg0
+    assign :width, :_uw108
+    store_mul :_uw109, :h, 50000
+    val_div :_uw109, 1000
     init_position pos53
     set_fixed_point_multiplier 1000
     position_set_x pos53, :width
-    position_set_y pos53, :_uw85
+    position_set_y pos53, :_uw109
     overlay_set_size :fill, pos53
   try_end
 
@@ -202,22 +202,22 @@ OK
   store_script_param :y, 2
   store_script_param :h, 3
   str_clear s27
-  create_text_overlay :_uw86, s27
-  assign :t, :_uw86
-  store_add :_uw87, :y, :h
-  store_add :_uw88, :_uw87, 4
+  create_text_overlay :_uw110, s27
+  assign :t, :_uw110
+  store_add :_uw111, :y, :h
+  store_add :_uw112, :_uw111, 4
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
-  position_set_y pos53, :_uw88
+  position_set_y pos53, :_uw112
   overlay_set_position :t, pos53
   assign reg0, :t
 
 == script uw_ui_text_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_text_overlay :_uw89, s37
-  assign :t, :_uw89
+  create_text_overlay :_uw113, s37
+  assign :t, :_uw113
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -228,8 +228,8 @@ OK
 == script uw_ui_show
   store_script_param :p, 1
   store_script_param :on, 2
-  store_div :_uw91, :on, 1000
-  overlay_set_display :p, :_uw91
+  store_div :_uw115, :on, 1000
+  overlay_set_display :p, :_uw115
 
 == script uw_ui_keep_alive
   store_script_param :p, 1

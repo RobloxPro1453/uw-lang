@@ -8,6 +8,7 @@ fn writes(body: &[Stmt], name: &str) -> bool {
         Stmt::Assign { place, .. } => place.parts.len() == 1 && place.parts[0].text == name,
         Stmt::If { then, otherwise, .. } => writes(then, name) || otherwise.as_ref().is_some_and(|o| writes(o, name)),
         Stmt::For { body, .. } | Stmt::While { body, .. } => writes(body, name),
+        Stmt::Attempt { arms, .. } => arms.iter().any(|arm| writes(arm, name)),
         _ => false,
     })
 }

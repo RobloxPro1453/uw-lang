@@ -1,0 +1,9 @@
+OK
+
+== script uw_raw_escape_arg_getter_probe
+  store_script_param :a, 1
+  agent_get_team :_uw0, :a
+  assign reg0, :_uw0
+
+== script_origins
+  uw_raw_escape_arg_getter_probe features/raw_escape_arg_getter.uw:4 [store_script_param:4 agent_get_team:6 assign:6]
