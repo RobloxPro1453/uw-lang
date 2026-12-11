@@ -22,8 +22,8 @@
 // parmak izidir. Hızlı tuval temizse kendiliğinden yeniden yüklenir (DDS
 // yükleme bildirimiyle); kirliyken tuval ezilmez, "Yeniden yükle/Kaldır"
 // mini-bar'ı çıkar. Hızlı editörün kendi kaydı (aynı ana yola) dış değişim
-// sayılmaz. Gömme komutları (photocraft_embed/place/close) backend'de durur
-// ama bu panelden artık çağrılmaz.
+// sayılmaz. Gömme komutları (photocraft_embed/place/close) Tur17-W3'te kaldırıldı:
+// ayrı pencere birincil ve tek yoldur (çağıranı olmayan komutlar yüzeyde tutulmaz).
 // ---------------------------------------------------------------------------
 // VAR (fabric.js eşdeğeri):
 //  [x] Katmanlar: liste, seç, sil, çoğalt, gizle/göster, kilitle, öne/arkaya

@@ -285,7 +285,6 @@ pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntr
 /// (the kit is read-only reference material; see AGENTS.md rule 4).
 
 
-
 #[tauri::command]
 pub(crate) fn read_text_file(path: String) -> Result<String, String> {
     let meta = std::fs::metadata(&path).map_err(|e| format!("{path}: {e}"))?;
@@ -329,7 +328,6 @@ pub(crate) fn create_dir(path: String) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 // Locating the `uw` binary and running it
 // ---------------------------------------------------------------------------
-
 
 
 #[tauri::command]
@@ -479,7 +477,6 @@ pub(crate) fn run_job_inner(
 }
 
 
-
 /// Read an image file as a `data:` URL for direct <img> use (avoids needing
 /// the Tauri asset protocol for arbitrary user paths).
 #[tauri::command]
@@ -568,7 +565,6 @@ pub(crate) fn png_bytes_from_data_url(s: &str) -> Result<Vec<u8>, String> {
         })
         .map_err(|e| format!("base64 çözülemedi: {e}"))
 }
-
 
 
 /// Write an edited PNG data URL to disk: as PNG, or encoded to DDS (BC1/DXT1
@@ -1813,232 +1809,6 @@ pub(crate) fn photocraft_ensure() -> Result<String, String> {
     }
 }
 
-#[cfg(windows)]
-static PC_EMBEDDED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u32, isize>>> =
-    std::sync::OnceLock::new();
-
-#[cfg(windows)]
-fn pc_embedded() -> &'static std::sync::Mutex<std::collections::HashMap<u32, isize>> {
-    PC_EMBEDDED.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
-}
-
-#[cfg(windows)]
-fn pc_find_top_window(pid: u32) -> Option<windows::Win32::Foundation::HWND> {
-    use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::*;
-    struct Ctx {
-        pid: u32,
-        found: HWND,
-    }
-    unsafe extern "system" fn cb(hwnd: HWND, lp: LPARAM) -> windows::core::BOOL {
-        let ctx = &mut *(lp.0 as *mut Ctx);
-        let mut wpid: u32 = 0;
-        let _ = GetWindowThreadProcessId(hwnd, Some(&mut wpid));
-        if wpid == ctx.pid && IsWindowVisible(hwnd).as_bool() {
-            ctx.found = hwnd;
-            windows::core::BOOL(0)
-        } else {
-            windows::core::BOOL(1)
-        }
-    }
-    let mut ctx = Ctx {
-        pid,
-        found: HWND(0 as *mut std::ffi::c_void),
-    };
-    unsafe {
-        let _ = EnumWindows(Some(cb), LPARAM(&mut ctx as *mut Ctx as isize));
-    }
-    if ctx.found.0.is_null() {
-        None
-    } else {
-        Some(ctx.found)
-    }
-}
-
-#[cfg(windows)]
-fn pc_place_hwnd(hwnd: windows::Win32::Foundation::HWND, rect: [i32; 4]) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::*;
-    unsafe {
-        let _ = SetWindowPos(
-            hwnd,
-            None,
-            rect[0],
-            rect[1],
-            rect[2].max(1),
-            rect[3].max(1),
-            SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOZORDER,
-        );
-    }
-}
-
-#[cfg(windows)]
-fn pc_kill(pid: u32) {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
-    unsafe {
-        if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false.into(), pid) {
-            let _ = TerminateProcess(h, 1);
-            let _ = CloseHandle(h);
-        }
-    }
-}
-
-/// Spawn Photocraft (optionally with a file) and parent its window into the
-/// Studio window at `rect` (physical pixels, relative to the main window's
-/// client area). Returns the child pid.
-#[cfg(windows)]
-#[tauri::command]
-pub(crate) fn photocraft_embed(
-    window: tauri::WebviewWindow,
-    exe: String,
-    file: Option<String>,
-    rect: [i32; 4],
-) -> Result<u32, String> {
-    use windows::Win32::UI::WindowsAndMessaging::*;
-    let mut cmd = Command::new(&exe);
-    if let Some(f) = &file {
-        if !f.trim().is_empty() {
-            cmd.arg(f);
-        }
-    }
-    let child = cmd
-        .spawn()
-        .map_err(|e| format!("Photocraft başlatılamadı: {e}"))?;
-    let pid = child.id();
-    let mut found = None;
-    for _ in 0..100 {
-        if let Some(h) = pc_find_top_window(pid) {
-            found = Some(h);
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    let Some(hwnd) = found else {
-        pc_kill(pid);
-        return Err("Photocraft penceresi bulunamadı".into());
-    };
-    let parent = window
-        .hwnd()
-        .map_err(|e| format!("ana pencere bulunamadı: {e}"))?;
-    unsafe {
-        let _ = SetParent(hwnd, Some(parent));
-        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-        let ns = (style & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_POPUP.0))
-            | WS_CHILD.0
-            | WS_VISIBLE.0
-            | WS_CLIPCHILDREN.0;
-        SetWindowLongPtrW(hwnd, GWL_STYLE, ns as isize);
-        pc_place_hwnd(hwnd, rect);
-    }
-    pc_embedded()
-        .lock()
-        .unwrap()
-        .insert(pid, hwnd.0 as isize);
-    // winit applies its creation-time size/position/style shortly after the
-    // window first becomes visible (centered spawn rect, caption back),
-    // which undoes the embed above. Re-apply for a few seconds until the
-    // child settles into the requested rect.
-    let raw = hwnd.0 as isize;
-    let parent_raw = parent.0 as isize;
-    std::thread::spawn(move || {
-        let hwnd = windows::Win32::Foundation::HWND(raw as *mut std::ffi::c_void);
-        let parent = windows::Win32::Foundation::HWND(parent_raw as *mut std::ffi::c_void);
-        for _ in 0..14 {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            unsafe {
-                if !IsWindowVisible(hwnd).as_bool() {
-                    // Window gone (closed) — stop fighting.
-                    pc_embedded().lock().unwrap().remove(&pid);
-                    break;
-                }
-                let _ = SetParent(hwnd, Some(parent));
-                let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-                let ns = (style & !(WS_CAPTION.0 | WS_THICKFRAME.0 | WS_POPUP.0))
-                    | WS_CHILD.0
-                    | WS_VISIBLE.0
-                    | WS_CLIPCHILDREN.0;
-                SetWindowLongPtrW(hwnd, GWL_STYLE, ns as isize);
-                pc_place_hwnd(hwnd, rect);
-            }
-        }
-    });
-    Ok(pid)
-}
-
-/// Move/resize an embedded Photocraft window to `rect` (physical pixels).
-#[cfg(windows)]
-#[tauri::command]
-pub(crate) fn photocraft_place(pid: u32, rect: [i32; 4]) -> Result<(), String> {
-    use windows::Win32::Foundation::HWND;
-    let map = pc_embedded().lock().unwrap();
-    let Some(&raw) = map.get(&pid) else {
-        return Err("gömülü Photocraft bulunamadı".into());
-    };
-    pc_place_hwnd(HWND(raw as *mut std::ffi::c_void), rect);
-    Ok(())
-}
-
-/// Close an embedded Photocraft (WM_CLOSE, then terminate if it lingers).
-#[cfg(windows)]
-#[tauri::command]
-pub(crate) fn photocraft_close(pid: u32) -> Result<(), String> {
-    use windows::Win32::Foundation::{CloseHandle, HWND};
-    use windows::Win32::System::Threading::{
-        OpenProcess, TerminateProcess, PROCESS_QUERY_INFORMATION, PROCESS_TERMINATE,
-        PROCESS_SYNCHRONIZE,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
-    let raw = pc_embedded().lock().unwrap().remove(&pid);
-    if let Some(raw) = raw {
-        let hwnd = HWND(raw as *mut std::ffi::c_void);
-        unsafe {
-            let _ = PostMessageW(Some(hwnd), WM_CLOSE, Default::default(), Default::default());
-        }
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(900));
-            unsafe {
-                if let Ok(h) = OpenProcess(
-                    PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION,
-                    false.into(),
-                    pid,
-                ) {
-                    let mut code: u32 = 0;
-                    let _ = windows::Win32::System::Threading::GetExitCodeProcess(h, &mut code);
-                    if code == 259 {
-                        // STILL_ACTIVE
-                        let _ = TerminateProcess(h, 1);
-                    }
-                    let _ = CloseHandle(h);
-                }
-            }
-        });
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-pub(crate) fn photocraft_embed(
-    _window: tauri::WebviewWindow,
-    _exe: String,
-    _file: Option<String>,
-    _rect: [i32; 4],
-) -> Result<u32, String> {
-    Err("Photocraft gömme yalnız Windows'ta desteklenir".into())
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-pub(crate) fn photocraft_place(_pid: u32, _rect: [i32; 4]) -> Result<(), String> {
-    Err("Photocraft gömme yalnız Windows'ta desteklenir".into())
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-pub(crate) fn photocraft_close(_pid: u32) -> Result<(), String> {
-    Ok(())
-}
 
 // ---------------------------------------------------------------------------
 // BRF viewer: parse_brf_summary / parse_brf_mesh (docs/bilgi/brf-formati.md)

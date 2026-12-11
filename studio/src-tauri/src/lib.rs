@@ -61,9 +61,6 @@ pub fn run() {
             save_record_text,
             photocraft_path,
             photocraft_ensure,
-            photocraft_embed,
-            photocraft_place,
-            photocraft_close,
             parse_brf_summary,
             parse_brf_mesh
         ])
