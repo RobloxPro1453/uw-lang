@@ -218,9 +218,21 @@ CHECKUP oyun kuyruğu (59 boş sonuç) sahibinin işi olarak kalır; ajan "yapı
 ## Tur 21 — Flagship geri bildirim kanalları (2026-12-11'de kuruldu; push yok)
 
 - **AA1 — Flagship geri bildirim kanalları:** `display_message` sol altta akıp giden günlük satırıdır (saniyeler içinde kaybolur); önemli durumlar (sefer durumu, ücret, kervan varışı) kalıcı kanallara taşınır — defter menüsü metni + presentation durum satırı. Hızlı log yalnız önemsiz bilgi için kalır. Çıkış: merchant'ta kritik mesajlar kalıcı kanalda, tam derleme yeşil, README sınırı güncel. **Yapıldı (2026-12-11):** 22 kritik mesaj `set_status` kanalına taşındı (kayıtlı metin değişkeni + defterde "Durum:" satırı + ui.text HUD ekranı görevlerde); merchant özelliklerinde display_message kalmadı, tam kit derlemesi yeşil. HUD'un kampta görünürlüğü CHECKUP I1'de.
-- **AA2 — Studio son projeler tıklama sonrası odak:** MRU'dan açılan klasörde Welcome yerine son panel durumu korunur mu (oturum geri yükleme) — ölçülür, tek iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil.
-- **AA3 — Kapsam ekseni: bir altın hücre daha:** `uw coverage` tablosunda boş bir hücre seçilir (örn. items.new ya da quests.*), kanıtını taşıyan core golden eklenir; kapsam sayısı artar. Çıkış: yeni golden yeşil + coverage sayısı güncellenir.
-- **AA4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **AA2 — Studio son projeler tıklama sonrası odak:** MRU'dan açılan klasörde Welcome yerine son panel durumu korunur mu (oturum geri yükleme) — ölçülür, tek iyileştirme yapılır. Çıkış: iyileştirme + frontend build yeşil. **Yapıldı (2026-12-11):** dockview düzeni localStorage'a kaydedilip açılışta geri yükleniyor (`uw-dock-layout-v1`, kısıtlamalı kayıt; bozuk düzen varsayılanlara düşer, temel paneller garanti edilir). CodeRabbit düzeltmesiyle birlikte: geri yükleme başarılıysa varsayılan odak/boyut uygulanmaz (oturum odağı korunur).
+- **AA3 — Kapsam ekseni: bir altın hücre daha:** `uw coverage` tablosunda boş bir hücre seçilir (örn. items.new ya da quests.*), kanıtını taşıyan core golden eklenir; kapsam sayısı artar. Çıkış: yeni golden yeşil + coverage sayısı güncellenir. **Yapıldı (2026-12-11):** `game_hook_troop_wage` etiketli altın kasa; game ekseni 1/49→2/49, genel kapsam %14,5→%14,8 ölçüldü.
+- **AA4 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `determinism_sal_e05` (iki tam kit derlemesi bayt kimliği) **geçti, 61 sn**.
+
+CodeRabbit (2026-12-11, base 664a20a): 2 minor bulgu, 0 engelleyici — ikisi de doğrulandı ve düzeltildi (defterde rota satırı durum değişkenini ezmiyordu; dock geri yüklemesinde varsayılan odak/boyut). Karar tablosu: temiz/hafif → düzelt, devam et.
+
+## Tur 22 — Studio duruşu (2026-12-11'de kuruldu; push yok)
+
+Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılığı kabul değil) ve arayüz Apple standardında görünecek — kolay ulaşılabilirlik iyi görünüş yerine geçmez. "Eksik kapatma" değil, iyileştirme turu.
+
+- **AB1 — Tasarım dili:** index.css token'ları koyu/açık Apple-grade palete çevrilir (nötrler, ayraçlar, köşe 8/12/16, katman gölgesi); paylaşılan `.uw-card/.uw-btn/.uw-heading` sınıfları. Çıkış: editör araç çubuğu (segment hapı), Gezgin başlığı ve Photocraft iki-sütun düzeni aynı dille; frontend build yeşil. **Yapıldı (2026-12-11, 35d2730).**
+- **AB2 — Photo editörü gizleme:** `PHOTO_PANEL_HIDDEN` bayrağı; ray/menü/palet/dosya/3B girişleri kapanır, kod durur. Çıkış: foto girişi görünmez, tıklama konsola not düşer; geri açmak tek bayrak. **Yapıldı (2026-12-11).**
+- **AB3 — Bağımsız exe:** release derlemesi frontend'i gömer; vite kapalıyken çift-tık açılış doğrulanır. Çıkış: `target/release/uw-studio.exe` sunucusuz açılır, kanıtı yazılır.
+- **AB4 — Kalan yüzeyler:** Welcome, üst çubuk/etkinlik rayı, Konsol/Sorunlar aynı dille taranır; en kötü 3 yüzey iyileştirilir. Çıkış: iyileştirmeler + frontend build yeşil + sahip yerinde görsel denemesi.
+- **AB5 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
 

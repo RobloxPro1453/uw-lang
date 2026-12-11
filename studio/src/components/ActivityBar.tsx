@@ -19,7 +19,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useStudio } from "../store";
+import { PHOTO_PANEL_HIDDEN, useStudio } from "../store";
 
 function ActivityButton({
   title,
@@ -216,12 +216,14 @@ export default function ActivityBar({
         active={effectiveActive === "forge"}
         onClick={() => open("forge", "Forge")}
       />
-      <ActivityButton
-        title="Fotoğraf tezgâhı (tam ekran)"
-        icon={ImageIcon}
-        active={workMode === "photo"}
-        onClick={() => openPhoto()}
-      />
+      {!PHOTO_PANEL_HIDDEN && (
+        <ActivityButton
+          title="Fotoğraf tezgâhı (tam ekran)"
+          icon={ImageIcon}
+          active={workMode === "photo"}
+          onClick={() => openPhoto()}
+        />
+      )}
       <ActivityButton
         title="3B model"
         icon={Box}

@@ -37,6 +37,10 @@ export interface OpenPanelOpts {
 
 export type WorkMode = "code" | "photo";
 
+// Sahip kararı (2026-12-11): fotoğraf editörü şimdilik gizli, sonra düşünülür.
+// Panel kodu durur; tüm girişler (ray, menü, palet, dosya tıklama, 3B) bu bayrakla kapanır.
+export const PHOTO_PANEL_HIDDEN = true;
+
 /** Nedenle çıkış koruyucusu soruluyor: fotoğraf tezgâhından koda dönüş,
  *  uygulama penceresi kapatma, sekme kapatma ya da kod paneli açma. */
 export type ExitReason = "photo-exit" | "window-close" | "tab-close" | "panel-open";
@@ -553,10 +557,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [pushConsole]);
 
-  const openPhoto = useCallback((path?: string) => {
-    if (path) setPhotoPath(path);
-    setWorkMode("photo");
-  }, []);
+  const openPhoto = useCallback(
+    (path?: string) => {
+      if (PHOTO_PANEL_HIDDEN) {
+        pushConsole("Fotoğraf editörü şimdilik gizli — sonra yeniden açılacak.");
+        return;
+      }
+      if (path) setPhotoPath(path);
+      setWorkMode("photo");
+    },
+    [pushConsole],
+  );
 
   // Actual dock operation; requires a live dock handle (see the queuing
   // wrapper below, which is what callers use).
@@ -665,6 +676,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const openPanel = useCallback(
     (kind: PanelKind, opts?: OpenPanelOpts) => {
       if (kind === "photo") {
+        if (PHOTO_PANEL_HIDDEN) {
+          pushConsole("Fotoğraf editörü şimdilik gizli — sonra yeniden açılacak.");
+          return;
+        }
         const p = opts?.params?.path;
         if (typeof p === "string") setPhotoPath(p);
         setWorkMode("photo");
@@ -684,7 +699,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       openPanelInDock(kind, opts);
     },
-    [dock, openPanelInDock, setWorkMode],
+    [dock, openPanelInDock, setWorkMode, pushConsole],
   );
 
   useEffect(() => {

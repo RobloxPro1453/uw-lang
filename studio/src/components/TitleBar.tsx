@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Hammer, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
 import { api, inTauri } from "../api";
-import { useStudio, type PanelKind } from "../store";
+import { PHOTO_PANEL_HIDDEN, useStudio, type PanelKind } from "../store";
 import sealUrl from "../assets/seal.png";
 import pkg from "../../package.json";
 
@@ -387,7 +387,9 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         { label: "Atlas — sözlük", onSelect: () => open("atlas", "Atlas") },
         { label: "Oyna — oyunu başlat + log", onSelect: () => open("play", "Oyna") },
         { label: "3B model", onSelect: () => open("model3d", "3B Model") },
-        { label: "Fotoğraf tezgâhı (tam ekran)", onSelect: () => openPhoto() },
+        ...(PHOTO_PANEL_HIDDEN
+          ? []
+          : [{ label: "Fotoğraf tezgâhı (tam ekran)", onSelect: () => openPhoto() }]),
         { label: "Varlıklar — BRF/doku/ses", onSelect: () => open("assets", "Varlıklar") },
         { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
         { separator: true },

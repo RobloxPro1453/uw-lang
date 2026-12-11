@@ -12,7 +12,7 @@ import type * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { AlertTriangle, Box, ExternalLink, FolderOpen, Info } from "lucide-react";
 import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary } from "../../api";
-import { useStudio } from "../../store";
+import { PHOTO_PANEL_HIDDEN, useStudio } from "../../store";
 
 // --- Backend sözleşmesi: tipler api.ts'ten (parseBrfSummary/parseBrfMesh DTO'ları) ---
 
@@ -834,7 +834,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           Bu görüntüleyici bu dilimde yalnızca <span className="mono">.brf</span> dosyalarını
           açar ({info?.ext || "uzantısız"} seçildi).
         </p>
-        {isImage && (
+        {!PHOTO_PANEL_HIDDEN && isImage && (
           <div style={{ marginTop: 14, display: "flex", justifyContent: "center" }}>
             <button
               type="button"

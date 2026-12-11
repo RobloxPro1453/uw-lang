@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { inTauri } from "../api";
-import { useStudio } from "../store";
+import { PHOTO_PANEL_HIDDEN, useStudio } from "../store";
 
 function CmdItem({
   value,
@@ -129,7 +129,9 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               <CmdItem value="Flow demosunu aç" icon={Sparkles} label="Flow demosunu aç" hint="demo" onSelect={run(() => openPanel("flow", { title: "Flow", params: { demo: true } }))} />
               <CmdItem value="Decompile panelini aç" icon={Layers} label="Decompile panelini aç" onSelect={run(() => openPanel("decompile", { title: "Decompile" }))} />
               <CmdItem value="Forge (kayıt ızgarası) aç" icon={Anvil} label="Forge (kayıt ızgarası) aç" onSelect={run(() => openPanel("forge", { title: "Forge" }))} />
-              <CmdItem value="Fotoğraf tezgâhı aç" icon={ImageIcon} label="Fotoğraf tezgâhı aç" onSelect={run(() => openPanel("photo", { title: "Fotoğraf" }))} />
+              {!PHOTO_PANEL_HIDDEN && (
+                <CmdItem value="Fotoğraf tezgâhı aç" icon={ImageIcon} label="Fotoğraf tezgâhı aç" onSelect={run(() => openPanel("photo", { title: "Fotoğraf" }))} />
+              )}
               <CmdItem value="3B model paneli aç" icon={Box} label="3B model paneli aç" onSelect={run(() => openPanel("model3d", { title: "3B Model" }))} />
               <CmdItem value="Oyna paneli aç" icon={Play} label="Oyna paneli aç" hint="oyun + log" onSelect={run(() => openPanel("play", { title: "Oyna" }))} />
               <CmdItem value="Çeviri paneli aç" icon={Languages} label="Çeviri paneli aç" onSelect={run(() => openPanel("translate", { title: "Çeviri" }))} />
