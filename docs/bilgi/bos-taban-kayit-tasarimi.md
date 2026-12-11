@@ -31,8 +31,9 @@ Notlar:
 - `id` alanı her tabloda required görünür ama **boşluk değildir**: kimliktir, `engine_id`'den
   doldurulur (envanter modülü bunu söyler). Gerçek eksik = listedeki diğer alanlar.
 - Menus tablosu en fakiri: 6 alanın hiçbiri default'lu değil.
-- Skills konumsal değildir: 22 kayıt 0,1,2, 8..17, 23..27, 33..36 konumlarında; aralar boşluklar
-  kullanıcı kayıtlarıyla dolar (envanter bunu görünür tutar, yeniden numaralandırmaz).
+- Skills konumsal değildir: 22 kayıt 0,1,2, 8..17, 23..27, 33..36 konumlarında; aralar
+  başlangıçta kullanıcı kayıtlarına bırakılmıştı, Tur2-T14'te atlas token'larıyla dolduruldu
+  (37 konumun tamamı tohumlanıyor, aşağıda §4).
 
 ## 2. Seçenekler
 
@@ -104,6 +105,33 @@ o adlar yok. Kablolama geri alındı (strings+skills derlemesi aynen yeşil, yen
 koruma testi factions'ın tohumlanmadığını pinliyor. Çıkış yolu: referans veren tablolar
 (items başta) boş tabana geçince factions tohumu bağlanır — tablo sıralaması bağımlılık
 sırasıyla gider, tek tek tablolar bağımsız tohumlanamaz.
+
+**Items tasarımı ve referans envanteri (Tur6-T22, ölçüm 2026-12-11; uygulama bu dilimde yok):**
+Items şeması 10 alan: `id, name, meshes, item_flags, item_capabilities, value, item_stats,
+modifier_bits (default 0), triggers (optional), sold_in (default [], optional)`. 17 hardwired
+item için pilot değer önerisi (A yolu, henüz bağlanmadı): id/name kimlik tokenı (`uw_name`),
+`meshes = []`, `item_flags = 0`, `item_capabilities = 0`, `value = 0`, `item_stats = 0` (paketli
+parçaların hepsi 0), `modifier_bits = 0` (şema default'u), `triggers` ve `sold_in` yazılmaz
+(kit girişleri de 8 alanla bitiyor). Literal biçimi: `[token, token, [], 0, 0, 0, 0, 0]`.
+Risk: `item_flags = 0` tip bitini (`itp_type_*`) boş bırakır; `process_items` / motor bunu nasıl
+okur, I1 deneyi söyleyecek.
+
+Referans yönleri (kit kaynaklarında ölçüldü, `Module_system 1.171/*.py`):
+- **Items → factions:** yalnız 5 faction id'si (`fac_kingdom_1/2/3/5/6`), `sold_in`
+  listelerinde. Yani T19 duvarı items'ın KENDİSİ değil, factions tablosunun boşalmasıydı.
+- **Diğerleri → items:** troops 404, scripts 378, menus 142, mission_templates 76, dialogs 43,
+  simple_triggers 25 ayrı `itm_` adı. Items'ı tek başına boş başlatmak bu listeleri kırar.
+
+Buradan çıkan sıra önerisi:
+1. **Factions v2 önce:** yalnız 3 hardwired değil, atlas'taki 34 konumun tamamı token
+   kimliğiyle doldurulur (skills'in 37 konum deseni). 5 kingdom id'si tanımlı olacağından
+   items'ın `sold_in` referansları çözülür; T19 duvarı items'a dokunmadan aşılır.
+2. **Items sonra, ama döngü var:** troops ↔ items birbirine referans veriyor (troop
+   envanteri `itm_*`, item `sold_in` faction). Döngüyü kıran genel desen **referans doldurma**:
+   bir tablo boş başlarken, başka tabloların referans verdiği id'ler hedef tabloda token
+   pilotlarıyla tanımlı kalır (items'ta 620 atlas konumunun tamamı gibi). Bu, skills
+   dolgusunun tablolar-arası genellemesidir; Tur 7 dilimi olarak ayrıca tasarlanmalı
+   (üretim büyüklüğü + I1 riski orada ölçülür).
 
 ## 5. Meclis karar soruları
 
