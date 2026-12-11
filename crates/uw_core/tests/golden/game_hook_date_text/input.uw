@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 4: the `game_get_date_text` hook cell. hooks.toml:
+// channel result_string, Input arg1 = days passed, Output result string = date.
+override script.game_get_date_text(a) {
+  native()
+  return "Day 1"
+}
+
+// covers: game_hook.game_get_date_text

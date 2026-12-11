@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 4: the `game_get_use_string` hook cell. hooks.toml:
+// channel s0, Input used_scene_prop_id, Output s0 = using information text.
+override script.game_get_use_string(s) {
+  native()
+  return "Use"
+}
+
+// covers: game_hook.game_get_use_string
