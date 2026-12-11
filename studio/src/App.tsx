@@ -249,6 +249,27 @@ export default function App() {
       const api = event.api;
       setDock(api);
       try {
+        // Session focus (Tur21-AA2): restore last session's dock layout when present;
+        // the ensure-block below still guarantees welcome/console/problems exist.
+        // A stale/corrupt layout falls through to the defaults.
+        try {
+          const saved = window.localStorage.getItem("uw-dock-layout-v1");
+          if (saved) api.fromJSON(JSON.parse(saved));
+        } catch {
+          /* bozuk/eski düzen: varsayılanlarla devam */
+        }
+        // Save layout on changes (throttled): panel open/close, moves, resizes.
+        let saveTimer: number | undefined;
+        api.onDidLayoutChange(() => {
+          window.clearTimeout(saveTimer);
+          saveTimer = window.setTimeout(() => {
+            try {
+              window.localStorage.setItem("uw-dock-layout-v1", JSON.stringify(api.toJSON()));
+            } catch {
+              /* storage full/unavailable: layout just does not persist */
+            }
+          }, 400);
+        });
         // onReady can fire again on a remount (StrictMode dev): reuse what
         // exists, but still ensure the bottom panels — the old early return
         // left a welcome-only dock if the first attempt died halfway.
