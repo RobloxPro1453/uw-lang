@@ -194,11 +194,18 @@ function buildMesh(THREE: ThreeModule, detail: BrfMeshDetail): THREE.Mesh {
 
 function Row(props: { label: string; value: string }) {
   return (
-    <div style={{ display: "flex", gap: 8, fontSize: 12, lineHeight: 1.6 }}>
-      <span style={{ color: "var(--muted)", flexShrink: 0, minWidth: 74 }}>{props.label}</span>
+    <div style={{ display: "flex", gap: 8, fontSize: 11.5, lineHeight: 1.55, padding: "1px 0" }}>
+      <span style={{ color: "var(--muted)", flexShrink: 0, minWidth: 84 }}>{props.label}</span>
       <span
         className="mono"
-        style={{ color: "var(--text)", overflowWrap: "anywhere" }}
+        style={{
+          color: "var(--text)",
+          flex: 1,
+          minWidth: 0,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
         title={props.value}
       >
         {props.value}
@@ -234,17 +241,13 @@ function TextureIssueBadge(props: { text: string }) {
         display: "flex",
         gap: 8,
         alignItems: "flex-start",
-        padding: "8px 10px",
-        borderRadius: 4,
-        border: "1px solid var(--warning)",
-        background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
         color: "var(--text)",
         fontSize: 12,
-        lineHeight: 1.6,
+        lineHeight: 1.55,
       }}
     >
       <AlertTriangle
-        size={16}
+        size={14}
         style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }}
       />
       <span style={{ overflowWrap: "anywhere" }}>{props.text}</span>
@@ -867,9 +870,8 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             width: 232,
             flexShrink: 0,
             borderRight: "1px solid var(--border)",
-            background: "var(--surface)",
             overflow: "auto",
-            padding: "10px 8px",
+            padding: "8px 6px",
           }}
         >
           <div
@@ -923,14 +925,10 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   title={m.name}
                   style={{
                     textAlign: "left",
-                    padding: "6px 8px",
-                    borderRadius: 4,
-                    border: active
-                      ? "1px solid var(--accent)"
-                      : "1px solid transparent",
-                    background: active
-                      ? "color-mix(in srgb, var(--accent) 14%, var(--surface))"
-                      : "transparent",
+                    padding: "4px 8px",
+                    borderRadius: 3,
+                    border: "1px solid transparent",
+                    background: active ? "var(--list-selected)" : "transparent",
                     color: "var(--text)",
                     cursor: "pointer",
                     minWidth: 0,
@@ -949,35 +947,23 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   >
                     {m.name}
                     {m.boneGroups > 0 && (
-                      <span
-                        className="mono"
-                        style={{
-                          marginLeft: 6,
-                          fontSize: 10,
-                          color: "var(--accent)",
-                          border: "1px solid var(--accent)",
-                          borderRadius: 999,
-                          padding: "0 5px",
-                        }}
-                      >
+                      <span style={{ marginLeft: 6, fontSize: 10.5, color: "var(--faint)" }}>
                         iskelet
                       </span>
                     )}
                     {textureMissing && (
                       <span
-                        className="mono"
                         title={`doku bulunamadı: ${m.textureName}`}
                         style={{
+                          display: "inline-block",
+                          width: 6,
+                          height: 6,
                           marginLeft: 6,
-                          fontSize: 10,
-                          color: "var(--warning)",
-                          border: "1px solid var(--warning)",
-                          borderRadius: 999,
-                          padding: "0 5px",
+                          borderRadius: "50%",
+                          background: "var(--warning)",
+                          verticalAlign: "middle",
                         }}
-                      >
-                        doku yok
-                      </span>
+                      />
                     )}
                   </span>
                   <span
@@ -1092,12 +1078,11 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         {/* Sağ: malzeme / doku / uyarılar */}
         <aside
           style={{
-            width: 268,
+            width: 276,
             flexShrink: 0,
             borderLeft: "1px solid var(--border)",
-            background: "var(--surface)",
             overflow: "auto",
-            padding: "12px 14px",
+            padding: "10px 12px",
           }}
         >
           {flagWarnings.length > 0 && (
@@ -1106,18 +1091,14 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 display: "flex",
                 gap: 8,
                 alignItems: "flex-start",
-                padding: "10px 12px",
                 marginBottom: 4,
-                borderRadius: 4,
-                border: "1px solid var(--warning)",
-                background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
                 color: "var(--text)",
                 fontSize: 12,
-                lineHeight: 1.6,
+                lineHeight: 1.55,
               }}
             >
               <AlertTriangle
-                size={16}
+                size={14}
                 style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }}
               />
               <span>
@@ -1223,12 +1204,34 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               <Row label="Doku" value={String(summary.textures.length)} />
               <Row label="İskelet" value={String(summary.skeletons.length)} />
               {summary.textures.length > 0 && (
-                <div className="mono" style={{ fontSize: 11, color: "var(--faint)", marginTop: 4, overflowWrap: "anywhere" }}>
+                <div
+                  className="mono"
+                  title={summary.textures.map(entryName).join(", ")}
+                  style={{
+                    fontSize: 11,
+                    color: "var(--faint)",
+                    marginTop: 4,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
                   {summary.textures.map(entryName).join(", ")}
                 </div>
               )}
               {summary.skeletons.length > 0 && (
-                <div className="mono" style={{ fontSize: 11, color: "var(--faint)", marginTop: 2, overflowWrap: "anywhere" }}>
+                <div
+                  className="mono"
+                  title={summary.skeletons.map(entryName).join(", ")}
+                  style={{
+                    fontSize: 11,
+                    color: "var(--faint)",
+                    marginTop: 2,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
                   {summary.skeletons.map(entryName).join(", ")}
                 </div>
               )}
