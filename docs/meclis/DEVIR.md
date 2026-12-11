@@ -231,8 +231,16 @@ Sahip hükmü: Studio **sunucusuz tek exe** açılacak (vite/debug bağımlılı
 - **AB1 — Tasarım dili:** index.css token'ları koyu/açık Apple-grade palete çevrilir (nötrler, ayraçlar, köşe 8/12/16, katman gölgesi); paylaşılan `.uw-card/.uw-btn/.uw-heading` sınıfları. Çıkış: editör araç çubuğu (segment hapı), Gezgin başlığı ve Photocraft iki-sütun düzeni aynı dille; frontend build yeşil. **Yapıldı (2026-12-11, 35d2730).**
 - **AB2 — Photo editörü gizleme:** `PHOTO_PANEL_HIDDEN` bayrağı; ray/menü/palet/dosya/3B girişleri kapanır, kod durur. Çıkış: foto girişi görünmez, tıklama konsola not düşer; geri açmak tek bayrak. **Yapıldı (2026-12-11).**
 - **AB3 — Bağımsız exe:** release derlemesi frontend'i gömer; vite kapalıyken çift-tık açılış doğrulanır. Çıkış: `target/release/uw-studio.exe` sunucusuz açılır, kanıtı yazılır. **Yapıldı (2026-12-11):** kanonik yol `npx tauri build --no-bundle` (düz `cargo build --release` localhost'a gider — kök sebep + ders KNOWLEDGE'da); 22,7 MB exe, port 1420 kapalıken açıldı, ekran görüntüsüyle Welcome'ın gömülü yüklendiği ve photo girişinin gizli olduğu doğrulandı.
-- **AB4 — Kalan yüzeyler:** Welcome, üst çubuk/etkinlik rayı, Konsol/Sorunlar aynı dille taranır; en kötü 3 yüzey iyileştirilir. Çıkış: iyileştirmeler + frontend build yeşil + sahip yerinde görsel denemesi.
-- **AB5 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
+- **AB4 — Kalan yüzeyler:** Welcome, üst çubuk/etkinlik rayı, Konsol/Sorunlar aynı dille taranır; en kötü 3 yüzey iyileştirilir. Çıkış: iyileştirmeler + frontend build yeşil + sahip yerinde görsel denemesi. **Yapıldı (ajan tarafı, 2026-12-11):** Welcome filigranı %13→%5,5 ve kartlar gölgeli radius-12; etkinlik rayı hap düğmelere geçti; Konsol/Sorunlar başlık düğmeleri ve şiddet çipleri aynı dilde. Ekran görüntüsüyle doğrulandı; **sahibin yerinde denemesi Tur23 AC1'de açık.**
+- **AB5 — Ağır spot koşu:** kalan ağır testlerden biri güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt. **Koşuldu (2026-12-11):** `values_kit` (iki tam kit derlemesi) **geçti, 70 sn**.
+- **Kapatma düzeltmesi (sahip bulgusu, Tur22 içi):** × düğmesi pencereyi kapatmıyordu. Kök sebep zinciri: kapatma onayı `window.confirm`'e bağlıydı + `destroy()` ACL'de yoktu (konsolda kanıtlandı). Onay dialog eklentisine (`ask`, yetki zinciri doğrulandı) taşındı, `core:window:allow-destroy` + `dialog:allow-ask` eklendi; sekme kapatma onayı da aynı oldu. Temiz durumda kapatma canlı UIA testiyle doğrulandı (süreç kapanıyor); kirli dosya dalı yetki zinciriyle doğrulandı, canlı tıklama testi AC3'te.
+
+## Tur 23 — Sahip denemesi + derin yüzeyler (2026-12-11'de kuruldu; push yok)
+
+- **AC1 — Sahip yerinde denemesi:** güncel exe ile Welcome/editör/Gezgin/Konsol akışı; beğenilmeyen yüzey listesi. Çıkış: sahip geri bildirimi (Tur23'ün geri kalanı buna göre sıralanır).
+- **AC2 — Kalan paneller aynı dilde:** Flow, Forge, Oyna, Varlıklar, Ekip, Çeviri, Atlas, Decompile yüzeyleri token/düğme düzenine çekilir. Çıkış: en kötü 3 yüzey iyileştirilir + frontend build yeşil.
+- **AC3 — Kirli kapatma canlı testi:** editörde kaydedilmemiş değişiklik varken kapatma onayı (Evet kapatır, Hayır bırakır). Çıkış: ölçülmüş canlı kanıt.
+- **AC4 — Ağır spot koşu:** `roundtrip_measure` güncel gerekçeyle koşulur; sonuç/süre yazılır. Çıkış: ölçülmüş kayıt.
 
 ## Kurallar (kısa)
 
