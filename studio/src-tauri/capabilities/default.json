@@ -15,8 +15,10 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:window:allow-set-focus",
+    "core:window:allow-destroy",
     "core:path:default",
     "dialog:default",
+    "dialog:allow-ask",
     "opener:default"
   ]
 }

@@ -9,6 +9,7 @@ import {
   type IDockviewPanelHeaderProps,
 } from "dockview-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
 import ActivityBar from "./components/ActivityBar";
@@ -87,21 +88,24 @@ const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?
  *  (removePanel/fromJSON düzen geri yükleme) ve popout kapatma bu vetodan
  *  geçmez — uygulamada bu yollar kullanılmıyor. */
 function GuardedTab(props: IDockviewPanelHeaderProps) {
-  const { dirtyPaths, consultGuards } = useStudio();
+  const { dirtyPaths, consultGuards, pushConsole } = useStudio();
   const closeActionOverride = useCallback(() => {
-    const paramsPath = (props.params as { path?: unknown } | undefined)?.path;
-    const fromId = props.api.id.startsWith("editor:") ? props.api.id.slice("editor:".length) : undefined;
-    const path = typeof paramsPath === "string" ? paramsPath : fromId;
-    if (path && dirtyPaths.includes(path)) {
-      const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-      const ok = window.confirm(
-        `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nSekme kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
-      );
-      if (!ok) return;
-    }
-    if (!consultGuards("tab-close")) return;
-    props.api.close();
-  }, [props.api, props.params, dirtyPaths, consultGuards]);
+    void (async () => {
+      const paramsPath = (props.params as { path?: unknown } | undefined)?.path;
+      const fromId = props.api.id.startsWith("editor:") ? props.api.id.slice("editor:".length) : undefined;
+      const path = typeof paramsPath === "string" ? paramsPath : fromId;
+      if (path && dirtyPaths.includes(path)) {
+        const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+        const ok = await ask(
+          `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nSekme kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
+          { title: "UW Studio", kind: "warning" },
+        );
+        if (!ok) return;
+      }
+      if (!consultGuards("tab-close")) return;
+      props.api.close();
+    })().catch((e) => pushConsole(`✖ Sekme kapatılamadı: ${String(e)}`));
+  }, [props.api, props.params, dirtyPaths, consultGuards, pushConsole]);
   return <DockviewDefaultTab {...props} closeActionOverride={closeActionOverride} />;
 }
 
@@ -210,8 +214,15 @@ export default function App() {
   // beforeunload koruyucusu sekme/yoklama kapatmayı korur.
   const dirtyPathsRef = useRef(dirtyPaths);
   dirtyPathsRef.current = dirtyPaths;
-  const canCloseWindow = useCallback((): boolean => {
-    if (!consultGuards("window-close")) return false;
+  const closingRef = useRef(false);
+  // async: onay WebView'ın window.confirm'ine değil dialog eklentisine sorulur —
+  // window.confirm bu kabukta görünmeden false dönebiliyor, o da her kapatmayı
+  // sessizce engelliyordu (sahip bulgusu, 2026-12-11). Her deneme konsola yazılır.
+  const canCloseWindow = useCallback(async (): Promise<boolean> => {
+    if (!consultGuards("window-close")) {
+      pushConsole("Kapatma engellendi: açık bir panel kaydedilmemiş iş nedeniyle onay vermedi.");
+      return false;
+    }
     const dirty = dirtyPathsRef.current;
     if (dirty.length === 0) return true;
     const names = dirty.slice(0, 8).map((p) => {
@@ -220,18 +231,34 @@ export default function App() {
     });
     const list = names.map((n) => `• ${n}`).join("\n");
     const extra = dirty.length > 8 ? `\n• …ve ${dirty.length - 8} dosya daha` : "";
-    return window.confirm(
-      `Kaydedilmemiş değişikliklerin var:\n${list}${extra}\nPencere kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
-    );
-  }, [consultGuards]);
+    try {
+      return await ask(
+        `Kaydedilmemiş değişikliklerin var:\n${list}${extra}\nPencere kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
+        { title: "UW Studio", kind: "warning" },
+      );
+    } catch (e) {
+      pushConsole(`✖ Kapatma onayı sorulamadı: ${String(e)}`);
+      return false;
+    }
+  }, [consultGuards, pushConsole]);
 
   useEffect(() => {
     if (!inTauri) return;
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     getCurrentWindow()
-      .onCloseRequested((event) => {
-        if (!canCloseWindow()) event.preventDefault();
+      .onCloseRequested(async (event) => {
+        if (closingRef.current) return; // destroy() ikinci kez tetiklerse bırak geçsin
+        event.preventDefault();
+        if (await canCloseWindow()) {
+          closingRef.current = true;
+          try {
+            await getCurrentWindow().destroy();
+          } catch (e) {
+            closingRef.current = false;
+            pushConsole(`✖ Pencere kapatılamadı: ${String(e)}`);
+          }
+        }
       })
       .then((u) => {
         if (cancelled) u();
@@ -242,7 +269,7 @@ export default function App() {
       cancelled = true;
       unlisten?.();
     };
-  }, [canCloseWindow]);
+  }, [canCloseWindow, pushConsole]);
 
   const handleReady = useCallback(
     (event: { api: DockviewApi }) => {
