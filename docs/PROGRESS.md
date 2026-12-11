@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-11 · Tur 11 tamam (P1–P6 cilalama)
+P1: `uw --help`/`help`/`new --help` sistemi (pin testli). P2: workspace uyarıları **sıfır**; bu sırada gerçek hata yakalandı — kullanıcı kaydı pilotla çakışıyordu (`SeedPlan::without` üretimde bağlı değildi), bağlandı + probe yeşil; ayrışan ölü `skeleton()` kopyası silindi. P3: Studio UX ilk dilim — Welcome'a "Boş proje oluştur" kartı, palete giriş + neden ipuçları, frontend build yeşil. P4: `$d` kalıntısı ve bayat worktree kayıtları temizlendi. P5: %37,5 denetim ölçümü günlüğe işlendi, bayat DEVIR satırları düzeltildi. P6: workspace kapısı **2199/0/21, 8:39**. Tur 12 DEVIR'de (Q1 Studio etiket/chunk, Q2 menus dolgusu, Q3 mission_templates tasarımı, Q4 native_lock spot koşu). GitHub mezar taşı aynen; push yok.
+
 ## 2026-12-11 · Tur 10 tamam (T37–T40) — iş durduruldu
 T37/T38: parties (240) ve party_templates (63) referans-doldurmayla boş tabana bağlandı; boş taban artık strings, skills, factions, items, troops, parties, party_templates (+ hook scriptleri) başlatıyor. T39: roundtrip_measure spot koşu yeşil (21 sn). T40: tam workspace kapısı **2201 passed / 0 failed / 21 ignored** (ilk deneme sunucu restartında kesildi, baştan koşuldu). Sahibi talimatıyla Tur 11 kurulmadı, iş burada durdu; sıradaki doğal adımlar DEVIR "DURAKLAMA" notunda. GitHub mezar taşı aynen; push yok.
 
