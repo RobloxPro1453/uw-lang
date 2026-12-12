@@ -1,0 +1,14 @@
+// Tur26 wave 17: party count/morale reads (easy words party.num_companions/... from
+// kit-meta/easy/ops.json) over a party parameter.
+var total = 0
+
+fn count(p: party) {
+  total = p.num_companions
+  total = p.num_prisoners
+  total = p.morale
+  total = p.icon
+  total = p.num_companion_stacks
+  total = p.num_prisoner_stacks
+}
+
+// covers: op.party_get_num_companions, op.party_get_num_prisoners, op.party_get_morale, op.party_get_icon, op.party_get_num_prisoner_stacks

@@ -1,0 +1,24 @@
+// Tur26 wave 17: the pos-word family the pos_field case did not reach (easy words from
+// kit-meta/easy/ops.json: pos.rotate_x*, pos.scale_*, pos.copy_*, rotations, distances).
+var total = 0
+
+fn spin(c: pos, d: pos) {
+  pos.rotate_x(c, 90)
+  pos.rotate_x_floating(c, 90)
+  pos.rotate_y_floating(c, 90)
+  pos.rotate_z_floating(c, 90)
+  pos.copy_origin(c, d)
+  pos.copy_rotation(c, d)
+  total = pos.scale_x(c)
+  total = pos.scale_y(c)
+  total = pos.scale_z(c)
+  pos.scale_x(c, 2)
+  pos.scale_y(c, 2)
+  pos.scale_z(c, 2)
+  total = pos.rotation_around_x(c)
+  total = pos.rotation_around_y(c)
+  total = pos.distance_to_ground_level(c)
+  total = pos.distance_to_terrain(c)
+}
+
+// covers: op.position_rotate_x, op.position_rotate_x_floating, op.position_rotate_y_floating, op.position_rotate_z_floating, op.position_copy_origin, op.position_copy_rotation, op.position_get_scale_x, op.position_get_scale_y, op.position_get_scale_z, op.position_set_scale_x, op.position_set_scale_y, op.position_set_scale_z, op.position_get_rotation_around_x, op.position_get_rotation_around_y, op.position_get_distance_to_ground_level, op.position_get_distance_to_terrain

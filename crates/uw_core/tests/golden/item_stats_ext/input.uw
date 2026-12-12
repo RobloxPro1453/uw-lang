@@ -1,0 +1,18 @@
+// Tur26 wave 17: item property reads (easy words item.value/swing_damage/... from
+// kit-meta/easy/ops.json) over an item parameter.
+var total = 0
+
+fn weigh(it: item) {
+  total = it.value
+  total = it.swing_damage
+  total = it.thrust_damage
+  total = it.head_armor
+  total = it.body_armor
+  total = it.leg_armor
+  total = it.weight
+  total = it.type
+  total = it.difficulty
+  total = it.max_ammo
+}
+
+// covers: op.item_get_value, op.item_get_swing_damage, op.item_get_thrust_damage, op.item_get_head_armor, op.item_get_body_armor, op.item_get_leg_armor, op.item_get_type, op.item_get_difficulty, op.item_get_max_ammo
