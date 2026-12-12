@@ -1,0 +1,73 @@
+OK
+
+== script_append game_start
+  assign $uw_item_rest_ext_total, 0
+
+== script uw_item_rest_ext_stats
+  store_script_param :it, 1
+  store_script_param :f, 2
+  item_get_abundance :_uw0, :it
+  val_mul :_uw0, 1000
+  assign $uw_item_rest_ext_total, :_uw0
+  item_get_accuracy :_uw1, :it
+  val_mul :_uw1, 1000
+  assign $uw_item_rest_ext_total, :_uw1
+  item_get_food_quality :_uw2, :it
+  val_mul :_uw2, 1000
+  assign $uw_item_rest_ext_total, :_uw2
+  item_get_hit_points :_uw3, :it
+  val_mul :_uw3, 1000
+  assign $uw_item_rest_ext_total, :_uw3
+  item_get_horse_charge_damage :_uw4, :it
+  val_mul :_uw4, 1000
+  assign $uw_item_rest_ext_total, :_uw4
+  item_get_horse_maneuver :_uw5, :it
+  val_mul :_uw5, 1000
+  assign $uw_item_rest_ext_total, :_uw5
+  set_fixed_point_multiplier 1000
+  item_get_horse_scale :_uw6, :it
+  assign $uw_item_rest_ext_total, :_uw6
+  item_get_horse_speed :_uw7, :it
+  val_mul :_uw7, 1000
+  assign $uw_item_rest_ext_total, :_uw7
+  item_get_missile_speed :_uw8, :it
+  val_mul :_uw8, 1000
+  assign $uw_item_rest_ext_total, :_uw8
+  set_fixed_point_multiplier 1000
+  item_get_shield_height :_uw9, :it
+  assign $uw_item_rest_ext_total, :_uw9
+  item_get_speed_rating :_uw10, :it
+  val_mul :_uw10, 1000
+  assign $uw_item_rest_ext_total, :_uw10
+  item_get_swing_damage_type :_uw11, :it
+  val_mul :_uw11, 1000
+  assign $uw_item_rest_ext_total, :_uw11
+  item_get_thrust_damage_type :_uw12, :it
+  val_mul :_uw12, 1000
+  assign $uw_item_rest_ext_total, :_uw12
+  item_get_weapon_length :_uw13, :it
+  val_mul :_uw13, 1000
+  assign $uw_item_rest_ext_total, :_uw13
+  item_get_slot :_uw14, :it, 0
+  val_mul :_uw14, 1000
+  assign $uw_item_rest_ext_total, :_uw14
+  item_set_slot :it, 0, 5
+  try_begin
+    item_has_capability :it, 0
+    assign $uw_item_rest_ext_total, 1000
+  try_end
+  try_begin
+    item_has_faction :it, :f
+    assign $uw_item_rest_ext_total, 2000
+  try_end
+  try_begin
+    item_has_modifier :it, 0
+    assign $uw_item_rest_ext_total, 3000
+  try_end
+  try_begin
+    item_has_property :it, 0
+    assign $uw_item_rest_ext_total, 4000
+  try_end
+
+== script_origins
+  uw_item_rest_ext_stats features/item_rest_ext.uw:6 [store_script_param:6 store_script_param:6 item_get_abundance:7 val_mul:7 assign:7 item_get_accuracy:8 val_mul:8 assign:8 item_get_food_quality:9 val_mul:9 assign:9 item_get_hit_points:10 val_mul:10 assign:10 item_get_horse_charge_damage:11 val_mul:11 assign:11 item_get_horse_maneuver:12 val_mul:12 assign:12 set_fixed_point_multiplier:13 item_get_horse_scale:13 assign:13 item_get_horse_speed:14 val_mul:14 assign:14 item_get_missile_speed:15 val_mul:15 assign:15 set_fixed_point_multiplier:16 item_get_shield_height:16 assign:16 item_get_speed_rating:17 val_mul:17 assign:17 item_get_swing_damage_type:18 val_mul:18 assign:18 item_get_thrust_damage_type:19 val_mul:19 assign:19 item_get_weapon_length:20 val_mul:20 assign:20 item_get_slot:21 val_mul:21 assign:21 item_set_slot:22 try_begin:23 item_has_capability:23 assign:24 try_end:23 try_begin:26 item_has_faction:26 assign:27 try_end:26 try_begin:29 item_has_modifier:29 assign:30 try_end:29 try_begin:32 item_has_property:32 assign:33 try_end:32]

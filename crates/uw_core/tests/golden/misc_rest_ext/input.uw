@@ -1,0 +1,98 @@
+// Tur26 wave 34: remaining party/options/screen/tutorial/start/spawn/remove/str
+// words (easy words from kit-meta/easy/ops.json).
+
+var total = 0
+
+fn party_rest(p: party, q: party, t: troop, pt: party_template, pos: pos) {
+  p.add_particle_system(particle_system.game_rain)
+  p.add_template(pt, 0)
+  p.clear_particle_systems()
+  p.end_battle()
+  p.ignore_player(24)
+  if p.is_in_any_town {
+    total = 1
+  }
+  if party.is_in_town(p, q) {
+    total = 2
+  }
+  let dna = p.prisoner_stack_get_troop_dna(0)
+  p.remove_members_wounded_first(t, 1)
+  p.ai_target_position = pos
+  p.banner_icon = map_icon.player
+  p.extra_icon(map_icon.player, 1, 1, 1, 1)
+  p.flags(0, 1)
+  p.position = pos
+  total = p.stack_get_num_wounded(0)
+  let dna2 = p.stack_get_troop_dna(0)
+  total = pt.slot(0)
+  pt.slot(0, 5)
+}
+
+fn options_rest() {
+  total = options.battle_size
+  total = options.campaign_ai
+  total = options.combat_ai
+  total = options.combat_speed
+  total = options.damage_to_friends
+  total = options.damage_to_player
+  options.battle_size = 100
+  options.campaign_ai = 1
+  options.combat_ai = 1
+  options.combat_speed = 2
+  options.damage_to_friends = 1
+  options.damage_to_player = 1
+}
+
+fn screens(t: troop, p: party) {
+  screen.buy_mercenaries()
+  screen.controls()
+  screen.equip_other(t)
+  screen.exchange_members(0, p)
+  p.change_screen_exchange()
+  screen.give_members(p)
+  screen.loot(t)
+  screen.map_conversation(t)
+  screen.notes(0, t)
+  screen.options()
+  screen.quit()
+  screen.trade(t)
+  screen.trade_prisoners()
+  screen.training()
+  screen.view_character()
+}
+
+fn starts(t: troop, p: party, pt: party_template, s: scene) {
+  p.start_encounter()
+  map.start_conversation(t)
+  mission.start_conversation(t)
+  agent.spawn(t)
+  p.spawn_around(pt)
+  item.linen_tunic.spawn(0, 100)
+}
+
+fn removals(a: agent, t: troop, p: party, s: scene) {
+  a.remove()
+  t.remove_from_party(p)
+  p.remove()
+  p.remove_regular_prisoners()
+  t.remove_from_site(s)
+  t.remove_from_companions(0)
+  t.remove_from_prisoners(0)
+}
+
+fn texts(t: troop, it: item, q: quest) {
+  display.message("{text.store_item_name_plural(it)}")
+  display.message("{text.store_item_name_by_count(it)}")
+  display.message("{text.store_quest_name(q)}")
+  display.message("{text.store_quest_name_link(q)}")
+  display.message("{text.store_date(24)}")
+  display.message("{text.store_class_name(0)}")
+  display.message("{text.store_troop_face_keys(t, 0)}")
+  dialog.show_tutorial("Tip one", "Tip two")
+  tutorial_message.show("Hello", 0, 10)
+  tutorial_message.background(1)
+  tutorial_message.center_justify(1)
+}
+
+// Tur26 wave 34: ops this case pins in expected.ops.
+// covers: op.change_screen_buy_mercenaries, op.change_screen_controls, op.change_screen_equip_other, op.change_screen_exchange_members, op.change_screen_exchange_with_party, op.change_screen_give_members, op.change_screen_loot, op.change_screen_map_conversation, op.change_screen_notes, op.change_screen_options, op.change_screen_quit, op.change_screen_trade, op.change_screen_trade_prisoners, op.change_screen_training, op.change_screen_view_character, op.options_get_battle_size, op.options_get_campaign_ai, op.options_get_combat_ai, op.options_get_combat_speed, op.options_get_damage_to_friends, op.options_get_damage_to_player, op.options_set_battle_size, op.options_set_campaign_ai, op.options_set_combat_ai, op.options_set_combat_speed, op.options_set_damage_to_friends, op.options_set_damage_to_player, op.party_add_particle_system, op.party_add_template, op.party_clear_particle_systems, op.party_end_battle, op.party_ignore_player, op.party_is_in_any_town, op.party_is_in_town, op.party_prisoner_stack_get_troop_dna, op.party_remove_members_wounded_first, op.party_set_ai_target_position, op.party_set_banner_icon, op.party_set_extra_icon, op.party_set_flags, op.party_set_position, op.party_stack_get_num_wounded, op.party_stack_get_troop_dna, op.party_template_get_slot, op.party_template_set_slot, op.remove_agent, op.remove_member_from_party, op.remove_party, op.remove_regular_prisoners, op.remove_troop_from_site, op.remove_troops_from_companions, op.remove_troops_from_prisoners, op.spawn_agent, op.spawn_around_party, op.spawn_item, op.start_encounter, op.start_map_conversation, op.start_mission_conversation, op.str_store_class_name, op.str_store_date, op.str_store_item_name_by_count, op.str_store_item_name_plural, op.str_store_quest_name, op.str_store_quest_name_link, op.str_store_troop_face_keys, op.tutorial_box, op.tutorial_message, op.tutorial_message_set_background, op.tutorial_message_set_center_justify

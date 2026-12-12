@@ -1,0 +1,38 @@
+// Tur26 wave 34: remaining item property reads and slot access
+// (easy words from kit-meta/easy/ops.json) over an item parameter.
+
+var total = 0
+
+fn stats(it: item, f: faction) {
+  total = it.abundance
+  total = it.accuracy
+  total = it.food_quality
+  total = it.hit_points
+  total = it.horse_charge_damage
+  total = it.horse_maneuver
+  total = it.horse_scale
+  total = it.horse_speed
+  total = it.missile_speed
+  total = it.shield_height
+  total = it.speed_rating
+  total = it.swing_damage_type
+  total = it.thrust_damage_type
+  total = it.weapon_length
+  total = it.slot(0)
+  it.slot(0, 5)
+  if it.has_capability(0) {
+    total = 1
+  }
+  if it.has_faction(f) {
+    total = 2
+  }
+  if it.has_modifier(0) {
+    total = 3
+  }
+  if it.has_property(0) {
+    total = 4
+  }
+}
+
+// Tur26 wave 34: ops this case pins in expected.ops.
+// covers: op.item_get_abundance, op.item_get_accuracy, op.item_get_food_quality, op.item_get_hit_points, op.item_get_horse_charge_damage, op.item_get_horse_maneuver, op.item_get_horse_scale, op.item_get_horse_speed, op.item_get_missile_speed, op.item_get_shield_height, op.item_get_slot, op.item_get_speed_rating, op.item_get_swing_damage_type, op.item_get_thrust_damage_type, op.item_get_weapon_length, op.item_has_capability, op.item_has_faction, op.item_has_modifier, op.item_has_property, op.item_set_slot
