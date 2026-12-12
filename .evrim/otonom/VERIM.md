@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 78 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 82 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 78 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 50 | 0.00 | 0 | 1848.4 |
+| adim-commit | 54 | 0.00 | 0 | 1862.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 50 | 0.00 | 0 | 1848.4 |
+| hedefli-test | 54 | 0.00 | 0 | 1862.9 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 49 | 0.00 | 0 | 1614.7 |
+| olcum-once-fix | 53 | 0.00 | 0 | 1629.2 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 50 | 0.00 | 0 | 1848.4 |
+| tek-yurutucu | 54 | 0.00 | 0 | 1862.9 |
 
 ## Turlar
 
@@ -108,6 +108,10 @@ Tarih: 2026-12-12 · kayıt: 78 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 74 | 2026-12-12T05:08 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.2 | 0.00 (tahmini) | Tur26 wave 26: coverage.rs core_table_proof (new via like-none sections, like via sourced sections, override via native_edit record sections) + coverage test extended + tags on empty_new_g2/char_party_i9; tables 15->32, overall 41.1->47.4, tags_without_proof 0, golden+coverage tests green. Disable/hook columns remain undefined by decision draft. |
 | 75 | 2026-12-12T05:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 27: section scan found no untagged proven cells left; new empty_new_g3 proves strings.new + skills.new via like-none records (tables 32->34, overall 47.4->48.1). Measured blocker: dialogs/info_pages/postfx_params/simple_triggers/skins/triggers have atlas ref_tag=None so declare.rs cannot register them as record kinds. |
 | 76 | 2026-12-12T05:33 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 28: player_server_ext (26 server ops; player_* multiplayer-record ops do not bind on single-player subject, trimmed) and game_misc_ext (78 ops: get/set game, multiplayer, cursor tableau; team.* family does not bind—no team subject kind); ops 514->618, overall 48.1->50.1, tags_without_proof 0. |
+| 77 | 2026-12-12T05:38 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 29: empty_new_g4 like-none records for music/sounds/map_icons/meshes (fields from atlas tuple shapes, positional field_N fills); tables 34->38, overall 50.1->51.6, tags_without_proof 0, golden green without bless. |
+| 78 | 2026-12-12T05:45 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 30: empty_new_g5 like-none records for quests/scene_props/presentations/scenes/scripts/menus/mission_templates/particle_systems/factions/parties (atlas-tuple field fills, particle/scene generated from atlas values); 9 new cells (menus.new already filled), tables 38->47, overall 51.6->54.9, tags_without_proof 0. |
+| 79 | 2026-12-12T05:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 31: empty_new_g6 like-none records for animations/tableau_materials/items/troops generated from atlas tuple values (animations keep first sequence); tables 47->51, overall 54.9->56.4, tags_without_proof 0. Remaining .new empties are the four ref_tag-less tables (info_pages/postfx_params/skins/triggers). |
+| 80 | 2026-12-12T12:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 5.2 | 0.00 (tahmini) | Tur26 wave 32: overrides_ext golden proves 17 table .override cells (native_edit sections; info_pages/postfx_params work despite ref_tag=None—override path needs no ref_tag); coverage.rs proof extended for == override scripts sections + test fixed to fixture tables (menus); tables 51->68, overall 56.4->62.7, tags_without_proof 0. Two server restarts interrupted verification shells; resumed without redoing completed work. |
 
 ## Sonuç ve sıradaki deneme
 
