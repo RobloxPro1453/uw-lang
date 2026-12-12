@@ -1,0 +1,103 @@
+// Tur27 wave 42: player_* and team_* words (easy words from kit-meta/easy/ops.json)
+// over a typed player/team parameter, the bare this-client player/team, and a
+// for-loop over all players. Bare `player`/`team` emit the multiplayer identity
+// getters; the hero words (`player.gold` via the troop aspect) are pinned in the
+// bare reads below exactly as written.
+var total = 0
+
+fn measure(p: player, t: team, a: agent, f: faction) {
+  // bare this-client identity reads
+  total = player.team_no
+  total = player.gold
+  total = player.score
+  total = team.score
+  total = team.bot_kill_count
+  // player getters
+  total = p.agent_id
+  total = p.banner_id
+  total = p.death_count
+  total = p.gender
+  total = p.gold
+  total = p.is_muted
+  total = p.item_id(1)
+  total = p.kill_count
+  total = p.ping
+  total = p.score
+  total = p.slot(1)
+  total = p.team_no
+  total = p.troop_id
+  total = p.unique_id
+  total = p.value_of_original_items
+  // player setters: condensed assignment where the pair has one; gold and
+  // is_muted also in their full call form (extra max/mute arguments)
+  p.death_count = 1
+  p.gold(1, 0)
+  p.is_admin = 1
+  p.is_muted = 1
+  p.is_muted(1, 1)
+  p.kill_count = 1
+  p.score = 1
+  p.slot(1, 1)
+  p.team_no = team
+  p.troop_id = troop.player
+  p.ban_using_saved_ban_info()
+  // player conditions (has_item takes no object: it asks about the main player)
+  if p.is_active {
+    total = 1
+  }
+  if p.is_admin {
+    total = 1
+  }
+  if p.is_busy_with_menus {
+    total = 1
+  }
+  if player.has_item(1) {
+    total = 1
+  }
+  if p.item_slot_is_picked_up(1) {
+    total = 1
+  }
+  // player methods
+  p.add_spawn_item(1, 1)
+  p.control_agent(1)
+  p.save_picked_up_items_for_next_spawn()
+  p.spawn_new_agent(1)
+  // team getters
+  total = t.bot_death_count
+  total = t.bot_kill_count
+  total = t.faction
+  total = t.gap_distance(1)
+  total = t.hold_fire_order(1)
+  total = t.kill_count
+  total = t.leader
+  total = t.movement_order(1)
+  let q = t.order_position(1)
+  total = q.x
+  total = t.riding_order(1)
+  total = t.score
+  total = t.slot(1)
+  total = t.weapon_usage_order(1)
+  // team setters and methods (order_position set is the full call form)
+  t.bot_death_count = 1
+  t.bot_kill_count = 1
+  t.faction = f
+  t.give_order(1, 1)
+  t.leader = a
+  t.order_listener(1, 1)
+  t.order_position(1, (1, 1))
+  t.relation(1, 1)
+  t.score = 1
+  t.slot(1, 1)
+  // slot comparisons lower as call statements in their kit shapes
+  p.slot_eq(1, 1)
+  p.slot_ge(1, 1)
+  t.slot_eq(1, 1)
+  t.slot_ge(1, 1)
+  // every player in the game
+  for pl in player {
+    total = pl.score
+  }
+}
+
+// Tur27 wave 42: ops this case pins in expected.ops.
+// covers: op.ban_player_using_saved_ban_info, op.multiplayer_get_my_player, op.multiplayer_get_my_team, op.player_add_spawn_item, op.player_control_agent, op.player_get_agent_id, op.player_get_banner_id, op.player_get_death_count, op.player_get_gender, op.player_get_gold, op.player_get_is_muted, op.player_get_item_id, op.player_get_kill_count, op.player_get_ping, op.player_get_score, op.player_get_slot, op.player_get_team_no, op.player_get_troop_id, op.player_get_unique_id, op.player_get_value_of_original_items, op.player_has_item, op.player_is_active, op.player_is_admin, op.player_is_busy_with_menus, op.player_item_slot_is_picked_up, op.player_save_picked_up_items_for_next_spawn, op.player_set_death_count, op.player_set_gold, op.player_set_is_admin, op.player_set_is_muted, op.player_set_kill_count, op.player_set_score, op.player_set_slot, op.player_set_team_no, op.player_set_troop_id, op.player_slot_eq, op.player_slot_ge, op.player_spawn_new_agent, op.team_get_bot_death_count, op.team_get_bot_kill_count, op.team_get_faction, op.team_get_gap_distance, op.team_get_hold_fire_order, op.team_get_kill_count, op.team_get_leader, op.team_get_movement_order, op.team_get_order_position, op.team_get_riding_order, op.team_get_score, op.team_get_slot, op.team_get_weapon_usage_order, op.team_give_order, op.team_set_bot_death_count, op.team_set_bot_kill_count, op.team_set_faction, op.team_set_leader, op.team_set_order_listener, op.team_set_order_position, op.team_set_relation, op.team_set_score, op.team_set_slot, op.team_slot_eq, op.team_slot_ge, op.try_for_players
