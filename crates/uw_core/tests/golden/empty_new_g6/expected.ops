@@ -1,0 +1,57 @@
+OK
+
+== new animation animations en_stand2 like none (empty_new_g6:5)
+  
+  animation_master_flags 0
+  field_3 16777216
+  field_4 [3, "anim_human", 50, 52, 1342177280, 0, [0, 0, 0], 0.25]
+
+
+== new tableau_material tableau_materials en_sheet2 like none (empty_new_g6:11)
+  
+  field_2 0
+  field_3 "tableau_with_transparency"
+  width 1024
+  height 1024
+  field_6 0
+  field_7 0
+  field_8 266
+  field_9 532
+  field_10 [[23, ":troop_no", 1], [1985, 4287137928], [1987, 10, 11, 15], [2124, 100], [1989, 0, 40, 40, 0, 100000], [701, 1], [731, 1, 100], [729, 1, -20], [730, 1, -20], [1980, "tableau_troop_character_color", ":troop_no", 1, 0, 0], [731, 1, 200], [1980, "tableau_troop_character_alpha_mask", ":troop_no", 1, 0, 0], [731, 1, 300]]
+
+
+== new item items en_sword2 like none (empty_new_g6:23)
+  
+  name "Practice Sword"
+  field_3 [["practice_sword", 0]]
+  field_4 12976130
+  field_5 9223372036854775.807
+  field_6 3
+  field_7 9223372036854775.807
+  field_8 0
+
+
+== new troop troops en_guard2 like none (empty_new_g6:33)
+  
+  name "Swadian Recruit"
+  plural_name "Swadian Recruits"
+  field_4 2097152
+  field_5 0
+  field_6 0
+  field_7 15
+  field_8 [464, 394, 375, 368, 539, 518, 317, 315, 315, 232, 240, 241, 171, 165]
+  field_9 9223372036854775.807
+  field_10 9223372036854775.807
+  field_11 9223372036854775.807
+  field_12 9223372036854775.807
+  field_13 9223372036854775.807
+  field_14 0
+  field_15 36
+  field_16 0
+
+
+== appended
+  animations en_stand2
+  items en_sword2
+  tableau_materials en_sheet2
+  troops en_guard2
