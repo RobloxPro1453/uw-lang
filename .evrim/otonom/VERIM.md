@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 82 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 86 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 82 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 54 | 0.00 | 0 | 1862.9 |
+| adim-commit | 58 | 0.00 | 0 | 1879.1 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 54 | 0.00 | 0 | 1862.9 |
+| hedefli-test | 58 | 0.00 | 0 | 1879.1 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 53 | 0.00 | 0 | 1629.2 |
+| olcum-once-fix | 57 | 0.00 | 0 | 1645.4 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 54 | 0.00 | 0 | 1862.9 |
+| tek-yurutucu | 58 | 0.00 | 0 | 1879.1 |
 
 ## Turlar
 
@@ -112,6 +112,10 @@ Tarih: 2026-12-12 · kayıt: 82 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 78 | 2026-12-12T05:45 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 30: empty_new_g5 like-none records for quests/scene_props/presentations/scenes/scripts/menus/mission_templates/particle_systems/factions/parties (atlas-tuple field fills, particle/scene generated from atlas values); 9 new cells (menus.new already filled), tables 38->47, overall 51.6->54.9, tags_without_proof 0. |
 | 79 | 2026-12-12T05:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 31: empty_new_g6 like-none records for animations/tableau_materials/items/troops generated from atlas tuple values (animations keep first sequence); tables 47->51, overall 54.9->56.4, tags_without_proof 0. Remaining .new empties are the four ref_tag-less tables (info_pages/postfx_params/skins/triggers). |
 | 80 | 2026-12-12T12:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 5.2 | 0.00 (tahmini) | Tur26 wave 32: overrides_ext golden proves 17 table .override cells (native_edit sections; info_pages/postfx_params work despite ref_tag=None—override path needs no ref_tag); coverage.rs proof extended for == override scripts sections + test fixed to fixture tables (menus); tables 51->68, overall 56.4->62.7, tags_without_proof 0. Two server restarts interrupted verification shells; resumed without redoing completed work. |
+| 81 | 2026-12-12T12:33 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.3 | 0.00 (tahmini) | Tur26 wave 33: slots_rest_ext (20 slot ops for party_template/quest/scene/prop kinds), game_set_ext (21 game writers; postfx undocumented in kit, dropped), agent_ammo_ext (1); ops 618->660, overall 62.7->63.5. Ti-hook design draft added to DEVIR (presentation dump naming cheapest, item events need handler design, simple-trigger events tied to Tur15-U3). |
+| 82 | 2026-12-12T12:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 34: troop_rest_ext (23), item_rest_ext (20), misc_rest_ext (69) goldens from ops.json words with error-guided form fixes (join/loot/spawn/remove namespace vs instance forms); unbound and trimmed: player_* and team_* (no such UW subject kinds), spawn_horse/spawn_without_refill reg0-implicit forms, tutorial position/size. Ops 660->772, overall 63.5->65.6, tags_without_proof 0. |
+| 83 | 2026-12-12T13:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 35: presentation load/run ti names in golden dump headings (hooks 32->34, blessed diffs heading-only) + misc2_ext golden (43 ops: note-add family, face_keys get/set, val_* statements, shader_param_float4; add_missile/entry_add_reinforcements/add_to_site/spawn_horse reg0-implicit forms do not bind, trimmed). Ops 772->815, overall 65.6->67.1. |
+| 84 | 2026-12-12T13:35 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 36 fn-value slice 0: parser fn-type in param position (S-encoding), Ty::Fn variant + fn_kind_ty, const-alias resolution in user_fn/ordered_args (all call sites), runtime fn-value call refusal naming B3.6 in expr/stmt; design test flipped, goldens fn_value_const_alias + error_fn_value_runtime_call; full uw_core green; coverage unchanged 67.1 (capability slice, no cells). |
 
 ## Sonuç ve sıradaki deneme
 
