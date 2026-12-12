@@ -10,4 +10,10 @@ fn act(a: agent) {
   total = a.defend_action
 }
 
-// covers: op.agent_set_animation, op.agent_set_stand_animation, op.agent_set_walk_forward_animation, op.agent_get_attack_action, op.agent_get_defend_action
+fn act2(a: agent, p: pos) {
+  a.attack_action(1, 1000)
+  a.defend_action(1, 1000)
+  a.scripted_destination(p, 0, 0)
+}
+
+// covers: op.agent_set_animation, op.agent_set_stand_animation, op.agent_set_walk_forward_animation, op.agent_get_attack_action, op.agent_get_defend_action, op.agent_set_attack_action, op.agent_set_defend_action, op.agent_set_scripted_destination

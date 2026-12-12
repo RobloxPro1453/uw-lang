@@ -17,10 +17,11 @@ fn inspect(p: prop) {
     total = 1
   }
   let kind = p.scene_prop_kind
+  let sc = p.scale
 }
 
 fn instances(p: prop) {
   let inst = prop.instance(p, 0)
 }
 
-// covers: op.scene_prop_get_visibility, op.scene_prop_set_visibility, op.scene_prop_get_team, op.scene_prop_set_team, op.scene_prop_set_cur_hit_points, op.scene_prop_get_max_hit_points, op.scene_prop_fade_in, op.scene_prop_fade_out, op.scene_prop_enable_after_time, op.scene_prop_get_num_instances, op.prop_instance_is_valid, op.prop_instance_get_scene_prop_kind, op.scene_prop_get_instance
+// covers: op.scene_prop_get_visibility, op.scene_prop_set_visibility, op.scene_prop_get_team, op.scene_prop_set_team, op.scene_prop_set_cur_hit_points, op.scene_prop_get_max_hit_points, op.scene_prop_fade_in, op.scene_prop_fade_out, op.scene_prop_enable_after_time, op.scene_prop_get_num_instances, op.prop_instance_is_valid, op.prop_instance_get_scene_prop_kind, op.scene_prop_get_instance, op.prop_instance_get_scale
