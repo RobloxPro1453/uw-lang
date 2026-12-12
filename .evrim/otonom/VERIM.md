@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 74 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 78 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 74 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 46 | 0.00 | 0 | 1829.5 |
+| adim-commit | 50 | 0.00 | 0 | 1848.4 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 46 | 0.00 | 0 | 1829.5 |
+| hedefli-test | 50 | 0.00 | 0 | 1848.4 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 45 | 0.00 | 0 | 1595.8 |
+| olcum-once-fix | 49 | 0.00 | 0 | 1614.7 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 46 | 0.00 | 0 | 1829.5 |
+| tek-yurutucu | 50 | 0.00 | 0 | 1848.4 |
 
 ## Turlar
 
@@ -104,6 +104,10 @@ Tarih: 2026-12-12 · kayıt: 74 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 70 | 2026-12-12T04:31 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 8.6 | 0.00 (tahmini) | Tur26 waves 22-23 + merchant H6-H7: agent_ai_ext (38 ops), mission_cam_ext (15) and agent_anim_ext (5) goldens; story H6-H7 integrated via subagent draft reviewed+built green (Veyra meeting, empty chest, four endings skeleton; paper item skipped—no native paper item in atlas). Ops 355->413, overall 38.8->39.2, tags_without_proof 0. Known miscompile pinned: agent_set_invulnerable_shield emits value without agent operand (native signature takes agent only). |
 | 71 | 2026-12-12T04:43 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 8.2 | 0.00 (tahmini) | Tur26 close-out slice: story H8 epilogue integrated (merchant build green, locks +1 var) completing H1-H8; fixed agent_set_invulnerable_shield misemission (subject-only native op classified as value-only setter; narrow kit.rs arm, golden updated, full uw_core green). |
 | 72 | 2026-12-12T04:48 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 24: method-call setters attack_action/defend_action/scripted_destination bind via run-arm paths; prop.scale reads on prop params (not on instance locals); ops 413->417, overall 39.2->39.3. Story H1-H8 now complete in merchant (build green), awaiting owner CHECKUP runbook pass. |
+| 73 | 2026-12-12T04:59 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.3 | 0.00 (tahmini) | Tur26 wave 25: agent_rest_ext (23), prop_instance_ext (24; deform trio does not bind in any tried form, trimmed), store_family_ext (49) goldens from ops.json words; ops 417->514, overall 39.3->41.1, tags_without_proof 0. Table new/disable/hook decision drafted in DEVIR (option B: prove .new via core golden new-record sections in coverage.rs; no code without council). |
+| 74 | 2026-12-12T05:08 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.2 | 0.00 (tahmini) | Tur26 wave 26: coverage.rs core_table_proof (new via like-none sections, like via sourced sections, override via native_edit record sections) + coverage test extended + tags on empty_new_g2/char_party_i9; tables 15->32, overall 41.1->47.4, tags_without_proof 0, golden+coverage tests green. Disable/hook columns remain undefined by decision draft. |
+| 75 | 2026-12-12T05:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 27: section scan found no untagged proven cells left; new empty_new_g3 proves strings.new + skills.new via like-none records (tables 32->34, overall 47.4->48.1). Measured blocker: dialogs/info_pages/postfx_params/simple_triggers/skins/triggers have atlas ref_tag=None so declare.rs cannot register them as record kinds. |
+| 76 | 2026-12-12T05:33 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 28: player_server_ext (26 server ops; player_* multiplayer-record ops do not bind on single-player subject, trimmed) and game_misc_ext (78 ops: get/set game, multiplayer, cursor tableau; team.* family does not bind—no team subject kind); ops 514->618, overall 48.1->50.1, tags_without_proof 0. |
 
 ## Sonuç ve sıradaki deneme
 
