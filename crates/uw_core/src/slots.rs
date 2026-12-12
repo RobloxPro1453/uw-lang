@@ -42,9 +42,11 @@
 //! "troop.loyalty" = "raw"
 //! ```
 //!
-//! The reader accepts both formats; a lock with no `[schema]` is format 1. The names `schema`,
-//! `base`, `scale` and `store` are format-2 sections only in a format-2 file — in a format-1 file
-//! they stay ordinary kind tables, so no old lock changes meaning.
+//! The reader accepts both formats; a lock with no `[schema]` is format 1. The names `base`,
+//! `scale` and `store` are format-2 sections only in a format-2 file — in a format-1 file they
+//! stay ordinary kind tables, so no old lock changes meaning. `schema` and `modules` are the
+//! exception: the reader always treats them as the format declaration / module table, in every
+//! format, and `insert` refuses them as kind tables too.
 //!
 //! The writer emits format 2 only when the lock carries format-2 data (a `[base]`, `[scale]` or
 //! `[store]` entry, a store size, a nonzero `save_schema`, or a lock read as format 2). A lock
@@ -76,6 +78,13 @@ const STORE: &str = "store";
 
 /// Slots per store troop when `[store]` carries no `slots` line (M4 §4: 1024 until Deney 13 measures).
 pub const DEFAULT_STORE_SLOTS: i64 = 1024;
+
+/// Largest number of any kind a lock file may carry (slot, base, store size, flow id,
+/// generation). Warband's own slot and flow universe is small, and the ceiling keeps the
+/// `base + len` overlap sums and the generation increments far from `i64` overflow — where a
+/// release build (no overflow checks) would wrap and quietly bypass the overlap check, letting
+/// two columns claim the same slots. Both lock readers enforce it.
+pub(crate) const MAX_LOCK_VALUE: i64 = i32::MAX as i64;
 
 /// One `[store]` column: UW's own data laid out on a hidden `uwstore_<store>` troop
 /// (M4 §4 U9 (a)). `base..base+len` holds the values; `reserved` is the grown room a column may
@@ -271,6 +280,9 @@ impl SlotLock {
                     if base < 0 {
                         return Err(format!("slots.lock: `[base] {name}` has {base}, but slot numbers start at 0"));
                     }
+                    if base > MAX_LOCK_VALUE {
+                        return Err(format!("slots.lock: `[base] {name}` has {base}, but slot numbers stop at {MAX_LOCK_VALUE}"));
+                    }
                     lock.bases.insert(name, base);
                 }
                 continue;
@@ -300,6 +312,9 @@ impl SlotLock {
                 if slot < 0 {
                     return Err(format!("slots.lock: `{kind}.{name}` has slot {slot}, but slot numbers start at 0"));
                 }
+                if slot > MAX_LOCK_VALUE {
+                    return Err(format!("slots.lock: `{kind}.{name}` has slot {slot}, but slot numbers stop at {MAX_LOCK_VALUE}"));
+                }
                 if let Some(other) = seen.insert(slot, name.clone()) {
                     return Err(format!("slots.lock: `{kind}.{other}` and `{kind}.{name}` both have slot {slot}"));
                 }
@@ -322,6 +337,9 @@ impl SlotLock {
                 if slots <= 0 {
                     return Err(format!("slots.lock: `[store] slots` is {slots}, but a store troop holds at least 1 slot"));
                 }
+                if slots > MAX_LOCK_VALUE {
+                    return Err(format!("slots.lock: `[store] slots` is {slots}, but a store troop holds at most {MAX_LOCK_VALUE} slots"));
+                }
                 self.store_slots = Some(slots);
                 continue;
             }
@@ -335,6 +353,9 @@ impl SlotLock {
                 };
                 if n < 0 {
                     return Err(format!("slots.lock: `[store]` \"{name}\" has `{field} = {n}`, but numbers start at 0"));
+                }
+                if n > MAX_LOCK_VALUE {
+                    return Err(format!("slots.lock: `[store]` \"{name}\" has `{field} = {n}`, but numbers stop at {MAX_LOCK_VALUE}"));
                 }
                 Ok(n)
             };
@@ -405,15 +426,18 @@ impl SlotLock {
         let columns: Vec<(&String, &StoreColumn)> = self.store_columns.iter().collect();
         for (i, (a_name, a)) in columns.iter().enumerate() {
             for (b_name, b) in &columns[i + 1..] {
-                if a.store == b.store && a.base < b.base + b.len && b.base < a.base + a.len {
+                if a.store == b.store
+                    && a.base < b.base.saturating_add(b.len)
+                    && b.base < a.base.saturating_add(a.len)
+                {
                     return Err(format!(
                         "slots.lock: `[store]` \"{a_name}\" and \"{b_name}\" overlap on store troop {} \
                          ({}..{} against {}..{})",
                         a.store,
                         a.base,
-                        a.base + a.len,
+                        a.base.saturating_add(a.len),
                         b.base,
-                        b.base + b.len
+                        b.base.saturating_add(b.len)
                     ));
                 }
             }
@@ -593,6 +617,9 @@ impl SlotLock {
         if base < 0 {
             return Err(format!("slots.lock: `[base] {kind}` has {base}, but slot numbers start at 0"));
         }
+        if base > MAX_LOCK_VALUE {
+            return Err(format!("slots.lock: `[base] {kind}` has {base}, but slot numbers stop at {MAX_LOCK_VALUE}"));
+        }
         self.ensure_upgradable()?;
         if let Some(locked) = self.bases.get(kind) {
             if *locked == base {
@@ -730,7 +757,9 @@ impl SlotLock {
             if other_name == name || other.store != column.store {
                 continue;
             }
-            if column.base < other.base + other.len && other.base < column.base + column.len {
+            if column.base < other.base.saturating_add(other.len)
+                && other.base < column.base.saturating_add(column.len)
+            {
                 return Err(Self::lock_error("", format!(
                     "slots.lock: `[store]` \"{name}\" overlaps \"{other_name}\" on store troop {}",
                     column.store
@@ -752,9 +781,14 @@ impl SlotLock {
         self.modules.iter().map(|(path, part)| (path.as_str(), part.as_str()))
     }
 
-    /// Keeps a file's engine-name part.
+    /// Keeps a file's engine-name part. The first part recorded for a path stands: a later
+    /// build that would rename the file's engine name cannot quietly rewrite history, and an
+    /// empty part records nothing.
     pub fn set_module(&mut self, path: &str, part: &str) {
-        self.modules.insert(path.to_owned(), part.to_owned());
+        if part.is_empty() {
+            return;
+        }
+        self.modules.entry(path.to_owned()).or_insert_with(|| part.to_owned());
     }
 
     /// Forgets a file's kept part (it moved: `uw rename module`), returning it.
@@ -807,6 +841,33 @@ impl SlotLock {
     /// format-2 lock (in format 1 they stay ordinary kind tables, exactly as
     /// `parse` reads them).
     pub(crate) fn insert(&mut self, kind: &str, name: &str, slot: i64) -> Result<(), String> {
+        // The same invariants `parse` enforces, on the write path too: a lock this writer
+        // produced must always read back. Callers guard with `get().is_none()` today, but the
+        // invariant lives here now, not in that discipline.
+        if slot < 0 {
+            return Err(format!("slots.lock: insert `{kind}.{name}` = {slot} refused: slot numbers start at 0"));
+        }
+        if slot > MAX_LOCK_VALUE {
+            return Err(format!(
+                "slots.lock: insert `{kind}.{name}` = {slot} refused: slot numbers stop at {MAX_LOCK_VALUE}"
+            ));
+        }
+        if let Some(fields) = self.kinds.get(kind) {
+            if let Some(existing) = fields.get(name) {
+                if *existing != slot {
+                    return Err(format!(
+                        "slots.lock: insert `{kind}.{name}` = {slot} refused: it is already locked at {existing} \
+                         (KAYIT KIRAR)"
+                    ));
+                }
+            }
+            if let Some(other) = fields.iter().find(|(n, s)| **s == slot && n.as_str() != name) {
+                return Err(format!(
+                    "slots.lock: insert `{kind}.{name}` = {slot} refused: `{kind}.{}` already has that slot",
+                    other.0
+                ));
+            }
+        }
         if kind == SCHEMA
             || kind == MODULES
             || (self.is_v2() && (kind == BASE || kind == SCALE || kind == STORE))
@@ -855,6 +916,16 @@ const HEADER: &str = "# GENERATED by uw: the slot number of every object field. 
 fn validate_store_column(name: &str, column: &StoreColumn) -> Result<(), String> {
     if column.store < 0 || column.base < 0 || column.len < 0 || column.reserved < 0 {
         return Err(format!("slots.lock: `[store]` \"{name}\" has a negative number; numbers start at 0"));
+    }
+    if column.store > MAX_LOCK_VALUE
+        || column.base > MAX_LOCK_VALUE
+        || column.len > MAX_LOCK_VALUE
+        || column.reserved > MAX_LOCK_VALUE
+    {
+        return Err(format!(
+            "slots.lock: `[store]` \"{name}\" has a number above {MAX_LOCK_VALUE}; \
+             Warband's slot universe is far smaller, and a larger value would overflow the overlap sums"
+        ));
     }
     if column.len == 0 {
         return Err(format!("slots.lock: `[store]` \"{name}\" has len 0; a column holds at least 1 slot"));

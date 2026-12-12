@@ -9,19 +9,19 @@ use crate::ast::{
     self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, MsArg, MsOp, Path,
     Span, Stmt, TextPart, VarDecl, Wait,
 };
-use crate::lex::{Tok, Token, lex_from, line_at};
+use crate::lex::{Tok, Token, lex_from};
 
 /// Parses one core file. `feature` is the file's feature name (`main` for `main.uw`), `file` the path used
 /// in messages. `Err` carries every error found, in source order.
 pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Error>> {
-    let (toks, errors) = crate::lex::lex(file, text);
+    let (toks, errors, warnings) = crate::lex::lex(file, text);
     let mut p = Parser {
         file,
         src: text,
         toks,
         pos: 0,
         errors,
-        warnings: Vec::new(),
+        warnings,
         imports: Vec::new(),
         aliases: Vec::new(),
         depth: 0,
@@ -238,15 +238,14 @@ const MAX_SPINE: usize = 512;
 /// allows), so no expression the per-level chain limit admits on a single spine is refused
 /// here; what is refused is chains composed *through nesting* past that. Dropping a
 /// 1024-deep tree was verified on a spawned 2 MiB thread (and the checker's walk of one
-/// too); the *lowering's* walk is the known remainder: measured on a 2 MiB debug thread
-/// it overflows between depth 350 and 400 standing alone, and at far less composed inside
-/// nested blocks (depth 250 inside 30 `if` blocks already overflows; its statement-walk
-/// frames are large). `uw_syntax`'s readers use far smaller frames, which is why it can
-/// accept this same bound there. Making the lowering walk 2 MiB-safe is a lowering-side
-/// frame problem outside this parser (shrinking one bound enough for the composed case
-/// would refuse single chains well inside what the language has always admitted — a
-/// 200-term `and` chain is in the regression tests), so it is recorded as a follow-up for
-/// the lowering, and this bound matches `uw_syntax`'s legality envelope in the meantime.
+/// too). The lowering's walk is NOT 2 MiB-safe (measured on a 2 MiB debug thread it
+/// overflows between depth 350 and 400 standing alone, and at far less composed inside
+/// nested blocks), so the lowering and checker entries do not run on a default stack:
+/// `lower_with`/`check_file_with` run their walks via `crate::run_on_big_stack` (64 MiB),
+/// which a 1024-deep tree composed inside the deepest legal block nesting fits comfortably.
+/// Shrinking this bound enough for a 2 MiB stack would refuse single chains well inside
+/// what the language has always admitted (a 200-term `and` chain is in the regression
+/// tests), so the bound stays and the entries carry the big stack instead.
 const MAX_EXPR_DEPTH: usize = 1024;
 
 impl<'a> Parser<'a> {
@@ -3467,8 +3466,9 @@ write `a < b and b < c`",
                 Ok((Expr::Color { rgb, span: t.span }, 0))
             }
             Tok::Str { start, end } => {
+                let start_line = t.span.line;
                 self.bump();
-                self.text(start, end)
+                self.text(start, end, start_line)
             }
             Tok::Word(word) => match word.as_str() {
                 "true" => {
@@ -3798,8 +3798,10 @@ write `a < b and b < c`",
 
     // ------------------------------------------------------------ text with `{expr}`
 
-    /// `"a {expr} b"` → [`TextPart`]s: literal text and expressions alternate (§2).
-    fn text(&mut self, start: usize, end: usize) -> Result<(Expr, usize), ()> {
+    /// `"a {expr} b"` → [`TextPart`]s: literal text and expressions alternate (§2). `start_line` is
+    /// the string token's own line, so a position inside the string is `start_line` plus the newlines
+    /// in `[start..pos]` — never a rescan of the file from the top per interpolation.
+    fn text(&mut self, start: usize, end: usize, start_line: u32) -> Result<(Expr, usize), ()> {
         let mut parts: Vec<TextPart> = Vec::new();
         let mut deepest = 0usize;
         let mut has_expr = false;
@@ -3816,7 +3818,7 @@ write `a < b and b < c`",
                             Span {
                                 start: esc_at,
                                 end: next_at,
-                                line: line_at(self.src, esc_at),
+                                line: start_line + self.src[start..esc_at].matches('\n').count() as u32,
                             },
                             "'\\' at the end of a text",
                         );
@@ -3835,7 +3837,7 @@ write `a < b and b < c`",
                     match decoded {
                         Some(ch) => literal.push(ch),
                         None => {
-                            let line = line_at(self.src, esc_at);
+                            let line = start_line + self.src[start..esc_at].matches('\n').count() as u32;
                             self.error(
                                 Span {
                                     start: esc_at,
@@ -3860,7 +3862,7 @@ write `a < b and b < c`",
                             Span {
                                 start: i,
                                 end: i + 1,
-                                line: line_at(self.src, i),
+                                line: start_line + self.src[start..i].matches('\n').count() as u32,
                             },
                             "this '{' in a text is never closed: expected '}'",
                         );
@@ -3868,15 +3870,15 @@ write `a < b and b < c`",
                         continue;
                     };
                     let inner = i + 1;
-                    let line = line_at(self.src, inner);
-                    let (toks, errors) = lex_from(self.file, self.src, inner, close, line);
+                    let line = start_line + self.src[start..inner].matches('\n').count() as u32;
+                    let (toks, errors, warnings) = lex_from(self.file, self.src, inner, close, line);
                     let mut sub = Parser {
                         file: self.file,
                         src: self.src,
                         toks,
                         pos: 0,
                         errors,
-                        warnings: Vec::new(),
+                        warnings,
                         imports: Vec::new(),
                         aliases: self.aliases.clone(),
                         // A text inside a text's `{…}` continues the same nesting, so the depth limit holds there too.
@@ -3901,6 +3903,7 @@ write `a < b and b < c`",
                         Err(()) => {}
                     }
                     self.errors.append(&mut sub.errors);
+                    self.warnings.append(&mut sub.warnings);
                     i = close + 1;
                 }
                 _ => {
@@ -3916,7 +3919,7 @@ write `a < b and b < c`",
         let span = Span {
             start: start.saturating_sub(1),
             end: end + 1,
-            line: line_at(self.src, start),
+            line: start_line,
         };
         let depth = if has_expr { deepest + 1 } else { 0 };
         if depth > MAX_EXPR_DEPTH {

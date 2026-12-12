@@ -76,17 +76,18 @@ pub struct Token {
     pub span: Span,
 }
 
-/// Lexes a whole file.
-pub fn lex(file: &str, text: &str) -> (Vec<Token>, Vec<Error>) {
+/// Lexes a whole file: tokens, hard errors, and warnings (a clamped oversized literal is a
+/// warning, not an error — decompiled records legitimately carry integers past `i64`).
+pub fn lex(file: &str, text: &str) -> (Vec<Token>, Vec<Error>, Vec<Error>) {
     lex_from(file, text, 0, text.len(), 1)
 }
 
 /// Lexes `text[from..to]`, counting lines as if the slice started on `line` (used for `{expr}` inside a
 /// string). Spans stay byte offsets into the whole `text`.
-pub fn lex_from(file: &str, text: &str, from: usize, to: usize, line: u32) -> (Vec<Token>, Vec<Error>) {
-    let mut lx = Lexer { file, text, pos: from, end: to.min(text.len()), line, toks: Vec::new(), errors: Vec::new() };
+pub fn lex_from(file: &str, text: &str, from: usize, to: usize, line: u32) -> (Vec<Token>, Vec<Error>, Vec<Error>) {
+    let mut lx = Lexer { file, text, pos: from, end: to.min(text.len()), line, toks: Vec::new(), errors: Vec::new(), warnings: Vec::new() };
     lx.run();
-    (lx.toks, lx.errors)
+    (lx.toks, lx.errors, lx.warnings)
 }
 
 /// 1-based line of `offset` in `text` (how a `{expr}` inside a string finds its line).
@@ -114,6 +115,7 @@ struct Lexer<'a> {
     line: u32,
     toks: Vec<Token>,
     errors: Vec<Error>,
+    warnings: Vec<Error>,
 }
 
 impl<'a> Lexer<'a> {
@@ -294,11 +296,30 @@ impl<'a> Lexer<'a> {
             self.advance();
         }
         // Saturating, never wrapping to 0: a literal too large for `i64` clamps instead of silently becoming 0.
+        // The clamp is reported, not silent: reading `9.223e18` back out of a diagnostic is no way to learn
+        // that a 26-digit literal was cut down.
         let mut whole: i64 = 0;
+        let mut clamped = false;
         for b in self.text[start..self.pos].bytes() {
-            whole = whole.saturating_mul(10).saturating_add((b - b'0') as i64);
+            match whole.checked_mul(10).and_then(|w| w.checked_add((b - b'0') as i64)) {
+                Some(v) => whole = v,
+                None => {
+                    clamped = true;
+                    whole = i64::MAX;
+                }
+            }
         }
-        let mut milli = whole.saturating_mul(1000);
+        let mut milli = match whole.checked_mul(1000) {
+            Some(v) => v,
+            None => {
+                clamped = true;
+                i64::MAX
+            }
+        };
+        if clamped {
+            let literal = &self.text[start..self.pos];
+            self.warnings.push(self.error(line, format!("number `{literal}` is too large; it is clamped to the largest value the language can hold")));
+        }
         // `0..100`: a `.` is a decimal point only when a digit follows it.
         if self.rest().starts_with('.') && self.rest()[1..].chars().next().is_some_and(|c| c.is_ascii_digit()) {
             self.advance();
@@ -310,6 +331,11 @@ impl<'a> Lexer<'a> {
             let mut scaled = 0i64;
             for (i, c) in digits.chars().take(3).enumerate() {
                 scaled += c.to_digit(10).unwrap_or(0) as i64 * 10i64.pow(2 - i as u32);
+            }
+            // Past the third digit the value rounds (half up), as a fraction of a percent already does
+            // below; silently cutting `0.1239` to 123 would lose a whole milli the user typed.
+            if digits.as_bytes().get(3).is_some_and(|b| *b >= b'5') {
+                scaled += 1; // may reach 1000; the addition below carries it into the whole part
             }
             milli = milli.saturating_add(scaled);
         }

@@ -50,7 +50,8 @@ pub fn from_json(v: &Json) -> Value {
         Json::Null => Value::Ident("null".into()),
         Json::Bool(b) => Value::Ident(if *b { "true" } else { "false" }.into()),
         Json::Number(n) => {
-            // `arbitrary_precision` keeps the digits the atlas wrote; only the shape decides.
+            // `arbitrary_precision` (declared in this crate's Cargo.toml, not left to feature
+            // unification through another crate) keeps the digits the atlas wrote; only the shape decides.
             let text = n.to_string();
             if text.contains(['.', 'e', 'E']) {
                 Value::Float(text)
@@ -75,11 +76,34 @@ pub fn from_json(v: &Json) -> Value {
     }
 }
 
+/// Parses number text as JSON, after normalizing the integer part to JSON grammar
+/// (`007` → `7`, `01.5` → `1.5`, `0` stays `0`). `None` when the text is not a decimal
+/// number at all.
+fn json_number(text: &str) -> Option<Json> {
+    let (sign, rest) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text),
+    };
+    let split = rest.find(['.', 'e', 'E']).unwrap_or(rest.len());
+    let (int_part, tail) = rest.split_at(split);
+    if int_part.is_empty() || !int_part.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let int_part = int_part.trim_start_matches('0');
+    let int_part = if int_part.is_empty() { "0" } else { int_part };
+    serde_json::from_str(&format!("{sign}{int_part}{tail}")).ok()
+}
+
 /// Writes a [`Value`] back as atlas JSON; the inverse of [`from_json`].
+///
+/// A number's text is normalized to JSON grammar first (a user-edited `007` or `01.5` is not
+/// valid JSON), and anything that still does not parse becomes a JSON string instead of a
+/// panic: the number token reader accepts leading zeros, and a panic on user input is never
+/// the right answer.
 pub fn to_json(v: &Value) -> Json {
     match v {
         Value::Int(text) | Value::Float(text) => {
-            serde_json::from_str(text).expect("Value::Int / Value::Float hold a decimal number")
+            json_number(text).unwrap_or_else(|| Json::String(text.clone()))
         }
         Value::Str(s) => Json::String(s.clone()),
         Value::Ident(s) => match s.as_str() {

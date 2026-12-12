@@ -49,7 +49,7 @@ pub fn check(files: &[File]) -> Vec<Error> {
         }
     }
     for file in files {
-        let (toks, _) = lex(&file.path, &file.source);
+        let (toks, ..) = lex(&file.path, &file.source);
         let own: BTreeMap<&str, u32> = top_names(file).into_iter().map(|(_, name, line)| (name, line)).collect();
         // `import a.b as y`: y → the module it names
         let mut aliases: BTreeMap<String, String> = BTreeMap::new();

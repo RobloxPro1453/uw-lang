@@ -338,6 +338,38 @@ pub struct Lowered {
     pub script_origins: Vec<ScriptOrigin>,
 }
 
+/// Runs `f` on a thread with a 64 MiB stack, so the recursive checker/lowering walks can
+/// handle the deepest tree the parser will build (`MAX_EXPR_DEPTH`, composed inside nested
+/// blocks) without a stack overflow — on a default 2 MiB thread the lowering walk overflowed
+/// between depth 350 and 400, and a stack overflow is a process abort, not a diagnostic. If
+/// the thread cannot be spawned, `f` runs inline on the caller's stack. A panic inside `f`
+/// propagates to the caller unchanged.
+pub(crate) fn run_on_big_stack<T>(f: impl FnOnce() -> T + Send) -> T
+where
+    T: Send,
+{
+    // The closure sits in a shared cell so the spawn-failure fallback can still run it inline
+    // (a plain `spawn(f)` moves `f` even when spawning fails): the scoped thread only borrows
+    // the cell, and `take()` inside the worker is what makes the fallback unreachable after a run.
+    let cell = std::sync::Arc::new(std::sync::Mutex::new(Some(f)));
+    let worker = {
+        let cell = std::sync::Arc::clone(&cell);
+        move || {
+            let fun = cell.lock().unwrap().take().expect("the big-stack closure runs once");
+            fun()
+        }
+    };
+    std::thread::scope(|scope| {
+        match std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(scope, worker) {
+            Ok(handle) => handle.join().unwrap_or_else(|payload| std::panic::resume_unwind(payload)),
+            Err(_) => {
+                let fun = cell.lock().unwrap().take().expect("a failed spawn never ran the closure");
+                fun()
+            }
+        }
+    })
+}
+
 /// A message with its place (`features/sprint.uw:3: …`). The first line of `message` is the error; any
 /// further lines are suggestions (`did you mean …`), which the build prints as `help:` lines.
 #[derive(Debug, Clone, PartialEq, Default)]

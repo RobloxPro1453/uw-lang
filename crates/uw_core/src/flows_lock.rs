@@ -23,6 +23,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::slots::MAX_LOCK_VALUE;
+
 /// The gen a flow starts at, and the gen [`FlowsLock::relock`] resets to.
 pub const INITIAL_GEN: i64 = 1;
 
@@ -179,10 +181,20 @@ impl FlowsLock {
                         "flows.lock: `{feature}.{name}` has fid {fid}, but flow ids start at 1 (0 is none)"
                     ));
                 }
+                if fid > MAX_LOCK_VALUE {
+                    return Err(format!(
+                        "flows.lock: `{feature}.{name}` has fid {fid}, but flow ids stop at {MAX_LOCK_VALUE}"
+                    ));
+                }
                 let generation = int("gen")?;
                 if generation < INITIAL_GEN {
                     return Err(format!(
                         "flows.lock: `{feature}.{name}` has gen {generation}, but generations start at {INITIAL_GEN}"
+                    ));
+                }
+                if generation > MAX_LOCK_VALUE {
+                    return Err(format!(
+                        "flows.lock: `{feature}.{name}` has gen {generation}, but generations stop at {MAX_LOCK_VALUE}"
                     ));
                 }
                 let Some(fingerprint) = entry.get("fingerprint").and_then(toml::Value::as_str)
@@ -194,6 +206,11 @@ impl FlowsLock {
                 if fingerprint.is_empty() {
                     return Err(format!(
                         "flows.lock: `{feature}.{name}` has an empty fingerprint (placeholders exist only in memory during a build)"
+                    ));
+                }
+                if !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(format!(
+                        "flows.lock: `{feature}.{name}` fingerprint \"{fingerprint}\" is not hex (builds write 16 hex digits)"
                     ));
                 }
                 let retired = match entry.get("retired") {
@@ -378,7 +395,7 @@ impl FlowsLock {
                         .expect("snapshot came from this entry");
                     if retired {
                         if !old_fingerprint.is_empty() && old_fingerprint != *fingerprint {
-                            entry.r#gen += 1;
+                            entry.r#gen = entry.r#gen.saturating_add(1);
                         }
                         entry.fingerprint.clone_from(fingerprint);
                         entry.retired = false;
@@ -403,7 +420,7 @@ impl FlowsLock {
                             r#gen: entry.r#gen,
                         });
                     } else if entry.fingerprint != *fingerprint {
-                        entry.r#gen += 1;
+                        entry.r#gen = entry.r#gen.saturating_add(1);
                         entry.fingerprint.clone_from(fingerprint);
                         changes.push(FlowChange::GenBumped {
                             feature: feature.clone(),
@@ -467,7 +484,7 @@ impl FlowsLock {
             .map(|e| e.fid)
             .max()
             .unwrap_or(0)
-            + 1
+            .saturating_add(1)
     }
 }
 

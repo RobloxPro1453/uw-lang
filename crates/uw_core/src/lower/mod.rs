@@ -438,6 +438,19 @@ pub fn lower_with(
     lock: &SlotLock,
     options: LowerOptions,
 ) -> Result<Lowered, Vec<Error>> {
+    // The lowering walk recurses over the expression trees the parser admits (up to its depth
+    // bound, composed inside nested blocks); on a default thread stack that aborts the process
+    // instead of reporting an error, so the whole lowering runs on a big stack.
+    crate::run_on_big_stack(|| lower_with_inner(files, atlas, data, lock, options))
+}
+
+fn lower_with_inner(
+    files: &[File],
+    atlas: &Atlas,
+    data: &CoreData,
+    lock: &SlotLock,
+    options: LowerOptions,
+) -> Result<Lowered, Vec<Error>> {
     let (first, plan) = lower_once(files, atlas, data, lock, options, None)?;
     if plan.windows.is_empty() {
         return Ok(first);
@@ -1568,7 +1581,7 @@ impl<'a> Ctx<'a> {
     fn lock_appended_result(&mut self, table: &str, id: &str) -> Result<(), String> {
         let lock_table = format!("{APPENDED_LOCK}{table}");
         if self.lock.get(&lock_table, id).is_none() {
-            let next = self.lock.highest(&lock_table).map_or(0, |n| n + 1);
+            let next = self.lock.highest(&lock_table).map_or(0, |n| n.saturating_add(1));
             self.lock.insert(&lock_table, id, next)?;
         }
         Ok(())

@@ -266,11 +266,15 @@ pub fn check_file(file: &File) -> CheckReport {
 /// supplied by the caller (tests inject a synthetic table; a build without kit data passes
 /// [`KitData::empty`] and gets AST-rule scales only).
 pub fn check_file_with(file: &File, kit: &KitData) -> CheckReport {
-    let mut report = CheckReport::default();
-    for item in &file.items {
-        check_item(item, kit, &mut report);
-    }
-    report
+    // Same big-stack discipline as the lowering entry: the checker walk recurses over the
+    // deepest trees the parser admits, composed inside nested blocks.
+    crate::run_on_big_stack(|| {
+        let mut report = CheckReport::default();
+        for item in &file.items {
+            check_item(item, kit, &mut report);
+        }
+        report
+    })
 }
 
 /// The scale each declared object field (`var agent.stamina = …`) starts from, as
