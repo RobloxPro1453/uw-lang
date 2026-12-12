@@ -26,6 +26,8 @@ Geri bildirim kanalları (AA1): önemli durumlar artık akıp giden günlük sat
 
 Günlük fiyat dalgalanması (V2): her oyun günü fiyatlar −%10…+%10 arasında gün sayısından deterministik türetilir (kayıt yüklemek fiyatı yeniden zar atmaz). Dalgalanma defter etiketlerinde anlık görünür.
 
+Güncel durum (2026-12-12 denetimi): `caravan.uw` 2026-12-12'de import'a bağlandı (Tur14'ten beri ölü koddu) ve iki kayıt-okuyucu düzeltmesiyle (`encode_ref` kind.name/yalın ad kabulü, `encode_flags` noktalı sabit yolu) kervan artık kit derlemesinden yeşil geçiyor; hikâye katmanı `features/story.uw` eklendi (H1-H8 TAMAMI: prolog, halka tepkileri, mühür kırma, Sera/Joren, köprü anısı, Veyra görüşmesi, boş sandık, dört son iskeleti, epilog rutin tepkileri). Bu, derleme düzeyinde yeşildir: oyunda gerçekten yürümesi/oynanması hâlâ sahibi CHECKUP işidir, "çalıştığı görüldü" anlamına gelmez.
+
 ## Derleme
 
 Proje kökünden:

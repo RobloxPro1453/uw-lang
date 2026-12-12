@@ -102,6 +102,7 @@ extract it. Nothing else has to be installed, only Warband 1.174.
 
 ```powershell
 .\uw.exe create my_mod
+.\uw.exe check my_mod
 .\uw.exe build my_mod
 ```
 
@@ -133,14 +134,20 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 
 <p align="center">
   <!-- progress is computed, never estimated: run progress.cmd (assets/readme/make-progress.ps1) -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 35 percent of v1 capability (weighted standard, docs/bilgi/ilerleme-yuzdesi.md), about 64 percent of the usable core language" width="100%">
+  <img src="assets/readme/progress.svg" alt="Road to v1: about 37.5 percent of v1 capability (weighted standard, docs/bilgi/ilerleme-yuzdesi.md), about 64.8 percent of the usable core language" width="100%">
 </p>
 
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
-`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **~35% of v1 capability, ~64% of the S–D core**,
-evidence re-audit 2026-12-10, base `2686219`, range 30–39%). Next: register minting (B0.6 M2), retiring the old front end (E14/G), the remaining in-game experiments
-in `docs/CHECKUP.md`, and new kingdoms and towns inside Native's ranges. A detailed trade-empire mod, written in UW,
-is planned as the showcase.
+`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **37.5% of v1 capability, 64.8% of the S–D core**,
+official measurement 2026-12-11 evening audit, base `067b762`, range 35.8–40.9%). The coverage axis is separate and is
+not added to the headline: measured 2026-12-12 with `uw coverage --json`, overall **69.6%** — operations 949/1060
+(89.5%), tables 68/135 (50.4%), `ti_*` hooks 34/45 (75.6%), `game_*` hooks 49/49 (100%); gold cells still 3. Next:
+the fn-value slice 1 (gated on the owner's in-game PASS), the remaining in-game experiments in `docs/CHECKUP.md`, and
+the `ti_*` item-event design (draft, wave 41). The merchant example now carries a wired caravan and a story layer
+(H1–H8, compiling with the real kit); the full trade-empire showcase still waits for its in-game play test.
+
+> **2026-12-12 documentation audit:** the GitHub repository is sealed by owner decision (no push until the work is
+> finished), so build from source for the current code — the v0.2.0 zip above is the last public release (7 Dec).
 
 <details>
 <summary><b>Stop by stop</b></summary>
@@ -151,17 +158,19 @@ is planned as the showcase.
 | S | Stress test of the design, simplicity pass | 2 of 4 |
 | A0 | Native memory safety | 11 of 11 |
 | A | Everything works in game, or the reason is known | 9 of 30 |
-| B0 | Compiler skeleton | 5 of 9: checker wired into `uw build`, diagnostic catalog unified, liveness register allocation in; minting next (M2) |
+| B0 | Compiler skeleton | 5 of 9: checker wired into `uw build`, diagnostic catalog unified, liveness-based minting in for text/position registers (numbers still use local `:_uwN`) |
 | B | Complete value types, functions, loops | 14 of 22: type/scale data generated, scale inference in the checker |
 | C | Modules, conditional systems, own types | 12 of 24: `when` named targets done, item-level `while` retired to a parse error |
 | **E** | **Overriding Native by name (current stop)** | 18 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
 | D | Code over time (`wait`, `start`, events) | 11 of 19: flows lock (D6), event waits, listener `max` and key waits in; `after`-sugar target spelling remains |
 | L | Tools (report, llm, graph, why) | 3 of 10: `uw report`/`llm`/`graph --project`/`why`/`tries` in; LSP untouched |
-| F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | planned (BRF viewer and `ms{}` escape hatch are first slices) |
+| F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | in progress (BRF viewer in Studio and a limited `ms{}` escape hatch exist; the rest is planned) |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-1,851 `#[test]` functions under `crates/` (counted 2026-12-10, waves 6-9 integrated on base `a129569`); the workspace gate is green except the pre-existing `kit_identity`
-(owner bless pending). The largest test mod is [Free Company of Calradia](examples/company/).
+2,233 `#[test]` functions under `crates/` (counted 2026-12-12 with `rg -c '#\[test\]' crates`); the earlier count was
+1,851 on 2026-12-10. The `kit_identity` failure is closed (2026-12-11, filtered bless after a per-line diff read); the
+full workspace gate was not re-run for this documentation audit — see `docs/PROGRESS.md` for the last recorded gates.
+The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>
 
@@ -186,6 +195,7 @@ is planned as the showcase.
 | 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example; release v0.2.0 |
 | 10 Dec | Revolution waves 6-7 (50-lane wave) | Decompile X5 gate now 32/32 rebuilt files byte-identical (item_kinds trailing-space fix); liveness-based register planning removes the false E5 pool-full errors; core type/scale checker wired into `uw build`; unified diagnostic catalog with canonical long codes (E030x/W030x); HUD keep-alive defers to all 49 Native presentations; `uw sim` models 128 ops (was 101); first 3 in-game-proved (gold) coverage cells (`menus.new`, `ti_on_agent_spawn`, `display_message`); key waits, Diplomacy overrides, farewell exam, fn-local lists, dotted `new <kind>.<id>`; hardening: slots lock (5 fixes), atlas duplicate dialog ids reachable, composed-depth stack guard, experiment loader (7 holes closed), BRF sibling material cache, Photocraft version compare (no silent downgrade); Studio gains save-conflict detection (store layer) and panel filters/exports |
 | 11 Dec | Revolution waves 0-5 | Weighted progress standard adopted (headline ~33% of v1, ~61% of the usable core, measured 2026-12-11); register allocation planned (M1), type checker and `uw_sim` in; core coverage measured 2026-12-10: 1,038 of 1,060 operations reachable, 689 of 701 core words lowered, 0 cells proved in game yet; UW Studio on Tauri (14 dock panels + Explorer, Monaco, flow graph, BRF viewer, Photocraft photo bench opening in its own window); `uw graph --project`, `uw report`/`llm`/`tries`/`why`, `ms{}` escape hatch |
+| 12 Dec | Coverage campaign waves 1–41 (Tur26) | Coverage overall 14.8% → 69.6% (`uw coverage --json`): operations 949/1060, `game_*` hooks 49/49 complete, `ti_*` hooks 34/45, tables 68/135, still 3 gold cells and 0 proof-less tags; merchant caravan wired in (record-reader fixes for `kind.name`/bare refs and dotted flag constants) plus a story layer (H1–H8) compiling with the real kit; fn-value slice 0 (`Ty::Fn` shape, const-alias calls lower, runtime value calls refused); record disable refusal pinned by design, `ti_*` item-event design drafted |
 
 Every change is in the [changelog](CHANGELOG.md).
 

@@ -14,7 +14,7 @@
 
 | Ölçü (komuttan) | 2026-11-29 | v1 hedefi |
 |---|---|---|
-| Kapsam — **dört ayrı rakam** (adlandırılan / indirilen / altın kanıtlı / oyunda kanıtlı) | 1038 / 689 / 3 / 3 (1060 işlemden; ölçüm 2026-12-10 dalga-7 birleşimi, `uw coverage --json`, taban `c5f6ce3`: adlandırılan/erişilebilir 1038/1060 (%97,9), indirilen 689/701 çekirdek kelime; gümüş hücreler: işlem 14/1060, tablolar 10/135, `ti_*` kancaları 3/45, `game_*` kancaları 1/49; altın (oyunda kanıtlı) hücre 3 — `menus.new`, `hook.ti_on_agent_spawn`, `op.display_message` (`docs/coverage-gold.txt`). 2026-11-29 karşılığı: 1013 / 663 / 7 / 0) | 1060 / 1060 / ≥ 900 / sınavlarla kapsanan her aile; yazılamayan her işlemin nedeni belgeli |
+| Kapsam — **dört ayrı rakam** (adlandırılan / indirilen / altın kanıtlı / oyunda kanıtlı) | 1042 / 1068 / 3 / 3 (1060 işlemden; güncel ölçüm 2026-12-12, `uw coverage --json`, taban `e089152`: adlandırılan/erişilebilir 1042/1060 (%98,3), indirilen 1068 kelime (words 1075, skipped 33); gümüş hücreler: işlem 949/1060 (%89,5), tablolar 68/135 (%50,4), `ti_*` kancaları 34/45 (%75,6), `game_*` kancaları 49/49 (%100), genel %69,6; altın (oyunda kanıtlı) hücre 3 — `menus.new`, `hook.ti_on_agent_spawn`, `op.display_message` (`docs/coverage-gold.txt`). Önceki ölçüm 2026-12-10 (`c5f6ce3`): 1038 / 689 / 3 / 3; 2026-11-29 karşılığı: 1013 / 663 / 7 / 0) | 1060 / 1060 / ≥ 900 / sınavlarla kapsanan her aile; yazılamayan her işlemin nedeni belgeli |
 | `uw view` Native okunurluğu (op birimiyle) | 9035/85308 (%10,6) (2026-11-29 ölçümü; bu süpürmede yeniden ölçülmedi) | ≥ %95, gidiş-dönüş aynı |
 | Sınav listesi (oyunda geçen) | 1/11 | bütün duraklardaki sınavlar, hepsi oyunda |
 | 27 tablo UW'den: yeni / ezme / kapatma | kısmi | 27/27 (`new`, `override`, `override … when false`) |
@@ -72,7 +72,7 @@ durakların kendisidir. Önceki ölçüm 2026-12-05 idi.*
 | **F–O** (L hariç) | işaret kutusu henüz yok (adımlar durakların altında) | — | Planlı: Native'i okumak, motorun tamamı, boş dünya, varlıklar, std, sağlamlık, pilot, v1 kapısı |
 
 **Toplam (S–C kutuları):** 53 / 100 grup (eski ölçüm 2026-12-05: 27 / 100). E/D/L ayrıca: 18/27, 11/19, 3/10. Kutu "bitti"yi gösterir; oyunda deneme bekleyenler
-`docs/CHECKUP.md`'dedir. Ağırlıklı yüzde (2026-12-10, `make-progress.ps1` ham modeli): v1'in %24,5'i testli (%26,5 iddia), kullanılabilir çekirdeğin %57,2'si testli (%60,8 iddia); kanıt merdivenli standart başlığı (son resmî ölçüm 2026-12-10, W8-7 yeniden denetimi): v1 **%34,6**, çekirdek **%64,1**, aralık %30,4–%38,7.
+`docs/CHECKUP.md`'dedir. Ağırlıklı yüzde (2026-12-10, `make-progress.ps1` ham modeli): v1'in %24,5'i testli (%26,5 iddia), kullanılabilir çekirdeğin %57,2'si testli (%60,8 iddia); kanıt merdivenli standart başlığı (**güncel resmî ölçüm 2026-12-11 akşamı**, taban `067b762` Tur10 sonu): v1 **%37,5**, çekirdek **%64,8**, aralık %35,8–%40,9 (önceki 2026-12-10 ölçümü %34,6 etiketliydi). Ayrı kapsam ekseni (2026-12-12 `uw coverage --json`, başlığa toplanmaz): genel %69,6.
 
 ## Nasıl okunur (biçim)
 

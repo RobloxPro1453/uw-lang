@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-12 · Tur26 kapanış (dalga 1-41 + merchant hikâye katmanı + fn dilim 0)
+Kapsam kampanyası dalga 1-41: genel %14,8→%69,6 (`uw coverage --json`, 2026-12-12: işlemler 949/1060, tablolar 68/135, `ti_*` 34/45, `game_*` 49/49 tamam; altın hücre 3 aynen, kanıtsız etiket 0). Merchant: `caravan.uw` import düzeltmesi + iki kayıt-okuyucu düzeltmesi (`encode_ref` kind.name/yalın ad, `encode_flags` noktalı sabit yolu) ve story katmanı H1-H8 TAMAMI kit derlemesinden yeşil (oyun kanıtı CHECKUP'ta sahibi işi). Fn dilim 0: `Ty::Fn` şekli + fn-türü parametre + const takma-adı çağrıları iner, çalışma-zamanı değer çağrısı reddedilir (B-fnv bekler). Dalga 41: kayıt-disable reddi pinlendi, `ti_*` item-olay taslağı yazıldı (kod yok). HEAD `e089152`; GitHub mezar taşı aynen, push yok.
+
 ## 2026-12-12 · Tur 23 tamam (ajan dilimleri AC2–AC4; AC1 sahibi bekler)
 Sahip yön değişikliği: hedef gerçek VSCode — AB1'in Apple/web hap yönü geri alındı. AC2: tokenlar VS Code düzenine döndü; tüm paneller ekran görüntüsüyle denetlendi ve düzeltildi (editör düğme kümesi kalktı, Gezgin/Konsol simge eylemler, Çeviri eğitim bandı+rozetler kalktı, Flow/3B boş kartları kalktı, Atlas/Play/Forge/Team başlıkları simgeye indi, Varlıklar gereksiz Aç kalktı). AC3: kirli kapatma canlı doğrulandı (Hayır bırakır, Evet kapatır). AC4: roundtrip_measure spot yeşil (16 sn). Tur 24 DEVIR'de (sahip denemesi AD1, düzeltmeler AD2, ilk izlenim AD3, spot AD4). GitHub mezar taşı aynen; push yok.
 
