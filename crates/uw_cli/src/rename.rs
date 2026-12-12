@@ -255,7 +255,7 @@ impl ProjectLock {
         match file.try_lock() {
             Ok(()) => Ok(ProjectLock { file }),
             Err(std::fs::TryLockError::WouldBlock) => Err(format!(
-                "another `uw rename` is running on {} (it holds {}); nothing was written",
+                "another `uw` run is running on {} (it holds {}); nothing was written",
                 dir.display(),
                 LOCK_FILE
             )),
@@ -908,7 +908,7 @@ mod tests {
             Ok(_) => panic!("a second owner must be refused"),
             Err(message) => message,
         };
-        assert!(refused.contains("another `uw rename` is running"), "{refused}");
+        assert!(refused.contains("another `uw` run is running"), "{refused}");
         drop(first);
         ProjectLock::hold(&dir).expect("free once the owner let go");
         // The file stays on disk after both runs: it is never deleted (a lock file is not evidence).

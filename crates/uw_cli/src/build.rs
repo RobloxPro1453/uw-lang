@@ -135,6 +135,19 @@ pub fn folder(dir: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
     Ok((dir, paths))
 }
 
+/// Whether `dir`'s top level holds any source `.uw` file (the `names.uw` side file excluded):
+/// the legacy checker gate's re-read fallback uses it to tell a synthetic `Checked` (nothing
+/// on disk to gate) from a folder that genuinely cannot be read.
+fn legacy_uw_files_present(dir: &Path) -> bool {
+    fs::read_dir(dir).map_or(false, |entries| {
+        entries.filter_map(|e| e.ok()).any(|e| {
+            let path = e.path();
+            path.extension().is_some_and(|x| x == "uw")
+                && path.file_name().and_then(|n| n.to_str()) != Some(uw_decomp::names::FILE)
+        })
+    })
+}
+
 /// Steps 1-2 of `uw build` (parse, check), callable without the kit.
 pub fn check_sources(dir: &Path, paths: &[PathBuf], atlas: Option<PathBuf>) -> Result<Checked, CheckFailure> {
     // 1. Parse: UW's own words (`lib/*.uw`) first, so every mod sees them (T-079), then the mod's
@@ -179,6 +192,9 @@ pub fn check_sources(dir: &Path, paths: &[PathBuf], atlas: Option<PathBuf>) -> R
 
 /// Runs the build, printing progress. `Err` is the message for the user.
 pub fn run(opts: Options) -> Result<(), String> {
+    // One build per project at a time: two `uw build` runs would interleave the save-lock
+    // writes and each would read the other's half-written state as "before".
+    let _project_lock = crate::rename::ProjectLock::hold(&opts.dir)?;
     if !opts.relock.is_empty() {
         return Err("--relock is for a core project (a folder with main.uw): this mod folder keeps no native.lock".into());
     }
@@ -224,7 +240,10 @@ pub fn run(opts: Options) -> Result<(), String> {
             print!("{report}");
         }
     }
-    build_checked(&dir, &checked, opts)
+    // The shared tail gates the legacy checker over `sources` itself (threaded below) — no
+    // second read of the folder can silently skip that gate.
+    let sal_e04_before = sal_e04_snapshot(&dir);
+    build_checked_with_snapshot(&dir, &checked, opts, &mut |_, _, _| Ok(()), &sal_e04_before, Some(&sources))
 }
 
 /// Legacy problems as `--json` diagnostic objects (the `uw check --json` fields, plus `event`).
@@ -404,25 +423,67 @@ pub fn build_checked_with(
     opts: Options,
     before_install: &mut dyn FnMut(&Path, &Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
+    // SAL-E04 (M4): snapshot the save locks now; the gate itself runs after the kit build,
+    // before install. Callers who write locks before this tail (the core path) must use
+    // [`build_checked_with_snapshot`] with a snapshot taken before their first write.
+    let sal_e04_before = sal_e04_snapshot(dir);
+    build_checked_with_snapshot(dir, checked, opts, before_install, &sal_e04_before, None)
+}
+
+/// [`build_checked_with`] with the SAL-E04 snapshot taken by the caller. `legacy_sources`
+/// threads the exact sources the caller checked (the legacy checker gate runs over them);
+/// `None` falls back to re-reading the folder (direct callers and tests).
+pub fn build_checked_with_snapshot(
+    dir: &Path,
+    checked: &uw_check::Checked,
+    opts: Options,
+    before_install: &mut dyn FnMut(&Path, &Path, &Path) -> Result<(), String>,
+    sal_e04_before: &[(String, String)],
+    legacy_sources: Option<&[uw_check::Source]>,
+) -> Result<(), String> {
     let dir = dir.to_path_buf();
-    // SAL-E04 (M4): the record-effect snapshot (`sal_e04_record_effect`); the gate itself runs
-    // after the kit build, before install.
-    let sal_e04_before = sal_e04_snapshot(&dir);
     // No core checker/scale gate here any more (W9-16 K1): for a core project it runs inside
     // `core_build::lower_project_gated`, before `core_build::run` writes either lock, and its
     // findings are printed there at the old gate's point (`emit_checker_problems`).
     // Legacy arm (W8-40 phase 0, W9-3): a legacy folder reaches this shared tail with no
     // checker findings, so its sources are re-read here (threading `Checked`'s sources in is
     // a later cleanup) and the converted checker runs over them through the shared emitter
-    // (errors fail below; W3s are suppressed there, counted in the `done` summary). A failure
-    // to re-read already failed in `build::run`, so it keeps the old untouched behaviour.
+    // (errors fail below; W3s are suppressed there, counted in the `done` summary).
     if !crate::core_build::is_core_project(&dir) {
-        let legacy = folder(&dir).ok().and_then(|(legacy_dir, paths)| {
-            check_sources(&legacy_dir, &paths, None).ok().map(|checked| (legacy_dir, checked))
-        });
-        if let Some((legacy_dir, legacy_checked)) = legacy {
-            let (diags, _skipped) = crate::legacy_conv::check_sources_for_check(&legacy_checked.sources);
-            let errors = emit_core_checker(&legacy_dir, &diags, opts.json);
+        // The gate runs over the very sources this build checked. `build::run` threads them in
+        // (`legacy_sources`), so no second read can fail or drift; the re-read fallback serves
+        // direct callers (tests build a synthetic `Checked` with no folder behind it), and
+        // there a read failure is reported unless the folder simply holds no sources at all.
+        let gate_diags = match legacy_sources {
+            Some(sources) => {
+                let (diags, _skipped) = crate::legacy_conv::check_sources_for_check(sources);
+                Some(diags)
+            }
+            None => match folder(&dir) {
+                Ok((legacy_dir, paths)) => {
+                    let legacy_checked = match check_sources(&legacy_dir, &paths, None) {
+                        Ok(checked) => checked,
+                        Err(CheckFailure::Message(message)) => return Err(message),
+                        Err(CheckFailure::Parse(problems)) | Err(CheckFailure::Errors(problems)) => {
+                            return Err(format!(
+                                "{} problem(s) re-checking the legacy project; nothing was built",
+                                problems.len()
+                            ));
+                        }
+                    };
+                    let (diags, _skipped) = crate::legacy_conv::check_sources_for_check(&legacy_checked.sources);
+                    Some(diags)
+                }
+                Err(message) => {
+                    if legacy_uw_files_present(&dir) {
+                        return Err(message);
+                    }
+                    None
+                }
+            },
+        };
+        if let Some(diags) = gate_diags {
+            let errors = emit_core_checker(&dir, &diags, opts.json);
             if errors > 0 {
                 return Err(format!(
                     "{} {} found; nothing was built",
@@ -542,7 +603,7 @@ pub fn build_checked_with(
     before_install(&work, &work.join("staging"), &python_used)?;
     // SAL-E04 (M4): the 3-line record-effect report; a `KAYIT KIRAR` effect stops the build
     // here (nothing installed) unless `--save-break-ok` was given.
-    sal_e04_report_and_gate(&dir, &sal_e04_before, opts.save_break_ok, opts.json)?;
+    sal_e04_report_and_gate(&dir, sal_e04_before, opts.save_break_ok, opts.json)?;
 
     // 5. Install.
     if !opts.install {
@@ -587,7 +648,7 @@ pub fn save_kept_order(dir: &Path, out: &Path, json: bool) -> Result<(), String>
         let Some(text) = uw_kitrun::read_latin1(&out.join(kit_file)) else { continue };
         let path = dir.join(lock);
         if uw_kitrun::read_latin1(&path).as_deref() != Some(text.as_str()) {
-            uw_kitrun::write_latin1(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+            atomic_write_bytes(&path, &uw_kitrun::to_latin1(&text))?;
             if json {
                 json_event(serde_json::json!({"event": "wrote", "file": lock}));
             } else {
@@ -607,13 +668,13 @@ pub fn save_kept_order(dir: &Path, out: &Path, json: bool) -> Result<(), String>
 // variables/quick-strings list — the numbers saved games carry). A breaking effect errors by
 // default and blocks the install; `--save-break-ok` accepts it explicitly.
 //
-// The snapshot is taken at the head of `build_checked_with` (the one tail both project kinds
-// share) and compared after the kit ran and the kept lists were saved, before install. Known
-// limits, by lane: on the core path `slots.lock`/`flows.lock` were already written by
-// `core_build::run` before this tail starts (their own guards — the scale lock, the
-// missing-lock refusal, `--relock-native` — fire earlier and unchanged), so those two locks'
-// classification is dormant until the integrator snapshots `old_lock_text` in `core_build::run`;
-// `native.lock` is not compared (its fingerprint guard has `--relock`).
+// The snapshot is taken before any lock of this build is written — at the head of
+// `build_checked_with` on the legacy path, and at the entry of `core_build::run` on the core
+// path (threaded into the shared tail through `build_checked_with_snapshot`, because the core
+// path writes `slots.lock`/`flows.lock` before the tail starts) — and compared after the kit
+// ran and the kept lists were saved, before install. A refusal restores every save lock to
+// the snapshot (see [`sal_e04_report_and_gate`]), so a breaking change cannot slip past on
+// the second run. `native.lock` is not compared (its fingerprint guard has `--relock`).
 
 /// The save locks the record-effect report compares (see the module note above).
 const SAL_E04_LOCKS: [&str; 4] = ["slots.lock", "flows.lock", "variables.lock", "quick_strings.lock"];
@@ -652,10 +713,13 @@ pub fn sal_e04_snapshot(dir: &Path) -> Vec<(String, String)> {
 
 /// The entries of a plain-TOML lock as normalized `section.key -> value` pairs (quotes and
 /// whitespace stripped; comments and blanks skipped), so a format upgrade that only adds
-/// lines compares equal on everything that was already there.
-fn sal_e04_toml_entries(text: &str) -> std::collections::BTreeMap<String, String> {
+/// lines compares equal on everything that was already there. A repeated key is reported in
+/// the second return (with the first value kept): a hand-edited lock must not hide a breaking
+/// change behind the last duplicate.
+fn sal_e04_toml_entries(text: &str) -> (std::collections::BTreeMap<String, String>, Vec<String>) {
     let mut section = String::new();
     let mut entries = std::collections::BTreeMap::new();
+    let mut duplicates: Vec<String> = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -668,10 +732,14 @@ fn sal_e04_toml_entries(text: &str) -> std::collections::BTreeMap<String, String
         if let Some((key, value)) = line.split_once('=') {
             let key = key.trim().trim_matches('"');
             let dotted = if section.is_empty() { key.to_owned() } else { format!("{section}.{key}") };
-            entries.insert(dotted, value.trim().to_owned());
+            if entries.contains_key(&dotted) {
+                duplicates.push(dotted);
+            } else {
+                entries.insert(dotted, value.trim().to_owned());
+            }
         }
     }
-    entries
+    (entries, duplicates)
 }
 
 /// The `fid` of a flows.lock inline-table value (`{ fid = 2, gen = 1, … }`), as written.
@@ -714,14 +782,22 @@ pub fn sal_e04_record_effect(
                 added = if name == "variables.lock" || name == "quick_strings.lock" {
                     sal_e04_ordered_lines(name, text).len()
                 } else {
-                    sal_e04_toml_entries(text).len()
+                    let (entries, duplicates) = sal_e04_toml_entries(text);
+                    for dup in &duplicates {
+                        effect.breaking.push(format!("{name}: duplicate key `{dup}` in the lock (the first value was compared)"));
+                    }
+                    entries.len()
                 };
             }
             (Some(_), None) => effect.breaking.push(format!("{name} is gone (it was there before this build)")),
             (Some(old), Some(new)) if old == new => {}
             (Some(old), Some(new)) => match name {
                 "flows.lock" => {
-                    let (o, n) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
+                    let (o, o_dups) = sal_e04_toml_entries(old);
+                    let (n, n_dups) = sal_e04_toml_entries(new);
+                    for dup in o_dups.iter().chain(&n_dups) {
+                        effect.breaking.push(format!("{name}: duplicate key `{dup}` in the lock (the first value was compared)"));
+                    }
                     for (key, old_value) in &o {
                         match n.get(key) {
                             None => effect.breaking.push(format!(
@@ -766,7 +842,11 @@ pub fn sal_e04_record_effect(
                     }
                 }
                 _ => {
-                    let (o, n) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
+                    let (o, o_dups) = sal_e04_toml_entries(old);
+                    let (n, n_dups) = sal_e04_toml_entries(new);
+                    for dup in o_dups.iter().chain(&n_dups) {
+                        effect.breaking.push(format!("{name}: duplicate key `{dup}` in the lock (the first value was compared)"));
+                    }
                     for (key, old_value) in &o {
                         match n.get(key) {
                             None => effect
@@ -834,6 +914,12 @@ pub fn sal_e04_gate(effect: &SalE04Effect, save_break_ok: bool) -> Result<(), St
 
 /// Narrates the record effect of the finished kit run (human lines, or the `save_effect`
 /// NDJSON event plus the same lines on stderr) and applies the install gate.
+///
+/// A refusal also puts the save locks back to the snapshot: by the time the gate runs, this
+/// build may already have written them (the core path writes `slots.lock`/`flows.lock` before
+/// the shared tail, the tail itself saves the kept lists). Without the restore, the next build
+/// would take the new locks as its baseline and the break would pass silently — the gate would
+/// have spent its one refusal on nothing.
 pub fn sal_e04_report_and_gate(
     dir: &Path,
     before: &[(String, String)],
@@ -854,7 +940,47 @@ pub fn sal_e04_report_and_gate(
     } else {
         print!("{}", sal_e04_render(&effect, save_break_ok));
     }
-    sal_e04_gate(&effect, save_break_ok)
+    match sal_e04_gate(&effect, save_break_ok) {
+        Ok(()) => Ok(()),
+        Err(message) => Err(format!("{message}{}", restore_sal_e04_snapshot(dir, before))),
+    }
+}
+
+/// Puts every save lock back to its snapshot text (and removes locks the build created where
+/// none was before), atomically. Returns the note to append to the refusal message; a lock
+/// that cannot be restored is named, never silently dropped.
+fn restore_sal_e04_snapshot(dir: &Path, before: &[(String, String)]) -> String {
+    let mut failures: Vec<String> = Vec::new();
+    for name in SAL_E04_LOCKS {
+        let path = dir.join(name);
+        let result = match before.iter().find(|(n, _)| n == name) {
+            Some((_, text)) => atomic_write_bytes(&path, &uw_kitrun::to_latin1(text)),
+            None => {
+                if path.exists() {
+                    // A lock this build created: removing it returns the project to its exact
+                    // pre-build state. (Best effort: a vanished file is already the goal state.)
+                    match fs::remove_file(&path) {
+                        Ok(()) => Ok(()),
+                        Err(_) if !path.exists() => Ok(()),
+                        Err(e) => Err(format!("{e}")),
+                    }
+                } else {
+                    Ok(())
+                }
+            }
+        };
+        if let Err(e) = result {
+            failures.push(format!("{name} ({e})"));
+        }
+    }
+    if failures.is_empty() {
+        "; the save locks were restored to their pre-build contents".to_owned()
+    } else {
+        format!(
+            "; WARNING: the save locks could not be fully restored ({}) — check them by hand before the next build",
+            failures.join(", ")
+        )
+    }
 }
 
 /// K13 build report: every Native target overridden, wrapped, or disabled by this build, its edit
@@ -1076,6 +1202,47 @@ pub(crate) fn reset_dir(dir: &Path, marker: &str) -> Result<(), String> {
     write(&dir.join(marker), "made by uw; deleted and rebuilt on every `uw build`\n")
 }
 
+/// Writes `bytes` to `path` atomically: fully to a sibling temp file first (synced), then
+/// renamed over the target, so a crash or power loss mid-write can never leave a truncated
+/// lock behind — the old file either stands whole or the new one does. The temp file is made
+/// with `create_new` (a fresh counter per attempt) and cleaned up on failure.
+pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write as _;
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut tmp: Option<PathBuf> = None;
+    let mut file = None;
+    for attempt in 0..100u32 {
+        let candidate = dir.join(format!(".{name}.uw-tmp-{}-{attempt}", std::process::id()));
+        match fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(opened) => {
+                tmp = Some(candidate);
+                file = Some(opened);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", candidate.display())),
+        }
+    }
+    let (Some(tmp), Some(mut file)) = (tmp, file) else {
+        return Err(format!("{}: could not create a temp file beside it", path.display()));
+    };
+    let cleanup = |e: String| {
+        let _ = fs::remove_file(&tmp);
+        e
+    };
+    file.write_all(bytes).map_err(|e| cleanup(format!("{}: {e}", tmp.display())))?;
+    file.sync_all().map_err(|e| cleanup(format!("{}: {e}", tmp.display())))?;
+    drop(file);
+    fs::rename(&tmp, path).map_err(|e| cleanup(format!("{}: {e}", path.display())))?;
+    Ok(())
+}
+
+/// [`atomic_write_bytes`] for UTF-8 text (the lock files).
+pub(crate) fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
+    atomic_write_bytes(path, text.as_bytes())
+}
+
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     for entry in fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
@@ -1091,6 +1258,10 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// `<modules>/<name>` = a copy of `<modules>/Native` with the built files over it.
+///
+/// The new install is staged beside the destination and swapped in only once the copy is
+/// complete (the old install is renamed aside first and put back if the swap fails): a copy
+/// that dies halfway — disk full, a locked file — must never take the working install with it.
 pub fn install(out: &Path, modules: &Path, name: &str) -> Result<PathBuf, String> {
     let native = modules.join("Native");
     if !native.join("module.ini").is_file() {
@@ -1099,19 +1270,46 @@ pub fn install(out: &Path, modules: &Path, name: &str) -> Result<PathBuf, String
     if name.eq_ignore_ascii_case("native") {
         return Err("a mod cannot be called Native".into());
     }
-    let dest = modules.join(name);
-    if dest.exists() {
-        if !dest.join(MOD_MARKER).is_file() {
-            return Err(format!(
-                "{} already exists and was not made by uw; refusing to replace it (rename your mod or move that folder)",
-                dest.display()
-            ));
-        }
-        fs::remove_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    // Defense in depth: every caller sanitizes the name today, but this entry deletes a folder,
+    // so it checks the name itself — `../x` must never escape the Modules folder.
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!("mod name '{name}' may only use letters, digits and _"));
     }
-    copy_tree(&native, &dest)?;
-    write(&dest.join(MOD_MARKER), "made by uw build from Native + this mod; `uw build` replaces it\n")?;
-    copy_tree(out, &dest)?;
+    let dest = modules.join(name);
+    if dest.exists() && !dest.join(MOD_MARKER).is_file() {
+        return Err(format!(
+            "{} already exists and was not made by uw; refusing to replace it (rename your mod or move that folder)",
+            dest.display()
+        ));
+    }
+    let staging = modules.join(format!(".{name}.uw-staging-{}", std::process::id()));
+    let backup = modules.join(format!(".{name}.uw-backup-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    let _ = fs::remove_dir_all(&backup);
+    let staged = || -> Result<(), String> {
+        copy_tree(&native, &staging)?;
+        write(&staging.join(MOD_MARKER), "made by uw build from Native + this mod; `uw build` replaces it\n")?;
+        copy_tree(out, &staging)?;
+        Ok(())
+    };
+    if let Err(e) = staged() {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+    if dest.exists() {
+        fs::rename(&dest, &backup).map_err(|e| {
+            let _ = fs::remove_dir_all(&staging);
+            format!("{}: {e}", dest.display())
+        })?;
+        if let Err(e) = fs::rename(&staging, &dest) {
+            let _ = fs::rename(&backup, &dest); // put the working install back
+            return Err(format!("{}: {e}", dest.display()));
+        }
+        let _ = fs::remove_dir_all(&backup);
+    } else if let Err(e) = fs::rename(&staging, &dest) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("{}: {e}", dest.display()));
+    }
     Ok(dest)
 }
 

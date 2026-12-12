@@ -18,10 +18,11 @@ use uw_decomp::records::{self, Schema};
 
 const OVERLAY_MARKER: &str = ".uw-overlay";
 const USAGE: &str = "usage:
-  uw build-project <dir> [--compare-native] [--no-install] [--verbose] [--json]
+  uw build-project <dir> [--compare-native] [--no-install] [--verbose] [--json] [--save-break-ok]
       write the project folder's whole tables, build them with the kit and install the mod;
       --compare-native: say how many output files are byte-identical to Native;
       --verbose: print every translation line a strip_suffix/add_suffix rule changed;
+      --save-break-ok: accept a breaking save-lock change (old saves may stop loading);
       --json: NDJSON events on stdout (same schema as `uw build --json`)
   uw build-project --native-check
       the same, but the modules come from the atlas values themselves (no project folder)";
@@ -416,6 +417,8 @@ pub struct Args {
     pub atlas: Option<PathBuf>,
     /// `--json`: NDJSON events on stdout instead of human progress.
     pub json: bool,
+    /// `--save-break-ok`: accept a breaking save-lock change (the SAL-E04 gate).
+    pub save_break_ok: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -427,6 +430,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         verbose: false,
         atlas: None,
         json: false,
+        save_break_ok: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -436,6 +440,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--no-install" => parsed.install = false,
             "--verbose" => parsed.verbose = true,
             "--json" => parsed.json = true,
+            "--save-break-ok" => parsed.save_break_ok = true,
             "--atlas" => match it.next() {
                 Some(path) if !path.starts_with("--") => parsed.atlas = Some(PathBuf::from(path)),
                 _ => return Err(format!("--atlas needs a path\n{USAGE}")),
@@ -718,15 +723,36 @@ fn install_languages(project: &Path, dest: &Path, rules: &LanguageRules) -> Resu
     } else {
         return Ok(Vec::new()); // nothing to install from: leave the installed copy as it is
     };
-    if to.exists() {
-        std::fs::remove_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
-    }
+    // Build the filtered copy beside the installed one and swap it in only when complete: a
+    // copy that dies halfway (disk full, a locked file) must leave the installed languages
+    // standing, exactly like `build::install`.
+    let staging = dest.join(format!(".languages.uw-staging-{}", std::process::id()));
+    let backup = dest.join(format!(".languages.uw-backup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&staging);
+    let _ = std::fs::remove_dir_all(&backup);
     let mut warnings = Vec::new();
     let mut stats = SuffixStats::for_rules(rules);
-    copy_languages_filtered(&from, &to, &from, rules, &mut warnings, &mut stats)?;
+    let prepared = copy_languages_filtered(&from, &staging, &from, rules, &mut warnings, &mut stats)
+        .and_then(|()| write_missing_names(&staging, rules, &stats.applied));
+    if let Err(message) = prepared {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(message);
+    }
     let mut lines = warnings;
     lines.extend(stats.summary(rules.verbose));
-    write_missing_names(&to, rules, &stats.applied)?;
+    if to.exists() {
+        std::fs::rename(&to, &backup).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&staging);
+            format!("{}: {e}", to.display())
+        })?;
+    }
+    if let Err(e) = std::fs::rename(&staging, &to) {
+        if backup.exists() {
+            let _ = std::fs::rename(&backup, &to); // put the installed languages back
+        }
+        return Err(format!("{}: {e}", to.display()));
+    }
+    let _ = std::fs::remove_dir_all(&backup);
     Ok(lines)
 }
 
@@ -1101,6 +1127,13 @@ pub fn load_records_with_owners_names_and_lords(
 
 /// `uw build-project <dir>`: the same build, from the project folder.
 fn build_project(dir: &Path, args: &Args) -> ExitCode {
+    // One build per project at a time (interleaved lock writes would corrupt the baseline the
+    // SAL-E04 gate compares against), and the save-lock snapshot before this build writes any.
+    let _project_lock = match crate::rename::ProjectLock::hold(dir) {
+        Ok(lock) => lock,
+        Err(message) => return fail(args.json, &message),
+    };
+    let sal_e04_before = crate::build::sal_e04_snapshot(dir);
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let (atlas, schemas) = match project_atlas(dir, args.atlas.clone()) {
         Ok(found) => found,
@@ -1288,6 +1321,11 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Err(message) => return fail(args.json, &message),
     }
     if let Err(message) = crate::build::save_kept_order(dir, &built.out, args.json) {
+        return fail(args.json, &message);
+    }
+    // SAL-E04: the same record-effect report and gate as the other build paths (a refusal
+    // restores the save locks to the snapshot taken at this build's entry).
+    if let Err(message) = crate::build::sal_e04_report_and_gate(dir, &sal_e04_before, args.save_break_ok, args.json) {
         return fail(args.json, &message);
     }
     if !args.install {

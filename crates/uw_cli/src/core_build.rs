@@ -1693,21 +1693,24 @@ fn split_relock(
 }
 
 /// Grows `<dir>/flows.lock` to this build's flows (`lowered.flows`, fingerprints as 16-digit
-/// hex) and writes it back when it changed — or on the first build, even empty, like
-/// `slots.lock`. `relock` paths (`<feature>.<flow>`, see [`split_relock`]) are accepted after
-/// the grow: their gen resets to the initial one. `staging_dir`/`first_build` feed the
-/// missing-lock guard ([`check_missing_flows_lock`]).
+/// hex) and returns the outcome plus the new lock text when it changed — or on the first
+/// build, even empty, like `slots.lock` — WITHOUT writing it: the caller writes both locks
+/// of the family back to back ([`build::atomic_write`]), so the two files never sit
+/// half-updated apart. `relock` paths (`<feature>.<flow>`, see [`split_relock`]) are accepted
+/// after the grow: their gen resets to the initial one. `staging_dir`/`first_build` feed the
+/// missing-lock guard ([`check_missing_flows_lock`]); `first_build` is about `flows.lock`
+/// itself (its own file missing), not about `slots.lock`.
 ///
 /// Note: lowering allocates fids from this same lock (`lower_project` reads the file into
 /// `CoreData`, `declare` allocates through it), so handle numbers and the lock stay in step.
-pub fn update_flows_lock(
+pub fn plan_flows_lock(
     dir: &Path,
     given: FlowsLock,
     flows: &[FlowMeta],
     relock: &[String],
     staging_dir: &Path,
     first_build: bool,
-) -> Result<FlowsLockOutcome, String> {
+) -> Result<(FlowsLockOutcome, Option<String>), String> {
     let lock_path = dir.join(FLOWS_LOCK_FILE);
     let old_text = fs::read_to_string(&lock_path).ok();
     check_missing_flows_lock(old_text.is_some(), !flows.is_empty(), staging_dir, first_build)?;
@@ -1748,9 +1751,30 @@ pub fn update_flows_lock(
             outcome.relocked.push(path.clone());
         }
     }
-    if lock != original || old_text.is_none() {
-        fs::write(&lock_path, lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    let new_text = if lock != original || old_text.is_none() {
         outcome.wrote = true;
+        Some(lock.to_text())
+    } else {
+        None
+    };
+    Ok((outcome, new_text))
+}
+
+/// [`plan_flows_lock`] plus the write: grows `<dir>/flows.lock` and stores it atomically when
+/// it changed (or on the first build). The build path uses the plan form so `flows.lock` and
+/// `slots.lock` are written as one family; this stays for single-lock callers and tests.
+#[allow(dead_code)] // the build path uses `plan_flows_lock`; tests call this form
+pub fn update_flows_lock(
+    dir: &Path,
+    given: FlowsLock,
+    flows: &[FlowMeta],
+    relock: &[String],
+    staging_dir: &Path,
+    first_build: bool,
+) -> Result<FlowsLockOutcome, String> {
+    let (outcome, new_text) = plan_flows_lock(dir, given, flows, relock, staging_dir, first_build)?;
+    if let Some(text) = new_text {
+        build::atomic_write(&dir.join(FLOWS_LOCK_FILE), &text)?;
     }
     Ok(outcome)
 }
@@ -1860,6 +1884,13 @@ fn json_problems(dir: &Path, problems: &[Problem]) {
 /// `uw build <core project>`.
 pub fn run(opts: build::Options) -> Result<(), String> {
     let dir = project_dir(&opts.dir)?;
+    // One build per project at a time (the shared tail's own nested hold is avoided by holding
+    // only here, at the entry, for the whole run including `build_checked_with`).
+    let _project_lock = crate::rename::ProjectLock::hold(&dir)?;
+    // SAL-E04: snapshot every save lock before this run writes any of them (the shared tail
+    // snapshots again at its head, which for the core path is after `slots.lock`/`flows.lock`
+    // are already written — the early snapshot is the one the gate compares).
+    let sal_e04_before = build::sal_e04_snapshot(&dir);
     let name = mod_name(&dir);
     // The empty base (SAL-C11): `uw.toml` decides, `base.lock` guards the choice across builds.
     let settings = crate::core_build_empty::settings_of(&dir)?;
@@ -1962,13 +1993,32 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     // `--relock <feature>.<flow>` can be told apart from a Native relock path below.
     // On the empty base there is no Native entry to fingerprint: the guard stands down.
     let entries = if empty_base { Vec::new() } else { crate::native_guard::locked_entries(&lowered, &atlas) };
-    // `flows.lock` (D6) grows like `slots.lock`: after a successful lowering and before the slot
-    // lock under it is written, so a bad flows.lock stops the build with neither lock half-updated.
+    // `flows.lock` (D6) grows like `slots.lock`: both lock texts are planned first — a bad
+    // flows.lock stops the build with neither family member written — then written back to
+    // back, each atomically, so the two never sit half-updated apart beyond one rename.
     let native_paths: std::collections::BTreeSet<String> =
         entries.iter().map(|e| format!("{}.{}", e.table, e.id)).collect();
     let (flow_relocks, native_relocks) = split_relock(&opts.relock, &lowered.flows, &native_paths);
-    let flows_outcome =
-        update_flows_lock(&dir, lowered.flows_lock.clone(), &lowered.flows, &flow_relocks, &staging_dir, old_lock_text.is_none())?;
+    let flows_first_build = !dir.join(FLOWS_LOCK_FILE).exists();
+    let (flows_outcome, flows_new_text) = plan_flows_lock(
+        &dir,
+        lowered.flows_lock.clone(),
+        &lowered.flows,
+        &flow_relocks,
+        &staging_dir,
+        flows_first_build,
+    )?;
+    // The slot lock's text, written beside flows' below: it is written when this build added
+    // or re-locked a field, locked a new scale, or on the first build even when it is empty —
+    // the next build refuses to run without it once staging exists.
+    let numbers_changed = old_lock_text.is_none() || placements_changed || modules_changed || relock_native_removed;
+    let slots_new_text = (numbers_changed || scale_changed).then(|| lowered.slot_lock.to_text());
+    if let Some(text) = &flows_new_text {
+        build::atomic_write(&dir.join(FLOWS_LOCK_FILE), text)?;
+    }
+    if let Some(text) = &slots_new_text {
+        build::atomic_write(&lock_path, text)?;
+    }
     for path in &flows_outcome.relocked {
         if opts.json {
             crate::build::json_event(
@@ -2004,21 +2054,15 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         }
     }
 
-    // The lock only grows (uw_core::slots); write it when this build added or re-locked a field, locked a
-    // new scale, or on the first build even when it is empty: the next build refuses to run without it once
-    // staging exists. The gated lowering already carries the scales in `slot_lock`, so the file is written
-    // once; the two `wrote` lines of the old two-write sequence are kept apart by what changed (the
+    // The slot lock itself was written above, beside `flows.lock`; only its lines print here.
+    // The two `wrote` lines of the old two-write sequence are kept apart by what changed (the
     // "numbers" line here for placements/modules/relock-native/first build, the "scales" line after the
     // checker emission below), so a scales-only change prints only the scales line, as before.
-    let numbers_changed = old_lock_text.is_none() || placements_changed || modules_changed || relock_native_removed;
-    if numbers_changed || scale_changed {
-        fs::write(&lock_path, lowered.slot_lock.to_text()).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        if numbers_changed {
-            if opts.json {
-                crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
-            } else {
-                println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
-            }
+    if numbers_changed {
+        if opts.json {
+            crate::build::json_event(serde_json::json!({"event": "wrote", "file": LOCK_FILE}));
+        } else {
+            println!("wrote     {LOCK_FILE} (commit it: saved games depend on these numbers)");
         }
     }
     if opts.json {
@@ -2096,7 +2140,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let atlas_for_report = atlas.clone();
     let entries_for_report = entries.clone();
     let json = opts.json;
-    build::build_checked_with(&dir, &checked, opts, &mut |work, staging, python| {
+    build::build_checked_with_snapshot(&dir, &checked, opts, &mut |work, staging, python| {
         let current = crate::native_guard::take_fingerprints(work, staging, python, &entries)?;
         let applied = crate::native_guard::apply(&project, work, &current, &relock)?;
         for path in &applied.relocked {
@@ -2201,7 +2245,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             }
         }
         Ok(())
-    })?;
+    }, &sal_e04_before, None)?;
     // Only a finished build replaces the source map: `uw log` must read the map of the mod the game runs.
     let map_path = sourcemap_path(&dir, &name);
     if let Some(parent) = map_path.parent() {

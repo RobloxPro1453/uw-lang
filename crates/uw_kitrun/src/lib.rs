@@ -328,7 +328,7 @@ fn latin1(bytes: &[u8]) -> String {
 }
 
 /// Back to bytes for text that came from [`latin1`] (a char above U+00FF becomes `?`).
-fn to_latin1(text: &str) -> Vec<u8> {
+pub fn to_latin1(text: &str) -> Vec<u8> {
     text.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
 }
 
