@@ -215,9 +215,9 @@ fn committed_scales_counts() {
     let dir = root().join("kit-meta/easy");
     let scales_text = std::fs::read_to_string(dir.join("scales.toml")).expect("committed scales.toml");
     let rows = parse_scales(&scales_text);
-    assert_eq!(rows.len(), 2038, "one row per vocabulary parameter");
+    assert_eq!(rows.len(), 2041, "one row per vocabulary parameter");
     let count = |scale: &str| rows.iter().filter(|row| row.scale == scale).count();
-    assert_eq!((count("milli"), count("raw"), count("time_ms"), count("time_100ms"), count("time_hours")), (96, 1910, 19, 5, 8));
+    assert_eq!((count("milli"), count("raw"), count("time_ms"), count("time_100ms"), count("time_hours")), (96, 1913, 19, 5, 8));
 
     let ops_text = std::fs::read_to_string(dir.join("ops.json")).expect("committed ops.json");
     let ops: serde_json::Value = serde_json::from_str(&ops_text).expect("ops.json is JSON");

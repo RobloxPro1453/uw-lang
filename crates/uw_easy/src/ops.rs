@@ -740,7 +740,12 @@ fn returns_destination(params: &[String]) -> bool {
 /// - `player_set_troop_id(player_id, troop_id)` — module_presentations.py:3276
 /// - `team_set_bot_kill_count(team_id, value)` — module_scripts.py:5221
 /// - `team_set_bot_death_count(team_id, value)` — module_scripts.py:5238
+/// - `party_remove_prisoners(party_id, troop_id, amount)` — module_simple_triggers.py:447
+///   (its header comment is prose only, so no parameters could be read off it at all)
 ///
+/// `store_troop_kind_count` is likewise prose-only in the header, but it is deprecated
+/// and its first call-site argument (`0` at module_dialogs.py:25194) has no readable
+/// meaning, so it stays parameter-less rather than invented.
 /// `set_encountered_party` also carries a getter-shaped doc (`<destination>`), but its
 /// single-parameter setter shape already lowers correctly under its paired easy name
 /// (`game.encountered_party`, with `store_encountered_party`); giving it a `party_id`
@@ -748,11 +753,12 @@ fn returns_destination(params: &[String]) -> bool {
 /// `multiplayer_set_my_troop` has the same wrong getter comment but no call site in the
 /// kit or the open-source corpus, so it deliberately stays parameter-less below rather
 /// than inventing a name.
-const PARAM_OVERRIDES: [(&str, &[&str]); 4] = [
+const PARAM_OVERRIDES: [(&str, &[&str]); 5] = [
     ("player_set_team_no", &["player_id", "team_no"]),
     ("player_set_troop_id", &["player_id", "troop_id"]),
     ("team_set_bot_kill_count", &["team_id", "value"]),
     ("team_set_bot_death_count", &["team_id", "value"]),
+    ("party_remove_prisoners", &["party_id", "troop_id", "amount"]),
 ];
 
 /// The parameter names of a kit signature: `(agent_set_speed_modifier, <agent_id>, <value>)` →

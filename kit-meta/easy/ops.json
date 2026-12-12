@@ -6783,7 +6783,11 @@
    "code": 1616,
    "kind": "function",
    "subject": "party",
-   "params": [],
+   "params": [
+    "party_id",
+    "troop_id",
+    "amount"
+   ],
    "rule": "R14",
    "doc": "stores number removed to reg0",
    "line": 659
