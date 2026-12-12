@@ -792,6 +792,25 @@ write it inside the `new … { … }` body whose field takes it",
                 return value;
             }
         }
+        // Bare `player` / `team`: this client's own multiplayer identity — the object the
+        // player_* / team_* property shapes substitute in. Reached only when no local,
+        // global, screen, menu or constant owns the name, and after the player aspects
+        // above have claimed the hero words (`player.gold`, `player.agent`, …), so those
+        // keep their single-player meaning untouched.
+        if let [name] = parts.as_slice() {
+            let op = match name.as_str() {
+                "player" => Some("multiplayer_get_my_player"),
+                "team" => Some("multiplayer_get_my_team"),
+                _ => None,
+            };
+            if let Some(op) = op {
+                if self.local(name).is_none() {
+                    let dest = self.temp();
+                    self.emit(op, vec![dest.clone()], span)?;
+                    return Ok(Scaled::Engine(dest));
+                }
+            }
+        }
         // `cells.length`: the number of elements (a list's size is fixed).
         if parts.len() >= 2 && parts.last().is_some_and(|last| last == "length") {
             let list_path = Path { parts: path.parts[..parts.len() - 1].to_vec(), span };
