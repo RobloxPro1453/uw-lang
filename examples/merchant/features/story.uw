@@ -1,7 +1,8 @@
-// features/story.uw — story layer H1-H5 (HIKAYE.md §15): prolog cards + ledger debt
+// features/story.uw — story layer H1-H7 (HIKAYE.md §15): prolog cards + ledger debt
 // line (SC-01/02), first-ring buyer beats (SC-03/04/05, M6), break-the-seal (M7/SC-11),
 // second-ring variations + Sera first contact + Joren line (SC-06/08, M8/M9), bridge
-// memory (SC-07). Integration: add `import story`.
+// memory (SC-07), Veyra meeting + empty chest (SC-09/10, M10/M11), four endings
+// skeleton (SC-12, M12/§14). Integration: add `import story`.
 // The compiler's `extend` only takes kit menus, so the seal option sits beside the
 // ledger opener in the town menu (and in the camp menu, for the road); move it into
 // `merchant_ledger` later by calling story.break_seal() from trading.uw.
@@ -33,6 +34,11 @@ var story_prev_late = 0
 var story_prev_caravan_trips = 0
 var story_sera_pending = 0
 var story_bridge_seen = 0
+var story_veyra_invite = 0
+var story_veyra_answered = 0
+var story_veyra_deferred = 0
+var story_sandik_seen = 0
+var story_final_ready = 0
 
 fn set_story_status(s: text) {
     story_status = s
@@ -301,12 +307,177 @@ every 1 day {
         show_frag_card("Köprü anısı:^Burada bekledin. Geceydi.^Tolin gelmedi. Defter 'geç' yazdı.^Sen hiç sormadın: geç kalan kimdi?")
     }
     if trading.merchant_caravan_trips == story_prev_caravan_trips + 1 and trading.merchant_cycles >= 1 and trading.merchant_deliveries == story_prev_deliveries {
-        set_story_status("Joren'in raporu: 'Yolda bir kadın selam verdi. Mühürlü bir şey taşımadığını söyledi. Yalan söylemediğini nereden biliyorsun ha?'")
+        if trading.merchant_cycles >= 2 and story_sandik_seen == 0 {
+            story_sandik_seen = 1
+            set_story_status("Boş sandık kervanla geldi: içinde mühürsüz, imzasız bir kâğıt var. Kararı menüden ver: al ya da lonca deposuna iade et.")
+            trading.set_status(story_status)
+            show_frag_card("Boş sandık:^Joren'in raporu: 'Sandık yolda bize verildi. Kim verdiğini görmedik. İçinde kâğıt vardı. Üstünde tek kelime.'^Kâğıtta Lucan'ın el yazısının tek kelimesi var: Aren.")
+        } else {
+            set_story_status("Joren'in raporu: 'Yolda bir kadın selam verdi. Mühürlü bir şey taşımadığını söyledi. Yalan söylemediğini nereden biliyorsun ha?'")
+            trading.set_status(story_status)
+        }
+    }
+    if story_veyra_invite == 0 and trading.merchant_reputation >= 45 and trading.merchant_cycles >= 2 {
+        story_veyra_invite = 1
+        set_story_status("Veyra özel görüşmeye çağırdı: üçüncü parça, borç ve Tolin'in adı masada. Teklifini dinle; şehir menüsünden cevap ver.")
         trading.set_status(story_status)
+        show_frag_card("Veyra'nın özel görüşmesi (Praven lonca masası):^'Üçüncü parçayı sana veriyorum; taşıma, saklama, deftere yazma. Borcun silinir.'^Sistemi kısmen açtı: parçaların varlığını kabul etti.^Son cümle: 'Borcun silinir. Tolin'in adı olduğu gibi kalır. Üç şehir de uyur. Seç.'^Gitmek de bir cevaptır; defter bekler, Aren.")
+    }
+    if story_final_ready == 0 and frag_knows_suno + frag_knows_tihr + frag_knows_praven >= 2 and tolin_memory >= 1 {
+        story_final_ready = 1
+        set_story_status("Parçalar zihninde birleşti: bilmek yeterlidir, envanterde toplamak gerekmez. Dört son daveti şehir ve kamp menülerinde açıldı.")
+        trading.set_status(story_status)
+        show_frag_card("Üç parçayı birleştir:^Aren parçaları zihninde birleştirir; oyuncu envanterinde toplamak zorunda değildir — bilmek yeterlidir.^Hiçbir parça tek başına suçlama değildir; birleşince itiraf olur.^Dört son: Sürdür, İfşa et, Sat, Yak. Seçim senin; bedeller kalır.")
     }
     story_prev_deliveries = trading.merchant_deliveries
     story_prev_cycles = trading.merchant_cycles
     story_prev_late_deliveries = trading.merchant_late_deliveries
     story_prev_late = trading.merchant_late
     story_prev_caravan_trips = trading.merchant_caravan_trips
+}
+
+// ---- H6a: Veyra meeting answers (SC-09/M10) ----
+// Effects reuse the existing +-10 trust steps from break_seal: accept raises
+// veyra_trust one step, reject raises sera_trust one step (the Sera gate); defer is
+// a once-only flag whose price pressure is a story_status line only (no formula change).
+
+fn veyra_accept() {
+    if story_veyra_invite == 0 or story_veyra_answered == 1 {
+        return
+    }
+    story_veyra_answered = 1
+    veyra_trust += 10
+    if veyra_trust > 100 {
+        veyra_trust = 100
+    }
+    set_story_status("Veyra'nın teklifi kabul edildi: borç silinecek, Tolin'in adı olduğu gibi kalacak. Üç şehir uyuyacak; defteri artık senin elin tutacak.")
+    trading.set_status(story_status)
+}
+
+fn veyra_reject() {
+    if story_veyra_invite == 0 or story_veyra_answered == 1 {
+        return
+    }
+    story_veyra_answered = 1
+    sera_trust += 10
+    if sera_trust > 100 {
+        sera_trust = 100
+    }
+    set_story_status("Veyra'nın teklifi reddedildi: defter beklemeyecek. İfşa ve Sat yolları açıldı; Sera'nın kapısı artık aralık.")
+    trading.set_status(story_status)
+}
+
+fn veyra_defer() {
+    if story_veyra_invite == 0 or story_veyra_answered == 1 or story_veyra_deferred == 1 {
+        return
+    }
+    story_veyra_deferred = 1
+    set_story_status("Erteleme: 'Defter bekler, Aren.' Veyra baskıyı artırdı; küçük bir adım aleyhine kaydığı deftere yazıldı. Cevap hâlâ sende — ama bir kez erteledin.")
+    trading.set_status(story_status)
+}
+
+// ---- H6b: empty chest decision (SC-10/M11) ----
+// No native paper item exists in the kit atlas, so no item is invented or added;
+// the decision is recorded only in sandik_decision (§15.2) with its status lines.
+
+fn take_sandik_paper() {
+    if story_sandik_seen == 0 or sandik_decision != 0 {
+        return
+    }
+    sandik_decision = 1
+    set_story_status("Boş sandığın kâğıdı alındı: üstünde tek kelime — Aren. Kâğıt sende; defterdeki yeni satırın mürekkebi bu.")
+    trading.set_status(story_status)
+}
+
+fn return_sandik() {
+    if story_sandik_seen == 0 or sandik_decision != 0 {
+        return
+    }
+    sandik_decision = 2
+    set_story_status("Boş sandık lonca deposuna iade edildi: kâğıt depoda; deftere Aren'in sözü tuttuğu yazılacak.")
+    trading.set_status(story_status)
+}
+
+// ---- H7: four endings skeleton (SC-12, §14) ----
+// World consequences are not simulated in this slice (§16): ending_id is the epilog
+// flag, and each choice writes only its status line + card.
+// Gate numbers: Sürdür needs the accept step (veyra_trust starts at neutral 50; one
+// accept step is +10, so >= 60 means the Veyra path with no net city-break penalty).
+// Sat needs one sera step (>= 10): SC-08 opens Sera's door after a single road-side
+// break. İfşa rides the M12 ready gate (>= 2 fragment clues + tolin_memory >= 1).
+// Yak is avoidance (§14 S-D): reaching the ready gate without ever answering Veyra.
+
+fn choose_ending(which: number) {
+    if story_final_ready == 0 or ending_id != 0 {
+        return
+    }
+    ending_id = which
+    if which == 1 {
+        set_story_status("Son seçildi: Sürdür — Yeni Defterdar. Barış sürer; Tolin'in adı defterde lekeli kalır.")
+        trading.set_status(story_status)
+        show_frag_card("Sürdür — Yeni Defterdar:^Praven lonca masası; Aren artık masanın arkasındadır.^Yeni koşuculara defter açılır; halka yeniden anlatılır.^Tolin'in adı lekeli kalır; Aren her yeni koşucuya 'geç kalma' der.")
+    } else if which == 2 {
+        set_story_status("Son seçildi: İfşa et — Üç Şehir Aynı Gün. Tolin temize çıkar; Aren'in borcu silinmiştir.")
+        trading.set_status(story_status)
+        show_frag_card("İfşa et — Üç Şehir Aynı Gün:^Üç şehirde aynı gün mektup ilan edilir; Aren kalabalığın kenarındadır.^Herkes kendi parçasını kendi sesiyle okur.^Tolin temize çıkar; Sera yalnız elini sıkar.")
+    } else if which == 3 {
+        set_story_status("Son seçildi: Sat — Mürekkep Zenginliği. Aren'in adı defterde artık satıcıdır.")
+        trading.set_status(story_status)
+        show_frag_card("Sat — Mürekkep Zenginliği:^Tihr iskelesi gece; sandık el değiştirir, Kael uzaktan bakar.^Aren'in cebi dolar; adı lonca defterinde kararır.^Tolin yalnız Sera'nın fısıltısında temize çıkar.")
+    } else {
+        set_story_status("Son seçildi: Yak — Boş Defter. Sabah kimse bilmez; defter eskisi gibi açılır, Aren artık koşucu değildir.")
+        trading.set_status(story_status)
+        show_frag_card("Yak — Boş Defter:^Praven arka sokağı gece; Aren fıçıları ve kâğıtları yakar.^Kimse görmez. Ertesi sabah defter eskisi gibi açılır.^Ama Aren artık koşucu değildir; defterin son sayfası boş kalır.")
+    }
+}
+
+extend menu.town {
+    option story_veyra_accept "Veyra'nın teklifini kabul et — borcun silinir, Tolin'in adı lekeli kalır" when story_veyra_invite == 1 and story_veyra_answered == 0 {
+        veyra_accept()
+    }
+    option story_veyra_reject "Veyra'nın teklifini reddet — İfşa ve Sat yolları açılır" when story_veyra_invite == 1 and story_veyra_answered == 0 {
+        veyra_reject()
+    }
+    option story_veyra_defer "'Düşüneyim' de — defter beklesin (bir kez)" when story_veyra_invite == 1 and story_veyra_answered == 0 and story_veyra_deferred == 0 {
+        veyra_defer()
+    }
+    option story_sandik_take "Boş sandıktaki kâğıdı al" when story_sandik_seen == 1 and sandik_decision == 0 {
+        take_sandik_paper()
+    }
+    option story_sandik_return "Boş sandığı lonca deposuna iade et" when story_sandik_seen == 1 and sandik_decision == 0 {
+        return_sandik()
+    }
+    option story_end_keep "Son: Sürdür — Yeni Defterdar" when story_final_ready == 1 and ending_id == 0 and veyra_trust >= 60 {
+        choose_ending(1)
+    }
+    option story_end_expose "Son: İfşa et — Üç Şehir Aynı Gün" when story_final_ready == 1 and ending_id == 0 and tolin_memory >= 1 {
+        choose_ending(2)
+    }
+    option story_end_sell "Son: Sat — Mürekkep Zenginliği" when story_final_ready == 1 and ending_id == 0 and sera_trust >= 10 {
+        choose_ending(3)
+    }
+    option story_end_burn "Son: Yak — Boş Defter" when story_final_ready == 1 and ending_id == 0 and story_veyra_answered == 0 {
+        choose_ending(4)
+    }
+}
+
+extend menu.camp {
+    option story_sandik_take_road "Boş sandıktaki kâğıdı al" when story_sandik_seen == 1 and sandik_decision == 0 {
+        take_sandik_paper()
+    }
+    option story_sandik_return_road "Boş sandığı lonca deposuna iade et" when story_sandik_seen == 1 and sandik_decision == 0 {
+        return_sandik()
+    }
+    option story_end_keep_road "Son: Sürdür — Yeni Defterdar" when story_final_ready == 1 and ending_id == 0 and veyra_trust >= 60 {
+        choose_ending(1)
+    }
+    option story_end_expose_road "Son: İfşa et — Üç Şehir Aynı Gün" when story_final_ready == 1 and ending_id == 0 and tolin_memory >= 1 {
+        choose_ending(2)
+    }
+    option story_end_sell_road "Son: Sat — Mürekkep Zenginliği" when story_final_ready == 1 and ending_id == 0 and sera_trust >= 10 {
+        choose_ending(3)
+    }
+    option story_end_burn_road "Son: Yak — Boş Defter" when story_final_ready == 1 and ending_id == 0 and story_veyra_answered == 0 {
+        choose_ending(4)
+    }
 }
