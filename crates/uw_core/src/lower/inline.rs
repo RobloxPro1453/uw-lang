@@ -4,6 +4,20 @@ use super::*;
 
 impl Ctx<'_> {
     pub(super) fn user_fn(&self, parts: &[String]) -> Option<(String, usize, bool)> {
+        if let Some(hit) = self.user_fn_direct(parts) {
+            return Some(hit);
+        }
+        // Slice 0 (fn-value): a `const` alias to a named function (`const heal = damage`)
+        // resolves to that function at compile time, so the alias call lowers to the
+        // direct call in both lowering routes (design doc §8).
+        let target = self.resolve_alias(parts);
+        if target.as_slice() != parts {
+            return self.user_fn_direct(&target);
+        }
+        None
+    }
+
+    fn user_fn_direct(&self, parts: &[String]) -> Option<(String, usize, bool)> {
         match parts {
             [name] => {
                 let &(arity, has_ret) = self.fns.get(&(self.feature.clone(), name.clone()))?;
@@ -15,6 +29,27 @@ impl Ctx<'_> {
             }
             _ => None,
         }
+    }
+
+    /// Follows `const` aliases (`const a = b`, `const b = damage`) to the name underneath;
+    /// the parts themselves when the head is no alias. Bounded, so a const cycle ends.
+    pub(super) fn resolve_alias(&self, parts: &[String]) -> Vec<String> {
+        let mut cur: Vec<String> = parts.to_vec();
+        for _ in 0..8 {
+            let key = match cur.as_slice() {
+                [name] => (self.feature.clone(), name.clone()),
+                [feature, name] => (feature.clone(), name.clone()),
+                _ => return cur,
+            };
+            let Some(Expr::Path(path)) = self.consts.get(&key) else { return cur };
+            let target: Vec<String> = path.parts.iter().map(|p| p.text.clone()).collect();
+            if target.len() == 1 || target.len() == 2 {
+                cur = target;
+            } else {
+                return cur;
+            }
+        }
+        cur
     }
 
     /// A kit operation, property or script has no parameter names to match: `f(x = 1)` is only for UW functions.
@@ -37,7 +72,9 @@ impl Ctx<'_> {
     /// place, then each left-out parameter's default (B3.3).
     pub(super) fn ordered_args(&self, parts: &[String], arity: usize, call: &Call) -> Result<Vec<Expr>, Error> {
         let shown = parts.join(".");
-        let key = match parts {
+        // A `const` alias orders its arguments by the target function's parameters.
+        let resolved = self.resolve_alias(parts);
+        let key = match resolved.as_slice() {
             [name] => (self.feature.clone(), name.clone()),
             [feature, name] => (feature.clone(), name.clone()),
             _ => return Ok(call.args.clone()),
@@ -169,6 +206,9 @@ impl Ctx<'_> {
     pub(super) fn param_type_problem(&self, kind: &str) -> Option<String> {
         match kind {
             "number" | "bool" | "list" | "text" => None,
+            // Slice 0 fn-value: an fn-type parameter is accepted (stored as a plain
+            // script-parameter local); calling through it is refused at the call site.
+            k if k.starts_with("fn(") && crate::ty::fn_kind_ty(k).is_some() => None,
             list if list.starts_with("list:") => {
                 let of = &list["list:".len()..];
                 (!self.is_kind(of)).then(|| format!("'{of}' is not a kind of object for `list of …` (agent, troop, …)"))

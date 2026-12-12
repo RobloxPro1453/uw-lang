@@ -621,6 +621,17 @@ impl Ctx<'_> {
         if let Some(script) = self.kit_script(&parts) {
             return self.emit_kit_script(&script, call);
         }
+        // Slice 0 (fn-value): see the same guard in `expr.rs`.
+        if parts.len() == 1 && self.local(&parts[0]).is_some() {
+            return Err(self.error(
+                call.span,
+                &format!(
+                    "`{}` holds a function value: calling it waits for the B-fnv in-game experiment \
+                     (CHECKUP B3.6); call the function by name or through a `const` alias for now",
+                    parts[0]
+                ),
+            ));
+        }
         if self.cond_entry(call)? {
             return Ok(());
         }

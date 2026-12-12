@@ -969,6 +969,19 @@ write it inside the `new … { … }` body whose field takes it",
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
         }
+        // Slice 0 (fn-value): a local holding a function value cannot be called yet —
+        // that waits for the B-fnv in-game experiment (CHECKUP B3.6), unlike a `const`
+        // alias, which resolved to its function above.
+        if parts.len() == 1 && self.local(&parts[0]).is_some() {
+            return Err(self.error(
+                call.span,
+                &format!(
+                    "`{}` holds a function value: calling it waits for the B-fnv in-game experiment \
+                     (CHECKUP B3.6); call the function by name or through a `const` alias for now",
+                    parts[0]
+                ),
+            ));
+        }
         let makes_object = self.call_kind(call).is_some();
         let (prop, args) = self.resolve_call(call)?;
         let object = Some(&call.callee);

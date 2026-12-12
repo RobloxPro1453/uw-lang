@@ -716,6 +716,64 @@ impl<'a> Parser<'a> {
         Ok(name)
     }
 
+    /// `fn(T, …) (-> T | -> (T, …))?`: a function type, carried as the kind text
+    /// `fn(T,…)->R` (the slice-0 skeleton encoding of docs/bilgi/fn-degeri-tasarimi.md §5.1).
+    fn fn_type(&mut self) -> Result<Ident, ()> {
+        let start = self.bump().span; // `fn`
+        self.expect(Tok::LParen, "'(' after `fn`")?;
+        let mut parts: Vec<String> = Vec::new();
+        self.skip_newlines();
+        if !self.at(&Tok::RParen) {
+            loop {
+                let mut t = self.type_name("a parameter type in the fn type (number, troop, …)")?.text;
+                if t == "list" && self.at_word("of") {
+                    self.bump();
+                    let of = self.type_name("the kind of the list's elements after 'of'")?;
+                    if of.text != "number" {
+                        t = format!("list:{}", of.text);
+                    }
+                }
+                parts.push(t);
+                self.skip_newlines();
+                if self.at(&Tok::Comma) {
+                    self.bump();
+                    self.skip_newlines();
+                } else {
+                    break;
+                }
+            }
+        }
+        let mut end = self.expect(Tok::RParen, "')' after the fn type's parameters")?.span;
+        let mut text = format!("fn({})", parts.join(","));
+        let arrow = self.at(&Tok::Minus)
+            && matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Gt));
+        if arrow {
+            self.bump();
+            self.bump();
+            if self.at(&Tok::LParen) {
+                self.bump();
+                let mut tuple: Vec<String> = Vec::new();
+                loop {
+                    tuple.push(self.type_name("a kind in the fn type's result tuple")?.text);
+                    self.skip_newlines();
+                    if self.at(&Tok::Comma) {
+                        self.bump();
+                        self.skip_newlines();
+                    } else {
+                        break;
+                    }
+                }
+                end = self.expect(Tok::RParen, "')' after the fn type's result tuple")?.span;
+                text += &format!("->({})", tuple.join(","));
+            } else {
+                let ret = self.type_name("the fn type's result type")?;
+                end = ret.span;
+                text += &format!("->{}", ret.text);
+            }
+        }
+        Ok(Ident { text, span: join(start, end) })
+    }
+
     /// `event NAME(a: kind, b)`: an event of the modder's own (DIL_V1 §10).
     fn event_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
@@ -1951,16 +2009,24 @@ impl<'a> Parser<'a> {
                 params.push(self.ident("a parameter name")?);
                 if self.at(&Tok::Colon) {
                     self.bump();
-                    let mut kind =
-                        self.type_name("a type after ':' (number, bool, agent, troop, list of …)")?;
-                    // `l: list of troop`: the list is passed, not copied (DIL_V1 K14); kept as `list:troop`
-                    if kind.text == "list" && self.at_word("of") {
-                        self.bump();
-                        let of = self.type_name("the kind of the list's elements after 'of'")?;
-                        if of.text != "number" {
-                            kind.text = format!("list:{}", of.text);
+                    // `by: fn(troop) -> number`: a function-type parameter (slice 0: parsed
+                    // and carried as the `fn(…)->…` kind text; calling through it waits for
+                    // the B-fnv experiment, a `const` alias already lowers — design doc §8).
+                    let kind = if self.at_word("fn") {
+                        self.fn_type()?
+                    } else {
+                        let mut kind =
+                            self.type_name("a type after ':' (number, bool, agent, troop, list of …)")?;
+                        // `l: list of troop`: the list is passed, not copied (DIL_V1 K14); kept as `list:troop`
+                        if kind.text == "list" && self.at_word("of") {
+                            self.bump();
+                            let of = self.type_name("the kind of the list's elements after 'of'")?;
+                            if of.text != "number" {
+                                kind.text = format!("list:{}", of.text);
+                            }
                         }
-                    }
+                        kind
+                    };
                     param_kinds.push(Some(kind));
                 } else {
                     param_kinds.push(None);

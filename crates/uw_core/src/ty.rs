@@ -114,6 +114,9 @@ pub enum Ty {
     Pos,
     /// `list[cap] of elem` (the capacity is `None` until the declaration is in a table).
     List(Box<Ty>, Option<usize>),
+    /// A function value `fn(T, …) -> U` (slice 0: the shape exists and prints; the
+    /// scopeless checker does not type paths through it yet — design doc §8).
+    Fn { params: Vec<Ty>, ret: Box<Ty>, ret_tuple: Vec<Ty> },
     Tuple(Vec<Ty>),
     Unit,
     /// The type is not known from the node kind alone. Never a number by itself: `check` reports an
@@ -157,6 +160,15 @@ impl Ty {
             Ty::Class(name) => name.clone(),
             Ty::Pos => "pos".to_owned(),
             Ty::List(_, _) => "list".to_owned(),
+            Ty::Fn { params, ret, ret_tuple } => {
+                let params: Vec<String> = params.iter().map(|p| p.name()).collect();
+                if ret_tuple.is_empty() {
+                    format!("fn({}) -> {}", params.join(", "), ret.name())
+                } else {
+                    let tuple: Vec<String> = ret_tuple.iter().map(|p| p.name()).collect();
+                    format!("fn({}) -> ({})", params.join(", "), tuple.join(", "))
+                }
+            }
             Ty::Tuple(_) => "tuple".to_owned(),
             Ty::Unit => "unit".to_owned(),
             Ty::Unknown => "unknown".to_owned(),
@@ -392,6 +404,54 @@ fn asset_ty_of_path(path: &crate::ast::Path) -> Option<Ty> {
 // `list:<word>` / flat `tuple:<word>,…` compose them (a `tuple:` element may not itself be
 // a tuple). Asset fields (`kind = "asset"` in the schemas, SAL-D03) keep `ty = "raw"` here.
 // Anything else is `None` (unsupported), never a guessed type.
+/// A written fn-type kind (`fn(troop,number)->number`, the slice-0 encoding the parser
+/// carries in a parameter kind) back to [`Ty::Fn`]; the inner words are UW type words
+/// (`number` is milli, as everywhere in UW). `None` for anything else.
+pub fn fn_kind_ty(text: &str) -> Option<Ty> {
+    fn word_ty(word: &str) -> Option<Ty> {
+        Some(match word {
+            "number" => Ty::Num(Scale::Milli),
+            "bool" => Ty::Bool,
+            "text" => Ty::Text,
+            "pos" => Ty::Pos,
+            _ => {
+                if let Some(inner) = word.strip_prefix("list:") {
+                    Ty::List(Box::new(word_ty(inner)?), None)
+                } else if word.is_empty() || !word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    return None;
+                } else {
+                    Ty::Obj(word.to_owned())
+                }
+            }
+        })
+    }
+    let rest = text.strip_prefix("fn(")?;
+    let close = rest.find(')')?;
+    let (params_text, after) = rest.split_at(close);
+    let mut params = Vec::new();
+    if !params_text.is_empty() {
+        for part in params_text.split(',') {
+            params.push(word_ty(part.trim())?);
+        }
+    }
+    let after = &after[1..];
+    if after.is_empty() {
+        return Some(Ty::Fn { params, ret: Box::new(Ty::Unit), ret_tuple: Vec::new() });
+    }
+    let Some(ret_text) = after.strip_prefix("->") else { return None };
+    if let Some(tuple_text) = ret_text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+        let mut tuple = Vec::new();
+        for part in tuple_text.split(',') {
+            tuple.push(word_ty(part.trim())?);
+        }
+        if tuple.is_empty() {
+            return None;
+        }
+        return Some(Ty::Fn { params, ret: Box::new(Ty::Tuple(tuple.clone())), ret_tuple: tuple });
+    }
+    Some(Ty::Fn { params, ret: Box::new(word_ty(ret_text.trim())?), ret_tuple: Vec::new() })
+}
+
 pub fn schema_ty(word: &str) -> Option<Ty> {
     schema_ty_at(word.trim(), 0, false)
 }
