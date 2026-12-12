@@ -753,12 +753,27 @@ fn returns_destination(params: &[String]) -> bool {
 /// `multiplayer_set_my_troop` has the same wrong getter comment but no call site in the
 /// kit or the open-source corpus, so it deliberately stays parameter-less below rather
 /// than inventing a name.
-const PARAM_OVERRIDES: [(&str, &[&str]); 5] = [
+const PARAM_OVERRIDES: [(&str, &[&str]); 7] = [
     ("player_set_team_no", &["player_id", "team_no"]),
     ("player_set_troop_id", &["player_id", "troop_id"]),
     ("team_set_bot_kill_count", &["team_id", "value"]),
     ("team_set_bot_death_count", &["team_id", "value"]),
     ("party_remove_prisoners", &["party_id", "troop_id", "amount"]),
+    // No signature in the header doc (only "deprecated, use
+    // party_count_members_of_type instead"), so the generator left the word
+    // unbuilt; the kit's own call sites (module_dialogs.py:25194) prove
+    // (destination, troop_id).
+    ("store_troop_kind_count", &["destination", "troop_id"]),
+    // The header doc spells the twelve matrix entries [0][0]..[3][2]: indices, not
+    // identifiers, so the generated property could never be called. Positional labels
+    // m00..m32 name the same slots (count and order are the doc's, unchanged).
+    (
+        "set_shader_param_float4x4",
+        &[
+            "parameter_name", "m00", "m01", "m02", "m10", "m11", "m12", "m20", "m21", "m22",
+            "m30", "m31", "m32",
+        ],
+    ),
 ];
 
 /// The parameter names of a kit signature: `(agent_set_speed_modifier, <agent_id>, <value>)` →

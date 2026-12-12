@@ -3,7 +3,7 @@
 # Order: kind condition -> bool; kind text -> text; anlam destination tur/birim;
 # doc destination slot; name rules; manual.toml; else unknown. Setters, methods and
 # flow return no value (unknown, source kind:no-result).
-# rows=1060 bool=116 number_raw=200 number_milli=23 text=28 subject_kind=99 unknown=594 anlam_ops=1060
+# rows=1060 bool=116 number_raw=201 number_milli=23 text=28 subject_kind=99 unknown=593 anlam_ops=1060
 
 [[type]]
 native = "call_script"
@@ -6225,8 +6225,8 @@ source = "anlam:destination"
 native = "store_troop_kind_count"
 easy = "troop.kind_count"
 kind = "property_get"
-result = "unknown"
-source = "unknown"
+result = "number_raw"
+source = "doc:destination"
 
 [[type]]
 native = "store_num_regular_prisoners"

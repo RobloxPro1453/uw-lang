@@ -23,4 +23,4 @@ on game.start {
 }
 
 // Tur26 coverage campaign: text storing and the else branch this case already pins.
-// covers: op.str_store_string, op.else_try
+// covers: op.str_store_string, op.else_try, op.neg, op.this_or_next

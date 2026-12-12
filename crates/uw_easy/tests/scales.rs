@@ -3,10 +3,12 @@
 //! the generated files, not from prose), and byte-identical regeneration like `ops.json`.
 //!
 //! Literal counts below were taken from the generated output of this run
-//! (`uw easy` on the staging atlas): scales rows=2029 (milli=96 raw=1901 time_ms=19
+//! (`uw easy` on the staging atlas): scales rows=2043 (milli=96 raw=1915 time_ms=19
 //! time_100ms=5 time_hours=8, milli_ops=55, of which the 46 `*_fixed_point` operations are
-//! a subset); types rows=1060 (bool=116 number_raw=200 number_milli=23 text=28
-//! subject_kind=99 unknown=594; 105 conditions, all bool; 28 text operations, all text).
+//! a subset); types rows=1060 (bool=116 number_raw=201 number_milli=23 text=28
+//! subject_kind=99 unknown=593; 105 conditions, all bool; 28 text operations, all text).
+//! (store_troop_kind_count gained its proven (destination, troop_id) params in wave 44:
+//! +2 raw scale rows, unknown -> number_raw.)
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -215,9 +217,9 @@ fn committed_scales_counts() {
     let dir = root().join("kit-meta/easy");
     let scales_text = std::fs::read_to_string(dir.join("scales.toml")).expect("committed scales.toml");
     let rows = parse_scales(&scales_text);
-    assert_eq!(rows.len(), 2041, "one row per vocabulary parameter");
+    assert_eq!(rows.len(), 2043, "one row per vocabulary parameter");
     let count = |scale: &str| rows.iter().filter(|row| row.scale == scale).count();
-    assert_eq!((count("milli"), count("raw"), count("time_ms"), count("time_100ms"), count("time_hours")), (96, 1913, 19, 5, 8));
+    assert_eq!((count("milli"), count("raw"), count("time_ms"), count("time_100ms"), count("time_hours")), (96, 1915, 19, 5, 8));
 
     let ops_text = std::fs::read_to_string(dir.join("ops.json")).expect("committed ops.json");
     let ops: serde_json::Value = serde_json::from_str(&ops_text).expect("ops.json is JSON");
@@ -264,7 +266,7 @@ fn committed_types_counts() {
     let count = |result: &str| rows.iter().filter(|row| row.result == result).count();
     assert_eq!(
         (count("bool"), count("number_raw"), count("number_milli"), count("text"), count("subject_kind"), count("unknown")),
-        (116, 200, 23, 28, 99, 594)
+        (116, 201, 23, 28, 99, 593)
     );
     let conditions: Vec<&TypeRow> = rows.iter().filter(|row| row.kind == "condition").collect();
     assert_eq!(conditions.len(), 105);
