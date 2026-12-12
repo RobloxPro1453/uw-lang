@@ -656,7 +656,20 @@ fn shape(op: &KitOp, params: &[&str], note: Option<&MeaningOp>) -> Option<Proper
             args.extend(clean.iter().map(|name| format!("{{{name}}}")));
             prop.get = vec![Step { op: native.to_owned(), args }];
         }
-        ("property_set", [object, value]) if is_object_param(object) => {
+        // The object parameter must be the operation's own subject: a two-parameter
+        // setter about something else (`set_spawn_effector_scene_prop_kind(team_no,
+        // scene_prop_kind_no)` — a `game` word whose first parameter is a team) is a
+        // plain call with named arguments (the generic arm below), not a field write
+        // whose `{object}` would have to evaluate the `game` namespace itself. The
+        // `prop` subject's own parameter is spelled `scene_prop_id` in the kit
+        // (`scene_prop_set_visibility(scene_prop_id, value)`), which the general
+        // subject test does not recognise; it counts here only, so the method arm
+        // below keeps the namespace-call shapes the goldens write.
+        ("property_set", [object, value])
+            if is_object_param(object)
+                && (is_subject_param_for(object, op, second_tur)
+                    || (op.subject == "prop" && matches!(base_param(object), "scene_prop_id" | "scene_prop_no"))) =>
+        {
             if is_meaning_color(second_tur) {
                 prop.unit = None;
                 prop.set_unit = Some("id".to_owned());

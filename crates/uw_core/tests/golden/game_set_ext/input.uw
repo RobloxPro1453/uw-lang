@@ -1,14 +1,14 @@
 // Tur26 wave 33: remaining game.* writers (easy words from kit-meta/easy/ops.json).
 
-fn misc(a: agent, t: troop, p: party, it: item) {
+fn misc(a: agent, t: troop, p: party, it: item, sp: prop) {
   game.background_mesh = mesh.pic_bandits
   game.current_color(1, 1, 1)
   game.party_creation_random_limits(0, 10)
   game.position_delta(1, 1, 1)
   game.party_battle_mode()
   game.river_shader_to_mud()
-  game.spawn_effector_scene_prop_kind()
-  game.spawn_effector_scene_prop_id()
+  game.spawn_effector_scene_prop_kind(1, 1)
+  game.spawn_effector_scene_prop_id = sp
   game.skybox(0, 0)
   game.startup_ambient_light(1, 1, 1)
   game.startup_ground_ambient_light(1, 1, 1)
