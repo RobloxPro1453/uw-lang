@@ -1,0 +1,10 @@
+// Tur26 wave 39: last-form probes — prop deform instance forms and the two
+// merchandise/game price writers (easy words from kit-meta/easy/ops.json).
+
+fn deform(p: prop) {
+  p.deform_in_range(0, 10, 1000)
+  p.deform_to_time(500)
+  p.deform_in_cycle_loop()
+}
+
+// covers: op.prop_instance_deform_in_range, op.prop_instance_deform_to_time, op.prop_instance_deform_in_cycle_loop

@@ -1,0 +1,10 @@
+OK
+
+== script uw_misc4_ext_deform
+  store_script_param :p, 1
+  prop_instance_deform_in_range :p, 0, 10, 1000
+  prop_instance_deform_to_time :p, 500
+  prop_instance_deform_in_cycle_loop
+
+== script_origins
+  uw_misc4_ext_deform features/misc4_ext.uw:4 [store_script_param:4 prop_instance_deform_in_range:5 prop_instance_deform_to_time:6 prop_instance_deform_in_cycle_loop:7]
