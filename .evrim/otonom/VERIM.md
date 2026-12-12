@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 70 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 74 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 70 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 42 | 0.00 | 0 | 1801.3 |
+| adim-commit | 46 | 0.00 | 0 | 1829.5 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 42 | 0.00 | 0 | 1801.3 |
+| hedefli-test | 46 | 0.00 | 0 | 1829.5 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 41 | 0.00 | 0 | 1567.6 |
+| olcum-once-fix | 45 | 0.00 | 0 | 1595.8 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 42 | 0.00 | 0 | 1801.3 |
+| tek-yurutucu | 46 | 0.00 | 0 | 1829.5 |
 
 ## Turlar
 
@@ -100,6 +100,10 @@ Tarih: 2026-12-12 · kayıt: 70 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 66 | 2026-12-12T03:36 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 19: scene_prop_ext golden (13 ops: visibility/team/cur+max hp, fade in/out, enable_after_time, num_instances, is_valid, scene_prop_kind, instance); prop.scale word exists in ops.json but does not bind for instance subjects (tried 3 forms, trimmed); ops 260->273, overall 36.3->36.6, tags_without_proof 0. |
 | 67 | 2026-12-12T03:44 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 20: troop_inventory_ext (15 ops incl. slot getters/setters via two-arg method forms) and text_names_ext (6 str_store name ops via text.store_* interpolation calls); ops 273->294, overall 36.6->37.0, tags_without_proof 0, golden green without bless. |
 | 68 | 2026-12-12T03:57 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 21: party_ops_ext (51 ops) and slots_ext (10 slot_eq/ge ops) from ops.json easy words; two words do not bind (party.remove_prisoners params-empty in data, party ignore getter has no value) and were trimmed with DEVIR note; ops 294->355, overall 37.0->38.1, tags_without_proof 0. |
+| 69 | 2026-12-12T04:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 8.1 | 0.00 (tahmini) | Tur26 wave 22 + merchant readiness: agent_ai_ext golden (38 ops; scripted_destination write does not bind, trimmed); found caravan.uw never imported since Tur14 (dead since birth), wired it in, found+fixed two record-reader bugs (encode_ref kind.name/bare-name acceptance, encode_flags dotted constant paths), merchant kit-builds green with caravan; subagent story H1-H3 draft (265 lines) reviewed, integrated (import story), full build green with locks. CHECKUP runbook added for owner single-evening pass. |
+| 70 | 2026-12-12T04:31 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 8.6 | 0.00 (tahmini) | Tur26 waves 22-23 + merchant H6-H7: agent_ai_ext (38 ops), mission_cam_ext (15) and agent_anim_ext (5) goldens; story H6-H7 integrated via subagent draft reviewed+built green (Veyra meeting, empty chest, four endings skeleton; paper item skipped—no native paper item in atlas). Ops 355->413, overall 38.8->39.2, tags_without_proof 0. Known miscompile pinned: agent_set_invulnerable_shield emits value without agent operand (native signature takes agent only). |
+| 71 | 2026-12-12T04:43 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 8.2 | 0.00 (tahmini) | Tur26 close-out slice: story H8 epilogue integrated (merchant build green, locks +1 var) completing H1-H8; fixed agent_set_invulnerable_shield misemission (subject-only native op classified as value-only setter; narrow kit.rs arm, golden updated, full uw_core green). |
+| 72 | 2026-12-12T04:48 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 24: method-call setters attack_action/defend_action/scripted_destination bind via run-arm paths; prop.scale reads on prop params (not on instance locals); ops 413->417, overall 39.2->39.3. Story H1-H8 now complete in merchant (build green), awaiting owner CHECKUP runbook pass. |
 
 ## Sonuç ve sıradaki deneme
 
