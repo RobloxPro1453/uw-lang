@@ -221,10 +221,11 @@ fn dump(result: &Result<Lowered, Vec<String>>, check_text: &str) -> (String, Str
         ops(&mut out, 4, &t.body);
     }
     for (i, t) in lowered.simple_triggers.iter().enumerate() {
-        section(
-            &mut out,
-            &format!("simple_trigger {i} (every {})", t.interval),
-        );
+        let head = match &t.event {
+            Some(event) => format!("simple_trigger {i} (event {event})"),
+            None => format!("simple_trigger {i} (every {})", t.interval),
+        };
+        section(&mut out, &head);
         ops(&mut out, 2, &t.body);
     }
     for s in &lowered.schedule {

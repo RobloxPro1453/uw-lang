@@ -1,8 +1,9 @@
-// SAL-C05 group 3 gap pin: ti_on_switch_to_map (-75, header_triggers.py:116)
-// has no table comment in the kit header and zero corpus uses; event_tables.toml
-// infers simple_triggers. UW has no simple_triggers spelling, so `on mission.*`
-// refuses it. This golden pins that refusal; no `covers:` tag claimed.
+// ti_on_switch_to_map (-75, header_triggers.py:116): no table comment in the
+// kit header and zero corpus uses; event_tables infers simple_triggers, the
+// only table whose first field can hold an event constant. Written in that
+// spelling; the kit passes it no parameter.
 var n = 0
-on mission.switch_to_map {
+on simple_trigger.switch_to_map {
   n = 1
 }
+// covers: hook.ti_on_switch_to_map

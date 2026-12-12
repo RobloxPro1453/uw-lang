@@ -85,6 +85,11 @@ pub enum MissionTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SimpleTrigger {
     pub interval: f64,
+    /// An event simple trigger (`on simple_trigger.<event>`): the kit's `ti_*`
+    /// constant written where the interval stands (the deprecated
+    /// `ti_on_party_encounter`/`ti_simulate_battle`/`ti_on_switch_to_map`).
+    /// `interval` is unused then.
+    pub event: Option<String>,
     pub body: Vec<Op>,
 }
 

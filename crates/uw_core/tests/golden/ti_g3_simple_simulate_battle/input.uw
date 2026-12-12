@@ -1,9 +1,9 @@
-// SAL-C05 group 3 gap pin: ti_simulate_battle (-5, simple_triggers only,
-// header_triggers.py:10) is deprecated in the kit (module_simple_triggers.py:31
-// leaves it empty; script_game_event_simulate_battle replaced it) and has no UW
-// spelling: `on mission.*` refuses it because event_tables.toml maps it to
-// simple_triggers. This golden pins that refusal; no `covers:` tag claimed.
+// ti_simulate_battle (-5, simple_triggers only, header_triggers.py:10):
+// deprecated in the kit (module_simple_triggers.py:31 leaves it empty;
+// script_game_event_simulate_battle replaced it), written here in its own
+// simple-trigger spelling. The kit passes it no parameter.
 var n = 0
-on mission.simulate_battle {
+on simple_trigger.simulate_battle {
   n = 1
 }
+// covers: hook.ti_simulate_battle

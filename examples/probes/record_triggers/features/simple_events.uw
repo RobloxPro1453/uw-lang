@@ -1,0 +1,16 @@
+// Event simple triggers (deprecated in the kit in favour of the
+// script_game_event_* hooks, kept here as build proof): the ti_* constant
+// stands where the check interval would.
+var seen = 0
+
+on simple_trigger.party_encounter {
+  seen += 1
+}
+
+on simple_trigger.simulate_battle {
+  seen += 2
+}
+
+on simple_trigger.switch_to_map {
+  seen += 3
+}

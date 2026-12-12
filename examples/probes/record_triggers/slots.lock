@@ -4,4 +4,5 @@
 
 [modules]
 "features/record_triggers.uw" = "record_triggers"
+"features/simple_events.uw" = "simple_events"
 "main.uw" = "main"

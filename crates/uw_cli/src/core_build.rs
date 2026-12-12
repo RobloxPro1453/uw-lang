@@ -1484,10 +1484,20 @@ pub fn to_patches_with(
         patches.push(patch("module_scripts", "scripts", script, vec![], Action::NewScript, ops(atlas, body)));
     }
     for trigger in &lowered.simple_triggers {
-        let action = Action::NewSimpleTrigger {
-            interval: number(trigger.interval),
-            comment: Some("uw: game-clock dispatcher (every `every`/`after` on game time)".into()),
+        // An event simple trigger writes its `ti_*` constant where the check
+        // interval stands (module_simple_triggers.py:25,31); an interval one
+        // writes its hours.
+        let (interval, comment) = match &trigger.event {
+            Some(event) => (
+                event.clone(),
+                format!("uw: event simple trigger ({event})"),
+            ),
+            None => (
+                number(trigger.interval),
+                "uw: game-clock dispatcher (every `every`/`after` on game time)".to_owned(),
+            ),
         };
+        let action = Action::NewSimpleTrigger { interval, comment: Some(comment) };
         patches.push(patch("module_simple_triggers", "simple_triggers", "", vec![], action, ops(atlas, &trigger.body)));
     }
     // Appended records in their `slots.lock` order: a text variable's hidden troop, a `new` record (checked and

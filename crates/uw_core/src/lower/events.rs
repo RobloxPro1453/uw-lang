@@ -33,7 +33,7 @@ pub(super) fn is_engine_event(event: &Path) -> bool {
     let parts: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
     matches!(
         parts.as_slice(),
-        ["mission", _] | ["game", _] | ["key", "pressed" | "released"] | ["menu", _, "enter"] | ["scene_prop", _, _] | ["item", _, _] | ["map_icon", _, _]
+        ["mission", _] | ["game", _] | ["key", "pressed" | "released"] | ["menu", _, "enter"] | ["scene_prop", _, _] | ["item", _, _] | ["map_icon", _, _] | ["simple_trigger", _]
     )
 }
 
@@ -274,7 +274,7 @@ impl Ctx<'_> {
             None if word == "on" => format!(
                 "declare your own with `event {last}(…)`; the engine's are `on game.…`, `on mission.…`, \
                  `on key.pressed(…)`, `on key.released(…)`, `on menu.<name>.enter`, `on scene_prop.<name>.…`, \
-                 `on item.<name>.…` and `on map_icon.<name>.…`"
+                 `on item.<name>.…`, `on map_icon.<name>.…` and `on simple_trigger.…`"
             ),
             None => format!("declare it at the top of a file with `event {last}(…)`"),
         };

@@ -1031,6 +1031,16 @@ impl Ctx<'_> {
                 body,
             );
         }
+        if let ["simple_trigger", event_name] = name.as_slice() {
+            return self.simple_trigger_event_item(
+                event_name,
+                event,
+                bound.as_ref(),
+                bound_kind.as_ref(),
+                when.as_ref(),
+                body,
+            );
+        }
         if bound_kind.is_some() {
             return Err(self.error(
                 span,
@@ -1854,10 +1864,12 @@ impl Ctx<'_> {
         body: &Block,
     ) -> Result<(), Error> {
         // `ti_scene_prop_deformation_finished` breaks the `ti_on_scene_prop_*` pattern,
-        // so both spellings are candidates, the `ti_on_` one first.
+        // and `ti_on_init_scene_prop` is the alias spelling of `ti_on_scene_prop_init`
+        // (header_triggers.py:41, same -40.0), so all three shapes are candidates.
         let constants = [
             format!("ti_on_scene_prop_{trigger}"),
             format!("ti_scene_prop_{trigger}"),
+            format!("ti_on_{trigger}_scene_prop"),
         ];
         let (name, constant, ops) = self.record_trigger_item(
             "scene_prop",
@@ -1933,6 +1945,84 @@ impl Ctx<'_> {
             body,
         )?;
         self.map_icon_triggers.push((name, constant, ops));
+        Ok(())
+    }
+
+    /// `on simple_trigger.<event> { … }`: one event simple trigger in
+    /// `module_simple_triggers` — the kit's deprecated `ti_on_party_encounter`,
+    /// `ti_simulate_battle` and `ti_on_switch_to_map`, whose tuple's first field
+    /// is the `ti_*` constant instead of a check interval. The kit passes these
+    /// events no parameter, so a bound name is refused rather than bound to
+    /// whatever register happens to hold a value.
+    pub(super) fn simple_trigger_event_item(
+        &mut self,
+        event_name: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(), Error> {
+        if let Some(bound) = bound {
+            return Err(self.error(
+                bound.span,
+                &format!(
+                    "`on simple_trigger.{event_name}` takes no bound value: the kit passes this event none"
+                ),
+            ));
+        }
+        if let Some(kind) = bound_kind {
+            return Err(self.error(
+                kind.span,
+                &format!(
+                    "`on simple_trigger.{event_name}` takes no bound value: the kit passes this event none"
+                ),
+            ));
+        }
+        let constants = [
+            format!("ti_on_{event_name}"),
+            format!("ti_{event_name}"),
+        ];
+        let constant = constants
+            .iter()
+            .find(|constant| {
+                self.atlas.constant(constant).is_some()
+                    && self
+                        .data
+                        .event_tables
+                        .get(constant.as_str())
+                        .is_none_or(|owner| owner == "simple_triggers" || owner == "any")
+            })
+            .cloned();
+        let Some(constant) = constant else {
+            return Err(self.error(
+                event.span,
+                &format!(
+                    "the kit has no simple trigger event `{}`",
+                    constants.first().map_or("", String::as_str)
+                ),
+            ));
+        };
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        if let Some(condition) = when {
+            let what = format!("on simple_trigger.{event_name}");
+            result = self
+                .debug_when(condition, &what, true)
+                .and_then(|()| self.when_cond(condition, &what));
+        }
+        if result.is_ok() {
+            result = self.stmts(body);
+        }
+        self.locals.pop();
+        let ops = self.end_block();
+        result?;
+        self.simple_event_triggers.push(crate::SimpleTrigger {
+            interval: 0.0,
+            event: Some(constant),
+            body: ops,
+        });
         Ok(())
     }
 

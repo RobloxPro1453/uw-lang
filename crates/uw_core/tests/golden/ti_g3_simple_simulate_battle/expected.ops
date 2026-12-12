@@ -1,2 +1,7 @@
-ERRORS
-ti_g3_simple_simulate_battle:7: the kit runs `ti_simulate_battle` only in `simple_triggers` triggers, not `mission_templates`; attach it to a `simple_triggers` record instead of `on mission.*`
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_simple_simulate_battle_n, 0
+
+== simple_trigger 0 (event ti_simulate_battle)
+  assign $uw_ti_g3_simple_simulate_battle_n, 1000

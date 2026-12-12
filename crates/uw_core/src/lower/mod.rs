@@ -1029,6 +1029,9 @@ pub struct Ctx<'a> {
     scene_prop_triggers: Vec<(String, String, Vec<Op>)>,
     item_triggers: Vec<(String, String, Vec<Op>)>,
     map_icon_triggers: Vec<(String, String, Vec<Op>)>,
+    /// Event simple triggers (`on simple_trigger.<event>`), moved into
+    /// `Lowered::simple_triggers` at finalize, before the clock dispatchers.
+    simple_event_triggers: Vec<crate::SimpleTrigger>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -1290,6 +1293,7 @@ impl<'a> Ctx<'a> {
             scene_prop_triggers: Vec::new(),
             item_triggers: Vec::new(),
             map_icon_triggers: Vec::new(),
+            simple_event_triggers: Vec::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -1721,6 +1725,7 @@ impl<'a> Ctx<'a> {
         if let Some(call) = self.flow_map_trigger.take() {
             lowered.simple_triggers.push(crate::SimpleTrigger {
                 interval: 0.0,
+                event: None,
                 body: vec![call],
             });
         }
@@ -1748,6 +1753,9 @@ impl<'a> Ctx<'a> {
         lowered.map_icon_triggers = std::mem::take(&mut self.map_icon_triggers);
         lowered.script_origins = std::mem::take(&mut self.script_origins);
         lowered.mission_triggers.append(&mut self.mission_events);
+        lowered
+            .simple_triggers
+            .extend(std::mem::take(&mut self.simple_event_triggers));
         time::build(
             &mut lowered,
             &self.timed,

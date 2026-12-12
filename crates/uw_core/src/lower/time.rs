@@ -147,6 +147,7 @@ pub(crate) fn build(lowered: &mut Lowered, timed: &[Timed], frame: Vec<Op>, fram
         lowered.scripts.push((GAME_CLOCK.to_owned(), game));
         lowered.simple_triggers.push(SimpleTrigger {
             interval: 1.0,
+            event: None,
             body: vec![op("call_script", vec![Arg::Name(format!("script_{GAME_CLOCK}"))])],
         });
     }
