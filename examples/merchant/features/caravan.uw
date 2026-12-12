@@ -67,7 +67,9 @@ fn dispatch_caravan() {
         party.guild_caravan.add_members(troop.swadian_recruit, 5)
         caravan_manned = 1
     }
-    party.guild_caravan.icon = map_icon.town
+    // Native kingdom caravans ride under the mule icon (module_party_templates.py:81);
+    // a town icon renders a whole town model travelling (owner play test, 2026-12-12).
+    party.guild_caravan.icon = map_icon.mule
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_target
     caravan_active = 1
@@ -95,14 +97,18 @@ on game.start {
 }
 
 every 1 hour {
+    // Arrival means the travel AI actually reached the town: Native's escort-caravan
+    // trigger fires under 2 units (module_simple_triggers.py:187). The probe's old
+    // threshold of 30 was wrong here - Suno to Praven is only ~28 units apart, so the
+    // caravan "arrived" the moment it was dispatched (owner play test, 2026-12-12).
     if caravan_active == 1 {
         let d = party.guild_caravan.store_distance_to_party(caravan_target)
-        if d < 30 {
+        if d < 2 {
             caravan_arrived()
         }
     } else if caravan_active == 2 {
         let d = party.guild_caravan.store_distance_to_party(caravan_origin)
-        if d < 30 {
+        if d < 2 {
             caravan_home()
         }
     }

@@ -28,7 +28,7 @@
 //   c.relocate_near_party(town, 1)    party_relocate_near_party (1623)
 //   c.add_leader(leader, 1)           party_add_leader (1612)
 //   c.add_members(troop, n)           party_add_members (1610)
-//   c.icon = map_icon.town            party_set_icon (1676), property_set
+//   c.icon = map_icon.mule            party_set_icon (1676), property_set
 //   c.ai_behavior = ai.bhvr_travel_to_party   party_set_ai_behavior (1640), = 1
 //   c.ai_object = target              party_set_ai_object (1641), party id param
 //   (hourly) c.store_distance_to_party(target)  store_distance_to_party_from_party (2281)
@@ -111,7 +111,7 @@ fn pai_dispatch(from_town: party, to_town: party) {
         party.pai_courier_party.add_members(troop.swadian_recruit, 5)
         pai_manned = 1
     }
-    party.pai_courier_party.icon = map_icon.town
+    party.pai_courier_party.icon = map_icon.mule
     party.pai_courier_party.ai_behavior = ai.bhvr_travel_to_party
     party.pai_courier_party.ai_object = to_town
     pai_outbound = 1
@@ -146,13 +146,15 @@ on game.start {
     party.pai_courier_party.disable()
 }
 
-// Hourly arrival check: distance is the map amount Native thresholds at 30
-// (module_simple_triggers.py:2906). The engine AI does the walking; this is
-// only the mod's bookkeeping (report, send home, stand down).
+// Hourly arrival check: the travel AI stops at the town itself, so arrival is
+// Native's escort-caravan distance (module_simple_triggers.py:187 thresholds at
+// 2 units; the earlier 30 came from a bandit-lair proximity check and fires at
+// dispatch on short routes - Suno to Praven is ~28 units: merchant play test,
+// 2026-12-12). The engine AI does the walking; this is only the mod's bookkeeping.
 every 1 hour {
     if pai_outbound == 1 {
         let d = party.pai_courier_party.store_distance_to_party(pai_target)
-        if d < 30 {
+        if d < 2 {
             pai_hold()
             pai_trips += 1
             display.message("Courier Joren reached {pai_target.name} on his own (distance {d}). Trips completed: {pai_trips}. Sending him home now.")
@@ -160,7 +162,7 @@ every 1 hour {
         }
     } else if pai_outbound == 2 {
         let d = party.pai_courier_party.store_distance_to_party(pai_origin)
-        if d < 30 {
+        if d < 2 {
             pai_stand_down()
             display.message("Courier Joren is home in {pai_origin.name} and stood down (party disabled).")
         }

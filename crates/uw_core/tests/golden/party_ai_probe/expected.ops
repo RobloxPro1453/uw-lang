@@ -35,7 +35,7 @@ OK
       party_add_members p_pai_courier_party, trp_swadian_recruit, 5
       assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_manned, 1000
     try_end
-    party_set_icon p_pai_courier_party, icon_town
+    party_set_icon p_pai_courier_party, icon_mule
     party_set_ai_behavior p_pai_courier_party, ai_bhvr_travel_to_party
     party_set_ai_object p_pai_courier_party, :to_town
     assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 1000
@@ -96,7 +96,7 @@ OK
         val_mul :_uw3, 1000
         assign :d, :_uw3
         try_begin
-          neg|ge :d, 30000
+          neg|ge :d, 2000
           call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_hold
           val_add $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_trips, 1000
           str_store_party_name s27, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_target
@@ -116,7 +116,7 @@ OK
         val_mul :_uw6, 1000
         assign :d, :_uw6
         try_begin
-          neg|ge :d, 30000
+          neg|ge :d, 2000
           call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_stand_down
           str_store_party_name s29, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_origin
           str_store_string s36, "@Courier Joren is home in {s29} and stood down (party disabled)."
