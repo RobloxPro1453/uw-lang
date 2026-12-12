@@ -2,9 +2,14 @@
 //!
 //! Executes Module System operation lists without launching Mount & Blade: Warband.
 //! Unknown operations return [`SimError::UnsupportedOp`] instead of passing silently.
+//! Symbolic names the host never bound are not silent either: every name
+//! [`Vm::resolve_name`] had to invent an id for is listed in
+//! [`Vm::unbound_names`], so a typo'd troop/party name in an op list is visible
+//! after the run instead of quietly becoming a fresh valid id.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt as stdfmt;
+use std::rc::Rc;
 
 pub mod fmt_str {
     pub use crate::str_fmt::format_string;
@@ -88,6 +93,10 @@ pub enum SimError {
     BadArity { op: String, expected: &'static str, got: usize },
     BadTarget { op: String, arg: String },
     DivisionByZero { op: String },
+    /// A `val_lshift`/`val_rshift` amount outside `0..64`: the engine's shift
+    /// semantics there are not evidenced in the kit, so the sim refuses instead
+    /// of masking the amount the way a wrapping shift would.
+    InvalidShift { op: String, shift: i64 },
     UnbalancedBlock { op: String, pc: usize },
     StepLimitExceeded(usize),
     CallDepthExceeded(usize),
@@ -104,6 +113,7 @@ impl stdfmt::Display for SimError {
             }
             SimError::BadTarget { op, arg } => write!(f, "op '{op}' cannot write to {arg}"),
             SimError::DivisionByZero { op } => write!(f, "division by zero in '{op}'"),
+            SimError::InvalidShift { op, shift } => write!(f, "op '{op}' shift {shift} is outside 0..64"),
             SimError::UnbalancedBlock { op, pc } => {
                 write!(f, "unbalanced block op '{op}' at index {pc}")
             }
@@ -291,7 +301,11 @@ impl Seed {
 /// Warband Module System virtual machine.
 #[derive(Debug, Clone)]
 pub struct Vm {
-    pub scripts: BTreeMap<String, Vec<Op>>,
+    /// Registered scripts by bare name. The op list sits behind an `Rc` so a
+    /// `call_script` clones a pointer, not the whole op list, on every call
+    /// (the clone used to be the full `Vec<Op>`); the frame borrows through it
+    /// while the `Vm` stays mutably borrowed for the callee's own state.
+    pub scripts: BTreeMap<String, Rc<Vec<Op>>>,
     pub globals: BTreeMap<String, i64>,
     pub regs: [i64; 128],
     pub strings: Vec<String>,
@@ -354,6 +368,12 @@ pub struct Vm {
     /// seeded via [`Seed`], never from the system clock.
     pub rng_state: u64,
     pub named_ids: BTreeMap<String, i64>,
+    /// Names [`Vm::resolve_name`] invented an id for, in first-seen order: the
+    /// host never [`bind_name`](Vm::bind_name)d them (built-ins `trp_player` /
+    /// `p_main_party` and numeric names never land here). A typo'd name in an
+    /// op list therefore shows up here after the run instead of passing
+    /// silently as a fresh valid id; `bind_name` removes a name again.
+    pub unbound_names: Vec<String>,
     next_auto_id: i64,
     pub fixed_point_multiplier: i64,
     pub trigger_result: i64,
@@ -491,6 +511,7 @@ impl Vm {
             party_prisoner_stacks: BTreeMap::new(),
             party_leaders: BTreeMap::new(),
             rng_state: 0x2545_F491_4F6C_DD1D,
+            unbound_names: Vec::new(),
         }
     }
 
@@ -541,15 +562,22 @@ impl Vm {
     pub fn add_script(&mut self, name: impl Into<String>, ops: Vec<Op>) {
         let name = name.into();
         let bare = name.strip_prefix("script_").unwrap_or(&name).to_owned();
-        self.scripts.insert(bare, ops);
+        self.scripts.insert(bare, Rc::new(ops));
     }
 
     /// Binds a symbolic kit name (`"trp_player"`, `"slot_foo"`) to a specific integer ID.
+    /// Binding a name that [`Vm::resolve_name`] had auto-assigned removes it from
+    /// [`Vm::unbound_names`] again.
     pub fn bind_name(&mut self, name: impl Into<String>, id: i64) {
-        self.named_ids.insert(name.into(), id);
+        let name = name.into();
+        self.unbound_names.retain(|unbound| unbound != &name);
+        self.named_ids.insert(name, id);
     }
 
     /// Resolves a symbolic name to its integer ID, assigning a deterministic ID if unseen.
+    /// An invented id is recorded in [`Vm::unbound_names`] (first-seen order) so the
+    /// invention is visible to the host after the run; the id assignment itself is
+    /// unchanged (deterministic from 1000, stable across calls).
     pub fn resolve_name(&mut self, name: &str) -> i64 {
         if let Some(&id) = self.named_ids.get(name) {
             return id;
@@ -560,6 +588,7 @@ impl Vm {
         let id = self.next_auto_id;
         self.next_auto_id = self.next_auto_id.wrapping_add(1);
         self.named_ids.insert(name.to_owned(), id);
+        self.unbound_names.push(name.to_owned());
         id
     }
 

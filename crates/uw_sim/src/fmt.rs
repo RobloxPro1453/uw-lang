@@ -4,6 +4,12 @@
 //! (signed decimal) and `{sN}` (string register contents).
 
 /// Expands Warband string register placeholders `{regN}` and `{sN}`.
+///
+/// An out-of-range placeholder (`{reg999}` past the register file, `{s128}`
+/// past the string registers) expands to its own literal text — visibly wrong
+/// in the output instead of silently `0`/empty, and the same policy in both
+/// branches (the old code printed `0` for a bad `{regN}` but nothing for a
+/// bad `{sN}`).
 pub fn format_string(template: &str, regs: &[i64], strings: &[String]) -> String {
     let raw = template.strip_prefix('@').unwrap_or(template);
     let mut out = String::with_capacity(raw.len());
@@ -14,14 +20,17 @@ pub fn format_string(template: &str, regs: &[i64], strings: &[String]) -> String
             if let Some(rel_end) = raw[i + 1..].find('}') {
                 let token = &raw[i + 1..i + 1 + rel_end];
                 if let Some(num) = token.strip_prefix("reg").and_then(|s| s.parse::<usize>().ok()) {
-                    let val = regs.get(num).copied().unwrap_or(0);
-                    out.push_str(&val.to_string());
+                    match regs.get(num) {
+                        Some(val) => out.push_str(&val.to_string()),
+                        None => out.push_str(&raw[i..i + rel_end + 2]),
+                    }
                     i += rel_end + 2;
                     continue;
                 }
                 if let Some(num) = token.strip_prefix('s').and_then(|s| s.parse::<usize>().ok()) {
-                    if let Some(s) = strings.get(num) {
-                        out.push_str(s);
+                    match strings.get(num) {
+                        Some(s) => out.push_str(s),
+                        None => out.push_str(&raw[i..i + rel_end + 2]),
                     }
                     i += rel_end + 2;
                     continue;

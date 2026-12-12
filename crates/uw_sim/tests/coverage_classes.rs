@@ -106,6 +106,10 @@ fn class01_arithmetic_scenario_price_chain_with_fixed_point_and_bit_flags() {
         op("store_mod", vec![global("mod"), Arg::Int(23), Arg::Int(5)]),
         op("store_and", vec![global("and"), Arg::Int(0b1101), Arg::Int(0b1011)]),
         op("store_or", vec![global("or"), Arg::Int(0b1100), Arg::Int(0b0011)]),
+        // The trig ops use the current fixed point multiplier: declare the
+        // ×1000 precision these milli-degree inputs are written in first
+        // (at the engine default ×1, 90_000 would be ninety thousand degrees).
+        op("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
         // trig store_* (fixed point degrees): sin90=1000, atan2(0,-1)=180000
         op("store_sin", vec![global("sin90"), Arg::Int(90_000)]),
         op("store_cos", vec![global("cos180"), Arg::Int(180_000)]),
@@ -408,7 +412,9 @@ fn class06_positions_scenario_patrol_point_copy_move_rotate_and_distance() {
         op("position_get_z", vec![Arg::Reg(4), posreg(2)]),
         op("position_rotate_z", vec![posreg(2), Arg::Int(90)]),
         op("position_get_rotation_around_z", vec![Arg::Reg(5), posreg(2)]),
-        // x/y rotation (milli-degrees) + scale (fixed-point meters at x100)
+        // x/y rotation (milli-degrees) + scale (fixed-point meters at x100).
+        // The floating form takes degrees × the current multiplier (×100 here),
+        // so 45_500 is 455° = 95° once wrapped — get returns 95_000 milli-degrees.
         op("position_rotate_x", vec![posreg(2), Arg::Int(30)]),
         op("position_rotate_y_floating", vec![posreg(2), Arg::Int(45_500)]),
         op("position_get_rotation_around_x", vec![Arg::Reg(6), posreg(2)]),
@@ -428,7 +434,7 @@ fn class06_positions_scenario_patrol_point_copy_move_rotate_and_distance() {
     ];
     run_ok(&mut vm, &ops);
     assert_eq!(&vm.regs[0..6], &[600, 800, 300, 500, 100, 90], "copy ends 3-4-5 past the source; moving registers afterwards moves nothing stored");
-    assert_eq!(&vm.regs[6..11], &[30_000, 45_500, 250, 100, 600], "x/y rotation milli-degrees, scale round-trip at x100, copy_origin x");
+    assert_eq!(&vm.regs[6..11], &[30_000, 95_000, 250, 100, 600], "x/y rotation milli-degrees (floating 455° wraps to 95°), scale round-trip at x100, copy_origin x");
     assert_eq!(vm.positions[4], seeded_agent, "agent 7 hands over its seeded position");
     assert_eq!(vm.positions[5], Pos::default(), "an unseen agent hands over zero");
     let expect_party = Pos { x_um: 3_000_000, y_um: 4_000_000, z_um: 0, rot_z_deg: 0 };

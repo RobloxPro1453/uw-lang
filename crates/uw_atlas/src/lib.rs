@@ -131,6 +131,12 @@ pub struct Atlas {
     /// `neg | this_or_next`, from the atlas' own op list.
     #[serde(skip)]
     flag_mask: u64,
+    /// The `globals` as a set, built by the loader alongside the other indexes
+    /// (so [`Atlas::has_global`] is a lookup, not a linear scan). Like the other
+    /// indexes it is built once at load; mutating the public `globals` vector
+    /// afterwards does not refresh it.
+    #[serde(skip)]
+    global_set: HashSet<String>,
     /// Game names of a project (`names.uw`, P5b): game name -> kit reference (`swadia` -> `fac_kingdom_1`).
     #[serde(skip)]
     name_to_ref: HashMap<String, String>,
@@ -239,8 +245,12 @@ impl Atlas {
         let mut code_index: HashMap<u64, usize> = HashMap::new();
         for (pos, op) in self.ops.iter().enumerate() {
             // First name in header order wins, unless it is marked deprecated and a later one
-            // is not (`end_try` / `try_end`).
-            let deprecated = |op: &Op| op.signature.trim_start().starts_with("deprecated");
+            // is not (`end_try` / `try_end`). The marker is matched case-insensitively:
+            // the dump's signature text is free-form header comment text, and a capital
+            // "Deprecated" (or leading punctuation-free variant) must not silently flip
+            // the choice — pinned by the `code_index_prefers_the_non_deprecated_name`
+            // unit test below.
+            let deprecated = |op: &Op| op.signature.trim_start().to_lowercase().starts_with("deprecated");
             let replace = match code_index.get(&op.code) {
                 None => true,
                 Some(&old) => deprecated(&self.ops[old]) && !deprecated(op),
@@ -264,6 +274,7 @@ impl Atlas {
         self.op_index = op_index;
         self.id_index = id_index;
         self.hook_set = hook_set;
+        self.global_set = self.globals.iter().cloned().collect();
     }
 
     /// Installs a project's game names (`(game name, kit reference)` pairs, P5b). From then on
@@ -332,7 +343,7 @@ impl Atlas {
 
     /// True when the kit has the global variable `name` (without `$`).
     pub fn has_global(&self, name: &str) -> bool {
-        self.globals.iter().any(|global| global == name)
+        self.global_set.contains(name)
     }
 
     /// The table operations reach with `tag` (`"mnu"` -> `"menus"`).
@@ -499,5 +510,61 @@ impl From<std::io::Error> for Error {
 impl From<serde_json::Error> for Error {
     fn from(err: serde_json::Error) -> Error {
         Error::Json(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn atlas_with_ops(ops_json: &str, globals_json: &str) -> Atlas {
+        let text = format!(
+            r#"{{"schema": 1, "kit_hash": "t", "ops": [{ops_json}], "hooks": [], "ranges": [],
+                "constants": [], "globals": {globals_json}, "tables": {{}}}}"#
+        );
+        Atlas::from_str(&text).expect("synthetic atlas loads")
+    }
+
+    fn op_json(name: &str, code: u64, signature: &str) -> String {
+        format!(
+            r#"{{"name": "{name}", "code": {code}, "line": null, "signature": "{signature}", "lhs": false, "can_fail": false, "global_lhs": false}}"#
+        )
+    }
+
+    #[test]
+    fn code_index_prefers_the_non_deprecated_name_case_insensitively() {
+        // The dump's signature is free-form header comment text: a capital-D
+        // "Deprecated" must be recognised exactly like lowercase, or the
+        // end_try/try_end choice silently flips.
+        let ops = [
+            op_json("end_try", 15, "Deprecated: use try_end"),
+            op_json("try_end", 15, "(try_end)"),
+        ]
+        .join(",");
+        let atlas = atlas_with_ops(&ops, "[]");
+        assert_eq!(atlas.op_for_code(15).map(|op| op.name.as_str()), Some("try_end"));
+
+        // First in header order still wins when neither is deprecated...
+        let ops = [op_json("end_try", 15, "(end_try)"), op_json("try_end", 15, "(try_end)")].join(",");
+        let atlas = atlas_with_ops(&ops, "[]");
+        assert_eq!(atlas.op_for_code(15).map(|op| op.name.as_str()), Some("end_try"));
+
+        // ...and when the first is deprecated in lowercase, the later one wins.
+        let ops = [
+            op_json("end_try", 15, "deprecated, use try_end"),
+            op_json("try_end", 15, "(try_end)"),
+        ]
+        .join(",");
+        let atlas = atlas_with_ops(&ops, "[]");
+        assert_eq!(atlas.op_for_code(15).map(|op| op.name.as_str()), Some("try_end"));
+    }
+
+    #[test]
+    fn has_global_answers_from_the_loader_index() {
+        let atlas = atlas_with_ops("", r#"["g_known", "g_other"]"#);
+        assert!(atlas.has_global("g_known"));
+        assert!(atlas.has_global("g_other"));
+        assert!(!atlas.has_global("g_missing"));
+        assert!(!atlas.has_global(""), "empty name is not a kit global");
     }
 }

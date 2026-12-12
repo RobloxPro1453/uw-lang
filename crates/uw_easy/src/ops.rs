@@ -644,8 +644,21 @@ fn name_reg0(op: &Op) -> Option<Record> {
     Some(rec(op, "R14", Kind::Function, subject, format!("{subject}.{field}"), params))
 }
 
+/// True when the signature says the op's result comes back *in* reg0 — the
+/// return-register phrasings the kit actually uses ("stores agent_id in reg0",
+/// "returns number added in reg0", "puts cost of items to reg0",
+/// `header_operations.py:622,651-652,657-663,1009-1011,1264`) — not merely when
+/// the text `reg0` occurs (a parameter list or a "reads reg0" input mention
+/// must not reclassify a method as a function, and `reg01` is a different
+/// register). Case-insensitive; the token after `reg0` must not continue an
+/// identifier.
 fn mentions_reg0(doc: &str) -> bool {
-    doc.contains("reg0") || doc.contains("reg(0")
+    let lower = doc.to_lowercase();
+    ["in reg0", "to reg0"].iter().any(|phrase| {
+        lower.match_indices(phrase).any(|(at, _)| {
+            !lower[at + phrase.len()..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+    }) || lower.contains("reg(0")
 }
 
 /// The field part of a name, given the subject word: `check_quest_active` → `active`,
@@ -765,4 +778,40 @@ pub fn signature_params(signature: &str, op: &str) -> Vec<String> {
 
 fn clean_param(param: &str) -> String {
     param.trim().trim_matches(|ch: char| matches!(ch, '<' | '>' | '[' | ']' | '(' | ')' | ' ' | ',' | '.')).to_string()
+}
+
+#[cfg(test)]
+mod reg0_tests {
+    use super::mentions_reg0;
+
+    #[test]
+    fn return_in_reg0_phrasings_match() {
+        // The exact phrasings in header_operations.py (see mentions_reg0 docs).
+        for doc in [
+            "puts cost of items to reg0",
+            "(party_add_members,<party_id>,<troop_id>,<number>), #returns number added in reg0",
+            "(party_add_prisoners,<party_id>,<troop_id>,<number>),#returns number added in reg0",
+            "stores number removed to reg0",
+            "(spawn_agent,<troop_id>), (stores agent_id in reg0)",
+            "(spawn_scene_prop, <scene_prop_id>),  (stores prop_instance_id in reg0) not yet.",
+            "stores two random, different parties in a range to reg0 and reg1.",
+            "Stores Agent_Id In Reg0",
+        ] {
+            assert!(mentions_reg0(doc), "must match: {doc}");
+        }
+    }
+
+    #[test]
+    fn incidental_reg0_mentions_do_not_match() {
+        for doc in [
+            "(store_x, reg0, <value>)",         // reg0 as a parameter, not the result
+            "reads the current value from reg0", // reg0 as an input
+            "returns the value in reg01",        // a different register
+            "result in reg0x",                   // identifier continues past reg0
+            "no registers here",
+            "",
+        ] {
+            assert!(!mentions_reg0(doc), "must not match: {doc}");
+        }
+    }
 }

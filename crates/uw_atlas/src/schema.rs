@@ -93,12 +93,31 @@ impl RecordSchema {
     }
 
     /// Parses schema text and checks the invariants the schema files rely on: field
-    /// names are unique within the table.
+    /// names are unique within the table, every field's `ty` is a supported type
+    /// (the same syntax [`parse_ty`] accepts for the record reader, except that
+    /// `bits` needs no parts here — [`FieldSchema`] carries none, so the parts
+    /// check stays with the `Schema` reader), and a stated `none` is a
+    /// non-negative integer. A broken `ty` used to pass this path silently while
+    /// the `Schema` path rejected it; both readers now refuse the same files.
     pub fn from_toml_str(text: &str) -> Result<RecordSchema, SchemaError> {
-        let schema: RecordSchema = toml::from_str(text).map_err(SchemaError::Toml)?;
+        let schema: RecordSchema =
+            toml::from_str(text).map_err(|source| SchemaError::Toml(Box::new(source)))?;
         for (i, field) in schema.fields.iter().enumerate() {
             if schema.fields[..i].iter().any(|f| f.name == field.name) {
                 return Err(SchemaError::DuplicateField { field: field.name.clone() });
+            }
+            validate_ty_syntax(&field.ty).map_err(|problem| SchemaError::InvalidField {
+                field: field.name.clone(),
+                problem: format!("type `{}`: {problem}", field.ty),
+            })?;
+            match &field.none {
+                Some(none) if !none.as_i64().is_some_and(|value| value >= 0) => {
+                    return Err(SchemaError::InvalidField {
+                        field: field.name.clone(),
+                        problem: format!("`none` must be a non-negative integer, got {none}"),
+                    });
+                }
+                _ => {}
             }
         }
         Ok(schema)
@@ -124,8 +143,19 @@ impl RecordSchema {
         }
         paths.sort();
         let mut out = BTreeMap::new();
+        let mut seen: BTreeMap<String, PathBuf> = BTreeMap::new();
         for path in paths {
             let schema = RecordSchema::from_path(&path)?;
+            // Two files naming one table used to be a silent last-one-wins (while a
+            // duplicate *field* inside one file is an error): refuse, naming both.
+            if let Some(first) = seen.get(&schema.table) {
+                return Err(SchemaError::DuplicateTable {
+                    table: schema.table.clone(),
+                    first: first.clone(),
+                    second: path,
+                });
+            }
+            seen.insert(schema.table.clone(), path);
             out.insert(schema.table.clone(), schema);
         }
         Ok(out)
@@ -137,13 +167,19 @@ impl RecordSchema {
     }
 }
 
-/// Everything that can go wrong while loading a record schema.
+/// Everything that can go wrong while loading a record schema. The TOML errors
+/// are boxed: `toml::de::Error` alone made this enum 128+ bytes
+/// (clippy `result_large_err`); boxing keeps every variant small.
 #[derive(Debug)]
 pub enum SchemaError {
     Io { path: PathBuf, source: std::io::Error },
-    Toml(toml::de::Error),
-    TomlIn { path: PathBuf, source: toml::de::Error },
+    Toml(Box<toml::de::Error>),
+    TomlIn { path: PathBuf, source: Box<toml::de::Error> },
     DuplicateField { field: String },
+    /// Two files in one directory declare the same `table` (see `load_dir`).
+    DuplicateTable { table: String, first: PathBuf, second: PathBuf },
+    /// A field's `ty` syntax or `none` value is not one the schema files allow.
+    InvalidField { field: String, problem: String },
 }
 
 impl fmt::Display for SchemaError {
@@ -155,6 +191,15 @@ impl fmt::Display for SchemaError {
                 write!(f, "cannot parse schema {}: {source}", path.display())
             }
             SchemaError::DuplicateField { field } => write!(f, "schema field `{field}` appears twice"),
+            SchemaError::DuplicateTable { table, first, second } => write!(
+                f,
+                "schema table `{table}` is defined twice: {} and {}",
+                first.display(),
+                second.display()
+            ),
+            SchemaError::InvalidField { field, problem } => {
+                write!(f, "schema field `{field}`: {problem}")
+            }
         }
     }
 }
@@ -163,17 +208,67 @@ impl std::error::Error for SchemaError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             SchemaError::Io { source, .. } => Some(source),
-            SchemaError::Toml(source) => Some(source),
-            SchemaError::TomlIn { source, .. } => Some(source),
-            SchemaError::DuplicateField { .. } => None,
+            SchemaError::Toml(source) => Some(source.as_ref()),
+            SchemaError::TomlIn { source, .. } => Some(source.as_ref()),
+            SchemaError::DuplicateField { .. }
+            | SchemaError::DuplicateTable { .. }
+            | SchemaError::InvalidField { .. } => None,
         }
     }
 }
 
 impl From<toml::de::Error> for SchemaError {
     fn from(source: toml::de::Error) -> SchemaError {
-        SchemaError::Toml(source)
+        SchemaError::Toml(Box::new(source))
     }
+}
+
+/// Checks a `RecordSchema` field type string is one the schema files may use:
+/// the syntax [`parse_ty_at`] accepts, minus its `bits`-needs-parts rule (a
+/// [`FieldSchema`] carries no parts to check; the record reader's `Schema`
+/// enforces that half). Depth-limited like `parse_ty` so a hostile
+/// `list:list:…` text errors instead of recursing unboundedly.
+fn validate_ty_syntax(text: &str) -> Result<(), String> {
+    validate_ty_at(text, 0)
+}
+
+fn validate_ty_at(text: &str, depth: usize) -> Result<(), String> {
+    if depth > MAX_TY_DEPTH {
+        return Err(format!("type `{text}` is nested too deeply (over {MAX_TY_DEPTH} `list:` levels)"));
+    }
+    match text {
+        "raw" | "text" | "bool" | "number_raw" | "number_milli" | "bits" => return Ok(()),
+        _ => {}
+    }
+    if let Some(inner) = text.strip_prefix("tuple:") {
+        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+        if parts.len() < 2 || parts.iter().any(|part| part.is_empty()) {
+            return Err(format!("type `{text}` is not a supported tuple (needs at least two element types)"));
+        }
+        for part in parts {
+            validate_ty_at(part, depth + 1)?;
+        }
+        return Ok(());
+    }
+    if let Some(table) = text.strip_prefix("ref:") {
+        if table.is_empty() {
+            return Err("`ref:` needs a table name".into());
+        }
+        return Ok(());
+    }
+    if let Some(list) = text.strip_prefix("flags:") {
+        let prefixes: Vec<&str> = list.split(',').map(str::trim).filter(|p| !p.is_empty()).collect();
+        if prefixes.is_empty() {
+            return Err("`flags:` needs at least one constant prefix".into());
+        }
+        return Ok(());
+    }
+    if let Some(inner) = text.strip_prefix("list:") {
+        return validate_ty_at(inner, depth + 1);
+    }
+    Err(format!(
+        "type `{text}` is not supported (allowed: `raw`, `text`, `bool`, `number_raw`, `number_milli`, `ref:<table>`, `flags:<prefix>`, `bits`, `list:<type>`, `tuple:<t1>,<t2>,…`)"
+    ))
 }
 
 // ---------------------------------------------------------------------------

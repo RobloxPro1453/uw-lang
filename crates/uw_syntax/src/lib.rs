@@ -27,40 +27,14 @@ use uw_diag::{Diagnostic, Span};
 /// Syntax error codes (messages are English).
 ///
 /// Each value is the canonical long spelling `uw_diag::CATALOG` carries for
-/// the symbolic name, resolved at compile time so this crate owns no second
-/// copy of the string: `uw_diag` has no named consts for the legacy `E01xx`
-/// codes, only catalog entries, so the entry is found by its symbolic name
-/// and a missing entry is a compile error. Pinned by
+/// the symbolic name, resolved at compile time through the shared
+/// [`uw_diag::catalog_long`] (a missing entry is a compile error). Pinned by
 /// `catalog_consts_match_the_diag_catalog` in the tests below.
-const fn catalog_long(name: &str) -> &'static str {
-    let mut i = 0;
-    while i < uw_diag::CATALOG.len() {
-        let entry = &uw_diag::CATALOG[i];
-        let (a, b) = (entry.name.as_bytes(), name.as_bytes());
-        if a.len() == b.len() {
-            let mut j = 0;
-            let mut same = true;
-            while j < a.len() {
-                if a[j] != b[j] {
-                    same = false;
-                    break;
-                }
-                j += 1;
-            }
-            if same {
-                return entry.long;
-            }
-        }
-        i += 1;
-    }
-    panic!("diagnostic code missing from uw_diag::CATALOG")
-}
-
-pub const E0100_UNEXPECTED: &str = catalog_long("E0100_UNEXPECTED");
-pub const E0101_UNCLOSED: &str = catalog_long("E0101_UNCLOSED");
-pub const E0102_STRAY_CLOSE: &str = catalog_long("E0102_STRAY_CLOSE");
-pub const E0103_BAD_TOKEN: &str = catalog_long("E0103_BAD_TOKEN");
-pub const E0104_PYTHON_BLOCK: &str = catalog_long("E0104_PYTHON_BLOCK");
+pub const E0100_UNEXPECTED: &str = uw_diag::catalog_long("E0100_UNEXPECTED");
+pub const E0101_UNCLOSED: &str = uw_diag::catalog_long("E0101_UNCLOSED");
+pub const E0102_STRAY_CLOSE: &str = uw_diag::catalog_long("E0102_STRAY_CLOSE");
+pub const E0103_BAD_TOKEN: &str = uw_diag::catalog_long("E0103_BAD_TOKEN");
+pub const E0104_PYTHON_BLOCK: &str = uw_diag::catalog_long("E0104_PYTHON_BLOCK");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ident {

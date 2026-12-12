@@ -203,6 +203,72 @@ source = "module_widgets.py:2"
 }
 
 #[test]
+fn duplicate_table_in_one_dir_is_rejected_naming_both_files() {
+    let dir = std::env::temp_dir().join(format!("uw-schema-dup-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let body = r#"
+table = "widgets"
+kind = "widget"
+id_prefix = "w_"
+
+[[fields]]
+name = "id"
+ty = "raw"
+source = "module_widgets.py:1"
+"#;
+    std::fs::write(dir.join("widgets.toml"), body).expect("first schema");
+    std::fs::write(dir.join("widgets_copy.toml"), body).expect("second schema");
+    let err = RecordSchema::load_dir(&dir).expect_err("two files, one table: refused, not last-one-wins");
+    let msg = err.to_string();
+    assert!(msg.contains("widgets"), "names the table: {msg}");
+    assert!(msg.contains("widgets.toml") && msg.contains("widgets_copy.toml"), "names both files: {msg}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn unsupported_ty_and_bad_none_are_rejected_bits_is_accepted() {
+    // A `ty` the record reader refuses must not pass this path either.
+    let bad_ty = r#"
+table = "widgets"
+kind = "widget"
+id_prefix = "w_"
+
+[[fields]]
+name = "id"
+ty = "bogus_type"
+source = "module_widgets.py:1"
+"#;
+    let err = RecordSchema::from_toml_str(bad_ty).expect_err("unknown ty refused");
+    assert!(err.to_string().contains("bogus_type"), "{err}");
+
+    // Nested inside list: the same syntax check recurses.
+    let bad_nested = bad_ty.replace("bogus_type", "list:bogus_type");
+    assert!(RecordSchema::from_toml_str(&bad_nested).is_err(), "list:<bad> refused");
+
+    // `bits` is accepted here: FieldSchema carries no parts (the Schema reader
+    // enforces parts); every real kit-meta schema with bits must keep loading.
+    let bits = bad_ty.replace("bogus_type", "bits");
+    assert!(RecordSchema::from_toml_str(&bits).is_ok(), "bits accepted on this path");
+
+    // `none` must be a non-negative integer, like the Schema reader demands.
+    let bad_none = r#"
+table = "widgets"
+kind = "widget"
+id_prefix = "w_"
+
+[[fields]]
+name = "menu"
+ty = "ref:menus"
+none = -1
+source = "module_widgets.py:1"
+"#;
+    let err = RecordSchema::from_toml_str(bad_none).expect_err("negative none refused");
+    assert!(err.to_string().contains("none"), "{err}");
+    let good_none = bad_none.replace("none = -1", "none = 0");
+    assert!(RecordSchema::from_toml_str(&good_none).is_ok(), "none = 0 accepted");
+}
+
+#[test]
 fn unknown_table_and_missing_file_are_absent_not_panics() {
     let schemas = RecordSchema::load_dir(records_dir()).expect("record schemas load");
     assert!(schemas.get("no_such_table").is_none());

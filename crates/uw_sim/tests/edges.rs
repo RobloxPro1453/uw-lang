@@ -525,11 +525,15 @@ fn an_unknown_hole_in_a_text_is_filled_with_its_register_or_left_as_it_is() {
     assert!(vm
         .run_ops(&[
             Op::new("assign", vec![Arg::Reg(0), Arg::Int(5)]),
-            Op::new("str_store_string", vec![Arg::Name("s1".into()), Arg::Text("@{reg0} {reg999} {nope}".into())]),
+            Op::new(
+                "str_store_string",
+                vec![Arg::Name("s1".into()), Arg::Text("@{reg0} {reg999} {s999} {nope}".into())],
+            ),
         ])
         .unwrap());
-    // an out-of-range register number reads as 0; a hole that is not `regN`/`sN` stays literal text
-    assert_eq!(vm.strings[1], "5 0 {nope}");
+    // an out-of-range placeholder stays literal (both branches, visibly) instead
+    // of silently becoming 0/empty; a hole that is not `regN`/`sN` stays literal too
+    assert_eq!(vm.strings[1], "5 {reg999} {s999} {nope}");
 }
 
 #[test]
@@ -615,6 +619,28 @@ fn a_symbolic_name_gets_the_same_id_on_every_resolve() {
 }
 
 #[test]
+fn names_the_host_never_bound_are_listed_instead_of_passing_silently() {
+    let mut vm = Vm::new();
+    assert!(vm.unbound_names.is_empty());
+    let town = vm.resolve_name("p_town_6");
+    assert_eq!(vm.resolve_name("p_town_6"), town, "the id assignment itself is unchanged");
+    assert_eq!(vm.unbound_names, ["p_town_6"], "invented once, listed once");
+    // built-ins and numeric names are never invented, hence never listed
+    assert_eq!(vm.resolve_name("trp_player"), 0);
+    assert_eq!(vm.resolve_name("42"), 42);
+    assert_eq!(vm.unbound_names, ["p_town_6"]);
+    // a typo'd name inside an op list lands on the same list, in first-seen order
+    assert!(vm
+        .run_ops(&[Op::new("assign", vec![Arg::Reg(0), Arg::Name("trp_knigth_typo".into())])])
+        .unwrap());
+    assert_eq!(vm.unbound_names, ["p_town_6", "trp_knigth_typo"]);
+    // binding the name to a real id takes it off the list again
+    vm.bind_name("trp_knigth_typo", 777);
+    assert_eq!(vm.unbound_names, ["p_town_6"]);
+    assert_eq!(vm.resolve_name("trp_knigth_typo"), 777);
+}
+
+#[test]
 fn a_registered_script_is_reachable_with_or_without_its_prefix() {
     let mut vm = Vm::new();
     vm.add_script("script_answer", vec![Op::new("assign", vec![Arg::Reg(0), Arg::Int(7)])]);
@@ -633,8 +659,11 @@ fn position_moves_and_rotations_wrap_at_the_edges_instead_of_panicking() {
     let mut vm = Vm::new();
     vm.positions[0].x_um = i64::MAX;
     vm.positions[0].rot_z_deg = i64::MAX;
+    // The move carries the global flag (1): the default local move would rotate
+    // the step by the preset i64::MAX-degree yaw, which is meaningless here —
+    // this test pins only the overflow wrapping of the addition itself.
     let ops = vec![
-        Op::new("position_move_x", vec![Arg::Name("pos0".into()), Arg::Int(1)]),
+        Op::new("position_move_x", vec![Arg::Name("pos0".into()), Arg::Int(1), Arg::Int(1)]),
         Op::new("position_rotate_z", vec![Arg::Name("pos0".into()), Arg::Int(1)]),
     ];
     assert!(vm.run_ops(&ops).unwrap());

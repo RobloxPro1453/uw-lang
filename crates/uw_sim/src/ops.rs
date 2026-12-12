@@ -340,6 +340,22 @@ impl Vm {
             }
             let op = &ops[pc];
 
+            // A register operand outside reg0..reg127 is refused up front, for
+            // reads exactly as for writes: `write_val` already errors on
+            // `Arg::Reg(128..=255)`, but a *read* used to fall through to a
+            // silent 0 (`regs.get(..).unwrap_or(0)`), so the same bad operand
+            // was an error in destination position and invisible in source
+            // position. One check here covers both (and block ops, whose
+            // destinations `write_val` only reaches when the loop runs).
+            for arg in &op.args {
+                match arg {
+                    Arg::Reg(r) if (*r as usize) >= self.regs.len() => {
+                        return Err(SimError::BadTarget { op: op.name.clone(), arg: format!("reg{r}") });
+                    }
+                    _ => {}
+                }
+            }
+
             // Handle block delimiters first.
             match op.name.as_str() {
                 // header_operations.py:17 (try_begin)
@@ -422,11 +438,49 @@ impl Vm {
                     }
                     continue;
                 }
-                // header_operations.py:27 (try_for_agents, <dest>, [pos], [radius])
+                // header_operations.py:27 (try_for_agents, <dest>, [<position_no>],
+                // [<radius_fixed_point>]): with a position + radius, only agents
+                // inside the radius are visited (an agent with no seeded position
+                // reads as the zero position, like `agent_get_position`). A
+                // position without a radius has no evidenced default, so it is
+                // refused rather than silently visiting everyone.
                 "try_for_agents" => {
-                    require_min_arity(op, 1)?;
+                    require_arity_range(op, 1, 3)?;
                     let end = jumps.block_end[&pc];
-                    let items = self.agents.clone();
+                    let items = match op.args.len() {
+                        1 => self.agents.clone(),
+                        2 => return Err(SimError::UnsupportedOp(op.name.clone())),
+                        _ => {
+                            let center = self.read_pos_reg(&locals, &op.args[1], &op.name)?;
+                            let c = self.positions[center];
+                            if self.fixed_point_multiplier == 0 {
+                                return Err(SimError::DivisionByZero { op: op.name.clone() });
+                            }
+                            let radius_fp = self.read_val(&locals, &op.args[2]);
+                            let radius_um =
+                                (radius_fp as i128 * 1_000_000) / self.fixed_point_multiplier as i128;
+                            if radius_um < 0 {
+                                Vec::new()
+                            } else {
+                                let radius2 = radius_um * radius_um;
+                                self.agents
+                                    .iter()
+                                    .copied()
+                                    .filter(|&agent| {
+                                        let a = self
+                                            .agent_positions
+                                            .get(&agent)
+                                            .copied()
+                                            .unwrap_or_default();
+                                        let dx = a.x_um as i128 - c.x_um as i128;
+                                        let dy = a.y_um as i128 - c.y_um as i128;
+                                        let dz = a.z_um as i128 - c.z_um as i128;
+                                        dx * dx + dy * dy + dz * dz <= radius2
+                                    })
+                                    .collect()
+                            }
+                        }
+                    };
                     if items.is_empty() {
                         pc = end + 1;
                     } else {
@@ -509,6 +563,16 @@ impl Vm {
                     }
                 }
             } else {
+                // `exec_single` ran an unconditional statement op, so `neg` /
+                // `this_or_next` have nothing to negate or short-circuit: a
+                // flagged unconditional op (`Op::neg("assign", …)`) used to run
+                // flag-less in silence. Refuse it instead.
+                if op.neg || op.this_or_next {
+                    return Err(SimError::BadTarget {
+                        op: op.name.clone(),
+                        arg: if op.neg { "neg".to_owned() } else { "this_or_next".to_owned() },
+                    });
+                }
                 pc += 1;
             }
         }
@@ -617,57 +681,70 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(None)
             }
-            // header_operations.py:1184 (store_sin, <dest>, <degrees>) — dest and
-            // input are fixed point (×1000); the input is degrees. The inverse
-            // ops clamp their ratio input to [-1, 1] (the engine's fixed-point
-            // domain); results are degrees back in fixed point.
-            "store_sin" => {
+            // header_operations.py:1184-1186,1199-1202 (store_sin/cos/tan/asin/
+            // acos/atan/atan2): dest and inputs are `*_fixed_point` — degrees
+            // (sin/cos/tan in, asin/acos/atan/atan2 out) scaled by the *current*
+            // `fixed_point_multiplier` (engine default 1, `:1177-1179`), NOT a
+            // baked-in ×1000: lowered flows set ×1000 before these ops, a
+            // ×100 scenario reads its own scale. A zero multiplier (only via
+            // direct field writes; the setter refuses 0) is a DivisionByZero,
+            // like the other fixed-point readers. The inverse ops clamp their
+            // ratio input to [-1, 1] (the engine's fixed-point domain).
+            // `store_atan2`'s two inputs share one scale, so their ratio — and
+            // the angle — is scale-free; only the degree output is scaled.
+            "store_sin" | "store_cos" | "store_tan" => {
                 require_arity(op, 2)?;
-                let v = milli_degrees_to_radians(self.read_val(locals, &op.args[1])).sin();
-                self.write_val(locals, &op.args[0], (v * 1000.0).round() as i64, name)?;
-                Ok(None)
-            }
-            // header_operations.py:1185 (store_cos, <dest>, <degrees>)
-            "store_cos" => {
-                require_arity(op, 2)?;
-                let v = milli_degrees_to_radians(self.read_val(locals, &op.args[1])).cos();
-                self.write_val(locals, &op.args[0], (v * 1000.0).round() as i64, name)?;
-                Ok(None)
-            }
-            // header_operations.py:1186 (store_tan, <dest>, <degrees>)
-            "store_tan" => {
-                require_arity(op, 2)?;
-                let v = milli_degrees_to_radians(self.read_val(locals, &op.args[1])).tan();
-                self.write_val(locals, &op.args[0], (v * 1000.0).round() as i64, name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let rad = fp_degrees_to_radians(self.read_val(locals, &op.args[1]), self.fixed_point_multiplier);
+                let v = match name {
+                    "store_sin" => rad.sin(),
+                    "store_cos" => rad.cos(),
+                    _ => rad.tan(),
+                };
+                self.write_val(locals, &op.args[0], (v * self.fixed_point_multiplier as f64).round() as i64, name)?;
                 Ok(None)
             }
             // header_operations.py:1199 (store_asin, <dest>, <fixed_point>)
             "store_asin" => {
                 require_arity(op, 2)?;
-                let x = (self.read_val(locals, &op.args[1]) as f64 / 1000.0).clamp(-1.0, 1.0);
-                self.write_val(locals, &op.args[0], radians_to_milli_degrees(x.asin()), name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let x = (self.read_val(locals, &op.args[1]) as f64 / self.fixed_point_multiplier as f64).clamp(-1.0, 1.0);
+                self.write_val(locals, &op.args[0], radians_to_fp_degrees(x.asin(), self.fixed_point_multiplier), name)?;
                 Ok(None)
             }
             // header_operations.py:1200 (store_acos, <dest>, <fixed_point>)
             "store_acos" => {
                 require_arity(op, 2)?;
-                let x = (self.read_val(locals, &op.args[1]) as f64 / 1000.0).clamp(-1.0, 1.0);
-                self.write_val(locals, &op.args[0], radians_to_milli_degrees(x.acos()), name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let x = (self.read_val(locals, &op.args[1]) as f64 / self.fixed_point_multiplier as f64).clamp(-1.0, 1.0);
+                self.write_val(locals, &op.args[0], radians_to_fp_degrees(x.acos(), self.fixed_point_multiplier), name)?;
                 Ok(None)
             }
             // header_operations.py:1201 (store_atan, <dest>, <fixed_point>)
             "store_atan" => {
                 require_arity(op, 2)?;
-                let x = self.read_val(locals, &op.args[1]) as f64 / 1000.0;
-                self.write_val(locals, &op.args[0], radians_to_milli_degrees(x.atan()), name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let x = self.read_val(locals, &op.args[1]) as f64 / self.fixed_point_multiplier as f64;
+                self.write_val(locals, &op.args[0], radians_to_fp_degrees(x.atan(), self.fixed_point_multiplier), name)?;
                 Ok(None)
             }
             // header_operations.py:1202 (store_atan2, <dest>, <y>, <x>)
             "store_atan2" => {
                 require_arity(op, 3)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
                 let y = self.read_val(locals, &op.args[1]) as f64;
                 let x = self.read_val(locals, &op.args[2]) as f64;
-                self.write_val(locals, &op.args[0], radians_to_milli_degrees(y.atan2(x)), name)?;
+                self.write_val(locals, &op.args[0], radians_to_fp_degrees(y.atan2(x), self.fixed_point_multiplier), name)?;
                 Ok(None)
             }
             // header_operations.py:1196 (store_random_in_range, <dest>, <low>, <high>):
@@ -792,20 +869,29 @@ impl Vm {
                 self.write_val(locals, &op.args[0], cur | rhs, name)?;
                 Ok(None)
             }
-            // header_operations.py:1136 (val_lshift, <dest>, <shift>)
+            // header_operations.py:1136 (val_lshift, <dest>, <shift>) — the kit
+            // says only "shifts the bits … by value amount"; a negative or ≥64
+            // amount has no evidenced engine meaning, so it is refused
+            // (`InvalidShift`) instead of being masked to a 0..64 shift.
             "val_lshift" => {
                 require_arity(op, 2)?;
                 let cur = self.read_val(locals, &op.args[0]);
-                let sh = self.read_val(locals, &op.args[1]) as u32;
-                self.write_val(locals, &op.args[0], cur.wrapping_shl(sh), name)?;
+                let sh = self.read_val(locals, &op.args[1]);
+                if !(0..64).contains(&sh) {
+                    return Err(SimError::InvalidShift { op: name.to_owned(), shift: sh });
+                }
+                self.write_val(locals, &op.args[0], cur.wrapping_shl(sh as u32), name)?;
                 Ok(None)
             }
-            // header_operations.py:1137 (val_rshift, <dest>, <shift>)
+            // header_operations.py:1137 (val_rshift, <dest>, <shift>), same rule.
             "val_rshift" => {
                 require_arity(op, 2)?;
                 let cur = self.read_val(locals, &op.args[0]);
-                let sh = self.read_val(locals, &op.args[1]) as u32;
-                self.write_val(locals, &op.args[0], cur.wrapping_shr(sh), name)?;
+                let sh = self.read_val(locals, &op.args[1]);
+                if !(0..64).contains(&sh) {
+                    return Err(SimError::InvalidShift { op: name.to_owned(), shift: sh });
+                }
+                self.write_val(locals, &op.args[0], cur.wrapping_shr(sh as u32), name)?;
                 Ok(None)
             }
             // header_operations.py:1177 (set_fixed_point_multiplier, <value>)
@@ -839,7 +925,10 @@ impl Vm {
             }
 
             // === Scripts & triggers ===
-            // header_operations.py:14 (call_script, <script_id>, [params...])
+            // header_operations.py:14 (call_script, <script_id>, [params...]) —
+            // variadic by signature: every trailing arg is a script parameter,
+            // so there is no upper arity bound to enforce here (the other
+            // optional-arg ops use `require_arity_range` against their kit max).
             "call_script" => {
                 require_min_arity(op, 1)?;
                 let target_name = match &op.args[0] {
@@ -999,9 +1088,17 @@ impl Vm {
             }
             // header_operations.py:104/:105 (check_quest_failed / check_quest_concluded,
             // <quest_id>): condition readings of host-marked quest state, like active above.
-            // `check_quest_finished` (:102) is deliberately not modeled: the repo docs
-            // describe finished and concluded in near-identical words, so how finished
-            // differs from concluded/succeeded/failed is not evidenced here.
+            // `check_quest_finished` (:102) is deliberately not modeled (it stays
+            // `UnsupportedOp`): the kit evidence was re-checked for the 2026-12-12
+            // audit and still does not pin it down — `header_operations.py:550-552`
+            // says only that succeed/fail "#also conclude", `complete_quest` carries
+            // no comment at all, and Native's own uses (`module_dialogs.py:2605,2624`
+            // gating reward talk on finished+succeeded/active mixes,
+            // `module_scripts.py:31709-31767` succeed/end-quest scripts) show
+            // finished being read alongside succeeded/active without ever stating
+            // which of succeeded/failed/concluded/completed it unions. Modeling it
+            // as any one of those would be inventing engine semantics the repo
+            // does not evidence; it needs a game experiment (docs/CHECKUP.md).
             "check_quest_failed" => {
                 require_arity(op, 1)?;
                 let qst = self.read_val(locals, &op.args[0]);
@@ -1167,10 +1264,7 @@ impl Vm {
             }
             // header_operations.py:613 (troop_add_item, <troop_id>, <item_id>, [modifier])
             "troop_add_item" => {
-                require_min_arity(op, 2)?;
-                if op.args.len() > 3 {
-                    return Err(SimError::BadArity { op: name.to_owned(), expected: "2..=3", got: op.args.len() });
-                }
+                require_arity_range(op, 2, 3)?;
                 let trp = self.read_val(locals, &op.args[0]);
                 let item = self.read_val(locals, &op.args[1]);
                 let modifier = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
@@ -1314,25 +1408,23 @@ impl Vm {
                 self.write_val(locals, &op.args[0], v, name)?;
                 Ok(None)
             }
-            "position_move_x" => {
-                require_min_arity(op, 2)?;
+            // header_operations.py:319-322 (position_move_x/y/z, <pos>, <cm>,
+            // [0 = local; 1 = global]): movement is in centimeters. The flag
+            // decides the axes — 1 (or any nonzero) moves along the world axes;
+            // 0/absent (the engine default) moves along the position's own
+            // rotated axes. The old code ignored the flag and always moved
+            // globally, silently wrong on every rotated position.
+            "position_move_x" | "position_move_y" | "position_move_z" => {
+                require_arity_range(op, 2, 3)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let cm = self.read_val(locals, &op.args[1]);
-                self.positions[p].x_um = self.positions[p].x_um.wrapping_add(cm.wrapping_mul(10_000));
-                Ok(None)
-            }
-            "position_move_y" => {
-                require_min_arity(op, 2)?;
-                let p = self.read_pos_reg(locals, &op.args[0], name)?;
-                let cm = self.read_val(locals, &op.args[1]);
-                self.positions[p].y_um = self.positions[p].y_um.wrapping_add(cm.wrapping_mul(10_000));
-                Ok(None)
-            }
-            "position_move_z" => {
-                require_min_arity(op, 2)?;
-                let p = self.read_pos_reg(locals, &op.args[0], name)?;
-                let cm = self.read_val(locals, &op.args[1]);
-                self.positions[p].z_um = self.positions[p].z_um.wrapping_add(cm.wrapping_mul(10_000));
+                let global = op.args.get(2).is_some_and(|a| self.read_val(locals, a) != 0);
+                let axis = match name {
+                    "position_move_x" => 0,
+                    "position_move_y" => 1,
+                    _ => 2,
+                };
+                self.move_position(p, axis, cm, global);
                 Ok(None)
             }
             "position_get_rotation_around_z" => {
@@ -1342,10 +1434,27 @@ impl Vm {
                 self.write_val(locals, &op.args[0], rot, name)?;
                 Ok(None)
             }
+            // header_operations.py:326 (position_rotate_z, <pos>, <degrees>,
+            // [use_global_z_axis]): the flag picks the axis the turn is around —
+            // the world Z when set, the position's own (local) Z otherwise. In
+            // this sim's scalar rotation model (yaw in `Pos::rot_z_deg`, x/y
+            // turns as slot meta) a world-Z turn is exactly a yaw increment, and
+            // a local-Z turn is the same increment when the position is not
+            // pitched/rolled (local Z *is* world Z then). A local-Z turn of a
+            // pitched/rolled position mixes yaw and roll in a way the scalar
+            // model cannot represent, so it is refused (`UnsupportedOp`) instead
+            // of silently keeping only the yaw part. The origin never moves:
+            // the kit's one flagged use rotates a door prop's orientation
+            // in place (`module_scripts.py:10321-10326`).
             "position_rotate_z" => {
-                require_min_arity(op, 2)?;
+                require_arity_range(op, 2, 3)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let deg = self.read_val(locals, &op.args[1]);
+                let use_global = op.args.get(2).is_some_and(|a| self.read_val(locals, a) != 0);
+                let (rx, ry) = self.pos_rot_xy(p);
+                if !use_global && (rx != 0 || ry != 0) {
+                    return Err(SimError::UnsupportedOp(name.to_owned()));
+                }
                 self.positions[p].rot_z_deg =
                     self.positions[p].rot_z_deg.wrapping_add(deg).rem_euclid(360);
                 Ok(None)
@@ -1374,9 +1483,17 @@ impl Vm {
                 self.set_pos_rot_xy(dst, rx, ry);
                 Ok(None)
             }
-            // Rotations around x/y are milli-degrees in the Position slot
-            // space (whole-degree rotate_x/y multiply up; the *_floating
-            // forms take milli-degrees directly, like their kit docs say).
+            // Rotations around x/y are stored as milli-degrees in the Position
+            // slot space, and that is the unit `position_get_rotation_around_x/y`
+            // hands back (the kit says only "returned as angle",
+            // `header_operations.py:349-350`; milli-degrees is this sim's
+            // documented unit, locked by the round-trip tests: a 30° turn reads
+            // back 30_000 however it was written). The plain ops take whole
+            // degrees; the *_floating ops take degrees × the *current* fixed
+            // point multiplier (`header_operations.py:340-341`), converted to
+            // milli-degrees through that multiplier — at ×1000 the two forms
+            // agree, at any other multiplier they now still describe the same
+            // angle instead of drifting apart.
             "position_get_rotation_around_x" => {
                 require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[1], name)?;
@@ -1392,7 +1509,7 @@ impl Vm {
                 Ok(None)
             }
             "position_rotate_x" => {
-                require_min_arity(op, 2)?;
+                require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let deg = self.read_val(locals, &op.args[1]);
                 let (rx, ry) = self.pos_rot_xy(p);
@@ -1400,25 +1517,36 @@ impl Vm {
                 Ok(None)
             }
             "position_rotate_y" => {
-                require_min_arity(op, 2)?;
+                require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
                 let deg = self.read_val(locals, &op.args[1]);
                 let (rx, ry) = self.pos_rot_xy(p);
                 self.set_pos_rot_xy(p, rx, ry.wrapping_add(deg.wrapping_mul(1000)).rem_euclid(360_000));
                 Ok(None)
             }
+            // Degrees × current multiplier in, milli-degrees stored (see the
+            // scale note above the getters); a zero multiplier is refused like
+            // the other fixed-point readers.
             "position_rotate_x_floating" => {
-                require_min_arity(op, 2)?;
+                require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
-                let mdeg = self.read_val(locals, &op.args[1]);
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let fp_deg = self.read_val(locals, &op.args[1]);
+                let mdeg = ((fp_deg as i128 * 1000) / self.fixed_point_multiplier as i128) as i64;
                 let (rx, ry) = self.pos_rot_xy(p);
                 self.set_pos_rot_xy(p, rx.wrapping_add(mdeg).rem_euclid(360_000), ry);
                 Ok(None)
             }
             "position_rotate_y_floating" => {
-                require_min_arity(op, 2)?;
+                require_arity(op, 2)?;
                 let p = self.read_pos_reg(locals, &op.args[0], name)?;
-                let mdeg = self.read_val(locals, &op.args[1]);
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let fp_deg = self.read_val(locals, &op.args[1]);
+                let mdeg = ((fp_deg as i128 * 1000) / self.fixed_point_multiplier as i128) as i64;
                 let (rx, ry) = self.pos_rot_xy(p);
                 self.set_pos_rot_xy(p, rx, ry.wrapping_add(mdeg).rem_euclid(360_000));
                 Ok(None)
@@ -1650,10 +1778,7 @@ impl Vm {
             // the number is optional (default 1); the recorded leader is
             // observable state only (the kit has no getter op for it).
             "party_add_leader" => {
-                require_min_arity(op, 2)?;
-                if op.args.len() > 3 {
-                    return Err(SimError::BadArity { op: name.to_owned(), expected: "2 or 3", got: op.args.len() });
-                }
+                require_arity_range(op, 2, 3)?;
                 let pty = self.read_val(locals, &op.args[0]);
                 let troop = self.read_val(locals, &op.args[1]);
                 let n = if op.args.len() == 3 { self.read_val(locals, &op.args[2]) } else { 1 };
@@ -1709,7 +1834,10 @@ impl Vm {
                 if n > 0 {
                     if let Some(list) = self.party_member_stacks.get_mut(&pty) {
                         if let Some(s) = list.iter_mut().find(|s| s.troop == troop) {
-                            s.wounded = (s.wounded + n).min(s.count);
+                            // Saturating: a plain `+` panicked in debug builds and
+                            // wrapped in release near i64::MAX (the `.min(count)`
+                            // still caps the result at the stack size).
+                            s.wounded = s.wounded.saturating_add(n).min(s.count);
                         }
                     }
                 }
@@ -1935,7 +2063,7 @@ impl Vm {
             // === Time & messages ===
             // header_operations.py:482 (display_message, <string_id>, [color])
             "display_message" => {
-                require_min_arity(op, 1)?;
+                require_arity_range(op, 1, 2)?;
                 let msg = match &op.args[0] {
                     Arg::Name(s) if parse_reg_name(s, "s").is_some() => {
                         self.strings[parse_reg_name(s, "s").unwrap()].clone()
@@ -1954,7 +2082,7 @@ impl Vm {
             // its own channel (`log_messages`) so a log line is never reported as an
             // on-screen message.
             "display_log_message" => {
-                require_min_arity(op, 1)?;
+                require_arity_range(op, 1, 2)?;
                 let msg = match &op.args[0] {
                     Arg::Name(s) if parse_reg_name(s, "s").is_some() => {
                         self.strings[parse_reg_name(s, "s").unwrap()].clone()
@@ -2064,6 +2192,33 @@ impl Vm {
                 }
             }
         }
+    }
+
+    /// One `position_move_x/y/z` step: `cm` centimeters (the kit's unit) along
+    /// `axis` (0/1/2), world axes when `global`, the position's own rotated
+    /// axes otherwise. The local direction is the axis unit vector turned by
+    /// the position's stored rotations, applied X then Y then Z (the scalar
+    /// model has no matrix to compose beyond that); for a position turned on
+    /// only one axis every composition order agrees, which is the case the
+    /// tests pin. Turns use the right-handed convention (a +90° yaw sends
+    /// local +X to world +Y); the kit does not state handedness, so the sim
+    /// documents this one rather than hiding it — round to whole µm.
+    fn move_position(&mut self, p: usize, axis: usize, cm: i64, global: bool) {
+        let dist_um = cm.wrapping_mul(10_000);
+        let (dx, dy, dz) = if global {
+            match axis {
+                0 => (dist_um, 0, 0),
+                1 => (0, dist_um, 0),
+                _ => (0, 0, dist_um),
+            }
+        } else {
+            let (rx_mdeg, ry_mdeg) = self.pos_rot_xy(p);
+            rotated_axis_um(axis, rx_mdeg, ry_mdeg, self.positions[p].rot_z_deg, dist_um)
+        };
+        let pos = &mut self.positions[p];
+        pos.x_um = pos.x_um.wrapping_add(dx);
+        pos.y_um = pos.y_um.wrapping_add(dy);
+        pos.z_um = pos.z_um.wrapping_add(dz);
     }
 
     /// Roster stacks of one list (members unless `prisoners`), merged by
@@ -2298,6 +2453,34 @@ impl Vm {
     }
 }
 
+/// The `axis` unit vector (0/1/2 = x/y/z) rotated by X (`rot_x` milli-degrees),
+/// then Y (`rot_y` milli-degrees), then Z (`rot_z` whole degrees), scaled by
+/// `dist_um` and rounded to whole µm. See [`Vm::move_position`] for the model.
+fn rotated_axis_um(axis: usize, rot_x_mdeg: i64, rot_y_mdeg: i64, rot_z_deg: i64, dist_um: i64) -> (i64, i64, i64) {
+    let (mut x, mut y, mut z) = match axis {
+        0 => (1.0f64, 0.0, 0.0),
+        1 => (0.0, 1.0, 0.0),
+        _ => (0.0, 0.0, 1.0),
+    };
+    // Around X: (y, z) -> (y·cos − z·sin, y·sin + z·cos)
+    let a = rot_x_mdeg as f64 * std::f64::consts::PI / 180_000.0;
+    let (y2, z2) = (y * a.cos() - z * a.sin(), y * a.sin() + z * a.cos());
+    y = y2;
+    z = z2;
+    // Around Y: (x, z) -> (x·cos + z·sin, −x·sin + z·cos)
+    let a = rot_y_mdeg as f64 * std::f64::consts::PI / 180_000.0;
+    let (x2, z2) = (x * a.cos() + z * a.sin(), -x * a.sin() + z * a.cos());
+    x = x2;
+    z = z2;
+    // Around Z: (x, y) -> (x·cos − y·sin, x·sin + y·cos)
+    let a = rot_z_deg as f64 * std::f64::consts::PI / 180.0;
+    let (x2, y2) = (x * a.cos() - y * a.sin(), x * a.sin() + y * a.cos());
+    x = x2;
+    y = y2;
+    let d = dist_um as f64;
+    ((x * d).round() as i64, (y * d).round() as i64, (z * d).round() as i64)
+}
+
 fn fp_to_um(val_fp: i64, mult: i64) -> i64 {
     ((val_fp as i128) * 1_000_000 / (mult as i128)) as i64
 }
@@ -2306,14 +2489,16 @@ fn um_to_fp(um: i64, mult: i64) -> i64 {
     ((um as i128) * (mult as i128) / 1_000_000) as i64
 }
 
-/// Fixed-point degrees (×1000) to radians for the `store_sin/cos/tan` inputs.
-fn milli_degrees_to_radians(millidegrees: i64) -> f64 {
-    millidegrees as f64 / 1000.0 * std::f64::consts::PI / 180.0
+/// Fixed-point degrees (× current multiplier) to radians for the
+/// `store_sin/cos/tan` inputs. Callers guarantee `mult != 0`.
+fn fp_degrees_to_radians(fp_degrees: i64, mult: i64) -> f64 {
+    fp_degrees as f64 / mult as f64 * std::f64::consts::PI / 180.0
 }
 
-/// Radians to fixed-point degrees (×1000) for the inverse trig results.
-fn radians_to_milli_degrees(radians: f64) -> i64 {
-    (radians * 180.0 / std::f64::consts::PI * 1000.0).round() as i64
+/// Radians to fixed-point degrees (× current multiplier) for the inverse trig
+/// results. Callers guarantee `mult != 0`.
+fn radians_to_fp_degrees(radians: f64, mult: i64) -> i64 {
+    (radians * 180.0 / std::f64::consts::PI * mult as f64).round() as i64
 }
 
 fn require_arity(op: &Op, n: usize) -> Result<(), SimError> {
@@ -2340,6 +2525,39 @@ fn require_min_arity(op: &Op, min: usize) -> Result<(), SimError> {
                 1 => ">=1",
                 2 => ">=2",
                 _ => ">=N",
+            },
+            got: op.args.len(),
+        });
+    }
+    Ok(())
+}
+
+/// The bounded form for ops whose kit signature has optional trailing args:
+/// at least `min`, at most `max` (the real maximum from `header_operations.py`),
+/// so a stray extra argument is a `BadArity` instead of silently ignored.
+/// Below the minimum the message matches `require_min_arity` (`>=N`), above it
+/// names the range. Only the ranges the signatures use are spelled out, since
+/// `BadArity.expected` is a `&'static str`.
+fn require_arity_range(op: &Op, min: usize, max: usize) -> Result<(), SimError> {
+    if op.args.len() < min {
+        return Err(SimError::BadArity {
+            op: op.name.clone(),
+            expected: match min {
+                1 => ">=1",
+                2 => ">=2",
+                _ => ">=N",
+            },
+            got: op.args.len(),
+        });
+    }
+    if op.args.len() > max {
+        return Err(SimError::BadArity {
+            op: op.name.clone(),
+            expected: match (min, max) {
+                (1, 2) => "1..=2",
+                (1, 3) => "1..=3",
+                (2, 3) => "2..=3",
+                _ => "range",
             },
             got: op.args.len(),
         });
@@ -2387,7 +2605,11 @@ mod tests {
             assert!(supported_ops().contains(&name), "{name} must be advertised");
         }
         let mut vm = Vm::new();
+        // The trig ops read the *current* multiplier: this scenario declares
+        // the ×1000 precision its milli-degree inputs are written in (the
+        // engine default is ×1, where 90_000 would be 90_000 degrees).
         let ops = vec![
+            o("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
             o("store_sin", vec![Arg::Reg(0), Arg::Int(90_000)]),
             o("store_cos", vec![Arg::Reg(1), Arg::Int(180_000)]),
             o("store_tan", vec![Arg::Reg(2), Arg::Int(45_000)]),
@@ -2658,6 +2880,227 @@ mod tests {
         );
         assert!(supported_ops().contains(&"jump_to_menu"));
         assert!(supported_ops().contains(&"change_screen_return"));
+    }
+
+    #[test]
+    fn position_move_local_moves_along_the_rotated_axes_global_along_the_world() {
+        let mut vm = Vm::new();
+        let pos = Arg::Name("pos3".into());
+        assert!(vm
+            .run_ops(&[
+                o("position_rotate_z", vec![pos.clone(), Arg::Int(90)]),
+                o("position_move_x", vec![pos.clone(), Arg::Int(100)]), // local: +X is world +Y at yaw 90
+                o("position_move_y", vec![pos.clone(), Arg::Int(50)]),  // local: +Y is world -X
+                o("position_move_z", vec![pos.clone(), Arg::Int(25)]),  // local z is world z under a yaw
+            ])
+            .unwrap());
+        assert_eq!(
+            (vm.positions[3].x_um, vm.positions[3].y_um, vm.positions[3].z_um),
+            (-500_000, 1_000_000, 250_000),
+            "the omitted flag is the engine default: local"
+        );
+        // the global flag (1) moves along the world axes regardless of the yaw
+        assert!(vm.run_ops(&[o("position_move_x", vec![pos.clone(), Arg::Int(100), Arg::Int(1)])]).unwrap());
+        assert_eq!((vm.positions[3].x_um, vm.positions[3].y_um), (500_000, 1_000_000));
+        // an explicit local (0) is the same as the omitted flag
+        assert!(vm.run_ops(&[o("position_move_x", vec![pos, Arg::Int(100), Arg::Int(0)])]).unwrap());
+        assert_eq!((vm.positions[3].x_um, vm.positions[3].y_um), (500_000, 2_000_000));
+        // a fourth argument is beyond the kit signature: refused, not ignored
+        assert_eq!(
+            vm.run_ops(&[o(
+                "position_move_x",
+                vec![Arg::Name("pos3".into()), Arg::Int(1), Arg::Int(1), Arg::Int(1)]
+            )]),
+            Err(SimError::BadArity { op: "position_move_x".into(), expected: "2..=3", got: 4 })
+        );
+    }
+
+    #[test]
+    fn position_rotate_z_global_flag_and_pitched_local_refusal() {
+        let mut vm = Vm::new();
+        let pos = Arg::Name("pos4".into());
+        // flat position: local and global turns are the same yaw increment
+        assert!(vm
+            .run_ops(&[
+                o("position_rotate_z", vec![pos.clone(), Arg::Int(30), Arg::Int(1)]),
+                o("position_rotate_z", vec![pos.clone(), Arg::Int(15)]),
+            ])
+            .unwrap());
+        assert_eq!(vm.positions[4].rot_z_deg, 45);
+        // pitched: a local-Z turn mixes yaw and roll beyond the scalar model...
+        assert!(vm.run_ops(&[o("position_rotate_x", vec![pos.clone(), Arg::Int(10)])]).unwrap());
+        assert_eq!(
+            vm.run_ops(&[o("position_rotate_z", vec![pos.clone(), Arg::Int(5)])]),
+            Err(SimError::UnsupportedOp("position_rotate_z".into()))
+        );
+        // ...but the global-Z turn is a plain yaw increment and still works
+        assert!(vm.run_ops(&[o("position_rotate_z", vec![pos.clone(), Arg::Int(5), Arg::Int(1)])]).unwrap());
+        assert_eq!(vm.positions[4].rot_z_deg, 50);
+        assert!(matches!(
+            vm.run_ops(&[o(
+                "position_rotate_z",
+                vec![pos, Arg::Int(1), Arg::Int(1), Arg::Int(1)]
+            )]),
+            Err(SimError::BadArity { .. })
+        ));
+    }
+
+    #[test]
+    fn trig_ops_read_the_current_multiplier_not_a_baked_in_thousand() {
+        let mut vm = Vm::new();
+        assert!(vm
+            .run_ops(&[
+                o("set_fixed_point_multiplier", vec![Arg::Int(100)]),
+                o("store_sin", vec![Arg::Reg(0), Arg::Int(9_000)]), // 90° at ×100
+                o("store_cos", vec![Arg::Reg(1), Arg::Int(0)]),
+                o("store_asin", vec![Arg::Reg(2), Arg::Int(50)]), // ratio 0.5 → 30° at ×100
+                o("store_atan", vec![Arg::Reg(3), Arg::Int(100)]),
+                o("store_atan2", vec![Arg::Reg(4), Arg::Int(0), Arg::Int(-5)]),
+            ])
+            .unwrap());
+        assert_eq!(&vm.regs[0..5], &[100, 100, 3_000, 4_500, 18_000]);
+        // at ×1000 the same angles scale up (the shape lowered flows use)
+        assert!(vm
+            .run_ops(&[
+                o("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
+                o("store_sin", vec![Arg::Reg(0), Arg::Int(90_000)]),
+                o("store_asin", vec![Arg::Reg(2), Arg::Int(500)]),
+            ])
+            .unwrap());
+        assert_eq!((vm.regs[0], vm.regs[2]), (1000, 30_000));
+        // a directly-preset zero multiplier is a DivisionByZero, never a panic
+        let mut vm = Vm::new();
+        vm.fixed_point_multiplier = 0;
+        assert_eq!(
+            vm.run_ops(&[o("store_sin", vec![Arg::Reg(0), Arg::Int(1)])]),
+            Err(SimError::DivisionByZero { op: "store_sin".into() })
+        );
+    }
+
+    #[test]
+    fn floating_rotation_reads_degrees_times_the_current_multiplier() {
+        let mut vm = Vm::new();
+        let pos = Arg::Name("pos5".into());
+        assert!(vm
+            .run_ops(&[
+                o("set_fixed_point_multiplier", vec![Arg::Int(100)]),
+                o("position_rotate_x", vec![pos.clone(), Arg::Int(30)]),
+                o("position_rotate_y_floating", vec![pos.clone(), Arg::Int(4_550)]), // 45.5° at ×100
+                o("position_get_rotation_around_x", vec![Arg::Reg(0), pos.clone()]),
+                o("position_get_rotation_around_y", vec![Arg::Reg(1), pos]),
+            ])
+            .unwrap());
+        assert_eq!(
+            (vm.regs[0], vm.regs[1]),
+            (30_000, 45_500),
+            "plain and floating forms describe the same angle, read back in milli-degrees"
+        );
+    }
+
+    #[test]
+    fn try_for_agents_visits_only_the_agents_inside_the_radius() {
+        let mut vm = Vm::new();
+        vm.agents = vec![1, 2, 3];
+        vm.agent_positions.insert(1, Pos::default());
+        vm.agent_positions.insert(2, Pos { x_um: 3_000_000, ..Default::default() });
+        vm.agent_positions.insert(3, Pos { x_um: 10_000_000, ..Default::default() });
+        let ops = vec![
+            o("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
+            o("try_for_agents", vec![l("a"), Arg::Name("pos1".into()), Arg::Int(5_000)]), // 5 m at ×1000
+            o("val_add", vec![g("seen"), l("a")]),
+            o("val_add", vec![g("count"), Arg::Int(1)]),
+            Op::new("try_end", vec![]),
+        ];
+        assert!(vm.run_ops(&ops).unwrap());
+        assert_eq!((vm.global("count"), vm.global("seen")), (2, 3), "agents 1 and 2 are inside 5 m");
+        // without pos/radius every agent is visited, as before
+        let ops = vec![
+            o("try_for_agents", vec![l("a")]),
+            o("val_add", vec![g("all"), Arg::Int(1)]),
+            Op::new("try_end", vec![]),
+        ];
+        assert!(vm.run_ops(&ops).unwrap());
+        assert_eq!(vm.global("all"), 3);
+        // a position without a radius has no evidenced default: refused
+        assert_eq!(
+            vm.run_ops(&[
+                o("try_for_agents", vec![l("a"), Arg::Name("pos1".into())]),
+                Op::new("try_end", vec![]),
+            ]),
+            Err(SimError::UnsupportedOp("try_for_agents".into()))
+        );
+        // and a fourth operand is beyond the kit signature
+        assert!(matches!(
+            vm.run_ops(&[
+                o(
+                    "try_for_agents",
+                    vec![l("a"), Arg::Name("pos1".into()), Arg::Int(1), Arg::Int(1)]
+                ),
+                Op::new("try_end", vec![]),
+            ]),
+            Err(SimError::BadArity { .. })
+        ));
+    }
+
+    #[test]
+    fn shift_amounts_outside_0_to_63_are_refused_not_masked() {
+        let mut vm = Vm::new();
+        assert!(vm
+            .run_ops(&[
+                o("assign", vec![Arg::Reg(0), Arg::Int(1)]),
+                o("val_lshift", vec![Arg::Reg(0), Arg::Int(63)]),
+            ])
+            .unwrap());
+        assert_eq!(vm.regs[0], i64::MIN, "63 is still a legal shift");
+        assert_eq!(
+            vm.run_ops(&[o("val_lshift", vec![Arg::Reg(0), Arg::Int(64)])]),
+            Err(SimError::InvalidShift { op: "val_lshift".into(), shift: 64 })
+        );
+        assert_eq!(
+            vm.run_ops(&[o("val_rshift", vec![Arg::Reg(0), Arg::Int(-1)])]),
+            Err(SimError::InvalidShift { op: "val_rshift".into(), shift: -1 })
+        );
+    }
+
+    #[test]
+    fn a_flag_on_an_unconditional_op_is_refused_not_dropped() {
+        let mut vm = Vm::new();
+        assert_eq!(
+            vm.run_ops(&[Op::neg("assign", vec![Arg::Reg(0), Arg::Int(1)])]),
+            Err(SimError::BadTarget { op: "assign".into(), arg: "neg".into() })
+        );
+        assert_eq!(
+            vm.run_ops(&[Op::or("assign", vec![Arg::Reg(0), Arg::Int(1)])]),
+            Err(SimError::BadTarget { op: "assign".into(), arg: "this_or_next".into() })
+        );
+        // (The refusal is raised from `exec_frame` after `exec_single` returns
+        // `None` — conditionality is only known from that result — so the run
+        // aborts with the error above rather than continuing flag-less.)
+    }
+
+    #[test]
+    fn an_out_of_range_register_read_is_refused_like_a_write() {
+        let mut vm = Vm::new();
+        assert_eq!(
+            vm.run_ops(&[o("assign", vec![Arg::Reg(200), Arg::Int(1)])]),
+            Err(SimError::BadTarget { op: "assign".into(), arg: "reg200".into() })
+        );
+        assert_eq!(
+            vm.run_ops(&[o("assign", vec![Arg::Reg(0), Arg::Reg(200)])]),
+            Err(SimError::BadTarget { op: "assign".into(), arg: "reg200".into() }),
+            "a source-position reg200 used to read as a silent 0"
+        );
+    }
+
+    #[test]
+    fn wounding_a_stack_at_the_i64_edge_saturates_instead_of_wrapping() {
+        let mut vm = Vm::new();
+        vm.party_member_stacks
+            .insert(42, vec![PartyStack { troop: 9, count: i64::MAX, wounded: i64::MAX - 1 }]);
+        assert!(vm
+            .run_ops(&[o("party_wound_members", vec![Arg::Int(42), Arg::Int(9), Arg::Int(10)])])
+            .unwrap());
+        assert_eq!(vm.party_member_stacks[&42][0].wounded, i64::MAX);
     }
 
     #[test]

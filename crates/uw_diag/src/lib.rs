@@ -48,17 +48,23 @@ impl SourceFile {
 
     /// 1-based `(line, column)` of a byte offset. The column counts chars, so UTF-8 text
     /// has one column per visible character. Offsets past the end map to the end position.
+    /// A `\r` that is part of a CRLF terminator is not a column (the rendered line
+    /// text trims it too): in `"ab\r\ncd"` the `c` is line 2, column 1, and the
+    /// position at the `\r` itself is still column 3 of line 1.
     pub fn line_col(&self, offset: usize) -> (usize, usize) {
         let offset = offset.min(self.text.len());
         let mut line = 1;
         let mut col = 1;
-        for (index, ch) in self.text.char_indices() {
+        let mut chars = self.text.char_indices().peekable();
+        while let Some((index, ch)) = chars.next() {
             if index >= offset {
                 break;
             }
             if ch == '\n' {
                 line += 1;
                 col = 1;
+            } else if ch == '\r' && chars.peek().is_some_and(|&(_, next)| next == '\n') {
+                // CRLF terminator half: not a column.
             } else {
                 col += 1;
             }
@@ -66,14 +72,53 @@ impl SourceFile {
         (line, col)
     }
 
-    /// Text of a 1-based line, without the line terminator; `""` when out of range.
-    fn line_text(&self, line: usize) -> &str {
-        self.text
-            .split('\n')
-            .nth(line.saturating_sub(1))
-            .unwrap_or("")
-            .trim_end_matches('\r')
+    /// `(start (line, col), end (line, col), start-line text)` for a span, in ONE pass
+    /// over the text (the render used to scan the file three times: two `line_col`
+    /// calls plus `line_text`). Positions follow [`SourceFile::line_col`]'s rules
+    /// (chars count, CRLF `\r` does not) and the line text is the start line without
+    /// its terminator.
+    fn span_view(&self, span_start: usize, span_end: usize) -> ((usize, usize), (usize, usize), &str) {
+        let text = &self.text;
+        let start = span_start.min(text.len());
+        let end = span_end.min(text.len());
+        let mut line = 1usize;
+        let mut col = 1usize;
+        let mut line_start = 0usize;
+        let mut start_pos: Option<(usize, usize, usize)> = None; // (line, col, line_start byte)
+        let mut end_pos: Option<(usize, usize)> = None;
+        let mut line_end: Option<usize> = None;
+        let mut chars = text.char_indices().peekable();
+        while let Some((index, ch)) = chars.next() {
+            if start_pos.is_none() && index >= start {
+                start_pos = Some((line, col, line_start));
+            }
+            if end_pos.is_none() && index >= end {
+                end_pos = Some((line, col));
+            }
+            if start_pos.is_some() && line_end.is_none() && ch == '\n' && index >= start {
+                line_end = Some(index);
+            }
+            if ch == '\n' {
+                line += 1;
+                col = 1;
+                line_start = index + 1;
+            } else if ch == '\r' && chars.peek().is_some_and(|&(_, next)| next == '\n') {
+                // CRLF terminator half: not a column, same rule as `line_col`.
+            } else {
+                col += 1;
+            }
+            if start_pos.is_some() && end_pos.is_some() && line_end.is_some() {
+                break;
+            }
+        }
+        // An offset at/past the last char index was never crossed inside the loop;
+        // its position is the running one after the final char (as `line_col` gives).
+        let (start_line, start_col, start_line_start) = start_pos.unwrap_or((line, col, line_start));
+        let (end_line, end_col) = end_pos.unwrap_or((line, col));
+        let raw = &text[start_line_start..line_end.unwrap_or(text.len())];
+        ((start_line, start_col), (end_line, end_col), raw.trim_end_matches('\r'))
     }
+
 }
 
 /// How bad a diagnostic is. Carried by the catalog entry for its code
@@ -125,8 +170,8 @@ impl Diagnostic {
     /// token is the canonical long form ([`canonical_code`]) and the leading word is
     /// this diagnostic's [`Severity`](Diagnostic::severity).
     pub fn render(&self, file: &SourceFile) -> String {
-        let (line, col) = file.line_col(self.span.start);
-        let text = file.line_text(line);
+        // One pass for both span ends and the line text (see `SourceFile::span_view`).
+        let ((line, col), (end_line, end_col), text) = file.span_view(self.span.start, self.span.end);
         let gutter = line.to_string().len();
 
         let mut out = Vec::new();
@@ -151,7 +196,6 @@ impl Diagnostic {
         out.push(format!("{:w$} |", "", w = gutter));
         out.push(format!("{:>w$} | {}", line, text, w = gutter));
 
-        let (end_line, end_col) = file.line_col(self.span.end);
         let chars_in_line = text.chars().count();
         let mut carets = if end_line == line {
             end_col.saturating_sub(col)
@@ -290,6 +334,36 @@ pub static CATALOG: &[CodeInfo] = &[
     legacy("E0221", "E0221_CONDITION_WORD"),
 ];
 
+/// The canonical long spelling `CATALOG` carries for the symbolic `name`
+/// (`"E0208_BAD_ID"` -> `"E0208"`), resolved at compile time so a crate that needs
+/// the long constant owns no second copy of the string: the legacy ranges have no
+/// named consts here, only catalog entries, so the entry is found by its symbolic
+/// name and a missing entry is a compile error. The one shared home for the lookup
+/// `uw_syntax`, `uw_record_patch` and `uw_check` all use.
+pub const fn catalog_long(name: &str) -> &'static str {
+    let mut i = 0;
+    while i < CATALOG.len() {
+        let entry = &CATALOG[i];
+        let (a, b) = (entry.name.as_bytes(), name.as_bytes());
+        if a.len() == b.len() {
+            let mut j = 0;
+            let mut same = true;
+            while j < a.len() {
+                if a[j] != b[j] {
+                    same = false;
+                    break;
+                }
+                j += 1;
+            }
+            if same {
+                return entry.long;
+            }
+        }
+        i += 1;
+    }
+    panic!("diagnostic code missing from uw_diag::CATALOG")
+}
+
 /// The catalog entry for a code in either spelling (short or long), if catalogued.
 pub fn code_info(code: &str) -> Option<&'static CodeInfo> {
     CATALOG.iter().find(|info| info.long == code || info.short == Some(code))
@@ -320,10 +394,18 @@ pub fn severity_of(code: &str) -> Severity {
 pub fn suggest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<String> {
     // Count characters, not bytes: edit distance is over chars (see `edit_distance`),
     // and a name like `çğüx` is 4 chars but 7 bytes.
-    let limit = std::cmp::max(1, name.chars().count() / 3);
+    let name_chars: Vec<char> = name.chars().collect();
+    let limit = std::cmp::max(1, name_chars.len() / 3);
     let mut best: Option<(usize, &'a str)> = None;
     for candidate in candidates {
-        let distance = edit_distance(name, candidate);
+        // The distance is at least the char-length difference, so a candidate whose
+        // length differs by more than the limit can never qualify: skip its matrix.
+        // (Callers may pass every atlas id; this keeps the common far candidates cheap.)
+        let candidate_len = candidate.chars().count();
+        if candidate_len.abs_diff(name_chars.len()) > limit {
+            continue;
+        }
+        let distance = edit_distance(&name_chars, candidate);
         if distance > limit {
             continue;
         }
@@ -336,31 +418,36 @@ pub fn suggest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) ->
     best.map(|(_, candidate)| candidate.to_string())
 }
 
-/// Damerau-Levenshtein distance (optimal string alignment) over chars.
-fn edit_distance(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
+/// Damerau-Levenshtein distance (optimal string alignment) over chars, in three
+/// rolling rows — the transposition term needs the row two back (`d[i-2][j-2]`), so
+/// three rows are kept, not the full matrix the old version allocated per candidate.
+fn edit_distance(a: &[char], b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let (n, m) = (a.len(), b.len());
-    let mut d = vec![vec![0usize; m + 1]; n + 1];
-    for (i, row) in d.iter_mut().enumerate() {
-        row[0] = i;
+    if n == 0 {
+        return m;
     }
-    for j in 0..=m {
-        d[0][j] = j;
+    if m == 0 {
+        return n;
     }
+    // prev2 = row i-2, prev = row i-1, cur = row i being computed.
+    let mut prev2 = vec![0usize; m + 1];
+    let mut prev: Vec<usize> = (0..=m).collect();
+    let mut cur = vec![0usize; m + 1];
     for i in 1..=n {
+        cur[0] = i;
         for j in 1..=m {
             let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (d[i - 1][j] + 1)
-                .min(d[i][j - 1] + 1)
-                .min(d[i - 1][j - 1] + cost);
+            let mut best = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                best = best.min(d[i - 2][j - 2] + 1);
+                best = best.min(prev2[j - 2] + 1);
             }
-            d[i][j] = best;
+            cur[j] = best;
         }
+        std::mem::swap(&mut prev2, &mut prev);
+        std::mem::swap(&mut prev, &mut cur);
     }
-    d[n][m]
+    prev[m]
 }
 
 /// `E0001` for a name that is not defined; `help` comes from the closest candidate, if any.
@@ -562,6 +649,48 @@ error[E0001]: unknown name 'prasn'
             help: None,
         };
         assert!(diag.render(&file).starts_with("error: plain"), "{}", diag.render(&file));
+    }
+
+    #[test]
+    fn line_col_does_not_count_the_cr_of_a_crlf_terminator() {
+        // "ab\r\ncd\r\nef": bytes a0 b1 \r2 \n3 c4 d5 \r6 \n7 e8 f9.
+        let file = SourceFile::new("a.uw", "ab\r\ncd\r\nef");
+        assert_eq!(file.line_col(2), (1, 3), "at the \\r: end of \"ab\"");
+        assert_eq!(file.line_col(3), (1, 3), "at the \\n: the \\r before it was not a column");
+        assert_eq!(file.line_col(4), (2, 1), "first char of line 2");
+        assert_eq!(file.line_col(7), (2, 3), "at the second \\n: end of \"cd\"");
+        assert_eq!(file.line_col(8), (3, 1), "first char of line 3");
+        assert_eq!(file.line_col(file.text.len()), (3, 3));
+        // A lone \r (no following \n) is an ordinary char and still counts.
+        let cr_only = SourceFile::new("a.uw", "a\rb");
+        assert_eq!(cr_only.line_col(3), (1, 4), "lone \\r counts as a column");
+    }
+
+    #[test]
+    fn render_on_a_crlf_line_points_carets_at_the_right_columns() {
+        let text = "one\r\ntalk pravn now\r\nthree\r\n";
+        let start = text.find("pravn").unwrap();
+        let file = SourceFile::new("a.uw", text);
+        let diag = Diagnostic {
+            code: E0001_UNKNOWN_NAME,
+            message: "unknown name 'pravn'".to_string(),
+            span: Span { start, end: start + "pravn".len() },
+            notes: Vec::new(),
+            help: None,
+        };
+        let rendered = diag.render(&file);
+        assert!(rendered.contains(" --> a.uw:2:6"), "{rendered}");
+        assert!(rendered.contains("2 | talk pravn now"), "line text has no \\r: {rendered}");
+        assert!(rendered.contains("|      ^^^^^"), "carets under 'pravn': {rendered}");
+    }
+
+    #[test]
+    fn catalog_long_resolves_symbolic_names_at_compile_time() {
+        // The shared resolver the per-crate copies in uw_syntax/uw_record_patch used.
+        assert_eq!(catalog_long("E0100_UNEXPECTED"), "E0100");
+        assert_eq!(catalog_long("E0208_BAD_ID"), "E0208");
+        assert_eq!(catalog_long("E1_CLASS_NEEDS_SIZE"), "E0301");
+        assert_eq!(catalog_long("E0001_UNKNOWN_NAME"), "E0001");
     }
 
     #[test]
