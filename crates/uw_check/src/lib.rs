@@ -24,34 +24,10 @@ use uw_syntax::Call;
 pub const E0001_UNKNOWN_NAME: &str = uw_diag::E0001_UNKNOWN_NAME;
 
 /// The canonical long spelling `uw_diag::CATALOG` carries for the symbolic
-/// `name` (`"E0201_NOT_YET"` -> `"E0201"`), resolved at compile time so this
-/// crate owns no second copy of the string: `uw_diag` has no named consts for
-/// the legacy `E02xx` codes, only catalog entries, so the entry is found by
-/// its symbolic name and a missing entry is a compile error. Pinned by
+/// `name` (`"E0201_NOT_YET"` -> `"E0201"`): the one shared compile-time lookup in
+/// `uw_diag` (a missing entry is a compile error). Pinned by
 /// `catalog_consts_match_the_diag_catalog` below.
-const fn catalog_long(name: &str) -> &'static str {
-    let mut i = 0;
-    while i < uw_diag::CATALOG.len() {
-        let entry = &uw_diag::CATALOG[i];
-        let (a, b) = (entry.name.as_bytes(), name.as_bytes());
-        if a.len() == b.len() {
-            let mut j = 0;
-            let mut same = true;
-            while j < a.len() {
-                if a[j] != b[j] {
-                    same = false;
-                    break;
-                }
-                j += 1;
-            }
-            if same {
-                return entry.long;
-            }
-        }
-        i += 1;
-    }
-    panic!("diagnostic code missing from uw_diag::CATALOG")
-}
+use uw_diag::catalog_long;
 
 pub const E0201_NOT_YET: &str = catalog_long("E0201_NOT_YET");
 pub const E0202_DUPLICATE: &str = catalog_long("E0202_DUPLICATE");

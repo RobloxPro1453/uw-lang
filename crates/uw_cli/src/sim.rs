@@ -94,7 +94,12 @@ fn parse_arg(v: &Value) -> Result<Arg, String> {
                 Ok(Arg::Local(s.clone()))
             } else if s.starts_with('$') {
                 Ok(Arg::Global(s.clone()))
-            } else if let Some(digits) = s.strip_prefix("reg") {
+            } else if let Some(digits) = s
+                .strip_prefix("reg")
+                .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            {
+                // Only `reg<digits>` is a register: a name that merely starts with "reg"
+                // (a troop called `reginald`) stays a name.
                 digits
                     .parse::<u8>()
                     .map(Arg::Reg)
@@ -116,9 +121,13 @@ fn parse_op(v: &Value) -> Result<Op, String> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| format!("op {v} has no name"))?;
-    let (neg, this_or_next, bare) = (name.starts_with("neg|"), name.contains("this_or_next|"), name);
-    let bare = bare.strip_prefix("neg|").unwrap_or(bare);
-    let bare = bare.strip_prefix("this_or_next|").unwrap_or(bare);
+    let (neg, this_or_next, bare) = (name.starts_with("neg|") || name.contains("|neg|"), name.contains("this_or_next|"), name);
+    // Both flag orders (`neg|this_or_next|op`, `this_or_next|neg|op`) strip cleanly.
+    let mut bare = bare;
+    for _ in 0..2 {
+        bare = bare.strip_prefix("neg|").unwrap_or(bare);
+        bare = bare.strip_prefix("this_or_next|").unwrap_or(bare);
+    }
     let mut args = Vec::with_capacity(items.len().saturating_sub(1));
     for a in &items[1..] {
         args.push(parse_arg(a)?);
@@ -457,6 +466,16 @@ fn state_value(vm: &Vm) -> Value {
     })
 }
 
+/// Emits one `warning` event naming every symbol the host never bound (a typo'd troop or
+/// party name in an op list mints a fresh id silently in the Vm; the scenario author has to
+/// see it). Seeded/bound names are removed from the list by `bind_name`, so only genuinely
+/// unbound names remain.
+fn emit_unbound_names(vm: &Vm) {
+    if !vm.unbound_names.is_empty() {
+        emit(&json!({"event": "warning", "unbound_names": vm.unbound_names}));
+    }
+}
+
 /// Emits `message` events for every `display_message` queued since `seen`.
 fn drain_messages(vm: &Vm, seen: &mut usize) {
     while *seen < vm.messages.len() {
@@ -540,11 +559,17 @@ fn run_scenario(scenario: &Value) -> ExitCode {
     })();
     if let Err(message) = result {
         drain_messages(&vm, &mut seen);
+        emit_unbound_names(&vm);
         return fail_done(message);
     }
     drain_messages(&vm, &mut seen);
+    emit_unbound_names(&vm);
     emit(&state_value(&vm));
-    emit(&json!({"event": "done", "status": "ok", "steps": vm.steps}));
+    let mut done = json!({"event": "done", "status": "ok", "steps": vm.steps});
+    if !vm.unbound_names.is_empty() {
+        done["unbound_names"] = json!(vm.unbound_names);
+    }
+    emit(&done);
     ExitCode::SUCCESS
 }
 
@@ -562,8 +587,22 @@ mod tests {
         assert_eq!(parse_arg(&json!("reg3")).unwrap(), Arg::Reg(3));
         assert_eq!(parse_arg(&json!("@hi {reg0}")).unwrap(), Arg::Text("@hi {reg0}".into()));
         assert_eq!(parse_arg(&json!("trp_player")).unwrap(), Arg::Name("trp_player".into()));
+        assert_eq!(parse_arg(&json!("reginald")).unwrap(), Arg::Name("reginald".into()));
+        assert_eq!(parse_arg(&json!("reg")).unwrap(), Arg::Name("reg".into()));
         assert!(parse_arg(&json!("reg999")).is_err());
         assert!(parse_arg(&json!(true)).is_err());
+    }
+
+    #[test]
+    fn op_flag_prefixes_strip_in_either_order() {
+        for name in ["neg|this_or_next|eq", "this_or_next|neg|eq"] {
+            let op = parse_op(&json!([name, "reg0", 1])).unwrap();
+            assert_eq!(op.name, "eq", "{name}");
+            assert!(op.neg && op.this_or_next, "{name}");
+        }
+        let plain = parse_op(&json!(["eq", "reg0", 1])).unwrap();
+        assert_eq!(plain.name, "eq");
+        assert!(!plain.neg && !plain.this_or_next);
     }
 
     #[test]
