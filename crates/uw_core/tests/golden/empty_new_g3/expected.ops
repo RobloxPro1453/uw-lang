@@ -1,0 +1,17 @@
+OK
+
+== new string strings en_greeting2 like none (empty_new_g3:6)
+  
+  text "Hello"
+
+
+== new skill skills en_meditation like none (empty_new_g3:10)
+  
+  name "Meditation"
+  maximum_level 5
+  description "Calm mind"
+
+
+== appended
+  skills en_meditation
+  strings en_greeting2
