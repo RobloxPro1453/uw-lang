@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-12 · Beş-ajan denetimi düzeltmeleri tamam (uygulama turu)
+Beş denetim raporundaki bütün kritikler ve orta bulguların çoğu kapatıldı (risk sırasıyla commit'li; özet DEVIR'de): SAL-E04 restore-on-refusal, atomik lock/install takasları, decompile iki-faz + hash'li manifest, `007` panic düzeltmesi, 64 MiB stack'li derleme girişleri, lock tavanları, Studio atomik save/dürüst check/CSP, sim position/trig düzeltmeleri, üreteç+runtime CI kapıları. 86 `allow(dead_code)` temizlendi; checker/lowering fuzz hedefi eklendi. Tam workspace kapısı koşuldu (kalan tek kırmızı: 6 Aralık staging atlas drift'i — dialog idsiz dump, testler koşullu uyarlandı). Bilinçli kalanlar DEVIR'de listeli; CHECKUP hâlâ sahip işi.
+
 ## 2026-12-12 · Tur26 kapanış (dalga 1-41 + merchant hikâye katmanı + fn dilim 0)
 Kapsam kampanyası dalga 1-41: genel %14,8→%69,6 (`uw coverage --json`, 2026-12-12: işlemler 949/1060, tablolar 68/135, `ti_*` 34/45, `game_*` 49/49 tamam; altın hücre 3 aynen, kanıtsız etiket 0). Merchant: `caravan.uw` import düzeltmesi + iki kayıt-okuyucu düzeltmesi (`encode_ref` kind.name/yalın ad, `encode_flags` noktalı sabit yolu) ve story katmanı H1-H8 TAMAMI kit derlemesinden yeşil (oyun kanıtı CHECKUP'ta sahibi işi). Fn dilim 0: `Ty::Fn` şekli + fn-türü parametre + const takma-adı çağrıları iner, çalışma-zamanı değer çağrısı reddedilir (B-fnv bekler). Dalga 41: kayıt-disable reddi pinlendi, `ti_*` item-olay taslağı yazıldı (kod yok). HEAD `e089152`; GitHub mezar taşı aynen, push yok.
 
