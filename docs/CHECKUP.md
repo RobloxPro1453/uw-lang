@@ -43,12 +43,12 @@ Warband launcher'ında **merchant** modunu seç, **Yeni Oyun** aç.
 - Yap: Kasabada **"Lonca kervanını yola çıkar"** seçeneğini seç (100 dinar).
 - Beklenen: Haritada **"Lonca Kervanı"** adında yürüyen bir parti çıkıyor. Kervan
   hedef şehre varınca deftere varış/ödeme yazılıyor; sonra geri dönüp kayboluyor.
-- Sonuç (çıktı mı / yürüdü mü / varış yazıdı mı?): ____ abi kervanın karakteri şehir oldu amınakoyim ss var (kervansehiroldu.png) ve kervan biraz ilerledi pravene sonra daha 5 saniye geçmeden geri dondu suno ya ve deftere baktım ("suno")
+- Sonuç (çıktı mı / yürüdü mü / varış yazıdı mı?): ____ abi kervanın karakteri şehir oldu amınakoyim ss var (kervansehiroldu.png) ve kervan biraz ilerledi pravene sonra daha 5 saniye geçmeden geri dondu suno ya ve deftere baktım "pravene gitti sunoya geri donuyor" yazdı iki farklı hata var amk
 
 **5. Kaydet-yükle**
 - Yap: Kervan yoldayken kaydet, oyundan çık, kaydı yükle.
 - Beklenen: Oyun açılıyor; sefer ve dinar/defter değerleri kaldığın yerdekiyle aynı.
-- Sonuç: ____ kervan olmadı ama defterde kervan vardı geri geliyo filan diyo, değişik...
+- Sonuç: ____ evet oyle ama kervan şehir amk
 
 **6. Lordla konuşma**
 - Yap: Herhangi bir lordla konuş.
@@ -94,8 +94,8 @@ Warband launcher'ında **bos_taban_deneme** modunu seç, **Yeni Oyun** aç.
 
 ## Zaman kalırsa (acele yok)
 
-- **C-ui (isteğe bağlı):** alex modunda bir sahneye gir; sol altta dayanıklılık çubuğu ("Stamina: …") ile sol üstteki kişi sayısı yazısı ("Friends: … Foes: …") aynı anda ve titremeden duruyor mu? Sonuç: ____
-- **BRF görsel kontrolü (isteğe bağlı):** UW Studio'da bir `.brf` mesh dosyası aç, modele ve dokuya bak: doğru mu görünüyor, bozuk/eksik yer var mı? Sonuç: ____
+- **C-ui (isteğe bağlı):** alex modunda bir sahneye gir; sol altta dayanıklılık çubuğu ("Stamina: …") ile sol üstteki kişi sayısı yazısı ("Friends: … Foes: …") aynı anda ve titremeden duruyor mu? Sonuç: ____  yapamadım versiyonlamamaız çok saçma pathdeki uw ayrı githubdaki ayrı lokal dosyalardaki ayrı guncelllemeyi aynlış yerden yapıyo pathdeki eski kalıyo filan bi birlik olmuyo çok saçma kafam karıştı amk çok kaırısık ve kötü yapamadım o yzuden
+- **BRF görsel kontrolü (isteğe bağlı):** UW Studio'da bir `.brf` mesh dosyası aç, modele ve dokuya bak: doğru mu görünüyor, bozuk/eksik yer var mı? Sonuç: ____  sorunlu amk bacak ayak flan o parçanın meshi var zuerinde yuz ve kafa texturesi var, bodyarmor chestpate filan oyle bişey açtım duz beyaz çıktı, at meshi açtım bambaşka bi texture çıktı filan
 
 ## Takılırsan
 
