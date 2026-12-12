@@ -1,0 +1,50 @@
+// Tur26 wave 33: slot_eq/ge and slot get/set for the remaining kinds
+// (party_template, quest, scene, prop), plus scene day time / mounted condition.
+
+var total = 0
+
+fn check(pt: party_template, q: quest, s: scene, p: prop, a: agent) {
+  if pt.slot_eq(0, 5) {
+    total = 1
+  }
+  if pt.slot_ge(0, 5) {
+    total = 2
+  }
+  if q.slot_eq(0, 5) {
+    total = 3
+  }
+  if q.slot_ge(0, 5) {
+    total = 4
+  }
+  if s.slot_eq(0, 5) {
+    total = 5
+  }
+  if s.slot_ge(0, 5) {
+    total = 6
+  }
+  if p.slot_eq(0, 5) {
+    total = 7
+  }
+  if p.slot_ge(0, 5) {
+    total = 8
+  }
+  total = q.slot(0)
+  q.slot(0, 5)
+  q.note_available = 1
+  total = s.slot(0)
+  s.slot(0, 5)
+  s.day_time = 12
+  if scene.allows_mounted_units() {
+    total = 9
+  }
+  total = p.slot(0)
+  p.slot(0, 5)
+  p.prune_time = 10
+  p.material(0, "mat_x")
+  if prop.has_agent_on_it(p, a) {
+    total = 10
+  }
+}
+
+// Tur26 wave 33: ops this case pins in expected.ops.
+// covers: op.party_template_slot_eq, op.party_template_slot_ge, op.prop_instance_set_material, op.quest_get_slot, op.quest_set_note_available, op.quest_set_slot, op.quest_slot_eq, op.quest_slot_ge, op.scene_allows_mounted_units, op.scene_get_slot, op.scene_prop_get_slot, op.scene_prop_has_agent_on_it, op.scene_prop_set_prune_time, op.scene_prop_set_slot, op.scene_prop_slot_eq, op.scene_prop_slot_ge, op.scene_set_day_time, op.scene_set_slot, op.scene_slot_eq, op.scene_slot_ge

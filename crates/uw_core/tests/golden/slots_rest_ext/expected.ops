@@ -1,0 +1,71 @@
+OK
+
+== script_append game_start
+  assign $uw_slots_rest_ext_total, 0
+
+== script uw_slots_rest_ext_check
+  store_script_param :pt, 1
+  store_script_param :q, 2
+  store_script_param :s, 3
+  store_script_param :p, 4
+  store_script_param :a, 5
+  try_begin
+    party_template_slot_eq :pt, 0, 5
+    assign $uw_slots_rest_ext_total, 1000
+  try_end
+  try_begin
+    party_template_slot_ge :pt, 0, 5
+    assign $uw_slots_rest_ext_total, 2000
+  try_end
+  try_begin
+    quest_slot_eq :q, 0, 5
+    assign $uw_slots_rest_ext_total, 3000
+  try_end
+  try_begin
+    quest_slot_ge :q, 0, 5
+    assign $uw_slots_rest_ext_total, 4000
+  try_end
+  try_begin
+    scene_slot_eq :s, 0, 5
+    assign $uw_slots_rest_ext_total, 5000
+  try_end
+  try_begin
+    scene_slot_ge :s, 0, 5
+    assign $uw_slots_rest_ext_total, 6000
+  try_end
+  try_begin
+    scene_prop_slot_eq :p, 0, 5
+    assign $uw_slots_rest_ext_total, 7000
+  try_end
+  try_begin
+    scene_prop_slot_ge :p, 0, 5
+    assign $uw_slots_rest_ext_total, 8000
+  try_end
+  quest_get_slot :_uw0, :q, 0
+  val_mul :_uw0, 1000
+  assign $uw_slots_rest_ext_total, :_uw0
+  quest_set_slot :q, 0, 5
+  quest_set_note_available :q, 1
+  scene_get_slot :_uw1, :s, 0
+  val_mul :_uw1, 1000
+  assign $uw_slots_rest_ext_total, :_uw1
+  scene_set_slot :s, 0, 5
+  scene_set_day_time 12
+  try_begin
+    scene_allows_mounted_units
+    assign $uw_slots_rest_ext_total, 9000
+  try_end
+  scene_prop_get_slot :_uw2, :p, 0
+  val_mul :_uw2, 1000
+  assign $uw_slots_rest_ext_total, :_uw2
+  scene_prop_set_slot :p, 0, 5
+  scene_prop_set_prune_time :p, 10
+  str_store_string s27, "@mat_x"
+  prop_instance_set_material :p, 0, s27
+  try_begin
+    scene_prop_has_agent_on_it :p, :a
+    assign $uw_slots_rest_ext_total, 10000
+  try_end
+
+== script_origins
+  uw_slots_rest_ext_check features/slots_rest_ext.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 try_begin:7 party_template_slot_eq:7 assign:8 try_end:7 try_begin:10 party_template_slot_ge:10 assign:11 try_end:10 try_begin:13 quest_slot_eq:13 assign:14 try_end:13 try_begin:16 quest_slot_ge:16 assign:17 try_end:16 try_begin:19 scene_slot_eq:19 assign:20 try_end:19 try_begin:22 scene_slot_ge:22 assign:23 try_end:22 try_begin:25 scene_prop_slot_eq:25 assign:26 try_end:25 try_begin:28 scene_prop_slot_ge:28 assign:29 try_end:28 quest_get_slot:31 val_mul:31 assign:31 quest_set_slot:32 quest_set_note_available:33 scene_get_slot:34 val_mul:34 assign:34 scene_set_slot:35 scene_set_day_time:36 try_begin:37 scene_allows_mounted_units:37 assign:38 try_end:37 scene_prop_get_slot:40 val_mul:40 assign:40 scene_prop_set_slot:41 scene_prop_set_prune_time:42 str_store_string:43 prop_instance_set_material:43 try_begin:44 scene_prop_has_agent_on_it:44 assign:45 try_end:44]

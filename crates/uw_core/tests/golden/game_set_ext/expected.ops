@@ -1,0 +1,31 @@
+OK
+
+== script uw_game_set_ext_misc
+  store_script_param :a, 1
+  store_script_param :t, 2
+  store_script_param :p, 3
+  store_script_param :it, 4
+  set_background_mesh mesh_pic_bandits
+  set_current_color 1, 1, 1
+  set_party_creation_random_limits 0, 10
+  set_position_delta 1, 1, 1
+  set_party_battle_mode
+  set_river_shader_to_mud
+  set_spawn_effector_scene_prop_kind
+  set_spawn_effector_scene_prop_id
+  set_skybox 0, 0
+  set_startup_ambient_light 1, 1, 1
+  set_startup_ground_ambient_light 1, 1, 1
+  set_startup_sun_light 1, 1, 1
+  set_achievement_stat 0, 0, 5
+  set_encountered_party p_main_party
+  set_visitor 0, trp_player, 0
+  set_price_rate_for_item :it, 100
+  set_conversation_speaker_agent :a
+  set_conversation_speaker_troop :t
+  set_camera_follow_party :p
+  set_mercenary_source_party :p
+  set_player_troop :t
+
+== script_origins
+  uw_game_set_ext_misc features/game_set_ext.uw:3 [store_script_param:3 store_script_param:3 store_script_param:3 store_script_param:3 set_background_mesh:4 set_current_color:5 set_party_creation_random_limits:6 set_position_delta:7 set_party_battle_mode:8 set_river_shader_to_mud:9 set_spawn_effector_scene_prop_kind:10 set_spawn_effector_scene_prop_id:11 set_skybox:12 set_startup_ambient_light:13 set_startup_ground_ambient_light:14 set_startup_sun_light:15 set_achievement_stat:16 set_encountered_party:17 set_visitor:18 set_price_rate_for_item:19 set_conversation_speaker_agent:20 set_conversation_speaker_troop:21 set_camera_follow_party:22 set_mercenary_source_party:23 set_player_troop:24]

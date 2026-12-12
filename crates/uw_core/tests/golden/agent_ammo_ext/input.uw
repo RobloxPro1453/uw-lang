@@ -1,0 +1,9 @@
+// Tur26 wave 33: agent ammo writer (easy word agent.ammo property_set with an
+// item operand, unlike the getter's flag operand in agent_family_ext).
+
+fn load(a: agent) {
+  a.ammo(item.linen_tunic, 5)
+}
+
+// Tur26 wave 33: ops this case pins in expected.ops.
+// covers: op.agent_set_ammo
