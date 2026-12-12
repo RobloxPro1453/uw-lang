@@ -2143,7 +2143,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
     let project = dir.clone();
     let lowered_for_report = lowered.clone();
     let lowered_for_assets = lowered.clone();
-    let modules_for_map = opts.modules.clone();
+    // The empty base's map preset copies Native's map.txt: an explicit --modules
+    // wins, otherwise the installed game is found the same way install finds it
+    // (an empty-base build outside the repo must not demand a flag the runbook
+    // never mentions).
+    let modules_for_map = opts.modules.clone().or_else(crate::setup::find_modules);
     let empty_for_map = empty_base;
     let atlas_for_report = atlas.clone();
     let entries_for_report = entries.clone();
