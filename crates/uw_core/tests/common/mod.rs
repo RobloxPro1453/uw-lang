@@ -98,6 +98,10 @@ pub fn atlas() -> Atlas {
         // bare player/team identity (Tur27 wave 42)
         "multiplayer_get_my_player",
         "multiplayer_get_my_team",
+        // remaining miscellaneous getters (Tur27 wave 43)
+        "party_get_ignore_with_player_party",
+        "scene_spawned_item_get_instance",
+        "store_trigger_param",
     ];
     let conds = [
         "str_is_empty",
@@ -127,6 +131,9 @@ pub fn atlas() -> Atlas {
         "player_slot_ge",
         "team_slot_eq",
         "team_slot_ge",
+        // remaining miscellaneous conditions (Tur27 wave 43)
+        "main_party_has_troop",
+        "scene_item_get_instance",
     ];
     let plain = [
         "try_begin",
@@ -215,6 +222,37 @@ pub fn atlas() -> Atlas {
         "team_set_relation",
         "team_set_score",
         "team_set_slot",
+        // remaining miscellaneous operations (Tur27 wave 43)
+        "add_info_page_note_from_dialog",
+        "add_info_page_note_from_sreg",
+        "add_info_page_note_tableau_mesh",
+        "add_missile",
+        "add_reinforcements_to_entry",
+        "add_troop_to_site",
+        "class_set_name",
+        "cur_tableau_add_override_item",
+        "cur_tableau_add_troop",
+        "entry_point_get_position",
+        "entry_point_set_position",
+        "is_camera_in_first_person",
+        "kick_player",
+        "mission_tpl_entry_add_override_item",
+        "mission_tpl_entry_clear_override_items",
+        "mission_tpl_entry_set_override_flags",
+        "modify_visitors_at_site",
+        "omit_key_once",
+        "party_remove_prisoners",
+        "save_ban_info_of_player",
+        "set_item_probability_in_merchandise",
+        "set_price_rate_for_item_type",
+        "set_quest_progression",
+        "show_troop_details",
+        "spawn_horse",
+        "spawn_item_without_refill",
+        "start_multiplayer_mission",
+        "tutorial_message_set_position",
+        "tutorial_message_set_size",
+        "try_for_prop_instances",
     ];
     let mut ops = Vec::new();
     let mut code = 1;

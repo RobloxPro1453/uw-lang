@@ -1,0 +1,116 @@
+OK
+
+== script_append game_start
+  assign $uw_misc_leftover_ext_total, 0
+
+== script uw_misc_leftover_ext_measure
+  store_script_param :a, 1
+  store_script_param :t, 2
+  store_script_param :p, 3
+  store_script_param :it, 4
+  store_script_param :q, 5
+  store_script_param :s, 6
+  store_script_param :k, 7
+  store_script_param :mt, 8
+  store_script_param :pl, 9
+  store_script_param :ip, 10
+  store_script_param :_uwpos_pp_x, 11
+  store_script_param :_uwpos_pp_y, 12
+  store_script_param :_uwpos_pp_z, 13
+  store_script_param :_uwpos_pp_rot_z, 14
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_pp_x
+  position_set_y pos53, :_uwpos_pp_y
+  position_set_z pos53, :_uwpos_pp_z
+  position_rotate_z pos53, :_uwpos_pp_rot_z
+  store_script_param :tg, 15
+  party_get_ignore_with_player_party :_uw0, :p
+  val_mul :_uw0, 1000
+  assign $uw_misc_leftover_ext_total, :_uw0
+  party_remove_prisoners :p, :t, 1
+  add_info_page_note_from_dialog :ip, 1, 1
+  str_store_string s27, "@x"
+  add_info_page_note_from_sreg :ip, 1, s27, 1
+  add_info_page_note_tableau_mesh :ip, 1
+  add_missile :a, pos53, 1000, :it, 1, :it, 1
+  add_reinforcements_to_entry :mt, 1
+  add_troop_to_site :t, :s, 1
+  try_begin
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 1000
+    position_set_y pos54, 1000
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 1000
+    position_set_y pos55, 1000
+    cast_ray 0, pos54, pos55, 1000
+    assign $uw_misc_leftover_ext_total, 1000
+  try_end
+  str_store_string s28, "@x"
+  class_set_name 1, s28
+  cur_tableau_add_override_item :it
+  cur_tableau_add_troop :t, pos53, 1, 1
+  entry_point_get_position pos56, 1
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw1, pos56
+  assign $uw_misc_leftover_ext_total, :_uw1
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, 1000
+  position_set_y pos54, 1000
+  entry_point_set_position 1, pos54
+  try_begin
+    game_key_clicked 1
+    assign $uw_misc_leftover_ext_total, 1000
+  try_end
+  try_begin
+    game_key_is_down 1
+    assign $uw_misc_leftover_ext_total, 1000
+  try_end
+  is_camera_in_first_person
+  kick_player :pl
+  try_begin
+    main_party_has_troop :t
+    assign $uw_misc_leftover_ext_total, 1000
+  try_end
+  mission_tpl_entry_add_override_item :mt, 1, :it
+  mission_tpl_entry_clear_override_items :mt, 1
+  mission_tpl_entry_set_override_flags :mt, 1, 1
+  modify_visitors_at_site :s
+  mouse_get_world_projection pos54, pos55
+  copy_position pos57, pos54
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw3, pos57
+  assign $uw_misc_leftover_ext_total, :_uw3
+  omit_key_once :k
+  str_store_string s29, "@x"
+  player_set_face_keys :pl, s29
+  save_ban_info_of_player :pl
+  try_begin
+    scene_item_get_instance 0, :it, 1
+    assign $uw_misc_leftover_ext_total, 1000
+  try_end
+  scene_spawned_item_get_instance :_uw4, :it, 1
+  val_mul :_uw4, 1000
+  assign $uw_misc_leftover_ext_total, :_uw4
+  set_item_probability_in_merchandise :it, 1
+  set_price_rate_for_item_type 1, 1
+  set_quest_progression :q, 1
+  show_troop_details :t, pos53, 1
+  spawn_horse :it, 1
+  spawn_item_without_refill :it, 1
+  spawn_item_without_refill :it, 1, 1
+  start_multiplayer_mission :mt, :s, 1
+  store_trigger_param :_uw5, :tg
+  val_mul :_uw5, 1000
+  assign $uw_misc_leftover_ext_total, :_uw5
+  tutorial_message_set_position 1, 1
+  tutorial_message_set_size 1, 1
+  try_for_prop_instances :pi
+    assign $uw_misc_leftover_ext_total, 1000
+  try_end
+
+== script_origins
+  uw_misc_leftover_ext_measure features/misc_leftover_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 party_get_ignore_with_player_party:6 val_mul:6 assign:6 party_remove_prisoners:7 add_info_page_note_from_dialog:8 str_store_string:9 add_info_page_note_from_sreg:10 add_info_page_note_tableau_mesh:11 add_missile:12 add_reinforcements_to_entry:13 add_troop_to_site:14 try_begin:15 init_position:15 set_fixed_point_multiplier:15 position_set_x:15 position_set_y:15 init_position:15 set_fixed_point_multiplier:15 position_set_x:15 position_set_y:15 cast_ray:15 assign:16 try_end:15 str_store_string:18 class_set_name:18 cur_tableau_add_override_item:19 cur_tableau_add_troop:20 entry_point_get_position:21 set_fixed_point_multiplier:22 position_get_x:22 assign:22 init_position:23 set_fixed_point_multiplier:23 position_set_x:23 position_set_y:23 entry_point_set_position:23 try_begin:24 game_key_clicked:24 assign:25 try_end:24 try_begin:27 game_key_is_down:27 assign:28 try_end:27 is_camera_in_first_person:30 kick_player:31 try_begin:32 main_party_has_troop:32 assign:33 try_end:32 mission_tpl_entry_add_override_item:35 mission_tpl_entry_clear_override_items:36 mission_tpl_entry_set_override_flags:37 modify_visitors_at_site:38 mouse_get_world_projection:39 copy_position:40 set_fixed_point_multiplier:41 position_get_x:41 assign:41 omit_key_once:42 str_store_string:43 player_set_face_keys:43 save_ban_info_of_player:44 try_begin:45 scene_item_get_instance:45 assign:46 try_end:45 scene_spawned_item_get_instance:48 val_mul:48 assign:48 set_item_probability_in_merchandise:49 set_price_rate_for_item_type:50 set_quest_progression:51 show_troop_details:52 spawn_horse:53 spawn_item_without_refill:54 spawn_item_without_refill:55 start_multiplayer_mission:56 store_trigger_param:57 val_mul:57 assign:57 tutorial_message_set_position:58 tutorial_message_set_size:59 try_for_prop_instances:60 assign:61 try_end:60]

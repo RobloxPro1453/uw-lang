@@ -1,0 +1,72 @@
+// Tur27 wave 43: the remaining miscellaneous ops (easy words from
+// kit-meta/easy/ops.json) that wave 42's family cases did not pin.
+var total = 0
+
+fn measure(a: agent, t: troop, p: party, it: item, q: quest, s: scene, k: key, mt: mission, pl: player, ip: info_page, pp: pos, tg: trigger) {
+  total = p.ignore_with_player_party
+  p.remove_prisoners(t, 1)
+  ip.note_from_dialog(1, 1)
+  let note_text = "x"
+  ip.note_from_sreg(1, note_text, 1)
+  ip.note_tableau_mesh(1)
+  a.add_missile(pp, 1, it, 1, it, 1)
+  mt.entry_add_reinforcements(1)
+  t.add_to_site(s, 1)
+  if ray.cast(0, (1, 1), (1, 1), 1) {
+    total = 1
+  }
+  class.name(1, "x")
+  it.cur_tableau_add_override()
+  t.cur_tableau_add(pp, 1, 1)
+  let ep = entry_point.position(1)
+  total = ep.x
+  entry_point.position(1, (1, 1))
+  if game.key_clicked(1) {
+    total = 1
+  }
+  if game.key_is_down(1) {
+    total = 1
+  }
+  game.is_camera_in_first_person()
+  pl.kick()
+  if t.main_party_has {
+    total = 1
+  }
+  mt.entry_add_override_item(1, it)
+  mt.entry_clear_override_items(1)
+  mt.entry_set_override_flags(1, 1)
+  s.modify_visitors()
+  let wp = mouse.world_projection()
+  let cp = wp.0
+  total = cp.x
+  k.omit_once()
+  pl.face_keys = "x"
+  pl.save_ban_info()
+  if scene_item.instance(0, it, 1) {
+    total = 1
+  }
+  total = scene_spawned_item.instance(it, 1)
+  game.item_probability_in_merchandise(it, 1)
+  game.price_rate_for_item_type(1, 1)
+  game.quest_progression(q, 1)
+  t.show_details(pp, 1)
+  it.spawn_horse(1)
+  it.spawn_without_refill(1)
+  it.spawn_without_refill(1, 1)
+  mt.start_multiplayer(s, 1)
+  total = tg.param
+  tutorial_message.position(1, 1)
+  tutorial_message.size(1, 1)
+  for pi in prop {
+    total = 1
+  }
+}
+
+// Tur27 wave 43: ops this case pins in expected.ops.
+// covers: op.add_info_page_note_from_dialog, op.add_info_page_note_from_sreg, op.add_info_page_note_tableau_mesh, op.add_missile, op.add_reinforcements_to_entry, op.add_troop_to_site, op.cast_ray, op.class_set_name, op.cur_tableau_add_override_item, op.cur_tableau_add_troop, op.entry_point_get_position, op.entry_point_set_position, op.game_key_clicked, op.game_key_is_down, op.is_camera_in_first_person, op.kick_player, op.main_party_has_troop, op.mission_tpl_entry_add_override_item, op.mission_tpl_entry_clear_override_items, op.mission_tpl_entry_set_override_flags, op.modify_visitors_at_site, op.mouse_get_world_projection, op.omit_key_once, op.party_get_ignore_with_player_party, op.party_remove_prisoners, op.player_set_face_keys, op.save_ban_info_of_player, op.scene_item_get_instance, op.scene_spawned_item_get_instance, op.set_item_probability_in_merchandise, op.set_price_rate_for_item_type, op.set_quest_progression, op.show_troop_details, op.spawn_horse, op.spawn_item_without_refill, op.start_multiplayer_mission, op.store_trigger_param, op.tutorial_message_set_position, op.tutorial_message_set_size, op.try_for_prop_instances
+// Deliberately not pinned here (no readable written form or no evidence):
+// multiplayer_set_my_troop (no call site proves its parameter), set_postfx
+// (no doc or call site), set_shader_param_float4x4 (its descriptor parameters
+// are matrix indices, not value names), store_troop_kind_count (deprecated),
+// try_for_range_backwards (the language has no backwards range), and the flow
+// combinators else_try_begin/end_try/neg/this_or_next (no written form).
