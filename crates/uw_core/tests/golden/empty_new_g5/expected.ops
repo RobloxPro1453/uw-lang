@@ -1,0 +1,124 @@
+OK
+
+== new quest quests en_errand2 like none (empty_new_g5:5)
+  
+  quest_name "Empty Errand"
+  field_3 0
+  field_4 "Deliver this."
+
+
+== new scene_prop scene_props en_table2 like none (empty_new_g5:11)
+  
+  field_2 256
+  field_3 "none"
+  field_4 "none"
+  field_5 [0, 0]
+  field_6 [100, 100]
+  field_7 -100
+  field_8 "0x00000002300491830004a529000036230000312a00003653"
+  field_9 []
+  field_10 []
+  field_11 "outer_terrain_plain"
+  mesh_name "table_tavern"
+  field_4 "botable_tavern"
+  field_5 []
+
+
+== new presentation presentations en_credits2 like none (empty_new_g5:27)
+  
+  presentation_flags 0
+  field_3 0
+  field_4 []
+
+
+== new scene scenes en_center2 like none (empty_new_g5:33)
+  
+  field_2 256
+  field_3 "none"
+  field_4 "none"
+  field_5 [0, 0]
+  field_6 [100, 100]
+  field_7 -100
+  field_8 "0x00000002300491830004a529000036230000312a00003653"
+  field_9 []
+  field_10 []
+  field_11 "outer_terrain_plain"
+
+
+== new script scripts en_helper2 like none (empty_new_g5:46)
+  
+  field_2 []
+
+
+== new menu menus en_camp2 like none (empty_new_g5:50)
+  
+  field_2 0
+  text "Empty Camp"
+  field_4 "none"
+  field_5 []
+  field_6 []
+
+
+== new mission_template mission_templates en_match2 like none (empty_new_g5:58)
+  
+  field_2 0
+  field_3 -1
+  description "Empty match"
+  field_5 []
+  field_6 []
+
+
+== new particle_system particle_systems en_rain2 like none (empty_new_g5:66)
+  
+  field_2 274
+  field_3 "prtcl_rain"
+  field_4 500
+  field_5 0.5
+  field_6 0.33
+  field_7 1
+  field_8 10
+  field_9 0
+  field_10 [1, 0.3]
+  field_11 [1, 0.3]
+  field_12 [1, 1]
+  field_13 [1, 1]
+  field_14 [1, 1]
+  field_15 [1, 1]
+  field_16 [1, 1]
+  field_17 [1, 1]
+  field_18 [1, 1]
+  field_19 [1, 1]
+  field_20 [8.2, 8.2, 0.2]
+  field_21 [0, 0, -10]
+  field_22 0
+  field_23 0
+  field_24 0.5
+
+
+== new faction factions en_empire2 like none (empty_new_g5:92)
+  
+  name "Empty Empire"
+  coherence 0
+  ranks []
+  faction_color 0
+
+
+== new party parties en_courier2 like none (empty_new_g5:99)
+  
+  name "Empty Courier"
+  ai_behavior ai.bhvr_hold
+  ai_target party.town_6
+  initial_coordinates (0, 0)
+
+
+== appended
+  factions en_empire2
+  menus en_camp2
+  mission_templates en_match2
+  particle_systems en_rain2
+  parties en_courier2
+  presentations en_credits2
+  quests en_errand2
+  scene_props en_table2
+  scenes en_center2
+  scripts en_helper2
