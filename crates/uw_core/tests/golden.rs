@@ -135,6 +135,7 @@ fn arg(a: &Arg) -> String {
         Arg::Local(name) | Arg::Global(name) => name.clone(), // already `:x` / `$x`
         Arg::Reg(n) => format!("reg{n}"),
         Arg::Name(name) => name.clone(),
+        Arg::ScriptIndex(name) => format!("script_index({name})"),
         Arg::Text(text) => format!("{text:?}"),
     }
 }

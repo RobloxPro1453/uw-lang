@@ -211,6 +211,7 @@ mod tests {
             Arg::Global(name) => Some(name.clone()),
             Arg::Reg(n) => Some(format!("reg{n}")),
             Arg::Text(text) => Some(text.clone()),
+            Arg::ScriptIndex(_) => None,
         }
     }
 

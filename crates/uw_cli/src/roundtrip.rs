@@ -179,6 +179,9 @@ fn core_to_raw(atlas: &uw_atlas::Atlas, ops: &[uw_core::Op]) -> Result<Vec<RawOp
                         None => RawArg::Str(n.clone()),
                     }),
                     uw_core::Arg::Text(s) => Ok(RawArg::Str(s.clone())),
+                    // A carried script index is a lowering-only shape (no Native text
+                    // form reaches the roundtrip corpora); its name is the honest text.
+                    uw_core::Arg::ScriptIndex(s) => Ok(RawArg::Str(s.clone())),
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             Ok(RawOp { code, args })

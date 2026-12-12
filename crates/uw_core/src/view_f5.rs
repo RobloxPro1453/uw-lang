@@ -101,7 +101,7 @@ fn arg_text(atlas: &Atlas, arg: &Arg) -> Option<String> {
         }
         // A local of the block (`:town` → `town`).
         Arg::Local(name) => Some(name.trim_start_matches(':').to_owned()),
-        Arg::Global(_) | Arg::Reg(_) => None,
+        Arg::Global(_) | Arg::Reg(_) | Arg::ScriptIndex(_) => None,
     }
 }
 

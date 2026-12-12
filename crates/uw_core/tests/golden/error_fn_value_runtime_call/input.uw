@@ -1,7 +1,0 @@
-// Tur26 wave 36 (fn-value slice 0): calling through an fn-typed parameter is a
-// clean lowering refusal until the B-fnv in-game experiment (CHECKUP B3.6) picks
-// the runtime-value track (docs/bilgi/fn-degeri-tasarimi.md §8).
-
-fn best_price(price: number, by: fn(number, number) -> number) -> number {
-  return by(price, 2)
-}

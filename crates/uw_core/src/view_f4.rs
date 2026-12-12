@@ -154,7 +154,7 @@ impl F4Viewer {
                 ident(name).then(|| format!("global.{name}"))
             }
             Arg::Reg(n) => Some(format!("reg{n}")),
-            Arg::Int(_) | Arg::Name(_) | Arg::Text(_) => None,
+            Arg::Int(_) | Arg::Name(_) | Arg::Text(_) | Arg::ScriptIndex(_) => None,
         }
     }
 

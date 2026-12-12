@@ -182,7 +182,7 @@ pub fn place_spelling(arg: &Arg) -> Option<String> {
         Arg::Global(name) => global_spelling(name),
         Arg::Reg(n) => Some(format!("reg{n}")),
         Arg::Name(name) if is_register_name(name) => Some(name.clone()),
-        Arg::Int(_) | Arg::Name(_) | Arg::Text(_) => None,
+        Arg::Int(_) | Arg::Name(_) | Arg::Text(_) | Arg::ScriptIndex(_) => None,
     }
 }
 
@@ -310,6 +310,7 @@ impl H1Viewer {
             }
             Arg::Global(name) => global_spelling(name),
             Arg::Reg(n) => Some(format!("reg{n}")),
+            Arg::ScriptIndex(_) => None,
         }
     }
 

@@ -2063,6 +2063,7 @@ impl<'a> Ctx<'a> {
             let callee = match args.first() {
                 Some(
                     Arg::Name(callee)
+                    | Arg::ScriptIndex(callee)
                     | Arg::Local(callee)
                     | Arg::Global(callee)
                     | Arg::Text(callee),

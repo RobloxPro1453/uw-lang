@@ -1,112 +1,84 @@
 # Oyunda denenecekler
 
-## Bu akşam ne yapacaksın? (önce bunu oku, altında eski maddeler var ama bu akşam sadece aşağıdaki 3 adım)
+## Yarın yapılacaklar (sırayla — her madde kısa, altına gördüğünü yazman yeterli)
 
-Kurulumu ben yaptım: `uw.exe` güncel (PATH tazelendi) ve üç mod da Warband'a kuruldu —
-**merchant**, **fn_value**, **bos_taban_deneme**. Sen hiçbir şey kurmuyorsun; Warband'ı
-açıp aşağıdaki adımları sırayla yapıyorsun. Her adımda **Sonuç:** satırına gördüğünü
-yazıyorsun (birkaç kelime yeter; takıldığın yerde ekrandaki yazıyı aynen yaz).
+Kurulum hazır: **merchant**, **fn_value**, **bos_taban_deneme** ve **alex** modları
+Warband'a kurulu. Sen hiçbir şey kurmuyorsun; launcher'dan modu seçip Yeni Oyun açıyorsun.
 
-Genel kurallar (hepsi için geçerli):
-- Her denemeye **Yeni Oyun** ile başla, eski kaydını kullanma.
-- Karakter yaratma / yüz editörü ekranı yine çıkacak; bu bilinen durum, geç oyuna gir.
-- Bir tuş oyunun kısayoluyla çakışırsa Sonuç satırına "tuş çakıştı" yaz, yeter.
-
----
-
--- ss aldım bisuru docs klasöründeki oyuntesti-ssler içine atıyorum bisuru ss var isimleri rastgele numara ama anlarsın sen sorulara göre hangisinin oldugunu filan umarım (ssler kaymış biraz benim mallığım sorry)
-
-## ADIM 1 — Merchant modu (~20 dk)
-
-Warband launcher'ında **merchant** modunu seç, **Yeni Oyun** aç.
-
-**1. Açılış**
-- Yap: Oyuna gir, etrafa bak.
-- Beklenen: Praven sokağında başlıyorsun; altta "hesap defteri ve 140 dinar" mesajı
-  çıkıyor ve paran **140 dinar**.
-- Sonuç (doğru mu?): ____ evet çıktı da karakter oluşturma menusunde çıktı amk karakter stat verme filan olan o karakter menusu filan açılıyo orda yazıyo mesajı
-
-**2. Lonca defteri**
-- Yap: Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** seçeneğine bas.
-- Beklenen: Defter açılıyor; en altta kalıcı bir **"Durum:"** satırı görünüyor
-  (günlük mesajı gibi kaybolmuyor, defterde duruyor).
-- Sonuç: ____ evet var
-
-**3. Yağ seferi**
-- Yap: **"Praven → Suno: yağ testisi (40 dinar)"** seçeneğini seç. Sonra haritada
-  kendin Suno'ya yürü ve teslim et.
-- Beklenen: Yağ envanterine giriyor; deftere rota satırı yazılıyor. Teslim edince
-  ücret dinarına işleniyor ve defter güncelleniyor.
-- Sonuç: ____ defterde yazıyo da q ya basınca çıkan gorev yani quest menusunde görev kaydı olmadı&#32;
-
-**4. Kervan (en önemli adım — bu özellik ilk kez gerçekten derleniyor)**
-- Yap: Kasabada **"Lonca kervanını yola çıkar"** seçeneğini seç (100 dinar).
-- Beklenen: Haritada **"Lonca Kervanı"** adında yürüyen bir parti çıkıyor. Kervan
-  hedef şehre varınca deftere varış/ödeme yazılıyor; sonra geri dönüp kayboluyor.
-- Sonuç (çıktı mı / yürüdü mü / varış yazıdı mı?): ____ abi kervanın karakteri şehir oldu amınakoyim ss var (kervansehiroldu.png) ve kervan biraz ilerledi pravene sonra daha 5 saniye geçmeden geri dondu suno ya ve deftere baktım "pravene gitti sunoya geri donuyor" yazdı iki farklı hata var amk
-
-**5. Kaydet-yükle**
-- Yap: Kervan yoldayken kaydet, oyundan çık, kaydı yükle.
-- Beklenen: Oyun açılıyor; sefer ve dinar/defter değerleri kaldığın yerdekiyle aynı.
-- Sonuç: ____ evet oyle ama kervan şehir amk
-
-**6. Lordla konuşma**
-- Yap: Herhangi bir lordla konuş.
-- Beklenen: Diyalog açılıyor, satırlar ilerliyor, sonunda oyuna dönülüyor.
-- Sonuç: ____ bitane lordla konustum sehirde kalede yani oyunun kendi şeyi oldu ekstra bişey olmadısrunsuz çalıştı eğer isteğin buysa ama ekstra bişey olmadı standart oyunun olayı yani
-
-**7. Sahne içi hareket**
-- Yap: Bir sahnede yürü / dövüş.
-- Beklenen: Animasyonlar çalışıyor (donuk heykel gibi durmuyor).
-- Sonuç: ____ bunu anlamadım yani şehir meydanına ve kale içine filan girdim karakter normal yuruyo zılıyo filan
+Genel kurallar:
+- Her maddeye **Yeni Oyun** ile başla, eski kaydını kullanma.
+- Karakter yaratma ekranı yine çıkacak; bilinen durum, geç oyuna gir.
+- Takıldığın yerde Sonuç satırına ekrandaki yazıyı aynen yaz, sonraki maddeye geç.
+- "denemedim" yazman da bilgi.
 
 ---
 
-## ADIM 2 — fn_value deneyi (~5 dk) — sonucu bir dilimin kapısını açıyor
+### 1) Merchant — kervan tekrarı ⭐ (en önemli, ~5 dk)
 
-Warband launcher'ında **fn_value** modunu seç, **Yeni Oyun** aç, bir sahneye gir
-(haritada değil; Praven sokağı olur), **Q** tuşuna bas.
+- **Yap:** merchant modunda Yeni Oyun → kasabada **"Lonca kervanını yola çıkar"** (100 dinar).
+- **Görmen gereken:** Haritada küçük bir **at arabası/mule simgeli** parti çıkıyor (şehir simgesi değil). Kervan hedefe yürüyor, varınca deftere varış yazılıyor, sonra geri dönüyor.
+- **Geçen sefer:** kervan şehir simgesiydi ve saniyeler içinde geri dönüyordu, defter de yanlış "vardı" yazıyordu. İkisi de düzeltildi, tekrarı bu.
+- **Sonuç:** ____
 
-- Beklenen: Ekranda 5 satır mesaj çıkıyor.
-- Karar sorusu: **4. satır ("target ran" ikinci kez) çıktı mı?** Çıktıysa dolaylı
-  çağrı çalışıyor demektir; çıkmadıysa veya oyun script hatasıyla durduysa
-  çalışmıyor demektir.
-- Sonuç (hangi satırda durduğunu aynen yaz): ____ evet yazılar çıktı ss aldım yazıyo roda hepsi (ve q tuşu "quest" menusunun kısayolu yani quest menusu de açıldı btw)
+### 2) Merchant — hızlı tur (~10 dk)
+
+Tek Yeni Oyun'da hepsi:
+
+1. **Açılış:** Praven sokağında başlıyor musun, paran 140 dinar mı?
+   Geçen sefer: "evet, karakter ekranında çıktı mesaj" dedin.
+2. **Lonca defteri:** Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** → altta kalıcı **"Durum:"** satırı var mı?
+   Geçen sefer: "evet var" dedin.
+3. **Yağ seferi:** **"Praven → Suno: yağ testisi (40 dinar)"** → Suno'ya kendin yürü, teslim et. Ücret deftere işleniyor mu?
+   Geçen sefer: "deftere yazıyor; Q görev menüsünde görev kaydı yok" dedin (tasarım gereği sefer deftere yazılıyor, görev değil — sorun değil).
+4. **Kaydet-yükle:** Kervan yoldayken kaydet, çık, yükle. Defter/dinar aynı mı?
+   Geçen sefer: "evet öyle" dedin.
+5. **Lordla konuş:** Herhangi bir lord. Diyalog açılıyor mu?
+   Geçen sefer: "standart oyun diyaloğu, sorunsuz" dedin.
+6. **Sahnede yürü:** Karakter normal hareket ediyor mu?
+   Geçen sefer: "normal yürüyor/zıplıyor" dedin.
+
+- **Sonuç:** ____
+
+### 3) fn_value — tur 2 (~5 dk) ⭐
+
+- **Yap:** fn_value modunda Yeni Oyun → bir sahneye gir (Praven sokağı olur) → **Q**.
+- **Görmen gereken:** 7 satır mesaj. **"target ran, 21 doubled is 42"** satırı **3 kez** çıkıyor mu?
+  (Sıra: doğrudan çağrı → ham dolaylı çağrı → UW'nin kendi dolaylı çağrısı.)
+- **Geçen sefer:** hedefe ulaşıldı ama parametre "0" okundu; o turda ham sayı ölçeklenmeden yazılmıştı, tur 2 bunu kesinleştiriyor.
+- **Sonuç:** ____
+
+### 4) Boş taban — açılış tekrarı (~10 dk) ⭐
+
+- **Yap:** bos_taban_deneme modunda Yeni Oyun aç.
+- **Görmen gereken:** Oyun takılmadan haritaya geçiyor; **"bos taban: merhaba"** mesajı görünüyor; paran **300 dinar** artmış.
+- **Geçen sefer:** açılışta `strings.txt` hatası verdi, ana menüye bile giremedin. O hata düzeltildi; yine de başka bir açılış hatası çıkarsa ekrandaki yazıyı aynen yaz (devamını tek tek kapatıyoruz).
+- **Sonra:** Bir lordla konuşmayı dene — diyalog açılıyor mu?
+- **Sonuç:** ____
+
+### 5) alex — arayüz kontrolü (~5 dk)
+
+- **Yap:** alex modunda bir sahneye gir (köy/şehir meydanı olur).
+- **Görmen gereken:** Sol altta **"Stamina: …"** çubuğu ile sol üstte **"Friends: … Foes: …"** yazısı **aynı anda** ve titremeden duruyor mu?
+- **Geçen sefer:** versiyon karışıklığı yüzünden deneyemedin (haklıydın, o işi ben hallettim — kurulu ve güncel).
+- **Sonuç:** ____
+
+### 6) UW Studio — BRF görsel kontrol (~5 dk)
+
+- **Yap:** UW Studio'da bir at `.brf` mesh'i ve bir zırh (bodyarmor) mesh'i aç.
+- **Görmen gereken:** Modelin üstünde **doğru doku** var mı? (Geçen sefer: zırh düz beyaz çıktı, at mesh'inde başka doku göründü. Ben arka planda tanı koyuyorum; sen sadece son halini onaylıyorsun.)
+- **Sonuç:** ____
 
 ---
-
-## ADIM 3 — Boş taban denemesi (~10 dk)
-
-Warband launcher'ında **bos_taban_deneme** modunu seç, **Yeni Oyun** aç.
-
-**1. Açılış**
-- Beklenen: Oyun takılmadan haritaya geçiyor; ekranda **"bos taban: merhaba"**
-  mesajı görünüyor; paran **300 dinar** artmış oluyor.
-
-- Sonuç: ____ oyunu açarken RGL_ERROR baslıklı bi pencerede "Unexpected End of File whilereading file: modules/bos_taban_deneme/strings.txt" erroru çıktı daha ana menuye bile girmeden başka hatalra da çıkablr sanırım tek yama yetmez gibi
-
-**2. Lordla konuşma**
-- Yap: Bir lordla konuşmayı dene.
-- Beklenen: Diyalog açılıyor.
-- Sonuç: ____ oyunu açarken RGL_ERROR baslıklı bi pencerede "Unexpected End of File whilereading file: modules/bos_taban_deneme/strings.txt" erroru çıktı daha ana menuye bile girmeden başka hatalra da çıkablr sanırım tek yama yetmez gibi
-
----
-
-## Zaman kalırsa (acele yok)
-
-- **C-ui (isteğe bağlı):** alex modunda bir sahneye gir; sol altta dayanıklılık çubuğu ("Stamina: …") ile sol üstteki kişi sayısı yazısı ("Friends: … Foes: …") aynı anda ve titremeden duruyor mu? Sonuç: ____  yapamadım versiyonlamamaız çok saçma pathdeki uw ayrı githubdaki ayrı lokal dosyalardaki ayrı guncelllemeyi aynlış yerden yapıyo pathdeki eski kalıyo filan bi birlik olmuyo çok saçma kafam karıştı amk çok kaırısık ve kötü yapamadım o yzuden
-- **BRF görsel kontrolü (isteğe bağlı):** UW Studio'da bir `.brf` mesh dosyası aç, modele ve dokuya bak: doğru mu görünüyor, bozuk/eksik yer var mı? Sonuç: ____  sorunlu amk bacak ayak flan o parçanın meshi var zuerinde yuz ve kafa texturesi var, bodyarmor chestpate filan oyle bişey açtım duz beyaz çıktı, at meshi açtım bambaşka bi texture çıktı filan
 
 ## Takılırsan
 
-Hiçbir sorun değil. Hangi ekranda olduğunu ve ne yazdığını aynen Sonuç satırına yaz,
-sonraki adıma geç. Yarım kalan deneme de bilgi: "denemedim" yazman da olur.
+Hiçbir sorun değil. Hangi ekranda olduğunu ve ne yazdığını Sonuç satırına aynen yaz,
+sonraki maddeye geç. Yarım kalan deneme de bilgi.
 
 ---
+## Diğer açık denemeler (yarınki listenin altında — sırası gelince tek tek bakılır)
 
-## Diğer açık denemeler (bu akşam için değil — sırası gelince tek tek bakılır)
-
-Aşağıdaki maddeler eski sayfadan aynen korundu; bu akşamki 3 adım bitmeden bunlara
+Aşağıdaki maddeler eski sayfadan aynen korundu; üstteki yarın listesi bitmeden bunlara
 başlama. Denenmiş ve sonucu yazılmış eski deneyler `docs/arsiv/checkup-2026-12.md`'de.
 
 ## E11 — `override` menü denemesi (2026-12-06, oyunda henüz denenmedi)

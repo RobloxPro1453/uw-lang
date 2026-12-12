@@ -621,16 +621,20 @@ impl Ctx<'_> {
         if let Some(script) = self.kit_script(&parts) {
             return self.emit_kit_script(&script, call);
         }
-        // Slice 0 (fn-value): see the same guard in `expr.rs`.
-        if parts.len() == 1 && self.local(&parts[0]).is_some() {
-            return Err(self.error(
-                call.span,
-                &format!(
-                    "`{}` holds a function value: calling it waits for the B-fnv in-game experiment \
-                     (CHECKUP B3.6); call the function by name or through a `const` alias for now",
-                    parts[0]
-                ),
-            ));
+        // Slice 1 (fn-value): see the matching route in `expr.rs` (`call_value`).
+        if parts.len() == 1 {
+            if let Some(tyfn) = self.fn_type_of_local(&parts[0]) {
+                return self.emit_indirect_call(&parts[0], &tyfn, call);
+            }
+            if self.local(&parts[0]).is_some() {
+                return Err(self.error(
+                    call.span,
+                    &format!(
+                        "`{}` is not a function value: declare it with an fn type (`f: fn(number) -> number`) to call through it",
+                        parts[0]
+                    ),
+                ));
+            }
         }
         if self.cond_entry(call)? {
             return Ok(());
@@ -751,7 +755,7 @@ impl Ctx<'_> {
         let certain = match object {
             Arg::Local(native) => self.locals.iter().flat_map(|scope| scope.values()).any(|l| &l.name == native && l.certain),
             Arg::Global(_) | Arg::Reg(_) => false,
-            Arg::Int(_) | Arg::Name(_) | Arg::Text(_) => true,
+            Arg::Int(_) | Arg::Name(_) | Arg::Text(_) | Arg::ScriptIndex(_) => true,
         };
         if certain {
             return Ok(false);

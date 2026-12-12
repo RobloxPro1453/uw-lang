@@ -1,0 +1,39 @@
+OK
+
+== script uw_fn_value_ext_double
+  store_script_param :n, 1
+  store_mul :_uw0, :n, 2000
+  val_div :_uw0, 1000
+  assign reg0, :_uw0
+
+== script uw_fn_value_ext_apply
+  store_script_param :f, 1
+  store_script_param :x, 2
+  assign :h, :f
+  call_script :h, :x
+  assign :_uw1, reg0
+  assign reg0, :_uw1
+
+== script uw_fn_value_ext_run2
+  assign :g, script_index(script_uw_fn_value_ext_apply)
+  call_script :g, script_index(script_uw_fn_value_ext_double), 21000
+  assign :_uw2, reg0
+  assign reg0, :_uw2
+
+== script uw_fn_value_ext_touch
+  store_script_param :n, 1
+  store_div :_uw3, :n, 1000
+  assign reg52, :_uw3
+  str_store_string s27, "@touched {reg52}"
+  display_message s27
+
+== script uw_fn_value_ext_run3
+  store_script_param :f, 1
+  call_script :f, 5000
+
+== script_origins
+  uw_fn_value_ext_double features/fn_value_ext.uw:7 [store_script_param:7 store_mul:8 val_div:8 assign:8]
+  uw_fn_value_ext_apply features/fn_value_ext.uw:11 [store_script_param:11 store_script_param:11 assign:12 call_script:13 assign:13 assign:13]
+  uw_fn_value_ext_run2 features/fn_value_ext.uw:16 [assign:17 call_script:18 assign:18 assign:18]
+  uw_fn_value_ext_touch features/fn_value_ext.uw:21 [store_script_param:21 store_div:22 assign:22 str_store_string:22 display_message:22]
+  uw_fn_value_ext_run3 features/fn_value_ext.uw:25 [store_script_param:25 call_script:26]

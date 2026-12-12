@@ -1,27 +1,30 @@
-// probe.uw — the target script and the B-fnv experiment (ROADMAP B3.6).
+// probe.uw - the target script and the B-fnv experiment, round 2 (ROADMAP B3.6).
 //
-// Question: if a script's NUMBER sits in a local variable, will the engine's
-// `call_script` take it from there? If yes, B3.6 can build function values on
-// an indirect call; if no, a function-value parameter can only be inlined or
-// opened at compile time (constant functions only).
+// QUESTION: if a script's NUMBER sits in a local variable, will the engine's
+// `call_script` take it from there - script operand AND parameter delivery?
+//
+// Round 1 (owner play test, 2026-12-12) reached the target through the local
+// but read the parameter as 0 in the printout. That reading was ambiguous:
+// the raw literal there was 21 (unscaled), and UW numbers are milli, so a
+// faithfully delivered 21 also prints as 0 (21/1000). Round 2 removes the
+// ambiguity: the raw ms{} call now passes 21000, so a delivered parameter
+// prints "21 doubled is 42" and a lost one prints 0.
 //
 // Run order (one Q press):
-//   1. control: a plain UW call of `double` — proves the target itself works.
+//   1. control: a plain UW call of `double` - proves the target itself works.
 //   2. the experiment: the raw `ms { }` hatch assigns the target script's
-//      number to a local and calls it through that local:
-//      `(call_script, :target_id, 21)`. No compiler holder logic is involved —
-//      these are the engine's own operations, byte for byte.
-// The target prints its own line and returns {n * 2}, so an indirect call that
-// reaches it is visible on screen; a call that does not reach it prints
-// nothing between the "starting" line and the "finished" line (or the game
-// stops with a script error — either way the result is unambiguous).
+//      number to a local and calls it through that local with the parameter
+//      at true scale: `(call_script, :target_id, 21000)`.
+//   3. the slice-1 form: the same indirect call written in UW itself -
+//      `apply(double, 21)` passes the function as a value and calls through
+//      the fn-typed parameter. This is the form fn-value slice 1 lowers to.
 //
 // The number in the raw `assign` below is the target script's index in
 // scripts.txt for THIS mod built on the kit (Native's 610 scripts keep their
-// places, UW scripts are appended: `double` is 610, `run` is 611). It was
-// read from the generated scripts.txt of this probe's own build and checked
-// stable across a rebuild; if you add or remove a `fn` in this mod, recount
-// it there (the target must stay the first UW script).
+// places, UW scripts are appended in declaration order: `double` is 610,
+// `run` is 611, `apply` is 612). It was read from the generated scripts.txt
+// of this probe's own build; if you add or remove a `fn` in this mod,
+// recount it there (the target must stay the first UW script).
 
 // The target: prints a line of its own, then answers through the return
 // channel like any UW function.
@@ -36,7 +39,12 @@ fn run() {
     display.message("UW B-fnv: direct call returned {direct} (expected 42)")
     ms {
         (assign, :target_id, 610)
-        (call_script, :target_id, 21)
+        (call_script, :target_id, 21000)
     }
+    display.message("UW B-fnv: slice1 apply(double, 21) = {apply(double, 21)} (expected 42)")
     display.message("UW B-fnv: indirect call finished")
+}
+
+fn apply(f: fn(number) -> number, x: number) -> number {
+    return f(x)
 }

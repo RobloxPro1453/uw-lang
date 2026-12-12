@@ -196,6 +196,14 @@ impl<'a> Ctx<'a> {
             if path.parts.len() == 1 && self.local_kind(&path.parts[0].text).as_deref() == Some(TEXT_KIND) {
                 return None;
             }
+            // A bare fn name (slice 1): its declared fn type, so `let g = double`
+            // declares an fn-typed local that can be called through.
+            let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+            if self.user_fn(&parts).is_some() && self.inline_key(&parts).is_none() {
+                if let Some(text) = self.fn_type_text_of(&parts) {
+                    return Some(text);
+                }
+            }
         }
         let path = match e {
             Expr::Path(path) => path,

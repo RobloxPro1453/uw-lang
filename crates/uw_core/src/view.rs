@@ -204,6 +204,8 @@ impl Viewer {
             }
             // A local of the block (`:town` → `town`).
             Arg::Local(name) => Some(name.trim_start_matches(':').to_owned()),
+            // A carried script index is a lowering-only shape; the view never writes it.
+            Arg::ScriptIndex(_) => None,
             // A Native global (`$g_x` → `global.g_x`) or a register (`reg2`, `s5`, `pos1`): the
             // remaining-ops reader writes both (H1); the kit-word shapes above never took them.
             Arg::Global(_) | Arg::Reg(_) => self.h1.arg(atlas, arg),
@@ -456,7 +458,7 @@ pub fn raw(op: &Op) -> String {
     let mut parts = vec![name];
     parts.extend(op.args.iter().map(|arg| match arg {
         Arg::Int(n) => n.to_string(),
-        Arg::Local(s) | Arg::Global(s) | Arg::Name(s) => s.clone(),
+        Arg::Local(s) | Arg::Global(s) | Arg::Name(s) | Arg::ScriptIndex(s) => s.clone(),
         Arg::Reg(n) => format!("reg{n}"),
         Arg::Text(s) => format!("\"{s}\""),
     }));

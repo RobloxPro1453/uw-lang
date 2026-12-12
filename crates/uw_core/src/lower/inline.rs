@@ -447,6 +447,122 @@ impl Ctx<'_> {
         self.emit("call_script", call_args, span)?;
         self.restore_positions(saved, span)
     }
+
+    /// The declared `fn(…)` type text of the function `parts` names, synthesized from
+    /// its parameter kinds and return-set membership (slice 1: a bare fn name in a
+    /// `let` gets this kind so the local can be called through). Covers number/bool/
+    /// text/pos and unit returns; an object-kind return has no stored word here.
+    pub(super) fn fn_type_text_of(&self, parts: &[String]) -> Option<String> {
+        let key = match parts {
+            [name] => (self.feature.clone(), name.clone()),
+            [feature, name] => (feature.clone(), name.clone()),
+            _ => return None,
+        };
+        let params = self.fn_params.get(&key)?;
+        let (_, has_ret) = self.fns.get(&key)?;
+        let words: Vec<String> = params
+            .kinds
+            .iter()
+            .map(|kind| kind.clone().unwrap_or_else(|| "number".to_owned()))
+            .collect();
+        let ret = if self.number_fns.contains(&key) {
+            "number"
+        } else if self.bool_fns.contains(&key) {
+            "bool"
+        } else if self.text_fns.contains(&key) {
+            "text"
+        } else if self.pos_fns.contains(&key) {
+            "pos"
+        } else {
+            ""
+        };
+        if *has_ret && ret.is_empty() {
+            return None;
+        }
+        if ret.is_empty() {
+            Some(format!("fn({})", words.join(", ")))
+        } else {
+            Some(format!("fn({}) -> {ret}", words.join(", ")))
+        }
+    }
+
+    /// The declared `fn(…)` type of a local holding a function value, if it has one.
+    pub(super) fn fn_type_of_local(&self, name: &str) -> Option<crate::ty::Ty> {
+        let kind = self.local_kind(name)?;
+        crate::ty::fn_kind_ty(&kind)
+    }
+
+    /// Calling a function value held in a local (slice 1, B3.6): the local carries
+    /// the target script's index, so the call is the direct call's own shape with
+    /// the script operand read from the local. Arguments ride the declared fn
+    /// type: plain values (number/bool/object/fn) travel as themselves; list, pos
+    /// and text parameters take the multi-register machinery a named call has and
+    /// are refused here until it is shared. The answer rides reg0 like any
+    /// script's (`-> text` travels its own channel and is refused too).
+    pub(super) fn emit_indirect_call(
+        &mut self,
+        name: &str,
+        tyfn: &crate::ty::Ty,
+        call: &Call,
+    ) -> Result<(), Error> {
+        let crate::ty::Ty::Fn { params, ret } = tyfn else {
+            return Err(self.error(call.span, &format!("'{name}' does not hold a function value")));
+        };
+        if matches!(**ret, crate::ty::Ty::Text) {
+            return Err(self.error(
+                call.span,
+                &format!("'{name}' returns a text: calling a function value that returns text is not built yet"),
+            ));
+        }
+        if self.allow_flow_call {
+            return Err(self.error(
+                call.span,
+                &format!(
+                    "`{name}(…)` inside a flow is not built yet: a function value's target is only known at runtime, \
+                     so the flow machinery cannot stand behind the call; call the function by name here"
+                ),
+            ));
+        }
+        if call.args.len() != params.len() {
+            return Err(self.error(
+                call.span,
+                &format!("'{name}' takes {} argument(s) (its fn type says so), got {}", params.len(), call.args.len()),
+            ));
+        }
+        let native = self.local(name).expect("a local the caller checked");
+        let mut call_args = vec![Arg::Local(native)];
+        for (index, (arg, param)) in call.args.iter().zip(params.iter()).enumerate() {
+            match param {
+                crate::ty::Ty::Num(_) | crate::ty::Ty::Bool | crate::ty::Ty::Obj(_) | crate::ty::Ty::Asset(_) | crate::ty::Ty::Fn { .. } | crate::ty::Ty::Unknown => {
+                    let value = self.expr(arg)?;
+                    if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(n) if is_str_reg(n)) {
+                        return Err(self.error(
+                            arg.span(),
+                            &format!(
+                                "a text cannot be passed through '{name}' yet: it would arrive as a number and show another text; \
+                                 work the text out where it is used instead"
+                            ),
+                        ));
+                    }
+                    call_args.push(value);
+                }
+                crate::ty::Ty::List(..) | crate::ty::Ty::Pos | crate::ty::Ty::Text | crate::ty::Ty::Tuple(_) | crate::ty::Ty::Class(_) | crate::ty::Ty::Unit => {
+                    let _ = index;
+                    return Err(self.error(
+                        arg.span(),
+                        &format!(
+                            "argument {} of '{name}' is a list/pos/text/class here: passing one through a function value is not built yet (slice 1 covers number, bool, object and fn arguments)",
+                            index + 1
+                        ),
+                    ));
+                }
+            }
+        }
+        let span = call.span;
+        let saved = self.save_positions(span)?;
+        self.emit("call_script", call_args, span)?;
+        self.restore_positions(saved, span)
+    }
 }
 
 /// `none` written as it is (B1.3).

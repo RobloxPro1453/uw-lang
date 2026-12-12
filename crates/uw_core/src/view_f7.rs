@@ -139,7 +139,7 @@ fn arg_text(atlas: &Atlas, constants: &HashMap<String, String>, arg: &Arg) -> Op
             Some(format!("{}.{}", singular(table), entry_name.to_lowercase()))
         }
         Arg::Local(name) => Some(name.trim_start_matches(':').to_owned()),
-        Arg::Global(_) | Arg::Reg(_) => None,
+        Arg::Global(_) | Arg::Reg(_) | Arg::ScriptIndex(_) => None,
     }
 }
 

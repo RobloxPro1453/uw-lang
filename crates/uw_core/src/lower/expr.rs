@@ -919,6 +919,22 @@ write it inside the `new … { … }` body whose field takes it",
             }
             return Ok(Scaled::Engine(dest));
         }
+        // A function name as a value (slice 1): the script's index, carried by an
+        // fn-typed parameter or local to an indirect call. An inline fn has no
+        // script of its own to carry; a flow fn cannot travel as a plain value.
+        if let Some((script, _, _)) = self.user_fn(&parts) {
+            if self.inline_key(&parts).is_some() {
+                return Err(self.error(
+                    span,
+                    &format!(
+                        "`{}` is an inline function: it has no script of its own to carry as a value; call it by name",
+                        parts.join(".")
+                    ),
+                ));
+            }
+            self.plain_flow_call(&parts, span)?;
+            return Ok(Scaled::Engine(Arg::ScriptIndex(script)));
+        }
         // A kit constant by its easy name (`ca.strength`): the engine's value, as it is. The atlas must know it.
         if let Some(native) = kit::kit_constant(&parts.join(".")) {
             if self.atlas.constant(native).is_some() {
@@ -990,18 +1006,33 @@ write it inside the `new … { … }` body whose field takes it",
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
         }
-        // Slice 0 (fn-value): a local holding a function value cannot be called yet —
-        // that waits for the B-fnv in-game experiment (CHECKUP B3.6), unlike a `const`
-        // alias, which resolved to its function above.
-        if parts.len() == 1 && self.local(&parts[0]).is_some() {
-            return Err(self.error(
-                call.span,
-                &format!(
-                    "`{}` holds a function value: calling it waits for the B-fnv in-game experiment \
-                     (CHECKUP B3.6); call the function by name or through a `const` alias for now",
-                    parts[0]
-                ),
-            ));
+        // Slice 1 (fn-value, B3.6): a fn-typed local is called through the script
+        // index it carries (see `emit_indirect_call`); a plain local still cannot
+        // be called.
+        if parts.len() == 1 {
+            if let Some(tyfn) = self.fn_type_of_local(&parts[0]) {
+                if let crate::ty::Ty::Fn { ret, .. } = &tyfn {
+                    if matches!(**ret, crate::ty::Ty::Unit) {
+                        return Err(self.error(
+                            call.span,
+                            &format!("'{}' returns no value: call it as a statement of its own", parts[0]),
+                        ));
+                    }
+                }
+                self.emit_indirect_call(&parts[0], &tyfn, call)?;
+                let dest = self.temp();
+                self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
+                return Ok(dest);
+            }
+            if self.local(&parts[0]).is_some() {
+                return Err(self.error(
+                    call.span,
+                    &format!(
+                        "`{}` is not a function value: declare it with an fn type (`f: fn(number) -> number`) to call through it",
+                        parts[0]
+                    ),
+                ));
+            }
         }
         let makes_object = self.call_kind(call).is_some();
         let (prop, args) = self.resolve_call(call)?;

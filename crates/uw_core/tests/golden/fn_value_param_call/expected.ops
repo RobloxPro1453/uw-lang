@@ -1,0 +1,11 @@
+OK
+
+== script uw_fn_value_param_call_best_price
+  store_script_param :price, 1
+  store_script_param :by, 2
+  call_script :by, :price, 2000
+  assign :_uw0, reg0
+  assign reg0, :_uw0
+
+== script_origins
+  uw_fn_value_param_call_best_price features/fn_value_param_call.uw:6 [store_script_param:6 store_script_param:6 call_script:7 assign:7 assign:7]

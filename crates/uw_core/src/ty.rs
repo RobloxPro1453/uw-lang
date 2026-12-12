@@ -438,6 +438,11 @@ pub fn fn_kind_ty(text: &str) -> Option<Ty> {
         if depth > 16 {
             return None;
         }
+        // A nested fn type (`fn(fn(number) -> number, number) -> number`, the kind a
+        // `let` of a higher-order function carries): recurse, depth-bounded like lists.
+        if word.starts_with("fn(") {
+            return fn_kind_ty_at(word, depth + 1);
+        }
         Some(match word {
             "number" => Ty::Num(Scale::Milli),
             "bool" => Ty::Bool,
@@ -457,16 +462,52 @@ pub fn fn_kind_ty(text: &str) -> Option<Ty> {
             }
         })
     }
+    fn fn_kind_ty_at(text: &str, depth: usize) -> Option<Ty> {
+    if depth > 16 {
+        return None;
+    }
     let rest = text.strip_prefix("fn(")?;
-    let close = rest.find(')')?;
+    // The closing paren at depth zero (params may themselves be fn types).
+    let mut nested = 0usize;
+    let mut close = None;
+    for (index, ch) in rest.char_indices() {
+        match ch {
+            '(' => nested += 1,
+            ')' => {
+                if nested == 0 {
+                    close = Some(index);
+                    break;
+                }
+                nested -= 1;
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
     let (params_text, after) = rest.split_at(close);
     let mut params = Vec::new();
     if !params_text.is_empty() {
-        for part in params_text.split(',') {
-            params.push(word_ty(part.trim(), 0)?);
+        // Split at top-level commas only (a nested fn type carries its own).
+        let mut level = 0usize;
+        let mut start = 0usize;
+        let mut parts: Vec<&str> = Vec::new();
+        for (index, ch) in params_text.char_indices() {
+            match ch {
+                '(' => level += 1,
+                ')' => level -= 1,
+                ',' if level == 0 => {
+                    parts.push(&params_text[start..index]);
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        parts.push(&params_text[start..]);
+        for part in parts {
+            params.push(word_ty(part.trim(), depth)?);
         }
     }
-    let after = &after[1..];
+    let after = after[1..].trim_start();
     if after.is_empty() {
         return Some(Ty::Fn { params, ret: Box::new(Ty::Unit) });
     }
@@ -481,7 +522,9 @@ pub fn fn_kind_ty(text: &str) -> Option<Ty> {
         }
         return Some(Ty::Fn { params, ret: Box::new(Ty::Tuple(tuple)) });
     }
-    Some(Ty::Fn { params, ret: Box::new(word_ty(ret_text.trim(), 0)?) })
+    Some(Ty::Fn { params, ret: Box::new(word_ty(ret_text.trim(), depth)?) })
+    }
+    fn_kind_ty_at(text, 0)
 }
 
 pub fn schema_ty(word: &str) -> Option<Ty> {

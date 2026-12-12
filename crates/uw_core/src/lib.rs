@@ -53,6 +53,9 @@ pub enum Arg {
     /// A kit reference or constant written by name (`"p_town_6"`, `"trp_player"`, `key_left_alt`,
     /// `slot_town_lord`, `"script_uw_mission_frame"`). Never invented: resolved from the atlas.
     Name(String),
+    /// The index of a UW script (`"script_uw_probe_double"`), carried as a function
+    /// value: the bridge resolves it to the script's place in the final scripts list.
+    ScriptIndex(String),
     /// Quick string (`"@Stamina"`) or string register text.
     Text(String),
 }

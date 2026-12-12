@@ -347,6 +347,7 @@ mod tests {
             Arg::Global(name) => Some(name.clone()),
             Arg::Reg(n) => Some(format!("reg{n}")),
             Arg::Text(_) => None, // texts go through the view's own escaping, never the renderer
+            Arg::ScriptIndex(_) => None,
         }
     }
 

@@ -1215,9 +1215,128 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     Ok(out)
 }
 
+/// The kit's own script count: the place this mod's scripts start from on a Native base.
+fn native_script_count(atlas: &Atlas) -> usize {
+    atlas.tables.get("scripts").map_or(0, |table| table.entries.len())
+}
+
+/// Script name (`script_uw_probe_double`) → index in the final scripts list: the
+/// Native scripts at their atlas places (only when `native_count` is the atlas
+/// count, i.e. a Native base), then this mod's own scripts in lowering order
+/// starting at `native_count` (the seed count on the empty base). A carried
+/// function value (`Arg::ScriptIndex`) resolves through this map.
+fn script_index_map(
+    atlas: &Atlas,
+    lowered: &Lowered,
+    native_count: usize,
+) -> std::collections::BTreeMap<String, i64> {
+    let mut map = std::collections::BTreeMap::new();
+    if native_count == native_script_count(atlas) {
+        if let Some(table) = atlas.tables.get("scripts") {
+            for entry in &table.entries {
+                if let Some(name) = &entry.name {
+                    map.insert(format!("script_{name}"), entry.index as i64);
+                }
+            }
+        }
+    }
+    for (pos, (name, _)) in lowered.scripts.iter().enumerate() {
+        map.insert(format!("script_{name}"), (native_count + pos) as i64);
+    }
+    map
+}
+
+/// Every carried script index in the lowering must name a script in the final
+/// list; an unresolvable one would silently land as -1 in `op`, so it refuses here.
+fn check_script_indexes(
+    lowered: &Lowered,
+    indexes: &std::collections::BTreeMap<String, i64>,
+) -> Result<(), String> {
+    fn scan(ops: &[uw_core::Op], indexes: &std::collections::BTreeMap<String, i64>) -> Result<(), String> {
+        for op in ops {
+            for arg in &op.args {
+                if let uw_core::Arg::ScriptIndex(name) = arg {
+                    if !indexes.contains_key(name) {
+                        return Err(format!(
+                            "a function value names script '{name}', which is not in this build's script list"
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    for (_, body) in &lowered.scripts {
+        scan(body, indexes)?;
+    }
+    for (_, body) in &lowered.script_appends {
+        scan(body, indexes)?;
+    }
+    for (_, body) in &lowered.script_prepends {
+        scan(body, indexes)?;
+    }
+    for (_, _, body) in &lowered.overrides {
+        if let Some(body) = body {
+            scan(body, indexes)?;
+        }
+    }
+    for (_, body) in &lowered.menu_appends {
+        scan(body, indexes)?;
+    }
+    for trigger in &lowered.mission_triggers {
+        scan(&trigger.conditions, indexes)?;
+        scan(&trigger.body, indexes)?;
+    }
+    for trigger in &lowered.simple_triggers {
+        scan(&trigger.body, indexes)?;
+    }
+    for (_, _, body) in &lowered.scene_prop_triggers {
+        scan(body, indexes)?;
+    }
+    for (_, _, body) in &lowered.item_triggers {
+        scan(body, indexes)?;
+    }
+    for (_, _, body) in &lowered.map_icon_triggers {
+        scan(body, indexes)?;
+    }
+    for presentation in &lowered.presentations {
+        scan(&presentation.on_load, indexes)?;
+        scan(&presentation.on_run, indexes)?;
+        for (_, body) in &presentation.others {
+            scan(body, indexes)?;
+        }
+    }
+    for line in &lowered.dialog_lines {
+        scan(&line.condition, indexes)?;
+        scan(&line.consequence, indexes)?;
+    }
+    for menu in &lowered.menus {
+        scan(&menu.enter, indexes)?;
+        for option in &menu.options {
+            scan(&option.condition, indexes)?;
+            scan(&option.consequence, indexes)?;
+        }
+    }
+    for (_, option) in &lowered.menu_options {
+        scan(&option.condition, indexes)?;
+        scan(&option.consequence, indexes)?;
+    }
+    for edit in &lowered.native_edits {
+        match &edit.change {
+            uw_core::EditChange::Ops { ops, .. } => scan(ops, indexes)?,
+            uw_core::EditChange::Conditional { cond, body, .. } => {
+                scan(cond, indexes)?;
+                scan(body, indexes)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// One core operation as a patch operation. A name the atlas has as a constant is written bare (its
 /// header is imported); any other name is a table reference the kit resolves (`"prsnt_uw_hud"`).
-fn op(atlas: &Atlas, op: &uw_core::Op) -> uw_check::Op {
+fn op(atlas: &Atlas, script_indexes: &std::collections::BTreeMap<String, i64>, op: &uw_core::Op) -> uw_check::Op {
     let mut name = op.name.clone();
     if op.this_or_next {
         name = format!("this_or_next|{name}");
@@ -1237,13 +1356,15 @@ fn op(atlas: &Atlas, op: &uw_core::Op) -> uw_check::Op {
                 None => Value::Ref(n.clone()),
             },
             Arg::Text(t) => Value::Text(t.clone()),
+            // Checked by `check_script_indexes` before conversion; -1 is unreachable there.
+            Arg::ScriptIndex(n) => Value::Int(script_indexes.get(n).copied().unwrap_or(-1)),
         })
         .collect();
     uw_check::Op { name, args, origin: "uw".into() }
 }
 
-fn ops(atlas: &Atlas, list: &[uw_core::Op]) -> Vec<uw_check::Op> {
-    list.iter().map(|o| op(atlas, o)).collect()
+fn ops(atlas: &Atlas, script_indexes: &std::collections::BTreeMap<String, i64>, list: &[uw_core::Op]) -> Vec<uw_check::Op> {
+    list.iter().map(|o| op(atlas, script_indexes, o)).collect()
 }
 
 /// A float the way the kit writes it (`1`, `0.5`, never `1.0e0`).
@@ -1274,7 +1395,7 @@ pub fn player_templates(atlas: &Atlas) -> Vec<String> {
 /// Everything the lowering made, as patches for the emitter.
 #[cfg(test)]
 pub fn to_patches(name: &str, lowered: &Lowered, atlas: &Atlas) -> Result<Checked, String> {
-    to_patches_with(name, lowered, atlas, &[])
+    to_patches_with(name, lowered, atlas, &[], native_script_count(atlas))
 }
 
 /// [`to_patches`] with the record schemas (`kit-meta/records`), which `new <kind> <id> like …` copies through.
@@ -1283,7 +1404,10 @@ pub fn to_patches_with(
     lowered: &Lowered,
     atlas: &Atlas,
     schemas: &[uw_decomp::records::Schema],
+    native_script_count: usize,
 ) -> Result<Checked, String> {
+    let script_indexes = script_index_map(atlas, lowered, native_script_count);
+    check_script_indexes(lowered, &script_indexes)?;
     if let Some((table, id, _)) = lowered.overrides.iter().find(|(table, _, _)| table != "scripts") {
         return Err(format!("`override` of a {table} entry ('{id}') is not built yet: only scripts so far (ROADMAP E11)"));
     }
@@ -1300,7 +1424,7 @@ pub fn to_patches_with(
     // `override script.x { … }` / `when false` / `-> T`: the script's body replaced whole (field 1)
     for (_, script, body) in &lowered.overrides {
         let body = body.as_deref().unwrap_or_default();
-        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::ReplaceBody, ops(atlas, body)));
+        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::ReplaceBody, ops(atlas, &script_indexes, body)));
     }
     // `override menu.x …` / `menu.x.option` / `dialog.state[n]` / `<kind>.<name> { … }` (ROADMAP E11): what is
     // replaced first, then the wraps, so a wrap lands on the block that is kept. They come before the lines and
@@ -1369,8 +1493,8 @@ pub fn to_patches_with(
                         return Err(format!("{}: `override` cannot make Conditional at {table}.{name}", edit.origin));
                     };
                     (
-                        patch(&module, &var, name, path.clone(), Action::Prepend, ops(atlas, &before)),
-                        patch(&module, &var, name, path.clone(), Action::Append, ops(atlas, &[plain("try_end")])),
+                        patch(&module, &var, name, path.clone(), Action::Prepend, ops(atlas, &script_indexes, &before)),
+                        patch(&module, &var, name, path.clone(), Action::Append, ops(atlas, &script_indexes, &[plain("try_end")])),
                     )
                 }
                 EditAt::Line { state, n } => (
@@ -1380,7 +1504,7 @@ pub fn to_patches_with(
                         state,
                         path.clone(),
                         Action::LineOps { state: state.clone(), n: *n, how: "prepend".into() },
-                        ops(atlas, &before),
+                        ops(atlas, &script_indexes, &before),
                     ),
                     patch(
                         "module_dialogs",
@@ -1388,7 +1512,7 @@ pub fn to_patches_with(
                         state,
                         path.clone(),
                         Action::LineOps { state: state.clone(), n: *n, how: "append".into() },
-                        ops(atlas, &[plain("try_end")]),
+                        ops(atlas, &script_indexes, &[plain("try_end")]),
                     ),
                 ),
                 EditAt::Indexed { table, index } => {
@@ -1402,7 +1526,7 @@ pub fn to_patches_with(
                             "",
                             path.clone(),
                             Action::IndexOps { index: *index, how: "prepend".into() },
-                            ops(atlas, &before),
+                            ops(atlas, &script_indexes, &before),
                         ),
                         patch(
                             &module,
@@ -1410,7 +1534,7 @@ pub fn to_patches_with(
                             "",
                             path.clone(),
                             Action::IndexOps { index: *index, how: "append".into() },
-                            ops(atlas, &[plain("try_end")]),
+                            ops(atlas, &script_indexes, &[plain("try_end")]),
                         ),
                     )
                 }
@@ -1431,7 +1555,7 @@ pub fn to_patches_with(
                     BlockEdit::Prepend => Action::Prepend,
                     BlockEdit::Append => Action::Append,
                 };
-                patch(&module, &var, name, path.clone(), action, ops(atlas, body))
+                patch(&module, &var, name, path.clone(), action, ops(atlas, &script_indexes, body))
             }
             (EditAt::Entry { table, name }, EditChange::Text { path, text }) if table == "menus" => {
                 patch("module_game_menus", "game_menus", name, path.clone(), Action::ReplaceText(text.clone()), Vec::new())
@@ -1443,7 +1567,7 @@ pub fn to_patches_with(
                     BlockEdit::Append => "append",
                 };
                 let action = Action::LineOps { state: state.clone(), n: *n, how: how.into() };
-                patch("module_dialogs", "dialogs", state, path.clone(), action, ops(atlas, body))
+                patch("module_dialogs", "dialogs", state, path.clone(), action, ops(atlas, &script_indexes, body))
             }
             (EditAt::Line { state, n }, EditChange::Text { path, text }) => {
                 let action = Action::LineText { state: state.clone(), n: *n, text: text.clone() };
@@ -1459,7 +1583,7 @@ pub fn to_patches_with(
                     BlockEdit::Append => "append",
                 };
                 let action = Action::IndexOps { index: *index, how: how.into() };
-                patch(&module, &var, "", path.clone(), action, ops(atlas, body))
+                patch(&module, &var, "", path.clone(), action, ops(atlas, &script_indexes, body))
             }
             (EditAt::Entry { table, name }, EditChange::Record { kind, body }) => {
                 uw_check::patch_record_entry(atlas, schemas, table, name, kind, body, &edit.origin)?
@@ -1471,17 +1595,17 @@ pub fn to_patches_with(
     }
     // after a replacement, so listeners and wraps land on the body that is kept
     for (script, body) in &lowered.script_prepends {
-        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::Prepend, ops(atlas, body)));
+        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::Prepend, ops(atlas, &script_indexes, body)));
     }
     for (script, body) in &lowered.script_appends {
-        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::Append, ops(atlas, body)));
+        patches.push(patch("module_scripts", "scripts", script, vec![1], Action::Append, ops(atlas, &script_indexes, body)));
     }
     for (menu, body) in &lowered.menu_appends {
         // A menu record is (id, flags, text, mesh, enter operations, options): field 4 runs when it opens.
-        patches.push(patch("module_game_menus", "game_menus", menu, vec![MENU_ENTER_FIELD], Action::Append, ops(atlas, body)));
+        patches.push(patch("module_game_menus", "game_menus", menu, vec![MENU_ENTER_FIELD], Action::Append, ops(atlas, &script_indexes, body)));
     }
     for (script, body) in &lowered.scripts {
-        patches.push(patch("module_scripts", "scripts", script, vec![], Action::NewScript, ops(atlas, body)));
+        patches.push(patch("module_scripts", "scripts", script, vec![], Action::NewScript, ops(atlas, &script_indexes, body)));
     }
     for trigger in &lowered.simple_triggers {
         // An event simple trigger writes its `ti_*` constant where the check
@@ -1498,7 +1622,7 @@ pub fn to_patches_with(
             ),
         };
         let action = Action::NewSimpleTrigger { interval, comment: Some(comment) };
-        patches.push(patch("module_simple_triggers", "simple_triggers", "", vec![], action, ops(atlas, &trigger.body)));
+        patches.push(patch("module_simple_triggers", "simple_triggers", "", vec![], action, ops(atlas, &script_indexes, &trigger.body)));
     }
     // Appended records in their `slots.lock` order: a text variable's hidden troop, a `new` record (checked and
     // copied by the record layer, `uw_check`, like `troop … like …` of record files), or the hidden placeholder of
@@ -1531,9 +1655,9 @@ pub fn to_patches_with(
     }
     let menu_option = |atlas: &Atlas, option: &uw_core::MenuOpt| uw_check::NewOption {
         id: option.id.clone(),
-        condition: ops(atlas, &option.condition),
+        condition: ops(atlas, &script_indexes, &option.condition),
         text: option.text.clone(),
-        consequence: ops(atlas, &option.consequence),
+        consequence: ops(atlas, &script_indexes, &option.consequence),
         origin: "uw core".into(),
     };
     for menu in &lowered.menus {
@@ -1541,7 +1665,7 @@ pub fn to_patches_with(
             flags: menu.flags,
             text: menu.text.clone(),
             mesh: menu.mesh.clone(),
-            enter: ops(atlas, &menu.enter),
+            enter: ops(atlas, &script_indexes, &menu.enter),
             options: menu.options.iter().map(|o| menu_option(atlas, o)).collect(),
         };
         patches.push(patch("module_game_menus", "game_menus", &menu.name, vec![], action, Vec::new()));
@@ -1562,10 +1686,10 @@ pub fn to_patches_with(
         let new = uw_check::NewDialogLine {
             speaker: if line.player { "anyone|plyr" } else { "anyone" },
             state: line.from.clone(),
-            condition: ops(atlas, &line.condition),
+            condition: ops(atlas, &script_indexes, &line.condition),
             text: line.text.clone(),
             next: line.to.clone(),
-            consequence: ops(atlas, &line.consequence),
+            consequence: ops(atlas, &script_indexes, &line.consequence),
             origin: line.origin.clone(),
         };
         match states.iter_mut().find(|(state, _)| *state == line.from) {
@@ -1581,7 +1705,7 @@ pub fn to_patches_with(
     // order; a `new` record is already in the list above.
     let mut props: Vec<(String, Vec<NewTrigger>)> = Vec::new();
     for (prop, head, body) in &lowered.scene_prop_triggers {
-        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) };
+        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, &script_indexes, body) };
         match props.iter_mut().find(|(name, _)| name == prop) {
             Some((_, triggers)) => triggers.push(trigger),
             None => props.push((prop.clone(), vec![trigger])),
@@ -1596,7 +1720,7 @@ pub fn to_patches_with(
     // grows the record with zeros when the field is absent.
     let mut items_trig: Vec<(String, Vec<NewTrigger>)> = Vec::new();
     for (item, head, body) in &lowered.item_triggers {
-        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) };
+        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, &script_indexes, body) };
         match items_trig.iter_mut().find(|(name, _)| name == item) {
             Some((_, triggers)) => triggers.push(trigger),
             None => items_trig.push((item.clone(), vec![trigger])),
@@ -1611,7 +1735,7 @@ pub fn to_patches_with(
     // zero offsets, which is what the kit exporter writes for absent offsets anyway.
     let mut icons_trig: Vec<(String, Vec<NewTrigger>)> = Vec::new();
     for (icon, head, body) in &lowered.map_icon_triggers {
-        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) };
+        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, &script_indexes, body) };
         match icons_trig.iter_mut().find(|(name, _)| name == icon) {
             Some((_, triggers)) => triggers.push(trigger),
             None => icons_trig.push((icon.clone(), vec![trigger])),
@@ -1643,11 +1767,11 @@ pub fn to_patches_with(
         // The background mesh is an id from ID_meshes (module_presentations.py imports them), written bare.
         let mesh = presentation.mesh.clone().unwrap_or_else(|| "0".to_owned());
         let mut triggers = vec![
-            NewTrigger { head: "ti_on_presentation_load".into(), conditions: None, body: ops(atlas, &presentation.on_load) },
-            NewTrigger { head: "ti_on_presentation_run".into(), conditions: None, body: ops(atlas, &presentation.on_run) },
+            NewTrigger { head: "ti_on_presentation_load".into(), conditions: None, body: ops(atlas, &script_indexes, &presentation.on_load) },
+            NewTrigger { head: "ti_on_presentation_run".into(), conditions: None, body: ops(atlas, &script_indexes, &presentation.on_run) },
         ];
         for (head, body) in &presentation.others {
-            triggers.push(NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) });
+            triggers.push(NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, &script_indexes, body) });
         }
         let action = Action::NewPresentation { flags, mesh, triggers };
         patches.push(patch("module_presentations", "presentations", &presentation.name, vec![], action, Vec::new()));
@@ -1659,7 +1783,7 @@ pub fn to_patches_with(
             TriggerWhen::Interval(seconds) => format!("{}, 0, 0", number(*seconds)),
             TriggerWhen::Event(event) => format!("{event}, 0, 0"),
         };
-        let built = NewTrigger { head, conditions: Some(ops(atlas, &trigger.conditions)), body: ops(atlas, &trigger.body) };
+        let built = NewTrigger { head, conditions: Some(ops(atlas, &script_indexes, &trigger.conditions)), body: ops(atlas, &script_indexes, &trigger.body) };
         match &trigger.target {
             MissionTarget::WithPlayer => with_player.push(built),
             MissionTarget::Named(names) => {
@@ -2158,7 +2282,12 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         Some(found) => crate::roundtrip::load_schemas(&found)?,
         None => crate::embedded_meta::load_builtin_schemas()?,
     };
-    let mut checked = to_patches_with(&name, &lowered, &atlas, &schemas)?;
+    let native_scripts = if empty_base {
+        crate::core_build_native_empty::seed_scripts().len()
+    } else {
+        native_script_count(&atlas)
+    };
+    let mut checked = to_patches_with(&name, &lowered, &atlas, &schemas, native_scripts)?;
     if empty_base {
         // The hook half of the empty base (SAL-C13): every kit `game_*` script starts empty and
         // the mod's listeners/answers land on the seeds. The 61 hardwired record placeholders
@@ -3021,7 +3150,7 @@ fn f() {
         let _ = fs::remove_dir_all(&dir);
         let schema = uw_decomp::records::Schema::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/records/troops.toml"))
             .expect("the troops schema loads");
-        let checked = to_patches_with("t", &lowered, &atlas, &[schema]).unwrap();
+        let checked = to_patches_with("t", &lowered, &atlas, &[schema], native_script_count(&atlas)).unwrap();
         let of = |module: &str| -> String {
             let patches: Vec<&Patch> = checked.patches.iter().filter(|p| p.module == module).collect();
             uw_emit::section(module, &patches, false)
@@ -3078,7 +3207,7 @@ fn f() {
             let dir = project(&files);
             let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
             let _ = fs::remove_dir_all(&dir);
-            let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+            let checked = to_patches_with("t", &lowered, &atlas, &[], native_script_count(&atlas)).unwrap();
             let seq = apply_block_patches(&checked.patches, "module_scripts", "game_start", &[1]);
             let native_at = seq.iter().position(|n| n == "NATIVE").expect("Native kept");
             assert_eq!(seq.get(native_at.wrapping_sub(1)).map(String::as_str), Some("else_try"), "{seq:?}");
@@ -3154,7 +3283,7 @@ fn f() {
             ]);
             let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
             let _ = fs::remove_dir_all(&dir);
-            let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+            let checked = to_patches_with("t", &lowered, &atlas, &[], native_script_count(&atlas)).unwrap();
 
             // 1) script hook: wrap before -> conditional (`-> number` vs NATIVE) -> try_end -> wrap after & listeners
             let wage = apply_block_patches(&checked.patches, "module_scripts", "game_get_troop_wage", &[1]);
@@ -3206,7 +3335,7 @@ fn f() {
         )]);
         let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
         let _ = fs::remove_dir_all(&dir);
-        let checked = to_patches_with("t", &lowered, &atlas, &[]).unwrap();
+        let checked = to_patches_with("t", &lowered, &atlas, &[], native_script_count(&atlas)).unwrap();
         let patches: Vec<&Patch> = checked
             .patches
             .iter()

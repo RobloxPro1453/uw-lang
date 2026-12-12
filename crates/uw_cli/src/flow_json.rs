@@ -591,7 +591,7 @@ pub fn core_root(doc: &Value, query: &str) -> Option<Root> {
 fn arg_text(arg: &Arg) -> String {
     match arg {
         Arg::Int(n) => n.to_string(),
-        Arg::Local(s) | Arg::Global(s) | Arg::Name(s) | Arg::Text(s) => s.clone(),
+        Arg::Local(s) | Arg::Global(s) | Arg::Name(s) | Arg::Text(s) | Arg::ScriptIndex(s) => s.clone(),
         Arg::Reg(n) => format!("reg{n}"),
     }
 }
@@ -618,7 +618,7 @@ fn statements_lowered(ops: &[Op], desc: &Descriptions) -> Value {
 /// `script_uw_…`) that the atlas cannot know. Quick strings are never targets.
 fn lowered_target_id(atlas: &Atlas, arg: &Arg) -> Option<String> {
     let text = match arg {
-        Arg::Name(s) | Arg::Text(s) if !s.starts_with('@') => s,
+        Arg::Name(s) | Arg::Text(s) | Arg::ScriptIndex(s) if !s.starts_with('@') => s,
         _ => return None,
     };
     Some(target_id(atlas, text).unwrap_or_else(|| text.clone()))
