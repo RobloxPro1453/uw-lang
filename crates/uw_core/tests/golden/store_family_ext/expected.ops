@@ -1,0 +1,160 @@
+OK
+
+== script_append game_start
+  assign $uw_store_family_ext_total, 0
+
+== script uw_store_family_ext_measure
+  store_script_param :t, 1
+  store_script_param :p, 2
+  store_script_param :it, 3
+  store_ally_count :_uw0
+  val_mul :_uw0, 1000
+  assign $uw_store_family_ext_total, :_uw0
+  store_attacker_count :_uw1
+  val_mul :_uw1, 1000
+  assign $uw_store_family_ext_total, :_uw1
+  store_defender_count :_uw2
+  val_mul :_uw2, 1000
+  assign $uw_store_family_ext_total, :_uw2
+  store_enemy_count :_uw3
+  val_mul :_uw3, 1000
+  assign $uw_store_family_ext_total, :_uw3
+  store_friend_count :_uw4
+  val_mul :_uw4, 1000
+  assign $uw_store_family_ext_total, :_uw4
+  store_conversation_agent :_uw5
+  val_mul :_uw5, 1000
+  assign :ca, :_uw5
+  store_conversation_troop :_uw6
+  val_mul :_uw6, 1000
+  assign :ct, :_uw6
+  store_current_scene :_uw7
+  val_mul :_uw7, 1000
+  assign :cs, :_uw7
+  store_encountered_party :_uw8
+  val_mul :_uw8, 1000
+  assign :ep, :_uw8
+  store_encountered_party2 :_uw9
+  val_mul :_uw9, 1000
+  assign :ep2, :_uw9
+  store_last_sound_channel :_uw10
+  val_mul :_uw10, 1000
+  assign $uw_store_family_ext_total, :_uw10
+  store_partner_faction :_uw11
+  val_mul :_uw11, 1000
+  assign :pf, :_uw11
+  store_partner_quest :_uw12
+  val_mul :_uw12, 1000
+  assign :pq, :_uw12
+  store_random_armor :_uw13
+  val_mul :_uw13, 1000
+  assign :ra, :_uw13
+  store_random_equipment :_uw14
+  val_mul :_uw14, 1000
+  assign :re, :_uw14
+  store_random_horse :_uw15
+  val_mul :_uw15, 1000
+  assign :rh, :_uw15
+  store_remaining_team_no :_uw16
+  val_mul :_uw16, 1000
+  assign $uw_store_family_ext_total, :_uw16
+  store_script_param_1 :_uw17
+  val_mul :_uw17, 1000
+  assign $uw_store_family_ext_total, :_uw17
+  store_script_param_2 :_uw18
+  val_mul :_uw18, 1000
+  assign $uw_store_family_ext_total, :_uw18
+  set_fixed_point_multiplier 1000
+  store_zoom_amount :_uw19
+  assign $uw_store_family_ext_total, :_uw19
+  set_fixed_point_multiplier 1000
+  store_sin :_uw20, 1000
+  assign $uw_store_family_ext_total, :_uw20
+  set_fixed_point_multiplier 1000
+  store_cos :_uw21, 1000
+  assign $uw_store_family_ext_total, :_uw21
+  set_fixed_point_multiplier 1000
+  store_tan :_uw22, 1000
+  assign $uw_store_family_ext_total, :_uw22
+  set_fixed_point_multiplier 1000
+  store_asin :_uw23, 1000
+  assign $uw_store_family_ext_total, :_uw23
+  set_fixed_point_multiplier 1000
+  store_acos :_uw24, 1000
+  assign $uw_store_family_ext_total, :_uw24
+  set_fixed_point_multiplier 1000
+  store_atan :_uw25, 1000
+  assign $uw_store_family_ext_total, :_uw25
+  set_fixed_point_multiplier 1000
+  store_atan2 :_uw26, 1000, 1000
+  assign $uw_store_family_ext_total, :_uw26
+  set_fixed_point_multiplier 1000
+  store_sqrt :_uw27, 2000
+  assign $uw_store_family_ext_total, :_uw27
+  set_fixed_point_multiplier 1000
+  store_pow :_uw28, 2000, 3000
+  assign $uw_store_family_ext_total, :_uw28
+  store_random
+  store_troop_health :_uw29, :t, 1
+  val_mul :_uw29, 1000
+  assign $uw_store_family_ext_total, :_uw29
+  store_troop_value :_uw30, :t
+  val_mul :_uw30, 1000
+  assign $uw_store_family_ext_total, :_uw30
+  store_troop_count_companions :_uw31, :t, :p
+  val_mul :_uw31, 1000
+  assign $uw_store_family_ext_total, :_uw31
+  store_troop_count_prisoners :_uw32, :t, :p
+  val_mul :_uw32, 1000
+  assign $uw_store_family_ext_total, :_uw32
+  store_party_size :_uw33
+  val_mul :_uw33, 1000
+  assign $uw_store_family_ext_total, :_uw33
+  store_party_size_wo_prisoners :_uw34
+  val_mul :_uw34, 1000
+  assign $uw_store_family_ext_total, :_uw34
+  store_faction_of_troop :_uw35, :t
+  val_mul :_uw35, 1000
+  assign :fot, :_uw35
+  store_faction_of_party :_uw36, :p
+  val_mul :_uw36, 1000
+  assign :fop, :_uw36
+  store_item_value :_uw37, :it
+  val_mul :_uw37, 1000
+  assign $uw_store_family_ext_total, :_uw37
+  store_item_kind_count :_uw38, :it, :t
+  val_mul :_uw38, 1000
+  assign $uw_store_family_ext_total, :_uw38
+  store_free_inventory_capacity :_uw39, :t
+  val_mul :_uw39, 1000
+  assign $uw_store_family_ext_total, :_uw39
+  store_num_free_stacks :_uw40, :p
+  val_mul :_uw40, 1000
+  assign $uw_store_family_ext_total, :_uw40
+  store_num_free_prisoner_stacks :_uw41, :p
+  val_mul :_uw41, 1000
+  assign $uw_store_family_ext_total, :_uw41
+  store_num_regular_prisoners :_uw42, :p
+  val_mul :_uw42, 1000
+  assign $uw_store_family_ext_total, :_uw42
+  store_normalized_team_count :_uw43, 0
+  val_mul :_uw43, 1000
+  assign $uw_store_family_ext_total, :_uw43
+  store_random_party_in_range :_uw44, 0, 10
+  val_mul :_uw44, 1000
+  assign :rpr, :_uw44
+  store_random_party_of_template :_uw45, 0
+  val_mul :_uw45, 1000
+  assign :rpo, :_uw45
+  store_random_quest_in_range :_uw46, 0, 10
+  val_mul :_uw46, 1000
+  assign :rqr, :_uw46
+  store_random_troop_to_capture :_uw47, 0, 10
+  val_mul :_uw47, 1000
+  assign :rtc, :_uw47
+  store_random_troop_to_raise :_uw48, 0, 10
+  val_mul :_uw48, 1000
+  assign :rtr, :_uw48
+
+== script_origins
+  uw_store_family_ext_measure features/store_family_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_ally_count:6 val_mul:6 assign:6 store_attacker_count:7 val_mul:7 assign:7 store_defender_count:8 val_mul:8 assign:8 store_enemy_count:9 val_mul:9 assign:9 store_friend_count:10 val_mul:10 assign:10 store_conversation_agent:11 val_mul:11 assign:11 store_conversation_troop:12 val_mul:12 assign:12 store_current_scene:13 val_mul:13 assign:13 store_encountered_party:14 val_mul:14 assign:14 store_encountered_party2:15 val_mul:15 assign:15 store_last_sound_channel:16 val_mul:16 assign:16 store_partner_faction:17 val_mul:17 assign:17 store_partner_quest:18 val_mul:18 assign:18 store_random_armor:19 val_mul:19 assign:19 store_random_equipment:20 val_mul:20 assign:20 store_random_horse:21 val_mul:21 assign:21 store_remaining_team_no:22 val_mul:22 assign:22 store_script_param_1:23 val_mul:23 assign:23 store_script_param_2:24 val_mul:24 assign:24 set_fixed_point_multiplier:25 store_zoom_amount:25 assign:25 set_fixed_point_multiplier:26 store_sin:26 assign:26 set_fixed_point_multiplier:27 store_cos:27 assign:27 set_fixed_point_multiplier:28 store_tan:28 assign:28 set_fixed_point_multiplier:29 store_asin:29 assign:29 set_fixed_point_multiplier:30 store_acos:30 assign:30 set_fixed_point_multiplier:31 store_atan:31 assign:31 set_fixed_point_multiplier:32 store_atan2:32 assign:32 set_fixed_point_multiplier:33 store_sqrt:33 assign:33 set_fixed_point_multiplier:34 store_pow:34 assign:34 store_random:35 store_troop_health:36 val_mul:36 assign:36 store_troop_value:37 val_mul:37 assign:37 store_troop_count_companions:38 val_mul:38 assign:38 store_troop_count_prisoners:39 val_mul:39 assign:39 store_party_size:40 val_mul:40 assign:40 store_party_size_wo_prisoners:41 val_mul:41 assign:41 store_faction_of_troop:42 val_mul:42 assign:42 store_faction_of_party:43 val_mul:43 assign:43 store_item_value:44 val_mul:44 assign:44 store_item_kind_count:45 val_mul:45 assign:45 store_free_inventory_capacity:46 val_mul:46 assign:46 store_num_free_stacks:47 val_mul:47 assign:47 store_num_free_prisoner_stacks:48 val_mul:48 assign:48 store_num_regular_prisoners:49 val_mul:49 assign:49 store_normalized_team_count:50 val_mul:50 assign:50 store_random_party_in_range:51 val_mul:51 assign:51 store_random_party_of_template:52 val_mul:52 assign:52 store_random_quest_in_range:53 val_mul:53 assign:53 store_random_troop_to_capture:54 val_mul:54 assign:54 store_random_troop_to_raise:55 val_mul:55 assign:55]

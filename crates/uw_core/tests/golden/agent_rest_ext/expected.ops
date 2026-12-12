@@ -1,0 +1,66 @@
+OK
+
+== script_append game_start
+  assign $uw_agent_rest_ext_total, 0
+
+== script uw_agent_rest_ext_rest
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_script_param :_uwpos_p_x, 3
+  store_script_param :_uwpos_p_y, 4
+  store_script_param :_uwpos_p_z, 5
+  store_script_param :_uwpos_p_rot_z, 6
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_p_x
+  position_set_y pos53, :_uwpos_p_y
+  position_set_z pos53, :_uwpos_p_z
+  position_rotate_z pos53, :_uwpos_p_rot_z
+  agent_get_action_dir :_uw0, :a
+  val_mul :_uw0, 1000
+  assign $uw_agent_rest_ext_total, :_uw0
+  agent_get_combat_state :_uw1, :a
+  val_mul :_uw1, 1000
+  assign $uw_agent_rest_ext_total, :_uw1
+  agent_get_item_slot :_uw2, :a, 0
+  val_mul :_uw2, 1000
+  assign $uw_agent_rest_ext_total, :_uw2
+  agent_get_player_id :_uw3, :a
+  assign $uw_agent_rest_ext_total, :_uw3
+  agent_get_bone_position pos54, :a, 0, 0
+  agent_get_look_position pos55, :a
+  agent_set_attached_scene_prop_x :a, 1
+  agent_set_attached_scene_prop_y :a, 2
+  agent_set_attached_scene_prop_z :a, 3
+  agent_set_crouch_mode :a, 1
+  agent_set_division :a, 2
+  agent_set_max_hit_points :a, 100
+  agent_set_ranged_damage_modifier :a, 2
+  agent_set_speed_limit :a, 40
+  agent_set_wielded_item :a, itm_linen_tunic
+  agent_set_scripted_destination_no_attack :a, pos53, 0
+  agent_play_sound :a, 0
+  agent_deliver_damage_to_agent_advanced :_uw4, :b, 10, itm_linen_tunic
+  try_begin
+    agent_is_active :a
+    assign $uw_agent_rest_ext_total, 1000
+  try_end
+  try_begin
+    agent_is_alarmed :a
+    assign $uw_agent_rest_ext_total, 2000
+  try_end
+  try_begin
+    agent_is_in_parried_animation :a
+    assign $uw_agent_rest_ext_total, 3000
+  try_end
+  try_begin
+    agent_is_in_special_mode :a
+    assign $uw_agent_rest_ext_total, 4000
+  try_end
+  try_begin
+    agent_has_item_equipped :a, itm_linen_tunic
+    assign $uw_agent_rest_ext_total, 5000
+  try_end
+
+== script_origins
+  uw_agent_rest_ext_rest features/agent_rest_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 agent_get_action_dir:6 val_mul:6 assign:6 agent_get_combat_state:7 val_mul:7 assign:7 agent_get_item_slot:8 val_mul:8 assign:8 agent_get_player_id:9 assign:9 agent_get_bone_position:10 agent_get_look_position:11 agent_set_attached_scene_prop_x:12 agent_set_attached_scene_prop_y:13 agent_set_attached_scene_prop_z:14 agent_set_crouch_mode:15 agent_set_division:16 agent_set_max_hit_points:17 agent_set_ranged_damage_modifier:18 agent_set_speed_limit:19 agent_set_wielded_item:20 agent_set_scripted_destination_no_attack:21 agent_play_sound:22 agent_deliver_damage_to_agent_advanced:23 try_begin:24 agent_is_active:24 assign:25 try_end:24 try_begin:27 agent_is_alarmed:27 assign:28 try_end:27 try_begin:30 agent_is_in_parried_animation:30 assign:31 try_end:30 try_begin:33 agent_is_in_special_mode:33 assign:34 try_end:33 try_begin:36 agent_has_item_equipped:36 assign:37 try_end:36]

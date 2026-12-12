@@ -1,0 +1,41 @@
+// Tur26 wave 25: remaining agent words (easy words from kit-meta/easy/ops.json)
+// not covered by agent_family_ext/agent_ai_ext/agent_anim_ext.
+var total = 0
+
+fn rest(a: agent, b: agent, p: pos) {
+  total = a.action_dir
+  total = a.combat_state
+  total = a.item_slot(0)
+  total = a.player_id
+  let bone = a.bone_position(0, 0)
+  let look = a.look_position
+  a.attached_scene_prop_x = 1
+  a.attached_scene_prop_y = 2
+  a.attached_scene_prop_z = 3
+  a.crouch_mode = 1
+  a.division = 2
+  a.max_hit_points = 100
+  a.ranged_damage_modifier = 2
+  a.speed_limit = 40
+  a.wielded_item = item.linen_tunic
+  a.scripted_destination_no_attack(p, 0)
+  a.play_sound(0)
+  a.deliver_damage_to_agent_advanced(b, 10, item.linen_tunic)
+  if a.is_active {
+    total = 1
+  }
+  if a.is_alarmed {
+    total = 2
+  }
+  if a.is_in_parried_animation {
+    total = 3
+  }
+  if a.is_in_special_mode {
+    total = 4
+  }
+  if a.has_item_equipped(item.linen_tunic) {
+    total = 5
+  }
+}
+
+// covers: op.agent_get_action_dir, op.agent_get_combat_state, op.agent_get_item_slot, op.agent_get_player_id, op.agent_get_bone_position, op.agent_get_look_position, op.agent_set_attached_scene_prop_x, op.agent_set_attached_scene_prop_y, op.agent_set_attached_scene_prop_z, op.agent_set_crouch_mode, op.agent_set_division, op.agent_set_max_hit_points, op.agent_set_ranged_damage_modifier, op.agent_set_speed_limit, op.agent_set_wielded_item, op.agent_set_scripted_destination_no_attack, op.agent_play_sound, op.agent_deliver_damage_to_agent_advanced, op.agent_is_active, op.agent_is_alarmed, op.agent_is_in_parried_animation, op.agent_is_in_special_mode, op.agent_has_item_equipped

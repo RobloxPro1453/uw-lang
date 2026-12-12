@@ -1,0 +1,58 @@
+// Tur26 wave 25: store_* getter words (easy words from kit-meta/easy/ops.json):
+// game counters, math functions, troop/party/faction/item reads.
+var total = 0
+
+fn measure(t: troop, p: party, it: item) {
+  total = game.ally_count
+  total = game.attacker_count
+  total = game.defender_count
+  total = game.enemy_count
+  total = game.friend_count
+  let ca = game.conversation_agent
+  let ct = game.conversation_troop
+  let cs = game.current_scene
+  let ep = game.encountered_party
+  let ep2 = game.encountered_party2
+  total = game.last_sound_channel
+  let pf = game.partner_faction
+  let pq = game.partner_quest
+  let ra = game.random_armor
+  let re = game.random_equipment
+  let rh = game.random_horse
+  total = game.remaining_team_no
+  total = game.script_param_1
+  total = game.script_param_2
+  total = game.zoom_amount
+  total = game.sin(1)
+  total = game.cos(1)
+  total = game.tan(1)
+  total = game.asin(1)
+  total = game.acos(1)
+  total = game.atan(1)
+  total = game.atan2(1, 1)
+  total = math.sqrt(2)
+  total = math.pow(2, 3)
+  math.random()
+  total = t.health(1)
+  total = t.value
+  total = t.count_companions(p)
+  total = t.count_prisoners(p)
+  total = p.size
+  total = p.size_wo_prisoners
+  let fot = faction.of_troop(t)
+  let fop = faction.of_party(p)
+  total = it.base_value
+  total = it.kind_count(t)
+  total = game.free_inventory_capacity(t)
+  total = game.num_free_stacks(p)
+  total = game.num_free_prisoner_stacks(p)
+  total = game.num_regular_prisoners(p)
+  total = game.normalized_team_count(0)
+  let rpr = game.random_party_in_range(0, 10)
+  let rpo = game.random_party_of_template(0)
+  let rqr = game.random_quest_in_range(0, 10)
+  let rtc = game.random_troop_to_capture(0, 10)
+  let rtr = game.random_troop_to_raise(0, 10)
+}
+
+// covers: op.store_ally_count, op.store_attacker_count, op.store_defender_count, op.store_enemy_count, op.store_friend_count, op.store_conversation_agent, op.store_conversation_troop, op.store_current_scene, op.store_encountered_party, op.store_encountered_party2, op.store_last_sound_channel, op.store_partner_faction, op.store_partner_quest, op.store_random_armor, op.store_random_equipment, op.store_random_horse, op.store_remaining_team_no, op.store_script_param_1, op.store_script_param_2, op.store_zoom_amount, op.store_sin, op.store_cos, op.store_tan, op.store_asin, op.store_acos, op.store_atan, op.store_atan2, op.store_sqrt, op.store_pow, op.store_random, op.store_troop_health, op.store_troop_value, op.store_troop_count_companions, op.store_troop_count_prisoners, op.store_party_size, op.store_party_size_wo_prisoners, op.store_faction_of_troop, op.store_faction_of_party, op.store_item_value, op.store_item_kind_count, op.store_free_inventory_capacity, op.store_num_free_stacks, op.store_num_free_prisoner_stacks, op.store_num_regular_prisoners, op.store_normalized_team_count, op.store_random_party_in_range, op.store_random_party_of_template, op.store_random_quest_in_range, op.store_random_troop_to_capture, op.store_random_troop_to_raise
