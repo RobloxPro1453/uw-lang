@@ -47,9 +47,10 @@ fn coverage(args: &[&str]) -> (bool, String) {
     (out.status.success(), String::from_utf8(out.stdout).expect("utf-8 stdout"))
 }
 
-/// One golden test folder: its `input.uw` and the one file its `expected/` holds.
+/// One golden test folder: its `input.uw` and the one file its `expected/` holds. The
+/// expected text carries a patch call, which is what a table cell's proof now requires.
 fn golden(case: &Path, name: &str, input: &str, expected: &str) {
-    golden_text(case, name, input, expected, "# generated\n");
+    golden_text(case, name, input, expected, "# generated\ngame_menus = _uw.add_entry(game_menus, [])\n");
 }
 
 /// One golden test folder whose expected file carries the given text (the named-cell proof).
