@@ -6,8 +6,8 @@
 //! excepted), every engine-called `game_*` script of `hooks.toml` (49 today; without that file the
 //! atlas's own hook list is used) and every operation name. A cell is silver only when a golden
 //! test's `input.uw` has a `// covers: <cell>` line, the test is not an `error_` one and its
-//! expected output shows the proof: the table's module file for a table cell, the op/hook name
-//! (whole word) for the others. The core goldens of `crates/uw_core/tests/golden` count too:
+//! expected output shows the proof: the table's module file carrying a patch call (`_uw.`) for
+//! a table cell, the op/hook name (whole word) for the others. The core goldens of `crates/uw_core/tests/golden` count too:
 //! named cells (ops, `ti_*` hooks, `game_*` hooks) by whole word, and table `new`/`like`/
 //! `override` cells only when their `expected.ops` prints the record section for that table
 //! (`== new … like …` / `== native_edit … record …`; see [`core_table_proof`]). A tag without
@@ -24,7 +24,7 @@ use uw_atlas::Atlas;
 use uw_core::lower::{CoreData, Property};
 
 const USAGE: &str = "usage:
-  uw coverage [--all] [--json] [--atlas <atlas.json>] [--golden <dir>] [--core-golden <dir>]
+  uw coverage [--all] [--json] [--strict] [--atlas <atlas.json>] [--golden <dir>] [--core-golden <dir>]
       [--hooks <hooks.toml>] [--gold <cells.txt>]
       how much of the Module System UW can write today, proven by a golden test: every record
       table x {new, like, override, disable, hook}, every ti_* hook kind, every game_* engine
@@ -33,6 +33,7 @@ const USAGE: &str = "usage:
       overall, gold_cells, empty, tags_without_proof);
       --all: list the empty hook, game hook and op cells too (the empty table cells are always
       listed);
+      --strict: exit nonzero when any covers tag has no proof (for CI gates);
       --golden: the golden test folder (default: crates/uw_cli/tests/golden);
       --core-golden: the core golden folder whose expected.ops proves named cells (ops, ti_*
       hooks, game_* hooks) and table new/like/override cells via its printed record sections
@@ -161,13 +162,23 @@ struct Test {
 pub fn cmd(args: &[String]) -> ExitCode {
     let mut all = false;
     let mut json = false;
+    let mut strict = false;
     let mut atlas = None;
     let mut golden = None;
     let mut core_golden = None;
     let mut hooks = None;
     let mut gold = None;
+    let mut seen_value_flags: Vec<&str> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
+        let flag = arg.as_str();
+        // A repeated value flag used to silently overwrite the first path.
+        if matches!(flag, "--atlas" | "--golden" | "--core-golden" | "--hooks" | "--gold") {
+            if seen_value_flags.contains(&flag) {
+                return crate::fail(&format!("{flag} was given twice\n{USAGE}"));
+            }
+            seen_value_flags.push(flag);
+        }
         let mut path = |flag: &str| it.next().map(PathBuf::from).ok_or(format!("{flag} needs a path"));
         let result = match arg.as_str() {
             "--all" => {
@@ -176,6 +187,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
             }
             "--json" => {
                 json = true;
+                Ok(())
+            }
+            "--strict" => {
+                strict = true;
                 Ok(())
             }
             "--atlas" => path("--atlas").map(|path| atlas = Some(path)),
@@ -235,6 +250,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
         println!("{}", report.json());
     } else {
         print!("{}", report.text());
+    }
+    if strict && !report.unproven.is_empty() {
+        eprintln!("coverage: {} tag(s) without proof (--strict)", report.unproven.len());
+        return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
 }
@@ -525,10 +544,12 @@ impl Cell {
         }
         match self {
             Cell::Table { file } => {
-                if test.expected.iter().any(|(name, _)| name == file) {
+                // The module file merely being present proves nothing (an untouched copy
+                // would count): the proof is a patch call in it.
+                if test.expected.iter().any(|(name, text)| name == file && text.contains("_uw.")) {
                     Ok(())
                 } else {
-                    Err(format!("its expected output has no {file}"))
+                    Err(format!("its expected output has no patch call for {file}"))
                 }
             }
             Cell::Named { name } => {
