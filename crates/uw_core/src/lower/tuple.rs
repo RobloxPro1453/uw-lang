@@ -245,7 +245,7 @@ impl Ctx<'_> {
             Err(error) => return Some(Err(error)),
         };
         Some(match local.kind.as_deref() {
-            None => self.assign_var(Var::Local(local.name), op, value, span),
+            None => self.assign_var(Var::Local(local.name.clone()), op, value, span, self.local_kind(&local.name).is_some()),
             Some(POSITION_KIND) => Err(self.error(span, "a position in a tuple is read-only: copy it out first (`let p = t.0`)")),
             Some(_) if op == AssignOp::Set => {
                 let value = self.engine_value(value);

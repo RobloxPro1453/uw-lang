@@ -128,8 +128,8 @@ impl Ctx<'_> {
             return self.emit("assign", vec![global, value], span);
         }
         if let Some(var) = self.var_target(&parts) {
-            self.var_value_check(&parts, &var, op, value, span)?;
-            return self.assign_var(var, op, value, span);
+            let holds_object = self.var_value_check(&parts, &var, op, value, span)?;
+            return self.assign_var(var, op, value, span, holds_object);
         }
         if let Some((kind, slot, range)) = self.field_target(&parts) {
             let object = self.object_of(place)?;
@@ -649,7 +649,8 @@ impl Ctx<'_> {
     }
 
     /// B1.3: a bool variable takes only `=` and no number; `none` goes only into a variable that holds an object.
-    fn var_value_check(&self, parts: &[String], var: &Var, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+    /// Returns whether the target holds an object (its value is the engine's own number).
+    fn var_value_check(&self, parts: &[String], var: &Var, op: AssignOp, value: &Expr, span: Span) -> Result<bool, Error> {
         let shown = parts.join(".");
         let (native, holds_object) = match var {
             Var::Local(local) => (local.clone(), parts.len() == 1 && self.local_kind(&parts[0]).is_some()),
@@ -671,15 +672,27 @@ impl Ctx<'_> {
         if known_scalar {
             self.scalar_value_check(&shown, is_bool, value, &format!("'{shown}'"))?;
         }
-        Ok(())
+        Ok(holds_object)
     }
 
-    pub(super) fn assign_var(&mut self, var: Var, op: AssignOp, value: &Expr, span: Span) -> Result<(), Error> {
+    pub(super) fn assign_var(
+        &mut self,
+        var: Var,
+        op: AssignOp,
+        value: &Expr,
+        span: Span,
+        holds_object: bool,
+    ) -> Result<(), Error> {
         let (target, range) = match var {
             Var::Local(name) => (Arg::Local(name), None),
             Var::Global { name, range } => (Arg::Global(name), range),
         };
-        let value = self.lang_value(value)?;
+        // A variable that holds an object stores the engine's own number: a kit
+        // global or slot read (`caravan_origin = global.current_town`, a party id)
+        // must not be scaled into thousandths on the way in, or every later use
+        // passes 24000 where the engine expects party 24. Number targets keep the
+        // scaling (a kit global's whole value becomes a UW number).
+        let value = if holds_object { self.expr(value)? } else { self.lang_value(value)? };
         self.emit_compound(&target, op, value, span)?;
         self.clamp(&target, range, span)
     }
