@@ -1,0 +1,46 @@
+OK
+
+== new music music en_theme2 like none (empty_new_g4:4)
+  
+  field_2 "theme.ogg"
+  track_flags 0
+  field_4 0
+
+
+== new sound sounds en_click2 like none (empty_new_g4:10)
+  
+  field_2 0
+  field_3 ["click.ogg"]
+
+
+== new map_icon map_icons en_banner2 like none (empty_new_g4:15)
+  
+  field_2 0
+  mesh_name "map_town_a"
+  field_4 0
+  field_5 17
+  field_6 0
+  field_7 0
+  field_8 0
+
+
+== new mesh meshes en_pic2 like none (empty_new_g4:25)
+  
+  field_2 0
+  resource_name "pic_bandits"
+  field_4 0
+  field_5 0
+  field_6 0
+  field_7 0
+  field_8 0
+  field_9 0
+  field_10 1
+  field_11 1
+  field_12 1
+
+
+== appended
+  map_icons en_banner2
+  meshes en_pic2
+  music en_theme2
+  sounds en_click2
