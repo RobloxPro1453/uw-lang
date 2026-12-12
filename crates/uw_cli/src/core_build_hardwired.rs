@@ -368,7 +368,17 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
     let mut out: Vec<crate::core_build_empty::SeedRecord> = placeholders_for_table("strings")
         .into_iter()
         .map(|p| {
-            let text = if p.engine_id == "str_no_string" { "NO STRING!" } else { "" };
+            // The four hardwired texts exactly as Native writes them (strings.txt):
+            // an empty text token-shifts the engine's strings parser into EOF at
+            // startup ("Unexpected End of File ... strings.txt", owner CHECKUP I1
+            // retest), and str_yes/str_no are the game's own prompt words.
+            let text = match p.engine_id {
+                "str_no_string" => "NO STRING!",
+                "str_empty_string" => "_",
+                "str_yes" => "Yes.",
+                "str_no" => "No.",
+                _ => "",
+            };
             crate::core_build_empty::SeedRecord {
                 table: "strings".to_owned(),
                 id: p.engine_id.to_owned(),
@@ -1093,9 +1103,9 @@ mod tests {
             shape,
             [
                 ("str_no_string", 0, "[\"no_string\", \"NO STRING!\"]"),
-                ("str_empty_string", 1, "[\"empty_string\", \"\"]"),
-                ("str_yes", 2, "[\"yes\", \"\"]"),
-                ("str_no", 3, "[\"no\", \"\"]"),
+                ("str_empty_string", 1, "[\"empty_string\", \"_\"]"),
+                ("str_yes", 2, "[\"yes\", \"Yes.\"]"),
+                ("str_no", 3, "[\"no\", \"No.\"]"),
             ]
         );
         assert!(strings.iter().all(|s| s.module == "module_strings" && s.var == "strings"));
