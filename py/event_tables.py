@@ -33,7 +33,7 @@ TABLE_MAP = {
 # Triggers without an explicit `#can only be used in` comment in header_triggers.py:
 # verified from kit usage in Module_system 1.171.
 INFERRED = {
-    "ti_question_answered": ("simple_triggers", "inferred", "module_simple_triggers.py (question_box callback)"),
+    "ti_question_answered": ("mission_templates", "inferred", "module_mission_templates.py:725 common_siege_question_answered trigger tuple"),
     "ti_on_multiplayer_mission_end": ("mission_templates", "inferred", "module_mission_templates.py (multiplayer end)"),
     "ti_on_switch_to_map": ("simple_triggers", "inferred", "module_simple_triggers.py (map return)"),
 }

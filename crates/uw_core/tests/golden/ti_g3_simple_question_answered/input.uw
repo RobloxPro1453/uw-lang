@@ -1,9 +1,10 @@
-// SAL-C05 group 3 gap pin: ti_question_answered (-8, header_triggers.py:12).
-// kit-meta/anlam/kancalar/ti.json puts it in mission_templates (module_mission_templates.py:726
-// use), but kit-meta/event_tables.toml (what the compiler checks) infers
-// simple_triggers, so `on mission.*` refuses it. This golden pins the compiler's
-// refusal and the table disagreement; no `covers:` tag claimed.
+// ti_question_answered (-8, header_triggers.py:12) is a mission-template
+// trigger: the kit's own tuple is common_siege_question_answered
+// (module_mission_templates.py:725), param_1 = the answer number. The
+// event_tables generator's old simple_triggers inference was wrong against
+// that use site and is fixed in py/event_tables.py.
 var n = 0
 on mission.question_answered(q) {
   n = q
 }
+// covers: hook.ti_question_answered

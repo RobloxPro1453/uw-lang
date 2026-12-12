@@ -249,9 +249,9 @@ evidence = "header_triggers.py:128"
 
 [[event]]
 name = "ti_question_answered"
-table = "simple_triggers"
+table = "mission_templates"
 certainty = "inferred"
-evidence = "header_triggers.py:12 (module_simple_triggers.py (question_box callback))"
+evidence = "header_triggers.py:12 (module_mission_templates.py:725 common_siege_question_answered trigger tuple)"
 
 [[event]]
 name = "ti_scene_prop_deformation_finished"

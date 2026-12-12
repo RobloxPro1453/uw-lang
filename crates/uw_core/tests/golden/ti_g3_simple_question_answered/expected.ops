@@ -1,2 +1,11 @@
-ERRORS
-ti_g3_simple_question_answered:7: the kit runs `ti_question_answered` only in `simple_triggers` triggers, not `mission_templates`; attach it to a `simple_triggers` record instead of `on mission.*`
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_simple_question_answered_n, 0
+
+== mission_trigger 0 (event ti_question_answered) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :q
+    assign $uw_ti_g3_simple_question_answered_n, :q
