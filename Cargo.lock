@@ -1195,7 +1195,6 @@ dependencies = [
  "uw_emit",
  "uw_kitrun",
  "uw_sim",
- "uw_studio",
  "uw_syntax",
  "zip",
 ]

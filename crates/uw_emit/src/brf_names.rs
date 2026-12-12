@@ -23,8 +23,8 @@
 //!   callers turning a name into a UW identifier must validate it
 //!   themselves (asset-name rule `a-z0-9_`, lane J1).
 //!
-//! Integrator wire point (lane SAL-D02 makes no `lib.rs` edit): add
-//! `pub mod brf_names;` near the top of `crates/uw_emit/src/lib.rs`.
+//! Wired: `uw_cli`'s asset scanner reads BRF names through [`read_brf_names`]
+//! (the CLI needs names only; the full geometry parser lives in `uw_studio`).
 
 /// Hard size ceiling for a `.brf` handed to the reader (256 MB), matching
 /// the full Studio parser so both agree on what "too big" means.

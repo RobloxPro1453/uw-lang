@@ -18,10 +18,10 @@
 //!   counts, one line per entry) with relative paths only — no absolute
 //!   paths, no timestamps — ready to embed in `uw report` later.
 //!
-//! BRF dependency verdict (wired): `crates/uw_cli` depends on `uw_studio`, and
-//! [`read_brf_names`] maps `uw_studio::brf::parse_brf` (names only; the parser's own
-//! geometry decode is the only decode involved). Still unwired: [`render`] (the
-//! `uw report` assets section) is not called by any command yet.
+//! BRF dependency verdict (wired): names come from the names-only reader
+//! `uw_emit::brf_names::read_brf_names` (the one BRF walker the CLI needs; the full
+//! geometry parser stays in `uw_studio` for the Studio UI). Still unwired: [`render`]
+//! (the `uw report` assets section) is not called by any command yet.
 //! (The lane-era wiring steps that produced this state are recorded in git history.)
 //!
 //! SAL-D01 (J1) asset lock (see the `sal_d01_*` section below): `assets.lock`
@@ -217,39 +217,14 @@ fn classify_ext(ext: &str) -> AssetKind {
     }
 }
 
-/// Mesh/material names read from one `.brf` file.
-struct BrfNames {
-    meshes: Vec<String>,
-    materials: Vec<String>,
-}
-
-/// Read a `.brf` file's bytes and extract its mesh/material names.
-///
-/// Integrator replacement once `uw_studio` is a dependency (wave 10):
-///
-/// ```text
-/// let file = uw_studio::brf::parse_brf(bytes)?;
-/// Ok(BrfNames {
-///     meshes: file.meshes.iter().map(|m| m.name.clone()).collect(),
-///     materials: file.materials.iter().map(|m| m.name.clone()).collect(),
-/// })
-/// ```
-///
-/// `parse_brf` also enforces the parser's 256 MB ceiling, so dropping the
-/// byte read here onto it keeps oversized files an error, not an allocation.
-fn read_brf_names(bytes: &[u8]) -> Result<BrfNames, String> {
-    let file = uw_studio::brf::parse_brf(bytes)?;
-    Ok(BrfNames {
-        meshes: file.meshes.iter().map(|m| m.name.clone()).collect(),
-        materials: file.materials.iter().map(|m| m.name.clone()).collect(),
-    })
-}
-
-fn read_brf_names_from(path: &Path) -> Result<BrfNames, String> {
+/// Mesh/material names read from one `.brf` file, via the names-only reader
+/// (`uw_emit::brf_names`), which enforces the same 256 MB ceiling — an oversized
+/// file stays an error, not an allocation.
+fn read_brf_names_from(path: &Path) -> Result<uw_emit::brf_names::BrfNames, String> {
     // Generic message on purpose: an io::Error display would carry the
     // absolute path, which must never reach a report.
     let bytes = fs::read(path).map_err(|_| "cannot read brf file".to_string())?;
-    read_brf_names(&bytes)
+    uw_emit::brf_names::read_brf_names(&bytes)
 }
 
 /// Render a deterministic plain-text summary: totals, per-kind counts, then
