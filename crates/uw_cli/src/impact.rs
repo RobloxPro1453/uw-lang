@@ -9,7 +9,6 @@ use crate::model::{entry_hint, short, Model, Target};
 /// Entries reachable before the cut but not after it, sorted: the engine's roots walked over the
 /// outgoing edges between entries, once as it is and once ignoring the outgoing edges of every
 /// entry in `cut`. A cut entry itself stays reachable when something reaches it.
-#[allow(dead_code)]
 pub fn unreachable_after(model: &Model, cut: &[Target]) -> Vec<Target> {
     let before = reachable(model, &[]);
     let after = reachable(model, cut);
@@ -18,7 +17,6 @@ pub fn unreachable_after(model: &Model, cut: &[Target]) -> Vec<Target> {
 
 /// Plain-text report for `lost` (what [`unreachable_after`] returns): nothing when nothing is lost,
 /// else a headline and one line per table, sorted by table name.
-#[allow(dead_code)]
 pub fn render(model: &Model, lost: &[Target]) -> String {
     if lost.is_empty() {
         return String::new();
@@ -55,7 +53,6 @@ pub fn render(model: &Model, lost: &[Target]) -> String {
 /// function and types must keep their own `sal_c18_` prefix so the two never collide;
 /// this lane's names are all `sal_b18_*` / `SalB18*`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-#[allow(dead_code)]
 pub enum SalB18LinkProblem {
     /// Surviving entry `from` still mentions deleted target `deleted`, through operation
     /// `via` (`None` for a plain data mention). One entry per mention site.
@@ -81,8 +78,6 @@ pub enum SalB18LinkProblem {
 ///
 /// Sorted by (deleted, from, via); duplicates in `deleted` are collapsed. Empty means every
 /// deletion is link-safe. Wiring into the build gate is the integrator's step (this lane is
-/// `impact.rs` only), so this is `#[allow(dead_code)]` until then.
-#[allow(dead_code)]
 pub fn sal_b18_link_check(model: &Model, deleted: &[Target]) -> Vec<SalB18LinkProblem> {
     let deleted_set: BTreeSet<Target> = deleted.iter().cloned().collect();
     let mut problems = Vec::new();
@@ -117,7 +112,6 @@ pub fn sal_b18_link_check(model: &Model, deleted: &[Target]) -> Vec<SalB18LinkPr
 /// Plain-text report for [`sal_b18_link_check`]: nothing when the check passes, else one line
 /// per deleted target naming every surviving entry that still uses it ("menu_c: menu_b via
 /// jump_to_menu, ..."), plus a line for deleted targets the model does not contain.
-#[allow(dead_code)]
 pub fn sal_b18_render(model: &Model, problems: &[SalB18LinkProblem]) -> String {
     if problems.is_empty() {
         return String::new();
@@ -244,7 +238,6 @@ struct SalC18Spec {
 /// town/lord party -> faction & party template, troop (lord/recruit) -> faction, troop ->
 /// scene site, troop upgrade tree -> troops, party/template stacks -> troops, and faction
 /// relations -> factions by name (with the closest existing faction named when undefined).
-#[allow(dead_code)] // wired into the report by the integrator
 pub fn sal_c18_world_links(model: &Model) -> Vec<String> {
     let mut problems: Vec<String> = Vec::new();
     let specs: &[SalC18Spec] = &[

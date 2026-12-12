@@ -5,10 +5,12 @@ use std::collections::{HashMap, HashSet};
 use crate::model::{self, Model, Target};
 
 /// One line of the graph tree: where it sits, what it is and how its parent reaches it.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct TreeLine {
     pub depth: usize,
+    // Read by the graph tests (the printed tree uses `label`); kept so a line's
+    // reaches stay inspectable without re-walking the model.
+    #[allow(dead_code)]
     pub target: Target,
     pub label: String,
     pub hint: Option<String>,
@@ -19,7 +21,6 @@ pub struct TreeLine {
 }
 
 /// Depth-first tree of the entries `root` leads to, down to `max_depth` (0 = the root only).
-#[allow(dead_code)]
 pub fn tree(model: &Model, root: &Target, max_depth: usize) -> Vec<TreeLine> {
     let mut lines = Vec::new();
     let mut shown = HashSet::new();
@@ -33,7 +34,6 @@ pub fn tree(model: &Model, root: &Target, max_depth: usize) -> Vec<TreeLine> {
 
 /// Draws the tree, one line each: two spaces per depth, then the label, the operation, the
 /// in-game name/text and `↺` for a repeat.
-#[allow(dead_code)]
 pub fn render_text(lines: &[TreeLine]) -> String {
     let mut out = String::new();
     for line in lines {
@@ -126,7 +126,6 @@ fn flow_maps(doc: &serde_json::Value) -> (HashMap<String, Option<String>>, HashM
 
 /// Depth-first tree of the flow nodes `root` leads to, down to `max_depth` (0 = the root only).
 /// An unknown root gives an empty tree; resolve it first (`flow_json::core_root`).
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn tree_from_flow(doc: &serde_json::Value, root: &str, max_depth: usize) -> Vec<FlowLine> {
     use std::collections::{HashMap, HashSet};
     let (hints, reachable) = flow_maps(doc);
@@ -195,7 +194,6 @@ pub fn tree_from_flow(doc: &serde_json::Value, root: &str, max_depth: usize) -> 
 
 /// Draws a flow tree, one line each: two spaces per depth, then the id, the operation, the node
 /// text and `↺` for a repeat, `unreachable` for a stage nothing leads to.
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn render_flow_text(lines: &[FlowLine]) -> String {
     let mut out = String::new();
     for line in lines {

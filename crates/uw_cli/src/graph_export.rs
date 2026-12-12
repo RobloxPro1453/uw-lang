@@ -108,7 +108,6 @@ fn mermaid_of(graph: &Graph) -> String {
 }
 
 /// The flow from `root` as Mermaid `flowchart TD` text.
-#[allow(dead_code)]
 pub fn mermaid(model: &Model, root: &Target, max_depth: usize, max_nodes: usize) -> String {
     mermaid_of(&walk(model, root, max_depth, max_nodes))
 }
@@ -187,7 +186,6 @@ fn walk_flow(doc: &serde_json::Value, root: &str, max_depth: usize, max_nodes: u
 }
 
 /// The flow from `root` in a `uw-flow/1` document as Mermaid `flowchart TD` text.
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn mermaid_from_flow(
     doc: &serde_json::Value,
     root: &str,
@@ -198,13 +196,11 @@ pub fn mermaid_from_flow(
 }
 
 /// A standalone page that draws the flow with Mermaid loaded from its CDN.
-#[allow(dead_code)]
 pub fn html(model: &Model, root: &Target, max_depth: usize, max_nodes: usize) -> String {
     html_page(&model.label(root), mermaid(model, root, max_depth, max_nodes))
 }
 
 /// The same page for a `uw-flow/1` document's flow from `root`.
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn html_from_flow(doc: &serde_json::Value, root: &str, max_depth: usize, max_nodes: usize) -> String {
     html_page(root, mermaid_from_flow(doc, root, max_depth, max_nodes))
 }

@@ -69,8 +69,8 @@ pub enum MapPreset {
 
 /// The preset's name on the command line (`--preset <name>` of the future
 /// `uw new --preset native|empty` wiring, and logs).
-#[allow(dead_code)] // as_str/parse round-trip pinned by the tests below; resolve() is the production entry
 impl MapPreset {
+    #[cfg(test)]
     pub fn as_str(&self) -> &'static str {
         match self {
             MapPreset::OneNode => "one-node",
@@ -80,6 +80,7 @@ impl MapPreset {
 
     /// The preset a name asks for; anything else is refused loudly instead
     /// of silently meaning something else.
+    #[cfg(test)]
     pub fn parse(name: &str) -> Result<MapPreset, String> {
         match name {
             "one-node" => Ok(MapPreset::OneNode),

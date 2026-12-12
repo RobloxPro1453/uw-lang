@@ -241,12 +241,6 @@ fn finish(args: &[String], llm: bool) -> ExitCode {
     }
 }
 
-/// Collects a report for `dir` (already resolved), running the check like `uw check` would.
-#[allow(dead_code)] // the command paths go through `collect_inner` with their own flags
-pub fn collect(dir: &Path) -> Result<ReportData, String> {
-    collect_inner(dir, true, None)
-}
-
 fn collect_inner(
     dir: &Path,
     run_check: bool,

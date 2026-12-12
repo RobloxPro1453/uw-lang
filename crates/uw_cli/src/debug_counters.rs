@@ -25,7 +25,6 @@
 //! Integrator wiring (minimal, deliberately not done here):
 //! ```text
 //! // main.rs, module list (allow until the measure sites below are wrapped):
-//! #[allow(dead_code)]
 //! mod debug_counters;
 //!
 //! // main.rs, main(): strip the flag BEFORE dispatch, so `counters` is never
@@ -77,6 +76,7 @@ pub enum Phase {
 }
 
 impl Phase {
+    #[cfg(test)]
     pub const ALL: [Phase; 7] = [
         Phase::AtlasLoad,
         Phase::Parse,
@@ -99,6 +99,7 @@ impl Phase {
         }
     }
 
+    #[cfg(test)]
     pub fn from_name(name: &str) -> Option<Phase> {
         Phase::ALL.into_iter().find(|phase| phase.name() == name)
     }
@@ -177,6 +178,7 @@ impl Counters {
 
     /// Runs `f`, recording its real wall time and `units` (counted by the caller
     /// from its real input) under `phase`. When disabled, `f` just runs.
+    #[cfg(test)]
     pub fn measure<T>(&mut self, phase: Phase, units: u64, f: impl FnOnce() -> T) -> T {
         if !self.enabled {
             return f();
@@ -189,6 +191,7 @@ impl Counters {
 
     /// Parses one UW source with the real parser, timed, with its byte length as
     /// the work units. A parse error still records the call and its time.
+    #[cfg(test)]
     pub fn measure_parse(&mut self, text: &str) -> Result<uw_syntax::File, uw_diag::Diagnostic> {
         let units = text.len() as u64;
         self.measure(Phase::Parse, units, || uw_syntax::parse(text))
@@ -211,6 +214,7 @@ impl Counters {
         );
     }
 
+    #[cfg(test)]
     pub fn stats(&self, phase: Phase) -> PhaseStats {
         self.phases.get(&phase).copied().unwrap_or_default()
     }
@@ -243,10 +247,12 @@ impl Counters {
         snapshot
     }
 
+    #[cfg(test)]
     pub fn render(&self) -> String {
         self.snapshot().render()
     }
 
+    #[cfg(test)]
     pub fn to_json(&self) -> serde_json::Value {
         self.snapshot().to_json()
     }
@@ -269,10 +275,12 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
     }
 
+    #[cfg(test)]
     pub fn row(&self, phase: Phase) -> Option<PhaseRow> {
         self.rows.iter().copied().find(|row| row.phase == phase)
     }
@@ -429,6 +437,7 @@ impl Drop for PhaseTimer {
     }
 }
 
+#[cfg(test)]
 pub fn snapshot_global() -> Option<Snapshot> {
     GLOBAL.with(|global| global.borrow().as_ref().map(Counters::snapshot))
 }
@@ -481,6 +490,7 @@ pub fn take_counters_flag(args: &[String]) -> Result<(Vec<String>, bool), String
 /// True when `args` selects the counters report (see [`take_counters_flag`]);
 /// an unknown `--debug=<mode>` counts as false here — the error path belongs to
 /// `take_counters_flag` at the wire point.
+#[cfg(test)]
 pub fn has_counters_flag(args: &[String]) -> bool {
     take_counters_flag(args).is_ok_and(|(_, counters)| counters)
 }

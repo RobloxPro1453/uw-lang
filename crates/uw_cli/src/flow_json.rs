@@ -527,7 +527,6 @@ pub fn summary(doc: &Value) -> String {
 /// Lowers a core project exactly as `uw check` does (check.rs `check_core` setup: `slots.lock` when
 /// present, a fresh lock otherwise), without writing the lock back or touching the kit. The caller
 /// owns atlas loading (`crate::atlas_path` + `Atlas::from_path`), like `check_core`/`report`.
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn lower_core_project(dir: &Path, atlas: &Atlas) -> Result<Lowered, String> {
     let lock_path = dir.join("slots.lock");
     let lock = match std::fs::read_to_string(&lock_path) {
@@ -541,13 +540,12 @@ pub fn lower_core_project(dir: &Path, atlas: &Atlas) -> Result<Lowered, String> 
 
 /// True when `dir` is a core project (`main.uw`, not an old-syntax folder); see
 /// `core_build::is_core_project`. Checked before calling [`flow_for_core_project`].
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+#[cfg(test)]
 pub fn is_core_project(dir: &Path) -> bool {
     crate::core_build::is_core_project(dir)
 }
 
 /// The whole flow of one core project: lower it, then [`flow_from_lowered`].
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn flow_for_core_project(
     dir: &Path,
     atlas: &Atlas,
@@ -560,7 +558,7 @@ pub fn flow_for_core_project(
 }
 
 /// The ids in `doc["unreachable"]` (menus/dialog states nothing leads to), in node order.
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
+#[cfg(test)]
 pub fn unreachable_ids(doc: &Value) -> Vec<String> {
     doc["unreachable"]
         .as_array()
@@ -570,7 +568,6 @@ pub fn unreachable_ids(doc: &Value) -> Vec<String> {
 
 /// Finds the flow node a command-line root names: an exact id (`mnu_uw_main_a`), a menu id without
 /// its tag (`uw_main_a`), or a bare menu name (`a`) when exactly one menu ends with `_<name>`.
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn core_root(doc: &Value, query: &str) -> Option<Root> {
     let query = query.trim();
     let nodes = doc["nodes"].as_array()?;
@@ -731,7 +728,6 @@ fn option_json(opt: &MenuOpt, index: usize, atlas: &Atlas, desc: &Descriptions) 
 /// [`flow`]) with the mod's menus/options/dialogs merged in, every arrow target on a node, and
 /// `reachable`/`unreachable` computed from the roots plus everything any lowered or Native code
 /// block jumps to. A node with `reachable: false` is a stage nothing leads to (ROADMAP L7).
-#[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn flow_from_lowered(
     lowered: &Lowered,
     atlas: &Atlas,

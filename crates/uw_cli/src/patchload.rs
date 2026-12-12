@@ -44,7 +44,6 @@ use std::process::ExitCode;
 /// non-empty folder without it is never deleted or overwritten.
 pub const EXPERIMENT_MARKER: &str = ".uw-experiment";
 
-#[allow(dead_code)] // until the integrator wires `patchload::cmd` in main.rs
 const USAGE: &str = "usage:
   uw patchload --experiment <dosya.py|-> --staging <folder> [--out <copy>] [--atlas <atlas.json>] [--kit <kit folder>]
       one-off raw experiment patch (ROADMAP A6.0): copy --staging to --out (default <staging>-experiment),
@@ -75,13 +74,10 @@ const FALLBACK_TABLES: [(&str, &str); 13] = [
 
 /// What an applied experiment patch did.
 #[derive(Debug)]
-#[allow(dead_code)] // read by the integrator's build hook / report, not yet by main.rs
 pub struct Applied {
     /// Folder that now carries the patch (the copy, or the staging folder itself
     /// for [`append_experiment_to_staging`]).
     pub dest: PathBuf,
-    /// Display name of the experiment file (`-` for stdin).
-    pub label: String,
     /// Op names seen in the patch calls, in first-use order.
     pub ops: Vec<String>,
     /// Wrapper files in `dest` that received the patch.
@@ -95,7 +91,6 @@ pub struct Applied {
 ///
 /// The integrator wires the A6.0 form (`uw build --experiment <dosya.py>`) to
 /// [`append_experiment_to_staging`] on the fresh overlay instead.
-#[allow(dead_code)] // wired by the integrator (`mod patchload;` + match arm in main.rs)
 pub fn cmd(args: &[String]) -> ExitCode {
     let mut experiment: Option<String> = None;
     let mut staging: Option<PathBuf> = None;
@@ -313,7 +308,6 @@ pub fn apply_experiment_text(
     let files = write_patch_into(&dest, &patch, kit.as_deref())?;
     let applied = Applied {
         dest: dest.clone(),
-        label: label.to_owned(),
         ops: patch.ops.clone(),
         files,
         report: report_line(label, &dest, &patch, atlas.is_some()),
@@ -358,7 +352,6 @@ pub fn append_experiment_to_staging(
     let files = write_patch_into(&staging, &patch, kit.as_deref())?;
     let applied = Applied {
         dest: staging.clone(),
-        label: label.to_owned(),
         ops: patch.ops.clone(),
         files,
         report: report_line(label, &staging, &patch, atlas.is_some()),

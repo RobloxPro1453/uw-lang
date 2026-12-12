@@ -50,7 +50,6 @@ use std::path::{Path, PathBuf};
 /// The project audio files the lowered records reference, per table kind,
 /// as normalized names (`/` separators, no leading `./`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[allow(dead_code)] // integrator wires this module (see module doc)
 pub struct AudioRefs {
     /// Sample file names written in sounds records (`field_3` entries).
     pub sounds: BTreeSet<String>,
@@ -61,7 +60,6 @@ pub struct AudioRefs {
 /// What [`copy_referenced_audio`] did, for the build's report line. Every
 /// list is sorted, so repeated builds report byte-identical text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[allow(dead_code)] // integrator wires this module (see module doc)
 pub struct AudioCopyReport {
     /// Destination-relative paths actually copied (`Sounds/x.wav`,
     /// `Music/sub/theme.ogg` — the source's subpath is preserved).
@@ -80,7 +78,6 @@ pub struct AudioCopyReport {
 /// edits alike). A `like`-only record references nothing: only fields the
 /// modder actually wrote can name a project file. An invalid name
 /// (absolute, or containing a `..` step) is an error naming its record.
-#[allow(dead_code)] // integrator wires this module (see module doc)
 pub fn referenced_audio_files(lowered: &uw_core::Lowered) -> Result<AudioRefs, String> {
     let mut refs = AudioRefs::default();
     for record in &lowered.new_records {
@@ -218,7 +215,6 @@ fn quoted_in_field(body: &str, field: &str) -> Vec<String> {
 /// resolved before the first copy, so a bad name or an ambiguous file
 /// name fails with nothing written. An unreadable source fails naming
 /// that file rather than shipping a half-copied set silently.
-#[allow(dead_code)] // integrator wires this module (see module doc)
 pub fn copy_referenced_audio(
     project: &Path,
     out: &Path,
@@ -230,7 +226,6 @@ pub fn copy_referenced_audio(
 
 /// [`copy_referenced_audio`] over already-extracted references, for a
 /// caller that validated them earlier in the build.
-#[allow(dead_code)] // integrator wires this module (see module doc)
 pub fn copy_referenced_audio_refs(
     project: &Path,
     out: &Path,

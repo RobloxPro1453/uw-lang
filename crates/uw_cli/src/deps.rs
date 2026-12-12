@@ -57,7 +57,6 @@ use std::process::Command;
 /// Build through [`parse_deps`] or call [`Dep::validate`] before use;
 /// [`resolve_deps`] validates again regardless.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)] // wired into a command by the integrator
 pub struct Dep {
     /// Package name (the `[deps]` key); also the clone folder name.
     pub name: String,
@@ -70,7 +69,6 @@ pub struct Dep {
 impl Dep {
     /// Validate one dependency: name shape, non-empty `git`, and — the point
     /// of this module — a non-empty `rev` that cannot be read as a git flag.
-    #[allow(dead_code)] // wired into a command by the integrator
     pub fn validate(&self) -> Result<(), String> {
         validate_dep(&self.name, &self.git, &self.rev)
     }
@@ -79,7 +77,6 @@ impl Dep {
 /// One dependency after resolution: cloned at `rev`, at `path`, with the
 /// commit it actually resolved to recorded in `sha`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)] // wired into a command by the integrator
 pub struct ResolvedDep {
     /// Package name (the `[deps]` key).
     pub name: String,
@@ -95,7 +92,6 @@ pub struct ResolvedDep {
 
 /// Read `<dir>/uw.toml` and parse its `[deps]` table. A missing file is an
 /// empty dependency list (like the language rules), never an error.
-#[allow(dead_code)] // wired into a command by the integrator
 pub fn load_deps(dir: &Path) -> Result<Vec<Dep>, String> {
     let path = dir.join("uw.toml");
     if !path.is_file() {
@@ -108,7 +104,6 @@ pub fn load_deps(dir: &Path) -> Result<Vec<Dep>, String> {
 /// Parse the `[deps]` pins out of `uw.toml` text (see the module doc for the
 /// grammar). Without a `[deps]` section the result is empty. Dependencies
 /// come back sorted by name, so repeated parses are byte-identical.
-#[allow(dead_code)] // wired into a command by the integrator
 pub fn parse_deps(text: &str) -> Result<Vec<Dep>, String> {
     let mut deps: BTreeMap<String, Dep> = BTreeMap::new();
     let mut in_deps = false;
@@ -173,7 +168,6 @@ pub fn parse_deps(text: &str) -> Result<Vec<Dep>, String> {
 /// when missing, check out the pinned `rev`, and record the resolved SHA.
 /// Every dependency is re-validated first — an empty `rev` is a hard error
 /// even for a `Dep` constructed in code, and nothing is cloned for it.
-#[allow(dead_code)] // wired into a command by the integrator
 pub fn resolve_deps(deps: &[Dep], dest_root: &Path) -> Result<Vec<ResolvedDep>, String> {
     for dep in deps {
         dep.validate()
@@ -228,7 +222,7 @@ pub fn resolve_deps(deps: &[Dep], dest_root: &Path) -> Result<Vec<ResolvedDep>, 
 }
 
 /// One lock-file pin line per resolved dependency: `<name> <sha>`.
-#[allow(dead_code)] // wired into a command by the integrator
+#[cfg(test)]
 pub fn lock_lines(resolved: &[ResolvedDep]) -> String {
     let mut out = String::new();
     for dep in resolved {
@@ -240,7 +234,6 @@ pub fn lock_lines(resolved: &[ResolvedDep]) -> String {
 /// `uw deps [folder] [--dest <dir>]`: clone/check out every `[deps]` pin of
 /// `<folder>` (default: this folder) under `<folder>/.uw-deps` (or `--dest`)
 /// and print `<name> <rev> <sha>` per dependency. Exit 1 on any error.
-#[allow(dead_code)] // wired into a command by the integrator
 pub fn cmd(args: &[String]) -> std::process::ExitCode {
     let mut folder: Option<PathBuf> = None;
     let mut dest: Option<PathBuf> = None;

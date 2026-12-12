@@ -32,7 +32,7 @@ use uw_diag::SourceFile;
 const SCHEMA_REL: &str = "kit-meta/records";
 
 /// Decompiles, compiles back and compares every block of `atlas`.
-#[allow(dead_code)] // the command uses `measure_counted` for its evidence line; tests use this
+#[cfg(test)]
 pub fn measure(atlas: &uw_atlas::Atlas) -> Report {
     measure_counted(atlas).0
 }

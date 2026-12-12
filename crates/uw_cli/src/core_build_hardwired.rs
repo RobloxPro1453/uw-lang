@@ -27,12 +27,13 @@
 //! [`placeholders_for_table`] order, ahead of the user's own records.
 
 use std::collections::HashMap;
+#[cfg(test)]
 use std::sync::OnceLock;
 
+#[cfg(test)]
 use uw_atlas::RecordSchema;
 
 /// One hardwired record the engine expects by position (`kit-meta/hardwired.toml` `[[record]]`).
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HardwiredPlaceholder {
     /// Atlas table name (`troops`, `items`, …).
@@ -70,7 +71,6 @@ const fn ph(
 /// kit position within each table (skills: engineer at 8 sits between prisoner_management at 2
 /// and first_aid at 9, as the kit numbers them). Animations are excluded: see
 /// [`ANIMATIONS_ANCHOR_ENGINE_ID`].
-#[allow(dead_code)]
 pub const HARDWIRED_PLACEHOLDERS: &[HardwiredPlaceholder] = &[
     // Troops — module_troops.py:258 (4 records, ID_troops.py:1-4).
     ph("troops", "troop", "trp_player", "player", 0, "module_troops.py:258", "comment"),
@@ -148,11 +148,11 @@ pub const HARDWIRED_PLACEHOLDERS: &[HardwiredPlaceholder] = &[
 
 /// How many placeholders there are: 62 `[[record]]` entries in `hardwired.toml` minus the one
 /// animations anchor, which a whole-table `fill = "kit"` rule covers instead.
-#[allow(dead_code)]
+#[cfg(test)]
 pub const HARDWIRED_PLACEHOLDER_COUNT: usize = 61;
 
 /// The tables carrying placeholders, in `hardwired.toml` order.
-#[allow(dead_code)]
+#[cfg(test)]
 pub const HARDWIRED_TABLES: &[&str] = &[
     "troops",
     "items",
@@ -168,17 +168,17 @@ pub const HARDWIRED_TABLES: &[&str] = &[
 /// The single animations record `hardwired.toml` lists (position 0). It is an anchor for the
 /// whole-table rule below, not one of the 61 placeholders: `module_animations.py:77` fixes all
 /// 670 animation positions, so an empty base inherits the kit's table wholesale.
-#[allow(dead_code)]
+#[cfg(test)]
 pub const ANIMATIONS_ANCHOR_ENGINE_ID: &str = "anim_stand";
 
 /// The animations table rule's fill (`hardwired.toml` `[[table_rule]]`, `module_animations.py:77`):
 /// empty-base mods inherit kit positions; no placeholder is generated per record.
-#[allow(dead_code)]
+#[cfg(test)]
 pub const ANIMATIONS_FILL: &str = "kit";
 
 /// One of the 15 dialog states the kit compiler pre-seeds (`process_dialogs.py:68`). States are
 /// matched by index in the engine; they are not table records, so they sit outside the 61.
-#[allow(dead_code)]
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DialogState {
     pub name: &'static str,
@@ -186,12 +186,13 @@ pub struct DialogState {
     pub evidence: &'static str,
 }
 
+#[cfg(test)]
 const fn ds(name: &'static str, position: usize) -> DialogState {
     DialogState { name, position, evidence: "process_dialogs.py:68" }
 }
 
 /// The 15 fixed dialog states, in kit order.
-#[allow(dead_code)]
+#[cfg(test)]
 pub const DIALOG_STATES: &[DialogState] = &[
     ds("start", 0),
     ds("party_encounter", 1),
@@ -211,14 +212,13 @@ pub const DIALOG_STATES: &[DialogState] = &[
 ];
 
 /// Every placeholder, in generation order (table order, then ascending kit position).
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn placeholders() -> &'static [HardwiredPlaceholder] {
     HARDWIRED_PLACEHOLDERS
 }
 
 /// The placeholders of one table, in ascending kit position — the order they take at the head
 /// of that table's list in an empty base.
-#[allow(dead_code)]
 pub fn placeholders_for_table(table: &str) -> Vec<&'static HardwiredPlaceholder> {
     let mut out: Vec<&'static HardwiredPlaceholder> =
         HARDWIRED_PLACEHOLDERS.iter().filter(|p| p.table == table).collect();
@@ -227,32 +227,32 @@ pub fn placeholders_for_table(table: &str) -> Vec<&'static HardwiredPlaceholder>
 }
 
 /// The placeholder with this engine id (`trp_player`), in any table.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn placeholder_by_engine_id(engine_id: &str) -> Option<&'static HardwiredPlaceholder> {
     HARDWIRED_PLACEHOLDERS.iter().find(|p| p.engine_id == engine_id)
 }
 
 /// The placeholder a user's `new <kind>.<uw_name>` definition replaces (`troops`, `player`).
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn placeholder_by_uw_name(table: &str, uw_name: &str) -> Option<&'static HardwiredPlaceholder> {
     HARDWIRED_PLACEHOLDERS.iter().find(|p| p.table == table && p.uw_name == uw_name)
 }
 
 /// The placeholder at `position` in `table` — the record the engine reads at that index.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn placeholder_by_position(table: &str, position: usize) -> Option<&'static HardwiredPlaceholder> {
     HARDWIRED_PLACEHOLDERS.iter().find(|p| p.table == table && p.position == position)
 }
 
 /// True when `engine_id` is a hardwired record of `table`.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn is_hardwired(table: &str, engine_id: &str) -> bool {
     HARDWIRED_PLACEHOLDERS.iter().any(|p| p.table == table && p.engine_id == engine_id)
 }
 
 /// True when a user definition `(table, name)` replaces `placeholder`. The name may be the UW
 /// name (`player`) or the engine id (`trp_player`); the table must match.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn user_replaces(placeholder: &HardwiredPlaceholder, table: &str, name: &str) -> bool {
     placeholder.table == table && (placeholder.uw_name == name || placeholder.engine_id == name)
 }
@@ -260,7 +260,7 @@ pub fn user_replaces(placeholder: &HardwiredPlaceholder, table: &str, name: &str
 /// The placeholders an empty-base build actually generates: all 61 except the ones the user
 /// defines themselves under the same table and name (ROADMAP I3: the user's record takes the
 /// placeholder's place, in its slot). Order is preserved.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static HardwiredPlaceholder> {
     HARDWIRED_PLACEHOLDERS
         .iter()
@@ -785,7 +785,7 @@ const SKILL_TOKENS_BY_POSITION: &[&str] = &[
 
 /// The record schema of a placeholder table, embedded from `kit-meta/records/<table>.toml`
 /// (the same files `embedded_meta` embeds for the record layer). Parsed once.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn placeholder_schema(table: &str) -> Option<&'static RecordSchema> {
     static SCHEMAS: OnceLock<HashMap<&'static str, RecordSchema>> = OnceLock::new();
     let schemas = SCHEMAS.get_or_init(|| {
@@ -816,7 +816,7 @@ pub fn placeholder_schema(table: &str) -> Option<&'static RecordSchema> {
 /// `default` values in field order; `required_fields` are the schema fields with no default and
 /// no `optional` marker. Nothing else is invented — a field the schema does not default is the
 /// integrator's (or the user's) to supply, loudly, per ROADMAP risk (4).
-#[allow(dead_code)]
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaceholderPlan {
     pub defaults: Vec<(String, serde_json::Value)>,
@@ -824,7 +824,7 @@ pub struct PlaceholderPlan {
 }
 
 /// The plan for one placeholder, from its table's schema.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn placeholder_plan(placeholder: &HardwiredPlaceholder) -> PlaceholderPlan {
     match placeholder_schema(placeholder.table) {
         Some(schema) => PlaceholderPlan {

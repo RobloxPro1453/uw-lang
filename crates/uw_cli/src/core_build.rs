@@ -1770,7 +1770,7 @@ pub fn plan_flows_lock(
 /// [`plan_flows_lock`] plus the write: grows `<dir>/flows.lock` and stores it atomically when
 /// it changed (or on the first build). The build path uses the plan form so `flows.lock` and
 /// `slots.lock` are written as one family; this stays for single-lock callers and tests.
-#[allow(dead_code)] // the build path uses `plan_flows_lock`; tests call this form
+#[cfg(test)]
 pub fn update_flows_lock(
     dir: &Path,
     given: FlowsLock,
