@@ -231,9 +231,22 @@ fn is_text_param(raw: &str) -> bool {
 fn is_position_param(raw: &str) -> bool {
     let name = base_param(raw);
     name == "pos"
-        || name.starts_with("position")
+        // `position_x` / `position_y` (tutorial_message_set_position) are screen
+        // coordinates, not places: every other position-prefixed parameter in the
+        // vocabulary is a position register number or a position value.
+        || name == "position"
+        || name.starts_with("position_no")
+        || name.starts_with("position_register")
+        || name == "position_max"
+        || name == "position_min"
         || name.starts_with("pos_")
         || name.ends_with("_position_no")
+        // `add_missile`'s `starting_position` is the one parameter in the vocabulary
+        // spelled with the suffix alone (anlam tur: pos); without this its written
+        // position argument was refused as a number. `cast_ray`'s two position
+        // registers are the only other infix spellings in the vocabulary.
+        || name.ends_with("_position")
+        || name.ends_with("_position_register")
 }
 
 fn is_fixed_param(raw: &str) -> bool {
@@ -274,6 +287,13 @@ fn value_unit(name: &str) -> Option<String> {
 /// `party`, `prop_instance_*` / `scene_prop_instance*` for `prop`), or confirmed by `kit-meta/anlam` when the
 /// kit's own comment mistyped the parameter name (such as `team_get_slot` writing `<player_id>`).
 fn is_subject_param(raw: &str, subject: &str) -> bool {
+    // `game` is a namespace with no object identity a written subject could supply:
+    // `game_key_id` merely starts with the letters, and treating it as the subject
+    // shaped `game.key_clicked` as a field condition on a `game` value that cannot
+    // be written. Its operations take the key as an ordinary argument.
+    if subject == "game" {
+        return false;
+    }
     let name = base_param(raw);
     is_object_param(name)
         && (name == subject
@@ -611,6 +631,13 @@ fn shape(op: &KitOp, params: &[&str], note: Option<&MeaningOp>) -> Option<Proper
                 prop.path = action_path(&op.easy, &[]);
             }
             prop.get = vec![step(native, &["{dest}"])];
+        }
+        // A one-parameter getter about its own subject (`party_get_ignore_with_player_party(party_id)`,
+        // result in the destination register): no destination is written in the signature, so the
+        // arm above cannot see it and the word used to exist only as a setter.
+        ("property_get", [object]) if is_subject_param_for(object, op, second_tur) => {
+            prop.unit = scalar_unit(object);
+            prop.get = vec![step(native, &["{dest}", "{object}"])];
         }
         ("property_get", ["destination_fixed_point", object, rest @ ..])
             if is_subject_param_for(object, op, second_tur) =>
