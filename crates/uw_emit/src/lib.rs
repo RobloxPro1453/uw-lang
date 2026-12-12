@@ -2,8 +2,8 @@
 //! module (Native's list from `native_module_X.py`, changed by `uw_runtime`), plus `uw_runtime.py`.
 //! Pure: no I/O. The caller copies the kit's `module_X.py` to `native_module_X.py` next to them.
 //!
-//! Faz 1 note: there are no new entries yet, so `uw_lower` / `uw_plan` have nothing to add and the
-//! patches come straight from `uw_check` (docs/ARCHITECTURE.md).
+//! New entries (`NewRecord`, `NewMenu`, `NewDialog`, …) are emitted here since Faz 1; the header
+//! import scan in [`section`] walks every action variant's ops so no constant goes unimported.
 
 pub mod brf_names;
 
@@ -162,6 +162,18 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
     let mut ops: Vec<&Op> = patches.iter().flat_map(|patch| patch.ops.iter()).collect();
     for patch in patches {
         match &patch.action {
+            Action::InsertOption { option, .. } => {
+                ops.extend(option.condition.iter().chain(&option.consequence));
+            }
+            Action::ChangeOption { condition, consequence, .. } => {
+                ops.extend(condition.iter().flatten().chain(consequence.iter().flatten()));
+            }
+            Action::NewMenu { enter, options, .. } => {
+                ops.extend(enter.iter());
+                for option in options {
+                    ops.extend(option.condition.iter().chain(&option.consequence));
+                }
+            }
             Action::NewDialog { lines, .. } => {
                 for line in lines {
                     ops.extend(line.condition.iter().chain(&line.consequence));
@@ -565,6 +577,34 @@ mod tests {
         let menus = &out.files[0].text;
         assert!(menus.contains("game_menus = _uw.tag_all(game_menus, 4, lambda e: [(display_log_message, \"@uw: menu-\" + e[0].replace(\"_\", \"-\"), 0xFFFF00)])"), "{menus}");
         assert!(emit(&checked, false).files.iter().all(|f| f.name != "module_game_menus.py"));
+    }
+
+    #[test]
+    fn new_menu_enter_constants_get_their_header_import() {
+        // The enter block's ops live in the action, not in `patch.ops`: their constants must
+        // still collect the header import, or the generated file dies with a NameError.
+        let const_op = op(
+            "troop_set_type",
+            vec![
+                Value::Ref("trp_player".into()),
+                Value::Const { name: "tf_male".into(), module: "header_troops".into() },
+            ],
+            "m.uw:2",
+        );
+        let patch = menu_patch(
+            "new_menu",
+            vec![],
+            Action::NewMenu {
+                flags: 0,
+                text: "Hi".into(),
+                mesh: "none".into(),
+                enter: vec![const_op],
+                options: vec![],
+            },
+            "m.uw:1",
+        );
+        let text = emitted(patch);
+        assert!(text.contains("from header_troops import *\n"), "{text}");
     }
 
     #[test]

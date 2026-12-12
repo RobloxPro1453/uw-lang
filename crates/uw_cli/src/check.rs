@@ -343,19 +343,25 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Ok(atlas) => atlas,
         Err(err) => return failed(dir, &format!("{}: {err}", atlas_path.display()), json),
     };
-    let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
+    let lock_path = dir.join("slots.lock");
+    let lock = match std::fs::read_to_string(&lock_path) {
         Ok(text) => match uw_core::slots::SlotLock::parse(&text) {
             Ok(lock) => lock,
             Err(message) => return failed(dir, &message, json),
         },
-        Err(_) => uw_core::slots::SlotLock::new(),
+        // Only a missing lock is a fresh lock; an unreadable one is an error, never an
+        // empty lock pretending the project was never numbered.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => uw_core::slots::SlotLock::new(),
+        Err(e) => return failed(dir, &format!("{}: {e}", lock_path.display()), json),
     };
     let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock, false) {
         Ok(lowered) => (
             Vec::new(),
             lowered.warnings.iter().map(|w| crate::core_build::Problem::warning(w.to_string())).collect::<Vec<_>>(),
         ),
-        Err(errors) => (errors, Vec::new()),
+        // A failed lowering still carries its warnings (warning-severity problems): split
+        // them out instead of dropping them.
+        Err(problems) => problems.into_iter().partition::<Vec<_>, _>(|p| p.is_error()),
     };
     // The build gate's checker, merged in — the ONE loop (`core_build::checker_problems` over
     // the same kept-file set the gate uses, via `project_checker_problems`): its errors count

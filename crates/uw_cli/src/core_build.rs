@@ -17,7 +17,7 @@ use std::sync::Arc;
 use uw_atlas::Atlas;
 use uw_check::{Action, Checked, NewTrigger, Patch, Value};
 use uw_core::flows_lock::{FlowChange, FlowsLock};
-use uw_core::lower::{lower_with, time, CoreData, LowerOptions};
+use uw_core::lower::{lower_with_outcome, time, CoreData, LowerOptions};
 use uw_core::slots::SlotLock;
 use uw_core::{Arg, BlockEdit, EditAt, EditChange, FlowMeta, Lowered, MissionTarget, TriggerWhen};
 
@@ -766,10 +766,17 @@ fn lower_project_inner(
             return Err(LowerProjectError::Problems(vec![Problem::plain(format!("{}: {e}", flows_path.display()))]));
         }
     }
-    let mut lowered = lower_with(&parsed, atlas, &data, &lock, LowerOptions { debug, ..Default::default() }).map_err(|errs| {
-        LowerProjectError::Problems(
-            errs.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect::<Vec<_>>(),
-        )
+    // The outcome form keeps the lowering's warnings beside its errors: a failure carries
+    // both (warnings as warning-severity problems), so `uw check` never loses them.
+    let mut lowered = lower_with_outcome(&parsed, atlas, &data, &lock, LowerOptions { debug, ..Default::default() }).map_err(|failure| {
+        let mut problems: Vec<Problem> =
+            failure.errors.iter().map(|e| Problem::from_error(e, shown(&e.file), text_of(&e.file))).collect();
+        problems.extend(failure.warnings.iter().map(|e| {
+            let mut problem = Problem::from_error(e, shown(&e.file), text_of(&e.file));
+            problem.severity = uw_diag::Severity::Warning;
+            problem
+        }));
+        LowerProjectError::Problems(problems)
     })?;
     lowered.warnings.extend(left_out);
     if empty_base {
@@ -1945,10 +1952,11 @@ pub fn run(opts: build::Options) -> Result<(), String> {
             } else {
                 crate::anlam::eprint_noted(errors.iter().map(Problem::render));
             }
+            let error_count = errors.iter().filter(|p| p.is_error()).count();
             return Err(format!(
                 "{} {} found; nothing was built",
-                errors.len(),
-                if errors.len() == 1 { "error" } else { "errors" }
+                error_count,
+                if error_count == 1 { "error" } else { "errors" }
             ));
         }
         Err(LowerProjectError::Checker(diags)) => {

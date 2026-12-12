@@ -529,9 +529,11 @@ pub fn summary(doc: &Value) -> String {
 /// owns atlas loading (`crate::atlas_path` + `Atlas::from_path`), like `check_core`/`report`.
 #[allow(dead_code)] // wired into `cmd_graph` by the integrator
 pub fn lower_core_project(dir: &Path, atlas: &Atlas) -> Result<Lowered, String> {
-    let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
+    let lock_path = dir.join("slots.lock");
+    let lock = match std::fs::read_to_string(&lock_path) {
         Ok(text) => uw_core::slots::SlotLock::parse(&text)?,
-        Err(_) => uw_core::slots::SlotLock::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => uw_core::slots::SlotLock::new(),
+        Err(e) => return Err(format!("{}: {e}", lock_path.display())),
     };
     crate::core_build::lower_project(dir, atlas, &lock, false)
         .map_err(|problems| problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))

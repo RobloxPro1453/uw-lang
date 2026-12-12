@@ -444,6 +444,26 @@ pub fn lower_with(
     crate::run_on_big_stack(|| lower_with_inner(files, atlas, data, lock, options))
 }
 
+/// A failed lowering with its warnings kept: `uw check` shows the warnings that were found
+/// alongside the errors instead of dropping them whenever the lowering fails.
+#[derive(Debug, Clone)]
+pub struct LowerFailure {
+    pub errors: Vec<Error>,
+    pub warnings: Vec<Error>,
+}
+
+/// [`lower_with`] with the outcome kept whole: on failure, the warnings collected up to the
+/// error come back beside the errors ([`LowerFailure`]) instead of being discarded.
+pub fn lower_with_outcome(
+    files: &[File],
+    atlas: &Atlas,
+    data: &CoreData,
+    lock: &SlotLock,
+    options: LowerOptions,
+) -> Result<Lowered, LowerFailure> {
+    crate::run_on_big_stack(|| lower_with_outcome_inner(files, atlas, data, lock, options))
+}
+
 fn lower_with_inner(
     files: &[File],
     atlas: &Atlas,
@@ -451,11 +471,22 @@ fn lower_with_inner(
     lock: &SlotLock,
     options: LowerOptions,
 ) -> Result<Lowered, Vec<Error>> {
-    let (first, plan) = lower_once(files, atlas, data, lock, options, None)?;
+    lower_with_outcome_inner(files, atlas, data, lock, options).map_err(|failure| failure.errors)
+}
+
+fn lower_with_outcome_inner(
+    files: &[File],
+    atlas: &Atlas,
+    data: &CoreData,
+    lock: &SlotLock,
+    options: LowerOptions,
+) -> Result<Lowered, LowerFailure> {
+    let failure = |(errors, warnings): (Vec<Error>, Vec<Error>)| LowerFailure { errors, warnings };
+    let (first, plan) = lower_once(files, atlas, data, lock, options, None).map_err(failure)?;
     if plan.windows.is_empty() {
         return Ok(first);
     }
-    let (second, _) = lower_once(files, atlas, data, lock, options, Some(plan))?;
+    let (second, _) = lower_once(files, atlas, data, lock, options, Some(plan)).map_err(failure)?;
     Ok(second)
 }
 
@@ -471,7 +502,7 @@ fn lower_once(
     lock: &SlotLock,
     options: LowerOptions,
     mint_plan: Option<crate::regalloc::Plan>,
-) -> Result<(Lowered, crate::regalloc::Plan), Vec<Error>> {
+) -> Result<(Lowered, crate::regalloc::Plan), (Vec<Error>, Vec<Error>)> {
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     if !options.skip_std {
@@ -479,13 +510,14 @@ fn lower_once(
             if files.iter().any(|file| file.feature == *feature) {
                 continue; // the project's own file of that name replaces the standard one
             }
-            all.push(crate::parse(feature, &format!("std/{feature}.uw"), text)?);
+            all.push(crate::parse(feature, &format!("std/{feature}.uw"), text).map_err(|e| (e, Vec::new()))?);
         }
     }
     // clashing names and `_` names used from another file (C1.2-C1.3); a std file is a library like any other
     let clashes = crate::modules::check(&all);
     if !clashes.is_empty() {
-        return Err(clashes);
+        let warnings = all.iter().flat_map(|file| file.warnings.iter().cloned()).collect();
+        return Err((clashes, warnings));
     }
     // the scripts of the standard files: one nobody calls is left out of the build
     let std_scripts: BTreeSet<String> = all[given..]
@@ -634,7 +666,7 @@ fn lower_once(
                 told.push(error);
             }
         }
-        return Err(told);
+        return Err((told, std::mem::take(&mut ctx.item_warnings)));
     }
     ctx.add_cf_scripts();
     let flows = ctx.mission_clock_flows();
@@ -647,12 +679,12 @@ fn lower_once(
         .map(|(_, error)| error)
         .collect();
     if !failed.is_empty() {
-        return Err(failed);
+        return Err((failed, lowered.warnings));
     }
     // Pass 2 only: the plan's pool-full/recursive reports are errors now (pass 1
     // appended them to `Lowered::warnings`, as it always has).
     if !plan_errors.is_empty() {
-        return Err(plan_errors);
+        return Err((plan_errors, lowered.warnings));
     }
     Ok((lowered, plan))
 }
