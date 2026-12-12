@@ -1,8 +1,8 @@
-// features/story.uw — story layer H1-H7 (HIKAYE.md §15): prolog cards + ledger debt
+// features/story.uw — story layer H1-H8 (HIKAYE.md §15): prolog cards + ledger debt
 // line (SC-01/02), first-ring buyer beats (SC-03/04/05, M6), break-the-seal (M7/SC-11),
 // second-ring variations + Sera first contact + Joren line (SC-06/08, M8/M9), bridge
 // memory (SC-07), Veyra meeting + empty chest (SC-09/10, M10/M11), four endings
-// skeleton (SC-12, M12/§14). Integration: add `import story`.
+// skeleton (SC-12, M12/§14), free-play routine reactions (§13, H8). Integration: add `import story`.
 // The compiler's `extend` only takes kit menus, so the seal option sits beside the
 // ledger opener in the town menu (and in the camp menu, for the road); move it into
 // `merchant_ledger` later by calling story.break_seal() from trading.uw.
@@ -32,6 +32,7 @@ var story_prev_cycles = 0
 var story_prev_late_deliveries = 0
 var story_prev_late = 0
 var story_prev_caravan_trips = 0
+var story_epilog_seen = 0 // H8: ending world line once ever (first ring close after ending_id is set)
 var story_sera_pending = 0
 var story_bridge_seen = 0
 var story_veyra_invite = 0
@@ -247,13 +248,42 @@ every 1 day {
         if trading.merchant_cycles == story_prev_cycles + 1 {
             if story_prev_cycles == 0 {
                 if story_seal_current == 1 {
-                    set_story_status("Halka kapandı ama Veyra kırık mührü gördü. Bir şey demedi; dememesi, demesinden ağırdı.")
+                    set_story_status("Halka kapandı ama Veyra kırık mührü gördü. Bir şey demedi; dememesi, demesinden ağırdı. Üç şehir sessizce birbirine borç yazmaya devam etti.")
                 } else if was_late {
-                    set_story_status("Halka geç kapandı. Veyra: 'Tolin de senin gibi koşardı. Defter geç yazdı onu. Sen deftere geç yazılmak ister misin?'")
+                    set_story_status("Halka geç kapandı. Veyra: 'Tolin de senin gibi koşardı. Defter geç yazdı onu. Sen deftere geç yazılmak ister misin?' Üç şehir sessizce birbirine borç yazmaya devam etti.")
                 } else {
-                    set_story_status("Halka kapandı. Veyra adını ilk kez söyledi: 'Tolin de senin gibi koşardı. Defter geç yazdı onu.'")
+                    set_story_status("Halka kapandı. Veyra adını ilk kez söyledi: 'Tolin de senin gibi koşardı. Defter geç yazdı onu.' Üç şehir sessizce birbirine borç yazmaya devam etti.")
                 }
                 trading.set_status("İlk halka kapandı. Veyra ilk kez Tolin'in adını andı.")
+            } else {
+                // H8: (a) cycles 2/3 world line on ring close; (b) late ring close keeps
+                // the M6 Veyra line; (c) Praven buyer on a seal-broken ring-close delivery
+                // (the ale leg). An ending takes this tick's line once ever
+                // (story_epilog_seen, set below); later rings fall through to (a) while
+                // prev_cycles is 1/2. Sell/drop cargo stays on trading.replace_lost_cargo;
+                // H8 only reads deliveries/cycles/late/seal counters here, no new mechanic.
+                if ending_id != 0 and story_epilog_seen == 0 {
+                    story_epilog_seen = 1
+                    if ending_id == 1 {
+                        set_story_status("Halka kapandı; Sürdür dünyası sürüyor: lonca menüleri kalır, kervan seferleri Aren'in adıyla devam eder. Tolin'in adı lekeli kalır.")
+                    } else if ending_id == 2 {
+                        set_story_status("Halka kapandı; İfşa dünyası: gümrük paniği fiyatları bir süre sarsar. Tolin temize çıkar; Aren'in borcu silinmiştir.")
+                    } else if ending_id == 3 {
+                        set_story_status("Halka kapandı; Sat dünyası: şehirler Aren'e düzenli ödeme hattı açar. Bedeli ömürlük suskunluktur; Tolin defterde lekeli kalır.")
+                    } else {
+                        set_story_status("Halka kapandı; Yak dünyası: defterin son sayfası boş kalır. Sabah kimse bilmez; lonca eskisi gibi açılır.")
+                    }
+                    trading.set_status(story_status)
+                } else if story_prev_cycles == 1 or story_prev_cycles == 2 {
+                    if story_seal_current == 1 {
+                        set_story_status("Halka kırık mühürle kapandı: Praven'de Veyra kırığı gördü, bir şey demedi; dememesi bu turda da ağırdı.")
+                    } else if was_late {
+                        set_story_status("Halka geç kapandı: Veyra 'Tolin de böyle solardı' dedi; defter geç yazana yine geç yazdı.")
+                    } else {
+                        set_story_status("Halka kapandı: üç şehir sessizce birbirine borç yazmaya devam etti; defter açık kaldı, Aren hâlâ koşucu.")
+                    }
+                    trading.set_status(story_status)
+                }
             }
         } else if trading.merchant_cycles == 0 {
             if trading.merchant_step == 1 {
@@ -294,6 +324,21 @@ every 1 day {
                 story_sera_pending = 1
             }
             trading.set_status(story_status)
+        } else if trading.merchant_cycles >= 2 {
+            // H8 epilogue deliveries (ring 3+): (c) seal-broken buyer variant by
+            // destination (Praven leg is the ring-close branch above); (b) late
+            // deliveries keep the M6 Veyra line. Rings 1-2 keep their H2/H4 beats.
+            if story_seal_current == 1 {
+                if trading.merchant_destination == party.town_4 {
+                    set_story_status("Suno (serbest oyun): Miren kırık mührü gördü, bu sefer hiç beklemedi: 'Testi yine mi ağır geldi sana, koşucu?'")
+                } else if trading.merchant_destination == party.town_2 {
+                    set_story_status("Tihr (serbest oyun): Kael kırık mührü yine görmezden geldi; ayağa kalktı, gözü balyanın düğümündeydi.")
+                }
+                trading.set_status(story_status)
+            } else if was_late {
+                set_story_status("Geç teslimat deftere işlendi: Veyra 'Tolin de böyle solardı' dedi; ücret yine eksildi, söz yine yerine geldi.")
+                trading.set_status(story_status)
+            }
         }
         story_seal_current = 0
     }
