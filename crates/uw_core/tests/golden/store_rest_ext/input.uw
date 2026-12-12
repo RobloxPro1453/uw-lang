@@ -1,0 +1,42 @@
+// Tur26 wave 37: remaining store_* getters and scene-item counts
+// (easy words from kit-meta/easy/ops.json).
+
+var total = 0
+
+fn measures(t: troop, pt: party_template, q: quest, sk: skill) {
+  total = game.attribute_level(t, ca.strength)
+  total = game.proficiency_level(t, 0)
+  total = mission.timer_b
+  total = mission.timer_c
+  total = game.num_parties_created(pt)
+  total = game.num_parties_destroyed(pt)
+  total = game.num_parties_destroyed_by_player(pt)
+  total = game.num_parties_of_template(pt)
+  total = game.or(1, 0)
+  let qi = q.item(item.linen_tunic)
+  total = q.number
+  let qt = q.troop
+  total = sk.level(t)
+}
+
+fn texts(s: text) {
+  text.encode_url(s)
+  display.message("{text.store_info_page_name(0)}")
+  display.message("{text.store_info_page_name_link(0)}")
+  display.message("{text.store_player_username(0)}")
+  text.store_server_name(s)
+  text.store_server_password(s)
+  text.store_welcome_message(s)
+}
+
+fn items(it: item) {
+  total = scene_item.num_instances(it)
+  total = scene_spawned_item.num_instances(it)
+}
+
+fn anim(p: prop) {
+  total = p.is_animating
+}
+
+// Tur26 wave 37: ops this case pins in expected.ops.
+// covers: op.prop_instance_is_animating, op.scene_item_get_num_instances, op.scene_spawned_item_get_num_instances, op.store_attribute_level, op.store_mission_timer_b, op.store_mission_timer_c, op.store_num_parties_created, op.store_num_parties_destroyed, op.store_num_parties_destroyed_by_player, op.store_num_parties_of_template, op.store_or, op.store_proficiency_level, op.store_quest_item, op.store_quest_number, op.store_quest_troop, op.store_skill_level, op.str_encode_url, op.str_store_info_page_name, op.str_store_info_page_name_link, op.str_store_player_username, op.str_store_server_name, op.str_store_server_password, op.str_store_welcome_message

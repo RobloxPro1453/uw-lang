@@ -1,0 +1,85 @@
+OK
+
+== script_append game_start
+  assign $uw_store_rest_ext_total, 0
+
+== script uw_store_rest_ext_measures
+  store_script_param :t, 1
+  store_script_param :pt, 2
+  store_script_param :q, 3
+  store_script_param :sk, 4
+  store_attribute_level :_uw0, :t, ca_strength
+  val_mul :_uw0, 1000
+  assign $uw_store_rest_ext_total, :_uw0
+  store_proficiency_level :_uw1, :t, 0
+  val_mul :_uw1, 1000
+  assign $uw_store_rest_ext_total, :_uw1
+  store_mission_timer_b :_uw2
+  val_mul :_uw2, 1000
+  assign $uw_store_rest_ext_total, :_uw2
+  store_mission_timer_c :_uw3
+  val_mul :_uw3, 1000
+  assign $uw_store_rest_ext_total, :_uw3
+  store_num_parties_created :_uw4, :pt
+  val_mul :_uw4, 1000
+  assign $uw_store_rest_ext_total, :_uw4
+  store_num_parties_destroyed :_uw5, :pt
+  val_mul :_uw5, 1000
+  assign $uw_store_rest_ext_total, :_uw5
+  store_num_parties_destroyed_by_player :_uw6, :pt
+  val_mul :_uw6, 1000
+  assign $uw_store_rest_ext_total, :_uw6
+  store_num_parties_of_template :_uw7, :pt
+  val_mul :_uw7, 1000
+  assign $uw_store_rest_ext_total, :_uw7
+  store_or :_uw8, 1, 0
+  val_mul :_uw8, 1000
+  assign $uw_store_rest_ext_total, :_uw8
+  store_quest_item :_uw9, itm_linen_tunic
+  val_mul :_uw9, 1000
+  assign :qi, :_uw9
+  store_quest_number :_uw10, :q
+  val_mul :_uw10, 1000
+  assign $uw_store_rest_ext_total, :_uw10
+  store_quest_troop :_uw11, :q
+  val_mul :_uw11, 1000
+  assign :qt, :_uw11
+  store_skill_level :_uw12, :sk, :t
+  val_mul :_uw12, 1000
+  assign $uw_store_rest_ext_total, :_uw12
+
+== script uw_store_rest_ext_texts
+  str_encode_url s37
+  str_store_info_page_name s27, 0
+  str_store_string s28, "@{s27}"
+  display_message s28
+  str_store_info_page_name_link s28, 0
+  str_store_string s28, "@{s28}"
+  display_message s28
+  str_store_player_username s28, 0
+  str_store_string s28, "@{s28}"
+  display_message s28
+  str_store_server_name s37
+  str_store_server_password s37
+  str_store_welcome_message s37
+
+== script uw_store_rest_ext_items
+  store_script_param :it, 1
+  scene_item_get_num_instances :_uw13, :it
+  val_mul :_uw13, 1000
+  assign $uw_store_rest_ext_total, :_uw13
+  scene_spawned_item_get_num_instances :_uw14, :it
+  val_mul :_uw14, 1000
+  assign $uw_store_rest_ext_total, :_uw14
+
+== script uw_store_rest_ext_anim
+  store_script_param :p, 1
+  prop_instance_is_animating :_uw15, :p
+  val_mul :_uw15, 1000
+  assign $uw_store_rest_ext_total, :_uw15
+
+== script_origins
+  uw_store_rest_ext_measures features/store_rest_ext.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_attribute_level:7 val_mul:7 assign:7 store_proficiency_level:8 val_mul:8 assign:8 store_mission_timer_b:9 val_mul:9 assign:9 store_mission_timer_c:10 val_mul:10 assign:10 store_num_parties_created:11 val_mul:11 assign:11 store_num_parties_destroyed:12 val_mul:12 assign:12 store_num_parties_destroyed_by_player:13 val_mul:13 assign:13 store_num_parties_of_template:14 val_mul:14 assign:14 store_or:15 val_mul:15 assign:15 store_quest_item:16 val_mul:16 assign:16 store_quest_number:17 val_mul:17 assign:17 store_quest_troop:18 val_mul:18 assign:18 store_skill_level:19 val_mul:19 assign:19]
+  uw_store_rest_ext_texts features/store_rest_ext.uw:22 [str_encode_url:23 str_store_info_page_name:24 str_store_string:24 display_message:24 str_store_info_page_name_link:25 str_store_string:25 display_message:25 str_store_player_username:26 str_store_string:26 display_message:26 str_store_server_name:27 str_store_server_password:28 str_store_welcome_message:29]
+  uw_store_rest_ext_items features/store_rest_ext.uw:32 [store_script_param:32 scene_item_get_num_instances:33 val_mul:33 assign:33 scene_spawned_item_get_num_instances:34 val_mul:34 assign:34]
+  uw_store_rest_ext_anim features/store_rest_ext.uw:37 [store_script_param:37 prop_instance_is_animating:38 val_mul:38 assign:38]
