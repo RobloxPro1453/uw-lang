@@ -808,12 +808,18 @@ impl<'c, 'a> Planner<'c, 'a> {
                 }
             }
         } else {
-            self.event_target(call)
-                .expect("the caller checked it is an event")
+            self.event_target(call).ok_or_else(|| {
+                self.ctx.error(
+                    call.span,
+                    &format!("`wait {}(..)`: this is not an event a wait can name (internal planner mismatch)", dotted(&call.callee)),
+                )
+            })?
         };
         let call: &Call = rewritten.as_ref().unwrap_or(call);
         let shown = dotted(&call.callee);
-        let params = self.ctx.fn_params[&key].clone();
+        let params = self.ctx.fn_params.get(&key).cloned().ok_or_else(|| {
+            self.ctx.error(call.span, &format!("`wait {shown}(..)`: the event's parameters are missing (internal planner mismatch)"))
+        })?;
         if call.names.iter().any(|name| name.is_some()) {
             return Err(self.ctx.error(
                 call.span,

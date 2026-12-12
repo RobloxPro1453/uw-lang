@@ -513,8 +513,13 @@ fn schema_kind_of_table(table: &str) -> String {
 // --- end SAL-C14 raw-field region --------------------------------------------------------
 
 /// The two names a dotted UW path can be looked up by: the easy dotted form (`agent.speed`) and the
-/// native underscored form (`agent_get_speed`).
-fn path_names(path: &crate::ast::Path) -> (String, String) {
+/// native underscored form (`agent_get_speed`). A one-part path needs no joining at all (both
+/// forms are the part itself, borrowed).
+fn path_names(path: &crate::ast::Path) -> (std::borrow::Cow<'_, str>, std::borrow::Cow<'_, str>) {
+    if path.parts.len() == 1 {
+        let only = std::borrow::Cow::Borrowed(path.parts[0].text.as_str());
+        return (only.clone(), only);
+    }
     let dotted = path
         .parts
         .iter()
@@ -527,7 +532,7 @@ fn path_names(path: &crate::ast::Path) -> (String, String) {
         .map(|part| part.text.as_str())
         .collect::<Vec<_>>()
         .join("_");
-    (dotted, underscored)
+    (std::borrow::Cow::Owned(dotted), std::borrow::Cow::Owned(underscored))
 }
 
 /// The type of an expression against `kit` data (B1.2) — the single source every later typing rule

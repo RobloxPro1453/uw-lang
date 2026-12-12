@@ -744,51 +744,42 @@ fn ops_pressure(
     out
 }
 
-/// Strongly connected components (Kosaraju, iterative) over `nodes`; each
-/// component is one recursive-always-together set of scripts.
+/// Strongly connected components (Kosaraju, iterative — explicit stacks, so a call chain
+/// thousands deep cannot overflow the thread stack) over `nodes`; each component is one
+/// recursive-always-together set of scripts.
 fn components(nodes: &BTreeSet<String>, edges: &BTreeMap<String, BTreeSet<String>>) -> Vec<Vec<String>> {
-    fn visit(
-        node: &str,
-        edges: &BTreeMap<String, BTreeSet<String>>,
-        seen: &mut BTreeSet<String>,
-        order: &mut Vec<String>,
-    ) {
-        if !seen.insert(node.to_owned()) {
-            return;
-        }
-        if let Some(next) = edges.get(node) {
-            for callee in next.clone() {
-                visit(&callee, edges, seen, order);
-            }
-        }
-        order.push(node.to_owned());
-    }
+    // Pass 1: finishing order by iterative DFS (a node is pushed to `order` after all its
+    // callees, exactly like the recursive walk).
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut order: Vec<String> = Vec::new();
-    for node in nodes {
-        visit(node, edges, &mut seen, &mut order);
+    for start in nodes {
+        if seen.contains(start) {
+            continue;
+        }
+        let mut stack: Vec<(String, bool)> = vec![(start.clone(), false)];
+        while let Some((node, expanded)) = stack.pop() {
+            if expanded {
+                order.push(node);
+                continue;
+            }
+            if !seen.insert(node.clone()) {
+                continue;
+            }
+            stack.push((node.clone(), true));
+            if let Some(next) = edges.get(&node) {
+                for callee in next {
+                    if !seen.contains(callee) {
+                        stack.push((callee.clone(), false));
+                    }
+                }
+            }
+        }
     }
-    // Reverse graph, then walk it in reverse finishing order.
+    // Reverse graph, then walk it in reverse finishing order (iterative flood fill).
     let mut reverse: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (from, tos) in edges {
         for to in tos {
             reverse.entry(to.clone()).or_default().insert(from.clone());
-        }
-    }
-    fn gather(
-        node: &str,
-        reverse: &BTreeMap<String, BTreeSet<String>>,
-        seen: &mut BTreeSet<String>,
-        into: &mut Vec<String>,
-    ) {
-        if !seen.insert(node.to_owned()) {
-            return;
-        }
-        into.push(node.to_owned());
-        if let Some(next) = reverse.get(node) {
-            for caller in next.clone() {
-                gather(&caller, reverse, seen, into);
-            }
         }
     }
     let mut assigned: BTreeSet<String> = BTreeSet::new();
@@ -798,7 +789,20 @@ fn components(nodes: &BTreeSet<String>, edges: &BTreeMap<String, BTreeSet<String
             continue;
         }
         let mut comp = Vec::new();
-        gather(node, &reverse, &mut assigned, &mut comp);
+        let mut stack: Vec<String> = vec![node.clone()];
+        while let Some(current) = stack.pop() {
+            if !assigned.insert(current.clone()) {
+                continue;
+            }
+            comp.push(current.clone());
+            if let Some(next) = reverse.get(&current) {
+                for caller in next {
+                    if !assigned.contains(caller) {
+                        stack.push(caller.clone());
+                    }
+                }
+            }
+        }
         comp.sort();
         out.push(comp);
     }
@@ -1033,6 +1037,25 @@ mod tests {
 
     fn pools() -> Pools {
         Pools::new(vec![27, 28, 29, 36, 37], vec![53, 54, 55, 56, 57, 58, 59])
+    }
+
+    #[test]
+    fn components_handle_a_deep_call_chain_without_recursion() {
+        // 20k-deep chain: the old recursive walk overflowed a default thread stack here.
+        let n = 20_000usize;
+        let nodes: BTreeSet<String> = (0..n).map(|i| format!("f{i}")).collect();
+        let mut edges: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for i in 0..n - 1 {
+            edges.entry(format!("f{i}")).or_default().insert(format!("f{}", i + 1));
+        }
+        let comps = components(&nodes, &edges);
+        assert_eq!(comps.len(), n);
+        assert!(comps.iter().all(|c| c.len() == 1));
+        // Closing the loop makes one big component.
+        edges.entry(format!("f{}", n - 1)).or_default().insert("f0".to_owned());
+        let comps = components(&nodes, &edges);
+        assert_eq!(comps.len(), 1);
+        assert_eq!(comps[0].len(), n);
     }
 
     fn call_op(target: &str) -> Op {

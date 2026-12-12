@@ -703,7 +703,9 @@ write it inside the `new … { … }` body whose field takes it",
                 let handle = Expr::Path(Path { parts: path.parts[..object.len()].to_vec(), span });
                 if self.expr_kind(&handle).as_deref() == Some("flow") {
                     let handle = self.expr(&handle)?;
-                    let running = self.flow_handle(handle, false, span)?.expect("a value for `running`");
+                    let running = self
+                        .flow_handle(handle, false, span)?
+                        .ok_or_else(|| self.error(span, "this flow handle has no value for `running`"))?;
                     return Ok(Scaled::Lang(running));
                 }
             }

@@ -1672,10 +1672,12 @@ impl Ctx<'_> {
         let flag_global = self.ev_global(frame_feature, &flag);
         self.emit("neq", vec![flag_global.clone(), Arg::Int(0)], at)?;
         let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
-        let key = self
-            .event_key(&parts)
-            .expect("the planner checked it is an event");
-        let params = self.fn_params[&key].clone();
+        let key = self.event_key(&parts).ok_or_else(|| {
+            self.error(at, &format!("event `{}` has no declared parameters (internal planner mismatch)", parts.join(".")))
+        })?;
+        let params = self.fn_params.get(&key).cloned().ok_or_else(|| {
+            self.error(at, &format!("event `{}` has no declared parameters (internal planner mismatch)", parts.join(".")))
+        })?;
         for (index, arg) in call.args.iter().enumerate() {
             let Expr::Path(path) = arg else {
                 return Err(self.error(at, "the planner checked it is a name"));
@@ -1692,11 +1694,14 @@ impl Ctx<'_> {
                     ],
                     at,
                 )?;
-                let kind = params.kinds[index]
-                    .clone()
+                let kind = params
+                    .kinds
+                    .get(index)
+                    .cloned()
+                    .flatten()
                     .filter(|kind| !matches!(kind.as_str(), "number" | "bool"));
                 self.declare_local(bound, &native, kind);
-                if params.scalars[index].as_deref() == Some("bool") {
+                if params.scalars.get(index).and_then(|s| s.as_deref()) == Some("bool") {
                     self.bool_vars.insert(native);
                 } else {
                     self.bool_vars.remove(&native);

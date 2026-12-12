@@ -233,14 +233,18 @@ impl Ctx<'_> {
     /// its own, the body runs with the function's own names (feature, `let` locals under a fresh prefix, no
     /// enclosing loop), and a `return` gives the value (`Value`), joins the condition (`Cond`), or is dropped (`Stmt`).
     pub(super) fn inline_call(&mut self, parts: &[String], call: &Call, use_: InlineUse) -> Result<Option<Arg>, Error> {
-        let key = self.inline_key(parts).expect("caller checked");
+        let key = self.inline_key(parts).ok_or_else(|| {
+            self.error(call.span, &format!("'{}' is not an inline fn (internal mismatch)", parts.join(".")))
+        })?;
         if self.inline_stack.contains(&key) {
             return Err(self.error(
                 call.span,
                 &format!("inline fn '{}' calls itself: its body would never end; write a plain `fn`", parts.join(".")),
             ));
         }
-        let inline = self.inline_fns[&key].clone();
+        let inline = self.inline_fns.get(&key).cloned().ok_or_else(|| {
+            self.error(call.span, &format!("'{}' is not an inline fn (internal mismatch)", parts.join(".")))
+        })?;
         let arity = inline.params.len();
         let args = self.ordered_args(parts, arity, call)?;
         let prefix = format!("_uw_inl{}_", self.inline_count);

@@ -132,10 +132,22 @@ fn new_diagnostic(
 /// is `tys[i]` (`ExprId(i)`), recorded when the checker walked that expression. The two vectors stay
 /// the same length by construction: [`Types::push`] is the only append site and it appends to both,
 /// so an id that resolves in one resolves in the other (see [`Types::spanned`]).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct Types {
     tys: Vec<Ty>,
     spans: Vec<Span>,
+    /// Memo of `type_of_with` by expression node (pointer identity within one check run: the
+    /// AST outlives the report). The checker used to re-type every subtree at each ancestor
+    /// (the entry walk, then again for the operand rules), which is quadratic on a deep chain;
+    /// the second and third lookups of the same node are now table hits. Not part of equality:
+    /// two runs that recorded the same types are the same table, memo or not.
+    memo: std::collections::HashMap<usize, Ty>,
+}
+
+impl PartialEq for Types {
+    fn eq(&self, other: &Self) -> bool {
+        self.tys == other.tys && self.spans == other.spans
+    }
 }
 
 impl Types {
@@ -177,6 +189,18 @@ impl Types {
         self.tys.push(ty);
         self.spans.push(span);
         id
+    }
+
+    /// `type_of_with` memoized by node identity (see the `memo` field): the same subtree is
+    /// typed once per check run, however many ancestors ask again.
+    fn type_of(&mut self, expr: &Expr, kit: &KitData) -> Ty {
+        let key = expr as *const Expr as usize;
+        if let Some(ty) = self.memo.get(&key) {
+            return ty.clone();
+        }
+        let ty = crate::ty::type_of_with(expr, kit);
+        self.memo.insert(key, ty.clone());
+        ty
     }
 }
 
@@ -721,7 +745,7 @@ fn check_call(call: &Call, kit: &KitData, report: &mut CheckReport) {
 /// A mismatch is only reported between two *known* types, so an unknown never produces both
 /// diagnostics for the same spot.
 fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
-    let ty = type_of_with(expr, kit);
+    let ty = report.types.type_of(expr, kit);
     report.types.push(ty.clone(), expr.span());
     if let Some(assumed) = ty.assumed_number(expr.span()) {
         report.diagnostics.push(new_diagnostic(
@@ -760,7 +784,7 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
             expr: inner,
             span,
         } => {
-            let inner_ty = type_of_with(inner, kit);
+            let inner_ty = report.types.type_of(inner, kit);
             if *not && !inner_ty.is_unknown() && inner_ty != Ty::Bool {
                 report.mismatch(
                     *span,
@@ -836,7 +860,7 @@ fn check_binary(
     report: &mut CheckReport,
 ) {
     use crate::ast::BinOp;
-    let (a, b) = (type_of_with(left, kit), type_of_with(right, kit));
+    let (a, b) = (report.types.type_of(left, kit), report.types.type_of(right, kit));
     let both_known = !a.is_unknown() && !b.is_unknown();
     if !both_known {
         return;
@@ -904,7 +928,7 @@ fn compatible(a: &Ty, b: &Ty) -> bool {
 fn check_condition(cond: Option<&Expr>, kit: &KitData, report: &mut CheckReport) {
     if let Some(cond) = cond {
         check_expr(cond, kit, report);
-        if matches!(type_of_with(cond, kit), Ty::Text) {
+        if matches!(report.types.type_of(cond, kit), Ty::Text) {
             report.mismatch(
                 cond.span(),
                 "a condition needs a bool or a number, found text".to_owned(),
@@ -916,7 +940,7 @@ fn check_condition(cond: Option<&Expr>, kit: &KitData, report: &mut CheckReport)
 
 fn check_index(index: &Expr, kit: &KitData, report: &mut CheckReport) {
     check_expr(index, kit, report);
-    let ty = type_of_with(index, kit);
+    let ty = report.types.type_of(index, kit);
     if matches!(ty, Ty::Text | Ty::Bool) {
         report.mismatch(
             index.span(),

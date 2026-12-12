@@ -315,7 +315,7 @@ impl Ctx<'_> {
         let (class, index, object) = self.class_field(parts, span)?;
         let field = &self.classes[&class].fields[index];
         let run = field.list_text.clone()?;
-        Some((class, index, run, field.list.expect("a list of texts"), object))
+        Some((class, index, run, field.list?, object))
     }
 
     /// The flat element (`row * N + i`) of element `index` of the instance `object` in a list of texts:
@@ -440,7 +440,11 @@ impl Ctx<'_> {
     /// `c.home` read as a position: its four columns built again in a fresh position register ((0, 0, 0) on
     /// `none`).
     pub(super) fn class_pos_value(&mut self, class: &str, index: usize, object: &Path, span: Span) -> Result<Arg, Error> {
-        let bases = self.classes[class].fields[index].pos.expect("a pos field");
+        let bases = self
+            .classes[class]
+            .fields[index]
+            .pos
+            .ok_or_else(|| self.error(span, "internal: a pos field without its bases (planner mismatch)"))?;
         let object = self.expr(&Expr::Path(object.clone()))?;
         let mut numbers = Vec::with_capacity(4);
         // the four columns are one value: the first one carries the field's note, the rest stay quiet (`none` reads
@@ -457,7 +461,9 @@ impl Ctx<'_> {
         let Some((axis, prefix)) = parts.split_last() else { return Ok(None) };
         let Some(column) = ["x", "y", "z"].iter().position(|a| a == axis) else { return Ok(None) };
         let Some((class, index, object)) = self.class_pos(prefix, span) else { return Ok(None) };
-        let base = self.classes[&class].fields[index].pos.expect("a pos field")[column];
+        let base = self.classes[&class].fields[index]
+            .pos
+            .ok_or_else(|| self.error(span, "internal: a pos field without its bases (planner mismatch)"))?[column];
         let object = self.expr(&Expr::Path(object))?;
         self.class_read(&class, index, base, object, span).map(Some)
     }
@@ -472,7 +478,10 @@ impl Ctx<'_> {
             return Err(self.not_a_pos(&what, value));
         }
         let info = self.classes[class].clone();
-        let bases = info.fields[index].pos.expect("a pos field");
+        let bases = info
+            .fields[index]
+            .pos
+            .ok_or_else(|| self.error(span, "internal: a pos field without its bases (planner mismatch)"))?;
         // the row is copied first: working out the value (a `-> pos` call) may change the variable holding it
         let held = self.expr(&Expr::Path(object.clone()))?;
         let object = self.temp();
@@ -634,8 +643,13 @@ impl Ctx<'_> {
         }
         // a row taken again starts with every text of its text lists empty (B2.4k)
         for field in info.fields.iter().filter(|field| field.list_text.is_some()) {
-            let run = field.list_text.clone().expect("a list of texts");
-            let n = field.list.expect("a list of texts");
+            let run = field
+                .list_text
+                .clone()
+                .ok_or_else(|| self.error(span, "internal: a text-list field without its run (planner mismatch)"))?;
+            let n = field
+                .list
+                .ok_or_else(|| self.error(span, "internal: a text-list field without its length (planner mismatch)"))?;
             let reg = self.str_reg(span)?;
             self.emit("try_begin", Vec::new(), span)?;
             self.emit("ge", vec![dest.clone(), Arg::Int(0)], span)?;
@@ -666,7 +680,7 @@ impl Ctx<'_> {
         }
         // a row taken again starts with every list element 0 (a list of texts is cleared below instead)
         for field in info.fields.iter().filter(|field| field.list.is_some() && field.list_text.is_none()) {
-            let n = field.list.expect("a list field");
+            let n = field.list.ok_or_else(|| self.error(span, "internal: a list field without its length (planner mismatch)"))?;
             let first = self.temp();
             let k = self.temp();
             let at = self.temp();
