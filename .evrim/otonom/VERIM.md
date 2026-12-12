@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 62 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 66 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 62 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 34 | 0.00 | 0 | 1772.5 |
+| adim-commit | 38 | 0.00 | 0 | 1788.6 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 34 | 0.00 | 0 | 1772.5 |
+| hedefli-test | 38 | 0.00 | 0 | 1788.6 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 33 | 0.00 | 0 | 1538.8 |
+| olcum-once-fix | 37 | 0.00 | 0 | 1554.9 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 34 | 0.00 | 0 | 1772.5 |
+| tek-yurutucu | 38 | 0.00 | 0 | 1788.6 |
 
 ## Turlar
 
@@ -92,6 +92,10 @@ Tarih: 2026-12-12 · kayıt: 62 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 58 | 2026-12-12T02:32 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.6 | 0.00 (tahmini) | Tur26 wave 10: six multi-channel game-hook goldens using answer forms (-> (text,bool) troop note, -> text for center/faction/quest/info notes, -> (text,color) item extra text with raw RGB); game 36->42, overall 26.7->28.7, tags_without_proof 0, golden green without bless. |
 | 59 | 2026-12-12T02:35 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 11: three CLI table goldens (factions.like, items.override, skills.like), tables 10->13, overall 28.7->29.8, tags_without_proof 0. Trial finding: legacy has no bare-new record form for schema tables (faction_new parse-refused, folder removed). Native-body reads: server_option answers trigger_result+reg0 (needs new lowering arm), console_command is s0 text with 2 params (-> text). Bless EOL-only rewrite of existing CLI goldens reverted after diff check (ignore-cr diff empty). |
 | 60 | 2026-12-12T02:52 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 5.6 | 0.00 (tahmini) | Tur26 wave 12: hooks_meta dual-reg0 rule + regen (single-line toml diff), [trigger_result, reg0] lowering arm, unit test + 49-hook test extended, server_option and console_command goldens; game 42->44, overall 29.8->30.4, full uw_core green. Regression found and fixed in all_49 test (new channel combo). |
+| 61 | 2026-12-12T03:00 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 6.7 | 0.00 (tahmini) | Tur26 waves 13-14: troops/parties override CLI goldens (tables 13->15; no legacy disable form exists, measured) and final five game hooks resolved from Native bodies (cheat_mode, game_type_mission_template, on_disembark, receive_network_message, receive_url_response), game axis 44->49 COMPLETE, overall 30.4->32.7, tags_without_proof 0. |
+| 62 | 2026-12-12T03:04 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 wave 15: tagged 72 atlas-verified ops already pinned in 20 alex goldens (op-line scan intersected with atlas inventory), ops 71->143, overall 32.7->34.1, tags_without_proof 0, golden green without bless. Table new/disable/hook column language decision remains open (measured blockers recorded in DEVIR). |
+| 63 | 2026-12-12T03:09 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 wave 16: tagged 59 atlas-verified ops in 19 remaining core goldens (atlas-intersected op-line scan), ops 143->202, overall 34.1->35.2, tags_without_proof 0, golden green without bless; rescan confirms no proven untagged ops remain in core goldens. |
+| 64 | 2026-12-12T03:18 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 17: three new goldens from kit-meta/easy/ops.json words (pos_family_ext 16 ops, item_stats_ext 9, party_counts_ext 5) with kit_atlas markers; scale/rotation reads are method-form (pos.scale_x(c)) per compiler hints; ops 202->232, overall 35.2->35.8, tags_without_proof 0, golden green without bless. |
 
 ## Sonuç ve sıradaki deneme
 
