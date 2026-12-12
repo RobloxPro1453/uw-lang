@@ -1,0 +1,265 @@
+// features/story.uw — story layer H1-H3 (HIKAYE.md §15): prolog cards + ledger debt
+// line (SC-01/02), first-ring buyer beats on the persistent story line (SC-03/04/05,
+// M6 expiry), break-the-seal option (M7/SC-11). Integration: add `import story`.
+// The compiler's `extend` only takes kit menus, so the seal option sits beside the
+// ledger opener in the town menu (and in the camp menu, for the road); move it into
+// `merchant_ledger` later by calling story.break_seal() from trading.uw.
+
+var story_chapter = 0
+var seal_broken_any = 0
+var seal_broken_in_town = 0
+var seal_broken_on_road = 0
+var frag_knows_suno = 0
+var frag_knows_tihr = 0
+var frag_knows_praven = 0
+var frag_held = 0
+var sera_trust = 0
+var veyra_trust = 50 // §15.2 says 0; neutral start so the SC-11 city penalty (-10) is visible
+var tolin_memory = 0
+var sandik_decision = 0
+var ending_id = 0
+var story_day_count = 0
+
+var story_prolog_seen = 0
+var story_status: text
+var story_hud: ui
+var story_hud_on = 0
+var story_seal_current = 0
+var story_prev_deliveries = 0
+var story_prev_cycles = 0
+var story_prev_late_deliveries = 0
+var story_prev_late = 0
+
+fn set_story_status(s: text) {
+    story_status = s
+    if story_hud_on == 1 {
+        story_hud.text = s
+    }
+}
+
+screen story_status_screen {
+    on load {
+        story_hud = ui.text("")
+        story_hud.position = (0.02, 0.90)
+        story_hud_on = 1
+        story_hud.text = story_status
+    }
+}
+
+// ---- H1: prolog cards (SC-01) ----
+
+var prolog_step = 0
+var prolog_line: ui
+var prolog_btn: ui
+
+fn show_prolog_card() {
+    if prolog_step == 0 {
+        prolog_line.text = "Kalradya'da her şeyin bir fiyatı vardır. Mührün bile."
+    } else if prolog_step == 1 {
+        prolog_line.text = "Yedi yıl önce üç şehir, gümrük vergisi yüzünden kışa girdi."
+    } else if prolog_step == 2 {
+        prolog_line.text = "Defterdar Lucan Severin bir rota kurdu. Rota hâlâ çalışıyor."
+    } else if prolog_step == 3 {
+        prolog_line.text = "Ulağı Tolin o kış, deftere geç yazıldı."
+    } else {
+        prolog_line.text = "Şimdi defterde yeni bir ad var: Aren. Borcu: genç."
+    }
+    if prolog_step >= 4 {
+        prolog_btn.text = "Defteri aç"
+    } else {
+        prolog_btn.text = "Devam et"
+    }
+}
+
+screen prolog_cards {
+    on load {
+        let bg = ui.panel(0.08, 0.28, 0.92, 0.74)
+        bg.color = #14100C
+        bg.alpha = 240
+        prolog_line = ui.text("")
+        prolog_line.position = (0.14, 0.56)
+        prolog_line.color = #E8D9B0
+        prolog_line.size = (1.3, 1.3)
+        prolog_btn = ui.button("Devam et")
+        prolog_btn.position = (0.42, 0.33)
+        show_prolog_card()
+    }
+    on event_state_change(o) {
+        if o == prolog_btn {
+            if prolog_step >= 4 {
+                presentation.duration = 0
+            } else {
+                prolog_step += 1
+                show_prolog_card()
+            }
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+
+// ---- H3: fragment card (SC-11) ----
+
+var frag_shown: text
+var frag_line: ui
+var frag_btn: ui
+
+fn show_frag_card(s: text) {
+    frag_shown = s
+    frag_card.start()
+}
+
+screen frag_card {
+    on load {
+        let bg = ui.panel(0.08, 0.18, 0.92, 0.82)
+        bg.color = #14100C
+        bg.alpha = 240
+        frag_line = ui.text("")
+        frag_line.position = (0.12, 0.68)
+        frag_line.color = #E8D9B0
+        frag_line.size = (1.05, 1.05)
+        frag_line.text = frag_shown
+        frag_btn = ui.button("Kapat")
+        frag_btn.position = (0.42, 0.22)
+    }
+    on event_state_change(o) {
+        if o == frag_btn {
+            presentation.duration = 0
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+
+on game.start {
+    story_status_screen.start()
+    if story_prolog_seen == 0 {
+        story_prolog_seen = 1
+        set_story_status("Lonca defteri: Aren — borç 140 dinar (koşucu avansı). Cepte para, defterde eksi.")
+        trading.set_status("Defterde ilk satır: Aren, 140 dinar borçlusun (koşucu avansı).")
+        prolog_step = 0
+        prolog_cards.start()
+    }
+}
+
+// ---- H3: break the seal (M7/SC-11) ----
+
+fn break_seal() {
+    if trading.merchant_active == 0 or story_seal_current == 1 {
+        return
+    }
+    if not player.has_item(trading.merchant_cargo) {
+        return
+    }
+    story_seal_current = 1
+    seal_broken_any = 1
+    if global.current_town == party.town_6 or global.current_town == party.town_4 or global.current_town == party.town_2 {
+        seal_broken_in_town = 1
+        if veyra_trust > 10 {
+            veyra_trust -= 10
+        } else {
+            veyra_trust = 0
+        }
+        set_story_status("Mühür şehirde kırıldı: içinde bir kâğıt vardı. Defter bunu yazmayacak; Veyra bilecek.")
+    } else {
+        seal_broken_on_road = 1
+        sera_trust += 10
+        if sera_trust > 100 {
+            sera_trust = 100
+        }
+        set_story_status("Mühür yolda kırıldı: içinde bir kâğıt vardı. Bu haber şehre senden önce varırsa Sera duymuş demektir.")
+    }
+    trading.set_status("Mühür kırıldı. Kâğıt elinde; bunu kimseye göstermeden önce düşün.")
+    if trading.merchant_destination == party.town_4 {
+        if frag_knows_suno == 0 {
+            frag_knows_suno = 1
+            frag_held += 1
+        }
+        show_frag_card("Parça 1 — Yağ testisinin dibi (Suno):^Ben, Lucan Severin, Praven loncasının defterdarı.^Yedi yıl önce üç şehir gümrüğe sarılmak üzereyken bu mektubu yazdım.^Anlaşma şudur: Praven Suno'ya, Suno Tihr'e, Tihr Praven'e her yıl üç mühürlü sefer gönderecek.^Mallar gerçekten gidecek. Borçlar görünmez kalacak.^Şehirler birbirine borçlu oldukça hiçbiri kılıç çekemeyecek.^Bunu üç şehrin lordları da biliyor. Bilmeyen var: ulaklar.")
+    } else if trading.merchant_destination == party.town_2 {
+        if frag_knows_tihr == 0 {
+            frag_knows_tihr = 1
+            frag_held += 2
+        }
+        show_frag_card("Parça 2 — Yün balyasının ortası (Tihr):^Borçlar nasıl yazıldı: yağın bedeli Suno'nun gümrüğünden,^yünün bedeli Tihr'in iskelesinden, biranın bedeli Praven'in pazarından sessizce eksiltildi.^Eksilenler deftere 'yol masrafı' diye geçti. Kimseye sorulmadı.^Üç şehir de eksileni kendi kasasında gördü ve ses çıkarmadı;^çıkarırsa kendi eksilttiği de görünecekti.^Barış budur: herkesin eli cebinde, herkesin gözü başkasının cebinde.")
+    } else {
+        if frag_knows_praven == 0 {
+            frag_knows_praven = 1
+            frag_held += 4
+        }
+        show_frag_card("Parça 3 — Bira fıçısının tabanı (Praven):^Mührün gecikmesi benim suçumdu.^O gece mektubu böldüm, yeni mühürler bastım, sabahı ettim.^Ulağım Tolin geç kaldı diye deftere yazan benim; oysa geç kalan bendim.^Adı lekeli kaldı. Bu satırla onu temize çıkarıyorum.^— Lucan. Borcu olan koşucunun adı: Aren.^Onu bu rotaya yazın; ancak koşarak borcunu ödeyebilir. Ya da mührü kırarak.")
+    }
+}
+
+extend menu.town {
+    option story_break_seal "Mührü kır ve içindeki kâğıdı oku" when trading.merchant_active == 1 and story_seal_current == 0 and player.has_item(trading.merchant_cargo) {
+        break_seal()
+    }
+}
+
+extend menu.camp {
+    option story_break_seal_road "Mührü kır ve içindeki kâğıdı oku" when trading.merchant_active == 1 and story_seal_current == 0 and player.has_item(trading.merchant_cargo) {
+        break_seal()
+    }
+}
+
+// ---- H2: first-ring buyer beats (SC-03/04/05, M6) ----
+
+every 1 day {
+    story_day_count += 1
+    if story_prolog_seen == 1 {
+        story_chapter = trading.merchant_cycles + 1
+        if story_chapter > 3 {
+            story_chapter = 3
+        }
+    }
+    if trading.merchant_active == 1 and trading.merchant_late == 1 and story_prev_late == 0 {
+        set_story_status("Mühür soldu: yedi gün doldu. Veyra'nın dili hazır olacak: 'Tolin de böyle solardı.'")
+        trading.set_status("Mühür süresi doldu; geç teslimat ücretini düşürecek. Veyra bunu Tolin örneğiyle anlatacak.")
+    }
+    if trading.merchant_deliveries == story_prev_deliveries + 1 {
+        let was_late = trading.merchant_late_deliveries == story_prev_late_deliveries + 1
+        if trading.merchant_cycles == story_prev_cycles + 1 {
+            if story_prev_cycles == 0 {
+                if story_seal_current == 1 {
+                    set_story_status("Halka kapandı ama Veyra kırık mührü gördü. Bir şey demedi; dememesi, demesinden ağırdı.")
+                } else if was_late {
+                    set_story_status("Halka geç kapandı. Veyra: 'Tolin de senin gibi koşardı. Defter geç yazdı onu. Sen deftere geç yazılmak ister misin?'")
+                } else {
+                    set_story_status("Halka kapandı. Veyra adını ilk kez söyledi: 'Tolin de senin gibi koşardı. Defter geç yazdı onu.'")
+                }
+                trading.set_status("İlk halka kapandı. Veyra ilk kez Tolin'in adını andı.")
+            }
+        } else if trading.merchant_cycles == 0 {
+            if trading.merchant_step == 1 {
+                if story_seal_current == 1 {
+                    set_story_status("Suno: Miren kırık mührü gördü, ilk seferde ses çıkarmadı. Ücret eksildi; soru kaldı.")
+                } else if was_late {
+                    set_story_status("Suno geç varıldı: Miren mührü kokladı, ücret eksildi. 'Geç kalan mühür de bir şey anlatır.'")
+                } else {
+                    set_story_status("Suno pazarı: Miren mühre bakarak teslim aldı. 'Mühür sağlam. Ödemenin tamamını yazacağım. Testi hiç ağır bulmadın mı, koşucu?'")
+                }
+            } else if trading.merchant_step == 2 {
+                if story_seal_current == 1 {
+                    set_story_status("Tihr: Kael kırık mührü fark etmedi bile; gözü balyanın düğümündeydi.")
+                } else if was_late {
+                    set_story_status("Tihr geç varıldı: Kael düğümleri yine çözmedi. 'Düğüm bekler, ücret beklemez.'")
+                } else {
+                    set_story_status("Tihr iskelesi: Kael balyayı aldı, düğümlere baktı ve gülümsedi. Bir şey demedi — bu sefer.")
+                }
+            }
+            trading.set_status(story_status)
+        }
+        story_seal_current = 0
+    }
+    story_prev_deliveries = trading.merchant_deliveries
+    story_prev_cycles = trading.merchant_cycles
+    story_prev_late_deliveries = trading.merchant_late_deliveries
+    story_prev_late = trading.merchant_late
+}
