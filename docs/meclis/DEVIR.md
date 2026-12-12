@@ -289,6 +289,7 @@ Taslak öneri (karar sahibinin/meclisin):
 - **Seçenek A (önerilmiyor):** legacy'ye çıplak-yeni + disable formu eklemek (`uw_syntax`+`uw_check`+`uw_emit`) — çekirdek göçü yönüne karşı yatırım.
 - **disable/hook sütunları:** anlam kararı olmadan hücre açılmamalı. disable için aday anlam: kaydı boşaltma (`override … when false` kalıbının kayıt karşılığı); hook için aday: tablo kaydına script append (yalnız scripts'te gerçek). İkisi de meclis tanımı ister; tanımlanana kadar bu sütunlar bilinçli boş kalır.
 - **Uygulandı (2026-12-12, dalga 26):** Seçenek B seçildi ve uygulandı — `coverage.rs`'de `core_table_proof` (new: `like none`, like: kaynaklı, override: `native_edit … record …`); test genişletildi; `empty_new_g2` + `char_party_i9` etiketlendi, tablolar 15→32, genel 41.1→47.4. disable/hook hâlâ tanımsız/bilinçli boş.
+- **Dalga 27 bulgusu (2026-12-12):** kalan 6 tablo (dialogs, info_pages, postfx_params, simple_triggers, skins, triggers) atlas'ta `ref_tag=None` — `declare.rs` bunları kayıt türü olarak kaydedemiyor (yeni kayıt formu bu tablolarda yapısal engelli; atlas ref_tag ataması veri kararı ister). `like none` ile strings.new + skills.new kanıtlandı (tablolar 32→34, genel 47.4→48.1).
 
 ## Kurallar (kısa)
 
