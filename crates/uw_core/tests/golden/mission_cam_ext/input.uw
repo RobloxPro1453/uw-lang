@@ -1,0 +1,23 @@
+// Tur26 wave 23: mission camera words beyond alex_cinema's set (easy words from
+// kit-meta/easy/ops.json), in the alex_cinema method-call shape.
+var total = 0
+
+fn shoot(a: agent, p: pos) {
+  mission.cam_animate_to_aperture(2, 1000, 0)
+  mission.cam_animate_to_position_and_aperture(p, 2, 1000, 0)
+  mission.cam_animate_to_screen_color(#102030, 1000)
+  mission.cam_clear_target_agent()
+  total = mission.cam_aperture
+  let cp = mission.cam_get_position()
+  mission.cam_set_animation(5)
+  mission.cam_set_aperture(2)
+  mission.cam_set_screen_color(#102030)
+  mission.cam_set_target_agent(a, 0)
+  mission.disable_talk()
+  mission.enable_talk()
+  total = mission.time_speed
+  mission.duel_mode = 1
+  mission.time_speed_move_to_value(2, 1000)
+}
+
+// covers: op.mission_cam_animate_to_aperture, op.mission_cam_animate_to_position_and_aperture, op.mission_cam_animate_to_screen_color, op.mission_cam_clear_target_agent, op.mission_cam_get_aperture, op.mission_cam_get_position, op.mission_cam_set_animation, op.mission_cam_set_aperture, op.mission_cam_set_screen_color, op.mission_cam_set_target_agent, op.mission_disable_talk, op.mission_enable_talk, op.mission_get_time_speed, op.mission_set_duel_mode, op.mission_time_speed_move_to_value

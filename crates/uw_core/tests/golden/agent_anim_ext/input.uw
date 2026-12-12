@@ -1,0 +1,13 @@
+// Tur26 wave 23: agent animation/action words (easy words from kit-meta/easy/ops.json)
+// over an agent parameter.
+var total = 0
+
+fn act(a: agent) {
+  a.animation = 5
+  a.stand_animation = 5
+  a.walk_forward_animation = 5
+  total = a.attack_action
+  total = a.defend_action
+}
+
+// covers: op.agent_set_animation, op.agent_set_stand_animation, op.agent_set_walk_forward_animation, op.agent_get_attack_action, op.agent_get_defend_action
