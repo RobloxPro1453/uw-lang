@@ -1125,7 +1125,7 @@ mod tests {
         assert!(plan.is_recursive("uw_m_rec"));
         let warnings = plan.warnings(&[]);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
-        assert!(warnings[0].message.contains("E5"), "{}", warnings[0].message);
+        assert!(!warnings[0].message.contains("E5:"), "the code rides the code field, not the message: {}", warnings[0].message);
         assert!(warnings[0].message.contains("calls itself again"), "{}", warnings[0].message);
         assert!(warnings[0].message.contains("the text 't'"), "{}", warnings[0].message);
         assert_eq!(warnings[0].code, "E5", "the recursive register report carries the E5 catalog code");

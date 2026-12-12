@@ -330,7 +330,7 @@ impl Ctx<'_> {
         let whole = match index {
             Expr::Number { milli, .. } => {
                 if milli % 1000 != 0 || *milli < 0 {
-                    return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
+                    return Err(self.error(span, &format!("index {} is not a whole number from 0", record_milli(*milli))));
                 }
                 if milli / 1000 >= n {
                     return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, n - 1)));

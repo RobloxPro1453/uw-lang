@@ -1065,17 +1065,6 @@ fn record_op(op: BinOp) -> &'static str {
     }
 }
 
-/// A UW number (thousandths) as written in the kit layout: `12000` → `12`, `1250` → `1.25`.
-fn record_milli(milli: i64) -> String {
-    if milli % 1000 == 0 {
-        return (milli / 1000).to_string();
-    }
-    let sign = if milli < 0 { "-" } else { "" };
-    let abs = milli.unsigned_abs();
-    let frac = format!("{:03}", abs % 1000);
-    format!("{sign}{}.{}", abs / 1000, frac.trim_end_matches('0'))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{fid_for_flow, kit_word_on};

@@ -1279,7 +1279,7 @@ write it inside the `new … { … }` body whose field takes it",
             if milli % 1000 != 0 {
                 return Err(self.error(
                     span,
-                    &format!("bit operations take whole numbers, not {}", milli as f64 / 1000.0),
+                    &format!("bit operations take whole numbers, not {}", record_milli(milli)),
                 ));
             }
         }

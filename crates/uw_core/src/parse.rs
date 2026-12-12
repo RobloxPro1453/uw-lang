@@ -10,6 +10,7 @@ use crate::ast::{
     Span, Stmt, TextPart, VarDecl, Wait,
 };
 use crate::lex::{Tok, Token, lex_from};
+use crate::ty::record_milli;
 
 /// Parses one core file. `feature` is the file's feature name (`main` for `main.uw`), `file` the path used
 /// in messages. `Err` carries every error found, in source order.
@@ -107,7 +108,7 @@ fn describe(tok: &Tok) -> String {
     match tok {
         Tok::Word(w) => format!("'{w}'"),
         Tok::Num(milli) if milli % 1000 == 0 => format!("number {}", milli / 1000),
-        Tok::Num(milli) => format!("number {}", *milli as f64 / 1000.0),
+        Tok::Num(milli) => format!("number {}", record_milli(*milli)),
         Tok::Percent(value) => format!("'{value}%'"),
         Tok::Rate { milli, unit } => {
             let unit = match unit {
@@ -115,9 +116,9 @@ fn describe(tok: &Tok) -> String {
                 ast::RateUnit::Minute => "minute",
                 ast::RateUnit::Hour => "hour",
             };
-            format!("'{} per {unit}'", *milli as f64 / 1000.0)
+            format!("'{} per {unit}'", record_milli(*milli))
         }
-        Tok::Duration { milli, unit } => format!("'{} {}'", *milli as f64 / 1000.0, unit.word()),
+        Tok::Duration { milli, unit } => format!("'{} {}'", record_milli(*milli), unit.word()),
         Tok::Color(rgb) => format!("color #{rgb:06X}"),
         Tok::Str { .. } => "a text".into(),
         Tok::LBrace => "'{'".into(),

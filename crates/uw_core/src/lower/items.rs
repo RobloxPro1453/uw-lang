@@ -2217,7 +2217,7 @@ impl Ctx<'_> {
             other => return Err(self.error(other.span(), &needs)),
         };
         let scaled = milli.saturating_mul(unit.ticks());
-        let text = format!("{} {}", milli as f64 / 1000.0, unit.word());
+        let text = format!("{} {}", record_milli(milli), unit.word());
         if scaled % 1000 != 0 || scaled < 1000 {
             let message = match unit.clock() {
                 Clock::Game => format!(

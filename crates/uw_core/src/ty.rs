@@ -65,6 +65,18 @@ impl Scale {
     }
 }
 
+/// A UW number (thousandths) as written: `12000` → `12`, `1250` → `1.25`, exact integer
+/// arithmetic (never an f64 division, which loses digits past 2^53 and can print `9.223e18`).
+pub(crate) fn record_milli(milli: i64) -> String {
+    if milli % 1000 == 0 {
+        return (milli / 1000).to_string();
+    }
+    let sign = if milli < 0 { "-" } else { "" };
+    let abs = milli.unsigned_abs();
+    let frac = format!("{:03}", abs % 1000);
+    format!("{sign}{}.{}", abs / 1000, frac.trim_end_matches('0'))
+}
+
 /// The scale of a written number literal (B1.2): UW keeps numbers in thousandths (`0.5` → 500,
 /// `12` → 12000), so a literal whose thousandths are whole (`milli % 1000 == 0`) is [`Scale::Raw`]
 /// and a fractional one is [`Scale::Milli`].

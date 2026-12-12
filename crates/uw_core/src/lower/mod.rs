@@ -49,6 +49,7 @@ use crate::ast::{
     TextPart, VarDecl,
 };
 use crate::slots::SlotLock;
+use crate::ty::record_milli;
 use crate::{Arg, Error, Lowered, Op};
 use util::*;
 
@@ -201,6 +202,19 @@ pub struct Step {
     pub args: Vec<String>,
 }
 
+/// Maps a TOML parse error in a `kit-meta` text to an [`Error`] at its line (the one shared
+/// mapping every `*_from_toml` loader uses).
+fn toml_error(text: &str, origin: &str, error: &toml::de::Error) -> Error {
+    let at = error.span().map_or(0, |span| span.start);
+    let before = text.get(..at).unwrap_or("");
+    Error {
+        file: origin.to_owned(),
+        line: before.matches('\n').count() as u32 + 1,
+        message: error.message().to_owned(),
+        ..Default::default()
+    }
+}
+
 impl CoreData {
     /// The vocabulary compiled into this build: the hand-made mechanism entries of
     /// `kit-meta/core/properties.toml`, the player aspects of `kit-meta/core/aspects.toml`,
@@ -244,16 +258,7 @@ impl CoreData {
         }
         toml::from_str::<EventTablesFile>(text)
             .map(|f| f.events.into_iter().map(|e| (e.name, e.table)).collect())
-            .map_err(|error| {
-                let at = error.span().map_or(0, |span| span.start);
-                let before = text.get(..at).unwrap_or("");
-                Error {
-                    file: origin.to_owned(),
-                    line: before.matches('\n').count() as u32 + 1,
-                    message: error.message().to_owned(),
-                    ..Default::default()
-                }
-            })
+            .map_err(|error| toml_error(text, origin, &error))
     }
 
     /// Parses `kit-meta/registers.toml`.
@@ -264,16 +269,7 @@ impl CoreData {
     /// refuse here with a named error instead of panicking — or worse, wrapping to a wrong
     /// register — mid-lowering on data nobody re-checks.
     pub fn registers_from_toml(text: &str, origin: &str) -> Result<RegisterPools, Error> {
-        let pools: RegisterPools = toml::from_str(text).map_err(|error| {
-            let at = error.span().map_or(0, |span| span.start);
-            let before = text.get(..at).unwrap_or("");
-            Error {
-                file: origin.to_owned(),
-                line: before.matches('\n').count() as u32 + 1,
-                message: error.message().to_owned(),
-                ..Default::default()
-            }
-        })?;
+        let pools: RegisterPools = toml::from_str(text).map_err(|error| toml_error(text, origin, &error))?;
         // Minimum pool sizes the lowering relies on: numeric needs its first two registers
         // (multi-channel hook answers) and four position columns; string needs the answer
         // register plus two always-free body registers; position needs the four columns.
@@ -319,16 +315,7 @@ impl CoreData {
         }
         toml::from_str::<SlotBasesFile>(text)
             .map(|f| f.spaces.into_iter().map(|s| (s.kind, s.top)).collect())
-            .map_err(|error| {
-                let at = error.span().map_or(0, |span| span.start);
-                let before = text.get(..at).unwrap_or("");
-                Error {
-                    file: origin.to_owned(),
-                    line: before.matches('\n').count() as u32 + 1,
-                    message: error.message().to_owned(),
-                    ..Default::default()
-                }
-            })
+            .map_err(|error| toml_error(text, origin, &error))
     }
 
     /// Parses `kit-meta/slot_bases.toml` (`[families] space = ["family", ...]`, F12).
@@ -343,16 +330,7 @@ impl CoreData {
         }
         toml::from_str::<SlotFamiliesFile>(text)
             .map(|f| f.families)
-            .map_err(|error| {
-                let at = error.span().map_or(0, |span| span.start);
-                let before = text.get(..at).unwrap_or("");
-                Error {
-                    file: origin.to_owned(),
-                    line: before.matches('\n').count() as u32 + 1,
-                    message: error.message().to_owned(),
-                    ..Default::default()
-                }
-            })
+            .map_err(|error| toml_error(text, origin, &error))
     }
 
     /// Parses player aspects TOML (`[[aspect]] path = [...]`).
@@ -364,16 +342,7 @@ impl CoreData {
         }
         toml::from_str::<AspectsFile>(text)
             .map(|f| f.aspects)
-            .map_err(|error| {
-                let at = error.span().map_or(0, |span| span.start);
-                let before = text.get(..at).unwrap_or("");
-                Error {
-                    file: origin.to_owned(),
-                    line: before.matches('\n').count() as u32 + 1,
-                    message: error.message().to_owned(),
-                    ..Default::default()
-                }
-            })
+            .map_err(|error| toml_error(text, origin, &error))
     }
 
     /// Reads a vocabulary file from disk.
@@ -391,16 +360,7 @@ impl CoreData {
 
     /// Parses vocabulary text; `origin` is the file name the errors point at.
     pub fn from_toml(text: &str, origin: &str) -> Result<CoreData, Error> {
-        let mut data: CoreData = toml::from_str(text).map_err(|error| {
-            let at = error.span().map_or(0, |span| span.start);
-            let before = text.get(..at).unwrap_or("");
-            Error {
-                file: origin.to_owned(),
-                line: before.matches('\n').count() as u32 + 1,
-                message: error.message().to_owned(),
-                ..Default::default()
-            }
-        })?;
+        let mut data: CoreData = toml::from_str(text).map_err(|error| toml_error(text, origin, &error))?;
         if data.aspects.is_empty() {
             data.aspects = CoreData::aspects_from_toml(ASPECTS_TOML, ASPECTS_PATH)?;
         }

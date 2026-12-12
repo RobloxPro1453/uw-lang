@@ -26,9 +26,94 @@ fn a_huge_number_saturates_instead_of_becoming_zero() {
 }
 
 #[test]
+fn fraction_digits_past_the_third_round_half_up() {
+    // Before: digits past the third were silently cut (`0.1239` read as 123 milli even
+    // though it is nearer 124). The fourth digit now rounds half up, like a percent does.
+    assert_eq!(first_tok("0.1239"), Tok::Num(124));
+    assert_eq!(first_tok("0.1234"), Tok::Num(123));
+    assert_eq!(first_tok("0.1235"), Tok::Num(124));
+    assert_eq!(first_tok("1.9999"), Tok::Num(2000));
+    assert_eq!(first_tok("0.123"), Tok::Num(123));
+}
+
+#[test]
+fn an_oversized_literal_clamps_with_a_warning_not_silence() {
+    let (toks, errors, warnings) = lex("t.uw", "99999999999999999999999999");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(toks[0].tok, Tok::Num(i64::MAX));
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].message.contains("too large"), "{}", warnings[0].message);
+    // An ordinary literal warns about nothing.
+    let (_, _, warnings) = lex("t.uw", "12.5");
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn lock_numbers_past_the_ceiling_are_refused_not_wrapped() {
+    // Before: only the lower bound was checked, so `i64::MAX` slot/fid values overflowed
+    // the `base + len` overlap sums and the fid/generation increments — a panic in debug,
+    // a silently bypassed overlap check in release.
+    let err = SlotLock::parse("[agent]\na = 9223372036854775807\n").unwrap_err();
+    assert!(err.contains("stop at"), "{err}");
+
+    let store = "[schema]\nformat = 2\n\n[store]\nslots = 5\n\"troop.x\" = { store = 0, base = 9223372036854775807, len = 5, reserved = 5 }\n";
+    let err = SlotLock::parse(store).unwrap_err();
+    assert!(err.contains("stop at"), "{err}");
+
+    let flows = "[f]\nx = { fid = 9223372036854775807, gen = 1, fingerprint = \"aa11\" }\n";
+    let err = uw_core::flows_lock::FlowsLock::parse(flows).unwrap_err();
+    assert!(err.contains("stop at"), "{err}");
+    let flows = "[f]\nx = { fid = 1, gen = 9223372036854775807, fingerprint = \"aa11\" }\n";
+    let err = uw_core::flows_lock::FlowsLock::parse(flows).unwrap_err();
+    assert!(err.contains("stop at"), "{err}");
+}
+
+#[test]
+fn the_deepest_legal_trees_lower_without_aborting() {
+    // The parser admits 1024-deep trees (two full spine chains); the lowering walk used to
+    // overflow the stack on them (depth ~350-400 on a 2 MiB debug thread, less composed
+    // inside blocks). The lowering entry now runs on a big stack, so the deepest legal
+    // trees lower instead of aborting the process.
+    let atlas = atlas();
+    let data = uw_core::lower::CoreData::builtin().expect("builtin data loads");
+    let legal_deep = format!("fn f() {{ let x = 1{}+1{} }}", "*1".repeat(511), "+1".repeat(511));
+    let file = parse("main", "t.uw", &legal_deep).expect("the deepest legal spine parses");
+    assert!(uw_core::lower::lower(&[file], &atlas, &data).is_ok(), "a 1022-deep spine lowers");
+
+    // The composed case: a full legal spine (tree depth ~1022 built by looping, not
+    // syntactic nesting) inside 30 nested blocks — statement-walk frames plus the deep
+    // expression walk together.
+    let mut blocks = String::from("fn f() {\n");
+    for _ in 0..30 {
+        blocks.push_str("if true {\n");
+    }
+    blocks.push_str("let x = 1");
+    blocks.push_str(&"*1".repeat(511));
+    blocks.push_str(&"+1".repeat(511));
+    blocks.push_str("\n");
+    for _ in 0..30 {
+        blocks.push_str("}\n");
+    }
+    blocks.push_str("}\n");
+    let file = parse("main", "t.uw", &blocks).expect("deep-in-blocks parses");
+    assert!(uw_core::lower::lower(&[file], &atlas, &data).is_ok(), "deep spine inside 30 blocks lowers");
+}
+
+#[test]
+fn an_overflowing_constant_fold_is_an_error_not_a_wrap() {
+    let atlas = atlas();
+    let data = uw_core::lower::CoreData::builtin().expect("builtin data loads");
+    let src = "fn f() { let x = 9999999999999 * 9999999999999 }";
+    let file = parse("main", "t.uw", src).expect("parses");
+    let err = uw_core::lower::lower(&[file], &atlas, &data).expect_err("the fold overflows i64");
+    let messages: Vec<String> = err.iter().map(|e| e.message.clone()).collect();
+    assert!(messages.iter().any(|m| m.contains("too large for the engine")), "{messages:?}");
+}
+
+#[test]
 fn a_unicode_word_is_one_word() {
     // Before: `şehir` lexed as an unknown character plus the word `ehir`.
-    let (toks, errors) = lex("t.uw", "let şehir = 1");
+    let (toks, errors, _) = lex("t.uw", "let şehir = 1");
     assert!(errors.is_empty(), "{errors:?}");
     assert!(toks.iter().any(|t| t.tok == Tok::Word("şehir".into())), "{toks:?}");
     // And it parses as a name.

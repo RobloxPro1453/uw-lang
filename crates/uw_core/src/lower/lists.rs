@@ -297,7 +297,7 @@ impl Ctx<'_> {
         }
         if let Expr::Number { milli, .. } = index {
             if milli % 1000 != 0 || *milli < 0 {
-                return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
+                return Err(self.error(span, &format!("index {} is not a whole number from 0", record_milli(*milli))));
             }
             if let Some(size) = list.size.filter(|size| milli / 1000 >= *size) {
                 return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, size - 1)));
@@ -538,7 +538,7 @@ impl Ctx<'_> {
         }
         if let Expr::Number { milli, .. } = index {
             if milli % 1000 != 0 || *milli < 0 {
-                return Err(self.error(span, &format!("index {} is not a whole number from 0", *milli as f64 / 1000.0)));
+                return Err(self.error(span, &format!("index {} is not a whole number from 0", record_milli(*milli))));
             }
             if let Some(size) = list.size.filter(|size| milli / 1000 >= *size) {
                 return Err(self.error(span, &format!("index {} is outside the list (0 to {})", milli / 1000, size - 1)));
