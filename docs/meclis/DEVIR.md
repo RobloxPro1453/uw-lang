@@ -288,6 +288,7 @@ Taslak öneri (karar sahibinin/meclisin):
 - **Seçenek B (önerilen):** kanıt yolunu genişlet — core golden'ların `expected.ops`'undaki `== new <kind> <table> <id> like …` bölümleri `<table>.new` hücresini kanıtlasın (`coverage.rs` değişikliği, dil değişikliği yok). Kanıt zaten var: `char_party_i9` (parties/party_templates/troops new), `empty_new_g1/g2` (çok tablo new), `item_like` çekirdek ikizi vb. Aynı desen `override` için `native_edits` Record bölümleriyle düşünülebilir.
 - **Seçenek A (önerilmiyor):** legacy'ye çıplak-yeni + disable formu eklemek (`uw_syntax`+`uw_check`+`uw_emit`) — çekirdek göçü yönüne karşı yatırım.
 - **disable/hook sütunları:** anlam kararı olmadan hücre açılmamalı. disable için aday anlam: kaydı boşaltma (`override … when false` kalıbının kayıt karşılığı); hook için aday: tablo kaydına script append (yalnız scripts'te gerçek). İkisi de meclis tanımı ister; tanımlanana kadar bu sütunlar bilinçli boş kalır.
+- **Uygulandı (2026-12-12, dalga 26):** Seçenek B seçildi ve uygulandı — `coverage.rs`'de `core_table_proof` (new: `like none`, like: kaynaklı, override: `native_edit … record …`); test genişletildi; `empty_new_g2` + `char_party_i9` etiketlendi, tablolar 15→32, genel 41.1→47.4. disable/hook hâlâ tanımsız/bilinçli boş.
 
 ## Kurallar (kısa)
 
