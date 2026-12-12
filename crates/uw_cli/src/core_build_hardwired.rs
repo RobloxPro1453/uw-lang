@@ -574,17 +574,11 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
         &atlas_tokens(INFO_PAGES_TOKENS),
         &|t| format!("[{}, {}, {}]", py_text(t), py_text(t), py_text(t)),
     );
-    push_token_seeds(&mut out, "skins", "skins", "", "module_skins", &atlas_tokens(SKINS_TOKENS), &|t| {
-        format!(
-            "[{}, 0, {}, {}, {}, {}, [], [], [], [], [], [], [], {}, 1, 0, 0, []]",
-            py_text(t),
-            py_text(t),
-            py_text(t),
-            py_text(t),
-            py_text(t),
-            py_text(t)
-        )
-    });
+    // Skins are not seeded (Tur27, CHECKUP I1 in-game finding): the token pilot wrote
+    // the skin's own id (`man`) into every mesh field, and the engine failed at
+    // startup with "Unable to find mesh: man". The two hardwired skins stay Native —
+    // the same grounds as simple_triggers/triggers: engine data, not reference fill.
+    // The table's `new` coverage cell therefore stays empty.
     push_token_seeds(
         &mut out,
         "postfx_params",
@@ -747,7 +741,7 @@ const TABLEAU_MATERIALS_TOKENS: &str =
 const MUSIC_TOKENS: &str = include_str!("../../../kit-meta/core/music_atlas_tokens.txt");
 const QUESTS_TOKENS: &str = include_str!("../../../kit-meta/core/quests_atlas_tokens.txt");
 const INFO_PAGES_TOKENS: &str = include_str!("../../../kit-meta/core/info_pages_atlas_tokens.txt");
-const SKINS_TOKENS: &str = include_str!("../../../kit-meta/core/skins_atlas_tokens.txt");
+
 const POSTFX_PARAMS_TOKENS: &str = include_str!("../../../kit-meta/core/postfx_params_atlas_tokens.txt");
 const ANIMATIONS_TOKENS: &str = include_str!("../../../kit-meta/core/animations_atlas_tokens.txt");
 
@@ -1385,7 +1379,6 @@ mod tests {
             ("music", 74, "module_music", "tracks", "track_bogus"),
             ("quests", 91, "module_quests", "quests", "qst_deliver_message"),
             ("info_pages", 6, "module_info_pages", "info_pages", "ip_morale"),
-            ("skins", 2, "module_skins", "skins", "man"),
             ("postfx_params", 9, "module_postfx", "postfx_params", "pfx_default"),
         ];
         for (table, count, module, var, first_id) in expected {
