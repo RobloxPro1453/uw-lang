@@ -663,6 +663,15 @@ fn shape(op: &KitOp, params: &[&str], note: Option<&MeaningOp>) -> Option<Proper
             }
             prop.set = vec![step(native, &["{object}", "{value}"])];
         }
+        // `agent_set_invulnerable_shield(<agent_id>)` (header_operations.py:789) is the one
+        // property_set whose only operand is the subject itself: there is no value operand
+        // to write into, so the set step carries the object alone and the generic
+        // single-parameter arm below would emit the written value instead of the agent.
+        ("property_set", [object])
+            if native == "agent_set_invulnerable_shield" && is_subject_param(object, &op.subject) =>
+        {
+            prop.set = vec![step(native, &["{object}"])];
+        }
         ("property_set", [value]) => {
             prop.unit = value_unit(value);
             prop.set_unit = Some(param_unit(value).to_owned());

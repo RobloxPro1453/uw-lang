@@ -72,7 +72,7 @@ OK
   agent_set_position :a, pos53
   agent_set_kick_allowed :a, 1
   agent_set_no_death_knock_down_only :a, 1
-  agent_set_invulnerable_shield 1000
+  agent_set_invulnerable_shield :a
   agent_set_is_alarmed :a, 1
   agent_set_horse_speed_factor :a, 2
   agent_set_attached_scene_prop :a, :pr
