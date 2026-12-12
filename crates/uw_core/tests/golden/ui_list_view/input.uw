@@ -40,3 +40,6 @@ on mission.escape_pressed when game.is_presentation_active(order_picker) {
 on key.pressed(k) {
     order_picker.start()
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.create_listbox_overlay, op.overlay_add_item

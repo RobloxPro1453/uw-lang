@@ -9,3 +9,6 @@ fn use(a: agent) {
   let p = a.position
   total = east(p) + p.x
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.position_move_x

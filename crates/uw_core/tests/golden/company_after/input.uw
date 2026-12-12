@@ -32,3 +32,6 @@ fn cry() {
         note += 2
     }
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.val_max

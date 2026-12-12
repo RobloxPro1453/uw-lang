@@ -91,3 +91,6 @@ on game.start {
   notices = NoticeQueue()
   refuse_terms(faction.kingdom_1)
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.set_game_menu_tableau_mesh, op.str_store_faction_name

@@ -211,3 +211,6 @@ extend menu.camp {
         pai_courier_menu.jump()
     }
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.disable_party, op.enable_party, op.get_party_ai_current_behavior, op.get_party_ai_current_object, op.item_get_weight, op.party_add_leader, op.party_set_ai_behavior, op.party_set_ai_object, op.store_distance_to_party_from_party, op.str_store_party_name

@@ -109,3 +109,6 @@ extend menu.camp {
         cp9_muster()
     }
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.disable_party, op.enable_party, op.party_add_leader, op.str_store_party_name

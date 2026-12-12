@@ -18,3 +18,6 @@ on game.start {
   total = (frac & 3) + 1.5
   total = 7.5 % 2
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.store_and

@@ -8,3 +8,6 @@ on done(q) max 1 {
 fn go() {
   emit done(3)
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.val_max

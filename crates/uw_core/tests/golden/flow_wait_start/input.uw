@@ -22,3 +22,6 @@ fn stop() {
     farewell.cancel_all()
     stage = farewell.count
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.val_max

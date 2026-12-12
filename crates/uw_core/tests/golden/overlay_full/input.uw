@@ -121,3 +121,6 @@ on key.pressed(numpad_0) {
 on key.pressed(numpad_9) {
     overlay_full.start_background()
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.create_check_box_overlay, op.create_combo_button_overlay, op.create_combo_label_overlay, op.create_game_button_overlay, op.create_image_button_overlay, op.create_image_button_overlay_with_tableau_material, op.create_in_game_button_overlay, op.create_listbox_overlay, op.create_mesh_overlay_with_item_id, op.create_progress_overlay, op.create_simple_text_box_overlay, op.create_slider_overlay, op.create_text_box_overlay, op.overlay_add_item, op.overlay_animate_to_alpha, op.overlay_animate_to_color, op.overlay_animate_to_highlight_alpha, op.overlay_animate_to_highlight_color, op.overlay_animate_to_position, op.overlay_animate_to_size, op.overlay_get_position, op.overlay_obtain_focus, op.overlay_set_additional_render_height, op.overlay_set_area_size, op.overlay_set_boundaries, op.overlay_set_container_overlay, op.overlay_set_hilight_alpha, op.overlay_set_hilight_color, op.overlay_set_material, op.overlay_set_mesh_rotation, op.overlay_set_tooltip, op.set_container_overlay, op.show_object_details_overlay, op.start_background_presentation

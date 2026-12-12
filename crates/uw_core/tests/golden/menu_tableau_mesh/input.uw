@@ -7,3 +7,6 @@ menu site {
     screen.return()
   }
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.set_game_menu_tableau_mesh

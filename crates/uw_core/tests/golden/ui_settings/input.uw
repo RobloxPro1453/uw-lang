@@ -70,3 +70,6 @@ on mission.escape_pressed when game.is_presentation_active(settings) {
 on key.pressed(k) {
     settings.start()
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.create_check_box_overlay

@@ -5,3 +5,6 @@ fn heroes() {
   }
   return g
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.troop_is_hero

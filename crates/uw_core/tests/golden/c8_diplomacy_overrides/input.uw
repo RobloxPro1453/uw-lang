@@ -668,3 +668,6 @@ override script.diplomacy_start_war_between_kingdoms(a: faction, b: faction, ini
     }
   }
 }
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.check_quest_active, op.check_quest_succeeded, op.display_log_message, op.faction_get_slot, op.faction_set_slot, op.set_game_menu_tableau_mesh, op.set_relation, op.store_relation, op.store_troop_faction, op.str_store_faction_name, op.troop_is_hero
