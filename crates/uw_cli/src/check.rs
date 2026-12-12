@@ -35,10 +35,18 @@ pub fn cmd(args: &[String]) -> ExitCode {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--json" => json = true,
-            "--atlas" => match it.next() {
-                Some(path) => atlas = Some(PathBuf::from(path)),
-                None => return crate::fail("--atlas needs a path"),
-            },
+            "--atlas" => {
+                if atlas.is_some() {
+                    return crate::fail(&format!("--atlas was given twice\n{USAGE}"));
+                }
+                match it.next() {
+                    Some(path) if !path.starts_with('-') => atlas = Some(PathBuf::from(path)),
+                    _ => return crate::fail("--atlas needs a path"),
+                }
+            }
+            // An unknown flag is never a folder name (a typo'd `--jsoon` must not silently
+            // check whatever folder the mistyped flag happens to name).
+            _ if arg.starts_with('-') => return crate::fail(&format!("unknown argument '{arg}'\n{USAGE}")),
             _ if dir.is_none() => dir = Some(PathBuf::from(arg)),
             _ => return crate::fail(&format!("unexpected argument '{arg}'\n{USAGE}")),
         }
@@ -64,7 +72,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                     line: 1,
                     column: 1,
                     end_line: 1,
-                    end_column: 1000,
+                    end_column: 1,
                     code: "uw".to_owned(),
                     message: message.clone(),
                     help: "run `uw create <mod_name>` to start a core UW mod (`main.uw` + `features/`)".to_owned(),
@@ -145,8 +153,9 @@ fn check_project(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Err(LoadFailure::Words(message)) => failed(dir, &message, json),
         Err(LoadFailure::Records(errors)) => {
             if json {
+                let files = uw_files(dir);
                 for error in &errors {
-                    emit(project_problem(dir, error));
+                    emit(project_problem(dir, &files, error));
                 }
                 summary(true, errors.len());
             } else {
@@ -301,9 +310,9 @@ fn emit_core_problem(
             match (parts.next(), parts.next(), parts.next()) {
                 (Some(file), Some(line), Some(message)) if line.trim().parse::<usize>().is_ok() => {
                     let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
-                    (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
+                    (dir.join(file).display().to_string(), line, 1, line, 1, message.trim().to_owned())
                 }
-                _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
+                _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1, text.clone()),
             }
         }
     };
@@ -444,7 +453,7 @@ fn failed(dir: &Path, message: &str, json: bool) -> ExitCode {
             line: 1,
             column: 1,
             end_line: 1,
-            end_column: 1000,
+            end_column: 1,
             code: "uw".to_owned(),
             message: message.to_owned(),
             help: String::new(),
@@ -457,8 +466,8 @@ fn failed(dir: &Path, message: &str, json: bool) -> ExitCode {
 }
 
 /// One project error line (`<file>: line N[:C]: error[CODE]: message`) as the JSON object.
-fn project_problem(dir: &Path, error: &str) -> Found {
-    let files = uw_files(dir);
+/// `files` is the project's `.uw` list, walked once by the caller for every error.
+fn project_problem(dir: &Path, files: &[PathBuf], error: &str) -> Found {
     let (file, rest) = match files.iter().find_map(|file| {
         error.strip_prefix(&format!("{}: ", file.display())).map(|rest| (file.clone(), rest))
     }) {
@@ -470,6 +479,7 @@ fn project_problem(dir: &Path, error: &str) -> Found {
         },
     };
     let (line, column, rest) = project_line(rest);
+    let (line, column) = (line.max(1), column.max(1));
     let (code, message) = project_code(rest);
     Found {
         file: file.display().to_string(),
@@ -641,21 +651,36 @@ mod tests {
     }
 }
 
-/// Every `.uw` file under `dir`, sorted.
+/// Every `.uw` file under `dir`, sorted. Symlinked directories are never descended into
+/// (a link cycle would otherwise recurse forever, and a link target outside the project is
+/// not a project source); a canonical visited set guards the rest.
 fn uw_files(dir: &Path) -> Vec<PathBuf> {
-    fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
+    fn walk(dir: &Path, files: &mut Vec<PathBuf>, visited: &mut std::collections::BTreeSet<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else { continue };
+            if file_type.is_symlink() {
+                continue;
+            }
             let path = entry.path();
-            if path.is_dir() {
-                walk(&path, files);
+            if file_type.is_dir() {
+                if let Ok(canonical) = path.canonicalize() {
+                    if !visited.insert(canonical) {
+                        continue;
+                    }
+                }
+                walk(&path, files, visited);
             } else if path.extension().is_some_and(|ext| ext == "uw") {
                 files.push(path);
             }
         }
     }
     let mut files = Vec::new();
-    walk(dir, &mut files);
+    let mut visited = std::collections::BTreeSet::new();
+    if let Ok(canonical) = dir.canonicalize() {
+        visited.insert(canonical);
+    }
+    walk(dir, &mut files, &mut visited);
     files.sort();
     files
 }

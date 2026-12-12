@@ -122,12 +122,16 @@ pub fn folder(dir: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
         Some(plain) => PathBuf::from(plain),
         None => dir,
     };
-    let mut paths: Vec<PathBuf> = fs::read_dir(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "uw"))
-        .filter(|p| p.file_name().and_then(|n| n.to_str()) != Some(uw_decomp::names::FILE))
-        .collect();
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+        let path = entry.path();
+        if path.extension().is_some_and(|x| x == "uw")
+            && path.file_name().and_then(|n| n.to_str()) != Some(uw_decomp::names::FILE)
+        {
+            paths.push(path);
+        }
+    }
     paths.sort();
     if paths.is_empty() {
         return Err(format!("no .uw files in {}", dir.display()));
@@ -1359,11 +1363,14 @@ fn parse_sources_collect(entries: &[(PathBuf, bool)]) -> Result<Vec<uw_check::So
 /// Every `.uw` file of the nearest `lib` folder (UW's own words), sorted.
 pub(crate) fn lib_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let Some(lib) = find_lib(dir) else { return Ok(Vec::new()) };
-    let mut paths: Vec<PathBuf> = fs::read_dir(&lib)
-        .map_err(|e| format!("{}: {e}", lib.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "uw"))
-        .collect();
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(&lib).map_err(|e| format!("{}: {e}", lib.display()))? {
+        let entry = entry.map_err(|e| format!("{}: {e}", lib.display()))?;
+        let path = entry.path();
+        if path.extension().is_some_and(|x| x == "uw") {
+            paths.push(path);
+        }
+    }
     paths.sort();
     Ok(paths)
 }
