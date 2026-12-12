@@ -142,12 +142,9 @@ The design of v1 is frozen and the compiler is catching up with it. Progress is 
 official measurement 2026-12-11 evening audit, base `067b762`, range 35.8–40.9%). The coverage axis is separate and is
 not added to the headline: measured 2026-12-12 with `uw coverage --json`, overall **69.6%** — operations 949/1060
 (89.5%), tables 68/135 (50.4%), `ti_*` hooks 34/45 (75.6%), `game_*` hooks 49/49 (100%); gold cells still 3. Next:
-the fn-value slice 1 (gated on the owner's in-game PASS), the remaining in-game experiments in `docs/CHECKUP.md`, and
+the fn-value slice 1 (gated on the owner's in-game PASS), the remaining in-game experiments, and
 the `ti_*` item-event design (draft, wave 41). The merchant example now carries a wired caravan and a story layer
 (H1–H8, compiling with the real kit); the full trade-empire showcase still waits for its in-game play test.
-
-> **2026-12-12 documentation audit:** the GitHub repository is sealed by owner decision (no push until the work is
-> finished), so build from source for the current code — the v0.2.0 zip above is the last public release (7 Dec).
 
 <details>
 <summary><b>Stop by stop</b></summary>
@@ -169,7 +166,7 @@ the `ti_*` item-event design (draft, wave 41). The merchant example now carries 
 
 2,233 `#[test]` functions under `crates/` (counted 2026-12-12 with `rg -c '#\[test\]' crates`); the earlier count was
 1,851 on 2026-12-10. The `kit_identity` failure is closed (2026-12-11, filtered bless after a per-line diff read); the
-full workspace gate was not re-run for this documentation audit — see `docs/PROGRESS.md` for the last recorded gates.
+full workspace gate was not re-run for this documentation audit.
 The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>
@@ -209,7 +206,7 @@ Every change is in the [changelog](CHANGELOG.md).
 | [Examples](examples/) | Mods to build, read and take apart |
 | [VS Code extension](editors/vscode) | Highlighting, errors, completion (the `.vsix` is in Releases) |
 | [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | How the compiler works, how to change and test it |
-| [v1 specification](docs/meclis/v2/DIL_V1.md) · [Roadmap](docs/ROADMAP.md) | The frozen design and the open work (Turkish) |
+| [User guide (Turkish)](docs/kilavuz/UW_KILAVUZU.md) | The full language handbook |
 
 Issues and pull requests are welcome. Run `cargo test --workspace` first, and keep gameplay out of the compiler.
 
