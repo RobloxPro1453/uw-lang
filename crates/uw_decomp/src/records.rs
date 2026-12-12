@@ -1159,7 +1159,15 @@ fn encode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Optio
     }
     let id = atlas.reference_for(id).unwrap_or(id.as_str());
     let entries = &atlas.tables.get(table)?.entries;
-    let entry = entries.iter().find(|entry| entry.id.as_deref() == Some(id))?;
+    // The core lowering writes a record-ref value as the path the mod wrote
+    // (`party_template.hero_party`); the record text therefore also answers to the
+    // bare entry name and to the path's last segment, not only the atlas id.
+    let short = id.rsplit('.').next().unwrap_or(id);
+    let entry = entries
+        .iter()
+        .find(|entry| entry.id.as_deref() == Some(id))
+        .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(id)))
+        .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(short)))?;
     Some(Value::Int(entry.index.to_string()))
 }
 
@@ -1247,17 +1255,24 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
     Some(Value::List(names))
 }
 
+/// A flag constant by the name the record text carries: the kit constant itself
+/// (`ai_bhvr_hold`, as `decode_flags` prints it) or the core lowering's dotted path
+/// for the same constant (`ai.bhvr_hold`, subject and rest joined by `_`).
+fn flag_constant(atlas: &Atlas, name: &str) -> Option<Big> {
+    constant_big(atlas, name).or_else(|| constant_big(atlas, &name.replace('.', "_")))
+}
+
 fn encode_flags(atlas: &Atlas, _field: &Field, _prefixes: &[String], value: &Value) -> Option<Value> {
     match value {
         // A raw integer (an unrecognised shape) stays raw.
         Value::Int(_) => None,
-        Value::Ident(name) => Some(Value::Int(constant_big(atlas, name)?.to_decimal())),
+        Value::Ident(name) => Some(Value::Int(flag_constant(atlas, name)?.to_decimal())),
         Value::List(items) => {
             let mut total = Big::zero();
             for item in items {
                 match item {
                     Value::Ident(name) => {
-                        total = total.or(&constant_big(atlas, name)?);
+                        total = total.or(&flag_constant(atlas, name)?);
                     }
                     Value::Struct(pairs) if pairs.len() == 1 && pairs[0].0 == "rest" => {
                         let Value::Int(text) = &pairs[0].1 else { return None };
